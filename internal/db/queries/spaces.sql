@@ -118,3 +118,45 @@ DELETE FROM background_commands WHERE space_id = @space_id AND process_id = @pro
 SELECT sqlc.embed(b), m.person_id AS agent_id
 FROM background_commands b JOIN members m ON m.id = b.member_id
 ORDER BY b.started_at, b.process_id;
+
+-- name: LogAction :one
+-- No row comes back when the Space is gone.
+INSERT INTO space_log (space_id, agent_id, member_id, call_id, kind, what, cut, directory, input, started_at)
+SELECT s.id, @agent_id, @member_id, @call_id, @kind, @what, @cut, @directory, @input, @now
+FROM spaces s WHERE s.id = @space_id
+RETURNING id;
+
+-- name: EndAction :execrows
+-- Once: what is known of an end stays.
+UPDATE space_log
+SET state = @state, exit_code = @exit_code, reason = @reason, output = @output, output_cut = @output_cut,
+    ended_at = sqlc.narg('ended_at'), what = COALESCE(sqlc.narg('what'), what)
+WHERE id = @id AND state = 'running';
+
+-- name: ListRunningActions :many
+SELECT id, space_id, call_id, kind, started_at FROM space_log WHERE state = 'running' ORDER BY id;
+
+-- name: ListActions :many
+-- The newest first, of one agent when it is named. A command can be a whole
+-- script, so only its beginning.
+SELECT id, agent_id, kind, left(what, 400)::text AS what, state, exit_code, started_at, ended_at
+FROM space_log
+WHERE space_id = @space_id AND (sqlc.narg('agent_id')::uuid IS NULL OR agent_id = sqlc.narg('agent_id'))
+  AND (@before::bigint = 0 OR id < @before)
+ORDER BY id DESC
+LIMIT @most;
+
+-- name: ListActors :many
+-- Who did something in a Space, the oldest first.
+SELECT a.person_id FROM agents a JOIN persons p ON p.id = a.person_id
+WHERE EXISTS (SELECT FROM space_log l WHERE l.space_id = @space_id AND l.agent_id = a.person_id)
+ORDER BY p.created_at, p.id;
+
+-- name: GetAction :one
+-- With the room it was done from; main says that it was the agent's own
+-- conversation with the user.
+SELECT sqlc.embed(l), c.id AS conversation_id, c.topic, EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = c.id) AS main
+FROM space_log l
+JOIN members m ON m.id = l.member_id
+JOIN conversations c ON c.id = m.conversation_id
+WHERE l.id = @id;

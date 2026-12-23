@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/spacetools"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
@@ -120,6 +121,74 @@ func (s *spaceService) SetMainSpace(ctx context.Context, req *connect.Request[le
 		return nil, err
 	}
 	return answer(&letterativ1.SetMainSpaceResponse{}, s.Spaces.SetMain(ctx, ids[0], ids[1]))
+}
+
+func (s *spaceService) ListSpaceActions(ctx context.Context, req *connect.Request[letterativ1.ListSpaceActionsRequest]) (*connect.Response[letterativ1.ListSpaceActionsResponse], error) {
+	ids, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	var agent *uuid.UUID
+	if raw := req.Msg.GetAgentId(); raw != "" {
+		one, err := parse(raw)
+		if err != nil {
+			return nil, err
+		}
+		agent = &one[0]
+	}
+	log, err := spacetools.ReadLog(ctx, s.Pool, ids[0], agent, req.Msg.GetBefore())
+	res := &letterativ1.ListSpaceActionsResponse{More: log.More}
+	for _, e := range log.Entries {
+		res.Actions = append(res.Actions, action(e))
+	}
+	for _, id := range log.Agents {
+		res.AgentIds = append(res.AgentIds, id.String())
+	}
+	return answer(res, err)
+}
+
+func (s *spaceService) GetSpaceAction(ctx context.Context, req *connect.Request[letterativ1.GetSpaceActionRequest]) (*connect.Response[letterativ1.GetSpaceActionResponse], error) {
+	e, err := spacetools.ReadEntry(ctx, s.Pool, req.Msg.GetId())
+	if errors.Is(err, spacetools.ErrNoEntry) {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.GetSpaceActionResponse{
+		Action: action(e), TextCut: e.Cut, Directory: e.Directory, Input: e.Input, Reason: e.Reason, Output: e.Output, OutputCut: e.OutputCut, RoomTopic: e.Topic,
+	}
+	if e.Room != nil {
+		res.RoomId = e.Room.String()
+	}
+	return connect.NewResponse(res), nil
+}
+
+var actionKinds = map[string]letterativ1.SpaceAction_Kind{
+	spacetools.KindCommand: letterativ1.SpaceAction_KIND_COMMAND,
+	spacetools.KindCreate:  letterativ1.SpaceAction_KIND_CREATE,
+	spacetools.KindChange:  letterativ1.SpaceAction_KIND_CHANGE,
+}
+
+var actionStates = map[string]letterativ1.SpaceAction_State{
+	string(space.ProcessRunning):  letterativ1.SpaceAction_STATE_RUNNING,
+	spacetools.StateDone:          letterativ1.SpaceAction_STATE_DONE,
+	string(space.ProcessExited):   letterativ1.SpaceAction_STATE_EXITED,
+	string(space.ProcessStopped):  letterativ1.SpaceAction_STATE_STOPPED,
+	string(space.ProcessTimedOut): letterativ1.SpaceAction_STATE_TIMED_OUT,
+	string(space.ProcessFailed):   letterativ1.SpaceAction_STATE_FAILED,
+	spacetools.StateUnknown:       letterativ1.SpaceAction_STATE_UNKNOWN,
+}
+
+func action(e spacetools.Entry) *letterativ1.SpaceAction {
+	out := &letterativ1.SpaceAction{
+		Id: e.ID, AgentId: e.Agent.String(), Kind: actionKinds[e.Kind], Text: e.What, State: actionStates[e.State],
+		ExitCode: int32(e.ExitCode), StartedAt: timestamppb.New(e.StartedAt), //nolint:gosec // stored in 32 bits
+	}
+	if e.EndedAt != nil {
+		out.EndedAt = timestamppb.New(*e.EndedAt)
+	}
+	return out
 }
 
 // answer is the response, or why there is none.

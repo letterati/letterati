@@ -87,6 +87,42 @@ func (q *Queries) DeleteSpace(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const endAction = `-- name: EndAction :execrows
+UPDATE space_log
+SET state = $1, exit_code = $2, reason = $3, output = $4, output_cut = $5,
+    ended_at = $6, what = COALESCE($7, what)
+WHERE id = $8 AND state = 'running'
+`
+
+type EndActionParams struct {
+	State     string
+	ExitCode  int32
+	Reason    string
+	Output    string
+	OutputCut bool
+	EndedAt   *time.Time
+	What      *string
+	ID        int64
+}
+
+// Once: what is known of an end stays.
+func (q *Queries) EndAction(ctx context.Context, arg EndActionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endAction,
+		arg.State,
+		arg.ExitCode,
+		arg.Reason,
+		arg.Output,
+		arg.OutputCut,
+		arg.EndedAt,
+		arg.What,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const endProcessesOf = `-- name: EndProcessesOf :exec
 UPDATE space_processes SET ending = true WHERE space_id = $1 AND agent_id = $2::uuid
 `
@@ -113,6 +149,51 @@ type ForgetProcessesParams struct {
 func (q *Queries) ForgetProcesses(ctx context.Context, arg ForgetProcessesParams) error {
 	_, err := q.db.Exec(ctx, forgetProcesses, arg.SpaceID, arg.ProcessIds)
 	return err
+}
+
+const getAction = `-- name: GetAction :one
+SELECT l.id, l.space_id, l.agent_id, l.member_id, l.call_id, l.kind, l.what, l.cut, l.directory, l.input, l.state, l.exit_code, l.reason, l.output, l.output_cut, l.started_at, l.ended_at, c.id AS conversation_id, c.topic, EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = c.id) AS main
+FROM space_log l
+JOIN members m ON m.id = l.member_id
+JOIN conversations c ON c.id = m.conversation_id
+WHERE l.id = $1
+`
+
+type GetActionRow struct {
+	SpaceLog       SpaceLog
+	ConversationID uuid.UUID
+	Topic          string
+	Main           bool
+}
+
+// With the room it was done from; main says that it was the agent's own
+// conversation with the user.
+func (q *Queries) GetAction(ctx context.Context, id int64) (GetActionRow, error) {
+	row := q.db.QueryRow(ctx, getAction, id)
+	var i GetActionRow
+	err := row.Scan(
+		&i.SpaceLog.ID,
+		&i.SpaceLog.SpaceID,
+		&i.SpaceLog.AgentID,
+		&i.SpaceLog.MemberID,
+		&i.SpaceLog.CallID,
+		&i.SpaceLog.Kind,
+		&i.SpaceLog.What,
+		&i.SpaceLog.Cut,
+		&i.SpaceLog.Directory,
+		&i.SpaceLog.Input,
+		&i.SpaceLog.State,
+		&i.SpaceLog.ExitCode,
+		&i.SpaceLog.Reason,
+		&i.SpaceLog.Output,
+		&i.SpaceLog.OutputCut,
+		&i.SpaceLog.StartedAt,
+		&i.SpaceLog.EndedAt,
+		&i.ConversationID,
+		&i.Topic,
+		&i.Main,
+	)
+	return i, err
 }
 
 const getGrant = `-- name: GetGrant :one
@@ -209,6 +290,96 @@ func (q *Queries) InsertSpace(ctx context.Context, arg InsertSpaceParams) error 
 		arg.Now,
 	)
 	return err
+}
+
+const listActions = `-- name: ListActions :many
+SELECT id, agent_id, kind, left(what, 400)::text AS what, state, exit_code, started_at, ended_at
+FROM space_log
+WHERE space_id = $1 AND ($2::uuid IS NULL OR agent_id = $2)
+  AND ($3::bigint = 0 OR id < $3)
+ORDER BY id DESC
+LIMIT $4
+`
+
+type ListActionsParams struct {
+	SpaceID uuid.UUID
+	AgentID *uuid.UUID
+	Before  int64
+	Most    int32
+}
+
+type ListActionsRow struct {
+	ID        int64
+	AgentID   uuid.UUID
+	Kind      string
+	What      string
+	State     string
+	ExitCode  int32
+	StartedAt time.Time
+	EndedAt   *time.Time
+}
+
+// The newest first, of one agent when it is named. A command can be a whole
+// script, so only its beginning.
+func (q *Queries) ListActions(ctx context.Context, arg ListActionsParams) ([]ListActionsRow, error) {
+	rows, err := q.db.Query(ctx, listActions,
+		arg.SpaceID,
+		arg.AgentID,
+		arg.Before,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActionsRow
+	for rows.Next() {
+		var i ListActionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.Kind,
+			&i.What,
+			&i.State,
+			&i.ExitCode,
+			&i.StartedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActors = `-- name: ListActors :many
+SELECT a.person_id FROM agents a JOIN persons p ON p.id = a.person_id
+WHERE EXISTS (SELECT FROM space_log l WHERE l.space_id = $1 AND l.agent_id = a.person_id)
+ORDER BY p.created_at, p.id
+`
+
+// Who did something in a Space, the oldest first.
+func (q *Queries) ListActors(ctx context.Context, spaceID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listActors, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var person_id uuid.UUID
+		if err := rows.Scan(&person_id); err != nil {
+			return nil, err
+		}
+		items = append(items, person_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listBackground = `-- name: ListBackground :many
@@ -419,6 +590,44 @@ func (q *Queries) ListProcessesOf(ctx context.Context, arg ListProcessesOfParams
 	return items, nil
 }
 
+const listRunningActions = `-- name: ListRunningActions :many
+SELECT id, space_id, call_id, kind, started_at FROM space_log WHERE state = 'running' ORDER BY id
+`
+
+type ListRunningActionsRow struct {
+	ID        int64
+	SpaceID   uuid.UUID
+	CallID    string
+	Kind      string
+	StartedAt time.Time
+}
+
+func (q *Queries) ListRunningActions(ctx context.Context) ([]ListRunningActionsRow, error) {
+	rows, err := q.db.Query(ctx, listRunningActions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRunningActionsRow
+	for rows.Next() {
+		var i ListRunningActionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SpaceID,
+			&i.CallID,
+			&i.Kind,
+			&i.StartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSpaces = `-- name: ListSpaces :many
 SELECT id, name, kind, enabled, config, private_key, created_at FROM spaces ORDER BY created_at, id
 `
@@ -518,6 +727,45 @@ func (q *Queries) LockSpace(ctx context.Context, id uuid.UUID) (Space, error) {
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const logAction = `-- name: LogAction :one
+INSERT INTO space_log (space_id, agent_id, member_id, call_id, kind, what, cut, directory, input, started_at)
+SELECT s.id, $1, $2, $3, $4, $5, $6, $7, $8, $9
+FROM spaces s WHERE s.id = $10
+RETURNING id
+`
+
+type LogActionParams struct {
+	AgentID   uuid.UUID
+	MemberID  uuid.UUID
+	CallID    string
+	Kind      string
+	What      string
+	Cut       bool
+	Directory string
+	Input     bool
+	Now       time.Time
+	SpaceID   uuid.UUID
+}
+
+// No row comes back when the Space is gone.
+func (q *Queries) LogAction(ctx context.Context, arg LogActionParams) (int64, error) {
+	row := q.db.QueryRow(ctx, logAction,
+		arg.AgentID,
+		arg.MemberID,
+		arg.CallID,
+		arg.Kind,
+		arg.What,
+		arg.Cut,
+		arg.Directory,
+		arg.Input,
+		arg.Now,
+		arg.SpaceID,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const ownsProcess = `-- name: OwnsProcess :one

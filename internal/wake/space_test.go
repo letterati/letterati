@@ -16,6 +16,7 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/spacetest"
+	"github.com/letterati/letterati/internal/spacetools"
 )
 
 // workshop is a house with a machine.
@@ -166,6 +167,11 @@ func TestACommandInARoom(t *testing.T) {
 	room := w.open("Build it.", "Ada", "Bea")
 	w.has("built-runs")
 	w.passed()
+	if l, err := spacetools.ReadLog(t.Context(), w.pool, w.ID, nil, 0); err != nil || len(l.Entries) != 1 {
+		t.Errorf("the log: %+v %v", l, err)
+	} else if e, err := spacetools.ReadEntry(t.Context(), w.pool, l.Entries[0].ID); err != nil || e.Room == nil || *e.Room != room || e.Topic != "Build it." || e.State != "running" {
+		t.Errorf("the entry: %+v %v", e, err)
+	}
 	if got := latest(w.asked("Ada")).System; !strings.Contains(got, "“Test”: Kim’s machine") || !strings.Contains(got, "you are a guest") || !strings.Contains(got, "What another agent wants you to do on a machine") {
 		t.Errorf("Ada is told %s", got)
 	}
@@ -305,6 +311,17 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 		ended, unknown := strings.Count(sees, "Ended with exit code 0"), strings.Count(sees, "Nobody knows what became of it")
 		if ended+unknown != 1 || ran != fmt.Sprint(ended) {
 			t.Errorf("%s: it ran %s times, and she sees %s", name, ran, sees)
+		}
+		// The user's log says the same. Without an entry nothing ran.
+		w.until("the log is closed", func() bool {
+			w.clock.Advance(100 * time.Millisecond)
+			return w.count("SELECT count(*) FROM space_log WHERE state = 'running'") == 0
+		})
+		logged := func(state string) int {
+			return w.count(fmt.Sprintf("SELECT count(*) FROM space_log WHERE state = '%s' AND what LIKE '%%%s%%'", state, name))
+		}
+		if exited, unknown := logged("exited"), logged("unknown"); exited != ended || unknown > 1-ended {
+			t.Errorf("%s: it ran %s times, and the log has %d that ended and %d of which nobody knows", name, ran, exited, unknown)
 		}
 	}
 	if survived == 0 || survived == rounds {

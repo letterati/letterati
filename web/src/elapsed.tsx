@@ -15,7 +15,7 @@ function useSeconds(at: number, count = passed) {
   return seconds
 }
 
-const span = (seconds: number) =>
+export const span = (seconds: number) =>
   seconds < 60
     ? m.chat_seconds({ seconds })
     : m.chat_minutes({ minutes: Math.floor(seconds / 60), seconds: seconds % 60 })

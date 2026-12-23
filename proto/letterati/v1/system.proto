@@ -31,8 +31,9 @@ message WatchResponse {
   repeated Event events = 4;
   // What to give as after when the stream has to be opened again.
   int64 last_event = 5;
-  // Another number than before means that something about the Spaces is not
-  // as it was: a page that shows them asks SpaceService again.
+  // Another number than before means that something about the Spaces, or
+  // about what agents did there, is not as it was: a page that shows them asks
+  // SpaceService again.
   int64 spaces = 6;
   // All that are not archived, the latest talk first.
   repeated Room rooms = 7;

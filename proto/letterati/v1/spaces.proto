@@ -46,6 +46,13 @@ service SpaceService {
   rpc RevokeSpace(RevokeSpaceRequest) returns (RevokeSpaceResponse);
   // SetMainSpace makes a Space an agent has to itself its main one.
   rpc SetMainSpace(SetMainSpaceRequest) returns (SetMainSpaceResponse);
+
+  // ListSpaceActions is what agents did in a Space, the newest first: every
+  // command, and every change to a file. It is for the user to look at, and
+  // no agent is told of it.
+  rpc ListSpaceActions(ListSpaceActionsRequest) returns (ListSpaceActionsResponse);
+  // GetSpaceAction is all that is known of one of them.
+  rpc GetSpaceAction(GetSpaceActionRequest) returns (GetSpaceActionResponse);
 }
 
 message Space {
@@ -157,6 +164,44 @@ message SpaceGrant {
   // Of all the agent's Spaces.
   bool main = 4;
   google.protobuf.Timestamp created_at = 5;
+}
+
+// SpaceAction is something an agent did in a Space.
+message SpaceAction {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_COMMAND = 1;
+    // A new file, and a change to one that was there.
+    KIND_CREATE = 2;
+    KIND_CHANGE = 3;
+  }
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // Nothing is known of its end yet. While the Space is not connected, it
+    // may have ended already.
+    STATE_RUNNING = 1;
+    // The file is written.
+    STATE_DONE = 2;
+    // The command ended by itself, with exit_code.
+    STATE_EXITED = 3;
+    STATE_STOPPED = 4;
+    STATE_TIMED_OUT = 5;
+    // The command never ran, or the file is as it was.
+    STATE_FAILED = 6;
+    // Nobody can say any more what became of it.
+    STATE_UNKNOWN = 7;
+  }
+  int64 id = 1;
+  string agent_id = 2;
+  Kind kind = 3;
+  // The command, or the path of the file. In a list it is the beginning, on
+  // one line.
+  string text = 4;
+  State state = 5;
+  int32 exit_code = 6;
+  google.protobuf.Timestamp started_at = 7;
+  // Not while it runs, nor when nobody knows.
+  google.protobuf.Timestamp ended_at = 8;
 }
 
 // SpaceError is why a call failed.
@@ -279,3 +324,48 @@ message SetMainSpaceRequest {
 }
 
 message SetMainSpaceResponse {}
+
+message ListSpaceActionsRequest {
+  string space_id = 1;
+  // Only what one agent did; empty for all.
+  string agent_id = 2;
+  // Only what is older than this one; 0 for the newest.
+  int64 before = 3;
+}
+
+message ListSpaceActionsResponse {
+  // At most 50.
+  repeated SpaceAction actions = 1;
+  // Whether there are older ones.
+  bool more = 2;
+  // Every agent that did something there, whichever is asked for.
+  repeated string agent_ids = 3;
+}
+
+message GetSpaceActionRequest {
+  int64 id = 1;
+}
+
+message GetSpaceActionResponse {
+  // The text is whole here, up to 4000 characters; text_cut says that it was
+  // longer.
+  SpaceAction action = 1;
+  bool text_cut = 2;
+  // Where the command ran, as the agent gave it; empty for the home
+  // directory.
+  string directory = 3;
+  // The command was given some input. What it was is not kept: it may be a
+  // password.
+  bool input = 4;
+  // What the machine said about a failure, in its own words.
+  string reason = 5;
+  // The end of what the command printed, at most 2000 characters, once it has
+  // ended. output_cut says that there was more; without any output, that it
+  // could not be read any more.
+  string output = 6;
+  bool output_cut = 7;
+  // The room the agent did it from. Without one, it was the agent's own
+  // conversation with the user.
+  string room_id = 8;
+  string room_topic = 9;
+}

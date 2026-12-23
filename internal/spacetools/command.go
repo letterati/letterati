@@ -49,7 +49,7 @@ func (t *Tools) run(ctx context.Context, c Call, a args) (Result, error) {
 
 	starting, started := within(ctx, answerWithin)
 	defer started()
-	_, err = h.Start(starting, h.id, space.Command{
+	err = h.start(starting, c, a, space.Command{
 		ID: id, Command: a.Command, Directory: a.Directory, InitialInput: []byte(a.Input), KeepInput: a.KeepInput,
 		Timeout: time.Duration(min(a.Timeout, int64(longest/time.Second))) * time.Second,
 	})

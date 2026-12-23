@@ -105,6 +105,34 @@ func TestSpaces(t *testing.T) {
 		t.Errorf("given to %v", g)
 	}
 
+	// What was done there, as internal/spacetools writes it down.
+	if got, err := api.ListSpaceActions(ctx, connect.NewRequest(&letterativ1.ListSpaceActionsRequest{SpaceId: id})); err != nil || len(got.Msg.GetActions()) != 0 {
+		t.Errorf("nothing was done: %v, %v", got, err)
+	}
+	if _, err := c.pool.Exec(ctx, `INSERT INTO space_log (space_id, agent_id, member_id, call_id, kind, what, cut, directory, input, state, exit_code, output, started_at, ended_at)
+		SELECT $1, m.person_id, m.id, 'one', 'command', E'make\n  all', false, '/srv', true, 'exited', 2, 'no rule', $3, $3 FROM members m WHERE m.person_id = $2`, id, agent, start); err != nil {
+		t.Fatal(err)
+	}
+	done, err := api.ListSpaceActions(ctx, connect.NewRequest(&letterativ1.ListSpaceActionsRequest{SpaceId: id, AgentId: agent}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := done.Msg; len(m.GetActions()) != 1 || m.GetMore() || len(m.GetAgentIds()) != 1 || m.GetActions()[0].GetText() != "make all" || m.GetActions()[0].GetAgentId() != agent {
+		t.Errorf("done there: %v", m)
+	}
+	one, err := api.GetSpaceAction(ctx, connect.NewRequest(&letterativ1.GetSpaceActionRequest{Id: done.Msg.GetActions()[0].GetId()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := one.Msg; m.GetAction().GetText() != "make\n  all" || m.GetAction().GetKind() != letterativ1.SpaceAction_KIND_COMMAND || m.GetAction().GetState() != letterativ1.SpaceAction_STATE_EXITED ||
+		m.GetAction().GetExitCode() != 2 || m.GetAction().EndedAt == nil || m.GetOutput() != "no rule" || !m.GetInput() || m.GetDirectory() != "/srv" || m.GetRoomId() != "" {
+		t.Errorf("one of them: %v", m)
+	}
+	_, err = api.ListSpaceActions(ctx, connect.NewRequest(&letterativ1.ListSpaceActionsRequest{SpaceId: uuid.NewString()}))
+	expect("what was done nowhere", err, 0, connect.CodeNotFound)
+	_, err = api.GetSpaceAction(ctx, connect.NewRequest(&letterativ1.GetSpaceActionRequest{Id: 99}))
+	expect("what nobody did", err, 0, connect.CodeNotFound)
+
 	key, err := api.RenewSpaceKey(ctx, connect.NewRequest(&letterativ1.RenewSpaceKeyRequest{SpaceId: id}))
 	if err != nil || key.Msg.GetPublicKey() == all[0].GetPublicKey() {
 		t.Errorf("a new key: %v, %v", key, err)

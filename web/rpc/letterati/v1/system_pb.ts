@@ -77,8 +77,9 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
   lastEvent: bigint;
 
   /**
-   * Another number than before means that something about the Spaces is not
-   * as it was: a page that shows them asks SpaceService again.
+   * Another number than before means that something about the Spaces, or
+   * about what agents did there, is not as it was: a page that shows them asks
+   * SpaceService again.
    *
    * @generated from field: int64 spaces = 6;
    */

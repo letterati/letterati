@@ -188,7 +188,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 	defer over()
 	file := File{Path: cut(space.Clean(a.Path), 300)}
 	if a.Old == "" {
-		f, err := h.WriteFile(moving, h.id, a.Path, []byte(a.New), 0, true)
+		f, err := h.write(moving, c, a.Path, []byte(a.New), true)
 		if errors.Is(err, space.ErrFileExists) {
 			return Result{}, no(Result{Say: "edit_exists", Space: h.name, File: file})
 		}
@@ -228,7 +228,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{}, no(Result{Say: "edit_ambiguous", Space: h.name, File: file})
 	}
 	changed := bytes.Join([][]byte{data[:at], []byte(a.New), data[at+len(a.Old):]}, nil)
-	if _, err := h.WriteFile(moving, h.id, a.Path, changed, 0, false); err != nil {
+	if _, err := h.write(moving, c, a.Path, changed, false); err != nil {
 		return Result{}, h.refused(moving, err, "edit_uncertain")
 	}
 	file.First = bytes.Count(data[:at], []byte("\n")) + 1

@@ -37,6 +37,26 @@ const holder = (page: Page, name: string) => page.getByRole("group", { name, exa
 const commands = (page: Page) =>
   page.locator("code").filter({ has: page.locator("xpath=../button") })
 
+/** Whether a finger finds everything on the page, and nothing is wider than
+ * the screen. */
+const fits = async (page: Page) => {
+  const small = await page
+    .getByRole("main")
+    .evaluate((main) =>
+      [...main.querySelectorAll("a, button, input, textarea")]
+        .filter((e) => e.getBoundingClientRect().height < 44)
+        .map((e) => e.outerHTML),
+    )
+  expect(small).toEqual([])
+  const wide = await page.evaluate(() =>
+    [...document.querySelectorAll("html, main, main *")]
+      .filter((e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX !== "hidden")
+      .filter((e) => getComputedStyle(e).display !== "inline")
+      .map((e) => e.outerHTML.slice(0, 200)),
+  )
+  expect(wide).toEqual([])
+}
+
 async function add(page: Page, name = host) {
   await button(page, "Connect a machine").click()
   await page.getByLabel("Host").fill(host)
@@ -140,34 +160,17 @@ test("on a phone everything is in reach", async ({ browser, baseURL }) => {
     reducedMotion: "reduce",
   })
   const page = await phone.newPage()
-  const fits = async () => {
-    const small = await page
-      .getByRole("main")
-      .evaluate((main) =>
-        [...main.querySelectorAll("a, button, input, textarea")]
-          .filter((e) => e.getBoundingClientRect().height < 44)
-          .map((e) => e.outerHTML),
-      )
-    expect(small).toEqual([])
-    const wide = await page.evaluate(() =>
-      [...document.querySelectorAll("html, main, main *")]
-        .filter((e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX !== "hidden")
-        .filter((e) => getComputedStyle(e).display !== "inline")
-        .map((e) => e.outerHTML.slice(0, 200)),
-    )
-    expect(wide).toEqual([])
-  }
   await page.goto("/admin")
   await page.getByRole("link", { name: "Spaces" }).click()
   await button(page, "Connect a machine").click()
-  await fits()
+  await fits(page)
   await button(page, "Not now").click()
   await page.getByRole("link", { name: host }).click()
   const settings = part(page, "Settings")
   await settings.getByRole("button", { name: "Change" }).click()
   await page.getByLabel("Port").fill("1")
   await expect(page.getByText("confirm the fingerprint again")).toBeVisible()
-  await fits()
+  await fits(page)
   await page.getByLabel("Port").fill(port)
   await page.getByLabel("Name").fill(long)
   await button(page, "Save").click()
@@ -176,10 +179,10 @@ test("on a phone everything is in reach", async ({ browser, baseURL }) => {
   await holder(page, "Voltaire").getByRole("button", { name: "Take back" }).click()
   await settings.getByRole("button", { name: "New key pair" }).click()
   await settings.getByRole("button", { name: "Delete this Space" }).click()
-  await fits()
+  await fits(page)
   await page.getByRole("link", { name: "Back" }).click()
   await expect(page.getByRole("link", { name: long })).toBeVisible()
-  await fits()
+  await fits(page)
   await phone.close()
 })
 
@@ -216,11 +219,10 @@ test("a deleted Space leaves the machine free, if it could be reached", async ({
   await expect(page.getByText("A Space is a Linux machine")).toBeVisible()
 })
 
-/** Has the agent wait there for a file. */
-const command = (file: string, wait: number | null): [string, object] => [
+const command = (line: string, wait: number | null): [string, object] => [
   "run_command",
   {
-    command: `until [ -e ${file} ]; do sleep 0.1; done; whoami >> done`,
+    command: line,
     directory: null,
     input: null,
     keep_input: null,
@@ -229,6 +231,9 @@ const command = (file: string, wait: number | null): [string, object] => [
     space: null,
   },
 ]
+
+/** Has the agent wait there for a file. */
+const until = (file: string) => `until [ -e ${file} ]; do sleep 0.1; done; whoami >> done`
 
 test("an agent works on it, and the page says where", async ({ page }) => {
   await page.goto("/admin/spaces")
@@ -246,9 +251,9 @@ test("an agent works on it, and the page says where", async ({ page }) => {
   const log = page.getByRole("log")
   const written = Promise.withResolvers<void>()
   provider.will(
-    { calls: [command("one", 100)] },
+    { calls: [command(until("one"), 100)] },
     { calls: [["say", { text: "The first is done." }]], after: written.promise },
-    { calls: [command("two", 0), ["say", { text: "The second takes a while." }]] },
+    { calls: [command(until("two"), 0), ["say", { text: "The second takes a while." }]] },
     { calls: [] },
     { calls: [["say", { text: "Now it is done, too." }]] },
   )
@@ -264,5 +269,101 @@ test("an agent works on it, and the page says where", async ({ page }) => {
   await expect(log.getByText("Now it is done, too.")).toBeVisible()
   await expect(log.getByText("whoami")).toHaveCount(0)
   expect(run("cat done")).toBe(`${user}\n${user}\n`)
+  provider.close()
+})
+
+test("the page of a Space shows what agents did there", async ({ page, browser, baseURL }) => {
+  const provider = await connected(page)
+  await page.goto("/admin/spaces")
+  await page.getByRole("main").getByRole("link", { name: "Laptop" }).click()
+  const log = part(page, "What agents did here")
+  const lines = log.locator("button[aria-expanded]")
+  await expect(lines).toHaveCount(2)
+  await expect(lines.first()).toContainText("[ -e two ]")
+  await expect(log.getByRole("group", { name: "Whose" })).toHaveCount(0)
+  await holder(page, "Ferney").getByRole("button", { name: "Change" }).click()
+  await page.getByRole("button", { name: /^Authorized/ }).click()
+  await holder(page, "Ferney").getByRole("button", { name: "Save" }).click()
+  await button(page, "Give to an agent").click()
+  await button(page, "Give to Voltaire").click()
+  await expect(holder(page, "Voltaire").getByText("Authorized")).toBeVisible()
+
+  // Another page is where they are spoken with; this one follows by itself.
+  const talk = await page.context().newPage()
+  const ask = async (name: string, ...calls: [string, object][]) => {
+    provider.will({ calls }, { calls: [["say", { text: `${name} is done.` }]] })
+    await talk.goto("/")
+    await talk
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name, exact: true })
+      .click()
+    await talk.getByRole("textbox").fill("Go on.")
+    await talk.getByRole("textbox").press("Enter")
+    await expect(talk.getByRole("log").getByText(`${name} is done.`).last()).toBeVisible()
+  }
+  const bold = `printf '<b>bold</b>\\n'; exit 3 # ${"wide".repeat(60)}`
+  await ask(
+    "Ferney",
+    command(bold, 100),
+    ["edit_file", { path: "poem.txt", old_text: "", new_text: "O sole mio", space: null }],
+    command("until [ -e three ]; do sleep 0.1; done; echo at last", 0),
+  )
+  await expect(lines).toHaveCount(5)
+  await expect(lines.nth(0)).toContainText("Running")
+  await expect(lines.nth(1)).toContainText(`New file: /home/${user}/poem.txt`)
+  await expect(lines.nth(2)).toContainText("Exit code 3")
+  await lines.nth(2).click()
+  await expect(log.getByText("<b>bold</b>", { exact: true })).toBeVisible()
+  await expect(log.getByRole("link", { name: "Your chat with Ferney" })).toBeVisible()
+  await expect(log.getByText("O sole mio")).toHaveCount(0)
+  await lines.nth(2).click()
+  await lines.nth(0).click()
+  await expect(log.getByText("It shows here once the command has ended.")).toBeVisible()
+  // Its end is told to the agent, who has nothing to say about it.
+  provider.will({ calls: [] })
+  run("touch three")
+  await expect(log.getByText("at last", { exact: true })).toBeVisible()
+  await expect(lines.nth(0)).not.toContainText("Running")
+
+  await ask("Voltaire", command("seq 1000 1099", 100))
+  await expect(lines).toHaveCount(6)
+  // What does not fit begins at its end, where a program says what went wrong.
+  await lines.nth(0).click()
+  const printed = log.locator("pre", { hasText: "1098" })
+  await expect(printed).toBeVisible()
+  const { above, below } = await printed.evaluate((pre) => {
+    const all = pre.getBoundingClientRect()
+    const box = pre.parentElement!.getBoundingClientRect()
+    return { above: box.top - all.top, below: all.bottom - box.bottom }
+  })
+  expect(above).toBeGreaterThan(100)
+  expect(below).toBeLessThan(2)
+  await lines.nth(0).click()
+  const whose = log.getByRole("group", { name: "Whose" })
+  await whose.getByRole("button", { name: "Voltaire" }).click()
+  await expect(lines).toHaveCount(1)
+  await whose.getByRole("button", { name: "All" }).click()
+  await expect(lines).toHaveCount(6)
+
+  const phone = await browser.newContext({
+    ...devices["Pixel 7"],
+    baseURL,
+    storageState: session,
+    reducedMotion: "reduce",
+  })
+  const small = await phone.newPage()
+  await small.goto(page.url())
+  await part(small, "What agents did here")
+    .getByRole("button", { name: /Exit code 3/ })
+    .click()
+  await expect(small.getByText("<b>bold</b>", { exact: true })).toBeVisible()
+  await fits(small)
+  await phone.close()
+
+  // Taken back, the Space still has it.
+  await holder(page, "Voltaire").getByRole("button", { name: "Take back" }).click()
+  await button(page, "Take it back from Voltaire").click()
+  await expect(holder(page, "Voltaire")).toHaveCount(0)
+  await expect(lines).toHaveCount(6)
   provider.close()
 })
