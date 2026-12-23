@@ -1,0 +1,12 @@
+/bin/
+/letterati
+node_modules/
+/web/dist/
+/web/src/paraglide/
+/web/project.inlang/cache/
+/web/project.inlang/.meta.json
+/web/project.inlang/README.md
+/web/test-results/
+/web/playwright-report/
+.DS_Store
+/.claude/

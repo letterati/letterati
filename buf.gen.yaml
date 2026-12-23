@@ -1,0 +1,19 @@
+# Generates the Go and TypeScript code from proto/. Run `mise run generate`;
+# never edit the output by hand. The Go plugins run at fixed versions through
+# `go run`; protoc-gen-es comes from web/'s lockfile.
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/letterati/letterati/rpc
+plugins:
+  - local: ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]
+    out: rpc
+    opt: paths=source_relative
+  - local: ["go", "run", "connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.0"]
+    out: rpc
+    opt: paths=source_relative
+  - local: web/node_modules/.bin/protoc-gen-es
+    out: web/rpc
+    opt: target=ts

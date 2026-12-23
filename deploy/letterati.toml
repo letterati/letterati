@@ -1,0 +1,11 @@
+# The core of the Compose deployment; mounted at /etc/letterati/letterati.toml.
+
+[server]
+# Inside the container. compose.yaml publishes the port on the host's loopback
+# only, so the Web UI is reachable from this machine and nowhere else.
+listen = "0.0.0.0:7880"
+
+[database]
+# Postgres sits on an internal network and is never published, so this
+# password only matters inside that network.
+url = "postgres://letterati:letterati@postgres:5432/letterati?sslmode=disable"

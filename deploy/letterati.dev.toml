@@ -1,0 +1,8 @@
+# The core `mise run dev` runs on the host. Vite serves the Web UI on 7882 and
+# passes calls on to it. The ports keep clear of compose.yaml.
+
+[server]
+listen = "127.0.0.1:7881"
+
+[database]
+url = "postgres://letterati:letterati@127.0.0.1:56434/letterati?sslmode=disable"

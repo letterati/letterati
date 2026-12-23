@@ -1,0 +1,150 @@
+# Tool versions and the repository's tasks. `mise install` once, then
+# `mise run <task>`; `mise tasks` lists them. The Dockerfile's base images pin
+# the same Go and Node versions; keep them equal.
+
+[env]
+# The tests that need Postgres read this and fail when it is unset
+# (internal/testpg). `mise run test-db` starts the container it points at;
+# set it to use another server.
+LETTERATI_TEST_DATABASE_URL = "{{ env.LETTERATI_TEST_DATABASE_URL | default(value='postgres://postgres:test@127.0.0.1:56433/postgres?sslmode=disable') }}"
+
+[tools]
+go = "1.27.5"
+node = "24.24.0"
+pnpm = "12.30.1"
+buf = "1.76.0"
+"golangci-lint" = "2.16.0"
+sqlc = "1.31.1"
+# `mise watch` runs tasks under it; `mise run dev` restarts the core with it.
+watchexec = "2.9.1"
+
+[tasks.web-install]
+description = "Install the Web UI's dependencies from the lockfile"
+hide = true
+sources = ["web/package.json", "web/pnpm-lock.yaml", "web/pnpm-workspace.yaml", "web/vendor/*.tgz"]
+outputs = ["web/node_modules/.modules.yaml"]
+run = "pnpm --dir web install --frozen-lockfile"
+
+[tasks.generate]
+description = "Regenerate the database, Connect, route and message code"
+depends = ["web-install"]
+run = ["sqlc generate", "buf generate", "pnpm --dir web generate"]
+
+[tasks.generate-check]
+description = "Verify that the committed generated code is current"
+hide = true
+depends = ["generate"]
+run = '''
+# Staged is as good as committed: only what differs from the index counts.
+changed="$(git status --porcelain -- internal/db/dbq rpc web/rpc web/src/routeTree.gen.ts | grep -v '^[AMDR] ' || true)"
+if [ -n "$changed" ]; then
+  echo "Generated code is out of date or not committed. Run 'mise run generate' and commit:" >&2
+  echo "$changed" >&2
+  exit 1
+fi
+'''
+
+[tasks.fmt]
+description = "Format the Go and Web UI sources"
+depends = ["web-install"]
+run = ["golangci-lint fmt ./...", "buf format -w", "pnpm --dir web format"]
+
+[tasks.lint-go]
+hide = true
+run = ["go vet ./...", "golangci-lint run ./...", "buf lint", "buf format -d --exit-code"]
+
+[tasks.lint-web]
+hide = true
+depends = ["web-install"]
+run = "pnpm --dir web lint"
+
+[tasks.lint]
+description = "Lint and check the formatting of everything"
+depends = ["lint-go", "lint-web"]
+
+[tasks.typecheck]
+description = "Typecheck the Web UI"
+depends = ["web-install"]
+run = "pnpm --dir web typecheck"
+
+[tasks.test-db]
+description = "Start the test Postgres if it is not running"
+hide = true
+run = '''
+docker start letterati-test-postgres >/dev/null 2>&1 || \
+  docker run -d --name letterati-test-postgres -e POSTGRES_PASSWORD=test --tmpfs /var/lib/postgresql \
+    -p 127.0.0.1:56433:5432 postgres:18.6-trixie -c max_connections=500 -c fsync=off >/dev/null
+until docker exec letterati-test-postgres pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 0.5; done
+'''
+
+[tasks.test-go]
+description = "Run the Go tests with the race detector"
+depends = ["test-db"]
+run = "go test -race -trimpath ./..."
+
+[tasks.test-web]
+description = "Run the Web UI's unit tests"
+depends = ["web-install"]
+run = "pnpm --dir web test"
+
+[tasks.test-e2e]
+description = "Run the browser tests against the built core"
+depends = ["build", "test-db"]
+env = { LETTERATI_E2E_DATABASE_URL = "{{ env.LETTERATI_TEST_DATABASE_URL | default(value='postgres://postgres:test@127.0.0.1:56433/postgres?sslmode=disable') | replace(from='/postgres?', to='/letterati_e2e?') }}" }
+# A fresh database each time, as after an installation.
+run = [
+  "docker exec letterati-test-postgres psql -q -U postgres -c 'DROP DATABASE IF EXISTS letterati_e2e WITH (FORCE)' -c 'CREATE DATABASE letterati_e2e'",
+  "pnpm --dir web exec playwright install --only-shell chromium",
+  "pnpm --dir web test:e2e",
+]
+
+[tasks.test]
+description = "Run the unit tests"
+depends = ["test-go", "test-web"]
+
+[tasks.build]
+description = "Build bin/letterati with the Web UI in it"
+depends = ["web-install"]
+run = ["pnpm --dir web build", "go build -tags webui -o bin/letterati ./cmd/letterati"]
+
+[tasks.dev-db]
+description = "Start the development Postgres if it is not running"
+hide = true
+run = '''
+docker start letterati-dev-postgres >/dev/null 2>&1 || \
+  docker run -d --name letterati-dev-postgres \
+    -e POSTGRES_USER=letterati -e POSTGRES_PASSWORD=letterati -e POSTGRES_DB=letterati \
+    -v letterati-dev-postgres:/var/lib/postgresql -p 127.0.0.1:56434:5432 postgres:18.6-trixie >/dev/null
+# Over TCP: on its first start the image initialises behind a socket-only
+# server, and the socket would report ready too early.
+until docker exec letterati-dev-postgres pg_isready -h 127.0.0.1 -U letterati >/dev/null 2>&1; do sleep 0.5; done
+'''
+
+[tasks.dev-core]
+description = "Build and run the core on the host"
+depends = ["dev-db"]
+sources = ["go.mod", "go.sum", "cmd/**/*.go", "internal/**/*.go", "internal/**/*.sql", "rpc/**/*.go", "web/*.go", "deploy/letterati.dev.toml"]
+outputs = []
+run = "go build -o bin/letterati-dev ./cmd/letterati && exec bin/letterati-dev serve -config deploy/letterati.dev.toml"
+
+[tasks.dev-core-watch]
+description = "Run the core and restart it whenever its sources change"
+hide = true
+run = "mise watch dev-core --restart"
+
+[tasks.dev-web]
+description = "Run the Vite dev server with hot reload; it proxies /rpc to the core"
+depends = ["web-install"]
+run = "pnpm --dir web dev"
+
+[tasks.dev]
+description = "Run the core and the Web UI with only Postgres in Docker; open http://127.0.0.1:7882"
+depends = ["dev-core-watch", "dev-web"]
+
+[tasks.ci]
+description = "Run every check CI runs, except the image build"
+run = [
+  "mise run generate-check",
+  "mise run lint ::: typecheck ::: test",
+  "mise run test-e2e",
+]

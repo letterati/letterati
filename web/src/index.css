@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./ui/shadcn.css";
+/* One layer, tokens first: styles.css makes some of its sizes smaller. */
+@import "@letterati/tokens/tokens.css" layer(components);
+@import "@letterati/react/styles.css" layer(components);
+@import "@letterati/shadcn/theme.css";
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--lt-font-ui);
+    overscroll-behavior: none;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}

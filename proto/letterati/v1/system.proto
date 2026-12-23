@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// SystemService reports on the running core.
+service SystemService {
+  // Watch says which core is running, at once and then again as a heartbeat,
+  // so the Web UI can tell that it is connected and when the core restarted.
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+}
+
+message WatchRequest {}
+
+message WatchResponse {
+  string version = 1;
+  google.protobuf.Timestamp started_at = 2;
+}

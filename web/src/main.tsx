@@ -1,0 +1,39 @@
+import "@letterati/fonts-latin/index.css"
+import "@fontsource-variable/jetbrains-mono"
+import "./index.css"
+
+import { CSPProvider } from "@base-ui/react/csp-provider"
+import { createRouter, RouterProvider } from "@tanstack/react-router"
+import { StrictMode } from "react"
+import { createRoot } from "react-dom/client"
+
+import { locale } from "@/lib/look"
+import { TooltipProvider } from "@/ui/tooltip"
+
+import { routeTree } from "./routeTree.gen"
+
+const router = createRouter({ routeTree })
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router
+  }
+}
+
+// The core's policy applies a <style> only with the page's nonce.
+const nonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content
+
+/** Messages are plain function calls, so another language draws the page anew. */
+function App() {
+  return <RouterProvider key={locale.use()} router={router} />
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <CSPProvider nonce={nonce}>
+      <TooltipProvider delay={500}>
+        <App />
+      </TooltipProvider>
+    </CSPProvider>
+  </StrictMode>,
+)

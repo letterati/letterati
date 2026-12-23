@@ -1,0 +1,54 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - forbidigo
+    - gosec
+    - misspell
+    - noctx
+    - unconvert
+    - usestdlibvars
+  settings:
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    depguard:
+      rules:
+        connect-only-in-rpcapi:
+          files: ["$all", "!**/internal/rpcapi/**", "!**/rpc/**"]
+          deny:
+            - pkg: connectrpc.com/connect
+              desc: Connect stays in internal/rpcapi
+            - pkg: github.com/letterati/letterati/rpc
+              desc: the generated API stays in internal/rpcapi
+    # Rules that depend on time read clock.Clock, so tests can drive it.
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.(Now|Since|Until|Sleep|After|AfterFunc|Tick|NewTimer|NewTicker)$
+          msg: read time from clock.Clock; network timeouts and context deadlines are the exception
+  exclusions:
+    generated: strict
+    paths:
+      - web/node_modules
+    rules:
+      - path: internal/clock/
+        linters: [forbidigo]
+      # Polling for a goroutine to reach the fake clock takes real time.
+      - path: _test\.go
+        linters: [forbidigo]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/letterati/letterati

@@ -1,0 +1,18 @@
+{
+  "nav_label": "Main",
+  "nav_settings": "Settings",
+  "nav_back": "Back",
+  "empty_title": "No agent yet",
+  "empty_note": "The first letter will be written here.",
+  "missing_title": "Nothing at this address",
+  "missing_home": "Go home",
+  "core_connecting": "Connecting",
+  "core_connected": "Connected",
+  "core_lost": "Can’t reach the core",
+  "settings_appearance": "Appearance",
+  "settings_language": "Language",
+  "settings_core": "Core",
+  "theme_system": "System",
+  "theme_day": "Day",
+  "theme_night": "Night"
+}

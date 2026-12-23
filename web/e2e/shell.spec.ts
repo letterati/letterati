@@ -1,0 +1,49 @@
+import { expect, test } from "@playwright/test"
+
+// A policy that blocks something only says so in the console.
+test.beforeEach(({ page }) => {
+  page.on("console", (m) => {
+    if (m.type() === "error") throw new Error(`console: ${m.text()}`)
+  })
+  page.on("pageerror", (e) => {
+    throw e
+  })
+})
+
+test("language and appearance change at once and are kept", async ({ page }) => {
+  await page.goto("/")
+  await page.getByRole("link", { name: "Settings" }).click()
+  await expect(page.getByText("Connected")).toBeVisible()
+
+  await page.getByRole("button", { name: "简体中文" }).click()
+  await expect(page.getByRole("heading", { name: "设置" })).toBeVisible()
+  await page.getByRole("button", { name: "夜间", exact: true }).click()
+
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "设置" })).toBeVisible()
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "night")
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans")
+})
+
+test.describe("in a Chinese browser", () => {
+  test.use({ locale: "zh-CN" })
+  test("the first visit is in Chinese", async ({ page }) => {
+    await page.goto("/settings")
+    await expect(page.getByRole("heading", { name: "设置" })).toBeVisible()
+  })
+})
+
+test("on a phone settings cover the list and lead back to it", async ({ page, isMobile }) => {
+  test.skip(!isMobile)
+  await page.goto("/settings")
+  const list = page.getByRole("navigation", { name: "Main" })
+  await expect(list).toBeHidden()
+  await page.getByRole("link", { name: "Back" }).click()
+  await expect(list).toBeVisible()
+})
+
+test("an address that is not there leads home", async ({ page }) => {
+  await page.goto("/nowhere")
+  await page.getByRole("link", { name: "Go home" }).click()
+  await expect(page).toHaveURL("/")
+})

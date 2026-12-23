@@ -1,0 +1,18 @@
+{
+  "nav_label": "主导航",
+  "nav_settings": "设置",
+  "nav_back": "返回",
+  "empty_title": "还没有 Agent",
+  "empty_note": "第一封信会在这里写。",
+  "missing_title": "这个地址没有内容",
+  "missing_home": "回到首页",
+  "core_connecting": "正在连接",
+  "core_connected": "已连接",
+  "core_lost": "连不上核心",
+  "settings_appearance": "外观",
+  "settings_language": "语言",
+  "settings_core": "核心",
+  "theme_system": "跟随系统",
+  "theme_day": "日间",
+  "theme_night": "夜间"
+}

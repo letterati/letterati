@@ -1,0 +1,9 @@
+.git
+.github
+bin
+web/node_modules
+web/dist
+web/src/paraglide
+web/test-results
+Dockerfile
+compose.yaml
