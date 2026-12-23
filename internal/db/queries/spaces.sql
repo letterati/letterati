@@ -81,11 +81,11 @@ WHERE space_id = @space_id AND agent_id = @agent_id::uuid AND NOT ending;
 SELECT process_id FROM space_processes WHERE space_id = @space_id;
 
 -- name: ListEndingProcesses :many
-SELECT process_id FROM space_processes WHERE space_id = @space_id AND (ending OR agent_id IS NULL);
+SELECT process_id FROM space_processes WHERE space_id = @space_id AND (ending OR agent_id IS NULL AND NOT by_user);
 
 -- name: CountEndingProcesses :many
 SELECT space_id, count(*)::integer AS ending FROM space_processes
-WHERE ending OR agent_id IS NULL
+WHERE ending OR agent_id IS NULL AND NOT by_user
 GROUP BY space_id;
 
 -- name: ListOldProcesses :many
@@ -96,6 +96,33 @@ UPDATE space_processes SET ending = true WHERE space_id = @space_id AND agent_id
 
 -- name: ForgetProcesses :exec
 DELETE FROM space_processes WHERE space_id = @space_id AND process_id = ANY (@process_ids::text[]);
+
+-- name: HoldSpace :one
+-- Whoever changes who has the Space waits until this transaction is over.
+SELECT id FROM spaces WHERE id = @id FOR SHARE;
+
+-- name: IsExclusive :one
+-- Whether an agent has a Space to itself. No row comes back without a Space.
+SELECT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.mode = 'exclusive') FROM spaces s WHERE s.id = @id;
+
+-- name: RecordUserProcess :exec
+INSERT INTO space_processes (space_id, process_id, by_user, started_at)
+VALUES (@space_id, @process_id, true, @now)
+ON CONFLICT DO NOTHING;
+
+-- name: IsUserProcess :one
+-- Also of one that has to end: nobody else waits for that.
+SELECT EXISTS (SELECT FROM space_processes WHERE space_id = @space_id AND process_id = @process_id AND by_user);
+
+-- name: ListUserProcessesIn :many
+SELECT process_id FROM space_processes WHERE space_id = @space_id AND by_user AND NOT ending;
+
+-- name: EndUserProcesses :exec
+UPDATE space_processes SET ending = true WHERE space_id = @space_id AND by_user;
+
+-- name: KeepSpaceName :exec
+-- Before a Space is deleted, for the rooms that stay.
+UPDATE coding_agents c SET space_name = s.name FROM spaces s WHERE s.id = @id AND c.space_id = s.id;
 
 -- name: ProcessOf :one
 -- Where an agent started a command. ending says that the Space was taken back
