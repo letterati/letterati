@@ -23,7 +23,7 @@ interface Watched {
 
 const rooms = new Map<string, Watched>()
 
-function watched(id: string) {
+export function watched(id: string) {
   let room = rooms.get(id)
   if (!room) {
     const now: Store<Turns | undefined> = store<Turns | undefined>(undefined, () => {
@@ -36,7 +36,7 @@ function watched(id: string) {
   return room
 }
 
-async function load(id: string) {
+export async function load(id: string) {
   const room = watched(id)
   if (room.busy) {
     room.again = true
@@ -71,7 +71,8 @@ listen(({ rooms: told }) => {
     if (now && turn) room.now.set(put(now, turn))
     // The turn that runs is told with every word; any other is asked for.
     const changed = revision !== room.revision && !(turn && turn.id === was)
-    if (now && (changed || room.failed)) void load(id)
+    // The first ones may still be on their way, from before this.
+    if ((now || room.busy) && (changed || room.failed)) void load(id)
     room.revision = revision
   }
 })

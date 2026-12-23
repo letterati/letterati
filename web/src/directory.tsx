@@ -76,6 +76,8 @@ export function Directory({
           if (reason !== "item-press") setOpen(next)
         }}
         onValueChange={(next, { reason }) => {
+          // It closes the list, and is not to take away what was typed.
+          if (reason === "escape-key") return
           const chosen = reason === "item-press"
           if (chosen && !typed) setOpen(false)
           else {
