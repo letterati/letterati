@@ -44,6 +44,28 @@ type Open struct {
 	Grants []json.RawMessage
 	// Instructions are what the core tells it, besides its own.
 	Instructions string
+	// Phrases are what the driver itself has to say.
+	Phrases Phrases
+}
+
+// Phrases are what a driver says on its own account, in the language of the
+// room. It has no words of its own: what a model reads, and what people read,
+// is written in one place for all languages. Where there is a %s, something
+// goes in. The first three are for the model, the others for the user.
+type Phrases struct {
+	// Denied is that the user refused what it asked for, and DeniedBecause the
+	// same with what they said to it.
+	Denied, DeniedBecause string
+	// Stopped is that the user ended what is listed, and that it is not to be
+	// begun again by itself. It comes with the next thing the user says.
+	Stopped string
+	// HeardBefore is a Notice: the program had this input already when it was
+	// ended, so it was not told again and may have been left half done.
+	HeardBefore string
+	// CannotAsk is a Notice: it asked the user for something that cannot be
+	// answered here, a form for example, and was told so. What goes in is who
+	// asked.
+	CannotAsk string
 }
 
 // Settings can change from one turn to the next.
