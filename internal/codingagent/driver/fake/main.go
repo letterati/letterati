@@ -45,8 +45,8 @@
 // that is being done, and its instructions come after those that are left.
 //
 // Commands run with `bash -c` in the directory it was started in. When a
-// request is refused, it says "refused" with the reason, if it was told one,
-// and goes on.
+// request is refused, it says "refused" and goes on; Claude Code says it with
+// the reason it was told, Codex hears that as something said meanwhile.
 //
 // # What it keeps
 //
@@ -95,8 +95,7 @@ func main() {
 
 // vendor is one way to tell of what happens.
 type vendor interface {
-	// say tells of words; last says that nothing comes after them.
-	say(a *agent, text string, last bool)
+	say(a *agent, text string)
 	think(a *agent, text string)
 	command(a *agent, command string, ask bool)
 	background(a *agent, command string)
@@ -122,6 +121,8 @@ type agent struct {
 	report string
 	// turn is what the vendor counts its steps to.
 	turn string
+	// last says that it has nothing to do after this.
+	last bool
 }
 
 type item struct{ text, state string }
@@ -160,16 +161,17 @@ func play(v vendor, a *agent, steps []string, more func() []string) *failure {
 		}
 		word, rest, _ := strings.Cut(steps[0], " ")
 		steps = steps[1:]
+		a.last = len(steps) == 0
 		first, second, _ := strings.Cut(rest, " ")
 		switch word {
 		case "say":
-			v.say(a, rest, len(steps) == 0)
+			v.say(a, rest)
 		case "settings":
-			v.say(a, v.settings(), len(steps) == 0)
+			v.say(a, v.settings())
 		case "instructions":
-			v.say(a, v.instructions(), len(steps) == 0)
+			v.say(a, v.instructions())
 		case "heard":
-			v.say(a, strconv.Itoa(v.heard()), len(steps) == 0)
+			v.say(a, strconv.Itoa(v.heard()))
 		case "think":
 			v.think(a, rest)
 		case "run", "ask":
