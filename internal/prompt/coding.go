@@ -1,6 +1,9 @@
 package prompt
 
-import "github.com/letterati/letterati/internal/rooms"
+import (
+	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/rooms"
+)
 
 // CodingAgent is what a coding agent is told besides its vendor's own
 // instructions.
@@ -28,3 +31,12 @@ func CodingBackground(language string, before []rooms.Line, text string) string 
 // steps, in the language it is spoken to in.
 func CodingLost(language string) string    { return Voice{Language: language}.Say("coding_lost") }
 func CodingSkipped(language string) string { return Voice{Language: language}.Say("coding_skipped") }
+
+// CodingPhrases are what a coding agent's driver has to say.
+func CodingPhrases(language string) driver.Phrases {
+	v := Voice{Language: language}
+	return driver.Phrases{
+		Denied: v.Say("coding_denied"), DeniedBecause: v.Say("coding_denied_because"), Stopped: v.Say("coding_stopped"),
+		HeardBefore: v.Say("coding_heard_before"), CannotAsk: v.Say("coding_cannot_ask"),
+	}
+}

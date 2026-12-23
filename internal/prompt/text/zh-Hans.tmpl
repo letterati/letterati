@@ -468,3 +468,8 @@ Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。�
 {{.Text}}{{end}}
 {{define "coding_lost"}}它自己在那台机器上的记录已经没有了，所以从头开始。它看到了这个聊天室里最近的消息，但不记得自己做过什么。{{end}}
 {{define "coding_skipped"}}它在这里写了一段太长的内容，没有保存。{{end}}
+{{define "coding_denied"}}用户看过了，没有同意。不要换个办法去做同一件事：要么不靠它继续，要么说清楚为什么需要它，然后结束这一轮。{{end}}
+{{define "coding_denied_because"}}用户看过了，没有同意，还说了这些：%s{{end}}
+{{define "coding_stopped"}}下面这些在运行的时候被用户终止了，除非用户要求，不要再启动：%s{{end}}
+{{define "coding_heard_before"}}它的程序结束的时候已经收到过这条消息，所以没有再告诉它一遍。你要它做的事可能只做了一半。{{end}}
+{{define "coding_cannot_ask"}}%s 问了一件在这里没法回答的事，已经告诉它了。{{end}}

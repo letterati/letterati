@@ -271,7 +271,10 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	var was memory
 	_ = json.Unmarshal(c.State, &was) // else nothing is known of the ones before
 	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost}
-	open := driver.Open{Session: c.SessionID, Directory: c.Directory, Settings: w.mem.Settings, Instructions: prompt.CodingAgent(c.Language)}
+	open := driver.Open{
+		Session: c.SessionID, Directory: c.Directory, Settings: w.mem.Settings,
+		Instructions: prompt.CodingAgent(c.Language), Phrases: prompt.CodingPhrases(c.Language),
+	}
 	if err := json.Unmarshal(c.Grants, &open.Grants); err != nil {
 		return time.Time{}, fmt.Errorf("read the grants: %w", err)
 	}

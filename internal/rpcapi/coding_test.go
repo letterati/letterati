@@ -1,0 +1,135 @@
+package rpcapi_test
+
+import (
+	"testing"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+
+	"github.com/letterati/letterati/internal/rpcapi"
+	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
+	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
+)
+
+// No machine is there: what a page is told is what the database has.
+func TestAPageHasCodingAgents(t *testing.T) {
+	c := serve(t)
+	_, h := c.page()
+	c.login(t, h)
+	ctx, url := t.Context(), c.URL+rpcapi.Prefix
+	coding, talks, places := letterativ1connect.NewCodingAgentServiceClient(h, url), letterativ1connect.NewConversationServiceClient(h, url), letterativ1connect.NewRoomServiceClient(h, url)
+	machine, agent, room, user, member, turn, asked := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := c.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, 'Laptop', 'ssh', '{}', '', $2)", machine, start)
+	exec("INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'user', 'Kim', $2)", user, start)
+	exec("INSERT INTO conversations (id, topic, created_at) VALUES ($1, 'The door', $2)", room, start)
+	exec("INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at) VALUES ($1, 'claude', $2, 'Old name', '/work', 'm', '', 'open', 'en', $3)", agent, machine, start)
+	exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (gen_random_uuid(), $1, $2, $3)", room, user, start)
+	exec("INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES ($1, $2, $3, $4)", member, room, agent, start)
+	exec("INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at) VALUES ($1, $2, 'm', 'high', 'open', 'running', $3)", turn, agent, start)
+	exec(`INSERT INTO coding_requests (id, coding_agent_id, turn_id, body, asked_at) VALUES ($1, $2, $3, '{"id": "7", "kind": "edit", "why": "To see.", "files": [{"path": "a", "kind": "create", "diff": "+x", "added": 1}]}', $4)`, asked, agent, turn, start)
+	exec(`INSERT INTO coding_steps (turn_id, key, parent, kind, state, body, brief, started_at, ended_at) VALUES
+		($1, 'e', '', 'edit', 'done', '{"kind": "edit", "state": "done", "files": [{"path": "a", "kind": "change", "diff": "+x\n-y", "added": 1, "removed": 1}]}', '{"kind": "edit", "state": "done", "files": [{"path": "a", "kind": "change", "added": 1, "removed": 1}]}', $2, $2)`, turn, start)
+	exec(`INSERT INTO coding_steps (turn_id, key, parent, kind, state, body, brief, started_at) VALUES
+		($1, 'g', '', 'agent', 'running', '{"kind": "agent", "name": "Look"}', '{"kind": "agent", "name": "Look"}', $2),
+		($1, 'c', 'g', 'command', 'running', '{"kind": "command", "command": "ls", "output": "a"}', '{"kind": "command", "command": "ls"}', $2),
+		($1, 'asked:' || $3::text, '', 'asked', 'running', jsonb_build_object('kind', 'asked', 'request', $3::text), jsonb_build_object('kind', 'asked', 'request', $3::text), $2)`, turn, start, asked)
+	exec(`INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) VALUES ('turn:' || $1::text, 'message', $2, $3, '{"text": "Done."}', $4, '')`, turn, room, member, start)
+
+	watched := c.watch(t, h)
+	if !watched.Receive() || len(watched.Msg().GetRooms()) != 1 {
+		t.Fatalf("watched %v %v", watched.Msg(), watched.Err())
+	}
+	r := watched.Msg().GetRooms()[0]
+	a := r.GetCodingAgent()
+	if len(r.GetMembers()) != 0 || a.GetId() != agent || a.GetVendor() != letterativ1.CodingVendor_CODING_VENDOR_CLAUDE || a.GetSpaceId() != machine || a.GetSpaceName() != "Laptop" || !a.GetAway() || a.GetStopping() || a.GetProblem() != nil ||
+		a.GetSettings().GetModel() != "m" || !a.GetSettings().GetFree() || a.GetDirectory() != "/work" {
+		t.Errorf("room %v", r)
+	}
+	if now := a.GetTurn(); now.GetId() != turn || now.GetState() != letterativ1.CodingState_CODING_STATE_RUNNING || now.GetSteps() != 2 || now.GetFiles() != 1 || now.GetAdded() != 1 || now.GetRemoved() != 1 ||
+		now.GetAt().GetName() != "Look" || now.GetSettings().GetEffort() != "high" {
+		t.Errorf("turn %v", now)
+	}
+	if q := a.GetRequests(); len(q) != 1 || q[0].GetId() != asked || q[0].GetKind() != letterativ1.CodingStep_KIND_EDIT || q[0].GetWhy() != "To see." || q[0].GetFiles()[0].GetDiff() != "+x" || q[0].GetState() != letterativ1.CodingRequest_STATE_WAITING {
+		t.Errorf("requests %v", q)
+	}
+	said, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room}))
+	if err != nil || said.Msg.GetEvents()[0].GetAgentId() != agent || said.Msg.GetEvents()[0].GetMessage().GetTurnId() != turn {
+		t.Errorf("it said %v %v", said, err)
+	}
+
+	turns, err := coding.ListTurns(ctx, connect.NewRequest(&letterativ1.ListTurnsRequest{RoomId: room}))
+	if err != nil || len(turns.Msg.GetTurns()) != 1 || turns.Msg.GetMore() {
+		t.Errorf("turns %v %v", turns, err)
+	}
+	steps, err := coding.ListSteps(ctx, connect.NewRequest(&letterativ1.ListStepsRequest{TurnId: turn}))
+	if err != nil || len(steps.Msg.GetSteps()) != 4 {
+		t.Fatalf("steps %v %v", steps, err)
+	}
+	all := steps.Msg.GetSteps()
+	if all[0].GetEndedAt() == nil || !all[0].GetBrief() || all[2].GetParent() != all[1].GetId() || all[3].GetKind() != letterativ1.CodingStep_KIND_ASKED || all[3].GetRequest().GetId() != asked || all[3].GetRequest().GetFiles()[0].GetDiff() != "" {
+		t.Errorf("steps %v", all)
+	}
+	if then, err := coding.ListSteps(ctx, connect.NewRequest(&letterativ1.ListStepsRequest{TurnId: turn, AfterRevision: steps.Msg.GetRevision()})); err != nil || len(then.Msg.GetSteps()) != 0 || then.Msg.GetRevision() != steps.Msg.GetRevision() {
+		t.Errorf("nothing new, but %v %v", then, err)
+	}
+	if one, err := coding.GetStep(ctx, connect.NewRequest(&letterativ1.GetStepRequest{Id: all[2].GetId()})); err != nil || one.Msg.GetStep().GetOutput() != "a" || one.Msg.GetStep().GetBrief() {
+		t.Errorf("a step %v %v", one, err)
+	}
+
+	if _, err := coding.ChangeCodingAgent(ctx, connect.NewRequest(&letterativ1.ChangeCodingAgentRequest{RoomId: room, Settings: &letterativ1.CodingSettings{Effort: "low"}})); err != nil {
+		t.Error(err)
+	}
+	answer := func(id string, how letterativ1.AnswerRequest_Verdict) error {
+		_, err := coding.Answer(ctx, connect.NewRequest(&letterativ1.AnswerRequest{RequestId: id, Verdict: how}))
+		return err
+	}
+	const yes, room4all = letterativ1.AnswerRequest_VERDICT_APPROVE, letterativ1.AnswerRequest_VERDICT_APPROVE_ROOM
+	failures := map[string]struct {
+		want connect.Code
+		err  error
+	}{
+		"no verdict":        {connect.CodeInvalidArgument, answer(asked, 0)},
+		"not for the room":  {connect.CodeInvalidArgument, answer(asked, room4all)},
+		"no such request":   {connect.CodeNotFound, answer(uuid.NewString(), yes)},
+		"an answer":         {0, answer(asked, yes)},
+		"the same again":    {connect.CodeFailedPrecondition, answer(asked, yes)},
+		"not an id":         {connect.CodeInvalidArgument, answer("x", yes)},
+		"a vendor":          {connect.CodeInvalidArgument, second(coding.OpenCodingRoom(ctx, connect.NewRequest(&letterativ1.OpenCodingRoomRequest{Id: uuid.NewString(), SpaceId: machine, Text: "x"})))},
+		"away":              {connect.CodeFailedPrecondition, second(coding.LookAround(ctx, connect.NewRequest(&letterativ1.LookAroundRequest{SpaceId: machine})))},
+		"no such Space":     {connect.CodeNotFound, second(coding.LookAround(ctx, connect.NewRequest(&letterativ1.LookAroundRequest{SpaceId: uuid.NewString()})))},
+		"directories there": {connect.CodeFailedPrecondition, second(coding.ListDirectories(ctx, connect.NewRequest(&letterativ1.ListDirectoriesRequest{SpaceId: machine})))},
+		"no such room":      {connect.CodeNotFound, second(coding.ListTurns(ctx, connect.NewRequest(&letterativ1.ListTurnsRequest{RoomId: uuid.NewString()})))},
+		"no such step":      {connect.CodeNotFound, second(coding.GetStep(ctx, connect.NewRequest(&letterativ1.GetStepRequest{Id: 1 << 40})))},
+		"an agent invited":  {connect.CodeFailedPrecondition, second(places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: uuid.NewString()})))},
+	}
+	for name, f := range failures {
+		if f.err == nil && f.want == 0 {
+			continue
+		}
+		if got := connect.CodeOf(f.err); f.err == nil || got != f.want {
+			t.Errorf("%s: %v, want %v", name, f.err, f.want)
+		}
+	}
+
+	exec("DELETE FROM spaces")
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Hello?"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("said with the Space gone: %v", err)
+	}
+	for watched.Receive() {
+		if a := watched.Msg().GetRooms()[0].GetCodingAgent(); a.GetSpaceId() == "" {
+			if a.GetSpaceName() != "Old name" || a.GetAway() {
+				t.Errorf("without its Space it is %v", a)
+			}
+			break
+		}
+		c.clock.Advance(1 << 40)
+	}
+}
+
+func second[T any](_ T, err error) error { return err }

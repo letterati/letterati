@@ -240,3 +240,91 @@ func TestCommandsOnTheWayBack(t *testing.T) {
 		t.Errorf("left: %s, %v", left, err)
 	}
 }
+
+// Coding agents come and go with their rooms, and nothing of an agent's
+// changes.
+func TestCodingAgentsComeAndGo(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.UpTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	const user, agent, home, wrote, member, thinks, machine = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002",
+		"00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000004", "00000000-0000-0000-0000-000000000005",
+		"00000000-0000-0000-0000-000000000006", "00000000-0000-0000-0000-000000000007"
+	const coding, room, there, inside, turn, asked = "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000012",
+		"00000000-0000-0000-0000-000000000013", "00000000-0000-0000-0000-000000000014", "00000000-0000-0000-0000-000000000015", "00000000-0000-0000-0000-000000000016"
+	exec := func(queries ...string) {
+		t.Helper()
+		for _, q := range queries {
+			if _, err := pool.Exec(ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	}
+	exec("INSERT INTO persons VALUES ('"+user+"', 'user', 'Kim', now()), ('"+agent+"', 'agent', 'Ferney', now())",
+		"INSERT INTO conversations (id, created_at) VALUES ('"+home+"', now())",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ('"+wrote+"', '"+home+"', '"+user+"', now()), ('"+member+"', '"+home+"', '"+agent+"', now())",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) VALUES ('"+agent+"', '"+home+"', '', 'Kim', 'en', now())",
+		"INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ('"+machine+"', 'Laptop', 'ssh', '{}', '', now())",
+		"INSERT INTO space_grants (space_id, agent_id, mode, note, main, created_at) VALUES ('"+machine+"', '"+agent+"', 'authorized', '', false, now())",
+		"INSERT INTO space_processes (space_id, process_id, agent_id, started_at) VALUES ('"+machine+"', 'theirs', '"+agent+"', now())",
+		"INSERT INTO contexts (id, member_id, system, memory, tools, created_at) VALUES ('"+thinks+"', '"+member+"', '', '', '[]', now())",
+		`INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) VALUES ('1', 'message', '`+home+`', '`+wrote+`', '{"text":"Hello."}', now(), '')`,
+		"INSERT INTO deliveries SELECT id, '"+member+"', 'handled', true FROM events",
+		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id) SELECT '"+agent+"', 1, 'heard', now(), '"+thinks+"', id FROM events",
+		"INSERT INTO context_items VALUES ('"+thinks+"', 1, '"+agent+"', 1)")
+	tables := []string{"persons", "conversations", "members", "agents", "spaces", "space_grants", "space_processes", "contexts", "events", "deliveries", "timeline", "context_items"}
+	all := func() map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		for _, table := range tables {
+			var rows string
+			if err := pool.QueryRow(ctx, "SELECT COALESCE(string_agg(to_jsonb(t)::text, chr(10) ORDER BY to_jsonb(t)::text), '') FROM "+table+" t").Scan(&rows); err != nil || rows == "" {
+				t.Fatalf("%s: %q %v", table, rows, err)
+			}
+			out[table] = rows
+		}
+		return out
+	}
+	before := all()
+	if _, err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at) VALUES ('"+coding+"', 'codex', '"+machine+"', 'Laptop', '/', '', '', 'config', 'en', now())",
+		"INSERT INTO conversations (id, topic, created_at) VALUES ('"+room+"', 'Paint', now())",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ('"+there+"', '"+room+"', '"+user+"', now())",
+		"INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES ('"+inside+"', '"+room+"', '"+coding+"', now())",
+		`INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) VALUES ('2', 'message', '`+room+`', '`+there+`', '{"text":"Paint it."}', now(), ''), ('3', 'message', '`+room+`', '`+inside+`', '{"text":"Done."}', now(), '')`,
+		"INSERT INTO deliveries SELECT id, '"+inside+"', 'handled', true FROM events WHERE request_id = '2'",
+		"INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at, ended_at, after_event_id) SELECT '"+turn+"', '"+coding+"', '', '', 'config', 'done', now(), now(), id FROM events WHERE request_id = '2'",
+		"INSERT INTO coding_steps (turn_id, key, parent, kind, state, body, brief, started_at) VALUES ('"+turn+"', 'a', '', 'words', 'done', '{}', '{}', now())",
+		"INSERT INTO coding_requests (id, coding_agent_id, turn_id, body, asked_at) VALUES ('"+asked+"', '"+coding+"', '"+turn+"', '{}', now())",
+		"INSERT INTO space_processes (space_id, process_id, by_user, started_at) VALUES ('"+machine+"', 'coding', true, now())")
+	for name, q := range map[string]string{
+		"a member who is nobody": "INSERT INTO members (id, conversation_id, joined_at) VALUES (gen_random_uuid(), '" + room + "', now())",
+		"a member who is both":   "UPDATE members SET person_id = '" + user + "' WHERE id = '" + inside + "'",
+		"a process of both":      "UPDATE space_processes SET by_user = true WHERE process_id = 'theirs'",
+	} {
+		if _, err := pool.Exec(ctx, q); err == nil {
+			t.Errorf("there is %s", name)
+		}
+	}
+	if _, err := m.DownTo(ctx, 11); err != nil {
+		t.Fatalf("and back: %v", err)
+	}
+	// Nobody has it now, so it is ended.
+	if tag, err := pool.Exec(ctx, "DELETE FROM space_processes WHERE process_id = 'coding' AND agent_id IS NULL"); err != nil || tag.RowsAffected() != 1 {
+		t.Errorf("the process of the coding agent: %v %v", tag, err)
+	}
+	after := all()
+	for _, table := range tables {
+		if before[table] != after[table] {
+			t.Errorf("%s was %s\nand is %s", table, before[table], after[table])
+		}
+	}
+}

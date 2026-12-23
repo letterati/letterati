@@ -617,6 +617,28 @@ func TestLookAround(t *testing.T) {
 	if err != nil || len(found) != 2 || found[0].Vendor != "codex" || found[0].Failure == "" || !found[1].Installed || found[1].Version != "toy 1" || len(recent) != 0 {
 		t.Errorf("found %+v %v %v", found, recent, err)
 	}
+	// What was found is remembered for a while, unless something failed.
+	look := func(again bool) string {
+		t.Helper()
+		found, _, err := d.host.LookAround(t.Context(), d.ID, again)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found[0].Version
+	}
+	d.host.Drivers["codex"] = toy{}
+	if got := look(false); got != "toy 1" {
+		t.Errorf("then there is %q", got)
+	}
+	delete(d.host.Drivers, "codex")
+	if a, b := look(false), look(true); a != "toy 1" || b != "" {
+		t.Errorf("remembered %q, looked again %q", a, b)
+	}
+	d.clock.Advance(5 * time.Minute)
+	if got := look(false); got != "" {
+		t.Errorf("after five minutes %q", got)
+	}
+
 	home := d.Machine.Home
 	d.Machine.Root("cd " + home + " && mkdir -p b a/.git .c && touch f && ln -s a link && ln -s nowhere bad")
 	at, err := d.host.Directories(t.Context(), d.ID, "")
