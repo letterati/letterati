@@ -44,10 +44,13 @@ export interface Line {
   last: boolean
 }
 
+const textOf = ({ body }: Event) =>
+  body.case === "letter" || body.case === "message" ? body.value.text : ""
+
 export function lines(events: Event[], sent: Sent[]): Line[] {
   const all = [
     ...events.flatMap((event) =>
-      event.body.value?.text
+      textOf(event)
         ? [
             {
               // What was sent keeps its place on the page when it arrives.
@@ -55,7 +58,7 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
               own: !event.agentId,
               at: event.at ? timestampMs(event.at) : 0,
               event,
-              text: event.body.value.text,
+              text: textOf(event),
             },
           ]
         : [],

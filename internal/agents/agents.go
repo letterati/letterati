@@ -24,17 +24,18 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/rooms"
 )
 
 var (
 	// ErrInvalid means that a letter lacks a name, that a message has no
 	// words, or that either is far too long.
-	ErrInvalid = errors.New("it lacks what it needs, or is too long")
+	ErrInvalid = rooms.ErrInvalid
 	// ErrExists means that the letter has been read, or is being read.
 	ErrExists = errors.New("the agent has its first letter already")
 	// ErrNobody means that there is no such conversation, or nobody awake
 	// in it.
-	ErrNobody = errors.New("nobody is there to hear it")
+	ErrNobody = rooms.ErrNobody
 )
 
 const (
@@ -45,9 +46,12 @@ const (
 // Agent is one of the agents.
 type Agent struct {
 	ID uuid.UUID
-	// Member is the agent in its main conversation, Conversation.
+	// Member is the agent in Conversation: its main one, or that OfMember was
+	// asked for.
 	Member, Conversation uuid.UUID
-	Name, About          string
+	// Room says that Conversation is a room.
+	Room        bool
+	Name, About string
 	// UserName is what it calls the user; empty when they did not say.
 	UserName string
 	Language string
@@ -55,7 +59,8 @@ type Agent struct {
 	Hue *int
 	// Awake is false until a model first answered as this agent.
 	Awake bool
-	// Problem is why it cannot go on; nil when nothing is in its way.
+	// Problem is why it cannot go on in Conversation; nil when nothing is in
+	// its way there.
 	Problem *Problem
 
 	// These two only List tells. Model is the one it has of its own to talk
@@ -103,31 +108,18 @@ type First struct {
 
 func (f *First) clean() error {
 	for _, s := range []*string{&f.To, &f.Sign, &f.Place, &f.Text, &f.About} {
-		*s = clean(*s)
+		*s = events.Clean(*s)
 	}
 	for _, s := range []string{f.To, f.Sign, f.Place} {
 		if utf8.RuneCountInString(s) > maxName || strings.ContainsAny(s, "\r\n") {
 			return ErrInvalid
 		}
 	}
-	f.TZ = known(f.TZ)
+	f.TZ = events.Zone(f.TZ)
 	if f.Agent == uuid.Nil || f.To == "" || utf8.RuneCountInString(f.Text)+utf8.RuneCountInString(f.About) > maxText || !slices.Contains(prompt.Languages, f.Language) {
 		return ErrInvalid
 	}
 	return nil
-}
-
-// clean leaves out what Postgres cannot keep, and the space around it.
-func clean(s string) string {
-	return strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), ""))
-}
-
-// known is the zone, or nothing when it is none.
-func known(tz string) string {
-	if _, err := time.LoadLocation(tz); err != nil {
-		return ""
-	}
-	return tz
 }
 
 // Write makes an agent and sends it its first letter, which wakes it. A
@@ -245,7 +237,7 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, f First, user uuid.UUID, 
 	if err != nil {
 		return err
 	}
-	return events.Deliver(ctx, tx, id, member, now, true)
+	return events.Wake(ctx, tx, id, member, now, now)
 }
 
 // rewrite replaces a letter nobody has read.
@@ -262,6 +254,7 @@ func (s *Store) rewrite(ctx context.Context, tx pgx.Tx, f First, a Agent, now ti
 		func() error {
 			return q.PutAgent(ctx, dbq.PutAgentParams{PersonID: a.ID, MainConversationID: a.Conversation, About: f.About, UserName: f.Sign, Language: f.Language})
 		},
+		func() error { _, err := q.ClearProblem(ctx, a.Member); return err },
 		func() error {
 			return q.RewriteEvent(ctx, dbq.RewriteEventParams{RequestID: requestID(a.ID), Payload: payload, OccurredAt: now, Tz: f.TZ})
 		},
@@ -288,7 +281,7 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 	}
 	out := make([]Agent, len(rows))
 	for i, r := range rows {
-		if out[i], err = fromRow(r.Person, r.Agent, r.MemberID); err != nil {
+		if out[i], err = fromRow(r.Person, r.Agent, r.MemberID, r.Problem); err != nil {
 			return nil, err
 		}
 		out[i].Unread = int(r.Unread)
@@ -305,12 +298,12 @@ func (s *Store) OfMember(ctx context.Context, member uuid.UUID) (Agent, error) {
 	if err != nil {
 		return Agent{}, fmt.Errorf("read the agent of member %s: %w", member, err)
 	}
-	a, err := fromRow(r.Person, r.Agent, member)
-	a.Conversation = r.ConversationID
+	a, err := fromRow(r.Person, r.Agent, member, r.Problem)
+	a.Conversation, a.Room = r.ConversationID, r.ConversationID != a.Conversation
 	return a, err
 }
 
-func fromRow(p dbq.Person, r dbq.Agent, member uuid.UUID) (Agent, error) {
+func fromRow(p dbq.Person, r dbq.Agent, member uuid.UUID, problem []byte) (Agent, error) {
 	a := Agent{
 		ID: p.ID, Member: member, Conversation: r.MainConversationID, Name: p.Name, About: r.About,
 		UserName: r.UserName, Language: r.Language, Awake: r.AwakeAt != nil,
@@ -319,70 +312,32 @@ func fromRow(p dbq.Person, r dbq.Agent, member uuid.UUID) (Agent, error) {
 		hue := int(*r.Hue)
 		a.Hue = &hue
 	}
-	if r.Problem != nil {
-		if err := json.Unmarshal(r.Problem, &a.Problem); err != nil {
-			return Agent{}, fmt.Errorf("the problem of agent %s: %w", p.ID, err)
-		}
+	var err error
+	a.Problem, err = ReadProblem(problem)
+	return a, err
+}
+
+// ReadProblem is why somebody cannot go on in a conversation, as it is kept
+// with them as a member; nil when nothing is in their way.
+func ReadProblem(raw []byte) (*Problem, error) {
+	if raw == nil {
+		return nil, nil
 	}
-	return a, nil
+	var p Problem
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("read a problem: %w", err)
+	}
+	return &p, nil
 }
 
 // Said is something the user says in a conversation.
-type Said struct {
-	Conversation uuid.UUID
-	// ID is the page's own for it. It counts once, however often it comes.
-	ID   uuid.UUID
-	Text string
-	TZ   string
-}
-
-// UserRequest is the request id of what the user said, before the page's own.
-const UserRequest = "user:"
+type Said = rooms.Said
 
 // Say records what the user says and delivers it to the agents there. One
 // that failed tries again with it.
 func (s *Store) Say(ctx context.Context, m Said) error {
-	m.Text, m.TZ = clean(m.Text), known(m.TZ)
-	if m.Text == "" || utf8.RuneCountInString(m.Text) > maxText {
-		return ErrInvalid
-	}
-	now := s.clock.Now()
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		members, err := dbq.New(tx).MembersOf(ctx, m.Conversation)
-		if err != nil {
-			return err
-		}
-		var author uuid.UUID
-		var to []uuid.UUID
-		for _, one := range members {
-			switch {
-			case one.Kind == "user":
-				author = one.ID
-			case one.Awake:
-				to = append(to, one.ID)
-			}
-		}
-		if author == uuid.Nil || len(to) == 0 {
-			return ErrNobody
-		}
-		id, fresh, err := events.Record(ctx, tx, events.New{
-			RequestID: UserRequest + m.ID.String(), Kind: events.KindMessage, Conversation: m.Conversation, Author: author,
-			Payload: events.Message{Text: m.Text}, At: now, TZ: m.TZ,
-		})
-		if err != nil || !fresh {
-			return err
-		}
-		if _, err := dbq.New(tx).MarkRead(ctx, dbq.MarkReadParams{EventID: id, ConversationID: &m.Conversation}); err != nil {
-			return err
-		}
-		for _, member := range to {
-			if err := events.Deliver(ctx, tx, id, member, now, false); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if errors.Is(err, ErrNobody) {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return rooms.Say(ctx, tx, m, s.clock.Now()) })
+	if errors.Is(err, ErrNobody) || errors.Is(err, ErrInvalid) {
 		return err
 	}
 	if err != nil {
@@ -428,10 +383,10 @@ func (s *Store) SetLanguage(ctx context.Context, language string) error {
 	return nil
 }
 
-// Fail writes down why an agent cannot go on, and wakes it again after a
-// while. It reports whether it does: one that has never been awake is left
-// alone, since whoever wrote to it has the letter back, and sends it again;
-// and one may be gone.
+// Fail writes down why an agent cannot go on in a conversation, and wakes it
+// there again after a while. It reports whether it does: one that has never
+// been awake is left alone, since whoever wrote to it has the letter back, and
+// sends it again; and one may be gone, or its room stopped.
 func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time.Duration) (bool, error) {
 	a, err := s.OfMember(ctx, member)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -444,13 +399,25 @@ func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time
 	if err != nil {
 		return true, err
 	}
-	now := s.clock.Now()
+	now, again := s.clock.Now(), a.Awake
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		if err := q.SetProblem(ctx, dbq.SetProblemParams{PersonID: a.ID, Problem: raw}); err != nil {
+		// Nobody is stopped or taken out of a room meanwhile.
+		if err := q.LockInstallation(ctx); err != nil {
 			return err
 		}
-		if a.Awake {
+		stands, err := rooms.Stand(ctx, tx, member)
+		if err != nil {
+			return err
+		}
+		if stands[member].Out {
+			again = false
+			return q.DropWake(ctx, member)
+		}
+		if err := q.SetProblem(ctx, dbq.SetProblemParams{MemberID: member, Problem: raw}); err != nil {
+			return err
+		}
+		if again {
 			return q.DelayWake(ctx, dbq.DelayWakeParams{MemberID: member, DueAt: now.Add(wait), Now: now})
 		}
 		return q.DropWake(ctx, member)
@@ -459,5 +426,5 @@ func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time
 		return true, fmt.Errorf("write down the problem of agent %s: %w", a.ID, err)
 	}
 	s.bell.Ring()
-	return a.Awake, nil
+	return again, nil
 }

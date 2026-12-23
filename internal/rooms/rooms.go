@@ -1,0 +1,463 @@
+// Package rooms is about who is in a conversation, and who wakes for what is
+// said there. A room is a conversation that is no agent's main one: the user
+// is in it with one agent or several.
+//
+// Whatever changes a room, or is said anywhere, is one transaction that holds
+// the installation (dbq.LockInstallation), so that these happen one after
+// another. An agent's own doings are in calls.go, the user's in user.go.
+package rooms
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+)
+
+var (
+	// ErrInvalid means that something has no words, or far too many.
+	ErrInvalid = errors.New("it lacks what it needs, or is too long")
+	// ErrNobody means that there is no such conversation, or nobody awake
+	// in it, or none of those it was meant for.
+	ErrNobody = errors.New("nobody is there to hear it")
+)
+
+const (
+	// MaxTopic is how long a topic may be, in characters.
+	MaxTopic = 80
+	// maxText is how long one message of the user's may be.
+	maxText = 50_000
+	// fromText is how much of the first message a room the user opens is
+	// called by.
+	fromText = 40
+)
+
+// Agents that wake each other go on without a pause for as many messages, and
+// then more and more slowly, until the user says something. They may well have
+// something to settle; but nobody may be there to read it, and it costs.
+const (
+	Free       = 6
+	FirstPause = 30 * time.Second
+	LastPause  = time.Hour
+)
+
+// pause is how long whoever is named waits, when agents have said as much
+// since the user last did.
+func pause(words int) time.Duration {
+	wait := LastPause
+	if n := words - Free - 1; n < 0 {
+		wait = 0
+	} else if n < 7 { // 30 s doubled seven times is more than an hour
+		wait = min(wait, FirstPause<<n)
+	}
+	return wait
+}
+
+// mayOpen says who may be in a room together: the user, with one agent or
+// more, all of them awake. Everything else is written for whoever is there.
+func mayOpen(people []Person) bool {
+	users, agents := 0, 0
+	for _, p := range people {
+		if p.User {
+			users++
+		} else {
+			agents++
+		}
+	}
+	return users == 1 && agents > 0
+}
+
+// place is a conversation with everybody who is or was in it.
+type place struct {
+	dbq.Conversation
+	main    bool
+	members []dbq.MembersOfRow
+}
+
+// enter reads a conversation and holds it as it is, until the transaction
+// ends. It returns ErrNobody when there is none.
+func enter(ctx context.Context, tx pgx.Tx, id uuid.UUID) (place, error) {
+	q := dbq.New(tx)
+	if err := q.LockInstallation(ctx); err != nil {
+		return place{}, err
+	}
+	c, err := q.GetConversation(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return place{}, ErrNobody
+	}
+	if err != nil {
+		return place{}, fmt.Errorf("read conversation %s: %w", id, err)
+	}
+	p := place{Conversation: c.Conversation, main: c.Main}
+	if p.members, err = q.MembersOf(ctx, id); err != nil {
+		return place{}, fmt.Errorf("the members of conversation %s: %w", id, err)
+	}
+	return p, nil
+}
+
+func pick(people []Person, want func(Person) bool) []Person {
+	return slices.DeleteFunc(slices.Clone(people), func(p Person) bool { return !want(p) })
+}
+
+// open makes a room with somebody in it. It reports false when there is one
+// with that id already.
+func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, topic string, people []Person, now time.Time) (place, bool, error) {
+	if n, err := dbq.New(tx).OpenRoom(ctx, dbq.OpenRoomParams{ID: id, Topic: topic, Now: now}); err != nil || n == 0 {
+		return place{}, false, err
+	}
+	if !mayOpen(people) {
+		return place{}, false, ErrNobody
+	}
+	p := place{Conversation: dbq.Conversation{ID: id, Topic: topic, CreatedAt: now}}
+	for _, one := range people {
+		if _, err := p.bring(ctx, tx, one, now); err != nil {
+			return place{}, false, err
+		}
+	}
+	return p, true, nil
+}
+
+// agents are those present that can hear something, in the order they first
+// came.
+func (p place) agents() []uuid.UUID {
+	var out []uuid.UUID
+	for _, m := range p.members {
+		if m.Present && m.Awake {
+			out = append(out, m.ID)
+		}
+	}
+	return out
+}
+
+// of is a person as a member who is present; Nil when they are not.
+func (p place) of(person uuid.UUID) uuid.UUID {
+	for _, m := range p.members {
+		if m.Present && m.PersonID == person {
+			return m.ID
+		}
+	}
+	return uuid.Nil
+}
+
+func (p place) user() uuid.UUID {
+	for _, m := range p.members {
+		if m.Kind == "user" && m.Present {
+			return m.ID
+		}
+	}
+	return uuid.Nil
+}
+
+// words are something that was said.
+type words struct {
+	event  int64
+	by     uuid.UUID
+	byUser bool
+	// to are the members it names; none when it is for everybody.
+	to []uuid.UUID
+	at time.Time
+}
+
+// tell brings what was said to everybody else who is there, in any
+// conversation, and says who wakes. What the user says wakes those it names,
+// or else everybody, one after another; each time another one begins. What an
+// agent says wakes only those it names, and the more agents have said without
+// the user, the later.
+func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
+	there, wait := p.agents(), time.Duration(0)
+	var err error
+	if w.byUser {
+		there, err = p.turned(ctx, tx, there, w.event)
+	} else if len(w.to) > 0 {
+		wait, err = slowness(ctx, tx, p.ID, w.event)
+	}
+	if err != nil {
+		return err
+	}
+	for i, member := range there {
+		named := slices.Contains(w.to, member)
+		switch {
+		case member == w.by:
+			continue
+		case w.byUser && (named || len(w.to) == 0):
+			err = events.WakeWhenQuiet(ctx, tx, w.event, member, w.at, i)
+		case !w.byUser && named:
+			err = events.Wake(ctx, tx, w.event, member, w.at, w.at.Add(wait+time.Duration(i)*time.Millisecond))
+		default:
+			err = events.Deliver(ctx, tx, w.event, member)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// turned is whose turn it is, one after another: the order in which they came,
+// begun one further with every message that is for everybody.
+func (p place) turned(ctx context.Context, tx pgx.Tx, there []uuid.UUID, event int64) ([]uuid.UUID, error) {
+	if len(there) < 2 {
+		return there, nil
+	}
+	n, err := dbq.New(tx).CountUnnamed(ctx, dbq.CountUnnamedParams{ConversationID: &p.ID, Before: event})
+	if err != nil {
+		return nil, fmt.Errorf("whose turn it is: %w", err)
+	}
+	first := int(n % int64(len(there)))
+	return slices.Concat(there[first:], there[:first]), nil
+}
+
+// slowness is how long after an event whoever it names wakes. It is counted
+// from the events themselves.
+func slowness(ctx context.Context, tx pgx.Tx, room uuid.UUID, event int64) (time.Duration, error) {
+	n, err := dbq.New(tx).CountAgentsWords(ctx, dbq.CountAgentsWordsParams{ConversationID: &room, Upto: event})
+	if err != nil {
+		return 0, fmt.Errorf("count what agents said: %w", err)
+	}
+	return pause(int(n)), nil
+}
+
+// announce records what became of a room and tells those who are there. It is
+// no reason to wake, but for the one that was brought in, if any.
+func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any, by, brought uuid.UUID, now time.Time) error {
+	zone, err := dbq.New(tx).LastZone(ctx)
+	if err != nil {
+		return err
+	}
+	id, _, err := events.Record(ctx, tx, events.New{
+		RequestID: kind + ":" + uuid.NewString(), Kind: kind, Conversation: p.ID, Author: by, Payload: payload, At: now, TZ: zone,
+	})
+	if err != nil {
+		return err
+	}
+	for _, member := range p.agents() {
+		if member == by || member == brought {
+			continue
+		}
+		if err := events.Deliver(ctx, tx, id, member); err != nil {
+			return err
+		}
+	}
+	if brought == uuid.Nil {
+		return nil
+	}
+	if p.StoppedAt != nil {
+		return events.Deliver(ctx, tx, id, brought)
+	}
+	var wait time.Duration
+	if by != p.user() {
+		if wait, err = slowness(ctx, tx, p.ID, id); err != nil {
+			return err
+		}
+	}
+	return events.Wake(ctx, tx, id, brought, now, now.Add(wait))
+}
+
+// bring makes somebody a member, or one again.
+func (p *place) bring(ctx context.Context, tx pgx.Tx, person Person, now time.Time) (uuid.UUID, error) {
+	id, err := dbq.New(tx).Join(ctx, dbq.JoinParams{ID: uuid.New(), ConversationID: p.ID, PersonID: person.ID, Now: now})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("bring %s into %s: %w", person.ID, p.ID, err)
+	}
+	if p.members, err = dbq.New(tx).MembersOf(ctx, p.ID); err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+// part takes a member out. It wakes there no more, and what it has not seen
+// waits for it, should it come back.
+func (p *place) part(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error {
+	q := dbq.New(tx)
+	if err := q.Leave(ctx, dbq.LeaveParams{ID: member, Now: now}); err != nil {
+		return fmt.Errorf("take %s out of %s: %w", member, p.ID, err)
+	}
+	if err := q.DropWake(ctx, member); err != nil {
+		return err
+	}
+	for i := range p.members {
+		if p.members[i].ID == member {
+			p.members[i].Present = false
+		}
+	}
+	return nil
+}
+
+// Rest ends a member's wake. When something came that it has not seen and has
+// to wake for, it wakes again: for the user as soon as they are quiet, and for
+// what agents said no earlier than for anything else they say.
+func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID) error {
+	q := dbq.New(tx)
+	if err := q.LockInstallation(ctx); err != nil {
+		return err
+	}
+	reasons, err := q.Reasons(ctx, member)
+	if err != nil {
+		return fmt.Errorf("what is left for member %s: %w", member, err)
+	}
+	if len(reasons) == 0 {
+		return q.DropWake(ctx, member)
+	}
+	var due time.Time
+	for _, r := range reasons {
+		if r.ByUser || r.ConversationID == nil {
+			return nil // it has a time of its own already
+		}
+		wait, err := slowness(ctx, tx, *r.ConversationID, r.ID)
+		if err != nil {
+			return err
+		}
+		if at := r.OccurredAt.Add(wait); due.IsZero() || at.Before(due) {
+			due = at
+		}
+	}
+	return q.DelayWake(ctx, dbq.DelayWakeParams{MemberID: member, DueAt: due, Now: reasons[0].OccurredAt})
+}
+
+// Standing is how a member stands in its conversation.
+type Standing struct {
+	// Out means that it is not there, or that nobody wakes there now.
+	Out bool
+	// Halted is the last event that ended whatever it was doing there; 0 when
+	// none did. What it thought of before that has no effect any more.
+	Halted int64
+}
+
+// Stand tells how members stand.
+func Stand(ctx context.Context, q dbq.DBTX, members ...uuid.UUID) (map[uuid.UUID]Standing, error) {
+	rows, err := dbq.New(q).Standing(ctx, members)
+	if err != nil {
+		return nil, fmt.Errorf("who is still there: %w", err)
+	}
+	out := make(map[uuid.UUID]Standing, len(rows))
+	for _, r := range rows {
+		out[r.ID] = Standing{Out: !r.Present || r.Stopped, Halted: r.Halted}
+	}
+	return out, nil
+}
+
+// Person is somebody who may be in a room.
+type Person struct {
+	ID   uuid.UUID
+	User bool
+	// Name is what an agent calls them. No two have the same.
+	Name  string
+	About string
+}
+
+// maxShown is how much of a name is shown, and maxAbout how much of what the
+// user wrote about an agent.
+const (
+	maxShown = 60
+	maxAbout = 200
+)
+
+// People are the user, whom the one that asks calls by a name of its own, and
+// every agent that is awake. An agent that is called like somebody before it
+// has a number behind its name; it woke later, so that no name changes when
+// another comes. self is the word for the one that asks, which is nobody's
+// name.
+func People(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error) {
+	rows, err := dbq.New(q).ListPeople(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("who there is: %w", err)
+	}
+	var out []Person
+	for _, r := range rows {
+		p := Person{ID: r.ID, User: r.Kind == "user", Name: Plain(r.Name, maxShown), About: Plain(r.About, maxAbout)}
+		if p.User {
+			p.Name = Plain(user, maxShown)
+		} else if !r.Awake {
+			continue
+		}
+		if p.Name == "" {
+			p.Name = "?"
+		}
+		for n, name := 2, p.Name; strings.EqualFold(p.Name, self) || Find(out, p.Name) != nil; n++ {
+			p.Name = fmt.Sprintf("%s (%d)", name, n)
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// Find returns who is called so; nil when nobody is.
+func Find(people []Person, name string) *Person {
+	name = strings.TrimPrefix(Plain(name, maxShown+10), "@")
+	for i := range people {
+		if strings.EqualFold(people[i].Name, name) {
+			return &people[i]
+		}
+	}
+	return nil
+}
+
+// Names are what everybody is called, by their id as a person and as a member
+// of a conversation. self is the word for the one that asks.
+func Names(ctx context.Context, q dbq.DBTX, conversation, agent uuid.UUID, user, self string) (map[uuid.UUID]string, error) {
+	people, err := People(ctx, q, user, self)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]string, 2*len(people))
+	for _, p := range people {
+		out[p.ID] = p.Name
+	}
+	out[agent] = self
+	members, err := dbq.New(q).MembersOf(ctx, conversation)
+	if err != nil {
+		return nil, fmt.Errorf("who is in %s: %w", conversation, err)
+	}
+	for _, m := range members {
+		out[m.ID] = out[m.PersonID]
+	}
+	return out, nil
+}
+
+// plainly are signs that the core sets around names and topics.
+var plainly = strings.NewReplacer("[", "(", "]", ")", "［", "（", "］", "）", "【", "（", "】", "）", "→", "-")
+
+// Plain makes a name, a topic or whatever else somebody wrote fit to stand
+// within a line of the core's: on one line, without the signs that line is made
+// of, and not longer than most characters.
+func Plain(s string, most int) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsControl(r), unicode.IsSpace(r), unicode.In(r, unicode.Zl, unicode.Zp):
+			return ' '
+		case unicode.Is(unicode.Cf, r) && r != '\u200d': // that one holds emoji together
+			return -1
+		}
+		return r
+	}, events.Clean(s))
+	s = plainly.Replace(strings.Join(strings.Fields(s), " "))
+	if utf8.RuneCountInString(s) > most {
+		s = strings.TrimSpace(string([]rune(s)[:most-1])) + "…"
+	}
+	return s
+}
+
+// Quote makes a text fit to stand below a line of the core's: what ends a line
+// is a line break, and a line that begins as the core's do is set in.
+func Quote(s string) string {
+	lines := strings.Split(lineBreaks.Replace(s), "\n")
+	for i, l := range lines {
+		start := strings.TrimLeftFunc(l, func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) || unicode.IsControl(r) })
+		if strings.HasPrefix(start, "[") || strings.HasPrefix(start, "［") || strings.HasPrefix(start, "【") {
+			lines[i] = "  " + l
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")

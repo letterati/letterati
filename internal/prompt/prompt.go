@@ -11,9 +11,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -27,6 +30,12 @@ var files embed.FS
 var limits = template.FuncMap{
 	"maxList":     func() int { return memory.MaxList },
 	"maxDocument": func() int { return memory.MaxDocument },
+	"free":        func() int { return rooms.Free },
+	"firstPause":  func() int { return int(rooms.FirstPause / time.Second) },
+	"lastPause":   func() int { return int(rooms.LastPause / time.Minute) },
+	"maxOpen":     func() int { return rooms.MaxOpen },
+	"maxTopic":    func() int { return rooms.MaxTopic },
+	"join":        strings.Join,
 }
 
 var texts = func() map[string]*template.Template {
@@ -45,6 +54,26 @@ type Voice struct {
 	Name, About, User string
 	// Taken are the hues others use, as a list.
 	Taken string
+
+	// InRoom says that this is about a room and not the main conversation.
+	// Where a text needs other words there, they are the one with "room/"
+	// before its name.
+	InRoom bool
+	// Others are the other agents that are awake, and Rooms says that there
+	// are any, or that the agent is in some room.
+	Others []rooms.Person
+	Rooms  bool
+	// Names are what everybody is called, by their id as a person and as a
+	// member of the conversation.
+	Names map[uuid.UUID]string
+}
+
+// Who is what somebody is called.
+func (v Voice) Who(id uuid.UUID) string {
+	if name := v.Names[id]; name != "" {
+		return name
+	}
+	return v.Say("user")
 }
 
 // words are what the templates may use.
@@ -52,6 +81,8 @@ type words struct {
 	Voice
 	When, Text, To, Sign, Place string
 	Memory                      memory.Result
+	Room                        rooms.Result
+	Line                        rooms.Line
 }
 
 // Say returns one of the fixed texts.
@@ -59,6 +90,9 @@ func (v Voice) Say(name string) string { return v.write(name, words{}) }
 
 // Memory tells what became of a call about the agent's memory.
 func (v Voice) Memory(r memory.Result) string { return v.write(r.Say, words{Memory: r}) }
+
+// Room tells what became of a call about rooms, and of the room itself.
+func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r}) }
 
 // Nap tells the agent that it may look back, and how many characters its list
 // has.
@@ -70,6 +104,9 @@ func (v Voice) write(name string, w words) string {
 	t := texts[v.Language]
 	if t == nil {
 		t = texts[Languages[0]]
+	}
+	if v.InRoom && t.Lookup("room/"+name) != nil {
+		name = "room/" + name
 	}
 	w.Voice = v
 	var b strings.Builder
@@ -103,6 +140,9 @@ func (v Voice) Time(at time.Time, tz string) string {
 // Request puts a context, what it shows and a last note, if any, together.
 func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) (llm.Request, error) {
 	req := llm.Request{System: c.System, Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead")}
+	if c.Room != "" {
+		req.System += "\n\n" + c.Room
+	}
 	if c.Memory != "" {
 		req.System += "\n\n" + v.write("memory", words{Text: c.Memory})
 	}
@@ -168,6 +208,18 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		return llm.Message{}, fmt.Errorf("an event is missing")
 	}
 	w := words{When: v.Time(e.At, e.TZ)}
+	if v.InRoom || e.Kind == events.KindPass {
+		line, err := rooms.LineOf(*e, v.Names)
+		if err != nil {
+			return llm.Message{}, err
+		}
+		w.Line, w.To = line, rooms.Short(e.Conversation)
+		name := "happened"
+		if e.Kind == events.KindMessage || e.Kind == events.KindPass {
+			name = e.Kind
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w)}, nil
+	}
 	switch e.Kind {
 	case events.KindLetter:
 		var l events.Letter

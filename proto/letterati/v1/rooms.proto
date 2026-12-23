@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/models.proto";
+
+// RoomService is about the rooms: conversations the user has with one agent or
+// several, besides the main one with each. What is said there goes through
+// ConversationService, as everywhere. Every call fails with FailedPrecondition
+// when there is no such room, or an agent is meant that is not awake.
+service RoomService {
+  // Open opens a room with agents and says the first message there. Sent twice
+  // it opens one. It fails with InvalidArgument for a message that is empty or
+  // too long.
+  rpc Open(OpenRequest) returns (OpenResponse);
+  // Invite brings an agent in, and wakes it. One that is there stays.
+  rpc Invite(InviteRequest) returns (InviteResponse);
+  // Remove takes an agent out. Whatever it is doing there ends.
+  rpc Remove(RemoveRequest) returns (RemoveResponse);
+  // Rename says what a room is about from now on. It fails with
+  // InvalidArgument for a topic that is empty or longer than 80 characters.
+  rpc Rename(RenameRequest) returns (RenameResponse);
+  // Stop ends whatever goes on in a room. Nobody wakes there until the user
+  // says something again.
+  rpc Stop(StopRequest) returns (StopResponse);
+  // Archive stops a room and takes it off the list, until the user says
+  // something there again.
+  rpc Archive(ArchiveRequest) returns (ArchiveResponse);
+  // ListArchived returns the rooms that SystemService.Watch does not tell of.
+  rpc ListArchived(ListArchivedRequest) returns (ListArchivedResponse);
+}
+
+message Room {
+  // The conversation's.
+  string id = 1;
+  string topic = 2;
+  // The agents that are there, in the order they first came. The user always
+  // is.
+  repeated RoomMember members = 3;
+  bool stopped = 4;
+  // How many messages the user has not read.
+  int32 unread = 5;
+  // When something was last said.
+  google.protobuf.Timestamp last_message_at = 6;
+  // When an agent wakes there next, or since when one is to; not set when
+  // none is.
+  google.protobuf.Timestamp next_at = 7;
+}
+
+message RoomMember {
+  string agent_id = 1;
+  // Since when it has been thinking or acting there, if it is.
+  google.protobuf.Timestamp working_since = 2;
+  // Why it cannot go on there, if it cannot.
+  ModelProblem problem = 3;
+}
+
+message OpenRequest {
+  // A UUID the page makes: the id the room has from then on.
+  string id = 1;
+  repeated string agent_ids = 2;
+  string text = 3;
+  // The IANA name of the zone it is written in.
+  string time_zone = 4;
+}
+
+message OpenResponse {}
+
+message InviteRequest {
+  string room_id = 1;
+  string agent_id = 2;
+}
+
+message InviteResponse {}
+
+message RemoveRequest {
+  string room_id = 1;
+  string agent_id = 2;
+}
+
+message RemoveResponse {}
+
+message RenameRequest {
+  string room_id = 1;
+  string topic = 2;
+}
+
+message RenameResponse {}
+
+message StopRequest {
+  string room_id = 1;
+}
+
+message StopResponse {}
+
+message ArchiveRequest {
+  string room_id = 1;
+}
+
+message ArchiveResponse {}
+
+message ListArchivedRequest {}
+
+message ListArchivedResponse {
+  // The latest talk first.
+  repeated Room rooms = 1;
+}

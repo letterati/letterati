@@ -61,6 +61,8 @@ type world struct {
 	// first is whom a letter is to that names nobody.
 	first uuid.UUID
 
+	// core is the core's own connection to the database; nil when it is pool.
+	core *pgxpool.Pool
 	// long and keep are when a context is too long, and what the next keeps.
 	long, keep int
 
@@ -106,8 +108,12 @@ func newWorld(t *testing.T, script ...reply) *world {
 // run starts a core; the one before it has to be stopped.
 func (w *world) run() {
 	ctx, cancel := context.WithCancel(context.Background())
+	pool := w.pool
+	if w.core != nil {
+		pool = w.core
+	}
 	w.runner = wake.New(wake.Options{
-		Pool: w.pool, Clock: w.clock, Log: slog.New(slog.DiscardHandler), Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep,
+		Pool: pool, Clock: w.clock, Log: slog.New(slog.DiscardHandler), Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep,
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
@@ -179,13 +185,14 @@ func (w *world) said() string {
 	}
 	var out []string
 	for _, e := range list {
+		if e.Kind != events.KindMessage || e.Author != w.agent().ID {
+			continue
+		}
 		var m events.Message
 		if err := e.Decode(&m); err != nil {
 			w.t.Fatal(err)
 		}
-		if e.Kind == events.KindMessage && e.Author == w.agent().ID {
-			out = append(out, m.Text)
-		}
+		out = append(out, m.Text)
 	}
 	return strings.Join(out, "|")
 }

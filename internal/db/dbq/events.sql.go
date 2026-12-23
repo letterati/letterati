@@ -12,6 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const bringWake = `-- name: BringWake :exec
+INSERT INTO wakes (member_id, due_at, since) VALUES ($1, $2, $3)
+ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(wakes.due_at, excluded.due_at)
+`
+
+type BringWakeParams struct {
+	MemberID uuid.UUID
+	DueAt    time.Time
+	Now      time.Time
+}
+
+// One that comes earlier takes this reason along. One that is due already may
+// be going on, and stays due: a core that starts again goes on with it.
+func (q *Queries) BringWake(ctx context.Context, arg BringWakeParams) error {
+	_, err := q.db.Exec(ctx, bringWake, arg.MemberID, arg.DueAt, arg.Now)
+	return err
+}
+
 const delayWake = `-- name: DelayWake :exec
 UPDATE wakes SET due_at = $1, since = $2 WHERE member_id = $3
 `
@@ -49,25 +67,6 @@ DELETE FROM wakes WHERE member_id = $1
 func (q *Queries) DropWake(ctx context.Context, memberID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, dropWake, memberID)
 	return err
-}
-
-const endWake = `-- name: EndWake :execrows
-DELETE FROM wakes w WHERE w.member_id = $1 AND w.due_at = $2
-  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.member_id = w.member_id AND d.state = 'pending' AND d.wakes)
-`
-
-type EndWakeParams struct {
-	MemberID uuid.UUID
-	DueAt    time.Time
-}
-
-// Only if nothing asked for another meanwhile.
-func (q *Queries) EndWake(ctx context.Context, arg EndWakeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, endWake, arg.MemberID, arg.DueAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const eventsAfter = `-- name: EventsAfter :many
@@ -171,8 +170,8 @@ func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]E
 
 const hurryWakes = `-- name: HurryWakes :execrows
 UPDATE wakes w SET due_at = $1, since = $1
-FROM members m JOIN agents a ON a.person_id = m.person_id
-WHERE m.id = w.member_id AND a.problem IS NOT NULL AND w.due_at > $1
+FROM members m
+WHERE m.id = w.member_id AND m.problem IS NOT NULL AND w.due_at > $1
 `
 
 // Agents that failed try again now and not later.
@@ -283,7 +282,7 @@ CROSS JOIN LATERAL (
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id ORDER BY e.id DESC LIMIT 1
 ) heard
-WHERE a.awake_at IS NOT NULL AND a.problem IS NULL
+WHERE a.awake_at IS NOT NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id)
 `
@@ -318,19 +317,29 @@ func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 }
 
 const listWakes = `-- name: ListWakes :many
-SELECT member_id, due_at, since FROM wakes ORDER BY due_at
+SELECT w.member_id, w.due_at, w.since, m.conversation_id FROM wakes w JOIN members m ON m.id = w.member_id ORDER BY w.due_at, w.member_id
 `
 
-func (q *Queries) ListWakes(ctx context.Context) ([]Wake, error) {
+type ListWakesRow struct {
+	Wake           Wake
+	ConversationID uuid.UUID
+}
+
+func (q *Queries) ListWakes(ctx context.Context) ([]ListWakesRow, error) {
 	rows, err := q.db.Query(ctx, listWakes)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Wake
+	var items []ListWakesRow
 	for rows.Next() {
-		var i Wake
-		if err := rows.Scan(&i.MemberID, &i.DueAt, &i.Since); err != nil {
+		var i ListWakesRow
+		if err := rows.Scan(
+			&i.Wake.MemberID,
+			&i.Wake.DueAt,
+			&i.Wake.Since,
+			&i.ConversationID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -364,6 +373,51 @@ func (q *Queries) MarkSeen(ctx context.Context, arg MarkSeenParams) error {
 	return err
 }
 
+const reasons = `-- name: Reasons :many
+SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user
+FROM deliveries d
+JOIN events e ON e.id = d.event_id
+LEFT JOIN members m ON m.id = e.author_id
+LEFT JOIN persons p ON p.id = m.person_id
+WHERE d.member_id = $1 AND d.state = 'pending' AND d.wakes
+ORDER BY e.id
+`
+
+type ReasonsRow struct {
+	ID             int64
+	Kind           string
+	ConversationID *uuid.UUID
+	OccurredAt     time.Time
+	ByUser         bool
+}
+
+// What a member has not seen and has to wake for, and whether the user did it.
+func (q *Queries) Reasons(ctx context.Context, memberID uuid.UUID) ([]ReasonsRow, error) {
+	rows, err := q.db.Query(ctx, reasons, memberID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReasonsRow
+	for rows.Next() {
+		var i ReasonsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ConversationID,
+			&i.OccurredAt,
+			&i.ByUser,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rewriteEvent = `-- name: RewriteEvent :exec
 UPDATE events SET payload = $1, occurred_at = $2, tz = $3 WHERE request_id = $4
 `
@@ -388,8 +442,9 @@ func (q *Queries) RewriteEvent(ctx context.Context, arg RewriteEventParams) erro
 const scheduleWake = `-- name: ScheduleWake :exec
 INSERT INTO wakes (member_id, due_at, since) VALUES ($1, $2, $3)
 ON CONFLICT (member_id) DO UPDATE
-SET since = CASE WHEN wakes.due_at <= $3 THEN $3 ELSE wakes.since END,
-    due_at = LEAST(excluded.due_at, CASE WHEN wakes.due_at <= $3 THEN $3 ELSE wakes.since END + make_interval(secs => $4::float8))
+SET since = CASE WHEN wakes.due_at <= $3 OR wakes.since + make_interval(secs => $4::float8) <= $3 THEN $3 ELSE wakes.since END,
+    due_at = LEAST(excluded.due_at, make_interval(secs => $4::float8)
+        + CASE WHEN wakes.due_at <= $3 OR wakes.since + make_interval(secs => $4::float8) <= $3 THEN $3 ELSE wakes.since END)
 `
 
 type ScheduleWakeParams struct {
@@ -400,8 +455,9 @@ type ScheduleWakeParams struct {
 }
 
 // Another reason puts the wake off to due_at, but not past max_wait after
-// the first one. A wake that is due already may be going on, and what comes
-// now is the first reason for another.
+// the first one. A wake that is due already may be going on, and one that
+// waits for longer waits for something else, such as another try: then what
+// comes now is the first reason.
 func (q *Queries) ScheduleWake(ctx context.Context, arg ScheduleWakeParams) error {
 	_, err := q.db.Exec(ctx, scheduleWake,
 		arg.MemberID,

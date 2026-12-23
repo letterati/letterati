@@ -12,6 +12,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/testpg"
 )
 
@@ -43,7 +44,7 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 				t.Errorf("%s: %v %v", id, isNew, err)
 				return err
 			}
-			return events.Deliver(ctx, tx, event, a.Member, now, false)
+			return events.WakeWhenQuiet(ctx, tx, event, a.Member, now, 0)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +52,7 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("wakes %+v %v", rows, err)
 		}
-		return rows[0].DueAt.Sub(start)
+		return rows[0].Wake.DueAt.Sub(start)
 	}
 	for _, tt := range []struct{ at, due time.Duration }{{0, 3}, {2, 5}, {4, 7}, {6, 9}, {8, 11}, {10, 13}, {12, 15}, {14, 15}} {
 		if got := send(tt.at.String(), tt.at*time.Second); got != tt.due*time.Second {
@@ -63,7 +64,10 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 	if got := send("during", 15*time.Second); got != 18*time.Second {
 		t.Errorf("during the wake: due after %s", got)
 	}
-	if n, err := q.EndWake(ctx, dbq.EndWakeParams{MemberID: a.Member, DueAt: start.Add(15 * time.Second)}); err != nil || n != 0 {
-		t.Errorf("ended %d %v", n, err)
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return rooms.Rest(ctx, tx, a.Member) }); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := q.ListWakes(ctx); err != nil || len(rows) != 1 || !rows[0].Wake.DueAt.Equal(start.Add(18*time.Second)) {
+		t.Errorf("after the wake: %+v %v", rows, err)
 	}
 }

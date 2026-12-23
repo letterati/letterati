@@ -139,3 +139,60 @@ func TestAContextFromBeforeThereWasMemory(t *testing.T) {
 		t.Errorf("%d entries left, %v", left, err)
 	}
 }
+
+// A problem stays with the conversation it came up in, and going back takes
+// the rooms away and leaves the rest.
+func TestRoomsComeAndGo(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.UpTo(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
+	const user, agent, home, room, wrote, member, there, inside, thinks, talks = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002",
+		"00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000004", "00000000-0000-0000-0000-000000000005", "00000000-0000-0000-0000-000000000006",
+		"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008", "00000000-0000-0000-0000-000000000009", "00000000-0000-0000-0000-000000000010"
+	exec := func(queries ...string) {
+		t.Helper()
+		for _, q := range queries {
+			if _, err := pool.Exec(ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	}
+	exec("INSERT INTO persons VALUES ('"+user+"', 'user', 'Kim', now()), ('"+agent+"', 'agent', 'Ferney', now())",
+		"INSERT INTO conversations VALUES ('"+home+"', now())",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ('"+wrote+"', '"+home+"', '"+user+"', now()), ('"+member+"', '"+home+"', '"+agent+"', now())",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at, problem) VALUES ('"+agent+"', '"+home+"', '', 'Kim', 'en', now(), '{\"kind\":\"limit\"}')",
+		"INSERT INTO contexts (id, member_id, system, memory, tools, created_at) VALUES ('"+thinks+"', '"+member+"', '', '', '[]', now())",
+		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id) VALUES ('"+agent+"', 1, 'step', now(), '"+thinks+"')",
+		"INSERT INTO context_items VALUES ('"+thinks+"', 1, '"+agent+"', 1)")
+	if err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	list, err := dbq.New(pool).ListAgents(ctx, "chat")
+	if err != nil || len(list) != 1 || string(list[0].Problem) != `{"kind": "limit"}` {
+		t.Errorf("agents %+v %v", list, err)
+	}
+	exec("INSERT INTO conversations (id, topic, created_at) VALUES ('"+room+"', 'Paint', now())",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ('"+there+"', '"+room+"', '"+user+"', now()), ('"+inside+"', '"+room+"', '"+agent+"', now())",
+		"INSERT INTO contexts (id, member_id, system, room, memory, tools, created_at) VALUES ('"+talks+"', '"+inside+"', '', 'Paint', '', '[]', now())",
+		`INSERT INTO events (id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz) OVERRIDING SYSTEM VALUE VALUES
+			(101, '1', 'message', '`+room+`', '`+there+`', '{"text":"Hello."}', now(), ''), (102, '2', 'pass', '`+room+`', '`+inside+`', '{"text":"Blue.","to_main":true}', now(), '')`,
+		"INSERT INTO deliveries VALUES (101, '"+inside+"', 'pending', true), (102, '"+member+"', 'handled', true)",
+		"INSERT INTO wakes VALUES ('"+inside+"', now(), now())",
+		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id) VALUES ('"+agent+"', 2, 'heard', now(), '"+talks+"', 101), ('"+agent+"', 3, 'heard', now(), '"+thinks+"', 102)",
+		"INSERT INTO context_items VALUES ('"+talks+"', 1, '"+agent+"', 2), ('"+thinks+"', 2, '"+agent+"', 3)")
+	if _, err := m.DownTo(ctx, 8); err != nil {
+		t.Fatalf("and back: %v", err)
+	}
+	for table, want := range map[string]int{"conversations": 1, "members": 2, "contexts": 1, "timeline": 1, "context_items": 1, "events": 0, "deliveries": 0, "wakes": 0, "agents WHERE problem IS NOT NULL": 1} {
+		var n int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n); err != nil || n != want {
+			t.Errorf("%d left in %s, %v", n, table, err)
+		}
+	}
+}

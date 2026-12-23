@@ -38,6 +38,10 @@ message SayRequest {
   string text = 3;
   // The IANA name of the zone it is written in.
   string time_zone = 4;
+  // The agents it is for, by their ids: only they wake for it. None when it is
+  // for everybody. Those that are not there are left out; it fails when none
+  // of them is.
+  repeated string to = 5;
 }
 
 message SayResponse {}
@@ -51,6 +55,18 @@ message MarkReadResponse {}
 
 message Message {
   string text = 1;
+  // The agents it names, by their ids.
+  repeated string to = 2;
+  // Whether it names the user.
+  bool to_user = 3;
+}
+
+// Pass is what an agent tells itself from one of its conversations in another.
+message Pass {
+  string text = 1;
+  // It goes from the room to the agent's main conversation, and not the other
+  // way round.
+  bool to_main = 2;
 }
 
 message Event {
@@ -63,6 +79,16 @@ message Event {
   oneof body {
     Letter letter = 5;
     Message message = 6;
+    // The rest happens in rooms only. These three are the agent that was
+    // brought in, that left, or that the user took out.
+    string joined = 9;
+    string left = 10;
+    string removed = 11;
+    // What the room is about from now on.
+    string renamed = 12;
+    // The user stopped the room; always true.
+    bool stopped = 13;
+    Pass pass = 14;
   }
   // What the page that sent it gave as its id; empty when it is not a message
   // from the user.

@@ -1,0 +1,128 @@
+package rpcapi_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+
+	"github.com/letterati/letterati/internal/rpcapi"
+	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
+	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
+)
+
+// Nobody is at work here: what a page is told of a room is all from the user.
+func TestAPageHasRooms(t *testing.T) {
+	c := serve(t)
+	_, h := c.page()
+	c.login(t, h)
+	ctx, url := t.Context(), c.URL+rpcapi.Prefix
+	people, talks, places := letterativ1connect.NewAgentServiceClient(h, url), letterativ1connect.NewConversationServiceClient(h, url), letterativ1connect.NewRoomServiceClient(h, url)
+	ada, bea := uuid.NewString(), uuid.NewString()
+	for _, id := range []string{ada, bea} {
+		if _, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ada"}, Language: "en"})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := uuid.NewString()
+	open := func(id, text string, with ...string) connect.Code {
+		_, err := places.Open(ctx, connect.NewRequest(&letterativ1.OpenRequest{Id: id, AgentIds: with, Text: text, TimeZone: "Asia/Shanghai"}))
+		if err == nil {
+			return 0
+		}
+		return connect.CodeOf(err)
+	}
+	if code := open(id, "Hello.", ada); code != connect.CodeFailedPrecondition {
+		t.Errorf("with one that sleeps: %v", code)
+	}
+	if _, err := c.pool.Exec(ctx, "UPDATE agents SET awake_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	watched := c.watch(t, h)
+	see := func(what string, true func([]*letterativ1.Room, []*letterativ1.Event) bool) {
+		t.Helper()
+		for watched.Receive() {
+			if true(watched.Msg().GetRooms(), watched.Msg().GetEvents()) {
+				return
+			}
+		}
+		t.Fatalf("never: %s, %v", what, watched.Err())
+	}
+	if a, b, d := open("x", "Hello.", ada), open(id, " ", ada), open(id, "Hello."); a != connect.CodeInvalidArgument || b != connect.CodeInvalidArgument || d != connect.CodeFailedPrecondition {
+		t.Errorf("not a room: %v %v %v", a, b, d)
+	}
+	for range 2 {
+		if code := open(id, "Hello.", ada); code != 0 {
+			t.Fatal(code)
+		}
+	}
+	see("the room", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
+		if len(rooms) != 1 || len(all) != 1 {
+			return false
+		}
+		r, e := rooms[0], all[0]
+		if r.GetId() != id || r.GetTopic() != "Hello." || len(r.GetMembers()) != 1 || r.GetMembers()[0].GetAgentId() != ada || r.GetUnread() != 0 || r.GetNextAt() == nil || r.GetStopped() ||
+			e.GetSentId() != id || e.GetConversationId() != id || e.GetMessage().GetText() != "Hello." || len(e.GetMessage().GetTo()) != 0 {
+			t.Errorf("room %v, event %v", r, e)
+		}
+		return true
+	})
+	if _, err := places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: id, AgentId: bea})); err != nil {
+		t.Fatal(err)
+	}
+	see("who came in", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
+		return len(all) == 1 && all[0].GetJoined() == bea && all[0].GetAgentId() == "" && len(rooms[0].GetMembers()) == 2
+	})
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{ConversationId: id, Id: uuid.NewString(), Text: "Bea?", To: []string{bea}})); err != nil {
+		t.Fatal(err)
+	}
+	see("whom it is for", func(_ []*letterativ1.Room, all []*letterativ1.Event) bool {
+		return len(all) == 1 && slices.Equal(all[0].GetMessage().GetTo(), []string{bea}) && !all[0].GetMessage().GetToUser()
+	})
+	if _, err := places.Rename(ctx, connect.NewRequest(&letterativ1.RenameRequest{RoomId: id, Topic: "Paint"})); err != nil {
+		t.Fatal(err)
+	}
+	see("its name", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
+		return len(all) == 1 && all[0].GetRenamed() == "Paint" && rooms[0].GetTopic() == "Paint"
+	})
+	if _, err := places.Rename(ctx, connect.NewRequest(&letterativ1.RenameRequest{RoomId: id, Topic: strings.Repeat("x", 81)})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a long name: %v", err)
+	}
+	if _, err := places.Remove(ctx, connect.NewRequest(&letterativ1.RemoveRequest{RoomId: id, AgentId: bea})); err != nil {
+		t.Fatal(err)
+	}
+	see("who is out", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
+		return len(all) == 1 && all[0].GetRemoved() == bea && len(rooms[0].GetMembers()) == 1
+	})
+	if _, err := places.Stop(ctx, connect.NewRequest(&letterativ1.StopRequest{RoomId: id})); err != nil {
+		t.Fatal(err)
+	}
+	see("a stop", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
+		return len(all) == 1 && all[0].GetStopped() && rooms[0].GetStopped() && rooms[0].GetNextAt() == nil
+	})
+	// What agents do there: one names the user, one tells itself something.
+	if _, err := c.pool.Exec(ctx, `INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
+		SELECT x.kind, x.kind, a.conversation_id, a.id, x.payload, now(), ''
+		FROM members a JOIN members u ON u.conversation_id = a.conversation_id JOIN persons p ON p.id = u.person_id AND p.kind = 'user',
+			LATERAL (VALUES (1, 'message', jsonb_build_object('text', 'Kim?', 'to', jsonb_build_array(u.id))), (2, 'pass', '{"text":"Blue.","to_main":true}'::jsonb)) x (n, kind, payload)
+		WHERE a.person_id = $1 AND a.conversation_id = $2 ORDER BY x.n`, ada, id); err != nil {
+		t.Fatal(err)
+	}
+	c.beat()
+	see("what agents say", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
+		return len(all) == 2 && all[0].GetMessage().GetToUser() && len(all[0].GetMessage().GetTo()) == 0 && all[0].GetAgentId() == ada &&
+			all[1].GetPass().GetText() == "Blue." && all[1].GetPass().GetToMain() && rooms[0].GetUnread() == 1
+	})
+	if _, err := places.Archive(ctx, connect.NewRequest(&letterativ1.ArchiveRequest{RoomId: id})); err != nil {
+		t.Fatal(err)
+	}
+	see("it is put away", func(rooms []*letterativ1.Room, _ []*letterativ1.Event) bool { return len(rooms) == 0 })
+	if list, err := places.ListArchived(ctx, connect.NewRequest(&letterativ1.ListArchivedRequest{})); err != nil || len(list.Msg.GetRooms()) != 1 || list.Msg.GetRooms()[0].GetId() != id {
+		t.Errorf("archived %v %v", list, err)
+	}
+	if _, err := places.Stop(ctx, connect.NewRequest(&letterativ1.StopRequest{RoomId: uuid.NewString()})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("no such room: %v", err)
+	}
+}

@@ -18,7 +18,6 @@ type Agent struct {
 	Language           string
 	Hue                *int16
 	AwakeAt            *time.Time
-	Problem            []byte
 }
 
 type AgentUsage struct {
@@ -42,6 +41,7 @@ type Context struct {
 	CreatedAt time.Time
 	ClosedAt  *time.Time
 	Memory    string
+	Room      string
 }
 
 type ContextItem struct {
@@ -52,8 +52,11 @@ type ContextItem struct {
 }
 
 type Conversation struct {
-	ID        uuid.UUID
-	CreatedAt time.Time
+	ID         uuid.UUID
+	CreatedAt  time.Time
+	Topic      string
+	ArchivedAt *time.Time
+	StoppedAt  *time.Time
 }
 
 type Delivery struct {
@@ -94,6 +97,7 @@ type Member struct {
 	JoinedAt       time.Time
 	LeftAt         *time.Time
 	ReadEventID    *int64
+	Problem        []byte
 }
 
 type Memory struct {

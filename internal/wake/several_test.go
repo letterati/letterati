@@ -193,7 +193,7 @@ func TestAWakeWhoseAgentIsGoneEndsQuietly(t *testing.T) {
 			w.write(letter("Ferney", "Hello."))
 			<-asked
 			a := w.agent()
-			if err := dbq.New(w.pool).SetProblem(t.Context(), dbq.SetProblemParams{PersonID: a.ID, Problem: []byte(`{}`)}); err != nil {
+			if err := dbq.New(w.pool).SetProblem(t.Context(), dbq.SetProblemParams{MemberID: a.Member, Problem: []byte(`{}`)}); err != nil {
 				t.Fatal(err)
 			}
 			if err := w.agents.Withdraw(t.Context(), a.ID); err != nil {

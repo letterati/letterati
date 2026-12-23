@@ -1,0 +1,329 @@
+package rooms
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+)
+
+// Store does what the user does with rooms, and reads them.
+type Store struct {
+	pool  *pgxpool.Pool
+	clock clock.Clock
+	bell  *bell.Bell
+}
+
+// New returns a store. It rings b when something changed.
+func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store { return &Store{pool, c, b} }
+
+// UserRequest is the request id of what the user said, before the page's own.
+const UserRequest = "user:"
+
+// Said is something the user says in a conversation.
+type Said struct {
+	Conversation uuid.UUID
+	// ID is the page's own for it. It counts once, however often it comes.
+	ID   uuid.UUID
+	Text string
+	TZ   string
+	// To are the agents it is for, by their own ids; none when it is for
+	// everybody.
+	To []uuid.UUID
+}
+
+func (m *Said) clean() error {
+	m.Text, m.TZ = events.Clean(m.Text), events.Zone(m.TZ)
+	if m.Text == "" || utf8.RuneCountInString(m.Text) > maxText {
+		return ErrInvalid
+	}
+	return nil
+}
+
+// Say records what the user says, in a main conversation or in a room, and
+// delivers it. A room that was stopped or put away goes on with it, and one
+// that failed tries again.
+func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
+	if err := m.clean(); err != nil {
+		return err
+	}
+	p, err := enter(ctx, tx, m.Conversation)
+	if err != nil {
+		return err
+	}
+	w := words{by: p.user(), byUser: true, at: now}
+	// Only one hears what is said in a main conversation.
+	for _, agent := range m.To {
+		if member := p.of(agent); member != uuid.Nil && !p.main {
+			w.to = append(w.to, member)
+		}
+	}
+	var fresh bool
+	w.event, fresh, err = events.Record(ctx, tx, events.New{
+		RequestID: UserRequest + m.ID.String(), Kind: events.KindMessage, Conversation: p.ID, Author: w.by,
+		Payload: events.Message{Text: m.Text, To: w.to}, At: now, TZ: m.TZ,
+	})
+	if err != nil || !fresh {
+		return err
+	}
+	// Whoever it was for may have left since the page was drawn. The others
+	// have not been asked.
+	if w.by == uuid.Nil || len(p.agents()) == 0 || len(m.To) > 0 && len(w.to) == 0 && !p.main {
+		return ErrNobody
+	}
+	q := dbq.New(tx)
+	if err := q.Reopen(ctx, p.ID); err != nil {
+		return fmt.Errorf("open room %s again: %w", p.ID, err)
+	}
+	if _, err := q.MarkRead(ctx, dbq.MarkReadParams{EventID: w.event, ConversationID: &p.ID}); err != nil {
+		return err
+	}
+	return p.tell(ctx, tx, w)
+}
+
+// change does something about a room.
+func (s *Store) change(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		p, err := enter(ctx, tx, room)
+		if err != nil {
+			return err
+		}
+		if p.main || p.user() == uuid.Nil {
+			return ErrNobody
+		}
+		return fn(tx, p, s.clock.Now())
+	})
+	if errors.Is(err, ErrNobody) || errors.Is(err, ErrInvalid) {
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("change room %s: %w", room, err)
+	}
+	s.bell.Ring()
+	return nil
+}
+
+// Opening is a room the user opens. The page makes its id, so that one sent
+// twice is one room.
+type Opening struct {
+	ID   uuid.UUID
+	With []uuid.UUID
+	Text string
+	TZ   string
+}
+
+// Open opens a room with agents that are awake, and says the first message
+// there. The room is called by how that begins, until it is given a name.
+func (s *Store) Open(ctx context.Context, o Opening) error {
+	first := Said{Conversation: o.ID, ID: o.ID, Text: o.Text, TZ: o.TZ}
+	if err := first.clean(); err != nil || o.ID == uuid.Nil {
+		return ErrInvalid
+	}
+	line, _, _ := strings.Cut(first.Text, "\n")
+	topic := Plain(line, fromText)
+	if topic == "" {
+		topic = Plain(first.Text, fromText)
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := dbq.New(tx).LockInstallation(ctx); err != nil {
+			return err
+		}
+		all, err := People(ctx, tx, "", "")
+		if err != nil {
+			return err
+		}
+		there, asked := pick(all, func(p Person) bool { return p.User || slices.Contains(o.With, p.ID) }), map[uuid.UUID]bool{}
+		for _, id := range o.With {
+			asked[id] = true
+		}
+		now := s.clock.Now()
+		p, fresh, err := open(ctx, tx, o.ID, topic, there, now)
+		if err != nil || !fresh {
+			return err
+		}
+		if len(p.members) != len(asked)+1 { // one of them is not awake, or nobody
+			return ErrNobody
+		}
+		return Say(ctx, tx, first, now)
+	})
+	if errors.Is(err, ErrNobody) {
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("open a room: %w", err)
+	}
+	s.bell.Ring()
+	return nil
+}
+
+// Invite brings an agent that is awake into a room, and wakes it there. One
+// that is there already stays as it is.
+func (s *Store) Invite(ctx context.Context, room, agent uuid.UUID) error {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		if p.of(agent) != uuid.Nil {
+			return nil
+		}
+		all, err := People(ctx, tx, "", "")
+		if err != nil {
+			return err
+		}
+		one := pick(all, func(o Person) bool { return o.ID == agent && !o.User })
+		if len(one) == 0 {
+			return ErrNobody
+		}
+		return p.invite(ctx, tx, one[0], p.user(), now)
+	})
+}
+
+func (p *place) invite(ctx context.Context, tx pgx.Tx, one Person, by uuid.UUID, now time.Time) error {
+	member, err := p.bring(ctx, tx, one, now)
+	if err != nil {
+		return err
+	}
+	return p.announce(ctx, tx, events.KindJoined, events.Member{Member: member}, by, member, now)
+}
+
+// Remove takes an agent out of a room. Only the user can. What it is doing
+// there ends.
+func (s *Store) Remove(ctx context.Context, room, agent uuid.UUID) error {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		member := p.of(agent)
+		if member == uuid.Nil {
+			return nil
+		}
+		if member == p.user() {
+			return ErrInvalid
+		}
+		if err := p.part(ctx, tx, member, now); err != nil {
+			return err
+		}
+		return p.announce(ctx, tx, events.KindRemoved, events.Member{Member: member}, p.user(), uuid.Nil, now)
+	})
+}
+
+// Rename gives a room another topic.
+func (s *Store) Rename(ctx context.Context, room uuid.UUID, topic string) error {
+	if topic = Plain(topic, maxText); topic == "" || utf8.RuneCountInString(topic) > MaxTopic {
+		return ErrInvalid
+	}
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		if topic == p.Topic {
+			return nil
+		}
+		if err := dbq.New(tx).SetTopic(ctx, dbq.SetTopicParams{ID: p.ID, Topic: topic}); err != nil {
+			return err
+		}
+		return p.announce(ctx, tx, events.KindRenamed, events.Renamed{Topic: topic}, p.user(), uuid.Nil, now)
+	})
+}
+
+// Stop ends whatever goes on in a room. Nobody wakes there until the user
+// says something again, and what they have not seen waits until then.
+func (s *Store) Stop(ctx context.Context, room uuid.UUID) error {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		if p.StoppedAt != nil {
+			return nil
+		}
+		if _, err := p.quiet(ctx, tx, now); err != nil {
+			return err
+		}
+		return p.announce(ctx, tx, events.KindStopped, events.Stopped{}, p.user(), uuid.Nil, now)
+	})
+}
+
+// quiet stops a room, and returns how many were to wake there. Those that are
+// awake are among them: a wake is written down until it is over.
+func (p place) quiet(ctx context.Context, tx pgx.Tx, now time.Time) (int64, error) {
+	q := dbq.New(tx)
+	if err := q.SetStopped(ctx, dbq.SetStoppedParams{ID: p.ID, Now: now}); err != nil {
+		return 0, err
+	}
+	if err := q.ClearProblemsOf(ctx, p.ID); err != nil {
+		return 0, err
+	}
+	return q.DropWakesOf(ctx, p.ID)
+}
+
+// Archive stops a room and takes it off the list. It is said that it was
+// stopped only when something went on there.
+func (s *Store) Archive(ctx context.Context, room uuid.UUID) error {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		if p.ArchivedAt != nil {
+			return nil
+		}
+		n, err := p.quiet(ctx, tx, now)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			if err := p.announce(ctx, tx, events.KindStopped, events.Stopped{}, p.user(), uuid.Nil, now); err != nil {
+				return err
+			}
+		}
+		return dbq.New(tx).SetArchived(ctx, dbq.SetArchivedParams{ID: p.ID, Now: now})
+	})
+}
+
+// Room is a room as the user sees it.
+type Room struct {
+	ID    uuid.UUID
+	Topic string
+	// Agents are those present, in the order they first came.
+	Agents  []Member
+	Stopped bool
+	Unread  int
+	LastAt  time.Time
+	// NextAt is when somebody wakes there next, or since when somebody is to:
+	// zero when nobody is.
+	NextAt time.Time
+}
+
+// Member is an agent in a room.
+type Member struct {
+	ID, Agent uuid.UUID
+	// Problem is why it cannot go on there, as internal/agents keeps it; nil
+	// when nothing is in its way.
+	Problem []byte
+}
+
+// List returns the rooms, or those that are archived, with the latest talk
+// first.
+func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
+	q := dbq.New(s.pool)
+	rows, err := q.ListRooms(ctx, archived)
+	if err != nil {
+		return nil, fmt.Errorf("list the rooms: %w", err)
+	}
+	out, ids := make([]Room, len(rows)), make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.Conversation.ID
+		out[i] = Room{
+			ID: r.Conversation.ID, Topic: r.Conversation.Topic, Stopped: r.Conversation.StoppedAt != nil,
+			Unread: int(r.Unread), LastAt: r.LastAt, NextAt: r.NextAt,
+		}
+	}
+	members, err := q.RoomMembers(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("who is in the rooms: %w", err)
+	}
+	for _, m := range members {
+		for i := range out {
+			if out[i].ID == m.ConversationID {
+				out[i].Agents = append(out[i].Agents, Member{ID: m.ID, Agent: m.PersonID, Problem: m.Problem})
+			}
+		}
+	}
+	return out, nil
+}

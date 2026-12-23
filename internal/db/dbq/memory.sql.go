@@ -133,16 +133,30 @@ func (q *Queries) MemoryVersions(ctx context.Context, arg MemoryVersionsParams) 
 
 const pastAround = `-- name: PastAround :many
 WITH past AS (
-    SELECT t.seq, t.kind, COALESCE(e.occurred_at, t.known_at) AS happened, COALESCE(e.payload, t.body)->>'text' AS words
-    FROM timeline t LEFT JOIN events e ON e.id = t.event_id
-    WHERE t.agent_id = $3 AND (t.kind = 'summary' OR e.kind IN ('letter', 'message'))
+    SELECT t.seq, t.kind, COALESCE(e.occurred_at, t.known_at) AS happened, COALESCE(e.payload, t.body)->>'text' AS words,
+           x.member_id, e.author_id, e.kind = 'pass' AS passed, COALESCE(e.payload ? 'to_main', false) AS to_main,
+           COALESCE(e.conversation_id, m.conversation_id) AS conversation_id
+    FROM timeline t
+    JOIN contexts x ON x.id = t.context_id
+    JOIN members m ON m.id = x.member_id
+    LEFT JOIN events e ON e.id = t.event_id
+    WHERE t.agent_id = $3 AND (t.kind = 'summary' OR e.kind IN ('letter', 'message', 'pass'))
+    UNION ALL
+    SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id
+    FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
+    WHERE m.person_id = $3 AND d.state = 'pending' AND e.kind IN ('letter', 'message', 'pass')
 ), placed AS (
-    SELECT p.seq, p.kind, p.happened, p.words, row_number() OVER (ORDER BY p.happened, p.seq) AS place FROM past p WHERE p.words <> ''
+    SELECT p.seq, p.kind, p.happened, p.words, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> ''
 )
-SELECT h.seq AS hit, n.seq, n.kind, n.place, n.happened::timestamptz AS happened, n.words::text AS words
-FROM placed h JOIN placed n ON abs(n.place - h.place) <= $1::bigint
+SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words,
+       a.person_id AS author, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
+       EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main
+FROM placed h
+JOIN placed n ON n.member_id = h.member_id AND abs(n.nth - h.nth) <= $1::bigint
+JOIN conversations c ON c.id = n.conversation_id
+LEFT JOIN members a ON a.id = n.author_id
 WHERE h.seq = ANY($2::bigint[])
-ORDER BY n.place, h.seq
+ORDER BY n.happened, n.seq, h.seq
 `
 
 type PastAroundParams struct {
@@ -155,13 +169,22 @@ type PastAroundRow struct {
 	Hit      int64
 	Seq      int64
 	Kind     string
-	Place    int64
+	Nth      int64
+	MemberID uuid.UUID
 	Happened time.Time
 	Words    string
+	Author   *uuid.UUID
+	Passed   bool
+	ToMain   bool
+	Topic    string
+	Main     bool
 }
 
-// Some entries, and what was said right before and after each, up to reach on
-// either side, in order. place numbers all that was said.
+// Some entries, and what was said right before and after each in the same
+// conversation, up to reach on either side, in order. nth numbers all that was
+// said there. member is the agent in the conversation it heard or said it in,
+// and topic that of the room it is about: a pass belongs to a room, and is
+// heard in the main conversation when to_main is set.
 func (q *Queries) PastAround(ctx context.Context, arg PastAroundParams) ([]PastAroundRow, error) {
 	rows, err := q.db.Query(ctx, pastAround, arg.Reach, arg.Seqs, arg.AgentID)
 	if err != nil {
@@ -175,9 +198,15 @@ func (q *Queries) PastAround(ctx context.Context, arg PastAroundParams) ([]PastA
 			&i.Hit,
 			&i.Seq,
 			&i.Kind,
-			&i.Place,
+			&i.Nth,
+			&i.MemberID,
 			&i.Happened,
 			&i.Words,
+			&i.Author,
+			&i.Passed,
+			&i.ToMain,
+			&i.Topic,
+			&i.Main,
 		); err != nil {
 			return nil, err
 		}
@@ -196,7 +225,11 @@ WITH past AS (
                    WHERE i.context_id = $3 AND i.agent_id = t.agent_id
                      AND i.seq = t.seq + CASE WHEN t.kind = 'said' THEN 1 ELSE 0 END) AS shown
     FROM timeline t LEFT JOIN events e ON e.id = t.event_id
-    WHERE t.agent_id = $4 AND (t.kind = 'summary' OR e.kind IN ('letter', 'message'))
+    WHERE t.agent_id = $4 AND (t.kind = 'summary' OR e.kind IN ('letter', 'message', 'pass'))
+    UNION ALL
+    SELECT -e.id, e.occurred_at, e.payload->>'text', false
+    FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
+    WHERE m.person_id = $4 AND d.state = 'pending' AND e.kind IN ('letter', 'message', 'pass')
 ), hits AS (
     SELECT p.seq, p.happened, p.shown AND cardinality($1::text[]) > 0 AS shown,
            (SELECT count(*) FROM unnest($1::text[]) AS w (pattern) WHERE p.words ILIKE w.pattern) AS found
@@ -205,7 +238,7 @@ WITH past AS (
       AND ($5::timestamptz IS NULL OR p.happened >= $5)
       AND ($6::timestamptz IS NULL OR p.happened < $6)
 )
-SELECT h.seq, h.shown::boolean AS shown,
+SELECT h.seq::bigint AS seq, h.shown::boolean AS shown,
        count(*) FILTER (WHERE NOT h.shown) OVER () AS total, count(*) FILTER (WHERE h.shown) OVER () AS total_shown
 FROM hits h
 WHERE h.found > 0 OR cardinality($1::text[]) = 0
@@ -231,12 +264,14 @@ type SearchPastRow struct {
 	TotalShown int64
 }
 
-// What was said to an agent, what it said and its summaries, by any of the
-// patterns: those that match most of them first, then the newest. Without
-// patterns it is all in the time range, the oldest first. What the context
-// shows already comes last and is counted apart, so that it takes no place in
-// the limit. A context shows what was said by the call that said it, whose
-// result is the very next entry.
+// What was said to an agent wherever it was, what it said and its summaries,
+// by any of the patterns: those that match most of them first, then the
+// newest. Without patterns it is all in the time range, the oldest first. What
+// the context shows already comes last and is counted apart, so that it takes
+// no place in the limit. A context shows what was said by the call that said
+// it, whose result is the very next entry. What reached the agent and it has
+// not looked at yet is no entry of its timeline: it goes by its event,
+// counted below zero.
 func (q *Queries) SearchPast(ctx context.Context, arg SearchPastParams) ([]SearchPastRow, error) {
 	rows, err := q.db.Query(ctx, searchPast,
 		arg.Patterns,

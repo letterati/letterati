@@ -62,7 +62,10 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	for _, a := range list {
 		res.Agents = append(res.Agents, s.agent(a))
 	}
-	if res.Events, err = told(found, list); err != nil {
+	if res.Rooms, err = s.rooms(ctx, false); err != nil {
+		return err
+	}
+	if res.Events, err = s.told(ctx, found, list); err != nil {
 		return err
 	}
 	return stream.Send(res)

@@ -14,11 +14,14 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/agents"
@@ -26,6 +29,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/rooms"
 )
 
 // Model answers requests; llm.Client is one.
@@ -69,7 +73,14 @@ type Runner struct {
 	wg     sync.WaitGroup
 }
 
-type state struct{ workingSince time.Time }
+type state struct {
+	workingSince time.Time
+	conversation uuid.UUID
+	// mark is the last event that ended the member's work before this wake
+	// (rooms.Standing), and halt ends this one when another comes.
+	mark int64
+	halt context.CancelCauseFunc
+}
 
 // New returns a runner.
 func New(o Options) *Runner {
@@ -87,6 +98,9 @@ func (r *Runner) Run(ctx context.Context) {
 	defer r.wg.Wait()
 	for ctx.Err() == nil {
 		ring := r.Bell.Next()
+		if err := r.haltAwake(ctx); err != nil && ctx.Err() == nil {
+			r.Log.Error("look for agents whose work is over", "err", err)
+		}
 		sleep, err := r.wakeDue(ctx)
 		if err != nil && ctx.Err() == nil {
 			r.Log.Error("look for agents to wake", "err", err)
@@ -113,17 +127,27 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 	now := r.Clock.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, row := range rows {
-		if awake[row.MemberID] != nil {
-			continue // it rings when it rests
+	// One after another in a conversation, in the order they are due: the
+	// later ones see what the earlier have said. Whoever rests rings.
+	busy := map[uuid.UUID]bool{}
+	for _, s := range awake {
+		busy[s.conversation] = true
+	}
+	for _, each := range rows {
+		row := each.Wake
+		if busy[each.ConversationID] {
+			continue
 		}
 		if wait := row.DueAt.Sub(now); wait > 0 {
 			sleep = min(sleep, wait)
 			continue
 		}
-		r.awake[row.MemberID] = &state{}
+		busy[each.ConversationID] = true
+		awake, halt := context.WithCancelCause(ctx)
+		r.awake[row.MemberID] = &state{conversation: each.ConversationID, mark: math.MaxInt64, halt: halt}
 		r.wg.Go(func() {
-			r.run(ctx, row)
+			defer halt(nil)
+			r.run(ctx, awake, row)
 			r.mu.Lock()
 			delete(r.awake, row.MemberID)
 			r.mu.Unlock()
@@ -139,12 +163,48 @@ const (
 	lastRetry  = 30 * time.Minute
 )
 
-// run is one wake and what becomes of it.
-func (r *Runner) run(ctx context.Context, row dbq.Wake) {
+// haltAwake ends the wakes of those whose room was stopped, or who are there no
+// more. Whatever a model still writes for them would have no effect.
+func (r *Runner) haltAwake(ctx context.Context) error {
+	r.mu.Lock()
+	members := slices.Collect(maps.Keys(r.awake))
+	r.mu.Unlock()
+	if len(members) == 0 {
+		return nil
+	}
+	stands, err := rooms.Stand(ctx, r.Pool, members...)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for member, s := range r.awake {
+		if stands[member].Halted > s.mark {
+			s.halt(errHalted)
+		}
+	}
+	return nil
+}
+
+// began says up to where a member's work was over before this wake.
+func (r *Runner) began(member uuid.UUID, mark int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if s := r.awake[member]; s != nil {
+		s.mark = mark
+	}
+}
+
+// run is one wake and what becomes of it. awake is its own context, within
+// that of the core.
+func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
 	log := r.Log.With("member", row.MemberID)
-	err := r.safely(ctx, row.MemberID)
+	err := r.safely(awake, row.MemberID)
 	if ctx.Err() != nil {
 		return // the core is stopping; the next one goes on
+	}
+	if errors.Is(err, errHalted) || errors.Is(context.Cause(awake), errHalted) {
+		err = nil
 	}
 	r.mu.Lock()
 	if r.failed[row.MemberID]++; err == nil {
@@ -153,7 +213,12 @@ func (r *Runner) run(ctx context.Context, row dbq.Wake) {
 	failures := r.failed[row.MemberID]
 	r.mu.Unlock()
 	if err == nil {
-		_, err = dbq.New(r.Pool).EndWake(ctx, dbq.EndWakeParams{MemberID: row.MemberID, DueAt: row.DueAt})
+		err = pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+			if err := dbq.New(tx).MarkHandled(ctx, row.MemberID); err != nil {
+				return err
+			}
+			return rooms.Rest(ctx, tx, row.MemberID)
+		})
 	} else {
 		wait := lastRetry
 		if failures <= 5 {

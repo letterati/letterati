@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearProblem = `-- name: ClearProblem :execrows
+UPDATE members SET problem = NULL WHERE id = $1 AND problem IS NOT NULL
+`
+
+func (q *Queries) ClearProblem(ctx context.Context, memberID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, clearProblem, memberID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createConversation = `-- name: CreateConversation :exec
 INSERT INTO conversations (id, created_at) VALUES ($1, $2)
 `
@@ -102,7 +114,7 @@ func (q *Queries) ForgetTimeline(ctx context.Context, agentID uuid.UUID) error {
 }
 
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.problem, m.conversation_id
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, m.conversation_id, m.problem
 FROM members m
 JOIN agents a ON a.person_id = m.person_id
 JOIN persons p ON p.id = m.person_id
@@ -113,6 +125,7 @@ type GetAgentOfMemberRow struct {
 	Person         Person
 	Agent          Agent
 	ConversationID uuid.UUID
+	Problem        []byte
 }
 
 func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (GetAgentOfMemberRow, error) {
@@ -130,14 +143,14 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Agent.Language,
 		&i.Agent.Hue,
 		&i.Agent.AwakeAt,
-		&i.Agent.Problem,
 		&i.ConversationID,
+		&i.Problem,
 	)
 	return i, err
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.problem, m.id AS member_id, own.provider AS own_provider, own.model AS own_model,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, m.id AS member_id, m.problem, own.provider AS own_provider, own.model AS own_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -154,6 +167,7 @@ type ListAgentsRow struct {
 	Person      Person
 	Agent       Agent
 	MemberID    uuid.UUID
+	Problem     []byte
 	OwnProvider *string
 	OwnModel    *string
 	Unread      int32
@@ -182,8 +196,8 @@ func (q *Queries) ListAgents(ctx context.Context, usage string) ([]ListAgentsRow
 			&i.Agent.Language,
 			&i.Agent.Hue,
 			&i.Agent.AwakeAt,
-			&i.Agent.Problem,
 			&i.MemberID,
+			&i.Problem,
 			&i.OwnProvider,
 			&i.OwnModel,
 			&i.Unread,
@@ -243,19 +257,23 @@ func (q *Queries) MarkRead(ctx context.Context, arg MarkReadParams) (int64, erro
 }
 
 const membersOf = `-- name: MembersOf :many
-SELECT m.id, p.kind, a.awake_at IS NOT NULL AS awake
+SELECT m.id, m.person_id, (m.left_at IS NULL)::boolean AS present, p.kind, (a.awake_at IS NOT NULL)::boolean AS awake
 FROM members m
 JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
-WHERE m.conversation_id = $1 AND m.left_at IS NULL
+WHERE m.conversation_id = $1
+ORDER BY m.joined_at, p.created_at, p.id
 `
 
 type MembersOfRow struct {
-	ID    uuid.UUID
-	Kind  string
-	Awake interface{}
+	ID       uuid.UUID
+	PersonID uuid.UUID
+	Present  bool
+	Kind     string
+	Awake    bool
 }
 
+// Everybody who is or was in a conversation, in the order they first came.
 func (q *Queries) MembersOf(ctx context.Context, conversationID uuid.UUID) ([]MembersOfRow, error) {
 	rows, err := q.db.Query(ctx, membersOf, conversationID)
 	if err != nil {
@@ -265,7 +283,13 @@ func (q *Queries) MembersOf(ctx context.Context, conversationID uuid.UUID) ([]Me
 	var items []MembersOfRow
 	for rows.Next() {
 		var i MembersOfRow
-		if err := rows.Scan(&i.ID, &i.Kind, &i.Awake); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.PersonID,
+			&i.Present,
+			&i.Kind,
+			&i.Awake,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -280,7 +304,7 @@ const putAgent = `-- name: PutAgent :exec
 INSERT INTO agents (person_id, main_conversation_id, about, user_name, language)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (person_id) DO UPDATE
-SET about = excluded.about, user_name = excluded.user_name, language = excluded.language, problem = NULL
+SET about = excluded.about, user_name = excluded.user_name, language = excluded.language
 `
 
 type PutAgentParams struct {
@@ -347,19 +371,18 @@ func (q *Queries) PutUser(ctx context.Context, arg PutUserParams) (uuid.UUID, er
 	return id, err
 }
 
-const setAnswered = `-- name: SetAnswered :execrows
-UPDATE agents SET awake_at = COALESCE(awake_at, $1), problem = NULL
-WHERE person_id = $2 AND (awake_at IS NULL OR problem IS NOT NULL)
+const setAwake = `-- name: SetAwake :execrows
+UPDATE agents SET awake_at = $1 WHERE person_id = $2 AND awake_at IS NULL
 `
 
-type SetAnsweredParams struct {
+type SetAwakeParams struct {
 	Now      *time.Time
 	PersonID uuid.UUID
 }
 
-// A model answered: the agent is awake, and nothing is in its way.
-func (q *Queries) SetAnswered(ctx context.Context, arg SetAnsweredParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setAnswered, arg.Now, arg.PersonID)
+// A model answered for the first time.
+func (q *Queries) SetAwake(ctx context.Context, arg SetAwakeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAwake, arg.Now, arg.PersonID)
 	if err != nil {
 		return 0, err
 	}
@@ -393,15 +416,15 @@ func (q *Queries) SetLanguage(ctx context.Context, language string) (int64, erro
 }
 
 const setProblem = `-- name: SetProblem :exec
-UPDATE agents SET problem = $1 WHERE person_id = $2
+UPDATE members SET problem = $1 WHERE id = $2
 `
 
 type SetProblemParams struct {
 	Problem  []byte
-	PersonID uuid.UUID
+	MemberID uuid.UUID
 }
 
 func (q *Queries) SetProblem(ctx context.Context, arg SetProblemParams) error {
-	_, err := q.db.Exec(ctx, setProblem, arg.Problem, arg.PersonID)
+	_, err := q.db.Exec(ctx, setProblem, arg.Problem, arg.MemberID)
 	return err
 }
