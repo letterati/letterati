@@ -15,6 +15,7 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
@@ -35,6 +36,7 @@ type Options struct {
 	Pool   *pgxpool.Pool
 	Agents *agents.Store
 	Runner *wake.Runner
+	Spaces *space.Manager
 	// Bell rings when there is something new for the pages that watch.
 	Bell *bell.Bell
 	// CookieName is the session cookie's. Cookies ignore ports, so two
@@ -55,6 +57,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewConversationServiceHandler(&conversationService{o}, with))
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
 	mux.Handle(letterativ1connect.NewModelServiceHandler(&modelService{o}, with))
+	mux.Handle(letterativ1connect.NewSpaceServiceHandler(&spaceService{o}, with))
 	mux.Handle(letterativ1connect.NewSystemServiceHandler(&system{o}, with))
 	return http.StripPrefix(Prefix, &guard{Options: o, next: mux, errors: connect.NewErrorWriter()})
 }

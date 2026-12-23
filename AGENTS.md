@@ -7,6 +7,7 @@ For everyone who changes this repository, people and coding agents alike.
 | Path | What |
 | --- | --- |
 | `cmd/letterati` | The core's entry point: `serve`, `login-code`, `version` |
+| `cmd/letterati-spaced` | The daemon on an agent's machine; the core carries it and puts it there |
 | `internal/config` | Configuration from a TOML file and flags |
 | `internal/agents` | Who there is: the user, the agents, and the first letter that makes one |
 | `internal/auth` | One-time login codes and Web UI sessions |
@@ -18,9 +19,12 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
 | `internal/models` | Which providers are connected, and which model serves which use, by default and for an agent |
 | `internal/prompt` | Every word the core says to a model, in each language, in `text/` |
-| `internal/rpcapi` | The Web UI's Connect API; the only package that knows the generated types |
+| `internal/rpcapi` | The Web UI's Connect API; the only package that knows its generated types |
 | `internal/server` | HTTP: the API, a health check, the Web UI's files and their security policy |
+| `internal/space` | The Spaces: machines on which agents run programs, the connection to each, and which agent has which |
+| `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space |
 | `internal/testpg` | A Postgres database of its own for each test |
+| `internal/testssh` | A user of its own on a machine with SSH for each test |
 | `internal/timeline` | What an agent went through, and what a model was shown of it |
 | `internal/vault` | Seals credentials before they go into the database |
 | `internal/wake` | Runs the agents: one wakes, thinks, acts and rests |
@@ -37,7 +41,7 @@ mise run dev        # core on 7881, Web UI on 7882, Postgres in Docker
 mise run login-code # a code to log in to the development Web UI
 mise run generate   # after changing proto/, migrations, queries, routes or messages
 mise run fmt
-mise run test       # unit tests; starts a Postgres on 56433
+mise run test       # unit tests; starts a Postgres on 56433 and a machine with SSH on 56437
 mise run test-e2e   # browser tests against the built core
 mise run ci         # everything, before every commit
 ```
@@ -47,12 +51,22 @@ mise run ci         # everything, before every commit
 ## Go
 
 - Time comes from `clock.Clock`, never from `time.Now`; the linter checks. Network timeouts are the exception.
-- Tests run against a real Postgres and fail without one. `go test -short` skips them on purpose.
+- Tests run against a real Postgres and a real machine over SSH, and fail without them. `go test -short` skips them on purpose.
 - A migration that has been released is never edited: add the next number. Until the first release the baseline may change.
 - Secrets that belong to the product are entered in the Web UI and sealed by `internal/vault`. Never log one, print one or put one in the config.
 - Every call but `Login` needs a session: `internal/rpcapi/guard.go` stands before all services. Return a `*connect.Error` for what the page can act on; any other error is logged and only its id is sent.
 - What a model reads is written in `internal/prompt/text/`, in every language at once, and never in Go code. It may only promise an agent what it can really do.
 - Everything an agent does is written down before it counts, in transactions that never wait for a model, so that a core killed at any moment goes on where it was and does nothing twice.
+
+## Spaces
+
+- What an agent does in a Space goes through `space.Manager.As`, which checks every call. Without a grant the answer is that there is no such Space; keep it from telling more.
+- What is left to do on a machine is in the database before anything counts on it: the core, the daemon and the line between them may go away at any moment.
+- `internal/space` alone speaks the daemon's protocol, `proto/letterati/space/`. It is not the pages' API, and neither package uses the other's types.
+- An old and a new daemon meet on one machine, with commands of the old one still running. What they share, the protocol and the files in `~/.letterati`, is only ever added to.
+- The daemon is not trusted: agents have the run of its machine. Bound and clean what it says, and send it no secret of the core's.
+- Never log a private key, a command, its output or a file's contents.
+- `go build` and `go run` make a core without the daemon, which connects to no Space; `mise run build` and `mise run dev` put it in.
 
 ## Web UI
 

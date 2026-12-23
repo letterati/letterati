@@ -36,6 +36,8 @@ import (
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/server"
+	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/space/daemonbin"
 	"github.com/letterati/letterati/internal/vault"
 	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/web"
@@ -141,6 +143,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if !web.Built() {
 		log.Warn("this binary has no Web UI; build it with `mise run build`, or use the container image")
 	}
+	if !daemonbin.Built() {
+		log.Warn("this binary carries no Space daemon, so no Space connects; build it with `mise run build`, or use the container image")
+	}
 	_, port, _ := net.SplitHostPort(cfg.Server.Listen) // config has checked it
 	portNumber, _ := strconv.Atoi(port)
 	providers, ring := models.New(pool, secrets, clk, log), &bell.Bell{}
@@ -151,14 +156,16 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 			return providers.Target(ctx, agent, models.Chat)
 		},
 	})
+	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Daemon: daemonbin.Binary})
 	var awake sync.WaitGroup
 	defer func() {
 		stop() // the server may have failed on its own
 		awake.Wait()
 	}()
 	awake.Go(func() { runner.Run(ctx) })
+	awake.Go(func() { spaces.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Runner: runner, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Runner: runner, Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, StartedAt: started,
 	}

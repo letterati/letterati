@@ -23,6 +23,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rpcapi"
+	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/vault"
 	"github.com/letterati/letterati/internal/wake"
@@ -55,8 +56,9 @@ func serve(t *testing.T) *core {
 	if err != nil {
 		t.Fatal(err)
 	}
+	spaces := space.New(space.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring})
 	srv := httptest.NewServer(rpcapi.Handler(rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Runner: wake.New(wake.Options{}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", StartedAt: start,
+		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Runner: wake.New(wake.Options{}), Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", StartedAt: start,
 	}))
 	t.Cleanup(srv.Close)
 	return &core{srv, a, clk, pool}
