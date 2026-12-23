@@ -223,7 +223,7 @@ func unanswered(items []timeline.Entry) bool {
 type answer struct {
 	llm.Result
 	target llm.Target
-	// note is what the request ended with.
+	// note is what the request ended with, if anything.
 	note string
 	took time.Duration
 }
@@ -238,7 +238,12 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 		return answer{}, &llm.Error{Kind: llm.KindNotConnected}
 	}
 	began := w.r.Clock.Now()
-	note := w.voice.Now(began, zone(items))
+	// Only for something new. After the result of a call the agent takes the
+	// note for something said to it, and speaks again.
+	var note string
+	if len(items) == 0 || items[len(items)-1].Kind != timeline.KindResult {
+		note = w.voice.Now(began, zone(items))
+	}
 	req, err := w.voice.Request(w.now, items, note)
 	if err != nil {
 		return answer{}, err

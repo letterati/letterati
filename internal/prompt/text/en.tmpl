@@ -67,7 +67,7 @@ Do not write anything that did not happen.{{end}}
 
 {{define "say"}}Say one message to {{template "user" .}}. Only what you say this way is seen by {{template "user" .}}.{{end}}
 {{define "say_text"}}What to say.{{end}}
-{{define "said"}}Said.{{end}}
+{{define "said"}}Said; {{template "user" .}} can see it. Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "say_empty"}}Not said: text is empty or too long.{{end}}
 
 {{define "choose_color"}}Choose a colour for yourself. Your portrait and the light of your presence take it. You can change it later.{{end}}

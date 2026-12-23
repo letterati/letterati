@@ -67,7 +67,7 @@
 
 {{define "say"}}对{{template "user" .}}说一条消息。只有这样说的话，{{template "user" .}}才看得到。{{end}}
 {{define "say_text"}}要说的话。{{end}}
-{{define "said"}}已经说了。{{end}}
+{{define "said"}}已经说了，{{template "user" .}}看得到。不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_empty"}}没有说：text 是空的，或者太长。{{end}}
 
 {{define "choose_color"}}给自己选一个颜色。你的头像和你在场时的光会是这个颜色，以后还能改。{{end}}
