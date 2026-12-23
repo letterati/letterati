@@ -41,6 +41,63 @@ type ChatgptClient struct {
 	ClientID  string
 }
 
+type CodingAgent struct {
+	ID         uuid.UUID
+	Vendor     string
+	SpaceID    *uuid.UUID
+	SpaceName  string
+	Directory  string
+	Model      string
+	Effort     string
+	Permission string
+	Language   string
+	Grants     []byte
+	SessionID  string
+	ProcessID  string
+	ReadOffset int64
+	State      []byte
+	Problem    []byte
+	CreatedAt  time.Time
+}
+
+type CodingRequest struct {
+	ID            uuid.UUID
+	CodingAgentID uuid.UUID
+	TurnID        *uuid.UUID
+	Body          []byte
+	State         string
+	Reason        string
+	AskedAt       time.Time
+	AnsweredAt    *time.Time
+}
+
+type CodingStep struct {
+	ID        int64
+	TurnID    uuid.UUID
+	Key       string
+	Parent    string
+	Kind      string
+	State     string
+	Body      []byte
+	Brief     []byte
+	StartedAt time.Time
+	EndedAt   *time.Time
+	Revision  int64
+}
+
+type CodingTurn struct {
+	ID            uuid.UUID
+	CodingAgentID uuid.UUID
+	Model         string
+	Effort        string
+	Permission    string
+	State         string
+	Problem       []byte
+	StartedAt     time.Time
+	EndedAt       *time.Time
+	AfterEventID  *int64
+}
+
 type Context struct {
 	ID        uuid.UUID
 	MemberID  uuid.UUID
@@ -102,11 +159,12 @@ type LoginCode struct {
 type Member struct {
 	ID             uuid.UUID
 	ConversationID uuid.UUID
-	PersonID       uuid.UUID
+	PersonID       *uuid.UUID
 	JoinedAt       time.Time
 	LeftAt         *time.Time
 	ReadEventID    *int64
 	Problem        []byte
+	CodingAgentID  *uuid.UUID
 }
 
 type Memory struct {

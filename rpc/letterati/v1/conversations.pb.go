@@ -339,7 +339,9 @@ type Message struct {
 	// The agents it names, by their ids.
 	To []string `protobuf:"bytes,2,rep,name=to,proto3" json:"to,omitempty"`
 	// Whether it names the user.
-	ToUser        bool `protobuf:"varint,3,opt,name=to_user,json=toUser,proto3" json:"to_user,omitempty"`
+	ToUser bool `protobuf:"varint,3,opt,name=to_user,json=toUser,proto3" json:"to_user,omitempty"`
+	// The turn of a coding agent that ended with it.
+	TurnId        string `protobuf:"bytes,4,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -393,6 +395,13 @@ func (x *Message) GetToUser() bool {
 		return x.ToUser
 	}
 	return false
+}
+
+func (x *Message) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.
@@ -453,7 +462,7 @@ func (x *Pass) GetToMain() bool {
 type Event struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The agent it is by; empty when it is by the user.
+	// The agent or the coding agent it is by; empty when it is by the user.
 	AgentId string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	At      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
 	// The IANA name of the zone it happened in; empty when that is unknown.
@@ -690,11 +699,12 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x0fMarkReadRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\x03R\aeventId\"\x12\n" +
-	"\x10MarkReadResponse\"F\n" +
+	"\x10MarkReadResponse\"_\n" +
 	"\aMessage\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x0e\n" +
 	"\x02to\x18\x02 \x03(\tR\x02to\x12\x17\n" +
-	"\ato_user\x18\x03 \x01(\bR\x06toUser\"3\n" +
+	"\ato_user\x18\x03 \x01(\bR\x06toUser\x12\x17\n" +
+	"\aturn_id\x18\x04 \x01(\tR\x06turnId\"3\n" +
 	"\x04Pass\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x17\n" +
 	"\ato_main\x18\x02 \x01(\bR\x06toMain\"\xc0\x03\n" +

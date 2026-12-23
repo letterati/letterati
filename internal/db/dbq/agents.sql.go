@@ -45,7 +45,7 @@ INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, 
 type CreateMemberParams struct {
 	ID             uuid.UUID
 	ConversationID uuid.UUID
-	PersonID       uuid.UUID
+	PersonID       *uuid.UUID
 	Now            time.Time
 }
 
@@ -267,7 +267,7 @@ ORDER BY m.joined_at, p.created_at, p.id
 
 type MembersOfRow struct {
 	ID       uuid.UUID
-	PersonID uuid.UUID
+	PersonID *uuid.UUID
 	Present  bool
 	Kind     string
 	Awake    bool

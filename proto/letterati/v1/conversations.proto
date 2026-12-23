@@ -59,6 +59,8 @@ message Message {
   repeated string to = 2;
   // Whether it names the user.
   bool to_user = 3;
+  // The turn of a coding agent that ended with it.
+  string turn_id = 4;
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.
@@ -71,7 +73,7 @@ message Pass {
 
 message Event {
   int64 id = 1;
-  // The agent it is by; empty when it is by the user.
+  // The agent or the coding agent it is by; empty when it is by the user.
   string agent_id = 2;
   google.protobuf.Timestamp at = 3;
   // The IANA name of the zone it happened in; empty when that is unknown.

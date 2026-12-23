@@ -3,6 +3,7 @@ syntax = "proto3";
 package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
+import "letterati/v1/coding_agents.proto";
 import "letterati/v1/models.proto";
 
 // RoomService is about the rooms: conversations the user has with one agent or
@@ -46,6 +47,9 @@ message Room {
   // When an agent wakes there next, or since when one is to; not set when
   // none is.
   google.protobuf.Timestamp next_at = 7;
+  // The one coding agent there, if any. In such a room there is no agent yet,
+  // and none can be invited.
+  CodingAgent coding_agent = 8;
 }
 
 message RoomMember {

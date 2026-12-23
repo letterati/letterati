@@ -390,7 +390,7 @@ ORDER BY b.started_at, b.process_id
 
 type ListBackgroundRow struct {
 	BackgroundCommand BackgroundCommand
-	AgentID           uuid.UUID
+	AgentID           *uuid.UUID
 }
 
 func (q *Queries) ListBackground(ctx context.Context) ([]ListBackgroundRow, error) {

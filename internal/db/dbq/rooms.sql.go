@@ -133,7 +133,7 @@ LIMIT $5
 type HistoryParams struct {
 	ConversationID *uuid.UUID
 	Before         int64
-	AgentID        uuid.UUID
+	AgentID        *uuid.UUID
 	MissedBy       *uuid.UUID
 	Most           int32
 }
@@ -192,7 +192,7 @@ RETURNING id
 type JoinParams struct {
 	ID             uuid.UUID
 	ConversationID uuid.UUID
-	PersonID       uuid.UUID
+	PersonID       *uuid.UUID
 	Now            time.Time
 }
 
@@ -357,7 +357,7 @@ SELECT id, person_id FROM members WHERE id = ANY($1::uuid[])
 
 type PersonsOfMembersRow struct {
 	ID       uuid.UUID
-	PersonID uuid.UUID
+	PersonID *uuid.UUID
 }
 
 func (q *Queries) PersonsOfMembers(ctx context.Context, ids []uuid.UUID) ([]PersonsOfMembersRow, error) {
@@ -401,7 +401,7 @@ ORDER BY m.joined_at, p.created_at, p.id
 type RoomMembersRow struct {
 	ConversationID uuid.UUID
 	ID             uuid.UUID
-	PersonID       uuid.UUID
+	PersonID       *uuid.UUID
 	Problem        []byte
 }
 
@@ -450,7 +450,7 @@ type RoomsOfRow struct {
 }
 
 // The rooms an agent is in, those with the latest talk first.
-func (q *Queries) RoomsOf(ctx context.Context, personID uuid.UUID) ([]RoomsOfRow, error) {
+func (q *Queries) RoomsOf(ctx context.Context, personID *uuid.UUID) ([]RoomsOfRow, error) {
 	rows, err := q.db.Query(ctx, roomsOf, personID)
 	if err != nil {
 		return nil, err

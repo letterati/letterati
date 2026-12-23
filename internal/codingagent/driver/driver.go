@@ -1,0 +1,320 @@
+// Package driver knows how to speak to coding agents: programs such as Codex
+// and Claude Code. It only translates. What it is told and what it returns is
+// the same for all of them; it starts no process, reads no file, knows no
+// database and no clock, and never waits.
+//
+// The program runs in a Space for as long as its conversation is in use. Its
+// input stays open and its output, one JSON value on each line, is kept in a
+// file there, so that it goes on whatever becomes of the core. The caller
+// feeds the output to a Session line by line. After each line, or a few, it
+// writes down in one transaction what came of them, how far it read, and the
+// session itself; a core that was killed reads on from there and has missed
+// nothing and counted nothing twice. This only works because a Session is
+// nothing but its exported fields, encoded as JSON.
+package driver
+
+import "encoding/json"
+
+// Driver is one vendor's program.
+type Driver interface {
+	// Command is what the Space's shell runs for a session. What the program
+	// prints as errors goes to the file errors, a path in the Space that is
+	// quoted already, and not among the output.
+	Command(o Open, errors string) string
+	// Begin is a session with a process that has just been started with
+	// Command. It has no output yet.
+	Begin(o Open) (Session, Result)
+	// Load reads a session as it was written down.
+	Load(state json.RawMessage) (Session, error)
+
+	// Look finds out how the program stands on a machine: whether it is there,
+	// signed in, and which models it has. It asks no model anything, leaves no
+	// session behind, and returns nothing of whose account it is.
+	Look(run Run) (Standing, error)
+}
+
+// Open is what a session's process is started with.
+type Open struct {
+	// Session is the vendor's name for a conversation to go on with; empty for
+	// a new one.
+	Session   string
+	Directory string
+	Settings
+	// Grants are what was approved for all of the room.
+	Grants []json.RawMessage
+	// Instructions are what the core tells it, besides its own.
+	Instructions string
+}
+
+// Settings can change from one turn to the next.
+type Settings struct {
+	// Model and Effort are empty for what its own configuration says. That has
+	// to come back when a model that was chosen is taken away again.
+	Model, Effort string
+	// Free means that it asks for nothing and is held back by nothing. Without
+	// it, its own configuration says when it asks.
+	Free bool
+}
+
+// Session is one conversation with one process. It is not safe for use by
+// several at once.
+type Session interface {
+	json.Marshaler
+
+	// Line takes one line of output, without its end. A line that is not
+	// understood changes nothing.
+	Line(line []byte) Result
+	// Say gives it something the user said. It begins a turn, or goes into the
+	// one that runs. An input is Taken once the program has it, and until then
+	// it counts as unheard, whatever was written. Settings apply when it
+	// begins a turn.
+	Say(in Input, s Settings) Result
+	// Stop ends the turn that runs: the command it waits for and its subagents
+	// too, but not what it left in the background on purpose. TurnEnded
+	// follows. It is safe to repeat.
+	Stop() Result
+	// Answer answers a request that waits.
+	Answer(request string, d Decision) Result
+	// Settle changes what applies without anybody having said anything: it may
+	// begin a turn by itself. In the middle of a turn it waits for its end.
+	Settle(s Settings) Result
+	// Ended is told that the process has ended, with the end of what it
+	// printed as errors. Whatever ran is over.
+	Ended(errors string) Result
+
+	// Busy says that a turn runs, or something in the background, so that the
+	// process must not be ended to save memory.
+	Busy() bool
+	// Unanswered is what was written and has had no sign of having arrived. The
+	// caller asks after it has read all there is. If that lasts, the line to
+	// the program was cut in the middle of a write: the caller ends the process
+	// and begins again, and gives again every input that was not Taken.
+	Unanswered() bool
+}
+
+// Input is something said to it.
+type Input struct {
+	// ID is a UUID. The same input with the same id is never acted on twice.
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// Result is what came of something: lines to write to the program, each with
+// its end, in order, and what happened, in order.
+type Result struct {
+	Write []byte
+	What  []Happening
+}
+
+// Happening is one of the types below.
+type Happening interface{ happening() }
+
+type (
+	// Opened says that the conversation goes on under a name.
+	Opened struct{ Session string }
+	// Lost says that there is no conversation of the name it was opened with:
+	// it was cleaned up, or belongs to another machine. The process is of no
+	// use.
+	Lost struct{}
+	// Taken says that the program has an input. Turn is the one it went into.
+	Taken struct{ Input, Turn string }
+	// TurnBegan has a UUID that the driver made. It comes before everything
+	// else of the turn. Alone means that nobody had said anything: something
+	// in the background had ended.
+	TurnBegan struct {
+		Turn  string
+		Alone bool
+	}
+	// Did is a step as it now stands, whole; its Key tells it from the others
+	// of the turn. A step of a subagent may come after its turn has ended.
+	Did struct {
+		Turn string
+		Step Step
+	}
+	// Asked is a request, with an id that no other request ever has.
+	Asked struct {
+		Turn    string
+		Request Request
+	}
+	// Withdrawn says that a request does not wait any more, though nobody
+	// answered it.
+	Withdrawn struct{ Request string }
+	// Granted is something to put into Open.Grants from now on.
+	Granted struct{ Grant json.RawMessage }
+	// TurnEnded ends a turn, once. All its own steps have ended before it.
+	TurnEnded struct {
+		Turn  string
+		State State // Done, Stopped or Failed
+		// Say is the last it said, which is for everybody. It is no step. What
+		// it said before a turn was cut off is one.
+		Say string
+		// Problem is why it failed.
+		Problem *Problem
+	}
+)
+
+func (Opened) happening()    {}
+func (Lost) happening()      {}
+func (Taken) happening()     {}
+func (TurnBegan) happening() {}
+func (Did) happening()       {}
+func (Asked) happening()     {}
+func (Withdrawn) happening() {}
+func (Granted) happening()   {}
+func (TurnEnded) happening() {}
+
+// Kind is what sort of step it is.
+type Kind string
+
+// The kinds. What fits none of the others is a Tool.
+const (
+	Words   Kind = "words"   // Text: what it said on the way
+	Thought Kind = "thought" // Text: what the vendor shows of its thinking
+	Command Kind = "command" // Command, Directory, Output, ExitCode
+	Edit    Kind = "edit"    // Files
+	Look    Kind = "look"    // Name, Detail: it read or searched files
+	Web     Kind = "web"     // Name, Detail: it searched or read the web
+	Tool    Kind = "tool"    // Name, Input, Output
+	Agent   Kind = "agent"   // Name, Text, Output: a subagent, what it was told and what it reported
+	Plan    Kind = "plan"    // Items
+	Compact Kind = "compact" // it made its own context shorter
+	Notice  Kind = "notice"  // Text: something the program says about itself
+)
+
+// State is how a step or a turn stands.
+type State string
+
+const (
+	Running State = "running"
+	Done    State = "done"
+	Failed  State = "failed"
+	Stopped State = "stopped"
+	// Unanswered is a step whose end the vendor never told, though nobody
+	// stopped it. It is not a failure.
+	Unanswered State = "unanswered"
+)
+
+// Step is one thing it did. Which fields it has is said at its kind.
+type Step struct {
+	Key string `json:"key"`
+	// Parent is the key of the Agent step that did it; empty for its own.
+	Parent string `json:"parent,omitempty"`
+	Kind   Kind   `json:"kind"`
+	State  State  `json:"state"`
+
+	Name   string `json:"name,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Text   string `json:"text,omitempty"`
+
+	Command   string `json:"command,omitempty"`
+	Directory string `json:"directory,omitempty"`
+	ExitCode  *int   `json:"exit_code,omitempty"`
+
+	Input json.RawMessage `json:"input,omitempty"`
+	// Output is all that the vendor gives. Cut says that it left something out.
+	Output string `json:"output,omitempty"`
+	Cut    bool   `json:"cut,omitempty"`
+	// More is a file in the Space that has all of an output the vendor cut.
+	More string `json:"more,omitempty"`
+
+	Files []File `json:"files,omitempty"`
+	Items []Item `json:"items,omitempty"`
+}
+
+// File is a change to one file.
+type File struct {
+	Path string `json:"path"`
+	// From is what it was called before, if it was moved.
+	From string `json:"from,omitempty"`
+	Kind string `json:"kind"` // create, change, delete
+	// Diff is a unified diff without the header of files. A created file is
+	// all additions.
+	Diff    string `json:"diff,omitempty"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+}
+
+// Item is something it means to do.
+type Item struct {
+	Text  string `json:"text"`
+	State string `json:"state"` // open, doing, done
+}
+
+// Request is something it asks the user to approve.
+type Request struct {
+	ID string `json:"id"`
+	// Step is the key of the step it is about, where there is one.
+	Step string `json:"step,omitempty"`
+	// Kind is Command, Edit or Tool, with the fields a step of that kind has.
+	Kind      Kind            `json:"kind"`
+	Command   string          `json:"command,omitempty"`
+	Directory string          `json:"directory,omitempty"`
+	Files     []File          `json:"files,omitempty"`
+	Name      string          `json:"name,omitempty"`
+	Input     json.RawMessage `json:"input,omitempty"`
+	// Why is what it says for itself.
+	Why string `json:"why,omitempty"`
+	// Scope is what ApproveRoom would allow from then on, in words that can be
+	// shown; empty when it cannot be approved for all of the room.
+	Scope string `json:"scope,omitempty"`
+}
+
+// Decision is the user's answer to a request.
+type Decision struct {
+	How Verdict
+	// Reason is what the user says to a refusal. The turn goes on with it.
+	Reason string
+}
+
+// Verdict is how a request was decided.
+type Verdict string
+
+// The verdicts.
+const (
+	Approve     Verdict = "approved"
+	ApproveRoom Verdict = "approved_room"
+	Deny        Verdict = "denied"
+)
+
+// Problem is why something failed.
+type Problem struct {
+	Kind string `json:"kind"` // one of the constants below
+	// Detail is what the vendor or the machine said, in its own words.
+	Detail string `json:"detail,omitempty"`
+}
+
+// Kinds of problems. The words for them are the page's.
+const (
+	ProblemSignedOut = "signed_out" // it has to be signed in on the machine
+	ProblemMissing   = "missing"    // the program is not there
+	ProblemLimit     = "limit"      // the account's quota is used up
+	ProblemModel     = "model"      // the model is not there, or not for this account
+	ProblemBusy      = "busy"       // the vendor cannot answer now
+	ProblemDirectory = "directory"  // the directory is not there
+	ProblemNotFree   = "not_free"   // Free is not possible there
+	ProblemEnded     = "ended"      // the process ended in the middle of the turn
+	ProblemOther     = "other"
+)
+
+// Run runs a short command on the machine and returns what it printed and its
+// exit code. input is what it reads.
+type Run func(command, input string) (output string, code int, err error)
+
+// Standing is how a program stands on a machine.
+type Standing struct {
+	Installed bool
+	Version   string
+	SignedIn  bool
+	Models    []Model
+	// Model and Effort are what its configuration says, where it tells.
+	Model, Effort string
+	// NotFree says why Settings.Free is not possible there; empty when it is.
+	NotFree string
+}
+
+// Model is one the program offers.
+type Model struct {
+	ID, Name string
+	Efforts  []string
+	Default  bool
+}
