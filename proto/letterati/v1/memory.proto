@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// MemoryService shows what the agents keep for themselves. Only they change
+// it, so there is no call that does.
+service MemoryService {
+  // ListMemories returns an agent's list and its documents as they are now.
+  rpc ListMemories(ListMemoriesRequest) returns (ListMemoriesResponse);
+  // ListMemoryVersions returns all there were of the list or of a document,
+  // the newest first, though the document is gone.
+  rpc ListMemoryVersions(ListMemoryVersionsRequest) returns (ListMemoryVersionsResponse);
+}
+
+message Memory {
+  // Empty for the list.
+  string name = 1;
+  int32 version = 2;
+  string text = 3;
+  // When this version was written.
+  google.protobuf.Timestamp at = 4;
+}
+
+message ListMemoriesRequest {
+  string agent_id = 1;
+}
+
+message ListMemoriesResponse {
+  // None when the agent has never written any.
+  Memory list = 1;
+  // By name.
+  repeated Memory documents = 2;
+  // The documents that were deleted, without a text.
+  repeated Memory gone = 3;
+}
+
+message ListMemoryVersionsRequest {
+  string agent_id = 1;
+  // Empty for the list.
+  string name = 2;
+}
+
+message ListMemoryVersionsResponse {
+  repeated Memory versions = 1;
+}

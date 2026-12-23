@@ -23,7 +23,7 @@ The port is published on this machine only, over plain HTTP. To reach it from el
 
 ### Models
 
-Connect one under Settings: with a ChatGPT subscription, or with an API key from Anthropic, OpenAI, Gemini or OpenRouter. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
+Connect one with the first letter, or under Settings → Administration → Models: with a ChatGPT subscription, or with an API key from Anthropic, OpenAI, Gemini or OpenRouter. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
 
 ## Develop
 

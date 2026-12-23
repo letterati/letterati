@@ -1,0 +1,61 @@
+import { Link, type LinkProps } from "@tanstack/react-router"
+import { cn } from "cn"
+import { ArrowLeft } from "lucide-react"
+import type { ReactNode } from "react"
+
+import { m } from "@/paraglide/messages"
+import { buttonVariants } from "@/ui/button"
+
+/** A page to look things up or set them, not to talk. */
+export function Page({
+  title,
+  back,
+  below,
+  children,
+}: {
+  title: ReactNode
+  back: LinkProps["to"]
+  /** The side does not lead to this page, so it has a way back everywhere. */
+  below?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
+      <header className="flex h-13 items-center gap-1 border-b px-6 max-md:px-1.5">
+        <Link
+          to={back}
+          aria-label={m.nav_back()}
+          className={cn(
+            buttonVariants({ variant: "ghost", size: "icon" }),
+            "max-md:size-11",
+            below ? "md:-ml-2" : "md:hidden",
+          )}
+        >
+          <ArrowLeft />
+        </Link>
+        <h1 className="ui-strong flex min-w-0 items-center gap-2.5">{title}</h1>
+      </header>
+      <div className="overflow-y-auto px-6 pt-7 pb-12 max-md:px-3.5 max-md:pt-5">
+        <div className="mx-auto grid max-w-190 grid-cols-[minmax(0,1fr)]">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+export const Card = ({ children }: { children: ReactNode }) => (
+  <section className="border bg-card">{children}</section>
+)
+
+export const lineOf =
+  "ui flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4.5 py-2 first:border-t-0"
+
+/** A line that leads somewhere, or opens something. */
+export const pressable =
+  "outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+
+export const Line = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className={lineOf}>
+    <span>{label}</span>
+    {children}
+  </div>
+)

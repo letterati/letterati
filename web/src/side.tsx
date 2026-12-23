@@ -2,6 +2,7 @@ import { Logo, Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Monitor, Moon, Plus, Settings, Sun } from "lucide-react"
+import type { ReactNode } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
@@ -44,7 +45,8 @@ function ThemeButton() {
   )
 }
 
-const row =
+/** A row of a side. */
+export const row =
   "ui relative flex h-8.5 min-w-0 items-center gap-2.5 px-2 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-sidebar-accent max-md:h-11.5 pointer-coarse:h-11.5"
 
 function Agents() {
@@ -88,11 +90,35 @@ function Row({ agent }: { agent: Agent }) {
   )
 }
 
-export function Side() {
+export const Side = () => (
+  <SideOf
+    label={m.nav_label()}
+    footer={
+      <Link to="/settings" className={cn(row, "flex-1")}>
+        <Settings className="size-4.25 text-muted-foreground" />
+        <span className="truncate">{m.nav_settings()}</span>
+      </Link>
+    }
+  >
+    <Agents />
+  </SideOf>
+)
+
+/** What stands beside the pages: the way to each of them. */
+export function SideOf({
+  label,
+  footer,
+  children,
+}: {
+  label: string
+  /** The way elsewhere. */
+  footer: ReactNode
+  children: ReactNode
+}) {
   const core = useCore()
   return (
     <nav
-      aria-label={m.nav_label()}
+      aria-label={label}
       className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground"
     >
       <div className="px-4.5 pt-4.5 pb-3.5">
@@ -103,17 +129,12 @@ export function Side() {
           <Logo kind="lockup" height={26} dot={false} />
         </Link>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5">
-        <Agents />
-      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5">{children}</div>
       {core.state === "lost" && (
         <output className="label px-4.5 py-2 text-stuck">{m.core_lost()}</output>
       )}
       <div className="flex items-center gap-1 border-t px-2.5 py-2">
-        <Link to="/settings" className={cn(row, "flex-1")}>
-          <Settings className="size-4.25 text-muted-foreground" />
-          <span className="truncate">{m.nav_settings()}</span>
-        </Link>
+        {footer}
         <ThemeButton />
       </div>
     </nav>

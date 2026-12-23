@@ -23,7 +23,7 @@ docker compose exec core letterati login-code
 
 ### 模型
 
-在设置里连接：可以用 ChatGPT 订阅，也可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
+写第一封信时就能连接，也可以到“设置 → 管理后台 → 模型”里连接：可以用 ChatGPT 订阅，也可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
 
 ## 开发
 
