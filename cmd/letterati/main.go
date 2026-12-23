@@ -1,7 +1,8 @@
 // Command letterati is the Letterati core.
 //
-//	letterati serve     run the core and its Web UI
-//	letterati version   print the version
+//	letterati serve        run the core and its Web UI
+//	letterati login-code   print a one-time code for the Web UI
+//	letterati version      print the version
 package main
 
 import (
@@ -16,6 +17,9 @@ import (
 	"syscall"
 	_ "time/tzdata" // the image has no zone data of its own
 
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/letterati/letterati/internal/auth"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/config"
 	"github.com/letterati/letterati/internal/db"
@@ -31,10 +35,11 @@ var version = "dev"
 const usage = `usage: letterati <command> [flags]
 
 commands:
-  serve     run the core and its Web UI
-  version   print the version
+  serve        run the core and its Web UI
+  login-code   print a one-time code for the Web UI
+  version      print the version
 
-Run "letterati serve -h" for its flags.
+Run "letterati serve -h" for the flags; login-code takes the same.
 `
 
 func main() {
@@ -47,8 +52,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch args[0] {
-	case "serve":
-		err := serve(ctx, args[1:], stderr)
+	case "serve", "login-code":
+		var err error
+		if args[0] == "serve" {
+			err = serve(ctx, args[1:], stderr)
+		} else {
+			err = loginCode(ctx, args[1:], stdout, stderr)
+		}
 		if err == nil || errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
@@ -66,17 +76,22 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-func serve(ctx context.Context, args []string, stderr io.Writer) error {
-	fs := flag.NewFlagSet("letterati serve", flag.ContinueOnError)
+// load reads the configuration a command was given.
+func load(command string, args []string, stderr io.Writer) (config.Config, error) {
+	fs := flag.NewFlagSet("letterati "+command, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	f := config.Bind(fs)
 	if err := fs.Parse(args); err != nil {
-		return err
+		return config.Config{}, err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected arguments: %v", fs.Args())
+		return config.Config{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
-	cfg, err := f.Load()
+	return f.Load()
+}
+
+func serve(ctx context.Context, args []string, stderr io.Writer) error {
+	cfg, err := load("serve", args, stderr)
 	if err != nil {
 		return err
 	}
@@ -95,12 +110,49 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err := db.Migrate(ctx, pool, log); err != nil {
 		return err
 	}
-	if _, err := dbq.New(pool).EnsureInstallation(ctx, started); err != nil {
+	inst, err := dbq.New(pool).EnsureInstallation(ctx, started)
+	if err != nil {
 		return fmt.Errorf("read the installation: %w", err)
+	}
+	owner := auth.New(pool, clk, log)
+	if inst.ClaimedAt == nil {
+		code, err := owner.IssueCode(ctx, 0)
+		if err != nil {
+			return err
+		}
+		log.Info("nobody has logged in yet: enter this code in the Web UI; it works once", "login_code", code)
 	}
 	if !web.Built() {
 		log.Warn("this binary has no Web UI; build it with `mise run build`, or use the container image")
 	}
-	api := rpcapi.Handler(rpcapi.Options{Clock: clk, Version: version, StartedAt: started})
+	api := rpcapi.Handler(rpcapi.Options{
+		Auth: owner, Clock: clk, Log: log,
+		CookieName: "letterati_" + inst.InstallID.String()[:8],
+		Version:    version, StartedAt: started,
+	})
 	return server.Run(ctx, cfg.Server.Listen, server.Handler(api, rpcapi.Prefix, web.Assets(), pool.Ping), log)
+}
+
+// loginCode runs beside a live core. Whoever can run it can read the whole
+// database, so it asks for nothing.
+func loginCode(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	cfg, err := load("login-code", args, stderr)
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, cfg.Database.URL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	code, err := auth.New(pool, clock.Real{}, slog.New(slog.DiscardHandler)).IssueCode(ctx, auth.CodeTTL)
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "42P01" { // undefined_table
+		return errors.New("the core has not set up this database yet; start it, or wait a moment")
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, code)
+	fmt.Fprintf(stderr, "It works once, for %d minutes.\n", int(auth.CodeTTL.Minutes()))
+	return nil
 }

@@ -14,5 +14,14 @@
   "settings_core": "Core",
   "theme_system": "System",
   "theme_day": "Day",
-  "theme_night": "Night"
+  "theme_night": "Night",
+  "login_title": "Log in",
+  "login_code": "Login code",
+  "login_submit": "Log in",
+  "login_how": "Run this on the machine Letterati runs on, and it prints a code. On the first start there is one in the core’s log, too.",
+  "login_wrong": "This code is wrong, or it was used or has expired.",
+  "login_too_many": "Too many wrong codes. Try again in 15 minutes.",
+  "login_failed": "Couldn’t log in. Try again.",
+  "settings_login": "Login",
+  "settings_logout": "Log out"
 }

@@ -1,0 +1,282 @@
+package rpcapi_test
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"github.com/letterati/letterati/internal/auth"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/rpcapi"
+	"github.com/letterati/letterati/internal/testpg"
+	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
+	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
+)
+
+var start = time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+
+const cookieName = "letterati_test"
+
+type core struct {
+	*httptest.Server
+	auth  *auth.Service
+	clock *clock.Fake
+}
+
+func serve(t *testing.T) *core {
+	t.Helper()
+	t.Parallel()
+	pool, clk := testpg.Pool(t), clock.NewFake(start)
+	if _, err := dbq.New(pool).EnsureInstallation(t.Context(), start); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	a := auth.New(pool, clk, log)
+	srv := httptest.NewServer(rpcapi.Handler(rpcapi.Options{
+		Auth: a, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", StartedAt: start,
+	}))
+	t.Cleanup(srv.Close)
+	return &core{srv, a, clk}
+}
+
+// page is a browser's: it keeps the session cookie and sends it along.
+type page struct {
+	base   http.RoundTripper
+	cookie *http.Cookie
+	set    int // how often the core set it
+}
+
+func (p *page) RoundTrip(r *http.Request) (*http.Response, error) {
+	if p.cookie != nil {
+		r.AddCookie(p.cookie)
+	}
+	res, err := p.base.RoundTrip(r)
+	if err == nil {
+		for _, c := range res.Cookies() {
+			p.cookie, p.set = c, p.set+1
+		}
+	}
+	return res, err
+}
+
+func (c *core) page() (*page, *http.Client) {
+	p := &page{base: c.Client().Transport}
+	return p, &http.Client{Transport: p}
+}
+
+func (c *core) login(t *testing.T, h *http.Client) {
+	t.Helper()
+	code, err := c.auth.IssueCode(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := letterativ1connect.NewAuthServiceClient(h, c.URL+rpcapi.Prefix).
+		Login(t.Context(), connect.NewRequest(&letterativ1.LoginRequest{Code: code})); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (c *core) watch(t *testing.T, h *http.Client) *connect.ServerStreamForClient[letterativ1.WatchResponse] {
+	t.Helper()
+	stream, err := letterativ1connect.NewSystemServiceClient(h, c.URL+rpcapi.Prefix).
+		Watch(t.Context(), connect.NewRequest(&letterativ1.WatchRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stream.Close() })
+	return stream
+}
+
+// beat lets one heartbeat pass once the stream waits for it, and with it the
+// check of its session.
+func (c *core) beat() {
+	for c.clock.Waiters() < 2 {
+		time.Sleep(time.Millisecond)
+	}
+	c.clock.Advance(15 * time.Second)
+}
+
+func TestWatchAnswersAtOnceAndBeats(t *testing.T) {
+	c := serve(t)
+	_, h := c.page()
+	c.login(t, h)
+	stream := c.watch(t, h)
+	if !stream.Receive() {
+		t.Fatalf("no first message: %v", stream.Err())
+	}
+	if m := stream.Msg(); m.GetVersion() != "v1" || !m.GetStartedAt().AsTime().Equal(start) {
+		t.Errorf("got %v", m)
+	}
+	c.beat()
+	if !stream.Receive() {
+		t.Fatalf("no heartbeat: %v", stream.Err())
+	}
+}
+
+// Every method there is, so that a new service cannot be forgotten.
+func TestEverythingButLoginNeedsASession(t *testing.T) {
+	c := serve(t)
+	seen := 0
+	for _, file := range []protoreflect.FileDescriptor{letterativ1.File_letterati_v1_auth_proto, letterativ1.File_letterati_v1_system_proto} {
+		for i := range file.Services().Len() {
+			service := file.Services().Get(i)
+			for j := range service.Methods().Len() {
+				method := service.Methods().Get(j)
+				procedure := fmt.Sprintf("/%s/%s", service.FullName(), method.Name())
+				if procedure == letterativ1connect.AuthServiceLoginProcedure {
+					continue
+				}
+				seen++
+				if code := c.call(t, procedure, method.IsStreamingServer(), nil); code != "unauthenticated" {
+					t.Errorf("%s without a session: %s", procedure, code)
+				}
+			}
+		}
+	}
+	if seen == 0 {
+		t.Error("no methods found")
+	}
+}
+
+func TestOtherSitesAreRefused(t *testing.T) {
+	c := serve(t)
+	p, h := c.page()
+	c.login(t, h)
+	for name, header := range map[string]map[string]string{
+		"another site":           {"Sec-Fetch-Site": "cross-site"},
+		"another port":           {"Sec-Fetch-Site": "same-site"},
+		"another, plain HTTP":    {"Origin": "http://evil.example"},
+		"another, login as well": {"Origin": "http://evil.example", "procedure": letterativ1connect.AuthServiceLoginProcedure},
+	} {
+		procedure := letterativ1connect.AuthServiceLogoutProcedure
+		if other, ok := header["procedure"]; ok {
+			procedure = other
+			delete(header, "procedure")
+		}
+		header["Cookie"] = p.cookie.Name + "=" + p.cookie.Value
+		if code := c.call(t, procedure, false, header); code != "permission_denied" {
+			t.Errorf("%s: %s", name, code)
+		}
+	}
+	if err := c.auth.Check(t.Context(), p.cookie.Value); err != nil {
+		t.Errorf("the session is gone: %v", err)
+	}
+}
+
+// call posts an empty message and returns the error code of the answer.
+func (c *core) call(t *testing.T, procedure string, stream bool, header map[string]string) string {
+	t.Helper()
+	kind, body := "application/json", "{}"
+	if stream {
+		kind, body = "application/connect+json", "\x00\x00\x00\x00\x02{}"
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+rpcapi.Prefix+procedure, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", kind)
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	res, err := c.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	answer := make([]byte, 4096)
+	n, _ := res.Body.Read(answer)
+	_, rest, _ := strings.Cut(string(answer[:n]), `"code":"`)
+	code, _, _ := strings.Cut(rest, `"`)
+	return code
+}
+
+func TestTheCookie(t *testing.T) {
+	c := serve(t)
+	p, h := c.page()
+	c.login(t, h)
+	first := *p.cookie
+	if !first.HttpOnly || first.SameSite != http.SameSiteStrictMode || first.Secure || first.MaxAge != 30*24*60*60 {
+		t.Errorf("after login: %v", &first)
+	}
+	// A session in use goes on, and its cookie with it.
+	c.clock.Advance(48 * time.Hour)
+	if stream := c.watch(t, h); !stream.Receive() {
+		t.Fatal(stream.Err())
+	}
+	if p.set != 2 || p.cookie.Value != first.Value || p.cookie.MaxAge != first.MaxAge {
+		t.Errorf("two days later, set %d times: %v", p.set, p.cookie)
+	}
+}
+
+func TestBehindHTTPSTheCookieIsSecure(t *testing.T) {
+	c := serve(t)
+	p, h := c.page()
+	code, err := c.auth.IssueCode(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := connect.NewRequest(&letterativ1.LoginRequest{Code: code})
+	req.Header().Set("X-Forwarded-Proto", "https")
+	if _, err := letterativ1connect.NewAuthServiceClient(h, c.URL+rpcapi.Prefix).Login(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if !p.cookie.Secure {
+		t.Errorf("got %v", p.cookie)
+	}
+}
+
+func TestLogoutEndsOpenStreams(t *testing.T) {
+	c := serve(t)
+	p, h := c.page()
+	c.login(t, h)
+	stream := c.watch(t, h)
+	if !stream.Receive() {
+		t.Fatal(stream.Err())
+	}
+	if _, err := letterativ1connect.NewAuthServiceClient(h, c.URL+rpcapi.Prefix).
+		Logout(t.Context(), connect.NewRequest(&letterativ1.LogoutRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	if p.cookie.MaxAge >= 0 {
+		t.Errorf("the cookie stays: %v", p.cookie)
+	}
+	c.beat()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for stream.Receive() { // a last heartbeat may win the race
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("the stream is still open")
+	}
+}
+
+func TestWrongCodesSayWhy(t *testing.T) {
+	c := serve(t)
+	_, h := c.page()
+	api := letterativ1connect.NewAuthServiceClient(h, c.URL+rpcapi.Prefix)
+	for i := range 11 {
+		want := connect.CodeInvalidArgument
+		if i == 10 {
+			want = connect.CodeResourceExhausted
+		}
+		_, err := api.Login(t.Context(), connect.NewRequest(&letterativ1.LoginRequest{Code: "nope"}))
+		if connect.CodeOf(err) != want {
+			t.Fatalf("try %d: %v", i+1, err)
+		}
+	}
+}

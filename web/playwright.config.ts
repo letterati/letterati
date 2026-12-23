@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test"
 
+import { session } from "./e2e/session"
+
 const port = 57880
 
 // The real core with the built Web UI in it, so its security policy applies.
@@ -10,8 +12,17 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure", actionTimeout: 5_000 },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "phone", use: { ...devices["Pixel 7"] } },
+    // Only one login code works at a time, so the tests that need one run
+    // first and in turn. They leave a session for the others.
+    { name: "login", testMatch: "login.setup.ts", use: devices["Desktop Chrome"] },
+    ...[
+      { name: "desktop", device: devices["Desktop Chrome"] },
+      { name: "phone", device: devices["Pixel 7"] },
+    ].map(({ name, device }) => ({
+      name,
+      dependencies: ["login"],
+      use: { ...device, storageState: session },
+    })),
   ],
   webServer: {
     command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL"`,

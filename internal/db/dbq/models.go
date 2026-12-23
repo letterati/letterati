@@ -14,4 +14,17 @@ type Installation struct {
 	Singleton bool
 	InstallID uuid.UUID
 	CreatedAt time.Time
+	ClaimedAt *time.Time
+}
+
+type LoginCode struct {
+	Singleton bool
+	CodeHash  []byte
+	ExpiresAt *time.Time
+}
+
+type WebSession struct {
+	TokenHash []byte
+	CreatedAt time.Time
+	ExpiresAt time.Time
 }

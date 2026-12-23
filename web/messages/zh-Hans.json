@@ -14,5 +14,14 @@
   "settings_core": "核心",
   "theme_system": "跟随系统",
   "theme_day": "日间",
-  "theme_night": "夜间"
+  "theme_night": "夜间",
+  "login_title": "登录",
+  "login_code": "登录码",
+  "login_submit": "登录",
+  "login_how": "在运行 Letterati 的机器上执行这条命令，它会给出登录码。第一次启动时，核心的日志里也有一个。",
+  "login_wrong": "登录码不对，或者已经用过、过期了。",
+  "login_too_many": "错的次数太多，过 15 分钟再试。",
+  "login_failed": "没能登录，请再试一次。",
+  "settings_login": "登录",
+  "settings_logout": "退出登录"
 }

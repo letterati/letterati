@@ -1,8 +1,9 @@
 # Letterati: one core and one Postgres.
 #
 #   docker compose up -d --build
+#   docker compose exec core letterati login-code
 #
-# Then open http://127.0.0.1:7880.
+# Then open http://127.0.0.1:7880 and enter the code.
 
 name: letterati
 
