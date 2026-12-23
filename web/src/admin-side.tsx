@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowLeft, Box, NotebookText, Server } from "lucide-react"
+import { ArrowLeft, Box, HardDrive, NotebookText, Server } from "lucide-react"
 
 import { m } from "@/paraglide/messages"
 import { row, SideOf } from "@/side"
@@ -8,6 +8,7 @@ import { row, SideOf } from "@/side"
 const pages = [
   { to: "/admin/models", icon: Box, name: m.models_title },
   { to: "/admin/memory", icon: NotebookText, name: m.memory_title },
+  { to: "/admin/spaces", icon: HardDrive, name: m.spaces_title },
   { to: "/admin/core", icon: Server, name: m.core_title },
 ] as const
 
