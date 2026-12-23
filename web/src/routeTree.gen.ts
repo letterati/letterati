@@ -16,6 +16,9 @@ import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminCoreRouteImport } from './routes/admin.core'
 import { Route as AdminModelsRouteImport } from './routes/admin.models'
 import { Route as AgentsAgentIdRouteImport } from './routes/agents.$agentId'
+import { Route as RoomsRoomIdRouteImport } from './routes/rooms.$roomId'
+import { Route as RoomsArchivedRouteImport } from './routes/rooms.archived'
+import { Route as RoomsNewRouteImport } from './routes/rooms.new'
 import { Route as AdminMemoryIndexRouteImport } from './routes/admin.memory.index'
 import { Route as AdminMemoryAgentIdRouteImport } from './routes/admin.memory.$agentId'
 
@@ -54,6 +57,21 @@ const AgentsAgentIdRoute = AgentsAgentIdRouteImport.update({
   path: '/agents/$agentId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RoomsRoomIdRoute = RoomsRoomIdRouteImport.update({
+  id: '/rooms/$roomId',
+  path: '/rooms/$roomId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RoomsArchivedRoute = RoomsArchivedRouteImport.update({
+  id: '/rooms/archived',
+  path: '/rooms/archived',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RoomsNewRoute = RoomsNewRouteImport.update({
+  id: '/rooms/new',
+  path: '/rooms/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminMemoryIndexRoute = AdminMemoryIndexRouteImport.update({
   id: '/memory/',
   path: '/memory/',
@@ -72,6 +90,9 @@ export interface FileRoutesByFullPath {
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
   '/agents/$agentId': typeof AgentsAgentIdRoute
+  '/rooms/$roomId': typeof RoomsRoomIdRoute
+  '/rooms/archived': typeof RoomsArchivedRoute
+  '/rooms/new': typeof RoomsNewRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/memory/$agentId': typeof AdminMemoryAgentIdRoute
   '/admin/memory/': typeof AdminMemoryIndexRoute
@@ -82,6 +103,9 @@ export interface FileRoutesByTo {
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
   '/agents/$agentId': typeof AgentsAgentIdRoute
+  '/rooms/$roomId': typeof RoomsRoomIdRoute
+  '/rooms/archived': typeof RoomsArchivedRoute
+  '/rooms/new': typeof RoomsNewRoute
   '/admin': typeof AdminIndexRoute
   '/admin/memory/$agentId': typeof AdminMemoryAgentIdRoute
   '/admin/memory': typeof AdminMemoryIndexRoute
@@ -94,6 +118,9 @@ export interface FileRoutesById {
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
   '/agents/$agentId': typeof AgentsAgentIdRoute
+  '/rooms/$roomId': typeof RoomsRoomIdRoute
+  '/rooms/archived': typeof RoomsArchivedRoute
+  '/rooms/new': typeof RoomsNewRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/memory/$agentId': typeof AdminMemoryAgentIdRoute
   '/admin/memory/': typeof AdminMemoryIndexRoute
@@ -107,6 +134,9 @@ export interface FileRouteTypes {
     | '/admin/core'
     | '/admin/models'
     | '/agents/$agentId'
+    | '/rooms/$roomId'
+    | '/rooms/archived'
+    | '/rooms/new'
     | '/admin/'
     | '/admin/memory/$agentId'
     | '/admin/memory/'
@@ -117,6 +147,9 @@ export interface FileRouteTypes {
     | '/admin/core'
     | '/admin/models'
     | '/agents/$agentId'
+    | '/rooms/$roomId'
+    | '/rooms/archived'
+    | '/rooms/new'
     | '/admin'
     | '/admin/memory/$agentId'
     | '/admin/memory'
@@ -128,6 +161,9 @@ export interface FileRouteTypes {
     | '/admin/core'
     | '/admin/models'
     | '/agents/$agentId'
+    | '/rooms/$roomId'
+    | '/rooms/archived'
+    | '/rooms/new'
     | '/admin/'
     | '/admin/memory/$agentId'
     | '/admin/memory/'
@@ -138,6 +174,9 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   SettingsRoute: typeof SettingsRoute
   AgentsAgentIdRoute: typeof AgentsAgentIdRoute
+  RoomsRoomIdRoute: typeof RoomsRoomIdRoute
+  RoomsArchivedRoute: typeof RoomsArchivedRoute
+  RoomsNewRoute: typeof RoomsNewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -191,6 +230,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentsAgentIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rooms/$roomId': {
+      id: '/rooms/$roomId'
+      path: '/rooms/$roomId'
+      fullPath: '/rooms/$roomId'
+      preLoaderRoute: typeof RoomsRoomIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rooms/archived': {
+      id: '/rooms/archived'
+      path: '/rooms/archived'
+      fullPath: '/rooms/archived'
+      preLoaderRoute: typeof RoomsArchivedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rooms/new': {
+      id: '/rooms/new'
+      path: '/rooms/new'
+      fullPath: '/rooms/new'
+      preLoaderRoute: typeof RoomsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/memory/': {
       id: '/admin/memory/'
       path: '/memory'
@@ -231,6 +291,9 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   SettingsRoute: SettingsRoute,
   AgentsAgentIdRoute: AgentsAgentIdRoute,
+  RoomsRoomIdRoute: RoomsRoomIdRoute,
+  RoomsArchivedRoute: RoomsArchivedRoute,
+  RoomsNewRoute: RoomsNewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

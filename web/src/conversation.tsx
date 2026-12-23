@@ -1,0 +1,408 @@
+import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt"
+import { Light, Message } from "@letterati/react"
+import { Link } from "@tanstack/react-router"
+import { cn } from "cn"
+import { ArrowDown, ArrowLeft } from "lucide-react"
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react"
+
+import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
+
+import { Elapsed } from "@/elapsed"
+import { Written } from "@/letter"
+import { api } from "@/lib/agents"
+import { type Line, lines } from "@/lib/lines"
+import type { Person } from "@/lib/mention"
+import { explain } from "@/lib/models"
+import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
+import { when } from "@/lib/when"
+import { Why } from "@/models"
+import { m } from "@/paraglide/messages"
+import { ReadToHere } from "@/read"
+import { Button, buttonVariants } from "@/ui/button"
+
+const still = matchMedia("(prefers-reduced-motion: reduce)")
+
+/** What is said somewhere, and below it the place to say something: with one
+ * agent, or in a room. */
+export function Conversation({
+  id,
+  name,
+  unread,
+  who,
+  present,
+  since,
+  room = false,
+  head,
+  status,
+  trouble,
+  children,
+}: {
+  id: string
+  /** What a screen reader calls it. */
+  name: string
+  unread: number
+  /** Everybody who has ever spoken there. */
+  who(id: string): Person
+  /** Whose light it is: whoever is at work, or was last. */
+  present?: Person
+  /** Since when they are. */
+  since?: Timestamp
+  /** Several may speak, so that everything said has a name over it. */
+  room?: boolean
+  head: ReactNode
+  /** What there is to say while nobody is at work. */
+  status?: ReactNode
+  trouble?: ReactNode
+  /** Where one writes. */
+  children: ReactNode
+}) {
+  const live = useRef<HTMLSpanElement>(null)
+  // Asked to be still, the light is drawn only when the page is: it has to
+  // follow the portrait as that scrolls.
+  const [, draw] = useReducer((n: number) => n + 1, 0)
+  return (
+    <div className="relative isolate grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]">
+      <Light kind="near" source={live} name={present?.name} hue={present?.hue} working={!!since} />
+      <header className="flex h-14 min-w-0 items-center gap-2.5 border-b bg-background px-5 max-md:px-3.5">
+        <Link
+          to="/"
+          aria-label={m.nav_back()}
+          className={cn(
+            buttonVariants({ variant: "ghost", size: "icon" }),
+            "-mr-1.5 -ml-2 size-11 md:hidden",
+          )}
+        >
+          <ArrowLeft />
+        </Link>
+        {head}
+      </header>
+      <Said
+        id={id}
+        name={name}
+        unread={unread}
+        who={who}
+        working={since && present}
+        room={room}
+        live={live}
+        moved={() => still.matches && draw()}
+      />
+      <footer className="overflow-hidden bg-linear-to-t from-background from-80% px-6 pb-5 [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pb-3.5">
+        <div className="mx-auto max-w-190">
+          <div className="flex min-h-2 items-center gap-2.5 text-muted-foreground">
+            <output className="label min-w-0 flex-1 truncate text-foreground">
+              {since && present ? (
+                m.chat_writing({ name: present.name })
+              ) : (
+                <span className="block py-1.5 text-muted-foreground empty:hidden">{status}</span>
+              )}
+            </output>
+            {since && (
+              <span className="label py-1.5">
+                <Elapsed from={timestampMs(since)} />
+              </span>
+            )}
+          </div>
+          {trouble}
+          {children}
+        </div>
+      </footer>
+    </div>
+  )
+}
+
+/** Why somebody does not answer. */
+export function Trouble({ of }: { of: { id: string; name?: string; problem: ModelProblem }[] }) {
+  const [busy, setBusy] = useState(false)
+  if (of.length === 0) return null
+  async function again() {
+    setBusy(true)
+    // Should the core not hear it, the agent tries again on its own.
+    await api.tryAgain({}).catch(() => {})
+    setBusy(false)
+  }
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 bg-stuck/8 py-2.5 pr-2.5 pl-3.5">
+      <div className="grid min-w-60 flex-1 gap-1">
+        {of.map(({ id, name, problem }) => (
+          <div key={id}>
+            {name && <p className="ui-strong">{name}</p>}
+            <Why reason={explain(problem)} />
+          </div>
+        ))}
+        <p className="caption text-muted-foreground">{m.first_tries_again()}</p>
+      </div>
+      <div className="flex gap-2">
+        <Link
+          to="/admin/models"
+          className={cn(buttonVariants({ variant: "ghost" }), "max-md:h-11")}
+        >
+          {m.models_title()}
+        </Link>
+        <Button
+          variant="outline"
+          className="max-md:h-11"
+          disabled={busy}
+          onClick={() => void again()}
+        >
+          {m.first_again()}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function Said({
+  id,
+  name,
+  unread,
+  who,
+  working,
+  room,
+  live,
+  moved,
+}: {
+  id: string
+  name: string
+  unread: number
+  who(id: string): Person
+  working?: Person
+  room: boolean
+  live: RefObject<HTMLSpanElement | null>
+  moved(): void
+}) {
+  const talk = useTalk(id)
+  const sent = useOutbox(id)
+  const all = lines(talk?.events ?? [], sent)
+  const { box, body, far, down, scrolled, state } = useScroll(all, id, talk?.more)
+
+  // The light stands beside the words they said last, or where the next ones
+  // will come.
+  const last = all.at(-1)
+  const lit =
+    working && last?.by === working.id && last.text !== undefined
+      ? all.findLastIndex((l) => !l.follows)
+      : -1
+
+  return (
+    <div className="relative min-h-0">
+      <div
+        ref={box}
+        onScroll={() => {
+          scrolled()
+          moved()
+        }}
+        className="h-full overflow-y-auto px-6 pt-7 pb-6 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pt-5"
+      >
+        <div
+          ref={body}
+          role="log"
+          aria-label={name}
+          className="relative mx-auto grid min-h-full max-w-190 grid-cols-[minmax(0,1fr)] content-end gap-5"
+        >
+          {talk?.more && state === "failed" && (
+            <p className="label text-center text-muted-foreground">{m.chat_older_failed()}</p>
+          )}
+          {all.map((line, i) =>
+            line.text === undefined ? (
+              // Several such lines in a row belong together.
+              <div
+                key={line.key}
+                className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3")}
+              >
+                <Happened line={line} who={who} />
+              </div>
+            ) : (
+              <Row
+                key={line.key}
+                line={line}
+                who={who}
+                room={room}
+                live={i === lit ? live : undefined}
+              />
+            ),
+          )}
+          {working && lit < 0 && (
+            <Message from={working} unnamed={!room} portraitRef={live}>
+              {/* Its line, so that the page does not move when the words come. */}
+              <p aria-hidden>{"\u00a0"}</p>
+            </Message>
+          )}
+          <ReadToHere id={id} unread={unread} />
+        </div>
+      </div>
+      {far && (
+        <Button
+          variant="outline"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-card shadow-md max-md:h-11"
+          onClick={() => down("smooth")}
+        >
+          <ArrowDown />
+          {m.chat_newest()}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Something nobody said: who came and went, what the room is about now, and
+ * what an agent took from here to its own conversation or the other way. */
+function Happened({ line: { event, by }, who }: { line: Line; who(id: string): Person }) {
+  const body = event!.body
+  if (body.case === "pass")
+    return (
+      <div className="grid gap-1 pl-8 text-muted-foreground">
+        <p className="label">
+          {body.value.toMain
+            ? m.room_passed_on({ name: who(by).name })
+            : m.room_passed_in({ name: who(by).name })}
+        </p>
+        <p className="ui border-l-2 pl-3 wrap-anywhere whitespace-pre-wrap">{body.value.text}</p>
+      </div>
+    )
+  return <p className="label pl-8 wrap-anywhere text-muted-foreground">{what()}</p>
+
+  function what() {
+    switch (body.case) {
+      case "joined":
+        return by
+          ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })
+          : m.room_joined({ name: who(body.value).name })
+      case "left":
+        return m.room_left({ name: who(body.value).name })
+      case "removed":
+        return m.room_removed({ name: who(body.value).name })
+      case "renamed":
+        return m.room_renamed({ topic: body.value })
+      case "stopped":
+        return m.room_was_stopped()
+      default:
+        return null
+    }
+  }
+}
+
+function Row({
+  line,
+  who,
+  room,
+  live,
+}: {
+  line: Line
+  who(id: string): Person
+  room: boolean
+  live?: RefObject<HTMLSpanElement | null>
+}) {
+  const { own, sent, event, follows } = line
+  const state = sent && (sent.failed ? "failed" : "sending")
+  const to = line.to.map((id) => who(id).name)
+  if (line.toUser) to.push(m.room_you())
+  // With a name over it, the time stands beside that.
+  const dated = line.last || (room && !follows)
+  return (
+    <div className={cn(follows && "-mt-3")}>
+      <Message
+        {...(own ? {} : { from: who(line.by), follows, unnamed: !room, portraitRef: live })}
+        to={to.length > 0 ? to : undefined}
+        date={dated ? when(line.at) : undefined}
+        state={state}
+      >
+        {event?.body.case === "letter" ? (
+          <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
+        ) : (
+          <p className="whitespace-pre-wrap">{line.text}</p>
+        )}
+      </Message>
+      {sent?.failed && (
+        <div className="mt-1 flex justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground max-md:h-11"
+            onClick={() => discard(sent.id)}
+          >
+            {m.chat_discard()}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-md:h-11"
+            onClick={() => void send(sent)}
+          >
+            {m.chat_send_again()}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Stays with the newest words unless one has gone up to read, and fetches
+ * older ones as one comes near the first. */
+function useScroll(all: Line[], conversation: string, more = false) {
+  const box = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  /** How it was measured last, to tell the reader's scrolling from the page's
+   * own growth. */
+  const size = useRef("")
+  const height = useRef(0)
+  const top = useRef<string>(undefined)
+  const [far, setFar] = useState(false)
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle")
+
+  const down = useCallback((behavior: ScrollBehavior = "instant") => {
+    box.current?.scrollTo({ top: box.current.scrollHeight, behavior })
+  }, [])
+
+  useLayoutEffect(() => {
+    down()
+    const seen = new ResizeObserver(() => {
+      const b = box.current!
+      size.current = `${b.scrollHeight} ${b.clientHeight}`
+      if (stick.current) down()
+    })
+    seen.observe(body.current!)
+    seen.observe(box.current!)
+    return () => seen.disconnect()
+  }, [down])
+
+  const first = all[0]?.key
+  const last = all.at(-1)
+  // What was added above pushes down what one is reading.
+  useLayoutEffect(() => {
+    const b = box.current!
+    if (top.current !== first && !stick.current) b.scrollTop += b.scrollHeight - height.current
+    top.current = first
+    height.current = b.scrollHeight
+  })
+  const said = last?.own ? last.key : undefined
+  useEffect(() => {
+    if (!said) return
+    stick.current = true
+    down()
+  }, [said, down])
+
+  function scrolled() {
+    const b = box.current!
+    const off = b.scrollHeight - b.scrollTop - b.clientHeight
+    if (size.current === `${b.scrollHeight} ${b.clientHeight}`) stick.current = off < 40
+    setFar(off > 240)
+    if (more && state !== "loading" && b.scrollTop < 400) {
+      setState("loading")
+      older(conversation).then(
+        () => setState("idle"),
+        () => setState("failed"),
+      )
+    }
+  }
+  return { box, body, far, down, scrolled, state }
+}

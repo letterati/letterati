@@ -21,3 +21,8 @@ test("words for an agent that is gone are forgotten", () => {
   expect(settle(now, agents)).toBe(now)
   expect(settle(now, agents.slice(1))).toEqual({ b: "Well" })
 })
+
+test("words for a room stay, whichever agents there are", () => {
+  const now = { "rooms/c": "All of you", "rooms/c/to": "a,b" }
+  expect(settle(now, agents)).toBe(now)
+})

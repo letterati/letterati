@@ -50,7 +50,7 @@ export function Seal({
 export interface MessageProps {
   /** Who speaks. Leave it out for the reader's own words, which stand on the right, unsigned. */
   from?: { name: string } & Pick<SealProps, "src" | "mark" | "hue">
-  /** Whom the reader's words went to. Only where more than one agent is in the room. */
+  /** Whom the words are for. Only where more than one agent is in the room. */
   to?: string | string[]
   date?: string
   /** where it came in, such as Telegram */
@@ -90,7 +90,7 @@ export function Message({
     head = from && !follows,
     whom = to && [to].flat().join(w.between)
   const when = [date, date && via].filter(Boolean).join(" · ")
-  const note = !from ? [whom && w.to(whom), whisper && w.whisper].filter(Boolean).join(" · ") : ""
+  const note = [whom && w.to(whom), whisper && w.whisper].filter(Boolean).join(" · ")
   return (
     <article
       className={cx(
@@ -111,13 +111,13 @@ export function Message({
             <>
               <strong className="ui-strong">{from.name}</strong>
               <span className="lt-message-meta caption">
-                {[when, whisper && w.whisper].filter(Boolean).join(" · ")}
+                {[note, when].filter(Boolean).join(" · ")}
               </span>
             </>
           )}
         </header>
       )}
-      {note && !follows && <p className="lt-message-meta caption">{note}</p>}
+      {note && !from && !follows && <p className="lt-message-meta caption">{note}</p>}
       <div className="lt-message-line">
         <div className="lt-message-body message">
           {quote && (

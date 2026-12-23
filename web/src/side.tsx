@@ -1,17 +1,20 @@
 import { Logo, Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Monitor, Moon, Plus, Settings, Sun } from "lucide-react"
+import { Archive, Monitor, Moon, Plus, Settings, Sun } from "lucide-react"
 import type { ReactNode } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
+import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
 import { useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
 import { type Theme, theme, themes } from "@/lib/look"
+import { useRooms } from "@/lib/rooms"
 import { m } from "@/paraglide/messages"
-import { Button } from "@/ui/button"
+import { Faces } from "@/room"
+import { Button, buttonVariants } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 
 const icons = { system: Monitor, day: Sun, night: Moon }
@@ -59,12 +62,69 @@ function Agents() {
         <Row key={agent.id} agent={agent} />
       ))}
       <Link to="/agents/$agentId" params={{ agentId: next }} className={row}>
-        <span className="grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-input text-muted-foreground">
-          <Plus className="size-4.25" />
-        </span>
+        <New />
         <span className="truncate">{m.nav_new_agent()}</span>
       </Link>
     </div>
+  )
+}
+
+const New = () => (
+  <span className="grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-input text-muted-foreground">
+    <Plus className="size-4.25" />
+  </span>
+)
+
+/** Nobody can be brought into a room before one has answered. */
+function Rooms() {
+  const rooms = useRooms()
+  const agents = useAgents()
+  if (!rooms || !agents?.some((a) => a.awake)) return null
+  return (
+    <section aria-label={m.nav_rooms()} className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-px">
+      <div className="flex h-8 items-center justify-between pl-2 text-muted-foreground max-md:h-11">
+        <h2 className="label">{m.nav_rooms()}</h2>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Link
+                to="/rooms/archived"
+                aria-label={m.room_archived()}
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                  "text-muted-foreground hover:text-foreground max-md:size-11 pointer-coarse:size-11",
+                )}
+              />
+            }
+          >
+            <Archive />
+          </TooltipTrigger>
+          <TooltipContent>{m.room_archived()}</TooltipContent>
+        </Tooltip>
+      </div>
+      {rooms.map((room) => (
+        <RoomRow key={room.id} room={room} agents={agents} />
+      ))}
+      <Link to="/rooms/new" className={row}>
+        <New />
+        <span className="truncate">{m.nav_new_room()}</span>
+      </Link>
+    </section>
+  )
+}
+
+function RoomRow({ room, agents }: { room: Room; agents: Agent[] }) {
+  const { members } = room
+  return (
+    <Link to="/rooms/$roomId" params={{ roomId: room.id }} className={row}>
+      <Faces of={agents.filter((a) => members.some((p) => p.agentId === a.id))} />
+      <span className="min-w-0 flex-1 truncate">{room.topic}</span>
+      <State
+        working={members.some((p) => p.workingSince)}
+        stuck={members.some((p) => p.problem)}
+        unread={room.unread}
+      />
+    </Link>
   )
 }
 
@@ -73,20 +133,28 @@ function Row({ agent }: { agent: Agent }) {
     <Link to="/agents/$agentId" params={{ agentId: agent.id }} className={row}>
       <Seal name={agent.name} hue={agent.hue} size={24} />
       <span className="min-w-0 flex-1 truncate">{agent.name}</span>
-      {agent.workingSince ? (
+      <State working={!!agent.workingSince} stuck={!!agent.problem} unread={agent.unread} />
+    </Link>
+  )
+}
+
+function State({ working, stuck, unread }: { working: boolean; stuck: boolean; unread: number }) {
+  return (
+    <>
+      {working ? (
         <span className="mr-1 size-2 shrink-0 rounded-full bg-working">
           <span className="sr-only">{m.nav_working()}</span>
         </span>
       ) : (
-        agent.problem && <span className="caption shrink-0 text-stuck">{m.nav_stuck()}</span>
+        stuck && <span className="caption shrink-0 text-stuck">{m.nav_stuck()}</span>
       )}
-      {agent.unread > 0 && (
+      {unread > 0 && (
         <span className="caption min-w-4.5 shrink-0 rounded-full bg-primary px-1 py-px text-center font-semibold text-primary-foreground tabular-nums">
-          <span aria-hidden>{agent.unread}</span>
-          <span className="sr-only">{m.nav_unread({ count: agent.unread })}</span>
+          <span aria-hidden>{unread}</span>
+          <span className="sr-only">{m.nav_unread({ count: unread })}</span>
         </span>
       )}
-    </Link>
+    </>
   )
 }
 
@@ -101,6 +169,7 @@ export const Side = () => (
     }
   >
     <Agents />
+    <Rooms />
   </SideOf>
 )
 

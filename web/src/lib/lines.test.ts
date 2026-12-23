@@ -1,20 +1,22 @@
 import { create } from "@bufbuild/protobuf"
 import { expect, test } from "vitest"
 
-import { EventSchema } from "@rpc/letterati/v1/conversations_pb"
+import { type Event, EventSchema } from "@rpc/letterati/v1/conversations_pb"
 
 import { lines, readOutbox, type Sent } from "./lines"
 
-const said = (id: number, text: string, agentId = "") =>
+const said = (id: number, text: string, agentId = "", to: string[] = []) =>
   create(EventSchema, {
     id: BigInt(id),
     agentId,
     sentId: agentId ? "" : `sent-${id}`,
-    body: { case: "message", value: { text } },
+    body: { case: "message", value: { text, to } },
   })
+const happened = (id: number, agentId: string, body: Event["body"]) =>
+  create(EventSchema, { id: BigInt(id), agentId, body } as Event)
+const waiting: Sent = { id: "x", conversationId: "c", text: "And?", to: [], at: 5, failed: false }
 
 test("an agent’s words in a row belong together, and the user’s stand alone", () => {
-  const waiting: Sent = { id: "x", conversationId: "c", text: "And?", at: 5, failed: false }
   const all = lines(
     [
       // Woken without a word: there is nothing to show of the letter.
@@ -38,8 +40,45 @@ test("an agent’s words in a row belong together, and the user’s stand alone"
   expect(all[2]!.key).toBe("sent-4")
 })
 
+test("in a room each speaker begins anew, and so do words for somebody else", () => {
+  const all = lines(
+    [
+      said(1, "Shall we?", "", ["v"]),
+      said(2, "Yes.", "f"),
+      said(3, "No.", "v"),
+      said(4, "Why not?", "v"),
+      said(5, "Tell me.", "v", ["f"]),
+      said(5, "Now.", "v", ["f"]),
+      said(5, "Well.", "v"),
+      happened(6, "", { case: "joined", value: "m" }),
+      said(7, "I will.", "f"),
+      happened(8, "f", { case: "left", value: "f" }),
+      said(9, "Gone.", "f"),
+    ],
+    [{ ...waiting, to: ["v"] }],
+  )
+  expect(all.map((l) => [l.text, l.by, l.to, l.follows, l.last])).toEqual([
+    ["Shall we?", "", ["v"], false, true],
+    ["Yes.", "f", [], false, true],
+    ["No.", "v", [], false, false],
+    ["Why not?", "v", [], true, true],
+    ["Tell me.", "v", ["f"], false, false],
+    ["Now.", "v", ["f"], true, true],
+    ["Well.", "v", [], false, true],
+    [undefined, "", [], false, true],
+    ["I will.", "f", [], false, true],
+    [undefined, "f", [], false, true],
+    ["Gone.", "f", [], false, true],
+    ["And?", "", ["v"], false, true],
+  ])
+})
+
 test("what an earlier page sent counts as failed", () => {
-  const kept = { id: "x", conversationId: "c", text: "And?", at: 5, failed: false }
-  expect(readOutbox(JSON.stringify([kept, { id: 3 }, null]))).toEqual([{ ...kept, failed: true }])
+  const old = { id: "x", conversationId: "c", text: "And?", at: 5, failed: false }
+  const kept = { ...old, to: ["v", 3] }
+  expect(readOutbox(JSON.stringify([old, kept, { id: 3 }, null]))).toEqual([
+    { ...old, to: [], failed: true },
+    { ...old, to: ["v"], failed: true },
+  ])
   for (const bad of [null, "", "{", "{}", "null"]) expect(readOutbox(bad)).toEqual([])
 })

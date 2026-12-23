@@ -7,6 +7,8 @@ export interface Sent {
   id: string
   conversationId: string
   text: string
+  /** The agents it names, by their ids; none when it is for everybody. */
+  to: string[]
   at: number
   failed: boolean
 }
@@ -22,7 +24,16 @@ export function readOutbox(kept: string | null): Sent[] {
       typeof s.conversationId === "string" &&
       typeof s.text === "string" &&
       typeof s.at === "number"
-        ? [{ id: s.id, conversationId: s.conversationId, text: s.text, at: s.at, failed: true }]
+        ? [
+            {
+              id: s.id,
+              conversationId: s.conversationId,
+              text: s.text,
+              to: Array.isArray(s.to) ? s.to.filter((id) => typeof id === "string") : [],
+              at: s.at,
+              failed: true,
+            },
+          ]
         : [],
     )
   } catch {
@@ -30,44 +41,72 @@ export function readOutbox(kept: string | null): Sent[] {
   }
 }
 
-/** One thing somebody said, or the letter. */
+/** One thing somebody said, or the letter, or what else happened. */
 export interface Line {
   key: string
+  /** The agent it is by; empty when it is by the user. */
+  by: string
   own: boolean
   at: number
   event?: Event
   sent?: Sent
-  text: string
-  /** The one before it is by the same, and nobody spoke in between. */
+  /** What was said. Without it, it is something else that happened in a room:
+   * nobody said it, and it is only noted. */
+  text?: string
+  /** The agents it names, by their ids. */
+  to: string[]
+  toUser: boolean
+  /** The one before it is by the same and for the same, which stands above it,
+   * and nobody spoke in between. */
   follows: boolean
   /** The next one is by somebody else, or there is none yet. */
   last: boolean
 }
 
-const textOf = ({ body }: Event) =>
-  body.case === "letter" || body.case === "message" ? body.value.text : ""
+type Bare = Omit<Line, "follows" | "last">
+
+function bare(event: Event): Bare | undefined {
+  const { body, agentId: by } = event
+  const said = body.case === "letter" || body.case === "message" ? body.value.text : undefined
+  // Woken without a word: there is nothing to show of the letter.
+  if (said === "" || !body.case) return undefined
+  return {
+    // What was sent keeps its place on the page when it arrives.
+    key: event.sentId || String(event.id),
+    by,
+    own: !by,
+    at: event.at ? timestampMs(event.at) : 0,
+    event,
+    text: said,
+    to: body.case === "message" ? body.value.to : [],
+    toUser: body.case === "message" && body.value.toUser,
+  }
+}
 
 export function lines(events: Event[], sent: Sent[]): Line[] {
-  const all = [
-    ...events.flatMap((event) =>
-      textOf(event)
-        ? [
-            {
-              // What was sent keeps its place on the page when it arrives.
-              key: event.sentId || String(event.id),
-              own: !event.agentId,
-              at: event.at ? timestampMs(event.at) : 0,
-              event,
-              text: textOf(event),
-            },
-          ]
-        : [],
-    ),
-    ...sent.map((s) => ({ key: s.id, own: true, at: s.at, sent: s, text: s.text })),
+  const all: Bare[] = [
+    ...events.flatMap((event) => bare(event) ?? []),
+    ...sent.map((s) => ({
+      key: s.id,
+      by: "",
+      own: true,
+      at: s.at,
+      sent: s,
+      text: s.text,
+      to: s.to,
+      toUser: false,
+    })),
   ]
-  return all.map((line, i) => ({
-    ...line,
-    follows: !line.own && all[i - 1]?.own === false,
-    last: line.own || all[i + 1]?.own !== false,
-  }))
+  const follows = all.map((line, i) => {
+    const before = all[i - 1]
+    return (
+      !line.own &&
+      before?.by === line.by &&
+      line.text !== undefined &&
+      before.text !== undefined &&
+      line.to.join() === before.to.join() &&
+      line.toUser === before.toUser
+    )
+  })
+  return all.map((line, i) => ({ ...line, follows: follows[i]!, last: !follows[i + 1] }))
 }

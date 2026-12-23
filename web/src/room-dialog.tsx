@@ -1,0 +1,255 @@
+import { Seal } from "@letterati/react"
+import { useMutation } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
+import { Archive, X } from "lucide-react"
+import { type ReactNode, useId, useState } from "react"
+
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
+import type { Room } from "@rpc/letterati/v1/rooms_pb"
+
+import type { Person } from "@/lib/mention"
+import { api, refreshArchived } from "@/lib/rooms"
+import { Why } from "@/models"
+import { lineOf } from "@/page"
+import { m } from "@/paraglide/messages"
+import { Button } from "@/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/ui/dialog"
+import { Input } from "@/ui/input"
+
+/** As the core counts it. */
+const longestTopic = 80
+
+/** What a room is about and who is there, and the button that opens it. */
+export function RoomDialog({
+  room,
+  archived,
+  people,
+  agents,
+}: {
+  room: Room
+  archived: boolean
+  people: Person[]
+  agents: Agent[]
+}) {
+  const [open, setOpen] = useState(false)
+  const shown = people.slice(0, 3)
+  const names = people.map((p) => p.name).join(m.list_separator())
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <Button
+            variant="ghost"
+            aria-label={m.room_about({ names })}
+            className="-mr-2 gap-1 px-2 max-md:h-11 max-md:min-w-11"
+          />
+        }
+      >
+        {shown.map((p) => (
+          <Seal key={p.id} name={p.name} hue={p.hue} size={24} />
+        ))}
+        {people.length > shown.length && (
+          <span className="caption tabular-nums">+{people.length - shown.length}</span>
+        )}
+        {people.length === 0 && m.room_nobody()}
+      </DialogTrigger>
+      <DialogContent
+        showCloseButton={false}
+        className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto sm:max-w-md"
+      >
+        <DialogTitle className="ui-strong pr-10">{m.room_title()}</DialogTitle>
+        <DialogDescription className="sr-only">{m.room_about({ names })}</DialogDescription>
+        <DialogClose
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={m.dialog_close()}
+              className="absolute top-2 right-2 max-md:top-1 max-md:right-1 max-md:size-11"
+            />
+          }
+        >
+          <X />
+        </DialogClose>
+        <Topic key={room.topic} room={room} />
+        <People room={room} people={people} agents={agents} />
+        {!archived && <PutAway room={room} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Changes a room. The core tells all pages of it, except for one that is
+ * archived. */
+const useChange = <T,>(change: (arg: T) => Promise<unknown>) =>
+  useMutation({ mutationFn: change, onSuccess: refreshArchived })
+
+function Topic({ room }: { room: Room }) {
+  const id = useId()
+  const [topic, setTopic] = useState(room.topic)
+  const rename = useChange(() => api.rename({ roomId: room.id, topic: topic.trim() }))
+  const changed = !!topic.trim() && topic.trim() !== room.topic
+  return (
+    <form
+      className="grid gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (changed) rename.mutate(undefined)
+      }}
+    >
+      <label htmlFor={id} className="label text-muted-foreground">
+        {m.room_topic()}
+      </label>
+      <div className="flex gap-2">
+        <Input
+          id={id}
+          value={topic}
+          maxLength={longestTopic}
+          autoComplete="off"
+          className="max-md:h-11"
+          onChange={(e) => setTopic(e.target.value)}
+        />
+        <Button
+          type="submit"
+          variant="outline"
+          className="max-md:h-11"
+          disabled={!changed || rename.isPending}
+        >
+          {m.room_rename()}
+        </Button>
+      </div>
+      {rename.error && <Why reason={{ text: m.models_failed() }} />}
+    </form>
+  )
+}
+
+function People({ room, people, agents }: { room: Room; people: Person[]; agents: Agent[] }) {
+  const [asked, setAsked] = useState<string>()
+  const remove = useChange((agentId: string) => api.remove({ roomId: room.id, agentId }))
+  const invite = useChange((agentId: string) => api.invite({ roomId: room.id, agentId }))
+  const others = agents.filter((a) => a.awake && !people.some((p) => p.id === a.id))
+  const busy = remove.isPending || invite.isPending
+  return (
+    <>
+      <List title={m.room_who()}>
+        {people.length === 0 && <li className="ui px-3 py-3">{m.room_nobody()}</li>}
+        {people.map((p) => (
+          <li key={p.id} className="border-t first:border-t-0">
+            <Someone person={p}>
+              {asked !== p.id && (
+                <Button
+                  variant="ghost"
+                  className="max-md:h-11"
+                  aria-label={m.room_remove_name({ name: p.name })}
+                  disabled={busy}
+                  onClick={() => setAsked(p.id)}
+                >
+                  {m.room_remove()}
+                </Button>
+              )}
+            </Someone>
+            {asked === p.id && (
+              <div className="grid gap-3 px-3 pb-3">
+                <p className="ui">{m.room_remove_ask({ name: p.name })}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="destructive"
+                    className="max-md:h-11"
+                    disabled={busy}
+                    onClick={() => remove.mutate(p.id, { onSuccess: () => setAsked(undefined) })}
+                  >
+                    {m.room_remove_name({ name: p.name })}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="max-md:h-11"
+                    onClick={() => setAsked(undefined)}
+                  >
+                    {m.room_keep()}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </li>
+        ))}
+      </List>
+      {others.length > 0 && (
+        <List title={m.room_others()}>
+          {others.map((a) => (
+            <li key={a.id} className="border-t first:border-t-0">
+              <Someone person={a}>
+                <Button
+                  variant="outline"
+                  className="max-md:h-11"
+                  aria-label={m.room_invite_name({ name: a.name })}
+                  disabled={busy}
+                  onClick={() => invite.mutate(a.id)}
+                >
+                  {m.room_invite()}
+                </Button>
+              </Someone>
+            </li>
+          ))}
+        </List>
+      )}
+      {(remove.error || invite.error) && <Why reason={{ text: m.models_failed() }} />}
+    </>
+  )
+}
+
+const List = ({ title, children }: { title: string; children: ReactNode }) => {
+  const id = useId()
+  return (
+    <section className="grid gap-1.5">
+      <h2 id={id} className="label text-muted-foreground">
+        {title}
+      </h2>
+      <ul aria-labelledby={id} className="border bg-card">
+        {children}
+      </ul>
+    </section>
+  )
+}
+
+const Someone = ({ person, children }: { person: Person; children: ReactNode }) => (
+  <div className={`${lineOf} flex-nowrap px-3`}>
+    <span className="flex min-w-0 items-center gap-2.5">
+      <Seal name={person.name} hue={person.hue} size={24} />
+      <span className="truncate">{person.name}</span>
+    </span>
+    {children}
+  </div>
+)
+
+/** It comes back with the next word, so nobody is asked first. */
+function PutAway({ room }: { room: Room }) {
+  const navigate = useNavigate()
+  // This may be gone before the core has answered, since the room is archived
+  // by then, so what comes after is a part of it.
+  const archive = useChange(async () => {
+    await api.archive({ roomId: room.id })
+    await navigate({ to: "/" })
+  })
+  return (
+    <div className="grid justify-items-start gap-1.5">
+      <Button
+        variant="outline"
+        className="max-md:h-11"
+        disabled={archive.isPending}
+        onClick={() => archive.mutate(undefined)}
+      >
+        <Archive />
+        {m.room_archive()}
+      </Button>
+      <p className="caption text-muted-foreground">{m.room_archive_note()}</p>
+      {archive.error && <Why reason={{ text: m.models_failed() }} />}
+    </div>
+  )
+}

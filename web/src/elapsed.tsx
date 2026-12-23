@@ -1,26 +1,41 @@
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 
 import { m } from "@/paraglide/messages"
 
 /** The core's clock may be ahead of this one's. */
 const passed = (from: number) => Math.max(0, Math.floor((Date.now() - from) / 1000))
+const left = (to: number) => Math.ceil((to - Date.now()) / 1000)
 
-function useSeconds(from: number) {
-  const [seconds, setSeconds] = useState(() => passed(from))
+function useSeconds(at: number, count = passed) {
+  const [seconds, setSeconds] = useState(() => count(at))
   useEffect(() => {
-    const timer = setInterval(() => setSeconds(passed(from)), 1000)
+    const timer = setInterval(() => setSeconds(count(at)), 1000)
     return () => clearInterval(timer)
-  }, [from])
+  }, [at, count])
   return seconds
 }
 
+const span = (seconds: number) =>
+  seconds < 60
+    ? m.chat_seconds({ seconds })
+    : m.chat_minutes({ minutes: Math.floor(seconds / 60), seconds: seconds % 60 })
+
 export function Elapsed({ from }: { from: number }) {
-  const seconds = useSeconds(from)
+  return <span className="tabular-nums">{span(useSeconds(from))}</span>
+}
+
+/** What there is to say until something begins, if that is still a while away,
+ * and how long it is. */
+export function Until({ at, children }: { at: number; children: ReactNode }) {
+  const seconds = useSeconds(at, left)
+  if (seconds <= 5) return null
   return (
-    <span className="tabular-nums">
-      {seconds < 60
-        ? m.chat_seconds({ seconds })
-        : m.chat_minutes({ minutes: Math.floor(seconds / 60), seconds: seconds % 60 })}
+    <span className="flex justify-between gap-2.5">
+      <span className="truncate">{children}</span>
+      {/* Nobody wants every second of it read out. */}
+      <span aria-hidden className="shrink-0 tabular-nums">
+        {span(seconds)}
+      </span>
     </span>
   )
 }
