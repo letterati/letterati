@@ -26,7 +26,15 @@ export type {
   ContentsProps,
 } from "./correspondence"
 export { Message, Seal, type MessageProps, type SealProps } from "./Message"
-export { Halo, Light, Rule, type HaloProps, type LightProps, type RuleProps } from "./Light"
+export {
+  Halo,
+  Light,
+  Rule,
+  type HaloProps,
+  type LightProps,
+  type Present,
+  type RuleProps,
+} from "./Light"
 export {
   Button,
   Field,

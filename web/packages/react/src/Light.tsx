@@ -6,18 +6,25 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react"
 import { contour, type Point } from "./contour"
 import { cx } from "./cx"
-import { engrave, seedOf, stream } from "./engrave"
+import { colour, engrave, MOST, seedOf, stream, type One } from "./engrave"
 
 type Place = RefObject<Element | null>
+/** One of several who are present: the portrait, and the colour of its owner. Without a colour it is plain ink. */
+export interface Present {
+  source: Place
+  hue?: number
+}
+const folkOf = (source: Place | readonly Present[] | undefined, hue?: number): readonly Present[] =>
+  !source ? [] : "current" in source ? [{ source, hue }] : source
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
 /** Canvas pixels to one CSS pixel. Twice what the screen has: a line that swells by less than a pixel would otherwise do it in steps. */
 const grain = () => Math.min(4, Math.max(2, (devicePixelRatio || 1) * 2))
 
 export interface LightProps {
-  /** Whose light it is: the portrait of whoever is present. When it points at another one, the light goes there. */
-  source: Place
-  /** 0–359, the party's own colour. Leave it out for plain ink. */
+  /** Whose light it is: the portrait of whoever is present. When it points at another one, the light goes there. Where several are present together, as on the page that opens a room, all of them: one line goes round everyone, with nobody first. */
+  source: Place | readonly Present[]
+  /** 0–359, the party's own colour. Leave it out for plain ink. With several, each brings their own. */
   hue?: number
   /** The party's name. Each name draws folds of its own. */
   name?: string
@@ -54,7 +61,7 @@ export function Light({ className, ...props }: LightProps) {
     if (now.current.asleep) anew.current = true
     else beat(0)
     first.current = false
-  }, [props.name])
+  }, [props.name, "current" in props.source ? 1 : props.source.length])
   useEffect(() => wake.current())
   useEffect(() => {
     const c = canvas.current!
@@ -69,9 +76,11 @@ export function Light({ className, ...props }: LightProps) {
       drift = performance.now() / 1000,
       slept = false,
       roused = -1e9,
+      settling = false,
       was: { el: Element | null; left: number; top: number } | undefined,
       room: Element | null = null,
-      lag = [0, 0, 0, 0]
+      lag = [0, 0, 0, 0],
+      folk: (Omit<One, "ink" | "wash"> & { el: Element; hue: number; colour: number })[] = []
     const cur = {
       x: 0,
       y: 0,
@@ -99,8 +108,19 @@ export function Light({ className, ...props }: LightProps) {
       if (quiet) beats.current = []
       else beats.current = beats.current.filter((b) => time - b[0] < 3000)
       const box = c.getBoundingClientRect(),
-        el = p.source.current,
-        s = el?.getBoundingClientRect(),
+        list = folkOf(p.source, p.hue)
+          .flatMap((o) => {
+            const at = o.source.current
+            return at ? [{ el: at, hue: o.hue, s: at.getBoundingClientRect() }] : []
+          })
+          .slice(0, MOST),
+        mid = list.reduce((n, o) => n + (o.s.left + o.s.right) / 2 / list.length, 0),
+        off = (o: (typeof list)[number]) =>
+          Math.abs((o.s.left + o.s.right) / 2 - mid) - (o.el === was?.el ? 8 : 0),
+        lead = list.length > 1 ? list.reduce((a, b) => (off(b) < off(a) ? b : a)) : list[0],
+        el = lead?.el,
+        s = lead?.s,
+        hue = lead ? lead.hue : p.hue,
         [c1, c2] = p.clear && "current" in p.clear ? [p.clear] : (p.clear ?? []),
         words = c1?.current?.getBoundingClientRect(),
         below = c2?.current?.getBoundingClientRect(),
@@ -126,6 +146,7 @@ export function Light({ className, ...props }: LightProps) {
         waking = time - roused < 5000
       if (slept && !asleep) roused = time
       slept = asleep
+      const prior = cur.reach > 0.5 ? was?.el : undefined
       if (was && el && el !== was.el) {
         cur.x += was.left - box.left
         cur.y += was.top - box.top
@@ -135,8 +156,8 @@ export function Light({ className, ...props }: LightProps) {
         ...cur,
         energy,
         reach: 0,
-        colour: p.hue === undefined ? 0 : 1,
-        join: field ? 1 : 0,
+        colour: hue === undefined ? 0 : 1,
+        join: field && s ? 1 : 0,
       }
       if (s)
         Object.assign(to, {
@@ -153,7 +174,7 @@ export function Light({ className, ...props }: LightProps) {
               ? box.width * 0.44
               : asleep
                 ? Math.min(74, box.width * 0.2)
-                : Math.min(185, box.width * 0.3)
+                : Math.min(185, box.width * 0.3) * (list.length || 1) ** -0.45 // more of them stand wider, but the page does not grow brighter
       if (s && cur.reach < 0.5 && to.reach > 0.5)
         Object.assign(cur, { x: to.x, y: to.y, hole: to.hole, oval: to.oval }) // it was out: it comes on where its owner is
       if (anew.current) {
@@ -168,8 +189,16 @@ export function Light({ className, ...props }: LightProps) {
             ? { pitch: 3.6, thick: 1.05 }
             : { pitch: 4.4, thick: 0.86 },
       )
-      const k = fresh || quiet || !pen ? 1 : 1 - Math.exp(-dt * 7),
-        turn = p.hue === undefined ? 0 : ((p.hue - cur.hue + 540) % 360) - 180
+      const before = prior && {
+          el: prior,
+          x: cur.x,
+          y: cur.y,
+          hole: cur.hole,
+          hue: cur.hue,
+          colour: cur.colour,
+        },
+        k = fresh || quiet || !pen ? 1 : 1 - Math.exp(-dt * 7),
+        turn = hue === undefined ? 0 : ((hue - cur.hue + 540) % 360) - 180
       const far =
         Math.abs(to.x - cur.x) +
         Math.abs(to.y - cur.y) +
@@ -188,7 +217,62 @@ export function Light({ className, ...props }: LightProps) {
             ? slow
             : k,
         ) // waking takes its time, and so does the first colour
-      if (p.hue !== undefined && cur.colour < 0.04) cur.hue = p.hue
+      if (hue !== undefined && cur.colour < 0.04) cur.hue = hue
+      // Several: each comes on and goes out by themselves. One who takes the place of another is gone to, as when there is only one.
+      if (list.length > 1 || folk.length) {
+        if (!folk.length && before && !fresh)
+          folk = [
+            {
+              el: before.el,
+              x: before.x,
+              y: before.y,
+              hole: before.hole,
+              on: 1,
+              hue: before.hue,
+              colour: before.colour,
+            },
+          ]
+        const gone = folk.filter((f) => !list.some((o) => o.el === f.el))
+        for (const o of list) {
+          const x = o.s.left - box.left + o.s.width / 2,
+            y = o.s.top - box.top + o.s.height / 2,
+            hole = o.s.width / 2 + (kind === "near" ? 3 : 5)
+          let f = folk.find((v) => v.el === o.el)
+          if (!f) {
+            f = gone.shift()
+            if (f) f.el = o.el
+            else {
+              f = {
+                el: o.el,
+                x,
+                y,
+                hole,
+                on: k === 1 ? 1 : 0.02,
+                hue: o.hue ?? 0,
+                colour: o.hue === undefined ? 0 : 1,
+              }
+              folk.push(f)
+            }
+          }
+          Object.assign(f, {
+            x: mix(f.x, x, k),
+            y: mix(f.y, y, k),
+            hole: mix(f.hole, hole, k),
+            on: mix(f.on, 1, k),
+            colour: mix(f.colour, o.hue === undefined ? 0 : 1, k),
+          })
+          if (o.hue !== undefined)
+            f.hue = (f.hue + (((o.hue - f.hue + 540) % 360) - 180) * k + 360) % 360
+        }
+        for (const f of gone) f.on = mix(f.on, 0, k)
+        folk = folk.filter((f) => f.on > 0.01)
+        settling = folk.reduce((n, f) => n + Math.min(f.on, 1 - f.on), 0) > 0.01
+        if (list.length < 2 && folk.length < 2) {
+          const f = folk[0]
+          if (f) Object.assign(cur, { x: f.x, y: f.y, hole: f.hole, hue: f.hue, colour: f.colour })
+          folk = []
+        }
+      } else settling = false
       if (!field && held) {
         const q = quiet || !pen ? 1 : 1 - Math.exp(-dt * 20)
         cur.join *= 1 - q
@@ -220,6 +304,7 @@ export function Light({ className, ...props }: LightProps) {
       // what only drifts needs few frames, what runs needs some more, what answers a hand needs them all
       if (
         fresh ||
+        settling ||
         far > 0.6 ||
         cur.energy > 0.03 ||
         beats.current.length ||
@@ -228,15 +313,20 @@ export function Light({ className, ...props }: LightProps) {
       ) {
         drawn = time
         if (tick % 15 === 0) night = isDark(getComputedStyle(c).color)
-        const C = cur.colour,
-          ink = night
-            ? ([mix(0.86, 0.8, C), 0.13 * C, cur.hue] as const)
-            : ([mix(0.42, 0.67, C), 0.15 * C, cur.hue] as const),
-          wash = night
-            ? ([mix(0.36, 0.5, C), 0.13 * C, cur.hue] as const)
-            : ([mix(0.9, 0.88, C), 0.1 * C, cur.hue] as const)
+        const dye = ({ colour: C, hue: H }: { colour: number; hue: number }) =>
+            night
+              ? ({
+                  ink: [mix(0.86, 0.8, C), 0.13 * C, H],
+                  wash: [mix(0.36, 0.5, C), 0.13 * C, H],
+                } as const)
+              : ({
+                  ink: [mix(0.42, 0.67, C), 0.15 * C, H],
+                  wash: [mix(0.9, 0.88, C), 0.1 * C, H],
+                } as const),
+          { ink, wash } = dye(cur)
         pen?.draw({
           ...cur,
+          folk: folk.length ? folk.map((f) => ({ ...f, ...dye(f) })) : undefined,
           box: held,
           bend,
           fall,
@@ -331,8 +421,8 @@ export function Light({ className, ...props }: LightProps) {
   )
 }
 /** The canvas takes the page's paper as its `color`, so that it knows day from night wherever it is put. */
-function isDark(colour: string) {
-  const [r = 255, g = 255, b = 255] = (colour.match(/[\d.]+/g) ?? []).map(Number)
+function isDark(css: string) {
+  const [r = 255, g = 255, b = 255] = (css.match(/[\d.]+/g) ?? []).map(Number)
   return r * 0.3 + g * 0.6 + b * 0.1 < 128
 }
 
@@ -437,8 +527,8 @@ export interface HaloProps {
   lit?: boolean
   /** Gives the line one push whenever it changes, such as with the text being written. */
   stir?: unknown
-  /** The portrait whose light falls on the box, where `Light` runs `into` it. The edge then swells with that light. */
-  from?: Place
+  /** The portrait whose light falls on the box, where `Light` runs `into` it. The edge then swells with that light. Several are given as they are to `Light`: along the edge each has their colour where they stand over it. */
+  from?: Place | readonly Present[]
   className?: string
 }
 /** how far the glow may reach beyond the box, as in .lt-halo */
@@ -456,7 +546,10 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
     first.current = false
     wake.current()
   }, [stir])
-  useEffect(() => wake.current(), [working, lit, hue])
+  useEffect(
+    () => wake.current(),
+    [working, lit, hue, from && !("current" in from) ? from.map((o) => o.hue ?? "ink").join() : 1],
+  )
   useEffect(() => {
     const c = canvas.current!,
       g = c.getContext?.("2d")
@@ -475,10 +568,20 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
       sheet = "",
       night = false,
       bend = 0,
-      box = { key: "", ...contour(1, 1, 0) }
-    const halo = document.createElement("canvas"),
-      blur = halo.getContext("2d")!
-    let blurred = "" // the glow, blurred once and then only made stronger or weaker
+      box = { key: "", ...contour(1, 1, 0) },
+      dyes: number[][] | undefined,
+      easing = false
+    const css = (rgb: readonly number[]) => `rgb(${rgb.map((v) => Math.round(v * 255)).join(" ")})`,
+      dye = (of: number | undefined) =>
+        of === undefined
+          ? (line.match(/[\d.]+/g) ?? []).slice(0, 3).map((v) => +v / 255)
+          : colour(night ? [0.78, 0.13, of] : [0.62, 0.14, of]) // as in party.css
+    const shape = document.createElement("canvas"),
+      blur = shape.getContext("2d")!,
+      halo = document.createElement("canvas"),
+      dip = halo.getContext("2d")!
+    let cast = "",
+      dyed = "" // the glow: blurred once, then only given its colour and made stronger or weaker. A blur drawn again and again over itself leaves the last colour behind on some GPUs
     const frame = (time: number) => {
       id = 0
       const p = now.current,
@@ -491,15 +594,23 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
       fresh = false
       work = mix(work, +p.working, k)
       near = mix(near, +p.lit, k)
-      const s = p.from?.current?.getBoundingClientRect()
+      const at = c.getBoundingClientRect(),
+        folk = folkOf(p.from, p.hue).flatMap((o) => {
+          const seen = o.source.current?.getBoundingClientRect()
+          if (!seen) return []
+          const x = seen.left + seen.width / 2 - at.left - REACH
+          return [{ hue: o.hue, x, way: at.top + REACH - seen.top - seen.height / 2 }]
+        }),
+        s = folk[0]
       fed = mix(fed, +!!s, k)
-      if (s) way = c.getBoundingClientRect().top + REACH - s.top - s.height / 2
+      if (s) way = s.way
       if (
         begun &&
         !quiet &&
         fed > 0.01 &&
         !p.working &&
         !push.current &&
+        !easing &&
         Math.abs(near - +p.lit) < 0.01 &&
         Math.abs(fed - +!!s) < 0.01 &&
         tint === p.hue &&
@@ -510,7 +621,8 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
       }
       drawn = time
       push.current = quiet ? 0 : Math.max(0, push.current - dt * 0.7)
-      const turn =
+      const was = tint,
+        turn =
           p.hue === undefined || tint === undefined || k === 1
             ? 0
             : ((p.hue - tint + 540) % 360) - 180,
@@ -542,6 +654,32 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
           ps.forEach((q, i) => (i ? on.lineTo(q[0]!, q[1]!) : on.moveTo(q[0]!, q[1]!)))
           on.closePath()
         }
+      // Several: along the box the colour is that of whoever stands nearest over it, and one goes over into the next.
+      if (folk.length > 1 || dyes) {
+        const own = folk.map((o) => dye(o.hue)),
+          want = Array.from({ length: 13 }, (_, i) => {
+            const x = (w * i) / 12,
+              far = folk.map((o) => Math.hypot(x - o.x, o.way)),
+              least = Math.min(...far),
+              share = far.map((f) => Math.exp((least - f) / 26)),
+              all = share.reduce((a, b) => a + b, 0)
+            return folk.length
+              ? [0, 1, 2].map((j) => own.reduce((sum, v, l) => sum + (v[j]! * share[l]!) / all, 0))
+              : dye(p.hue)
+          })
+        dyes ??= begun ? want.map(() => dye(was)) : want
+        dyes = dyes.map((q, i) => q.map((v, j) => mix(v, want[i]![j]!, k)))
+        easing = dyes.some((q, i) => q.some((v, j) => Math.abs(v - want[i]![j]!) > 0.004))
+        if (!easing && folk.length < 2) dyes = undefined
+      }
+      const paint = dyes
+          ? (on: CanvasRenderingContext2D) => {
+              const across = on.createLinearGradient(0, 0, w, 0)
+              dyes!.forEach((q, i) => across.addColorStop(i / 12, css(q)))
+              return across
+            }
+          : () => line,
+        tone = dyes ? dyes.map(css).join() : line
       g.setTransform(d, 0, 0, d, REACH * d, REACH * d)
       g.clearRect(-REACH, -REACH, w + REACH * 2, h + REACH * 2)
       const glow = Math.min(
@@ -549,16 +687,29 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
         (near * 0.45 + work * 0.4 + push.current * 0.4) * (night ? 1 : 0.55),
       )
       if (glow > 0.01) {
-        if (blurred !== key + line) {
-          blurred = key + line
-          halo.width = w + REACH * 2
-          halo.height = h + REACH * 2
+        const wide = w + REACH * 2,
+          high = h + REACH * 2
+        if (cast !== key) {
+          cast = key
+          dyed = ""
+          shape.width = halo.width = wide
+          shape.height = halo.height = high
           blur.translate(REACH, REACH)
-          blur.shadowColor = blur.fillStyle = line
           blur.shadowBlur = 10
+          blur.shadowColor = "#000"
           blur.beginPath()
           trace(points, blur)
           blur.fill()
+        }
+        if (dyed !== tone) {
+          dyed = tone
+          dip.globalCompositeOperation = "copy"
+          dip.drawImage(shape, 0, 0)
+          dip.globalCompositeOperation = "source-in"
+          dip.setTransform(1, 0, 0, 1, REACH, REACH)
+          dip.fillStyle = paint(dip)
+          dip.fillRect(-REACH, -REACH, wide, high)
+          dip.setTransform(1, 0, 0, 1, 0, 0)
         }
         g.globalAlpha = glow
         g.drawImage(halo, -REACH, -REACH, w + REACH * 2, h + REACH * 2)
@@ -570,19 +721,16 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
       g.fill()
       if (fed > 0.01) {
         // a sheet lying in the light: a little of the colour comes in over its top edge
-        const tinge = g.createRadialGradient(
-          w / 2,
-          -way,
-          Math.max(0, way),
-          w / 2,
-          -way,
-          Math.max(0, way) + 96,
-        )
-        tinge.addColorStop(0, line)
-        tinge.addColorStop(1, `color-mix(in srgb, ${line} .5%, transparent)`)
-        g.globalAlpha = fed * (night ? 0.13 : 0.085)
-        g.fillStyle = tinge
-        g.fill()
+        for (const o of folk.length > 1 ? folk : [{ x: w / 2, way, hue: undefined }]) {
+          const r = Math.max(0, o.way),
+            own = folk.length > 1 ? css(dye(o.hue)) : line,
+            tinge = g.createRadialGradient(o.x, -o.way, r, o.x, -o.way, r + 96)
+          tinge.addColorStop(0, own)
+          tinge.addColorStop(1, `color-mix(in srgb, ${own} .5%, transparent)`)
+          g.globalAlpha = (fed * (night ? 0.13 : 0.085)) / Math.sqrt(folk.length || 1)
+          g.fillStyle = tinge
+          g.fill()
+        }
         g.globalAlpha = 1
       }
       // At rest a swelled rule along the two long sides, thinnest in the bends. At work, and with every word, the swellings run round.
@@ -614,7 +762,7 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
       g.beginPath()
       trace(side(1))
       trace(side(-1).toReversed())
-      g.fillStyle = line
+      g.fillStyle = paint(g)
       g.fill("evenodd")
       c.classList.add("lt-halo--drawn")
       if (
@@ -622,6 +770,7 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
         (p.working ||
           s ||
           turning ||
+          easing ||
           push.current > 0 ||
           Math.abs(work - +p.working) > 0.01 ||
           Math.abs(near - +p.lit) > 0.01)

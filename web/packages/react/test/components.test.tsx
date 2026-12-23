@@ -3,7 +3,7 @@ import { renderToStaticMarkup as html } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { tokens } from "@letterati/tokens"
 import * as L from "../src"
-import { colour, seedOf, stream } from "../src/engrave"
+import { colour, MOST, seedOf, stream } from "../src/engrave"
 
 const langs = Object.keys(L.strings)
 
@@ -161,6 +161,23 @@ describe("light", () => {
     expect(html(<L.Light source={ref} asleep clear={[ref, ref]} />)).toBe(
       html(<L.Light source={ref} />),
     )
+  })
+  it("goes round several with one line, nobody first, and leaves the colours to the canvas", () => {
+    const all = [
+      { source: ref, hue: 250 },
+      { source: ref, hue: 112 },
+    ]
+    expect(html(<L.Light source={all} />)).toBe(html(<L.Light source={ref} />))
+    expect(html(<L.Light source={[]} />)).toBe(html(<L.Light source={ref} />))
+    expect(html(<L.Composer to="Ferney、砚秋" from={all} />)).toBe(
+      html(<L.Composer to="Ferney、砚秋" />),
+    )
+    expect(html(<L.Halo from={all} />)).not.toMatch(/party|--lt-hue/)
+  })
+  it("has as many places in the shader as it is given", () => {
+    const src = readFileSync(new URL("../src/engrave.ts", import.meta.url), "utf8")
+    for (const part of ["folk[", "inks[", "washes["]) expect(src).toContain(`${part}${MOST}]`)
+    expect(src).toContain(`i<${MOST};i++`)
   })
   it("draws every name its own folds, always the same", () => {
     expect(seedOf("Codex")).toBe(seedOf("Codex"))
