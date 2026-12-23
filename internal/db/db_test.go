@@ -196,3 +196,39 @@ func TestRoomsComeAndGo(t *testing.T) {
 		}
 	}
 }
+
+// Commands that ended in a Space are forgotten on the way back, with whatever
+// showed them.
+func TestCommandsOnTheWayBack(t *testing.T) {
+	pool, ctx := testpg.Pool(t), t.Context()
+	const agent, room, member, thinks = "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003",
+		"00000000-0000-0000-0000-000000000005", "00000000-0000-0000-0000-000000000006"
+	for _, q := range []string{
+		"INSERT INTO persons (id, kind, name, created_at) VALUES ('" + agent + "', 'agent', 'Ferney', now())",
+		"INSERT INTO conversations (id, created_at) VALUES ('" + room + "', now())",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ('" + member + "', '" + room + "', '" + agent + "', now())",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) VALUES ('" + agent + "', '" + room + "', '', 'Kim', 'en', now())",
+		"INSERT INTO contexts (id, member_id, system, tools, created_at) VALUES ('" + thinks + "', '" + member + "', 'You are Ferney.', '[]', now())",
+		"INSERT INTO background_commands VALUES ('abcdefgh', gen_random_uuid(), 'Laptop', 'make', '" + member + "', now())",
+		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT k, k, '" + room + "', '" + member + "', '{}', now(), '' FROM unnest(ARRAY['message', 'command']) k",
+		"INSERT INTO deliveries (event_id, member_id, state, wakes) SELECT id, '" + member + "', 'handled', true FROM events",
+		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id) SELECT '" + agent + "', id, 'heard', now(), '" + thinks + "', id FROM events",
+		"INSERT INTO context_items SELECT '" + thinks + "', seq, agent_id, seq FROM timeline",
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.DownTo(ctx, 9); err != nil {
+		t.Fatalf("back: %v", err)
+	}
+	var left string
+	if err := pool.QueryRow(ctx, "SELECT concat_ws(' ', (SELECT string_agg(kind, ',') FROM events), (SELECT count(*) FROM deliveries), (SELECT count(*) FROM timeline), (SELECT count(*) FROM context_items))").Scan(&left); err != nil || left != "message 1 1 1" {
+		t.Errorf("left: %s, %v", left, err)
+	}
+}

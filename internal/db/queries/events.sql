@@ -11,10 +11,11 @@ UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = @tz WHERE
 SELECT COALESCE(max(id), 0)::bigint FROM events;
 
 -- name: EventsAfter :many
--- With who wrote each.
+-- With who wrote each. This and the next are what the user is shown, and how
+-- an agent's command ended is for that agent alone.
 SELECT sqlc.embed(e), m.person_id AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
-WHERE e.id > @after
+WHERE e.id > @after AND e.kind <> 'command'
 ORDER BY e.id
 LIMIT @most;
 
@@ -22,7 +23,7 @@ LIMIT @most;
 -- The latest first; before is 0 for the end of the conversation.
 SELECT sqlc.embed(e), m.person_id AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind <> 'command'
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -60,6 +61,17 @@ SET since = CASE WHEN wakes.due_at <= @now OR wakes.since + make_interval(secs =
 INSERT INTO wakes (member_id, due_at, since) VALUES (@member_id, @due_at, @now)
 ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(wakes.due_at, excluded.due_at);
 
+-- name: WakeForCommands :exec
+-- Whoever a command's end has waited for in a conversation that was stopped
+-- wakes now that it goes on, unless it does so for something else.
+INSERT INTO wakes (member_id, due_at, since)
+SELECT DISTINCT d.member_id, @due_at::timestamptz, @now::timestamptz
+FROM deliveries d
+JOIN events e ON e.id = d.event_id
+JOIN members m ON m.id = d.member_id
+WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL AND e.kind = 'command' AND d.state = 'pending' AND d.wakes
+ON CONFLICT DO NOTHING;
+
 -- name: ListWakes :many
 SELECT sqlc.embed(w), m.conversation_id FROM wakes w JOIN members m ON m.id = w.member_id ORDER BY w.due_at, w.member_id;
 
@@ -93,7 +105,7 @@ SELECT m.id AS member_id, heard.id AS heard_id, last.occurred_at AS since
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind <> 'command' ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id ORDER BY e.id DESC LIMIT 1

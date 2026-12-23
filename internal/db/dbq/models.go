@@ -27,6 +27,15 @@ type AgentUsage struct {
 	Model    string
 }
 
+type BackgroundCommand struct {
+	ProcessID string
+	SpaceID   uuid.UUID
+	SpaceName string
+	Command   string
+	MemberID  uuid.UUID
+	StartedAt time.Time
+}
+
 type ChatgptClient struct {
 	Singleton bool
 	ClientID  string

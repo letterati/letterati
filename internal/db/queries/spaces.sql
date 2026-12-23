@@ -96,3 +96,25 @@ UPDATE space_processes SET ending = true WHERE space_id = @space_id AND agent_id
 
 -- name: ForgetProcesses :exec
 DELETE FROM space_processes WHERE space_id = @space_id AND process_id = ANY (@process_ids::text[]);
+
+-- name: ProcessOf :one
+-- Where an agent started a command. ending says that the Space was taken back
+-- since.
+SELECT p.space_id, s.name, p.ending FROM space_processes p JOIN spaces s ON s.id = p.space_id
+WHERE p.process_id = @process_id AND p.agent_id = @agent_id::uuid
+ORDER BY p.started_at DESC
+LIMIT 1;
+
+-- name: PutInBackground :exec
+INSERT INTO background_commands (process_id, space_id, space_name, command, member_id, started_at)
+VALUES (@process_id, @space_id, @space_name, @command, @member_id, @now)
+ON CONFLICT DO NOTHING;
+
+-- name: TakeFromBackground :execrows
+-- Whoever deletes the row tells the agent how the command ended.
+DELETE FROM background_commands WHERE space_id = @space_id AND process_id = @process_id;
+
+-- name: ListBackground :many
+SELECT sqlc.embed(b), m.person_id AS agent_id
+FROM background_commands b JOIN members m ON m.id = b.member_id
+ORDER BY b.started_at, b.process_id;

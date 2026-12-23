@@ -263,6 +263,45 @@ func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any
 	return events.Wake(ctx, tx, id, brought, now, now.Add(wait))
 }
 
+// Ended tells an agent how a command ended that it started as a member: there,
+// or in its main conversation when it is not there any more. It wakes at once,
+// since no other agent makes it wait, but in a stopped room only once that goes
+// on. Quiet, it is no reason to wake.
+func Ended(ctx context.Context, tx pgx.Tx, member uuid.UUID, c events.Command, quiet bool, at, now time.Time) error {
+	q := dbq.New(tx)
+	was, err := q.GetAgentOfMember(ctx, member)
+	if err != nil {
+		return fmt.Errorf("who started command %s: %w", c.ID, err)
+	}
+	p, err := enter(ctx, tx, was.ConversationID)
+	if err != nil {
+		return err
+	}
+	if p.of(was.Person.ID) == uuid.Nil {
+		c.Room = p.Topic
+		if p, err = enter(ctx, tx, was.Agent.MainConversationID); err != nil {
+			return err
+		}
+		member = p.of(was.Person.ID)
+	}
+	zone, err := q.LastZone(ctx)
+	if err != nil {
+		return err
+	}
+	id, fresh, err := events.Record(ctx, tx, events.New{
+		RequestID: fmt.Sprintf("command:%s:%s", was.Person.ID, c.ID), Kind: events.KindCommand, Conversation: p.ID, Author: member, Payload: c, At: at, TZ: zone,
+	})
+	switch {
+	case err != nil || !fresh:
+		return err
+	case quiet:
+		return events.Deliver(ctx, tx, id, member)
+	case p.StoppedAt != nil:
+		return events.Hold(ctx, tx, id, member)
+	}
+	return events.Wake(ctx, tx, id, member, now, now)
+}
+
 // bring makes somebody a member, or one again.
 func (p *place) bring(ctx context.Context, tx pgx.Tx, person Person, now time.Time) (uuid.UUID, error) {
 	id, err := dbq.New(tx).Join(ctx, dbq.JoinParams{ID: uuid.New(), ConversationID: p.ID, PersonID: person.ID, Now: now})
@@ -310,7 +349,7 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID) error {
 	}
 	var due time.Time
 	for _, r := range reasons {
-		if r.ByUser || r.ConversationID == nil {
+		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand {
 			return nil // it has a time of its own already
 		}
 		wait, err := slowness(ctx, tx, *r.ConversationID, r.ID)
