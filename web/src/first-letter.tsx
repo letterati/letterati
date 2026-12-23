@@ -24,7 +24,7 @@ import { api, write } from "@/lib/agents"
 import { type Draft, isBlank, pen, useDraft } from "@/lib/draft"
 import { locale, touch } from "@/lib/look"
 import { explain, type Reason, reason } from "@/lib/models"
-import { useTalk, zone } from "@/lib/talk"
+import { say, useTalk, zone } from "@/lib/talk"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { ReadToHere } from "@/read"
@@ -130,7 +130,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
                   {said.map(({ key, text }) => (
                     <p key={key}>{text}</p>
                   ))}
-                  <ReadToHere agent={agent} />
+                  <ReadToHere id={agent.mainConversationId} unread={agent.unread} />
                 </div>
               )}
               {trouble && (
@@ -143,9 +143,13 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
           )}
           <div ref={box} className="mt-10 w-full max-w-165 max-md:mt-8">
             <Composer
-              agent={agent}
+              draft={agent.mainConversationId}
+              name={agent.name}
+              hue={agent.hue}
+              working={!!agent.workingSince}
               from={portrait}
               placeholder={said.length > 0 ? m.first_answer() : m.first_speak()}
+              send={(text) => say(agent.mainConversationId, text)}
             />
           </div>
         </>

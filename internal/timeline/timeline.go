@@ -108,6 +108,9 @@ func (e Entry) Decode(v any) error {
 type Context struct {
 	ID     uuid.UUID
 	System string
+	// Room tells of the room it is in, as that was when the context began;
+	// empty in a main conversation.
+	Room string
 	// Memory is the agent's list as it was when the context began.
 	Memory string
 	Tools  []llm.Tool
@@ -171,7 +174,7 @@ func (w *Writer) show(ctx context.Context, c uuid.UUID, seqs []int64) error {
 
 // Begin ends the context in use, if there is one, and opens another that
 // shows the agent's list as it is now and the entries in seqs.
-func (w *Writer) Begin(ctx context.Context, system string, tools []llm.Tool, seqs []int64) (Context, error) {
+func (w *Writer) Begin(ctx context.Context, system, room string, tools []llm.Tool, seqs []int64) (Context, error) {
 	q := dbq.New(w.tx)
 	list, err := memory.List(ctx, w.tx, w.agent)
 	if err != nil {
@@ -181,7 +184,7 @@ func (w *Writer) Begin(ctx context.Context, system string, tools []llm.Tool, seq
 	if err != nil {
 		return Context{}, err
 	}
-	next := dbq.CreateContextParams{ID: uuid.New(), MemberID: w.member, System: system, Memory: list, Now: w.now}
+	next := dbq.CreateContextParams{ID: uuid.New(), MemberID: w.member, System: system, Room: room, Memory: list, Now: w.now}
 	if found {
 		next.Follows = &last.ID
 		if err := q.CloseContext(ctx, dbq.CloseContextParams{MemberID: w.member, Now: w.now}); err != nil {
@@ -194,7 +197,7 @@ func (w *Writer) Begin(ctx context.Context, system string, tools []llm.Tool, seq
 	if err := q.CreateContext(ctx, next); err != nil {
 		return Context{}, fmt.Errorf("open a context: %w", err)
 	}
-	return Context{ID: next.ID, System: system, Memory: list, Tools: tools}, w.show(ctx, next.ID, seqs)
+	return Context{ID: next.ID, System: system, Room: room, Memory: list, Tools: tools}, w.show(ctx, next.ID, seqs)
 }
 
 // Open returns the context in use; false when there is none.
@@ -206,7 +209,7 @@ func Open(ctx context.Context, q dbq.DBTX, member uuid.UUID) (Context, bool, err
 	if err != nil {
 		return Context{}, false, fmt.Errorf("read the context in use: %w", err)
 	}
-	c := Context{ID: r.ID, System: r.System, Memory: r.Memory}
+	c := Context{ID: r.ID, System: r.System, Room: r.Room, Memory: r.Memory}
 	if err := json.Unmarshal(r.Tools, &c.Tools); err != nil {
 		return Context{}, false, fmt.Errorf("the tools of context %s: %w", r.ID, err)
 	}

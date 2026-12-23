@@ -43,8 +43,10 @@ export const setModel = (agentId: string, model: Draft["model"]) =>
 
 /** Shows an agent's words as read before the core has said so: they were never
  * news on this page. */
-export const showRead = (id: string) =>
-  agents.set(agents.get()?.map((a) => (a.id === id ? { ...a, unread: 0 } : a)))
+export const showRead = (conversationId: string) =>
+  agents.set(
+    agents.get()?.map((a) => (a.mainConversationId === conversationId ? { ...a, unread: 0 } : a)),
+  )
 
 const lastKey = "letterati.last-agent"
 export const opened = (id: string) => keep(lastKey, id)

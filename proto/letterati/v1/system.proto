@@ -5,6 +5,7 @@ package letterati.v1;
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/agents.proto";
 import "letterati/v1/conversations.proto";
+import "letterati/v1/rooms.proto";
 
 // SystemService reports on the running core.
 service SystemService {
@@ -33,4 +34,6 @@ message WatchResponse {
   // Another number than before means that something about the Spaces is not
   // as it was: a page that shows them asks SpaceService again.
   int64 spaces = 6;
+  // All that are not archived, the latest talk first.
+  repeated Room rooms = 7;
 }

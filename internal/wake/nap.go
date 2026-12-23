@@ -73,7 +73,7 @@ func (r *Runner) callNap(ctx context.Context, was dbq.ListQuietRow) error {
 		if err != nil || !fresh {
 			return err
 		}
-		return events.Deliver(ctx, tx, id, was.MemberID, now, true)
+		return events.Wake(ctx, tx, id, was.MemberID, now, now)
 	})
 }
 
@@ -103,7 +103,7 @@ func (w *wake) rest() error {
 		return err
 	}
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
-		if err := w.replace(t, s, keep(before, w.recent(before, keepNap))); err != nil {
+		if err := w.replace(tx, t, s, keep(before, w.recent(before, keepNap))); err != nil {
 			return err
 		}
 		return dbq.New(tx).MarkHandled(w.ctx, w.agent.Member)
@@ -121,5 +121,5 @@ func (w *wake) lastWords() (timeline.Summary, error) {
 	if err := w.items[last].Decode(&s); err != nil || s.Cut || len(s.Calls) > 0 {
 		return timeline.Summary{}, err
 	}
-	return timeline.Summary{Text: strings.TrimSpace(s.Text), Nap: true, TZ: zone(w.items), Provider: s.Provider, Model: s.Model}, nil
+	return timeline.Summary{Text: strings.TrimSpace(s.Text), Nap: true, TZ: w.zone, Provider: s.Provider, Model: s.Model}, nil
 }

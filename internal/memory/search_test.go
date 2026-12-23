@@ -133,6 +133,9 @@ func TestTheLetterIsFound(t *testing.T) {
 		if _, err := tx.Exec(w.t.Context(), `UPDATE events SET payload = '{"to":"Ferney","text":"It rains here."}' WHERE kind = 'letter'`); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(w.t.Context(), "UPDATE deliveries SET state = 'seen'"); err != nil {
+			return err
+		}
 		var id int64
 		if err := tx.QueryRow(w.t.Context(), "SELECT id FROM events WHERE kind = 'letter'").Scan(&id); err != nil {
 			return err

@@ -1,0 +1,124 @@
+import { timestampMs } from "@bufbuild/protobuf/wkt"
+import { Seal } from "@letterati/react"
+import { cn } from "cn"
+import { CircleStop, MessageCircle } from "lucide-react"
+import { useState } from "react"
+
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
+import type { Room } from "@rpc/letterati/v1/rooms_pb"
+
+import { Composer } from "@/composer"
+import { Conversation, Trouble } from "@/conversation"
+import { Until } from "@/elapsed"
+import type { Person } from "@/lib/mention"
+import { api } from "@/lib/rooms"
+import { say } from "@/lib/talk"
+import { m } from "@/paraglide/messages"
+import { RoomDialog } from "@/room-dialog"
+import { Button } from "@/ui/button"
+
+/** The conversation with several agents, of whom one speaks at a time. */
+export function RoomTalk({
+  room,
+  archived,
+  agents,
+}: {
+  room: Room
+  archived: boolean
+  agents: Agent[]
+}) {
+  const { id, topic, members } = room
+  const next = room.nextAt && timestampMs(room.nextAt)
+  // Those who left are still named over what they said.
+  const who = (of: string): Person => agents.find((a) => a.id === of) ?? { id: of, name: "" }
+  const people = members.map((p) => who(p.agentId))
+  const working = members.find((p) => p.workingSince)
+  // The light goes out where it was.
+  const [last, setLast] = useState(working?.agentId)
+  if (working && working.agentId !== last) setLast(working.agentId)
+  const present = working ? who(working.agentId) : last === undefined ? undefined : who(last)
+  const stuck = members.flatMap(({ agentId, problem, workingSince }) =>
+    problem && !workingSince ? [{ id: agentId, name: who(agentId).name, problem }] : [],
+  )
+
+  return (
+    <Conversation
+      id={id}
+      name={topic}
+      unread={room.unread}
+      who={who}
+      present={present}
+      since={working?.workingSince}
+      room
+      head={
+        <>
+          <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
+          {(working || next) && <Stop id={id} />}
+          <RoomDialog room={room} archived={archived} people={people} agents={agents} />
+        </>
+      }
+      status={
+        archived ? (
+          m.room_is_archived()
+        ) : room.stopped ? (
+          m.room_is_stopped()
+        ) : next && stuck.length === 0 ? (
+          // One that is stuck tries again by itself, which is told below.
+          <Until key={next} at={next}>
+            {m.room_rests()}
+          </Until>
+        ) : null
+      }
+      trouble={<Trouble of={stuck} />}
+    >
+      <Composer
+        draft={`rooms/${id}`}
+        name={m.room_everyone()}
+        hue={working && present?.hue}
+        working={!!working}
+        people={people}
+        placeholder={working ? m.chat_say_more() : m.room_say()}
+        send={(text, to) => say(id, text, to)}
+      />
+    </Conversation>
+  )
+}
+
+/** Whatever goes on ends at once, and nothing is lost by it. */
+function Stop({ id }: { id: string }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <>
+      {failed && (
+        <span role="alert" className="label text-stuck max-md:sr-only">
+          {m.models_failed()}
+        </span>
+      )}
+      <Button
+        variant="outline"
+        className="max-md:h-11"
+        onClick={() => {
+          setFailed(false)
+          api.stop({ roomId: id }).catch(() => setFailed(true))
+        }}
+      >
+        <CircleStop />
+        {m.room_stop()}
+      </Button>
+    </>
+  )
+}
+
+/** Those who are there, one over the other, as a portrait of the room. */
+export function Faces({ of, className }: { of: Person[]; className?: string }) {
+  const [one, two] = of
+  if (!one)
+    return <MessageCircle className={cn("size-6 p-0.75 text-muted-foreground", className)} />
+  if (!two) return <Seal name={one.name} hue={one.hue} size={24} className={className} />
+  return (
+    <span className={cn("relative block size-6 shrink-0", className)}>
+      <Seal name={one.name} hue={one.hue} size={17} className="absolute! top-0 left-0" />
+      <Seal name={two.name} hue={two.hue} size={17} className="absolute! right-0 bottom-0" />
+    </span>
+  )
+}

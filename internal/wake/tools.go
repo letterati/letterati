@@ -3,6 +3,7 @@ package wake
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -13,6 +14,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -22,6 +24,11 @@ const (
 	toolEditMemory  = "edit_memory"
 	toolReadMemory  = "read_memory"
 	toolSearchPast  = "search_past"
+	toolOpenRoom    = "open_room"
+	toolListRooms   = "list_rooms"
+	toolRoomHistory = "room_history"
+	toolPassOn      = "pass_on"
+	toolInvite      = "invite"
 
 	maxSay = 20_000
 )
@@ -41,6 +48,8 @@ const (
 	typeNumber       = `"integer"`
 	typeTextOrNull   = `["string","null"]`
 	typeNumberOrNull = `["integer","null"]`
+	typeTexts        = `"array","items":{"type":"string"}`
+	typeTextsOrNull  = `["array","null"],"items":{"type":"string"}`
 )
 
 // definitions are the tools. The text with a tool's name describes it, and
@@ -56,19 +65,47 @@ func (w *wake) definitions() []llm.Tool {
 		return llm.Tool{Name: name, Description: w.voice.Say(name), Parameters: json.RawMessage(
 			`{"type":"object","properties":{` + strings.Join(props, ",") + `},"required":[` + strings.Join(names, ",") + `],"additionalProperties":false}`)}
 	}
-	return []llm.Tool{
+	read := tool(toolReadMemory, param{"name", typeTextOrNull}, param{"start_line", typeNumberOrNull})
+	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
+	if w.agent.Room {
+		tools := []llm.Tool{
+			tool(toolSay, param{"text", typeText}, param{"to", typeTextsOrNull}), read, search,
+			tool(toolRoomHistory, param{"before", typeNumberOrNull}), tool(toolPassOn, param{"text", typeText}),
+		}
+		if len(w.voice.Others) > 0 {
+			tools = append(tools, tool(toolInvite, param{"name", typeText}))
+		}
+		return tools
+	}
+	tools := []llm.Tool{
 		tool(toolSay, param{"text", typeText}),
 		tool(toolChooseColor, param{"hue", typeNumber}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
-		tool(toolReadMemory, param{"name", typeTextOrNull}, param{"start_line", typeNumberOrNull}),
-		tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
+		read, search,
 	}
+	if len(w.voice.Others) > 0 {
+		tools = append(tools, tool(toolOpenRoom, param{"topic", typeText}, param{"with", typeTexts}, param{"text", typeText}))
+	}
+	if w.voice.Rooms {
+		tools = append(tools, tool(toolListRooms), tool(toolRoomHistory, param{"room", typeText}, param{"before", typeNumberOrNull}),
+			tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
+	}
+	return tools
 }
 
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run.
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
+		if w.agent.Room {
+			// Nobody stops the room until this is written.
+			if err := dbq.New(tx).LockInstallation(w.ctx); err != nil {
+				return err
+			}
+			if err := w.stands(tx); err != nil {
+				return err
+			}
+		}
 		answer, ok, err := w.run(tx, t, step, i, c)
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Name, err)
@@ -91,7 +128,12 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Start int         `json:"start_line"`
 		Words string      `json:"words"`
 		From  string      `json:"from"`
-		To    string      `json:"to"`
+		// To is a time in one tool and names in another.
+		To     json.RawMessage `json:"to"`
+		Topic  string          `json:"topic"`
+		With   names           `json:"with"`
+		Room   string          `json:"room"`
+		Before int64           `json:"before"`
 	}
 	no := func(why string) (string, bool, error) { return w.voice.Say(why), false, nil }
 	remembered := func(r memory.Result, err error) (string, bool, error) {
@@ -100,34 +142,69 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		return w.voice.Memory(r), !r.Refused, nil
 	}
+	told := func(r rooms.Result, err error) (string, bool, error) {
+		if err != nil {
+			return "", false, err
+		}
+		return w.voice.Room(r), !r.Refused, nil
+	}
+	if !slices.ContainsFunc(w.tools, func(t llm.Tool) bool { return t.Name == c.Name }) {
+		return no("unknown_tool")
+	}
 	if c.Raw != "" || json.Unmarshal(c.Args, &args) != nil {
 		return no("bad_arguments")
 	}
-	now := w.r.Clock.Now()
+	call := w.call(step, i)
+	text := events.Clean(args.Text)
+	wordless := text == "" || utf8.RuneCountInString(text) > maxSay
 	switch c.Name {
 	case toolSay:
-		text := strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(args.Text, "\x00", ""), ""))
-		if text == "" || utf8.RuneCountInString(text) > maxSay {
+		var to names
+		if w.agent.Room && args.To != nil && json.Unmarshal(args.To, &to) != nil {
+			return no("bad_arguments")
+		}
+		if wordless {
 			return no("say_empty")
 		}
 		// Some models say a message once more after its result, whatever the
 		// result asks of them.
-		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, Text: text})
+		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: text})
 		if err != nil {
 			return "", false, err
 		}
 		if again {
 			return no("say_again")
 		}
-		event, _, err := events.Record(w.ctx, tx, events.New{
-			RequestID: fmt.Sprintf("say:%s:%d:%d", w.agent.ID, step, i), Kind: events.KindMessage,
-			Conversation: w.agent.Conversation, Author: w.agent.Member, Payload: events.Message{Text: text}, At: now,
-		})
-		if err != nil {
-			return "", false, err
+		// An agent that asked another only hears the answer when it is named,
+		// and some models forget to. They are reminded once.
+		if w.agent.Room && to == nil && !w.reminded {
+			res, err := call.Waiting(w.ctx, tx)
+			if err != nil || len(res.Names) > 0 {
+				w.reminded = true
+				return told(res, err)
+			}
 		}
-		_, err = t.Append(w.ctx, w.now.ID, timeline.KindSaid, event, nil)
-		return w.voice.Say("said"), true, err
+		res, err := call.Say(w.ctx, tx, text, to)
+		if err == nil && !res.Refused {
+			_, err = t.Append(w.ctx, w.now.ID, timeline.KindSaid, res.Event, nil)
+		}
+		return told(res, err)
+	case toolOpenRoom:
+		if wordless {
+			return no("room_empty")
+		}
+		return told(call.Open(w.ctx, tx, args.Topic, args.With, text))
+	case toolPassOn:
+		if wordless {
+			return no("room_empty")
+		}
+		return told(call.Pass(w.ctx, tx, args.Room, text))
+	case toolListRooms:
+		return told(call.List(w.ctx, tx))
+	case toolRoomHistory:
+		return told(call.History(w.ctx, tx, args.Room, args.Before))
+	case toolInvite:
+		return told(call.Invite(w.ctx, tx, args.Name))
 	case toolChooseColor:
 		hue, err := args.Hue.Int64()
 		if err != nil || hue < 0 || hue > 359 {
@@ -139,11 +216,15 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		small := int16(hue)
 		return w.voice.Say("color_chosen"), true, dbq.New(tx).SetHue(w.ctx, dbq.SetHueParams{PersonID: w.agent.ID, Hue: &small})
 	case toolEditMemory:
-		return remembered(memory.Edit(w.ctx, tx, memory.Change{Agent: w.agent.ID, Step: step, At: now, Name: args.Name, Old: args.Old, New: args.New}))
+		return remembered(memory.Edit(w.ctx, tx, memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: args.Name, Old: args.Old, New: args.New}))
 	case toolReadMemory:
 		return remembered(memory.Read(w.ctx, tx, w.agent.ID, args.Name, args.Start))
 	case toolSearchPast:
-		return remembered(memory.Search{Agent: w.agent.ID, Context: w.now.ID, Words: args.Words, From: args.From, To: args.To, Zone: zone(w.items)}.Past(w.ctx, tx))
+		var to string
+		if args.To != nil && json.Unmarshal(args.To, &to) != nil {
+			return no("bad_arguments")
+		}
+		return remembered(memory.Search{Agent: w.agent.ID, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
 	}
 	return no("unknown_tool")
 }

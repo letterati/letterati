@@ -282,7 +282,7 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	if code := withdraw(); code != connect.CodeFailedPrecondition {
 		t.Errorf("a letter on its way: %v", code)
 	}
-	if _, err := c.pool.Exec(ctx, "UPDATE agents SET problem = '{}' WHERE person_id = $1", second); err != nil {
+	if _, err := c.pool.Exec(ctx, "UPDATE members SET problem = '{}' WHERE person_id = $1", second); err != nil {
 		t.Fatal(err)
 	}
 	if a, b := withdraw(), withdraw(); a != 0 || b != 0 {

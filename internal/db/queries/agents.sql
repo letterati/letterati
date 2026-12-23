@@ -24,22 +24,24 @@ INSERT INTO conversations (id, created_at) VALUES (@id, @now);
 INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @conversation_id, @person_id, @now);
 
 -- name: MembersOf :many
-SELECT m.id, p.kind, a.awake_at IS NOT NULL AS awake
+-- Everybody who is or was in a conversation, in the order they first came.
+SELECT m.id, m.person_id, (m.left_at IS NULL)::boolean AS present, p.kind, (a.awake_at IS NOT NULL)::boolean AS awake
 FROM members m
 JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
-WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL;
+WHERE m.conversation_id = @conversation_id
+ORDER BY m.joined_at, p.created_at, p.id;
 
 -- name: PutAgent :exec
 INSERT INTO agents (person_id, main_conversation_id, about, user_name, language)
 VALUES (@person_id, @main_conversation_id, @about, @user_name, @language)
 ON CONFLICT (person_id) DO UPDATE
-SET about = excluded.about, user_name = excluded.user_name, language = excluded.language, problem = NULL;
+SET about = excluded.about, user_name = excluded.user_name, language = excluded.language;
 
 -- name: ListAgents :many
 -- With the model each has of its own for a use, and how much of what was said
 -- in its main conversation the user has not read.
-SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, own.provider AS own_provider, own.model AS own_model,
+SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem, own.provider AS own_provider, own.model AS own_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -52,7 +54,7 @@ LEFT JOIN agent_usages own ON own.agent_id = a.person_id AND own.usage = @usage
 ORDER BY p.created_at, p.id;
 
 -- name: GetAgentOfMember :one
-SELECT sqlc.embed(p), sqlc.embed(a), m.conversation_id
+SELECT sqlc.embed(p), sqlc.embed(a), m.conversation_id, m.problem
 FROM members m
 JOIN agents a ON a.person_id = m.person_id
 JOIN persons p ON p.id = m.person_id
@@ -68,13 +70,15 @@ UPDATE agents SET language = @language WHERE language <> @language;
 -- name: SetHue :exec
 UPDATE agents SET hue = @hue WHERE person_id = @person_id;
 
--- name: SetAnswered :execrows
--- A model answered: the agent is awake, and nothing is in its way.
-UPDATE agents SET awake_at = COALESCE(awake_at, @now), problem = NULL
-WHERE person_id = @person_id AND (awake_at IS NULL OR problem IS NOT NULL);
+-- name: SetAwake :execrows
+-- A model answered for the first time.
+UPDATE agents SET awake_at = @now WHERE person_id = @person_id AND awake_at IS NULL;
 
 -- name: SetProblem :exec
-UPDATE agents SET problem = @problem WHERE person_id = @person_id;
+UPDATE members SET problem = @problem WHERE id = @member_id;
+
+-- name: ClearProblem :execrows
+UPDATE members SET problem = NULL WHERE id = @member_id AND problem IS NOT NULL;
 
 -- name: ForgetItems :exec
 -- These take back a first wake that no model answered.

@@ -53,9 +53,10 @@ type Found struct {
 	Zone string
 	// ByTime means that no words were looked for.
 	ByTime bool
-	// Gaps and Cut say whether any entry has one, or is.
-	Gaps, Cut bool
-	Entries   []Past
+	// Gaps and Cut say whether any entry has one, or is, and Rooms whether any
+	// is from a room.
+	Gaps, Cut, Rooms bool
+	Entries          []Past
 }
 
 // Past is something that was said, or a summary.
@@ -64,12 +65,23 @@ type Past struct {
 	Kind string
 	At   time.Time
 	Text string
+	// By is the person who said it; Nil for a summary.
+	By uuid.UUID
+	// Room is what the room is called it was said in, or that a summary is of;
+	// empty for the main conversation.
+	Room string
+	// Passed means that the agent told itself this, in its main conversation
+	// when ToMain is set and in the room when it is not.
+	Passed, ToMain bool
 	// Hit marks what was looked for, among what is around it.
 	Hit bool
 	// Gap means that something is left out before it.
 	Gap bool
 
-	seq, place int64
+	seq int64
+	// nth is its place in the conversation of member.
+	member uuid.UUID
+	nth    int64
 	// near are the hits it is shown for.
 	near []int64
 }
@@ -128,7 +140,18 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			all[n-1].near = append(all[n-1].near, r.Hit)
 			continue
 		}
-		all = append(all, Past{Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), seq: r.Seq, place: r.Place, near: []int64{r.Hit}})
+		e := Past{
+			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain,
+			seq: r.Seq, member: r.MemberID, nth: r.Nth, near: []int64{r.Hit},
+		}
+		if r.Author != nil {
+			e.By = *r.Author
+		}
+		if !r.Main {
+			e.Room = r.Topic
+		}
+		f.Rooms = f.Rooms || e.Room != ""
+		all = append(all, e)
 	}
 	return Result{Say: "search_found", Found: f.fit(all, hits, words)}, nil
 }
@@ -148,7 +171,7 @@ func (f Found) fit(all []Past, hits []int64, words []string) Found {
 // show returns the entries for these hits, and about how long that is.
 func (f Found) show(all []Past, hits []int64, words []string, maxHit, maxAround int) (Found, int) {
 	f.Shown, f.Entries = len(hits), nil
-	size, place := 0, int64(0)
+	size, last := 0, map[uuid.UUID]int64{} // what is said in several places at once is told in one order
 	for _, e := range all {
 		if !slices.ContainsFunc(e.near, func(h int64) bool { return slices.Contains(hits, h) }) {
 			continue
@@ -160,10 +183,10 @@ func (f Found) show(all []Past, hits []int64, words []string, maxHit, maxAround 
 		var cut bool
 		e.Text, cut = excerpt(e.Text, words, most)
 		e.Text = strings.ReplaceAll(e.Text, "\n", "\n  ") // so that no line of it looks like another entry
-		e.Gap = place > 0 && e.place > place+1
+		e.Gap = size > 0 && e.nth > last[e.member]+1
 		f.Gaps, f.Cut = f.Gaps || e.Gap, f.Cut || cut
-		place = e.place
-		size += lead + utf8.RuneCountInString(e.Text)
+		last[e.member] = e.nth
+		size += lead + utf8.RuneCountInString(e.Room) + utf8.RuneCountInString(e.Text)
 		f.Entries = append(f.Entries, e)
 	}
 	return f, size

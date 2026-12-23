@@ -10,6 +10,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -34,14 +35,30 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		Total: 9, Shown: 2, InSight: 1, Zone: "UTC", Gaps: true, Cut: true,
 		Entries: []memory.Past{{Kind: timeline.KindSaid, Text: "hello"}, {Kind: timeline.KindSummary, Text: "a day", Gap: true}},
 	}}
+	few := rooms.Result{Name: "Voltaire", Names: []string{"Voltaire"}, Page: rooms.Page{Zone: "UTC", Lines: []rooms.Line{{Kind: events.KindMessage, By: "Kim", Text: "hello"}}}}
+	many := rooms.Result{
+		Name: "Voltaire", Names: []string{"Voltaire", "Ada"}, Size: 2, Max: 1, Room: rooms.Listed{ID: "0123abcd", Topic: "Paint", Stopped: true},
+		People: []rooms.Person{{Name: "Kim", User: true}, {Name: "Ada", About: "Paints."}, {Name: "Voltaire"}},
+		Listed: []rooms.Listed{{ID: "0123abcd", Topic: "Paint", Names: []string{"Kim"}, Archived: true}, {ID: "4567abcd", Topic: "Food", Stopped: true}},
+		Page:   rooms.Page{Zone: "UTC", Before: 7, Cut: true},
+	}
+	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped} {
+		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
+	}
 	for _, l := range Languages {
 		if got := names(l); !slices.Equal(got, want) {
 			t.Errorf("%s has %v, %s has %v", l, got, Languages[0], want)
 		}
-		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250"}} {
+		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Rooms: true, Others: many.People}} {
 			for _, n := range want {
-				for _, w := range []words{{When: "now", Memory: little}, {When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much}} {
-					if w.Text == "" && (n == "message" || n == "note" || n == "summary" || n == "memory") {
+				if n == "change" || strings.HasPrefix(n, "history_") && n != "history_none" {
+					continue // parts of others
+				}
+				for _, w := range []words{
+					{When: "now", Memory: little, Room: few, Line: rooms.Line{By: "Kim", Text: "hello"}},
+					{When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much, Room: many, Line: many.Page.Lines[0]},
+				} {
+					if w.Text == "" && slices.Contains([]string{"message", "note", "summary", "memory"}, strings.TrimPrefix(n, "room/")) {
 						continue // there is always one
 					}
 					if got := v.write(n, w); strings.TrimSpace(got) != got || got == "" || strings.Contains(got, "\n\n\n") {

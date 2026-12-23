@@ -5,8 +5,8 @@ SELECT * FROM contexts WHERE member_id = @member_id AND closed_at IS NULL;
 UPDATE contexts SET closed_at = @now::timestamptz WHERE member_id = @member_id AND closed_at IS NULL;
 
 -- name: CreateContext :exec
-INSERT INTO contexts (id, member_id, follows, system, memory, tools, created_at)
-VALUES (@id, @member_id, @follows, @system, @memory, @tools, @now);
+INSERT INTO contexts (id, member_id, follows, system, room, memory, tools, created_at)
+VALUES (@id, @member_id, @follows, @system, @room, @memory, @tools, @now);
 
 -- name: AppendTimeline :one
 INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id, body)
@@ -31,9 +31,22 @@ FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.id = ANY(@ids::bigint[]);
 
 -- name: HasSaid :one
--- Whether an agent has said exactly this since it last heard something.
+-- Whether a member has said exactly this in its conversation since it last
+-- heard something there. The same agent may be awake elsewhere, and what it
+-- says and hears in that place counts there.
+WITH here AS (
+    SELECT t.seq, t.kind, t.event_id FROM timeline t JOIN contexts c ON c.id = t.context_id
+    WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.kind IN ('said', 'heard')
+)
 SELECT EXISTS (
-    SELECT 1 FROM timeline t JOIN events e ON e.id = t.event_id
-    WHERE t.agent_id = @agent_id AND t.kind = 'said' AND e.payload->>'text' = @text::text
-      AND t.seq > (SELECT COALESCE(max(h.seq), 0) FROM timeline h WHERE h.agent_id = @agent_id AND h.kind = 'heard')
+    SELECT 1 FROM here h JOIN events e ON e.id = h.event_id
+    WHERE h.kind = 'said' AND e.payload->>'text' = @text::text
+      AND h.seq > (SELECT COALESCE(max(o.seq), 0) FROM here o WHERE o.kind = 'heard')
 );
+
+-- name: LastZone :one
+-- Where the user last was, as far as anybody knows; empty when nobody does.
+SELECT COALESCE((
+    SELECT e.tz FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
+    WHERE p.kind = 'user' AND e.tz <> '' ORDER BY e.id DESC LIMIT 1
+), '')::text;

@@ -96,8 +96,8 @@ func (q *Queries) ContextEntries(ctx context.Context, contextID uuid.UUID) ([]Co
 }
 
 const createContext = `-- name: CreateContext :exec
-INSERT INTO contexts (id, member_id, follows, system, memory, tools, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO contexts (id, member_id, follows, system, room, memory, tools, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CreateContextParams struct {
@@ -105,6 +105,7 @@ type CreateContextParams struct {
 	MemberID uuid.UUID
 	Follows  *uuid.UUID
 	System   string
+	Room     string
 	Memory   string
 	Tools    []byte
 	Now      time.Time
@@ -116,6 +117,7 @@ func (q *Queries) CreateContext(ctx context.Context, arg CreateContextParams) er
 		arg.MemberID,
 		arg.Follows,
 		arg.System,
+		arg.Room,
 		arg.Memory,
 		arg.Tools,
 		arg.Now,
@@ -165,28 +167,50 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 }
 
 const hasSaid = `-- name: HasSaid :one
+WITH here AS (
+    SELECT t.seq, t.kind, t.event_id FROM timeline t JOIN contexts c ON c.id = t.context_id
+    WHERE t.agent_id = $2 AND c.member_id = $3 AND t.kind IN ('said', 'heard')
+)
 SELECT EXISTS (
-    SELECT 1 FROM timeline t JOIN events e ON e.id = t.event_id
-    WHERE t.agent_id = $1 AND t.kind = 'said' AND e.payload->>'text' = $2::text
-      AND t.seq > (SELECT COALESCE(max(h.seq), 0) FROM timeline h WHERE h.agent_id = $1 AND h.kind = 'heard')
+    SELECT 1 FROM here h JOIN events e ON e.id = h.event_id
+    WHERE h.kind = 'said' AND e.payload->>'text' = $1::text
+      AND h.seq > (SELECT COALESCE(max(o.seq), 0) FROM here o WHERE o.kind = 'heard')
 )
 `
 
 type HasSaidParams struct {
-	AgentID uuid.UUID
-	Text    string
+	Text     string
+	AgentID  uuid.UUID
+	MemberID uuid.UUID
 }
 
-// Whether an agent has said exactly this since it last heard something.
+// Whether a member has said exactly this in its conversation since it last
+// heard something there. The same agent may be awake elsewhere, and what it
+// says and hears in that place counts there.
 func (q *Queries) HasSaid(ctx context.Context, arg HasSaidParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasSaid, arg.AgentID, arg.Text)
+	row := q.db.QueryRow(ctx, hasSaid, arg.Text, arg.AgentID, arg.MemberID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
 }
 
+const lastZone = `-- name: LastZone :one
+SELECT COALESCE((
+    SELECT e.tz FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
+    WHERE p.kind = 'user' AND e.tz <> '' ORDER BY e.id DESC LIMIT 1
+), '')::text
+`
+
+// Where the user last was, as far as anybody knows; empty when nobody does.
+func (q *Queries) LastZone(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, lastZone)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const openContext = `-- name: OpenContext :one
-SELECT id, member_id, follows, system, tools, created_at, closed_at, memory FROM contexts WHERE member_id = $1 AND closed_at IS NULL
+SELECT id, member_id, follows, system, tools, created_at, closed_at, memory, room FROM contexts WHERE member_id = $1 AND closed_at IS NULL
 `
 
 func (q *Queries) OpenContext(ctx context.Context, memberID uuid.UUID) (Context, error) {
@@ -201,6 +225,7 @@ func (q *Queries) OpenContext(ctx context.Context, memberID uuid.UUID) (Context,
 		&i.CreatedAt,
 		&i.ClosedAt,
 		&i.Memory,
+		&i.Room,
 	)
 	return i, err
 }

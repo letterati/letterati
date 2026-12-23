@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -28,6 +29,10 @@ const (
 	// maxSteps ends a wake that goes round in circles.
 	maxSteps = 50
 )
+
+// errHalted means that a member's work in a room is over: the user stopped the
+// room, or the member is there no more. Nothing failed.
+var errHalted = errors.New("it has nothing more to do here")
 
 // wake is one waking of an agent. What it has to do next is read from what
 // is stored, never kept here, so another one can go on in its place.
@@ -41,9 +46,17 @@ type wake struct {
 	// now is the context in use, and items what it shows.
 	now   timeline.Context
 	items []timeline.Entry
+	// zone is where the user last was, as far as anybody knows.
+	zone string
+	// mark is the last event that ended the member's work in its room before
+	// this wake. One after it ends this.
+	mark int64
 	// tried says that a summary was asked for in vain; once in a wake is
 	// enough.
 	tried bool
+	// reminded says that the agent was told once in this wake that somebody
+	// waits for its answer.
+	reminded bool
 }
 
 func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
@@ -55,8 +68,11 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a)}
+	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a), mark: -1}
 	w.voice.Taken = taken(all, a)
+	if err := w.meet(); err != nil {
+		return err
+	}
 	w.tools = w.definitions()
 
 	if err := w.look(); err != nil {
@@ -93,7 +109,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 }
 
 func voice(a agents.Agent) prompt.Voice {
-	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserName}
+	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserName, InRoom: a.Room}
 }
 
 func taken(all []agents.Agent, but agents.Agent) string {
@@ -124,14 +140,25 @@ func (w *wake) write(fn func(tx pgx.Tx, t *timeline.Writer) error) error {
 // look takes up what waits in the inbox, and reads what the agent has before
 // it now.
 func (w *wake) look() error {
-	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
+	return w.write(func(tx pgx.Tx, t *timeline.Writer) (err error) {
+		// Whoever is stopped sees nothing any more: it waits for the next wake.
+		if err := w.stands(tx); err != nil {
+			return err
+		}
+		q := dbq.New(tx)
+		if w.zone, err = q.LastZone(w.ctx); err != nil {
+			return err
+		}
+		if w.voice.Names, err = rooms.Names(w.ctx, tx, w.agent.Conversation, w.agent.ID, w.voice.Say("user"), w.voice.Say("you")); err != nil {
+			return err
+		}
 		if err := w.open(tx, t); err != nil {
 			return err
 		}
 		if err := w.closeCalls(tx, t); err != nil {
 			return err
 		}
-		inbox, err := dbq.New(tx).Inbox(w.ctx, w.agent.Member)
+		inbox, err := q.Inbox(w.ctx, w.agent.Member)
 		if err != nil {
 			return err
 		}
@@ -144,13 +171,22 @@ func (w *wake) look() error {
 			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindHeard, d.Event.ID, nil); err != nil {
 				return err
 			}
-			if d.Event.Kind == events.KindLetter {
-				if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("first")}); err != nil {
+			note := ""
+			switch d.Event.Kind {
+			case events.KindLetter:
+				note = w.voice.Say("first")
+			case events.KindJoined:
+				if note, err = w.catchUp(tx, events.FromRow(d.Event, nil)); err != nil {
+					return err
+				}
+			}
+			if note != "" {
+				if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: note}); err != nil {
 					return err
 				}
 			}
 		}
-		if err := dbq.New(tx).MarkSeen(w.ctx, dbq.MarkSeenParams{MemberID: w.agent.Member, EventIds: ids}); err != nil {
+		if err := q.MarkSeen(w.ctx, dbq.MarkSeenParams{MemberID: w.agent.Member, EventIds: ids}); err != nil {
 			return err
 		}
 		w.items, err = timeline.Items(w.ctx, tx, w.now.ID)
@@ -179,7 +215,22 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 			seqs = append(seqs, it.Seq)
 		}
 	}
-	w.now, err = t.Begin(w.ctx, system, w.tools, seqs)
+	return w.begin(tx, t, system, w.tools, seqs)
+}
+
+// begin opens a context that shows some entries. In a room it tells of that as
+// it is now.
+func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.Tool, seqs []int64) error {
+	var room string
+	if w.agent.Room {
+		here, err := w.call(0, 0).Here(w.ctx, tx, w.agent.Name)
+		if err != nil {
+			return err
+		}
+		room = w.voice.Room(here)
+	}
+	var err error
+	w.now, err = t.Begin(w.ctx, system, room, tools, seqs)
 	return err
 }
 
@@ -249,7 +300,7 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	// note for something said to it, and speaks again.
 	var note string
 	if len(items) == 0 || items[len(items)-1].Kind != timeline.KindResult {
-		note = w.voice.Now(began, zone(items))
+		note = w.voice.Now(began, w.zone)
 	}
 	req, err := w.voice.Request(w.now, items, note)
 	if err != nil {
@@ -296,20 +347,13 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 				return err
 			}
 		}
-		_, err = dbq.New(tx).SetAnswered(w.ctx, dbq.SetAnsweredParams{PersonID: w.agent.ID, Now: ptr(w.r.Clock.Now())})
+		if _, err = dbq.New(tx).SetAwake(w.ctx, dbq.SetAwakeParams{PersonID: w.agent.ID, Now: ptr(w.r.Clock.Now())}); err != nil {
+			return err
+		}
+		_, err = dbq.New(tx).ClearProblem(w.ctx, w.agent.Member)
 		return err
 	})
 	return seq, s, err
-}
-
-// zone is where the user last was, as far as anybody knows.
-func zone(items []timeline.Entry) string {
-	for _, it := range slices.Backward(items) {
-		if it.Event != nil && it.Event.TZ != "" {
-			return it.Event.TZ
-		}
-	}
-	return ""
 }
 
 func ptr(t time.Time) *time.Time { return &t }

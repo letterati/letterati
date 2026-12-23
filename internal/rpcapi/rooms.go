@@ -1,0 +1,107 @@
+package rpcapi
+
+import (
+	"context"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/rooms"
+	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
+)
+
+type roomService struct{ Options }
+
+func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room, error) {
+	list, err := o.Rooms.List(ctx, archived)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*letterativ1.Room, len(list))
+	for i, r := range list {
+		out[i] = &letterativ1.Room{
+			Id: r.ID.String(), Topic: r.Topic, Stopped: r.Stopped, LastMessageAt: timestamppb.New(r.LastAt),
+			Unread: int32(r.Unread), //nolint:gosec // counted in 32 bits
+		}
+		if !r.NextAt.IsZero() {
+			out[i].NextAt = timestamppb.New(r.NextAt)
+		}
+		for _, m := range r.Agents {
+			p, err := agents.ReadProblem(m.Problem)
+			if err != nil {
+				return nil, err
+			}
+			one := &letterativ1.RoomMember{AgentId: m.Agent.String(), Problem: problem(p)}
+			if since := o.Runner.WorkingSince(m.ID); !since.IsZero() {
+				one.WorkingSince = timestamppb.New(since)
+			}
+			out[i].Members = append(out[i].Members, one)
+		}
+	}
+	return out, nil
+}
+
+// changed is how a call ends that returns nothing.
+func changed[T any](res *T, err error) (*connect.Response[T], error) {
+	if err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(res), nil
+}
+
+func (s *roomService) Open(ctx context.Context, req *connect.Request[letterativ1.OpenRequest]) (*connect.Response[letterativ1.OpenResponse], error) {
+	all, err := parse(append([]string{req.Msg.GetId()}, req.Msg.GetAgentIds()...)...)
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.OpenResponse{}, s.Rooms.Open(ctx, rooms.Opening{ID: all[0], With: all[1:], Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone()}))
+}
+
+func (s *roomService) Invite(ctx context.Context, req *connect.Request[letterativ1.InviteRequest]) (*connect.Response[letterativ1.InviteResponse], error) {
+	both, err := parse(req.Msg.GetRoomId(), req.Msg.GetAgentId())
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.InviteResponse{}, s.Rooms.Invite(ctx, both[0], both[1]))
+}
+
+func (s *roomService) Remove(ctx context.Context, req *connect.Request[letterativ1.RemoveRequest]) (*connect.Response[letterativ1.RemoveResponse], error) {
+	both, err := parse(req.Msg.GetRoomId(), req.Msg.GetAgentId())
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.RemoveResponse{}, s.Rooms.Remove(ctx, both[0], both[1]))
+}
+
+func (s *roomService) Rename(ctx context.Context, req *connect.Request[letterativ1.RenameRequest]) (*connect.Response[letterativ1.RenameResponse], error) {
+	id, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.RenameResponse{}, s.Rooms.Rename(ctx, id[0], req.Msg.GetTopic()))
+}
+
+func (s *roomService) Stop(ctx context.Context, req *connect.Request[letterativ1.StopRequest]) (*connect.Response[letterativ1.StopResponse], error) {
+	id, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.StopResponse{}, s.Rooms.Stop(ctx, id[0]))
+}
+
+func (s *roomService) Archive(ctx context.Context, req *connect.Request[letterativ1.ArchiveRequest]) (*connect.Response[letterativ1.ArchiveResponse], error) {
+	id, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.ArchiveResponse{}, s.Rooms.Archive(ctx, id[0]))
+}
+
+func (s *roomService) ListArchived(ctx context.Context, _ *connect.Request[letterativ1.ListArchivedRequest]) (*connect.Response[letterativ1.ListArchivedResponse], error) {
+	list, err := s.rooms(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&letterativ1.ListArchivedResponse{Rooms: list}), nil
+}

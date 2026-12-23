@@ -1,0 +1,148 @@
+-- name: OpenRoom :execrows
+INSERT INTO conversations (id, topic, created_at) VALUES (@id, @topic, @now) ON CONFLICT (id) DO NOTHING;
+
+-- name: GetConversation :one
+SELECT sqlc.embed(c), EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main
+FROM conversations c WHERE c.id = @id;
+
+-- name: Join :one
+-- One that was there before is the same member again.
+INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @conversation_id, @person_id, @now)
+ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL
+RETURNING id;
+
+-- name: Leave :exec
+UPDATE members SET left_at = @now::timestamptz, problem = NULL WHERE id = @id;
+
+-- name: SetTopic :exec
+UPDATE conversations SET topic = @topic WHERE id = @id;
+
+-- name: SetStopped :exec
+UPDATE conversations SET stopped_at = COALESCE(stopped_at, @now::timestamptz) WHERE id = @id;
+
+-- name: SetArchived :exec
+UPDATE conversations SET archived_at = COALESCE(archived_at, @now::timestamptz) WHERE id = @id;
+
+-- name: Reopen :exec
+-- The user said something there.
+UPDATE conversations SET stopped_at = NULL, archived_at = NULL
+WHERE id = @id AND (stopped_at IS NOT NULL OR archived_at IS NOT NULL);
+
+-- name: DropWakesOf :execrows
+-- Nobody wakes in a conversation any more, nor tries again.
+DELETE FROM wakes w USING members m WHERE m.id = w.member_id AND m.conversation_id = @conversation_id;
+
+-- name: ClearProblemsOf :exec
+UPDATE members SET problem = NULL WHERE conversation_id = @conversation_id AND problem IS NOT NULL;
+
+-- name: Standing :many
+-- Whether members are in their conversation, whether that is stopped, and the
+-- last event that ended what they were doing there: 0 when none did.
+SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.stopped_at IS NOT NULL)::boolean AS stopped, COALESCE((
+    SELECT max(e.id) FROM events e
+    WHERE e.conversation_id = m.conversation_id
+      AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text)
+), 0)::bigint AS halted
+FROM members m JOIN conversations c ON c.id = m.conversation_id
+WHERE m.id = ANY(@ids::uuid[]);
+
+-- name: CountUnnamed :one
+-- How many messages before an event the user has said there to nobody in
+-- particular.
+SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
+WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'message' AND p.kind = 'user' AND NOT e.payload ? 'to';
+
+-- name: CountAgentsWords :one
+-- How much agents have said in a room since the user last did, up to an event:
+-- messages, and what an agent told itself from its main conversation.
+SELECT count(*) FROM events e
+WHERE e.conversation_id = @conversation_id AND e.id <= @upto
+  AND (e.kind = 'message' OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
+  AND e.id > COALESCE((
+    SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
+    WHERE u.conversation_id = @conversation_id AND u.kind = 'message' AND p.kind = 'user'
+  ), 0);
+
+-- name: CountOpened :one
+-- How many rooms an agent has opened since the user last said anything to
+-- anybody. A room's first message is recorded as "open:" and who opened it.
+SELECT count(*) FROM events e
+WHERE e.request_id LIKE 'open:' || @agent_id::uuid || ':%'
+  AND e.id > COALESCE((
+    SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
+    WHERE p.kind = 'user' AND u.kind IN ('letter', 'message')
+  ), 0);
+
+-- name: ListPeople :many
+-- The user, and the agents in the order they woke for the first time.
+SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake
+FROM persons p LEFT JOIN agents a ON a.person_id = p.id
+ORDER BY p.kind <> 'user', a.awake_at, p.created_at, p.id;
+
+-- name: ListRooms :many
+-- The latest talk first. unread is how much of it the user has not read, and
+-- next_at when the next wake there is due: the year 1, Go's zero, when none is.
+SELECT sqlc.embed(c), COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at,
+    (SELECT count(*) FROM events e
+     WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
+       AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread,
+    COALESCE((SELECT min(w.due_at) FROM wakes w JOIN members m ON m.id = w.member_id
+     WHERE m.conversation_id = c.id), '0001-01-01 00:00:00+00')::timestamptz AS next_at
+FROM conversations c
+JOIN persons you ON you.kind = 'user'
+JOIN members u ON u.conversation_id = c.id AND u.person_id = you.id
+LEFT JOIN LATERAL (
+    SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
+) last ON true
+WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
+  AND (c.archived_at IS NOT NULL) = @archived::boolean
+ORDER BY last.id DESC NULLS LAST, c.id;
+
+-- name: RoomMembers :many
+-- The agents present in some conversations, in the order they first came.
+SELECT m.conversation_id, m.id, m.person_id, m.problem
+FROM members m JOIN agents a ON a.person_id = m.person_id JOIN persons p ON p.id = m.person_id
+WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NULL
+ORDER BY m.joined_at, p.created_at, p.id;
+
+-- name: RoomsOf :many
+-- The rooms an agent is in, those with the latest talk first.
+SELECT sqlc.embed(c), m.id AS member_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
+FROM members m
+JOIN conversations c ON c.id = m.conversation_id
+LEFT JOIN LATERAL (
+    SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
+) last ON true
+WHERE m.person_id = @person_id AND m.left_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
+ORDER BY last.id DESC NULLS LAST, c.id;
+
+-- name: History :many
+-- What happened in a conversation before an event, the latest first; before
+-- is 0 for the end. What another agent told itself is not for this one. With
+-- missed_by it is only what was said without that member.
+SELECT sqlc.embed(e), m.person_id AS author
+FROM events e LEFT JOIN members m ON m.id = e.author_id
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
+  AND (e.kind <> 'pass' OR m.person_id = @agent_id)
+  AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind = 'message' AND e.author_id <> sqlc.narg(missed_by)
+    AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by)))
+ORDER BY e.id DESC
+LIMIT @most;
+
+-- name: PersonsOfMembers :many
+SELECT id, person_id FROM members WHERE id = ANY(@ids::uuid[]);
+
+-- name: MainMember :one
+-- An agent in its main conversation.
+SELECT m.id FROM agents a JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
+WHERE a.person_id = @agent_id;
+
+-- name: Unanswered :many
+-- The agents in a room that have named a member since that last said something
+-- there.
+SELECT DISTINCT a.person_id FROM events e
+JOIN members m ON m.id = e.author_id AND m.left_at IS NULL
+JOIN agents a ON a.person_id = m.person_id
+WHERE e.conversation_id = @conversation_id AND e.kind = 'message' AND e.payload->'to' ? (@member_id::uuid)::text
+  AND e.id > COALESCE((SELECT max(l.id) FROM events l WHERE l.conversation_id = @conversation_id AND l.author_id = @member_id AND l.kind = 'message'), 0);

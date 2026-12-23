@@ -1,0 +1,715 @@
+package wake_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/rooms"
+)
+
+// house has several agents, each with a mind of its own.
+type house struct {
+	*world
+	rooms *rooms.Store
+	ids   map[string]uuid.UUID
+
+	mu sync.Mutex
+	// minds are what each does about what it hears last, by a part of that
+	// and, before it, whether it is in a room: "room: Which colour?".
+	minds map[string]map[string][]llm.ToolCall
+	// asked are the requests each made.
+	requests map[string][]llm.Request
+	// before is called with each request, before it is answered.
+	before func(ctx context.Context, name string, req llm.Request) error
+}
+
+func newHouse(t *testing.T, names ...string) *house {
+	t.Helper()
+	w := newWorld(t)
+	h := &house{world: w, rooms: rooms.New(w.pool, w.clock, w.bell), ids: map[string]uuid.UUID{}, minds: map[string]map[string][]llm.ToolCall{}, requests: map[string][]llm.Request{}}
+	others := map[string]reply{}
+	for _, name := range names {
+		h.minds[name] = map[string][]llm.ToolCall{}
+		others[name] = func(ctx context.Context, req llm.Request) (llm.Result, error) { return h.think(ctx, name, req) }
+	}
+	w.mu.Lock()
+	w.others = others
+	w.mu.Unlock()
+	for _, name := range names {
+		f := letter(name, "")
+		f.Agent, f.About = uuid.New(), "About "+name+"."
+		h.ids[name] = f.Agent
+		w.clock.Advance(time.Millisecond) // who is older comes first
+		w.write(f)
+		w.until(name+" is awake", func() bool { a, _ := w.find(f.Agent); return a.Awake })
+		w.rested()
+	}
+	return h
+}
+
+// think answers what was heard last, once: it calls again only what did not
+// run. So it answers the same whenever it is asked.
+func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Result, error) {
+	h.mu.Lock()
+	h.requests[name] = append(h.requests[name], req)
+	before := h.before
+	h.mu.Unlock()
+	if before != nil {
+		if err := before(ctx, name, req); err != nil {
+			return llm.Result{}, err
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	place := "home: "
+	if inRoom(req) {
+		place = "room: "
+	}
+	var plan []llm.ToolCall
+	done := map[string]bool{}
+	for _, m := range req.Messages[:req.History] {
+		if m.Result != nil && !m.Result.IsError {
+			done[m.Result.Name] = true
+		}
+		if m.Role != llm.RoleUser {
+			continue
+		}
+		for heard, calls := range h.minds[name] {
+			if about, ok := strings.CutPrefix(heard, place); ok && strings.Contains(m.Text, about) {
+				plan, done = calls, map[string]bool{}
+			}
+		}
+	}
+	plan = slices.DeleteFunc(slices.Clone(plan), func(c llm.ToolCall) bool { return done[c.Name] })
+	return llm.Result{ToolCalls: plan}, nil
+}
+
+func inRoom(req llm.Request) bool { return strings.Contains(req.System, "# This room") }
+
+func (h *house) mind(name, heard string, calls ...llm.ToolCall) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.minds[name][heard] = calls
+}
+
+func (h *house) asked(name string) []llm.Request {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.requests[name])
+}
+
+func (h *house) open(text string, with ...string) uuid.UUID {
+	h.t.Helper()
+	o := rooms.Opening{ID: uuid.New(), Text: text, TZ: "Asia/Shanghai"}
+	for _, n := range with {
+		o.With = append(o.With, h.ids[n])
+	}
+	if err := h.rooms.Open(h.t.Context(), o); err != nil {
+		h.t.Fatal(err)
+	}
+	return o.ID
+}
+
+func (h *house) tells(room uuid.UUID, text string, to ...string) {
+	h.t.Helper()
+	m := agents.Said{Conversation: room, ID: uuid.New(), Text: text, TZ: "Asia/Shanghai"}
+	for _, n := range to {
+		m.To = append(m.To, h.ids[n])
+	}
+	if err := h.agents.Say(h.t.Context(), m); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *house) home(name string) agents.Agent {
+	h.t.Helper()
+	a, ok := h.find(h.ids[name])
+	if !ok {
+		h.t.Fatalf("no %s", name)
+	}
+	return a
+}
+
+// passed lets time go by until nobody has to wake.
+func (h *house) passed() {
+	h.t.Helper()
+	h.until("rest", func() bool {
+		h.clock.Advance(100 * time.Millisecond)
+		rows, err := dbq.New(h.pool).ListWakes(context.Background())
+		return err == nil && len(rows) == 0
+	})
+}
+
+// talk is what happened in a conversation.
+func (h *house) talk(room uuid.UUID) string {
+	h.t.Helper()
+	list, _, err := events.Before(h.t.Context(), h.pool, room, 0, 100)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	var out []string
+	for _, e := range list {
+		who := "Kim"
+		for name, id := range h.ids {
+			if id == e.Author {
+				who = name
+			}
+		}
+		switch e.Kind {
+		case events.KindMessage:
+			var m events.Message
+			if err := e.Decode(&m); err != nil {
+				h.t.Fatal(err)
+			}
+			out = append(out, who+": "+m.Text)
+		case events.KindLetter:
+		default:
+			out = append(out, who+" "+e.Kind)
+		}
+	}
+	return strings.Join(out, "|")
+}
+
+func sayTo(text string, to ...string) llm.ToolCall {
+	args, _ := json.Marshal(map[string]any{"text": text, "to": to})
+	return llm.ToolCall{ID: "say-" + text, Name: "say", Args: args}
+}
+
+func TestARoundInARoom(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	var awake, most atomic.Int32
+	h.before = func(_ context.Context, _ string, req llm.Request) error {
+		if inRoom(req) {
+			most.Store(max(most.Load(), awake.Add(1)))
+			time.Sleep(5 * time.Millisecond)
+			awake.Add(-1)
+		}
+		return nil
+	}
+	h.mind("Ada", "room: Which colour?", sayTo("Blue."))
+	h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
+	h.mind("Ada", "room: Why blue?", sayTo("It is calm.", "Kim"))
+	room := h.open("Which colour?", "Ada", "Bea")
+	h.passed()
+	if got := h.talk(room); got != "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: It is calm." {
+		t.Errorf("they said %s", got)
+	}
+	if most.Load() != 1 {
+		t.Errorf("%d were awake at once", most.Load())
+	}
+	bea := h.asked("Bea")[1] // after the letter
+	if !inRoom(bea) || !strings.Contains(bea.System, "You are Bea.") || !strings.Contains(bea.System, "What it is about: Which colour?") ||
+		!strings.Contains(bea.System, "- Kim: the user\n- Ada: About Ada.") || strings.Contains(bea.System, "- Bea") {
+		t.Errorf("Bea is told %s", bea.System)
+	}
+	if got := last(bea); got != "[2026-12-23 Wed 17:00, Ada]\nBlue." {
+		t.Errorf("Bea hears last %q", got)
+	}
+	ada := h.asked("Ada")
+	if got := last(ada[len(ada)-2]); got != "[2026-12-23 Wed 17:00, Bea → you]\nWhy blue?" {
+		t.Errorf("Ada hears last %q", got)
+	}
+
+	// Another begins the next round, and the one that is not named sleeps.
+	n := len(h.asked("Bea"))
+	h.mind("Bea", "room: Anything else?", sayTo("No."))
+	h.tells(room, "Anything else?")
+	h.passed()
+	h.tells(room, "Sure?", "Ada")
+	h.passed()
+	if got := h.talk(room); !strings.HasSuffix(got, "|Kim: Anything else?|Bea: No.|Kim: Sure?") {
+		t.Errorf("then %s", got)
+	}
+	if got := len(h.asked("Bea")); got != n+2 {
+		t.Errorf("Bea was asked %d times more", got-n)
+	}
+	if tools := toolNames(bea); tools != "say read_memory search_past room_history pass_on" {
+		t.Errorf("the tools of a room: %s", tools)
+	}
+	h.tells(h.home("Ada").Conversation, "Hello at home.")
+	h.passed()
+	home := h.asked("Ada")
+	if tools := toolNames(home[len(home)-1]); tools != "say choose_color edit_memory read_memory search_past open_room list_rooms room_history pass_on" {
+		t.Errorf("the tools at home: %s", tools)
+	}
+}
+
+func toolNames(req llm.Request) string {
+	var out []string
+	for _, t := range req.Tools {
+		out = append(out, t.Name)
+	}
+	return strings.Join(out, " ")
+}
+
+// What the user says meanwhile is seen by whoever is awake, and by those
+// still to come; one that was done wakes again.
+func TestTheUserSpeaksDuringARound(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea", "Cy")
+	thinks, thought := make(chan struct{}), make(chan struct{})
+	h.before = func(_ context.Context, name string, req llm.Request) error {
+		if name == "Bea" && inRoom(req) && strings.HasSuffix(last(req), "Which colour?") {
+			close(thinks)
+			<-thought
+		}
+		return nil
+	}
+	room := h.open("Which colour?", "Ada", "Bea", "Cy")
+	h.until("Bea thinks", func() bool {
+		h.clock.Advance(100 * time.Millisecond)
+		select {
+		case <-thinks:
+			return true
+		default:
+			return false
+		}
+	})
+	if got := len(h.asked("Cy")); got != 1 {
+		t.Errorf("Cy was asked %d times while Bea thinks", got)
+	}
+	h.tells(room, "For the kitchen.")
+	h.mind("Bea", "room: For the kitchen.", sayTo("White."))
+	close(thought)
+	h.passed()
+	if got := h.talk(room); got != "Kim: Which colour?|Kim: For the kitchen.|Bea: White." {
+		t.Errorf("they said %s", got)
+	}
+	for name, want := range map[string]int{"Ada": 3, "Cy": 2} {
+		if got := h.asked(name); len(got) != want || !strings.Contains(all(got[len(got)-1]), "For the kitchen.") {
+			t.Errorf("%s was asked %d times", name, len(got))
+		}
+	}
+}
+
+func TestStoppingWhileOneThinks(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	thinks := make(chan struct{})
+	var once sync.Once
+	h.before = func(ctx context.Context, name string, req llm.Request) error {
+		if name == "Ada" && inRoom(req) && !strings.Contains(all(req), "Go on.") {
+			once.Do(func() { close(thinks) })
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	h.mind("Ada", "room: Go on.", sayTo("Gladly."))
+	room := h.open("Which colour?", "Ada", "Bea")
+	h.until("Ada thinks", func() bool {
+		h.clock.Advance(100 * time.Millisecond)
+		select {
+		case <-thinks:
+			return true
+		default:
+			return false
+		}
+	})
+	if err := h.rooms.Stop(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	h.passed()
+	h.passes(time.Hour)
+	if got := len(h.asked("Bea")); got != 1 {
+		t.Errorf("Bea was asked %d times", got)
+	}
+	if list, err := h.rooms.List(t.Context(), false); err != nil || list[0].Agents[0].Problem != nil {
+		t.Errorf("being stopped is no problem: %+v %v", list, err)
+	}
+	h.tells(room, "Go on.", "Ada")
+	h.passed()
+	if got := h.talk(room); got != "Kim: Which colour?|Kim stopped|Kim: Go on.|Ada: Gladly." {
+		t.Errorf("they said %s", got)
+	}
+	if asked := h.asked("Ada"); !strings.Contains(all(asked[len(asked)-1]), "Kim stopped the room]") {
+		t.Errorf("Ada sees %s", all(asked[len(asked)-1]))
+	}
+}
+
+// What a model wrote before the room was stopped has no effect after it, even
+// when the user has gone on already.
+func TestNoCallRunsAfterAStop(t *testing.T) {
+	h := newHouse(t, "Ada")
+	var room uuid.UUID
+	stopped := make(chan struct{})
+	h.before = func(_ context.Context, _ string, req llm.Request) error {
+		if inRoom(req) && strings.Contains(last(req), "Which colour?") {
+			if err := h.rooms.Stop(t.Context(), room); err != nil {
+				t.Error(err)
+			}
+			h.tells(room, "Never mind.")
+			close(stopped)
+		}
+		return nil
+	}
+	h.mind("Ada", "room: Which colour?", sayTo("Blue."), call("pass_on", map[string]any{"text": "Blue."}))
+	h.mind("Ada", "room: Never mind.")
+	room = uuid.New()
+	if err := h.rooms.Open(t.Context(), rooms.Opening{ID: room, With: []uuid.UUID{h.ids["Ada"]}, Text: "Which colour?"}); err != nil {
+		t.Fatal(err)
+	}
+	h.until("it is stopped", func() bool {
+		h.clock.Advance(100 * time.Millisecond)
+		select {
+		case <-stopped:
+			return true
+		default:
+			return false
+		}
+	})
+	h.passed()
+	if got := h.talk(room); got != "Kim: Which colour?|Kim stopped|Kim: Never mind." {
+		t.Errorf("they said %s", got)
+	}
+}
+
+func TestAnAgentIsAwakeInTwoPlaces(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	home := h.home("Ada").Conversation
+	both := make(chan struct{})
+	var there atomic.Int32
+	h.before = func(ctx context.Context, name string, req llm.Request) error {
+		if name == "Ada" && strings.Contains(last(req), "Say it.") {
+			if there.Add(1) == 2 {
+				close(both)
+			}
+			select {
+			case <-both:
+			case <-time.After(10 * time.Second):
+				t.Error("she is never in both places at once")
+			}
+		}
+		return nil
+	}
+	h.mind("Ada", "room: Say it.", sayTo("The same."))
+	h.mind("Ada", "home: Say it.", say("The same."))
+	room := h.open("Say it.", "Ada", "Bea")
+	h.tells(home, "Say it.")
+	h.passed()
+	if got := h.talk(room); got != "Kim: Say it.|Ada: The same." {
+		t.Errorf("in the room %s", got)
+	}
+	if got := h.talk(home); got != "Kim: Say it.|Ada: The same." {
+		t.Errorf("at home %s", got)
+	}
+	if a := h.home("Ada"); a.Unread != 1 {
+		t.Errorf("unread at home: %d", a.Unread)
+	}
+
+	// From home she finds what was said in the room, by whom, with what was
+	// around it there and nothing from elsewhere.
+	h.mind("Bea", "room: Bea?", sayTo("Emerald, I say."))
+	h.tells(room, "Bea?", "Bea")
+	h.passed()
+	h.mind("Ada", "home: Look.", call("search_past", map[string]any{"words": "emerald", "from": nil, "to": nil}))
+	h.tells(home, "Look.")
+	h.passed()
+	asked := h.asked("Ada")
+	found := last(asked[len(asked)-1])
+	_, lines, _ := strings.Cut(found, "\n\n")
+	if want := "2026-12-23 Wed 17:00 “Say it.” you: The same.\n2026-12-23 Wed 17:00 “Say it.” Kim: Bea?\n» 2026-12-23 Wed 17:00 “Say it.” Bea: Emerald, I say."; lines != want {
+		t.Errorf("found %s", found)
+	}
+}
+
+func TestOneThatFailsHoldsUpNobody(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	var down atomic.Bool
+	down.Store(true)
+	h.before = func(_ context.Context, name string, req llm.Request) error {
+		if name == "Ada" && inRoom(req) && down.Load() {
+			return &llm.Error{Kind: llm.KindLimit, Provider: "openai"}
+		}
+		return nil
+	}
+	h.mind("Ada", "room: Which colour?", sayTo("Blue."))
+	h.mind("Bea", "room: Which colour?", sayTo("Red."))
+	room := h.open("Which colour?", "Ada", "Bea")
+	h.until("Bea has spoken", func() bool {
+		h.clock.Advance(100 * time.Millisecond)
+		return h.talk(room) == "Kim: Which colour?|Bea: Red."
+	})
+	list, err := h.rooms.List(t.Context(), false)
+	if err != nil || len(list) != 1 || list[0].Agents[0].Problem == nil || list[0].Agents[1].Problem != nil {
+		t.Errorf("the room %+v %v", list, err)
+	}
+	if a := h.home("Ada"); a.Problem != nil {
+		t.Errorf("at home nothing is in her way: %+v", a.Problem)
+	}
+	down.Store(false)
+	if err := h.agents.TryAgain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h.until("Ada has spoken", func() bool { return h.talk(room) == "Kim: Which colour?|Bea: Red.|Ada: Blue." })
+	h.passed()
+	if list, err = h.rooms.List(t.Context(), false); err != nil || list[0].Agents[0].Problem != nil {
+		t.Errorf("then %+v %v", list, err)
+	}
+}
+
+// One that forgets to name whoever asked it is told so once: the other would
+// otherwise never hear the answer.
+func TestAnAnswerNamesWhoeverAsked(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	h.mind("Ada", "home: Ask Bea.", call("open_room", map[string]any{"topic": "Colours", "with": []string{"Bea"}, "text": "Bea, which colour?"}))
+	h.mind("Bea", "room: Bea, which colour?", sayTo("Blue."))
+	h.tells(h.home("Ada").Conversation, "Ask Bea.")
+	h.passed()
+	bea := h.asked("Bea")
+	req := bea[len(bea)-2]
+	if got := req.Messages[len(req.Messages)-1].Result; got == nil || !got.IsError || !strings.Contains(all(req), "Not said yet: Ada named you") {
+		t.Errorf("Bea is told %s", all(req))
+	}
+	list, err := h.rooms.List(t.Context(), false)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%d rooms, %v", len(list), err)
+	}
+	// It holds to it, and nobody waits any more.
+	if got := h.talk(list[0].ID); got != "Ada: Bea, which colour?|Bea: Blue." {
+		t.Errorf("they said %s", got)
+	}
+}
+
+func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	h.mind("Ada", "room: Hello, Ada.", sayTo("Hello."), call("invite", map[string]any{"name": "Bea"}))
+	h.mind("Bea", "room: Ada brought you into the room", sayTo("Hello, all."))
+	room := h.open("Hello, Ada.", "Ada")
+	h.passed()
+	if got := h.talk(room); got != "Kim: Hello, Ada.|Ada: Hello.|Ada joined|Bea: Hello, all." {
+		t.Errorf("they said %s", got)
+	}
+	bea := h.asked("Bea")
+	if got := all(bea[1]); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00 Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00 Ada: Hello.") {
+		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
+	}
+	ada := h.asked("Ada")
+	if got := toolNames(ada[1]); got != "say read_memory search_past room_history pass_on invite" {
+		t.Errorf("Ada can %s", got)
+	}
+	// Ada hears that Bea is gone when she wakes, and Bea does not.
+	if err := h.rooms.Remove(t.Context(), room, h.ids["Bea"]); err != nil {
+		t.Fatal(err)
+	}
+	h.tells(room, "Alone again.")
+	h.passed()
+	ada = h.asked("Ada")
+	if got := all(ada[len(ada)-1]); !strings.Contains(got, "[2026-12-23 Wed 17:00: Kim took Bea out of the room]") || strings.Contains(got, "[2026-12-23 Wed 17:00: you brought") {
+		t.Errorf("Ada sees %s", got)
+	}
+	if got := len(h.asked("Bea")); got != 3 {
+		t.Errorf("Bea was asked %d times", got)
+	}
+}
+
+func TestMemoryIsReadOnlyInARoom(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	edit := call("edit_memory", map[string]any{"name": nil, "old_text": "", "new_text": "- Kim likes blue"})
+	h.mind("Ada", "home: Remember blue.", edit)
+	h.tells(h.home("Ada").Conversation, "Remember blue.")
+	h.passed()
+	h.mind("Ada", "room: Which colour?", edit, call("choose_color", map[string]any{"hue": 200}), call("open_room", map[string]any{"topic": "x", "with": "Bea", "text": "x"}), sayTo("Blue."))
+	room := h.open("Which colour?", "Ada", "Bea")
+	h.passed()
+	ada := h.asked("Ada")
+	end := ada[len(ada)-1]
+	if !strings.Contains(end.System, "You can change it only in your main conversation") || !strings.HasSuffix(end.System, "\n\n- Kim likes blue") {
+		t.Errorf("Ada is told %s", end.System)
+	}
+	if n := strings.Count(all(end), "there is no such tool"); n < 3 {
+		t.Errorf("%d calls were refused: %s", n, all(end))
+	}
+	if got := h.count("SELECT count(*) FROM memories"); got != 1 {
+		t.Errorf("%d versions", got)
+	}
+	if bea := h.asked("Bea"); strings.Contains(all(bea[len(bea)-1]), "likes blue") {
+		t.Error("Bea sees Ada's list")
+	}
+	if got := h.talk(room); got != "Kim: Which colour?|Ada: Blue." {
+		t.Errorf("they said %s", got)
+	}
+}
+
+func TestALongRoomIsSummedUp(t *testing.T) {
+	h := newHouse(t, "Ada")
+	h.stop()
+	h.long, h.keep = 1500, 100
+	h.run()
+	h.world.mu.Lock()
+	think := h.others["Ada"]
+	h.others["Ada"] = func(ctx context.Context, req llm.Request) (llm.Result, error) {
+		if req.NoTools {
+			if !strings.Contains(last(req), "who said what") {
+				t.Errorf("asked with %q", last(req))
+			}
+			return llm.Result{Text: "They like rain."}, nil
+		}
+		return think(ctx, req)
+	}
+	h.world.mu.Unlock()
+	room := h.open("Hello.", "Ada")
+	h.passed()
+	if err := h.rooms.Rename(t.Context(), room, "Rain"); err != nil {
+		t.Fatal(err)
+	}
+	h.tells(room, strings.Repeat("and so on ", 800))
+	h.passed()
+	asked := h.asked("Ada")
+	end := all(asked[len(asked)-1])
+	if !strings.Contains(end, "They like rain.") || !strings.Contains(end, "What it is about: Rain") || !strings.Contains(end, "The summary is written") {
+		t.Errorf("then she sees %.6000s", end)
+	}
+}
+
+// killer ends a core right after some transaction of its own.
+type killer struct {
+	left atomic.Int32
+	kill context.CancelFunc
+}
+
+type tracedKey struct{}
+
+func (k *killer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	return context.WithValue(ctx, tracedKey{}, d.SQL)
+}
+
+func (k *killer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if sql, _ := ctx.Value(tracedKey{}).(string); strings.EqualFold(sql, "commit") && k.left.Add(-1) == 0 {
+		k.kill()
+	}
+}
+
+// A core may be killed after any of its transactions. The next one goes on,
+// and in the end everything has happened once.
+func TestACoreIsKilledAtAnyMoment(t *testing.T) {
+	const want = "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: Kim likes it.|Ada pass|Bea: Fine."
+	const kills = 45
+	var survived atomic.Int32
+	for n := range int32(kills) {
+		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
+			h := newHouse(t, "Ada", "Bea")
+			h.stop()
+			h.mind("Ada", "room: Which colour?", sayTo("Blue."))
+			h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
+			h.mind("Ada", "room: Why blue?", sayTo("Kim likes it.", "Bea"), call("pass_on", map[string]any{"text": "Kim likes blue."}))
+			h.mind("Bea", "room: Kim likes it.", sayTo("Fine."))
+			h.mind("Ada", "home: Kim likes blue.", call("edit_memory", map[string]any{"name": nil, "old_text": "", "new_text": "- likes blue"}), say("You like blue."))
+			room := h.open("Which colour?", "Ada", "Bea")
+
+			k := &killer{}
+			k.left.Store(n + 1)
+			cfg := h.pool.Config()
+			cfg.ConnConfig.Tracer = k
+			core, err := pgxpool.NewWithConfig(context.Background(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.core = core
+			killed := make(chan struct{})
+			k.kill = sync.OnceFunc(func() { close(killed) })
+			h.run()
+			stop := h.stop
+			h.until("the end, or a kill", func() bool {
+				h.clock.Advance(100 * time.Millisecond)
+				select {
+				case <-killed:
+					return true
+				default:
+				}
+				rows, err := dbq.New(h.pool).ListWakes(context.Background())
+				return err == nil && len(rows) == 0
+			})
+			stop()
+			core.Close()
+			select {
+			case <-killed:
+			default:
+				survived.Add(1)
+			}
+			h.core = nil
+			h.run()
+			h.passed()
+			h.stop()
+			if got := h.talk(room); got != want {
+				t.Errorf("they said %s", got)
+			}
+			if got := h.talk(h.home("Ada").Conversation); got != "Ada: You like blue." {
+				t.Errorf("at home %s", got)
+			}
+			if got := h.count("SELECT count(*) FROM memories"); got != 1 {
+				t.Errorf("%d versions of her list", got)
+			}
+			if got := h.count(unhandled); got != 1 { // Bea's last word, which wakes nobody
+				t.Errorf("%d deliveries left", got)
+			}
+		})
+	}
+	t.Cleanup(func() {
+		if survived.Load() == 0 {
+			t.Errorf("there are more than %d transactions", kills)
+		}
+	})
+}
+
+func TestARoomAnAgentOpens(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	h.mind("Ada", "home: Ask Bea.", call("open_room", map[string]any{"topic": "Paint", "with": "Bea", "text": "Which colour, Bea?"}), say("I asked."))
+	h.mind("Bea", "room: Which colour, Bea?", sayTo("Green.", "Ada"))
+	h.tells(h.home("Ada").Conversation, "Ask Bea.")
+	h.passed()
+	list, err := h.rooms.List(t.Context(), false)
+	if err != nil || len(list) != 1 || list[0].Topic != "Paint" || list[0].Unread != 2 {
+		t.Fatalf("rooms %+v %v", list, err)
+	}
+	if got := h.talk(list[0].ID); got != "Ada: Which colour, Bea?|Bea: Green." {
+		t.Errorf("they said %s", got)
+	}
+	ada := h.asked("Ada")
+	i := slices.IndexFunc(ada, inRoom)
+	if i < 0 || ada[i].Messages[0].Text != "[2026-12-23 Wed 17:00, you → Bea]\nWhich colour, Bea?" || last(ada[i]) != "[2026-12-23 Wed 17:00, Bea → you]\nGreen." {
+		t.Errorf("Ada wakes in the room with %+v", ada[i].Messages)
+	}
+}
+
+// What an agent tells itself is no word of the user's: it neither puts a nap
+// off nor brings another, and a room has none.
+func TestAPassBringsNoNap(t *testing.T) {
+	h := newHouse(t, "Ada")
+	h.tells(h.home("Ada").Conversation, "Hello.")
+	h.passed()
+	h.mind("Ada", "room: Note this.", call("pass_on", map[string]any{"text": "Kim likes blue."}))
+	room := h.open("Note this.", "Ada")
+	h.passed()
+	h.until("a nap", func() bool { h.clock.Advance(time.Minute); return h.count(naps) == 1 })
+	h.passed()
+	asked := h.asked("Ada")
+	if got := last(asked[len(asked)-1]); !strings.Contains(got, "you can rest now") {
+		t.Errorf("last heard %q", got)
+	}
+	h.mind("Ada", "room: And this.", call("pass_on", map[string]any{"text": "Kim likes green."}))
+	h.tells(room, "And this.")
+	h.passed()
+	asked = h.asked("Ada")
+	if got := last(asked[len(asked)-1]); got != fmt.Sprintf("[%s, passed on by yourself from the room “Note this.” (%s), not something Kim said]\nKim likes green.", got[1:len("2026-12-23 Wed 17:00")+1], room.String()[:8]) {
+		t.Errorf("last heard %q", got)
+	}
+	h.passes(5 * time.Hour)
+	h.passed()
+	if got := h.count(naps); got != 1 {
+		t.Errorf("%d naps", got)
+	}
+}

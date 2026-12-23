@@ -45,20 +45,33 @@ UPDATE deliveries SET state = 'handled' WHERE member_id = @member_id AND state =
 
 -- name: ScheduleWake :exec
 -- Another reason puts the wake off to due_at, but not past max_wait after
--- the first one. A wake that is due already may be going on, and what comes
--- now is the first reason for another.
+-- the first one. A wake that is due already may be going on, and one that
+-- waits for longer waits for something else, such as another try: then what
+-- comes now is the first reason.
 INSERT INTO wakes (member_id, due_at, since) VALUES (@member_id, @due_at, @now)
 ON CONFLICT (member_id) DO UPDATE
-SET since = CASE WHEN wakes.due_at <= @now THEN @now ELSE wakes.since END,
-    due_at = LEAST(excluded.due_at, CASE WHEN wakes.due_at <= @now THEN @now ELSE wakes.since END + make_interval(secs => @max_wait_secs::float8));
+SET since = CASE WHEN wakes.due_at <= @now OR wakes.since + make_interval(secs => @max_wait_secs::float8) <= @now THEN @now ELSE wakes.since END,
+    due_at = LEAST(excluded.due_at, make_interval(secs => @max_wait_secs::float8)
+        + CASE WHEN wakes.due_at <= @now OR wakes.since + make_interval(secs => @max_wait_secs::float8) <= @now THEN @now ELSE wakes.since END);
+
+-- name: BringWake :exec
+-- One that comes earlier takes this reason along. One that is due already may
+-- be going on, and stays due: a core that starts again goes on with it.
+INSERT INTO wakes (member_id, due_at, since) VALUES (@member_id, @due_at, @now)
+ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(wakes.due_at, excluded.due_at);
 
 -- name: ListWakes :many
-SELECT * FROM wakes ORDER BY due_at;
+SELECT sqlc.embed(w), m.conversation_id FROM wakes w JOIN members m ON m.id = w.member_id ORDER BY w.due_at, w.member_id;
 
--- name: EndWake :execrows
--- Only if nothing asked for another meanwhile.
-DELETE FROM wakes w WHERE w.member_id = @member_id AND w.due_at = @due_at
-  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.member_id = w.member_id AND d.state = 'pending' AND d.wakes);
+-- name: Reasons :many
+-- What a member has not seen and has to wake for, and whether the user did it.
+SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user
+FROM deliveries d
+JOIN events e ON e.id = d.event_id
+LEFT JOIN members m ON m.id = e.author_id
+LEFT JOIN persons p ON p.id = m.person_id
+WHERE d.member_id = @member_id AND d.state = 'pending' AND d.wakes
+ORDER BY e.id;
 
 -- name: DelayWake :exec
 UPDATE wakes SET due_at = @due_at, since = @now WHERE member_id = @member_id;
@@ -66,8 +79,8 @@ UPDATE wakes SET due_at = @due_at, since = @now WHERE member_id = @member_id;
 -- name: HurryWakes :execrows
 -- Agents that failed try again now and not later.
 UPDATE wakes w SET due_at = @now, since = @now
-FROM members m JOIN agents a ON a.person_id = m.person_id
-WHERE m.id = w.member_id AND a.problem IS NOT NULL AND w.due_at > @now;
+FROM members m
+WHERE m.id = w.member_id AND m.problem IS NOT NULL AND w.due_at > @now;
 
 -- name: DropWake :exec
 DELETE FROM wakes WHERE member_id = @member_id;
@@ -85,6 +98,6 @@ CROSS JOIN LATERAL (
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id ORDER BY e.id DESC LIMIT 1
 ) heard
-WHERE a.awake_at IS NOT NULL AND a.problem IS NULL
+WHERE a.awake_at IS NOT NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id);

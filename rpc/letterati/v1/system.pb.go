@@ -80,7 +80,9 @@ type WatchResponse struct {
 	LastEvent int64 `protobuf:"varint,5,opt,name=last_event,json=lastEvent,proto3" json:"last_event,omitempty"`
 	// Another number than before means that something about the Spaces is not
 	// as it was: a page that shows them asks SpaceService again.
-	Spaces        int64 `protobuf:"varint,6,opt,name=spaces,proto3" json:"spaces,omitempty"`
+	Spaces int64 `protobuf:"varint,6,opt,name=spaces,proto3" json:"spaces,omitempty"`
+	// All that are not archived, the latest talk first.
+	Rooms         []*Room `protobuf:"bytes,7,rep,name=rooms,proto3" json:"rooms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -157,14 +159,21 @@ func (x *WatchResponse) GetSpaces() int64 {
 	return 0
 }
 
+func (x *WatchResponse) GetRooms() []*Room {
+	if x != nil {
+		return x.Rooms
+	}
+	return nil
+}
+
 var File_letterati_v1_system_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_system_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/conversations.proto\"3\n" +
+	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/conversations.proto\x1a\x18letterati/v1/rooms.proto\"3\n" +
 	"\fWatchRequest\x12\x19\n" +
 	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01B\b\n" +
-	"\x06_after\"\xf5\x01\n" +
+	"\x06_after\"\x9f\x02\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -173,7 +182,8 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\x06events\x18\x04 \x03(\v2\x13.letterati.v1.EventR\x06events\x12\x1d\n" +
 	"\n" +
 	"last_event\x18\x05 \x01(\x03R\tlastEvent\x12\x16\n" +
-	"\x06spaces\x18\x06 \x01(\x03R\x06spaces2S\n" +
+	"\x06spaces\x18\x06 \x01(\x03R\x06spaces\x12(\n" +
+	"\x05rooms\x18\a \x03(\v2\x12.letterati.v1.RoomR\x05rooms2S\n" +
 	"\rSystemService\x12B\n" +
 	"\x05Watch\x12\x1a.letterati.v1.WatchRequest\x1a\x1b.letterati.v1.WatchResponse0\x01B\xad\x01\n" +
 	"\x10com.letterati.v1B\vSystemProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
@@ -197,18 +207,20 @@ var file_letterati_v1_system_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
 	(*Agent)(nil),                 // 3: letterati.v1.Agent
 	(*Event)(nil),                 // 4: letterati.v1.Event
+	(*Room)(nil),                  // 5: letterati.v1.Room
 }
 var file_letterati_v1_system_proto_depIdxs = []int32{
 	2, // 0: letterati.v1.WatchResponse.started_at:type_name -> google.protobuf.Timestamp
 	3, // 1: letterati.v1.WatchResponse.agents:type_name -> letterati.v1.Agent
 	4, // 2: letterati.v1.WatchResponse.events:type_name -> letterati.v1.Event
-	0, // 3: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
-	1, // 4: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
-	4, // [4:5] is the sub-list for method output_type
-	3, // [3:4] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	5, // 3: letterati.v1.WatchResponse.rooms:type_name -> letterati.v1.Room
+	0, // 4: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
+	1, // 5: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
+	5, // [5:6] is the sub-list for method output_type
+	4, // [4:5] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_system_proto_init() }
@@ -218,6 +230,7 @@ func file_letterati_v1_system_proto_init() {
 	}
 	file_letterati_v1_agents_proto_init()
 	file_letterati_v1_conversations_proto_init()
+	file_letterati_v1_rooms_proto_init()
 	file_letterati_v1_system_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

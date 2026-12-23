@@ -113,8 +113,13 @@ describe("Message", () => {
     expect(o).toContain('aria-label="你的消息"')
     expect(o).not.toContain("lt-seal")
   })
+  it("says of others too whom their words are for", () =>
+    expect(say({ from: { name: "Ferney" }, to: ["Codex", "你"], date: "6:13" })).toMatch(
+      /Ferney<\/strong><span[^>]*>致 Codex、你 · 6:13</,
+    ))
   it("gives the time once", () => {
     for (const p of [
+      { from: { name: "A" }, to: "B" },
       { from: { name: "A" } },
       { from: { name: "A" }, unnamed: true },
       { from: { name: "A" }, follows: true },
@@ -190,6 +195,13 @@ it("keeps the name of whom a letter goes to for a screen reader when it is hidde
   expect(o).toMatch(/<label class="label lt-composer-to--hidden"[^>]*>致 Codex</)
   expect(o).toContain('<div class="lt-composer-tools"><i>x</i></div>')
   expect(html(<L.Composer to="Codex" />)).not.toMatch(/to--hidden|lt-composer-tools/)
+  expect(html(<L.Composer to={["Codex", "Ferney"]} />)).toContain(">To Codex and Ferney</label>")
+})
+
+it("tells a screen reader which row of an open list is marked", () => {
+  const o = html(<L.Composer to="Codex" list={{ id: "names", active: "names-1" }} />)
+  expect(o).toContain('aria-controls="names" aria-activedescendant="names-1"')
+  expect(html(<L.Composer to="Codex" />)).not.toMatch(/aria-(controls|activedescendant)/)
 })
 
 it("stands the writing box in light, drawn in the colour of whoever it is", () => {

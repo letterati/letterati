@@ -1,0 +1,603 @@
+package rooms_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/testpg"
+)
+
+var start = time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+
+// world has agents that are awake and no runner: what is asked is who would
+// wake, and when.
+type world struct {
+	t      *testing.T
+	pool   *pgxpool.Pool
+	clock  *clock.Fake
+	people *agents.Store
+	rooms  *rooms.Store
+	ids    map[string]uuid.UUID
+	calls  int
+}
+
+func newWorld(t *testing.T, names ...string) *world {
+	t.Helper()
+	t.Parallel()
+	pool, clk := testpg.Pool(t), clock.NewFake(start)
+	if _, err := dbq.New(pool).EnsureInstallation(t.Context(), start); err != nil {
+		t.Fatal(err)
+	}
+	w := &world{t: t, pool: pool, clock: clk, people: agents.New(pool, clk, &bell.Bell{}), rooms: rooms.New(pool, clk, &bell.Bell{}), ids: map[string]uuid.UUID{}}
+	for _, name := range names {
+		w.ids[name] = uuid.New()
+		w.must(w.people.Write(t.Context(), agents.First{Agent: w.ids[name], Letter: events.Letter{To: name, Sign: "Kim"}, About: "It is " + name + ".", Language: "en", TZ: "Asia/Shanghai"}))
+		clk.Advance(time.Minute)
+		w.exec("UPDATE agents SET awake_at = $1 WHERE awake_at IS NULL", clk.Now())
+	}
+	w.rest()
+	return w
+}
+
+func (w *world) must(err error) {
+	w.t.Helper()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) exec(sql string, args ...any) {
+	w.t.Helper()
+	_, err := w.pool.Exec(w.t.Context(), sql, args...)
+	w.must(err)
+}
+
+func (w *world) count(sql string, args ...any) (n int) {
+	w.t.Helper()
+	w.must(w.pool.QueryRow(w.t.Context(), sql, args...).Scan(&n))
+	return n
+}
+
+// rest is as if everybody had woken and seen everything.
+func (w *world) rest() {
+	w.t.Helper()
+	w.exec("DELETE FROM wakes")
+	w.exec("UPDATE deliveries SET state = 'handled'")
+}
+
+func (w *world) open(text string, with ...string) uuid.UUID {
+	w.t.Helper()
+	id := uuid.New()
+	w.must(w.rooms.Open(w.t.Context(), rooms.Opening{ID: id, With: w.of(with...), Text: text, TZ: "Asia/Shanghai"}))
+	return id
+}
+
+func (w *world) of(names ...string) []uuid.UUID {
+	var out []uuid.UUID
+	for _, n := range names {
+		out = append(out, w.ids[n])
+	}
+	return out
+}
+
+func (w *world) user(room uuid.UUID, text string, to ...string) error {
+	return w.people.Say(w.t.Context(), rooms.Said{Conversation: room, ID: uuid.New(), Text: text, TZ: "Asia/Shanghai", To: w.of(to...)})
+}
+
+// wakes are who wakes in a conversation, in order, and after how long.
+func (w *world) wakes(room uuid.UUID) string {
+	w.t.Helper()
+	rows, err := w.pool.Query(w.t.Context(), `SELECT p.name, w.due_at FROM wakes w JOIN members m ON m.id = w.member_id JOIN persons p ON p.id = m.person_id
+		WHERE m.conversation_id = $1 ORDER BY w.due_at`, room)
+	w.must(err)
+	var out []string
+	var name string
+	var due time.Time
+	_, err = pgx.ForEachRow(rows, []any{&name, &due}, func() error {
+		out = append(out, fmt.Sprintf("%s %s", name, due.Sub(w.clock.Now()).Truncate(time.Second/10)))
+		return nil
+	})
+	w.must(err)
+	return strings.Join(out, ", ")
+}
+
+func (w *world) main(name string) uuid.UUID {
+	w.t.Helper()
+	var id uuid.UUID
+	w.must(w.pool.QueryRow(w.t.Context(), "SELECT main_conversation_id FROM agents WHERE person_id = $1", w.ids[name]).Scan(&id))
+	return id
+}
+
+// as does something as an agent in a conversation.
+func (w *world) as(name string, in uuid.UUID, do func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error)) rooms.Result {
+	w.t.Helper()
+	w.calls++
+	c := rooms.Call{Agent: w.ids[name], Conversation: in, ID: fmt.Sprintf("%s:%d:0", w.ids[name], w.calls), Now: w.clock.Now(), User: "Kim", Self: "you"}
+	w.must(w.pool.QueryRow(w.t.Context(), "SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2", in, c.Agent).Scan(&c.Member))
+	var res rooms.Result
+	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) (err error) {
+		res, err = do(w.t.Context(), c, tx)
+		return err
+	}))
+	return res
+}
+
+func (w *world) says(name string, in uuid.UUID, text string, to ...string) rooms.Result {
+	w.t.Helper()
+	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Say(ctx, tx, text, to)
+	})
+}
+
+func (w *world) passes(name string, in uuid.UUID, room, text string) rooms.Result {
+	w.t.Helper()
+	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Pass(ctx, tx, room, text)
+	})
+}
+
+func (w *world) opens(name string, topic string, with ...string) rooms.Result {
+	w.t.Helper()
+	return w.as(name, w.main(name), func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Open(ctx, tx, topic, with, "The first word.")
+	})
+}
+
+func (w *world) history(name string, in uuid.UUID, room string, before int64) rooms.Result {
+	w.t.Helper()
+	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.History(ctx, tx, room, before)
+	})
+}
+
+func (w *world) want(what, got, want string) {
+	w.t.Helper()
+	if got != want {
+		w.t.Errorf("%s: %q, want %q", what, got, want)
+	}
+}
+
+func TestWhoeverIsNamedWakesAndElseEverybodyInTurn(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room := w.open("Hello, all.", "Cy", "Bea", "Ada")
+	w.want("the first", w.wakes(room), "Ada 3s, Bea 3s, Cy 3s")
+	w.rest()
+	for i, want := range []string{"Bea 3s, Cy 3s, Ada 3s", "Cy 3s, Ada 3s, Bea 3s", "Ada 3s, Bea 3s, Cy 3s"} {
+		w.must(w.user(room, "And?"))
+		w.want(fmt.Sprint("round ", i), w.wakes(room), want)
+		w.rest()
+	}
+	w.must(w.user(room, "You two?", "Cy", "Ada"))
+	w.want("the named", w.wakes(room), "Cy 3s, Ada 3s")
+	w.want("the others get it", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending'")), "3")
+	w.rest()
+	w.must(w.user(room, "All?")) // a message with a name is no turn
+	w.want("after one with names", w.wakes(room), "Bea 3s, Cy 3s, Ada 3s")
+	if err := w.user(room, " "); !errors.Is(err, rooms.ErrInvalid) {
+		t.Errorf("nothing said: %v", err)
+	}
+	// The wake waits for quiet, for all of them alike.
+	w.clock.Advance(2 * time.Second)
+	w.must(w.user(room, "All of you?"))
+	w.want("one more", w.wakes(room), "Cy 3s, Ada 3s, Bea 3s")
+}
+
+func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	w.says("Ada", room, "Just so you know.")
+	w.want("nobody named", w.wakes(room), "")
+	w.want("the other gets it", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending'")), "1")
+	w.says("Ada", room, "What do you think?", "bea", "Kim", "@Bea")
+	w.want("one named", w.wakes(room), "Bea 0s")
+	w.want("once", fmt.Sprint(w.count("SELECT jsonb_array_length(payload->'to') FROM events ORDER BY id DESC LIMIT 1")), "2")
+
+	before := w.count("SELECT count(*) FROM events")
+	for _, name := range []string{"Cy", "you", "Ada", "everyone"} {
+		res := w.says("Ada", room, "Are you there?", name)
+		if !res.Refused || res.Say != "room_not_here" || !slices.Equal(res.Names, []string{"Kim", "Bea"}) {
+			t.Errorf("to %s: %+v", name, res)
+		}
+	}
+	w.want("said", fmt.Sprint(w.count("SELECT count(*) FROM events")), fmt.Sprint(before))
+	// In its main conversation it needs no names.
+	if res := w.says("Ada", w.main("Ada"), "Hello, Kim.", "Bea"); res.Refused {
+		t.Errorf("in the main conversation: %+v", res)
+	}
+}
+
+func TestAgentsAloneGetSlower(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	talk := func() (out []string) {
+		who := []string{"Ada", "Bea"}
+		for i := range 15 {
+			w.says(who[i%2], room, fmt.Sprint(i), who[1-i%2])
+			out = append(out, strings.Fields(w.wakes(room))[1])
+			w.rest()
+		}
+		return out
+	}
+	want := "0s 0s 0s 0s 0s 0s 30s 1m0s 2m0s 4m0s 8m0s 16m0s 32m0s 1h0m0s 1h0m0s"
+	w.want("the pauses", strings.Join(talk(), " "), want)
+
+	// What was put off comes at once when the user speaks to it, and not when
+	// they speak to another.
+	w.says("Ada", room, "Well?", "Bea")
+	w.want("put off", w.wakes(room), "Bea 1h0m0s")
+	w.must(w.user(room, "Ada?", "Ada"))
+	w.want("the other one is meant", w.wakes(room), "Ada 3s, Bea 1h0m0s")
+	w.must(w.user(room, "Bea!", "Bea"))
+	w.want("it is meant", w.wakes(room), "Bea 3s, Ada 3s")
+	w.rest()
+	w.want("the pauses begin anew", strings.Join(talk(), " "), want)
+}
+
+// What was said to one that is awake counts from when it was said, and is
+// there after its wake.
+func TestAWakeEndsWithTheNextOne(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	var bea uuid.UUID
+	w.must(w.pool.QueryRow(t.Context(), "SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2", room, w.ids["Bea"]).Scan(&bea))
+	end := func() string {
+		t.Helper()
+		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error { return rooms.Rest(t.Context(), tx, bea) }))
+		return w.wakes(room)
+	}
+	for i := range 7 {
+		w.says("Ada", room, fmt.Sprint(i))
+	}
+	w.must(w.user(room, "Hello, Bea.", "Bea"))
+	w.clock.Advance(3 * time.Second)
+	w.want("she wakes", w.wakes(room), "Bea 0s")
+	w.exec("UPDATE deliveries SET state = 'handled'")
+	for i := range 7 {
+		w.says("Ada", room, fmt.Sprint(i), "Bea")
+	}
+	w.want("a core that is killed goes on at once", w.wakes(room), "Bea 0s")
+	w.clock.Advance(10 * time.Second)
+	w.want("the first six were at once", end(), "Bea -10s")
+	w.exec("UPDATE deliveries SET state = 'handled' WHERE event_id < (SELECT max(id) FROM events)")
+	w.want("the seventh waits", end(), "Bea 20s")
+	w.exec("UPDATE deliveries SET state = 'handled'")
+	w.want("nothing left", end(), "")
+}
+
+func TestStoppingARoom(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.exec("UPDATE members SET problem = '{}' WHERE conversation_id = $1 AND person_id = $2", room, w.ids["Ada"])
+	for range 2 {
+		w.must(w.rooms.Stop(t.Context(), room))
+	}
+	w.want("stopped", w.wakes(room), "")
+	w.want("one event", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE kind = 'stopped'")), "1")
+	w.want("unseen stays", fmt.Sprint(w.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE d.state = 'pending' AND e.kind = 'message'")), "2")
+	if list, err := w.rooms.List(t.Context(), false); err != nil || len(list) != 1 || !list[0].Stopped || list[0].Agents[0].Problem != nil || !list[0].NextAt.IsZero() {
+		t.Errorf("listed %+v %v", list, err)
+	}
+	// Whoever is brought in, or tells itself something, waits as well.
+	if res := w.passes("Ada", w.main("Ada"), room.String(), "Remember."); res.Refused || !res.Room.Stopped {
+		t.Errorf("a pass: %+v", res)
+	}
+	w.want("still stopped", w.wakes(room), "")
+	w.must(w.user(room, "Go on, Bea.", "Bea"))
+	w.want("goes on", w.wakes(room), "Bea 3s")
+	if list, err := w.rooms.List(t.Context(), false); err != nil || list[0].Stopped {
+		t.Errorf("listed %+v %v", list, err)
+	}
+}
+
+func TestComingAndGoing(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room := w.open("Hello.", "Ada", "Bea")
+	member := func(name string) (id uuid.UUID) {
+		w.must(w.pool.QueryRow(t.Context(), "SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2", room, w.ids[name]).Scan(&id))
+		return id
+	}
+	pending := func(name string) string {
+		return fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE member_id = $1 AND state = 'pending'", member(name)))
+	}
+	w.rest()
+	for range 2 {
+		w.must(w.rooms.Invite(t.Context(), room, w.ids["Cy"]))
+	}
+	w.want("invited", w.wakes(room), "Cy 0s")
+	w.want("the others hear of it", pending("Ada"), "1")
+	cy := member("Cy")
+	w.rest()
+
+	w.must(w.user(room, "Hello, Cy."))
+	for range 2 {
+		w.must(w.rooms.Remove(t.Context(), room, w.ids["Cy"]))
+	}
+	w.want("removed", w.wakes(room), "Bea 3s, Ada 3s")
+	stands, err := rooms.Stand(t.Context(), w.pool, cy, member("Ada"))
+	if err != nil || !stands[cy].Out || stands[cy].Halted == 0 || stands[member("Ada")] != (rooms.Standing{}) {
+		t.Errorf("they stand %+v %v", stands, err)
+	}
+	w.must(w.user(room, "Without Cy."))
+	w.want("Cy hears nothing", pending("Cy"), "1")
+	if err := w.user(room, "Cy?", "Cy"); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("to one that is not there: %v", err)
+	}
+	w.must(w.user(room, "Cy, Bea?", "Cy", "Bea"))
+
+	// An agent brings it back, as the same member. It has not heard two.
+	res := w.as("Ada", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Invite(ctx, tx, "cy")
+	})
+	if res.Refused || res.Name != "Cy" || member("Cy") != cy {
+		t.Errorf("invited %+v", res)
+	}
+	joined := int64(w.count("SELECT max(id) FROM events WHERE kind = 'joined'"))
+	missed := w.as("Cy", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Before(ctx, tx, joined)
+	})
+	w.want("what Cy missed", texts(missed), "Hello.|Without Cy.|Cy, Bea?")
+	for name, want := range map[string]string{"cy": "room_there", "Kim": "room_there", "Dora": "room_unknown"} {
+		if res := w.as("Ada", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			return c.Invite(ctx, tx, name)
+		}); !res.Refused || res.Say != want {
+			t.Errorf("invite %s: %+v", name, res)
+		}
+	}
+	w.rest()
+	w.must(w.rooms.Remove(t.Context(), room, w.ids["Bea"]))
+	w.must(w.user(room, "Who is there?"))
+	if got := w.wakes(room); strings.Contains(got, "Bea") || strings.Count(got, ",") != 1 {
+		t.Errorf("after Bea was removed: %s", got)
+	}
+
+	w.must(w.rooms.Rename(t.Context(), room, " About\npaint [x] "))
+	w.want("renamed", listed(w, false), "About paint (x)")
+	for name, err := range map[string]error{
+		"the user goes":   w.rooms.Remove(t.Context(), room, w.count2("SELECT id FROM persons WHERE kind = 'user'")),
+		"no name":         w.rooms.Rename(t.Context(), room, " \n"),
+		"a long name":     w.rooms.Rename(t.Context(), room, strings.Repeat("x", 81)),
+		"no room":         w.rooms.Stop(t.Context(), uuid.New()),
+		"no room at all":  w.rooms.Rename(t.Context(), w.main("Ada"), "Home"),
+		"nobody known":    w.rooms.Invite(t.Context(), room, uuid.New()),
+		"open with none":  w.rooms.Open(t.Context(), rooms.Opening{ID: uuid.New(), Text: "Hello."}),
+		"open with other": w.rooms.Open(t.Context(), rooms.Opening{ID: uuid.New(), With: []uuid.UUID{w.ids["Ada"], uuid.New()}, Text: "Hello."}),
+		"open silently":   w.rooms.Open(t.Context(), rooms.Opening{ID: uuid.New(), With: w.of("Ada")}),
+	} {
+		if !errors.Is(err, rooms.ErrInvalid) && !errors.Is(err, rooms.ErrNobody) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	w.want("nothing was left behind", listed(w, false), "About paint (x)")
+	w.want("coming and going is not unread", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE kind = 'message' AND author_id IN (SELECT m.id FROM members m JOIN agents a ON a.person_id = m.person_id)")), "0")
+	if list, _ := w.rooms.List(t.Context(), false); list[0].Unread != 0 {
+		t.Errorf("unread %d", list[0].Unread)
+	}
+}
+
+func (w *world) count2(sql string) (id uuid.UUID) {
+	w.t.Helper()
+	w.must(w.pool.QueryRow(w.t.Context(), sql).Scan(&id))
+	return id
+}
+
+func listed(w *world, archived bool) string {
+	w.t.Helper()
+	list, err := w.rooms.List(w.t.Context(), archived)
+	w.must(err)
+	var out []string
+	for _, r := range list {
+		out = append(out, r.Topic)
+	}
+	return strings.Join(out, "|")
+}
+
+func texts(r rooms.Result) string {
+	var out []string
+	for _, l := range r.Page.Lines {
+		out = append(out, l.Text)
+	}
+	return strings.Join(out, "|")
+}
+
+func TestARoomIsOpenedOnceAndPutAway(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	o := rooms.Opening{ID: uuid.New(), With: w.of("Ada", "Ada"), Text: "Which colour shall we paint the kitchen? It gets little light.\nThink about it."}
+	for range 2 {
+		w.must(w.rooms.Open(t.Context(), o))
+	}
+	w.want("messages", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE conversation_id = $1", o.ID)), "1")
+	w.want("called", listed(w, false), "Which colour shall we paint the kitchen…")
+	w.clock.Advance(time.Minute)
+	other := w.open("Later.", "Bea")
+	w.want("the latest first", listed(w, false), "Later.|Which colour shall we paint the kitchen…")
+	w.must(w.rooms.Archive(t.Context(), other))
+	w.must(w.rooms.Archive(t.Context(), other))
+	w.want("listed", listed(w, false), "Which colour shall we paint the kitchen…")
+	w.want("archived", listed(w, true), "Later.")
+	w.want("nobody wakes there", w.wakes(other), "")
+	w.must(w.user(other, "Now."))
+	w.want("back", listed(w, false), "Later.|Which colour shall we paint the kitchen…")
+	w.want("and awake", w.wakes(other), "Bea 3s")
+}
+
+func TestAgentsOpenRoomsButNotWithoutEnd(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Bea")
+	res := w.opens("Ada", " The [garden] ", "Bea", "Kim", "bea (2)")
+	if res.Refused || res.Room.Topic != "The (garden)" || !slices.Equal(res.Names, []string{"Bea", "Bea (2)"}) {
+		t.Fatalf("opened %+v", res)
+	}
+	list, err := w.rooms.List(t.Context(), false)
+	w.must(err)
+	if len(list) != 1 || len(list[0].Agents) != 3 || list[0].Unread != 1 || !strings.HasPrefix(list[0].ID.String(), res.Room.ID) {
+		t.Fatalf("rooms %+v", list)
+	}
+	if got := w.wakes(list[0].ID); got != "Bea 0s, Bea 0s" {
+		t.Errorf("wakes %s", got)
+	}
+	// It has its own words before it when it wakes there itself.
+	w.want("it gets its own words", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE NOT wakes AND state = 'pending'")), "1")
+
+	for topic, with := range map[string][]string{"": {"Bea"}, strings.Repeat("x", 81): {"Bea"}, "Nobody": {}, "Myself": {"Ada", "Kim"}, "Who": {"Dora"}} {
+		if res := w.opens("Ada", topic, with...); !res.Refused {
+			t.Errorf("%q with %v: %+v", topic, with, res)
+		}
+	}
+	w.opens("Ada", "Two", "Bea")
+	w.opens("Ada", "Three", "Bea")
+	if res := w.opens("Ada", "Four", "Bea"); !res.Refused || res.Say != "room_too_many" {
+		t.Errorf("the fourth: %+v", res)
+	}
+	w.want("rooms", listed(w, false), "Three|Two|The (garden)")
+	if res := w.opens("Bea", "Hers", "Ada"); res.Refused {
+		t.Errorf("another agent: %+v", res)
+	}
+	w.must(w.user(w.main("Bea"), "Hello.")) // anywhere
+	if res := w.opens("Ada", "Four", "Bea"); res.Refused {
+		t.Errorf("after the user spoke: %+v", res)
+	}
+}
+
+func TestPassingOn(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	res := w.passes("Ada", room, "", "Kim likes blue.")
+	if res.Refused || res.Say != "passed_to_main" {
+		t.Fatalf("passed %+v", res)
+	}
+	w.want("she wakes at home", w.wakes(w.main("Ada")), "Ada 0s")
+	w.want("and nobody here", w.wakes(room), "")
+	w.want("nobody else hears", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending'")), "1")
+	w.rest()
+	home := w.main("Ada")
+	for _, id := range []string{"", "0", uuid.NewString(), room.String()[:7]} {
+		if res := w.passes("Ada", home, id, "Blue it is."); !res.Refused {
+			t.Errorf("to %q: %+v", id, res)
+		}
+	}
+	for i := range 7 {
+		w.passes("Ada", home, strings.ToUpper(room.String()[:8]), fmt.Sprint("Blue ", i))
+		want := "Ada 0s"
+		if i == 6 {
+			want = "Ada 30s" // what comes in counts as said there
+		}
+		w.want(fmt.Sprint("into the room ", i), w.wakes(room), want)
+		w.rest()
+	}
+	w.want("what goes out waits as long", w.passes("Bea", room, "", "Slow.").Say+" "+w.wakes(w.main("Bea")), "passed_to_main Bea 30s")
+
+	if got := texts(w.history("Ada", home, room.String(), 0)); strings.Contains(got, "Slow.") || !strings.Contains(got, "Kim likes blue.") {
+		t.Errorf("Ada reads %s", got)
+	}
+	if got := texts(w.history("Bea", room, "", 0)); got != "Hello.|Slow." {
+		t.Errorf("Bea reads %s", got)
+	}
+}
+
+func TestHistoryIsReadInPages(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada")
+	var want []string
+	for i := range 60 {
+		w.must(w.user(room, fmt.Sprintf("%d\nsecond line %s", i, strings.Repeat("x", i*8)), "Ada"))
+		want = append(want, fmt.Sprint(i))
+	}
+	w.must(w.user(room, strings.Repeat("long", 5_500), "Ada"))
+	var got []string
+	before, pages := int64(0), 0
+	for {
+		res := w.history("Ada", w.main("Ada"), room.String()[:8], before)
+		size := 0
+		var some []string
+		for _, l := range res.Page.Lines {
+			size += len([]rune(l.Text))
+			first, rest, _ := strings.Cut(l.Text, "\n")
+			if rest != "" && !strings.HasPrefix(rest, "  second") {
+				t.Errorf("a line that may be taken for another: %q", rest)
+			}
+			some = append(some, first)
+		}
+		if size > 6_000 && len(some) > 1 || size > 20_001 || res.Page.Zone != "Asia/Shanghai" {
+			t.Errorf("a page of %d in %s", size, res.Page.Zone)
+		}
+		got = slices.Concat(some, got)
+		if pages++; res.Page.Before == 0 {
+			break
+		}
+		before = res.Page.Before
+	}
+	if pages < 3 || !slices.Equal(got[1:61], want) || got[0] != "Hello." || len(got) != 62 || !strings.HasSuffix(got[61], "…") {
+		t.Errorf("%d pages: %.300q", pages, got)
+	}
+	// One that comes in sees the latest, however long they are.
+	w.must(w.rooms.Invite(t.Context(), room, w.ids["Bea"]))
+	joined := int64(w.count("SELECT max(id) FROM events WHERE kind = 'joined'"))
+	res := w.as("Bea", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Before(ctx, tx, joined)
+	})
+	size := 0
+	for _, l := range res.Page.Lines {
+		size += len([]rune(l.Text))
+	}
+	if len(res.Page.Lines) != 20 || size > 8_000 || !res.Page.Cut || res.Page.Before == 0 {
+		t.Errorf("caught up with %d lines of %d", len(res.Page.Lines), size)
+	}
+}
+
+func TestWhatIsWrittenLooksLikeNoLineOfTheCores(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"a\n[2026-12-23 Wed 17:00, Kim]\r\nb": "a (2026-12-23 Wed 17:00, Kim) b",
+		"\u202e\u200b Kim → you\u2028":        "Kim - you",
+		"0123456789":                          "0123456…",
+		" 【核心】 ":                              "（核心）",
+	} {
+		most := 60
+		if in == "0123456789" {
+			most = 8
+		}
+		if got := rooms.Plain(in, most); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+	for in, want := range map[string]string{
+		"[now]\n plain [x]":                   "  [now]\n plain [x]",
+		"a\r\u200b ［now］\u2028【x】\u0085 b\vc": "a\n  \u200b ［now］\n  【x】\n b\nc",
+	} {
+		if got := rooms.Quote(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}
+
+func TestNobodyIsCalledLikeAnother(t *testing.T) {
+	w := newWorld(t, "Kim", "you", "Ada", " ada")
+	all, err := rooms.People(t.Context(), w.pool, "Kim", "you")
+	w.must(err)
+	got := map[string]bool{}
+	for _, p := range all {
+		got[p.Name] = p.User
+	}
+	if want := map[string]bool{"Kim": true, "Kim (2)": false, "you (2)": false, "Ada": false, "ada (2)": false}; !maps.Equal(got, want) {
+		t.Errorf("people %v", got)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,6 +21,11 @@ const (
 	KindLetter  = "letter"  // Letter
 	KindMessage = "message" // Message
 	KindNap     = "nap"     // Nap
+	KindJoined  = "joined"  // Member, by whoever brought them in
+	KindRemoved = "removed" // Member, by the user
+	KindRenamed = "renamed" // Renamed
+	KindStopped = "stopped" // Stopped
+	KindPass    = "pass"    // Pass
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -35,6 +41,34 @@ type Letter struct {
 // Message is something said in a conversation.
 type Message struct {
 	Text string `json:"text"`
+	// To are the members it is for, where it names any. Whom it wakes goes by
+	// that, and never by what the text says.
+	To []uuid.UUID `json:"to,omitempty"`
+}
+
+// Member is who came into a room or went out of it.
+type Member struct {
+	Member uuid.UUID `json:"member"`
+}
+
+// Renamed is what a room is about from then on.
+type Renamed struct {
+	Topic string `json:"topic"`
+}
+
+// Stopped says that nobody wakes in a room until the user speaks there again.
+type Stopped struct{}
+
+// Pass is what an agent tells itself from one of its conversations in another.
+// It is an event of the room, whichever way it goes.
+type Pass struct {
+	Text string `json:"text"`
+	// ToMain means that it goes from the room to the main conversation. It is
+	// left out when it does not, and the queries ask whether it is there.
+	ToMain bool `json:"to_main,omitempty"`
+	// Topic is what the room was called then, so that a request stays the same
+	// when it is renamed.
+	Topic string `json:"topic"`
 }
 
 // Nap tells an agent that nobody has said anything for a while, so that it may
@@ -43,6 +77,19 @@ type Nap struct {
 	// Text is what the agent is told, kept so that a request stays the same
 	// when the core words it otherwise one day.
 	Text string `json:"text"`
+}
+
+// Clean leaves out what Postgres cannot keep, and the space around it.
+func Clean(s string) string {
+	return strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), ""))
+}
+
+// Zone is a zone's name, or nothing when there is no such zone.
+func Zone(tz string) string {
+	if _, err := time.LoadLocation(tz); err != nil {
+		return ""
+	}
+	return tz
 }
 
 // Event is something that happened.
@@ -67,6 +114,21 @@ func (e Event) Decode(v any) error {
 		return fmt.Errorf("event %d: %w", e.ID, err)
 	}
 	return nil
+}
+
+// Members are those the payload speaks of.
+func (e Event) Members() ([]uuid.UUID, error) {
+	switch e.Kind {
+	case KindMessage:
+		var m Message
+		err := e.Decode(&m)
+		return m.To, err
+	case KindJoined, KindRemoved:
+		var m Member
+		err := e.Decode(&m)
+		return []uuid.UUID{m.Member}, err
+	}
+	return nil, nil
 }
 
 // New is an event to record.
@@ -113,24 +175,51 @@ func some(id uuid.UUID) *uuid.UUID {
 	return &id
 }
 
+// Deliver puts an event into a member's inbox, where it waits for the next
+// reason to wake.
+func Deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID) error {
+	return deliver(ctx, tx, event, member, false)
+}
+
+func deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, wakes bool) error {
+	if err := dbq.New(tx).Deliver(ctx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: wakes}); err != nil {
+		return fmt.Errorf("deliver event %d: %w", event, err)
+	}
+	return nil
+}
+
+// Wake delivers an event and wakes the member at a time, or with a wake that
+// comes before it.
+func Wake(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, now, at time.Time) error {
+	if err := deliver(ctx, tx, event, member, true); err != nil {
+		return err
+	}
+	if err := dbq.New(tx).BringWake(ctx, dbq.BringWakeParams{MemberID: member, DueAt: at, Now: now}); err != nil {
+		return fmt.Errorf("schedule a wake: %w", err)
+	}
+	return nil
+}
+
 // People rarely say all they have to say in one message. An agent wakes
 // when they have been quiet for a moment, but does not wait for ever.
 const (
 	quiet   = 3 * time.Second
 	maxWait = 15 * time.Second
+	// turn parts the wakes of those who take turns, so that they are due in
+	// order.
+	turn = time.Millisecond
 )
 
-// Deliver puts an event into an agent's inbox and wakes the agent: at once,
-// or when nothing more has come for a moment.
-func Deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, now time.Time, atOnce bool) error {
-	q, wait := dbq.New(tx), quiet
-	if atOnce {
-		wait = 0
+// WakeWhenQuiet delivers what the user said, and wakes the member when nothing
+// more has come for a moment. Of several, each has a place in the order.
+func WakeWhenQuiet(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, now time.Time, place int) error {
+	if err := deliver(ctx, tx, event, member, true); err != nil {
+		return err
 	}
-	if err := q.Deliver(ctx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: true}); err != nil {
-		return fmt.Errorf("deliver event %d: %w", event, err)
-	}
-	if err := q.ScheduleWake(ctx, dbq.ScheduleWakeParams{MemberID: member, DueAt: now.Add(wait), Now: now, MaxWaitSecs: maxWait.Seconds()}); err != nil {
+	after := time.Duration(place) * turn
+	if err := dbq.New(tx).ScheduleWake(ctx, dbq.ScheduleWakeParams{
+		MemberID: member, DueAt: now.Add(quiet + after), Now: now, MaxWaitSecs: (maxWait + after).Seconds(),
+	}); err != nil {
 		return fmt.Errorf("schedule a wake: %w", err)
 	}
 	return nil

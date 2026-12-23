@@ -11,9 +11,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/rooms"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
@@ -34,10 +36,16 @@ func (o Options) agent(a agents.Agent) *letterativ1.Agent {
 	if since := o.Runner.WorkingSince(a.Member); !since.IsZero() {
 		out.WorkingSince = timestamppb.New(since)
 	}
-	if p := a.Problem; p != nil {
-		out.Problem = modelProblem(&llm.Error{Kind: p.Kind, Provider: p.Provider})
-		out.Problem.Detail = p.Detail
+	out.Problem = problem(a.Problem)
+	return out
+}
+
+func problem(p *agents.Problem) *letterativ1.ModelProblem {
+	if p == nil {
+		return nil
 	}
+	out := modelProblem(&llm.Error{Kind: p.Kind, Provider: p.Provider})
+	out.Detail = p.Detail
 	return out
 }
 
@@ -141,7 +149,11 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 	if err := errors.Join(err, err2); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	if err := s.Agents.Say(ctx, agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone()}); err != nil {
+	to, err := parse(req.Msg.GetTo()...)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Agents.Say(ctx, agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to}); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SayResponse{}), nil
@@ -163,19 +175,39 @@ func (s *conversationService) events(ctx context.Context, found []events.Event) 
 	if err != nil {
 		return nil, err
 	}
-	return told(found, list)
+	return s.told(ctx, found, list)
 }
 
-// told is what a page is told of what happened: what was said. The rest
-// happens in no conversation.
-func told(found []events.Event, list []agents.Agent) ([]*letterativ1.Event, error) {
+// told is what a page is told of what happened. What happened in no
+// conversation is not for it.
+func (o Options) told(ctx context.Context, found []events.Event, list []agents.Agent) ([]*letterativ1.Event, error) {
 	var out []*letterativ1.Event
+	// Events name members; a page knows agents.
+	var members []uuid.UUID
+	for _, e := range found {
+		named, err := e.Members()
+		if err != nil {
+			return nil, err
+		}
+		members = append(members, named...)
+	}
+	agentOf := map[uuid.UUID]string{}
+	if len(members) > 0 {
+		rows, err := dbq.New(o.Pool).PersonsOfMembers(ctx, members)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if isAgent(list, r.PersonID) {
+				agentOf[r.ID] = r.PersonID.String()
+			}
+		}
+	}
 	for _, e := range found {
 		if e.Conversation == uuid.Nil {
 			continue
 		}
-		byAgent := slices.ContainsFunc(list, func(a agents.Agent) bool { return a.ID == e.Author })
-		one, err := event(e, byAgent)
+		one, err := event(e, isAgent(list, e.Author), agentOf)
 		if err != nil {
 			return nil, err
 		}
@@ -184,27 +216,54 @@ func told(found []events.Event, list []agents.Agent) ([]*letterativ1.Event, erro
 	return out, nil
 }
 
-func event(e events.Event, byAgent bool) (*letterativ1.Event, error) {
+func isAgent(list []agents.Agent, person uuid.UUID) bool {
+	return slices.ContainsFunc(list, func(a agents.Agent) bool { return a.ID == person })
+}
+
+func event(e events.Event, byAgent bool, agentOf map[uuid.UUID]string) (*letterativ1.Event, error) {
 	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String()}
 	if byAgent {
 		out.AgentId = e.Author.String()
 	}
-	if id, ok := strings.CutPrefix(e.RequestID, agents.UserRequest); ok {
+	if id, ok := strings.CutPrefix(e.RequestID, rooms.UserRequest); ok {
 		out.SentId = id
 	}
+	var err error
 	switch e.Kind {
 	case events.KindLetter:
 		var l events.Letter
-		if err := e.Decode(&l); err != nil {
-			return nil, err
-		}
+		err = e.Decode(&l)
 		out.Body = &letterativ1.Event_Letter{Letter: &letterativ1.Letter{To: l.To, Text: l.Text, Sign: l.Sign, Place: l.Place}}
 	case events.KindMessage:
 		var m events.Message
-		if err := e.Decode(&m); err != nil {
-			return nil, err
+		err = e.Decode(&m)
+		said := &letterativ1.Message{Text: m.Text}
+		for _, id := range m.To {
+			if agent := agentOf[id]; agent != "" {
+				said.To = append(said.To, agent)
+			} else {
+				said.ToUser = true
+			}
 		}
-		out.Body = &letterativ1.Event_Message{Message: &letterativ1.Message{Text: m.Text}}
+		out.Body = &letterativ1.Event_Message{Message: said}
+	case events.KindPass:
+		var p events.Pass
+		err = e.Decode(&p)
+		out.Body = &letterativ1.Event_Pass{Pass: &letterativ1.Pass{Text: p.Text, ToMain: p.ToMain}}
+	case events.KindJoined, events.KindRemoved:
+		var m events.Member
+		err = e.Decode(&m)
+		if who := agentOf[m.Member]; e.Kind == events.KindJoined {
+			out.Body = &letterativ1.Event_Joined{Joined: who}
+		} else {
+			out.Body = &letterativ1.Event_Removed{Removed: who}
+		}
+	case events.KindRenamed:
+		var r events.Renamed
+		err = e.Decode(&r)
+		out.Body = &letterativ1.Event_Renamed{Renamed: r.Topic}
+	case events.KindStopped:
+		out.Body = &letterativ1.Event_Stopped{Stopped: true}
 	}
-	return out, nil
+	return out, err
 }

@@ -219,7 +219,8 @@ export function Request({
 }
 
 export interface ComposerProps {
-  to?: string
+  /** whom it goes to; several names are joined as the language does */
+  to?: string | string[]
   /** Say whom it goes to only to a screen reader: where one agent is in the room, or the name already stands above. */
   hideTo?: boolean
   /** 0–359, the colour of whom it goes to; while someone works, of whoever that is. The edge of the box is drawn in it. */
@@ -242,6 +243,8 @@ export interface ComposerProps {
   ready?: boolean
   /** the field itself, to put the cursor there */
   fieldRef?: Ref<HTMLTextAreaElement>
+  /** for a list that opens over the box while one writes, such as of names: which it is, and which row of it is marked */
+  list?: { id: string; active?: string }
   onChange?(value: string): void
   onSend?(value: string): void
 }
@@ -261,6 +264,7 @@ export function Composer({
   enterSends = false,
   ready = false,
   fieldRef,
+  list,
   from,
 }: ComposerProps) {
   const w = useWords(),
@@ -291,7 +295,7 @@ export function Composer({
     >
       <Halo hue={hue} working={working} lit={lit} stir={v} from={from} />
       <label className={cx("label", hideTo && "lt-composer-to--hidden")} htmlFor={id}>
-        {w.to(to)}
+        {w.to([to].flat().join(w.between))}
       </label>
       {above && <div className="lt-composer-above">{above}</div>}
       <textarea
@@ -302,6 +306,8 @@ export function Composer({
         className="letter"
         rows={2}
         value={v}
+        aria-controls={list?.id}
+        aria-activedescendant={list?.active}
         placeholder={placeholder || w.placeholder}
         enterKeyHint={enterSends ? "send" : undefined}
         onChange={(e) => {

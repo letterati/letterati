@@ -47,9 +47,9 @@ func (w *wake) fit() error {
 		w.r.Log.Warn("the agent wrote no summary; its context goes on", "agent", w.agent.ID, "model", res.target.String(), "tokens", size)
 		return nil
 	}
-	s := timeline.Summary{Text: text, TZ: zone(w.items), Provider: res.target.Provider, Model: res.target.Model, Usage: res.Usage, TookMS: res.took.Milliseconds()}
+	s := timeline.Summary{Text: text, TZ: w.zone, Provider: res.target.Provider, Model: res.target.Model, Usage: res.Usage, TookMS: res.took.Milliseconds()}
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
-		if err := w.replace(t, s, kept); err != nil {
+		if err := w.replace(tx, t, s, kept); err != nil {
 			return err
 		}
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("go_on"), Once: true}); err != nil {
@@ -64,7 +64,7 @@ func (w *wake) fit() error {
 // latest summaries, what is kept of this one, and the new summary. It comes
 // after what is kept, as it did: in front of it, the agent takes what is kept
 // for something that happened again.
-func (w *wake) replace(t *timeline.Writer, s timeline.Summary, kept []timeline.Entry) error {
+func (w *wake) replace(tx pgx.Tx, t *timeline.Writer, s timeline.Summary, kept []timeline.Entry) error {
 	seq, err := t.Append(w.ctx, w.now.ID, timeline.KindSummary, 0, s)
 	if err != nil {
 		return err
@@ -79,8 +79,7 @@ func (w *wake) replace(t *timeline.Writer, s timeline.Summary, kept []timeline.E
 	for _, it := range kept {
 		show = append(show, it.Seq)
 	}
-	w.now, err = t.Begin(w.ctx, w.now.System, w.now.Tools, append(show, seq))
-	return err
+	return w.begin(tx, t, w.now.System, w.now.Tools, append(show, seq))
 }
 
 // lasting is what the next context may go on showing: all but the summaries,

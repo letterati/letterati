@@ -7,6 +7,7 @@ import { showRead } from "./agents"
 import { listen, transport } from "./core"
 import { readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
+import { showRoomRead } from "./rooms"
 import { type Store, store } from "./store"
 import { uuid } from "./uuid"
 
@@ -63,9 +64,15 @@ async function load(conversationId: string) {
   }
 }
 
+/** The agents' own conversations. One goes when the letter to its agent is
+ * taken back; a room never does. */
+let mains = new Set<string>()
+
 listen(({ events, agents }) => {
+  const were = mains
+  mains = new Set(agents.map((a) => a.mainConversationId))
   for (const [id, now] of talks) {
-    if (!agents.some((a) => a.mainConversationId === id)) {
+    if (were.has(id) && !mains.has(id)) {
       talks.delete(id)
       continue
     }
@@ -115,12 +122,12 @@ export const useOutbox = (conversationId: string | undefined) =>
 /** As the core counts it. */
 const longest = 50_000
 
-/** Says something, and reports false when it is too long for that. Until it
- * has arrived it stands in the outbox. */
-export function say(conversationId: string, words: string) {
+/** Says something, to those it names or to everybody, and reports false when
+ * it is too long for that. Until it has arrived it stands in the outbox. */
+export function say(conversationId: string, words: string, to: string[] = []) {
   const text = words.trim()
   if ([...text].length > longest) return false
-  void send({ id: uuid(), conversationId, text, at: Date.now(), failed: false })
+  void send({ id: uuid(), conversationId, text, to, at: Date.now(), failed: false })
   return true
 }
 
@@ -130,7 +137,8 @@ export async function send(s: Sent) {
   const others = outbox.get().filter((o) => o.id !== s.id)
   put([...others, { ...s, failed: false }])
   try {
-    await talk.say({ conversationId: s.conversationId, id: s.id, text: s.text, timeZone: zone })
+    const { conversationId, id, text, to } = s
+    await talk.say({ conversationId, id, text, to, timeZone: zone })
   } catch {
     put(outbox.get().map((o) => (o.id === s.id ? { ...o, failed: true } : o)))
   }
@@ -141,9 +149,10 @@ export const discard = (id: string) => put(outbox.get().filter((s) => s.id !== i
 /** The last event of each conversation that this page called read. */
 const read = new Map<string, bigint>()
 
-/** Tells every page that an agent's conversation is read up to an event. */
-export function markRead({ id, mainConversationId: conversationId }: Agent, eventId: bigint) {
-  showRead(id)
+/** Tells every page that a conversation is read up to an event. */
+export function markRead(conversationId: string, eventId: bigint) {
+  showRead(conversationId)
+  showRoomRead(conversationId)
   // Told already; what the core said last was on its way before that.
   if ((read.get(conversationId) ?? 0n) >= eventId) return
   read.set(conversationId, eventId)
