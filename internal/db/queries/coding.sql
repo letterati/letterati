@@ -146,7 +146,10 @@ FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces
 WHERE m.conversation_id = ANY(@ids::uuid[]);
 
 -- name: WaitingRequests :many
-SELECT * FROM coding_requests WHERE coding_agent_id = ANY(@ids::uuid[]) AND state = 'waiting' ORDER BY asked_at, id;
+-- With the step each is in its turn, or 0.
+SELECT sqlc.embed(r), COALESCE(s.id, 0)::bigint AS step_id
+FROM coding_requests r LEFT JOIN coding_steps s ON s.turn_id = r.turn_id AND s.key = 'asked:' || r.id
+WHERE r.coding_agent_id = ANY(@ids::uuid[]) AND r.state = 'waiting' ORDER BY r.asked_at, r.id;
 
 -- name: CodingTurns :many
 -- The latest first: those before one when it is named, or only those that run.

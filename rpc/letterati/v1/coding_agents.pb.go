@@ -2225,8 +2225,12 @@ type CodingRequest struct {
 	// that is not possible.
 	Scope string `protobuf:"bytes,10,opt,name=scope,proto3" json:"scope,omitempty"`
 	// What the user said to a refusal.
-	Reason        string                 `protobuf:"bytes,11,opt,name=reason,proto3" json:"reason,omitempty"`
-	AskedAt       *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=asked_at,json=askedAt,proto3" json:"asked_at,omitempty"`
+	Reason  string                 `protobuf:"bytes,11,opt,name=reason,proto3" json:"reason,omitempty"`
+	AskedAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=asked_at,json=askedAt,proto3" json:"asked_at,omitempty"`
+	// A request that is very long waits with its beginning alone. This is the
+	// step that has all of it then, for nobody can approve what they have not
+	// been shown; 0 when nothing is missing.
+	Step          int64 `protobuf:"varint,13,opt,name=step,proto3" json:"step,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2343,6 +2347,13 @@ func (x *CodingRequest) GetAskedAt() *timestamppb.Timestamp {
 		return x.AskedAt
 	}
 	return nil
+}
+
+func (x *CodingRequest) GetStep() int64 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
 }
 
 type AnswerRequest struct {
@@ -2635,7 +2646,7 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"STATE_OPEN\x10\x01\x12\x0f\n" +
 	"\vSTATE_DOING\x10\x02\x12\x0e\n" +
 	"\n" +
-	"STATE_DONE\x10\x03\"\x97\x04\n" +
+	"STATE_DONE\x10\x03\"\xab\x04\n" +
 	"\rCodingRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
 	"\x05state\x18\x02 \x01(\x0e2!.letterati.v1.CodingRequest.StateR\x05state\x121\n" +
@@ -2649,7 +2660,8 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x05scope\x18\n" +
 	" \x01(\tR\x05scope\x12\x16\n" +
 	"\x06reason\x18\v \x01(\tR\x06reason\x125\n" +
-	"\basked_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\aaskedAt\"\x80\x01\n" +
+	"\basked_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\aaskedAt\x12\x12\n" +
+	"\x04step\x18\r \x01(\x03R\x04step\"\x80\x01\n" +
 	"\x05State\x12\x15\n" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rSTATE_WAITING\x10\x01\x12\x12\n" +
