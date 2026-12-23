@@ -152,6 +152,26 @@ type SpaceGrant struct {
 	CreatedAt time.Time
 }
 
+type SpaceLog struct {
+	ID        int64
+	SpaceID   uuid.UUID
+	AgentID   uuid.UUID
+	MemberID  uuid.UUID
+	CallID    string
+	Kind      string
+	What      string
+	Cut       bool
+	Directory string
+	Input     bool
+	State     string
+	ExitCode  int32
+	Reason    string
+	Output    string
+	OutputCut bool
+	StartedAt time.Time
+	EndedAt   *time.Time
+}
+
 type SpaceProcess struct {
 	SpaceID   uuid.UUID
 	ProcessID string

@@ -48,12 +48,18 @@ func (e *InvalidError) Is(target error) bool { return e.is != nil && target == e
 // as when there is no such Space. A call that waits looks again each time it
 // goes on.
 type Agent struct {
-	m  *Manager
-	id uuid.UUID
+	m    *Manager
+	id   uuid.UUID
+	user bool
 }
 
 // As returns what an agent can do.
-func (m *Manager) As(agent uuid.UUID) Agent { return Agent{m, agent} }
+func (m *Manager) As(agent uuid.UUID) Agent { return Agent{m: m, id: agent} }
+
+// AsUser looks at the commands of all agents in every Space, also after a
+// Space was taken back. It is for what the user is shown; nothing an agent
+// asks for goes through it. It starts nothing.
+func (m *Manager) AsUser() Agent { return Agent{m: m, user: true} }
 
 // Granted is a Space as the agent that has it sees it: it does not learn who
 // else does.
@@ -81,8 +87,12 @@ func (a Agent) Spaces(ctx context.Context) ([]Granted, error) {
 }
 
 // check fails unless the agent has the Space and, when one is named, the
-// process.
+// process. The user has all there are.
 func (a Agent) check(ctx context.Context, space uuid.UUID, process string) error {
+	if a.user {
+		_, _, err := a.m.load(ctx, space)
+		return err
+	}
 	q := dbq.New(a.m.o.Pool)
 	_, err := q.GetGrant(ctx, dbq.GetGrantParams{SpaceID: space, AgentID: a.id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -242,6 +252,10 @@ type Command struct {
 	KeepInput    bool
 	// Timeout ends it; zero means no limit.
 	Timeout time.Duration
+	// Record writes down what the caller keeps of the command, in the
+	// transaction that comes before it can run: when it fails, nothing starts.
+	// It may be nil.
+	Record func(ctx context.Context, tx pgx.Tx) error
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
@@ -267,7 +281,7 @@ func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, 
 	if err := a.m.pass(ctx, hold{space, a.id}, hold{space: space}); err != nil {
 		return Process{}, err
 	}
-	if err := a.record(ctx, space, c.ID); err != nil {
+	if err := a.record(ctx, space, c); err != nil {
 		return Process{}, err
 	}
 	req := &spacev1.StartProcessRequest{Id: c.ID, Command: c.Command, Directory: c.Directory, InitialInput: c.InitialInput, Input: c.KeepInput}
@@ -294,7 +308,7 @@ func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, 
 
 // record writes down whose a command is before it can run. It holds the
 // grant meanwhile, so that whoever takes the Space back finds the command.
-func (a Agent) record(ctx context.Context, space uuid.UUID, id string) error {
+func (a Agent) record(ctx context.Context, space uuid.UUID, c Command) error {
 	err := db.InTx(ctx, a.m.o.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		if _, err := q.HoldGrant(ctx, dbq.HoldGrantParams{SpaceID: space, AgentID: a.id}); errors.Is(err, pgx.ErrNoRows) {
@@ -302,12 +316,15 @@ func (a Agent) record(ctx context.Context, space uuid.UUID, id string) error {
 		} else if err != nil {
 			return err
 		}
-		if err := q.RecordProcess(ctx, dbq.RecordProcessParams{SpaceID: space, ProcessID: id, AgentID: &a.id, Now: a.m.o.Clock.Now()}); err != nil {
+		if err := q.RecordProcess(ctx, dbq.RecordProcessParams{SpaceID: space, ProcessID: c.ID, AgentID: &a.id, Now: a.m.o.Clock.Now()}); err != nil {
 			return err
 		}
-		owns, err := q.OwnsProcess(ctx, dbq.OwnsProcessParams{SpaceID: space, ProcessID: id, AgentID: a.id})
+		owns, err := q.OwnsProcess(ctx, dbq.OwnsProcessParams{SpaceID: space, ProcessID: c.ID, AgentID: a.id})
 		if err == nil && !owns {
 			err = &InvalidError{Reason: "this process id cannot be used"}
+		}
+		if err == nil && c.Record != nil {
+			err = c.Record(ctx, tx)
 		}
 		return err
 	})

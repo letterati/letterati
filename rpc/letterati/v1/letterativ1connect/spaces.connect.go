@@ -66,6 +66,12 @@ const (
 	// SpaceServiceSetMainSpaceProcedure is the fully-qualified name of the SpaceService's SetMainSpace
 	// RPC.
 	SpaceServiceSetMainSpaceProcedure = "/letterati.v1.SpaceService/SetMainSpace"
+	// SpaceServiceListSpaceActionsProcedure is the fully-qualified name of the SpaceService's
+	// ListSpaceActions RPC.
+	SpaceServiceListSpaceActionsProcedure = "/letterati.v1.SpaceService/ListSpaceActions"
+	// SpaceServiceGetSpaceActionProcedure is the fully-qualified name of the SpaceService's
+	// GetSpaceAction RPC.
+	SpaceServiceGetSpaceActionProcedure = "/letterati.v1.SpaceService/GetSpaceAction"
 )
 
 // SpaceServiceClient is a client for the letterati.v1.SpaceService service.
@@ -104,6 +110,12 @@ type SpaceServiceClient interface {
 	RevokeSpace(context.Context, *connect.Request[v1.RevokeSpaceRequest]) (*connect.Response[v1.RevokeSpaceResponse], error)
 	// SetMainSpace makes a Space an agent has to itself its main one.
 	SetMainSpace(context.Context, *connect.Request[v1.SetMainSpaceRequest]) (*connect.Response[v1.SetMainSpaceResponse], error)
+	// ListSpaceActions is what agents did in a Space, the newest first: every
+	// command, and every change to a file. It is for the user to look at, and
+	// no agent is told of it.
+	ListSpaceActions(context.Context, *connect.Request[v1.ListSpaceActionsRequest]) (*connect.Response[v1.ListSpaceActionsResponse], error)
+	// GetSpaceAction is all that is known of one of them.
+	GetSpaceAction(context.Context, *connect.Request[v1.GetSpaceActionRequest]) (*connect.Response[v1.GetSpaceActionResponse], error)
 }
 
 // NewSpaceServiceClient constructs a client for the letterati.v1.SpaceService service. By default,
@@ -189,23 +201,37 @@ func NewSpaceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(spaceServiceMethods.ByName("SetMainSpace")),
 			connect.WithClientOptions(opts...),
 		),
+		listSpaceActions: connect.NewClient[v1.ListSpaceActionsRequest, v1.ListSpaceActionsResponse](
+			httpClient,
+			baseURL+SpaceServiceListSpaceActionsProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("ListSpaceActions")),
+			connect.WithClientOptions(opts...),
+		),
+		getSpaceAction: connect.NewClient[v1.GetSpaceActionRequest, v1.GetSpaceActionResponse](
+			httpClient,
+			baseURL+SpaceServiceGetSpaceActionProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("GetSpaceAction")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // spaceServiceClient implements SpaceServiceClient.
 type spaceServiceClient struct {
-	listSpaces      *connect.Client[v1.ListSpacesRequest, v1.ListSpacesResponse]
-	createSpace     *connect.Client[v1.CreateSpaceRequest, v1.CreateSpaceResponse]
-	updateSpace     *connect.Client[v1.UpdateSpaceRequest, v1.UpdateSpaceResponse]
-	confirmHostKey  *connect.Client[v1.ConfirmHostKeyRequest, v1.ConfirmHostKeyResponse]
-	setSpaceEnabled *connect.Client[v1.SetSpaceEnabledRequest, v1.SetSpaceEnabledResponse]
-	retrySpace      *connect.Client[v1.RetrySpaceRequest, v1.RetrySpaceResponse]
-	renewSpaceKey   *connect.Client[v1.RenewSpaceKeyRequest, v1.RenewSpaceKeyResponse]
-	deleteSpace     *connect.Client[v1.DeleteSpaceRequest, v1.DeleteSpaceResponse]
-	grantSpace      *connect.Client[v1.GrantSpaceRequest, v1.GrantSpaceResponse]
-	changeGrant     *connect.Client[v1.ChangeGrantRequest, v1.ChangeGrantResponse]
-	revokeSpace     *connect.Client[v1.RevokeSpaceRequest, v1.RevokeSpaceResponse]
-	setMainSpace    *connect.Client[v1.SetMainSpaceRequest, v1.SetMainSpaceResponse]
+	listSpaces       *connect.Client[v1.ListSpacesRequest, v1.ListSpacesResponse]
+	createSpace      *connect.Client[v1.CreateSpaceRequest, v1.CreateSpaceResponse]
+	updateSpace      *connect.Client[v1.UpdateSpaceRequest, v1.UpdateSpaceResponse]
+	confirmHostKey   *connect.Client[v1.ConfirmHostKeyRequest, v1.ConfirmHostKeyResponse]
+	setSpaceEnabled  *connect.Client[v1.SetSpaceEnabledRequest, v1.SetSpaceEnabledResponse]
+	retrySpace       *connect.Client[v1.RetrySpaceRequest, v1.RetrySpaceResponse]
+	renewSpaceKey    *connect.Client[v1.RenewSpaceKeyRequest, v1.RenewSpaceKeyResponse]
+	deleteSpace      *connect.Client[v1.DeleteSpaceRequest, v1.DeleteSpaceResponse]
+	grantSpace       *connect.Client[v1.GrantSpaceRequest, v1.GrantSpaceResponse]
+	changeGrant      *connect.Client[v1.ChangeGrantRequest, v1.ChangeGrantResponse]
+	revokeSpace      *connect.Client[v1.RevokeSpaceRequest, v1.RevokeSpaceResponse]
+	setMainSpace     *connect.Client[v1.SetMainSpaceRequest, v1.SetMainSpaceResponse]
+	listSpaceActions *connect.Client[v1.ListSpaceActionsRequest, v1.ListSpaceActionsResponse]
+	getSpaceAction   *connect.Client[v1.GetSpaceActionRequest, v1.GetSpaceActionResponse]
 }
 
 // ListSpaces calls letterati.v1.SpaceService.ListSpaces.
@@ -268,6 +294,16 @@ func (c *spaceServiceClient) SetMainSpace(ctx context.Context, req *connect.Requ
 	return c.setMainSpace.CallUnary(ctx, req)
 }
 
+// ListSpaceActions calls letterati.v1.SpaceService.ListSpaceActions.
+func (c *spaceServiceClient) ListSpaceActions(ctx context.Context, req *connect.Request[v1.ListSpaceActionsRequest]) (*connect.Response[v1.ListSpaceActionsResponse], error) {
+	return c.listSpaceActions.CallUnary(ctx, req)
+}
+
+// GetSpaceAction calls letterati.v1.SpaceService.GetSpaceAction.
+func (c *spaceServiceClient) GetSpaceAction(ctx context.Context, req *connect.Request[v1.GetSpaceActionRequest]) (*connect.Response[v1.GetSpaceActionResponse], error) {
+	return c.getSpaceAction.CallUnary(ctx, req)
+}
+
 // SpaceServiceHandler is an implementation of the letterati.v1.SpaceService service.
 type SpaceServiceHandler interface {
 	ListSpaces(context.Context, *connect.Request[v1.ListSpacesRequest]) (*connect.Response[v1.ListSpacesResponse], error)
@@ -304,6 +340,12 @@ type SpaceServiceHandler interface {
 	RevokeSpace(context.Context, *connect.Request[v1.RevokeSpaceRequest]) (*connect.Response[v1.RevokeSpaceResponse], error)
 	// SetMainSpace makes a Space an agent has to itself its main one.
 	SetMainSpace(context.Context, *connect.Request[v1.SetMainSpaceRequest]) (*connect.Response[v1.SetMainSpaceResponse], error)
+	// ListSpaceActions is what agents did in a Space, the newest first: every
+	// command, and every change to a file. It is for the user to look at, and
+	// no agent is told of it.
+	ListSpaceActions(context.Context, *connect.Request[v1.ListSpaceActionsRequest]) (*connect.Response[v1.ListSpaceActionsResponse], error)
+	// GetSpaceAction is all that is known of one of them.
+	GetSpaceAction(context.Context, *connect.Request[v1.GetSpaceActionRequest]) (*connect.Response[v1.GetSpaceActionResponse], error)
 }
 
 // NewSpaceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -385,6 +427,18 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(spaceServiceMethods.ByName("SetMainSpace")),
 		connect.WithHandlerOptions(opts...),
 	)
+	spaceServiceListSpaceActionsHandler := connect.NewUnaryHandler(
+		SpaceServiceListSpaceActionsProcedure,
+		svc.ListSpaceActions,
+		connect.WithSchema(spaceServiceMethods.ByName("ListSpaceActions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceGetSpaceActionHandler := connect.NewUnaryHandler(
+		SpaceServiceGetSpaceActionProcedure,
+		svc.GetSpaceAction,
+		connect.WithSchema(spaceServiceMethods.ByName("GetSpaceAction")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.SpaceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SpaceServiceListSpacesProcedure:
@@ -411,6 +465,10 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 			spaceServiceRevokeSpaceHandler.ServeHTTP(w, r)
 		case SpaceServiceSetMainSpaceProcedure:
 			spaceServiceSetMainSpaceHandler.ServeHTTP(w, r)
+		case SpaceServiceListSpaceActionsProcedure:
+			spaceServiceListSpaceActionsHandler.ServeHTTP(w, r)
+		case SpaceServiceGetSpaceActionProcedure:
+			spaceServiceGetSpaceActionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -466,4 +524,12 @@ func (UnimplementedSpaceServiceHandler) RevokeSpace(context.Context, *connect.Re
 
 func (UnimplementedSpaceServiceHandler) SetMainSpace(context.Context, *connect.Request[v1.SetMainSpaceRequest]) (*connect.Response[v1.SetMainSpaceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.SetMainSpace is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) ListSpaceActions(context.Context, *connect.Request[v1.ListSpaceActionsRequest]) (*connect.Response[v1.ListSpaceActionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.ListSpaceActions is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) GetSpaceAction(context.Context, *connect.Request[v1.GetSpaceActionRequest]) (*connect.Response[v1.GetSpaceActionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.GetSpaceAction is not implemented"))
 }

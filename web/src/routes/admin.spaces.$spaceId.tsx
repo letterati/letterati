@@ -10,6 +10,7 @@ import { Card, Line, Page, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Machine } from "@rpc/letterati/v1/spaces_pb"
 import { HoldersPart } from "@/space-holders"
+import { LogPart } from "@/space-log"
 import { deleting, SettingsPart } from "@/space-settings"
 import { StatePart } from "@/space-state"
 
@@ -37,6 +38,7 @@ function One() {
           {agents && <HoldersPart space={space} agents={agents} />}
           {space.machine && <MachinePart machine={space.machine} />}
           <SettingsPart space={space} />
+          {agents && <LogPart space={space} agents={agents} />}
         </div>
       )}
     </Page>

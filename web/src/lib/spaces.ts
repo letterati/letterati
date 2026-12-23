@@ -24,6 +24,10 @@ export const useSpaces = () =>
 
 export const refresh = () => queries.invalidateQueries({ queryKey })
 
+/** What agents did there is asked for on its own: nothing done about a Space
+ * waits for it. */
+export const logKey = ["space-log"]
+
 /** The core says a number, and another one after every change. */
 let told: bigint | undefined
 listen(({ spaces }) => {
@@ -31,6 +35,7 @@ listen(({ spaces }) => {
   if (spaces === told && !missed) return
   told = spaces
   void refresh()
+  void queries.invalidateQueries({ queryKey: logKey })
 })
 
 /** Does something about the Spaces, and then shows what is true. */

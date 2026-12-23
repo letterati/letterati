@@ -1,7 +1,8 @@
 // Package spacetools is what an agent works with in its Spaces: it runs
 // commands, looks after them, and reads and changes files. It also finds out
 // how the commands end that go on in the background, and has the agent told
-// (Run).
+// (Run). For the user it writes down what was done in a Space, before it is
+// done, and how it ended (log.go); the agents know nothing of that.
 //
 // No call to a machine is made within a transaction. Do works without one, and
 // what has to be true together with its result is written by Settle, in the
@@ -22,6 +23,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -84,10 +86,17 @@ type Options struct {
 }
 
 // Tools works in the Spaces for the agents that have them.
-type Tools struct{ Options }
+type Tools struct {
+	Options
 
-// New returns the tools; Run watches the commands in the background.
-func New(o Options) *Tools { return &Tools{o} }
+	mu sync.Mutex
+	// starting are the calls that are about to begin something, which nobody
+	// else may take for lost meanwhile (log.go).
+	starting map[string]bool
+}
+
+// New returns the tools; Run watches the commands.
+func New(o Options) *Tools { return &Tools{Options: o, starting: map[string]bool{}} }
 
 // Place is a Space as its agent is told of it. Nothing in it changes by
 // itself, such as the connection: it stands in the agent's instructions, and

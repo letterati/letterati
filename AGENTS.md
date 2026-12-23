@@ -25,7 +25,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/server` | HTTP: the API, a health check, the Web UI's files and their security policy |
 | `internal/space` | The Spaces: machines on which agents run programs, the connection to each, and which agent has which |
 | `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space |
-| `internal/spacetools` | What an agent works with in its Spaces, and the watch over its commands in the background |
+| `internal/spacetools` | What an agent works with in its Spaces, the watch over its commands, and the log of what was done there |
 | `internal/testpg` | A Postgres database of its own for each test |
 | `internal/testssh` | A user of its own on a machine with SSH for each test |
 | `internal/timeline` | What an agent went through, and what a model was shown of it |

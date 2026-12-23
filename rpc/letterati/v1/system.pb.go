@@ -78,8 +78,9 @@ type WatchResponse struct {
 	Events []*Event `protobuf:"bytes,4,rep,name=events,proto3" json:"events,omitempty"`
 	// What to give as after when the stream has to be opened again.
 	LastEvent int64 `protobuf:"varint,5,opt,name=last_event,json=lastEvent,proto3" json:"last_event,omitempty"`
-	// Another number than before means that something about the Spaces is not
-	// as it was: a page that shows them asks SpaceService again.
+	// Another number than before means that something about the Spaces, or
+	// about what agents did there, is not as it was: a page that shows them asks
+	// SpaceService again.
 	Spaces int64 `protobuf:"varint,6,opt,name=spaces,proto3" json:"spaces,omitempty"`
 	// All that are not archived, the latest talk first.
 	Rooms []*Room `protobuf:"bytes,7,rep,name=rooms,proto3" json:"rooms,omitempty"`
