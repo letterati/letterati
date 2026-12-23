@@ -20,7 +20,7 @@ COPY . .
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -tags webui -trimpath \
+    sh internal/space/daemonbin/build.sh && CGO_ENABLED=0 go build -tags webui,spaced -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" -o /out/letterati ./cmd/letterati && mkdir /out/data
 
 FROM gcr.io/distroless/static-debian13:nonroot

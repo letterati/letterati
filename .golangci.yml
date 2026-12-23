@@ -21,12 +21,23 @@ linters:
     depguard:
       rules:
         connect-only-in-rpcapi:
-          files: ["$all", "!**/internal/rpcapi/**", "!**/rpc/**"]
+          files: ["$all", "!**/internal/rpcapi/**", "!**/internal/space/**", "!**/rpc/**"]
           deny:
             - pkg: connectrpc.com/connect
-              desc: Connect stays in internal/rpcapi
+              desc: Connect stays in internal/rpcapi, and in internal/space for the Space daemon
             - pkg: github.com/letterati/letterati/rpc
-              desc: the generated API stays in internal/rpcapi
+              desc: the generated API stays in internal/rpcapi, the Space daemon's in internal/space
+        # Two protocols, and each side knows only its own.
+        daemon-protocol-only-in-space:
+          files: ["**/internal/rpcapi/**"]
+          deny:
+            - pkg: github.com/letterati/letterati/rpc/letterati/space
+              desc: the Space daemon's protocol stays in internal/space
+        page-api-not-in-space:
+          files: ["**/internal/space/**"]
+          deny:
+            - pkg: github.com/letterati/letterati/rpc/letterati/v1
+              desc: the Web UI's API stays in internal/rpcapi
     # Rules that depend on time read clock.Clock, so tests can drive it.
     forbidigo:
       analyze-types: true
@@ -40,9 +51,16 @@ linters:
     rules:
       - path: internal/clock/
         linters: [forbidigo]
+      # The Space daemon runs alone on another machine: no test drives its
+      # clock.
+      - path: internal/space/daemon/
+        linters: [forbidigo]
       # Polling for a goroutine to reach the fake clock takes real time.
       - path: _test\.go
         linters: [forbidigo]
+      # The Space tests run real programs and break real connections.
+      - path: internal/space/(.*_test\.go|spacetest/)
+        linters: [forbidigo, gosec, noctx]
 
 formatters:
   enable:

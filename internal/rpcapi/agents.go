@@ -66,6 +66,7 @@ func (s *agentService) WithdrawLetter(ctx context.Context, req *connect.Request[
 	if err := s.Agents.Withdraw(ctx, id); err != nil {
 		return nil, agentError(err)
 	}
+	s.Spaces.Notify() // it may have had some
 	return connect.NewResponse(&letterativ1.WithdrawLetterResponse{}), nil
 }
 

@@ -1,0 +1,98 @@
+-- name: ListSpaces :many
+SELECT * FROM spaces ORDER BY created_at, id;
+
+-- name: GetSpace :one
+SELECT * FROM spaces WHERE id = @id;
+
+-- name: LockSpace :one
+-- Whoever changes a Space or who has it does so one after another. The lock
+-- lets a command be written down meanwhile, which refers to the row.
+SELECT * FROM spaces WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: InsertSpace :exec
+INSERT INTO spaces (id, name, kind, config, private_key, created_at)
+VALUES (@id, @name, @kind, @config, @private_key, @now);
+
+-- name: UpdateSpace :exec
+UPDATE spaces SET name = @name, enabled = @enabled, config = @config, private_key = @private_key WHERE id = @id;
+
+-- name: DeleteSpace :exec
+DELETE FROM spaces WHERE id = @id;
+
+-- name: ListGrants :many
+SELECT * FROM space_grants ORDER BY space_id, created_at, agent_id;
+
+-- name: ListGrantsOf :many
+SELECT * FROM space_grants WHERE space_id = @space_id;
+
+-- name: GetGrant :one
+SELECT * FROM space_grants WHERE space_id = @space_id AND agent_id = @agent_id;
+
+-- name: HoldGrant :one
+-- Whoever takes the Space back waits until this transaction is over.
+SELECT mode FROM space_grants WHERE space_id = @space_id AND agent_id = @agent_id FOR SHARE;
+
+-- name: ListSpacesOf :many
+-- The main one first, then the oldest.
+SELECT sqlc.embed(s), sqlc.embed(g)
+FROM space_grants g
+JOIN spaces s ON s.id = g.space_id
+WHERE g.agent_id = @agent_id
+ORDER BY g.main DESC, g.created_at, s.id;
+
+-- name: HasExclusiveSpace :one
+SELECT EXISTS (SELECT FROM space_grants WHERE agent_id = @agent_id AND mode = 'exclusive');
+
+-- name: PutGrant :exec
+INSERT INTO space_grants (space_id, agent_id, mode, note, main, created_at)
+VALUES (@space_id, @agent_id, @mode, @note, @main, @now)
+ON CONFLICT (space_id, agent_id) DO UPDATE SET mode = excluded.mode, note = excluded.note, main = excluded.main;
+
+-- name: DeleteGrant :execrows
+DELETE FROM space_grants WHERE space_id = @space_id AND agent_id = @agent_id;
+
+-- name: DeleteGrants :exec
+DELETE FROM space_grants WHERE space_id = @space_id;
+
+-- name: ClearMain :exec
+UPDATE space_grants SET main = false WHERE agent_id = @agent_id AND main;
+
+-- name: SetMain :exec
+-- After ClearMain: the index is checked row by row, so one statement that
+-- moves it could clash with itself.
+UPDATE space_grants SET main = true WHERE space_id = @space_id AND agent_id = @agent_id;
+
+-- name: RecordProcess :exec
+INSERT INTO space_processes (space_id, process_id, agent_id, started_at)
+VALUES (@space_id, @process_id, @agent_id, @now)
+ON CONFLICT DO NOTHING;
+
+-- name: OwnsProcess :one
+SELECT EXISTS (
+    SELECT FROM space_processes
+    WHERE space_id = @space_id AND process_id = @process_id AND agent_id = @agent_id::uuid AND NOT ending
+);
+
+-- name: ListProcessesOf :many
+SELECT process_id FROM space_processes
+WHERE space_id = @space_id AND agent_id = @agent_id::uuid AND NOT ending;
+
+-- name: ListProcessesIn :many
+SELECT process_id FROM space_processes WHERE space_id = @space_id;
+
+-- name: ListEndingProcesses :many
+SELECT process_id FROM space_processes WHERE space_id = @space_id AND (ending OR agent_id IS NULL);
+
+-- name: CountEndingProcesses :many
+SELECT space_id, count(*)::integer AS ending FROM space_processes
+WHERE ending OR agent_id IS NULL
+GROUP BY space_id;
+
+-- name: ListOldProcesses :many
+SELECT process_id FROM space_processes WHERE space_id = @space_id AND started_at < @before;
+
+-- name: EndProcessesOf :exec
+UPDATE space_processes SET ending = true WHERE space_id = @space_id AND agent_id = @agent_id::uuid;
+
+-- name: ForgetProcesses :exec
+DELETE FROM space_processes WHERE space_id = @space_id AND process_id = ANY (@process_ids::text[]);

@@ -77,7 +77,10 @@ type WatchResponse struct {
 	// What happened since the last answer, in any conversation.
 	Events []*Event `protobuf:"bytes,4,rep,name=events,proto3" json:"events,omitempty"`
 	// What to give as after when the stream has to be opened again.
-	LastEvent     int64 `protobuf:"varint,5,opt,name=last_event,json=lastEvent,proto3" json:"last_event,omitempty"`
+	LastEvent int64 `protobuf:"varint,5,opt,name=last_event,json=lastEvent,proto3" json:"last_event,omitempty"`
+	// Another number than before means that something about the Spaces is not
+	// as it was: a page that shows them asks SpaceService again.
+	Spaces        int64 `protobuf:"varint,6,opt,name=spaces,proto3" json:"spaces,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -147,6 +150,13 @@ func (x *WatchResponse) GetLastEvent() int64 {
 	return 0
 }
 
+func (x *WatchResponse) GetSpaces() int64 {
+	if x != nil {
+		return x.Spaces
+	}
+	return 0
+}
+
 var File_letterati_v1_system_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_system_proto_rawDesc = "" +
@@ -154,7 +164,7 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/conversations.proto\"3\n" +
 	"\fWatchRequest\x12\x19\n" +
 	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01B\b\n" +
-	"\x06_after\"\xdd\x01\n" +
+	"\x06_after\"\xf5\x01\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -162,7 +172,8 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\x06agents\x18\x03 \x03(\v2\x13.letterati.v1.AgentR\x06agents\x12+\n" +
 	"\x06events\x18\x04 \x03(\v2\x13.letterati.v1.EventR\x06events\x12\x1d\n" +
 	"\n" +
-	"last_event\x18\x05 \x01(\x03R\tlastEvent2S\n" +
+	"last_event\x18\x05 \x01(\x03R\tlastEvent\x12\x16\n" +
+	"\x06spaces\x18\x06 \x01(\x03R\x06spaces2S\n" +
 	"\rSystemService\x12B\n" +
 	"\x05Watch\x12\x1a.letterati.v1.WatchRequest\x1a\x1b.letterati.v1.WatchResponse0\x01B\xad\x01\n" +
 	"\x10com.letterati.v1B\vSystemProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"

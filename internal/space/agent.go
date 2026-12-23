@@ -1,0 +1,456 @@
+package space
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/types/known/durationpb"
+
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db"
+	"github.com/letterati/letterati/internal/db/dbq"
+	spacev1 "github.com/letterati/letterati/rpc/letterati/space/v1"
+)
+
+var (
+	// ErrNotConnected means nothing can be done there right now.
+	ErrNotConnected = errors.New("the Space is not connected")
+	// ErrUncertain means that nobody knows whether a command started.
+	ErrUncertain = errors.New("the command may have started or not")
+	// ErrMissing means that the agent has no such process, or that there is
+	// no such file; ErrFileExists that a new file's name is taken. The daemon's
+	// come as an InvalidError.
+	ErrMissing    = errors.New("not found")
+	ErrFileExists = errors.New("the file is there already")
+)
+
+// InvalidError is a mistake in what the caller gave, in words for it.
+type InvalidError struct {
+	Reason string
+	is     error // ErrMissing, ErrFileExists or nil
+}
+
+func (e *InvalidError) Error() string { return e.Reason }
+
+// Is tells the mistakes a caller handles apart.
+func (e *InvalidError) Is(target error) bool { return e.is != nil && target == e.is }
+
+// Agent is what one agent can do in the Spaces it has. Every call looks
+// whether it has the Space: without a grant the answer is ErrNotFound, just
+// as when there is no such Space. A call that waits looks again each time it
+// goes on.
+type Agent struct {
+	m  *Manager
+	id uuid.UUID
+}
+
+// As returns what an agent can do.
+func (m *Manager) As(agent uuid.UUID) Agent { return Agent{m, agent} }
+
+// Granted is a Space as the agent that has it sees it: it does not learn who
+// else does.
+type Granted struct {
+	ID   uuid.UUID
+	Name string
+	Grant
+	State State
+	// Info is set while connected.
+	Info *Info
+}
+
+// Spaces returns those the agent has, its main one first.
+func (a Agent) Spaces(ctx context.Context) ([]Granted, error) {
+	rows, err := dbq.New(a.m.o.Pool).ListSpacesOf(ctx, a.id)
+	if err != nil {
+		return nil, fmt.Errorf("list the Spaces of agent %s: %w", a.id, err)
+	}
+	out := make([]Granted, len(rows))
+	for i, r := range rows {
+		l := a.m.now(r.Space)
+		out[i] = Granted{ID: r.Space.ID, Name: r.Space.Name, Grant: grant(r.SpaceGrant), State: l.state, Info: l.info}
+	}
+	return out, nil
+}
+
+// check fails unless the agent has the Space and, when one is named, the
+// process.
+func (a Agent) check(ctx context.Context, space uuid.UUID, process string) error {
+	q := dbq.New(a.m.o.Pool)
+	_, err := q.GetGrant(ctx, dbq.GetGrantParams{SpaceID: space, AgentID: a.id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("look up a grant: %w", err)
+	}
+	if process == "" {
+		return nil
+	}
+	owns, err := q.OwnsProcess(ctx, dbq.OwnsProcessParams{SpaceID: space, ProcessID: process, AgentID: a.id})
+	if err != nil {
+		return fmt.Errorf("look up a process: %w", err)
+	}
+	if !owns {
+		return missing(process)
+	}
+	return nil
+}
+
+// missing is what the daemon says of an id it does not know: another agent's
+// process is no different.
+func missing(process string) error {
+	return &InvalidError{Reason: "no process has the id " + say(process, 64), is: ErrMissing}
+}
+
+// connection returns the open connection to a Space, after check.
+func (a Agent) connection(ctx context.Context, space uuid.UUID, process string) (*connection, error) {
+	if err := a.check(ctx, space, process); err != nil {
+		return nil, err
+	}
+	return a.m.connection(space)
+}
+
+// await is connection, but waits while one is being made.
+func (a Agent) await(ctx context.Context, space uuid.UUID, process string) (*connection, error) {
+	for {
+		a.m.mu.Lock()
+		mc, changed := a.m.machines[space], a.m.changed
+		var l live
+		if mc != nil {
+			l = mc.live
+		}
+		a.m.mu.Unlock()
+		if err := a.check(ctx, space, process); err != nil {
+			return nil, err
+		}
+		if l.conn != nil {
+			return l.conn, nil
+		}
+		// Nobody is trying: waiting would never end. A Space with no loop yet
+		// is one Run has not seen.
+		if mc != nil && l.state.waits() {
+			return nil, ErrNotConnected
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-changed:
+		}
+	}
+}
+
+// errCutOff is a stream that ended without its last message.
+var errCutOff = errors.New("the stream ended early")
+
+// again runs a call that is safe to repeat until it gets through. It gives
+// up when nobody is trying to connect any more.
+func (a Agent) again(ctx context.Context, space uuid.UUID, process string, call func(*connection) error) error {
+	for {
+		c, err := a.await(ctx, space, process)
+		if err != nil {
+			return err
+		}
+		err = call(c)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil || (!broken(err) && !errors.Is(err, errCutOff)) {
+			return c.failed(err)
+		}
+		c.check()
+		if err := clock.Sleep(ctx, a.m.o.Clock, 200*time.Millisecond); err != nil {
+			return err
+		}
+	}
+}
+
+// ProcessState is how a command stands.
+type ProcessState string
+
+const (
+	ProcessRunning  ProcessState = "running"
+	ProcessExited   ProcessState = "exited"
+	ProcessStopped  ProcessState = "stopped"
+	ProcessTimedOut ProcessState = "timed_out"
+	// ProcessFailed means it never ran.
+	ProcessFailed ProcessState = "failed"
+	// ProcessLost means nobody saw it end.
+	ProcessLost ProcessState = "lost"
+)
+
+var processStates = map[spacev1.ProcessState]ProcessState{
+	spacev1.ProcessState_PROCESS_STATE_RUNNING:   ProcessRunning,
+	spacev1.ProcessState_PROCESS_STATE_EXITED:    ProcessExited,
+	spacev1.ProcessState_PROCESS_STATE_STOPPED:   ProcessStopped,
+	spacev1.ProcessState_PROCESS_STATE_TIMED_OUT: ProcessTimedOut,
+	spacev1.ProcessState_PROCESS_STATE_FAILED:    ProcessFailed,
+	spacev1.ProcessState_PROCESS_STATE_LOST:      ProcessLost,
+}
+
+// Process is a command in a Space.
+type Process struct {
+	ID          string
+	Command     string
+	State       ProcessState
+	ExitCode    int
+	Error       string
+	StartedAt   time.Time
+	EndedAt     time.Time // zero while it runs
+	OutputBytes int64
+	// OutputPath is the file in the Space with all of the output.
+	OutputPath string
+}
+
+// Ended reports whether the command is over, one way or another.
+func (p Process) Ended() bool { return p.State != ProcessRunning }
+
+func process(p *spacev1.Process) Process {
+	out := Process{
+		ID: say(p.GetId(), 64), Command: Clean(p.GetCommand()), State: processStates[p.GetState()], ExitCode: int(p.GetExitCode()),
+		Error: say(p.GetError(), maxReason), StartedAt: p.GetStartedAt().AsTime(), OutputBytes: max(p.GetOutputBytes(), 0),
+		OutputPath: say(p.GetOutputPath(), maxPath),
+	}
+	if out.State == "" {
+		out.State = ProcessLost // nothing the core knows
+	}
+	if p.GetEndedAt() != nil {
+		out.EndedAt = p.GetEndedAt().AsTime()
+	}
+	return out
+}
+
+// Command is what to run.
+type Command struct {
+	// ID names the process: lowercase letters, digits and dashes, at most
+	// 64. The same id again starts nothing, so a core that was killed can
+	// ask once more. Empty makes one.
+	ID      string
+	Command string
+	// Directory is empty for the home directory.
+	Directory string
+	// InitialInput is what it reads first. The input ends there, unless
+	// KeepInput keeps it open for WriteInput.
+	InitialInput []byte
+	KeepInput    bool
+	// Timeout ends it; zero means no limit.
+	Timeout time.Duration
+}
+
+var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+// Start starts a command. It runs until it ends, whatever happens to the
+// connection. With ErrUncertain, nobody knows whether it runs; Wait and
+// Process find out later, and Stop makes sure that it does not.
+func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, error) {
+	if c.ID == "" {
+		c.ID = uuid.Must(uuid.NewV7()).String()
+	}
+	switch {
+	case !idPattern.MatchString(c.ID):
+		return Process{}, &InvalidError{Reason: "a process id has lowercase letters, digits and dashes, at most 64"}
+	case strings.TrimSpace(c.Command) == "":
+		return Process{}, &InvalidError{Reason: "the command is empty"}
+	case strings.ContainsRune(c.Command, 0):
+		return Process{}, &InvalidError{Reason: "the command has a NUL in it"}
+	}
+	if _, err := a.connection(ctx, space, ""); err != nil {
+		return Process{}, err
+	}
+	if err := a.m.pass(ctx, hold{space, a.id}, hold{space: space}); err != nil {
+		return Process{}, err
+	}
+	if err := a.record(ctx, space, c.ID); err != nil {
+		return Process{}, err
+	}
+	req := &spacev1.StartProcessRequest{Id: c.ID, Command: c.Command, Directory: c.Directory, InitialInput: c.InitialInput, Input: c.KeepInput}
+	if c.Timeout > 0 {
+		req.Timeout = durationpb.New(c.Timeout)
+	}
+	var p Process
+	// With one id for every try, an answer lost on the way does not start
+	// the command twice.
+	err := a.again(ctx, space, c.ID, func(c *connection) error {
+		res, err := c.client.StartProcess(ctx, connect.NewRequest(req))
+		if err == nil {
+			p = process(res.Msg.GetProcess())
+		}
+		return err
+	})
+	// The Space taken back meanwhile is no uncertainty: whatever started
+	// there ends.
+	if _, bad := errors.AsType[*InvalidError](err); err != nil && !bad && !errors.Is(err, ErrNotFound) {
+		err = fmt.Errorf("%w: %w", ErrUncertain, err)
+	}
+	return p, err
+}
+
+// record writes down whose a command is before it can run. It holds the
+// grant meanwhile, so that whoever takes the Space back finds the command.
+func (a Agent) record(ctx context.Context, space uuid.UUID, id string) error {
+	err := db.InTx(ctx, a.m.o.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if _, err := q.HoldGrant(ctx, dbq.HoldGrantParams{SpaceID: space, AgentID: a.id}); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if err := q.RecordProcess(ctx, dbq.RecordProcessParams{SpaceID: space, ProcessID: id, AgentID: &a.id, Now: a.m.o.Clock.Now()}); err != nil {
+			return err
+		}
+		owns, err := q.OwnsProcess(ctx, dbq.OwnsProcessParams{SpaceID: space, ProcessID: id, AgentID: a.id})
+		if err == nil && !owns {
+			err = &InvalidError{Reason: "this process id cannot be used"}
+		}
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("write down a command: %w", err)
+	}
+	return nil
+}
+
+// Process says how a command stands.
+func (a Agent) Process(ctx context.Context, space uuid.UUID, id string) (Process, error) {
+	c, err := a.connection(ctx, space, id)
+	if err != nil {
+		return Process{}, err
+	}
+	res, err := c.client.GetProcess(ctx, connect.NewRequest(&spacev1.GetProcessRequest{Id: id}))
+	if err != nil {
+		return Process{}, c.failed(err)
+	}
+	return process(res.Msg.GetProcess()), nil
+}
+
+// Processes lists the running and the recently ended commands of the agent,
+// newest first.
+func (a Agent) Processes(ctx context.Context, space uuid.UUID) ([]Process, error) {
+	c, err := a.connection(ctx, space, "")
+	if err != nil {
+		return nil, err
+	}
+	ids, err := dbq.New(a.m.o.Pool).ListProcessesOf(ctx, dbq.ListProcessesOfParams{SpaceID: space, AgentID: a.id})
+	if err != nil {
+		return nil, fmt.Errorf("list the processes: %w", err)
+	}
+	res, err := c.client.ListProcesses(ctx, connect.NewRequest(&spacev1.ListProcessesRequest{Ids: ids}))
+	if err != nil {
+		return nil, c.failed(err)
+	}
+	var out []Process
+	for _, p := range res.Msg.GetProcesses() {
+		if slices.Contains(ids, p.GetId()) {
+			out = append(out, process(p))
+		}
+	}
+	return out, nil
+}
+
+// Wait returns how a command ended, once it has. It outlasts a broken
+// connection, as long as somebody tries to connect again.
+func (a Agent) Wait(ctx context.Context, space uuid.UUID, id string) (Process, error) {
+	var p Process
+	err := a.again(ctx, space, id, func(c *connection) error {
+		res, err := c.client.WaitProcess(ctx, connect.NewRequest(&spacev1.WaitProcessRequest{Id: id}))
+		if err != nil {
+			return err
+		}
+		if p = process(res.Msg.GetProcess()); !p.Ended() {
+			return errCutOff
+		}
+		return nil
+	})
+	return p, err
+}
+
+// WriteInput writes to a command started with KeepInput; end closes its
+// input afterwards.
+func (a Agent) WriteInput(ctx context.Context, space uuid.UUID, id string, data []byte, end bool) error {
+	c, err := a.connection(ctx, space, id)
+	if err != nil {
+		return err
+	}
+	_, err = c.client.WriteInput(ctx, connect.NewRequest(&spacev1.WriteInputRequest{Id: id, Data: data, Close: end}))
+	return c.failed(err)
+}
+
+// Follow passes a command's output from offset on to fn until the command
+// has ended, and returns how it ended. It goes on where it was after the
+// connection breaks.
+func (a Agent) Follow(ctx context.Context, space uuid.UUID, id string, offset int64, fn func([]byte) error) (Process, error) {
+	var end Process
+	var stopped error // fn's own error: not the connection's
+	err := a.again(ctx, space, id, func(c *connection) error {
+		stream, err := c.client.FollowOutput(ctx, connect.NewRequest(&spacev1.FollowOutputRequest{Id: id, Offset: offset, Follow: true}))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = stream.Close() }()
+		for stream.Receive() {
+			if data := stream.Msg().GetData(); len(data) > 0 {
+				if stopped = fn(data); stopped != nil {
+					return nil
+				}
+				offset += int64(len(data))
+			}
+			if p := stream.Msg().GetProcess(); p != nil {
+				end = process(p)
+				return nil
+			}
+		}
+		if err := stream.Err(); err != nil {
+			return err
+		}
+		return errCutOff
+	})
+	if stopped != nil {
+		err = stopped
+	}
+	return end, err
+}
+
+// Output returns at most limit bytes of a command's output from offset on;
+// a negative offset counts from the end.
+func (a Agent) Output(ctx context.Context, space uuid.UUID, id string, offset int64, limit int) ([]byte, error) {
+	c, err := a.connection(ctx, space, id)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := c.client.FollowOutput(ctx, connect.NewRequest(&spacev1.FollowOutputRequest{Id: id, Offset: offset}))
+	if err != nil {
+		return nil, c.failed(err)
+	}
+	defer func() { _ = stream.Close() }()
+	var out []byte
+	for len(out) < limit && stream.Receive() {
+		out = append(out, stream.Msg().GetData()...)
+	}
+	if err := stream.Err(); err != nil {
+		return nil, c.failed(err)
+	}
+	return out[:min(len(out), limit)], nil
+}
+
+// Stop ends a command and what it started, but for what made a session of its
+// own. One that has not started yet never will.
+func (a Agent) Stop(ctx context.Context, space uuid.UUID, id string) (Process, error) {
+	c, err := a.connection(ctx, space, id)
+	if err != nil {
+		return Process{}, err
+	}
+	res, err := c.client.StopProcess(ctx, connect.NewRequest(&spacev1.StopProcessRequest{Id: id}))
+	if err != nil {
+		return Process{}, c.failed(err)
+	}
+	return process(res.Msg.GetProcess()), nil
+}

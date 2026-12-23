@@ -1,0 +1,299 @@
+// Package spacetest gives a test a connected Space: a user on the
+// SSH test machine and the daemon, built from this source.
+package spacetest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/testpg"
+	"github.com/letterati/letterati/internal/testssh"
+	"github.com/letterati/letterati/internal/vault"
+)
+
+// Daemons builds two versions of the daemon: an upgrade.
+var Daemons = sync.OnceValues(func() ([2][]byte, error) {
+	var out [2][]byte
+	dir, err := os.MkdirTemp("", "spaced")
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	for i := range out {
+		path := filepath.Join(dir, "spaced")
+		cmd := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w -buildid="+strconv.Itoa(i), "-o", path, "github.com/letterati/letterati/cmd/letterati-spaced")
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if b, err := cmd.CombinedOutput(); err != nil {
+			return out, fmt.Errorf("%w: %s", err, b)
+		}
+		if out[i], err = os.ReadFile(path); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+})
+
+// Wire passes TCP to the test machine, so a test can break the connection.
+type Wire struct {
+	ln     net.Listener
+	target string
+
+	mu    sync.Mutex
+	conns []net.Conn
+	// silent swallows everything: a cable pulled out.
+	silent bool
+}
+
+func newWire(t testing.TB, target string) *Wire {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &Wire{ln: ln, target: target}
+	t.Cleanup(func() {
+		_ = ln.Close()
+		w.Cut()
+	})
+	go func() {
+		for {
+			in, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			out, err := net.Dial("tcp", target)
+			if err != nil {
+				_ = in.Close()
+				continue
+			}
+			w.mu.Lock()
+			w.conns = append(w.conns, in, out)
+			w.mu.Unlock()
+			go w.pass(in, out)
+			go w.pass(out, in)
+		}
+	}()
+	return w
+}
+
+func (w *Wire) pass(from, to net.Conn) {
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := from.Read(buf)
+		w.mu.Lock()
+		silent := w.silent
+		w.mu.Unlock()
+		if n > 0 && !silent {
+			_, _ = to.Write(buf[:n])
+		}
+		if err != nil {
+			_ = to.Close()
+			return
+		}
+	}
+}
+
+// Cut closes every connection.
+func (w *Wire) Cut() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, c := range w.conns {
+		_ = c.Close()
+	}
+	w.conns = nil
+}
+
+// Silence swallows everything from now on, or stops doing so.
+func (w *Wire) Silence(on bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.silent = on
+}
+
+// Fixture is a core's Manager with a database of its own and a machine to
+// connect to.
+type Fixture struct {
+	T       *testing.T
+	Machine *testssh.Machine
+	Wire    *Wire
+	Pool    *pgxpool.Pool
+	Bell    *bell.Bell
+	// KeyFile is the vault's, which the next core Core starts opens.
+	KeyFile string
+	// ID is the Space Attach or Connect added, Agent the one Connect gave it
+	// to.
+	ID    uuid.UUID
+	Agent uuid.UUID
+	*space.Manager
+	// StopCore ends the Manager.
+	StopCore func()
+}
+
+// New starts a Manager that has no Space yet.
+func New(t *testing.T) *Fixture {
+	t.Helper()
+	m := testssh.New(t)
+	f := &Fixture{T: t, Machine: m, Wire: newWire(t, net.JoinHostPort(m.Host, strconv.Itoa(m.Port))), Pool: testpg.Pool(t), Bell: &bell.Bell{}, KeyFile: filepath.Join(t.TempDir(), "key")}
+	f.Agent = f.NewAgent()
+	f.Core(0)
+	return f
+}
+
+// NewAgent makes an agent that has no Space.
+func (f *Fixture) NewAgent() uuid.UUID {
+	f.T.Helper()
+	id := uuid.New()
+	_, err := f.Pool.Exec(f.T.Context(), `WITH p AS (INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'agent', 'Test', now()) RETURNING id),
+			c AS (INSERT INTO conversations (id, created_at) VALUES ($1, now()) RETURNING id)
+		INSERT INTO agents (person_id, main_conversation_id, about, user_name, language) SELECT p.id, c.id, '', '', 'en' FROM p, c`, id)
+	if err != nil {
+		f.T.Fatal(err)
+	}
+	return id
+}
+
+// Core starts a core with one of the daemon's builds; an earlier one stops.
+func (f *Fixture) Core(build int) {
+	f.T.Helper()
+	if f.StopCore != nil {
+		f.StopCore()
+	}
+	bins, err := Daemons()
+	if err != nil {
+		f.T.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(f.T.Output(), nil))
+	v, err := vault.Open(f.KeyFile, log)
+	if err != nil {
+		f.T.Fatal(err)
+	}
+	f.Manager = space.New(space.Options{
+		Pool: f.Pool, Vault: v, Clock: clock.Real{}, Log: log, Bell: f.Bell,
+		Daemon: func(arch string) ([]byte, error) {
+			if arch != runtime.GOARCH {
+				return nil, errors.New("another architecture")
+			}
+			return bins[build], nil
+		},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	m := f.Manager
+	go func() {
+		m.Run(ctx)
+		close(done)
+	}()
+	var once sync.Once
+	f.StopCore = func() {
+		once.Do(func() {
+			cancel()
+			<-done
+		})
+	}
+	f.T.Cleanup(f.StopCore)
+}
+
+// Place is the machine, over the wire.
+func (f *Fixture) Place() space.Place {
+	a := f.Wire.ln.Addr().(*net.TCPAddr)
+	return space.Place{Name: "Test", Host: "127.0.0.1", Port: a.Port, User: f.Machine.User}
+}
+
+// Get returns a Space as the user sees it, or space.ErrNotFound.
+func (f *Fixture) Get(id uuid.UUID) (space.Space, error) {
+	all, err := f.Spaces(f.T.Context())
+	if err != nil {
+		return space.Space{}, err
+	}
+	for _, s := range all {
+		if s.ID == id {
+			return s, nil
+		}
+	}
+	return space.Space{}, space.ErrNotFound
+}
+
+// Await waits for the connection to stand like this.
+func (f *Fixture) Await(want space.State) space.Space {
+	f.T.Helper()
+	return f.AwaitSpace(f.ID, want)
+}
+
+// AwaitSpace waits for the connection to a Space to stand like this.
+func (f *Fixture) AwaitSpace(id uuid.UUID, want space.State) space.Space {
+	f.T.Helper()
+	var s space.Space
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		var err error
+		if s, err = f.Get(id); err != nil {
+			f.T.Fatal(err)
+		}
+		if s.State == want {
+			return s
+		}
+	}
+	f.T.Fatalf("state = %s (%v), want %s", s.State, s.Problem, want)
+	return s
+}
+
+// Connect connects the test machine and gives it to Agent alone.
+func (f *Fixture) Connect() space.Space {
+	f.T.Helper()
+	s := f.Attach()
+	f.Give(s.ID, f.Agent, space.Exclusive)
+	return s
+}
+
+// Give gives a Space to an agent.
+func (f *Fixture) Give(id, agent uuid.UUID, mode space.Mode) {
+	f.T.Helper()
+	if err := f.Grant(f.T.Context(), id, agent, mode, ""); err != nil {
+		f.T.Fatal(err)
+	}
+}
+
+// Attach connects the test machine; nobody has it yet.
+func (f *Fixture) Attach() space.Space {
+	f.T.Helper()
+	f.ID = f.attach(f.Place(), f.Machine)
+	return f.Await(space.StateConnected)
+}
+
+// AttachAnother connects another machine under a name; nobody has it yet.
+func (f *Fixture) AttachAnother(name string) (space.Space, *testssh.Machine) {
+	f.T.Helper()
+	m := testssh.New(f.T)
+	id := f.attach(space.Place{Name: name, Host: m.Host, Port: m.Port, User: m.User}, m)
+	return f.AwaitSpace(id, space.StateConnected), m
+}
+
+func (f *Fixture) attach(p space.Place, m *testssh.Machine) uuid.UUID {
+	f.T.Helper()
+	ctx := f.T.Context()
+	id, err := f.Create(ctx, p)
+	if err != nil {
+		f.T.Fatal(err)
+	}
+	s := f.AwaitSpace(id, space.StateConfirmHostKey)
+	m.Authorize(s.PublicKey)
+	if err := f.ConfirmHostKey(ctx, id, s.HostKeyFingerprint); err != nil {
+		f.T.Fatal(err)
+	}
+	return id
+}

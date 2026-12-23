@@ -1,0 +1,281 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// SpaceService is about the Spaces: machines on which agents run programs.
+// The user connects one, and gives it to an agent for its own or lets some
+// use it. WatchResponse.spaces tells when to ask again.
+//
+// Where a call fails for a reason the page can explain, the error carries a
+// SpaceError. A Space that is not there is NotFound.
+service SpaceService {
+  rpc ListSpaces(ListSpacesRequest) returns (ListSpacesResponse);
+  // CreateSpace adds a machine with a key pair of its own. The user puts the
+  // public key on the machine and confirms the host's key.
+  rpc CreateSpace(CreateSpaceRequest) returns (CreateSpaceResponse);
+  // UpdateSpace changes the name and the place. At another host or port the
+  // host's key has to be confirmed again. A command that runs at the place
+  // before goes on there.
+  rpc UpdateSpace(UpdateSpaceRequest) returns (UpdateSpaceResponse);
+  // ConfirmHostKey accepts the key the host answers with, by the fingerprint
+  // the user saw.
+  rpc ConfirmHostKey(ConfirmHostKeyRequest) returns (ConfirmHostKeyResponse);
+  // SetSpaceEnabled connects or disconnects. Programs on the machine go on.
+  rpc SetSpaceEnabled(SetSpaceEnabledRequest) returns (SetSpaceEnabledResponse);
+  // RetrySpace tries to connect now.
+  rpc RetrySpace(RetrySpaceRequest) returns (RetrySpaceResponse);
+  // RenewSpaceKey makes a new key pair. The core gets in again once the new
+  // public key is on the machine.
+  rpc RenewSpaceKey(RenewSpaceKeyRequest) returns (RenewSpaceKeyResponse);
+  // DeleteSpace forgets a Space, after it ended the commands agents run
+  // there. Files on the machine stay. When it is not connected, nothing on
+  // the machine changes: the commands go on, and the user removes the file
+  // ~/.letterati/registration before the machine can be added again.
+  rpc DeleteSpace(DeleteSpaceRequest) returns (DeleteSpaceResponse);
+
+  // GrantSpace gives a Space to an agent that does not have it yet. The
+  // first one an agent has to itself becomes its main one.
+  rpc GrantSpace(GrantSpaceRequest) returns (GrantSpaceResponse);
+  // ChangeGrant changes how an agent has a Space, and the note.
+  rpc ChangeGrant(ChangeGrantRequest) returns (ChangeGrantResponse);
+  // RevokeSpace takes a Space back from an agent, after it ended the
+  // commands the agent runs there. When it is not connected, the agent loses
+  // it at once, and the commands end when it is back.
+  rpc RevokeSpace(RevokeSpaceRequest) returns (RevokeSpaceResponse);
+  // SetMainSpace makes a Space an agent has to itself its main one.
+  rpc SetMainSpace(SetMainSpaceRequest) returns (SetMainSpaceResponse);
+}
+
+message Space {
+  string id = 1;
+  SpacePlace place = 2;
+  bool enabled = 3;
+  SpaceState state = 4;
+  // Why the last try to connect failed; only in SPACE_STATE_FAILED.
+  ConnectionProblem problem = 5;
+  // When the next try is; only in SPACE_STATE_FAILED.
+  google.protobuf.Timestamp retry_at = 6;
+  // A line for authorized_keys.
+  string public_key = 7;
+  // The one to confirm in SPACE_STATE_CONFIRM_HOST_KEY, otherwise the one
+  // that was; as ssh-keygen -l prints it.
+  string host_key_fingerprint = 8;
+  // Another key was confirmed here before: this may be another machine.
+  bool host_key_changed = 9;
+  // Only while it is connected.
+  Machine machine = 10;
+  google.protobuf.Timestamp connected_at = 11;
+  // Whom it is given to. Nobody else knows of it.
+  repeated SpaceGrant grants = 12;
+  // How many commands of agents it was taken back from may still run there;
+  // the core ends them as soon as it can.
+  int32 ending = 13;
+}
+
+message SpacePlace {
+  // Unique without regard to case.
+  string name = 1;
+  string host = 2;
+  int32 port = 3;
+  string user = 4;
+}
+
+enum SpaceState {
+  SPACE_STATE_UNSPECIFIED = 0;
+  SPACE_STATE_DISABLED = 1;
+  SPACE_STATE_CONNECTING = 2;
+  // Waits for the user, as do the next two.
+  SPACE_STATE_CONFIRM_HOST_KEY = 3;
+  // The user on that machine is registered with another core, or as another
+  // Space of this one. Nothing there was changed. It has to be deleted where
+  // it is registered, or the file ~/.letterati/registration removed.
+  SPACE_STATE_TAKEN = 4;
+  // The private key does not open any more: the core's key file is another
+  // one. RenewSpaceKey helps.
+  SPACE_STATE_KEY_LOST = 5;
+  SPACE_STATE_CONNECTED = 6;
+  // Waits for the next try.
+  SPACE_STATE_FAILED = 7;
+}
+
+message ConnectionProblem {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // Nothing answers at that host and port.
+    KIND_UNREACHABLE = 1;
+    // Something answers, but SSH does not come about.
+    KIND_HANDSHAKE = 2;
+    // The machine does not take the key: it is not in the user's
+    // authorized_keys, or there is no such user.
+    KIND_KEY_REFUSED = 3;
+    // Not Linux on x86_64 or arm64. detail says what it is.
+    KIND_UNSUPPORTED = 4;
+    // The daemon could not be put there or started.
+    KIND_INSTALL = 5;
+    // sshd does not forward to unix sockets: AllowStreamLocalForwarding and
+    // AllowTcpForwarding.
+    KIND_FORWARDING = 6;
+    // The daemon does not answer.
+    KIND_DAEMON = 7;
+    // This build of the core carries no daemon.
+    KIND_NO_DAEMON = 8;
+    // The connection was there and broke.
+    KIND_LOST = 9;
+  }
+  Kind kind = 1;
+  // What the system or the machine said, in its own words.
+  string detail = 2;
+}
+
+message Machine {
+  string os = 1;
+  string arch = 2;
+  string hostname = 3;
+  string user = 4;
+  string home = 5;
+  // Root, or sudo without a password.
+  bool administrator = 6;
+  uint64 disk_free_bytes = 7;
+  uint64 disk_total_bytes = 8;
+}
+
+enum GrantMode {
+  GRANT_MODE_UNSPECIFIED = 0;
+  // The agent has it to itself, as its own private place.
+  GRANT_MODE_EXCLUSIVE = 1;
+  // It is the user's own machine, and the agent may use it, as others may.
+  GRANT_MODE_AUTHORIZED = 2;
+}
+
+message SpaceGrant {
+  string agent_id = 1;
+  GrantMode mode = 2;
+  // What the user said when giving it.
+  string note = 3;
+  // Of all the agent's Spaces.
+  bool main = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+// SpaceError is why a call failed.
+message SpaceError {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // What was entered cannot be one: a name has 1 to 40 characters in one
+    // line, a host no scheme, user or port, and a note at most 1000.
+    KIND_NAME = 1;
+    KIND_HOST = 2;
+    KIND_PORT = 3;
+    KIND_USER = 4;
+    KIND_NOTE = 5;
+    KIND_NAME_TAKEN = 6;
+    // The host answers with another key now.
+    KIND_FINGERPRINT = 7;
+    // An agent cannot have it to itself while others have it.
+    KIND_NOT_ALONE = 8;
+    // An agent has it to itself, so no other can use it.
+    KIND_EXCLUSIVE = 9;
+    KIND_GRANTED_ALREADY = 10;
+    KIND_NOT_GRANTED = 11;
+    // Only a Space an agent has to itself can be its main one.
+    KIND_NOT_EXCLUSIVE = 12;
+    // A command there could not be ended, so nobody lost the Space.
+    KIND_STILL_RUNNING = 13;
+    KIND_NO_AGENT = 14;
+  }
+  Kind kind = 1;
+}
+
+message ListSpacesRequest {}
+
+message ListSpacesResponse {
+  // The oldest first.
+  repeated Space spaces = 1;
+}
+
+message CreateSpaceRequest {
+  SpacePlace place = 1;
+}
+
+message CreateSpaceResponse {
+  string space_id = 1;
+}
+
+message UpdateSpaceRequest {
+  string space_id = 1;
+  SpacePlace place = 2;
+}
+
+message UpdateSpaceResponse {}
+
+message ConfirmHostKeyRequest {
+  string space_id = 1;
+  string fingerprint = 2;
+}
+
+message ConfirmHostKeyResponse {}
+
+message SetSpaceEnabledRequest {
+  string space_id = 1;
+  bool enabled = 2;
+}
+
+message SetSpaceEnabledResponse {}
+
+message RetrySpaceRequest {
+  string space_id = 1;
+}
+
+message RetrySpaceResponse {}
+
+message RenewSpaceKeyRequest {
+  string space_id = 1;
+}
+
+message RenewSpaceKeyResponse {
+  string public_key = 1;
+}
+
+message DeleteSpaceRequest {
+  string space_id = 1;
+}
+
+message DeleteSpaceResponse {
+  // Whether the machine was reached: its commands are ended, and it can be
+  // added again.
+  bool cleaned = 1;
+}
+
+message GrantSpaceRequest {
+  string space_id = 1;
+  string agent_id = 2;
+  GrantMode mode = 3;
+  string note = 4;
+}
+
+message GrantSpaceResponse {}
+
+message ChangeGrantRequest {
+  string space_id = 1;
+  string agent_id = 2;
+  GrantMode mode = 3;
+  string note = 4;
+}
+
+message ChangeGrantResponse {}
+
+message RevokeSpaceRequest {
+  string space_id = 1;
+  string agent_id = 2;
+}
+
+message RevokeSpaceResponse {}
+
+message SetMainSpaceRequest {
+  string space_id = 1;
+  string agent_id = 2;
+}
+
+message SetMainSpaceResponse {}
