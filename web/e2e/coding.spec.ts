@@ -91,7 +91,7 @@ test("what is missing on the machine is said, with what to run there", async ({ 
   await expect(directory(page)).toBeVisible()
 
   // It cannot come together with an agent, and nobody is taken away for one.
-  await button(page, "Ferney").click()
+  await button(page, "Ferney").click({ force: true })
   await expect(page.getByRole("alert")).toContainText("Codex can’t come together")
   await expect(page.getByRole("button", { name: "Codex", pressed: true })).toBeVisible()
   await button(page, "Claude Code").click()
@@ -162,20 +162,21 @@ for (const who of ["Codex", "Claude Code"])
     const asks = page.getByRole("region", { name: new RegExp(who) }).filter({
       has: page.getByRole("button", { name: "Approve", exact: true }),
     })
-    await expect(asks.getByText("echo watered > a.txt")).toBeVisible()
+    await expect(asks.locator("pre", { hasText: "echo watered > a.txt" })).toBeVisible()
     await expect(page.locator("form").getByText("Waits for you")).toBeVisible()
     await expect(side(page).getByText("Waits for you")).toBeVisible()
     expect(run("ls code/plants")).toBe("")
     await button(page, "Approve").click()
 
-    await expect(asks.getByText("echo cut > b.txt")).toBeVisible()
+    await expect(asks.locator("pre", { hasText: "echo cut > b.txt" })).toBeVisible()
     await button(page, "Refuse").click()
     await page.getByRole("textbox", { name: /^Why not/ }).fill("Let it grow")
     await button(page, "Refuse").click()
 
     await expect(asks.getByText("+grown")).toBeVisible()
     await button(page, "Approve").click()
-    await expect(log(page).getByText("That is all.", { exact: true })).toBeVisible()
+    // Codex is told the reason as if the user had said it, and answers that.
+    await expect(log(page).getByRole("article", { name: `Message from ${who}` })).toBeVisible()
     await expect(side(page).getByText("Waits for you")).toHaveCount(0)
     expect(run("cd code/plants && cat a.txt c.txt && ls && rm *")).toBe(
       "watered\ngrown\na.txt\nc.txt\n",
@@ -223,7 +224,7 @@ test("what it works with is changed for the next turn", async ({ page }) => {
   const panel = page.getByRole("dialog")
   await panel.getByRole("button", { name: /^fake.small$/i }).click()
   await panel.getByRole("button", { name: "high" }).click()
-  await panel.getByRole("switch").click()
+  await panel.getByText("Works without asking", { exact: true }).click()
   await page.keyboard.press("Escape")
   await expect(
     page.getByRole("button", { name: /fake.small · high · Works without asking/i }),
