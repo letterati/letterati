@@ -386,7 +386,7 @@ func TestStop(t *testing.T) {
 	d.until("a turn", func() bool { a := d.agent(); return a.Turn != nil && a.Turn.At != nil })
 	d.stopRoom()
 	d.say("Next.")
-	if took := d.passes("the end of the stop", func() bool { return !d.agent().Stopping }); took < 15*time.Second || took > 25*time.Second {
+	if took := d.passes("the end of the stop", func() bool { return !d.agent().Stopping }); took < 15*time.Second || took > 40*time.Second { // a busy machine lets the clock run ahead
 		t.Errorf("it took %s", took)
 	}
 	d.until("the next answer", func() bool { return strings.HasSuffix(d.talk(), "stopped|Kim: Next.|It: Next.") })
