@@ -247,7 +247,9 @@ const Step = memo(function Step({ step, room, all }: { step: CodingStep; room: R
           quiet && "text-muted-foreground",
         )}
       >
-        <Sentence of={words(step, kind === Kind.HEARD ? room.said(step.event) : undefined)} />
+        <Sentence
+          of={words(step, room.directory, kind === Kind.HEARD ? room.said(step.event) : undefined)}
+        />
         {kind === Kind.EDIT && (
           <span className="label">
             <Lines added={sum(step.files, "added")} removed={sum(step.files, "removed")} />

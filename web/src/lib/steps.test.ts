@@ -16,7 +16,7 @@ import { byParent, outcome, runs, took, words } from "./steps"
 const step = (init: MessageInitShape<typeof CodingStepSchema>) =>
   create(CodingStepSchema, { state: State.DONE, ...init })
 const line = (init: MessageInitShape<typeof CodingStepSchema>, heard?: string) => {
-  const { say, what = "" } = words(step(init), heard)
+  const { say, what = "" } = words(step(init), "/srv/site", heard)
   return say({ what })
 }
 const { COMMAND, EDIT, LOOK, WEB, TOOL, AGENT, PLAN, HEARD, ASKED, WORDS, THOUGHT } = Kind
@@ -26,7 +26,8 @@ test("a step is one line, now or in the past", () => {
   expect(line({ kind: COMMAND, command })).toBe("Ran go test ./...")
   expect(line({ kind: COMMAND, command, state: State.RUNNING })).toBe("Running go test ./...")
   expect(line({ kind: LOOK, name: "Read", detail: "a/b.go" })).toBe("Read a/b.go")
-  expect(line({ kind: LOOK, name: "Grep", detail: "main" })).toContain("main")
+  expect(line({ kind: LOOK, name: "Read", detail: "/srv/site/a/b.go" })).toBe("Read a/b.go")
+  expect(line({ kind: LOOK, name: "Grep", detail: "main  /srv/site/a" })).toMatch(/main {2}a$/)
   // One nobody has thought of yet.
   expect(line({ kind: LOOK, name: "Peek", detail: "main" })).toBe("Used Peek main")
   expect(line({ kind: WEB, detail: "https://example.org/a" })).toBe("Read https://example.org/a")

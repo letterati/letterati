@@ -201,7 +201,7 @@ function Doing({
         ) : waits ? (
           <span className="label bg-waiting px-1.5 py-0.5 text-on-waiting">{m.coding_waits()}</span>
         ) : at ? (
-          <Sentence of={words(at, heard)} />
+          <Sentence of={words(at, place.directory, heard)} />
         ) : (
           (away ? m.coding_was_working : m.coding_working)()
         )}

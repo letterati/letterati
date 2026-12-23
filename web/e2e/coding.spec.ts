@@ -23,7 +23,7 @@ const run = (command: string) =>
 
 test.beforeAll(() => {
   root(`useradd --create-home --shell /bin/bash ${user} && passwd -d ${user}`)
-  run("mkdir -p code/letters code/plants && git init -q code/letters")
+  run("mkdir -p code/letters code/plants code/letters/.git")
 })
 test.afterAll(() => {
   root(`pkill -KILL -u ${user}; sleep 0.2; userdel --force --remove ${user}`)

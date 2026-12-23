@@ -53,8 +53,9 @@ const looks: [RegExp, (typeof m)["step_read"], (typeof m)["step_read"]][] = [
   [/^(ls|list)/i, m.step_listing, m.step_listed],
 ]
 
-/** `heard` is what the user said, where that is what the step is about. */
-export function words(step: CodingStep, heard?: string): Words {
+/** `heard` is what the user said, where that is what the step is about, and
+ * `directory` where the work is done: what is in there goes without it. */
+export function words(step: CodingStep, directory = "", heard?: string): Words {
   const now = step.state === State.RUNNING
   const name = plain(step.name)
   const detail = firstLine(step.detail)
@@ -77,7 +78,8 @@ export function words(step: CodingStep, heard?: string): Words {
     case Kind.LOOK: {
       const [, doing, did] = looks.find(([it]) => it.test(name)) ?? []
       if (!doing || !did || !detail) return tool([name, detail].filter(Boolean).join(" "), now)
-      return { say: now ? doing : did, what: detail, code: true }
+      const what = directory ? detail.replaceAll(`${directory}/`, "") : detail
+      return { say: now ? doing : did, what, code: true }
     }
     case Kind.WEB: {
       if (!detail) return { say: now ? m.step_web_now : m.step_web }
