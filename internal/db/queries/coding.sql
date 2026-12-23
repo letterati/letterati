@@ -80,8 +80,10 @@ WHERE e.id = d.event_id AND e.request_id = @request_id AND d.member_id = @member
 RETURNING e.id;
 
 -- name: BeginCodingTurn :exec
+-- After the one before, whatever the clock says.
 INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at)
-VALUES (@id, @coding_agent_id, @model, @effort, @permission, 'running', @now)
+SELECT @id, @coding_agent_id, @model, @effort, @permission, 'running', GREATEST(@now::timestamptz, max(t.started_at) + interval '1 microsecond')
+FROM coding_turns t WHERE t.coding_agent_id = @coding_agent_id
 ON CONFLICT DO NOTHING;
 
 -- name: EndCodingTurn :execrows

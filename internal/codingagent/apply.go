@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -29,6 +28,8 @@ const maxKey = 500
 type finished struct {
 	problem driver.Problem
 	missing bool
+	// taken says that it was ended for somebody else, who takes the Space.
+	taken bool
 }
 
 // applying writes one change down.
@@ -51,6 +52,9 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 		worker: w, q: dbq.New(tx), tx: tx, session: c.SessionID,
 		byUser: c.StoppingAt != nil || w.row.Archived || w.row.Exclusive || c.SpaceID == nil,
 	}
+	if f != nil && f.taken {
+		a.byUser = true
+	}
 	if err := json.Unmarshal(c.Grants, &a.grants); err != nil {
 		return fmt.Errorf("read the grants: %w", err)
 	}
@@ -72,7 +76,7 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 	}
 	if f != nil || c.StoppingAt != nil {
 		// What it asked in the moment it was stopped too.
-		if err := a.q.WithdrawRequests(ctx, dbq.WithdrawRequestsParams{CodingAgentID: w.id, Now: w.now()}); err != nil {
+		if err := a.q.WithdrawRequests(ctx, dbq.WithdrawRequestsParams{CodingAgentID: w.id, Now: w.Clock.Now()}); err != nil {
 			return err
 		}
 	}
@@ -82,17 +86,6 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 		State: db.CleanJSON(encode(w.mem), "\uFFFD"), Grants: db.CleanJSON(encode(a.grants), "\uFFFD"),
 		Stopped: quiet, Shown: quiet || len(ch.what) > 0,
 	})
-}
-
-// now is later than whatever this worker wrote down before, so that turns are
-// in order.
-func (w *worker) now() time.Time {
-	now := w.Clock.Now().Truncate(time.Microsecond) // as the database keeps it
-	if !now.After(w.last) {
-		now = w.last.Add(time.Microsecond)
-	}
-	w.last = now
-	return now
 }
 
 // uid is the UUID a driver's name for something stands for.
@@ -125,7 +118,7 @@ func (a *applying) happened(ctx context.Context, one happened) error {
 		for id, name := range a.mem.Asked {
 			if name == h.Request {
 				delete(a.mem.Asked, id)
-				_, err := a.q.DecideCodingRequest(ctx, dbq.DecideCodingRequestParams{ID: id, State: requestGone, StepState: string(driver.Stopped), Now: a.now()})
+				_, err := a.q.DecideCodingRequest(ctx, dbq.DecideCodingRequestParams{ID: id, State: requestGone, StepState: string(driver.Stopped), Now: a.Clock.Now()})
 				return err
 			}
 		}
@@ -146,7 +139,7 @@ func (a *applying) began(ctx context.Context, h driver.TurnBegan, s driver.Setti
 	}
 	a.mem.Turn, a.mem.Begun = h.Turn, h.Alone
 	if err := a.q.BeginCodingTurn(ctx, dbq.BeginCodingTurnParams{
-		ID: a.uid(h.Turn), CodingAgentID: a.id, Model: s.Model, Effort: s.Effort, Permission: permission(s.Free), Now: a.now(),
+		ID: a.uid(h.Turn), CodingAgentID: a.id, Model: s.Model, Effort: s.Effort, Permission: permission(s.Free), Now: a.Clock.Now(),
 	}); err != nil {
 		return fmt.Errorf("begin a turn: %w", err)
 	}
@@ -181,7 +174,7 @@ func (a *applying) did(ctx context.Context, turn string, s Step) error {
 	s.Parent, _ = clip(s.Parent, maxKey)
 	if err := a.q.PutCodingStep(ctx, dbq.PutCodingStepParams{
 		TurnID: a.uid(turn), CodingAgentID: a.id, Key: s.Key, Parent: s.Parent, Kind: string(s.Kind), State: string(s.State),
-		Body: encode(s), Brief: encode(brief(s)), Now: a.now(),
+		Body: encode(s), Brief: encode(brief(s)), Now: a.Clock.Now(),
 	}); err != nil {
 		return fmt.Errorf("write down a step: %w", err)
 	}
@@ -189,7 +182,7 @@ func (a *applying) did(ctx context.Context, turn string, s Step) error {
 }
 
 func (a *applying) asked(ctx context.Context, h driver.Asked) error {
-	id, now := a.uid(h.Request.ID), a.now()
+	id, now := a.uid(h.Request.ID), a.Clock.Now()
 	if a.mem.Asked == nil {
 		a.mem.Asked = map[uuid.UUID]string{}
 	}
@@ -214,7 +207,7 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 	if h.Problem != nil {
 		problem = encodeProblem(*h.Problem)
 	}
-	now := a.now()
+	now := a.Clock.Now()
 	n, err := a.q.EndCodingTurn(ctx, dbq.EndCodingTurnParams{
 		ID: id, CodingAgentID: a.id, ConversationID: &a.row.ConversationID, State: string(h.State), Problem: problem, Now: now,
 	})
@@ -263,7 +256,7 @@ func (a *applying) finish(ctx context.Context, f finished) error {
 	if a.byUser {
 		state = driver.Stopped
 	}
-	if _, err := a.q.EndCodingSteps(ctx, dbq.EndCodingStepsParams{CodingAgentID: a.id, State: string(state), Now: a.now()}); err != nil {
+	if _, err := a.q.EndCodingSteps(ctx, dbq.EndCodingStepsParams{CodingAgentID: a.id, State: string(state), Now: a.Clock.Now()}); err != nil {
 		return err
 	}
 	failed := a.mem.Failed
