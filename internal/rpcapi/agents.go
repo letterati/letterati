@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
@@ -193,13 +194,13 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 	}
 	agentOf := map[uuid.UUID]string{}
 	if len(members) > 0 {
-		rows, err := dbq.New(o.Pool).PersonsOfMembers(ctx, members)
+		rows, err := dbq.New(o.Pool).WhoMembersAre(ctx, members)
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range rows {
-			if isAgent(list, r.PersonID) {
-				agentOf[r.ID] = r.PersonID.String()
+			if isAgent(list, r.Who) {
+				agentOf[r.ID] = r.Who.String()
 			}
 		}
 	}
@@ -207,7 +208,7 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 		if e.Conversation == uuid.Nil {
 			continue
 		}
-		one, err := event(e, isAgent(list, e.Author), agentOf)
+		one, err := event(e, agentOf)
 		if err != nil {
 			return nil, err
 		}
@@ -220,9 +221,9 @@ func isAgent(list []agents.Agent, person uuid.UUID) bool {
 	return slices.ContainsFunc(list, func(a agents.Agent) bool { return a.ID == person })
 }
 
-func event(e events.Event, byAgent bool, agentOf map[uuid.UUID]string) (*letterativ1.Event, error) {
+func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, error) {
 	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String()}
-	if byAgent {
+	if !e.ByUser && e.Author != uuid.Nil {
 		out.AgentId = e.Author.String()
 	}
 	if id, ok := strings.CutPrefix(e.RequestID, rooms.UserRequest); ok {
@@ -238,6 +239,9 @@ func event(e events.Event, byAgent bool, agentOf map[uuid.UUID]string) (*lettera
 		var m events.Message
 		err = e.Decode(&m)
 		said := &letterativ1.Message{Text: m.Text}
+		if turn, ok := strings.CutPrefix(e.RequestID, codingagent.TurnRequest); ok {
+			said.TurnId = turn
+		}
 		for _, id := range m.To {
 			if agent := agentOf[id]; agent != "" {
 				said.To = append(said.To, agent)

@@ -383,14 +383,14 @@ func (q *Queries) ListActors(ctx context.Context, spaceID uuid.UUID) ([]uuid.UUI
 }
 
 const listBackground = `-- name: ListBackground :many
-SELECT b.process_id, b.space_id, b.space_name, b.command, b.member_id, b.started_at, m.person_id AS agent_id
+SELECT b.process_id, b.space_id, b.space_name, b.command, b.member_id, b.started_at, m.person_id::uuid AS agent_id
 FROM background_commands b JOIN members m ON m.id = b.member_id
 ORDER BY b.started_at, b.process_id
 `
 
 type ListBackgroundRow struct {
 	BackgroundCommand BackgroundCommand
-	AgentID           *uuid.UUID
+	AgentID           uuid.UUID
 }
 
 func (q *Queries) ListBackground(ctx context.Context) ([]ListBackgroundRow, error) {

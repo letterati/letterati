@@ -115,7 +115,7 @@ ON CONFLICT DO NOTHING;
 DELETE FROM background_commands WHERE space_id = @space_id AND process_id = @process_id;
 
 -- name: ListBackground :many
-SELECT sqlc.embed(b), m.person_id AS agent_id
+SELECT sqlc.embed(b), m.person_id::uuid AS agent_id
 FROM background_commands b JOIN members m ON m.id = b.member_id
 ORDER BY b.started_at, b.process_id;
 

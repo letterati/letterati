@@ -11,18 +11,18 @@ UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = @tz WHERE
 SELECT COALESCE(max(id), 0)::bigint FROM events;
 
 -- name: EventsAfter :many
--- With who wrote each. This and the next are what the user is shown, and how
--- an agent's command ended is for that agent alone.
-SELECT sqlc.embed(e), m.person_id AS author
-FROM events e LEFT JOIN members m ON m.id = e.author_id
+-- With who wrote each, a person or a coding agent. This and the next are what
+-- the user is shown, and how an agent's command ended is for that agent alone.
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id > @after AND e.kind <> 'command'
 ORDER BY e.id
 LIMIT @most;
 
 -- name: EventsBefore :many
 -- The latest first; before is 0 for the end of the conversation.
-SELECT sqlc.embed(e), m.person_id AS author
-FROM events e LEFT JOIN members m ON m.id = e.author_id
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind <> 'command'
 ORDER BY e.id DESC
 LIMIT @most;
