@@ -7,11 +7,11 @@ import {
   type Ref,
   type RefObject,
 } from "react"
-import { Button } from "./controls.js"
-import { cx } from "./cx.js"
-import { useWords } from "./Lang.js"
-import { Halo } from "./Light.js"
-import { Sort } from "./Logo.js"
+import { Button } from "./controls"
+import { cx } from "./cx"
+import { useWords } from "./Lang"
+import { Halo } from "./Light"
+import { Sort } from "./Logo"
 
 /** A person or an agent. One type for both, on purpose. */
 export interface Correspondent {
@@ -99,7 +99,7 @@ export interface LetterProps {
   children?: ReactNode
   className?: string
 }
-export function Letter({ from, date, notes = [], status, children, className }: LetterProps) {
+export function Letter({ from, date, notes, status, children, className }: LetterProps) {
   const w = useWords()
   return (
     <article className={cx("lt-letter", className)} aria-label={w.letterFrom(from.name)}>
@@ -110,11 +110,12 @@ export function Letter({ from, date, notes = [], status, children, className }: 
           {status && <Status state={status} />}
         </header>
         <div className="lt-letter-body letter">{children}</div>
-        {notes.length > 0 && (
+        {!!notes?.length && (
           <ol className="lt-notes note">
             {notes.map((n, i) => {
               const o = typeof n === "string" ? ({ text: n } as Note) : n
               return (
+                // oxlint-disable-next-line react/no-array-index-key -- a note is known by its place
                 <li key={i}>
                   <span className="lt-notes-mark" aria-hidden="true">
                     {noteMark(i)}
@@ -136,13 +137,13 @@ export interface QuoteProps {
   from?: BylineProps
   className?: string
 }
+const mark = (r: number) => (
+  <svg viewBox="-116 -210 232 420" aria-hidden="true">
+    <Sort x={0} y={r ? 104 : -104} s={1} r={r} />
+  </svg>
+)
 /** The mark, opened, with someone's own words inside. */
 export function Quote({ children, from, className }: QuoteProps) {
-  const mark = (r: number) => (
-    <svg viewBox="-116 -210 232 420" aria-hidden="true">
-      <Sort x={0} y={r ? 104 : -104} s={1} r={r} />
-    </svg>
-  )
   return (
     <figure className={cx("lt-quote", className)}>
       <blockquote className="heading-2">
@@ -338,14 +339,15 @@ export interface ContentsProps {
   active?: number
   onSelect?(index: number): void
 }
-export function Contents({ title, items = [], active = 0, onSelect }: ContentsProps) {
+export function Contents({ title, items, active = 0, onSelect }: ContentsProps) {
   const w = useWords(),
     t = title || w.letters
   return (
     <nav className="lt-contents" aria-label={t}>
       <h2 className="heading-2">{t}</h2>
       <ol>
-        {items.map((it, i) => (
+        {items?.map((it, i) => (
+          // oxlint-disable-next-line react/no-array-index-key -- an item is known by its place
           <li key={i}>
             <button
               type="button"

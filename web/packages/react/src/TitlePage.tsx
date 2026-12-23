@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
-import { cx } from "./cx.js"
-import { Logo } from "./Logo.js"
-import { Ornament } from "./Ornament.js"
+import { cx } from "./cx"
+import { Logo } from "./Logo"
+import { Ornament } from "./Ornament"
 
 export interface TitlePageProps {
   over?: string

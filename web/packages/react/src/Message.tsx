@@ -1,7 +1,7 @@
 "use client"
 import type { CSSProperties, ReactNode, Ref } from "react"
-import { cx } from "./cx.js"
-import { useWords } from "./Lang.js"
+import { cx } from "./cx"
+import { useWords } from "./Lang"
 
 export interface SealProps {
   name?: string

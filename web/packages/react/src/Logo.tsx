@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react"
-import { cx } from "./cx.js"
-import { paths as P } from "./paths.js"
+import { cx } from "./cx"
+import { paths as P } from "./paths"
 
 type Cut = "display" | "small"
 

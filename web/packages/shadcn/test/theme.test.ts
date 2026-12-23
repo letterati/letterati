@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { tokens } from "@letterati/tokens"
-import { letteratiDay, letteratiNight } from "../dist/shiki.js"
+import { letteratiDay, letteratiNight } from "../src/shiki"
 
-const css = readFileSync(new URL("../dist/theme.css", import.meta.url), "utf8")
+const css = readFileSync(new URL("../src/theme.css", import.meta.url), "utf8")
 const defined = readFileSync(new URL("../../tokens/dist/tokens.css", import.meta.url), "utf8")
 
 it("uses only variables that tokens define, and no colour of its own", () => {
@@ -31,9 +31,11 @@ it("gives every state a Tailwind colour", () => {
 })
 
 it("maps every name shadcn/ui uses, so that a new app writes no list of its own", () => {
-  for (const [, n] of css.matchAll(/^  --((?!radius)[a-z-]+): var\(--lt-/gm))
-    if (!/^(color|font|radius|shadow|background-color)-/.test(n!))
-      expect(css, n).toContain(`--color-${n}: var(--${n});`)
+  const names = [...css.matchAll(/^  --((?!radius)[a-z-]+): var\(--lt-/gm)]
+    .map(([, n]) => n!)
+    .filter((n) => !/^(color|font|radius|shadow|background-color)-/.test(n))
+  expect(names).not.toHaveLength(0)
+  for (const n of names) expect(css, n).toContain(`--color-${n}: var(--${n});`)
 })
 
 it("leaves Radix out: the workbench stands on Base UI", () => {

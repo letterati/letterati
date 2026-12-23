@@ -7,7 +7,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react"
-import { wordsFor } from "./strings.js"
+import { wordsFor } from "./strings"
 
 const LangContext = createContext<string | null>(null)
 

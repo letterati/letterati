@@ -1,5 +1,5 @@
-export { Logo, type LogoProps } from "./Logo.js"
-export { Ornament, type OrnamentProps } from "./Ornament.js"
+export { Logo, type LogoProps } from "./Logo"
+export { Ornament, type OrnamentProps } from "./Ornament"
 export {
   Medallion,
   Byline,
@@ -10,7 +10,7 @@ export {
   Status,
   Composer,
   Contents,
-} from "./correspondence.js"
+} from "./correspondence"
 export type {
   Correspondent,
   MedallionProps,
@@ -24,9 +24,9 @@ export type {
   ComposerProps,
   ContentsItem,
   ContentsProps,
-} from "./correspondence.js"
-export { Message, Seal, type MessageProps, type SealProps } from "./Message.js"
-export { Halo, Light, Rule, type HaloProps, type LightProps, type RuleProps } from "./Light.js"
+} from "./correspondence"
+export { Message, Seal, type MessageProps, type SealProps } from "./Message"
+export { Halo, Light, Rule, type HaloProps, type LightProps, type RuleProps } from "./Light"
 export {
   Button,
   Field,
@@ -34,7 +34,7 @@ export {
   type ButtonProps,
   type FieldProps,
   type SwitchProps,
-} from "./controls.js"
-export { TitlePage, type TitlePageProps } from "./TitlePage.js"
-export { Lang, useWords, type LangProps } from "./Lang.js"
-export { strings, wordsFor, type Words } from "./strings.js"
+} from "./controls"
+export { TitlePage, type TitlePageProps } from "./TitlePage"
+export { Lang, useWords, type LangProps } from "./Lang"
+export { strings, wordsFor, type Words } from "./strings"

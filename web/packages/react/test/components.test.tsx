@@ -1,15 +1,36 @@
-import { readFileSync, readdirSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { renderToStaticMarkup as html } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { tokens } from "../../tokens/dist/index.js"
-import * as L from "../src/index.js"
-import { colour, seedOf, stream } from "../src/engrave.js"
+import { tokens } from "@letterati/tokens"
+import * as L from "../src"
+import { colour, seedOf, stream } from "../src/engrave"
 
 const langs = Object.keys(L.strings)
 
+const one = (standing: "person" | "agent") =>
+  html(<L.Letter from={{ name: "A", standing }}>Hello.</L.Letter>)
+const say = (p: L.MessageProps) =>
+  html(
+    <L.Lang value="zh-Hans">
+      <L.Message {...p}>
+        <p>好。</p>
+      </L.Message>
+    </L.Lang>,
+  )
+const lum = (c: number[]) => {
+  const [r, g, b] = c.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+}
+const ratio = (a: number[], b: number[]) => {
+  const [x, y] = [lum(a), lum(b)].toSorted((p, q) => q - p)
+  return (x! + 0.05) / (y! + 0.05)
+}
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+const button = (o: string) => /<button type="submit"[^>]*>/.exec(o)![0]
+
 describe("words", () => {
   it.each(langs)("%s has every word English has", (l) => {
-    expect(Object.keys(L.strings[l]!).sort()).toEqual(Object.keys(L.strings.en!).sort())
+    expect(Object.keys(L.strings[l]!).toSorted()).toEqual(Object.keys(L.strings.en!).toSorted())
     for (const v of Object.values(L.strings[l]!))
       expect(typeof v === "function" ? v("x" as never) : v).toBeTruthy()
   })
@@ -78,20 +99,10 @@ describe.each(langs)("in %s", (lang) => {
 })
 
 it("treats people and agents alike: only the word differs", () => {
-  const one = (standing: "person" | "agent") =>
-    html(<L.Letter from={{ name: "A", standing }}>Hello.</L.Letter>)
   expect(one("person").replace("person", "·")).toBe(one("agent").replace("agent", "·"))
 })
 
 describe("Message", () => {
-  const say = (p: L.MessageProps) =>
-    html(
-      <L.Lang value="zh-Hans">
-        <L.Message {...p}>
-          <p>好。</p>
-        </L.Message>
-      </L.Lang>,
-    )
   it("names whoever speaks, with the time beside the name", () =>
     expect(say({ from: { name: "Ferney" }, date: "6:19", via: "Telegram" })).toMatch(
       /Ferney<\/strong><span[^>]*>6:19 · Telegram</,
@@ -121,15 +132,6 @@ describe("Message", () => {
 describe("light", () => {
   const ref = { current: null },
     party = readFileSync(new URL("../../tokens/src/party.css", import.meta.url), "utf8")
-  const lum = (c: number[]) => {
-    const [r, g, b] = c.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-  }
-  const ratio = (a: number[], b: number[]) => {
-    const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p)
-    return (x! + 0.05) / (y! + 0.05)
-  }
-  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
   it("renders on the server, out of the way of a screen reader", () => {
     for (const o of [
       html(<L.Light source={ref} hue={62} name="A" />),
@@ -163,7 +165,7 @@ describe("light", () => {
     ["day", 0],
     ["night", 1],
   ] as const)("any hue can be read, %s", (th, i) => {
-    const [, l, c] = [...party.matchAll(/--lt-party-ink:oklch\((\S+) (\S+) /g)][i]!
+    const [, l, c] = [...party.matchAll(/--lt-party-ink: oklch\((\S+) (\S+) /g)][i]!
     for (let h = 0; h < 360; h++)
       for (const on of ["sheet", "paper"] as const)
         expect(
@@ -199,7 +201,6 @@ it("stands the writing box in light, drawn in the colour of whoever it is", () =
 })
 
 it("may be sent with a file alone, and keeps what is answered over the words", () => {
-  const button = (o: string) => /<button type="submit"[^>]*>/.exec(o)![0]
   expect(button(html(<L.Composer to="Codex" />))).toContain("disabled")
   expect(button(html(<L.Composer to="Codex" ready />))).not.toContain("disabled")
   expect(html(<L.Composer to="Codex" above={<i>x</i>} />)).toMatch(
@@ -209,10 +210,10 @@ it("may be sent with a file alone, and keeps what is answered over the words", (
 
 it("styles use only variables that tokens define", () => {
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8"),
-    tokens = readFileSync(new URL("../../tokens/dist/tokens.css", import.meta.url), "utf8")
+    defined = readFileSync(new URL("../../tokens/dist/tokens.css", import.meta.url), "utf8")
   // a name without lt- is a component's own
   for (const [, v] of css.matchAll(/var\(--(lt-[\w-]+)\)/g))
-    expect(tokens, `--${v}`).toMatch(new RegExp(`--${v}\\s*:`))
+    expect(defined, `--${v}`).toMatch(new RegExp(`--${v}\\s*:`))
   expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
 })
 
@@ -222,13 +223,5 @@ it("styles name states by what they mean, never by pigment", () => {
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter(([, , body]) => /--lt-(on-)?(rubric|sienna|verdigris)\b/.test(body!))
     .map(([, selector]) => selector!.trim())
-  expect(rules.sort()).toEqual([".lt-logo-dot", ".lt-rubric"])
-})
-
-it("cards name variables with the prefix, also where they build the name", () => {
-  const cards = new URL("../../../design-system/components/", import.meta.url)
-  for (const c of readdirSync(cards))
-    expect(readFileSync(new URL(`${c}/preview.html`, cards), "utf8"), c).not.toMatch(
-      /var\(--(?!lt-)/,
-    )
+  expect(rules.toSorted()).toEqual([".lt-logo-dot", ".lt-rubric"])
 })

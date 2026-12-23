@@ -6,8 +6,8 @@ import {
   type InputHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react"
-import { cx } from "./cx.js"
-import { useWords } from "./Lang.js"
+import { cx } from "./cx"
+import { useWords } from "./Lang"
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "secondary" | "quiet" | /** only inside Request */ "waiting"
@@ -102,6 +102,7 @@ export function Switch({
       </span>
       <input
         type="checkbox"
+        // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- a checkbox tells its state itself
         role="switch"
         checked={on}
         disabled={disabled}

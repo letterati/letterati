@@ -1,5 +1,5 @@
 // tokens.json → dist/tokens.css (variables, text classes, language rules) and dist/index.js + .d.ts
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 
 const here = new URL("./", import.meta.url)
 const T = JSON.parse(readFileSync(new URL("tokens.json", here), "utf8"))
@@ -23,7 +23,6 @@ const resolve = (v, th) => {
 }
 const vars = (th, pad) =>
   perTheme.map((t) => `${pad}${P}${t.name}: ${css(t.value[th])};`).join("\n")
-const scheme = { day: "light", night: "dark" }
 
 let out = `/* @letterati/tokens. Generated from tokens.json by build.mjs. */\n:root, [data-theme="day"] {\n  color-scheme: light;\n${vars("day", "  ")}\n}\n`
 out += `[data-theme="night"] {\n  color-scheme: dark;\n${vars("night", "  ")}\n}\n`
@@ -84,14 +83,19 @@ const dts = (v) =>
     : JSON.stringify(v)
 const doc = Object.fromEntries(perTheme.concat(plain).map((t) => [t.name, t.usage]))
 
+/** Leaves a file alone that already says the same: the type checker and the tests
+ * run at the same time, each after a build, and must not read half a file. */
+const write = (name, text) => {
+  const file = new URL(`dist/${name}`, here)
+  if (!existsSync(file) || readFileSync(file, "utf8") !== text) writeFileSync(file, text)
+}
 mkdirSync(new URL("dist/", here), { recursive: true })
-writeFileSync(new URL("dist/tokens.css", here), out)
-writeFileSync(
-  new URL("dist/index.js", here),
+write("tokens.css", out)
+write(
+  "index.js",
   `// Generated from tokens.json by build.mjs.\nexport const themes = ${literal(themes)};\nexport const tokens = ${literal(js)};\nconst names = new Set(${literal(names)});\n/** cssVar('ink') is 'var(--lt-ink)'. */\nexport function cssVar(name) { if (!names.has(name)) throw new Error(\`No such token: \${name}\`); return \`var(${P}\${name})\`; }\n`,
 )
-writeFileSync(
-  new URL("dist/index.d.ts", here),
+write(
+  "index.d.ts",
   `// Generated from tokens.json by build.mjs.\nexport declare const themes: readonly [${themes.map((t) => JSON.stringify(t)).join(", ")}];\nexport type Theme = (typeof themes)[number];\nexport declare const tokens: ${dts(js)};\nexport interface TokenUsage {\n${names.map((n) => `  ${doc[n] ? `/** ${doc[n].replace(/\*\//g, "")} */\n  ` : ""}${JSON.stringify(n)}: string;`).join("\n")}\n}\nexport type TokenName = keyof TokenUsage;\n/** \`cssVar('ink')\` is \`'var(--lt-ink)'\`. */\nexport declare function cssVar<N extends TokenName>(name: N): \`var(${P}\${N})\`;\n`,
 )
-console.log(`tokens: ${names.length} variables, ${styles.length} text styles`)

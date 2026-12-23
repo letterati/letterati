@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react"
-import { cx } from "./cx.js"
-import { Pair, Sort } from "./Logo.js"
+import { cx } from "./cx"
+import { Pair, Sort } from "./Logo"
 
 export interface OrnamentProps {
   kind?: "flower" | "factotum" | "headpiece"
@@ -44,14 +44,16 @@ export function Ornament({ kind = "flower", letter, size, className, style }: Or
       border = Array.from({ length: 7 }, (_, i) => {
         const t = c * (i + 0.5),
           e = 1000 - c / 2
-        return (
-          [
-            [t, c / 2],
-            [e, t],
-            [1000 - t, e],
-            [c / 2, 1000 - t],
-          ] as const
-        ).map(([x, y], k) => <Pair key={`${i}-${k}`} cut="small" x={x} y={y} h={95} r={k * 90} />)
+        const four = [
+          [t, c / 2],
+          [e, t],
+          [1000 - t, e],
+          [c / 2, 1000 - t],
+        ] as const
+        return four.map(([x, y], k) => (
+          // oxlint-disable-next-line react/no-array-index-key -- always the same ones
+          <Pair key={`${i}-${k}`} cut="small" x={x} y={y} h={95} r={k * 90} />
+        ))
       })
     return (
       <svg

@@ -25,7 +25,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/vault` | Seals credentials before they go into the database |
 | `internal/wake` | Runs the agents: one wakes, thinks, acts and rests |
 | `proto/` | The API. `rpc/` (Go) and `web/rpc/` (TypeScript) are generated from it |
-| `web/` | The Web UI: Vite and React. `src/ui` is shadcn/ui, `vendor/` the design system |
+| `web/` | The Web UI: Vite and React. `src/ui` is shadcn/ui, `packages/` the design system |
 | `deploy/`, `compose.yaml`, `Dockerfile` | Deployment |
 
 ## Commands
@@ -56,13 +56,13 @@ mise run ci         # everything, before every commit
 
 ## Web UI
 
-- Read `web/node_modules/@letterati/react/AGENTS.md` before changing how anything looks. It decides colours, type, corners and wording.
-- **Base UI, not Radix.** Add components with `pnpm dlx shadcn@latest add <name>` in `web/`, and do not edit `src/ui` by hand: what looks wrong is fixed in the design system. Do not add `command`; it brings Radix in.
+- Read `web/packages/react/AGENTS.md` before changing how anything looks. It decides colours, type, corners and wording.
+- **Base UI, not Radix.** Add components with `pnpm dlx shadcn@latest add <name>` in `web/`, and do not edit `src/ui` by hand: what looks wrong is fixed in `web/packages`. Do not add `command`; it brings Radix in.
 - A link that looks like a button is a `Link` with `buttonVariants(...)`. Base UI's `Button` rendered as a link is announced as a button.
 - **No text in components.** Every word goes in `web/messages/`, in every language at once, and is used as `m.some_name()`.
 - What the core has to tell goes through one stream, `SystemService.Watch`. Over plain HTTP a browser opens six connections to one address for all its tabs together, and a second stream for each page soon leaves none to send anything with.
 - The core serves the pages under a strict policy (`internal/server`): no inline scripts, nothing from other origins. `mise run dev` does not apply it; the browser tests do.
-- `web/vendor` holds the design system's packages until they are on npm. To update one, run `pnpm pack:all` in letterati-design, copy the `.tgz` over, and run `pnpm install`.
+- The design system is source in `web/packages`, and a change to it shows in the dev server at once. `web/vendor` holds only the Latin fonts.
 - New dependencies wait two weeks after their release (`minimumReleaseAge`).
 
 ## Writing

@@ -1,8 +1,12 @@
 "use client"
+/* oxlint-disable react/refs, react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies --
+   Each light is drawn by one loop that lives as long as its canvas. A render
+   leaves what it was given in a ref for the next frame to read, and an effect
+   runs for what should wake the loop or send a wave, not for all it reads. */
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react"
-import { contour, type Point } from "./contour.js"
-import { cx } from "./cx.js"
-import { engrave, seedOf, stream } from "./engrave.js"
+import { contour, type Point } from "./contour"
+import { cx } from "./cx"
+import { engrave, seedOf, stream } from "./engrave"
 
 type Place = RefObject<Element | null>
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -474,7 +478,7 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
       box = { key: "", ...contour(1, 1, 0) }
     const halo = document.createElement("canvas"),
       blur = halo.getContext("2d")!
-    let lit = "" // the glow, blurred once and then only made stronger or weaker
+    let blurred = "" // the glow, blurred once and then only made stronger or weaker
     const frame = (time: number) => {
       id = 0
       const p = now.current,
@@ -514,11 +518,11 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
       tint = turning ? (tint! + turn * k + 360) % 360 : p.hue
       if (tint !== undefined) c.style.setProperty("--lt-hue", `${tint}`)
       if (tick++ % 15 === 0 || turning) {
-        const s = getComputedStyle(c)
-        line = s.color
-        sheet = s.fill
+        const style = getComputedStyle(c)
+        line = style.color
+        sheet = style.fill
         night = isDark(sheet)
-        bend = parseFloat(s.borderTopLeftRadius) || 0
+        bend = parseFloat(style.borderTopLeftRadius) || 0
       }
       const w = c.clientWidth - REACH * 2,
         h = c.clientHeight - REACH * 2,
@@ -545,8 +549,8 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
         (near * 0.45 + work * 0.4 + push.current * 0.4) * (night ? 1 : 0.55),
       )
       if (glow > 0.01) {
-        if (lit !== key + line) {
-          lit = key + line
+        if (blurred !== key + line) {
+          blurred = key + line
           halo.width = w + REACH * 2
           halo.height = h + REACH * 2
           blur.translate(REACH, REACH)
@@ -566,7 +570,7 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
       g.fill()
       if (fed > 0.01) {
         // a sheet lying in the light: a little of the colour comes in over its top edge
-        const from = g.createRadialGradient(
+        const tinge = g.createRadialGradient(
           w / 2,
           -way,
           Math.max(0, way),
@@ -574,18 +578,18 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
           -way,
           Math.max(0, way) + 96,
         )
-        from.addColorStop(0, line)
-        from.addColorStop(1, `color-mix(in srgb, ${line} .5%, transparent)`)
+        tinge.addColorStop(0, line)
+        tinge.addColorStop(1, `color-mix(in srgb, ${line} .5%, transparent)`)
         g.globalAlpha = fed * (night ? 0.13 : 0.085)
-        g.fillStyle = from
+        g.fillStyle = tinge
         g.fill()
         g.globalAlpha = 1
       }
       // At rest a swelled rule along the two long sides, thinnest in the bends. At work, and with every word, the swellings run round.
-      const half = ([x, y, s]: Point) => {
+      const half = ([x, y, along]: Point) => {
         const flat =
             Math.min(y, h - y) < 1 ? Math.sin(Math.PI * Math.min(1, Math.max(0, x / w))) ** 1.6 : 0,
-          a = (s / length) * Math.PI * 2
+          a = (along / length) * Math.PI * 2
         const beat =
           Math.max(0, Math.sin(a * 2 - T * 1.7)) ** 6 +
           0.7 * Math.max(0, Math.sin(a * 3 - T * 2.3 + 1)) ** 8
@@ -609,7 +613,7 @@ export function Halo({ hue, working = false, lit = false, stir, from, className 
         })
       g.beginPath()
       trace(side(1))
-      trace(side(-1).reverse())
+      trace(side(-1).toReversed())
       g.fillStyle = line
       g.fill("evenodd")
       c.classList.add("lt-halo--drawn")

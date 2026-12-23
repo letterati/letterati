@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { cssVar, themes, tokens } from "../dist/index.js"
+import { cssVar, themes, tokens } from "@letterati/tokens"
 
 const css = readFileSync(new URL("../dist/tokens.css", import.meta.url), "utf8")
 type Name = keyof typeof tokens.color
@@ -12,11 +12,11 @@ const lum = (hex: string) => {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
 }
 const ratio = (a: string, b: string) => {
-  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p)
+  const [x, y] = [lum(a), lum(b)].toSorted((p, q) => q - p)
   return (x! + 0.05) / (y! + 0.05)
 }
 
-/** 品牌手册「无障碍」一节承诺的组合 */
+/** What is written, and on what: every pair the interface may use can be read. */
 const states: Name[] = [
   "waiting",
   "stuck",
@@ -83,6 +83,6 @@ describe("tokens.css", () => {
   })
   it("names tokens as cssVar does", () => {
     expect(cssVar("ink")).toBe("var(--lt-ink)")
-    expect(() => cssVar("nope" as never)).toThrow()
+    expect(() => cssVar("nope" as never)).toThrow("No such token")
   })
 })

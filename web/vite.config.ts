@@ -1,10 +1,11 @@
+import { execFileSync } from "node:child_process"
 import path from "node:path"
 
 import { paraglideVitePlugin } from "@inlang/paraglide-js"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
-import { loadEnv } from "vite"
+import { loadEnv, type Plugin } from "vite"
 import { defineConfig } from "vitest/config"
 
 // The core `mise run dev` starts with deploy/letterati.dev.toml.
@@ -15,8 +16,33 @@ const { LETTERATI_DEV_HOST } = loadEnv(
   "LETTERATI_DEV_HOST",
 )
 
+/** Writes the design tokens' CSS and types before anything reads them, and again
+ * whenever what they are made from changes. */
+function designTokens(): Plugin {
+  const dir = path.resolve(import.meta.dirname, "packages/tokens")
+  const dist = path.join(dir, "dist")
+  const build = () =>
+    execFileSync(process.execPath, [path.join(dir, "build.mjs")], { stdio: "inherit" })
+  return {
+    name: "letterati:tokens",
+    buildStart: () => void build(),
+    configureServer({ watcher, config }) {
+      watcher.on("change", (file) => {
+        if (!file.startsWith(dir + path.sep) || file.startsWith(dist)) return
+        try {
+          build()
+        } catch {
+          // It has said what is wrong; the last good ones stay until it is right.
+          config.logger.error("The design tokens were not written anew.")
+        }
+      })
+    },
+  }
+}
+
 export default defineConfig({
   plugins: [
+    designTokens(),
     paraglideVitePlugin({ project: "./project.inlang", outdir: "./src/paraglide" }),
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
@@ -42,5 +68,5 @@ export default defineConfig({
     // Only calls: the generated code under rpc/ is served at /rpc/ too.
     proxy: { "^/rpc/[^/]+Service/": { target: core } },
   },
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["src/**/*.test.ts", "packages/*/test/**/*.test.{ts,tsx}"] },
 })
