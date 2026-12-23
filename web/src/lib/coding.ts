@@ -1,6 +1,7 @@
 import { Code, ConnectError, createClient } from "@connectrpc/connect"
 import { queryOptions, useQuery } from "@tanstack/react-query"
 
+import { marks } from "@/marks"
 import { m } from "@/paraglide/messages"
 import {
   type CodingAgent,
@@ -23,11 +24,16 @@ import { zone } from "./talk"
 
 export const api = createClient(CodingAgentService, transport)
 
-/** Those there are, as everybody else has a name, a letter and a colour. Both
- * begin with the same letter, so one goes by the last of its own. */
+/** Those there are, as everybody else has a name, a portrait and a colour. */
 export const vendors: Record<string, Person & { vendor: CodingVendor }> = {
-  codex: { id: "codex", vendor: CodingVendor.CODEX, name: "Codex", mark: "X", hue: 175 },
-  claude: { id: "claude", vendor: CodingVendor.CLAUDE, name: "Claude Code", mark: "C", hue: 45 },
+  codex: { id: "codex", vendor: CodingVendor.CODEX, name: "Codex", mark: marks.box, hue: 160 },
+  claude: {
+    id: "claude",
+    vendor: CodingVendor.CLAUDE,
+    name: "Claude Code",
+    mark: marks.burst,
+    hue: 62,
+  },
 }
 
 /** The one in a room, by the id its words have. */
