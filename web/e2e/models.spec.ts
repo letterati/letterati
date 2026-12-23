@@ -62,7 +62,7 @@ test("an API key is checked, gives a model to choose from, and can be removed", 
   await row.getByLabel("API key").fill("good")
   await row.getByRole("button", { name: "Connect" }).click()
   await expect(row.getByText("Connected")).toBeVisible()
-  const chat = page.getByRole("combobox", { name: "Chat" })
+  const chat = page.getByRole("combobox", { name: "Default" })
   await expect(chat).toHaveValue(/swift/)
 
   await chat.fill("2")

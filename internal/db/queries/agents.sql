@@ -5,10 +5,12 @@
 SELECT 1 FROM installation FOR UPDATE;
 
 -- name: PutUser :one
--- The user is made with the first agent. An empty name changes nothing.
+-- The user is made with the first agent. A signature is what one agent calls
+-- them. It is their name as well while that is the only one there is, or
+-- while they have none; an empty one changes nothing.
 INSERT INTO persons (id, kind, name, created_at) VALUES (@id, 'user', @name, @now)
 ON CONFLICT (kind) WHERE kind = 'user'
-DO UPDATE SET name = CASE WHEN excluded.name = '' THEN persons.name ELSE excluded.name END
+DO UPDATE SET name = CASE WHEN excluded.name <> '' AND (@alone::boolean OR persons.name = '') THEN excluded.name ELSE persons.name END
 RETURNING id;
 
 -- name: PutPerson :exec
@@ -35,10 +37,18 @@ ON CONFLICT (person_id) DO UPDATE
 SET about = excluded.about, user_name = excluded.user_name, language = excluded.language, problem = NULL;
 
 -- name: ListAgents :many
-SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id
+-- With the model each has of its own for a use, and how much of what was said
+-- in its main conversation the user has not read.
+SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, own.provider AS own_provider, own.model AS own_model,
+    (SELECT count(*) FROM events e
+     WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
+       AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
 FROM agents a
 JOIN persons p ON p.id = a.person_id
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
+JOIN persons you ON you.kind = 'user'
+JOIN members u ON u.conversation_id = a.main_conversation_id AND u.person_id = you.id
+LEFT JOIN agent_usages own ON own.agent_id = a.person_id AND own.usage = @usage
 ORDER BY p.created_at, p.id;
 
 -- name: GetAgentOfMember :one
@@ -67,7 +77,7 @@ WHERE person_id = @person_id AND (awake_at IS NULL OR problem IS NOT NULL);
 UPDATE agents SET problem = @problem WHERE person_id = @person_id;
 
 -- name: ForgetItems :exec
--- These four take back a first wake that no model answered.
+-- These take back a first wake that no model answered.
 DELETE FROM context_items WHERE agent_id = @agent_id;
 
 -- name: ForgetTimeline :exec
@@ -78,3 +88,22 @@ DELETE FROM contexts WHERE member_id = @member_id;
 
 -- name: ForgetSeen :exec
 UPDATE deliveries SET state = 'pending' WHERE member_id = @member_id;
+
+-- name: DeleteAgent :exec
+-- The agent with its main conversation and all that was said there, once the
+-- three above have run. The user stays.
+WITH gone AS (DELETE FROM agents WHERE agents.person_id = @id RETURNING main_conversation_id),
+     away AS (DELETE FROM conversations c USING gone WHERE c.id = gone.main_conversation_id RETURNING c.id),
+     left_there AS (DELETE FROM members m USING away WHERE m.conversation_id = away.id RETURNING m.id),
+     said AS (DELETE FROM events e USING away WHERE e.conversation_id = away.id),
+     due AS (DELETE FROM wakes w USING left_there l WHERE w.member_id = l.id),
+     sent AS (DELETE FROM deliveries d USING left_there l WHERE d.member_id = l.id)
+DELETE FROM persons p USING gone WHERE p.id = @id;
+
+-- name: MarkRead :execrows
+-- The user has read up to an event of the conversation. It only goes forward.
+UPDATE members m SET read_event_id = e.id
+FROM events e, persons p
+WHERE e.id = @event_id AND e.conversation_id = @conversation_id
+  AND m.conversation_id = e.conversation_id AND m.left_at IS NULL AND COALESCE(m.read_event_id, 0) < e.id
+  AND p.id = m.person_id AND p.kind = 'user';

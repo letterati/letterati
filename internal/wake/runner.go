@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -40,9 +41,9 @@ type Options struct {
 	Bell   *bell.Bell
 	Agents *agents.Store
 	Model  Model
-	// Target returns the model to talk with; its Provider is empty when
-	// none is chosen.
-	Target func(ctx context.Context) (llm.Target, error)
+	// Target returns the model an agent talks with; its Provider is empty
+	// when none is chosen.
+	Target func(ctx context.Context, agent uuid.UUID) (llm.Target, error)
 	// MaxContext is how many tokens a context may take before the agent
 	// sums it up, and Keep how many of the latest it then still sees in
 	// full. Zero means the defaults.
@@ -62,7 +63,8 @@ type Runner struct {
 	mu sync.Mutex
 	// awake are the members that are awake now.
 	awake map[uuid.UUID]*state
-	// failed counts the wakes of a member that failed in a row.
+	// failed counts the wakes in a row that failed, for the members that try
+	// again.
 	failed map[uuid.UUID]int
 	wg     sync.WaitGroup
 }
@@ -99,6 +101,12 @@ func (r *Runner) Run(ctx context.Context) {
 
 // wakeDue wakes those who are due and returns when to look again.
 func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
+	// Whoever rests while the wakes are read may still be among them. The
+	// letter of one that failed would then be read again, though it is the
+	// user's to rewrite or to take back.
+	r.mu.Lock()
+	awake := maps.Clone(r.awake)
+	r.mu.Unlock()
 	rows, err := dbq.New(r.Pool).ListWakes(ctx)
 	if err != nil {
 		return longestSleep, err
@@ -107,7 +115,7 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, row := range rows {
-		if r.awake[row.MemberID] != nil {
+		if awake[row.MemberID] != nil {
 			continue // it rings when it rests
 		}
 		if wait := row.DueAt.Sub(now); wait > 0 {
@@ -153,7 +161,12 @@ func (r *Runner) run(ctx context.Context, row dbq.Wake) {
 			wait = firstRetry << (failures - 1)
 		}
 		log.Warn("a wake failed", "err", err)
-		err = r.fail(ctx, row, err, wait)
+		var again bool
+		if again, err = r.fail(ctx, row, err, wait); !again {
+			r.mu.Lock()
+			delete(r.failed, row.MemberID)
+			r.mu.Unlock()
+		}
 	}
 	if err != nil {
 		log.Error("write down how a wake ended", "err", err)
@@ -172,8 +185,9 @@ func (r *Runner) safely(ctx context.Context, member uuid.UUID) (err error) {
 }
 
 // fail writes down why an agent cannot go on. It tries again later, but for
-// a first letter: the user has that back, and sends it again.
-func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, wait time.Duration) error {
+// a first letter: the user has that back, and sends it again. It reports
+// whether it will.
+func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, wait time.Duration) (bool, error) {
 	problem := agents.Problem{Kind: llm.KindUnknown}
 	if e, ok := errors.AsType[*llm.Error](cause); ok {
 		problem.Kind, problem.Provider = e.Kind, e.Provider

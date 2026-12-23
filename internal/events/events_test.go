@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/agents"
@@ -22,7 +23,7 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := agents.New(pool, clock.NewFake(start), &bell.Bell{})
-	if err := store.Write(ctx, agents.First{Letter: events.Letter{To: "Ferney"}, Language: "en"}); err != nil {
+	if err := store.Write(ctx, agents.First{Agent: uuid.New(), Letter: events.Letter{To: "Ferney"}, Language: "en"}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := store.List(ctx)

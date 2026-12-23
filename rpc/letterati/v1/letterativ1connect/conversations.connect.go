@@ -38,6 +38,9 @@ const (
 	ConversationServiceListEventsProcedure = "/letterati.v1.ConversationService/ListEvents"
 	// ConversationServiceSayProcedure is the fully-qualified name of the ConversationService's Say RPC.
 	ConversationServiceSayProcedure = "/letterati.v1.ConversationService/Say"
+	// ConversationServiceMarkReadProcedure is the fully-qualified name of the ConversationService's
+	// MarkRead RPC.
+	ConversationServiceMarkReadProcedure = "/letterati.v1.ConversationService/MarkRead"
 )
 
 // ConversationServiceClient is a client for the letterati.v1.ConversationService service.
@@ -49,6 +52,9 @@ type ConversationServiceClient interface {
 	// sent. It fails with InvalidArgument for one that is empty or too long,
 	// and with FailedPrecondition when no agent there is awake.
 	Say(context.Context, *connect.Request[v1.SayRequest]) (*connect.Response[v1.SayResponse], error)
+	// MarkRead says that the user has read a conversation up to an event of
+	// it. It only goes forward. To say something is to have read all before it.
+	MarkRead(context.Context, *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error)
 }
 
 // NewConversationServiceClient constructs a client for the letterati.v1.ConversationService
@@ -74,6 +80,12 @@ func NewConversationServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(conversationServiceMethods.ByName("Say")),
 			connect.WithClientOptions(opts...),
 		),
+		markRead: connect.NewClient[v1.MarkReadRequest, v1.MarkReadResponse](
+			httpClient,
+			baseURL+ConversationServiceMarkReadProcedure,
+			connect.WithSchema(conversationServiceMethods.ByName("MarkRead")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -81,6 +93,7 @@ func NewConversationServiceClient(httpClient connect.HTTPClient, baseURL string,
 type conversationServiceClient struct {
 	listEvents *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
 	say        *connect.Client[v1.SayRequest, v1.SayResponse]
+	markRead   *connect.Client[v1.MarkReadRequest, v1.MarkReadResponse]
 }
 
 // ListEvents calls letterati.v1.ConversationService.ListEvents.
@@ -93,6 +106,11 @@ func (c *conversationServiceClient) Say(ctx context.Context, req *connect.Reques
 	return c.say.CallUnary(ctx, req)
 }
 
+// MarkRead calls letterati.v1.ConversationService.MarkRead.
+func (c *conversationServiceClient) MarkRead(ctx context.Context, req *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error) {
+	return c.markRead.CallUnary(ctx, req)
+}
+
 // ConversationServiceHandler is an implementation of the letterati.v1.ConversationService service.
 type ConversationServiceHandler interface {
 	// ListEvents returns the latest events, or those right before one of them.
@@ -102,6 +120,9 @@ type ConversationServiceHandler interface {
 	// sent. It fails with InvalidArgument for one that is empty or too long,
 	// and with FailedPrecondition when no agent there is awake.
 	Say(context.Context, *connect.Request[v1.SayRequest]) (*connect.Response[v1.SayResponse], error)
+	// MarkRead says that the user has read a conversation up to an event of
+	// it. It only goes forward. To say something is to have read all before it.
+	MarkRead(context.Context, *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error)
 }
 
 // NewConversationServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -123,12 +144,20 @@ func NewConversationServiceHandler(svc ConversationServiceHandler, opts ...conne
 		connect.WithSchema(conversationServiceMethods.ByName("Say")),
 		connect.WithHandlerOptions(opts...),
 	)
+	conversationServiceMarkReadHandler := connect.NewUnaryHandler(
+		ConversationServiceMarkReadProcedure,
+		svc.MarkRead,
+		connect.WithSchema(conversationServiceMethods.ByName("MarkRead")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.ConversationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ConversationServiceListEventsProcedure:
 			conversationServiceListEventsHandler.ServeHTTP(w, r)
 		case ConversationServiceSayProcedure:
 			conversationServiceSayHandler.ServeHTTP(w, r)
+		case ConversationServiceMarkReadProcedure:
+			conversationServiceMarkReadHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -144,4 +173,8 @@ func (UnimplementedConversationServiceHandler) ListEvents(context.Context, *conn
 
 func (UnimplementedConversationServiceHandler) Say(context.Context, *connect.Request[v1.SayRequest]) (*connect.Response[v1.SayResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ConversationService.Say is not implemented"))
+}
+
+func (UnimplementedConversationServiceHandler) MarkRead(context.Context, *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ConversationService.MarkRead is not implemented"))
 }

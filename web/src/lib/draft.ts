@@ -1,40 +1,117 @@
-import { keep, recall } from "./preference"
-import { store } from "./store"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
-const key = "letterati.first-letter"
+import { keep, recall, shared } from "./preference"
+import { uuid } from "./uuid"
 
 const blank = { name: "", text: "", sign: "", place: "", about: "" }
-export type Draft = typeof blank
 
-/** The first letter while it is written. It stays in this browser until
- * somebody has read it. */
-const draft = store<Draft>(read(recall(key)))
+export type Draft = typeof blank & {
+  /** A model for this agent alone. Without one it has the default. */
+  model?: { provider: string; model: string }
+}
 
-export function read(kept: string | null): Draft {
+export interface Drafts {
+  /** The id of the new letter, which its agent will have. There is always one,
+   * so that the page to write it on has an address. */
+  next: string
+  /** What is written, of the new letter and of those that came back, by the
+   * agent's id. */
+  letters: Record<string, Draft>
+}
+
+/** First letters while they are written. They stay in this browser until
+ * somebody has read them. */
+const drafts = shared<Drafts>("letterati.letters", readDrafts)
+drafts.change((now) => ({ ...now }))
+
+/** Where the one letter was kept while there was one agent at most. */
+const oldKey = "letterati.first-letter"
+
+function parse(kept: string | null) {
   try {
-    const found = JSON.parse(kept ?? "null") as Partial<Record<string, unknown>> | null
-    if (!found) return blank
-    return Object.fromEntries(
-      Object.keys(blank).map((k) => [k, typeof found?.[k] === "string" ? found[k] : ""]),
-    ) as Draft
+    const found = JSON.parse(kept ?? "null") as unknown
+    return typeof found === "object" ? (found as Record<string, unknown> | null) : null
   } catch {
-    return blank
+    return null
   }
 }
 
-export const useDraft = draft.use
-
-export function pen(change: Partial<Draft>) {
-  draft.set({ ...draft.get(), ...change })
-  keep(key, JSON.stringify(draft.get()))
+function toDraft(found: Record<string, unknown>): Draft {
+  const words = Object.fromEntries(
+    Object.keys(blank).map((k) => [k, typeof found[k] === "string" ? found[k] : ""]),
+  ) as typeof blank
+  const { provider, model } = (found.model ?? {}) as Record<string, unknown>
+  if (typeof provider !== "string" || typeof model !== "string") return words
+  return { ...words, model: { provider, model } }
 }
 
-export function dropDraft() {
-  draft.set(blank)
-  keep(key, undefined)
+export function readDrafts(kept: string | null): Drafts {
+  const found = parse(kept)
+  const letters = Object.entries((found?.letters ?? {}) as Record<string, unknown>)
+  return {
+    next: typeof found?.next === "string" ? found.next : uuid(),
+    letters: Object.fromEntries(
+      letters.flatMap(([id, d]) => (d && typeof d === "object" ? [[id, toDraft({ ...d })]] : [])),
+    ),
+  }
 }
 
-/** Nothing was ever written here. Erasing it all is something else. */
-export const isUntouched = (d: Draft) => d === blank
+/** The one letter, from when it had no id. */
+export function readOld(kept: string | null): Draft | undefined {
+  const found = parse(kept)
+  return found ? toDraft(found) : undefined
+}
 
-export const isBlank = (d: Draft) => Object.values(d).every((v) => !v.trim())
+/** What is left to write, now that these are the agents. A letter somebody has
+ * read is done with. The words of one that was taken back are for the next, if
+ * that has none yet. */
+export function settle(
+  now: Drafts,
+  agents: Pick<Agent, "id" | "name" | "awake">[],
+  old?: Draft,
+): Drafts {
+  const letters = { ...now.letters }
+  const [first] = agents
+  if (old) {
+    // It was the first agent's, unless that one was woken from elsewhere.
+    const sent = first && (!first.awake || first.name === old.name.trim())
+    letters[sent ? first.id : now.next] ??= old
+  }
+  const next = agents.some((a) => a.id === now.next) ? uuid() : now.next
+  for (const [id, draft] of Object.entries(letters)) {
+    const agent = agents.find((a) => a.id === id)
+    if (id === next || agent?.awake === false) continue
+    delete letters[id]
+    if (!agent && isBlank(letters[next])) letters[next] = draft
+  }
+  const same =
+    !old &&
+    next === now.next &&
+    Object.keys(letters).length === Object.keys(now.letters).length &&
+    Object.entries(letters).every(([id, d]) => now.letters[id] === d)
+  return same ? now : { next, letters }
+}
+
+export function settleDrafts(agents: Agent[]) {
+  const old = readOld(recall(oldKey))
+  drafts.change((now) => settle(now, agents, old))
+  keep(oldKey, undefined)
+}
+
+/** The id of the new letter. */
+export const useNext = () => drafts.use().next
+
+/** Nothing when not a word of it was ever written here. Erasing it all is
+ * something else. */
+export const useDraft = (id: string): Draft | undefined => drafts.use().letters[id]
+
+export const hasDraft = (id: string) => id in drafts.get().letters
+
+export const pen = (id: string, change: Partial<Draft>) =>
+  drafts.change((now) => ({
+    ...now,
+    letters: { ...now.letters, [id]: { ...blank, ...now.letters[id], ...change } },
+  }))
+
+export const isBlank = (d: Draft = blank) =>
+  [d.name, d.text, d.sign, d.place, d.about].every((v) => !v.trim())

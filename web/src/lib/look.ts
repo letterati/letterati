@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react"
+
 import { type Locale, overwriteGetLocale } from "@/paraglide/runtime"
 
 import { pickLocale } from "./pick-locale"
@@ -8,6 +10,15 @@ export type Theme = (typeof themes)[number]
 
 /** With a finger, taking the focus brings up the keyboard over the page. */
 export const touch = matchMedia("(hover: none)").matches
+
+/** As narrow as a phone, where the list of agents and one of them do not fit
+ * beside each other. The same as Tailwind's max-md. */
+const phone = matchMedia("(width < 48rem)")
+const watchPhone = (changed: () => void) => {
+  phone.addEventListener("change", changed)
+  return () => phone.removeEventListener("change", changed)
+}
+export const usePhone = () => useSyncExternalStore(watchPhone, () => phone.matches)
 
 const dark = matchMedia("(prefers-color-scheme: dark)")
 const root = document.documentElement

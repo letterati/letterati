@@ -230,7 +230,7 @@ type answer struct {
 
 // ask makes one model call that shows items. It writes nothing down.
 func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
-	target, err := w.r.Target(w.ctx)
+	target, err := w.r.Target(w.ctx, w.agent.ID)
 	if err != nil {
 		return answer{}, err
 	}

@@ -56,7 +56,10 @@ type world struct {
 	clock  *clock.Fake
 	bell   *bell.Bell
 	agents *agents.Store
+	runner *wake.Runner
 	stop   func()
+	// first is whom a letter is to that names nobody.
+	first uuid.UUID
 
 	// long and keep are when a context is too long, and what the next keeps.
 	long, keep int
@@ -65,10 +68,17 @@ type world struct {
 	script []reply
 	asked  []llm.Request
 	target llm.Target
+	// others are what the model does as the agents that have a target of
+	// their own, by its model.
+	others map[string]reply
 }
 
-func (w *world) Generate(ctx context.Context, _ llm.Target, req llm.Request) (llm.Result, error) {
+func (w *world) Generate(ctx context.Context, t llm.Target, req llm.Request) (llm.Result, error) {
 	w.mu.Lock()
+	if other := w.others[t.Model]; other != nil {
+		w.mu.Unlock()
+		return other(ctx, req)
+	}
 	w.asked = append(w.asked, req)
 	if len(w.script) == 0 {
 		w.mu.Unlock()
@@ -84,7 +94,7 @@ func (w *world) Generate(ctx context.Context, _ llm.Target, req llm.Request) (ll
 func newWorld(t *testing.T, script ...reply) *world {
 	t.Helper()
 	t.Parallel()
-	w := &world{t: t, pool: testpg.Pool(t), clock: clock.NewFake(start), bell: &bell.Bell{}, script: script, target: llm.Target{Provider: "openai", Model: "m"}}
+	w := &world{t: t, pool: testpg.Pool(t), clock: clock.NewFake(start), bell: &bell.Bell{}, first: uuid.New(), script: script, target: llm.Target{Provider: "openai", Model: "m"}}
 	if _, err := dbq.New(w.pool).EnsureInstallation(t.Context(), start); err != nil {
 		t.Fatal(err)
 	}
@@ -96,16 +106,22 @@ func newWorld(t *testing.T, script ...reply) *world {
 // run starts a core; the one before it has to be stopped.
 func (w *world) run() {
 	ctx, cancel := context.WithCancel(context.Background())
-	r := wake.New(wake.Options{
+	w.runner = wake.New(wake.Options{
 		Pool: w.pool, Clock: w.clock, Log: slog.New(slog.DiscardHandler), Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep,
-		Target: func(context.Context) (llm.Target, error) {
+		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			return w.target, nil
+			list, err := w.agents.List(ctx)
+			for _, a := range list {
+				if a.ID == agent && w.others[a.Name] != nil {
+					return llm.Target{Provider: "openai", Model: a.Name}, nil
+				}
+			}
+			return w.target, err
 		},
 	})
 	done := make(chan struct{})
-	go func() { r.Run(ctx); close(done) }()
+	go func() { w.runner.Run(ctx); close(done) }()
 	w.stop = sync.OnceFunc(func() { cancel(); <-done })
 	w.t.Cleanup(func() { w.stop() })
 }
@@ -114,6 +130,9 @@ func (w *world) write(f agents.First) {
 	w.t.Helper()
 	if f.Language == "" {
 		f.Language = "en"
+	}
+	if f.Agent == uuid.Nil {
+		f.Agent = w.first
 	}
 	if err := w.agents.Write(w.t.Context(), f); err != nil {
 		w.t.Fatal(err)
@@ -217,8 +236,8 @@ func TestALetterWakesAnAgent(t *testing.T) {
 	if res := w.asked[1].Messages[3].Result; res == nil || !res.IsError || !strings.Contains(res.Text, "red") {
 		t.Errorf("red: %+v", res)
 	}
-	if err := w.agents.Write(t.Context(), agents.First{Letter: events.Letter{To: "Another"}, Language: "en"}); !errors.Is(err, agents.ErrExists) {
-		t.Errorf("a second letter: %v", err)
+	if err := w.agents.Write(t.Context(), agents.First{Agent: a.ID, Letter: events.Letter{To: "Another"}, Language: "en"}); !errors.Is(err, agents.ErrExists) {
+		t.Errorf("a second letter to it: %v", err)
 	}
 }
 

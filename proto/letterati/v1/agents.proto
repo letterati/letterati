@@ -9,10 +9,21 @@ import "letterati/v1/models.proto";
 service AgentService {
   // WriteFirstLetter makes an agent and wakes it with a letter. When no
   // model could be reached for it, the agent has a problem and is not awake;
-  // writing again then replaces the letter. It fails with InvalidArgument
-  // for a letter without a name or one that is too long, and with
-  // FailedPrecondition when the agent has read its letter or is reading it.
+  // writing to it again then replaces the letter. It fails with
+  // InvalidArgument for a letter without a name or one that is too long, and
+  // with FailedPrecondition when the agent has read its letter or is reading
+  // it, so a letter that is sent twice makes one agent. A model whose
+  // provider is not connected fails as in ModelService.SetUsage, with a
+  // ModelProblem.
   rpc WriteFirstLetter(WriteFirstLetterRequest) returns (WriteFirstLetterResponse);
+  // WithdrawLetter takes back a letter that no model could be reached for,
+  // and with it the agent. It does nothing when there is no such agent, and
+  // fails with FailedPrecondition when the agent has read its letter or is
+  // reading it.
+  rpc WithdrawLetter(WithdrawLetterRequest) returns (WithdrawLetterResponse);
+  // SetModel gives an agent a model of its own to talk with, or the default
+  // again. It fails as ModelService.SetUsage does.
+  rpc SetModel(SetModelRequest) returns (SetModelResponse);
   // SetLanguage makes the agents' instructions follow the page's language.
   rpc SetLanguage(SetLanguageRequest) returns (SetLanguageResponse);
   // TryAgain wakes the agents that have a problem now. They would try again
@@ -37,6 +48,15 @@ message Agent {
   ModelProblem problem = 7;
   // The one it has with the user alone.
   string main_conversation_id = 8;
+  // The model it has of its own to talk with. Without one it has the default.
+  ChatModel model = 9;
+  // How many messages the user has not read in its main conversation.
+  int32 unread = 10;
+}
+
+message ChatModel {
+  string provider = 1;
+  string model = 2;
 }
 
 message Letter {
@@ -53,9 +73,26 @@ message WriteFirstLetterRequest {
   string language = 3;
   // The IANA name of the zone it is written in.
   string time_zone = 4;
+  // A UUID the page makes: the id the agent has from then on.
+  string agent_id = 5;
+  // The model it has of its own. Without one it has the default.
+  ChatModel model = 6;
 }
 
 message WriteFirstLetterResponse {}
+
+message WithdrawLetterRequest {
+  string agent_id = 1;
+}
+
+message WithdrawLetterResponse {}
+
+message SetModelRequest {
+  string agent_id = 1;
+  ChatModel model = 2;
+}
+
+message SetModelResponse {}
 
 message SetLanguageRequest {
   string language = 1;

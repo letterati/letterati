@@ -1,15 +1,24 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Navigate } from "@tanstack/react-router"
 
-import { Chat } from "@/chat"
-import { FirstLetter } from "@/first-letter"
-import { useAgents } from "@/lib/agents"
+import { lastOpened, useAgents } from "@/lib/agents"
+import { useNext } from "@/lib/draft"
+import { usePhone } from "@/lib/look"
 import { useMeeting } from "@/lib/talk"
+import { Side } from "@/side"
 
 export const Route = createFileRoute("/")({ component: Home })
 
+/** On a phone the list of agents; elsewhere that stands beside every page, and
+ * this leads to one of them. */
 function Home() {
-  const agent = useAgents()?.[0]
-  const meeting = useMeeting()
-  if (meeting === undefined) return null
-  return meeting || !agent ? <FirstLetter /> : <Chat agent={agent} />
+  const agents = useAgents()
+  const next = useNext()
+  const phone = usePhone()
+  const meeting = useMeeting(agents?.[0])
+  if (!agents || meeting === undefined) return null
+  // With one letter alone there is nothing to choose from yet.
+  if (phone && (agents.length > 1 || !meeting)) return <Side />
+  return (
+    <Navigate to="/agents/$agentId" params={{ agentId: lastOpened(agents)?.id ?? next }} replace />
+  )
 }

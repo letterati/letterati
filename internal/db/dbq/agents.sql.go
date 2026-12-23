@@ -47,6 +47,23 @@ func (q *Queries) CreateMember(ctx context.Context, arg CreateMemberParams) erro
 	return err
 }
 
+const deleteAgent = `-- name: DeleteAgent :exec
+WITH gone AS (DELETE FROM agents WHERE agents.person_id = $1 RETURNING main_conversation_id),
+     away AS (DELETE FROM conversations c USING gone WHERE c.id = gone.main_conversation_id RETURNING c.id),
+     left_there AS (DELETE FROM members m USING away WHERE m.conversation_id = away.id RETURNING m.id),
+     said AS (DELETE FROM events e USING away WHERE e.conversation_id = away.id),
+     due AS (DELETE FROM wakes w USING left_there l WHERE w.member_id = l.id),
+     sent AS (DELETE FROM deliveries d USING left_there l WHERE d.member_id = l.id)
+DELETE FROM persons p USING gone WHERE p.id = $1
+`
+
+// The agent with its main conversation and all that was said there, once the
+// three above have run. The user stays.
+func (q *Queries) DeleteAgent(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAgent, id)
+	return err
+}
+
 const forgetContexts = `-- name: ForgetContexts :exec
 DELETE FROM contexts WHERE member_id = $1
 `
@@ -60,7 +77,7 @@ const forgetItems = `-- name: ForgetItems :exec
 DELETE FROM context_items WHERE agent_id = $1
 `
 
-// These four take back a first wake that no model answered.
+// These take back a first wake that no model answered.
 func (q *Queries) ForgetItems(ctx context.Context, agentID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, forgetItems, agentID)
 	return err
@@ -120,21 +137,32 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.problem, m.id AS member_id
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.problem, m.id AS member_id, own.provider AS own_provider, own.model AS own_model,
+    (SELECT count(*) FROM events e
+     WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
+       AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
 FROM agents a
 JOIN persons p ON p.id = a.person_id
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
+JOIN persons you ON you.kind = 'user'
+JOIN members u ON u.conversation_id = a.main_conversation_id AND u.person_id = you.id
+LEFT JOIN agent_usages own ON own.agent_id = a.person_id AND own.usage = $1
 ORDER BY p.created_at, p.id
 `
 
 type ListAgentsRow struct {
-	Person   Person
-	Agent    Agent
-	MemberID uuid.UUID
+	Person      Person
+	Agent       Agent
+	MemberID    uuid.UUID
+	OwnProvider *string
+	OwnModel    *string
+	Unread      int32
 }
 
-func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
-	rows, err := q.db.Query(ctx, listAgents)
+// With the model each has of its own for a use, and how much of what was said
+// in its main conversation the user has not read.
+func (q *Queries) ListAgents(ctx context.Context, usage string) ([]ListAgentsRow, error) {
+	rows, err := q.db.Query(ctx, listAgents, usage)
 	if err != nil {
 		return nil, err
 	}
@@ -156,6 +184,9 @@ func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
 			&i.Agent.AwakeAt,
 			&i.Agent.Problem,
 			&i.MemberID,
+			&i.OwnProvider,
+			&i.OwnModel,
+			&i.Unread,
 		); err != nil {
 			return nil, err
 		}
@@ -187,6 +218,28 @@ SELECT 1 FROM installation FOR UPDATE
 func (q *Queries) LockInstallation(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockInstallation)
 	return err
+}
+
+const markRead = `-- name: MarkRead :execrows
+UPDATE members m SET read_event_id = e.id
+FROM events e, persons p
+WHERE e.id = $1 AND e.conversation_id = $2
+  AND m.conversation_id = e.conversation_id AND m.left_at IS NULL AND COALESCE(m.read_event_id, 0) < e.id
+  AND p.id = m.person_id AND p.kind = 'user'
+`
+
+type MarkReadParams struct {
+	EventID        int64
+	ConversationID *uuid.UUID
+}
+
+// The user has read up to an event of the conversation. It only goes forward.
+func (q *Queries) MarkRead(ctx context.Context, arg MarkReadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markRead, arg.EventID, arg.ConversationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const membersOf = `-- name: MembersOf :many
@@ -268,19 +321,27 @@ func (q *Queries) PutPerson(ctx context.Context, arg PutPersonParams) error {
 const putUser = `-- name: PutUser :one
 INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'user', $2, $3)
 ON CONFLICT (kind) WHERE kind = 'user'
-DO UPDATE SET name = CASE WHEN excluded.name = '' THEN persons.name ELSE excluded.name END
+DO UPDATE SET name = CASE WHEN excluded.name <> '' AND ($4::boolean OR persons.name = '') THEN excluded.name ELSE persons.name END
 RETURNING id
 `
 
 type PutUserParams struct {
-	ID   uuid.UUID
-	Name string
-	Now  time.Time
+	ID    uuid.UUID
+	Name  string
+	Now   time.Time
+	Alone bool
 }
 
-// The user is made with the first agent. An empty name changes nothing.
+// The user is made with the first agent. A signature is what one agent calls
+// them. It is their name as well while that is the only one there is, or
+// while they have none; an empty one changes nothing.
 func (q *Queries) PutUser(ctx context.Context, arg PutUserParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, putUser, arg.ID, arg.Name, arg.Now)
+	row := q.db.QueryRow(ctx, putUser,
+		arg.ID,
+		arg.Name,
+		arg.Now,
+		arg.Alone,
+	)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err

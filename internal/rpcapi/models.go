@@ -102,6 +102,9 @@ func (s *modelService) Disconnect(ctx context.Context, req *connect.Request[lett
 	if err := s.Models.Disconnect(ctx, req.Msg.GetProvider()); err != nil {
 		return nil, err
 	}
+	// Agents that had one of its models for their own have the default now.
+	s.Bell.Ring()
+	s.tryAgain(ctx)
 	return connect.NewResponse(&letterativ1.DisconnectResponse{}), nil
 }
 

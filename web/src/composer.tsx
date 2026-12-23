@@ -4,7 +4,8 @@ import { type RefObject, useEffect, useRef, useState } from "react"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
 import { touch } from "@/lib/look"
-import { say, words } from "@/lib/talk"
+import { say } from "@/lib/talk"
+import { setWords, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
 
 /** Where one writes to an agent. The words stay in this browser until they
@@ -20,7 +21,8 @@ export function Composer({
   from?: RefObject<HTMLElement | null>
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
-  const text = words.use()
+  const to = agent.mainConversationId
+  const text = useWords(to)
   const [long, setLong] = useState(false)
   useEffect(() => {
     if (!touch) field.current?.focus({ preventScroll: true })
@@ -41,11 +43,11 @@ export function Composer({
         working={!!agent.workingSince}
         value={text}
         onChange={(next) => {
-          words.set(next)
+          setWords(to, next)
           setLong(false)
         }}
         onSend={(next) => {
-          if (say(agent.mainConversationId, next)) words.set("")
+          if (say(to, next)) setWords(to, "")
           else setLong(true)
         }}
         enterSends

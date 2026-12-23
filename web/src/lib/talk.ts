@@ -1,12 +1,14 @@
 import { createClient } from "@connectrpc/connect"
 
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
 
-import { useAgents } from "./agents"
+import { showRead } from "./agents"
 import { listen, transport } from "./core"
 import { readOutbox, type Sent } from "./lines"
-import { keep, preference, recall } from "./preference"
+import { keep, recall } from "./preference"
 import { type Store, store } from "./store"
+import { uuid } from "./uuid"
 
 const talk = createClient(ConversationService, transport)
 export const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -63,6 +65,10 @@ async function load(conversationId: string) {
 
 listen(({ events, agents }) => {
   for (const [id, now] of talks) {
+    if (!agents.some((a) => a.mainConversationId === id)) {
+      talks.delete(id)
+      continue
+    }
     const more = events.filter((e) => e.conversationId === id)
     const have = now.get()
     if (have) {
@@ -114,7 +120,7 @@ const longest = 50_000
 export function say(conversationId: string, words: string) {
   const text = words.trim()
   if ([...text].length > longest) return false
-  void send({ id: crypto.randomUUID(), conversationId, text, at: Date.now(), failed: false })
+  void send({ id: uuid(), conversationId, text, at: Date.now(), failed: false })
   return true
 }
 
@@ -132,21 +138,26 @@ export async function send(s: Sent) {
 
 export const discard = (id: string) => put(outbox.get().filter((s) => s.id !== id))
 
-/** What is being written, and not sent yet. */
-export const words = preference<string>(
-  "letterati.words",
-  (kept) => kept ?? "",
-  () => {},
-)
+/** The last event of each conversation that this page called read. */
+const read = new Map<string, bigint>()
 
-/** Whether the home page still is the first letter: until the user answers
- * the agent's first words. Nothing until that is known. */
-export function useMeeting(): boolean | undefined {
-  const agents = useAgents()
-  const agent = agents?.[0]
+/** Tells every page that an agent's conversation is read up to an event. */
+export function markRead({ id, mainConversationId: conversationId }: Agent, eventId: bigint) {
+  showRead(id)
+  // Told already; what the core said last was on its way before that.
+  if ((read.get(conversationId) ?? 0n) >= eventId) return
+  read.set(conversationId, eventId)
+  // The core's next word counts it as unread again, and that is the time for
+  // another try.
+  talk.markRead({ conversationId, eventId }).catch(() => read.delete(conversationId))
+}
+
+/** Whether an agent's page still is its first letter: until the user answers
+ * its first words. So it is while there is no agent yet. Nothing until that is
+ * known. */
+export function useMeeting(agent: Agent | undefined): boolean | undefined {
   const now = useTalk(agent?.awake ? agent.mainConversationId : undefined)
   const sent = useOutbox(agent?.mainConversationId)
-  if (!agents) return undefined
   if (!agent?.awake) return true
   if (!now) return undefined
   return !now.more && sent.length === 0 && !now.events.some((e) => e.sentId)

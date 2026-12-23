@@ -23,7 +23,6 @@
   "settings_login": "登录",
   "settings_logout": "退出登录",
   "models_title": "模型",
-  "models_chat": "对话",
   "models_none": "先连接一个服务",
   "models_choose": "选择模型",
   "models_loading": "正在读取模型",
@@ -62,7 +61,6 @@
   "problem_limit": "{provider} 的额度不足。",
   "problem_rate_limited": "对 {provider} 的请求太频繁，过一会儿再试。",
   "problem_unavailable": "现在连不上 {provider}。",
-  "nav_first_letter": "第一封信",
   "models_model": "模型",
   "key_whose": "服务商",
   "key_url_other": "使用其他接口地址",
@@ -110,5 +108,13 @@
   "chat_send_again": "重新发送",
   "chat_discard": "删除",
   "chat_older_failed": "没能读到更早的消息。",
-  "chat_newest": "回到最新"
+  "chat_newest": "回到最新",
+  "nav_new_agent": "新的 Agent",
+  "nav_working": "正在做事",
+  "nav_unread": "{count} 条未读",
+  "nav_stuck": "卡住了",
+  "models_default": "默认",
+  "models_default_is": "默认（{model}）",
+  "models_default_none": "默认（还没有选）",
+  "first_withdraw": "收回这封信"
 }

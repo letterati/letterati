@@ -3,7 +3,10 @@ import { createClient } from "@connectrpc/connect"
 import { type Agent, AgentService } from "@rpc/letterati/v1/agents_pb"
 
 import { listen, transport } from "./core"
+import { type Draft, hasDraft, pen, settleDrafts } from "./draft"
+import { keep, recall } from "./preference"
 import { store } from "./store"
+import { settleWords } from "./words"
 
 export const api = createClient(AgentService, transport)
 
@@ -11,17 +14,40 @@ export const api = createClient(AgentService, transport)
 const agents = store<Agent[] | undefined>(undefined)
 export const useAgents = agents.use
 
-let told = () => {}
+const told: (() => void)[] = []
 listen(({ agents: next }) => {
   agents.set(next)
-  told()
+  settleDrafts(next)
+  settleWords(next)
+  for (const done of told.splice(0)) done()
 })
 
-/** Writes the letter, and waits until the page knows what became of it. */
-export async function write(letter: Parameters<typeof api.writeFirstLetter>[0]) {
-  const next = new Promise<void>((done) => {
-    told = done
-  })
-  await api.writeFirstLetter(letter)
+/** Does something about an agent, and waits until the page knows what became
+ * of it. */
+async function known(act: () => Promise<unknown>) {
+  const next = new Promise<void>((done) => told.push(done))
+  await act()
   await next
 }
+
+export const write = (letter: Parameters<typeof api.writeFirstLetter>[0]) =>
+  known(() => api.writeFirstLetter(letter))
+
+/** Gives an agent a model of its own, or the default again. */
+export const setModel = (agentId: string, model: Draft["model"]) =>
+  known(async () => {
+    await api.setModel({ agentId, model })
+    // A letter that came back goes with what was chosen last.
+    if (hasDraft(agentId)) pen(agentId, { model })
+  })
+
+/** Shows an agent's words as read before the core has said so: they were never
+ * news on this page. */
+export const showRead = (id: string) =>
+  agents.set(agents.get()?.map((a) => (a.id === id ? { ...a, unread: 0 } : a)))
+
+const lastKey = "letterati.last-agent"
+export const opened = (id: string) => keep(lastKey, id)
+
+/** Whom the home page opens: the one last opened in this browser. */
+export const lastOpened = (all: Agent[]) => all.find((a) => a.id === recall(lastKey)) ?? all[0]

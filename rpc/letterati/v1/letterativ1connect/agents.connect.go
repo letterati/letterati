@@ -36,6 +36,11 @@ const (
 	// AgentServiceWriteFirstLetterProcedure is the fully-qualified name of the AgentService's
 	// WriteFirstLetter RPC.
 	AgentServiceWriteFirstLetterProcedure = "/letterati.v1.AgentService/WriteFirstLetter"
+	// AgentServiceWithdrawLetterProcedure is the fully-qualified name of the AgentService's
+	// WithdrawLetter RPC.
+	AgentServiceWithdrawLetterProcedure = "/letterati.v1.AgentService/WithdrawLetter"
+	// AgentServiceSetModelProcedure is the fully-qualified name of the AgentService's SetModel RPC.
+	AgentServiceSetModelProcedure = "/letterati.v1.AgentService/SetModel"
 	// AgentServiceSetLanguageProcedure is the fully-qualified name of the AgentService's SetLanguage
 	// RPC.
 	AgentServiceSetLanguageProcedure = "/letterati.v1.AgentService/SetLanguage"
@@ -47,10 +52,21 @@ const (
 type AgentServiceClient interface {
 	// WriteFirstLetter makes an agent and wakes it with a letter. When no
 	// model could be reached for it, the agent has a problem and is not awake;
-	// writing again then replaces the letter. It fails with InvalidArgument
-	// for a letter without a name or one that is too long, and with
-	// FailedPrecondition when the agent has read its letter or is reading it.
+	// writing to it again then replaces the letter. It fails with
+	// InvalidArgument for a letter without a name or one that is too long, and
+	// with FailedPrecondition when the agent has read its letter or is reading
+	// it, so a letter that is sent twice makes one agent. A model whose
+	// provider is not connected fails as in ModelService.SetUsage, with a
+	// ModelProblem.
 	WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error)
+	// WithdrawLetter takes back a letter that no model could be reached for,
+	// and with it the agent. It does nothing when there is no such agent, and
+	// fails with FailedPrecondition when the agent has read its letter or is
+	// reading it.
+	WithdrawLetter(context.Context, *connect.Request[v1.WithdrawLetterRequest]) (*connect.Response[v1.WithdrawLetterResponse], error)
+	// SetModel gives an agent a model of its own to talk with, or the default
+	// again. It fails as ModelService.SetUsage does.
+	SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
@@ -76,6 +92,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("WriteFirstLetter")),
 			connect.WithClientOptions(opts...),
 		),
+		withdrawLetter: connect.NewClient[v1.WithdrawLetterRequest, v1.WithdrawLetterResponse](
+			httpClient,
+			baseURL+AgentServiceWithdrawLetterProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("WithdrawLetter")),
+			connect.WithClientOptions(opts...),
+		),
+		setModel: connect.NewClient[v1.SetModelRequest, v1.SetModelResponse](
+			httpClient,
+			baseURL+AgentServiceSetModelProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SetModel")),
+			connect.WithClientOptions(opts...),
+		),
 		setLanguage: connect.NewClient[v1.SetLanguageRequest, v1.SetLanguageResponse](
 			httpClient,
 			baseURL+AgentServiceSetLanguageProcedure,
@@ -94,6 +122,8 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 // agentServiceClient implements AgentServiceClient.
 type agentServiceClient struct {
 	writeFirstLetter *connect.Client[v1.WriteFirstLetterRequest, v1.WriteFirstLetterResponse]
+	withdrawLetter   *connect.Client[v1.WithdrawLetterRequest, v1.WithdrawLetterResponse]
+	setModel         *connect.Client[v1.SetModelRequest, v1.SetModelResponse]
 	setLanguage      *connect.Client[v1.SetLanguageRequest, v1.SetLanguageResponse]
 	tryAgain         *connect.Client[v1.TryAgainRequest, v1.TryAgainResponse]
 }
@@ -101,6 +131,16 @@ type agentServiceClient struct {
 // WriteFirstLetter calls letterati.v1.AgentService.WriteFirstLetter.
 func (c *agentServiceClient) WriteFirstLetter(ctx context.Context, req *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error) {
 	return c.writeFirstLetter.CallUnary(ctx, req)
+}
+
+// WithdrawLetter calls letterati.v1.AgentService.WithdrawLetter.
+func (c *agentServiceClient) WithdrawLetter(ctx context.Context, req *connect.Request[v1.WithdrawLetterRequest]) (*connect.Response[v1.WithdrawLetterResponse], error) {
+	return c.withdrawLetter.CallUnary(ctx, req)
+}
+
+// SetModel calls letterati.v1.AgentService.SetModel.
+func (c *agentServiceClient) SetModel(ctx context.Context, req *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error) {
+	return c.setModel.CallUnary(ctx, req)
 }
 
 // SetLanguage calls letterati.v1.AgentService.SetLanguage.
@@ -117,10 +157,21 @@ func (c *agentServiceClient) TryAgain(ctx context.Context, req *connect.Request[
 type AgentServiceHandler interface {
 	// WriteFirstLetter makes an agent and wakes it with a letter. When no
 	// model could be reached for it, the agent has a problem and is not awake;
-	// writing again then replaces the letter. It fails with InvalidArgument
-	// for a letter without a name or one that is too long, and with
-	// FailedPrecondition when the agent has read its letter or is reading it.
+	// writing to it again then replaces the letter. It fails with
+	// InvalidArgument for a letter without a name or one that is too long, and
+	// with FailedPrecondition when the agent has read its letter or is reading
+	// it, so a letter that is sent twice makes one agent. A model whose
+	// provider is not connected fails as in ModelService.SetUsage, with a
+	// ModelProblem.
 	WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error)
+	// WithdrawLetter takes back a letter that no model could be reached for,
+	// and with it the agent. It does nothing when there is no such agent, and
+	// fails with FailedPrecondition when the agent has read its letter or is
+	// reading it.
+	WithdrawLetter(context.Context, *connect.Request[v1.WithdrawLetterRequest]) (*connect.Response[v1.WithdrawLetterResponse], error)
+	// SetModel gives an agent a model of its own to talk with, or the default
+	// again. It fails as ModelService.SetUsage does.
+	SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
@@ -142,6 +193,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("WriteFirstLetter")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceWithdrawLetterHandler := connect.NewUnaryHandler(
+		AgentServiceWithdrawLetterProcedure,
+		svc.WithdrawLetter,
+		connect.WithSchema(agentServiceMethods.ByName("WithdrawLetter")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceSetModelHandler := connect.NewUnaryHandler(
+		AgentServiceSetModelProcedure,
+		svc.SetModel,
+		connect.WithSchema(agentServiceMethods.ByName("SetModel")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceSetLanguageHandler := connect.NewUnaryHandler(
 		AgentServiceSetLanguageProcedure,
 		svc.SetLanguage,
@@ -158,6 +221,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		switch r.URL.Path {
 		case AgentServiceWriteFirstLetterProcedure:
 			agentServiceWriteFirstLetterHandler.ServeHTTP(w, r)
+		case AgentServiceWithdrawLetterProcedure:
+			agentServiceWithdrawLetterHandler.ServeHTTP(w, r)
+		case AgentServiceSetModelProcedure:
+			agentServiceSetModelHandler.ServeHTTP(w, r)
 		case AgentServiceSetLanguageProcedure:
 			agentServiceSetLanguageHandler.ServeHTTP(w, r)
 		case AgentServiceTryAgainProcedure:
@@ -173,6 +240,14 @@ type UnimplementedAgentServiceHandler struct{}
 
 func (UnimplementedAgentServiceHandler) WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.WriteFirstLetter is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) WithdrawLetter(context.Context, *connect.Request[v1.WithdrawLetterRequest]) (*connect.Response[v1.WithdrawLetterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.WithdrawLetter is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.SetModel is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error) {

@@ -1,5 +1,6 @@
 // Package agents keeps who there is: the user and the agents. An agent is
-// made with the first letter to it.
+// made with the first letter to it, and is gone when nobody could read that
+// and it is taken back.
 package agents
 
 import (
@@ -21,6 +22,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/prompt"
 )
 
@@ -55,7 +57,17 @@ type Agent struct {
 	Awake bool
 	// Problem is why it cannot go on; nil when nothing is in its way.
 	Problem *Problem
+
+	// These two only List tells. Model is the one it has of its own to talk
+	// with; nil when it has the default. Unread is how many messages in
+	// Conversation the user has not read.
+	Model  *llm.Target
+	Unread int
 }
+
+// asleep says that nobody has read its letter, nor is reading it: a wake that
+// goes on or is still to come has no problem yet.
+func (a Agent) asleep() bool { return !a.Awake && a.Problem != nil }
 
 // Problem is why an agent could not go on.
 type Problem struct {
@@ -78,6 +90,11 @@ func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store { return &Store
 // First is a first letter, with what goes along with it.
 type First struct {
 	events.Letter
+	// Agent is whom it is to. The page makes the id, so that the same letter
+	// sent twice makes one agent.
+	Agent uuid.UUID
+	// Model is one of its own to talk with; nil for the default.
+	Model *llm.Target
 	// About is who the agent is.
 	About    string
 	Language string
@@ -94,7 +111,7 @@ func (f *First) clean() error {
 		}
 	}
 	f.TZ = known(f.TZ)
-	if f.To == "" || utf8.RuneCountInString(f.Text)+utf8.RuneCountInString(f.About) > maxText || !slices.Contains(prompt.Languages, f.Language) {
+	if f.Agent == uuid.Nil || f.To == "" || utf8.RuneCountInString(f.Text)+utf8.RuneCountInString(f.About) > maxText || !slices.Contains(prompt.Languages, f.Language) {
 		return ErrInvalid
 	}
 	return nil
@@ -114,8 +131,8 @@ func known(tz string) string {
 }
 
 // Write makes an agent and sends it its first letter, which wakes it. A
-// letter that no model could be reached for is not read yet: writing again
-// replaces it.
+// letter that no model could be reached for is not read yet: writing to the
+// same agent again replaces it.
 func (s *Store) Write(ctx context.Context, f First) error {
 	if err := f.clean(); err != nil {
 		return err
@@ -130,21 +147,28 @@ func (s *Store) Write(ctx context.Context, f First) error {
 		if err != nil {
 			return err
 		}
-		user, err := q.PutUser(ctx, dbq.PutUserParams{ID: uuid.New(), Name: f.Sign, Now: now})
+		i := slices.IndexFunc(have, func(a Agent) bool { return a.ID == f.Agent })
+		if i >= 0 && !have[i].asleep() {
+			return ErrExists
+		}
+		alone := len(have) == 0 || i >= 0 && len(have) == 1
+		user, err := q.PutUser(ctx, dbq.PutUserParams{ID: uuid.New(), Name: f.Sign, Alone: alone, Now: now})
 		if err != nil {
 			return err
 		}
-		if len(have) == 0 {
-			return s.create(ctx, tx, f, user, now)
+		switch {
+		case f.Agent == user:
+			return ErrInvalid
+		case i >= 0:
+			err = s.rewrite(ctx, tx, f, have[i], now)
+		default:
+			err = s.create(ctx, tx, f, user, now)
 		}
-		if have[0].Awake || have[0].Problem == nil {
-			return ErrExists
+		if err != nil {
+			return err
 		}
-		return s.rewrite(ctx, tx, f, have[0], now)
+		return models.SetOwn(ctx, tx, f.Agent, models.Chat, f.Model)
 	})
-	if errors.Is(err, ErrExists) {
-		return err
-	}
 	if err != nil {
 		return fmt.Errorf("write a first letter: %w", err)
 	}
@@ -152,8 +176,54 @@ func (s *Store) Write(ctx context.Context, f First) error {
 	return nil
 }
 
+// Withdraw takes back a letter nobody has read, and with it the agent it was
+// to. One that is gone already may be taken back again.
+func (s *Store) Withdraw(ctx context.Context, agent uuid.UUID) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if err := q.LockInstallation(ctx); err != nil {
+			return err
+		}
+		have, err := list(ctx, tx)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(have, func(a Agent) bool { return a.ID == agent })
+		if i < 0 {
+			return nil
+		}
+		if !have[i].asleep() {
+			return ErrExists
+		}
+		if err := q.LockAgent(ctx, agent); err != nil {
+			return err
+		}
+		if err := forget(ctx, q, have[i]); err != nil {
+			return err
+		}
+		return q.DeleteAgent(ctx, agent)
+	})
+	if err != nil {
+		return fmt.Errorf("take back a first letter: %w", err)
+	}
+	s.bell.Ring()
+	return nil
+}
+
+// forget takes back what the core did to show a letter to a model. Nobody
+// answered, so it is no experience of the agent's.
+func forget(ctx context.Context, q *dbq.Queries, a Agent) error {
+	if err := q.ForgetItems(ctx, a.ID); err != nil {
+		return err
+	}
+	if err := q.ForgetTimeline(ctx, a.ID); err != nil {
+		return err
+	}
+	return q.ForgetContexts(ctx, a.Member)
+}
+
 func (s *Store) create(ctx context.Context, tx pgx.Tx, f First, user uuid.UUID, now time.Time) error {
-	q, agent, conversation, author, member := dbq.New(tx), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	q, agent, conversation, author, member := dbq.New(tx), f.Agent, uuid.New(), uuid.New(), uuid.New()
 	if err := q.PutPerson(ctx, dbq.PutPersonParams{ID: agent, Name: f.To, Now: now}); err != nil {
 		return err
 	}
@@ -178,8 +248,7 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, f First, user uuid.UUID, 
 	return events.Deliver(ctx, tx, id, member, now, true)
 }
 
-// rewrite replaces a letter nobody has read. What the core did to show it to
-// a model is no experience of the agent's, so it goes.
+// rewrite replaces a letter nobody has read.
 func (s *Store) rewrite(ctx context.Context, tx pgx.Tx, f First, a Agent, now time.Time) error {
 	q := dbq.New(tx)
 	payload, err := json.Marshal(f.Letter)
@@ -187,9 +256,7 @@ func (s *Store) rewrite(ctx context.Context, tx pgx.Tx, f First, a Agent, now ti
 		return err
 	}
 	for _, step := range []func() error{
-		func() error { return q.ForgetItems(ctx, a.ID) },
-		func() error { return q.ForgetTimeline(ctx, a.ID) },
-		func() error { return q.ForgetContexts(ctx, a.Member) },
+		func() error { return forget(ctx, q, a) },
 		func() error { return q.ForgetSeen(ctx, a.Member) },
 		func() error { return q.PutPerson(ctx, dbq.PutPersonParams{ID: a.ID, Name: f.To, Now: now}) },
 		func() error {
@@ -215,7 +282,7 @@ func requestID(agent uuid.UUID) string { return "letter:" + agent.String() }
 func (s *Store) List(ctx context.Context) ([]Agent, error) { return list(ctx, s.pool) }
 
 func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
-	rows, err := dbq.New(db).ListAgents(ctx)
+	rows, err := dbq.New(db).ListAgents(ctx, models.Chat)
 	if err != nil {
 		return nil, fmt.Errorf("list the agents: %w", err)
 	}
@@ -223,6 +290,10 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 	for i, r := range rows {
 		if out[i], err = fromRow(r.Person, r.Agent, r.MemberID); err != nil {
 			return nil, err
+		}
+		out[i].Unread = int(r.Unread)
+		if r.OwnProvider != nil && r.OwnModel != nil {
+			out[i].Model = &llm.Target{Provider: *r.OwnProvider, Model: *r.OwnModel}
 		}
 	}
 	return out, nil
@@ -301,6 +372,9 @@ func (s *Store) Say(ctx context.Context, m Said) error {
 		if err != nil || !fresh {
 			return err
 		}
+		if _, err := dbq.New(tx).MarkRead(ctx, dbq.MarkReadParams{EventID: id, ConversationID: &m.Conversation}); err != nil {
+			return err
+		}
 		for _, member := range to {
 			if err := events.Deliver(ctx, tx, id, member, now, false); err != nil {
 				return err
@@ -315,6 +389,19 @@ func (s *Store) Say(ctx context.Context, m Said) error {
 		return fmt.Errorf("say something: %w", err)
 	}
 	s.bell.Ring()
+	return nil
+}
+
+// MarkRead says that the user has read a conversation up to an event of it.
+// An earlier one, or one from elsewhere, changes nothing.
+func (s *Store) MarkRead(ctx context.Context, conversation uuid.UUID, event int64) error {
+	n, err := dbq.New(s.pool).MarkRead(ctx, dbq.MarkReadParams{EventID: event, ConversationID: &conversation})
+	if err != nil {
+		return fmt.Errorf("mark a conversation read: %w", err)
+	}
+	if n > 0 {
+		s.bell.Ring()
+	}
 	return nil
 }
 
@@ -342,16 +429,20 @@ func (s *Store) SetLanguage(ctx context.Context, language string) error {
 }
 
 // Fail writes down why an agent cannot go on, and wakes it again after a
-// while. One that has never been awake is left alone: whoever wrote to it
-// has the letter back, and sends it again.
-func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time.Duration) error {
+// while. It reports whether it does: one that has never been awake is left
+// alone, since whoever wrote to it has the letter back, and sends it again;
+// and one may be gone.
+func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time.Duration) (bool, error) {
 	a, err := s.OfMember(ctx, member)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
-		return err
+		return true, err
 	}
 	raw, err := json.Marshal(p)
 	if err != nil {
-		return err
+		return true, err
 	}
 	now := s.clock.Now()
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -365,8 +456,8 @@ func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time
 		return q.DropWake(ctx, member)
 	})
 	if err != nil {
-		return fmt.Errorf("write down the problem of agent %s: %w", a.ID, err)
+		return true, fmt.Errorf("write down the problem of agent %s: %w", a.ID, err)
 	}
 	s.bell.Ring()
-	return nil
+	return a.Awake, nil
 }

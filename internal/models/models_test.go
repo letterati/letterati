@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/clock"
@@ -143,4 +144,65 @@ func TestWithoutItsKeyFileAProviderHasToBeConnectedAgain(t *testing.T) {
 	if got, _ := s.Providers(ctx); len(got) != 1 {
 		t.Errorf("connected again: %+v", got)
 	}
+}
+
+func TestAnAgentMayHaveAModelOfItsOwn(t *testing.T) {
+	t.Parallel()
+	pool := testpg.Pool(t)
+	ctx, s, url := t.Context(), service(t, pool), provider(t)
+	agent, other := uuid.New(), uuid.New()
+	for _, id := range []uuid.UUID{agent, other} {
+		if _, err := pool.Exec(ctx, `WITH p AS (INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'agent', 'Ferney', now())),
+			c AS (INSERT INTO conversations (id, created_at) VALUES ($1, now()))
+			INSERT INTO agents (person_id, main_conversation_id, about, user_name, language) VALUES ($1, $1, '', '', 'en')`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(what string, id uuid.UUID, want llm.Target) {
+		t.Helper()
+		if got, err := s.Target(ctx, id, models.Chat); err != nil || got != want {
+			t.Errorf("%s: %+v %v", what, got, err)
+		}
+	}
+	expect("nothing is connected", agent, llm.Target{})
+	for _, id := range []string{llm.ProviderOpenAI, llm.ProviderAnthropic} {
+		if err := s.Connect(ctx, id, "good", url); err != nil {
+			t.Fatal(err)
+		}
+	}
+	byDefault, own := llm.Target{Provider: llm.ProviderOpenAI, Model: "m-1"}, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-2"}
+	expect("the default", agent, byDefault)
+	if err := s.SetOwn(ctx, agent, models.Chat, &own); err != nil {
+		t.Fatal(err)
+	}
+	expect("its own", agent, own)
+	expect("the other's", other, byDefault)
+
+	// Neither waits for the other: its own does without a default.
+	if err := s.Disconnect(ctx, llm.ProviderOpenAI); err != nil {
+		t.Fatal(err)
+	}
+	expect("its own, without a default", agent, own)
+	expect("the other's, without a default", other, llm.Target{})
+	if err := s.Connect(ctx, llm.ProviderOpenAI, "good", url); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Disconnect(ctx, llm.ProviderAnthropic); err != nil {
+		t.Fatal(err)
+	}
+	expect("its own is disconnected", agent, byDefault)
+
+	if err := s.SetOwn(ctx, agent, models.Chat, &own); kind(err) != llm.KindNotConnected {
+		t.Errorf("choosing what is not connected: %v", err)
+	}
+	if err := s.SetOwn(ctx, uuid.New(), models.Chat, &byDefault); !errors.Is(err, models.ErrUnknown) {
+		t.Errorf("for nobody: %v", err)
+	}
+	if err := s.SetOwn(ctx, agent, models.Chat, &llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOwn(ctx, agent, models.Chat, nil); err != nil {
+		t.Fatal(err)
+	}
+	expect("back to the default", agent, byDefault)
 }

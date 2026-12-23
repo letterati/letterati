@@ -1,6 +1,7 @@
 // Package models keeps which providers are connected and which model serves
 // which use. The two are apart on purpose: a provider is only a way to reach
-// models, and any use may take any of them.
+// models, and any use may take any of them. An agent may have a model of its
+// own for a use, in place of the default.
 package models
 
 import (
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,8 +33,8 @@ const Chat = "chat"
 // Usages are all the uses there are.
 var Usages = []string{Chat}
 
-// ErrUnknown means that there is no such provider or use.
-var ErrUnknown = errors.New("no such provider or use")
+// ErrUnknown means that there is no such provider, use or agent.
+var ErrUnknown = errors.New("no such provider, use or agent")
 
 // ErrBaseURL means that a base URL cannot be one.
 var ErrBaseURL = errors.New("a base URL is a full http or https address, without a query")
@@ -126,8 +128,9 @@ func (s *Service) connect(ctx context.Context, row dbq.PutProviderParams, access
 	return nil
 }
 
-// Disconnect forgets a provider's credential, and the uses that relied on it
-// have no model until another is chosen.
+// Disconnect forgets a provider's credential. The uses that relied on it have
+// no model until another is chosen, and the agents that had one of its models
+// for their own have the default again.
 func (s *Service) Disconnect(ctx context.Context, provider string) error {
 	if err := dbq.New(s.pool).DeleteProvider(ctx, provider); err != nil {
 		return fmt.Errorf("disconnect the provider: %w", err)
@@ -164,7 +167,55 @@ func (s *Service) Access(ctx context.Context, provider string) (llm.Access, erro
 	return llm.Access{Key: string(key), BaseURL: row.BaseURL}, nil
 }
 
-// Targets lists the model of every use that has one.
+// Target is the model that serves an agent for a use: its own, or else the
+// default. Its Provider is empty when there is neither.
+func (s *Service) Target(ctx context.Context, agent uuid.UUID, usage string) (llm.Target, error) {
+	r, err := dbq.New(s.pool).GetTarget(ctx, dbq.GetTargetParams{AgentID: agent, Usage: usage})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return llm.Target{}, nil
+	}
+	if err != nil {
+		return llm.Target{}, fmt.Errorf("read the model of agent %s: %w", agent, err)
+	}
+	return llm.Target{Provider: r.Provider, Model: r.Model}, nil
+}
+
+// SetOwn gives an agent a model of its own for a use, or with nil the default
+// again. The model's provider has to be connected.
+func (s *Service) SetOwn(ctx context.Context, agent uuid.UUID, usage string, t *llm.Target) error {
+	return SetOwn(ctx, s.pool, agent, usage, t)
+}
+
+// SetOwn is the Service's, within a transaction.
+func SetOwn(ctx context.Context, db dbq.DBTX, agent uuid.UUID, usage string, t *llm.Target) error {
+	q := dbq.New(db)
+	if t == nil {
+		if err := q.DeleteOwnUsage(ctx, dbq.DeleteOwnUsageParams{AgentID: agent, Usage: usage}); err != nil {
+			return fmt.Errorf("go back to the default model: %w", err)
+		}
+		return nil
+	}
+	if !slices.Contains(Usages, usage) || t.Model == "" {
+		return ErrUnknown
+	}
+	return chosen(t.Provider, q.PutOwnUsage(ctx, dbq.PutOwnUsageParams{AgentID: agent, Usage: usage, Provider: t.Provider, Model: t.Model}))
+}
+
+// chosen says what became of choosing a provider's model.
+func chosen(provider string, err error) error {
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23503" { // foreign_key_violation
+		if e.ConstraintName == "agent_usages_agent_id_fkey" {
+			return ErrUnknown
+		}
+		return &llm.Error{Kind: llm.KindNotConnected, Provider: provider}
+	}
+	if err != nil {
+		return fmt.Errorf("choose the model: %w", err)
+	}
+	return nil
+}
+
+// Targets lists the default model of every use that has one.
 func (s *Service) Targets(ctx context.Context) (map[string]llm.Target, error) {
 	rows, err := dbq.New(s.pool).ListUsages(ctx)
 	if err != nil {
@@ -177,19 +228,13 @@ func (s *Service) Targets(ctx context.Context) (map[string]llm.Target, error) {
 	return out, nil
 }
 
-// SetTarget chooses the model of a use. Its provider has to be connected.
+// SetTarget chooses the default model of a use. Its provider has to be
+// connected.
 func (s *Service) SetTarget(ctx context.Context, usage string, t llm.Target) error {
 	if !slices.Contains(Usages, usage) || t.Model == "" {
 		return ErrUnknown
 	}
-	err := dbq.New(s.pool).PutUsage(ctx, dbq.PutUsageParams{Usage: usage, Provider: t.Provider, Model: t.Model})
-	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23503" { // foreign_key_violation
-		return &llm.Error{Kind: llm.KindNotConnected, Provider: t.Provider}
-	}
-	if err != nil {
-		return fmt.Errorf("choose the model: %w", err)
-	}
-	return nil
+	return chosen(t.Provider, dbq.New(s.pool).PutUsage(ctx, dbq.PutUsageParams{Usage: usage, Provider: t.Provider, Model: t.Model}))
 }
 
 func sealName(provider string) string { return "provider:" + provider }

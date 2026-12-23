@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect"
 import { Light, Logo, Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Settings, UserRound } from "lucide-react"
+import { ArrowLeft, Settings, Undo2, UserRound } from "lucide-react"
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -16,71 +16,77 @@ import {
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
-import { FirstModel, useReady } from "@/first-model"
+import { FirstModel, useOwnModel } from "@/first-model"
 import { Composer } from "@/composer"
 import { Slow } from "@/elapsed"
 import { date, type Sheet, Written } from "@/letter"
-import { useAgents, write } from "@/lib/agents"
-import { type Draft, dropDraft, isBlank, isUntouched, pen, useDraft } from "@/lib/draft"
+import { api, write } from "@/lib/agents"
+import { type Draft, isBlank, pen, useDraft } from "@/lib/draft"
 import { locale, touch } from "@/lib/look"
-import { explain, type Reason } from "@/lib/models"
+import { explain, type Reason, reason } from "@/lib/models"
 import { useTalk, zone } from "@/lib/talk"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
+import { ReadToHere } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
 
 /** An agent is woken by a letter, whose form already asks for all that is
  * needed: whom it is to, who signs, where and when. The page stays the same
  * one until the agent has spoken, so that its light can run on. */
-export function FirstLetter() {
-  const agents = useAgents()
-  const agent = agents?.[0]
+export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
+  const agent = agents.find((a) => a.id === id)
+  const alone = agents.every((a) => a === agent)
   const events = useTalk(agent?.mainConversationId)?.events
-  const draft = useDraft()
+  const draft = useDraft(id)
   const first = events?.find((e) => e.body.case === "letter")
   const sent = first?.body.case === "letter" ? first.body.value : undefined
   // The one just sent is still at hand until the core shows it, and the page
   // need not go blank in between.
   const letter: Sheet | undefined =
-    sent ?? (isBlank(draft) ? undefined : { ...draft, to: draft.name })
+    sent ?? (draft && !isBlank(draft) ? { ...draft, to: draft.name } : undefined)
   const returned = !!agent?.problem && !agent.awake
-  const lost = returned && isUntouched(draft)
-
-  useEffect(() => {
-    if (agent?.awake) dropDraft()
-  }, [agent?.awake])
+  const lost = returned && !draft
   // This browser may not be the one it was written in.
   useEffect(() => {
     if (!lost || !sent) return
     const { to: name, text, sign, place } = sent
-    pen({ name, text, sign, place, about: agent.about })
-  }, [lost, sent, agent?.about])
+    const { about, model } = agent
+    pen(id, { name, text, sign, place, about, model })
+  }, [lost, sent, id, agent])
 
-  // Until the core has answered, nobody knows which page this is.
-  if (!agents || lost) return null
+  if (lost) return null
   if (!agent || returned)
     return (
       <Page
-        name={draft.name.trim()}
+        alone={alone}
+        name={draft?.name.trim() ?? ""}
         state="writing"
         status={
           returned ? <span className="text-stuck">{m.first_failed()}</span> : m.first_asleep()
         }
       >
-        {() => <Writing trouble={returned ? explain(agent.problem!) : undefined} />}
+        {() => (
+          <Writing
+            id={id}
+            agent={agent}
+            alone={alone}
+            trouble={returned ? explain(agent.problem!) : undefined}
+          />
+        )}
       </Page>
     )
   if (!letter) return null
 
   const said = (events ?? []).flatMap((e) =>
     e.body.case === "message" && e.agentId === agent.id
-      ? [{ id: String(e.id), text: e.body.value.text }]
+      ? [{ key: String(e.id), text: e.body.value.text }]
       : [],
   )
   const since = agent.workingSince ?? first?.at
   if (said.length === 0 && (!agent.awake || agent.workingSince))
     return (
       <Page
+        alone={alone}
         name={agent.name}
         state="reading"
         status={
@@ -105,7 +111,13 @@ export function FirstLetter() {
     )
   const trouble = agent.problem && !agent.workingSince ? explain(agent.problem) : undefined
   return (
-    <Page name={agent.name} hue={agent.hue} state="met" status={met(agent, said.length > 0)}>
+    <Page
+      alone={alone}
+      name={agent.name}
+      hue={agent.hue}
+      state="met"
+      status={met(agent, said.length > 0)}
+    >
       {({ portrait, box, words }) => (
         <>
           {(said.length > 0 || trouble) && (
@@ -114,10 +126,11 @@ export function FirstLetter() {
               className="mt-9 grid max-w-[min(34em,100%)] justify-items-center gap-8 text-center text-[20px] max-md:mt-7 max-md:text-[18px]"
             >
               {said.length > 0 && (
-                <div className="message grid gap-4 text-[1em]! leading-[1.7]! text-balance break-words whitespace-pre-line">
-                  {said.map(({ id, text }) => (
-                    <p key={id}>{text}</p>
+                <div className="message relative grid gap-4 text-[1em]! leading-[1.7]! text-balance break-words whitespace-pre-line">
+                  {said.map(({ key, text }) => (
+                    <p key={key}>{text}</p>
                   ))}
+                  <ReadToHere agent={agent} />
                 </div>
               )}
               {trouble && (
@@ -147,12 +160,25 @@ function met(agent: Agent, spoke: boolean) {
 }
 
 /** The letter while it is written, and when it came back unread. */
-function Writing({ trouble }: { trouble?: Reason }) {
-  const draft = useDraft()
-  const ready = useReady()
+function Writing({
+  id,
+  agent,
+  alone,
+  trouble,
+}: {
+  id: string
+  /** Once it was sent. */
+  agent?: Agent
+  alone: boolean
+  trouble?: Reason
+}) {
+  const draft = useDraft(id) ?? empty
+  // The only agent has the default, which is chosen here. Another's model is
+  // its own affair, and nobody else's changes.
+  const own = useOwnModel(draft.model, !alone || !!agent?.model)
   const [held, setHeld] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState<string>()
+  const [failed, setFailed] = useState<Reason>()
   const [nameless, setNameless] = useState(false)
   const top = useRef<HTMLInputElement>(null)
   const name = draft.name.trim()
@@ -164,24 +190,42 @@ function Writing({ trouble }: { trouble?: Reason }) {
       top.current?.focus()
       return
     }
-    if (!ready) return setHeld(true)
+    if (!own.ready) return setHeld(true)
     setHeld(false)
     setBusy(true)
     setFailed(undefined)
     try {
       await write({
+        agentId: id,
         letter: { to: name, text: draft.text, sign: draft.sign, place: draft.place },
         about: draft.about,
+        model: own.model,
         language: locale.get(),
         timeZone: zone,
       })
     } catch (error) {
       const { code } = ConnectError.from(error)
+      const why = reason(error)
       // Sent from another page, it is on its way, and this one will show it.
-      if (code !== Code.FailedPrecondition)
-        setFailed(code === Code.InvalidArgument ? m.first_too_long() : m.models_failed())
+      if (why || code !== Code.FailedPrecondition)
+        setFailed(
+          why ?? { text: code === Code.InvalidArgument ? m.first_too_long() : m.models_failed() },
+        )
     }
     setBusy(false)
+  }
+
+  async function withdraw() {
+    setBusy(true)
+    setFailed(undefined)
+    try {
+      // The page goes as soon as it hears that the agent has gone.
+      await api.withdrawLetter({ agentId: id })
+    } catch (error) {
+      if (ConnectError.from(error).code !== Code.FailedPrecondition)
+        setFailed({ text: m.models_failed() })
+      setBusy(false)
+    }
   }
 
   // The letter lay ready, so it goes as soon as there is a model.
@@ -190,23 +234,44 @@ function Writing({ trouble }: { trouble?: Reason }) {
     now.current = send
   })
   useEffect(() => {
-    if (held && ready) void now.current()
-  }, [held, ready])
+    if (held && own.ready) void now.current()
+  }, [held, own.ready])
 
   return (
     <div className="mt-7 w-full max-w-150">
       <Write
+        id={id}
         draft={draft}
         top={top}
         nameless={nameless && !name}
         busy={busy}
         send={() => void send()}
       />
-      {failed && <Why reason={{ text: failed }} />}
-      <FirstModel held={held} trouble={trouble} again={() => void send()} busy={busy} />
+      {failed && <Why reason={failed} />}
+      <FirstModel
+        own={own}
+        choose={(model) => pen(id, { model })}
+        held={held}
+        trouble={trouble}
+        again={() => void send()}
+        busy={busy}
+      />
+      {agent && !alone && (
+        <Button
+          variant="ghost"
+          className="mt-3 -ml-2.5 text-muted-foreground max-md:h-11"
+          disabled={busy}
+          onClick={() => void withdraw()}
+        >
+          <Undo2 />
+          {m.first_withdraw()}
+        </Button>
+      )}
     </div>
   )
 }
+
+const empty: Draft = { name: "", text: "", sign: "", place: "", about: "" }
 
 type Place = RefObject<HTMLElement | null>
 
@@ -214,12 +279,15 @@ type Place = RefObject<HTMLElement | null>
  * the agent wakes nobody is there, so the light is only engraved. Then it
  * falls on the letter, and the portrait moves to the middle. */
 function Page({
+  alone,
   name,
   hue,
   state,
   status,
   children,
 }: {
+  /** There is no other agent, and no list beside it. */
+  alone: boolean
   name: string
   hue?: number
   state: "writing" | "reading" | "met"
@@ -258,21 +326,34 @@ function Page({
             working={state === "reading"}
           />
         </div>
-        {writing && (
+        {alone && writing && (
           <div className="absolute top-6 left-7 max-md:top-4.5 max-md:left-4">
             <Logo kind="lockup" height={24} dot={false} />
           </div>
         )}
-        <Link
-          to="/settings"
-          className={cn(
-            buttonVariants({ variant: "ghost" }),
-            "absolute top-5 right-5 z-10 text-muted-foreground max-md:top-2 max-md:right-2 max-md:h-11",
-          )}
-        >
-          <Settings />
-          {m.nav_settings()}
-        </Link>
+        {alone ? (
+          <Link
+            to="/settings"
+            className={cn(
+              buttonVariants({ variant: "ghost" }),
+              "absolute top-5 right-5 z-10 text-muted-foreground max-md:top-2 max-md:right-2 max-md:h-11",
+            )}
+          >
+            <Settings />
+            {m.nav_settings()}
+          </Link>
+        ) : (
+          <Link
+            to="/"
+            aria-label={m.nav_back()}
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "icon" }),
+              "absolute top-1.5 left-1.5 z-10 size-11 md:hidden",
+            )}
+          >
+            <ArrowLeft />
+          </Link>
+        )}
         <div
           className={cn(
             "grid grid-cols-[minmax(0,1fr)] justify-items-center px-6 pb-14 transition-[padding] duration-1100 ease-[cubic-bezier(.3,0,.15,1)] motion-reduce:transition-none max-md:px-3.5",
@@ -308,12 +389,14 @@ const sheet = "border bg-card px-11 pt-9 pb-8 max-md:px-5 max-md:pt-6 max-md:pb-
 const bare = "bg-transparent outline-none placeholder:text-muted-foreground/75"
 
 function Write({
+  id,
   draft,
   top,
   nameless,
   busy,
   send,
 }: {
+  id: string
   draft: Draft
   top: RefObject<HTMLInputElement | null>
   nameless: boolean
@@ -359,7 +442,7 @@ function Write({
             autoComplete="off"
             placeholder={m.first_name_hint()}
             className={cn("min-w-0 flex-1 aria-invalid:placeholder:text-stuck", bare)}
-            onChange={(e) => pen({ name: e.target.value })}
+            onChange={(e) => pen(id, { name: e.target.value })}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey) return
               e.preventDefault()
@@ -378,7 +461,7 @@ function Write({
           aria-label={m.first_letter()}
           placeholder={m.first_letter_hint()}
           className={cn("letter mt-4 block field-sizing-content min-h-30 w-full resize-none", bare)}
-          onChange={(e) => pen({ text: e.target.value })}
+          onChange={(e) => pen(id, { text: e.target.value })}
         />
         <div className="mt-4 grid justify-items-end">
           <input
@@ -389,7 +472,7 @@ function Write({
             // oxlint-disable-next-line jsx-a11y/autocomplete-valid -- it is, in HTML's list
             autoComplete="given-name"
             className={cn("letter w-48 text-right max-md:h-11", bare)}
-            onChange={(e) => pen({ sign: e.target.value })}
+            onChange={(e) => pen(id, { sign: e.target.value })}
           />
           <p className="note flex items-center text-muted-foreground">
             <input
@@ -402,7 +485,7 @@ function Write({
                 "field-sizing-content max-w-56 text-right max-md:h-11 max-md:max-w-40",
                 bare,
               )}
-              onChange={(e) => pen({ place: e.target.value })}
+              onChange={(e) => pen(id, { place: e.target.value })}
             />
             <span className="whitespace-pre">
               {m.first_dateline({ place: "", date: date(today, zone) })}
@@ -421,7 +504,7 @@ function Write({
               "message block field-sizing-content max-h-80 min-h-19.5 w-full resize-none",
               bare,
             )}
-            onChange={(e) => pen({ about: e.target.value })}
+            onChange={(e) => pen(id, { about: e.target.value })}
           />
         </label>
       )}
