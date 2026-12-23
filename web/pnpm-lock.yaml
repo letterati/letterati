@@ -553,7 +553,7 @@ packages:
     version: 0.1.0
 
   '@letterati/react@file:vendor/letterati-react-0.1.0.tgz':
-    resolution: {integrity: sha512-UMXsooIOuIJHKgqGvBILDTKCzOcYzzqwuAM73+rwL00kbk6nENFF4EbbywmpWXD5HJGE09VtU/uaFG7R55sMVw==, tarball: file:vendor/letterati-react-0.1.0.tgz}
+    resolution: {integrity: sha512-nQcKFDkAY68BzM7Q29QHUjuDLD1DQjje7rgKDNhgtABRI5a05nIIgkmfm/wK5l6tM7TJmI9c7wuwaxcOBit54g==, tarball: file:vendor/letterati-react-0.1.0.tgz}
     version: 0.1.0
     peerDependencies:
       '@letterati/tokens': ^0.1.0

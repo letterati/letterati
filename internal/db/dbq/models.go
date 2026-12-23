@@ -10,9 +10,60 @@ import (
 	"github.com/google/uuid"
 )
 
+type Agent struct {
+	PersonID           uuid.UUID
+	MainConversationID uuid.UUID
+	About              string
+	UserName           string
+	Language           string
+	Hue                *int16
+	AwakeAt            *time.Time
+	Problem            []byte
+}
+
 type ChatgptClient struct {
 	Singleton bool
 	ClientID  string
+}
+
+type Context struct {
+	ID        uuid.UUID
+	MemberID  uuid.UUID
+	Follows   *uuid.UUID
+	System    string
+	Tools     []byte
+	CreatedAt time.Time
+	ClosedAt  *time.Time
+}
+
+type ContextItem struct {
+	ContextID uuid.UUID
+	Position  int32
+	AgentID   uuid.UUID
+	Seq       int64
+}
+
+type Conversation struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+type Delivery struct {
+	EventID  int64
+	MemberID uuid.UUID
+	State    string
+	Wakes    bool
+}
+
+type Event struct {
+	ID             int64
+	RequestID      string
+	Kind           string
+	ConversationID *uuid.UUID
+	AuthorID       *uuid.UUID
+	Payload        []byte
+	OccurredAt     time.Time
+	Tz             string
 }
 
 type Installation struct {
@@ -28,6 +79,21 @@ type LoginCode struct {
 	ExpiresAt *time.Time
 }
 
+type Member struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	PersonID       uuid.UUID
+	JoinedAt       time.Time
+	LeftAt         *time.Time
+}
+
+type Person struct {
+	ID        uuid.UUID
+	Kind      string
+	Name      string
+	CreatedAt time.Time
+}
+
 type Provider struct {
 	ID          string
 	Credential  []byte
@@ -36,10 +102,26 @@ type Provider struct {
 	ConnectedAt time.Time
 }
 
+type Timeline struct {
+	AgentID   uuid.UUID
+	Seq       int64
+	Kind      string
+	KnownAt   time.Time
+	ContextID uuid.UUID
+	EventID   *int64
+	Body      []byte
+}
+
 type Usage struct {
 	Usage    string
 	Provider string
 	Model    string
+}
+
+type Wake struct {
+	MemberID uuid.UUID
+	DueAt    time.Time
+	Since    time.Time
 }
 
 type WebSession struct {

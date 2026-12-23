@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test"
 import { session } from "./e2e/session"
 
 const port = 57880
+const first = "first-letter.spec.ts"
 
 // The real core with the built Web UI in it, so its security policy applies.
 export default defineConfig({
@@ -10,7 +11,14 @@ export default defineConfig({
   outputDir: "test-results",
   forbidOnly: !!process.env.CI,
   reporter: "list",
-  use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure", actionTimeout: 5_000 },
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    trace: "retain-on-failure",
+    actionTimeout: 5_000,
+    // The light is drawn on the graphics card. Where there is none, as in CI,
+    // its frames would take most of the time.
+    contextOptions: { reducedMotion: "reduce" },
+  },
   projects: [
     // Only one login code works at a time, so the tests that need one run
     // first and in turn. They leave a session for the others.
@@ -20,9 +28,17 @@ export default defineConfig({
       { name: "phone", device: devices["Pixel 7"] },
     ].map(({ name, device }) => ({
       name,
+      testIgnore: first,
       dependencies: ["login"],
       use: { ...device, storageState: session },
     })),
+    // An agent wakes only once in a core, and the others expect none.
+    {
+      name: "first letter",
+      testMatch: first,
+      dependencies: ["desktop", "phone"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
   ],
   webServer: {
     command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -key-file test-results/letterati.key`,

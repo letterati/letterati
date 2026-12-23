@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/models.proto";
+
+// AgentService is about who there is.
+service AgentService {
+  // WatchAgents sends all agents at once, and again whenever one changes.
+  rpc WatchAgents(WatchAgentsRequest) returns (stream WatchAgentsResponse);
+  // WriteFirstLetter makes an agent and wakes it with a letter. When no
+  // model could be reached for it, the agent has a problem and is not awake;
+  // writing again then replaces the letter. It fails with InvalidArgument
+  // for a letter without a name or one that is too long, and with
+  // FailedPrecondition when the agent has read its letter or is reading it.
+  rpc WriteFirstLetter(WriteFirstLetterRequest) returns (WriteFirstLetterResponse);
+  // SetLanguage makes the agents' instructions follow the page's language.
+  rpc SetLanguage(SetLanguageRequest) returns (SetLanguageResponse);
+}
+
+message WatchAgentsRequest {}
+
+message WatchAgentsResponse {
+  repeated Agent agents = 1;
+}
+
+message Agent {
+  string id = 1;
+  string name = 2;
+  // Who it is, in words.
+  string about = 3;
+  // The colour it chose for itself, 0 to 359.
+  optional int32 hue = 4;
+  // Whether a model has ever answered as this agent. Until then there is
+  // only the letter.
+  bool awake = 5;
+  // Since when it has been thinking or acting, if it is.
+  google.protobuf.Timestamp working_since = 6;
+  // Why it cannot go on, if it cannot.
+  ModelProblem problem = 7;
+  // The one it has with the user alone.
+  string main_conversation_id = 8;
+}
+
+message Letter {
+  string to = 1;
+  string text = 2;
+  string sign = 3;
+  string place = 4;
+}
+
+message WriteFirstLetterRequest {
+  Letter letter = 1;
+  string about = 2;
+  // "en" or "zh-Hans".
+  string language = 3;
+  // The IANA name of the zone it is written in.
+  string time_zone = 4;
+}
+
+message WriteFirstLetterResponse {}
+
+message SetLanguageRequest {
+  string language = 1;
+}
+
+message SetLanguageResponse {}

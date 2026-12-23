@@ -1,0 +1,281 @@
+package wake
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/timeline"
+)
+
+const (
+	// maxCuts is how many steps in a row may be cut off before the agent
+	// rests.
+	maxCuts = 3
+	// maxSteps ends a wake that goes round in circles.
+	maxSteps = 50
+)
+
+// wake is one waking of an agent. What it has to do next is read from what
+// is stored, never kept here, so another one can go on in its place.
+type wake struct {
+	r     *Runner
+	ctx   context.Context
+	agent agents.Agent
+	voice prompt.Voice
+	tools []llm.Tool
+
+	// now is the context in use, and items what it shows.
+	now   timeline.Context
+	items []timeline.Entry
+}
+
+func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
+	a, err := r.Agents.OfMember(ctx, member)
+	if err != nil {
+		return err
+	}
+	all, err := r.Agents.List(ctx)
+	if err != nil {
+		return err
+	}
+	w := &wake{r: r, ctx: ctx, agent: a, voice: prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserName, Taken: taken(all, a)}}
+	w.tools = w.definitions()
+
+	if err := w.look(); err != nil {
+		return err
+	}
+	cuts := 0
+	for range maxSteps {
+		if !unanswered(w.items) {
+			break
+		}
+		r.working(member)
+		step, s, err := w.think(cuts)
+		if err != nil {
+			return err
+		}
+		if cuts++; !s.Cut {
+			cuts = 0
+		}
+		for i, c := range s.Calls {
+			if err := w.act(step, i, c); err != nil {
+				return err
+			}
+		}
+		if err := w.look(); err != nil {
+			return err
+		}
+	}
+	return dbq.New(r.Pool).MarkHandled(ctx, member)
+}
+
+func taken(all []agents.Agent, but agents.Agent) string {
+	var hues []string
+	for _, a := range all {
+		if a.ID != but.ID && a.Hue != nil {
+			hues = append(hues, strconv.Itoa(*a.Hue))
+		}
+	}
+	return strings.Join(hues, ", ")
+}
+
+// write runs fn in a transaction that holds the agent's timeline, and rings.
+func (w *wake) write(fn func(tx pgx.Tx, t *timeline.Writer) error) error {
+	err := pgx.BeginFunc(w.ctx, w.r.Pool, func(tx pgx.Tx) error {
+		t, err := timeline.Write(w.ctx, tx, w.agent.ID, w.agent.Member, w.r.Clock.Now())
+		if err != nil {
+			return err
+		}
+		return fn(tx, t)
+	})
+	if err == nil {
+		w.r.Bell.Ring()
+	}
+	return err
+}
+
+// look takes up what waits in the inbox, and reads what the agent has before
+// it now.
+func (w *wake) look() error {
+	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
+		if err := w.open(tx, t); err != nil {
+			return err
+		}
+		if err := w.closeCalls(tx, t); err != nil {
+			return err
+		}
+		inbox, err := dbq.New(tx).Inbox(w.ctx, w.agent.Member)
+		if err != nil {
+			return err
+		}
+		if len(inbox) == 0 || !unanswered(w.items) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes }) {
+			return nil
+		}
+		ids := make([]int64, len(inbox))
+		for i, d := range inbox {
+			ids[i] = d.Event.ID
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindHeard, d.Event.ID, nil); err != nil {
+				return err
+			}
+			if d.Event.Kind == events.KindLetter {
+				if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("first")}); err != nil {
+					return err
+				}
+			}
+		}
+		if err := dbq.New(tx).MarkSeen(w.ctx, dbq.MarkSeenParams{MemberID: w.agent.Member, EventIds: ids}); err != nil {
+			return err
+		}
+		w.items, err = timeline.Items(w.ctx, tx, w.now.ID)
+		return err
+	})
+}
+
+// open reads the context in use. When there is none, or it has other
+// instructions than those of now, another begins that shows the same.
+func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
+	system := w.voice.Say("system")
+	c, found, err := timeline.Open(w.ctx, tx, w.agent.Member)
+	if err != nil {
+		return err
+	}
+	var seqs []int64
+	if found {
+		if w.items, err = timeline.Items(w.ctx, tx, c.ID); err != nil {
+			return err
+		}
+		if c.System == system && sameTools(c.Tools, w.tools) {
+			w.now = c
+			return nil
+		}
+		for _, it := range w.items {
+			seqs = append(seqs, it.Seq)
+		}
+	}
+	w.now, err = t.Begin(w.ctx, system, w.tools, seqs)
+	return err
+}
+
+func sameTools(a, b []llm.Tool) bool {
+	x, errX := json.Marshal(a)
+	y, errY := json.Marshal(b)
+	return errX == nil && errY == nil && bytes.Equal(x, y)
+}
+
+// closeCalls answers the calls a core that stopped left without a result.
+// They did not run: a call's work and its result are written at once.
+func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
+	var open []llm.ToolCall
+	for _, it := range w.items {
+		switch it.Kind {
+		case timeline.KindStep:
+			var s timeline.Step
+			if err := it.Decode(&s); err != nil {
+				return err
+			}
+			open = s.Calls
+		case timeline.KindResult:
+			var res timeline.Result
+			if err := it.Decode(&res); err != nil {
+				return err
+			}
+			open = slices.DeleteFunc(slices.Clone(open), func(c llm.ToolCall) bool { return c.ID == res.CallID })
+		}
+	}
+	for _, c := range open {
+		res := timeline.Result{CallID: c.ID, Name: c.Name, Text: w.voice.Say("interrupted"), Error: true}
+		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, res); err != nil {
+			return err
+		}
+	}
+	items, err := timeline.Items(w.ctx, tx, w.now.ID)
+	w.items = items
+	return err
+}
+
+// unanswered reports whether something came after the last step, which the
+// model has not seen.
+func unanswered(items []timeline.Entry) bool {
+	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep
+}
+
+// think makes one model call and writes down the step. The first one is the
+// moment the agent wakes for the first time.
+func (w *wake) think(cuts int) (int64, timeline.Step, error) {
+	target, err := w.r.Target(w.ctx)
+	if err != nil {
+		return 0, timeline.Step{}, err
+	}
+	if target.Provider == "" {
+		return 0, timeline.Step{}, &llm.Error{Kind: llm.KindNotConnected}
+	}
+	began := w.r.Clock.Now()
+	note := w.voice.Now(began, zone(w.items))
+	req, err := w.voice.Request(w.now, w.items, note)
+	if err != nil {
+		return 0, timeline.Step{}, err
+	}
+	res, err := w.r.Model.Generate(w.ctx, target, req)
+	if e, ok := errors.AsType[*llm.Error](err); ok && e.Kind == llm.KindUnavailable {
+		// Most of these are over the moment they happen.
+		w.r.Log.Warn("a model call failed; once more", "model", target.String(), "err", err)
+		res, err = w.r.Model.Generate(w.ctx, target, req)
+	}
+	if err != nil {
+		return 0, timeline.Step{}, err
+	}
+	s := timeline.Step{
+		Provider: target.Provider, Model: target.Model, Text: res.Text, Reasoning: res.Reasoning, Calls: res.ToolCalls,
+		Cut: res.Truncated, Now: note, Usage: res.Usage, TookMS: w.r.Clock.Now().Sub(began).Milliseconds(),
+	}
+	if s.Cut {
+		// Reasoning that led to calls goes back only along with them.
+		s.Calls, s.Reasoning = nil, nil
+	}
+	for i, c := range s.Calls {
+		// A result goes by its call's id, and not every provider gives one.
+		if c.ID == "" || slices.ContainsFunc(s.Calls[:i], func(o llm.ToolCall) bool { return o.ID == c.ID }) {
+			s.Calls[i].ID = "call_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		}
+	}
+	var seq int64
+	err = w.write(func(tx pgx.Tx, t *timeline.Writer) (err error) {
+		if seq, err = t.Record(w.ctx, w.now.ID, timeline.KindStep, 0, s); err != nil {
+			return err
+		}
+		if s.Cut && cuts+1 < maxCuts {
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("cut")}); err != nil {
+				return err
+			}
+		}
+		_, err = dbq.New(tx).SetAnswered(w.ctx, dbq.SetAnsweredParams{PersonID: w.agent.ID, Now: ptr(w.r.Clock.Now())})
+		return err
+	})
+	return seq, s, err
+}
+
+// zone is where the user last was, as far as anybody knows.
+func zone(items []timeline.Entry) string {
+	for _, it := range slices.Backward(items) {
+		if it.Event != nil && it.Event.TZ != "" {
+			return it.Event.TZ
+		}
+	}
+	return ""
+}
+
+func ptr(t time.Time) *time.Time { return &t }

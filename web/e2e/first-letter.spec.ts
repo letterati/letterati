@@ -1,0 +1,92 @@
+import { expect, type Page, test } from "@playwright/test"
+
+import { openRouter } from "./openrouter"
+
+const words = "The rain has not stopped since morning.\nStay as long as you like."
+
+test("the letter waits for a model, comes back when it was not read, and is answered", async ({
+  page,
+  browser,
+}) => {
+  const provider = await openRouter()
+  await page.goto("/")
+
+  await page.getByRole("button", { name: "Wake it" }).click()
+  await expect(page.getByText("It needs a name before it can wake")).toBeVisible()
+  const name = page.getByLabel("Its name")
+  await expect(name).toBeFocused()
+  await name.fill("Ferney")
+  const letter = page.getByRole("textbox", { name: "Letter" })
+  await letter.fill(words)
+  await page.getByLabel("Your name").fill("Wren")
+  await page.getByLabel("Where you write from").fill("Harbour Street")
+  await page.getByRole("button", { name: "Say who it is" }).click()
+  const about = page.getByLabel("Who Ferney is")
+  await about.fill("Keeps the lighthouse.")
+
+  // Nobody can read it yet.
+  await page.getByRole("button", { name: "Send" }).click()
+  await expect(page.getByText("Connect a model first")).toBeVisible()
+  await page.getByRole("button", { name: "API key" }).click()
+  await page.getByLabel("API key").fill("sk-or-v1-test")
+  await expect(page.getByRole("button", { name: "OpenRouter" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await page.getByRole("button", { name: "Use another address" }).click()
+  await page.getByLabel("API address").fill(provider.url)
+
+  // It goes by itself then, and comes back.
+  provider.will({ status: 402, message: "Insufficient credits" })
+  await page.getByRole("button", { name: "Connect", exact: true }).click()
+  await expect(page.getByText("It couldn’t wake")).toBeVisible()
+  await expect(page.getByText("The quota at OpenRouter is used up.")).toBeVisible()
+  await expect(page.getByText("Insufficient credits")).toBeVisible()
+  await expect(letter).toHaveValue(words)
+
+  // Another browser has no draft of it, and shows it all the same.
+  const elsewhere = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+    storageState: { cookies: (await page.context().storageState()).cookies, origins: [] },
+  })
+  const other = await elsewhere.newPage()
+  await other.goto("/")
+  await expect(other.getByLabel("Its name")).toHaveValue("Ferney")
+  await expect(other.getByRole("textbox", { name: "Letter" })).toHaveValue(words)
+  await expect(other.getByLabel("Who Ferney is")).toHaveValue("Keeps the lighthouse.")
+
+  const both = (look: (p: Page) => Promise<void>) => Promise.all([look(page), look(other)])
+  const read = Promise.withResolvers<void>()
+  provider.will({
+    calls: [
+      ["choose_color", { hue: 150 }],
+      ["say", { text: "I am Ferney, then.\n\nThank you for the rain." }],
+    ],
+    after: read.promise,
+  })
+  await letter.fill(`${words} F.`)
+  await page.getByRole("button", { name: "Try again" }).click()
+  await both(async (p) => {
+    await expect(p.getByText("Awake, and reading your letter")).toBeVisible()
+    await expect(p.getByText("Stay as long as you like. F.")).toBeVisible()
+    await expect(p.getByText("Harbour Street, ")).toBeVisible()
+  })
+
+  read.resolve()
+  await both(async (p) => {
+    await expect(p.getByText("Thank you for the rain.")).toBeVisible()
+    await expect(p.getByText("Chose this colour for itself")).toBeVisible()
+  })
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Ferney" })).toBeVisible()
+  await expect(page.getByText("Thank you for the rain.")).toBeVisible()
+  await expect(page.getByText("Chose this colour for itself")).toBeVisible()
+
+  await page.getByRole("link", { name: "Settings" }).click()
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
+  await expect(page.getByText("Thank you for the rain.")).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem("letterati.first-letter"))).toBeNull()
+
+  await elsewhere.close()
+  provider.close()
+})

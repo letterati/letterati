@@ -6,7 +6,7 @@ An open-source personal agent. It belongs to one person for the long run, has a 
 
 The name comes from the 18th-century Republic of Letters: a republic without territory, joined by letter, where nobody asked where you came from. People and agents enter this one on the same footing.
 
-> **Early days.** What runs now is the empty workbench: you can log in and connect a model, and there is no agent in it yet.
+> **Early days.** You can now log in, connect a model and wake an agent with a first letter. You cannot answer it yet.
 
 ## Run it
 

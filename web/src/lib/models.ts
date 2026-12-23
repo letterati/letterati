@@ -3,7 +3,12 @@ import { QueryClient, useMutation, useQueries, useQuery } from "@tanstack/react-
 
 import { transport } from "@/lib/core"
 import { m } from "@/paraglide/messages"
-import { ModelProblem_Kind, ModelProblemSchema, ModelService } from "@rpc/letterati/v1/models_pb"
+import {
+  type ModelProblem,
+  ModelProblem_Kind,
+  ModelProblemSchema,
+  ModelService,
+} from "@rpc/letterati/v1/models_pb"
 
 export const api = createClient(ModelService, transport)
 
@@ -46,15 +51,27 @@ export const model = (provider: string, id: string, name = id): Model => ({
   id,
 })
 
+export const chooseChat = (to: Model) =>
+  api.setUsage({ usage: { id: "chat", provider: to.provider, model: to.id } })
+
+const offered = async (provider: string, signal?: AbortSignal) => {
+  const { models } = await api.listProviderModels({ provider }, { signal })
+  return models.map((o) => model(provider, o.id, o.name))
+}
+
+/** Talks with what a provider suggests from now on. */
+export async function switchChatTo(provider: string) {
+  const [first] = await offered(provider)
+  if (first) await chooseChat(first)
+  await queries.invalidateQueries({ queryKey: settings })
+}
+
 /** What each of the providers offers, or why it does not say. */
 export const useOffers = (providers: string[]) =>
   useQueries({
     queries: providers.map((provider) => ({
       queryKey: ["offer", provider],
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const { models } = await api.listProviderModels({ provider }, { signal })
-        return models.map((o) => model(provider, o.id, o.name))
-      },
+      queryFn: ({ signal }: { signal: AbortSignal }) => offered(provider, signal),
       staleTime: 5 * 60_000,
     })),
   }).map((query, i) => ({ provider: providers[i]!, ...query }))
@@ -79,16 +96,23 @@ export interface Reason {
  * not about a provider. */
 export function reason(error: unknown): Reason | undefined {
   const problem = ConnectError.from(error).findDetails(ModelProblemSchema)[0]
-  if (!problem) return undefined
-  const provider = providerName(problem.provider)
+  return problem && explain(problem)
+}
+
+export function explain({ kind, provider: id, detail }: ModelProblem): Reason {
+  if (!id) {
+    // Then it was not a provider's doing.
+    const none = kind === ModelProblem_Kind.NOT_CONNECTED
+    return { text: none ? m.problem_no_model() : m.problem_core() }
+  }
   const text = {
     [ModelProblem_Kind.UNSPECIFIED]: m.problem_unknown,
     [ModelProblem_Kind.NOT_CONNECTED]: m.problem_not_connected,
-    [ModelProblem_Kind.AUTH]: problem.provider === "chatgpt" ? m.problem_login : m.problem_key,
+    [ModelProblem_Kind.AUTH]: id === "chatgpt" ? m.problem_login : m.problem_key,
     [ModelProblem_Kind.LIMIT]: m.problem_limit,
     [ModelProblem_Kind.RATE_LIMITED]: m.problem_rate_limited,
     [ModelProblem_Kind.UNAVAILABLE]: m.problem_unavailable,
     [ModelProblem_Kind.BAD_REQUEST]: m.problem_unknown,
-  }[problem.kind]
-  return { text: (text ?? m.problem_unknown)({ provider }), detail: problem.detail }
+  }[kind]
+  return { text: (text ?? m.problem_unknown)({ provider: providerName(id) }), detail }
 }
