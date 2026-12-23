@@ -187,6 +187,27 @@ func TestHostKeyChanged(t *testing.T) {
 
 // TestLostKeyFile covers a core whose key file is another one: the private
 // key opens no more, and a new pair brings the Space back.
+// TestForwardingRefused is a machine whose sshd lets the core in, but not
+// through to the daemon's socket.
+func TestForwardingRefused(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := t.Context()
+	id, err := f.Create(ctx, f.Place())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.ID = id
+	s := f.Await(space.StateConfirmHostKey)
+	f.Machine.Authorize("no-port-forwarding " + s.PublicKey)
+	if err := f.ConfirmHostKey(ctx, id, s.HostKeyFingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if s = f.Await(space.StateFailed); s.Problem.Kind != space.ProblemForwarding {
+		t.Errorf("problem = %v", s.Problem)
+	}
+}
+
 func TestLostKeyFile(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
