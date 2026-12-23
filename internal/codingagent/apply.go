@@ -81,9 +81,14 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 		}
 	}
 	quiet := f != nil || w.quiet()
+	// The next change may come before the row is read again.
+	w.row.CodingAgent.SessionID, w.row.CodingAgent.Grants = a.session, db.CleanJSON(encode(a.grants), "\uFFFD")
+	if quiet {
+		w.row.CodingAgent.StoppingAt = nil
+	}
 	return a.q.SaveCodingAgent(ctx, dbq.SaveCodingAgentParams{
 		ID: w.id, SessionID: a.session, ProcessID: process, ReadOffset: w.offset,
-		State: db.CleanJSON(encode(w.mem), "\uFFFD"), Grants: db.CleanJSON(encode(a.grants), "\uFFFD"),
+		State: db.CleanJSON(encode(w.mem), "\uFFFD"), Grants: w.row.CodingAgent.Grants,
 		Stopped: quiet, Shown: quiet || len(ch.what) > 0,
 	})
 }
@@ -198,7 +203,7 @@ func (a *applying) asked(ctx context.Context, h driver.Asked) error {
 func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 	id := a.uid(h.Turn)
 	if a.mem.Turn == h.Turn {
-		a.mem.Turn, a.mem.Begun = "", false
+		a.mem.Turn, a.mem.Begun, a.mem.Owed = "", false, nil
 	}
 	if a.byUser && h.State == driver.Failed && h.Problem != nil && h.Problem.Kind == driver.ProblemEnded {
 		h.State, h.Problem = driver.Stopped, nil
@@ -261,7 +266,7 @@ func (a *applying) finish(ctx context.Context, f finished) error {
 	}
 	failed := a.mem.Failed
 	if in := a.mem.Given; len(in) > 0 && !a.mem.Lively && !a.byUser && !a.mem.Useless {
-		// It has not even begun. That may have been an accident once.
+		// It has not even begun. That may be an accident.
 		if failed++; failed >= tries || f.missing {
 			failed = 0
 			inbox, err := a.q.CodingInbox(ctx, a.row.MemberID)

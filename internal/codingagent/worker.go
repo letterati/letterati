@@ -27,8 +27,8 @@ const (
 	// its session again.
 	idle = 10 * time.Minute
 	// answersWithin is how long something written may go without a sign that it
-	// arrived, and firstWithin the same for a program that has printed nothing
-	// yet: it may have a lot to load.
+	// arrived, and firstWithin the same for a program that has not taken
+	// anything yet: it may ask its vendor this and that before, over a slow line.
 	answersWithin = 10 * time.Second
 	firstWithin   = time.Minute
 	// stopsWithin is how long a turn has to end once the program was told to
@@ -38,7 +38,7 @@ const (
 	callWithin = 30 * time.Second
 	// tries is how many processes in a row may end without having taken what
 	// they were told.
-	tries = 2
+	tries = 3
 	// background is how many of the last events of a room are looked at for one
 	// that has lost its session, and errorsKept how much of the end of what a
 	// program printed as errors is read.
@@ -56,6 +56,11 @@ type memory struct {
 	// taken, and Asked the requests that wait, with the driver's name for each.
 	Given []string             `json:"given,omitempty"`
 	Asked map[uuid.UUID]string `json:"asked,omitempty"`
+	// Owed are the answers to requests that may not have been written yet: a
+	// program waits for one for as long as it takes, and says nothing when it
+	// comes. So they are written until that has worked. One it gets twice, it
+	// does not wait for any more.
+	Owed []byte `json:"owed,omitempty"`
 	// Turn is the one that runs. Begun says that it has what it began with:
 	// what is taken after that was said while it worked.
 	Turn  string `json:"turn,omitempty"`
@@ -408,6 +413,9 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 		lines []printed
 		end   *ending
 	)
+	if connected && !w.ending {
+		ch.write = slices.Clone(w.mem.Owed) // from before, or it did not work
+	}
 	if w.out != nil {
 		lines, end = w.out.take()
 	}
@@ -463,8 +471,13 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 			return time.Time{}, ctx.Err()
 		}
 		if err != nil {
-			// Some of it may have arrived. The session says so when not.
+			// It may have arrived. The session says so when not.
 			w.Log.Warn("write to a coding agent", "coding_agent", w.id, "err", err)
+		} else if len(w.mem.Owed) > 0 {
+			w.mem.Owed = nil
+			if err := w.write(ctx, change{}, process, nil); err != nil {
+				return time.Time{}, err
+			}
 		}
 	}
 	over, until := w.due(ctx, in, len(ch.write) > 0, len(ch.write) > 0 || len(lines) > 0)
@@ -504,7 +517,9 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 			request := w.mem.Asked[r.ID]
 			delete(w.mem.Asked, r.ID)
 			if r.State != requestGone {
-				ch.add(w.session.Answer(request, driver.Decision{How: driver.Verdict(r.State), Reason: r.Reason}), w.mem.Settings)
+				answer := w.session.Answer(request, driver.Decision{How: driver.Verdict(r.State), Reason: r.Reason})
+				w.mem.Owed = append(w.mem.Owed, answer.Write...)
+				ch.add(answer, w.mem.Settings)
 			}
 		}
 	}
@@ -532,7 +547,7 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 	now := w.Clock.Now()
 	if w.session.Unanswered() {
 		patience := answersWithin
-		if w.offset == 0 {
+		if !w.mem.Lively {
 			patience = firstWithin
 		}
 		if w.answerBy.IsZero() || wrote {
@@ -559,6 +574,9 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 		over = true
 	}
 	until = w.idleAt
+	if len(w.mem.Owed) > 0 {
+		until = now.Add(pause)
+	}
 	for _, t := range []time.Time{w.answerBy, w.stopBy} {
 		if !t.IsZero() && t.Before(until) {
 			until = t
@@ -646,6 +664,7 @@ func (w *worker) commit(ctx context.Context, ch change, read bool) error {
 }
 
 func (w *worker) write(ctx context.Context, ch change, process string, f *finished) error {
+	quiet := w.quiet()
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		// Whoever says something in a room holds this first and then the row.
@@ -662,7 +681,7 @@ func (w *worker) write(ctx context.Context, ch change, process string, f *finish
 	if err != nil {
 		return fmt.Errorf("write down what a coding agent did: %w", err)
 	}
-	if f != nil || len(ch.what) > 0 || w.quiet() {
+	if f != nil || len(ch.what) > 0 || quiet {
 		w.Bell.Ring()
 	}
 	return nil

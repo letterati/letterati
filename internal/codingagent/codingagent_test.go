@@ -38,12 +38,15 @@ type desk struct {
 	host *codingagent.Host
 	stop func()
 	room uuid.UUID
+	// vendor is whose program it is, and drivers those there are.
+	vendor  string
+	drivers map[string]driver.Driver
 }
 
 func newDesk(t *testing.T) *desk {
 	t.Helper()
 	t.Parallel()
-	d := &desk{Fixture: spacetest.New(t), clock: clock.NewFake(start)}
+	d := &desk{Fixture: spacetest.New(t), clock: clock.NewFake(start), vendor: "claude", drivers: map[string]driver.Driver{"claude": toy{}}}
 	if _, err := dbq.New(d.Pool).EnsureInstallation(t.Context(), start); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +67,7 @@ func (d *desk) run() {
 	}
 	d.host = codingagent.New(codingagent.Options{
 		Pool: pool, Clock: d.clock, Log: slog.New(slog.NewTextHandler(d.T.Output(), nil)), Bell: d.Bell, Spaces: d.Manager, Rooms: d.rooms,
-		Drivers: map[string]driver.Driver{"claude": toy{}},
+		Drivers: d.drivers,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -83,7 +86,7 @@ func (d *desk) run() {
 func (d *desk) open(text string) {
 	d.T.Helper()
 	d.room = uuid.New()
-	if err := d.host.Open(d.T.Context(), codingagent.Opening{ID: d.room, Space: d.ID, Vendor: "claude", Text: text, TZ: "Asia/Shanghai", Language: "en"}); err != nil {
+	if err := d.host.Open(d.T.Context(), codingagent.Opening{ID: d.room, Space: d.ID, Vendor: d.vendor, Text: text, TZ: "Asia/Shanghai", Language: "en"}); err != nil {
 		d.T.Fatal(err)
 	}
 }
@@ -114,14 +117,25 @@ func (d *desk) until(what string, done func() bool) {
 }
 
 // passes lets time go by, a second at a time, for as long as it takes.
-func (d *desk) passes(what string, done func() bool) (took time.Duration) {
+func (d *desk) passes(what string, done func() bool) time.Duration {
+	d.T.Helper()
+	return d.passing(time.Second, what, done)
+}
+
+// rests lets time go by until its process has ended.
+func (d *desk) rests() time.Duration {
+	d.T.Helper()
+	return d.passing(20*time.Second, "the process to end", func() bool { return d.count(running) == 0 })
+}
+
+func (d *desk) passing(step time.Duration, what string, done func() bool) time.Duration {
 	d.T.Helper()
 	began := d.clock.Now()
 	d.until(what, func() bool {
 		if done() {
 			return true
 		}
-		d.clock.Advance(time.Second)
+		d.clock.Advance(step)
 		return false
 	})
 	return d.clock.Now().Sub(began)
@@ -318,7 +332,7 @@ func TestWhatItAsks(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.awaitTurns("done asked/done:denied|done asked/done:approved_room")
-	d.passes("the process to end", func() bool { return d.count(running) == 0 })
+	d.rests()
 	d.say("grants")
 	d.until("what it was started with", func() bool { return strings.HasSuffix(d.talk(), `It: {"a": 1}`) })
 }
@@ -466,7 +480,7 @@ func TestASessionIsLost(t *testing.T) {
 	d := newDesk(t)
 	d.open("Hello.")
 	d.until("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: Hello.") })
-	d.passes("the process to end", func() bool { return d.count(running) == 0 })
+	d.rests()
 	d.Machine.Root("rm " + d.Machine.Home + "/toy/session-*")
 	d.say("Who am I?")
 	d.until("an answer", func() bool { return d.did() != "done" && d.agent().Turn == nil && len(d.turns()) == 2 })
@@ -531,7 +545,7 @@ func TestItCannotBegin(t *testing.T) {
 	if a := d.agent(); a.Directory != d.Machine.Home+"/work" {
 		t.Errorf("it works in %s", a.Directory)
 	}
-	d.passes("the process to end", func() bool { return d.count(running) == 0 })
+	d.rests()
 	d.Machine.Root("rmdir " + d.Machine.Home + "/work")
 	d.say("Still there?")
 	d.until("a problem", func() bool { return d.agent().Problem != nil })
@@ -571,7 +585,7 @@ func TestAProgramThatDoesNotRun(t *testing.T) {
 	d := newDesk(t)
 	d.stop()
 	for command, kind := range map[string]string{"nothing-of-the-kind": driver.ProblemMissing, "sh -c 'echo no licence >&2'": driver.ProblemOther} {
-		d.host.Drivers["claude"] = broken{command: command}
+		d.drivers["claude"] = broken{command: command}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() {
@@ -588,6 +602,19 @@ func TestAProgramThatDoesNotRun(t *testing.T) {
 		}
 		cancel()
 		<-done
+	}
+}
+
+// One that starts slowly has a minute, three times.
+func TestAProgramThatSaysNothing(t *testing.T) {
+	d := newDesk(t)
+	d.drivers["claude"] = broken{command: "sleep 600"}
+	d.open("Hello.")
+	if took := d.passes("a problem", func() bool { return d.agent().Problem != nil }); took < 3*time.Minute || took > 5*time.Minute {
+		t.Errorf("it took %s", took)
+	}
+	if n := d.count("SELECT count(*) FROM deliveries WHERE state = 'pending'"); n != 1 || d.count(running) != 0 {
+		t.Errorf("then %d are left", n)
 	}
 }
 
@@ -626,11 +653,11 @@ func TestLookAround(t *testing.T) {
 		}
 		return found[0].Version
 	}
-	d.host.Drivers["codex"] = toy{}
+	d.drivers["codex"] = toy{}
 	if got := look(false); got != "toy 1" {
 		t.Errorf("then there is %q", got)
 	}
-	delete(d.host.Drivers, "codex")
+	delete(d.drivers, "codex")
 	if a, b := look(false), look(true); a != "toy 1" || b != "" {
 		t.Errorf("remembered %q, looked again %q", a, b)
 	}
@@ -820,7 +847,6 @@ func TestACoreIsKilledAtAnyMoment(t *testing.T) {
 			)
 			if got := d.did(); !slices.Contains([]string{
 				"done " + one + " " + asked + "|done " + four + "running:holding heard/done " + five,
-				"failed(ended) " + one + " " + asked + "|done " + four + "running:holding heard/done " + five,
 				"done " + one + " " + asked + "|failed(ended) " + four + "unanswered:holding|done " + five,
 			}, got) {
 				t.Errorf("it did %s", got)
@@ -831,7 +857,7 @@ func TestACoreIsKilledAtAnyMoment(t *testing.T) {
 			if got := d.left("heard"); len(got) != 3 {
 				t.Errorf("it heard %v", got)
 			}
-			if got := d.left("answers"); len(got) > 1 || len(got) == 0 && strings.HasPrefix(d.did(), "done") {
+			if got := d.left("answers"); len(got) != 1 {
 				t.Errorf("it was answered %v", got)
 			}
 		})

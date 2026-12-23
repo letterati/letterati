@@ -30,6 +30,7 @@ import (
 	"github.com/letterati/letterati/internal/chatgpt"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/config"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
@@ -164,7 +165,10 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Spaces: tools,
 	})
 	chats := rooms.New(pool, clk, ring)
-	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Drivers: codingDrivers})
+	coding := codingagent.New(codingagent.Options{
+		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats,
+		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude()},
+	})
 	var awake sync.WaitGroup
 	defer func() {
 		stop() // the server may have failed on its own
