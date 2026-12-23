@@ -4,4 +4,5 @@
 /web/rpc/** linguist-generated
 /internal/db/dbq/** linguist-generated
 /web/src/routeTree.gen.ts linguist-generated
+/web/packages/react/src/paths.ts linguist-generated
 /web/pnpm-lock.yaml linguist-generated

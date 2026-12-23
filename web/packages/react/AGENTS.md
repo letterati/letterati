@@ -1,103 +1,116 @@
-# 用 Letterati 写界面
+# Writing interfaces with Letterati
 
-一句话：写下的是墨，在场的是光。墨来自 1750 年的好书，光来自今天的屏幕。人和 Agent 地位相同，看起来也相同。
+In one sentence: what is written is ink, who is present is light. The ink comes from the good books of 1750, the light from the screens of today. People and agents have the same standing, and look the same.
 
-## 先判断
+## First decide
 
-- **这一页是拿来读的，还是整天要操作的？** 官网、文档、书信照下面写。聊天室、步骤、设置、记录用工作台：外层写 `data-density="work"`，先读「工作台」一节。
-- **这句话是谁写的，还是给人按的？** 写的用 `.letter`、`.note`、`.lead`、`.heading-*`；按的用 `.ui`、`.ui-strong`、`.label`、`.caption`。
-- **这里需要一个人来定吗？** 需要就用 `Request`，每屏最多一处。没有要人出手的事，就不能出现红色。
+- **Is this page for reading, or to be worked in all day?** The website, documents and letters follow what is written below. Conversations, steps, settings and records use the workbench: put `data-density="work"` on the outside, and read "The workbench" first.
+- **Did somebody write these words, or are they to be pressed?** What is written uses `.letter`, `.note`, `.lead`, `.heading-*`; what is pressed uses `.ui`, `.ui-strong`, `.label`, `.caption`.
+- **Does this need a person to decide?** If so, use `Request`, at most one on a screen. Where nothing waits for a person, there must be no red.
 
-## 颜色
+## Colour
 
-- 只写变量，如 `var(--lt-ink)`，不写色值，也不另造颜色。
-- 页面 `paper`，信纸与输入区 `sheet`，侧栏 `wrapper`。正文 `ink`，次要文字 `ink-soft`。
-- 按钮、链接、选中用 `action`，不直接用 `prussian`：夜间会看不清。
-- 状态按意思写，不按颜色写：
-  - 要人出手（红）：`waiting` 等人定，`stuck` 卡住了，`danger` 不能随手点的操作。
-  - 只是记录（赭石）：`fault` 某一步没成，`removed` 删掉的行，`caution` 提醒。
-  - 进展（铜绿）：`working` 正在做，`done` 做完了，`added` 新增的行。
-- 分不清 `stuck` 和 `fault` 时问：不动手，会不会一直卡着，或者丢东西？会就是 `stuck`。
-- 界面里不直接写 `rubric`、`sienna`、`verdigris`。
-- 赭石和铜绿只用在工作界面。书信和官网里写成词：已办妥、未送达。
-- `rule` 只作装饰线。控件的边用 `border`。
+- Write only variables, such as `var(--lt-ink)`; no colour values, and no colours of your own.
+- The page is `paper`; letters and the box one writes in are `sheet`; the side is `wrapper`. Text is `ink`, secondary text `ink-soft`.
+- Buttons, links and what is selected use `action`, never `prussian` directly: at night it could not be seen.
+- States are written by what they mean, not by their colour:
+  - A person has to act (red): `waiting` for what waits for a decision, `stuck` for what is stuck, `danger` for what must not be pressed lightly.
+  - Only a record (ochre): `fault` for a step that did not work, `removed` for lines taken out, `caution` for a reminder.
+  - Progress (green): `working` for what is being done, `done` for what is finished, `added` for new lines.
+- When `stuck` and `fault` are hard to tell apart, ask: if nobody does anything, does it stay stuck for good, or is something lost? Then it is `stuck`.
+- The interface never uses `rubric`, `sienna` or `verdigris` directly.
+- Ochre and green belong to the working interface only. In letters and on the website the state is a word: done, not delivered.
+- `rule` is only a line that decorates. The edge of a control uses `border`.
 
-## 字
+## Type
 
-- 直接用类名，不要另写字号、字重、行高。
-- 24px 及以上是标题的刻法，以下是正文的刻法，类名已经配好。不要用 `font-weight` 加粗正文来显眼。
-- 强调用 `<em>`，中日韩文字里会自动变成楷体。不要把汉字压斜。
-- 大写加字距只有 `.title-caps` 和 `.imprint`，小写从不加。
+- Use the classes as they are; do not set size, weight or line height yourself.
+- From 24px up the cut is that of titles, below it that of text; the classes already have the right one. Do not make text stand out with `font-weight`.
+- Emphasis is `<em>`; in Chinese, Japanese and Korean it turns into Kai by itself. Never slant Chinese characters.
+- Only `.title-caps` and `.imprint` are in spaced capitals. Small letters are never spaced.
 
-## 语言
+## Language
 
-- `<html lang>` 必须写对：`en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`。局部换语言用 `<Lang value="…">`。字体、标点、断行、组件自带的文字都靠它。
-- 中西文之间不要手打空格，浏览器会加。韩文按韩文的规则写。
-- 中文里夹一整句外文，给它标上 `lang`。单个词和人名不用。
-- 宋体最小 14px，更小的字用 `.label` 或 `.caption`。
+- `<html lang>` must be right: `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`. For another language in one place use `<Lang value="…">`. Fonts, punctuation, line breaks and the components' own words all depend on it. What is rendered on a server needs `Lang` around it, or the components' own words are English at first.
+- Do not type spaces between Chinese and Latin; the browser adds them. Korean is written by the rules of Korean.
+- A whole foreign sentence inside Chinese gets its `lang`. Single words and names do not need it.
+- Songti is never smaller than 14px; smaller text uses `.label` or `.caption`.
 
-## 工作台
+## Day and night
 
-- 有 shadcn/ui 就用它的组件（Base UI 版，不用 Radix），配 `@letterati/shadcn` 的主题，不另造一套。没有对应组件的才用这里的。
-- 消息用 `Message`，不用 `Letter`。读的人自己不传 `from`，在右边；其余的人和 Agent 都在左边，排法相同。
-- 说的话用 `.message`（宋体），做的事用 `.ui`、`.label`、`.caption`（黑体），命令用 `.code`。
-- 白底 `sheet` 只给我写的、等我写的、等我定的。别人的话不加框。
-- 悬停、代码块用 `wash`，侧栏选中的行用 `wash-deep`。
-- 头像用 `Seal`，一律正圆。选中的那一位用 `filled`、`size={100}`，其余 44px。`Medallion` 只用在书信里。
-- 控件高 32px，工具栏 28px，行内 24px。用手指时不小于 44px。
-- 发给谁用 `to` 写成“致某某”，不用颜色代替。
-- 聊天室里 Enter 寄出、Shift + Enter 换行，给 `Composer` 传 `enterSends`。书信页不传。
-- 消息上的操作：用鼠标时悬停出现，用手指时长按出菜单，不占正文的宽度。
-- 做完的步骤超过四步就收成一行，写明做了几次、用了多久；正在做的不收。
-- 角落里的提示不能盖住“寄出”。能撤销的事直接做，给“撤销”；找不回来的事先问。
-- 列表里每件等人的事标一个实心 `waiting` 标签；当前这一件用 `Request`，一次一个。
+- The theme is `<html data-theme="day">` or `night`; without it the page follows the system.
+- `tokens.css` sets the ground and the text colour of the page, and the logo and the components follow the text colour. If you set the colours of `body` yourself, use `var(--lt-paper)` and `var(--lt-ink)`.
 
-## 光
+## The workbench
 
-- 光表示有人在场、在做事，用 `Light`、`Halo` 和 `Rule`，不自己画渐变和光晕。没有人就没有光，不拿它当背景。
-- `Light` 放在盒子最前面，盒子写 `position: relative; isolation: isolate`。`source` 指着头像，`clear` 指着压在光上的字。
-- 开聊天室用默认的 `open`；聊天室里用 `near`，只在做事时传 `working`；印刷品和封面用 `print`。一屏一个。
-- 开聊天室这样的页上，光要连到写字的框：`Light` 的 `into` 指着包住 `Composer` 的盒子，`Composer` 的 `from` 指着头像，两边传同一个 `hue`。
-- 创建 Agent 用一封信，不用表单和步骤条：信是纸，`Light` 传 `asleep`。醒来去掉 `asleep`，读信时 `into` 指着信；它开口时再传 `hue`；它没选颜色就不传。
-- 写字的框就是光：`Composer` 自己带着 `Halo`。有人做事时给它传 `working`，`hue` 传做事那一位的；框的上方写明正在做什么、多久了。
-- 自己做的写字的地方（如录音）：盒子加类名 `lt-lit`，里面最前面放 `Halo`，不写边框、圆角、底色。声音用 `Rule` 的 `level`。
-- 各方的颜色用 `hue`（0–359），给 `Seal`、`Light`、`Rule` 和写给他的 `Composer`。自己写的元素加 `class="party"` 和 `--lt-hue`，再用 `--lt-party-ink` 写字、`--lt-party-light` 描边。不染消息、顶栏、按钮，不表示状态和选中。
+- Where shadcn/ui has a component, use it (Base UI, not Radix) with the theme of `@letterati/shadcn`, and do not make another set. Only what it does not have comes from here.
+- Messages use `Message`, not `Letter`. The reader's own have no `from` and stand on the right; everyone else, people and agents, stands on the left, set the same way.
+- What is said uses `.message` (serif), what is done uses `.ui`, `.label`, `.caption` (sans serif), commands use `.code`.
+- The white ground `sheet` is only for what I wrote, what waits for me to write and what waits for me to decide. The words of others have no box.
+- Under the pointer and for code blocks use `wash`, for the selected row in the side `wash-deep`.
+- Portraits use `Seal` and are always circles. The one that is chosen has `filled` and `size={100}`, the others are 44px. `Medallion` is only for letters.
+- Controls are 32px high, in toolbars 28px, inside a line 24px. For a finger never less than 44px.
+- Whom something goes to is written with `to`, as "To so-and-so", not shown by a colour instead.
+- In a conversation Enter sends and Shift + Enter starts a new line: give `Composer` `enterSends`. Pages of letters do not.
+- What can be done with a message appears under the pointer with a mouse and in a menu after a long press with a finger; it takes no width from the text.
+- More than four finished steps fold into one line that says how many there were and how long they took; what is still being done does not fold.
+- A notice in the corner must not cover "Send". What can be undone is done at once, with "Undo"; what cannot be brought back is asked about first.
+- In a list, everything that waits for a person has a solid `waiting` label; the one at hand uses `Request`, one at a time.
 
-## 版式
+## Light
 
-- 圆角只有四种，不写别的数：
-  - 纸是直角（`radius-sheet`）：信、我说的话、`Request`、对话框、卡片、菜单、普通输入框、列表的一行、标签、代码、图片。拿不准就是纸。
-  - 手按的是小软角（`radius-control`）：按钮、分段按钮。
-  - 光是连续的曲线：只有写字的框，交给 `Halo`。
-  - 人是正圆：`Seal` 和装着它的小条；开关、圆点、未读数也是。
-- 用 Tailwind 时，纸不写 `rounded-*`，圆的写 `rounded-full`，按钮用 shadcn 的 `Button`。
-- 间距只用 `space-1` 到 `space-9`。拿不准时加留白，不加线。
-- 不用卡片套卡片，不用阴影分层。`shadow-sheet` 只给压在别的内容上面的那一张。
-- 要读和要操作的内容左对齐。居中只属于 `TitlePage`。
-- 段落之间首行缩进，不空行。
-- 对话框下面压一层淡蓝，不用模糊。
-- 命中区域不小于 `control-height`（44px，工作台里用鼠标时是 32px）。焦点环不能去掉。
-- 图标用 Lucide，只画它要做的事。不用羽毛笔、火漆、卷轴这类仿古的道具：从 1750 年拿做法，不拿道具。历史图版里本来就有的不算。
+- Light means that someone is present and at work. Use `Light`, `Halo` and `Rule`; do not draw gradients or glows yourself. Where there is nobody there is no light, and it is never a background.
+- `Light` comes first in its box, and the box has `position: relative; isolation: isolate`. `source` points at the portrait, `clear` at words that stand on the light.
+- Where a room is opened, use the default `open`; in a room use `near`, and pass `working` only while something is done; for print and covers use `print`. One on a screen.
+- On a page such as the one that opens a room, the light runs on to the box one writes in: `into` of `Light` points at the box around `Composer`, `from` of `Composer` at the portrait, and both have the same `hue`.
+- An agent is made with a letter, not with a form or a row of steps: the letter is paper, and `Light` has `asleep`. When the agent wakes, take `asleep` away; while it reads, `into` points at the letter; when it speaks, pass `hue`; if it chose no colour, pass none.
+- The box one writes in is light: `Composer` brings its own `Halo`. While someone is at work pass it `working`, and the `hue` of whoever that is; above the box, write what is being done and for how long.
+- For another place to write in, such as a recording: give the box the class `lt-lit`, put `Halo` first in it, and write no border, corner or ground. For a voice use `level` of `Rule`.
+- Each party's own colour is a `hue` (0–359), for `Seal`, `Light`, `Rule` and the `Composer` that writes to them. Your own elements get `class="party"` and `--lt-hue`; then `--lt-party-ink` writes and `--lt-party-light` draws edges. It never colours messages, the top bar or buttons, and never means a state or a selection.
 
-## 人与 Agent
+## Layout
 
-- 书信页里同一个 `Letter`，同一侧，同一种像章，不要左右气泡。哪里都不要给 Agent 单独的样式：人没有的，它也没有。不用星星和“魔法”渐变。
-- `standing` 照实写，不让 Agent 冒充人。
-- Agent 说的事实用 `notes` 标出处。没有出处就直说不确定。
-- 不急的请求不用 `Request`：照常说一句，下面放普通按钮。
-- 代人行动之前用 `Request`，一次只问一件事。`ask` 是能用“是”回答的问句，按钮写动作本身：寄出、先改改，不写确定、取消。
-- 连接模型、密钥、计费、登录这类设置，用通行的产品用语：“由 OpenRouter 按 API 用量计费”，不写“用多少，付多少”。书信的语气只用在信和对话里。
-- 写它真的在做的事：书信里用 `status="writing"`，聊天室里写“正在运行 go test”。不写“思考中”。
+- There are only four corners; write no other number:
+  - Paper is square (`radius-sheet`): letters, what I say, `Request`, dialogs, cards, menus, ordinary fields, rows in a list, labels, code, pictures. When in doubt, it is paper.
+  - What the hand presses has a small soft corner (`radius-control`): buttons, segmented buttons.
+  - Light is a continuous curve: only the box one writes in, and `Halo` draws it.
+  - People are circles: `Seal` and the chip that holds one; also switches, dots and counts of unread.
+- With Tailwind, paper has no `rounded-*`, what is round has `rounded-full`, and buttons are the `Button` of shadcn.
+- Spacing is `space-1` to `space-9` only. When in doubt add space, not a line.
+- No cards inside cards, and no layers made with shadows. `shadow-sheet` is only for the one sheet that lies on top of something else.
+- What is read and what is operated is aligned to the left. Only `TitlePage` is centred.
+- Paragraphs are told apart by an indented first line, not by an empty one.
+- Under a dialog lies a veil of light blue, never a blur.
+- What can be hit is never smaller than `control-height` (44px; 32px in the workbench with a mouse). The focus ring must not be taken away.
+- Icons come from Lucide and show only what they do. No quills, wax seals, scrolls or other antique props: take ways of doing things from 1750, not its props. What was always in a historical plate does not count.
 
-## 文字
+## People and agents
 
-像写给一位聪明的朋友：直接、周到、不奉承。不用感叹号，不用 emoji。英文标题只大写句首。书信页里的对话叫“信”，英文 letter；工作台里叫聊天室、消息。都不叫 bot、assistant。
+- On pages of letters everyone has the same `Letter`, on the same side, with the same kind of medallion; no bubbles left and right. Nowhere does an agent have a style of its own: what a person does not have, it does not have either. No stars and no "magic" gradients.
+- Write `standing` truthfully, and do not let an agent pass for a person.
+- Facts an agent states have their source in `notes`. Where there is none, say plainly that it is not certain.
+- A request that can wait does not use `Request`: it is said like anything else, with ordinary buttons below.
+- Before acting for a person use `Request`, and ask one thing at a time. `ask` is a question that yes would answer; the buttons say the action itself: Send, Edit first; never OK or Cancel.
+- Settings such as connecting a model, keys, billing and logging in use the usual words of products: "Billed by OpenRouter for what the API uses", not "pay for what you use". The tone of letters is only for letters and conversations.
+- Write what is really being done: `status="writing"` in letters, "Running go test" in a conversation. Never "Thinking".
 
-## 标志
+## Wording
 
-- 用 `Logo`，或 `brand/` 里的文件。不重画，不用字体里的引号代替，不镜像，不把其中一粒换色。
-- 产品界面里 `dot` 默认关掉，只在有事等人来定时打开。官网、海报这些对外的地方一直开着。
+Write as to an intelligent friend: direct, thoughtful, no flattery. No exclamation marks, no emoji. English headings have a capital only at their start. On pages of letters a conversation is a letter, in Chinese 信; in the workbench it is a room and messages, in Chinese 聊天室 and 消息. Nowhere is anyone called a bot or an assistant.
 
-## 动效
+## The logo
 
-动说明有人在做事。会动的只有光、`Rule` 和 160ms 的颜色过渡。没有入场动画、弹跳、扫光、逐字浮现。自己写的动画都要在 `prefers-reduced-motion` 下停住。
+- Use `Logo`. Do not redraw it, do not put a quotation mark of a font in its place, do not mirror it, and do not give one of the two sorts another colour.
+- In the product `dot` is off, and on only while something waits for a person. On the website, posters and whatever else faces outward it is always on.
+
+## Motion
+
+Motion says that someone is at work. Only light, `Rule` and colour transitions of 160ms move. Nothing enters, bounces, sweeps or appears letter by letter. Every animation you write stops under `prefers-reduced-motion`.
+
+## Changing this package
+
+- `src/styles.css` uses only variables, no colour values. Its classes begin with `lt-`.
+- A component is exported from `src/index.ts` and has a test.
+- The components' own words are in `src/strings.ts`, in all five languages at once; a test fails when one is missing.
+- React is the only dependency at run time. Keep it so.
+- `src/paths.ts` is written by a script. Do not edit it by hand.
