@@ -1,6 +1,7 @@
-import { Markdown, type MarkdownToJSX } from "markdown-to-jsx/react"
+import { astToJSX, type MarkdownToJSX, parser } from "markdown-to-jsx/react"
 import { type ComponentProps, memo, type ReactNode } from "react"
 
+import { eased, whole } from "@/lib/emphasis"
 import { plain } from "@/lib/plain"
 import { m } from "@/paraglide/messages"
 
@@ -123,7 +124,7 @@ const options: MarkdownToJSX.Options = {
 export const Article = memo(function Article({ children }: { children: string }) {
   return (
     <div className="message grid grid-cols-[minmax(0,1fr)] gap-3 wrap-anywhere *:max-w-[46em]">
-      <Markdown options={options}>{plain(children)}</Markdown>
+      {astToJSX(whole(parser(eased(plain(children)), options)), options)}
     </div>
   )
 })

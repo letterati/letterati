@@ -48,3 +48,35 @@ test("no picture is loaded", () => {
 test("what cannot be seen is not there", () => {
   expect(of("a\u202eb\u0000c\u001b[31md")).toContain("abcd")
 })
+
+test("bold and emphasis need no spaces around them in Chinese", () => {
+  const cases = {
+    "**中文。**后面": "<strong>中文。</strong>后面",
+    "前面**「引用」**后面": "前面<strong>「引用」</strong>后面",
+    "前面**“引用”**": "前面<strong>“引用”</strong>",
+    "前面**（括号）**，后面": "前面<strong>（括号）</strong>，后面",
+    "《书》**《书》**书": "《书》<strong>《书》</strong>书",
+    "**注意:**后面": "<strong>注意:</strong>后面",
+    "*强调。*后面": "<em>强调。</em>后面",
+    "前面*「强调」*后面": "前面<em>「强调」</em>后面",
+    "***都有。***后面": "<em><strong>都有。</strong></em>后面",
+    "**甲。**乙**丙。**丁": "<strong>甲。</strong>乙<strong>丙。</strong>丁",
+    "（**重点**）和**重点**": "（<strong>重点</strong>）和<strong>重点</strong>",
+    "**Plain** and *plain*.": "<strong>Plain</strong> and <em>plain</em>.",
+  }
+  for (const [text, page] of Object.entries(cases)) expect(of(text)).toContain(`<p>${page}</p>`)
+  expect(of("- **第一：**做这个")).toContain("<strong>第一：</strong>做这个")
+  expect(of("用**`x`**做")).toMatch(/用<strong><code[^>]*>x<\/code><\/strong>做/)
+})
+
+test("asterisks that are none of these stay as they are", () => {
+  for (const text of ["2 * 3 * 4", "\\*\\*中文。\\*\\*后面", "**中文。"])
+    expect(of(text)).toContain(`<p>${text.replaceAll("\\", "")}</p>`)
+  expect(of("a `**中文。**后面` b")).toContain(">**中文。**后面</code>")
+  expect(of("```\n前**「中文。」**后\n```")).toContain(">前**「中文。」**后</code>")
+  expect(of("**用 `a。**b`。**后面")).toMatch(
+    /<strong>用 <code[^>]*>a。\*\*b<\/code>。<\/strong>后面/,
+  )
+  expect(of("[a](https://example.org/。**b)")).not.toContain("\u2060")
+  expect(of("**中文。**后面 `。**后`")).not.toContain("\u2060")
+})
