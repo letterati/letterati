@@ -11,7 +11,7 @@ import { useAgents } from "@/lib/agents"
 import { transport } from "@/lib/core"
 import { when } from "@/lib/when"
 import { Missing } from "@/missing"
-import { Card, lineOf, pressable, Page } from "@/page"
+import { Card, lineOf, pressable, Page, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import { type Memory, MemoryService } from "@rpc/letterati/v1/memory_pb"
 
@@ -85,13 +85,6 @@ function One() {
     </Page>
   )
 }
-
-const Part = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title} className="grid grid-cols-[minmax(0,1fr)] gap-3">
-    <h2 className="ui-strong">{title}</h2>
-    {children}
-  </section>
-)
 
 const Text = ({ of, blank = m.memory_blank() }: { of: Memory; blank?: string }) =>
   of.text ? (

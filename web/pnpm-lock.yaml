@@ -203,6 +203,9 @@ importers:
       '@letterati/fonts-latin':
         specifier: file:vendor/letterati-fonts-latin-0.1.0.tgz
         version: file:vendor/letterati-fonts-latin-0.1.0.tgz
+      '@letterati/fonts-sc':
+        specifier: workspace:*
+        version: link:packages/fonts-sc
       '@letterati/react':
         specifier: workspace:*
         version: link:packages/react
@@ -288,6 +291,8 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
+
+  packages/fonts-sc: {}
 
   packages/react:
     dependencies:

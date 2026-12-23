@@ -3,8 +3,7 @@ import type { AddressInfo } from "node:net"
 
 import { expect, test } from "@playwright/test"
 
-// Both devices share one core, and there is one choice of model in it.
-test.skip(({ isMobile }) => isMobile)
+// There is one choice of model in the core.
 test.describe.configure({ mode: "serial" })
 
 // Refused requests are errors in the console too, so this looks only for what

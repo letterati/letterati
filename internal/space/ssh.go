@@ -211,10 +211,10 @@ func (a *sshAccess) start(ctx context.Context) error {
 	a.socket = socket
 	a.mu.Unlock()
 	// sshd may refuse to forward; say so now, not as a daemon that does not
-	// answer.
+	// answer. OpenSSH gives the same reason for both, but install has just
+	// seen the daemon answer at this socket.
 	conn, err := a.dial(ctx)
-	var refused *ssh.OpenChannelError
-	if errors.As(err, &refused) && refused.Reason == ssh.Prohibited {
+	if _, refused := errors.AsType[*ssh.OpenChannelError](err); refused {
 		return problem(ProblemForwarding, err)
 	}
 	if err != nil {

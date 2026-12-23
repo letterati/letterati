@@ -1,8 +1,10 @@
 * text=auto eol=lf
 *.tgz binary
+*.woff2 binary
 /rpc/** linguist-generated
 /web/rpc/** linguist-generated
 /internal/db/dbq/** linguist-generated
 /web/src/routeTree.gen.ts linguist-generated
 /web/packages/react/src/paths.ts linguist-generated
+/web/packages/fonts-sc/index.css linguist-generated
 /web/pnpm-lock.yaml linguist-generated

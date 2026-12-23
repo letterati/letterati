@@ -1,0 +1,216 @@
+import { execFileSync } from "node:child_process"
+import { randomBytes } from "node:crypto"
+
+import { devices, expect, type Page, test } from "@playwright/test"
+
+import { session } from "./session"
+
+// Ferney and Voltaire are there. The machine is the one `mise run test-ssh`
+// starts, with a user of this test's own.
+test.describe.configure({ mode: "serial" })
+
+const { hostname: host, port } = new URL(process.env.LETTERATI_TEST_SSH_URL!)
+const user = `ws${randomBytes(4).toString("hex")}`
+/** As long as a name gets, and wide. */
+const long = "WWWW MMMM ".repeat(4).trim()
+
+const root = (script: string) =>
+  execFileSync("docker", ["exec", "letterati-test-ssh", "sh", "-c", script], { encoding: "utf8" })
+/** Runs what the page says is to be run there. */
+const run = (command: string) =>
+  execFileSync("docker", ["exec", "letterati-test-ssh", "su", "-", user, "-c", command], {
+    encoding: "utf8",
+  })
+
+test.beforeAll(() => {
+  root(`useradd --create-home --shell /bin/bash ${user} && passwd -d ${user}`)
+})
+test.afterAll(() => {
+  root(`pkill -KILL -u ${user}; sleep 0.2; userdel --force --remove ${user}`)
+})
+
+const part = (page: Page, name: string) => page.getByRole("region", { name })
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
+const holder = (page: Page, name: string) => page.getByRole("group", { name, exact: true })
+/** The commands the page shows, each beside its button. */
+const commands = (page: Page) =>
+  page.locator("code").filter({ has: page.locator("xpath=../button") })
+
+async function add(page: Page, name = host) {
+  await button(page, "Connect a machine").click()
+  await page.getByLabel("Host").fill(host)
+  await page.getByLabel("Port").fill(port)
+  await page.getByLabel("Login user").fill(user)
+  if (name !== host) await page.getByLabel("Name").fill(name)
+  await button(page, "Connect").click()
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
+  await expect(button(page, "It’s the same, confirm")).toBeVisible()
+}
+
+test("a machine is connected in the steps the page shows", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.goto("/admin/models")
+  await page.getByRole("link", { name: "Spaces" }).click()
+  await expect(page.getByText("A Space is a Linux machine")).toBeVisible()
+
+  await button(page, "Connect a machine").click()
+  await expect(page.getByLabel("Host")).toBeFocused()
+  await page.getByLabel("Host").fill(`ssh://${host}`)
+  await page.getByLabel("Port").fill("ssh")
+  await button(page, "Connect").click()
+  await expect(page.getByText("Only a name or an address")).toBeVisible()
+  await page.getByLabel("Host").fill(host)
+  await expect(page.getByLabel("Name")).toHaveValue(host)
+  await button(page, "Connect").click()
+  await expect(page.getByText("A port is between")).toBeVisible()
+  await button(page, "Not now").click()
+  await add(page)
+  const state = part(page, "State")
+  await expect(state.getByText("Confirm fingerprint")).toBeVisible()
+  const printed = await state.getByText(/^SHA256:/).innerText()
+  expect(run(await commands(page).nth(1).innerText())).toContain(` ${printed} `)
+  await button(page, "It’s the same, confirm").click()
+
+  await expect(state.getByText("Key not accepted")).toBeVisible()
+  await expect(state.getByText(/^Next try in|^Trying again/)).toBeVisible()
+  await button(page, "Copy").first().click()
+  await expect(button(page, "Copied")).toBeVisible()
+  const command = await page.evaluate(() => navigator.clipboard.readText())
+  await expect(commands(page).first()).toHaveText(command)
+  run(command)
+  await button(page, "Try now").click()
+  await expect(state.getByText("Connected")).toBeVisible()
+  await expect(part(page, "Machine").getByText(`${user} · not an administrator`)).toBeVisible()
+  await expect(part(page, "Settings").getByText(printed)).toBeVisible()
+})
+
+test("it is one agent's alone, or some share it", async ({ page }) => {
+  await page.goto("/admin/spaces")
+  await page.getByRole("main").getByRole("link", { name: host }).click()
+  await expect(page.getByText("No agent has it yet")).toBeVisible()
+  await button(page, "Give to an agent").click()
+  await expect(button(page, "Give to an agent")).toBeDisabled()
+  await button(page, "Ferney").click()
+  await expect(page.getByText("won’t be able to install system packages")).toBeVisible()
+  await page.getByLabel(/^What the agent should know/).fill("x".repeat(1001))
+  await button(page, "Give to Ferney").click()
+  await expect(page.getByText("At most 1000 characters.")).toBeVisible()
+  await page.getByLabel(/^What the agent should know/).fill("Mind the\nplants.")
+  await button(page, "Give to Ferney").click()
+  const ferney = holder(page, "Ferney")
+  await expect(ferney.getByText("Exclusive · Main Space")).toBeVisible()
+  await expect(ferney.getByText("Mind the\nplants.")).toBeVisible()
+  await expect(page.getByText("Ferney has it alone.")).toBeVisible()
+  await expect(button(page, "Give to an agent")).toHaveCount(0)
+
+  await ferney.getByRole("button", { name: "Take back" }).click()
+  await ferney.getByRole("button", { name: "Keep it" }).click()
+  await ferney.getByRole("button", { name: "Take back" }).click()
+  await expect(ferney.getByText("What Ferney runs there is ended. Files stay.")).toBeVisible()
+  await ferney.getByRole("button", { name: "Take it back from Ferney" }).click()
+  await expect(page.getByText("No agent has it yet")).toBeVisible()
+
+  await button(page, "Give to an agent").click()
+  await button(page, "Ferney").click()
+  await page.getByRole("button", { name: /^Authorized/ }).click()
+  await expect(page.getByText("can read each other’s files")).toBeVisible()
+  await button(page, "Give to Ferney").click()
+  await expect(ferney.getByText("Authorized")).toBeVisible()
+  await expect(ferney.getByRole("button", { name: "Make it the main one" })).toHaveCount(0)
+  // Only one is left to choose, and only one way.
+  await button(page, "Give to an agent").click()
+  await expect(page.getByText("so it can only be authorized")).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Exclusive/ })).toHaveCount(0)
+  await button(page, "Give to Voltaire").click()
+  await expect(holder(page, "Voltaire").getByText("Authorized")).toBeVisible()
+  await expect(button(page, "Give to an agent")).toHaveCount(0)
+
+  await ferney.getByRole("button", { name: "Change" }).click()
+  await ferney.getByRole("textbox").fill("No plants any more.")
+  await ferney.getByRole("button", { name: "Save" }).click()
+  await expect(ferney.getByText("No plants any more.")).toBeVisible()
+})
+
+test("on a phone everything is in reach", async ({ browser, baseURL }) => {
+  const phone = await browser.newContext({
+    ...devices["Pixel 7"],
+    baseURL,
+    storageState: session,
+    reducedMotion: "reduce",
+  })
+  const page = await phone.newPage()
+  const fits = async () => {
+    const small = await page
+      .getByRole("main")
+      .evaluate((main) =>
+        [...main.querySelectorAll("a, button, input, textarea")]
+          .filter((e) => e.getBoundingClientRect().height < 44)
+          .map((e) => e.outerHTML),
+      )
+    expect(small).toEqual([])
+    const wide = await page.evaluate(() =>
+      [...document.querySelectorAll("html, main, main *")]
+        .filter((e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX !== "hidden")
+        .filter((e) => getComputedStyle(e).display !== "inline")
+        .map((e) => e.outerHTML.slice(0, 200)),
+    )
+    expect(wide).toEqual([])
+  }
+  await page.goto("/admin")
+  await page.getByRole("link", { name: "Spaces" }).click()
+  await button(page, "Connect a machine").click()
+  await fits()
+  await button(page, "Not now").click()
+  await page.getByRole("link", { name: host }).click()
+  const settings = part(page, "Settings")
+  await settings.getByRole("button", { name: "Change" }).click()
+  await page.getByLabel("Port").fill("1")
+  await expect(page.getByText("confirm the fingerprint again")).toBeVisible()
+  await fits()
+  await page.getByLabel("Port").fill(port)
+  await page.getByLabel("Name").fill(long)
+  await button(page, "Save").click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(long)
+  await expect(part(page, "State").getByText("Connected")).toBeVisible()
+  await holder(page, "Voltaire").getByRole("button", { name: "Take back" }).click()
+  await settings.getByRole("button", { name: "New key pair" }).click()
+  await settings.getByRole("button", { name: "Delete this Space" }).click()
+  await fits()
+  await page.getByRole("link", { name: "Back" }).click()
+  await expect(page.getByRole("link", { name: long })).toBeVisible()
+  await fits()
+  await phone.close()
+})
+
+test("a deleted Space leaves the machine free, if it could be reached", async ({ page }) => {
+  const settings = part(page, "Settings")
+  await page.goto("/admin/spaces")
+  await page.getByRole("link", { name: long }).click()
+  await settings.getByRole("button", { name: "Delete this Space" }).click()
+  await settings.getByRole("button", { name: `Delete ${long}` }).click()
+  await expect(page).toHaveURL("/admin/spaces")
+  await expect(page.getByText("A Space is a Linux machine")).toBeVisible()
+  expect(root(`ls -A /home/${user}/.letterati`)).not.toContain("registration")
+
+  await add(page, "Again")
+  run(await commands(page).first().innerText())
+  await button(page, "It’s the same, confirm").click()
+  await expect(part(page, "State").getByText("Connected")).toBeVisible()
+  await settings.getByRole("button", { name: "Disconnect" }).click()
+  await expect(part(page, "State").getByText("You disconnected it.")).toBeVisible()
+  await settings.getByRole("button", { name: "Delete this Space" }).click()
+  await expect(settings.getByText("goes on, and files stay")).toBeVisible()
+  await settings.getByRole("button", { name: "Delete Again" }).click()
+  await expect(page.getByText("Again is deleted, but its machine was not")).toBeVisible()
+
+  await add(page, "Once more")
+  run(await commands(page).first().innerText())
+  await button(page, "It’s the same, confirm").click()
+  await expect(part(page, "State").getByText("Registered elsewhere")).toBeVisible()
+  run(await commands(page).first().innerText())
+  await button(page, "Try now").click()
+  await expect(part(page, "State").getByText("Connected")).toBeVisible()
+  await settings.getByRole("button", { name: "Delete this Space" }).click()
+  await settings.getByRole("button", { name: "Delete Once more" }).click()
+  await expect(page.getByText("A Space is a Linux machine")).toBeVisible()
+})

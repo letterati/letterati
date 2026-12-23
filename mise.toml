@@ -109,7 +109,7 @@ run = "pnpm --dir web test"
 
 [tasks.test-e2e]
 description = "Run the browser tests against the built core"
-depends = ["build", "test-db"]
+depends = ["build", "test-db", "test-ssh"]
 env = { LETTERATI_E2E_DATABASE_URL = "{{ env.LETTERATI_TEST_DATABASE_URL | default(value='postgres://postgres:test@127.0.0.1:56433/postgres?sslmode=disable') | replace(from='/postgres?', to='/letterati_e2e?') }}" }
 # A fresh database each time, as after an installation.
 run = [
