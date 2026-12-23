@@ -1,19 +1,34 @@
 # @letterati/react
 
 ```tsx
-import '@letterati/fonts-latin/index.css';
-import '@letterati/fonts-sc/index.css';        // 需要哪种语言就加哪一个：sc tc jp kr
-import '@letterati/tokens/tokens.css';
-import '@letterati/react/styles.css';
-import { Letter, Request } from '@letterati/react';
+import "@letterati/fonts-latin/index.css"
+import "@letterati/fonts-sc/index.css" // 需要哪种语言就加哪一个：sc tc jp kr
+import "@letterati/tokens/tokens.css"
+import "@letterati/react/styles.css"
+import { Letter, Request } from "@letterati/react"
 
 export function Thread() {
-  return <>
-    <Letter from={{ name: 'Ferney', standing: 'agent', place: '在你的 Mac mini 上' }} date="9:20" notes={['新租约，第 9 条。']}>
-      <p>通知期从 1 个月变成了 3 个月。<Letter.Cite n={1} /></p>
-    </Letter>
-    <Request who="Ferney" ask="写信给 Halvorsen，提议改为 2 个月？" primary="寄出" secondary="先改改" onAllow={send} />
-  </>;
+  return (
+    <>
+      <Letter
+        from={{ name: "Ferney", standing: "agent", place: "在你的 Mac mini 上" }}
+        date="9:20"
+        notes={["新租约，第 9 条。"]}
+      >
+        <p>
+          通知期从 1 个月变成了 3 个月。
+          <Letter.Cite n={1} />
+        </p>
+      </Letter>
+      <Request
+        who="Ferney"
+        ask="写信给 Halvorsen，提议改为 2 个月？"
+        primary="寄出"
+        secondary="先改改"
+        onAllow={send}
+      />
+    </>
+  )
 }
 ```
 

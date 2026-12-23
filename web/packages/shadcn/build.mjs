@@ -1,34 +1,108 @@
 // src/theme.css → dist, and the two Shiki themes from the tokens
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tokens } from '@letterati/tokens';
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs"
+import { tokens } from "@letterati/tokens"
 
-const at = f => new URL(f, import.meta.url);
+const at = (f) => new URL(f, import.meta.url)
 /** Ink and two blues. Red would read as something waiting for a person. */
 const theme = (name, th) => {
-  const c = n => tokens.color[n][th], ink = c('ink'), soft = c('ink-soft'), keyword = c('code-keyword'), value = c('code-value');
-  const rule = (scope, foreground, fontStyle) => ({ scope, settings: { foreground, ...(fontStyle !== undefined && { fontStyle }) } });
+  const c = (n) => tokens.color[n][th],
+    ink = c("ink"),
+    soft = c("ink-soft"),
+    keyword = c("code-keyword"),
+    value = c("code-value")
+  const rule = (scope, foreground, fontStyle) => ({
+    scope,
+    settings: { foreground, ...(fontStyle !== undefined && { fontStyle }) },
+  })
   return {
-    name, displayName: `Letterati ${th}`, type: th === 'day' ? 'light' : 'dark',
-    colors: { 'editor.background': c('paper'), 'editor.foreground': ink, 'editorLineNumber.foreground': soft, 'editor.selectionBackground': c('sugar') },
+    name,
+    displayName: `Letterati ${th}`,
+    type: th === "day" ? "light" : "dark",
+    colors: {
+      "editor.background": c("paper"),
+      "editor.foreground": ink,
+      "editorLineNumber.foreground": soft,
+      "editor.selectionBackground": c("sugar"),
+    },
     tokenColors: [
-      { settings: { foreground: ink, background: c('paper') } },
-      rule(['comment', 'punctuation.definition.comment', 'string.comment', 'markup.quote'], soft),
-      rule(['keyword', 'storage', 'storage.type', 'storage.modifier', 'keyword.operator.new', 'keyword.operator.expression', 'keyword.control', 'entity.name.tag', 'markup.heading', 'markup.bold'], keyword, 'bold'),
-      rule(['keyword.operator', 'punctuation', 'meta.brace', 'storage.type.function.arrow'], ink, ''),
-      rule(['string', 'string.quoted', 'string.template', 'punctuation.definition.string', 'constant', 'constant.numeric', 'constant.language', 'variable.other.constant', 'support.constant', 'support.type.property-name', 'entity.other.attribute-name', 'markup.inline.raw', 'markup.underline.link', 'string.regexp'], value),
-      rule(['entity.name', 'entity.name.function', 'support.function', 'variable', 'variable.parameter', 'support.class', 'support.type'], ink),
-      rule(['markup.italic'], ink, 'italic'),
-      rule(['string.unquoted'], ink),
-      rule(['markup.inserted', 'punctuation.definition.inserted', 'meta.diff.header.to-file'], c('added')),
-      rule(['markup.deleted', 'punctuation.definition.deleted', 'meta.diff.header.from-file'], c('removed')),
+      { settings: { foreground: ink, background: c("paper") } },
+      rule(["comment", "punctuation.definition.comment", "string.comment", "markup.quote"], soft),
+      rule(
+        [
+          "keyword",
+          "storage",
+          "storage.type",
+          "storage.modifier",
+          "keyword.operator.new",
+          "keyword.operator.expression",
+          "keyword.control",
+          "entity.name.tag",
+          "markup.heading",
+          "markup.bold",
+        ],
+        keyword,
+        "bold",
+      ),
+      rule(
+        ["keyword.operator", "punctuation", "meta.brace", "storage.type.function.arrow"],
+        ink,
+        "",
+      ),
+      rule(
+        [
+          "string",
+          "string.quoted",
+          "string.template",
+          "punctuation.definition.string",
+          "constant",
+          "constant.numeric",
+          "constant.language",
+          "variable.other.constant",
+          "support.constant",
+          "support.type.property-name",
+          "entity.other.attribute-name",
+          "markup.inline.raw",
+          "markup.underline.link",
+          "string.regexp",
+        ],
+        value,
+      ),
+      rule(
+        [
+          "entity.name",
+          "entity.name.function",
+          "support.function",
+          "variable",
+          "variable.parameter",
+          "support.class",
+          "support.type",
+        ],
+        ink,
+      ),
+      rule(["markup.italic"], ink, "italic"),
+      rule(["string.unquoted"], ink),
+      rule(
+        ["markup.inserted", "punctuation.definition.inserted", "meta.diff.header.to-file"],
+        c("added"),
+      ),
+      rule(
+        ["markup.deleted", "punctuation.definition.deleted", "meta.diff.header.from-file"],
+        c("removed"),
+      ),
     ],
-  };
-};
-mkdirSync(at('dist/'), { recursive: true });
-copyFileSync(at('src/theme.css'), at('dist/theme.css'));
-writeFileSync(at('dist/shiki.js'), `// Generated from @letterati/tokens by build.mjs.\nexport const letteratiDay = ${JSON.stringify(theme('letterati-day', 'day'), null, 1)};\nexport const letteratiNight = ${JSON.stringify(theme('letterati-night', 'night'), null, 1)};\n`);
-writeFileSync(at('dist/shiki.d.ts'), `// Generated by build.mjs. The shape is Shiki's ThemeRegistration, written out so that Shiki is not a dependency.
+  }
+}
+mkdirSync(at("dist/"), { recursive: true })
+copyFileSync(at("src/theme.css"), at("dist/theme.css"))
+writeFileSync(
+  at("dist/shiki.js"),
+  `// Generated from @letterati/tokens by build.mjs.\nexport const letteratiDay = ${JSON.stringify(theme("letterati-day", "day"), null, 1)};\nexport const letteratiNight = ${JSON.stringify(theme("letterati-night", "night"), null, 1)};\n`,
+)
+writeFileSync(
+  at("dist/shiki.d.ts"),
+  `// Generated by build.mjs. The shape is Shiki's ThemeRegistration, written out so that Shiki is not a dependency.
 export interface LetteratiTheme { name: string; displayName: string; type: 'light' | 'dark'; colors: Record<string, string>; tokenColors: { scope?: string[]; settings: { foreground?: string; background?: string; fontStyle?: string } }[] }
 export declare const letteratiDay: LetteratiTheme;
 export declare const letteratiNight: LetteratiTheme;
-`);
+`,
+)

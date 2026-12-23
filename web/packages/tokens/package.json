@@ -3,14 +3,29 @@
   "version": "0.1.0",
   "description": "Letterati design tokens: colour, type, spacing, as CSS variables and TypeScript",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "git+https://github.com/letterati/letterati-design.git", "directory": "packages/tokens" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/letterati/letterati-design.git",
+    "directory": "packages/tokens"
+  },
+  "files": [
+    "dist",
+    "tokens.json"
+  ],
   "type": "module",
-  "sideEffects": ["*.css"],
-  "files": ["dist", "tokens.json"],
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./tokens.css": "./dist/tokens.css",
     "./tokens.json": "./tokens.json"
   },
-  "scripts": { "build": "node build.mjs", "typecheck": "node build.mjs" }
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "node build.mjs"
+  }
 }

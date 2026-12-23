@@ -15,9 +15,9 @@
    ```css
    @import "tailwindcss";
    @import "@letterati/fonts-latin/index.css";
-   @import "@letterati/fonts-sc/index.css";                       /* 按需 */
+   @import "@letterati/fonts-sc/index.css"; /* 按需 */
    @import "@letterati/tokens/tokens.css" layer(components);
-   @import "@letterati/react/styles.css" layer(components);       /* 用到 @letterati/react 时 */
+   @import "@letterati/react/styles.css" layer(components); /* 用到 @letterati/react 时 */
    @import "@letterati/shadcn/theme.css";
    ```
 
@@ -33,22 +33,22 @@
 
 shadcn 只有一个 `destructive`，很多应用又自己加了 `success`、`warning`。它们按严重程度分，这里按**要不要人出手**分，所以不能整体替换，要看每一处在说什么：
 
-| 原来 | 这一处在说 | 换成 |
-| --- | --- | --- |
-| `warning` | 等你批准、等你回答 | `waiting`，实心标签上的字用 `on-waiting` |
-| `warning` | 额度快满、不确定是否送达 | `caution` |
-| `destructive` | 没有送达、连不上、登录过期、填错了 | `stuck` |
-| `destructive` | 删除、移出、停止 | `danger`（`destructive` 已经指向它） |
-| `destructive` | 某一步失败的记录、已拒绝 | `fault` |
-| `destructive` | diff 里删掉的行 | `removed` |
-| `success` | 正在做 / 做完了、已连接 / 新增的行 | `working` / `done` / `added` |
+| 原来          | 这一处在说                         | 换成                                     |
+| ------------- | ---------------------------------- | ---------------------------------------- |
+| `warning`     | 等你批准、等你回答                 | `waiting`，实心标签上的字用 `on-waiting` |
+| `warning`     | 额度快满、不确定是否送达           | `caution`                                |
+| `destructive` | 没有送达、连不上、登录过期、填错了 | `stuck`                                  |
+| `destructive` | 删除、移出、停止                   | `danger`（`destructive` 已经指向它）     |
+| `destructive` | 某一步失败的记录、已拒绝           | `fault`                                  |
+| `destructive` | diff 里删掉的行                    | `removed`                                |
+| `success`     | 正在做 / 做完了、已连接 / 新增的行 | `working` / `done` / `added`             |
 
 写作 `text-waiting`、`bg-fault/10`、`border-stuck`。分不清 `stuck` 和 `fault` 时问：不动手，会不会一直卡着，或者丢东西？会就是 `stuck`。
 
 ## 代码高亮
 
 ```ts
-import { letteratiDay, letteratiNight } from '@letterati/shadcn/shiki';
+import { letteratiDay, letteratiNight } from "@letterati/shadcn/shiki"
 ```
 
 当作普通的 Shiki 主题传进去。只用墨和两种蓝，没有红色。

@@ -3,15 +3,33 @@
   "version": "0.1.0",
   "description": "shadcn/ui and Shiki in Letterati's colours, type and corners",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "git+https://github.com/letterati/letterati-design.git", "directory": "packages/shadcn" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/letterati/letterati-design.git",
+    "directory": "packages/shadcn"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
-  "sideEffects": ["*.css"],
-  "files": ["dist"],
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
     "./theme.css": "./dist/theme.css",
-    "./shiki": { "types": "./dist/shiki.d.ts", "default": "./dist/shiki.js" }
+    "./shiki": {
+      "types": "./dist/shiki.d.ts",
+      "default": "./dist/shiki.js"
+    }
   },
-  "scripts": { "build": "node build.mjs", "typecheck": "node build.mjs" },
-  "peerDependencies": { "@letterati/tokens": "workspace:^" },
-  "devDependencies": { "@letterati/tokens": "workspace:^" }
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "node build.mjs"
+  },
+  "devDependencies": {
+    "@letterati/tokens": "workspace:^"
+  },
+  "peerDependencies": {
+    "@letterati/tokens": "workspace:^"
+  }
 }

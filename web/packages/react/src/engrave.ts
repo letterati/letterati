@@ -2,10 +2,12 @@
    Claude Mellan engraved a face this way in 1649. Here it has colour, and moves while its owner works. */
 
 /** How the light runs from the portrait to the box and round it: turns of the wave a pixel, and a second. The box's own edge goes by the same. */
-const RUN = .021, PACE = 1.7;
-export const stream = (run: number, time: number) => (.5 + .5 * Math.sin(run * RUN - time * PACE)) ** 3;
+const RUN = 0.021,
+  PACE = 1.7
+export const stream = (run: number, time: number) =>
+  (0.5 + 0.5 * Math.sin(run * RUN - time * PACE)) ** 3
 
-const VERTEX = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+const VERTEX = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"
 const FRAGMENT = `#extension GL_OES_standard_derivatives : enable
 precision highp float;
 uniform vec2 size, src; uniform vec3 ink, wash; uniform vec4 calm, more, box;
@@ -54,69 +56,154 @@ void main(){
   float line=smoothstep(w+aa,w-aa,off)*smoothstep(0.,.35,w)*open, glow=(exp(-r/(reach*.78))*.62*(1.-shade*.6)+wave*.16)*open*(1.-print)*mix(.25,1.,lee);
   float grit=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.; // so that the faint end of the glow shows no steps
   gl_FragColor=vec4(ink*line+wash*glow*(1.-line),line+glow*(1.-line))+grit*step(.002,glow);
-}`;
+}`
 
-type Triple = readonly [number, number, number];
+type Triple = readonly [number, number, number]
 export interface Frame {
   /** css pixels: the source, how far the light reaches, the pitch of the line, half the width of the source */
-  x: number; y: number; reach: number; pitch: number; hole: number;
+  x: number
+  y: number
+  reach: number
+  pitch: number
+  hole: number
   /** width over height of the source */
-  oval: number; thick: number; fold: number; seed: number; time: number; energy: number;
-  side: boolean; print: boolean; ink: Triple; wash: Triple;
+  oval: number
+  thick: number
+  fold: number
+  seed: number
+  time: number
+  energy: number
+  side: boolean
+  print: boolean
+  ink: Triple
+  wash: Triple
   /** words to go round: middle and half size */
-  calm?: readonly [number, number, number, number] | undefined;
+  calm?: readonly [number, number, number, number] | undefined
   /** more words, further down */
-  more?: readonly [number, number, number, number] | undefined;
+  more?: readonly [number, number, number, number] | undefined
   /** the box one writes in, as `calm`, with the length of its bends; and how far the light has joined it, 0 to 1 */
-  box?: readonly [number, number, number, number] | undefined; bend: number; join: number;
+  box?: readonly [number, number, number, number] | undefined
+  bend: number
+  join: number
   /** how far the folds have come down, and the seconds they have drifted: neither goes on while the light stands still */
-  fall: number; drift: number;
+  fall: number
+  drift: number
   /** seconds since each push, and whether it came from the box (1) or from the portrait (0) */
-  beats: readonly (readonly [number, number])[];
+  beats: readonly (readonly [number, number])[]
 }
 
 export function engrave(canvas: HTMLCanvasElement): { draw(f: Frame): void } | null {
-  let gl: WebGLRenderingContext | null = null;
-  try { gl = canvas.getContext('webgl', { antialias: false }); } catch { /* none here */ }
-  if (!gl || !gl.getExtension('OES_standard_derivatives')) return null;
-  const g = gl, wide = matchMedia('(color-gamut: p3)').matches && 'drawingBufferColorSpace' in g;
-  if (wide) g.drawingBufferColorSpace = 'display-p3';
-  const program = g.createProgram()!;
-  for (const [type, text] of [[g.VERTEX_SHADER, VERTEX], [g.FRAGMENT_SHADER, FRAGMENT]] as const) { const s = g.createShader(type)!; g.shaderSource(s, text); g.compileShader(s); g.attachShader(program, s); }
-  g.linkProgram(program);
-  if (!g.getProgramParameter(program, g.LINK_STATUS)) return null;
-  g.useProgram(program); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
-  const a = g.getAttribLocation(program, 'a'); g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
-  const places = new Map<string, WebGLUniformLocation | null>();
-  const at = (n: string) => { if (!places.has(n)) places.set(n, g.getUniformLocation(program, n)); return places.get(n)!; };
+  let gl: WebGLRenderingContext | null = null
+  try {
+    gl = canvas.getContext("webgl", { antialias: false })
+  } catch {
+    /* none here */
+  }
+  if (!gl || !gl.getExtension("OES_standard_derivatives")) return null
+  const g = gl,
+    wide = matchMedia("(color-gamut: p3)").matches && "drawingBufferColorSpace" in g
+  if (wide) g.drawingBufferColorSpace = "display-p3"
+  const program = g.createProgram()!
+  for (const [type, text] of [
+    [g.VERTEX_SHADER, VERTEX],
+    [g.FRAGMENT_SHADER, FRAGMENT],
+  ] as const) {
+    const s = g.createShader(type)!
+    g.shaderSource(s, text)
+    g.compileShader(s)
+    g.attachShader(program, s)
+  }
+  g.linkProgram(program)
+  if (!g.getProgramParameter(program, g.LINK_STATUS)) return null
+  g.useProgram(program)
+  g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer())
+  g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW)
+  const a = g.getAttribLocation(program, "a")
+  g.enableVertexAttribArray(a)
+  g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0)
+  const places = new Map<string, WebGLUniformLocation | null>()
+  const at = (n: string) => {
+    if (!places.has(n)) places.set(n, g.getUniformLocation(program, n))
+    return places.get(n)!
+  }
   return {
     draw(f) {
-      const dpr = Math.min(devicePixelRatio || 1, 2.5), W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
-      if (!W || !H) return;
-      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-      g.viewport(0, 0, W, H); g.uniform2f(at('size'), W, H); g.uniform2f(at('src'), f.x, f.y);
-      for (const n of ['time', 'seed', 'energy', 'pitch', 'hole', 'oval', 'thick', 'fold', 'bend', 'fall', 'drift'] as const) g.uniform1f(at(n), f[n]);
-      g.uniform1f(at('dpr'), dpr); g.uniform1f(at('reach'), Math.max(f.reach, 1)); g.uniform1f(at('side'), +f.side); g.uniform1f(at('print'), +f.print);
-      g.uniform3fv(at('ink'), colour(f.ink, wide)); g.uniform3fv(at('wash'), colour(f.wash, wide)); g.uniform4fv(at('calm'), f.calm ?? [0, 0, 0, 0]);
-      g.uniform4fv(at('more'), f.more ?? [0, 0, 0, 0]); g.uniform4fv(at('box'), f.box ?? [0, 0, 1, 1]); g.uniform1f(at('join'), f.box ? f.join : 0);
-      g.uniform2fv(at('beats'), Array.from({ length: 6 }, (_, i) => f.beats[i] ?? [-1, 0]).flat());
-      g.drawArrays(g.TRIANGLES, 0, 3);
+      const dpr = Math.min(devicePixelRatio || 1, 2.5),
+        W = Math.round(canvas.clientWidth * dpr),
+        H = Math.round(canvas.clientHeight * dpr)
+      if (!W || !H) return
+      if (canvas.width !== W || canvas.height !== H) {
+        canvas.width = W
+        canvas.height = H
+      }
+      g.viewport(0, 0, W, H)
+      g.uniform2f(at("size"), W, H)
+      g.uniform2f(at("src"), f.x, f.y)
+      for (const n of [
+        "time",
+        "seed",
+        "energy",
+        "pitch",
+        "hole",
+        "oval",
+        "thick",
+        "fold",
+        "bend",
+        "fall",
+        "drift",
+      ] as const)
+        g.uniform1f(at(n), f[n])
+      g.uniform1f(at("dpr"), dpr)
+      g.uniform1f(at("reach"), Math.max(f.reach, 1))
+      g.uniform1f(at("side"), +f.side)
+      g.uniform1f(at("print"), +f.print)
+      g.uniform3fv(at("ink"), colour(f.ink, wide))
+      g.uniform3fv(at("wash"), colour(f.wash, wide))
+      g.uniform4fv(at("calm"), f.calm ?? [0, 0, 0, 0])
+      g.uniform4fv(at("more"), f.more ?? [0, 0, 0, 0])
+      g.uniform4fv(at("box"), f.box ?? [0, 0, 1, 1])
+      g.uniform1f(at("join"), f.box ? f.join : 0)
+      g.uniform2fv(at("beats"), Array.from({ length: 6 }, (_, i) => f.beats[i] ?? [-1, 0]).flat())
+      g.drawArrays(g.TRIANGLES, 0, 3)
     },
-  };
+  }
 }
 
 /** oklch as the screen's own three numbers, as vivid as it can show them */
 export function colour([L, C, H]: Triple, wide = false): [number, number, number] {
   const at = (c: number): [number, number, number] => {
-    const a = c * Math.cos(H * Math.PI / 180), b = c * Math.sin(H * Math.PI / 180);
-    const l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, s = (L - .0894841775 * a - 1.291485548 * b) ** 3;
-    return wide ? [3.1277689714 * l - 2.2571357625 * m + .1293667912 * s, -1.0910090184 * l + 2.4133317103 * m - .3223226918 * s, -.0260108068 * l - .5080413317 * m + 1.5340521385 * s]
-      : [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s];
-  };
-  let c = C, v = at(c);
-  while (c > 0 && v.some(x => x < -.0005 || x > 1.0005)) { c = Math.max(0, c - .004); v = at(c); }
-  return v.map(x => { const y = Math.min(1, Math.max(0, x)); return y <= .0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - .055; }) as [number, number, number];
+    const a = c * Math.cos((H * Math.PI) / 180),
+      b = c * Math.sin((H * Math.PI) / 180)
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3,
+      m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3,
+      s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+    return wide
+      ? [
+          3.1277689714 * l - 2.2571357625 * m + 0.1293667912 * s,
+          -1.0910090184 * l + 2.4133317103 * m - 0.3223226918 * s,
+          -0.0260108068 * l - 0.5080413317 * m + 1.5340521385 * s,
+        ]
+      : [
+          4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+          -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+          -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+        ]
+  }
+  let c = C,
+    v = at(c)
+  while (c > 0 && v.some((x) => x < -0.0005 || x > 1.0005)) {
+    c = Math.max(0, c - 0.004)
+    v = at(c)
+  }
+  return v.map((x) => {
+    const y = Math.min(1, Math.max(0, x))
+    return y <= 0.0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - 0.055
+  }) as [number, number, number]
 }
 
 /** Every name folds the line in its own way, always the same. */
-export function seedOf(name: string) { let n = 7; for (const c of name) n = (n * 31 + c.codePointAt(0)!) % 9973; return n / 499; }
+export function seedOf(name: string) {
+  let n = 7
+  for (const c of name) n = (n * 31 + c.codePointAt(0)!) % 9973
+  return n / 499
+}

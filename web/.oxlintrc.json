@@ -8,5 +8,5 @@
     "react/exhaustive-deps": "error",
     "import/no-unassigned-import": "off"
   },
-  "ignorePatterns": ["dist", "rpc", "src/paraglide", "src/ui", "src/routeTree.gen.ts"]
+  "ignorePatterns": ["dist", "packages", "rpc", "src/paraglide", "src/ui", "src/routeTree.gen.ts"]
 }
