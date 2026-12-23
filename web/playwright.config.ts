@@ -79,16 +79,17 @@ export default defineConfig({
       dependencies: ["memory"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
+    // It begins and ends without a Space.
     {
-      name: "spaces",
-      testMatch: spaces,
+      name: "coding",
+      testMatch: coding,
       dependencies: ["rooms"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
-      name: "coding",
-      testMatch: coding,
-      dependencies: ["spaces"],
+      name: "spaces",
+      testMatch: spaces,
+      dependencies: ["coding"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
   ],
