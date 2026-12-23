@@ -32,7 +32,7 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (gen_random_uuid(), $1, $2, $3)", room, user, start)
 	exec("INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES ($1, $2, $3, $4)", member, room, agent, start)
 	exec("INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at) VALUES ($1, $2, 'm', 'high', 'open', 'running', $3)", turn, agent, start)
-	exec(`INSERT INTO coding_requests (id, coding_agent_id, turn_id, body, asked_at) VALUES ($1, $2, $3, '{"id": "7", "kind": "edit", "why": "To see.", "files": [{"path": "a", "kind": "create", "diff": "+x", "added": 1}]}', $4)`, asked, agent, turn, start)
+	exec(`INSERT INTO coding_requests (id, coding_agent_id, turn_id, body, asked_at) VALUES ($1, $2, $3, '{"id": "7", "kind": "edit", "why": "To see.", "cut": true, "input": {"grantRoot": "/srv"}, "files": [{"path": "a", "kind": "create", "diff": "+x", "added": 1}]}', $4)`, asked, agent, turn, start)
 	exec(`INSERT INTO coding_steps (turn_id, key, parent, kind, state, body, brief, started_at, ended_at) VALUES
 		($1, 'e', '', 'edit', 'done', '{"kind": "edit", "state": "done", "files": [{"path": "a", "kind": "change", "diff": "+x\n-y", "added": 1, "removed": 1}]}', '{"kind": "edit", "state": "done", "files": [{"path": "a", "kind": "change", "added": 1, "removed": 1}]}', $2, $2)`, turn, start)
 	exec(`INSERT INTO coding_steps (turn_id, key, parent, kind, state, body, brief, started_at) VALUES
@@ -55,7 +55,7 @@ func TestAPageHasCodingAgents(t *testing.T) {
 		now.GetAt().GetName() != "Look" || now.GetSettings().GetEffort() != "high" {
 		t.Errorf("turn %v", now)
 	}
-	if q := a.GetRequests(); len(q) != 1 || q[0].GetId() != asked || q[0].GetKind() != letterativ1.CodingStep_KIND_EDIT || q[0].GetWhy() != "To see." || q[0].GetFiles()[0].GetDiff() != "+x" || q[0].GetState() != letterativ1.CodingRequest_STATE_WAITING {
+	if q := a.GetRequests(); len(q) != 1 || q[0].GetId() != asked || q[0].GetKind() != letterativ1.CodingStep_KIND_EDIT || q[0].GetWhy() != "To see." || q[0].GetFiles()[0].GetDiff() != "+x" || q[0].GetInput() != `{"grantRoot": "/srv"}` || !q[0].GetCut() || q[0].GetState() != letterativ1.CodingRequest_STATE_WAITING {
 		t.Errorf("requests %v", q)
 	}
 	said, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room}))

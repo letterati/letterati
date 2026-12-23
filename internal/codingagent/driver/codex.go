@@ -440,18 +440,12 @@ type codexLine struct {
 		// Of its requests.
 		RequestID   json.RawMessage `json:"requestId"`
 		ItemID      string          `json:"itemId"`
-		Kind        string          `json:"kind"`
 		Command     string          `json:"command"`
 		Cwd         string          `json:"cwd"`
 		Reason      string          `json:"reason"`
-		Root        string          `json:"grantRoot"`
-		Additional  json.RawMessage `json:"additionalPermissions"`
 		Permissions json.RawMessage `json:"permissions"`
-		Network     *struct {
-			Host string `json:"host"`
-		} `json:"networkApprovalContext"`
-		Server string `json:"serverName"`
-		Meta   struct {
+		Server      string          `json:"serverName"`
+		Meta        struct {
 			Kind   string          `json:"codex_approval_kind"`
 			Tool   string          `json:"tool_name"`
 			Params json.RawMessage `json:"tool_params"`
@@ -526,7 +520,7 @@ func (s *codexSession) Line(line []byte) Result {
 		}
 	default:
 		if len(l.ID) > 0 {
-			s.asked(agent, &l)
+			s.asked(agent, &l, line)
 		}
 	}
 	return s.take()
@@ -1024,23 +1018,41 @@ func bare(command string) string {
 	return out.String()
 }
 
-// asked takes in a request of Codex's.
-func (s *codexSession) asked(agent string, l *codexLine) {
+// codexNamed are the fields of a request that say which one it is, or are in a
+// Request's own, or only offer other answers than the ones given here.
+var codexNamed = []string{
+	"approvalId", "availableDecisions", "command", "commandActions", "cwd", "itemId", "proposedExecpolicyAmendment",
+	"proposedNetworkPolicyAmendments", "reason", "startedAtMs", "threadId", "turnId",
+}
+
+// asked takes in a request of Codex's. A yes may allow more than the command
+// or the change: other permissions, a host, a directory to write to from then
+// on. All of that is shown, and what cannot be is refused.
+func (s *codexSession) asked(agent string, l *codexLine, line []byte) {
 	p := &l.Params
 	turn := s.turnOf(agent)
 	ask := Request{Step: p.ItemID, Why: p.Reason}
 	wait := pending{Key: l.ID, Agent: agent}
 	var grants []codexGrant
+	var whole struct {
+		Params json.RawMessage `json:"params"`
+	}
+	_ = json.Unmarshal(line, &whole)
+	more := beyond(whole.Params, codexNamed...)
+	for name, usual := range map[string]string{"kind": `"command"`, "environmentId": `"local"`} {
+		if string(more[name]) == usual {
+			delete(more, name)
+		}
+	}
+	unseen := false
 	switch {
 	case l.Method == "item/commandExecution/requestApproval":
 		ask.Kind, ask.Command, ask.Directory = Command, bare(p.Command), p.Cwd
 		if o := s.step(p.ItemID); o != nil && p.Command == "" {
 			ask.Command, ask.Directory = o.Step.Command, o.Step.Directory
 		}
-		if p.Network != nil {
-			ask.Why = strings.TrimSpace(ask.Why + "\n" + p.Network.Host)
-		}
-		if p.Network == nil && !given(p.Additional) && cmp.Or(p.Kind, "command") == "command" {
+		ask.Input, unseen = object(more), ask.Command == "" && len(more) == 0
+		if len(more) == 0 {
 			grants = []codexGrant{{Command: ask.Command, Directory: ask.Directory}}
 			ask.Scope = ask.Command
 		}
@@ -1049,7 +1061,8 @@ func (s *codexSession) asked(agent string, l *codexLine) {
 		if o := s.step(p.ItemID); o != nil {
 			ask.Files = o.Step.Files
 		}
-		if p.Root == "" {
+		ask.Input, unseen = object(more), len(ask.Files) == 0
+		if len(more) == 0 {
 			var names []string
 			for _, f := range ask.Files {
 				for _, name := range []string{f.From, f.Path} {
@@ -1061,17 +1074,23 @@ func (s *codexSession) asked(agent string, l *codexLine) {
 			ask.Scope = strings.Join(names, "\n")
 		}
 	case l.Method == "item/permissions/requestApproval":
-		ask.Kind, ask.Name, ask.Input = Tool, "request_permissions", p.Permissions
-		wait.Form, wait.Input = "permissions", p.Permissions
+		ask.Kind, ask.Name, ask.Directory, ask.Input = Tool, "request_permissions", p.Cwd, object(more)
+		wait.Form, wait.Input, unseen = "permissions", p.Permissions, !given(p.Permissions)
 	case l.Method == "mcpServer/elicitation/request" && p.Meta.Kind == "mcp_tool_call":
 		ask.Kind, ask.Name, ask.Input = Tool, p.Server+"."+p.Meta.Tool, p.Meta.Params
 		ask.Scope = ask.Name
 		wait.Form, grants = "tool", []codexGrant{{Server: p.Server, Tool: p.Meta.Tool}}
+		if !given(p.Meta.Params) {
+			ask.Why = p.Message
+		}
 	default:
 		s.decline(turn, l)
 		return
 	}
-	if turn == "" {
+	if unseen {
+		s.cannot(turn, "Codex")
+	}
+	if turn == "" || unseen {
 		s.reply(l.ID, codexAnswer(wait, false))
 		return
 	}
@@ -1084,8 +1103,6 @@ func (s *codexSession) asked(agent string, l *codexLine) {
 	}
 	s.ask(turn, ask, wait)
 }
-
-func given(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
 
 // decline answers what is no approval, but a question or something only a
 // program of the vendor's own could do.

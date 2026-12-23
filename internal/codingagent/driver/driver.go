@@ -63,8 +63,8 @@ type Phrases struct {
 	// ended, so it was not told again and may have been left half done.
 	HeardBefore string
 	// CannotAsk is a Notice: it asked the user for something that cannot be
-	// answered here, a form for example, and was told so. What goes in is who
-	// asked.
+	// answered here, a form for example, or an approval that does not say of
+	// what, and was told so. What goes in is who asked.
 	CannotAsk string
 }
 
@@ -262,18 +262,24 @@ type Item struct {
 	State string `json:"state"` // open, doing, done
 }
 
-// Request is something it asks the user to approve.
+// Request is something it asks the user to approve. Whatever a yes allows is
+// in it: a driver refuses by itself, with a Notice, what it cannot put here.
 type Request struct {
 	ID string `json:"id"`
 	// Step is the key of the step it is about, where there is one.
 	Step string `json:"step,omitempty"`
 	// Kind is Command, Edit or Tool, with the fields a step of that kind has.
-	Kind      Kind            `json:"kind"`
-	Command   string          `json:"command,omitempty"`
-	Directory string          `json:"directory,omitempty"`
-	Files     []File          `json:"files,omitempty"`
-	Name      string          `json:"name,omitempty"`
-	Input     json.RawMessage `json:"input,omitempty"`
+	Kind      Kind   `json:"kind"`
+	Command   string `json:"command,omitempty"`
+	Directory string `json:"directory,omitempty"`
+	Files     []File `json:"files,omitempty"`
+	Name      string `json:"name,omitempty"`
+	// Input is what a Tool is given. A Command or an Edit has one too when a
+	// yes allows more than the command or the change, in the vendor's words:
+	// to leave the sandbox, to reach a host, to write to another directory.
+	Input json.RawMessage `json:"input,omitempty"`
+	// Cut says that something was too long to be kept, and is missing.
+	Cut bool `json:"cut,omitempty"`
 	// Why is what it says for itself.
 	Why string `json:"why,omitempty"`
 	// Scope is what ApproveRoom would allow from then on, in words that can be

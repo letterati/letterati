@@ -317,5 +317,6 @@ func codingRequest(r *codingagent.Request) *letterativ1.CodingRequest {
 			"waiting": letterativ1.CodingRequest_STATE_WAITING, "gone": letterativ1.CodingRequest_STATE_GONE, string(driver.Approve): letterativ1.CodingRequest_STATE_APPROVED,
 			string(driver.ApproveRoom): letterativ1.CodingRequest_STATE_APPROVED_ROOM, string(driver.Deny): letterativ1.CodingRequest_STATE_DENIED,
 		}[r.State],
+		Cut: r.Cut,
 	}
 }

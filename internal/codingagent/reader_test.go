@@ -121,10 +121,38 @@ func TestDiffsTogether(t *testing.T) {
 		files[i].Diff = strings.Repeat("+x\n", maxKept/3)
 	}
 	n := 0
-	for _, f := range cleanFiles(files) {
+	files, cut := cleanFiles(files)
+	for _, f := range files {
 		n += len(f.Diff)
+	}
+	if !cut {
+		t.Error("nothing says that some of it is missing")
 	}
 	if n > maxDiffs+100 {
 		t.Errorf("%d bytes are kept", n)
+	}
+}
+
+// Nobody can approve what they have not been shown, so a request says when
+// some of it is missing.
+func TestARequestIsCut(t *testing.T) {
+	long := strings.Repeat("x", maxKept+1)
+	for name, r := range map[string]driver.Request{
+		"command":   {Command: long},
+		"directory": {Directory: long},
+		"name":      {Name: long},
+		"why":       {Why: long},
+		"scope":     {Scope: long},
+		"input":     {Input: encode(long)},
+		"path":      {Files: []driver.File{{Path: "f"}, {Path: long}}},
+		"from":      {Files: []driver.File{{Path: "f", From: long}}},
+		"diff":      {Files: []driver.File{{Path: "f", Diff: long}, {Path: "g"}}},
+	} {
+		if got := cleanRequest(r); !got.Cut || len(encode(got)) > maxKept+1000 {
+			t.Errorf("%s: %d bytes, cut %v", name, len(encode(got)), got.Cut)
+		}
+	}
+	if whole := cleanRequest(driver.Request{Command: "make", Input: encode("a\x00"), Files: []driver.File{{Path: "f", Diff: "+a"}}}); whole.Cut {
+		t.Error("a short one is said to be cut")
 	}
 }

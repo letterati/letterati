@@ -352,8 +352,13 @@ message CodingRequest {
   string directory = 5;
   repeated CodingFile files = 6;
   string name = 7;
-  // JSON.
+  // JSON. Of KIND_TOOL what it is given. Of the others, what approving it
+  // allows besides the command or the change, in the vendor's words: to leave
+  // the sandbox, to reach a host, to write to another directory. Nobody can
+  // approve what they have not been shown, so it is shown wherever it is there.
   string input = 8;
+  // Something was too long to be kept and is missing from the fields above.
+  bool cut = 14;
   // What it says for itself.
   string why = 9;
   // What approving it for all of the room would allow from then on; empty when

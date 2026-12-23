@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -299,6 +300,7 @@ type claudeLine struct {
 		ToolUse     string          `json:"tool_use_id"`
 		Description string          `json:"description"`
 		Reason      string          `json:"decision_reason"`
+		Blocked     string          `json:"blocked_path"`
 		Server      string          `json:"mcp_server_name"`
 		Suggestions []struct {
 			Type     string       `json:"type"`
@@ -839,6 +841,17 @@ func claudeItem(status string) string {
 	return cmp.Or(map[string]string{"in_progress": "doing", "completed": "done"}[status], "open")
 }
 
+// claudeBeyond is beyond for a tool's input, without what is off anyway.
+func claudeBeyond(input json.RawMessage, shown ...string) map[string]json.RawMessage {
+	more := beyond(input, shown...)
+	for _, name := range []string{"dangerouslyDisableSandbox", "replace_all", "run_in_background"} {
+		if string(more[name]) == "false" {
+			delete(more, name)
+		}
+	}
+	return more
+}
+
 // asked takes in a request of the program's.
 func (s *claudeSession) asked(l *claudeLine) {
 	r, key := &l.Request, mustJSON(l.RequestID)
@@ -864,8 +877,21 @@ func (s *claudeSession) asked(l *claudeLine) {
 	}
 	step := claudeStep(r.Tool, r.Input)
 	out := Request{Step: r.ToolUse, Kind: step.Kind, Command: step.Command, Files: step.Files, Name: step.Name, Input: step.Input, Why: cmp.Or(r.Reason, r.Description)}
-	if step.Kind != Command && step.Kind != Edit && step.Kind != Tool {
-		out.Kind, out.Name, out.Input = Tool, r.Tool, r.Input
+	// A yes allows all of the input, so all of it is shown: a command may be
+	// let out of its sandbox, or an edit be made wherever the text is.
+	switch {
+	case step.Kind == Command && step.Command != "":
+		out.Input = object(claudeBeyond(r.Input, "command", "description"))
+	case step.Kind == Edit && step.Files[0].Path != "":
+		out.Input = object(claudeBeyond(r.Input, "file_path", "notebook_path", "old_string", "new_string", "content", "new_source"))
+	case step.Kind != Tool:
+		out.Kind, out.Name, out.Command, out.Files, out.Input = Tool, r.Tool, "", nil, r.Input
+	}
+	// What it is stopped at may be named otherwise there, or behind a link.
+	if path := mustJSON(r.Blocked); r.Blocked != "" && !bytes.Contains(r.Input, path[1:len(path)-1]) {
+		more := beyond(out.Input)
+		more["blocked_path"] = path
+		out.Input = object(more)
 	}
 	p := pending{Key: key, Agent: agent, Input: r.Input}
 	var scope []string

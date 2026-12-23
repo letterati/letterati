@@ -213,9 +213,9 @@ Did {"Turn":"#5","Step":{"key":"A","parent":"S","kind":"command","state":"done",
 > {"id":0,"result":{"action":"accept","content":{}}}
 Asked {"Turn":"#5","Request":{"id":"#6","kind":"tool","name":"mail.drop","input":{"id":1},"scope":"mail.drop"}}
 > {"id":1,"result":{"action":"decline"}}
-Asked {"Turn":"#5","Request":{"id":"#7","step":"A","kind":"command","command":"curl x","directory":"/w","why":"x"}}
+Asked {"Turn":"#5","Request":{"id":"#7","step":"A","kind":"command","command":"curl x","directory":"/w","input":{"networkApprovalContext":{"host":"x","protocol":"https"}}}}
 > {"id":2,"result":{"decision":"accept"}}
-Asked {"Turn":"#5","Request":{"id":"#8","step":"P","kind":"tool","name":"request_permissions","input":{"network":{"enabled":true}},"why":"To build."}}
+Asked {"Turn":"#5","Request":{"id":"#8","step":"P","kind":"tool","name":"request_permissions","input":{"permissions":{"network":{"enabled":true}}},"why":"To build."}}
 > {"id":3,"result":{"permissions":{"network":{"enabled":true}},"scope":"turn"}}
 > {"id":4,"result":{"answers":{}}}
 Did {"Turn":"#5","Step":{"key":"#9","kind":"notice","state":"done","text":"CANNOT ASK Codex"}}
@@ -228,6 +228,42 @@ Withdrawn {"Request":"#11"}
 Asked {"Turn":"#5","Request":{"id":"#12","step":"F","kind":"edit","files":[{"path":"/w/a","kind":"create","diff":"@@ -0,0 +1,1 @@\n+a\n","added":1,"removed":0}],"scope":"/w/a"}}
 > {"id":"#13","method":"turn/steer","params":{"clientUserMessageId":"#14","expectedTurnId":"V","input":[{"text":"DENIED BECAUSE Not there.","text_elements":[],"type":"text"}],"threadId":"T"}}
 > {"id":8,"result":{"decision":"decline"}}
+`,
+		},
+		// Whatever a yes allows is shown, and what was approved for the room is
+		// asked again when there is more to it.
+		"requests for more": {
+			open: driver.Open{Grants: []json.RawMessage{json.RawMessage(`{"command":"make","directory":"/w"}`), json.RawMessage(`{"file":"/w/a"}`)}},
+			told: runs(
+				`{"id":0,"method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"T","turnId":"V","itemId":"A","environmentId":"local","command":"make","cwd":"/w","additionalPermissions":null,"proposedExecpolicyAmendment":["make"],"availableDecisions":["accept"]}}`,
+				`{"id":1,"method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"T","turnId":"V","itemId":"A","startedAtMs":1,"environmentId":"far","command":"make","cwd":"/w","additionalPermissions":{"network":null,"fileSystem":{"write":["/"]}}}}`,
+				driver.Decision{How: driver.ApproveRoom},
+				`{"id":2,"method":"item/commandExecution/requestApproval","params":{"kind":"writeStdin","threadId":"T","turnId":"V","itemId":"A","approvalId":"P","environmentId":"local","reason":"To answer.","command":"write_stdin --session-id 1 'yes\n'","cwd":"/w"}}`,
+				driver.Decision{How: driver.Approve},
+				`{"id":3,"method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"T","turnId":"V","itemId":"B","reason":"Trust me."}}`,
+				`{"id":4,"method":"item/fileChange/requestApproval","params":{"threadId":"T","turnId":"V","itemId":"F","reason":"Trust me.","grantRoot":"/"}}`,
+				`{"id":5,"method":"item/permissions/requestApproval","params":{"threadId":"T","turnId":"V","itemId":"P","cwd":"/w","permissions":null}}`,
+				began("T", "V", `"type":"fileChange","id":"F","status":"inProgress","changes":[{"path":"/w/a","kind":{"type":"add"},"diff":"a\n"}]`),
+				`{"id":6,"method":"item/fileChange/requestApproval","params":{"threadId":"T","turnId":"V","itemId":"F","reason":null,"grantRoot":"/srv"}}`,
+				driver.Decision{How: driver.ApproveRoom},
+				`{"id":7,"method":"mcpServer/elicitation/request","params":{"threadId":"T","turnId":"V","serverName":"mail","message":"May it be sent?","_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"send"}}}`,
+			),
+			want: `
+> {"id":0,"result":{"decision":"accept"}}
+Asked {"Turn":"#5","Request":{"id":"#6","step":"A","kind":"command","command":"make","directory":"/w","input":{"additionalPermissions":{"network":null,"fileSystem":{"write":["/"]}},"environmentId":"far"}}}
+> {"id":1,"result":{"decision":"accept"}}
+Asked {"Turn":"#5","Request":{"id":"#7","step":"A","kind":"command","command":"write_stdin --session-id 1 'yes\n'","directory":"/w","input":{"kind":"writeStdin"},"why":"To answer."}}
+> {"id":2,"result":{"decision":"accept"}}
+> {"id":3,"result":{"decision":"decline"}}
+Did {"Turn":"#5","Step":{"key":"#8","kind":"notice","state":"done","text":"CANNOT ASK Codex"}}
+> {"id":4,"result":{"decision":"decline"}}
+Did {"Turn":"#5","Step":{"key":"#9","kind":"notice","state":"done","text":"CANNOT ASK Codex"}}
+> {"id":5,"result":{"permissions":{},"scope":"turn"}}
+Did {"Turn":"#5","Step":{"key":"#10","kind":"notice","state":"done","text":"CANNOT ASK Codex"}}
+Did {"Turn":"#5","Step":{"key":"F","kind":"edit","state":"running","files":[{"path":"/w/a","kind":"create","diff":"@@ -0,0 +1,1 @@\n+a\n","added":1,"removed":0}]}}
+Asked {"Turn":"#5","Request":{"id":"#11","step":"F","kind":"edit","files":[{"path":"/w/a","kind":"create","diff":"@@ -0,0 +1,1 @@\n+a\n","added":1,"removed":0}],"input":{"grantRoot":"/srv"}}}
+> {"id":6,"result":{"decision":"accept"}}
+Asked {"Turn":"#5","Request":{"id":"#12","kind":"tool","name":"mail.send","why":"May it be sent?","scope":"mail.send"}}
 `,
 		},
 		"too late for the turn": {told: runs(

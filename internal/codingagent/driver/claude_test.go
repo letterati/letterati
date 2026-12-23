@@ -124,6 +124,27 @@ Did {"Turn":"#3","Step":{"key":"A","kind":"tool","state":"unanswered","name":"ma
 Withdrawn {"Request":"#7"}
 TurnEnded {"Turn":"#3","State":"failed","Say":"","Problem":{"kind":"ended","detail":"cut off"}}
 `},
+		// Whatever a yes allows is shown, besides the command or the change too.
+		// Rules are all of what it suggests that is ever agreed to.
+		"requests for more": {ready(
+			`{"type":"control_request","request_id":"a","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"make","description":"Build","run_in_background":false,"dangerouslyDisableSandbox":true},"tool_use_id":"A","description":"Build","blocked_path":"/srv/out"}}`,
+			`{"type":"control_request","request_id":"b","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm /srv/out","timeout":null},"tool_use_id":"B","blocked_path":"/srv/out","permission_suggestions":[{"type":"addDirectories","directories":["/srv"]},{"type":"addRules","behavior":"deny","rules":[{"toolName":"Read"}]}]}}`,
+			driver.Decision{How: driver.ApproveRoom},
+			`{"type":"control_request","request_id":"c","request":{"subtype":"can_use_tool","tool_name":"Edit","input":{"file_path":"/w/a","old_string":"b","new_string":"c","replace_all":true},"tool_use_id":"C"}}`,
+			`{"type":"control_request","request_id":"d","request":{"subtype":"can_use_tool","tool_name":"NotebookEdit","input":{"notebook_path":"/w/n","new_source":"","edit_mode":"delete","cell_id":"x"},"tool_use_id":"D"}}`,
+			`{"type":"control_request","request_id":"e","request":{"subtype":"can_use_tool","tool_name":"Read","input":{"file_path":"/w/link"},"tool_use_id":"E","blocked_path":"/etc/shadow"}}`,
+			`{"type":"control_request","request_id":"f","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"script":"make"},"tool_use_id":"F"}}`,
+			`{"type":"control_request","request_id":"g","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"path":"/w/a","content":"b"},"tool_use_id":"G"}}`,
+		), `
+Asked {"Turn":"#3","Request":{"id":"#4","step":"A","kind":"command","command":"make","input":{"blocked_path":"/srv/out","dangerouslyDisableSandbox":true},"why":"Build"}}
+Asked {"Turn":"#3","Request":{"id":"#5","step":"B","kind":"command","command":"rm /srv/out"}}
+> {"response":{"request_id":"b","response":{"behavior":"allow","updatedInput":{"command":"rm /srv/out","timeout":null}},"subtype":"success"},"type":"control_response"}
+Asked {"Turn":"#3","Request":{"id":"#6","step":"C","kind":"edit","files":[{"path":"/w/a","kind":"change","diff":"@@ -1,1 +1,1 @@\n-b\n+c\n","added":1,"removed":1}],"input":{"replace_all":true}}}
+Asked {"Turn":"#3","Request":{"id":"#7","step":"D","kind":"edit","files":[{"path":"/w/n","kind":"change","added":0,"removed":0}],"input":{"cell_id":"x","edit_mode":"delete"}}}
+Asked {"Turn":"#3","Request":{"id":"#8","step":"E","kind":"tool","name":"Read","input":{"blocked_path":"/etc/shadow","file_path":"/w/link"}}}
+Asked {"Turn":"#3","Request":{"id":"#9","step":"F","kind":"tool","name":"Bash","input":{"script":"make"}}}
+Asked {"Turn":"#3","Request":{"id":"#10","step":"G","kind":"tool","name":"Write","input":{"path":"/w/a","content":"b"}}}
+`},
 		"stopped, and what was said late": {ready(
 			`{"type":"assistant","uuid":"u1","message":{"id":"m1","content":[{"type":"tool_use","id":"A","name":"Bash","input":{"command":"make"}}]}}`,
 			say("b", "Also this.", driver.Settings{}),

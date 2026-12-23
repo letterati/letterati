@@ -485,7 +485,7 @@ func (t *codexThread) start(a *agent, command string, ask bool) (item obj, over 
 	if ask {
 		t.item("started", a.turn, item, nil)
 		if !t.ask(a, "item/commandExecution/requestApproval", obj{
-			"kind": "command", "itemId": item["id"], "command": shown, "cwd": t.cwd, "commandActions": actions,
+			"kind": "command", "environmentId": "local", "itemId": item["id"], "command": shown, "cwd": t.cwd, "commandActions": actions,
 			"availableDecisions": []string{"accept", "cancel"},
 		}) {
 			t.item("completed", a.turn, item, obj{"status": "declined"})

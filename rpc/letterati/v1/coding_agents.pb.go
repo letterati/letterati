@@ -2217,8 +2217,13 @@ type CodingRequest struct {
 	Directory string          `protobuf:"bytes,5,opt,name=directory,proto3" json:"directory,omitempty"`
 	Files     []*CodingFile   `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
 	Name      string          `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`
-	// JSON.
+	// JSON. Of KIND_TOOL what it is given. Of the others, what approving it
+	// allows besides the command or the change, in the vendor's words: to leave
+	// the sandbox, to reach a host, to write to another directory. Nobody can
+	// approve what they have not been shown, so it is shown wherever it is there.
 	Input string `protobuf:"bytes,8,opt,name=input,proto3" json:"input,omitempty"`
+	// Something was too long to be kept and is missing from the fields above.
+	Cut bool `protobuf:"varint,14,opt,name=cut,proto3" json:"cut,omitempty"`
 	// What it says for itself.
 	Why string `protobuf:"bytes,9,opt,name=why,proto3" json:"why,omitempty"`
 	// What approving it for all of the room would allow from then on; empty when
@@ -2315,6 +2320,13 @@ func (x *CodingRequest) GetInput() string {
 		return x.Input
 	}
 	return ""
+}
+
+func (x *CodingRequest) GetCut() bool {
+	if x != nil {
+		return x.Cut
+	}
+	return false
 }
 
 func (x *CodingRequest) GetWhy() string {
@@ -2635,7 +2647,7 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"STATE_OPEN\x10\x01\x12\x0f\n" +
 	"\vSTATE_DOING\x10\x02\x12\x0e\n" +
 	"\n" +
-	"STATE_DONE\x10\x03\"\x97\x04\n" +
+	"STATE_DONE\x10\x03\"\xa9\x04\n" +
 	"\rCodingRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
 	"\x05state\x18\x02 \x01(\x0e2!.letterati.v1.CodingRequest.StateR\x05state\x121\n" +
@@ -2645,6 +2657,7 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x05files\x18\x06 \x03(\v2\x18.letterati.v1.CodingFileR\x05files\x12\x12\n" +
 	"\x04name\x18\a \x01(\tR\x04name\x12\x14\n" +
 	"\x05input\x18\b \x01(\tR\x05input\x12\x10\n" +
+	"\x03cut\x18\x0e \x01(\bR\x03cut\x12\x10\n" +
 	"\x03why\x18\t \x01(\tR\x03why\x12\x14\n" +
 	"\x05scope\x18\n" +
 	" \x01(\tR\x05scope\x12\x16\n" +

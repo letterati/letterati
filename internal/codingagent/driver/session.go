@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -348,6 +349,26 @@ func understood(line []byte, v any) bool {
 	err := json.Unmarshal(line, v)
 	var other *json.UnmarshalTypeError
 	return err == nil || errors.As(err, &other)
+}
+
+// beyond is what an object has besides the fields that are named: of what a
+// program asks to be allowed, all that the other fields of a Request do not
+// show. So it has what a later version of the program adds, too.
+func beyond(raw json.RawMessage, shown ...string) map[string]json.RawMessage {
+	all := map[string]json.RawMessage{}
+	_ = json.Unmarshal(raw, &all)
+	maps.DeleteFunc(all, func(name string, value json.RawMessage) bool { return !given(value) || slices.Contains(shown, name) })
+	return all
+}
+
+func given(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
+
+// object is a value for an Input; nil when there is nothing in it.
+func object(fields map[string]json.RawMessage) json.RawMessage {
+	if len(fields) == 0 {
+		return nil
+	}
+	return mustJSON(fields)
 }
 
 // quoted makes a text one word of a shell line.

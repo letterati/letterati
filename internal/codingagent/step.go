@@ -60,15 +60,16 @@ func kept(s string) string {
 }
 
 // cleanJSON makes a value fit to be stored. One that is no JSON, or too long,
-// is kept as a text.
-func cleanJSON(raw json.RawMessage) json.RawMessage {
+// is kept as a text. It reports whether something is missing.
+func cleanJSON(raw json.RawMessage) (json.RawMessage, bool) {
 	if len(raw) == 0 {
-		return nil
+		return nil, false
 	}
 	if len(raw) <= maxKept && json.Valid(raw) {
-		return db.CleanJSON(raw, "\uFFFD")
+		return db.CleanJSON(raw, "\uFFFD"), false
 	}
-	return encode(kept(string(raw)))
+	text, cut := clip(string(raw), maxKept)
+	return encode(text), cut
 }
 
 // encode writes what the core itself has put together, which always can be.
@@ -80,14 +81,20 @@ func encode(v any) json.RawMessage {
 	return raw
 }
 
-func cleanFiles(files []driver.File) []driver.File {
-	out, left := make([]driver.File, len(files)), maxDiffs
+// cleanFiles makes changes fit to be stored. It reports whether something is
+// missing.
+func cleanFiles(files []driver.File) ([]driver.File, bool) {
+	out, left, some := make([]driver.File, len(files)), maxDiffs, false
 	for i, f := range files {
-		out[i] = driver.File{Path: kept(f.Path), From: kept(f.From), Kind: kept(f.Kind), Added: f.Added, Removed: f.Removed}
-		out[i].Diff, _ = clip(f.Diff, min(maxKept, left))
+		var path, from, diff bool
+		out[i] = driver.File{Kind: kept(f.Kind), Added: f.Added, Removed: f.Removed}
+		out[i].Path, path = clip(f.Path, maxKept)
+		out[i].From, from = clip(f.From, maxKept)
+		out[i].Diff, diff = clip(f.Diff, min(maxKept, left))
+		some = some || path || from || diff
 		left = max(0, left-len(f.Diff))
 	}
-	return out
+	return out, some
 }
 
 // cleanStep makes a step fit to be stored: a vendor passes on whatever a
@@ -98,7 +105,8 @@ func cleanStep(s driver.Step) driver.Step {
 	}
 	out, cut := clip(s.Output, maxKept)
 	s.Output, s.Cut = out, s.Cut || cut
-	s.Input, s.Files = cleanJSON(s.Input), cleanFiles(s.Files)
+	s.Input, _ = cleanJSON(s.Input)
+	s.Files, _ = cleanFiles(s.Files)
 	items := make([]driver.Item, len(s.Items))
 	for i, one := range s.Items {
 		items[i] = driver.Item{Text: kept(one.Text), State: kept(one.State)}
@@ -107,11 +115,18 @@ func cleanStep(s driver.Step) driver.Step {
 	return s
 }
 
+// cleanRequest makes a request fit to be stored. The user decides by what is
+// left of it, and so has to know when that is not all.
 func cleanRequest(r driver.Request) driver.Request {
 	for _, text := range []*string{&r.ID, &r.Step, &r.Command, &r.Directory, &r.Name, &r.Why, &r.Scope} {
-		*text = kept(*text)
+		var cut bool
+		*text, cut = clip(*text, maxKept)
+		r.Cut = r.Cut || cut
 	}
-	r.Input, r.Files = cleanJSON(r.Input), cleanFiles(r.Files)
+	var input, files bool
+	r.Input, input = cleanJSON(r.Input)
+	r.Files, files = cleanFiles(r.Files)
+	r.Cut = r.Cut || input || files
 	return r
 }
 
