@@ -39,7 +39,7 @@ CREATE TABLE coding_agents (
     -- Since when the user wants it to stop; none once it has. The room may go
     -- on before that, so that its stopped_at cannot say it.
     stopping_at timestamptz,
-    -- The last number of coding_revision that something of it has.
+    -- A higher number of coding_revision whenever something of it changed.
     revision    bigint      NOT NULL DEFAULT 0,
     created_at  timestamptz NOT NULL
 );

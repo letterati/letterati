@@ -20,3 +20,169 @@ WITH gone AS (
 )
 UPDATE coding_steps s SET state = 'stopped', ended_at = @now::timestamptz, revision = nextval('coding_revision')
 FROM gone g WHERE s.turn_id = g.turn_id AND s.key = 'asked:' || g.id;
+
+-- name: InsertCodingAgent :execrows
+-- None when the Space is gone.
+INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at)
+SELECT @id, @vendor, s.id, s.name, @directory, @model, @effort, @permission, @language, @now
+FROM spaces s WHERE s.id = @space_id::uuid;
+
+-- name: ChangeCodingAgent :execrows
+UPDATE coding_agents c SET model = @model, effort = @effort, permission = @permission
+FROM members m WHERE m.coding_agent_id = c.id AND m.conversation_id = @conversation_id;
+
+-- name: ListCodingDue :many
+-- Those whose process has to be looked after, or that have something to hear
+-- and could.
+SELECT c.id FROM coding_agents c
+JOIN members m ON m.coding_agent_id = c.id
+JOIN conversations v ON v.id = m.conversation_id
+WHERE c.process_id <> '' OR (c.space_id IS NOT NULL AND c.problem IS NULL AND v.stopped_at IS NULL
+    AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive')
+    AND EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending'));
+
+-- name: GetCodingAgent :one
+-- With the room it is in, and whether an agent has its Space to itself.
+SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
+    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive
+FROM coding_agents c
+JOIN members m ON m.coding_agent_id = c.id
+JOIN conversations v ON v.id = m.conversation_id
+WHERE c.id = @id;
+
+-- name: CodingInbox :many
+-- What the user said that it has not taken.
+SELECT e.id, e.request_id, (e.payload->>'text')::text AS text
+FROM deliveries d JOIN events e ON e.id = d.event_id
+WHERE d.member_id = @member_id AND d.state = 'pending'
+ORDER BY e.id;
+
+-- name: LockCodingAgent :exec
+-- For whatever changes something of it that pages follow by its number.
+SELECT 1 FROM coding_agents WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: SaveCodingAgent :exec
+-- All that only its host changes. shown says that a page has something new.
+UPDATE coding_agents SET session_id = @session_id, process_id = @process_id, read_offset = @read_offset, state = @state, grants = @grants,
+    stopping_at = CASE WHEN @stopped::boolean THEN NULL ELSE stopping_at END,
+    revision = CASE WHEN @shown::boolean THEN nextval('coding_revision') ELSE revision END
+WHERE id = @id;
+
+-- name: SetCodingProblem :exec
+-- Unless the user has said something else meanwhile, with which it tries again.
+UPDATE coding_agents SET problem = @problem
+WHERE id = @id AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = @member_id AND d.state = 'pending' AND d.event_id > @known);
+
+-- name: TakeInput :one
+-- No row comes back when it is known already.
+UPDATE deliveries d SET state = 'seen' FROM events e
+WHERE e.id = d.event_id AND e.request_id = @request_id AND d.member_id = @member_id AND d.state = 'pending'
+RETURNING e.id;
+
+-- name: BeginCodingTurn :exec
+INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at)
+VALUES (@id, @coding_agent_id, @model, @effort, @permission, 'running', @now)
+ON CONFLICT DO NOTHING;
+
+-- name: EndCodingTurn :execrows
+UPDATE coding_turns t SET state = @state, problem = @problem, ended_at = @now::timestamptz,
+    after_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = @conversation_id)
+WHERE t.id = @id AND t.coding_agent_id = @coding_agent_id AND t.state = 'running';
+
+-- name: RunningTurns :many
+SELECT id FROM coding_turns WHERE coding_agent_id = @coding_agent_id AND state = 'running';
+
+-- name: PutCodingStep :exec
+-- A step of a turn that is not there, or another's, is left out.
+INSERT INTO coding_steps (turn_id, key, parent, kind, state, body, brief, started_at, ended_at)
+SELECT t.id, @key, @parent, @kind, @state, @body, @brief, @now::timestamptz, CASE WHEN @state = 'running' THEN NULL ELSE @now::timestamptz END
+FROM coding_turns t WHERE t.id = @turn_id AND t.coding_agent_id = @coding_agent_id
+ON CONFLICT (turn_id, key) DO UPDATE SET parent = excluded.parent, kind = excluded.kind, state = excluded.state, body = excluded.body, brief = excluded.brief,
+    ended_at = CASE WHEN excluded.ended_at IS NULL THEN NULL ELSE COALESCE(coding_steps.ended_at, excluded.ended_at) END, revision = nextval('coding_revision');
+
+-- name: ParentOfStep :one
+SELECT parent FROM coding_steps WHERE turn_id = @turn_id AND key = @key;
+
+-- name: EndCodingSteps :execrows
+-- The process is gone, and nobody can say any more how these went.
+UPDATE coding_steps s SET state = @state, ended_at = @now::timestamptz, revision = nextval('coding_revision')
+FROM coding_turns t WHERE t.id = s.turn_id AND t.coding_agent_id = @coding_agent_id AND s.state = 'running';
+
+-- name: PutCodingRequest :exec
+INSERT INTO coding_requests (id, coding_agent_id, turn_id, body, asked_at)
+VALUES (@id, @coding_agent_id, (SELECT t.id FROM coding_turns t WHERE t.id = @turn_id AND t.coding_agent_id = @coding_agent_id), @body, @now)
+ON CONFLICT DO NOTHING;
+
+-- name: GetCodingRequest :one
+SELECT * FROM coding_requests WHERE id = @id;
+
+-- name: DecideCodingRequest :one
+-- Once. In a list it is a step of its turn.
+WITH decided AS (
+    UPDATE coding_requests r SET state = @state, reason = @reason, answered_at = @now::timestamptz
+    WHERE r.id = @id AND r.state = 'waiting'
+    RETURNING r.id, r.turn_id
+), shown AS (
+    UPDATE coding_steps s SET state = @step_state, ended_at = @now::timestamptz, revision = nextval('coding_revision')
+    FROM decided d WHERE s.turn_id = d.turn_id AND s.key = 'asked:' || d.id
+)
+SELECT count(*) FROM decided;
+
+-- name: ShowCodingChange :exec
+UPDATE coding_agents SET revision = nextval('coding_revision') WHERE id = @id;
+
+-- name: SettledRequests :many
+-- Of some requests, those that do not wait any more.
+SELECT id, state, reason FROM coding_requests WHERE id = ANY(@ids::uuid[]) AND state <> 'waiting' ORDER BY answered_at, id;
+
+-- name: RecentDirectories :many
+SELECT directory FROM coding_agents WHERE space_id = @space_id::uuid GROUP BY directory ORDER BY max(created_at) DESC LIMIT 20;
+
+-- name: CodingAgentsIn :many
+-- The coding agents in some conversations, for whoever watches those.
+SELECT sqlc.embed(c), m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
+    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive
+FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
+WHERE m.conversation_id = ANY(@ids::uuid[]);
+
+-- name: WaitingRequests :many
+SELECT * FROM coding_requests WHERE coding_agent_id = ANY(@ids::uuid[]) AND state = 'waiting' ORDER BY asked_at, id;
+
+-- name: CodingTurns :many
+-- The latest first: those before one when it is named, or only those that run.
+-- Counted are its own steps without what the user had to do with, and the files
+-- it changed with its tools.
+SELECT sqlc.embed(t), n.steps, n.files, n.added, n.removed
+FROM coding_turns t
+CROSS JOIN LATERAL (
+    SELECT (count(DISTINCT s.id) FILTER (WHERE s.parent = '' AND s.kind NOT IN ('heard', 'asked')))::integer AS steps, count(DISTINCT f.value->>'path')::integer AS files,
+        COALESCE(sum((f.value->>'added')::integer), 0)::integer AS added, COALESCE(sum((f.value->>'removed')::integer), 0)::integer AS removed
+    FROM coding_steps s
+    LEFT JOIN LATERAL jsonb_array_elements(CASE WHEN s.kind = 'edit' AND s.state = 'done' THEN s.brief->'files' END) f ON true
+    WHERE s.turn_id = t.id
+) n
+WHERE t.coding_agent_id = ANY(@ids::uuid[]) AND (NOT @running::boolean OR t.state = 'running')
+  AND (sqlc.narg(before)::uuid IS NULL OR (t.started_at, t.id) < (SELECT b.started_at, b.id FROM coding_turns b WHERE b.id = sqlc.narg(before)))
+ORDER BY t.started_at DESC, t.id DESC
+LIMIT @most;
+
+-- name: StepsUnderWay :many
+-- What some turns are at: of each the last step of its own that runs.
+SELECT DISTINCT ON (turn_id) id, turn_id, brief, started_at FROM coding_steps
+WHERE turn_id = ANY(@turns::uuid[]) AND parent = '' AND state = 'running' AND kind <> 'asked'
+ORDER BY turn_id, id DESC;
+
+-- name: CodingSteps :many
+-- In the order they began, with the id of the step each belongs to.
+SELECT s.id, s.state, s.brief, s.started_at, s.ended_at, s.revision, COALESCE(p.id, 0)::bigint AS parent_id
+FROM coding_steps s LEFT JOIN coding_steps p ON p.turn_id = s.turn_id AND p.key = s.parent AND s.parent <> ''
+WHERE s.turn_id = @turn_id AND s.revision > @after
+ORDER BY s.id;
+
+-- name: CodingStep :one
+SELECT s.id, s.state, s.body, s.started_at, s.ended_at, COALESCE(p.id, 0)::bigint AS parent_id
+FROM coding_steps s LEFT JOIN coding_steps p ON p.turn_id = s.turn_id AND p.key = s.parent AND s.parent <> ''
+WHERE s.id = @id;
+
+-- name: CodingRequests :many
+SELECT * FROM coding_requests WHERE id = ANY(@ids::uuid[]);

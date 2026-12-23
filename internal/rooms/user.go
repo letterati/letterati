@@ -290,7 +290,11 @@ func (p place) quiet(ctx context.Context, tx pgx.Tx, now time.Time) (int64, erro
 	}
 	if c := p.coding(); c != nil {
 		// Its host ends what it does (internal/codingagent). What it asked is
-		// not asked any more from here on.
+		// not asked any more from here on. A process that is about to start is
+		// waited for, or is told not to.
+		if err := q.LockCodingAgent(ctx, c.Who); err != nil {
+			return 0, err
+		}
 		n, err := q.StopCoding(ctx, dbq.StopCodingParams{ID: c.Who, Now: now})
 		if err != nil {
 			return 0, fmt.Errorf("stop coding agent %s: %w", c.Who, err)

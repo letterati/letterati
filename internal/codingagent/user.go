@@ -1,0 +1,345 @@
+package codingagent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/db"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/space"
+)
+
+var (
+	// ErrInvalid means that something is missing, too long or impossible.
+	ErrInvalid = rooms.ErrInvalid
+	// ErrNone means that there is no such coding agent, turn, step or request.
+	ErrNone = errors.New("no such coding agent, turn, step or request")
+	// ErrDecided means that a request does not wait any more.
+	ErrDecided = errors.New("the request does not wait any more")
+	// ErrNoDirectory means that there is no such directory on the machine.
+	ErrNoDirectory = errors.New("no such directory")
+)
+
+// Vendors are the programs there can be, in the order they are offered in.
+var Vendors = []string{"codex", "claude"}
+
+const (
+	// looksWithin is how long looking around takes at most, and remembered how
+	// long that is not done again.
+	looksWithin = 20 * time.Second
+	remembered  = 5 * time.Minute
+	// maxLooked is how much a program may print of itself.
+	maxLooked = 8 << 20
+	// maxNames is how many directories are listed, and maxLinks how many links
+	// among them are followed to see what they are.
+	maxNames = 500
+	maxLinks = 50
+	// maxSetting is how long the name of a model may be, and maxPath a path.
+	maxSetting = 200
+	maxPath    = 4096
+	maxReason  = 10_000
+)
+
+// Standing is how a program stands on a machine.
+type Standing struct {
+	Vendor string
+	driver.Standing
+	// Failure says why that could not be found out.
+	Failure string
+}
+
+type looks struct {
+	mu    sync.Mutex
+	found map[uuid.UUID]looked
+}
+
+type looked struct {
+	at        time.Time
+	standings []Standing
+}
+
+// LookAround finds out which programs there are in a Space, and says in which
+// directories they were at work there. What was found lately is not looked for
+// again unless it has to be.
+func (h *Host) LookAround(ctx context.Context, in uuid.UUID, again bool) ([]Standing, []string, error) {
+	ctx, cancel := context.WithTimeout(ctx, looksWithin)
+	defer cancel()
+	as := h.Spaces.ForUser()
+	if _, err := as.Stat(ctx, in, "~"); err != nil {
+		return nil, nil, err
+	}
+	recent, err := dbq.New(h.Pool).RecentDirectories(ctx, in)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list the directories of late: %w", err)
+	}
+	h.looks.mu.Lock()
+	last, known := h.looks.found[in]
+	h.looks.mu.Unlock()
+	if known && !again && h.Clock.Now().Before(last.at.Add(remembered)) {
+		return last.standings, recent, nil
+	}
+	out := make([]Standing, len(Vendors))
+	var all sync.WaitGroup
+	for i, vendor := range Vendors {
+		all.Go(func() { out[i] = h.look(ctx, as, in, vendor) })
+	}
+	all.Wait()
+	if !slices.ContainsFunc(out, func(s Standing) bool { return s.Failure != "" }) {
+		h.looks.mu.Lock()
+		if h.looks.found == nil {
+			h.looks.found = map[uuid.UUID]looked{}
+		}
+		h.looks.found[in] = looked{h.Clock.Now(), out}
+		h.looks.mu.Unlock()
+	}
+	return out, recent, nil
+}
+
+func (h *Host) look(ctx context.Context, as space.Agent, in uuid.UUID, vendor string) Standing {
+	d := h.Drivers[vendor]
+	if d == nil {
+		return Standing{Vendor: vendor, Failure: "there is no driver for it"}
+	}
+	found := make(chan Standing, 1)
+	go func() {
+		s, err := d.Look(func(command, input string) (string, int, error) { return run(ctx, as, in, command, input) })
+		if err != nil {
+			reason, _ := clip(err.Error(), 1000)
+			found <- Standing{Vendor: vendor, Failure: reason}
+			return
+		}
+		found <- Standing{Vendor: vendor, Standing: s}
+	}()
+	select {
+	case s := <-found:
+		return s
+	case <-ctx.Done():
+		return Standing{Vendor: vendor, Failure: "the machine did not answer in time"}
+	}
+}
+
+func run(ctx context.Context, as space.Agent, in uuid.UUID, command, input string) (string, int, error) {
+	p, err := as.Start(ctx, in, space.Command{Command: command, InitialInput: []byte(input), Timeout: looksWithin})
+	if err != nil {
+		return "", 0, err
+	}
+	if p, err = as.Wait(ctx, in, p.ID); err != nil {
+		return "", 0, err
+	}
+	if p.State != space.ProcessExited {
+		return "", 0, fmt.Errorf("the command did not end by itself: %s %s", p.State, p.Error)
+	}
+	out, err := as.Output(ctx, in, p.ID, 0, maxLooked)
+	return string(out), p.ExitCode, err
+}
+
+// Directory is a directory in a Space with the directories in it.
+type Directory struct {
+	Path string
+	// Names begin with those that do not begin with a dot. More says that some
+	// are left out.
+	Names []string
+	More  bool
+	// Repository says that it is the top of a git repository.
+	Repository bool
+}
+
+func cleanPath(p string) (string, error) {
+	if p == "" {
+		return "~", nil
+	}
+	if len(p) > maxPath || !utf8.ValidString(p) || strings.ContainsFunc(p, unicode.IsControl) || p != "~" && !strings.HasPrefix(p, "~/") && !strings.HasPrefix(p, "/") {
+		return "", ErrInvalid
+	}
+	return p, nil
+}
+
+// directory looks for a directory and returns it with its absolute path.
+func (h *Host) directory(ctx context.Context, in uuid.UUID, name string) (space.File, error) {
+	name, err := cleanPath(name)
+	if err != nil {
+		return space.File{}, err
+	}
+	f, err := h.Spaces.ForUser().Stat(ctx, in, name)
+	if errors.Is(err, space.ErrMissing) || err == nil && !f.Dir {
+		return f, ErrNoDirectory
+	}
+	return f, err
+}
+
+// Directories lists what is in a directory; an empty name is the home
+// directory.
+func (h *Host) Directories(ctx context.Context, in uuid.UUID, name string) (Directory, error) {
+	ctx, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	top, err := h.directory(ctx, in, name)
+	if err != nil {
+		return Directory{}, err
+	}
+	as := h.Spaces.ForUser()
+	files, more, err := as.List(ctx, in, top.Path)
+	if err != nil {
+		return Directory{}, err
+	}
+	out := Directory{Path: top.Path, More: more}
+	links := 0
+	for _, f := range files {
+		name := path.Base(f.Path)
+		out.Repository = out.Repository || name == ".git"
+		if f.Link && links < maxLinks {
+			links++
+			// One that leads nowhere is none.
+			if to, err := as.Stat(ctx, in, f.Path); err == nil {
+				f.Dir = to.Dir
+			}
+		}
+		if f.Dir {
+			out.Names = append(out.Names, name)
+		}
+	}
+	if more && !out.Repository {
+		_, err := as.Stat(ctx, in, path.Join(top.Path, ".git"))
+		out.Repository = err == nil
+	}
+	slices.SortStableFunc(out.Names, func(a, b string) int {
+		if x, y := strings.HasPrefix(a, "."), strings.HasPrefix(b, "."); x != y {
+			if x {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(a, b)
+	})
+	if len(out.Names) > maxNames {
+		out.Names, out.More = out.Names[:maxNames], true
+	}
+	return out, nil
+}
+
+// Opening is a room with a coding agent that the user opens. The page makes
+// its id, so that one sent twice is one room.
+type Opening struct {
+	ID        uuid.UUID
+	Space     uuid.UUID
+	Directory string
+	Vendor    string
+	driver.Settings
+	Text, TZ, Language string
+}
+
+// checked are settings that can be handed to a program as they are.
+func checked(s driver.Settings) error {
+	for _, v := range []string{s.Model, s.Effort} {
+		if len(v) > maxSetting || !utf8.ValidString(v) || strings.HasPrefix(v, "-") || strings.ContainsFunc(v, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+
+// Open opens a room with a coding agent and says the first message there.
+func (h *Host) Open(ctx context.Context, o Opening) error {
+	if h.Drivers[o.Vendor] == nil || o.Space == uuid.Nil || checked(o.Settings) != nil {
+		return ErrInvalid
+	}
+	if !slices.Contains(prompt.Languages, o.Language) {
+		o.Language = prompt.Languages[0]
+	}
+	if _, err := dbq.New(h.Pool).GetConversation(ctx, o.ID); err == nil {
+		return nil // whatever has become of the machine since
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("read room %s: %w", o.ID, err)
+	}
+	asking, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	at, err := h.directory(asking, o.Space, o.Directory)
+	if err != nil {
+		return err
+	}
+	return h.Rooms.OpenCoding(ctx, rooms.Opening{ID: o.ID, Text: o.Text, TZ: o.TZ}, func(tx pgx.Tx) (uuid.UUID, error) {
+		id := uuid.New()
+		n, err := dbq.New(tx).InsertCodingAgent(ctx, dbq.InsertCodingAgentParams{
+			ID: id, Vendor: o.Vendor, SpaceID: o.Space, Directory: at.Path, Model: o.Model, Effort: o.Effort,
+			Permission: permission(o.Free), Language: o.Language, Now: h.Clock.Now(),
+		})
+		if err == nil && n == 0 {
+			err = space.ErrNotFound
+		}
+		return id, err
+	})
+}
+
+// Change changes what the one in a room works with from its next turn on.
+func (h *Host) Change(ctx context.Context, room uuid.UUID, s driver.Settings) error {
+	if err := checked(s); err != nil {
+		return err
+	}
+	n, err := dbq.New(h.Pool).ChangeCodingAgent(ctx, dbq.ChangeCodingAgentParams{ConversationID: room, Model: s.Model, Effort: s.Effort, Permission: permission(s.Free)})
+	if err != nil {
+		return fmt.Errorf("change the coding agent of room %s: %w", room, err)
+	}
+	if n == 0 {
+		return ErrNone
+	}
+	h.Bell.Ring()
+	return nil
+}
+
+// Answer decides a request, once. Its host tells the program.
+func (h *Host) Answer(ctx context.Context, request uuid.UUID, how driver.Verdict, reason string) error {
+	if reason = events.Clean(reason); utf8.RuneCountInString(reason) > maxReason || !slices.Contains([]driver.Verdict{driver.Approve, driver.ApproveRoom, driver.Deny}, how) {
+		return ErrInvalid
+	}
+	if how != driver.Deny {
+		reason = ""
+	}
+	err := db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		r, err := q.GetCodingRequest(ctx, request)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNone
+		}
+		if err != nil {
+			return err
+		}
+		var asked driver.Request
+		if err := json.Unmarshal(r.Body, &asked); err != nil {
+			return err
+		}
+		if how == driver.ApproveRoom && asked.Scope == "" {
+			return ErrInvalid
+		}
+		if err := q.LockCodingAgent(ctx, r.CodingAgentID); err != nil {
+			return err
+		}
+		n, err := q.DecideCodingRequest(ctx, dbq.DecideCodingRequestParams{ID: request, State: string(how), Reason: reason, StepState: string(driver.Done), Now: h.Clock.Now()})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrDecided
+		}
+		return q.ShowCodingChange(ctx, r.CodingAgentID)
+	})
+	if err != nil {
+		return fmt.Errorf("answer request %s: %w", request, err)
+	}
+	h.Bell.Ring()
+	return nil
+}
