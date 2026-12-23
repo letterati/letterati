@@ -27,10 +27,13 @@ func policy(nonce string) string {
 		"base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
 
-// Handler assembles the routes. health reports whether the core can serve.
-func Handler(api http.Handler, apiPrefix string, assets fs.FS, health func(context.Context) error) http.Handler {
+// Handler assembles the routes: those given, by pattern, the health check and
+// the Web UI. health reports whether the core can serve.
+func Handler(routes map[string]http.Handler, assets fs.FS, health func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(apiPrefix+"/", api)
+	for pattern, h := range routes {
+		mux.Handle(pattern, h)
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if err := health(r.Context()); err != nil {

@@ -1,0 +1,389 @@
+package llm_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/letterati/letterati/internal/llm"
+)
+
+// provider is a stand-in for all of them: it keeps what it was sent and
+// gives one fixed answer.
+type provider struct {
+	*httptest.Server
+	path   string
+	header http.Header
+	body   map[string]any
+}
+
+func answering(t *testing.T, status int, events ...string) *provider {
+	t.Helper()
+	p := &provider{}
+	p.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p.path, p.header, p.body = r.URL.Path, r.Header.Clone(), nil
+		_ = json.NewDecoder(r.Body).Decode(&p.body)
+		w.Header().Set("x-request-id", "req_1")
+		w.WriteHeader(status)
+		for _, e := range events {
+			_, _ = io.WriteString(w, "data: "+e+"\n\n")
+		}
+	}))
+	t.Cleanup(p.Close)
+	return p
+}
+
+func (p *provider) generate(t *testing.T, name string, req llm.Request) (llm.Result, error) {
+	t.Helper()
+	return p.ask(t, llm.Target{Provider: name, Model: "m-1"}, req)
+}
+
+func (p *provider) ask(t *testing.T, target llm.Target, req llm.Request) (llm.Result, error) {
+	t.Helper()
+	c := llm.NewClient(func(context.Context, string) (llm.Access, error) {
+		return llm.Access{Key: "k-1", BaseURL: p.URL}, nil
+	}, slog.New(slog.DiscardHandler))
+	return c.Generate(t.Context(), target, req)
+}
+
+func asJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func want(t *testing.T, what string, got any, wanted string) {
+	t.Helper()
+	if g := asJSON(t, got); g != wanted {
+		t.Errorf("%s:\n got %s\nwant %s", what, g, wanted)
+	}
+}
+
+// One answer in each format: a thought, a word and a call.
+var answers = map[string][]string{
+	llm.ProviderOpenAI: {
+		`{"type":"response.created","response":{"model":"m-1"}}`,
+		`{"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","encrypted_content":"SEALED","summary":[]}}`,
+		`{"type":"response.output_text.delta","delta":"Hel"}`,
+		`{"type":"response.output_text.delta","delta":"lo"}`,
+		`{"type":"response.function_call_arguments.delta","output_index":2,"delta":"{\"hue\": 40}"}`,
+		`{"type":"response.output_item.done","output_index":2,"item":{"type":"function_call","call_id":"c1","name":"choose"}}`,
+		`{"type":"response.completed","response":{"usage":{"input_tokens":20,"output_tokens":5,"input_tokens_details":{"cached_tokens":4}}}}`,
+	},
+	llm.ProviderOpenRouter: {
+		`{"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"h"}]}}]}`,
+		`{"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"m","signature":"SEALED"}]}}]}`,
+		`{"choices":[{"delta":{"content":"Hello"}}]}`,
+		`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"choose","arguments":"{\"hue\":"}}]}}]}`,
+		`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":" 40}"}}]},"finish_reason":"tool_calls"}]}`,
+		`{"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":4}}}`,
+		`[DONE]`,
+	},
+	llm.ProviderAnthropic: {
+		`{"type":"message_start","message":{"id":"msg","model":"m-1","usage":{"input_tokens":10,"cache_read_input_tokens":4,"cache_creation_input_tokens":6}}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"SEALED"}}`,
+		`{"type":"content_block_stop","index":0}`,
+		`{"type":"content_block_start","index":1,"content_block":{"type":"text"}}`,
+		`{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hello"}}`,
+		`{"type":"content_block_stop","index":1}`,
+		`{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"c1","name":"choose"}}`,
+		`{"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"hue\": 40}"}}`,
+		`{"type":"content_block_stop","index":2}`,
+		`{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":5}}`,
+		`{"type":"message_stop"}`,
+	},
+	llm.ProviderGemini: {
+		`{"candidates":[{"content":{"parts":[{"text":"hm","thought":true}]}}],"modelVersion":"m-1"}`,
+		`{"candidates":[{"content":{"parts":[{"text":"Hello"}]}}]}`,
+		`{"candidates":[{"content":{"parts":[{"functionCall":{"id":"c1","name":"choose","args":{"hue":40}},"thoughtSignature":"SEALED"}]},"finishReason":"STOP"}],` +
+			`"usageMetadata":{"promptTokenCount":20,"cachedContentTokenCount":4,"candidatesTokenCount":5}}`,
+	},
+}
+
+func init() { answers[llm.ProviderChatGPT] = answers[llm.ProviderOpenAI] }
+
+func TestEveryProviderIsReadAlike(t *testing.T) {
+	for _, name := range llm.Providers {
+		t.Run(name, func(t *testing.T) {
+			p := answering(t, http.StatusOK, answers[name]...)
+			var streamed strings.Builder
+			res, err := p.generate(t, name, llm.Request{
+				Messages: []llm.Message{{Role: llm.RoleUser, Text: "Hi"}},
+				OnDelta:  func(s string) { streamed.WriteString(s) },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Text != "Hello" || streamed.String() != "Hello" {
+				t.Errorf("text %q, streamed %q", res.Text, streamed.String())
+			}
+			want(t, "calls", res.ToolCalls, `[{"id":"c1","name":"choose","args":{"hue":40}}]`)
+			if u := res.Usage; u.Input != 20 || u.Cached != 4 || u.Output != 5 {
+				t.Errorf("usage %+v", u)
+			}
+			if len(res.Reasoning) != 1 || !strings.Contains(string(res.Reasoning[0].Data), "SEALED") {
+				t.Errorf("reasoning %s", asJSON(t, res.Reasoning))
+			}
+			if auth := p.header.Get("Authorization") + p.header.Get("x-api-key") + p.header.Get("x-goog-api-key"); !strings.HasSuffix(auth, "k-1") {
+				t.Errorf("the key was not sent: %v", p.header)
+			}
+		})
+	}
+}
+
+// conversation has every kind of message, and a note at its end that is not
+// part of the history.
+func conversation(provider string) llm.Request {
+	return llm.Request{
+		System: "S",
+		Messages: []llm.Message{
+			{Role: llm.RoleDeveloper, Text: "N1"},
+			{Role: llm.RoleUser, Text: "U1"},
+			{
+				Role: llm.RoleAssistant, Text: "A1",
+				Reasoning: []llm.Reasoning{{Provider: provider, Model: "m-1", Data: sealed[provider]}},
+				ToolCalls: []llm.ToolCall{{ID: "c1", Name: "t", Args: json.RawMessage(`{"a":1}`)}, {ID: "c2", Name: "t", Raw: "nonsense"}},
+			},
+			{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: "c1", Name: "t", Text: "R1"}},
+			{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: "c2", Name: "t", Text: "R2", IsError: true}},
+			{Role: llm.RoleDeveloper, Text: "N2"},
+		},
+		History: 5, CacheKey: "ctx-1", NoteLead: "(note)",
+		Tools: []llm.Tool{{Name: "t", Description: "d", Parameters: json.RawMessage(`{"type":"object"}`)}},
+	}
+}
+
+// sealed is reasoning as each format stores it. These names are in databases.
+var sealed = map[string]json.RawMessage{
+	llm.ProviderOpenAI:     json.RawMessage(`[{"id":"rs_1","text":"","providerMetadata":{"openai":{"itemId":"rs_1","reasoningEncryptedContent":"E"}}}]`),
+	llm.ProviderOpenRouter: json.RawMessage(`[{"text":"","providerMetadata":{"openai-chat":{"reasoning_details":"[{\"type\":\"reasoning.encrypted\",\"data\":\"E\"}]"}}}]`),
+	llm.ProviderAnthropic:  json.RawMessage(`[{"text":"","providerMetadata":{"anthropic":{"signature":"E"}}}]`),
+	llm.ProviderGemini:     json.RawMessage(`[{"text":"","providerMetadata":{"google":{"callId":"c1","thoughtSignature":"E"}}}]`),
+}
+
+func TestRequestsInEachFormat(t *testing.T) {
+	for name, parts := range map[string]map[string]string{
+		llm.ProviderOpenAI: {
+			"input": `[{"content":[{"text":"S","type":"input_text"}],"role":"developer"},` +
+				`{"content":"N1","role":"developer"},` +
+				`{"content":[{"text":"U1","type":"input_text"}],"role":"user"},` +
+				`{"encrypted_content":"E","id":"rs_1","summary":[],"type":"reasoning"},` +
+				`{"content":[{"text":"A1","type":"output_text"}],"role":"assistant"},` +
+				`{"arguments":"{\"a\":1}","call_id":"c1","name":"t","type":"function_call"},` +
+				`{"arguments":"{}","call_id":"c2","name":"t","type":"function_call"},` +
+				`{"call_id":"c1","output":"R1","type":"function_call_output"},` +
+				`{"call_id":"c2","output":"R2","type":"function_call_output"},` +
+				`{"content":"N2","role":"developer"}]`,
+			"store": `false`, "stream": `true`, "prompt_cache_key": `"ctx-1"`,
+			"tools": `[{"description":"d","name":"t","parameters":{"type":"object"},"type":"function"}]`,
+		},
+		llm.ProviderOpenRouter: {
+			"messages": `[{"content":"S","role":"system"},{"content":"N1","role":"developer"},{"content":"U1","role":"user"},` +
+				`{"content":"A1","reasoning_details":[{"data":"E","type":"reasoning.encrypted"}],"role":"assistant","tool_calls":[` +
+				`{"function":{"arguments":"{\"a\":1}","name":"t"},"id":"c1","type":"function"},` +
+				`{"function":{"arguments":"{}","name":"t"},"id":"c2","type":"function"}]},` +
+				`{"content":"R1","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
+				`{"content":"N2","role":"developer"}]`,
+			"session_id": `"ctx-1"`,
+		},
+		// Its thoughts are bound to what stood before them, so none go back.
+		// The two breakpoints are what makes the next request cheap.
+		llm.ProviderAnthropic: {
+			"system": `[{"cache_control":{"ttl":"1h","type":"ephemeral"},"text":"S","type":"text"},{"text":"N1","type":"text"}]`,
+			"messages": `[{"content":[{"text":"U1","type":"text"}],"role":"user"},` +
+				`{"content":[{"text":"A1","type":"text"},{"id":"c1","input":{"a":1},"name":"t","type":"tool_use"},{"id":"c2","input":{},"name":"t","type":"tool_use"}],"role":"assistant"},` +
+				`{"content":[{"content":"R1","tool_use_id":"c1","type":"tool_result"},` +
+				`{"cache_control":{"type":"ephemeral"},"content":"R2","is_error":true,"tool_use_id":"c2","type":"tool_result"}],"role":"user"},` +
+				`{"content":[{"text":"N2","type":"text"}],"role":"system"}]`,
+			"tools": `[{"description":"d","input_schema":{"type":"object"},"name":"t"}]`,
+		},
+		llm.ProviderGemini: {
+			"systemInstruction": `{"parts":[{"text":"S"},{"text":"N1"}]}`,
+			"contents": `[{"parts":[{"text":"U1"}],"role":"user"},` +
+				`{"parts":[{"text":"A1"},{"functionCall":{"args":{"a":1},"id":"c1","name":"t"},"thoughtSignature":"E"},{"functionCall":{"args":{},"id":"c2","name":"t"}}],"role":"model"},` +
+				`{"parts":[{"functionResponse":{"id":"c1","name":"t","response":{"output":"R1"}}},{"functionResponse":{"id":"c2","name":"t","response":{"error":"R2"}}}],"role":"user"},` +
+				`{"parts":[{"text":"\u003csystem\u003e\nN2\n\u003c/system\u003e"}],"role":"user"}]`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := answering(t, http.StatusOK, answers[name]...)
+			if _, err := p.generate(t, name, conversation(name)); err != nil {
+				t.Fatal(err)
+			}
+			for part, wanted := range parts {
+				want(t, part, p.body[part], wanted)
+			}
+		})
+	}
+}
+
+func TestReasoningOfAnotherModelStaysHere(t *testing.T) {
+	p := answering(t, http.StatusOK, answers[llm.ProviderOpenAI]...)
+	req := conversation(llm.ProviderOpenAI)
+	req.Messages[2].Reasoning[0].Model = "m-2"
+	if _, err := p.generate(t, llm.ProviderOpenAI, req); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(asJSON(t, p.body), "encrypted_content\":") {
+		t.Errorf("sent %s", asJSON(t, p.body))
+	}
+}
+
+// ChatGPT answers with an error to each of these.
+func TestChatGPTGetsNothingItRefuses(t *testing.T) {
+	p := answering(t, http.StatusOK, answers[llm.ProviderChatGPT]...)
+	if _, err := p.generate(t, llm.ProviderChatGPT, conversation(llm.ProviderChatGPT)); err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range []string{
+		"background", "conversation", "max_output_tokens", "max_tool_calls", "metadata", "moderation", "prompt",
+		"prompt_cache_retention", "safety_identifier", "temperature", "top_logprobs", "top_p", "truncation", "user",
+	} {
+		if v, ok := p.body[member]; ok {
+			t.Errorf("%s: %v", member, v)
+		}
+	}
+}
+
+// With no message to answer, a note has to pass for one; it says it is none.
+func TestANoteAloneIsMarked(t *testing.T) {
+	for name, wanted := range map[string]string{
+		llm.ProviderAnthropic: `[{"content":[{"text":"A","type":"text"}],"role":"assistant"},{"content":[{"text":"(note)\nN","type":"text"}],"role":"user"}]`,
+		llm.ProviderGemini:    `[{"parts":[{"text":"(note)\nN"}],"role":"user"}]`,
+	} {
+		p := answering(t, http.StatusOK, answers[name]...)
+		req := llm.Request{NoteLead: "(note)", Messages: []llm.Message{{Role: llm.RoleDeveloper, Text: "N"}}}
+		if name == llm.ProviderAnthropic {
+			req.Messages = append([]llm.Message{{Role: llm.RoleAssistant, Text: "A"}}, req.Messages...)
+		}
+		if _, err := p.generate(t, name, req); err != nil {
+			t.Fatal(err)
+		}
+		got := p.body["messages"]
+		if name == llm.ProviderGemini {
+			got = p.body["contents"]
+		}
+		want(t, name, got, wanted)
+	}
+}
+
+func TestFailuresAreTold(t *testing.T) {
+	const ok = http.StatusOK
+	for name, c := range map[string]struct {
+		provider string
+		status   int
+		body     string
+		kind     llm.ErrorKind
+	}{
+		"a refused key":            {llm.ProviderOpenAI, 401, `{"error":{"message":"Incorrect API key provided: sk-abc***xyz","code":"invalid_api_key"}}`, llm.KindAuth},
+		"a refused key, Gemini":    {llm.ProviderGemini, 400, `{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}`, llm.KindAuth},
+		"no allowance, ChatGPT":    {llm.ProviderChatGPT, 429, `{"detail":{"code":"subscription_sharing_usage_limit_exceeded"}}`, llm.KindLimit},
+		"no allowance, mid-stream": {llm.ProviderChatGPT, ok, `{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"m"}}}`, llm.KindLimit},
+		"no credit, OpenAI":        {llm.ProviderOpenAI, 429, `{"error":{"message":"m","type":"insufficient_quota","code":"insufficient_quota"}}`, llm.KindLimit},
+		"no credit, Anthropic":     {llm.ProviderAnthropic, 400, `{"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}`, llm.KindLimit},
+		"no credit, OpenRouter":    {llm.ProviderOpenRouter, 402, `{"error":{"code":402,"message":"Insufficient credits"}}`, llm.KindLimit},
+		"too fast":                 {llm.ProviderAnthropic, 429, `{"error":{"type":"rate_limit_error","message":"m"}}`, llm.KindRateLimited},
+		"overloaded":               {llm.ProviderAnthropic, ok, `{"type":"error","error":{"type":"overloaded_error","message":"m"}}`, llm.KindUnavailable},
+		"overloaded, Gemini":       {llm.ProviderGemini, ok, `{"error":{"code":503,"message":"m","status":"UNAVAILABLE"}}`, llm.KindUnavailable},
+		"a refused request":        {llm.ProviderOpenAI, 400, `{"error":{"message":"no such model","code":"model_not_found"}}`, llm.KindBadRequest},
+		"cut off, OpenAI":          {llm.ProviderOpenAI, ok, `{"type":"response.output_text.delta","delta":"He"}`, llm.KindUnavailable},
+		"cut off, OpenRouter":      {llm.ProviderOpenRouter, ok, `{"choices":[{"delta":{"content":"He"}}]}`, llm.KindUnavailable},
+		"cut off, Anthropic":       {llm.ProviderAnthropic, ok, `{"type":"message_start","message":{"id":"m"}}`, llm.KindUnavailable},
+		"cut off, Gemini":          {llm.ProviderGemini, ok, `{"candidates":[{"content":{"parts":[{"text":"He"}]}}]}`, llm.KindUnavailable},
+		"not JSON":                 {llm.ProviderOpenAI, ok, `<html>`, llm.KindUnavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := answering(t, c.status, c.body)
+			if c.status != ok { // an answer, not a stream
+				p.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("x-request-id", "req_1")
+					w.WriteHeader(c.status)
+					_, _ = io.WriteString(w, c.body)
+				})
+			}
+			res, err := p.generate(t, c.provider, llm.Request{Messages: []llm.Message{{Role: llm.RoleUser, Text: "Hi"}}})
+			e, ok := errors.AsType[*llm.Error](err)
+			if !ok || e.Kind != c.kind || e.Provider != c.provider {
+				t.Fatalf("got %+v, %v", res, err)
+			}
+			if strings.Contains(err.Error(), "sk-abc") {
+				t.Errorf("the error quotes the key: %v", err)
+			}
+		})
+	}
+}
+
+func TestACancelledCallIsNoFailureOfTheProvider(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	c := llm.NewClient(func(context.Context, string) (llm.Access, error) {
+		return llm.Access{BaseURL: "http://127.0.0.1:1"}, nil
+	}, slog.New(slog.DiscardHandler))
+	if _, err := c.Generate(ctx, llm.Target{Provider: llm.ProviderOpenAI, Model: "m"}, llm.Request{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestModels(t *testing.T) {
+	pages := map[string]string{ //nolint:gosec // page tokens, not credentials
+		"chatgpt /models": `{"models":[{"slug":"gpt-7","visibility":"list"},{"slug":"gpt-6.1-sol","visibility":"list"},{"slug":"inner","visibility":"hide"}]}`,
+		"openai /models": `{"data":[{"id":"gpt-5","created":1},{"id":"gpt-7","created":3},{"id":"gpt-6.1-sol","created":2},` +
+			`{"id":"gpt-7-realtime","created":4},{"id":"text-embedding-9","created":5}]}`,
+		"anthropic /models?limit=1000":             `{"data":[{"id":"claude-fable-6","display_name":"Claude Fable 6"}],"has_more":true,"last_id":"x"}`,
+		"anthropic /models?after_id=x&limit=1000":  `{"data":[{"id":"claude-opus-5-6-20261101","display_name":"Claude Opus 5.6"}]}`,
+		"gemini /models?pageSize=1000":             `{"models":[{"name":"models/gemini-4","displayName":"Gemini 4","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"p"}`,
+		"gemini /models?pageSize=1000&pageToken=p": `{"models":[{"name":"models/gemini-3.8-flash","supportedGenerationMethods":["generateContent"]},{"name":"models/e","supportedGenerationMethods":["embedContent"]}]}`,
+		"openrouter /key":                          `{"data":{}}`,
+		"openrouter /models":                       `{"data":[{"id":"a/new","name":"A: New","supported_parameters":["tools"]},{"id":"a/paint","supported_parameters":[]}]}`,
+	}
+	for provider, wanted := range map[string]string{
+		// With another address in place, OpenAI's names say nothing.
+		llm.ProviderOpenAI:     `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol"},{"ID":"gpt-7","Name":"gpt-7"},{"ID":"gpt-5","Name":"gpt-5"}]`,
+		llm.ProviderChatGPT:    `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol"},{"ID":"gpt-7","Name":"gpt-7"}]`,
+		llm.ProviderAnthropic:  `[{"ID":"claude-opus-5-6-20261101","Name":"Claude Opus 5.6"},{"ID":"claude-fable-6","Name":"Claude Fable 6"}]`,
+		llm.ProviderGemini:     `[{"ID":"gemini-3.8-flash","Name":"gemini-3.8-flash"},{"ID":"gemini-4","Name":"Gemini 4"}]`,
+		llm.ProviderOpenRouter: `[{"ID":"a/new","Name":"A: New"}]`,
+	} {
+		t.Run(provider, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				page, ok := pages[provider+" "+r.URL.RequestURI()]
+				if !ok {
+					t.Errorf("asked for %s", r.URL)
+				}
+				_, _ = io.WriteString(w, page)
+			}))
+			defer srv.Close()
+			models, err := llm.Models(t.Context(), provider, llm.Access{Key: "k", BaseURL: srv.URL + "/"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want(t, "models", models, wanted)
+		})
+	}
+}
+
+// Anyone may read OpenRouter's list, so a wrong key has to fail elsewhere.
+func TestOpenRoutersKeyIsChecked(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/key" {
+			http.Error(w, `{"error":{"code":401,"message":"No auth credentials found"}}`, http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[]}`)
+	}))
+	defer srv.Close()
+	_, err := llm.Models(t.Context(), llm.ProviderOpenRouter, llm.Access{Key: "k", BaseURL: srv.URL})
+	if e, ok := errors.AsType[*llm.Error](err); !ok || e.Kind != llm.KindAuth {
+		t.Errorf("got %v", err)
+	}
+}

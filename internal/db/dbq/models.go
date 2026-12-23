@@ -10,6 +10,11 @@ import (
 	"github.com/google/uuid"
 )
 
+type ChatgptClient struct {
+	Singleton bool
+	ClientID  string
+}
+
 type Installation struct {
 	Singleton bool
 	InstallID uuid.UUID
@@ -21,6 +26,20 @@ type LoginCode struct {
 	Singleton bool
 	CodeHash  []byte
 	ExpiresAt *time.Time
+}
+
+type Provider struct {
+	ID          string
+	Credential  []byte
+	Account     string
+	BaseURL     string
+	ConnectedAt time.Time
+}
+
+type Usage struct {
+	Usage    string
+	Provider string
+	Model    string
 }
 
 type WebSession struct {

@@ -6,3 +6,6 @@ listen = "127.0.0.1:7881"
 
 [database]
 url = "postgres://letterati:letterati@127.0.0.1:56434/letterati?sslmode=disable"
+
+[secrets]
+key_file = ".dev/letterati.key"

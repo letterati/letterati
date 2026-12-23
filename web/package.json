@@ -23,6 +23,7 @@
     "@letterati/react": "file:vendor/letterati-react-0.1.0.tgz",
     "@letterati/shadcn": "file:vendor/letterati-shadcn-0.1.0.tgz",
     "@letterati/tokens": "file:vendor/letterati-tokens-0.1.0.tgz",
+    "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

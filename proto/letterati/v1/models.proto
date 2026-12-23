@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+// ModelService connects model providers and chooses which model serves which
+// use. Credentials go in and never come out.
+//
+// Where a provider does not answer as hoped, the error carries a
+// ModelProblem.
+service ModelService {
+  rpc GetModels(GetModelsRequest) returns (GetModelsResponse);
+  // Connect checks an API key and keeps it. It fails with InvalidArgument
+  // and no ModelProblem for a base URL that cannot be one.
+  rpc Connect(ConnectRequest) returns (ConnectResponse);
+  // StartChatGPTLogin returns the page on which the owner lets the core use
+  // their ChatGPT subscription. From there the browser goes to this machine's
+  // loopback address, where the core finishes the login.
+  rpc StartChatGPTLogin(StartChatGPTLoginRequest) returns (StartChatGPTLoginResponse);
+  // FinishChatGPTLogin does that by hand, for a browser on another machine.
+  // It fails with InvalidArgument and no ModelProblem for an address that is
+  // not the right one, with FailedPrecondition for one that is used or too
+  // old, and with PermissionDenied when the owner did not agree.
+  rpc FinishChatGPTLogin(FinishChatGPTLoginRequest) returns (FinishChatGPTLoginResponse);
+  rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
+  // ListProviderModels asks the provider, so it takes a while and may fail.
+  rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
+  rpc SetUsage(SetUsageRequest) returns (SetUsageResponse);
+}
+
+message GetModelsRequest {}
+
+message GetModelsResponse {
+  // Every provider there is, connected or not.
+  repeated Provider providers = 1;
+  // The uses that have a model.
+  repeated Usage usages = 2;
+}
+
+message Provider {
+  // "chatgpt", "anthropic", "openai", "gemini" or "openrouter".
+  string id = 1;
+  bool connected = 2;
+  // Whose account it is, where the provider says.
+  string account = 3;
+  // In place of the provider's own address.
+  string base_url = 4;
+}
+
+message Usage {
+  // "chat".
+  string id = 1;
+  string provider = 2;
+  string model = 3;
+}
+
+message ConnectRequest {
+  string provider = 1;
+  string key = 2;
+  string base_url = 3;
+}
+
+message ConnectResponse {}
+
+message StartChatGPTLoginRequest {}
+
+message StartChatGPTLoginResponse {
+  string authorize_url = 1;
+}
+
+message FinishChatGPTLoginRequest {
+  // The address the browser ended up at.
+  string callback_url = 1;
+}
+
+message FinishChatGPTLoginResponse {}
+
+message DisconnectRequest {
+  string provider = 1;
+}
+
+message DisconnectResponse {}
+
+message ListProviderModelsRequest {
+  string provider = 1;
+}
+
+message ListProviderModelsResponse {
+  message Model {
+    string id = 1;
+    string name = 2;
+  }
+  // The ones to suggest come first.
+  repeated Model models = 1;
+}
+
+message SetUsageRequest {
+  Usage usage = 1;
+}
+
+message SetUsageResponse {}
+
+// ModelProblem says why a provider did not do what it was asked to.
+message ModelProblem {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // There are no credentials, or they can no longer be read.
+    KIND_NOT_CONNECTED = 1;
+    // The credentials were refused.
+    KIND_AUTH = 2;
+    // The subscription's allowance or the account's credit is used up.
+    KIND_LIMIT = 3;
+    KIND_RATE_LIMITED = 4;
+    // The provider could not be reached, or it is having trouble.
+    KIND_UNAVAILABLE = 5;
+    KIND_BAD_REQUEST = 6;
+  }
+  Kind kind = 1;
+  string provider = 2;
+  // What the provider said, in its own words and language.
+  string detail = 3;
+}

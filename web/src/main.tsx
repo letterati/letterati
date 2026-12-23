@@ -3,11 +3,13 @@ import "@fontsource-variable/jetbrains-mono"
 import "./index.css"
 
 import { CSPProvider } from "@base-ui/react/csp-provider"
+import { QueryClientProvider } from "@tanstack/react-query"
 import { createRouter, RouterProvider } from "@tanstack/react-router"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
 import { locale } from "@/lib/look"
+import { queries } from "@/lib/models"
 import { TooltipProvider } from "@/ui/tooltip"
 
 import { routeTree } from "./routeTree.gen"
@@ -31,9 +33,11 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <CSPProvider nonce={nonce}>
-      <TooltipProvider delay={500}>
-        <App />
-      </TooltipProvider>
+      <QueryClientProvider client={queries}>
+        <TooltipProvider delay={500}>
+          <App />
+        </TooltipProvider>
+      </QueryClientProvider>
     </CSPProvider>
   </StrictMode>,
 )

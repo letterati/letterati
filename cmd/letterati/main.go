@@ -12,20 +12,26 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	_ "time/tzdata" // the image has no zone data of its own
 
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/letterati/letterati/internal/auth"
+	"github.com/letterati/letterati/internal/chatgpt"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/config"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/server"
+	"github.com/letterati/letterati/internal/vault"
 	"github.com/letterati/letterati/web"
 )
 
@@ -114,6 +120,10 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("read the installation: %w", err)
 	}
+	secrets, err := vault.Open(cfg.Secrets.KeyFile, log)
+	if err != nil {
+		return err
+	}
 	owner := auth.New(pool, clk, log)
 	if inst.ClaimedAt == nil {
 		code, err := owner.IssueCode(ctx, 0)
@@ -125,12 +135,17 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if !web.Built() {
 		log.Warn("this binary has no Web UI; build it with `mise run build`, or use the container image")
 	}
-	api := rpcapi.Handler(rpcapi.Options{
-		Auth: owner, Clock: clk, Log: log,
-		CookieName: "letterati_" + inst.InstallID.String()[:8],
-		Version:    version, StartedAt: started,
-	})
-	return server.Run(ctx, cfg.Server.Listen, server.Handler(api, rpcapi.Prefix, web.Assets(), pool.Ping), log)
+	_, port, _ := net.SplitHostPort(cfg.Server.Listen) // config has checked it
+	portNumber, _ := strconv.Atoi(port)
+	o := rpcapi.Options{
+		Auth: owner, Models: models.New(pool, secrets, clk, log), Clock: clk, Log: log,
+		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
+		Version: version, StartedAt: started,
+	}
+	return server.Run(ctx, cfg.Server.Listen, server.Handler(map[string]http.Handler{
+		rpcapi.Prefix + "/":           rpcapi.Handler(o),
+		"GET " + chatgpt.CallbackPath: rpcapi.ChatGPTCallback(o),
+	}, web.Assets(), pool.Ping), log)
 }
 
 // loginCode runs beside a live core. Whoever can run it can read the whole

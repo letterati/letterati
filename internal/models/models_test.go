@@ -1,0 +1,146 @@
+package models_test
+
+import (
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/testpg"
+	"github.com/letterati/letterati/internal/vault"
+)
+
+var quiet = slog.New(slog.DiscardHandler)
+
+func service(t *testing.T, pool *pgxpool.Pool) *models.Service {
+	t.Helper()
+	v, err := vault.Open(filepath.Join(t.TempDir(), "key"), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return models.New(pool, v, clock.NewFake(time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)), quiet)
+}
+
+// provider takes the key "good" and offers two models.
+func provider(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.Header.Get("Authorization")+r.Header.Get("x-api-key"), "good") {
+			http.Error(w, `{"error":{"message":"no"}}`, http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[{"id":"m-1"},{"id":"m-2"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func kind(err error) llm.ErrorKind {
+	if e, ok := errors.AsType[*llm.Error](err); ok {
+		return e.Kind
+	}
+	return ""
+}
+
+func TestConnectingGivesTheUsesAModel(t *testing.T) {
+	t.Parallel()
+	ctx, s, url := t.Context(), service(t, testpg.Pool(t)), provider(t)
+	if err := s.Connect(ctx, llm.ProviderOpenAI, " good\n", url+"/"); err != nil {
+		t.Fatal(err)
+	}
+	// The second one is there, but nothing that was chosen changes.
+	if err := s.Connect(ctx, llm.ProviderAnthropic, "good", url); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Providers(ctx)
+	if want := []models.Provider{{ID: llm.ProviderAnthropic, BaseURL: url}, {ID: llm.ProviderOpenAI, BaseURL: url}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("providers %+v %v", got, err)
+	}
+	if access, err := s.Access(ctx, llm.ProviderOpenAI); err != nil || access.Key != "good" || access.BaseURL != url {
+		t.Errorf("access %+v %v", access, err)
+	}
+	targets, err := s.Targets(ctx)
+	if want := map[string]llm.Target{models.Chat: {Provider: llm.ProviderOpenAI, Model: "m-1"}}; err != nil || !reflect.DeepEqual(targets, want) {
+		t.Errorf("targets %+v %v", targets, err)
+	}
+	if err := s.SetTarget(ctx, models.Chat, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-2"}); err != nil {
+		t.Fatal(err)
+	}
+	if targets, _ := s.Targets(ctx); targets[models.Chat].Model != "m-2" {
+		t.Errorf("after choosing: %+v", targets)
+	}
+
+	// Without its provider a use has no model.
+	if err := s.Disconnect(ctx, llm.ProviderAnthropic); err != nil {
+		t.Fatal(err)
+	}
+	if targets, _ := s.Targets(ctx); len(targets) != 0 {
+		t.Errorf("after disconnecting: %+v", targets)
+	}
+	if err := s.SetTarget(ctx, models.Chat, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-2"}); kind(err) != llm.KindNotConnected {
+		t.Errorf("choosing what is not connected: %v", err)
+	}
+}
+
+func TestWhatDoesNotWorkIsNotKept(t *testing.T) {
+	t.Parallel()
+	ctx, s, url := t.Context(), service(t, testpg.Pool(t)), provider(t)
+	if err := s.Connect(ctx, llm.ProviderOpenAI, "good", url); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Connect(ctx, llm.ProviderOpenAI, "bad", url); kind(err) != llm.KindAuth {
+		t.Errorf("a refused key: %v", err)
+	}
+	if err := s.Connect(ctx, llm.ProviderOpenAI, "good", "http://127.0.0.1:1"); kind(err) != llm.KindUnavailable {
+		t.Errorf("nobody there: %v", err)
+	}
+	for _, bad := range []string{"api.example.com", "ftp://example.com", "https://", "https://u:p@example.com", "https://example.com?a=b"} {
+		if err := s.Connect(ctx, llm.ProviderOpenAI, "good", bad); !errors.Is(err, models.ErrBaseURL) {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	for _, unknown := range []string{"", "nobody", llm.ProviderChatGPT} {
+		if err := s.Connect(ctx, unknown, "good", url); !errors.Is(err, models.ErrUnknown) {
+			t.Errorf("%q: %v", unknown, err)
+		}
+	}
+	if access, err := s.Access(ctx, llm.ProviderOpenAI); err != nil || access.Key != "good" || access.BaseURL != url {
+		t.Errorf("the first one is gone: %+v %v", access, err)
+	}
+}
+
+func TestWithoutItsKeyFileAProviderHasToBeConnectedAgain(t *testing.T) {
+	t.Parallel()
+	ctx, pool, url := t.Context(), testpg.Pool(t), provider(t)
+	if err := service(t, pool).Connect(ctx, llm.ProviderOpenAI, "good", url); err != nil {
+		t.Fatal(err)
+	}
+	var stored []byte
+	if err := pool.QueryRow(ctx, "SELECT credential FROM providers").Scan(&stored); err != nil || strings.Contains(string(stored), "good") {
+		t.Errorf("stored %q %v", stored, err)
+	}
+	s := service(t, pool)
+	if got, err := s.Providers(ctx); err != nil || len(got) != 0 {
+		t.Errorf("providers %+v %v", got, err)
+	}
+	if _, err := s.Access(ctx, llm.ProviderOpenAI); kind(err) != llm.KindNotConnected {
+		t.Errorf("access: %v", err)
+	}
+	if err := s.Connect(ctx, llm.ProviderOpenAI, "good", url); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Providers(ctx); len(got) != 1 {
+		t.Errorf("connected again: %+v", got)
+	}
+}

@@ -9,3 +9,7 @@ listen = "0.0.0.0:7880"
 # Postgres sits on an internal network and is never published, so this
 # password only matters inside that network.
 url = "postgres://letterati:letterati@postgres:5432/letterati?sslmode=disable"
+
+[secrets]
+# On a volume of its own: a copy of the database alone gives no API key away.
+key_file = "/var/lib/letterati/letterati.key"

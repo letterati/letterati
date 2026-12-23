@@ -20,7 +20,7 @@ func get(t *testing.T, h http.Handler, method, path string) *httptest.ResponseRe
 }
 
 func handler(health error) http.Handler {
-	return server.Handler(http.NotFoundHandler(), "/rpc", fstest.MapFS{
+	return server.Handler(nil, fstest.MapFS{
 		"index.html":       {Data: []byte("<html><head></head><body>app</body></html>")},
 		"favicon.svg":      {Data: []byte("<svg/>")},
 		"assets/a-1234.js": {Data: []byte("1")},

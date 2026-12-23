@@ -1,0 +1,392 @@
+import { Code, ConnectError } from "@connectrpc/connect"
+import { useQuery } from "@tanstack/react-query"
+import { ExternalLink } from "lucide-react"
+import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
+
+import {
+  api,
+  type Model,
+  model,
+  providerName,
+  type Reason,
+  reason,
+  useChange,
+  useModels,
+  useOffers,
+} from "@/lib/models"
+import { m } from "@/paraglide/messages"
+import type { Provider } from "@rpc/letterati/v1/models_pb"
+import { Button, buttonVariants } from "@/ui/button"
+import {
+  Combobox,
+  ComboboxCollection,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+} from "@/ui/combobox"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/field"
+import { Input } from "@/ui/input"
+
+/** Where each provider hands out its keys. */
+const keyPages: Record<string, string> = {
+  anthropic: "https://platform.claude.com/settings/keys",
+  openai: "https://platform.openai.com/api-keys",
+  gemini: "https://aistudio.google.com/apikey",
+  openrouter: "https://openrouter.ai/settings/keys",
+}
+
+export function ModelSettings() {
+  const { data, error } = useModels()
+  const heading = useId()
+  return (
+    <section aria-labelledby={heading} className="mx-auto mt-8 grid max-w-190 gap-3">
+      <h2 id={heading} className="ui-strong">
+        {m.models_title()}
+      </h2>
+      {error && !data && <p className="ui text-stuck">{m.models_failed()}</p>}
+      {data && (
+        <div className="border bg-card">
+          <div className="border-b px-4.5 py-3">
+            <ChatModel />
+          </div>
+          {data.providers.map((p) => (
+            <ProviderRow key={p.id} provider={p} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Chooses the model that agents talk with. */
+function ChatModel() {
+  const id = useId()
+  const { data } = useModels()
+  const providers = data?.providers.filter((p) => p.connected).map((p) => p.id) ?? []
+  const offers = useOffers(providers)
+  const choose = useChange((to: Model) =>
+    api.setUsage({ usage: { id: "chat", provider: to.provider, model: to.id } }),
+  )
+
+  const groups = offers
+    .filter((o) => o.data?.length)
+    .map((o) => ({ value: providerName(o.provider), items: o.data! }))
+  const used = data?.usages.find((u) => u.id === "chat")
+  const now = choose.isPending
+    ? choose.variables
+    : used &&
+      (offers.find((o) => o.provider === used.provider)?.data?.find((o) => o.id === used.model) ??
+        model(used.provider, used.model))
+
+  return (
+    <div className="grid gap-2">
+      <div className="ui flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <label htmlFor={id}>{m.models_chat()}</label>
+        {providers.length === 0 ? (
+          <span className="text-muted-foreground">{m.models_none()}</span>
+        ) : (
+          <Combobox
+            items={groups}
+            value={now ?? null}
+            // Emptying the field is how one starts to search, not a choice.
+            onValueChange={(next: Model | null) => next && choose.mutate(next)}
+            isItemEqualToValue={(a: Model, b: Model) => a.value === b.value}
+          >
+            <ComboboxInput
+              id={id}
+              placeholder={m.models_choose()}
+              className="w-72 max-md:h-11 max-md:w-full"
+            />
+            <ComboboxContent>
+              <ComboboxEmpty>
+                {offers.some((o) => o.isPending) ? m.models_loading() : m.models_no_match()}
+              </ComboboxEmpty>
+              <ComboboxList>
+                {(group: (typeof groups)[number]) => (
+                  <ComboboxGroup key={group.value} items={group.items}>
+                    <ComboboxLabel>{group.value}</ComboboxLabel>
+                    <ComboboxCollection>
+                      {(item: Model) => (
+                        <ComboboxItem key={item.value} value={item} className="max-md:min-h-11">
+                          {item.label}
+                        </ComboboxItem>
+                      )}
+                    </ComboboxCollection>
+                  </ComboboxGroup>
+                )}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+        )}
+      </div>
+      {choose.error && <Why reason={reason(choose.error) ?? { text: m.models_failed() }} />}
+      {offers.map((o) => {
+        const why = o.error && reason(o.error)
+        return why && <Why key={o.provider} reason={why} />
+      })}
+    </div>
+  )
+}
+
+function ProviderRow({ provider }: { provider: Provider }) {
+  const [open, setOpen] = useState<"connect" | "disconnect">()
+  const { id, connected, account, baseUrl } = provider
+  const name = providerName(id)
+  const chatgpt = id === "chatgpt"
+  const close = () => setOpen(undefined)
+  return (
+    <fieldset aria-label={name} className="min-w-0 border-t px-4.5 py-2 first-of-type:border-t-0">
+      <div className="ui flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <div>{name}</div>
+          <div className="caption break-all text-muted-foreground">
+            {connected ? (
+              <>
+                <span className="text-done">{m.provider_connected()}</span> {account || baseUrl}
+              </>
+            ) : chatgpt ? (
+              m.provider_subscription()
+            ) : (
+              m.provider_paid()
+            )}
+          </div>
+        </div>
+        {!open && (
+          <div className="flex gap-2">
+            {connected && !chatgpt && (
+              <Button variant="ghost" className="max-md:h-11" onClick={() => setOpen("connect")}>
+                {m.provider_change()}
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              onClick={() => setOpen(connected ? "disconnect" : "connect")}
+            >
+              {connected ? m.provider_disconnect() : m.provider_connect()}
+            </Button>
+          </div>
+        )}
+      </div>
+      {open === "disconnect" && <Disconnect id={id} close={close} />}
+      {open === "connect" &&
+        (chatgpt ? <ChatGPT close={close} /> : <Key provider={provider} close={close} />)}
+    </fieldset>
+  )
+}
+
+function Disconnect({ id, close }: { id: string; close(): void }) {
+  const change = useChange(() => api.disconnect({ provider: id }), id)
+  return (
+    <div className="grid gap-3 pt-2 pb-3">
+      <p className="ui">
+        {id === "chatgpt" ? m.provider_disconnect_login() : m.provider_disconnect_key()}
+      </p>
+      {change.error && <Why reason={{ text: m.models_failed() }} />}
+      <Actions>
+        <Button
+          variant="destructive"
+          className="max-md:h-11"
+          disabled={change.isPending}
+          onClick={() => change.mutate(undefined, { onSuccess: close })}
+        >
+          {m.provider_disconnect_yes({ provider: providerName(id) })}
+        </Button>
+        <Button variant="ghost" className="max-md:h-11" onClick={close}>
+          {m.provider_keep()}
+        </Button>
+      </Actions>
+    </div>
+  )
+}
+
+function Key({ provider, close }: { provider: Provider; close(): void }) {
+  const id = useId()
+  const field = useRef<HTMLInputElement>(null)
+  const [key, setKey] = useState("")
+  const [baseUrl, setBaseUrl] = useState(provider.baseUrl)
+  const change = useChange(() => api.connect({ provider: provider.id, key, baseUrl }), provider.id)
+  const why = change.error && reason(change.error)
+  // The one other thing the core refuses is an address that cannot be one.
+  const badUrl =
+    !!change.error && !why && ConnectError.from(change.error).code === Code.InvalidArgument
+
+  useEffect(() => field.current?.focus(), [])
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault()
+    if (!key.trim()) return field.current?.focus()
+    change.mutate(undefined, { onSuccess: close })
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4 pt-2 pb-3">
+      <Field>
+        <div className="flex items-baseline justify-between gap-4">
+          <FieldLabel htmlFor={`${id}-key`}>{m.key_label()}</FieldLabel>
+          <Outside href={keyPages[provider.id]!}>{m.key_get()}</Outside>
+        </div>
+        <Input
+          ref={field}
+          id={`${id}-key`}
+          type="password"
+          autoComplete="off"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          className="code max-md:h-11"
+        />
+      </Field>
+      <Field data-invalid={badUrl || undefined}>
+        <FieldLabel htmlFor={`${id}-url`}>{m.key_url()}</FieldLabel>
+        <Input
+          id={`${id}-url`}
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          value={baseUrl}
+          onChange={(e) => setBaseUrl(e.target.value)}
+          aria-invalid={badUrl || undefined}
+          aria-describedby={`${id}-url-note`}
+          className="code max-md:h-11"
+        />
+        {badUrl && <FieldError>{m.key_url_wrong()}</FieldError>}
+        <FieldDescription id={`${id}-url-note`}>{m.key_url_note()}</FieldDescription>
+      </Field>
+      {change.error && !badUrl && <Why reason={why ?? { text: m.models_failed() }} />}
+      <Actions>
+        <Button type="submit" className="max-md:h-11" disabled={change.isPending}>
+          {change.isPending ? m.key_checking() : m.provider_connect()}
+        </Button>
+        <Button variant="ghost" className="max-md:h-11" onClick={close}>
+          {m.provider_not_now()}
+        </Button>
+      </Actions>
+    </form>
+  )
+}
+
+/** The owner agrees on ChatGPT's own page. From there the browser goes to the
+ * core, if the core is on the same machine; this page hears of it by asking.
+ * If it is not, that address leads nowhere and is pasted here instead. */
+function ChatGPT({ close }: { close(): void }) {
+  const id = useId()
+  const [gone, setGone] = useState(false)
+  const [address, setAddress] = useState("")
+  const { data } = useModels({ poll: gone })
+  const start = useQuery({
+    queryKey: ["chatgpt-login", id],
+    queryFn: ({ signal }) => api.startChatGPTLogin({}, { signal }),
+    // The page it leads to is good for a quarter of an hour.
+    refetchInterval: gone ? false : 10 * 60_000,
+    refetchOnWindowFocus: false,
+    gcTime: 0,
+  })
+  const finish = useChange(() => api.finishChatGPTLogin({ callbackUrl: address }), "chatgpt")
+  const connected = data?.providers.some((p) => p.id === "chatgpt" && p.connected)
+
+  useEffect(() => {
+    if (connected) close()
+  }, [connected, close])
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault()
+    if (address.trim()) finish.mutate(undefined)
+  }
+
+  return (
+    <div className="grid gap-4 pt-2 pb-3">
+      <p className="ui">{m.chatgpt_note()}</p>
+      {start.error && <Why reason={{ text: m.models_failed() }} />}
+      <Actions>
+        {start.data && (
+          <a
+            href={start.data.authorizeUrl}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => setGone(true)}
+            className={buttonVariants({
+              variant: gone ? "outline" : "default",
+              className: "max-md:h-11",
+            })}
+          >
+            {m.chatgpt_open()}
+            <ExternalLink />
+          </a>
+        )}
+        <Button variant="ghost" className="max-md:h-11" onClick={close}>
+          {m.provider_not_now()}
+        </Button>
+      </Actions>
+      {gone && (
+        <form onSubmit={submit} className="grid gap-4">
+          <Field data-invalid={finish.error ? true : undefined}>
+            <FieldLabel htmlFor={id}>{m.chatgpt_address()}</FieldLabel>
+            <div className="flex gap-2">
+              <Input
+                id={id}
+                value={address}
+                onChange={(e) => {
+                  setAddress(e.target.value)
+                  finish.reset()
+                }}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={finish.error ? true : undefined}
+                aria-describedby={`${id}-note`}
+                placeholder="http://127.0.0.1:…"
+                className="code max-md:h-11"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                className="max-md:h-11"
+                disabled={finish.isPending}
+              >
+                {m.chatgpt_finish()}
+              </Button>
+            </div>
+            <FieldDescription id={`${id}-note`}>{m.chatgpt_address_note()}</FieldDescription>
+          </Field>
+          {finish.error && <Why reason={reason(finish.error) ?? loginReason(finish.error)} />}
+        </form>
+      )}
+    </div>
+  )
+}
+
+function loginReason(error: unknown): Reason {
+  const text = {
+    [Code.InvalidArgument]: m.chatgpt_wrong_address,
+    [Code.FailedPrecondition]: m.chatgpt_expired,
+    [Code.PermissionDenied]: m.chatgpt_denied,
+  }[ConnectError.from(error).code as number]
+  return { text: (text ?? m.models_failed)() }
+}
+
+const Actions = ({ children }: { children: ReactNode }) => (
+  <div className="flex flex-wrap gap-2">{children}</div>
+)
+
+const Outside = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a
+    href={href}
+    target="_blank"
+    rel="noreferrer"
+    className="caption text-primary underline underline-offset-3"
+  >
+    {children}
+  </a>
+)
+
+function Why({ reason: { text, detail } }: { reason: Reason }) {
+  return (
+    <div role="alert" className="grid gap-1">
+      <p className="ui text-stuck">{text}</p>
+      {detail && <p className="caption break-words text-muted-foreground">{detail}</p>}
+    </div>
+  )
+}

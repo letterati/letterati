@@ -1,0 +1,207 @@
+// Package models keeps which providers are connected and which model serves
+// which use. The two are apart on purpose: a provider is only a way to reach
+// models, and any use may take any of them.
+package models
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/chatgpt"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/vault"
+)
+
+// Chat is the use of talking with the owner.
+const Chat = "chat"
+
+// Usages are all the uses there are.
+var Usages = []string{Chat}
+
+// ErrUnknown means that there is no such provider or use.
+var ErrUnknown = errors.New("no such provider or use")
+
+// ErrBaseURL means that a base URL cannot be one.
+var ErrBaseURL = errors.New("a base URL is a full http or https address, without a query")
+
+// Provider is one that is connected.
+type Provider struct {
+	ID      string
+	Account string
+	BaseURL string
+}
+
+// Service keeps the providers and uses.
+type Service struct {
+	pool    *pgxpool.Pool
+	vault   *vault.Vault
+	chatgpt *chatgpt.Client
+	clock   clock.Clock
+	log     *slog.Logger
+
+	// chatgptBaseURL is empty but in tests.
+	chatgptBaseURL string
+
+	mu          sync.Mutex
+	pausedUntil time.Time // see chatGPTAccess
+}
+
+// New returns the service.
+func New(pool *pgxpool.Pool, v *vault.Vault, c clock.Clock, log *slog.Logger) *Service {
+	return &Service{pool: pool, vault: v, chatgpt: chatgpt.New(c), clock: c, log: log}
+}
+
+// Providers lists the connected ones in llm's order. One whose credential no
+// longer opens counts as not connected: it has to be entered again.
+func (s *Service) Providers(ctx context.Context) ([]Provider, error) {
+	rows, err := dbq.New(s.pool).ListProviders(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list the providers: %w", err)
+	}
+	var out []Provider
+	for _, id := range llm.Providers {
+		i := slices.IndexFunc(rows, func(r dbq.Provider) bool { return r.ID == id })
+		if i < 0 {
+			continue
+		}
+		if _, err := s.vault.Open(sealName(id), rows[i].Credential); err != nil {
+			s.log.Warn("a provider's credential does not open; it has to be connected again", "provider", id)
+			continue
+		}
+		out = append(out, Provider{ID: id, Account: rows[i].Account, BaseURL: rows[i].BaseURL})
+	}
+	return out, nil
+}
+
+// Connect checks an API key and keeps it. The uses without a model get one
+// of this provider's. A key or an address that does not work is a
+// *llm.Error, and nothing changes.
+func (s *Service) Connect(ctx context.Context, provider, key, baseURL string) error {
+	if !slices.Contains(llm.Providers, provider) || provider == llm.ProviderChatGPT {
+		return ErrUnknown
+	}
+	baseURL, err := cleanBaseURL(baseURL)
+	if err != nil {
+		return err
+	}
+	access := llm.Access{Key: strings.TrimSpace(key), BaseURL: baseURL}
+	return s.connect(ctx, dbq.PutProviderParams{ID: provider, BaseURL: baseURL}, access, []byte(access.Key))
+}
+
+func (s *Service) connect(ctx context.Context, row dbq.PutProviderParams, access llm.Access, credential []byte) error {
+	list, err := llm.Models(ctx, row.ID, access)
+	if err != nil {
+		return err
+	}
+	row.Credential, row.ConnectedAt = s.vault.Seal(sealName(row.ID), credential), s.clock.Now()
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if err := q.PutProvider(ctx, row); err != nil || len(list) == 0 {
+			return err
+		}
+		for _, usage := range Usages {
+			if err := q.PutUsageIfNone(ctx, dbq.PutUsageIfNoneParams{Usage: usage, Provider: row.ID, Model: list[0].ID}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("keep the provider: %w", err)
+	}
+	s.log.Info("connected a provider", "provider", row.ID, "models", len(list))
+	return nil
+}
+
+// Disconnect forgets a provider's credential, and the uses that relied on it
+// have no model until another is chosen.
+func (s *Service) Disconnect(ctx context.Context, provider string) error {
+	if err := dbq.New(s.pool).DeleteProvider(ctx, provider); err != nil {
+		return fmt.Errorf("disconnect the provider: %w", err)
+	}
+	s.log.Info("disconnected a provider", "provider", provider)
+	return nil
+}
+
+// Models lists what a connected provider offers.
+func (s *Service) Models(ctx context.Context, provider string) ([]llm.Model, error) {
+	access, err := s.Access(ctx, provider)
+	if err != nil {
+		return nil, err
+	}
+	return llm.Models(ctx, provider, access)
+}
+
+// Access is what llm.Client needs to call a provider.
+func (s *Service) Access(ctx context.Context, provider string) (llm.Access, error) {
+	row, err := dbq.New(s.pool).GetProvider(ctx, provider)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return llm.Access{}, &llm.Error{Kind: llm.KindNotConnected, Provider: provider}
+	}
+	if err != nil {
+		return llm.Access{}, fmt.Errorf("read the provider: %w", err)
+	}
+	key, err := s.vault.Open(sealName(provider), row.Credential)
+	if err != nil {
+		return llm.Access{}, &llm.Error{Kind: llm.KindNotConnected, Provider: provider, Err: err}
+	}
+	if provider == llm.ProviderChatGPT {
+		return s.chatGPTAccess(ctx, key)
+	}
+	return llm.Access{Key: string(key), BaseURL: row.BaseURL}, nil
+}
+
+// Targets lists the model of every use that has one.
+func (s *Service) Targets(ctx context.Context) (map[string]llm.Target, error) {
+	rows, err := dbq.New(s.pool).ListUsages(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list the uses: %w", err)
+	}
+	out := make(map[string]llm.Target, len(rows))
+	for _, r := range rows {
+		out[r.Usage] = llm.Target{Provider: r.Provider, Model: r.Model}
+	}
+	return out, nil
+}
+
+// SetTarget chooses the model of a use. Its provider has to be connected.
+func (s *Service) SetTarget(ctx context.Context, usage string, t llm.Target) error {
+	if !slices.Contains(Usages, usage) || t.Model == "" {
+		return ErrUnknown
+	}
+	err := dbq.New(s.pool).PutUsage(ctx, dbq.PutUsageParams{Usage: usage, Provider: t.Provider, Model: t.Model})
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23503" { // foreign_key_violation
+		return &llm.Error{Kind: llm.KindNotConnected, Provider: t.Provider}
+	}
+	if err != nil {
+		return fmt.Errorf("choose the model: %w", err)
+	}
+	return nil
+}
+
+func sealName(provider string) string { return "provider:" + provider }
+
+func cleanBaseURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", ErrBaseURL
+	}
+	return strings.TrimRight(u.String(), "/"), nil
+}

@@ -25,6 +25,7 @@ const EnvConfigPath = "LETTERATI_CONFIG"
 type Config struct {
 	Server   Server   `toml:"server"`
 	Database Database `toml:"database"`
+	Secrets  Secrets  `toml:"secrets"`
 }
 
 // Server configures the HTTP listener for the Web UI and its API.
@@ -38,9 +39,16 @@ type Database struct {
 	URL string `toml:"url"`
 }
 
+// Secrets configures how what is entered in the Web UI is kept.
+type Secrets struct {
+	// KeyFile holds the key that encrypts it. It is made on the first start.
+	// Keep it apart from copies of the database.
+	KeyFile string `toml:"key_file"`
+}
+
 // Default returns the configuration used when nothing overrides it.
 func Default() Config {
-	return Config{Server: Server{Listen: "127.0.0.1:7880"}}
+	return Config{Server: Server{Listen: "127.0.0.1:7880"}, Secrets: Secrets{KeyFile: "letterati.key"}}
 }
 
 // Flags binds the config flags to a flag set. Call Load after parsing.
@@ -49,6 +57,7 @@ type Flags struct {
 	configPath string
 	listen     string
 	dbURL      string
+	keyFile    string
 }
 
 // Bind registers the shared flags on fs.
@@ -57,6 +66,7 @@ func Bind(fs *flag.FlagSet) *Flags {
 	fs.StringVar(&f.configPath, "config", "", "path to the TOML config file (default $"+EnvConfigPath+")")
 	fs.StringVar(&f.dbURL, "database-url", "", "Postgres connection URL")
 	fs.StringVar(&f.listen, "listen", "", "address to listen on (default 127.0.0.1:7880)")
+	fs.StringVar(&f.keyFile, "key-file", "", "file with the encryption key (default letterati.key)")
 	return f
 }
 
@@ -87,6 +97,8 @@ func (f *Flags) Load() (Config, error) {
 			cfg.Server.Listen = f.listen
 		case "database-url":
 			cfg.Database.URL = f.dbURL
+		case "key-file":
+			cfg.Secrets.KeyFile = f.keyFile
 		}
 	})
 	return cfg, cfg.Validate()

@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react"
 import { AuthService } from "@rpc/letterati/v1/auth_pb"
 import { SystemService } from "@rpc/letterati/v1/system_pb"
 
-const transport = createConnectTransport({ baseUrl: `${location.origin}/rpc` })
+export const transport = createConnectTransport({ baseUrl: `${location.origin}/rpc` })
 const auth = createClient(AuthService, transport)
 const system = createClient(SystemService, transport)
 

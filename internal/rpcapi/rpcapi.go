@@ -11,6 +11,7 @@ import (
 
 	"github.com/letterati/letterati/internal/auth"
 	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
 
@@ -23,14 +24,17 @@ const maxRequest = 1 << 20
 
 // Options is what the API needs.
 type Options struct {
-	Auth  *auth.Service
-	Clock clock.Clock
-	Log   *slog.Logger
+	Auth   *auth.Service
+	Models *models.Service
+	Clock  clock.Clock
+	Log    *slog.Logger
 	// CookieName is the session cookie's. Cookies ignore ports, so two
 	// cores on one machine must not share a name.
 	CookieName string
-	Version    string
-	StartedAt  time.Time
+	// Port is the core's own. ChatGPT sends the browser there.
+	Port      int
+	Version   string
+	StartedAt time.Time
 }
 
 // Handler serves every service under Prefix. Every call but Login needs a
@@ -39,6 +43,7 @@ func Handler(o Options) http.Handler {
 	with := connect.WithHandlerOptions(connect.WithReadMaxBytes(maxRequest), connect.WithInterceptors(plainErrors{o.Log}))
 	mux := http.NewServeMux()
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
+	mux.Handle(letterativ1connect.NewModelServiceHandler(&modelService{o}, with))
 	mux.Handle(letterativ1connect.NewSystemServiceHandler(&system{o}, with))
 	return http.StripPrefix(Prefix, &guard{Options: o, next: mux, errors: connect.NewErrorWriter()})
 }

@@ -1,0 +1,244 @@
+package llm
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Model is one a provider offers.
+type Model struct {
+	// ID is what a Target takes.
+	ID string
+	// Name is for people; it is the ID where the provider has no other.
+	Name string
+}
+
+// listTimeout bounds one request for a list: someone is waiting for it.
+const listTimeout = 20 * time.Second
+
+// maxModelPages stops a provider that keeps saying there is more.
+const maxModelPages = 50
+
+// Models lists the models an agent can run on: those that write text and call
+// tools, as far as the provider says. The ones to suggest come first, in the
+// provider's order, which mostly is newest first.
+//
+// It is also how a key is checked: every list but OpenRouter's needs a good
+// one, and none costs anything.
+func Models(ctx context.Context, provider string, access Access) ([]Model, error) {
+	l := lister{provider: provider, access: access, client: &http.Client{Timeout: listTimeout}}
+	var models []Model
+	var err error
+	switch provider {
+	case ProviderChatGPT:
+		models, err = l.chatGPT(ctx)
+	case ProviderAnthropic:
+		models, err = l.anthropic(ctx)
+	case ProviderOpenAI:
+		models, err = l.openAI(ctx)
+	case ProviderGemini:
+		models, err = l.gemini(ctx)
+	case ProviderOpenRouter:
+		models, err = l.openRouter(ctx)
+	default:
+		return nil, &Error{Kind: KindBadRequest, Provider: provider}
+	}
+	if err != nil {
+		return nil, classify(provider, err)
+	}
+	slices.SortStableFunc(models, func(a, b Model) int { return cmp.Compare(rank(provider, a), rank(provider, b)) })
+	return models, nil
+}
+
+// suggested are the models to start with. Dated versions of them count too.
+var suggested = map[string]string{
+	ProviderChatGPT:    "gpt-6.1-sol",
+	ProviderAnthropic:  "claude-opus-5-6",
+	ProviderOpenAI:     "gpt-6.1-sol",
+	ProviderGemini:     "gemini-3.8-flash",
+	ProviderOpenRouter: "deepseek/deepseek-v4-pro",
+}
+
+func rank(provider string, m Model) int {
+	if strings.HasPrefix(m.ID, suggested[provider]) {
+		return 0
+	}
+	return 1
+}
+
+type lister struct {
+	provider string
+	access   Access
+	client   *http.Client
+}
+
+// get reads one page into out.
+func (l lister) get(ctx context.Context, path string, query url.Values, out any) error {
+	u := l.access.base(l.provider) + path
+	if len(query) > 0 {
+		u += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return &Error{Kind: KindBadRequest, Err: err}
+	}
+	for k, v := range l.access.header(l.provider) {
+		req.Header.Set(k, v)
+	}
+	resp, err := l.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return decodeError(resp.StatusCode, resp.Header, b)
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out); err != nil {
+		// A wrong base URL often leads to somebody's web page.
+		return &Error{Kind: KindUnavailable, Err: err}
+	}
+	return nil
+}
+
+func (l lister) chatGPT(ctx context.Context) ([]Model, error) {
+	var list struct {
+		Models []struct {
+			Slug       string `json:"slug"`
+			Name       string `json:"display_name"`
+			Visibility string `json:"visibility"`
+		} `json:"models"`
+	}
+	if err := l.get(ctx, "/models", nil, &list); err != nil {
+		return nil, err
+	}
+	var models []Model
+	for _, m := range list.Models {
+		if m.Visibility == "list" {
+			models = append(models, Model{ID: m.Slug, Name: cmp.Or(m.Name, m.Slug)})
+		}
+	}
+	return models, nil
+}
+
+func (l lister) anthropic(ctx context.Context) ([]Model, error) {
+	var models []Model
+	query := url.Values{"limit": {"1000"}}
+	for range maxModelPages {
+		var page struct {
+			Data []struct {
+				ID   string `json:"id"`
+				Name string `json:"display_name"`
+			} `json:"data"`
+			HasMore bool   `json:"has_more"`
+			LastID  string `json:"last_id"`
+		}
+		if err := l.get(ctx, "/models", query, &page); err != nil {
+			return nil, err
+		}
+		for _, m := range page.Data {
+			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID)})
+		}
+		if !page.HasMore || page.LastID == "" || page.LastID == query.Get("after_id") {
+			break
+		}
+		query.Set("after_id", page.LastID)
+	}
+	return models, nil
+}
+
+// notForText are the parts of OpenAI's and Gemini's names that mark a model
+// for something else.
+var notForText = []string{"audio", "embedding", "image", "instruct", "live", "moderation", "realtime", "search", "transcribe", "tts"}
+
+func forText(id string) bool {
+	return !slices.ContainsFunc(notForText, func(part string) bool { return strings.Contains(id, part) })
+}
+
+func (l lister) openAI(ctx context.Context) ([]Model, error) {
+	var list struct {
+		Data []struct {
+			ID      string `json:"id"`
+			Created int64  `json:"created"`
+		} `json:"data"`
+	}
+	if err := l.get(ctx, "/models", nil, &list); err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(list.Data, func(a, b struct {
+		ID      string `json:"id"`
+		Created int64  `json:"created"`
+	}) int {
+		return cmp.Compare(b.Created, a.Created)
+	})
+	var models []Model
+	for _, m := range list.Data {
+		// The list has everything OpenAI sells and says no more about it.
+		// Behind another address there may be models of any name.
+		if forText(m.ID) && (l.access.BaseURL != "" || strings.HasPrefix(m.ID, "gpt-")) {
+			models = append(models, Model{ID: m.ID, Name: m.ID})
+		}
+	}
+	return models, nil
+}
+
+func (l lister) gemini(ctx context.Context) ([]Model, error) {
+	var models []Model
+	query := url.Values{"pageSize": {"1000"}}
+	for range maxModelPages {
+		var page struct {
+			Models []struct {
+				Name    string   `json:"name"` // "models/<id>"
+				Display string   `json:"displayName"`
+				Methods []string `json:"supportedGenerationMethods"`
+			} `json:"models"`
+			Next string `json:"nextPageToken"`
+		}
+		if err := l.get(ctx, "/models", query, &page); err != nil {
+			return nil, err
+		}
+		for _, m := range page.Models {
+			id := strings.TrimPrefix(m.Name, "models/")
+			if slices.Contains(m.Methods, "generateContent") && forText(id) {
+				models = append(models, Model{ID: id, Name: cmp.Or(m.Display, id)})
+			}
+		}
+		if page.Next == "" || page.Next == query.Get("pageToken") {
+			break
+		}
+		query.Set("pageToken", page.Next)
+	}
+	return models, nil
+}
+
+func (l lister) openRouter(ctx context.Context) ([]Model, error) {
+	// Anyone may read the list, so the key is checked apart.
+	var key struct{}
+	if err := l.get(ctx, "/key", nil, &key); err != nil {
+		return nil, err
+	}
+	var list struct {
+		Data []struct {
+			ID         string   `json:"id"`
+			Name       string   `json:"name"`
+			Parameters []string `json:"supported_parameters"`
+		} `json:"data"`
+	}
+	if err := l.get(ctx, "/models", nil, &list); err != nil {
+		return nil, err
+	}
+	var models []Model
+	for _, m := range list.Data {
+		if slices.Contains(m.Parameters, "tools") {
+			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID)})
+		}
+	}
+	return models, nil
+}

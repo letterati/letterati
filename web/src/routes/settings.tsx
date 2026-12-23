@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 
 import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
+import { ModelSettings } from "@/models"
 import { m } from "@/paraglide/messages"
 import { locales } from "@/paraglide/runtime"
 import { themeNames } from "@/side"
@@ -62,6 +63,7 @@ function Settings() {
             </Button>
           </Line>
         </section>
+        {core.state === "connected" && <ModelSettings />}
       </div>
     </div>
   )
