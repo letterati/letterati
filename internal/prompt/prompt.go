@@ -6,6 +6,7 @@ package prompt
 import (
 	"embed"
 	"fmt"
+	"slices"
 	"strings"
 	"text/template"
 	"time"
@@ -17,6 +18,8 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -26,8 +29,9 @@ var Languages = []string{"en", "zh-Hans"}
 //go:embed text/*.tmpl
 var files embed.FS
 
-// limits are the numbers an agent is told of beforehand.
-var limits = template.FuncMap{
+// functions are what the texts may call. Most are the numbers an agent is told
+// of beforehand.
+var functions = template.FuncMap{
 	"maxList":     func() int { return memory.MaxList },
 	"maxDocument": func() int { return memory.MaxDocument },
 	"free":        func() int { return rooms.Free },
@@ -35,13 +39,41 @@ var limits = template.FuncMap{
 	"lastPause":   func() int { return int(rooms.LastPause / time.Minute) },
 	"maxOpen":     func() int { return rooms.MaxOpen },
 	"maxTopic":    func() int { return rooms.MaxTopic },
+	"defaultWait": func() int { return int(spacetools.DefaultWait / time.Second) },
+	"maxWait":     func() int { return int(spacetools.MaxWait / time.Second) },
 	"join":        strings.Join,
+	"plain":       func(s string) string { return rooms.Plain(s, len(s)+1) },
+	"quote":       rooms.Quote,
+	"size":        size,
+	"span":        span,
+}
+
+// size writes a number of bytes, and span a length of time, the same in every
+// language.
+func size(n int64) string {
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	f, u := float64(n), 0
+	for f >= 1024 && u < len(units)-1 {
+		f, u = f/1024, u+1
+	}
+	if u == 0 || f >= 100 {
+		return fmt.Sprintf("%.0f %s", f, units[u])
+	}
+	return fmt.Sprintf("%.1f %s", f, units[u])
+}
+
+func span(ms int64) string {
+	d := time.Duration(ms) * time.Millisecond
+	if d < time.Minute {
+		return d.Round(100 * time.Millisecond).String()
+	}
+	return d.Round(time.Second).String()
 }
 
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for _, l := range Languages {
-		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(limits).ParseFS(files, "text/"+l+".tmpl"))
+		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(files, "text/"+l+".tmpl"))
 	}
 	return out
 }()
@@ -63,6 +95,8 @@ type Voice struct {
 	// are any, or that the agent is in some room.
 	Others []rooms.Person
 	Rooms  bool
+	// Spaces are those the agent has.
+	Spaces []spacetools.Place
 	// Names are what everybody is called, by their id as a person and as a
 	// member of the conversation.
 	Names map[uuid.UUID]string
@@ -83,6 +117,24 @@ type words struct {
 	Memory                      memory.Result
 	Room                        rooms.Result
 	Line                        rooms.Line
+	Space                       spacetools.Result
+	Command                     events.Command
+}
+
+// At speaks of how one Space stands.
+func (w words) At(name string, state space.State) words {
+	w.Space = spacetools.Result{Space: name, State: state}
+	return w
+}
+
+// Own is whether some of the agent's Spaces are its own, and Guest whether it
+// is a guest in some.
+func (w words) Own() bool {
+	return slices.ContainsFunc(w.Spaces, func(p spacetools.Place) bool { return p.Own })
+}
+
+func (w words) Guest() bool {
+	return slices.ContainsFunc(w.Spaces, func(p spacetools.Place) bool { return !p.Own })
 }
 
 // Say returns one of the fixed texts.
@@ -93,6 +145,11 @@ func (v Voice) Memory(r memory.Result) string { return v.write(r.Say, words{Memo
 
 // Room tells what became of a call about rooms, and of the room itself.
 func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r}) }
+
+// Space tells what became of a call that works in a Space.
+func (v Voice) Space(r spacetools.Result) string {
+	return v.write(r.Say, words{Space: r, Command: r.Command})
+}
 
 // Nap tells the agent that it may look back, and how many characters its list
 // has.
@@ -208,6 +265,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		return llm.Message{}, fmt.Errorf("an event is missing")
 	}
 	w := words{When: v.Time(e.At, e.TZ)}
+	if e.Kind == events.KindCommand {
+		if err := e.Decode(&w.Command); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("command", w)}, nil
+	}
 	if v.InRoom || e.Kind == events.KindPass {
 		line, err := rooms.LineOf(*e, v.Names)
 		if err != nil {

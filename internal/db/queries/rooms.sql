@@ -119,12 +119,13 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 
 -- name: History :many
 -- What happened in a conversation before an event, the latest first; before
--- is 0 for the end. What another agent told itself is not for this one. With
--- missed_by it is only what was said without that member.
+-- is 0 for the end. What another agent told itself, and how its commands ended,
+-- is not for this one. With missed_by it is only what was said without that
+-- member.
 SELECT sqlc.embed(e), m.person_id AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND (e.kind <> 'pass' OR m.person_id = @agent_id)
+  AND (e.kind NOT IN ('pass', 'command') OR m.person_id = @agent_id)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind = 'message' AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by)))
 ORDER BY e.id DESC

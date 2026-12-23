@@ -355,7 +355,9 @@ func (a Agent) Processes(ctx context.Context, space uuid.UUID) ([]Process, error
 }
 
 // Wait returns how a command ended, once it has. It outlasts a broken
-// connection, as long as somebody tries to connect again.
+// connection, as long as somebody tries to connect again. A command that ended
+// because the Space is being taken back is waited for until that is over, and
+// then there is no such Space (ErrNotFound).
 func (a Agent) Wait(ctx context.Context, space uuid.UUID, id string) (Process, error) {
 	var p Process
 	err := a.again(ctx, space, id, func(c *connection) error {
@@ -368,7 +370,16 @@ func (a Agent) Wait(ctx context.Context, space uuid.UUID, id string) (Process, e
 		}
 		return nil
 	})
-	return p, err
+	if err == nil {
+		err = a.m.pass(ctx, hold{space, a.id}, hold{space: space})
+	}
+	if err == nil {
+		err = a.check(ctx, space, "")
+	}
+	if err != nil {
+		return Process{}, err
+	}
+	return p, nil
 }
 
 // WriteInput writes to a command started with KeepInput; end closes its

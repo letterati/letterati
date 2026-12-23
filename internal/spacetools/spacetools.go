@@ -1,0 +1,438 @@
+// Package spacetools is what an agent works with in its Spaces: it runs
+// commands, looks after them, and reads and changes files. It also finds out
+// how the commands end that go on in the background, and has the agent told
+// (Run).
+//
+// No call to a machine is made within a transaction. Do works without one, and
+// what has to be true together with its result is written by Settle, in the
+// transaction that writes the result. A core that is killed in between finds
+// the call without a result, and Interrupted says what is known of it: nothing
+// is ever done again by the core itself.
+//
+// What a machine says is cleaned and cut here. The words for all of it are in
+// internal/prompt.
+package spacetools
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/space"
+)
+
+// The tools, by name.
+const (
+	RunCommand = "run_command"
+	Process    = "process"
+	ReadFile   = "read_file"
+	EditFile   = "edit_file"
+)
+
+// Is reports whether a tool is one of these.
+func Is(tool string) bool {
+	return tool == RunCommand || tool == Process || tool == ReadFile || tool == EditFile
+}
+
+// Actions are what Process does.
+var Actions = []string{actionList, actionOutput, actionInput, actionStop}
+
+const (
+	actionList   = "list"
+	actionOutput = "output"
+	actionInput  = "input"
+	actionStop   = "stop"
+)
+
+const (
+	// DefaultWait is how long a call waits for its command before that goes on
+	// in the background, and MaxWait the longest an agent can ask for.
+	DefaultWait = 10 * time.Second
+	MaxWait     = 2 * time.Minute
+	// answerWithin is how long a machine has to answer. One that stopped
+	// answering must not keep the agent until it is back.
+	answerWithin = 30 * time.Second
+	// moveWithin is the same for all of a file.
+	moveWithin = 2 * time.Minute
+	// haltWithin is how long there is to stop a command whose agent has been
+	// stopped. The command itself has five seconds to end.
+	haltWithin = 10 * time.Second
+)
+
+// Options configures Tools.
+type Options struct {
+	Pool   *pgxpool.Pool
+	Clock  clock.Clock
+	Log    *slog.Logger
+	Bell   *bell.Bell
+	Spaces *space.Manager
+}
+
+// Tools works in the Spaces for the agents that have them.
+type Tools struct{ Options }
+
+// New returns the tools; Run watches the commands in the background.
+func New(o Options) *Tools { return &Tools{o} }
+
+// Place is a Space as its agent is told of it. Nothing in it changes by
+// itself, such as the connection: it stands in the agent's instructions, and
+// each change of those begins a new context.
+type Place struct {
+	Name string
+	// Own says that the agent has it to itself; else it is the user's, and
+	// the agent a guest.
+	Own bool
+	// Default is the one a call means that names none.
+	Default bool
+	// Note is what the user said when giving it, on one line.
+	Note string
+}
+
+// maxShown is more than a name or a note may have.
+const maxShown = 1000
+
+// Places are the Spaces an agent has.
+func (t *Tools) Places(ctx context.Context, agent uuid.UUID) ([]Place, error) {
+	all, err := t.Spaces.As(agent).Spaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Place, len(all))
+	for i, s := range all {
+		out[i] = Place{Name: called(s), Own: s.Mode == space.Exclusive, Default: i == byDefault(all), Note: rooms.Plain(s.Note, maxShown)}
+	}
+	return out, nil
+}
+
+func called(s space.Granted) string { return rooms.Plain(s.Name, maxShown) }
+
+// byDefault is the main Space, or the only one; -1 when the agent has to say
+// which it means.
+func byDefault(all []space.Granted) int {
+	if len(all) == 1 {
+		return 0
+	}
+	return slices.IndexFunc(all, func(s space.Granted) bool { return s.Main })
+}
+
+// Call is one call of a tool.
+type Call struct {
+	Agent uuid.UUID
+	// Member is the agent in the conversation it makes the call in.
+	Member uuid.UUID
+	// ID tells the call from all others.
+	ID   string
+	Name string
+	Args json.RawMessage
+	// At is told which Space the agent is at work in; may be nil.
+	At func(space string)
+}
+
+// letters leave out what is easily taken for something else.
+const letters = "abcdefghjkmnpqrstuvwxyz23456789"
+
+// processID is what the command of a call is known by: known before anything
+// runs, and short enough for a model to copy. There are so many that two alike
+// are not to be expected among those a machine still knows of.
+func processID(call string) string {
+	sum := sha256.Sum256([]byte(call))
+	id := make([]byte, 8)
+	for i := range id {
+		id[i] = letters[int(sum[i])%len(letters)]
+	}
+	return string(id)
+}
+
+// Result is what became of a call.
+type Result struct {
+	// Say names the text that tells the agent, and what follows is what that
+	// text may speak of.
+	Say string
+	// Refused means that it was not done, or not known to be.
+	Refused bool
+	// Space is what the Space is called, or what the agent called it, and
+	// State how it stands when it could not be reached.
+	Space string
+	State space.State
+	// Names are the Spaces there are.
+	Names []string
+	// Reason is what the machine said against it.
+	Reason string
+	// Command is a command as it stands. Its output is the beginning, and End
+	// the end, when what is between them is left out.
+	Command events.Command
+	End     string
+	Lists   []List
+	File    File
+
+	// begun is a command that goes on in the background, and over one that the
+	// agent is told the end of here.
+	begun, over *command
+}
+
+type command struct {
+	id    string
+	space uuid.UUID
+	name  string
+	line  string
+	by    uuid.UUID
+}
+
+// refusal is a result that ends a call where it is.
+type refusal struct{ Result }
+
+func (r refusal) Error() string { return "refused: " + r.Say }
+
+func no(r Result) error { return refusal{r} }
+
+type args struct {
+	Command   string `json:"command"`
+	Directory string `json:"directory"`
+	Input     string `json:"input"`
+	KeepInput bool   `json:"keep_input"`
+	Timeout   int64  `json:"timeout"`
+	Wait      *int64 `json:"wait"`
+	Space     string `json:"space"`
+	Action    string `json:"action"`
+	ID        string `json:"id"`
+	Text      string `json:"text"`
+	EndInput  bool   `json:"end_input"`
+	Path      string `json:"path"`
+	StartLine int    `json:"start_line"`
+	Lines     int    `json:"lines"`
+	Old       string `json:"old_text"`
+	New       string `json:"new_text"`
+}
+
+// Do does what a call asks for, without a transaction. An error means that
+// nothing can be said of it now, as when ctx has ended.
+func (t *Tools) Do(ctx context.Context, c Call) (Result, error) {
+	var a args
+	if json.Unmarshal(c.Args, &a) != nil {
+		return Result{Say: "bad_arguments", Refused: true}, nil
+	}
+	var res Result
+	var err error
+	switch c.Name {
+	case RunCommand:
+		res, err = t.run(ctx, c, a)
+	case Process:
+		res, err = t.process(ctx, c, a)
+	case ReadFile:
+		res, err = t.read(ctx, c, a)
+	case EditFile:
+		res, err = t.edit(ctx, c, a)
+	default:
+		return Result{}, fmt.Errorf("%s is no tool for a Space", c.Name)
+	}
+	if r, ok := errors.AsType[refusal](err); ok {
+		r.Refused = true
+		return r.Result, nil
+	}
+	return res, err
+}
+
+// Settle writes what goes with a result, in the transaction that writes that,
+// and returns the result as it then is.
+func (t *Tools) Settle(ctx context.Context, tx pgx.Tx, r Result) (Result, error) {
+	if r.begun == nil && r.over == nil {
+		return r, nil
+	}
+	q := dbq.New(tx)
+	// Whoever tells of an end holds this first and then the row.
+	if err := q.LockInstallation(ctx); err != nil {
+		return Result{}, err
+	}
+	if r.begun != nil {
+		return r, t.goesOn(ctx, q, *r.begun)
+	}
+	n, err := q.TakeFromBackground(ctx, dbq.TakeFromBackgroundParams{SpaceID: r.over.space, ProcessID: r.over.id})
+	if err != nil {
+		return Result{}, fmt.Errorf("take command %s from the background: %w", r.over.id, err)
+	}
+	if n == 0 {
+		return Result{Say: "process_told", Space: r.Space, Command: r.Command}, nil
+	}
+	return r, nil
+}
+
+func (t *Tools) goesOn(ctx context.Context, q *dbq.Queries, c command) error {
+	err := q.PutInBackground(ctx, dbq.PutInBackgroundParams{ProcessID: c.id, SpaceID: c.space, SpaceName: c.name, Command: c.line, MemberID: c.by, Now: t.Clock.Now()})
+	if err != nil {
+		return fmt.Errorf("put command %s in the background: %w", c.id, err)
+	}
+	return nil
+}
+
+// Interrupted is the result of a call that has none, because the core or the
+// agent's work was stopped in the middle of it. It is part of the transaction
+// that writes the result.
+func (t *Tools) Interrupted(ctx context.Context, tx pgx.Tx, c Call) (Result, error) {
+	switch c.Name {
+	case RunCommand:
+		q, id := dbq.New(tx), processID(c.ID)
+		was, err := q.ProcessOf(ctx, dbq.ProcessOfParams{ProcessID: id, AgentID: c.Agent})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Result{Say: "command_no_trace", Refused: true}, nil
+		}
+		if err != nil {
+			return Result{}, fmt.Errorf("look up command %s: %w", id, err)
+		}
+		var a args
+		_ = json.Unmarshal(c.Args, &a) // it ran, so they were read before
+		return Result{Say: "command_uncertain", Refused: true, Space: was.Name, Command: events.Command{ID: id}},
+			t.goesOn(ctx, q, command{id, was.SpaceID, was.Name, line(a.Command, maxCommand), c.Member})
+	case EditFile:
+		return Result{Say: "edit_uncertain", Refused: true}, nil
+	case Process:
+		var a args
+		if json.Unmarshal(c.Args, &a) == nil && (a.Action == actionInput || a.Action == actionStop) {
+			return Result{Say: "process_uncertain", Refused: true}, nil
+		}
+	}
+	return Result{Say: "interrupted", Refused: true}, nil
+}
+
+// Halt stops the command a call waits for, since the agent was told to stop.
+// One that is in the background already goes on.
+func (t *Tools) Halt(ctx context.Context, c Call) {
+	if c.Name != RunCommand {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), haltWithin)
+	defer cancel()
+	id := processID(c.ID)
+	was, err := dbq.New(t.Pool).ProcessOf(ctx, dbq.ProcessOfParams{ProcessID: id, AgentID: c.Agent})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return
+	}
+	if err == nil {
+		_, err = t.Spaces.As(c.Agent).Stop(ctx, was.SpaceID, id)
+	}
+	if err != nil {
+		t.Log.Warn("stop the command of an agent that was stopped", "id", id, "err", err)
+	}
+}
+
+// here is an agent in a Space.
+type here struct {
+	space.Agent
+	t    *Tools
+	id   uuid.UUID
+	name string
+}
+
+// at finds the Space a call names, and refuses when nothing can be done there.
+func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
+	all, err := t.Spaces.As(c.Agent).Spaces(ctx)
+	if err != nil {
+		return here{}, err
+	}
+	if len(all) == 0 {
+		return here{}, no(Result{Say: "space_none"})
+	}
+	names := make([]string, len(all))
+	for i, s := range all {
+		names[i] = called(s)
+	}
+	i := byDefault(all)
+	if name = rooms.Plain(name, maxShown); name != "" {
+		if i = slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, name) }); i < 0 {
+			return here{}, no(Result{Say: "space_unknown", Space: rooms.Plain(name, 60), Names: names})
+		}
+	}
+	if i < 0 {
+		return here{}, no(Result{Say: "space_which", Names: names})
+	}
+	return t.in(c, all[i])
+}
+
+func (t *Tools) in(c Call, s space.Granted) (here, error) {
+	h := here{t.Spaces.As(c.Agent), t, s.ID, called(s)}
+	if s.State != space.StateConnected {
+		return h, no(Result{Say: "space_away", Space: h.name, State: s.State})
+	}
+	if c.At != nil {
+		c.At(h.name)
+	}
+	return h, nil
+}
+
+// holding finds the Space that has a command of the agent's.
+func (t *Tools) holding(ctx context.Context, c Call, id string) (here, error) {
+	was, err := dbq.New(t.Pool).ProcessOf(ctx, dbq.ProcessOfParams{ProcessID: id, AgentID: c.Agent})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return here{}, fmt.Errorf("look up a command: %w", err)
+	}
+	if err == nil && !was.Ending {
+		all, err := t.Spaces.As(c.Agent).Spaces(ctx)
+		if err != nil {
+			return here{}, err
+		}
+		if i := slices.IndexFunc(all, func(s space.Granted) bool { return s.ID == was.SpaceID }); i >= 0 {
+			return t.in(c, all[i])
+		}
+	}
+	return here{}, no(Result{Say: "process_unknown", Command: events.Command{ID: rooms.Plain(id, 60)}})
+}
+
+// state is how a Space stands after a call to it failed; empty when the agent
+// does not have it any more.
+func (h here) state(ctx context.Context) (space.State, error) {
+	all, err := h.Spaces(context.WithoutCancel(ctx))
+	for _, s := range all {
+		if s.ID == h.id {
+			return s.State, nil
+		}
+	}
+	return "", err
+}
+
+var errNoAnswer = errors.New("the machine does not answer")
+
+// within bounds how long a machine has for something.
+func within(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, d, errNoAnswer)
+}
+
+// refused turns the error of a call to a Space into what the agent is told.
+// ctx is the one the call was made with, from within, and lost names the text
+// for when the machine went away in the middle.
+func (h here) refused(ctx context.Context, err error, lost string) error {
+	silent := errors.Is(context.Cause(ctx), errNoAnswer)
+	if ctx.Err() != nil && !silent {
+		return ctx.Err()
+	}
+	if errors.Is(err, space.ErrNotFound) {
+		return no(Result{Say: "space_gone", Space: h.name})
+	}
+	if bad, ok := errors.AsType[*space.InvalidError](err); ok {
+		return no(Result{Say: "space_refused", Space: h.name, Reason: bad.Reason})
+	}
+	if silent || errors.Is(err, space.ErrNotConnected) || errors.Is(err, space.ErrUncertain) {
+		state, err := h.state(ctx)
+		if err != nil {
+			return err
+		}
+		if state == "" {
+			return no(Result{Say: "space_gone", Space: h.name})
+		}
+		return no(Result{Say: lost, Space: h.name, State: state})
+	}
+	return err
+}

@@ -49,6 +49,7 @@ export function RoomTalk({
       who={who}
       present={present}
       since={working?.workingSince}
+      place={working?.workingIn}
       room
       head={
         <>

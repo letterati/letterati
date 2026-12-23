@@ -123,7 +123,7 @@ const history = `-- name: History :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, m.person_id AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2)
-  AND (e.kind <> 'pass' OR m.person_id = $3)
+  AND (e.kind NOT IN ('pass', 'command') OR m.person_id = $3)
   AND ($4::uuid IS NULL OR e.kind = 'message' AND e.author_id <> $4
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4))
 ORDER BY e.id DESC
@@ -144,8 +144,9 @@ type HistoryRow struct {
 }
 
 // What happened in a conversation before an event, the latest first; before
-// is 0 for the end. What another agent told itself is not for this one. With
-// missed_by it is only what was said without that member.
+// is 0 for the end. What another agent told itself, and how its commands ended,
+// is not for this one. With missed_by it is only what was said without that
+// member.
 func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow, error) {
 	rows, err := q.db.Query(ctx, history,
 		arg.ConversationID,

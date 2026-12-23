@@ -26,6 +26,7 @@ const (
 	KindRenamed = "renamed" // Renamed
 	KindStopped = "stopped" // Stopped
 	KindPass    = "pass"    // Pass
+	KindCommand = "command" // Command, by the agent that started it
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -70,6 +71,41 @@ type Pass struct {
 	// when it is renamed.
 	Topic string `json:"topic"`
 }
+
+// Command is how a command of an agent's ended in a Space, after the call that
+// started it was answered. Only that agent is told. What the machine said is
+// cleaned and cut before it gets here; the words are in internal/prompt.
+type Command struct {
+	ID string `json:"id"`
+	// Space is what the Space was called.
+	Space string `json:"space"`
+	// Command is its beginning.
+	Command string `json:"command,omitempty"`
+	// State is one of internal/space's, or one of the two below.
+	State    string `json:"state"`
+	ExitCode int    `json:"exit_code,omitempty"`
+	// Reason is why it did not run, or why nobody saw it end, where the
+	// machine says.
+	Reason string `json:"reason,omitempty"`
+	TookMS int64  `json:"took_ms,omitempty"`
+	// Output is the end of what it printed, which is all of it unless Cut is
+	// set. Size is how much that was, in bytes, and Path the file in the Space
+	// that has it.
+	Output string `json:"output,omitempty"`
+	Size   int64  `json:"size,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Cut    bool   `json:"cut,omitempty"`
+	// Room is what the room was called that the command was started in, when
+	// the agent is told elsewhere: it is not there any more.
+	Room string `json:"room,omitempty"`
+}
+
+const (
+	// CommandUnknown means that the machine knows nothing of the command.
+	CommandUnknown = "unknown"
+	// CommandGone means that the agent does not have the Space any more.
+	CommandGone = "gone"
+)
 
 // Nap tells an agent that nobody has said anything for a while, so that it may
 // look back. It belongs to no conversation, and no page is told of it.
@@ -188,6 +224,21 @@ func deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, wake
 	return nil
 }
 
+// Hold puts an event into the inbox of a member that has to wake for it, but
+// cannot yet: its room is stopped. Resume wakes it.
+func Hold(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID) error {
+	return deliver(ctx, tx, event, member, true)
+}
+
+// Resume wakes those in a conversation that Hold kept something for. The user
+// has just said something there, and whoever that is for goes first.
+func Resume(ctx context.Context, tx pgx.Tx, conversation uuid.UUID, now time.Time) error {
+	if err := dbq.New(tx).WakeForCommands(ctx, dbq.WakeForCommandsParams{ConversationID: conversation, DueAt: now.Add(maxWait), Now: now}); err != nil {
+		return fmt.Errorf("schedule the wakes of a room that goes on: %w", err)
+	}
+	return nil
+}
+
 // Wake delivers an event and wakes the member at a time, or with a wake that
 // comes before it.
 func Wake(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, now, at time.Time) error {
@@ -225,7 +276,8 @@ func WakeWhenQuiet(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID
 	return nil
 }
 
-// After lists the first events behind one, of all conversations, in order.
+// After lists the first events behind one, of all conversations, in order. Like
+// Before it is for the user, who is not told of an agent's commands.
 func After(ctx context.Context, db dbq.DBTX, id int64, most int) ([]Event, error) {
 	rows, err := dbq.New(db).EventsAfter(ctx, dbq.EventsAfterParams{After: id, Most: int32(most)}) //nolint:gosec // a page
 	if err != nil {

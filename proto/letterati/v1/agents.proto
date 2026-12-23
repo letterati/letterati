@@ -52,6 +52,8 @@ message Agent {
   ChatModel model = 9;
   // How many messages the user has not read in its main conversation.
   int32 unread = 10;
+  // The Space it is at work in at the moment, by name, if it is in one.
+  string working_in = 11;
 }
 
 message ChatModel {

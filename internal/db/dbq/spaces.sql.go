@@ -211,6 +211,45 @@ func (q *Queries) InsertSpace(ctx context.Context, arg InsertSpaceParams) error 
 	return err
 }
 
+const listBackground = `-- name: ListBackground :many
+SELECT b.process_id, b.space_id, b.space_name, b.command, b.member_id, b.started_at, m.person_id AS agent_id
+FROM background_commands b JOIN members m ON m.id = b.member_id
+ORDER BY b.started_at, b.process_id
+`
+
+type ListBackgroundRow struct {
+	BackgroundCommand BackgroundCommand
+	AgentID           uuid.UUID
+}
+
+func (q *Queries) ListBackground(ctx context.Context) ([]ListBackgroundRow, error) {
+	rows, err := q.db.Query(ctx, listBackground)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBackgroundRow
+	for rows.Next() {
+		var i ListBackgroundRow
+		if err := rows.Scan(
+			&i.BackgroundCommand.ProcessID,
+			&i.BackgroundCommand.SpaceID,
+			&i.BackgroundCommand.SpaceName,
+			&i.BackgroundCommand.Command,
+			&i.BackgroundCommand.MemberID,
+			&i.BackgroundCommand.StartedAt,
+			&i.AgentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEndingProcesses = `-- name: ListEndingProcesses :many
 SELECT process_id FROM space_processes WHERE space_id = $1 AND (ending OR agent_id IS NULL)
 `
@@ -501,6 +540,33 @@ func (q *Queries) OwnsProcess(ctx context.Context, arg OwnsProcessParams) (bool,
 	return exists, err
 }
 
+const processOf = `-- name: ProcessOf :one
+SELECT p.space_id, s.name, p.ending FROM space_processes p JOIN spaces s ON s.id = p.space_id
+WHERE p.process_id = $1 AND p.agent_id = $2::uuid
+ORDER BY p.started_at DESC
+LIMIT 1
+`
+
+type ProcessOfParams struct {
+	ProcessID string
+	AgentID   uuid.UUID
+}
+
+type ProcessOfRow struct {
+	SpaceID uuid.UUID
+	Name    string
+	Ending  bool
+}
+
+// Where an agent started a command. ending says that the Space was taken back
+// since.
+func (q *Queries) ProcessOf(ctx context.Context, arg ProcessOfParams) (ProcessOfRow, error) {
+	row := q.db.QueryRow(ctx, processOf, arg.ProcessID, arg.AgentID)
+	var i ProcessOfRow
+	err := row.Scan(&i.SpaceID, &i.Name, &i.Ending)
+	return i, err
+}
+
 const putGrant = `-- name: PutGrant :exec
 INSERT INTO space_grants (space_id, agent_id, mode, note, main, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -523,6 +589,33 @@ func (q *Queries) PutGrant(ctx context.Context, arg PutGrantParams) error {
 		arg.Mode,
 		arg.Note,
 		arg.Main,
+		arg.Now,
+	)
+	return err
+}
+
+const putInBackground = `-- name: PutInBackground :exec
+INSERT INTO background_commands (process_id, space_id, space_name, command, member_id, started_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT DO NOTHING
+`
+
+type PutInBackgroundParams struct {
+	ProcessID string
+	SpaceID   uuid.UUID
+	SpaceName string
+	Command   string
+	MemberID  uuid.UUID
+	Now       time.Time
+}
+
+func (q *Queries) PutInBackground(ctx context.Context, arg PutInBackgroundParams) error {
+	_, err := q.db.Exec(ctx, putInBackground,
+		arg.ProcessID,
+		arg.SpaceID,
+		arg.SpaceName,
+		arg.Command,
+		arg.MemberID,
 		arg.Now,
 	)
 	return err
@@ -565,6 +658,24 @@ type SetMainParams struct {
 func (q *Queries) SetMain(ctx context.Context, arg SetMainParams) error {
 	_, err := q.db.Exec(ctx, setMain, arg.SpaceID, arg.AgentID)
 	return err
+}
+
+const takeFromBackground = `-- name: TakeFromBackground :execrows
+DELETE FROM background_commands WHERE space_id = $1 AND process_id = $2
+`
+
+type TakeFromBackgroundParams struct {
+	SpaceID   uuid.UUID
+	ProcessID string
+}
+
+// Whoever deletes the row tells the agent how the command ended.
+func (q *Queries) TakeFromBackground(ctx context.Context, arg TakeFromBackgroundParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeFromBackground, arg.SpaceID, arg.ProcessID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateSpace = `-- name: UpdateSpace :exec

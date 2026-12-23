@@ -95,6 +95,8 @@ type Line struct {
 	// and Topic what the room was called.
 	ToMain bool
 	Topic  string
+	// Command is how one of the agent's own commands ended.
+	Command events.Command
 }
 
 // Call is an agent at work in a conversation: what it does there with one call
@@ -543,6 +545,8 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var r events.Renamed
 		err = e.Decode(&r)
 		l.Text = r.Topic
+	case events.KindCommand:
+		err = e.Decode(&l.Command)
 	case events.KindStopped:
 	default:
 		err = errors.New("unknown kind " + e.Kind)

@@ -25,6 +25,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/server` | HTTP: the API, a health check, the Web UI's files and their security policy |
 | `internal/space` | The Spaces: machines on which agents run programs, the connection to each, and which agent has which |
 | `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space |
+| `internal/spacetools` | What an agent works with in its Spaces, and the watch over its commands in the background |
 | `internal/testpg` | A Postgres database of its own for each test |
 | `internal/testssh` | A user of its own on a machine with SSH for each test |
 | `internal/timeline` | What an agent went through, and what a model was shown of it |
@@ -67,6 +68,8 @@ mise run ci         # everything, before every commit
 - `internal/space` alone speaks the daemon's protocol, `proto/letterati/space/`. It is not the pages' API, and neither package uses the other's types.
 - An old and a new daemon meet on one machine, with commands of the old one still running. What they share, the protocol and the files in `~/.letterati`, is only ever added to.
 - The daemon is not trusted: agents have the run of its machine. Bound and clean what it says, and send it no secret of the core's.
+- No call to a machine is made within a transaction. The work comes first and its result after it; a core killed in between tells the agent what is known, and never does the work again on its own.
+- A command that goes on in the background has a row in `background_commands` until the agent has been told how it ended. Whoever deletes the row tells it, in the same transaction.
 - Never log a private key, a command, its output or a file's contents.
 - `go build` and `go run` make a core without the daemon, which connects to no Space; `mise run build` and `mise run dev` put it in.
 

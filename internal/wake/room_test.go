@@ -40,7 +40,11 @@ type house struct {
 
 func newHouse(t *testing.T, names ...string) *house {
 	t.Helper()
-	w := newWorld(t)
+	return newWorld(t).house(names...)
+}
+
+func (w *world) house(names ...string) *house {
+	w.t.Helper()
 	h := &house{world: w, rooms: rooms.New(w.pool, w.clock, w.bell), ids: map[string]uuid.UUID{}, minds: map[string]map[string][]llm.ToolCall{}, requests: map[string][]llm.Request{}}
 	others := map[string]reply{}
 	for _, name := range names {
@@ -63,7 +67,7 @@ func newHouse(t *testing.T, names ...string) *house {
 }
 
 // think answers what was heard last, once: it calls again only what did not
-// run. So it answers the same whenever it is asked.
+// run, and nothing it does not have or was told not to. So it answers the same whenever it is asked.
 func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Result, error) {
 	h.mu.Lock()
 	h.requests[name] = append(h.requests[name], req)
@@ -83,7 +87,7 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 	var plan []llm.ToolCall
 	done := map[string]bool{}
 	for _, m := range req.Messages[:req.History] {
-		if m.Result != nil && !m.Result.IsError {
+		if m.Result != nil && (!m.Result.IsError || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "Do not just run it again")) {
 			done[m.Result.Name] = true
 		}
 		if m.Role != llm.RoleUser {

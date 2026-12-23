@@ -20,6 +20,8 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/wake"
 )
@@ -58,6 +60,8 @@ type world struct {
 	agents *agents.Store
 	runner *wake.Runner
 	stop   func()
+	// spaces are the core's; nil when it has none.
+	spaces func() *space.Manager
 	// first is whom a letter is to that names nobody.
 	first uuid.UUID
 
@@ -96,7 +100,13 @@ func (w *world) Generate(ctx context.Context, t llm.Target, req llm.Request) (ll
 func newWorld(t *testing.T, script ...reply) *world {
 	t.Helper()
 	t.Parallel()
-	w := &world{t: t, pool: testpg.Pool(t), clock: clock.NewFake(start), bell: &bell.Bell{}, first: uuid.New(), script: script, target: llm.Target{Provider: "openai", Model: "m"}}
+	return worldIn(t, testpg.Pool(t), &bell.Bell{}, nil, script...)
+}
+
+// worldIn is a world in a database, with Spaces unless they are nil.
+func worldIn(t *testing.T, pool *pgxpool.Pool, ring *bell.Bell, spaces func() *space.Manager, script ...reply) *world {
+	t.Helper()
+	w := &world{t: t, pool: pool, clock: clock.NewFake(start), bell: ring, spaces: spaces, first: uuid.New(), script: script, target: llm.Target{Provider: "openai", Model: "m"}}
 	if _, err := dbq.New(w.pool).EnsureInstallation(t.Context(), start); err != nil {
 		t.Fatal(err)
 	}
@@ -112,8 +122,13 @@ func (w *world) run() {
 	if w.core != nil {
 		pool = w.core
 	}
+	log := slog.New(slog.DiscardHandler)
+	var tools *spacetools.Tools
+	if w.spaces != nil {
+		tools = spacetools.New(spacetools.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces()})
+	}
 	w.runner = wake.New(wake.Options{
-		Pool: pool, Clock: w.clock, Log: slog.New(slog.DiscardHandler), Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep,
+		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep,
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
@@ -126,9 +141,12 @@ func (w *world) run() {
 			return w.target, err
 		},
 	})
-	done := make(chan struct{})
-	go func() { w.runner.Run(ctx); close(done) }()
-	w.stop = sync.OnceFunc(func() { cancel(); <-done })
+	var running sync.WaitGroup
+	running.Go(func() { w.runner.Run(ctx) })
+	if tools != nil {
+		running.Go(func() { tools.Run(ctx) })
+	}
+	w.stop = sync.OnceFunc(func() { cancel(); running.Wait() })
 	w.t.Cleanup(func() { w.stop() })
 }
 

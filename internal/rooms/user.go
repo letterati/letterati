@@ -90,7 +90,10 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if _, err := q.MarkRead(ctx, dbq.MarkReadParams{EventID: w.event, ConversationID: &p.ID}); err != nil {
 		return err
 	}
-	return p.tell(ctx, tx, w)
+	if err := p.tell(ctx, tx, w); err != nil || p.StoppedAt == nil {
+		return err
+	}
+	return events.Resume(ctx, tx, p.ID, now)
 }
 
 // change does something about a room.
