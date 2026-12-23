@@ -22,6 +22,18 @@ CREATE TABLE memories (
 -- stays the same, and with it the provider's cache.
 ALTER TABLE contexts ADD COLUMN memory text NOT NULL DEFAULT '';
 
+-- nap: the two have been quiet for a while, and the agent may look back. It
+-- happens in no conversation, and is nobody's doing.
+ALTER TABLE events DROP CONSTRAINT events_kind_check;
+ALTER TABLE events ADD CONSTRAINT events_kind_check CHECK (kind IN ('letter', 'message', 'nap'));
+
 -- +goose Down
 ALTER TABLE contexts DROP COLUMN memory;
 DROP TABLE memories;
+DELETE FROM context_items i USING timeline t, events e
+WHERE t.agent_id = i.agent_id AND t.seq = i.seq AND e.id = t.event_id AND e.kind = 'nap';
+DELETE FROM timeline t USING events e WHERE e.id = t.event_id AND e.kind = 'nap';
+DELETE FROM deliveries d USING events e WHERE e.id = d.event_id AND e.kind = 'nap';
+DELETE FROM events WHERE kind = 'nap';
+ALTER TABLE events DROP CONSTRAINT events_kind_check;
+ALTER TABLE events ADD CONSTRAINT events_kind_check CHECK (kind IN ('letter', 'message'));

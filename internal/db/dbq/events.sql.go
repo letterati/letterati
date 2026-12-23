@@ -273,6 +273,50 @@ func (q *Queries) LastEvent(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const listQuiet = `-- name: ListQuiet :many
+SELECT m.id AS member_id, heard.id AS heard_id, last.occurred_at AS since
+FROM agents a
+JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
+CROSS JOIN LATERAL (
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id ORDER BY e.id DESC LIMIT 1
+) last
+CROSS JOIN LATERAL (
+    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id ORDER BY e.id DESC LIMIT 1
+) heard
+WHERE a.awake_at IS NOT NULL AND a.problem IS NULL
+  AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
+  AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id)
+`
+
+type ListQuietRow struct {
+	MemberID uuid.UUID
+	HeardID  int64
+	Since    time.Time
+}
+
+// The agents that rest and have not taken a nap since the user last said
+// something in their main conversation, with that and the time of the last
+// thing either of them said.
+func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
+	rows, err := q.db.Query(ctx, listQuiet)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListQuietRow
+	for rows.Next() {
+		var i ListQuietRow
+		if err := rows.Scan(&i.MemberID, &i.HeardID, &i.Since); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWakes = `-- name: ListWakes :many
 SELECT member_id, due_at, since FROM wakes ORDER BY due_at
 `

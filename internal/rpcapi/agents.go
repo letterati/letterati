@@ -165,14 +165,20 @@ func (s *conversationService) events(ctx context.Context, found []events.Event) 
 	return told(found, list)
 }
 
+// told is what a page is told of what happened: what was said. The rest
+// happens in no conversation.
 func told(found []events.Event, list []agents.Agent) ([]*letterativ1.Event, error) {
-	out := make([]*letterativ1.Event, len(found))
-	for i, e := range found {
+	var out []*letterativ1.Event
+	for _, e := range found {
+		if e.Conversation == uuid.Nil {
+			continue
+		}
 		byAgent := slices.ContainsFunc(list, func(a agents.Agent) bool { return a.ID == e.Author })
-		var err error
-		if out[i], err = event(e, byAgent); err != nil {
+		one, err := event(e, byAgent)
+		if err != nil {
 			return nil, err
 		}
+		out = append(out, one)
 	}
 	return out, nil
 }

@@ -60,6 +60,12 @@ func (v Voice) Say(name string) string { return v.write(name, words{}) }
 // Memory tells what became of a call about the agent's memory.
 func (v Voice) Memory(r memory.Result) string { return v.write(r.Say, words{Memory: r}) }
 
+// Nap tells the agent that it may look back, and how many characters its list
+// has.
+func (v Voice) Nap(size int) string {
+	return v.write("nap", words{Memory: memory.Result{Size: size}})
+}
+
 func (v Voice) write(name string, w words) string {
 	t := texts[v.Language]
 	if t == nil {
@@ -140,9 +146,7 @@ func (v Voice) message(it timeline.Entry) (llm.Message, error) {
 		if err := it.Decode(&n); err != nil {
 			return llm.Message{}, err
 		}
-		// The user's role, though it is not theirs: some providers move the
-		// notes of a developer to the front, and this one has its place.
-		return llm.Message{Role: llm.RoleUser, Text: v.write("note", words{Text: n.Text})}, nil
+		return v.note(n.Text), nil
 	case timeline.KindSummary:
 		var s timeline.Summary
 		if err := it.Decode(&s); err != nil {
@@ -151,6 +155,12 @@ func (v Voice) message(it timeline.Entry) (llm.Message, error) {
 		return llm.Message{Role: llm.RoleUser, Text: v.write("summary", words{When: v.Time(it.KnownAt, s.TZ), Text: s.Text})}, nil
 	}
 	return llm.Message{}, fmt.Errorf("entry %d: a context does not show a %q", it.Seq, it.Kind)
+}
+
+// note has the user's role, though it is not theirs: some providers move the
+// notes of a developer to the front, and this one has its place.
+func (v Voice) note(text string) llm.Message {
+	return llm.Message{Role: llm.RoleUser, Text: v.write("note", words{Text: text})}
 }
 
 func (v Voice) heard(e *events.Event) (llm.Message, error) {
@@ -171,6 +181,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		w.Text = m.Text
+	case events.KindNap:
+		var n events.Nap
+		if err := e.Decode(&n); err != nil {
+			return llm.Message{}, err
+		}
+		return v.note(n.Text), nil
 	default:
 		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
 	}

@@ -126,7 +126,11 @@ func TestAContextFromBeforeThereWasMemory(t *testing.T) {
 	if err != nil || c.Memory != "" || c.System != "You are Ferney." {
 		t.Errorf("context %+v %v", c, err)
 	}
-	exec("INSERT INTO memories VALUES ('" + agent + "', '', 1, 'a', 1, now())")
+	exec("INSERT INTO memories VALUES ('"+agent+"', '', 1, 'a', 1, now())",
+		`INSERT INTO events (request_id, kind, payload, occurred_at, tz) VALUES ('nap', 'nap', '{"text":"Rest."}', now(), '')`,
+		"INSERT INTO deliveries SELECT id, '"+member+"', 'handled', true FROM events",
+		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id) SELECT '"+agent+"', 2, 'heard', now(), '"+thinks+"', id FROM events",
+		"INSERT INTO context_items VALUES ('"+thinks+"', 2, '"+agent+"', 2)")
 	if _, err := m.DownTo(ctx, 6); err != nil {
 		t.Fatalf("and back: %v", err)
 	}

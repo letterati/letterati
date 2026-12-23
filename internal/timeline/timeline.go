@@ -74,6 +74,8 @@ type Note struct {
 // up again, which would wear it down.
 type Summary struct {
 	Text string `json:"text"`
+	// Nap means that it was the last step of a nap, which has what it cost.
+	Nap bool `json:"nap,omitempty"`
 	// TZ is the zone the user was in.
 	TZ       string    `json:"tz,omitempty"`
 	Provider string    `json:"provider"`
