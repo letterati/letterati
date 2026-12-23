@@ -34,7 +34,7 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 			}
 			one := &letterativ1.RoomMember{AgentId: m.Agent.String(), Problem: problem(p)}
 			if since := o.Runner.WorkingSince(m.ID); !since.IsZero() {
-				one.WorkingSince = timestamppb.New(since)
+				one.WorkingSince, one.WorkingIn = timestamppb.New(since), o.Runner.WorkingIn(m.ID)
 			}
 			out[i].Members = append(out[i].Members, one)
 		}

@@ -107,6 +107,7 @@
   "chat_say": "Say something to {name}…",
   "chat_say_more": "Add something…",
   "chat_writing": "{name} is writing",
+  "chat_working_in": "{name} is at work on “{space}”",
   "chat_seconds": "{seconds} s",
   "chat_minutes": "{minutes} min {seconds} s",
   "chat_too_long": "This is too long for one message.",

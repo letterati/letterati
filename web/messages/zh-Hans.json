@@ -107,6 +107,7 @@
   "chat_say": "想和{name}说什么……",
   "chat_say_more": "插一句……",
   "chat_writing": "{name}正在写",
+  "chat_working_in": "{name}正在“{space}”上做事",
   "chat_seconds": "{seconds} 秒",
   "chat_minutes": "{minutes} 分 {seconds} 秒",
   "chat_too_long": "太长了，一条消息放不下。",

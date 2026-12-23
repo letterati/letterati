@@ -127,7 +127,9 @@ type RoomMember struct {
 	// Since when it has been thinking or acting there, if it is.
 	WorkingSince *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=working_since,json=workingSince,proto3" json:"working_since,omitempty"`
 	// Why it cannot go on there, if it cannot.
-	Problem       *ModelProblem `protobuf:"bytes,3,opt,name=problem,proto3" json:"problem,omitempty"`
+	Problem *ModelProblem `protobuf:"bytes,3,opt,name=problem,proto3" json:"problem,omitempty"`
+	// The Space it is at work in at the moment, by name, if it is in one.
+	WorkingIn     string `protobuf:"bytes,4,opt,name=working_in,json=workingIn,proto3" json:"working_in,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -181,6 +183,13 @@ func (x *RoomMember) GetProblem() *ModelProblem {
 		return x.Problem
 	}
 	return nil
+}
+
+func (x *RoomMember) GetWorkingIn() string {
+	if x != nil {
+		return x.WorkingIn
+	}
+	return ""
 }
 
 type OpenRequest struct {
@@ -806,12 +815,14 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\astopped\x18\x04 \x01(\bR\astopped\x12\x16\n" +
 	"\x06unread\x18\x05 \x01(\x05R\x06unread\x12B\n" +
 	"\x0flast_message_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\rlastMessageAt\x123\n" +
-	"\anext_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06nextAt\"\x9e\x01\n" +
+	"\anext_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06nextAt\"\xbd\x01\n" +
 	"\n" +
 	"RoomMember\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12?\n" +
 	"\rworking_since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fworkingSince\x124\n" +
-	"\aproblem\x18\x03 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\"k\n" +
+	"\aproblem\x18\x03 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x1d\n" +
+	"\n" +
+	"working_in\x18\x04 \x01(\tR\tworkingIn\"k\n" +
 	"\vOpenRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tagent_ids\x18\x02 \x03(\tR\bagentIds\x12\x12\n" +

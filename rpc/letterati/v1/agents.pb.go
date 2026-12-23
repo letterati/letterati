@@ -42,7 +42,9 @@ type Agent struct {
 	// The model it has of its own to talk with. Without one it has the default.
 	Model *ChatModel `protobuf:"bytes,9,opt,name=model,proto3" json:"model,omitempty"`
 	// How many messages the user has not read in its main conversation.
-	Unread        int32 `protobuf:"varint,10,opt,name=unread,proto3" json:"unread,omitempty"`
+	Unread int32 `protobuf:"varint,10,opt,name=unread,proto3" json:"unread,omitempty"`
+	// The Space it is at work in at the moment, by name, if it is in one.
+	WorkingIn     string `protobuf:"bytes,11,opt,name=working_in,json=workingIn,proto3" json:"working_in,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -145,6 +147,13 @@ func (x *Agent) GetUnread() int32 {
 		return x.Unread
 	}
 	return 0
+}
+
+func (x *Agent) GetWorkingIn() string {
+	if x != nil {
+		return x.WorkingIn
+	}
+	return ""
 }
 
 type ChatModel struct {
@@ -715,7 +724,7 @@ var File_letterati_v1_agents_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\xe6\x02\n" +
+	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\x85\x03\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -727,7 +736,9 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x14main_conversation_id\x18\b \x01(\tR\x12mainConversationId\x12-\n" +
 	"\x05model\x18\t \x01(\v2\x17.letterati.v1.ChatModelR\x05model\x12\x16\n" +
 	"\x06unread\x18\n" +
-	" \x01(\x05R\x06unreadB\x06\n" +
+	" \x01(\x05R\x06unread\x12\x1d\n" +
+	"\n" +
+	"working_in\x18\v \x01(\tR\tworkingInB\x06\n" +
 	"\x04_hue\"=\n" +
 	"\tChatModel\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +

@@ -34,7 +34,7 @@ func (o Options) agent(a agents.Agent) *letterativ1.Agent {
 		out.Hue = &hue
 	}
 	if since := o.Runner.WorkingSince(a.Member); !since.IsZero() {
-		out.WorkingSince = timestamppb.New(since)
+		out.WorkingSince, out.WorkingIn = timestamppb.New(since), o.Runner.WorkingIn(a.Member)
 	}
 	out.Problem = problem(a.Problem)
 	return out

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 
 import { devices, expect, type Page, test } from "@playwright/test"
 
+import { connected } from "./openrouter"
 import { session } from "./session"
 
 // Ferney and Voltaire are there. The machine is the one `mise run test-ssh`
@@ -213,4 +214,55 @@ test("a deleted Space leaves the machine free, if it could be reached", async ({
   await settings.getByRole("button", { name: "Delete this Space" }).click()
   await settings.getByRole("button", { name: "Delete Once more" }).click()
   await expect(page.getByText("A Space is a Linux machine")).toBeVisible()
+})
+
+/** Has the agent wait there for a file. */
+const command = (file: string, wait: number | null): [string, object] => [
+  "run_command",
+  {
+    command: `until [ -e ${file} ]; do sleep 0.1; done; whoami >> done`,
+    directory: null,
+    input: null,
+    keep_input: null,
+    timeout: null,
+    wait,
+    space: null,
+  },
+]
+
+test("an agent works on it, and the page says where", async ({ page }) => {
+  await page.goto("/admin/spaces")
+  await add(page, "Laptop")
+  run(await commands(page).first().innerText())
+  await button(page, "It’s the same, confirm").click()
+  await expect(part(page, "State").getByText("Connected")).toBeVisible()
+  await button(page, "Give to an agent").click()
+  await button(page, "Ferney").click()
+  await button(page, "Give to Ferney").click()
+  await expect(holder(page, "Ferney").getByText("Exclusive")).toBeVisible()
+
+  const provider = await connected(page)
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
+  const log = page.getByRole("log")
+  const written = Promise.withResolvers<void>()
+  provider.will(
+    { calls: [command("one", 100)] },
+    { calls: [["say", { text: "The first is done." }]], after: written.promise },
+    { calls: [command("two", 0), ["say", { text: "The second takes a while." }]] },
+    { calls: [] },
+    { calls: [["say", { text: "Now it is done, too." }]] },
+  )
+  await page.getByRole("textbox").fill("Do both.")
+  await page.getByRole("textbox").press("Enter")
+  await expect(page.getByText("Ferney is at work on “Laptop”")).toBeVisible({ timeout: 10_000 })
+  run("touch one")
+  await expect(page.getByText("Ferney is writing")).toBeVisible()
+  written.resolve()
+  await expect(log.getByText("The second takes a while.")).toBeVisible()
+  await expect(page.getByText("Ferney is writing")).toBeHidden()
+  run("touch two")
+  await expect(log.getByText("Now it is done, too.")).toBeVisible()
+  await expect(log.getByText("whoami")).toHaveCount(0)
+  expect(run("cat done")).toBe(`${user}\n${user}\n`)
+  provider.close()
 })

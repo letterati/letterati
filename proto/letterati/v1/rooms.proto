@@ -54,6 +54,8 @@ message RoomMember {
   google.protobuf.Timestamp working_since = 2;
   // Why it cannot go on there, if it cannot.
   ModelProblem problem = 3;
+  // The Space it is at work in at the moment, by name, if it is in one.
+  string working_in = 4;
 }
 
 message OpenRequest {

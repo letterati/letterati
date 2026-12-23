@@ -6,7 +6,7 @@ An open-source personal agent. It belongs to one person for the long run, has a 
 
 The name comes from the 18th-century Republic of Letters: a republic without territory, joined by letter, where nobody asked where you came from. People and agents enter this one on the same footing.
 
-> **Early days.** You can now log in, connect a model, wake agents, each with a first letter, and talk with them, one at a time or several in a room. Each keeps a memory of its own and can look up what the two of you said. They can only talk so far: they cannot go online, run anything or remind you.
+> **Early days.** You can now log in, connect a model, wake agents, each with a first letter, and talk with them, one at a time or several in a room. Each keeps a memory of its own and can look up what the two of you said. On a Linux machine you connect and give to them, they run commands and read and change files, and tell you when what takes long is done. They cannot look at pictures or remind you yet.
 
 ## Run it
 
