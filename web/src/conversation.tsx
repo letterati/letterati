@@ -86,8 +86,11 @@ export function Conversation({
 }) {
   const live = useRef<HTMLSpanElement>(null)
   // Asked to be still, the light is drawn only when the page is: it has to
-  // follow the portrait as that scrolls.
+  // follow the portrait as that scrolls or is moved by what grows.
   const [, draw] = useReducer((n: number) => n + 1, 0)
+  const moved = useCallback(() => {
+    if (still.matches) draw()
+  }, [])
   return (
     <div className="relative isolate grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]">
       <Light kind="near" source={live} name={present?.name} hue={present?.hue} working={!!since} />
@@ -113,7 +116,7 @@ export function Conversation({
         room={room}
         work={work}
         live={live}
-        moved={() => still.matches && draw()}
+        moved={moved}
       />
       <footer className="overflow-hidden bg-linear-to-t from-background from-80% px-6 pb-5 [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pb-3.5">
         <div className={cn("mx-auto", work ? wide : narrow)}>
@@ -215,7 +218,7 @@ function Said({
   const said = work && !work.turns ? [] : lines(talk?.events ?? [], sent)
   const rows = weave(said, !!talk?.more, work?.turns ?? { turns: [], more: false })
   const all = rows.flatMap((row) => row.line ?? [])
-  const { box, body, far, down, scrolled, opened, state } = useScroll(all, id, talk?.more)
+  const { box, body, far, down, scrolled, opened, state } = useScroll(all, id, moved, talk?.more)
 
   // The light stands beside the words they said last, or where the next ones
   // will come.
@@ -414,7 +417,7 @@ function Row({
 
 /** Stays with the newest words unless one has gone up to read, and fetches
  * older ones as one comes near the first. */
-function useScroll(all: Line[], conversation: string, more = false) {
+function useScroll(all: Line[], conversation: string, moved: () => void, more = false) {
   const box = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -437,11 +440,12 @@ function useScroll(all: Line[], conversation: string, more = false) {
       size.current = `${b.scrollHeight} ${b.clientHeight}`
       height.current = b.scrollHeight
       if (stick.current) down()
+      moved()
     })
     seen.observe(body.current!)
     seen.observe(box.current!)
     return () => seen.disconnect()
-  }, [down])
+  }, [down, moved])
 
   const first = all[0]?.key
   const last = all.at(-1)
