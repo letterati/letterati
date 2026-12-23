@@ -70,7 +70,7 @@ while read -r what id text; do
 		echo "$text" >>~/toy/heard
 		obey "$text" ;;
 	stop) if [ -n "$turn" ] && [ -z "$stubborn" ]; then [ -z "$asked" ] || echo "withdrawn $asked"; asked=; echo "ended $turn stopped "; turn=; fi ;;
-	answer) echo "$text" >>~/toy/answers; echo "answered $id"; asked=; case "$text" in approved_room*) echo "granted $text" ;; esac; finish "$text" ;;
+	answer) [ "$id" = "$asked" ] || continue; echo "$text" >>~/toy/answers; asked=; case "$text" in approved_room*) echo "granted $text" ;; esac; finish "$text" ;;
 	settle) model="$id" ;;
 	esac
 done
@@ -78,7 +78,7 @@ done
 
 type toySession struct {
 	Turn string
-	// Unread are the inputs and answers there is no sign of yet.
+	// Unread are the inputs there is no sign of yet.
 	Unread []string
 }
 
@@ -127,9 +127,6 @@ func (s *toySession) Line(line []byte) driver.Result {
 	case "taken":
 		s.Unread = slices.DeleteFunc(s.Unread, func(i string) bool { return i == id })
 		h = driver.Taken{Input: id, Turn: rest}
-	case "answered":
-		s.Unread = slices.DeleteFunc(s.Unread, func(i string) bool { return i == id })
-		return driver.Result{}
 	case "did", "big", "nul":
 		key, text, _ := strings.Cut(rest, " ")
 		step := driver.Step{Key: key, Kind: driver.Command, State: driver.Done, Command: "cat", Output: text}
@@ -174,7 +171,6 @@ func (s *toySession) Stop() driver.Result {
 }
 
 func (s *toySession) Answer(request string, d driver.Decision) driver.Result {
-	s.Unread = append(s.Unread, request)
 	return driver.Result{Write: []byte("answer " + request + " " + string(d.How) + " " + d.Reason + "\n")}
 }
 
