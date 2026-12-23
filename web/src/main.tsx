@@ -41,3 +41,8 @@ createRoot(document.getElementById("root")!).render(
     </CSPProvider>
   </StrictMode>,
 )
+
+// Chinese comes in some hundred slices, and a browser fetches those with the
+// characters on the page. The list of them alone is half a megabyte, so it
+// waits until the page is there. Any language of the page may show Chinese.
+void import("@letterati/fonts-sc/index.css")
