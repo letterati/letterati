@@ -881,7 +881,7 @@ func (s *claudeSession) asked(l *claudeLine) {
 	// let out of its sandbox, or an edit be made wherever the text is.
 	switch {
 	case step.Kind == Command && step.Command != "":
-		out.Input = object(claudeBeyond(r.Input, "command", "description"))
+		out.Input = object(claudeBeyond(r.Input, "command", "description", "timeout"))
 	case step.Kind == Edit && step.Files[0].Path != "":
 		out.Input = object(claudeBeyond(r.Input, "file_path", "notebook_path", "old_string", "new_string", "content", "new_source"))
 	case step.Kind != Tool:
