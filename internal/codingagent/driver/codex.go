@@ -220,7 +220,7 @@ func (s *codexSession) next() {
 	switch {
 	case s.Settings.Free:
 		with["approvalPolicy"], with["sandboxPolicy"], s.Wide = "never", map[string]any{"type": "dangerFullAccess"}, true
-	case s.Wide && s.Asks == nil:
+	case s.Wide && !given(s.Asks):
 		// What holds for the thread is what was said last. A new one that is
 		// not kept tells what its configuration would have.
 		s.call(codexCall{What: "probe"}, "thread/start", map[string]any{"cwd": s.Directory, "ephemeral": true})
