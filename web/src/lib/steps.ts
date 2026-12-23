@@ -1,0 +1,189 @@
+import { timestampMs } from "@bufbuild/protobuf/wkt"
+
+import { m } from "@/paraglide/messages"
+import {
+  type CodingFile,
+  CodingFile_Kind as Change,
+  type CodingRequest,
+  CodingRequest_State as Asked,
+  CodingState as State,
+  type CodingStep,
+  CodingStep_Kind as Kind,
+  type CodingTurn,
+} from "@rpc/letterati/v1/coding_agents_pb"
+
+import { last } from "./path"
+import { firstLine, plain } from "./plain"
+
+/** What a step is, in the fewest true words. `what` is what it was done with,
+ * to stand in the place of its own in the sentence; without it the sentence
+ * stands for itself. */
+export interface Words {
+  say(inputs: { what: string }): string
+  what?: string
+  /** It is a command, a file or something else to be read letter by letter. */
+  code?: boolean
+}
+
+type Of = Pick<CodingRequest, "kind" | "command" | "files" | "name">
+
+/** What was asked for: a command, changes to files, or a tool. */
+function asked({ kind, command, files, name }: Of): Pick<Words, "what" | "code"> {
+  if (kind === Kind.COMMAND) return { what: firstLine(command), code: true }
+  if (kind === Kind.EDIT)
+    return files.length === 1
+      ? { what: last(plain(files[0]!.path)), code: true }
+      : { what: m.step_files({ count: files.length }) }
+  return { what: plain(name), code: true }
+}
+
+const answers = {
+  [Asked.UNSPECIFIED]: m.step_asks,
+  [Asked.WAITING]: m.step_asks,
+  [Asked.APPROVED]: m.step_approved,
+  [Asked.APPROVED_ROOM]: m.step_approved_room,
+  [Asked.DENIED]: m.step_denied,
+  [Asked.GONE]: m.step_gone,
+}
+
+const looks: [RegExp, (typeof m)["step_read"], (typeof m)["step_read"]][] = [
+  [/^(read|view|open)/i, m.step_reading, m.step_read],
+  [/^(grep|search)/i, m.step_searching, m.step_searched],
+  [/^(glob|find)/i, m.step_finding, m.step_found],
+  [/^(ls|list)/i, m.step_listing, m.step_listed],
+]
+
+/** `heard` is what the user said, where that is what the step is about. */
+export function words(step: CodingStep, heard?: string): Words {
+  const now = step.state === State.RUNNING
+  const name = plain(step.name)
+  const detail = firstLine(step.detail)
+  switch (step.kind) {
+    case Kind.COMMAND:
+      return {
+        say: now ? m.step_running : m.step_ran,
+        what: firstLine(step.command),
+        code: true,
+      }
+    case Kind.EDIT: {
+      const [file] = step.files
+      if (step.files.length !== 1)
+        return {
+          say: now ? m.step_changing : m.step_changed,
+          what: m.step_files({ count: step.files.length }),
+        }
+      return { say: edited(file!, now), what: last(plain(file!.path)), code: true }
+    }
+    case Kind.LOOK: {
+      const [, doing, did] = looks.find(([it]) => it.test(name)) ?? []
+      if (!doing || !did || !detail) return tool([name, detail].filter(Boolean).join(" "), now)
+      return { say: now ? doing : did, what: detail, code: true }
+    }
+    case Kind.WEB: {
+      if (!detail) return { say: now ? m.step_web_now : m.step_web }
+      const page = /^https?:/.test(detail)
+      const say = page
+        ? now
+          ? m.step_reading
+          : m.step_read
+        : now
+          ? m.step_web_searching
+          : m.step_web_searched
+      return { say, what: detail, code: page }
+    }
+    case Kind.AGENT:
+      return { say: m.step_agent, what: name || firstLine(step.text) }
+    case Kind.PLAN:
+      return {
+        say: () =>
+          m.step_plan({
+            done: step.plan.filter((p) => p.state === 3).length,
+            count: step.plan.length,
+          }),
+      }
+    case Kind.COMPACT:
+      return { say: now ? m.step_compacting : m.step_compacted }
+    case Kind.HEARD:
+      return heard ? { say: m.step_heard, what: firstLine(heard) } : { say: m.step_heard_you }
+    case Kind.ASKED: {
+      const { request } = step
+      if (!request) return { say: m.step_asked }
+      return { say: answers[request.state], ...asked(request) }
+    }
+    case Kind.THOUGHT:
+      return { say: m.step_thought, what: bare(step.text) }
+    case Kind.WORDS:
+    case Kind.NOTICE:
+      return { say: ({ what }) => what, what: bare(step.text) }
+    default:
+      return tool(name, now)
+  }
+}
+
+const tool = (name: string, now: boolean): Words => ({
+  say: now ? m.step_using : m.step_used,
+  what: name,
+  code: true,
+})
+
+const edited = ({ kind }: CodingFile, now: boolean) =>
+  now
+    ? m.step_changing
+    : ({ [Change.CREATE]: m.step_created, [Change.DELETE]: m.step_deleted }[kind as number] ??
+      m.step_changed)
+
+/** The first line of an article without its marks: one line has no headings. */
+const bare = (text: string) =>
+  firstLine(text)
+    .replace(/^(?:#{1,6}|[-*+>]|\d+[.)])\s+/, "")
+    .replace(/(\*\*|__|`)(.+?)\1/g, "$2")
+
+/** How it ended, in a word; nothing when it went well or goes on. */
+export function outcome({ kind, state, exitCode }: CodingStep) {
+  if (kind === Kind.COMMAND && exitCode && state !== State.STOPPED)
+    return m.space_log_code({ code: exitCode })
+  return {
+    [State.FAILED as number]: m.step_failed(),
+    [State.STOPPED]: m.space_log_stopped(),
+    [State.UNANSWERED]: m.step_unanswered(),
+  }[state]
+}
+
+/** How many seconds it took, once it is over. */
+export function took({ startedAt, endedAt }: Pick<CodingTurn, "startedAt" | "endedAt">) {
+  if (!startedAt || !endedAt) return undefined
+  return Math.max(0, Math.round((timestampMs(endedAt) - timestampMs(startedAt)) / 1000))
+}
+
+const folds: Partial<Record<Kind, (inputs: { count: number }) => string>> = {
+  [Kind.COMMAND]: m.steps_commands,
+  [Kind.EDIT]: m.steps_edits,
+  [Kind.LOOK]: m.steps_looks,
+  [Kind.WEB]: m.steps_web,
+  [Kind.TOOL]: m.steps_tools,
+  [Kind.THOUGHT]: m.steps_thoughts,
+}
+
+export type Run = { steps: CodingStep[]; fold?: string }
+
+/** The steps as they are listed: more than four of one kind in a row that are
+ * over make one line. */
+export function runs(steps: CodingStep[]): Run[] {
+  const all: Run[] = []
+  let from = 0
+  for (let i = 1; i <= steps.length; i++) {
+    const [first, next] = [steps[from]!, steps[i]]
+    const say = folds[first.kind]
+    if (next && say && next.kind === first.kind && over(next) && over(first)) continue
+    const row = steps.slice(from, i)
+    if (say && row.length > 4) all.push({ steps: row, fold: say({ count: row.length }) })
+    else all.push(...row.map((step) => ({ steps: [step] })))
+    from = i
+  }
+  return all
+}
+
+const over = ({ state }: CodingStep) => state !== State.RUNNING
+
+/** What each subagent did, by the step it is, and what was done without one. */
+export const byParent = (steps: CodingStep[]) => Map.groupBy(steps, (s) => s.parent)

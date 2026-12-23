@@ -3,6 +3,8 @@ export interface Person {
   id: string
   name: string
   hue?: number
+  /** Stands for its name in the portrait, instead of the first letter. */
+  mark?: string
 }
 
 /** What stands behind an @ that is being written. */

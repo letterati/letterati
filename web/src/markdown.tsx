@@ -1,0 +1,129 @@
+import { Markdown, type MarkdownToJSX } from "markdown-to-jsx/react"
+import { type ComponentProps, memo, type ReactNode } from "react"
+
+import { plain } from "@/lib/plain"
+import { m } from "@/paraglide/messages"
+
+interface Inner {
+  children?: ReactNode
+}
+
+const Outside = ({ href, children }: { href: string } & Inner) => (
+  <a href={href} target="_blank" rel="noreferrer" className="text-primary underline">
+    {children}
+  </a>
+)
+
+const web = (address?: string) => (address && /^https?:\/\//i.test(address) ? address : undefined)
+
+/** A file of the machine it works on, for one, is no page of this one. */
+function Anchor({ href, children }: ComponentProps<"a">) {
+  const to = web(href)
+  return to ? <Outside href={to}>{children}</Outside> : <span title={href}>{children}</span>
+}
+
+/** Showing it would tell its host who reads this, and when. */
+function Picture({ src, alt }: ComponentProps<"img">) {
+  const to = web(typeof src === "string" ? src : undefined)
+  const name = alt || to || ""
+  return to ? <Outside href={to}>{name}</Outside> : <span>{name}</span>
+}
+
+const cell = "border px-2.5 py-1 align-top"
+const list = "grid grid-cols-[minmax(0,1fr)] gap-1 pl-6"
+// The page has a title of its own, over what is said there. Below the first,
+// a heading is as large as the text.
+const Title = ({ children }: Inner) => <h3 className="heading-2 not-first:pt-2">{children}</h3>
+const Heading = ({ children }: Inner) => (
+  <h4 className="not-first:pt-1">
+    <strong>{children}</strong>
+  </h4>
+)
+const Small = ({ children }: Inner) => <h5 className="ui-strong not-first:pt-1">{children}</h5>
+
+/** What an article may be made of. Each takes from the text only what is named
+ * here: no ids, no classes, no styles. */
+const overrides: MarkdownToJSX.Overrides = {
+  a: Anchor,
+  img: Picture,
+  h1: Title,
+  h2: Heading,
+  h3: Small,
+  h4: Small,
+  h5: Small,
+  h6: Small,
+  ul: ({ children }: Inner) => <ul className={`${list} list-disc`}>{children}</ul>,
+  ol: ({ children, start }: ComponentProps<"ol">) => (
+    <ol start={start} className={`${list} list-decimal`}>
+      {children}
+    </ol>
+  ),
+  li: ({ children }: Inner) => (
+    <li className="[&>:is(ul,ol,p+p,pre)]:mt-1 has-[>input]:-ml-5 has-[>input]:list-none">
+      {children}
+    </li>
+  ),
+  input: ({ checked }: ComponentProps<"input">) => (
+    <input type="checkbox" checked={checked} disabled className="mr-1.5 align-middle" />
+  ),
+  blockquote: ({ children }: Inner) => (
+    <blockquote className="grid grid-cols-[minmax(0,1fr)] gap-2 border-l-2 pl-3 text-muted-foreground">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr />,
+  code: ({ children }: Inner) => (
+    <code className="code bg-muted px-1 py-0.5 in-[pre]:bg-transparent in-[pre]:p-0">
+      {children}
+    </code>
+  ),
+  pre: ({ children }: Inner) => (
+    <pre className="code max-w-none! bg-muted px-3 py-2 wrap-anywhere whitespace-pre-wrap">
+      {children}
+    </pre>
+  ),
+  // One that is wider than the page is moved within a frame of its own.
+  table: ({ children }: Inner) => (
+    <section
+      aria-label={m.table_label()}
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the keys scroll it
+      tabIndex={0}
+      className="max-w-none! overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <table className="ui border-collapse wrap-normal">{children}</table>
+    </section>
+  ),
+  th: ({ children, style }: ComponentProps<"th">) => (
+    <th className={`${cell} bg-muted text-left font-semibold`} style={aligned(style)}>
+      {children}
+    </th>
+  ),
+  td: ({ children, style }: ComponentProps<"td">) => (
+    <td className={cell} style={aligned(style)}>
+      {children}
+    </td>
+  ),
+}
+
+const aligned = (style: ComponentProps<"td">["style"]) =>
+  style?.textAlign ? { textAlign: style.textAlign } : undefined
+
+const options: MarkdownToJSX.Options = {
+  overrides,
+  disableParsingRawHTML: true,
+  forceBlock: true,
+  // Lines between two rules at the beginning are words like any other.
+  preserveFrontmatter: true,
+  wrapper: null,
+}
+
+/** What a coding agent wrote, set as an article. It is the word of a stranger:
+ * no HTML of its own, nothing loaded from anywhere, and links only to the
+ * web. */
+export const Article = memo(function Article({ children }: { children: string }) {
+  return (
+    <div className="message grid grid-cols-[minmax(0,1fr)] gap-3 wrap-anywhere *:max-w-[46em]">
+      <Markdown options={options}>{plain(children)}</Markdown>
+    </div>
+  )
+})

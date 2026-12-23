@@ -1,0 +1,162 @@
+import { Code, ConnectError, createClient } from "@connectrpc/connect"
+import { queryOptions, useQuery } from "@tanstack/react-query"
+
+import { m } from "@/paraglide/messages"
+import {
+  type CodingAgent,
+  CodingAgentService,
+  type CodingProblem,
+  CodingProblem_Kind as Problem,
+  type CodingSettings,
+  type CodingStanding,
+  CodingVendor,
+} from "@rpc/letterati/v1/coding_agents_pb"
+import { GrantMode, type Space } from "@rpc/letterati/v1/spaces_pb"
+
+import { transport } from "./core"
+import { locale } from "./look"
+import type { Person } from "./mention"
+import { queries } from "./models"
+import { shared } from "./preference"
+import { known } from "./rooms"
+import { zone } from "./talk"
+
+export const api = createClient(CodingAgentService, transport)
+
+/** Those there are, as everybody else has a name, a letter and a colour. Both
+ * begin with the same letter, so one goes by the last of its own. */
+export const vendors: Record<string, Person & { vendor: CodingVendor }> = {
+  codex: { id: "codex", vendor: CodingVendor.CODEX, name: "Codex", mark: "X", hue: 175 },
+  claude: { id: "claude", vendor: CodingVendor.CLAUDE, name: "Claude Code", mark: "C", hue: 45 },
+}
+
+/** The one in a room, by the id its words have. */
+export const personOf = ({ id, vendor }: CodingAgent): Person => ({
+  ...Object.values(vendors).find((v) => v.vendor === vendor)!,
+  id,
+})
+
+/** Without what a message carries besides. */
+export type Settings = Pick<CodingSettings, "model" | "effort" | "free">
+export const asConfigured: Settings = { model: "", effort: "", free: false }
+
+/** What was chosen last, for the next room. */
+interface Choices {
+  spaceId: string
+  /** By the Space. */
+  directories: Record<string, string>
+  /** By the coding agent. */
+  settings: Record<string, Settings>
+}
+
+const entries = (of: unknown) => Object.entries(of && typeof of === "object" ? of : {})
+
+export function readChoices(kept: string | null): Choices {
+  let found: Record<string, unknown> = {}
+  try {
+    found = (JSON.parse(kept ?? "null") ?? {}) as typeof found
+  } catch {
+    // Then there is none.
+  }
+  const { spaceId } = found
+  return {
+    spaceId: typeof spaceId === "string" ? spaceId : "",
+    directories: Object.fromEntries(
+      entries(found.directories).filter(([, path]) => typeof path === "string"),
+    ),
+    settings: Object.fromEntries(
+      entries(found.settings).flatMap(([id, s]: [string, Partial<Settings> | null]) =>
+        typeof s?.model === "string" && typeof s.effort === "string"
+          ? [[id, { model: s.model, effort: s.effort, free: s.free === true }]]
+          : [],
+      ),
+    ),
+  }
+}
+
+export const choices = shared("letterati.coding", readChoices)
+
+/** Those one can work in: an agent's own are its private place. */
+export const offered = (spaces: Space[]) =>
+  spaces.filter((s) => !s.grants.some((g) => g.mode === GrantMode.EXCLUSIVE))
+
+const looked = (spaceId: string, again = false) =>
+  queryOptions({
+    queryKey: ["coding", "standings", spaceId],
+    queryFn: ({ signal }) => api.lookAround({ spaceId, again }, { signal }),
+    // The core keeps it for as long.
+    staleTime: 5 * 60_000,
+  })
+
+/** How each of them stands on a machine. */
+export const useStandings = (spaceId: string, enabled: boolean) =>
+  useQuery({ ...looked(spaceId), enabled })
+
+export const lookAgain = (spaceId: string) =>
+  queries.fetchQuery({ ...looked(spaceId, true), staleTime: 0 })
+
+export const standingOf = (standings: CodingStanding[] | undefined, vendor: CodingVendor) =>
+  standings?.find((s) => s.vendor === vendor)
+
+const listing = (spaceId: string, path: string) =>
+  queryOptions({
+    queryKey: ["coding", "directory", spaceId, path],
+    queryFn: ({ signal }) => api.listDirectories({ spaceId, path }, { signal }),
+    staleTime: 10_000,
+  })
+
+export const useDirectory = (spaceId: string, path: string, enabled: boolean) =>
+  useQuery({ ...listing(spaceId, path), enabled })
+
+export const isMissing = (error: unknown) =>
+  !!error && ConnectError.from(error).code === Code.NotFound
+
+/** Opens a room with one, and waits until the page knows it. */
+export async function openCoding(request: {
+  id: string
+  spaceId: string
+  directory: string
+  vendor: CodingVendor
+  settings: Settings
+  text: string
+}) {
+  // The core wants a whole path, and says what is not there.
+  const { path } = await queries.fetchQuery(listing(request.spaceId, request.directory))
+  await known(request.id, () =>
+    api.openCodingRoom({
+      ...request,
+      directory: path,
+      timeZone: zone,
+      language: locale.get(),
+    }),
+  )
+}
+
+/** Why it cannot go on, and what the user can do about it. */
+export function trouble(
+  { kind }: CodingProblem,
+  { name, space, directory }: { name: string; space: string; directory: string },
+): { text: string; todo: string } {
+  switch (kind) {
+    case Problem.SIGNED_OUT:
+      return { text: m.coding_signed_out({ name, space }), todo: m.coding_signed_out_do() }
+    case Problem.MISSING:
+      return { text: m.coding_missing({ name, space }), todo: m.coding_missing_do() }
+    case Problem.LIMIT:
+      return { text: m.coding_limit({ name }), todo: m.coding_limit_do() }
+    case Problem.MODEL:
+      return { text: m.coding_no_model(), todo: m.coding_no_model_do() }
+    case Problem.BUSY:
+      return { text: m.coding_busy({ name }), todo: m.coding_again_do() }
+    case Problem.DIRECTORY:
+      return { text: m.coding_no_directory({ directory }), todo: m.coding_no_directory_do() }
+    case Problem.NOT_FREE:
+      return { text: m.coding_not_free_there({ name }), todo: m.coding_not_free_do() }
+    case Problem.ENDED:
+      return { text: m.coding_ended({ name }), todo: m.coding_ended_do() }
+    case Problem.EXCLUSIVE:
+      return { text: m.coding_exclusive({ space }), todo: m.coding_exclusive_do() }
+    default:
+      return { text: m.coding_other({ name }), todo: m.coding_again_do() }
+  }
+}

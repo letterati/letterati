@@ -1,0 +1,175 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { useEffect, useRef } from "react"
+
+import { CodingState, type CodingStep, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+
+import { api } from "./coding"
+import { listen } from "./core"
+import { queries } from "./models"
+import { type Store, store } from "./store"
+import { useTalk } from "./talk"
+import { behind, join, put, type Turns } from "./weave"
+
+interface Watched {
+  now: Store<Turns | undefined>
+  /** The turn that runs, and how far the core has told. */
+  turn?: CodingTurn
+  revision?: bigint
+  busy?: boolean
+  /** Something happened while the latest were on their way. */
+  again?: boolean
+  failed?: boolean
+}
+
+const rooms = new Map<string, Watched>()
+
+function watched(id: string) {
+  let room = rooms.get(id)
+  if (!room) {
+    const now: Store<Turns | undefined> = store<Turns | undefined>(undefined, () => {
+      if (!now.get()) void load(id)
+      return () => {}
+    })
+    room = { now }
+    rooms.set(id, room)
+  }
+  return room
+}
+
+async function load(id: string) {
+  const room = watched(id)
+  if (room.busy) {
+    room.again = true
+    return
+  }
+  room.busy = true
+  do {
+    room.again = false
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each asks for what the one before may have missed
+      const latest = join(room.now.get(), await api.listTurns({ roomId: id }))
+      room.failed = false
+      room.now.set(room.turn ? put(latest, room.turn) : latest)
+    } catch {
+      // The core's next word is the time for another try. Until then the words
+      // are shown without the work.
+      room.failed = true
+      room.now.set(room.now.get() ?? { turns: room.turn ? [room.turn] : [], more: false })
+    }
+  } while (room.again)
+  room.busy = false
+}
+
+listen(({ rooms: told }) => {
+  for (const { id, codingAgent } of told) {
+    const room = rooms.get(id)
+    if (!room || !codingAgent) continue
+    const { turn, revision } = codingAgent
+    const was = room.turn?.id
+    room.turn = turn
+    const now = room.now.get()
+    if (now && turn) room.now.set(put(now, turn))
+    // The turn that runs is told with every word; any other is asked for.
+    const changed = revision !== room.revision && !(turn && turn.id === was)
+    if (now && (changed || room.failed)) void load(id)
+    room.revision = revision
+  }
+})
+
+const fetching = new Set<string>()
+
+async function older(id: string, before: string) {
+  const { now } = watched(id)
+  if (fetching.has(id)) return
+  fetching.add(id)
+  try {
+    const { turns, more } = await api.listTurns({ roomId: id, before })
+    const have = now.get()
+    if (have?.turns[0]?.id === before) now.set({ turns: [...turns, ...have.turns], more })
+  } catch {
+    // Rather the words without the work than none of both.
+    const have = now.get()
+    if (have) now.set({ ...have, more: false })
+  } finally {
+    fetching.delete(id)
+  }
+}
+
+/** What the coding agent of a room did, as far back as the words that are on
+ * the page. */
+export function useTurns(id: string) {
+  const turns = watched(id).now.use()
+  const first = useTalk(id)?.events[0]?.id
+  const before = turns && behind(first, turns) ? turns.turns[0]?.id : undefined
+  useEffect(() => {
+    if (before) void older(id, before)
+  }, [id, before])
+  return turns
+}
+
+interface Steps {
+  steps: CodingStep[]
+  revision: bigint
+  /** What was known of the turn when they were asked for. */
+  known: string
+}
+
+/** Of what changed, each step takes the place it had. */
+export function merge(have: CodingStep[], changed: CodingStep[]) {
+  if (changed.length === 0) return have
+  const steps = new Map(have.map((s) => [s.id, s]))
+  for (const step of changed) steps.set(step.id, step)
+  return [...steps.values()].toSorted((a, b) => Number(a.id - b.id))
+}
+
+/** The steps of a turn. They are asked for once they are shown, and after that
+ * only what changed, whenever the core has told that something did. A subagent
+ * may go on after its turn. */
+export function useSteps({ id: turnId, state }: CodingTurn, revision: bigint) {
+  const queryKey = ["coding", "steps", turnId]
+  const had = queries.getQueryData<Steps>(queryKey)
+  const goes =
+    state === CodingState.RUNNING || had?.steps.some((s) => s.state === CodingState.RUNNING)
+  const known = goes ? String(revision) : "over"
+  const { data, error, isFetching, refetch } = useQuery({
+    queryKey,
+    queryFn: async ({ signal }): Promise<Steps> => {
+      const now = queries.getQueryData<Steps>(queryKey)
+      const next = await api.listSteps({ turnId, afterRevision: now?.revision ?? 0n }, { signal })
+      return { steps: merge(now?.steps ?? [], next.steps), revision: next.revision, known }
+    },
+    staleTime: Infinity,
+    structuralSharing: false,
+  })
+  const asked = useRef<string>(undefined)
+  const late = !!data && data.known !== known
+  useEffect(() => {
+    // One at a time: what changes meanwhile is asked for after it. What failed
+    // is asked for again when there is something new.
+    if (!late || isFetching || asked.current === known) return
+    asked.current = known
+    void refetch()
+  }, [late, isFetching, known, refetch])
+  return { steps: data?.steps, error, retry: () => void refetch() }
+}
+
+/** All of a step, if the list has only its beginning. */
+export function useStep(step: CodingStep) {
+  const { data, error } = useQuery({
+    // Another one in the list means that it has changed.
+    queryKey: ["coding", "step", String(step.id), stamp(step)],
+    queryFn: async ({ signal }) => (await api.getStep({ id: step.id }, { signal })).step ?? step,
+    enabled: step.brief,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  })
+  return { step: step.brief ? data : step, error }
+}
+
+const stamps = new WeakMap<CodingStep, number>()
+let count = 0
+function stamp(step: CodingStep) {
+  let number = stamps.get(step)
+  if (number === undefined) stamps.set(step, (number = ++count))
+  return number
+}

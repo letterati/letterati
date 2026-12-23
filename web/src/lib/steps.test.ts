@@ -1,0 +1,99 @@
+import { create, type MessageInitShape } from "@bufbuild/protobuf"
+import { timestampFromMs } from "@bufbuild/protobuf/wkt"
+import { expect, test } from "vitest"
+
+import {
+  CodingFile_Kind as Change,
+  CodingPlanItem_State as Item,
+  CodingRequest_State as Asked,
+  CodingState as State,
+  CodingStep_Kind as Kind,
+  CodingStepSchema,
+} from "@rpc/letterati/v1/coding_agents_pb"
+
+import { byParent, outcome, runs, took, words } from "./steps"
+
+const step = (init: MessageInitShape<typeof CodingStepSchema>) =>
+  create(CodingStepSchema, { state: State.DONE, ...init })
+const line = (init: MessageInitShape<typeof CodingStepSchema>, heard?: string) => {
+  const { say, what = "" } = words(step(init), heard)
+  return say({ what })
+}
+const { COMMAND, EDIT, LOOK, WEB, TOOL, AGENT, PLAN, HEARD, ASKED, WORDS, THOUGHT } = Kind
+
+test("a step is one line, now or in the past", () => {
+  const command = "\u001b[1mgo test ./...\n| tail"
+  expect(line({ kind: COMMAND, command })).toBe("Ran go test ./...")
+  expect(line({ kind: COMMAND, command, state: State.RUNNING })).toBe("Running go test ./...")
+  expect(line({ kind: LOOK, name: "Read", detail: "a/b.go" })).toBe("Read a/b.go")
+  expect(line({ kind: LOOK, name: "Grep", detail: "main" })).toContain("main")
+  // One nobody has thought of yet.
+  expect(line({ kind: LOOK, name: "Peek", detail: "main" })).toBe("Used Peek main")
+  expect(line({ kind: WEB, detail: "https://example.org/a" })).toBe("Read https://example.org/a")
+  expect(line({ kind: TOOL, name: "mail.send" })).toBe("Used mail.send")
+  expect(line({ kind: AGENT, text: "Look for it.\nAll of it." })).toContain("Look for it.")
+  expect(line({ kind: WORDS, text: "## Now **the** `tests`\nand" })).toBe("Now the tests")
+  expect(line({ kind: THOUGHT, text: "1. First" })).toBe("Thought: First")
+  expect(line({ kind: HEARD }, "And the docs")).toContain("And the docs")
+  expect(line({ kind: HEARD })).not.toBe("")
+})
+
+const file = (path: string, kind = Change.CHANGE) => ({ path, kind })
+
+test("a change names its file, or says how many", () => {
+  expect(line({ kind: EDIT, files: [file("a/b.go")] })).toBe("Changed b.go")
+  expect(line({ kind: EDIT, files: [file("a/b.go", Change.CREATE)] })).toBe("Created b.go")
+  expect(line({ kind: EDIT, files: [file("a/b.go", Change.DELETE)] })).toBe("Deleted b.go")
+  expect(line({ kind: EDIT, files: [file("a"), file("b")] })).toBe("Changed 2 files")
+})
+
+test("a plan says how far it is, and a request how it was answered", () => {
+  const plan = [Item.DONE, Item.DOING, Item.OPEN].map((state) => ({ text: "x", state }))
+  expect(line({ kind: PLAN, plan })).toMatch(/1\D+3/)
+  const request = { kind: COMMAND, command: "git push" }
+  const said = Object.values(Asked)
+    .filter((state) => typeof state === "number")
+    .map((state) => line({ kind: ASKED, request: { ...request, state } }))
+  expect(said.every((s) => s.includes("git push"))).toBe(true)
+  // The first two are both still open.
+  expect(new Set(said).size).toBe(said.length - 1)
+})
+
+test("only what did not go well says so", () => {
+  expect(outcome(step({ kind: COMMAND }))).toBeUndefined()
+  expect(outcome(step({ kind: COMMAND, state: State.RUNNING }))).toBeUndefined()
+  expect(outcome(step({ kind: COMMAND, exitCode: 2, state: State.FAILED }))).toContain("2")
+  expect(outcome(step({ kind: TOOL, state: State.FAILED }))).toBeTruthy()
+  expect(outcome(step({ kind: COMMAND, exitCode: 137, state: State.STOPPED }))).not.toContain("137")
+  expect(outcome(step({ kind: TOOL, state: State.UNANSWERED }))).toBeTruthy()
+})
+
+test("the clocks of two machines never make less than nothing", () => {
+  const at = timestampFromMs
+  expect(took({ startedAt: at(1000), endedAt: at(4400) })).toBe(3)
+  expect(took({ startedAt: at(4000), endedAt: at(1000) })).toBe(0)
+  expect(took({ startedAt: at(4000) })).toBeUndefined()
+})
+
+test("many of one kind make one line, once they are over", () => {
+  let id = 0n
+  const some = (kind: Kind, count: number, state = State.DONE) =>
+    Array.from({ length: count }, () => step({ id: ++id, kind, state }))
+  const sizes = (all: ReturnType<typeof some>) => runs(all).map((r) => r.steps.length)
+  expect(sizes(some(LOOK, 4))).toEqual([1, 1, 1, 1])
+  expect(sizes([...some(LOOK, 5), ...some(COMMAND, 1)])).toEqual([5, 1])
+  expect(sizes([...some(LOOK, 5), ...some(LOOK, 1, State.RUNNING)])).toEqual([5, 1])
+  // What it said is never put away.
+  expect(sizes(some(WORDS, 6))).toEqual([1, 1, 1, 1, 1, 1])
+  expect(runs([])).toEqual([])
+})
+
+test("a subagent has its own steps", () => {
+  const all = byParent([
+    step({ id: 1n, kind: AGENT }),
+    step({ id: 2n, parent: 1n }),
+    step({ id: 3n }),
+  ])
+  expect(all.get(0n)?.map((s) => s.id)).toEqual([1n, 3n])
+  expect(all.get(1n)?.map((s) => s.id)).toEqual([2n])
+})

@@ -1,16 +1,17 @@
 import { Seal } from "@letterati/react"
 import { useMutation } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { Archive, X } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
+import type { CodingAgent } from "@rpc/letterati/v1/coding_agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
 import type { Person } from "@/lib/mention"
 import { api, refreshArchived } from "@/lib/rooms"
 import { Why } from "@/models"
-import { lineOf } from "@/page"
+import { Line, lineOf } from "@/page"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 import {
@@ -53,7 +54,7 @@ export function RoomDialog({
         }
       >
         {shown.map((p) => (
-          <Seal key={p.id} name={p.name} hue={p.hue} size={24} />
+          <Seal key={p.id} {...p} size={24} />
         ))}
         {people.length > shown.length && (
           <span className="caption tabular-nums">+{people.length - shown.length}</span>
@@ -79,7 +80,11 @@ export function RoomDialog({
           <X />
         </DialogClose>
         <Topic key={room.topic} room={room} />
-        <People room={room} people={people} agents={agents} />
+        {room.codingAgent ? (
+          <Where coding={room.codingAgent} name={people[0]!.name} />
+        ) : (
+          <People room={room} people={people} agents={agents} />
+        )}
         {!archived && <PutAway room={room} />}
       </DialogContent>
     </Dialog>
@@ -129,6 +134,29 @@ function Topic({ room }: { room: Room }) {
     </form>
   )
 }
+
+/** Who works there and where, which stays as it is for good. */
+const Where = ({ coding, name }: { coding: CodingAgent; name: string }) => (
+  <section aria-label={m.coding_where()} className="border bg-card">
+    <Line label={m.room_who()}>{name}</Line>
+    <Line label={m.coding_space()}>
+      {coding.spaceId ? (
+        <Link
+          to="/admin/spaces/$spaceId"
+          params={{ spaceId: coding.spaceId }}
+          className="min-w-0 text-primary underline underline-offset-3 wrap-anywhere max-md:py-3"
+        >
+          {coding.spaceName}
+        </Link>
+      ) : (
+        <span className="min-w-0 wrap-anywhere">{coding.spaceName}</span>
+      )}
+    </Line>
+    <Line label={m.coding_directory()}>
+      <code className="code min-w-0 wrap-anywhere">{coding.directory}</code>
+    </Line>
+  </section>
+)
 
 function People({ room, people, agents }: { room: Room; people: Person[]; agents: Agent[] }) {
   const [asked, setAsked] = useState<string>()
@@ -248,7 +276,9 @@ function PutAway({ room }: { room: Room }) {
         <Archive />
         {m.room_archive()}
       </Button>
-      <p className="caption text-muted-foreground">{m.room_archive_note()}</p>
+      <p className="caption text-muted-foreground">
+        {room.codingAgent ? m.coding_archive_note() : m.room_archive_note()}
+      </p>
       {archive.error && <Why reason={{ text: m.models_failed() }} />}
     </div>
   )
