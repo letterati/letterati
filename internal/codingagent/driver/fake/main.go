@@ -1,0 +1,350 @@
+// Command fake speaks as Codex and Claude Code do, as far as package driver
+// uses them, and asks no model. Under the name codex it is `codex app-server`,
+// under the name claude it is `claude -p` with stream-json; tests build it and
+// put it under both names on the PATH of the machine they work with:
+//
+//	go build -o bin/codex ./internal/codingagent/driver/fake
+//	ln bin/codex bin/claude
+//
+// # What it does
+//
+// It follows what it is told, one instruction on each line, one after another:
+//
+//	say <text>             it says that; the last one of a turn is its answer
+//	think <text>           it shows that much of its thinking
+//	run <command>          it runs the command, really, and waits for its end
+//	ask <command>          the same, but it asks for approval first
+//	edit <file> <text>     it makes the text all there is in the file
+//	askedit <file> <text>  the same, but it asks for approval first
+//	read <file>            it reads the file
+//	web <address>          it reads a page: only says so
+//	tool <name> <text>     it uses a tool of the name with the text
+//	asktool <name> <text>  the same, but it asks for approval first
+//	plan <a>; <b>; <c>     it plans that: the first is done, the second under
+//	                       way, the others are open
+//	background <command>   it runs the command and goes on without waiting. As
+//	                       Claude Code, it begins a turn when the command ends,
+//	                       and answers "<command> ended"
+//	subagent <a>; <b>      it starts a subagent, which does these instructions,
+//	                       and waits for it. The last thing it says is its
+//	                       report
+//	background subagent <a>; <b>
+//	                       the same, without waiting
+//	sleep <seconds>        it thinks for that long
+//	compact                it makes its context shorter
+//	settings               it says "model <m>, effort <e>, asks" or "…, free"
+//	instructions           it says what it was started with as instructions
+//	heard                  it says how many inputs its session has had
+//	fail <why>             the turn fails: limit, signedout, model, busy, or
+//	                       any other words, which are then the reason
+//	die                    the program ends at once, with status 3
+//
+// Lines that are none of these are left out, so an instruction may stand among
+// other text. A text with no instruction at all is answered with "heard: " and
+// the text. What is said while a turn runs is taken in after the instruction
+// that is being done, and its instructions come after those that are left.
+//
+// Commands run with `bash -c` in the directory it was started in. When a
+// request is refused, it says "refused" with the reason, if it was told one,
+// and goes on.
+//
+// # What it keeps
+//
+// All of it is in $HOME/.fake-coding:
+//
+//	sessions/<vendor>-<id>.json  a session. Without the file, it is lost
+//	settings.json                how it stands on the machine, all of it
+//	                             optional and read anew when it matters:
+//	    {"codex":  {"signed_out": true, "model": "…", "effort": "…"},
+//	     "claude": {"signed_out": true, "model": "…", "effort": "…", "not_free": true}}
+//
+// The models are fake-large and fake-small, with the efforts low and high; a
+// turn with any other fails.
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type obj = map[string]any
+
+func main() {
+	args := os.Args[1:]
+	switch filepath.Base(os.Args[0]) {
+	case "codex":
+		codexMain(args)
+	case "claude":
+		claudeMain(args)
+	default:
+		fmt.Fprintln(os.Stderr, "fake: it has to be called codex or claude")
+		os.Exit(2)
+	}
+}
+
+// vendor is one way to tell of what happens.
+type vendor interface {
+	// say tells of words; last says that nothing comes after them.
+	say(a *agent, text string, last bool)
+	think(a *agent, text string)
+	command(a *agent, command string, ask bool)
+	background(a *agent, command string)
+	edit(a *agent, file, text string, ask bool)
+	read(a *agent, file string)
+	web(a *agent, address string)
+	tool(a *agent, name, text string, ask bool)
+	plan(a *agent, items []item)
+	subagent(a *agent, steps []string, background bool)
+	compact(a *agent)
+	settings() string
+	instructions() string
+	heard() int
+}
+
+// agent is what does things: the program itself, or a subagent of its.
+type agent struct {
+	// id is the vendor's name for it, tool the step that began a subagent.
+	id, tool string
+	// ctx is over once it is stopped.
+	ctx context.Context
+	// report is the last thing a subagent said.
+	report string
+	// turn is what the vendor counts its steps to.
+	turn string
+}
+
+type item struct{ text, state string }
+
+// failure is why a turn fails.
+type failure struct{ kind, text string }
+
+// instructionWords are the words an instruction begins with.
+var instructionWords = map[string]bool{
+	"say": true, "think": true, "run": true, "ask": true, "edit": true, "askedit": true, "read": true, "web": true,
+	"tool": true, "asktool": true, "plan": true, "background": true, "subagent": true, "sleep": true, "compact": true,
+	"settings": true, "instructions": true, "heard": true, "fail": true, "die": true,
+}
+
+// instructionsIn are the instructions in what it is told.
+func instructionsIn(text string) []string {
+	var out []string
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		if word, _, _ := strings.Cut(line, " "); instructionWords[word] {
+			out = append(out, line)
+		}
+	}
+	if out == nil {
+		out = []string{"say heard: " + strings.Join(strings.Fields(text), " ")}
+	}
+	return out
+}
+
+// play does the instructions. more returns those that came meanwhile.
+func play(v vendor, a *agent, steps []string, more func() []string) *failure {
+	for {
+		steps = append(steps, more()...)
+		if len(steps) == 0 || a.ctx.Err() != nil {
+			return nil
+		}
+		word, rest, _ := strings.Cut(steps[0], " ")
+		steps = steps[1:]
+		first, second, _ := strings.Cut(rest, " ")
+		switch word {
+		case "say":
+			v.say(a, rest, len(steps) == 0)
+		case "settings":
+			v.say(a, v.settings(), len(steps) == 0)
+		case "instructions":
+			v.say(a, v.instructions(), len(steps) == 0)
+		case "heard":
+			v.say(a, strconv.Itoa(v.heard()), len(steps) == 0)
+		case "think":
+			v.think(a, rest)
+		case "run", "ask":
+			v.command(a, rest, word == "ask")
+		case "edit", "askedit":
+			v.edit(a, first, second+"\n", word == "askedit")
+		case "read":
+			v.read(a, rest)
+		case "web":
+			v.web(a, rest)
+		case "tool", "asktool":
+			v.tool(a, first, second, word == "asktool")
+		case "plan":
+			var items []item
+			for i, text := range split(rest) {
+				items = append(items, item{text, []string{"done", "doing", "open"}[min(i, 2)]})
+			}
+			v.plan(a, items)
+		case "background":
+			if first == "subagent" {
+				v.subagent(a, split(second), true)
+			} else {
+				v.background(a, rest)
+			}
+		case "subagent":
+			v.subagent(a, split(rest), false)
+		case "sleep":
+			s, _ := strconv.ParseFloat(rest, 64)
+			select {
+			case <-time.After(time.Duration(s * float64(time.Second))):
+			case <-a.ctx.Done():
+			}
+		case "compact":
+			v.compact(a)
+		case "fail":
+			return &failure{rest, rest}
+		case "die":
+			os.Exit(3)
+		}
+	}
+}
+
+func none() []string { return nil }
+
+func split(s string) []string {
+	parts := strings.Split(s, ";")
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+	}
+	return parts
+}
+
+// shell runs a command until it ends or ctx does.
+func shell(ctx context.Context, command string) (output string, code int) {
+	cmd := exec.CommandContext(ctx, "bash", "-c", command) //nolint:gosec // it is told to
+	cmd.WaitDelay = 100 * time.Millisecond
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit):
+		return string(out), exit.ExitCode()
+	case err != nil && cmd.ProcessState == nil:
+		return err.Error(), 127
+	}
+	return string(out), 0
+}
+
+// uuid is a random one.
+func uuid() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+// named is a random name that begins so.
+func named(prefix string) string { return prefix + strings.ReplaceAll(uuid(), "-", "")[:20] }
+
+var outMu sync.Mutex
+
+// put writes one line of output.
+func put(line obj) {
+	b, err := json.Marshal(line)
+	if err != nil {
+		panic(err)
+	}
+	outMu.Lock()
+	defer outMu.Unlock()
+	_, _ = os.Stdout.Write(append(b, '\n'))
+}
+
+// lines calls f with each line of the input until it ends. One that was cut
+// off is left out, as whoever wrote it finds out by getting no answer.
+func lines(f func(line []byte)) {
+	r := bufio.NewReader(os.Stdin)
+	for {
+		line, err := r.ReadBytes('\n')
+		if json.Valid(line) {
+			f(line)
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func keepAt(parts ...string) string {
+	return filepath.Join(append([]string{os.Getenv("HOME"), ".fake-coding"}, parts...)...)
+}
+
+// standing is how a vendor's program stands on the machine.
+type standing struct {
+	SignedOut bool   `json:"signed_out"`
+	Model     string `json:"model"`
+	Effort    string `json:"effort"`
+	NotFree   bool   `json:"not_free"`
+}
+
+func standingOf(vendor string) standing {
+	all := map[string]standing{}
+	if b, err := os.ReadFile(keepAt("settings.json")); err == nil {
+		if err := json.Unmarshal(b, &all); err != nil {
+			fmt.Fprintln(os.Stderr, "fake: settings.json:", err)
+			os.Exit(2)
+		}
+	}
+	return all[vendor]
+}
+
+// load reads a session into v, and says whether there is one.
+func load(name string, v any) bool {
+	b, err := os.ReadFile(keepAt("sessions", name+".json"))
+	return err == nil && json.Unmarshal(b, v) == nil
+}
+
+// save writes a session down, whole or not at all.
+func save(name string, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	path := keepAt("sessions", name+".json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		fmt.Fprintln(os.Stderr, "fake:", err)
+		os.Exit(2)
+	}
+	if err := errors.Join(os.WriteFile(path+".new", b, 0o600), os.Rename(path+".new", path)); err != nil {
+		fmt.Fprintln(os.Stderr, "fake:", err)
+		os.Exit(2)
+	}
+}
+
+// change writes a file, and says what there was before.
+func change(file, text string) (old string, existed bool, err error) {
+	b, err := os.ReadFile(file) //nolint:gosec // it is told to
+	if err != nil && !os.IsNotExist(err) {
+		return "", false, err
+	}
+	return string(b), err == nil, os.WriteFile(file, []byte(text), 0o600)
+}
+
+// marked is a text's lines, each after the mark.
+func marked(mark, text string) []string {
+	var out []string
+	for line := range strings.Lines(text) {
+		out = append(out, mark+strings.TrimSuffix(line, "\n"))
+	}
+	return out
+}
+
+var models = []string{"fake-large", "fake-small"}
+
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
