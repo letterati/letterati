@@ -1,0 +1,1224 @@
+package driver
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Codex is OpenAI's, as `codex app-server` with JSON-RPC on each line both
+// ways.
+func Codex() Driver { return codex{} }
+
+type codex struct{}
+
+func (codex) Command(_ Open, errors string) string { return "exec codex app-server 2>" + errors }
+
+// codexUnwanted is what it need not tell of: words as they come, and what goes
+// on outside of a turn.
+var codexUnwanted = []string{
+	"account/rateLimits/updated", "app/list/updated", "command/exec/outputDelta", "hook/completed", "hook/started",
+	"item/agentMessage/delta", "item/commandExecution/outputDelta", "item/fileChange/outputDelta", "item/fileChange/patchUpdated",
+	"item/mcpToolCall/progress", "item/plan/delta", "item/reasoning/summaryPartAdded", "item/reasoning/summaryTextDelta",
+	"item/reasoning/textDelta", "mcpServer/startupStatus/updated", "rawResponse/completed", "remoteControl/status/changed", "skills/changed",
+	"thread/goal/cleared", "thread/name/updated", "thread/readState/changed", "thread/settings/updated", "thread/started",
+	"thread/status/changed", "turn/diff/updated", "turn/moderationMetadata",
+}
+
+// codexHello begins every process. The name is how it shows up at the vendor.
+func codexHello() []any {
+	return []any{
+		map[string]any{"id": "hello", "method": "initialize", "params": map[string]any{
+			"clientInfo":   map[string]any{"name": "letterati", "title": "Letterati", "version": "1"},
+			"capabilities": map[string]any{"experimentalApi": true, "optOutNotificationMethods": codexUnwanted},
+		}},
+		map[string]any{"method": "initialized"},
+	}
+}
+
+func (codex) Begin(o Open) (Session, Result) {
+	s := &codexSession{
+		base: begun(o), Directory: o.Directory, Instructions: o.Instructions,
+		Calls: map[string]codexCall{}, Background: map[string]open{}, Agents: map[string]codexAgent{},
+		Raw: map[string]codexWait{}, Cells: map[string]codexWait{},
+	}
+	for _, line := range codexHello() {
+		s.write(line)
+	}
+	s.Calls["hello"] = codexCall{}
+	s.call(codexCall{What: "config"}, "config/read", map[string]any{"cwd": o.Directory})
+	s.call(codexCall{What: "models"}, "model/list", map[string]any{})
+	for _, g := range o.Grants {
+		var grant codexGrant
+		if understood(g, &grant) {
+			s.Grants = append(s.Grants, grant)
+		}
+	}
+	s.join()
+	return s, s.take()
+}
+
+func (codex) Load(state json.RawMessage) (Session, error) {
+	s := &codexSession{}
+	if err := json.Unmarshal(state, s); err != nil {
+		return nil, fmt.Errorf("read a session of Codex: %w", err)
+	}
+	return s, nil
+}
+
+type codexSession struct {
+	base
+
+	Directory, Instructions string
+	// Calls are the requests to it that it has not answered.
+	Calls map[string]codexCall
+	// Ready says that the thread is there.
+	Ready bool
+
+	// Model and Effort are those of its configuration, Efforts what each model
+	// offers. Asks and Sandbox say when its configuration has it ask, and what
+	// holds it back; empty until that has to be known. Wide says that something
+	// else than that may hold for the thread.
+	Model, Effort string
+	Efforts       map[string]codexEfforts
+	Asks, Sandbox json.RawMessage
+	Wide          bool
+
+	// Past are the inputs that the last turns of the thread had when it was
+	// gone on with. Codex would act on them again.
+	Past []string
+	// Running is Codex's name for the turn, First the input it begins with.
+	// Late says that it takes no more.
+	Running, First string
+	Late           bool
+	// Stops is what the user ended, for the model to know.
+	Stops []string
+	// Kill are the commands that are to end, by their steps.
+	Kill   []string
+	Grants []codexGrant
+
+	// Background are the commands nobody waits for whose turn is over.
+	Background map[string]open
+	// Agents are the subagents, by thread.
+	Agents map[string]codexAgent
+
+	// Raw are the calls of the model's that have not returned, Cells the
+	// scripts that went on when theirs did.
+	Raw, Cells map[string]codexWait
+}
+
+type codexCall struct {
+	What  string
+	Value string
+}
+
+type codexEfforts struct {
+	All     []string
+	Default string
+}
+
+type codexAgent struct {
+	Name, Parent, Prompt string
+	// Turn is the one its steps were last counted to, Running Codex's name for
+	// its own, while it runs. Stopping says that it was told to end.
+	Turn, Running string
+	Stopping      bool
+}
+
+// codexWait is what a call of the model's waits for.
+type codexWait struct {
+	// Call is the one that began it, Processes those it asks for more output.
+	Call      string
+	Processes []string
+}
+
+// codexGrant is what the user approved for the room. Codex could remember it
+// for a thread, but then would not say so, nor would it last.
+type codexGrant struct {
+	Command   string `json:"command,omitempty"`
+	Directory string `json:"directory,omitempty"`
+	File      string `json:"file,omitempty"`
+	Server    string `json:"server,omitempty"`
+	Tool      string `json:"tool,omitempty"`
+}
+
+func (s *codexSession) MarshalJSON() ([]byte, error) {
+	type plain codexSession
+	return json.Marshal((*plain)(s))
+}
+
+func (s *codexSession) call(c codexCall, method string, params map[string]any) {
+	id := s.id()
+	s.Calls[id] = c
+	s.write(map[string]any{"id": id, "method": method, "params": params})
+}
+
+// join goes on with the thread, or begins one. Neither opens the sandbox:
+// Codex would write the directory into the user's configuration as trusted.
+func (s *codexSession) join() {
+	with := map[string]any{"cwd": s.Directory}
+	if s.Instructions != "" {
+		with["developerInstructions"] = s.Instructions
+	}
+	if s.Name == "" {
+		with["experimentalRawEvents"] = true // only here can it be asked for
+		s.call(codexCall{What: "start"}, "thread/start", with)
+		return
+	}
+	with["threadId"], with["excludeTurns"] = s.Name, true
+	with["initialTurnsPage"] = map[string]any{"limit": 5, "itemsView": "full"}
+	s.call(codexCall{What: "resume"}, "thread/resume", with)
+}
+
+func (s *codexSession) Say(in Input, st Settings) Result {
+	if s.Lost || s.known(in.ID) {
+		return Result{}
+	}
+	s.Settings = st
+	s.Waiting = append(s.Waiting, in)
+	s.next()
+	return s.take()
+}
+
+// next gives what waits: into the turn that runs, or to begin one.
+func (s *codexSession) next() {
+	if s.Lost || len(s.Waiting) == 0 {
+		return
+	}
+	if s.Turn != "" {
+		if s.Stopping || s.Late {
+			return // it comes to its end first
+		}
+		for _, in := range s.Waiting {
+			s.Written = append(s.Written, written{Input: in})
+			s.steer(in.ID, in.Text)
+		}
+		s.Waiting = nil
+		return
+	}
+	// One after the other: the rest follows once the turn runs.
+	if !s.Ready || len(s.Calls) > 0 || s.First != "" {
+		return
+	}
+	s.Waiting = slices.DeleteFunc(s.Waiting, func(in Input) bool {
+		past := slices.Contains(s.Past, in.ID)
+		if past {
+			s.before(in.ID)
+		}
+		return past
+	})
+	if len(s.Waiting) == 0 {
+		return
+	}
+	with := map[string]any{"threadId": s.Name}
+	switch {
+	case s.Settings.Free:
+		with["approvalPolicy"], with["sandboxPolicy"], s.Wide = "never", map[string]any{"type": "dangerFullAccess"}, true
+	case s.Wide && !given(s.Asks):
+		// What holds for the thread is what was said last. A new one that is
+		// not kept tells what its configuration would have.
+		s.call(codexCall{What: "probe"}, "thread/start", map[string]any{"cwd": s.Directory, "ephemeral": true})
+		return
+	case s.Wide:
+		with["approvalPolicy"], with["sandboxPolicy"], s.Wide = s.Asks, s.Sandbox, false
+	}
+	// These hold until others are said, too.
+	model := cmp.Or(s.Settings.Model, s.Model)
+	if model != "" {
+		with["model"] = model
+	}
+	efforts, known := s.Efforts[model]
+	effort := cmp.Or(s.Settings.Effort, s.Effort, efforts.Default)
+	if s.Settings.Effort == "" && known && !slices.Contains(efforts.All, effort) {
+		effort = efforts.Default // its configuration's was for another model
+	}
+	if effort != "" {
+		with["effort"] = effort
+	}
+	in := s.Waiting[0]
+	s.Waiting = s.Waiting[1:]
+	text := in.Text
+	if len(s.Stops) > 0 {
+		text = phrase(s.Phrases.Stopped, strings.Join(s.Stops, ", ")) + "\n\n" + text
+		s.Stops = nil
+	}
+	with["clientUserMessageId"], with["input"] = in.ID, codexText(text)
+	s.Written = append(s.Written, written{Input: in})
+	s.First = in.ID
+	s.call(codexCall{What: "turn"}, "turn/start", with)
+}
+
+func codexText(text string) []any {
+	return []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}}
+}
+
+func (s *codexSession) steer(id, text string) {
+	s.call(codexCall{"steer", id}, "turn/steer", map[string]any{
+		"threadId": s.Name, "expectedTurnId": s.Running, "clientUserMessageId": id, "input": codexText(text),
+	})
+}
+
+func (s *codexSession) Settle(st Settings) Result {
+	s.Settings = st // it begins nothing by itself, and hears of it with the next turn
+	return s.take()
+}
+
+// Stop has to end one after the other what Codex would leave running: the
+// command it waits for, and the subagents with theirs.
+func (s *codexSession) Stop() Result {
+	if s.Lost || s.Stopping {
+		return Result{}
+	}
+	var list []string
+	if s.Turn != "" {
+		s.Stopping = true
+		if key := s.awaited(); key != "" {
+			o := s.step(key)
+			s.Kill = append(s.Kill, key)
+			s.Stops = append(s.Stops, "`"+cmp.Or(o.Step.Command, o.Step.Detail)+"`")
+			list = append(list, s.Name)
+		}
+		s.interrupt(s.Name, s.Running)
+	}
+	for _, id := range s.threads() {
+		a := s.Agents[id]
+		if a.Running == "" || a.Stopping {
+			continue
+		}
+		a.Stopping = true
+		s.Agents[id] = a
+		s.Stops = append(s.Stops, cmp.Or(a.Name, "subagent"))
+		s.interrupt(id, a.Running)
+		list = append(list, id)
+	}
+	for _, id := range list {
+		s.call(codexCall{"commands", id}, "thread/backgroundTerminals/list", map[string]any{"threadId": id})
+	}
+	return s.take()
+}
+
+func (s *codexSession) interrupt(thread, turn string) {
+	s.call(codexCall{What: "interrupt"}, "turn/interrupt", map[string]any{"threadId": thread, "turnId": turn})
+}
+
+// threads are the subagents' in an order that is always the same.
+func (s *codexSession) threads() []string {
+	var ids []string
+	for id := range s.Agents {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// awaited is the command that the model waits for; empty when there is none,
+// or no telling which it is. A command goes on when the call that began it
+// does not wait any longer, and nothing of the command says so. But:
+//
+//   - A thread that was begun with experimentalRawEvents tells of the model's
+//     calls. One that has not returned waits for the commands it asks for more
+//     output, or for the script that began them.
+//   - Any thread tells of the tokens used once all calls of an answer have
+//     returned. What runs since then is in the background. Of what was begun
+//     later, a single one is waited for.
+func (s *codexSession) awaited() string {
+	var is []string
+	for _, wait := range s.Raw {
+		var script []string
+		for _, o := range s.Open {
+			if !o.command() || o.Step.Parent != "" {
+				continue
+			}
+			if o.Task != "" && slices.Contains(wait.Processes, o.Task) {
+				is = append(is, o.Step.Key)
+			} else if o.Message != "" && o.Message == wait.Call {
+				script = append(script, o.Step.Key)
+			}
+		}
+		if len(script) == 1 {
+			is = append(is, script[0])
+		}
+	}
+	if len(is) == 0 {
+		for _, o := range s.Open {
+			if o.command() && o.Step.Parent == "" && !o.Left {
+				is = append(is, o.Step.Key)
+			}
+		}
+	}
+	slices.Sort(is)
+	if is = slices.Compact(is); len(is) != 1 {
+		return ""
+	}
+	return is[0]
+}
+
+// command says whether a step is one, though it may only have read files.
+func (o open) command() bool {
+	return o.Step.Kind == Command || o.Step.Kind == Look && o.Step.Command != ""
+}
+
+func (s *codexSession) Answer(request string, d Decision) Result {
+	p, ok := s.answer(request)
+	if !ok {
+		return Result{}
+	}
+	if d.How == Deny && strings.TrimSpace(d.Reason) != "" && s.Turn != "" && !s.Stopping {
+		// The answer has no place for a reason. It has to be there before the
+		// model goes on.
+		s.steer(s.id(), s.refusal(d))
+	}
+	if d.How == ApproveRoom {
+		for _, g := range p.Grants {
+			var grant codexGrant
+			_ = json.Unmarshal(g, &grant)
+			s.Grants = append(s.Grants, grant)
+			s.tell(Granted{g})
+		}
+	}
+	s.reply(p.Key, codexAnswer(p, d.How != Deny))
+	return s.take()
+}
+
+func codexAnswer(p pending, yes bool) any {
+	switch p.Form {
+	case "tool":
+		if yes {
+			return map[string]any{"action": "accept", "content": map[string]any{}}
+		}
+		return map[string]any{"action": "decline"}
+	case "permissions":
+		if yes {
+			return map[string]any{"permissions": p.Input, "scope": "turn"}
+		}
+		return map[string]any{"permissions": map[string]any{}, "scope": "turn"}
+	}
+	if yes {
+		return map[string]any{"decision": "accept"}
+	}
+	return map[string]any{"decision": "decline"}
+}
+
+func (s *codexSession) reply(key json.RawMessage, result any) {
+	s.write(map[string]any{"id": key, "result": result})
+}
+
+func (s *codexSession) Ended(errors string) Result {
+	s.gone(errors)
+	s.Background, s.Agents, s.Calls, s.Running = nil, nil, nil, ""
+	return s.take()
+}
+
+func (s *codexSession) Busy() bool {
+	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Background) > 0
+}
+
+func (s *codexSession) Unanswered() bool { return !s.Lost && len(s.Calls) > 0 }
+
+type codexLine struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params struct {
+		Thread string    `json:"threadId"`
+		Turn   codexTurn `json:"turn"`
+		TurnID string    `json:"turnId"`
+		Item   codexItem `json:"item"`
+		Plan   []struct {
+			Step   string `json:"step"`
+			Status string `json:"status"`
+		} `json:"plan"`
+		Message string `json:"message"`
+		From    string `json:"fromModel"`
+		To      string `json:"toModel"`
+
+		// Of its requests.
+		RequestID   json.RawMessage `json:"requestId"`
+		ItemID      string          `json:"itemId"`
+		Kind        string          `json:"kind"`
+		Command     string          `json:"command"`
+		Cwd         string          `json:"cwd"`
+		Reason      string          `json:"reason"`
+		Root        string          `json:"grantRoot"`
+		Additional  json.RawMessage `json:"additionalPermissions"`
+		Permissions json.RawMessage `json:"permissions"`
+		Network     *struct {
+			Host string `json:"host"`
+		} `json:"networkApprovalContext"`
+		Server string `json:"serverName"`
+		Meta   struct {
+			Kind   string          `json:"codex_approval_kind"`
+			Tool   string          `json:"tool_name"`
+			Params json.RawMessage `json:"tool_params"`
+		} `json:"_meta"`
+	} `json:"params"`
+	Result json.RawMessage `json:"result"`
+	Error  *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+type codexTurn struct {
+	ID     string      `json:"id"`
+	Status string      `json:"status"`
+	Items  []codexItem `json:"items"`
+	Error  *struct {
+		Message string          `json:"message"`
+		Info    json.RawMessage `json:"codexErrorInfo"`
+	} `json:"error"`
+}
+
+func (s *codexSession) Line(line []byte) Result {
+	var l codexLine
+	if s.Lost || !understood(line, &l) {
+		return Result{}
+	}
+	p := &l.Params
+	agent, ours := p.Thread, p.Thread != "" && p.Thread == s.Name
+	if ours {
+		agent = ""
+	}
+	switch l.Method {
+	case "":
+		s.answered(&l)
+	case "turn/started":
+		s.started(agent, p.Turn.ID)
+	case "turn/completed":
+		s.completed(agent, &p.Turn)
+	case "item/started", "item/completed":
+		if agent != "" || p.TurnID == s.Running || s.Background[p.Item.ID].Turn != "" {
+			s.item(agent, &p.Item, l.Method == "item/completed")
+		}
+	case "rawResponseItem/completed":
+		if ours {
+			s.raw(&p.Item)
+		}
+	case "thread/tokenUsage/updated":
+		for i, o := range s.Open {
+			if o.command() && o.Step.Parent == agent {
+				s.Open[i].Left = true
+			}
+		}
+	case "turn/plan/updated":
+		if turn := s.turnOf(agent); turn != "" {
+			step := Step{Key: "plan:" + agent, Parent: agent, Kind: Plan, State: Done}
+			for _, i := range p.Plan {
+				state := cmp.Or(map[string]string{"inProgress": "doing", "completed": "done"}[i.Status], "open")
+				step.Items = append(step.Items, Item{Text: i.Step, State: state})
+			}
+			s.tell(Did{turn, step})
+		}
+	case "warning", "model/rerouted":
+		if ours && s.Turn != "" {
+			s.notice(s.Turn, cmp.Or(p.Message, p.From+" → "+p.To))
+		}
+	case "serverRequest/resolved":
+		for _, r := range s.Requests {
+			if bytes.Equal(r.Key, p.RequestID) {
+				s.withdraw(r.ID)
+				break
+			}
+		}
+	default:
+		if len(l.ID) > 0 {
+			s.asked(agent, &l)
+		}
+	}
+	return s.take()
+}
+
+// answered takes in the answer to a request.
+func (s *codexSession) answered(l *codexLine) {
+	var id string
+	_ = json.Unmarshal(l.ID, &id)
+	c, ok := s.Calls[id]
+	if !ok {
+		return
+	}
+	delete(s.Calls, id)
+	if l.Error != nil {
+		s.failed(c, l.Error.Message)
+		s.next()
+		return
+	}
+	var r struct {
+		Thread struct {
+			ID string `json:"id"`
+		} `json:"thread"`
+		Asks    json.RawMessage `json:"approvalPolicy"`
+		Sandbox json.RawMessage `json:"sandbox"`
+		Page    struct {
+			Data []codexTurn `json:"data"`
+		} `json:"initialTurnsPage"`
+		Config codexConfig     `json:"config"`
+		Data   json.RawMessage `json:"data"`
+	}
+	_ = understood(l.Result, &r)
+	switch c.What {
+	case "config":
+		s.Model, s.Effort = r.Config.Model, r.Config.Effort
+	case "models":
+		var models []codexModel
+		_ = understood(r.Data, &models)
+		s.Efforts = map[string]codexEfforts{}
+		for _, m := range models {
+			s.Efforts[m.Model] = codexEfforts{m.efforts(), m.Effort}
+			if m.Default && s.Model == "" {
+				s.Model = m.Model
+			}
+		}
+	case "start":
+		s.Ready, s.Name, s.Asks, s.Sandbox = true, r.Thread.ID, r.Asks, r.Sandbox
+	case "probe":
+		s.Asks, s.Sandbox = r.Asks, r.Sandbox
+	case "unarchive":
+		s.join()
+	case "resume":
+		// What it went on with last may be its configuration's or not.
+		s.Ready, s.Wide = true, string(r.Asks) == `"never"` && strings.Contains(string(r.Sandbox), `"dangerFullAccess"`)
+		for _, turn := range r.Page.Data {
+			for _, it := range turn.Items {
+				if it.Type == "userMessage" && it.Client != "" {
+					s.Past = append(s.Past, it.Client)
+				}
+			}
+		}
+	case "commands":
+		var commands []struct {
+			Item    string `json:"itemId"`
+			Process string `json:"processId"`
+		}
+		_ = understood(r.Data, &commands)
+		kill := s.Kill
+		if c.Value == s.Name {
+			s.Kill = nil
+		}
+		for _, one := range commands {
+			if c.Value != s.Name || slices.Contains(kill, one.Item) {
+				s.call(codexCall{What: "end"}, "thread/backgroundTerminals/terminate", map[string]any{"threadId": c.Value, "processId": one.Process})
+			}
+		}
+	}
+	s.next()
+}
+
+// failed is what follows when it cannot do what it was asked for.
+func (s *codexSession) failed(c codexCall, why string) {
+	switch c.What {
+	case "resume":
+		switch {
+		case strings.Contains(why, "is archived"):
+			s.call(codexCall{What: "unarchive"}, "thread/unarchive", map[string]any{"threadId": s.Name})
+		case strings.Contains(why, "no rollout found"), strings.Contains(why, "invalid session id"), strings.Contains(why, "invalid thread id"):
+			s.Lost, s.Waiting, s.Written = true, nil, nil
+			s.tell(Lost{})
+		default:
+			s.refuse(Problem{Kind: ProblemOther, Detail: why})
+		}
+	case "start", "probe", "unarchive":
+		s.refuse(Problem{Kind: ProblemOther, Detail: why})
+	case "turn":
+		s.First = ""
+		s.back()
+		s.refuse(Problem{Kind: ProblemOther, Detail: why})
+	case "steer":
+		// It came too late for the turn, and begins the next.
+		if i := slices.IndexFunc(s.Written, func(in written) bool { return in.ID == c.Value }); i >= 0 {
+			s.Waiting = append(s.Waiting, s.Written[i].Input)
+			s.Written = slices.Delete(s.Written, i, i+1)
+			s.Late = s.Turn != ""
+		}
+	}
+}
+
+// back takes back what was given and not taken.
+func (s *codexSession) back() {
+	var in []Input
+	for _, w := range s.Written {
+		in = append(in, w.Input)
+	}
+	s.Waiting, s.Written = append(in, s.Waiting...), nil
+}
+
+func (s *codexSession) started(agent, turn string) {
+	if agent == "" {
+		s.Running = turn
+		s.begin(s.First == "")
+		s.next()
+		return
+	}
+	s.agent(agent, func(a *codexAgent) { a.Running = turn })
+}
+
+// agent takes in something about a subagent. Its step goes on for as long as
+// it has a turn, also when that is not its first.
+func (s *codexSession) agent(thread string, change func(*codexAgent)) {
+	a := s.Agents[thread]
+	change(&a)
+	if o := s.step(thread); o != nil {
+		if o.Step.Name != a.Name || o.Step.Parent != a.Parent || o.Step.Text != a.Prompt {
+			o.Step.Name, o.Step.Parent, o.Step.Text = a.Name, a.Parent, a.Prompt
+			s.tell(Did{o.Turn, o.Step})
+		}
+	} else if a.Turn = cmp.Or(s.turnOf(a.Parent), s.Turn, a.Turn); a.Turn != "" {
+		// Nobody waits for it but by asking, so its end may come at any time.
+		s.start(open{Turn: a.Turn, Apart: true, Step: Step{Key: thread, Parent: a.Parent, Kind: Agent, State: Running, Name: a.Name, Text: a.Prompt}})
+	}
+	s.Agents[thread] = a
+}
+
+func (s *codexSession) completed(agent string, t *codexTurn) {
+	state := map[string]State{"completed": Done, "interrupted": Stopped}[t.Status]
+	if state == "" {
+		state = Failed
+	}
+	if agent != "" {
+		a, ok := s.Agents[agent]
+		if !ok || a.Running != t.ID {
+			return
+		}
+		if !a.Stopping {
+			s.leave(agent) // else its commands are ended with it
+		}
+		a.Running, a.Stopping = "", false
+		s.Agents[agent] = a
+		s.end(agent, state, func(step *Step) {
+			if step.Output = s.Held[agent].Text; step.Output == "" && t.Error != nil {
+				step.Output = t.Error.Message
+			}
+		})
+		return
+	}
+	if s.Turn == "" || s.Running != t.ID {
+		return
+	}
+	s.took(s.First) // else it came to nothing before it was told of
+	s.leave("")
+	s.Running, s.First, s.Late, s.Raw, s.Cells = "", "", false, map[string]codexWait{}, map[string]codexWait{}
+	var problem *Problem
+	if state == Failed {
+		problem = &Problem{Kind: ProblemOther}
+		if t.Error != nil {
+			problem = &Problem{Kind: codexProblem(t.Error.Info), Detail: t.Error.Message}
+		}
+	}
+	s.ended(state, problem)
+	s.back()
+	s.next()
+}
+
+// took says that the turn has an input. What it was told of a refusal is none.
+func (s *codexSession) took(id string) {
+	i := slices.IndexFunc(s.Written, func(in written) bool { return in.ID == id })
+	if i < 0 || s.Turn == "" {
+		return
+	}
+	s.Written = slices.Delete(s.Written, i, i+1)
+	s.words("")
+	s.heard(id, s.Turn)
+}
+
+// leave tells of the commands that go on when their agent does not. They are
+// in the background, and told of again when they end.
+func (s *codexSession) leave(agent string) {
+	for _, o := range slices.Clone(s.Open) {
+		switch {
+		case !o.command() || o.Step.Parent != agent:
+		case slices.Contains(s.Kill, o.Step.Key):
+			s.end(o.Step.Key, Stopped, nil)
+		default:
+			s.end(o.Step.Key, Done, nil)
+			s.Background[o.Step.Key] = o
+		}
+	}
+}
+
+// raw takes in a call of the model's, or its return.
+func (s *codexSession) raw(it *codexItem) {
+	if it.Call == "" {
+		return
+	}
+	if strings.HasSuffix(it.Type, "_output") {
+		wait := s.Raw[it.Call]
+		delete(s.Raw, it.Call)
+		if m := codexCell.FindSubmatch(it.Output); m != nil {
+			s.Cells[string(m[1])] = wait
+		}
+		return
+	}
+	var arguments string
+	_ = json.Unmarshal(it.Arguments, &arguments)
+	wait := codexWait{Call: it.Call}
+	if it.Name == "wait" {
+		var in struct {
+			Cell string `json:"cell_id"`
+		}
+		_ = understood([]byte(arguments), &in)
+		wait = s.Cells[in.Cell]
+	} else if text := it.Input + arguments; it.Name == "write_stdin" || strings.Contains(text, "write_stdin") {
+		for _, m := range codexAsksFor.FindAllStringSubmatch(text, -1) {
+			wait.Processes = append(wait.Processes, m[1])
+		}
+	}
+	s.Raw[it.Call] = wait
+}
+
+var (
+	codexCell    = regexp.MustCompile(`Script running with cell ID ([0-9A-Za-z_-]+)`)
+	codexAsksFor = regexp.MustCompile(`session_id["']?\s*:\s*["']?(\d+)`)
+)
+
+type codexItem struct {
+	Type   string `json:"type"`
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Client string `json:"clientId"`
+
+	Text    string   `json:"text"`
+	Phase   string   `json:"phase"`
+	Summary []string `json:"summary"`
+	Content content  `json:"content"`
+
+	Command string `json:"command"`
+	Cwd     string `json:"cwd"`
+	Process string `json:"processId"`
+	Actions []struct {
+		Type  string `json:"type"`
+		Path  string `json:"path"`
+		Query string `json:"query"`
+	} `json:"commandActions"`
+	Printed  string `json:"aggregatedOutput"`
+	ExitCode *int   `json:"exitCode"`
+
+	Changes []struct {
+		Path string `json:"path"`
+		Kind struct {
+			Type string `json:"type"`
+			To   string `json:"move_path"`
+		} `json:"kind"`
+		Diff string `json:"diff"`
+	} `json:"changes"`
+
+	Server    string          `json:"server"`
+	Tool      string          `json:"tool"`
+	Arguments json.RawMessage `json:"arguments"`
+	Result    struct {
+		Content content `json:"content"`
+	} `json:"result"`
+	Contents content `json:"contentItems"`
+	Error    struct {
+		Message string `json:"message"`
+	} `json:"error"`
+
+	Query  string `json:"query"`
+	Path   string `json:"path"`
+	Action struct {
+		Type  string `json:"type"`
+		Query string `json:"query"`
+		URL   string `json:"url"`
+	} `json:"action"`
+
+	// Of a subagent.
+	Kind      string   `json:"kind"`
+	Agent     string   `json:"agentThreadId"`
+	AgentPath string   `json:"agentPath"`
+	Receivers []string `json:"receiverThreadIds"`
+	Prompt    string   `json:"prompt"`
+
+	// Of a call of the model's, as it is.
+	Call   string          `json:"call_id"`
+	Name   string          `json:"name"`
+	Input  string          `json:"input"`
+	Output json.RawMessage `json:"output"`
+}
+
+// content is a list of parts, some of which are words.
+type content []json.RawMessage
+
+func (c content) text() string {
+	var all []string
+	for _, raw := range c {
+		var words string
+		var part struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(raw, &words) != nil {
+			_ = understood(raw, &part)
+			words = part.Text
+		}
+		if words != "" {
+			all = append(all, words)
+		}
+	}
+	return strings.Join(all, "\n")
+}
+
+// item takes in a step; over says that it has ended.
+func (s *codexSession) item(agent string, it *codexItem, over bool) {
+	step, known := codexStep(it)
+	step.Key, step.Parent = it.ID, agent
+	if o, ok := s.Background[it.ID]; ok && over {
+		delete(s.Background, it.ID)
+		s.tell(Did{o.Turn, step})
+		return
+	}
+	turn := s.turnOf(agent)
+	if turn == "" {
+		return
+	}
+	if !known {
+		switch {
+		case it.Type == "userMessage" && agent == "":
+			s.took(it.Client)
+		case it.Type == "subAgentActivity" && it.Kind == "started" && !over:
+			s.agent(it.Agent, func(a *codexAgent) { a.Name, a.Parent = path.Base(it.AgentPath), agent })
+		case it.Type == "collabAgentToolCall" && it.Tool == "spawnAgent" && over:
+			for _, id := range it.Receivers {
+				s.agent(id, func(a *codexAgent) { a.Prompt, a.Parent = it.Prompt, agent })
+			}
+		case (it.Type == "agentMessage" || it.Type == "plan") && over && it.Phase != "commentary":
+			s.hold(agent, turn, it.ID, "", it.Text)
+		}
+		return
+	}
+	switch o := s.step(it.ID); {
+	case step.State != Running && !over, strings.TrimSpace(step.Text) == "" && (step.Kind == Words || step.Kind == Thought):
+		// What is told of in one piece.
+	case !over && o == nil:
+		s.words(agent)
+		next := open{Turn: turn, Step: step, Task: it.Process}
+		if len(s.Raw) == 1 && agent == "" {
+			for _, wait := range s.Raw {
+				next.Message = wait.Call
+			}
+		}
+		s.start(next)
+	case over && o == nil:
+		s.words(agent)
+		s.tell(Did{turn, step})
+	case over:
+		if slices.Contains(s.Kill, it.ID) {
+			step.State = Stopped
+		}
+		s.end(it.ID, step.State, func(to *Step) { *to = step })
+	}
+}
+
+// codexStep is an item as a step, when it is one that is told of as it comes.
+func codexStep(it *codexItem) (Step, bool) {
+	state, ok := map[string]State{"inProgress": Running, "failed": Failed, "declined": Stopped}[it.Status]
+	if !ok {
+		state = Done
+	}
+	switch it.Type {
+	case "agentMessage":
+		return Step{Kind: Words, State: Done, Text: it.Text}, it.Phase == "commentary"
+	case "reasoning":
+		text := strings.Join(it.Summary, "\n\n")
+		return Step{Kind: Thought, State: Done, Text: cmp.Or(text, it.Content.text())}, true
+	case "contextCompaction":
+		return Step{Kind: Compact, State: Done}, true
+	case "commandExecution":
+		return codexRan(it, state), true
+	case "fileChange":
+		step := Step{Kind: Edit, State: state}
+		for _, c := range it.Changes {
+			switch c.Kind.Type {
+			case "add":
+				step.Files = append(step.Files, file(c.Path, "", "create", replaced("", c.Diff)))
+			case "delete":
+				step.Files = append(step.Files, file(c.Path, "", "delete", replaced(c.Diff, "")))
+			default:
+				from, diff := "", c.Diff
+				if c.Kind.To != "" {
+					from, c.Path = c.Path, c.Kind.To
+					diff = strings.TrimSuffix(diff, "\n\nMoved to: "+c.Path)
+				}
+				step.Files = append(step.Files, file(c.Path, from, "change", diff))
+			}
+		}
+		return step, true
+	case "mcpToolCall":
+		return Step{Kind: Tool, State: state, Name: it.Server + "." + it.Tool, Input: it.Arguments, Output: cmp.Or(it.Error.Message, it.Result.Content.text())}, true
+	case "dynamicToolCall":
+		return Step{Kind: Tool, State: state, Name: it.Tool, Input: it.Arguments, Output: it.Contents.text()}, true
+	case "imageGeneration":
+		return Step{Kind: Tool, State: state, Name: "image"}, true
+	case "webSearch":
+		// It has no status, and what it looks for only at its end.
+		return Step{Kind: Web, State: Done, Name: cmp.Or(it.Action.Type, "search"), Detail: cmp.Or(it.Action.Query, it.Action.URL, it.Query)}, true
+	case "imageView":
+		return Step{Kind: Look, State: Done, Name: "view", Detail: it.Path}, true
+	}
+	return Step{}, false
+}
+
+// codexMost is how much of an output it keeps, its beginning and its end.
+const codexMost = 1 << 20
+
+func codexRan(it *codexItem, state State) Step {
+	step := Step{Kind: Command, State: state, Command: bare(it.Command), Directory: it.Cwd, Output: it.Printed, Cut: len(it.Printed) >= codexMost}
+	if it.ExitCode != nil {
+		if *it.ExitCode >= 0 {
+			step.ExitCode = it.ExitCode
+		} else {
+			step.State = Stopped // it was ended
+		}
+	}
+	names := map[string]string{"read": "read", "listFiles": "list", "search": "search"}
+	for _, a := range it.Actions {
+		if names[a.Type] == "" {
+			return step
+		}
+	}
+	if len(it.Actions) == 0 {
+		return step
+	}
+	// All of it only reads.
+	a := it.Actions[0]
+	step.Kind, step.Name, step.Detail = Look, names[a.Type], step.Command
+	if len(it.Actions) == 1 {
+		step.Detail = cmp.Or(strings.TrimSpace(a.Query+"  "+a.Path), step.Command)
+	}
+	if state != Failed {
+		step.Output, step.Cut = "", false
+	}
+	return step
+}
+
+var codexShell = regexp.MustCompile(`^\S*sh -l?c (?s:(.+))$`)
+
+// bare is a command without the shell Codex runs it with.
+func bare(command string) string {
+	m := codexShell.FindStringSubmatch(command)
+	if m == nil {
+		return command
+	}
+	// What it was made into is one word, quoted in one way or another.
+	var out strings.Builder
+	quote, in := byte(0), m[1]
+	for i := 0; i < len(in); i++ {
+		c := in[i]
+		switch {
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote == 0 && (c == '\'' || c == '"'):
+			quote = c
+		case c == '\\' && i+1 < len(in) && (quote == 0 || quote == '"' && strings.IndexByte("$`\"\\\n", in[i+1]) >= 0):
+			i++
+			out.WriteByte(in[i])
+		case quote == 0 && (c == ' ' || c == '\t' || c == '\n'):
+			return command // more than one word: as it is
+		default:
+			out.WriteByte(c)
+		}
+	}
+	if quote != 0 {
+		return command
+	}
+	return out.String()
+}
+
+// asked takes in a request of Codex's.
+func (s *codexSession) asked(agent string, l *codexLine) {
+	p := &l.Params
+	turn := s.turnOf(agent)
+	ask := Request{Step: p.ItemID, Why: p.Reason}
+	wait := pending{Key: l.ID, Agent: agent}
+	var grants []codexGrant
+	switch {
+	case l.Method == "item/commandExecution/requestApproval":
+		ask.Kind, ask.Command, ask.Directory = Command, bare(p.Command), p.Cwd
+		if o := s.step(p.ItemID); o != nil && p.Command == "" {
+			ask.Command, ask.Directory = o.Step.Command, o.Step.Directory
+		}
+		if p.Network != nil {
+			ask.Why = strings.TrimSpace(ask.Why + "\n" + p.Network.Host)
+		}
+		if p.Network == nil && !given(p.Additional) && cmp.Or(p.Kind, "command") == "command" {
+			grants = []codexGrant{{Command: ask.Command, Directory: ask.Directory}}
+			ask.Scope = ask.Command
+		}
+	case l.Method == "item/fileChange/requestApproval":
+		ask.Kind = Edit
+		if o := s.step(p.ItemID); o != nil {
+			ask.Files = o.Step.Files
+		}
+		if p.Root == "" {
+			var names []string
+			for _, f := range ask.Files {
+				for _, name := range []string{f.From, f.Path} {
+					if name != "" {
+						grants, names = append(grants, codexGrant{File: name}), append(names, name)
+					}
+				}
+			}
+			ask.Scope = strings.Join(names, "\n")
+		}
+	case l.Method == "item/permissions/requestApproval":
+		ask.Kind, ask.Name, ask.Input = Tool, "request_permissions", p.Permissions
+		wait.Form, wait.Input = "permissions", p.Permissions
+	case l.Method == "mcpServer/elicitation/request" && p.Meta.Kind == "mcp_tool_call":
+		ask.Kind, ask.Name, ask.Input = Tool, p.Server+"."+p.Meta.Tool, p.Meta.Params
+		ask.Scope = ask.Name
+		wait.Form, grants = "tool", []codexGrant{{Server: p.Server, Tool: p.Meta.Tool}}
+	default:
+		s.decline(turn, l)
+		return
+	}
+	if turn == "" {
+		s.reply(l.ID, codexAnswer(wait, false))
+		return
+	}
+	if len(grants) > 0 && !slices.ContainsFunc(grants, func(g codexGrant) bool { return !slices.Contains(s.Grants, g) }) {
+		s.reply(l.ID, codexAnswer(wait, true))
+		return
+	}
+	for _, g := range grants {
+		wait.Grants = append(wait.Grants, mustJSON(g))
+	}
+	s.ask(turn, ask, wait)
+}
+
+func given(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
+
+// decline answers what is no approval, but a question or something only a
+// program of the vendor's own could do.
+func (s *codexSession) decline(turn string, l *codexLine) {
+	switch l.Method {
+	case "mcpServer/elicitation/request":
+		s.cannot(turn, l.Params.Server)
+		s.reply(l.ID, map[string]any{"action": "decline", "content": nil})
+	case "item/tool/requestUserInput":
+		s.cannot(turn, "Codex")
+		s.reply(l.ID, map[string]any{"answers": map[string]any{}})
+	default:
+		s.write(map[string]any{"id": l.ID, "error": map[string]any{"code": -32601, "message": "not supported: " + l.Method}})
+	}
+}
+
+func codexProblem(info json.RawMessage) string {
+	var code string
+	if json.Unmarshal(info, &code) != nil {
+		var http map[string]struct {
+			Status int `json:"httpStatusCode"`
+		}
+		_ = understood(info, &http)
+		for _, one := range http {
+			if one.Status == 401 || one.Status == 403 {
+				return ProblemSignedOut
+			}
+			return ProblemBusy
+		}
+	}
+	switch {
+	case code == "unauthorized":
+		return ProblemSignedOut
+	case code == "usageLimitExceeded", code == "sessionBudgetExceeded", strings.HasSuffix(code, "SpendLimitExceeded"):
+		return ProblemLimit
+	case code == "modelNotFound":
+		return ProblemModel
+	case code == "rateLimitExceeded", code == "serverOverloaded", code == "internalServerError":
+		return ProblemBusy
+	}
+	return ProblemOther
+}
+
+type codexConfig struct {
+	Model  string `json:"model"`
+	Effort string `json:"model_reasoning_effort"`
+}
+
+type codexModel struct {
+	Model   string `json:"model"`
+	Name    string `json:"displayName"`
+	Hidden  bool   `json:"hidden"`
+	Default bool   `json:"isDefault"`
+	Effort  string `json:"defaultReasoningEffort"`
+	Efforts []struct {
+		Effort string `json:"reasoningEffort"`
+	} `json:"supportedReasoningEfforts"`
+}
+
+func (m codexModel) efforts() []string {
+	var all []string
+	for _, e := range m.Efforts {
+		all = append(all, e.Effort)
+	}
+	return all
+}
+
+// codexLook asks for a few answers and ends with the last. app-server ends as
+// soon as its input does, whatever it was asked, so that is kept open until
+// then.
+const codexLook = `command -v codex >/dev/null || exit 127
+codex --version 2>/dev/null
+d=$(mktemp -d) && mkfifo "$d/in" || exit 1
+exec 4<&0
+codex app-server <"$d/in" 2>/dev/null | {
+	exec 3>"$d/in"
+	cat <&4 >&3
+	n=0
+	while [ $n -lt 3 ] && IFS= read -r line; do
+		case $line in *'"id":"look-'*) n=$((n+1)); printf '%s\n' "$line";; esac
+	done
+}
+rm -rf "$d"`
+
+func (codex) Look(run Run) (Standing, error) {
+	var ask bytes.Buffer
+	lines := codexHello()
+	for i, method := range []string{"account/read", "config/read", "model/list"} {
+		lines = append(lines, map[string]any{"id": "look-" + strconv.Itoa(i), "method": method, "params": map[string]any{}})
+	}
+	for _, line := range lines {
+		ask.Write(append(mustJSON(line), '\n'))
+	}
+	out, code, err := run(codexLook, ask.String())
+	if err != nil {
+		return Standing{}, fmt.Errorf("ask Codex how it stands: %w", err)
+	}
+	if code == 127 {
+		return Standing{}, nil
+	}
+	st := Standing{Installed: true}
+	first, _, _ := strings.Cut(out, "\n")
+	st.Version = versionIn(first)
+	var config codexConfig
+	for line := range strings.Lines(out) {
+		var l struct {
+			ID     string `json:"id"`
+			Result struct {
+				Account json.RawMessage `json:"account"`
+				Needed  bool            `json:"requiresOpenaiAuth"`
+				Config  codexConfig     `json:"config"`
+				Data    []codexModel    `json:"data"`
+			} `json:"result"`
+		}
+		if !understood([]byte(line), &l) {
+			continue
+		}
+		switch l.ID {
+		case "look-0":
+			st.SignedIn = given(l.Result.Account) || !l.Result.Needed
+		case "look-1":
+			config = l.Result.Config
+		case "look-2":
+			for _, m := range l.Result.Data {
+				if !m.Hidden {
+					st.Models = append(st.Models, Model{ID: m.Model, Name: cmp.Or(m.Name, m.Model), Efforts: m.efforts(), Default: m.Default})
+				}
+				if m.Default && config.Model == "" {
+					st.Model = m.Model
+				}
+			}
+		}
+	}
+	st.Model, st.Effort = cmp.Or(config.Model, st.Model), config.Effort
+	return st, nil
+}

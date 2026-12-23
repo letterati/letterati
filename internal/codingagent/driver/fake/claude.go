@@ -71,10 +71,6 @@ func claudeMain(args []string) {
 		fmt.Fprintln(os.Stderr, "fake claude: only --version, auth status and stream-json both ways")
 		os.Exit(2)
 	}
-	if how.NotFree && slices.Contains(args, "--allow-dangerously-skip-permissions") {
-		fmt.Fprintln(os.Stderr, "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons")
-		os.Exit(1)
-	}
 	c := &claude{session: uuid(), appended: at("--append-system-prompt"), effort: how.Effort, mode: "default", waiting: map[string]chan json.RawMessage{}}
 	c.cwd, _ = os.Getwd()
 	c.model = or(how.Model, "default")
@@ -94,7 +90,7 @@ func claudeMain(args []string) {
 		if !load("claude-"+id, &kept) {
 			why := "No conversation found with session ID: " + id
 			fmt.Fprintln(os.Stderr, why)
-			c.put(obj{"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0, "errors": []string{why}})
+			c.put(obj{"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0, "errors": []string{why}, "startup_failure_reason": "resume_target_not_found"})
 			os.Exit(1)
 		}
 		c.inputs = kept.Inputs
@@ -500,11 +496,11 @@ func (c *claude) denied(a *agent, id, reason string) {
 		c.stopped(a, id)
 		return
 	}
-	c.gave(a, id, reason, true, "Error: "+reason, obj{"non_execution_kind": "permission-denied"})
+	c.gave(a, id, reason, true, "Error: "+reason, obj{"non_execution_kind": "permission-rule"})
 	c.block(a, obj{"type": "text", "text": "refused: " + reason})
 }
 
-func (c *claude) say(a *agent, text string, _ bool) {
+func (c *claude) say(a *agent, text string) {
 	a.report = text
 	c.block(a, obj{"type": "text", "text": text})
 }

@@ -57,8 +57,8 @@ type codexServer struct {
 
 // codexCommand is a command that runs.
 type codexCommand struct {
-	thread string
-	stop   context.CancelFunc
+	thread, item string
+	stop         context.CancelFunc
 }
 
 // codexThread is one that is loaded, or as it is kept in a file.
@@ -154,7 +154,10 @@ type codexParams struct {
 	Approval  json.RawMessage `json:"approvalPolicy"`
 	Sandbox   json.RawMessage `json:"sandboxPolicy"`
 	Exclude   bool            `json:"excludeTurns"`
-	Input     []struct {
+	Page      *struct {
+		Limit int `json:"limit"`
+	} `json:"initialTurnsPage"`
+	Input []struct {
 		Text string `json:"text"`
 	} `json:"input"`
 }
@@ -209,7 +212,17 @@ func (s *codexServer) call(method string, raw json.RawMessage) (any, func(), err
 		}
 		t.cwd, t.developer = or(p.Cwd, s.cwd), p.Developer
 		s.add(t)
-		return t.answer(!p.Exclude), nil, nil
+		answer := t.answer(!p.Exclude)
+		if p.Page != nil {
+			page := []obj{}
+			for _, turn := range slices.Backward(t.Turns) {
+				one := turn.shown()
+				one["items"], one["itemsView"] = turn.Items, "full"
+				page = append(page, one)
+			}
+			answer["initialTurnsPage"] = obj{"data": page[:min(len(page), p.Page.Limit)], "nextCursor": nil}
+		}
+		return answer, nil, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -256,7 +269,7 @@ func (s *codexServer) call(method string, raw json.RawMessage) (any, func(), err
 		data := []obj{}
 		for process, c := range s.commands {
 			if c.thread == t.ID {
-				data = append(data, obj{"processId": process})
+				data = append(data, obj{"itemId": c.item, "processId": process})
 			}
 		}
 		return obj{"data": data, "nextCursor": nil}, nil, nil
@@ -439,14 +452,14 @@ func (t *codexThread) ask(a *agent, method string, params obj) bool {
 
 func (t *codexThread) refused(a *agent) {
 	if a.ctx.Err() == nil {
-		t.say(a, "refused", false)
+		t.say(a, "refused")
 	}
 }
 
-func (t *codexThread) say(a *agent, text string, last bool) {
+func (t *codexThread) say(a *agent, text string) {
 	a.report = text
 	item := obj{"type": "agentMessage", "id": named("msg_"), "text": "", "phase": "commentary"}
-	if last {
+	if a.last {
 		item["phase"] = "final_answer"
 	}
 	t.item("started", a.turn, item, nil)
@@ -468,20 +481,27 @@ func (t *codexThread) start(a *agent, command string, ask bool) (item obj, over 
 		"type": "commandExecution", "id": "exec-" + uuid(), "command": shown, "cwd": t.cwd, "processId": nil, "source": "agent",
 		"status": "inProgress", "commandActions": actions, "aggregatedOutput": nil, "exitCode": nil,
 	}
-	t.item("started", a.turn, item, nil)
-	if ask && !t.ask(a, "item/commandExecution/requestApproval", obj{
-		"kind": "command", "itemId": item["id"], "command": shown, "cwd": t.cwd, "commandActions": actions,
-		"availableDecisions": []string{"accept", "cancel"},
-	}) {
-		t.item("completed", a.turn, item, obj{"status": "declined"})
-		return item, nil
+	// With nobody to ask it tells of the command once that runs.
+	if ask {
+		t.item("started", a.turn, item, nil)
+		if !t.ask(a, "item/commandExecution/requestApproval", obj{
+			"kind": "command", "itemId": item["id"], "command": shown, "cwd": t.cwd, "commandActions": actions,
+			"availableDecisions": []string{"accept", "cancel"},
+		}) {
+			t.item("completed", a.turn, item, obj{"status": "declined"})
+			return item, nil
+		}
 	}
 	ctx, stop := context.WithCancel(context.Background()) //nolint:gosec // whoever stops the command calls it
 	t.s.mu.Lock()
 	t.s.process++
 	process := strconv.Itoa(t.s.process)
-	t.s.commands[process] = &codexCommand{t.ID, stop}
+	t.s.commands[process] = &codexCommand{t.ID, asString(item["id"]), stop}
 	t.s.mu.Unlock()
+	if !ask {
+		item["processId"], item["source"] = process, "unifiedExecStartup"
+		t.item("started", a.turn, item, nil)
+	}
 	over = make(chan struct{})
 	go func() {
 		out, code := shell(ctx, command)
