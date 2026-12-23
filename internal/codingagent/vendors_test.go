@@ -24,12 +24,12 @@ var fake = sync.OnceValues(func() ([]byte, error) {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, "fake")
-	cmd := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w", "-o", path, "github.com/letterati/letterati/internal/codingagent/driver/fake")
+	cmd := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w", "-o", path, "github.com/letterati/letterati/internal/codingagent/driver/fake") //nolint:gosec,noctx // our own program
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("%w: %s", err, b)
 	}
-	return os.ReadFile(path)
+	return os.ReadFile(path) //nolint:gosec // just built
 })
 
 var vendors = map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude()}
