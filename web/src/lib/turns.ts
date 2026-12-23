@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 
-import { CodingState, type CodingStep, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+import type { CodingStep, CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
 
 import { api } from "./coding"
 import { listen } from "./core"
@@ -111,8 +111,8 @@ export function useTurns(id: string) {
 interface Steps {
   steps: CodingStep[]
   revision: bigint
-  /** What was known of the turn when they were asked for. */
-  known: string
+  /** How far the core had told of the room when they were asked for. */
+  known: bigint
 }
 
 /** Of what changed, each step takes the place it had. */
@@ -124,33 +124,34 @@ export function merge(have: CodingStep[], changed: CodingStep[]) {
 }
 
 /** The steps of a turn. They are asked for once they are shown, and after that
- * only what changed, whenever the core has told that something did. A subagent
- * may go on after its turn. */
-export function useSteps({ id: turnId, state }: CodingTurn, revision: bigint) {
+ * only what changed, whenever the core has told that something did. That may be
+ * after the turn has ended: a subagent goes on, or it is only then known how a
+ * command went. */
+export function useSteps({ id: turnId }: CodingTurn, revision: bigint) {
   const queryKey = ["coding", "steps", turnId]
-  const had = queries.getQueryData<Steps>(queryKey)
-  const goes =
-    state === CodingState.RUNNING || had?.steps.some((s) => s.state === CodingState.RUNNING)
-  const known = goes ? String(revision) : "over"
   const { data, error, isFetching, refetch } = useQuery({
     queryKey,
     queryFn: async ({ signal }): Promise<Steps> => {
       const now = queries.getQueryData<Steps>(queryKey)
       const next = await api.listSteps({ turnId, afterRevision: now?.revision ?? 0n }, { signal })
-      return { steps: merge(now?.steps ?? [], next.steps), revision: next.revision, known }
+      return {
+        steps: merge(now?.steps ?? [], next.steps),
+        revision: next.revision,
+        known: revision,
+      }
     },
     staleTime: Infinity,
     structuralSharing: false,
   })
-  const asked = useRef<string>(undefined)
-  const late = !!data && data.known !== known
+  const asked = useRef<bigint>(undefined)
+  const late = !!data && data.known !== revision
   useEffect(() => {
     // One at a time: what changes meanwhile is asked for after it. What failed
     // is asked for again when there is something new.
-    if (!late || isFetching || asked.current === known) return
-    asked.current = known
+    if (!late || isFetching || asked.current === revision) return
+    asked.current = revision
     void refetch()
-  }, [late, isFetching, known, refetch])
+  }, [late, isFetching, revision, refetch])
   return { steps: data?.steps, error, retry: () => void refetch() }
 }
 
