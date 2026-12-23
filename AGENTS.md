@@ -77,7 +77,7 @@ mise run ci         # everything, before every commit
 - **No text in components.** Every word goes in `web/messages/`, in every language at once, and is used as `m.some_name()`.
 - What the core has to tell goes through one stream, `SystemService.Watch`. Over plain HTTP a browser opens six connections to one address for all its tabs together, and a second stream for each page soon leaves none to send anything with.
 - The core serves the pages under a strict policy (`internal/server`): no inline scripts, nothing from other origins. `mise run dev` does not apply it; the browser tests do.
-- The design system is source in `web/packages`, and a change to it shows in the dev server at once. `web/vendor` holds only the Latin fonts.
+- The design system is source in `web/packages`, and a change to it shows in the dev server at once. The fonts are files, not source: Latin in `web/vendor`, Simplified Chinese in `web/packages/fonts-sc`, 13 MB that every new version adds to the history again.
 - New dependencies wait two weeks after their release (`minimumReleaseAge`).
 
 ## Writing

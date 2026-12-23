@@ -29,6 +29,22 @@ test.describe("in a Chinese browser", () => {
     await page.goto("/settings")
     await expect(page.getByRole("heading", { name: "设置" })).toBeVisible()
   })
+
+  test("Chinese is set in our own typeface", async ({ page }) => {
+    await page.goto("/")
+    await page.getByRole("textbox", { name: "信", exact: true }).fill("外面在下雨。")
+    const loaded = () =>
+      page.evaluate(() =>
+        [...document.fonts].some(
+          // The Latin that belongs to it has no Chinese.
+          (f) =>
+            /Letterati \w+ SC/.test(f.family) &&
+            f.status === "loaded" &&
+            !/U\+20-/.test(f.unicodeRange),
+        ),
+      )
+    await expect.poll(loaded).toBe(true)
+  })
 })
 
 test("on a phone settings have the page, and lead back to the letter", async ({

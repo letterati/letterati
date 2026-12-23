@@ -9,6 +9,7 @@
     "src/ui",
     "src/routeTree.gen.ts",
     "pnpm-lock.yaml",
-    "vendor"
+    "vendor",
+    "packages/fonts-sc/index.css"
   ]
 }
