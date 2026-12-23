@@ -1,0 +1,243 @@
+syntax = "proto3";
+
+// The protocol between the core and the daemon it installs on a Space. The
+// core replaces a daemon of another version before it speaks to it, so both
+// ends always have the same build, and this package may change freely. The
+// files the daemon keeps on the machine may not (internal/space/daemon).
+package letterati.space.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// DaemonService runs on the machine as the user the core logs in as. Nothing
+// it says is trusted: agents run programs as that same user, and can change
+// it.
+service DaemonService {
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+
+  // StartProcess starts a command. The caller picks the id, so a call whose
+  // answer was lost can be repeated: the command still starts once.
+  rpc StartProcess(StartProcessRequest) returns (StartProcessResponse);
+  rpc GetProcess(GetProcessRequest) returns (GetProcessResponse);
+  // ListProcesses lists the running and the recently ended, newest first.
+  rpc ListProcesses(ListProcessesRequest) returns (ListProcessesResponse);
+  // WaitProcess answers once the process has ended, which may take days. A
+  // call that breaks off is simply made again.
+  rpc WaitProcess(WaitProcessRequest) returns (WaitProcessResponse);
+  // FollowOutput sends the output from an offset on. Following, it goes on
+  // until the process has ended; the last message carries the process.
+  rpc FollowOutput(FollowOutputRequest) returns (stream FollowOutputResponse);
+  rpc WriteInput(WriteInputRequest) returns (WriteInputResponse);
+  // StopProcess ends the command and what it started: first SIGTERM, then
+  // SIGKILL. What made a session of its own, such as a service of the system,
+  // goes on, as does what a command that has ended by itself left behind. It
+  // answers once nothing else of it runs, and fails with DeadlineExceeded
+  // when something does. An id that is not known is taken, so that a start
+  // still on its way starts nothing.
+  rpc StopProcess(StopProcessRequest) returns (StopProcessResponse);
+
+  // A path is absolute, starts with "~/", or is relative to the home
+  // directory. What is not there is NotFound.
+  rpc StatFile(StatFileRequest) returns (StatFileResponse);
+  rpc ListDirectory(ListDirectoryRequest) returns (ListDirectoryResponse);
+  rpc ReadFile(ReadFileRequest) returns (stream ReadFileResponse);
+  // WriteFile replaces the file whole or not at all. Through a link, it
+  // replaces the file that it points at.
+  rpc WriteFile(stream WriteFileRequest) returns (WriteFileResponse);
+}
+
+message GetStatusRequest {}
+
+message GetStatusResponse {
+  // The SHA-256 of the daemon's own binary.
+  string version = 1;
+  string os = 2;
+  string arch = 3;
+  string hostname = 4;
+  string user = 5;
+  string home = 6;
+  // Root, or sudo without a password.
+  bool administrator = 7;
+  uint64 disk_free_bytes = 8;
+  uint64 disk_total_bytes = 9;
+  // A random UUID the daemon makes the first time and keeps in its
+  // directory, so it stays across upgrades. Another one means another home
+  // directory: the files there are not the ones the core saw before. Empty
+  // when the daemon could not read or make it.
+  string space_id = 10;
+}
+
+enum ProcessState {
+  PROCESS_STATE_UNSPECIFIED = 0;
+  PROCESS_STATE_RUNNING = 1;
+  // The command ended by itself.
+  PROCESS_STATE_EXITED = 2;
+  // StopProcess ended it, or kept it from starting.
+  PROCESS_STATE_STOPPED = 3;
+  PROCESS_STATE_TIMED_OUT = 4;
+  // The command never ran; error says why.
+  PROCESS_STATE_FAILED = 5;
+  // Not ended by itself or by StopProcess: the machine went down, or the
+  // supervisor was killed and nobody saw the end.
+  PROCESS_STATE_LOST = 6;
+}
+
+message Process {
+  string id = 1;
+  string command = 2;
+  string directory = 3;
+  ProcessState state = 4;
+  // Set once the command has ended. A signal counts as 128 plus its number,
+  // the way a shell reports it.
+  int32 exit_code = 5;
+  string error = 6;
+  google.protobuf.Timestamp started_at = 7;
+  google.protobuf.Timestamp ended_at = 8;
+  int64 output_bytes = 9;
+  // Where the whole output is kept on the machine.
+  string output_path = 10;
+}
+
+message StartProcessRequest {
+  string id = 1;
+  // Run by a login shell, so the user's own PATH applies.
+  string command = 2;
+  // Empty means the home directory; a relative path starts there.
+  string directory = 3;
+  // What the command reads first.
+  bytes initial_input = 4;
+  // Keeps the command's standard input open for WriteInput. Without it the
+  // input ends after initial_input.
+  bool input = 5;
+  // Not set means no limit.
+  google.protobuf.Duration timeout = 6;
+}
+
+message StartProcessResponse {
+  Process process = 1;
+}
+
+message GetProcessRequest {
+  string id = 1;
+}
+
+message GetProcessResponse {
+  Process process = 1;
+}
+
+message ListProcessesRequest {
+  // Only these. Those that are not known are left out.
+  repeated string ids = 1;
+}
+
+message ListProcessesResponse {
+  // Their commands may be cut short; GetProcess has all of one.
+  repeated Process processes = 1;
+}
+
+message WaitProcessRequest {
+  string id = 1;
+}
+
+message WaitProcessResponse {
+  Process process = 1;
+}
+
+message FollowOutputRequest {
+  string id = 1;
+  // Negative counts from the end.
+  int64 offset = 2;
+  // Without it, what is there now is sent and the stream ends.
+  bool follow = 3;
+}
+
+message FollowOutputResponse {
+  bytes data = 1;
+  // Only in the last message.
+  Process process = 2;
+}
+
+message WriteInputRequest {
+  string id = 1;
+  bytes data = 2;
+  // Ends the input after data.
+  bool close = 3;
+}
+
+message WriteInputResponse {}
+
+message StopProcessRequest {
+  string id = 1;
+}
+
+message StopProcessResponse {
+  Process process = 1;
+}
+
+enum FileKind {
+  FILE_KIND_UNSPECIFIED = 0;
+  FILE_KIND_FILE = 1;
+  FILE_KIND_DIRECTORY = 2;
+  FILE_KIND_LINK = 3;
+  FILE_KIND_OTHER = 4;
+}
+
+message File {
+  // Absolute.
+  string path = 1;
+  FileKind kind = 2;
+  int64 size = 3;
+  uint32 mode = 4;
+  google.protobuf.Timestamp modified_at = 5;
+}
+
+message StatFileRequest {
+  string path = 1;
+}
+
+message StatFileResponse {
+  // Links are followed.
+  File file = 1;
+}
+
+message ListDirectoryRequest {
+  string path = 1;
+}
+
+message ListDirectoryResponse {
+  // By name. Links are not followed.
+  repeated File files = 1;
+  // There are more than one answer holds.
+  bool truncated = 2;
+}
+
+message ReadFileRequest {
+  string path = 1;
+  int64 offset = 2;
+  // 0 means to the end.
+  int64 limit = 3;
+}
+
+message ReadFileResponse {
+  // Only in the first message.
+  File file = 1;
+  bytes data = 2;
+}
+
+message WriteFileRequest {
+  // Only in the first message. Missing directories are created.
+  string path = 1;
+  // Only in the first message; 0 keeps the file's mode, or 0644 for a new
+  // one.
+  uint32 mode = 2;
+  // Only in the first message: the file must not exist yet (AlreadyExists).
+  bool create = 3;
+  bytes data = 4;
+  // Set in the last message: a stream that breaks off before it leaves no
+  // file.
+  bool done = 5;
+}
+
+message WriteFileResponse {
+  File file = 1;
+}
