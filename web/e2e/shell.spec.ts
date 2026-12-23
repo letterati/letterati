@@ -13,9 +13,6 @@ test.beforeEach(({ page }) => {
 test("language and appearance change at once and are kept", async ({ page }) => {
   await page.goto("/")
   await page.getByRole("link", { name: "Settings" }).click()
-  // The first is the core; below it a provider may be, from another test.
-  await expect(page.getByText("Connected").first()).toBeVisible()
-
   await page.getByRole("button", { name: "简体中文" }).click()
   await expect(page.getByRole("heading", { name: "设置" })).toBeVisible()
   await page.getByRole("button", { name: "夜间", exact: true }).click()
@@ -60,4 +57,38 @@ test("an address that is not there leads home", async ({ page }) => {
   await page.goto("/nowhere")
   await page.getByRole("link", { name: "Go home" }).click()
   await expect(page.getByLabel("Its name")).toBeVisible()
+})
+
+test("the settings lead to the administration, and that leads back", async ({ page, isMobile }) => {
+  await page.goto("/settings")
+  await expect(page.getByText("ChatGPT")).toHaveCount(0)
+  await page.getByRole("link", { name: "Administration" }).click()
+  const side = page.getByRole("navigation", { name: "Administration" })
+  const open = async (name: string) => {
+    await side.getByRole("link", { name }).click()
+    await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
+  }
+  /** On a phone the list has the page, and so has each page after it. */
+  const back = async () => {
+    if (!isMobile) return
+    await expect(side).toBeHidden()
+    await page.getByRole("link", { name: "Back" }).click()
+  }
+  if (isMobile) await expect(page).toHaveURL("/admin")
+  else await expect(page).toHaveURL("/admin/models")
+  await open("Models")
+  await expect(page.getByRole("group", { name: "ChatGPT" })).toBeVisible()
+  await back()
+  await open("Memory")
+  await expect(page.getByText("There are no agents yet.")).toBeVisible()
+  await back()
+  await open("Core")
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible()
+  await expect(page.getByText("Running since")).toBeVisible()
+  await back()
+  await side.getByRole("link", { name: "Back to chat" }).click()
+  await expect(page.getByLabel("Its name")).toBeVisible()
+
+  await page.goto("/admin/nothing")
+  await expect(page.getByText("Nothing at this address")).toBeVisible()
 })

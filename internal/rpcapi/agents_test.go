@@ -290,3 +290,36 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	}
 	see("it is gone", func(_, b *letterativ1.Agent) bool { return b == nil })
 }
+
+// Pages hear nothing of a nap, and do not ask for it again either.
+func TestNoPageHearsOfANap(t *testing.T) {
+	c := serve(t)
+	_, h := c.page()
+	c.login(t, h)
+	ctx := t.Context()
+	if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
+		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+		t.Fatal(err)
+	}
+	var nap int64
+	if err := c.pool.QueryRow(ctx, `INSERT INTO events (request_id, kind, payload, occurred_at, tz) VALUES ('nap:1', 'nap', '{"text":"Rest."}', now(), '') RETURNING id`).Scan(&nap); err != nil {
+		t.Fatal(err)
+	}
+	var room string
+	if err := c.pool.QueryRow(ctx, "SELECT main_conversation_id FROM agents").Scan(&room); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := letterativ1connect.NewConversationServiceClient(h, c.URL+rpcapi.Prefix).ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room}))
+	if err != nil || len(listed.Msg.GetEvents()) != 1 {
+		t.Errorf("listed %v %v", listed, err)
+	}
+	start := int64(0)
+	watch, err := letterativ1connect.NewSystemServiceClient(h, c.URL+rpcapi.Prefix).Watch(ctx, connect.NewRequest(&letterativ1.WatchRequest{After: &start}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = watch.Close() }()
+	if !watch.Receive() || len(watch.Msg().GetEvents()) != 1 || watch.Msg().GetEvents()[0].GetLetter() == nil || watch.Msg().GetLastEvent() != nap {
+		t.Errorf("told %v %v", watch.Msg(), watch.Err())
+	}
+}

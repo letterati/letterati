@@ -9,6 +9,7 @@ import (
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -28,14 +29,19 @@ func names(language string) []string {
 func TestEveryTextInEveryLanguage(t *testing.T) {
 	t.Parallel()
 	want := names(Languages[0])
+	little := memory.Result{Page: memory.Page{Text: "a line", First: 1, Last: 1, Lines: 1}, Found: memory.Found{Total: 1, Shown: 1, Zone: "UTC", Entries: []memory.Past{{Kind: timeline.KindHeard, Text: "hello", Hit: true}}}}
+	much := memory.Result{Name: "a trip", Names: []string{"a trip", "a diet"}, Size: 3, Max: 2, Times: 2, Page: memory.Page{Text: "a line", First: 2, Last: 2, Lines: 3, Next: 3, Cut: true}, Found: memory.Found{
+		Total: 9, Shown: 2, InSight: 1, Zone: "UTC", Gaps: true, Cut: true,
+		Entries: []memory.Past{{Kind: timeline.KindSaid, Text: "hello"}, {Kind: timeline.KindSummary, Text: "a day", Gap: true}},
+	}}
 	for _, l := range Languages {
 		if got := names(l); !slices.Equal(got, want) {
 			t.Errorf("%s has %v, %s has %v", l, got, Languages[0], want)
 		}
 		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250"}} {
 			for _, n := range want {
-				for _, w := range []words{{When: "now"}, {When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train"}} {
-					if w.Text == "" && (n == "message" || n == "note" || n == "summary") {
+				for _, w := range []words{{When: "now", Memory: little}, {When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much}} {
+					if w.Text == "" && (n == "message" || n == "note" || n == "summary" || n == "memory") {
 						continue // there is always one
 					}
 					if got := v.write(n, w); strings.TrimSpace(got) != got || got == "" || strings.Contains(got, "\n\n\n") {

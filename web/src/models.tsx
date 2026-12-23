@@ -47,13 +47,9 @@ const keyPages: Record<string, string> = {
 export function ModelSettings() {
   const { data, error } = useModels()
   const agents = useAgents()
-  const heading = useId()
   const connected = data?.providers.some((p) => p.connected)
   return (
-    <section aria-labelledby={heading} className="mx-auto mt-8 grid max-w-190 gap-3">
-      <h2 id={heading} className="ui-strong">
-        {m.models_title()}
-      </h2>
+    <>
       {error && !data && <p className="ui text-stuck">{m.models_failed()}</p>}
       {data && (
         <div className="border bg-card">
@@ -67,7 +63,7 @@ export function ModelSettings() {
           ))}
         </div>
       )}
-    </section>
+    </>
   )
 }
 
