@@ -123,7 +123,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		return err
 	}
 	defer pool.Close()
-	if err := db.Migrate(ctx, pool, log); err != nil {
+	migration, err := db.Migrate(ctx, pool, log)
+	if err != nil {
 		return err
 	}
 	inst, err := dbq.New(pool).EnsureInstallation(ctx, started)
@@ -172,7 +173,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	o := rpcapi.Options{
 		Auth: owner, Models: providers, Agents: people, Rooms: rooms.New(pool, clk, ring), Runner: runner, Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
-		Version: version, StartedAt: started,
+		Version: version, Migration: migration, StartedAt: started,
 	}
 	return server.Run(ctx, cfg.Server.Listen, server.Handler(map[string]http.Handler{
 		rpcapi.Prefix + "/":           rpcapi.Handler(o),

@@ -14,7 +14,7 @@ const system = createClient(SystemService, transport)
 
 export type Core =
   | { state: "connecting" }
-  | { state: "connected"; version: string; startedAt: number }
+  | { state: "connected"; version: string; migration: number; startedAt: number }
   | { state: "lost" }
   | { state: "logged-out" }
 
@@ -35,10 +35,11 @@ const core = store<Core>({ state: "connecting" }, () => {
       last = told.lastEvent
       for (const heard of listeners) heard(told)
       const { version } = told
+      const migration = Number(told.migration)
       const startedAt = told.startedAt ? timestampMs(told.startedAt) : 0
       const now = core.get()
       if (now.state !== "connected" || now.version !== version || now.startedAt !== startedAt)
-        core.set({ state: "connected", version, startedAt })
+        core.set({ state: "connected", version, migration, startedAt })
     },
     // Logged out it goes on trying as well: another tab may log in.
     ended(error) {

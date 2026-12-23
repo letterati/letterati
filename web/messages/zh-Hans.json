@@ -11,6 +11,7 @@
   "core_lost": "连不上核心",
   "core_state": "状态",
   "core_version": "版本",
+  "core_migration": "数据库迁移版本",
   "core_since": "启动时间",
   "settings_appearance": "外观",
   "settings_language": "语言",

@@ -104,6 +104,7 @@ test("the settings lead to the administration, and that leads back", async ({ pa
   await open("Core")
   await expect(page.getByText("Connected", { exact: true })).toBeVisible()
   await expect(page.getByText("Running since")).toBeVisible()
+  await expect(page.getByText("Database migration")).toBeVisible()
   await back()
   await side.getByRole("link", { name: "Back to chat" }).click()
   await expect(page.getByLabel("Its name")).toBeVisible()

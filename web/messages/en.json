@@ -11,6 +11,7 @@
   "core_lost": "Can’t reach the core",
   "core_state": "State",
   "core_version": "Version",
+  "core_migration": "Database migration",
   "core_since": "Running since",
   "settings_appearance": "Appearance",
   "settings_language": "Language",

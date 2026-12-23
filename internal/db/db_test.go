@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,16 +16,23 @@ import (
 func TestMigrateTwiceAndDown(t *testing.T) {
 	pool := testpg.EmptyPool(t)
 	log := slog.New(slog.DiscardHandler)
+	var reached []int64
 	for range 2 {
-		if err := db.Migrate(t.Context(), pool, log); err != nil {
+		at, err := db.Migrate(t.Context(), pool, log)
+		if err != nil {
 			t.Fatal(err)
 		}
+		reached = append(reached, at)
 	}
 	m, closeDB, err := db.NewMigrator(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = closeDB() }()
+	files := m.ListSources()
+	if last := files[len(files)-1].Version; !slices.Equal(reached, []int64{last, last}) {
+		t.Errorf("the database is at %v, and the last migration is %d", reached, last)
+	}
 	if _, err := m.DownTo(t.Context(), 0); err != nil {
 		t.Fatalf("migrate down: %v", err)
 	}
@@ -72,7 +80,7 @@ func TestAnAgentFromBeforeThereWereSeveral(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+	if _, err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	list, err := dbq.New(pool).ListAgents(ctx, "chat")
@@ -119,7 +127,7 @@ func TestAContextFromBeforeThereWasMemory(t *testing.T) {
 		"INSERT INTO contexts (id, member_id, system, tools, created_at) VALUES ('"+thinks+"', '"+member+"', 'You are Ferney.', '[]', now())",
 		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id) VALUES ('"+agent+"', 1, 'step', now(), '"+thinks+"')",
 		"INSERT INTO context_items VALUES ('"+thinks+"', 1, '"+agent+"', 1)")
-	if err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+	if _, err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	c, err := dbq.New(pool).OpenContext(ctx, uuid.MustParse(member))
@@ -170,7 +178,7 @@ func TestRoomsComeAndGo(t *testing.T) {
 		"INSERT INTO contexts (id, member_id, system, memory, tools, created_at) VALUES ('"+thinks+"', '"+member+"', '', '', '[]', now())",
 		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id) VALUES ('"+agent+"', 1, 'step', now(), '"+thinks+"')",
 		"INSERT INTO context_items VALUES ('"+thinks+"', 1, '"+agent+"', 1)")
-	if err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+	if _, err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	list, err := dbq.New(pool).ListAgents(ctx, "chat")
