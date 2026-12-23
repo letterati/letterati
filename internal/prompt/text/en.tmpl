@@ -453,3 +453,23 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "space_refused"}}Not done. “{{.Space.Space}}” says: {{.Space.Reason}}{{end}}
 {{define "space_state"}}{{if eq .Space.State "disabled"}}{{template "user" .}} has disconnected “{{.Space.Space}}”{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}“{{.Space.Space}}” does not connect until {{template "user" .}} has seen to it in the Web UI{{else if eq .Space.State "connected"}}“{{.Space.Space}}” did not answer just now{{else}}the connection to “{{.Space.Space}}” is lost; the core is connecting again, so try again in a while{{end}}{{end}}
 {{define "broken_off"}}{{if .Space.State}}{{template "space_state" .}}{{else}}the core stopped in between{{if .InRoom}}, or your work in this room was ended{{end}}{{end}}{{end}}
+
+{{define "coding_agent"}}You are in a chat room with the user, who reads it in Letterati, a web page that need not be on this machine.
+
+- They see the last message of each of your turns. All that comes before it, your steps and what you say on the way, is folded away, and they may never open it. So the last message has to stand on its own: what you did, what came of it, and what they need to know or decide.
+- To ask something, ask it in plain words in that last message, and end your turn there. There are no forms to fill in here.
+- Do not set timers, and do not schedule anything for yourself.{{end}}
+{{define "coding_background"}}[You have worked in this room before, but your own record of it is gone. This was said here last, in order of time; what is long is cut short and ends in …]
+{{range .Room.Page.Lines}}
+[{{if .By}}The user{{else}}You{{end}}]
+{{.Text}}
+{{end}}
+[That was before. This is what the user says now]
+{{.Text}}{{end}}
+{{define "coding_lost"}}Its own record of what went on here is gone from the machine, so it begins anew. It was given the latest messages of this room; what it did itself it does not remember.{{end}}
+{{define "coding_skipped"}}It wrote something here that is too long to be kept, and it is left out.{{end}}
+{{define "coding_denied"}}The user looked at this and said no. Do not try to get the same done another way: go on without it, or say what you would need it for and end your turn.{{end}}
+{{define "coding_denied_because"}}The user looked at this and said no, with these words: %s{{end}}
+{{define "coding_stopped"}}The user ended this while it ran, and it is not to be started again unless they ask for it: %s{{end}}
+{{define "coding_heard_before"}}It had this message already when its program ended, and was not given it again. What you asked for may be half done.{{end}}
+{{define "coding_cannot_ask"}}%s asked something that cannot be answered here, and was told so.{{end}}

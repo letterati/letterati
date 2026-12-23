@@ -1,0 +1,293 @@
+package codingagent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/db/dbq"
+)
+
+// ProblemExclusive is that an agent has the Space to itself now. It is said
+// for as long as that lasts, and kept nowhere.
+const ProblemExclusive = "exclusive"
+
+// maxTold is how big a request may be to be told whole wherever it waits. Of a
+// bigger one the beginning is told; its step has all of it.
+const maxTold = 64 << 10
+
+// turnsAPage is how many turns a page is given at a time.
+const turnsAPage = 20
+
+// Agent is a coding agent as the user sees it.
+type Agent struct {
+	ID     uuid.UUID
+	Vendor string
+	// Space is Nil once it is deleted; its name is kept.
+	Space     uuid.UUID
+	SpaceName string
+	Directory string
+	driver.Settings
+	// Turn is the one that runs, if one does.
+	Turn     *Turn
+	Requests []Request
+	// Stopping says that the user has stopped it and that is not over yet.
+	Stopping bool
+	Problem  *driver.Problem
+	Revision int64
+	// Away says that its Space is not connected.
+	Away bool
+}
+
+// Turn is what it does until it rests.
+type Turn struct {
+	ID uuid.UUID
+	driver.Settings
+	State   driver.State
+	Problem *driver.Problem
+	Started time.Time
+	Ended   *time.Time
+	// After is the last event of the room when it ended.
+	After                        int64
+	Steps, Files, Added, Removed int
+	// At is the step it is at, in brief, while it runs.
+	At *Shown
+}
+
+// Shown is a step in its turn.
+type Shown struct {
+	Step
+	ID, Parent int64
+	Started    time.Time
+	Ended      *time.Time
+	// Brief says that only the beginning of it is there.
+	Brief bool
+	// Request is there for a step Asked.
+	Request *Request
+}
+
+// Request is something it asked, and how that stands.
+type Request struct {
+	driver.Request
+	ID     uuid.UUID
+	State  string // waiting, gone, or a driver.Verdict
+	Reason string
+	Asked  time.Time
+	// Whole is the step that has all of it, when this is only its beginning.
+	Whole int64
+}
+
+func readProblem(raw []byte) (*driver.Problem, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var p driver.Problem
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("read a problem: %w", err)
+	}
+	return &p, nil
+}
+
+func readTurn(r dbq.CodingTurnsRow) (Turn, error) {
+	t := r.CodingTurn
+	out := Turn{
+		ID: t.ID, Settings: driver.Settings{Model: t.Model, Effort: t.Effort, Free: t.Permission == permissionOpen}, State: driver.State(t.State),
+		Started: t.StartedAt, Ended: t.EndedAt, Steps: int(r.Steps), Files: int(r.Files), Added: int(r.Added), Removed: int(r.Removed),
+	}
+	if t.AfterEventID != nil {
+		out.After = *t.AfterEventID
+	}
+	var err error
+	out.Problem, err = readProblem(t.Problem)
+	return out, err
+}
+
+func readRequest(r dbq.CodingRequest, short bool) (Request, error) {
+	out := Request{ID: r.ID, State: r.State, Reason: r.Reason, Asked: r.AskedAt}
+	if err := json.Unmarshal(r.Body, &out.Request); err != nil {
+		return out, fmt.Errorf("read request %s: %w", r.ID, err)
+	}
+	if short {
+		out.Request, out.Reason = briefRequest(out.Request), begins(out.Reason)
+	}
+	return out, nil
+}
+
+// In returns the coding agents of some rooms, by the room. It is asked for
+// again whenever anything changes anywhere, so it takes few and small queries,
+// and only one when there are none.
+func (h *Host) In(ctx context.Context, rooms []uuid.UUID) (map[uuid.UUID]*Agent, error) {
+	if len(rooms) == 0 {
+		return nil, nil
+	}
+	q := dbq.New(h.Pool)
+	rows, err := q.CodingAgentsIn(ctx, rooms)
+	if err != nil {
+		return nil, fmt.Errorf("the coding agents of some rooms: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	out, byID, ids := map[uuid.UUID]*Agent{}, map[uuid.UUID]*Agent{}, make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		c := r.CodingAgent
+		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Stopping: c.StoppingAt != nil, Revision: c.Revision}
+		if c.SpaceID != nil {
+			a.Space, a.Away = *c.SpaceID, !h.Spaces.Connected(*c.SpaceID)
+		}
+		if a.Problem, err = readProblem(c.Problem); err != nil {
+			return nil, err
+		}
+		if r.Exclusive {
+			a.Problem = &driver.Problem{Kind: ProblemExclusive}
+		}
+		out[r.ConversationID], byID[c.ID] = a, a
+		ids = append(ids, c.ID)
+	}
+	turns, err := q.CodingTurns(ctx, dbq.CodingTurnsParams{Ids: ids, Running: true, Most: int32(len(ids))}) //nolint:gosec // rooms on a page
+	if err != nil {
+		return nil, fmt.Errorf("the turns that run: %w", err)
+	}
+	var running []uuid.UUID
+	at := map[uuid.UUID]*Turn{}
+	for _, r := range turns {
+		t, err := readTurn(r)
+		if err != nil {
+			return nil, err
+		}
+		byID[r.CodingTurn.CodingAgentID].Turn, at[t.ID] = &t, &t
+		running = append(running, t.ID)
+	}
+	if len(running) > 0 {
+		steps, err := q.StepsUnderWay(ctx, running)
+		if err != nil {
+			return nil, fmt.Errorf("the steps under way: %w", err)
+		}
+		for _, r := range steps {
+			s := Shown{ID: r.ID, Started: r.StartedAt, Brief: true}
+			if err := json.Unmarshal(r.Brief, &s.Step); err != nil {
+				return nil, fmt.Errorf("read step %d: %w", r.ID, err)
+			}
+			at[r.TurnID].At = &s
+		}
+	}
+	asked, err := q.WaitingRequests(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("the requests that wait: %w", err)
+	}
+	for _, r := range asked {
+		// Where nothing else has all of it, it is told whole.
+		short := len(r.CodingRequest.Body) > maxTold && r.StepID != 0
+		one, err := readRequest(r.CodingRequest, short)
+		if err != nil {
+			return nil, err
+		}
+		if short {
+			one.Whole = r.StepID
+		}
+		a := byID[r.CodingRequest.CodingAgentID]
+		a.Requests = append(a.Requests, one)
+	}
+	return out, nil
+}
+
+// Turns returns the latest turns in a room before one of them, or the last
+// when that is Nil, the oldest first, and whether there are more before.
+func (h *Host) Turns(ctx context.Context, room, before uuid.UUID) ([]Turn, bool, error) {
+	q := dbq.New(h.Pool)
+	rows, err := q.CodingAgentsIn(ctx, []uuid.UUID{room})
+	if err == nil && len(rows) == 0 {
+		err = ErrNone
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("the coding agent of room %s: %w", room, err)
+	}
+	p := dbq.CodingTurnsParams{Ids: []uuid.UUID{rows[0].CodingAgent.ID}, Most: turnsAPage + 1}
+	if before != uuid.Nil {
+		p.Before = &before
+	}
+	found, err := q.CodingTurns(ctx, p)
+	if err != nil {
+		return nil, false, fmt.Errorf("the turns in room %s: %w", room, err)
+	}
+	more := len(found) > turnsAPage
+	found = found[:min(len(found), turnsAPage)]
+	slices.Reverse(found)
+	out := make([]Turn, len(found))
+	for i, r := range found {
+		if out[i], err = readTurn(r); err != nil {
+			return nil, false, err
+		}
+	}
+	return out, more, nil
+}
+
+// Steps returns the steps of a turn in brief, in the order they began: those
+// that changed after a revision, with the revision to ask with the next time.
+func (h *Host) Steps(ctx context.Context, turn uuid.UUID, after int64) ([]Shown, int64, error) {
+	rows, err := dbq.New(h.Pool).CodingSteps(ctx, dbq.CodingStepsParams{TurnID: turn, After: after})
+	if err != nil {
+		return nil, 0, fmt.Errorf("the steps of turn %s: %w", turn, err)
+	}
+	out := make([]Shown, len(rows))
+	for i, r := range rows {
+		out[i] = Shown{ID: r.ID, Parent: r.ParentID, Started: r.StartedAt, Ended: r.EndedAt, Brief: true}
+		if err := json.Unmarshal(r.Brief, &out[i].Step); err != nil {
+			return nil, 0, fmt.Errorf("read step %d: %w", r.ID, err)
+		}
+		out[i].State = driver.State(r.State)
+		after = max(after, r.Revision)
+	}
+	return out, after, h.askedIn(ctx, out)
+}
+
+// Step returns all of one step.
+func (h *Host) Step(ctx context.Context, id int64) (Shown, error) {
+	r, err := dbq.New(h.Pool).CodingStep(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Shown{}, ErrNone
+	}
+	if err != nil {
+		return Shown{}, fmt.Errorf("read step %d: %w", id, err)
+	}
+	out := []Shown{{ID: r.ID, Parent: r.ParentID, Started: r.StartedAt, Ended: r.EndedAt}}
+	if err := json.Unmarshal(r.Body, &out[0].Step); err != nil {
+		return Shown{}, fmt.Errorf("read step %d: %w", id, err)
+	}
+	out[0].State = driver.State(r.State)
+	return out[0], h.askedIn(ctx, out)
+}
+
+// askedIn puts the requests to the steps that have one.
+func (h *Host) askedIn(ctx context.Context, steps []Shown) error {
+	at := map[uuid.UUID]*Shown{}
+	var ids []uuid.UUID
+	for i := range steps {
+		if id, err := uuid.Parse(steps[i].Step.Request); err == nil {
+			at[id] = &steps[i]
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := dbq.New(h.Pool).CodingRequests(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("read some requests: %w", err)
+	}
+	for _, r := range rows {
+		one, err := readRequest(r, at[r.ID].Brief)
+		if err != nil {
+			return err
+		}
+		at[r.ID].Request = &one
+	}
+	return nil
+}

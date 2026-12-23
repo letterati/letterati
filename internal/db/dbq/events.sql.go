@@ -70,8 +70,8 @@ func (q *Queries) DropWake(ctx context.Context, memberID uuid.UUID) error {
 }
 
 const eventsAfter = `-- name: EventsAfter :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, m.person_id AS author
-FROM events e LEFT JOIN members m ON m.id = e.author_id
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id > $1 AND e.kind <> 'command'
 ORDER BY e.id
 LIMIT $2
@@ -85,10 +85,11 @@ type EventsAfterParams struct {
 type EventsAfterRow struct {
 	Event  Event
 	Author *uuid.UUID
+	ByUser bool
 }
 
-// With who wrote each. This and the next are what the user is shown, and how
-// an agent's command ended is for that agent alone.
+// With who wrote each, a person or a coding agent. This and the next are what
+// the user is shown, and how an agent's command ended is for that agent alone.
 func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]EventsAfterRow, error) {
 	rows, err := q.db.Query(ctx, eventsAfter, arg.After, arg.Most)
 	if err != nil {
@@ -108,6 +109,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 			&i.Event.OccurredAt,
 			&i.Event.Tz,
 			&i.Author,
+			&i.ByUser,
 		); err != nil {
 			return nil, err
 		}
@@ -120,8 +122,8 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 }
 
 const eventsBefore = `-- name: EventsBefore :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, m.person_id AS author
-FROM events e LEFT JOIN members m ON m.id = e.author_id
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind <> 'command'
 ORDER BY e.id DESC
 LIMIT $3
@@ -136,6 +138,7 @@ type EventsBeforeParams struct {
 type EventsBeforeRow struct {
 	Event  Event
 	Author *uuid.UUID
+	ByUser bool
 }
 
 // The latest first; before is 0 for the end of the conversation.
@@ -158,6 +161,7 @@ func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]E
 			&i.Event.OccurredAt,
 			&i.Event.Tz,
 			&i.Author,
+			&i.ByUser,
 		); err != nil {
 			return nil, err
 		}

@@ -12,8 +12,9 @@ import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
 import { type Theme, theme, themes } from "@/lib/look"
 import { useRooms } from "@/lib/rooms"
+import { useSpaces } from "@/lib/spaces"
 import { m } from "@/paraglide/messages"
-import { Faces } from "@/room"
+import { Faces, faces } from "@/room"
 import { Button, buttonVariants } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 
@@ -75,11 +76,14 @@ const New = () => (
   </span>
 )
 
-/** Nobody can be brought into a room before one has answered. */
+/** Nobody can be brought into a room before one has answered, but a coding
+ * agent needs no more than a machine to work on. */
 function Rooms() {
   const rooms = useRooms()
   const agents = useAgents()
-  if (!rooms || !agents?.some((a) => a.awake)) return null
+  const spaces = useSpaces().data?.spaces
+  if (!rooms || !agents) return null
+  if (!rooms.length && !spaces?.length && !agents.some((a) => a.awake)) return null
   return (
     <section aria-label={m.nav_rooms()} className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-px">
       <div className="flex h-8 items-center justify-between pl-2 text-muted-foreground max-md:h-11">
@@ -114,14 +118,15 @@ function Rooms() {
 }
 
 function RoomRow({ room, agents }: { room: Room; agents: Agent[] }) {
-  const { members } = room
+  const { members, codingAgent: coding } = room
   return (
     <Link to="/rooms/$roomId" params={{ roomId: room.id }} className={row}>
-      <Faces of={agents.filter((a) => members.some((p) => p.agentId === a.id))} />
+      <Faces of={faces(room, agents)} />
       <span className="min-w-0 flex-1 truncate">{room.topic}</span>
       <State
-        working={members.some((p) => p.workingSince)}
-        stuck={members.some((p) => p.problem)}
+        working={members.some((p) => p.workingSince) || !!coding?.turn}
+        waiting={!!coding?.requests.length}
+        stuck={members.some((p) => p.problem) || !!coding?.problem}
         unread={room.unread}
       />
     </Link>
@@ -138,10 +143,25 @@ function Row({ agent }: { agent: Agent }) {
   )
 }
 
-function State({ working, stuck, unread }: { working: boolean; stuck: boolean; unread: number }) {
+function State({
+  working,
+  waiting = false,
+  stuck,
+  unread,
+}: {
+  working: boolean
+  /** For the user to decide something. */
+  waiting?: boolean
+  stuck: boolean
+  unread: number
+}) {
   return (
     <>
-      {working ? (
+      {waiting ? (
+        <span className="caption shrink-0 bg-waiting px-1.5 py-0.5 text-on-waiting">
+          {m.nav_waiting()}
+        </span>
+      ) : working ? (
         <span className="mr-1 size-2 shrink-0 rounded-full bg-working">
           <span className="sr-only">{m.nav_working()}</span>
         </span>

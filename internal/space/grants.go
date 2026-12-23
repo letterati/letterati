@@ -84,18 +84,18 @@ func (m *Manager) ChangeGrant(ctx context.Context, space, agent uuid.UUID, mode 
 	return m.putGrant(ctx, space, agent, mode, note, true)
 }
 
+// errTried undoes a transaction: it would have gone through.
+var errTried = errors.New("only tried")
+
 // putGrant is the only one that writes grants, but for main and for taking
 // them back: here is checked that who has a Space to itself is alone there.
+// What the user runs there is ended first then, as Revoke does with an agent's.
 func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mode, note string, change bool) error {
 	note = strings.TrimSpace(Clean(note))
 	if utf8.RuneCountInString(note) > maxNote {
 		return ErrNote
 	}
-	err := db.InTx(ctx, m.o.Pool, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		if _, err := lockSpace(ctx, q, space); err != nil {
-			return err
-		}
+	put := func(ctx context.Context, q *dbq.Queries) error {
 		// One Space after another, so that only one becomes the main one.
 		if err := q.LockAgent(ctx, agent); err != nil {
 			return err
@@ -132,7 +132,27 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 			main = !others
 		}
 		return q.PutGrant(ctx, dbq.PutGrantParams{SpaceID: space, AgentID: agent, Mode: string(mode), Note: note, Main: main, Now: m.o.Clock.Now()})
+	}
+	err := db.InTx(ctx, m.o.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if _, err := lockSpace(ctx, q, space); err != nil {
+			return err
+		}
+		if err := put(ctx, q); err != nil || mode != Exclusive {
+			return err
+		}
+		// Nothing is ended for a grant that cannot be.
+		return errTried
 	})
+	if errors.Is(err, errTried) {
+		list := func(ctx context.Context, q *dbq.Queries) ([]string, error) { return q.ListUserProcessesIn(ctx, space) }
+		err = m.withdraw(ctx, hold{space: space}, list, put, func(ctx context.Context, q *dbq.Queries, _ *connection, ended []string) error {
+			if err := q.ForgetProcesses(ctx, dbq.ForgetProcessesParams{SpaceID: space, ProcessIds: ended}); err != nil {
+				return err
+			}
+			return q.EndUserProcesses(ctx, space)
+		})
+	}
 	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.ConstraintName == "space_grants_agent_id_fkey" {
 		return ErrNoAgent
 	}
@@ -141,7 +161,16 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 	}
 	m.o.Log.Info("space given", "space", space, "agent", agent, "mode", mode)
 	m.Notify()
+	m.tidySoon(space)
 	return nil
+}
+
+// tidySoon has what is left to end in a Space ended now: it may have connected
+// while it was given or taken back.
+func (m *Manager) tidySoon(space uuid.UUID) {
+	if conn, err := m.connection(space); err == nil {
+		conn.check()
+	}
 }
 
 // SetMain makes a Space an agent has to itself its main one.
@@ -203,10 +232,7 @@ func (m *Manager) Revoke(ctx context.Context, space, agent uuid.UUID) error {
 	}
 	m.o.Log.Info("space taken back", "space", space, "agent", agent)
 	m.Notify()
-	// It may have connected meanwhile.
-	if conn, err := m.connection(space); err == nil {
-		conn.check()
-	}
+	m.tidySoon(space)
 	return nil
 }
 
@@ -219,6 +245,9 @@ func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, er
 	err = m.withdraw(ctx, hold{space: space}, list, func(ctx context.Context, q *dbq.Queries) error {
 		return q.DeleteGrants(ctx, space)
 	}, func(ctx context.Context, q *dbq.Queries, conn *connection, _ []string) error {
+		if err := q.KeepSpaceName(ctx, space); err != nil {
+			return err
+		}
 		if err := q.DeleteSpace(ctx, space); err != nil {
 			return err
 		}

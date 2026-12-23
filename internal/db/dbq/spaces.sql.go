@@ -23,7 +23,7 @@ func (q *Queries) ClearMain(ctx context.Context, agentID uuid.UUID) error {
 
 const countEndingProcesses = `-- name: CountEndingProcesses :many
 SELECT space_id, count(*)::integer AS ending FROM space_processes
-WHERE ending OR agent_id IS NULL
+WHERE ending OR agent_id IS NULL AND NOT by_user
 GROUP BY space_id
 `
 
@@ -134,6 +134,15 @@ type EndProcessesOfParams struct {
 
 func (q *Queries) EndProcessesOf(ctx context.Context, arg EndProcessesOfParams) error {
 	_, err := q.db.Exec(ctx, endProcessesOf, arg.SpaceID, arg.AgentID)
+	return err
+}
+
+const endUserProcesses = `-- name: EndUserProcesses :exec
+UPDATE space_processes SET ending = true WHERE space_id = $1 AND by_user
+`
+
+func (q *Queries) EndUserProcesses(ctx context.Context, spaceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, endUserProcesses, spaceID)
 	return err
 }
 
@@ -266,6 +275,18 @@ func (q *Queries) HoldGrant(ctx context.Context, arg HoldGrantParams) (string, e
 	return mode, err
 }
 
+const holdSpace = `-- name: HoldSpace :one
+SELECT id FROM spaces WHERE id = $1 FOR SHARE
+`
+
+// Whoever changes who has the Space waits until this transaction is over.
+func (q *Queries) HoldSpace(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, holdSpace, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const insertSpace = `-- name: InsertSpace :exec
 INSERT INTO spaces (id, name, kind, config, private_key, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -289,6 +310,45 @@ func (q *Queries) InsertSpace(ctx context.Context, arg InsertSpaceParams) error 
 		arg.PrivateKey,
 		arg.Now,
 	)
+	return err
+}
+
+const isExclusive = `-- name: IsExclusive :one
+SELECT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.mode = 'exclusive') FROM spaces s WHERE s.id = $1
+`
+
+// Whether an agent has a Space to itself. No row comes back without a Space.
+func (q *Queries) IsExclusive(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isExclusive, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const isUserProcess = `-- name: IsUserProcess :one
+SELECT EXISTS (SELECT FROM space_processes WHERE space_id = $1 AND process_id = $2 AND by_user)
+`
+
+type IsUserProcessParams struct {
+	SpaceID   uuid.UUID
+	ProcessID string
+}
+
+// Also of one that has to end: nobody else waits for that.
+func (q *Queries) IsUserProcess(ctx context.Context, arg IsUserProcessParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isUserProcess, arg.SpaceID, arg.ProcessID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const keepSpaceName = `-- name: KeepSpaceName :exec
+UPDATE coding_agents c SET space_name = s.name FROM spaces s WHERE s.id = $1 AND c.space_id = s.id
+`
+
+// Before a Space is deleted, for the rooms that stay.
+func (q *Queries) KeepSpaceName(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, keepSpaceName, id)
 	return err
 }
 
@@ -383,7 +443,7 @@ func (q *Queries) ListActors(ctx context.Context, spaceID uuid.UUID) ([]uuid.UUI
 }
 
 const listBackground = `-- name: ListBackground :many
-SELECT b.process_id, b.space_id, b.space_name, b.command, b.member_id, b.started_at, m.person_id AS agent_id
+SELECT b.process_id, b.space_id, b.space_name, b.command, b.member_id, b.started_at, m.person_id::uuid AS agent_id
 FROM background_commands b JOIN members m ON m.id = b.member_id
 ORDER BY b.started_at, b.process_id
 `
@@ -422,7 +482,7 @@ func (q *Queries) ListBackground(ctx context.Context) ([]ListBackgroundRow, erro
 }
 
 const listEndingProcesses = `-- name: ListEndingProcesses :many
-SELECT process_id FROM space_processes WHERE space_id = $1 AND (ending OR agent_id IS NULL)
+SELECT process_id FROM space_processes WHERE space_id = $1 AND (ending OR agent_id IS NULL AND NOT by_user)
 `
 
 func (q *Queries) ListEndingProcesses(ctx context.Context, spaceID uuid.UUID) ([]string, error) {
@@ -708,6 +768,30 @@ func (q *Queries) ListSpacesOf(ctx context.Context, agentID uuid.UUID) ([]ListSp
 	return items, nil
 }
 
+const listUserProcessesIn = `-- name: ListUserProcessesIn :many
+SELECT process_id FROM space_processes WHERE space_id = $1 AND by_user AND NOT ending
+`
+
+func (q *Queries) ListUserProcessesIn(ctx context.Context, spaceID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listUserProcessesIn, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var process_id string
+		if err := rows.Scan(&process_id); err != nil {
+			return nil, err
+		}
+		items = append(items, process_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSpace = `-- name: LockSpace :one
 SELECT id, name, kind, enabled, config, private_key, created_at FROM spaces WHERE id = $1 FOR NO KEY UPDATE
 `
@@ -889,6 +973,23 @@ func (q *Queries) RecordProcess(ctx context.Context, arg RecordProcessParams) er
 		arg.AgentID,
 		arg.Now,
 	)
+	return err
+}
+
+const recordUserProcess = `-- name: RecordUserProcess :exec
+INSERT INTO space_processes (space_id, process_id, by_user, started_at)
+VALUES ($1, $2, true, $3)
+ON CONFLICT DO NOTHING
+`
+
+type RecordUserProcessParams struct {
+	SpaceID   uuid.UUID
+	ProcessID string
+	Now       time.Time
+}
+
+func (q *Queries) RecordUserProcess(ctx context.Context, arg RecordUserProcessParams) error {
+	_, err := q.db.Exec(ctx, recordUserProcess, arg.SpaceID, arg.ProcessID, arg.Now)
 	return err
 }
 

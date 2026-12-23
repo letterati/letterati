@@ -29,6 +29,8 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/chatgpt"
 	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/config"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
@@ -162,6 +164,11 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		},
 		Spaces: tools,
 	})
+	chats := rooms.New(pool, clk, ring)
+	coding := codingagent.New(codingagent.Options{
+		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats,
+		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude()},
+	})
 	var awake sync.WaitGroup
 	defer func() {
 		stop() // the server may have failed on its own
@@ -170,8 +177,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { runner.Run(ctx) })
 	awake.Go(func() { spaces.Run(ctx) })
 	awake.Go(func() { tools.Run(ctx) })
+	awake.Go(func() { coding.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: rooms.New(pool, clk, ring), Runner: runner, Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}

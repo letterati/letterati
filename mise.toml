@@ -111,8 +111,10 @@ run = "pnpm --dir web test"
 description = "Run the browser tests against the built core"
 depends = ["build", "test-db", "test-ssh"]
 env = { LETTERATI_E2E_DATABASE_URL = "{{ env.LETTERATI_TEST_DATABASE_URL | default(value='postgres://postgres:test@127.0.0.1:56433/postgres?sslmode=disable') | replace(from='/postgres?', to='/letterati_e2e?') }}" }
-# A fresh database each time, as after an installation.
+# A fresh database each time, as after an installation, and a program that
+# passes for the coding agents on the machine (web/e2e/coding.ts).
 run = [
+  "CGO_ENABLED=0 go build -o bin/fake-coding ./internal/codingagent/driver/fake",
   "docker exec letterati-test-postgres psql -q -U postgres -c 'DROP DATABASE IF EXISTS letterati_e2e WITH (FORCE)' -c 'CREATE DATABASE letterati_e2e'",
   "pnpm --dir web exec playwright install --only-shell chromium",
   "pnpm --dir web test:e2e",

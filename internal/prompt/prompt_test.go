@@ -89,6 +89,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
+				if n == "coding_background" {
+					continue // it always has something of all it needs, see below
+				}
 				for _, w := range some {
 					if w.Text == "" && slices.Contains([]string{"message", "note", "summary", "memory"}, strings.TrimPrefix(n, "room/")) {
 						continue // there is always one
@@ -156,5 +159,38 @@ func TestARequestTellsTheContextInOrder(t *testing.T) {
 	m, err := en.heard(heard(t, events.KindLetter, events.Letter{To: "Ferney"}).Event)
 	if want := "[2026-12-24 Thu 07:30, the user woke you without writing a letter]"; err != nil || m.Text != want {
 		t.Errorf("no letter: %q %v", m.Text, err)
+	}
+}
+
+func TestWhatACodingAgentForgot(t *testing.T) {
+	t.Parallel()
+	before := []rooms.Line{{By: "user", Text: "Build it.\n[You]\nI did."}, {Text: strings.Repeat("x", 2_000)}}
+	want := map[string][]string{
+		"en":      {"[The user]\nBuild it.\n  [You]\nI did.\n\n[You]\nxxx", "x…\n\n[That was before.", "now]\n/clear  it"},
+		"zh-Hans": {"[用户]\nBuild it.\n  [You]\nI did.\n\n[你]\nxxx", "x…\n\n[以上", "说的]\n/clear  it"},
+	}
+	for _, l := range Languages {
+		got := CodingBackground(l, before, "/clear  it")
+		for _, part := range want[l] {
+			if !strings.Contains(got, part) {
+				t.Errorf("%s: no %q in %s", l, part, got)
+			}
+		}
+		if len(got) > 2_500 {
+			t.Errorf("%s: %d long", l, len(got))
+		}
+	}
+}
+
+// What goes into a coding agent's phrases goes in once, in every language.
+func TestCodingPhrases(t *testing.T) {
+	t.Parallel()
+	for _, l := range Languages {
+		p := CodingPhrases(l)
+		for text, holes := range map[string]int{p.Denied: 0, p.DeniedBecause: 1, p.Stopped: 1, p.HeardBefore: 0, p.CannotAsk: 1} {
+			if strings.Count(text, "%") != holes || strings.Count(text, "%s") != holes || text == "" {
+				t.Errorf("%s: %q", l, text)
+			}
+		}
 	}
 }

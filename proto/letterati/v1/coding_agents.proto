@@ -1,0 +1,389 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// CodingAgentService is about programs such as Codex and Claude Code that work
+// in a Space together with the user, each in a room of its own. What the user
+// says there goes through ConversationService and stopping, archiving and
+// renaming through RoomService, as in every room. That something changed is
+// told by SystemService.Watch, in Room.coding_agent.
+service CodingAgentService {
+  // LookAround says which of them can be opened in a Space, which takes some
+  // seconds the first time. It fails with FailedPrecondition when the Space is
+  // not connected or belongs to an agent alone.
+  rpc LookAround(LookAroundRequest) returns (LookAroundResponse);
+  // ListDirectories lists what is in a directory of a Space, for the user to
+  // choose where to work. NotFound when there is no such directory.
+  rpc ListDirectories(ListDirectoriesRequest) returns (ListDirectoriesResponse);
+  // OpenCodingRoom opens a room with one and says the first message there.
+  // Sent twice it opens one. It fails with NotFound when there is no such
+  // directory, and with FailedPrecondition as LookAround does.
+  rpc OpenCodingRoom(OpenCodingRoomRequest) returns (OpenCodingRoomResponse);
+  // ChangeCodingAgent changes what applies from its next turn on.
+  rpc ChangeCodingAgent(ChangeCodingAgentRequest) returns (ChangeCodingAgentResponse);
+
+  // ListTurns returns what it did in a room: the latest turns, or those right
+  // before one of them, the oldest first.
+  rpc ListTurns(ListTurnsRequest) returns (ListTurnsResponse);
+  // ListSteps returns the steps of a turn in order, or only what changed since
+  // a revision.
+  rpc ListSteps(ListStepsRequest) returns (ListStepsResponse);
+  // GetStep returns all of one step.
+  rpc GetStep(GetStepRequest) returns (GetStepResponse);
+  // Answer decides a request. It fails with FailedPrecondition when the
+  // request does not wait any more.
+  rpc Answer(AnswerRequest) returns (AnswerResponse);
+}
+
+enum CodingVendor {
+  CODING_VENDOR_UNSPECIFIED = 0;
+  CODING_VENDOR_CODEX = 1;
+  CODING_VENDOR_CLAUDE = 2;
+}
+
+// CodingSettings are what one works with.
+message CodingSettings {
+  // Empty for what its own configuration on that machine says.
+  string model = 1;
+  string effort = 2;
+  // It asks for no approval and nothing holds it back. Without it, its own
+  // configuration says when it asks.
+  bool free = 3;
+}
+
+message CodingModel {
+  string id = 1;
+  string name = 2;
+  repeated string efforts = 3;
+}
+
+// CodingStanding is how one stands on a machine.
+message CodingStanding {
+  CodingVendor vendor = 1;
+  bool installed = 2;
+  string version = 3;
+  bool signed_in = 4;
+  repeated CodingModel models = 5;
+  // What applies when nothing is chosen; empty when it does not tell.
+  string model = 6;
+  string effort = 7;
+  // Why settings.free is not possible there, in the machine's words; empty
+  // when it is possible.
+  string not_free = 8;
+  // The commands the user runs on the machine to install it and to sign in.
+  string install_command = 9;
+  string sign_in_command = 10;
+  // It could not be found out; the rest is empty then.
+  string failure = 11;
+}
+
+message LookAroundRequest {
+  string space_id = 1;
+  // Look again instead of saying what was found lately.
+  bool again = 2;
+}
+
+message LookAroundResponse {
+  repeated CodingStanding standings = 1;
+  // Directories that rooms in this Space work in, the latest first.
+  repeated string recent = 2;
+}
+
+message ListDirectoriesRequest {
+  string space_id = 1;
+  // Absolute, or beginning with "~/". Empty for the home directory.
+  string path = 2;
+}
+
+message ListDirectoriesResponse {
+  // Absolute.
+  string path = 1;
+  // The names of the directories in it, those that begin with a dot last.
+  repeated string names = 2;
+  // There are more.
+  bool more = 3;
+  // It is the top of a git repository.
+  bool repository = 4;
+}
+
+message OpenCodingRoomRequest {
+  // A UUID the page makes: the id the room has from then on.
+  string id = 1;
+  string space_id = 2;
+  string directory = 3;
+  CodingVendor vendor = 4;
+  CodingSettings settings = 5;
+  string text = 6;
+  // The IANA name of the zone it is written in.
+  string time_zone = 7;
+  // The language of the page, as a BCP 47 tag: what the core itself tells the
+  // coding agent is in it.
+  string language = 8;
+}
+
+message OpenCodingRoomResponse {}
+
+message ChangeCodingAgentRequest {
+  string room_id = 1;
+  CodingSettings settings = 2;
+}
+
+message ChangeCodingAgentResponse {}
+
+// CodingAgent is the one in a room, as SystemService.Watch tells of it.
+message CodingAgent {
+  // Who events of the room are by when they are by it.
+  string id = 1;
+  CodingVendor vendor = 2;
+  // Empty when the Space was deleted. The room can only be read then.
+  string space_id = 3;
+  string space_name = 4;
+  string directory = 5;
+  CodingSettings settings = 6;
+  // The turn that runs; not set when none does.
+  CodingTurn turn = 7;
+  // What waits for the user, the oldest first.
+  repeated CodingRequest requests = 8;
+  // The user has stopped it, and it is not over yet.
+  bool stopping = 9;
+  // Why it cannot go on, if it cannot. It tries again when the user says
+  // something.
+  CodingProblem problem = 10;
+  // Grows with everything it does: a page that shows its turns asks for them
+  // again.
+  int64 revision = 11;
+  // The Space is not connected: what it does goes on there, and is told later.
+  bool away = 12;
+}
+
+message CodingProblem {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // It has to be signed in on the machine.
+    KIND_SIGNED_OUT = 1;
+    // The program is not on the machine.
+    KIND_MISSING = 2;
+    // The account's quota is used up.
+    KIND_LIMIT = 3;
+    // The model is not there, or not for this account.
+    KIND_MODEL = 4;
+    // The vendor cannot answer now.
+    KIND_BUSY = 5;
+    // The directory is not there.
+    KIND_DIRECTORY = 6;
+    // settings.free is not possible on that machine.
+    KIND_NOT_FREE = 7;
+    // Its process ended in the middle of the turn.
+    KIND_ENDED = 8;
+    // The Space belongs to an agent alone now.
+    KIND_EXCLUSIVE = 9;
+    KIND_OTHER = 10;
+  }
+  Kind kind = 1;
+  // What the vendor or the machine said, in its own words.
+  string detail = 2;
+}
+
+enum CodingState {
+  CODING_STATE_UNSPECIFIED = 0;
+  CODING_STATE_RUNNING = 1;
+  CODING_STATE_DONE = 2;
+  CODING_STATE_FAILED = 3;
+  CODING_STATE_STOPPED = 4;
+  // Of a step: its end was never told, though nobody stopped it.
+  CODING_STATE_UNANSWERED = 5;
+}
+
+// CodingTurn is what it does from when it is spoken to until it rests.
+message CodingTurn {
+  string id = 1;
+  CodingState state = 2;
+  CodingSettings settings = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp ended_at = 5;
+  CodingProblem problem = 6;
+  // It is shown behind this event of the room, and before what it said at its
+  // end. 0 while it runs: then it comes last.
+  int64 after_event = 7;
+  // How many steps of its own there are.
+  int32 steps = 8;
+  // How many files it changed with its own tools, and the lines.
+  int32 files = 9;
+  int32 added = 10;
+  int32 removed = 11;
+  // The step it is at, as in a list; not set when it is at none.
+  CodingStep at = 12;
+}
+
+message ListTurnsRequest {
+  string room_id = 1;
+  // The id of a turn; empty for the latest.
+  string before = 2;
+}
+
+message ListTurnsResponse {
+  repeated CodingTurn turns = 1;
+  bool more = 2;
+}
+
+message ListStepsRequest {
+  string turn_id = 1;
+  int64 after_revision = 2;
+}
+
+message ListStepsResponse {
+  repeated CodingStep steps = 1;
+  // What to give as after_revision the next time.
+  int64 revision = 2;
+}
+
+message GetStepRequest {
+  int64 id = 1;
+}
+
+message GetStepResponse {
+  CodingStep step = 1;
+}
+
+// CodingStep is one thing it did. In a list, long texts are cut to their
+// beginning, output, input and diffs are left out, and brief says so.
+message CodingStep {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // What it said on the way: text.
+    KIND_WORDS = 1;
+    // What the vendor shows of its thinking: text.
+    KIND_THOUGHT = 2;
+    // command, directory, output, exit_code.
+    KIND_COMMAND = 3;
+    // files.
+    KIND_EDIT = 4;
+    // It read or searched files: name, detail.
+    KIND_LOOK = 5;
+    // It searched or read the web: name, detail.
+    KIND_WEB = 6;
+    // Any other tool: name, input, output.
+    KIND_TOOL = 7;
+    // A subagent: name, text for what it was told, output for its report.
+    KIND_AGENT = 8;
+    // What it means to do: plan.
+    KIND_PLAN = 9;
+    // It made its own context shorter.
+    KIND_COMPACT = 10;
+    // Something the program says about itself: text.
+    KIND_NOTICE = 11;
+    // The user said something while it worked, and it was taken here: event.
+    KIND_HEARD = 12;
+    // Something it asked the user: request.
+    KIND_ASKED = 13;
+  }
+  int64 id = 1;
+  Kind kind = 2;
+  CodingState state = 3;
+  // The step that is the subagent which did it; 0 for its own.
+  int64 parent = 4;
+  google.protobuf.Timestamp started_at = 5;
+  google.protobuf.Timestamp ended_at = 6;
+  bool brief = 7;
+
+  string name = 8;
+  string detail = 9;
+  string text = 10;
+  string command = 11;
+  string directory = 12;
+  optional int32 exit_code = 13;
+  // JSON.
+  string input = 14;
+  string output = 15;
+  // The vendor, or the core, left something out of the output.
+  bool output_cut = 16;
+  repeated CodingFile files = 17;
+  repeated CodingPlanItem plan = 18;
+  int64 event = 19;
+  CodingRequest request = 20;
+}
+
+message CodingFile {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_CREATE = 1;
+    KIND_CHANGE = 2;
+    KIND_DELETE = 3;
+  }
+  string path = 1;
+  // What it was called before, if it was moved.
+  string from = 2;
+  Kind kind = 3;
+  // A unified diff without the header of files.
+  string diff = 4;
+  int32 added = 5;
+  int32 removed = 6;
+}
+
+message CodingPlanItem {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_OPEN = 1;
+    STATE_DOING = 2;
+    STATE_DONE = 3;
+  }
+  string text = 1;
+  State state = 2;
+}
+
+// CodingRequest is something it asks the user to approve.
+message CodingRequest {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_WAITING = 1;
+    STATE_APPROVED = 2;
+    STATE_APPROVED_ROOM = 3;
+    STATE_DENIED = 4;
+    // It does not ask any more: it was stopped, or has ended.
+    STATE_GONE = 5;
+  }
+  string id = 1;
+  State state = 2;
+  // KIND_COMMAND, KIND_EDIT or KIND_TOOL, with the fields of such a step.
+  CodingStep.Kind kind = 3;
+  string command = 4;
+  string directory = 5;
+  repeated CodingFile files = 6;
+  string name = 7;
+  // JSON. Of KIND_TOOL what it is given. Of the others, what approving it
+  // allows besides the command or the change, in the vendor's words: to leave
+  // the sandbox, to reach a host, to write to another directory. Nobody can
+  // approve what they have not been shown, so it is shown wherever it is there.
+  string input = 8;
+  // Something was too long to be kept and is missing from the fields above.
+  bool cut = 14;
+  // What it says for itself.
+  string why = 9;
+  // What approving it for all of the room would allow from then on; empty when
+  // that is not possible.
+  string scope = 10;
+  // What the user said to a refusal.
+  string reason = 11;
+  google.protobuf.Timestamp asked_at = 12;
+  // A request that is very long waits with its beginning alone. This is the
+  // step that has all of it then, for nobody can approve what they have not
+  // been shown; 0 when nothing is missing.
+  int64 step = 13;
+}
+
+message AnswerRequest {
+  enum Verdict {
+    VERDICT_UNSPECIFIED = 0;
+    VERDICT_APPROVE = 1;
+    VERDICT_APPROVE_ROOM = 2;
+    VERDICT_DENY = 3;
+  }
+  string request_id = 1;
+  Verdict verdict = 2;
+  // To a refusal. The turn goes on with it.
+  string reason = 3;
+}
+
+message AnswerResponse {}

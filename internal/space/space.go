@@ -7,6 +7,11 @@
 // is what the core allows, not a wall: all agents on a machine are the same
 // user there, and what one can reach with a command, so can the others.
 //
+// What the core does there on the user's own behalf goes through ForUser: the
+// coding agents' programs (internal/codingagent). A Space that an agent has to
+// itself is closed to it, and what it runs there ends before the agent gets
+// it.
+//
 // The kind of a Space, SSH for now, only decides how to get in (access);
 // everything done there goes through the daemon the core installs
 // (internal/space/daemon). Nothing the daemon says is trusted: an agent can

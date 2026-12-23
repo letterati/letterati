@@ -134,8 +134,11 @@ type Event struct {
 	Kind string
 	// Conversation is Nil for what happened in none.
 	Conversation uuid.UUID
-	// Author is the person who did it; Nil when nobody did.
-	Author  uuid.UUID
+	// Author is the person or the coding agent who did it; Nil when nobody
+	// did.
+	Author uuid.UUID
+	// ByUser is told by After and Before only.
+	ByUser  bool
 	Payload json.RawMessage
 	// RequestID is what whoever did it called it.
 	RequestID string
@@ -286,6 +289,7 @@ func After(ctx context.Context, db dbq.DBTX, id int64, most int) ([]Event, error
 	out := make([]Event, len(rows))
 	for i, r := range rows {
 		out[i] = FromRow(r.Event, r.Author)
+		out[i].ByUser = r.ByUser
 	}
 	return out, nil
 }
@@ -302,7 +306,9 @@ func Before(ctx context.Context, db dbq.DBTX, conversation uuid.UUID, id int64, 
 	rows = rows[:min(len(rows), most)]
 	out := make([]Event, len(rows))
 	for i, r := range rows {
-		out[len(rows)-1-i] = FromRow(r.Event, r.Author)
+		e := FromRow(r.Event, r.Author)
+		e.ByUser = r.ByUser
+		out[len(rows)-1-i] = e
 	}
 	return out, more, nil
 }

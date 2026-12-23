@@ -42,6 +42,15 @@ function watch(conversationId: string) {
   return now
 }
 
+/** What was said at an event, if the page has it. */
+export function saidAt(conversationId: string, id: bigint) {
+  const event = talks
+    .get(conversationId)
+    ?.get()
+    ?.events.find((e) => e.id === id)
+  return event?.body.case === "message" ? event.body.value.text : undefined
+}
+
 /** What happened while the latest of a conversation was on its way. */
 const loading = new Map<string, Event[]>()
 

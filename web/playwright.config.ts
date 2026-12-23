@@ -10,6 +10,7 @@ const several = "several.spec.ts"
 const memory = "memory.spec.ts"
 const rooms = "rooms.spec.ts"
 const spaces = "spaces.spec.ts"
+const coding = "coding.spec.ts"
 
 // The real core with the built Web UI in it, so its security policy applies.
 export default defineConfig({
@@ -34,7 +35,7 @@ export default defineConfig({
       { name: "phone", device: devices["Pixel 7"] },
     ].map(({ name, device }) => ({
       name,
-      testIgnore: [models, first, chat, several, memory, rooms, spaces],
+      testIgnore: [models, first, chat, several, memory, rooms, spaces, coding],
       dependencies: ["login"],
       use: { ...device, storageState: session },
     })),
@@ -78,10 +79,17 @@ export default defineConfig({
       dependencies: ["memory"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
+    // It begins and ends without a Space.
+    {
+      name: "coding",
+      testMatch: coding,
+      dependencies: ["rooms"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
     {
       name: "spaces",
       testMatch: spaces,
-      dependencies: ["rooms"],
+      dependencies: ["coding"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
   ],

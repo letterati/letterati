@@ -10,6 +10,7 @@ import type { Room } from "@rpc/letterati/v1/rooms_pb"
 import { Composer } from "@/composer"
 import { Conversation, Trouble } from "@/conversation"
 import { Until } from "@/elapsed"
+import { personOf } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
 import { api } from "@/lib/rooms"
 import { say } from "@/lib/talk"
@@ -110,12 +111,18 @@ function Stop({ id }: { id: string }) {
   )
 }
 
+/** Everybody in a room but the user. */
+export const faces = ({ members, codingAgent }: Room, agents: Agent[]): Person[] =>
+  codingAgent
+    ? [personOf(codingAgent)]
+    : agents.filter((a) => members.some((p) => p.agentId === a.id))
+
 /** Those who are there, one over the other, as a portrait of the room. */
 export function Faces({ of, className }: { of: Person[]; className?: string }) {
   const [one, two] = of
   if (!one)
     return <MessageCircle className={cn("size-6 p-0.75 text-muted-foreground", className)} />
-  if (!two) return <Seal name={one.name} hue={one.hue} size={24} className={className} />
+  if (!two) return <Seal {...one} size={24} className={className} />
   return (
     <span className={cn("relative block size-6 shrink-0", className)}>
       <Seal name={one.name} hue={one.hue} size={17} className="absolute! top-0 left-0" />

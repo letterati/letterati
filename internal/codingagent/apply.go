@@ -1,0 +1,296 @@
+package codingagent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/db"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/rooms"
+)
+
+// maxKey is how much of a step's name is kept. It is in an index, which takes
+// no long ones.
+const maxKey = 500
+
+// finished is the end of a process, with why the next will not do better if it
+// ended without having done anything.
+type finished struct {
+	problem driver.Problem
+	missing bool
+	// taken says that it was ended for somebody else, who takes the Space.
+	taken bool
+}
+
+// applying writes one change down.
+type applying struct {
+	*worker
+	q  *dbq.Queries
+	tx pgx.Tx
+	// session and grants are the columns of these names.
+	session string
+	grants  []json.RawMessage
+	// byUser says that whatever ends now does because of the user.
+	byUser bool
+}
+
+// save writes down what came of a change and all that the worker knows. Whoever
+// calls it holds the row. process is empty when none runs any more.
+func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string, f *finished) error {
+	c := w.row.CodingAgent
+	a := &applying{
+		worker: w, q: dbq.New(tx), tx: tx, session: c.SessionID,
+		byUser: c.StoppingAt != nil || w.row.Archived || w.row.Exclusive || c.SpaceID == nil,
+	}
+	if f != nil && f.taken {
+		a.byUser = true
+	}
+	if err := json.Unmarshal(c.Grants, &a.grants); err != nil {
+		return fmt.Errorf("read the grants: %w", err)
+	}
+	for _, h := range ch.what {
+		if err := a.happened(ctx, h); err != nil {
+			return err
+		}
+	}
+	if f != nil {
+		if err := a.finish(ctx, *f); err != nil {
+			return err
+		}
+	} else {
+		session, err := json.Marshal(w.session)
+		if err != nil {
+			return fmt.Errorf("write down a session: %w", err)
+		}
+		w.mem.Session = session
+	}
+	if f != nil || c.StoppingAt != nil {
+		// What it asked in the moment it was stopped too.
+		if err := a.q.WithdrawRequests(ctx, dbq.WithdrawRequestsParams{CodingAgentID: w.id, Now: w.Clock.Now()}); err != nil {
+			return err
+		}
+	}
+	quiet := f != nil || w.quiet()
+	// The next change may come before the row is read again.
+	w.row.CodingAgent.SessionID, w.row.CodingAgent.Grants = a.session, db.CleanJSON(encode(a.grants), "\uFFFD")
+	if quiet {
+		w.row.CodingAgent.StoppingAt = nil
+	}
+	return a.q.SaveCodingAgent(ctx, dbq.SaveCodingAgentParams{
+		ID: w.id, SessionID: a.session, ProcessID: process, ReadOffset: w.offset,
+		State: db.CleanJSON(encode(w.mem), "\uFFFD"), Grants: w.row.CodingAgent.Grants,
+		Stopped: quiet, Shown: quiet || len(ch.what) > 0,
+	})
+}
+
+// uid is the UUID a driver's name for something stands for.
+func (w *worker) uid(name string) uuid.UUID {
+	if id, err := uuid.Parse(name); err == nil {
+		return id
+	}
+	return uuid.NewSHA1(w.id, []byte(name))
+}
+
+func (a *applying) happened(ctx context.Context, one happened) error {
+	switch h := one.Happening.(type) {
+	case driver.Opened:
+		a.session, _ = clip(h.Session, maxKey)
+	case driver.Lost:
+		a.session, a.mem.Lost, a.mem.Useless = "", true, true
+	case driver.Taken:
+		return a.taken(ctx, h)
+	case driver.TurnBegan:
+		return a.began(ctx, h, one.settings)
+	case driver.Did:
+		turn := h.Turn
+		if turn == "" {
+			turn = a.mem.Turn
+		}
+		return a.did(ctx, turn, Step{Step: cleanStep(h.Step)})
+	case driver.Asked:
+		return a.asked(ctx, h)
+	case driver.Withdrawn:
+		for id, name := range a.mem.Asked {
+			if name == h.Request {
+				delete(a.mem.Asked, id)
+				_, err := a.q.DecideCodingRequest(ctx, dbq.DecideCodingRequestParams{ID: id, State: requestGone, StepState: string(driver.Stopped), Now: a.Clock.Now()})
+				return err
+			}
+		}
+	case driver.Granted:
+		a.grants = append(a.grants, h.Grant)
+	case driver.TurnEnded:
+		return a.ended(ctx, h)
+	}
+	return nil
+}
+
+func (a *applying) began(ctx context.Context, h driver.TurnBegan, s driver.Settings) error {
+	if a.mem.Turn != "" && a.mem.Turn != h.Turn {
+		// Only one can run, and it is this one.
+		if err := a.ended(ctx, driver.TurnEnded{Turn: a.mem.Turn, State: driver.Done}); err != nil {
+			return err
+		}
+	}
+	a.mem.Turn, a.mem.Begun = h.Turn, h.Alone
+	if err := a.q.BeginCodingTurn(ctx, dbq.BeginCodingTurnParams{
+		ID: a.uid(h.Turn), CodingAgentID: a.id, Model: s.Model, Effort: s.Effort, Permission: permission(s.Free), Now: a.Clock.Now(),
+	}); err != nil {
+		return fmt.Errorf("begin a turn: %w", err)
+	}
+	if !a.mem.Lost {
+		return nil
+	}
+	a.mem.Lost = false
+	return a.did(ctx, h.Turn, Step{Step: driver.Step{
+		Key: "lost", Kind: driver.Notice, State: driver.Done, Text: prompt.CodingLost(a.row.CodingAgent.Language),
+	}})
+}
+
+func (a *applying) taken(ctx context.Context, h driver.Taken) error {
+	a.mem.Given = slices.DeleteFunc(a.mem.Given, func(id string) bool { return id == h.Input })
+	a.mem.Lively, a.mem.Failed = true, 0
+	event, err := a.q.TakeInput(ctx, dbq.TakeInputParams{RequestID: rooms.UserRequest + h.Input, MemberID: a.row.MemberID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("write down what it heard: %w", err)
+	}
+	if !a.mem.Begun {
+		a.mem.Begun = true
+		return nil
+	}
+	return a.did(ctx, h.Turn, Step{Step: driver.Step{Key: "heard:" + strconv.FormatInt(event, 10), Kind: Heard, State: driver.Done}, Event: event})
+}
+
+func (a *applying) did(ctx context.Context, turn string, s Step) error {
+	s.Key, _ = clip(s.Key, maxKey)
+	s.Parent, _ = clip(s.Parent, maxKey)
+	if err := a.q.PutCodingStep(ctx, dbq.PutCodingStepParams{
+		TurnID: a.uid(turn), CodingAgentID: a.id, Key: s.Key, Parent: s.Parent, Kind: string(s.Kind), State: string(s.State),
+		Body: encode(s), Brief: encode(brief(s)), Now: a.Clock.Now(),
+	}); err != nil {
+		return fmt.Errorf("write down a step: %w", err)
+	}
+	return nil
+}
+
+func (a *applying) asked(ctx context.Context, h driver.Asked) error {
+	id, now := a.uid(h.Request.ID), a.Clock.Now()
+	if a.mem.Asked == nil {
+		a.mem.Asked = map[uuid.UUID]string{}
+	}
+	a.mem.Asked[id] = h.Request.ID
+	if err := a.q.PutCodingRequest(ctx, dbq.PutCodingRequestParams{
+		ID: id, CodingAgentID: a.id, TurnID: a.uid(h.Turn), Body: encode(cleanRequest(h.Request)), Now: now,
+	}); err != nil {
+		return fmt.Errorf("write down a request: %w", err)
+	}
+	return a.did(ctx, h.Turn, Step{Step: driver.Step{Key: "asked:" + id.String(), Kind: Asked, State: driver.Running}, Request: id.String()})
+}
+
+func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
+	id := a.uid(h.Turn)
+	if a.mem.Turn == h.Turn {
+		a.mem.Turn, a.mem.Begun, a.mem.Owed = "", false, nil
+	}
+	if a.byUser && h.State == driver.Failed && h.Problem != nil && h.Problem.Kind == driver.ProblemEnded {
+		h.State, h.Problem = driver.Stopped, nil
+	}
+	var problem []byte
+	if h.Problem != nil {
+		problem = encodeProblem(*h.Problem)
+	}
+	now := a.Clock.Now()
+	n, err := a.q.EndCodingTurn(ctx, dbq.EndCodingTurnParams{
+		ID: id, CodingAgentID: a.id, ConversationID: &a.row.ConversationID, State: string(h.State), Problem: problem, Now: now,
+	})
+	if err != nil {
+		return fmt.Errorf("end a turn: %w", err)
+	}
+	if n == 0 {
+		return nil
+	}
+	if err := a.q.MarkHandled(ctx, a.row.MemberID); err != nil {
+		return fmt.Errorf("write down what was dealt with: %w", err)
+	}
+	text := events.Clean(kept(h.Say))
+	if text == "" {
+		return nil
+	}
+	tz, err := a.q.LastZone(ctx)
+	if err != nil {
+		return fmt.Errorf("where the user is: %w", err)
+	}
+	_, _, err = events.Record(ctx, a.tx, events.New{
+		RequestID: TurnRequest + id.String(), Kind: events.KindMessage, Conversation: a.row.ConversationID, Author: a.row.MemberID,
+		Payload: events.Message{Text: text}, At: now, TZ: tz,
+	})
+	return err
+}
+
+func encodeProblem(p driver.Problem) []byte {
+	p.Detail, _ = clip(p.Detail, 4000)
+	return encode(p)
+}
+
+// finish closes whatever the process has left open. Its session has said all
+// it knows of that.
+func (a *applying) finish(ctx context.Context, f finished) error {
+	running, err := a.q.RunningTurns(ctx, a.id)
+	if err != nil {
+		return err
+	}
+	for _, id := range running {
+		if err := a.ended(ctx, driver.TurnEnded{Turn: id.String(), State: driver.Failed, Problem: &driver.Problem{Kind: driver.ProblemEnded, Detail: f.problem.Detail}}); err != nil {
+			return err
+		}
+	}
+	state := driver.Unanswered
+	if a.byUser {
+		state = driver.Stopped
+	}
+	if _, err := a.q.EndCodingSteps(ctx, dbq.EndCodingStepsParams{CodingAgentID: a.id, State: string(state), Now: a.Clock.Now()}); err != nil {
+		return err
+	}
+	failed := a.mem.Failed
+	if in := a.mem.Given; len(in) > 0 && !a.mem.Lively && !a.byUser && !a.mem.Useless {
+		// It has not even begun. That may be an accident.
+		if failed++; failed >= tries || f.missing {
+			failed = 0
+			inbox, err := a.q.CodingInbox(ctx, a.row.MemberID)
+			if err != nil {
+				return err
+			}
+			var known int64
+			for _, m := range inbox {
+				if slices.Contains(in, inputID(m)) {
+					known = m.ID
+				}
+			}
+			if err := a.q.SetCodingProblem(ctx, dbq.SetCodingProblemParams{ID: a.id, MemberID: a.row.MemberID, Known: known, Problem: encodeProblem(f.problem)}); err != nil {
+				return err
+			}
+		}
+	}
+	a.mem = memory{Failed: failed, Lost: a.mem.Lost}
+	a.offset = 0
+	return nil
+}
+
+// The states of coding_requests that are no verdict.
+const (
+	requestWaiting = "waiting"
+	requestGone    = "gone"
+)

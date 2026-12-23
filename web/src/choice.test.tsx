@@ -55,3 +55,23 @@ test.each([
 test("those chosen in another row count as well", () => {
   expect(buttons(row("cirey", "somebody else")).map((b) => b.size)).toEqual([44, 84, 44, 44, 44])
 })
+
+test("whoever cannot come is dimmed and can still be pressed", () => {
+  const page = html(
+    <Choice
+      label="Or a coding agent"
+      people={[{ id: "codex", name: "Codex", hue: 160, mark: <svg /> }, people[0]!]}
+      chosen={["ferney"]}
+      barred={(id) => id === "codex"}
+      portrait={() => ({ current: null })}
+      choose={() => {}}
+    />,
+  )
+  const [codex, ferney] = page.match(/<button.*?<\/button>/g)!
+  expect(codex).toContain('aria-disabled="true"')
+  expect(codex).not.toContain(" disabled")
+  expect(codex).toContain("opacity-45")
+  expect(codex).toContain("<svg")
+  expect(ferney).not.toContain("aria-disabled")
+  expect(ferney).not.toContain("opacity-45")
+})

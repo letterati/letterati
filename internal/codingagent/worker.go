@@ -1,0 +1,689 @@
+package codingagent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/db"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/space"
+)
+
+const (
+	// idle is how long a process stays with nothing to do. The next word opens
+	// its session again.
+	idle = 10 * time.Minute
+	// answersWithin is how long something written may go without a sign that it
+	// arrived, and firstWithin the same for a program that has not taken
+	// anything yet: it may ask its vendor this and that before, over a slow line.
+	answersWithin = 10 * time.Second
+	firstWithin   = time.Minute
+	// stopsWithin is how long a turn has to end once the program was told to
+	// stop.
+	stopsWithin = 15 * time.Second
+	// callWithin is how long a machine has to answer.
+	callWithin = 30 * time.Second
+	// tries is how many processes in a row may end without having taken what
+	// they were told.
+	tries = 3
+	// background is how many of the last events of a room are looked at for one
+	// that has lost its session, and errorsKept how much of the end of what a
+	// program printed as errors is read.
+	background = 30
+	errorsKept = 4 << 10
+)
+
+// memory is what the Host knows of one beside the columns: coding_agents.state.
+type memory struct {
+	// Session is the driver's.
+	Session json.RawMessage `json:"session,omitempty"`
+	// Settings are what the session was told last.
+	Settings driver.Settings `json:"settings"`
+	// Given are the inputs the session was given that the program has not
+	// taken, and Asked the requests that wait, with the driver's name for each.
+	Given []string             `json:"given,omitempty"`
+	Asked map[uuid.UUID]string `json:"asked,omitempty"`
+	// Owed are the answers to requests that may not have been written yet: a
+	// program waits for one for as long as it takes, and says nothing when it
+	// comes. So they are written until that has worked. One it gets twice, it
+	// does not wait for any more; only the reason of a refusal, which Codex is
+	// told as something said, it may then read twice in the same turn.
+	Owed []byte `json:"owed,omitempty"`
+	// Turn is the one that runs. Begun says that it has what it began with:
+	// what is taken after that was said while it worked.
+	Turn  string `json:"turn,omitempty"`
+	Begun bool   `json:"begun,omitempty"`
+	// Lively says that this process has taken something, and Failed counts the
+	// ones in a row that ended without.
+	Lively bool `json:"lively,omitempty"`
+	Failed int  `json:"failed,omitempty"`
+	// Lost says that the session was gone, and that no turn tells of it yet.
+	// Useless says it of this very process.
+	Lost    bool `json:"lost,omitempty"`
+	Useless bool `json:"useless,omitempty"`
+}
+
+// worker looks after one coding agent, and is the only one that changes what
+// the database has of its process and its session. Whatever it does with the
+// session is in the database before anything counts on it; when that fails, the
+// worker is thrown away with all it knows.
+type worker struct {
+	*Host
+	id  uuid.UUID
+	as  space.Agent
+	row dbq.GetCodingAgentRow
+	mem memory
+	// session is nil while no process is looked after, or when what the
+	// database has of it cannot be read.
+	session driver.Session
+	loaded  string // the process it belongs to
+	out     *reader
+	offset  int64
+	// ending says that the process has been told to end.
+	ending bool
+	// These are when something is over; zero when nothing is waited for.
+	stopBy, answerBy, idleAt time.Time
+}
+
+func (w *worker) detach() {
+	if w.out != nil {
+		w.out.close()
+		w.out = nil
+	}
+}
+
+// errRests says that there is nothing left to do.
+var errRests = errors.New("nothing to do")
+
+func (w *worker) run(ctx context.Context) error {
+	for {
+		ring := w.Bell.Next()
+		var err error
+		if w.row, err = dbq.New(w.Pool).GetCodingAgent(ctx, w.id); err != nil {
+			return fmt.Errorf("read a coding agent: %w", err)
+		}
+		until, err := w.act(ctx)
+		if errors.Is(err, errRests) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var ready <-chan struct{}
+		if w.out != nil {
+			ready = w.out.ready
+		}
+		wait := lookEvery
+		if !until.IsZero() {
+			wait = min(wait, until.Sub(w.Clock.Now()))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ring:
+		case <-ready:
+		case <-w.Clock.After(wait):
+		}
+	}
+}
+
+// act does all there is to do now, and says when to look again at the latest;
+// zero when there is no such time.
+func (w *worker) act(ctx context.Context) (time.Time, error) {
+	c := w.row.CodingAgent
+	if c.ProcessID == "" {
+		return w.begin(ctx)
+	}
+	if err := w.load(); err != nil {
+		// Written by another version of the driver. The next process gets the
+		// session from the vendor.
+		w.Log.Warn("the state of a coding agent cannot be read", "coding_agent", w.id, "err", err)
+		if err := w.surely(ctx); err != nil {
+			return time.Time{}, err
+		}
+		return w.Clock.Now(), w.finish(ctx, change{}, nil)
+	}
+	if c.SpaceID == nil || w.row.Exclusive {
+		// Whoever took the Space away has ended the process, or it is ended
+		// when the Space is back.
+		return w.Clock.Now(), w.finish(ctx, change{}, nil)
+	}
+	return w.attend(ctx)
+}
+
+func (w *worker) driver() (driver.Driver, error) {
+	d := w.Drivers[w.row.CodingAgent.Vendor]
+	if d == nil {
+		return nil, fmt.Errorf("there is no driver for %s", w.row.CodingAgent.Vendor)
+	}
+	return d, nil
+}
+
+func (w *worker) load() error {
+	c := w.row.CodingAgent
+	if w.loaded == c.ProcessID {
+		return nil
+	}
+	w.detach()
+	w.mem, w.session, w.loaded, w.offset, w.ending = memory{}, nil, "", c.ReadOffset, false
+	w.stopBy, w.answerBy, w.idleAt = time.Time{}, time.Time{}, time.Time{}
+	if err := json.Unmarshal(c.State, &w.mem); err != nil {
+		return err
+	}
+	d, err := w.driver()
+	if err != nil {
+		return err
+	}
+	if w.session, err = d.Load(w.mem.Session); err != nil {
+		w.session = nil
+		return err
+	}
+	w.loaded = c.ProcessID
+	return nil
+}
+
+func settings(c dbq.CodingAgent) driver.Settings {
+	return driver.Settings{Model: c.Model, Effort: c.Effort, Free: c.Permission == permissionOpen}
+}
+
+// The values of coding_agents.permission.
+const (
+	permissionConfig = "config"
+	permissionOpen   = "open"
+)
+
+func permission(free bool) string {
+	if free {
+		return permissionOpen
+	}
+	return permissionConfig
+}
+
+// change is what came of something the session was told, not yet written down.
+type change struct {
+	write []byte
+	what  []happened
+}
+
+// happened is a happening with the settings the session had then.
+type happened struct {
+	driver.Happening
+	settings driver.Settings
+}
+
+func (c *change) add(r driver.Result, s driver.Settings) {
+	c.write = append(c.write, r.Write...)
+	for _, h := range r.What {
+		c.what = append(c.what, happened{h, s})
+	}
+}
+
+func has[T driver.Happening](c change) bool {
+	return slices.ContainsFunc(c.what, func(h happened) bool { _, ok := h.Happening.(T); return ok })
+}
+
+// errMoved undoes the start of a process that is not wanted any more.
+var errMoved = errors.New("not wanted any more")
+
+// begin starts a process when there is something to say.
+func (w *worker) begin(ctx context.Context) (time.Time, error) {
+	c := w.row.CodingAgent
+	w.detach()
+	w.loaded = ""
+	unwanted := func(r dbq.GetCodingAgentRow) bool {
+		return r.Stopped || r.Archived || r.Exclusive || r.CodingAgent.SpaceID == nil || r.CodingAgent.Problem != nil
+	}
+	if unwanted(w.row) {
+		return time.Time{}, errRests
+	}
+	inbox, err := dbq.New(w.Pool).CodingInbox(ctx, w.row.MemberID)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read what the user said: %w", err)
+	}
+	if len(inbox) == 0 {
+		return time.Time{}, errRests
+	}
+	in := *c.SpaceID
+	if !w.Spaces.Connected(in) {
+		return time.Time{}, nil // it rings when it is
+	}
+	known := inbox[len(inbox)-1].ID
+	d, err := w.driver()
+	if err != nil {
+		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: err.Error()}, known)
+	}
+	switch at, err := w.stat(ctx, in, c.Directory); {
+	case errors.Is(err, space.ErrNotConnected), errors.Is(err, space.ErrExclusive), errors.Is(err, space.ErrNotFound):
+		return w.Clock.Now().Add(time.Second), nil // the next look says how it stands
+	case errors.Is(err, space.ErrMissing), err == nil && !at.Dir:
+		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemDirectory, Detail: c.Directory}, known)
+	case err != nil:
+		return time.Time{}, err
+	}
+
+	var was memory
+	_ = json.Unmarshal(c.State, &was) // else nothing is known of the ones before
+	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost}
+	open := driver.Open{
+		Session: c.SessionID, Directory: c.Directory, Settings: w.mem.Settings,
+		Instructions: prompt.CodingAgent(c.Language), Phrases: prompt.CodingPhrases(c.Language),
+	}
+	if err := json.Unmarshal(c.Grants, &open.Grants); err != nil {
+		return time.Time{}, fmt.Errorf("read the grants: %w", err)
+	}
+	var ch change
+	session, res := d.Begin(open)
+	w.session = session
+	ch.add(res, w.mem.Settings)
+	if c.SessionID == "" {
+		if inbox[0].Text, err = w.reminded(ctx, inbox[0]); err != nil {
+			return time.Time{}, err
+		}
+	}
+	w.give(&ch, inbox)
+
+	id := "coding-" + uuid.Must(uuid.NewV7()).String()
+	_, errorsFile := space.KeptWith(id, "errors")
+	w.offset = 0
+	recorded := false
+	starting, started := context.WithTimeout(ctx, callWithin)
+	defer started()
+	_, err = w.as.Start(starting, in, space.Command{
+		ID: id, Command: d.Command(open, errorsFile), Directory: c.Directory, InitialInput: ch.write, KeepInput: true,
+		Record: func(ctx context.Context, tx pgx.Tx) error {
+			q := dbq.New(tx)
+			if err := q.LockCodingAgent(ctx, w.id); err != nil {
+				return err
+			}
+			// The user may have stopped it since it was read. From here on
+			// they find the process.
+			if now, err := q.GetCodingAgent(ctx, w.id); err != nil {
+				return err
+			} else if unwanted(now) {
+				return errMoved
+			}
+			recorded = true
+			return w.save(ctx, tx, ch, id, nil)
+		},
+	})
+	bad, refused := errors.AsType[*space.InvalidError](err)
+	switch {
+	case ctx.Err() != nil:
+		return time.Time{}, ctx.Err()
+	case err == nil:
+		w.Bell.Ring()
+	case recorded:
+		// Whether it runs is found out like after a restart of the core.
+		w.Log.Warn("start a coding agent", "coding_agent", w.id, "err", err)
+	case refused:
+		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: bad.Reason}, known)
+	case !errors.Is(err, errMoved) && !errors.Is(err, space.ErrNotConnected) && !errors.Is(err, space.ErrExclusive) && !errors.Is(err, space.ErrNotFound):
+		return time.Time{}, fmt.Errorf("start a coding agent: %w", err)
+	}
+	return w.Clock.Now(), nil
+}
+
+func (w *worker) stat(ctx context.Context, in uuid.UUID, path string) (space.File, error) {
+	ctx, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	return w.as.Stat(ctx, in, path)
+}
+
+// cannot writes down why it cannot even begin.
+func (w *worker) cannot(ctx context.Context, p driver.Problem, known int64) error {
+	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		// Nobody says anything meanwhile.
+		if err := q.LockInstallation(ctx); err != nil {
+			return err
+		}
+		return q.SetCodingProblem(ctx, dbq.SetCodingProblemParams{ID: w.id, Problem: encodeProblem(p), MemberID: w.row.MemberID, Known: known})
+	})
+	if err != nil {
+		return fmt.Errorf("write down the problem of a coding agent: %w", err)
+	}
+	w.Bell.Ring()
+	return nil
+}
+
+// inputID is what the user's message is called as an input: the page's own id
+// for it, which no other has.
+func inputID(m dbq.CodingInboxRow) string { return strings.TrimPrefix(m.RequestID, rooms.UserRequest) }
+
+// give tells the session what the user said that it was not told yet.
+func (w *worker) give(ch *change, inbox []dbq.CodingInboxRow) {
+	for _, m := range inbox {
+		if id := inputID(m); !slices.Contains(w.mem.Given, id) {
+			w.mem.Given = append(w.mem.Given, id)
+			ch.add(w.session.Say(driver.Input{ID: id, Text: m.Text}, w.mem.Settings), w.mem.Settings)
+		}
+	}
+}
+
+// reminded is what the user says to one without a session, with what was said
+// in the room before, if anything was.
+func (w *worker) reminded(ctx context.Context, first dbq.CodingInboxRow) (string, error) {
+	before, _, err := events.Before(ctx, w.Pool, w.row.ConversationID, first.ID, background)
+	if err != nil {
+		return "", err
+	}
+	var lines []rooms.Line
+	for _, e := range before {
+		if e.Kind != events.KindMessage {
+			continue
+		}
+		var m events.Message
+		if err := e.Decode(&m); err != nil {
+			return "", err
+		}
+		l := rooms.Line{Text: m.Text}
+		if e.ByUser {
+			l.By = "user"
+		}
+		lines = append(lines, l)
+	}
+	if len(lines) == 0 {
+		return first.Text, nil
+	}
+	return prompt.CodingBackground(w.row.CodingAgent.Language, lines, first.Text), nil
+}
+
+// attend reads what the program printed, tells it what there is to tell, and
+// ends it when it is time.
+func (w *worker) attend(ctx context.Context) (time.Time, error) {
+	in, process := *w.row.CodingAgent.SpaceID, w.loaded
+	connected := w.Spaces.Connected(in)
+	if w.out == nil && connected {
+		w.out = read(ctx, w.as, in, process, w.offset)
+	}
+	var (
+		ch    change
+		lines []printed
+		end   *ending
+	)
+	if connected && !w.ending {
+		ch.write = slices.Clone(w.mem.Owed) // from before, or it did not work
+	}
+	if w.out != nil {
+		lines, end = w.out.take()
+	}
+	for _, l := range lines {
+		if l.skipped {
+			// Of the turn that runs, whichever that is.
+			ch.add(driver.Result{What: []driver.Happening{driver.Did{Step: driver.Step{
+				Key: fmt.Sprintf("skipped:%d", l.end), Kind: driver.Notice, State: driver.Done, Text: prompt.CodingSkipped(w.row.CodingAgent.Language),
+			}}}}, w.mem.Settings)
+		} else {
+			ch.add(w.session.Line(l.text), w.mem.Settings)
+		}
+		w.offset = l.end
+	}
+	if end != nil {
+		w.detach()
+		switch {
+		case end.err == nil && end.process.State != space.ProcessLost:
+			return w.Clock.Now(), w.finish(ctx, ch, &end.process)
+		case end.err == nil, errors.Is(end.err, space.ErrMissing):
+			// Nobody saw it end, or it never began, or the machine has
+			// forgotten it.
+			if err := w.surely(ctx); err != nil {
+				return time.Time{}, err
+			}
+			return w.Clock.Now(), w.finish(ctx, ch, &end.process)
+		case errors.Is(end.err, space.ErrNotConnected), errors.Is(end.err, space.ErrExclusive), errors.Is(end.err, space.ErrNotFound):
+			connected = false
+		default:
+			return time.Time{}, errors.Join(end.err, w.commit(ctx, ch, len(lines) > 0))
+		}
+	}
+	if connected && !w.ending {
+		if err := w.steer(ctx, &ch); err != nil {
+			return time.Time{}, err
+		}
+	}
+	if err := w.commit(ctx, ch, len(lines) > 0); err != nil {
+		return time.Time{}, err
+	}
+	if !connected {
+		w.answerBy, w.stopBy = time.Time{}, time.Time{}
+		return time.Time{}, nil
+	}
+	if w.ending {
+		return time.Time{}, nil
+	}
+	if len(ch.write) > 0 && !w.mem.Useless {
+		writing, wrote := context.WithTimeout(ctx, callWithin)
+		err := w.as.WriteInput(writing, in, process, ch.write, false)
+		wrote()
+		if ctx.Err() != nil {
+			return time.Time{}, ctx.Err()
+		}
+		if err != nil {
+			// It may have arrived. The session says so when not.
+			w.Log.Warn("write to a coding agent", "coding_agent", w.id, "err", err)
+		} else if len(w.mem.Owed) > 0 {
+			w.mem.Owed = nil
+			if err := w.write(ctx, change{}, process, nil); err != nil {
+				return time.Time{}, err
+			}
+		}
+	}
+	over, until := w.due(ctx, in, len(ch.write) > 0, len(ch.write) > 0 || len(lines) > 0)
+	if over || w.mem.Useless || w.row.Archived {
+		if _, err := w.halt(ctx); err != nil {
+			w.Log.Warn("end a coding agent's process", "coding_agent", w.id, "err", err)
+			return w.Clock.Now().Add(pause), nil
+		}
+		w.ending = true
+		return time.Time{}, nil // the reader hears of it
+	}
+	return until, nil
+}
+
+// steer tells the session all that the user did.
+func (w *worker) steer(ctx context.Context, ch *change) error {
+	q, now := dbq.New(w.Pool), w.Clock.Now()
+	stopping := w.row.CodingAgent.StoppingAt != nil
+	if !stopping {
+		w.stopBy = time.Time{}
+	} else if w.stopBy.IsZero() || has[driver.TurnBegan](*ch) || has[driver.Taken](*ch) {
+		ch.add(w.session.Stop(), w.mem.Settings)
+		if w.stopBy.IsZero() {
+			w.stopBy = now.Add(stopsWithin)
+		}
+	}
+	if len(w.mem.Asked) > 0 {
+		ids := make([]uuid.UUID, 0, len(w.mem.Asked))
+		for id := range w.mem.Asked {
+			ids = append(ids, id)
+		}
+		settled, err := q.SettledRequests(ctx, ids)
+		if err != nil {
+			return fmt.Errorf("read what the user decided: %w", err)
+		}
+		for _, r := range settled {
+			request := w.mem.Asked[r.ID]
+			delete(w.mem.Asked, r.ID)
+			if r.State != requestGone {
+				answer := w.session.Answer(request, driver.Decision{How: driver.Verdict(r.State), Reason: r.Reason})
+				w.mem.Owed = append(w.mem.Owed, answer.Write...)
+				ch.add(answer, w.mem.Settings)
+			}
+		}
+	}
+	if s := settings(w.row.CodingAgent); s != w.mem.Settings {
+		w.mem.Settings = s
+		ch.add(w.session.Settle(s), s)
+	}
+	if stopping || w.row.Stopped || w.row.Archived {
+		return nil // what the user said waits until that is over
+	}
+	inbox, err := q.CodingInbox(ctx, w.row.MemberID)
+	if err != nil {
+		return fmt.Errorf("read what the user said: %w", err)
+	}
+	// What was read just now may say that some of these are taken.
+	inbox = slices.DeleteFunc(inbox, func(m dbq.CodingInboxRow) bool {
+		return slices.ContainsFunc(ch.what, func(h happened) bool { t, ok := h.Happening.(driver.Taken); return ok && t.Input == inputID(m) })
+	})
+	w.give(ch, inbox)
+	return nil
+}
+
+// due says whether the process has to end now, and else when to look again.
+func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (over bool, until time.Time) {
+	now := w.Clock.Now()
+	if w.session.Unanswered() {
+		patience := answersWithin
+		if !w.mem.Lively {
+			patience = firstWithin
+		}
+		if w.answerBy.IsZero() || wrote {
+			w.answerBy = now.Add(patience)
+		} else if !now.Before(w.answerBy) {
+			// Only once all is read that it printed.
+			asking, asked := context.WithTimeout(ctx, callWithin)
+			p, err := w.as.Process(asking, in, w.loaded)
+			asked()
+			if over = err == nil && p.OutputBytes <= w.offset; !over {
+				w.answerBy = w.Clock.Now().Add(patience)
+			}
+		}
+	} else {
+		w.answerBy = time.Time{}
+	}
+	stopping := w.row.CodingAgent.StoppingAt != nil
+	if stopping && !w.stopBy.IsZero() && !now.Before(w.stopBy) && (w.mem.Turn != "" || len(w.mem.Given) > 0) {
+		over = true
+	}
+	if active || w.idleAt.IsZero() || w.session.Busy() || w.mem.Turn != "" || len(w.mem.Given) > 0 || len(w.mem.Asked) > 0 {
+		w.idleAt = now.Add(idle)
+	} else if !now.Before(w.idleAt) {
+		over = true
+	}
+	until = w.idleAt
+	if len(w.mem.Owed) > 0 {
+		until = now.Add(pause)
+	}
+	for _, t := range []time.Time{w.answerBy, w.stopBy} {
+		if !t.IsZero() && t.Before(until) {
+			until = t
+		}
+	}
+	return over, until
+}
+
+func (w *worker) halt(ctx context.Context) (space.Process, error) {
+	ctx, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	c := w.row.CodingAgent
+	return w.as.Stop(ctx, *c.SpaceID, c.ProcessID)
+}
+
+// surely makes certain that nothing of the process runs, nor ever will.
+func (w *worker) surely(ctx context.Context) error {
+	if w.row.CodingAgent.SpaceID == nil || w.row.Exclusive {
+		return nil
+	}
+	if _, err := w.halt(ctx); err != nil && !errors.Is(err, space.ErrMissing) {
+		return fmt.Errorf("end a coding agent's process: %w", err)
+	}
+	return nil
+}
+
+// errors is the end of what the program printed as errors, as far as that can
+// be read now.
+func (w *worker) errors(ctx context.Context) string {
+	c := w.row.CodingAgent
+	if c.SpaceID == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	path, _ := space.KeptWith(c.ProcessID, "errors")
+	f, err := w.as.Stat(ctx, *c.SpaceID, path)
+	if err != nil {
+		return ""
+	}
+	_, r, err := w.as.OpenFile(ctx, *c.SpaceID, path, max(0, f.Size-errorsKept), errorsKept)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = r.Close() }()
+	b, _ := io.ReadAll(io.LimitReader(r, errorsKept))
+	return strings.TrimSpace(space.Clean(strings.ToValidUTF8(string(b), "")))
+}
+
+// finish is what follows from the end of the process: whatever ran is over.
+// end is nil when nobody can say how it ended.
+func (w *worker) finish(ctx context.Context, ch change, end *space.Process) error {
+	said := w.errors(ctx)
+	if w.session != nil {
+		ch.add(w.session.Ended(said), w.mem.Settings)
+	}
+	f := &finished{problem: driver.Problem{Kind: driver.ProblemOther, Detail: said}}
+	if end != nil {
+		f.taken = end.State == space.ProcessStopped && !w.ending
+		// 127 is what a shell says of a command that is not there.
+		if f.missing = end.State == space.ProcessExited && end.ExitCode == 127; f.missing {
+			f.problem.Kind = driver.ProblemMissing
+		}
+		if end.Error != "" {
+			f.problem.Detail = end.Error
+		}
+	}
+	err := w.write(ctx, ch, "", f)
+	w.detach()
+	w.loaded, w.session = "", nil
+	return err
+}
+
+// quiet says that it has been told to stop and nothing goes on any more.
+func (w *worker) quiet() bool {
+	return w.row.CodingAgent.StoppingAt != nil && !w.stopBy.IsZero() && w.mem.Turn == "" && len(w.mem.Given) == 0
+}
+
+// commit writes down what happened while the process goes on, if anything did.
+func (w *worker) commit(ctx context.Context, ch change, read bool) error {
+	if !read && !w.quiet() && len(ch.what) == 0 && len(ch.write) == 0 {
+		return nil
+	}
+	return w.write(ctx, ch, w.loaded, nil)
+}
+
+func (w *worker) write(ctx context.Context, ch change, process string, f *finished) error {
+	quiet := w.quiet()
+	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		// Whoever says something in a room holds this first and then the row.
+		if f != nil || has[driver.TurnEnded](ch) {
+			if err := q.LockInstallation(ctx); err != nil {
+				return err
+			}
+		}
+		if err := q.LockCodingAgent(ctx, w.id); err != nil {
+			return err
+		}
+		return w.save(ctx, tx, ch, process, f)
+	})
+	if err != nil {
+		return fmt.Errorf("write down what a coding agent did: %w", err)
+	}
+	if f != nil || len(ch.what) > 0 || quiet {
+		w.Bell.Ring()
+	}
+	return nil
+}

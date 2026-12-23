@@ -39,7 +39,7 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 }
 
 const createMember = `-- name: CreateMember :exec
-INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3, $4)
+INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3::uuid, $4)
 `
 
 type CreateMemberParams struct {
@@ -257,23 +257,27 @@ func (q *Queries) MarkRead(ctx context.Context, arg MarkReadParams) (int64, erro
 }
 
 const membersOf = `-- name: MembersOf :many
-SELECT m.id, m.person_id, (m.left_at IS NULL)::boolean AS present, p.kind, (a.awake_at IS NOT NULL)::boolean AS awake
+SELECT m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
+    COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL OR c.space_id IS NOT NULL)::boolean AS awake
 FROM members m
-JOIN persons p ON p.id = m.person_id
+LEFT JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
+LEFT JOIN coding_agents c ON c.id = m.coding_agent_id
 WHERE m.conversation_id = $1
 ORDER BY m.joined_at, p.created_at, p.id
 `
 
 type MembersOfRow struct {
-	ID       uuid.UUID
-	PersonID uuid.UUID
-	Present  bool
-	Kind     string
-	Awake    bool
+	ID      uuid.UUID
+	Who     uuid.UUID
+	Present bool
+	Kind    string
+	Awake   bool
 }
 
 // Everybody who is or was in a conversation, in the order they first came.
+// who is the person's id or the coding agent's, and awake says that they can
+// hear something: a coding agent cannot once its Space is deleted.
 func (q *Queries) MembersOf(ctx context.Context, conversationID uuid.UUID) ([]MembersOfRow, error) {
 	rows, err := q.db.Query(ctx, membersOf, conversationID)
 	if err != nil {
@@ -285,7 +289,7 @@ func (q *Queries) MembersOf(ctx context.Context, conversationID uuid.UUID) ([]Me
 		var i MembersOfRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.PersonID,
+			&i.Who,
 			&i.Present,
 			&i.Kind,
 			&i.Awake,

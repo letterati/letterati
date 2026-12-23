@@ -1,0 +1,322 @@
+package rpcapi
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/space"
+	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
+)
+
+type codingAgentService struct{ Options }
+
+func codingError(err error) error {
+	bad, refused := errors.AsType[*space.InvalidError](err)
+	switch {
+	case errors.Is(err, codingagent.ErrNone), errors.Is(err, codingagent.ErrNoDirectory), errors.Is(err, space.ErrMissing):
+		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, codingagent.ErrDecided), errors.Is(err, space.ErrNotConnected):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, codingagent.ErrInvalid):
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	case refused:
+		return connect.NewError(connect.CodeInvalidArgument, bad)
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.NewError(connect.CodeUnavailable, errors.New("the machine did not answer in time"))
+	}
+	return spaceError(err)
+}
+
+// vendors are the programs by their names in the database, each with what the
+// user runs on a machine to have it and to sign in there. The vendors'
+// documents say how it is installed.
+var vendors = map[string]struct {
+	vendor          letterativ1.CodingVendor
+	install, signIn string
+}{
+	"codex":  {letterativ1.CodingVendor_CODING_VENDOR_CODEX, "curl -fsSL https://chatgpt.com/codex/install.sh | sh", "codex login --device-auth"},
+	"claude": {letterativ1.CodingVendor_CODING_VENDOR_CLAUDE, "curl -fsSL https://claude.ai/install.sh | bash", "claude auth login"},
+}
+
+func codingSettings(s driver.Settings) *letterativ1.CodingSettings {
+	return &letterativ1.CodingSettings{Model: s.Model, Effort: s.Effort, Free: s.Free}
+}
+
+func settingsOf(s *letterativ1.CodingSettings) driver.Settings {
+	return driver.Settings{Model: s.GetModel(), Effort: s.GetEffort(), Free: s.GetFree()}
+}
+
+func (s *codingAgentService) LookAround(ctx context.Context, req *connect.Request[letterativ1.LookAroundRequest]) (*connect.Response[letterativ1.LookAroundResponse], error) {
+	id, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	found, recent, err := s.Coding.LookAround(ctx, id[0], req.Msg.GetAgain())
+	if err != nil {
+		return nil, codingError(err)
+	}
+	res := &letterativ1.LookAroundResponse{Recent: recent}
+	for _, f := range found {
+		v := vendors[f.Vendor]
+		one := &letterativ1.CodingStanding{
+			Vendor: v.vendor, Installed: f.Installed, Version: space.Clean(f.Version), SignedIn: f.SignedIn, Model: space.Clean(f.Model), Effort: space.Clean(f.Effort),
+			NotFree: space.Clean(f.NotFree), InstallCommand: v.install, SignInCommand: v.signIn, Failure: f.Failure,
+		}
+		for _, m := range f.Models {
+			model := &letterativ1.CodingModel{Id: space.Clean(m.ID), Name: space.Clean(m.Name)}
+			for _, e := range m.Efforts {
+				model.Efforts = append(model.Efforts, space.Clean(e))
+			}
+			one.Models = append(one.Models, model)
+			if m.Default && one.Model == "" {
+				one.Model = model.Id
+			}
+		}
+		res.Standings = append(res.Standings, one)
+	}
+	return connect.NewResponse(res), nil
+}
+
+func (s *codingAgentService) ListDirectories(ctx context.Context, req *connect.Request[letterativ1.ListDirectoriesRequest]) (*connect.Response[letterativ1.ListDirectoriesResponse], error) {
+	id, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.Coding.Directories(ctx, id[0], req.Msg.GetPath())
+	if err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.ListDirectoriesResponse{Path: d.Path, Names: d.Names, More: d.More, Repository: d.Repository}), nil
+}
+
+func (s *codingAgentService) OpenCodingRoom(ctx context.Context, req *connect.Request[letterativ1.OpenCodingRoomRequest]) (*connect.Response[letterativ1.OpenCodingRoomResponse], error) {
+	ids, err := parse(req.Msg.GetId(), req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	o := codingagent.Opening{
+		ID: ids[0], Space: ids[1], Directory: req.Msg.GetDirectory(), Settings: settingsOf(req.Msg.GetSettings()),
+		Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), Language: req.Msg.GetLanguage(),
+	}
+	for name, v := range vendors {
+		if v.vendor == req.Msg.GetVendor() {
+			o.Vendor = name
+		}
+	}
+	if err := s.Coding.Open(ctx, o); err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.OpenCodingRoomResponse{}), nil
+}
+
+func (s *codingAgentService) ChangeCodingAgent(ctx context.Context, req *connect.Request[letterativ1.ChangeCodingAgentRequest]) (*connect.Response[letterativ1.ChangeCodingAgentResponse], error) {
+	id, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Coding.Change(ctx, id[0], settingsOf(req.Msg.GetSettings())); err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.ChangeCodingAgentResponse{}), nil
+}
+
+func (s *codingAgentService) ListTurns(ctx context.Context, req *connect.Request[letterativ1.ListTurnsRequest]) (*connect.Response[letterativ1.ListTurnsResponse], error) {
+	room, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	var before uuid.UUID
+	if req.Msg.GetBefore() != "" {
+		ids, err := parse(req.Msg.GetBefore())
+		if err != nil {
+			return nil, err
+		}
+		before = ids[0]
+	}
+	turns, more, err := s.Coding.Turns(ctx, room[0], before)
+	if err != nil {
+		return nil, codingError(err)
+	}
+	res := &letterativ1.ListTurnsResponse{More: more}
+	for i := range turns {
+		res.Turns = append(res.Turns, codingTurn(&turns[i]))
+	}
+	return connect.NewResponse(res), nil
+}
+
+func (s *codingAgentService) ListSteps(ctx context.Context, req *connect.Request[letterativ1.ListStepsRequest]) (*connect.Response[letterativ1.ListStepsResponse], error) {
+	turn, err := parse(req.Msg.GetTurnId())
+	if err != nil {
+		return nil, err
+	}
+	steps, revision, err := s.Coding.Steps(ctx, turn[0], req.Msg.GetAfterRevision())
+	if err != nil {
+		return nil, codingError(err)
+	}
+	res := &letterativ1.ListStepsResponse{Revision: revision}
+	for i := range steps {
+		res.Steps = append(res.Steps, codingStep(&steps[i]))
+	}
+	return connect.NewResponse(res), nil
+}
+
+func (s *codingAgentService) GetStep(ctx context.Context, req *connect.Request[letterativ1.GetStepRequest]) (*connect.Response[letterativ1.GetStepResponse], error) {
+	step, err := s.Coding.Step(ctx, req.Msg.GetId())
+	if err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.GetStepResponse{Step: codingStep(&step)}), nil
+}
+
+func (s *codingAgentService) Answer(ctx context.Context, req *connect.Request[letterativ1.AnswerRequest]) (*connect.Response[letterativ1.AnswerResponse], error) {
+	id, err := parse(req.Msg.GetRequestId())
+	if err != nil {
+		return nil, err
+	}
+	how := map[letterativ1.AnswerRequest_Verdict]driver.Verdict{
+		letterativ1.AnswerRequest_VERDICT_APPROVE:      driver.Approve,
+		letterativ1.AnswerRequest_VERDICT_APPROVE_ROOM: driver.ApproveRoom,
+		letterativ1.AnswerRequest_VERDICT_DENY:         driver.Deny,
+	}[req.Msg.GetVerdict()]
+	if err := s.Coding.Answer(ctx, id[0], how, req.Msg.GetReason()); err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.AnswerResponse{}), nil
+}
+
+func codingAgent(a *codingagent.Agent) *letterativ1.CodingAgent {
+	out := &letterativ1.CodingAgent{
+		Id: a.ID.String(), Vendor: vendors[a.Vendor].vendor, SpaceName: a.SpaceName, Directory: a.Directory, Settings: codingSettings(a.Settings),
+		Stopping: a.Stopping, Problem: codingProblem(a.Problem), Revision: a.Revision, Away: a.Away,
+	}
+	if a.Space != uuid.Nil {
+		out.SpaceId = a.Space.String()
+	}
+	if a.Turn != nil {
+		out.Turn = codingTurn(a.Turn)
+	}
+	for i := range a.Requests {
+		out.Requests = append(out.Requests, codingRequest(&a.Requests[i]))
+	}
+	return out
+}
+
+var codingProblems = map[string]letterativ1.CodingProblem_Kind{
+	driver.ProblemSignedOut:      letterativ1.CodingProblem_KIND_SIGNED_OUT,
+	driver.ProblemMissing:        letterativ1.CodingProblem_KIND_MISSING,
+	driver.ProblemLimit:          letterativ1.CodingProblem_KIND_LIMIT,
+	driver.ProblemModel:          letterativ1.CodingProblem_KIND_MODEL,
+	driver.ProblemBusy:           letterativ1.CodingProblem_KIND_BUSY,
+	driver.ProblemDirectory:      letterativ1.CodingProblem_KIND_DIRECTORY,
+	driver.ProblemNotFree:        letterativ1.CodingProblem_KIND_NOT_FREE,
+	driver.ProblemEnded:          letterativ1.CodingProblem_KIND_ENDED,
+	codingagent.ProblemExclusive: letterativ1.CodingProblem_KIND_EXCLUSIVE,
+	driver.ProblemOther:          letterativ1.CodingProblem_KIND_OTHER,
+}
+
+func codingProblem(p *driver.Problem) *letterativ1.CodingProblem {
+	if p == nil {
+		return nil
+	}
+	kind, ok := codingProblems[p.Kind]
+	if !ok {
+		kind = letterativ1.CodingProblem_KIND_OTHER
+	}
+	return &letterativ1.CodingProblem{Kind: kind, Detail: p.Detail}
+}
+
+var codingStates = map[driver.State]letterativ1.CodingState{
+	driver.Running:    letterativ1.CodingState_CODING_STATE_RUNNING,
+	driver.Done:       letterativ1.CodingState_CODING_STATE_DONE,
+	driver.Failed:     letterativ1.CodingState_CODING_STATE_FAILED,
+	driver.Stopped:    letterativ1.CodingState_CODING_STATE_STOPPED,
+	driver.Unanswered: letterativ1.CodingState_CODING_STATE_UNANSWERED,
+}
+
+var codingKinds = map[driver.Kind]letterativ1.CodingStep_Kind{
+	driver.Words:      letterativ1.CodingStep_KIND_WORDS,
+	driver.Thought:    letterativ1.CodingStep_KIND_THOUGHT,
+	driver.Command:    letterativ1.CodingStep_KIND_COMMAND,
+	driver.Edit:       letterativ1.CodingStep_KIND_EDIT,
+	driver.Look:       letterativ1.CodingStep_KIND_LOOK,
+	driver.Web:        letterativ1.CodingStep_KIND_WEB,
+	driver.Tool:       letterativ1.CodingStep_KIND_TOOL,
+	driver.Agent:      letterativ1.CodingStep_KIND_AGENT,
+	driver.Plan:       letterativ1.CodingStep_KIND_PLAN,
+	driver.Compact:    letterativ1.CodingStep_KIND_COMPACT,
+	driver.Notice:     letterativ1.CodingStep_KIND_NOTICE,
+	codingagent.Heard: letterativ1.CodingStep_KIND_HEARD,
+	codingagent.Asked: letterativ1.CodingStep_KIND_ASKED,
+}
+
+func when(at *time.Time) *timestamppb.Timestamp {
+	if at == nil {
+		return nil
+	}
+	return timestamppb.New(*at)
+}
+
+// count fits a number a machine has told into the API's.
+func count(n int) int32 {
+	return int32(min(max(n, 0), 1<<31-1)) //nolint:gosec // bounded right here
+}
+
+func codingTurn(t *codingagent.Turn) *letterativ1.CodingTurn {
+	out := &letterativ1.CodingTurn{
+		Id: t.ID.String(), State: codingStates[t.State], Settings: codingSettings(t.Settings), StartedAt: timestamppb.New(t.Started), EndedAt: when(t.Ended),
+		Problem: codingProblem(t.Problem), AfterEvent: t.After, Steps: count(t.Steps), Files: count(t.Files), Added: count(t.Added), Removed: count(t.Removed),
+	}
+	if t.At != nil {
+		out.At = codingStep(t.At)
+	}
+	return out
+}
+
+func codingStep(s *codingagent.Shown) *letterativ1.CodingStep {
+	out := &letterativ1.CodingStep{
+		Id: s.ID, Kind: codingKinds[s.Kind], State: codingStates[s.State], Parent: s.Parent, StartedAt: timestamppb.New(s.Started), EndedAt: when(s.Ended), Brief: s.Brief,
+		Name: s.Name, Detail: s.Detail, Text: s.Text, Command: s.Command, Directory: s.Directory, Input: string(s.Input), Output: s.Output, OutputCut: s.Cut,
+		Files: codingFiles(s.Files), Event: s.Event,
+	}
+	if s.ExitCode != nil {
+		code := int32(*s.ExitCode) //nolint:gosec // an exit code
+		out.ExitCode = &code
+	}
+	for _, i := range s.Items {
+		out.Plan = append(out.Plan, &letterativ1.CodingPlanItem{Text: i.Text, State: map[string]letterativ1.CodingPlanItem_State{
+			"doing": letterativ1.CodingPlanItem_STATE_DOING, "done": letterativ1.CodingPlanItem_STATE_DONE, "open": letterativ1.CodingPlanItem_STATE_OPEN,
+		}[i.State]})
+	}
+	if s.Request != nil {
+		out.Request = codingRequest(s.Request)
+	}
+	return out
+}
+
+func codingFiles(files []driver.File) []*letterativ1.CodingFile {
+	out := make([]*letterativ1.CodingFile, len(files))
+	for i, f := range files {
+		out[i] = &letterativ1.CodingFile{Path: f.Path, From: f.From, Diff: f.Diff, Added: count(f.Added), Removed: count(f.Removed), Kind: map[string]letterativ1.CodingFile_Kind{
+			"create": letterativ1.CodingFile_KIND_CREATE, "change": letterativ1.CodingFile_KIND_CHANGE, "delete": letterativ1.CodingFile_KIND_DELETE,
+		}[f.Kind]}
+	}
+	return out
+}
+
+func codingRequest(r *codingagent.Request) *letterativ1.CodingRequest {
+	return &letterativ1.CodingRequest{
+		Id: r.ID.String(), Kind: codingKinds[r.Kind], Command: r.Command, Directory: r.Directory, Files: codingFiles(r.Files), Name: r.Name, Input: string(r.Input),
+		Why: r.Why, Scope: r.Scope, Reason: r.Reason, AskedAt: timestamppb.New(r.Asked), Step: r.Whole, State: map[string]letterativ1.CodingRequest_State{
+			"waiting": letterativ1.CodingRequest_STATE_WAITING, "gone": letterativ1.CodingRequest_STATE_GONE, string(driver.Approve): letterativ1.CodingRequest_STATE_APPROVED,
+			string(driver.ApproveRoom): letterativ1.CodingRequest_STATE_APPROVED_ROOM, string(driver.Deny): letterativ1.CodingRequest_STATE_DENIED,
+		}[r.State],
+		Cut: r.Cut,
+	}
+}

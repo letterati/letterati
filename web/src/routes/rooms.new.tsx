@@ -8,11 +8,15 @@ import { type RefObject, useRef, useState } from "react"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
 import { Choice } from "@/choice"
+import { type CodingOpening, useCodingOpening } from "@/coding-opening"
 import { Composer } from "@/composer"
 import { useAgents } from "@/lib/agents"
+import { vendors } from "@/lib/coding"
 import { locale, touch } from "@/lib/look"
+import type { Person } from "@/lib/mention"
 import { joined } from "@/lib/names"
-import { open } from "@/lib/rooms"
+import { api, known } from "@/lib/rooms"
+import { useSpaces } from "@/lib/spaces"
 import { zone } from "@/lib/talk"
 import { uuid } from "@/lib/uuid"
 import { setChosen, setWords, useChosen, useWords } from "@/lib/words"
@@ -23,17 +27,24 @@ export const Route = createFileRoute("/rooms/new")({ component: New })
 
 function New() {
   const agents = useAgents()
-  if (!agents) return null
+  const { data, isPending } = useSpaces()
+  // Nothing is to move under the finger once the page is there.
+  if (!agents || isPending) return null
   const awake = agents.filter((a) => a.awake)
-  return awake.length > 0 ? <Opening agents={awake} /> : <Navigate to="/" replace />
+  // A coding agent works on a machine, and needs nothing else.
+  const machines = !!data?.spaces.length
+  if (!machines && awake.length === 0) return <Navigate to="/" replace />
+  return <Opening agents={awake} programs={machines ? Object.values(vendors) : []} />
 }
 
 const draft = "rooms/new"
 
 /** A room is opened as a letter is begun: with those it is for, and the first
  * words. One light goes round all who are chosen and runs down to the box;
- * until somebody is chosen there is none. */
-function Opening({ agents }: { agents: Agent[] }) {
+ * until somebody is chosen there is none. A room has some agents or one coding
+ * agent; whoever cannot come says why, and nobody who was chosen is taken away
+ * for it. */
+function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) {
   const navigate = useNavigate()
   const words = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -47,7 +58,9 @@ function Opening({ agents }: { agents: Agent[] }) {
   /** Why what was just tried cannot be. */
   const [refused, setRefused] = useState<string>()
   // As they stand on the page, not as they were chosen: nobody leads.
-  const there = agents.filter((a) => chosen.includes(a.id))
+  const program = programs.find((p) => chosen.includes(p.id))
+  const there: Person[] = program ? [program] : agents.filter((a) => chosen.includes(a.id))
+  const coding = useCodingOpening(program?.id, () => setFailed(undefined))
   const [first] = there
   const one = there.length === 1 ? first : undefined
   const lights = there.map(({ id, hue }) => ({ source: portrait(id), hue }))
@@ -63,13 +76,32 @@ function Opening({ agents }: { agents: Agent[] }) {
     return found
   }
 
+  const isProgram = (id: string) => programs.some((p) => p.id === id)
+  /** The coding agent that keeps somebody from coming, or cannot come itself. */
+  const between = (id: string) =>
+    isProgram(id) ? (first && !program ? programs.find((p) => p.id === id) : undefined) : program
+
   function choose(id: string, pointed: boolean) {
     setFailed(undefined)
-    setRefused(undefined)
+    const why = between(id)
+    setRefused(why && m.coding_not_with({ name: why.name }))
+    if (why) return
     const now = there.map((a) => a.id)
-    setChosen(draft, now.includes(id) ? now.filter((c) => c !== id) : [...now, id])
+    const others = isProgram(id) ? [] : now
+    setChosen(draft, now.includes(id) ? now.filter((c) => c !== id) : [...others, id])
     // Whoever chooses with the keyboard may want to choose another.
     if (pointed && !touch) field.current?.focus({ preventScroll: true })
+  }
+
+  async function talk(id: string, said: string): ReturnType<CodingOpening["open"]> {
+    try {
+      const agentIds = there.map((a) => a.id)
+      await known(id, () => api.open({ id, agentIds, text: said, timeZone: zone }))
+      return { opened: true }
+    } catch (error) {
+      const long = ConnectError.from(error).code === Code.InvalidArgument
+      return { opened: false, failed: long ? m.chat_too_long() : m.models_failed() }
+    }
   }
 
   async function begin(said: string) {
@@ -80,14 +112,9 @@ function Opening({ agents }: { agents: Agent[] }) {
     // Should only the core's answer be lost, the next try is for the same room.
     const id = kept || uuid()
     setWords(`${draft}/id`, id)
-    try {
-      await open({ id, agentIds: there.map((a) => a.id), text: said.trim(), timeZone: zone })
-    } catch (error) {
-      const long = ConnectError.from(error).code === Code.InvalidArgument
-      setFailed(long ? m.chat_too_long() : m.models_failed())
-      setBusy(false)
-      return
-    }
+    const { opened, failed: why } = await (coding ?? { open: talk }).open(id, said.trim())
+    setBusy(false)
+    if (!opened) return setFailed(why)
     for (const key of [draft, `${draft}/to`, `${draft}/id`]) setWords(key, "")
     await navigate({ to: "/rooms/$roomId", params: { roomId: id }, replace: true })
   }
@@ -96,6 +123,20 @@ function Opening({ agents }: { agents: Agent[] }) {
     there.map((a) => a.name),
     locale.get(),
   )
+  const rows = [
+    { label: m.room_choose(), people: agents },
+    { label: m.coding_which(), people: programs },
+  ].filter((row) => row.people.length > 0)
+  /** What will happen once the words are sent. */
+  const then = coding
+    ? coding.where
+    : one
+      ? m.room_choose_one()
+      : first
+        ? m.room_choose_several()
+        : agents.length > 0
+          ? m.room_choose_none()
+          : m.coding_choose_none()
   return (
     <div className="h-full overflow-y-auto">
       <div className="relative isolate min-h-full">
@@ -112,25 +153,34 @@ function Opening({ agents }: { agents: Agent[] }) {
         >
           <ArrowLeft />
         </Link>
-        <div className="grid grid-cols-[minmax(0,1fr)] justify-items-center px-6 pt-[24vh] pb-14 max-md:px-3.5 max-md:pt-[14vh]">
-          <Choice
-            label={m.room_choose()}
-            people={agents}
-            chosen={there.map((a) => a.id)}
-            portrait={portrait}
-            choose={choose}
-          />
+        <div
+          className={cn(
+            "grid grid-cols-[minmax(0,1fr)] justify-items-center px-6 pb-14 max-md:px-3.5",
+            rows.length > 1 ? "pt-[14vh] max-md:pt-[7vh]" : "pt-[24vh] max-md:pt-[14vh]",
+          )}
+        >
+          {rows.map(({ label, people }) => (
+            <Choice
+              key={label}
+              label={label}
+              people={people}
+              chosen={there.map((a) => a.id)}
+              barred={(id) => !!between(id)}
+              portrait={portrait}
+              choose={choose}
+            />
+          ))}
           <div ref={words} className="mt-3.5 mb-6.5 max-w-150 text-center">
             <h1 className="heading-2 text-balance break-keep wrap-anywhere">
               {names || m.room_choose()}
             </h1>
-            <output className={cn("ui block", refused ? "text-stuck" : "text-muted-foreground")}>
-              {refused ??
-                (one
-                  ? m.room_choose_one()
-                  : first
-                    ? m.room_choose_several()
-                    : m.room_choose_none())}
+            <output
+              className={cn(
+                "ui block wrap-anywhere",
+                refused ? "text-stuck" : "text-muted-foreground",
+              )}
+            >
+              {refused ?? then}
             </output>
           </div>
           {failed && (
@@ -146,15 +196,19 @@ function Opening({ agents }: { agents: Agent[] }) {
               from={lights}
               fieldRef={field}
               placeholder={
-                one
-                  ? m.room_first_one({ name: one.name })
-                  : first
-                    ? m.room_first_several()
-                    : m.room_first()
+                coding
+                  ? m.coding_first()
+                  : one
+                    ? m.room_first_one({ name: one.name })
+                    : first
+                      ? m.room_first_several()
+                      : m.room_first()
               }
+              tools={coding?.tools}
               send={(said) => void begin(said)}
             />
           </div>
+          {coding && <div className="mt-4 w-full max-w-165 border bg-card p-4">{coding.place}</div>}
         </div>
       </div>
     </div>

@@ -1,0 +1,299 @@
+import { timestampMs } from "@bufbuild/protobuf/wkt"
+import { useMutation } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
+import { cn } from "cn"
+import { CircleStop } from "lucide-react"
+import { useMemo, useState } from "react"
+
+import { Asks } from "@/coding-asks"
+import { SettingsLine } from "@/coding-settings"
+import { Command } from "@/command"
+import { Composer } from "@/composer"
+import { Conversation } from "@/conversation"
+import { Elapsed } from "@/elapsed"
+import { api, personOf, type Settings, standingOf, trouble, useStandings } from "@/lib/coding"
+import { last, short } from "@/lib/path"
+import { plain } from "@/lib/plain"
+import { api as rooms } from "@/lib/rooms"
+import { useSpaces } from "@/lib/spaces"
+import { words } from "@/lib/steps"
+import { say, saidAt } from "@/lib/talk"
+import { useTurns } from "@/lib/turns"
+import { Why } from "@/models"
+import { Note } from "@/note"
+import { m } from "@/paraglide/messages"
+import { RoomDialog } from "@/room-dialog"
+import { type Room as Place, Sentence, Turn } from "@/turn"
+import {
+  type CodingAgent,
+  type CodingProblem,
+  CodingProblem_Kind as Problem,
+  CodingStep_Kind as Kind,
+  type CodingTurn,
+} from "@rpc/letterati/v1/coding_agents_pb"
+import type { Room } from "@rpc/letterati/v1/rooms_pb"
+import { Button, buttonVariants } from "@/ui/button"
+
+/** A room with a coding agent, where one sees what it does. */
+export function CodingRoom({
+  room,
+  coding,
+  archived,
+}: {
+  room: Room
+  coding: CodingAgent
+  archived: boolean
+}) {
+  const { id, topic } = room
+  const { turn, requests, spaceId, spaceName, directory, problem, away, revision } = coding
+  const who = personOf(coding)
+  const turns = useTurns(id)
+  const latest = turns?.turns.at(-1)?.id
+  const place = useMemo<Place>(
+    () => ({ directory, said: (event) => saidAt(id, event) }),
+    [id, directory],
+  )
+  const [request] = requests
+  const busy = !!turn && !request && !away
+  const facts = { name: who.name, space: spaceName, directory }
+
+  const draw = (of: CodingTurn, live?: Parameters<typeof Turn>[0]["live"]) => (
+    <Turn
+      turn={of}
+      who={who}
+      revision={revision}
+      room={place}
+      live={live}
+      trouble={
+        of.problem && (
+          <Trouble
+            {...facts}
+            problem={of.problem}
+            coding={coding}
+            // What there is to do about an older one is long done.
+            over={of.id !== latest || !!problem}
+          />
+        )
+      }
+    />
+  )
+
+  return (
+    <Conversation
+      id={id}
+      name={topic}
+      unread={room.unread}
+      who={() => who}
+      present={who}
+      // Where it waits for somebody else, nobody is at work.
+      since={busy ? turn?.startedAt : undefined}
+      work={{ turns, draw }}
+      head={
+        <>
+          <h1 className="ui-strong min-w-0 truncate">{topic}</h1>
+          <p
+            title={directory}
+            className="label ml-auto max-w-1/2 min-w-16 shrink truncate text-right text-muted-foreground"
+          >
+            <span className="md:hidden">{last(directory)}</span>
+            <span className="max-md:hidden">
+              {spaceName} · {short(directory)}
+            </span>
+          </p>
+          <RoomDialog room={room} archived={archived} people={[who]} agents={[]} />
+        </>
+      }
+      status={archived && m.room_is_archived()}
+      trouble={
+        <>
+          {request && (
+            <Asks
+              key={request.id}
+              who={who}
+              request={request}
+              more={requests.length - 1}
+              place={place}
+            />
+          )}
+          {away ? (
+            <Note text={m.coding_away(facts)}>
+              <SpaceLink id={spaceId} />
+            </Note>
+          ) : (
+            problem && (
+              <div className="mb-3">
+                <Trouble {...facts} problem={problem} coding={coding} />
+              </div>
+            )
+          )}
+        </>
+      }
+    >
+      {spaceId ? (
+        <Composer
+          draft={`rooms/${id}`}
+          name={who.name}
+          hue={who.hue}
+          working={busy}
+          placeholder={turn ? m.chat_say_more() : m.chat_say({ name: who.name })}
+          above={turn && <Doing coding={coding} turn={turn} room={id} place={place} />}
+          tools={<Works room={id} coding={coding} />}
+          send={(text) => say(id, text)}
+        />
+      ) : (
+        <Note text={m.coding_space_gone({ space: spaceName })}>
+          <Link
+            to="/rooms/new"
+            className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
+          >
+            {m.coding_new_room()}
+          </Link>
+        </Note>
+      )}
+    </Conversation>
+  )
+}
+
+const SpaceLink = ({ id }: { id: string }) => (
+  <Link
+    to="/admin/spaces/$spaceId"
+    params={{ spaceId: id }}
+    className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
+  >
+    {m.coding_open_space()}
+  </Link>
+)
+
+/** What it does now, or what keeps it, and since when; and the way to stop
+ * it. */
+function Doing({
+  coding: { requests, stopping, away },
+  turn,
+  room,
+  place,
+}: {
+  coding: CodingAgent
+  turn: CodingTurn
+  room: string
+  place: Place
+}) {
+  const stop = useMutation({ mutationFn: () => rooms.stop({ roomId: room }) })
+  const [request] = requests
+  const waits = !stopping && !!request
+  const at = !stopping && !waits && !away ? turn.at : undefined
+  const since = waits ? request.askedAt : (at?.startedAt ?? turn.startedAt)
+  const heard = at?.kind === Kind.HEARD ? place.said(at.event) : undefined
+  return (
+    <div className="ui -mt-1 flex min-h-8 min-w-0 items-center gap-3 border-b pb-1 max-md:min-h-11">
+      <output className="min-w-0 flex-1 truncate">
+        {stopping ? (
+          m.coding_stopping()
+        ) : waits ? (
+          <span className="label bg-waiting px-1.5 py-0.5 text-on-waiting">{m.coding_waits()}</span>
+        ) : at ? (
+          <Sentence of={words(at, place.directory, heard)} />
+        ) : (
+          (away ? m.coding_was_working : m.coding_working)()
+        )}
+      </output>
+      {stop.error && (
+        <span role="alert" className="label text-stuck">
+          {m.models_failed()}
+        </span>
+      )}
+      {since && !away && (
+        <span className="label shrink-0 text-muted-foreground">
+          <Elapsed key={timestampMs(since)} from={timestampMs(since)} />
+        </span>
+      )}
+      {!stopping && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="max-md:h-11 pointer-coarse:h-11"
+          disabled={stop.isPending}
+          onClick={() => stop.mutate()}
+        >
+          <CircleStop />
+          {m.room_stop()}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** What it works with. What there is to choose from is asked for once one
+ * wants to. */
+function Works({ room, coding }: { room: string; coding: CodingAgent }) {
+  const { vendor, spaceId, settings } = coding
+  const [open, setOpen] = useState(false)
+  const { data, error } = useStandings(spaceId, open)
+  const user = useSpaces().data?.spaces.find((s) => s.id === spaceId)?.place?.user
+  const change = useMutation({
+    mutationFn: ({ model, effort, free }: Settings) =>
+      api.changeCodingAgent({ roomId: room, settings: { model, effort, free } }),
+  })
+  // Until the core tells of it, what was chosen last is shown.
+  const shown = change.isPending
+    ? change.variables
+    : (settings ?? { model: "", effort: "", free: false })
+  return (
+    <SettingsLine
+      settings={shown}
+      choose={(to) => change.mutate(to)}
+      standing={standingOf(data?.standings, vendor)}
+      user={user}
+      onOpen={() => setOpen(true)}
+    >
+      {error && <p className="ui text-muted-foreground">{m.coding_models_failed()}</p>}
+      {change.error && <Why reason={{ text: m.models_failed() }} />}
+      <p className="caption text-muted-foreground">{m.coding_next_turn()}</p>
+    </SettingsLine>
+  )
+}
+
+/** Why it does not go on, what it or the machine said, and what to do. */
+function Trouble({
+  problem,
+  coding: { spaceId, vendor },
+  name,
+  space,
+  directory,
+  over = false,
+}: {
+  problem: CodingProblem
+  coding: CodingAgent
+  name: string
+  space: string
+  directory: string
+  /** It is only to be read any more. */
+  over?: boolean
+}) {
+  const { kind } = problem
+  const toRun = !over && !!spaceId && (kind === Problem.SIGNED_OUT || kind === Problem.MISSING)
+  const { data } = useStandings(spaceId, toRun)
+  const standing = standingOf(data?.standings, vendor)
+  const command = kind === Problem.MISSING ? standing?.installCommand : standing?.signInCommand
+  const { text, todo } = trouble(problem, { name, space, directory })
+  const detail = plain(problem.detail)
+  return (
+    <div
+      className={cn("grid grid-cols-[minmax(0,1fr)] gap-1.5", !over && "bg-stuck/8 px-3.5 py-2.5")}
+    >
+      <p className={cn("ui wrap-anywhere", over ? "text-muted-foreground" : "text-stuck")}>
+        {text} {!over && <span className="text-foreground">{todo}</span>}
+      </p>
+      {detail && (
+        <p className="caption max-h-32 overflow-y-auto wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+          {detail}
+        </p>
+      )}
+      {toRun && command && <Command>{command}</Command>}
+      {!over && kind === Problem.EXCLUSIVE && (
+        <div>
+          <SpaceLink id={spaceId} />
+        </div>
+      )}
+    </div>
+  )
+}

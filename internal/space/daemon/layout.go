@@ -93,6 +93,11 @@ func (d processDir) input() string { return filepath.Join(string(d), "input") }
 // the system, and a supervisor that finds it starts nothing.
 func (d processDir) stop() string { return filepath.Join(string(d), "stop") }
 
+// Kept is where a command may keep a file of its own beside what the daemon
+// keeps of it, under the home directory. The daemon only removes it, with all
+// the rest. The name must be none of the above.
+func Kept(id, name string) string { return filepath.Join(Directory, "processes", id, name) }
+
 // spaceID reads the Space's id, making it the first time. Whoever makes
 // it first wins: a file that is there is read, never replaced.
 func (l layout) spaceID() (string, error) {
