@@ -17,7 +17,9 @@ import (
 //	step <text>   a step, done
 //	big <n>       a step whose output has n bytes
 //	hold          the turn goes on until something else is said
-//	ask <text>    a request; the turn goes on after the answer
+//	ask <text>    a request; the turn goes on after the answer. One that begins
+//	              with "often" can be approved for the room, and one with
+//	              "long" is very long
 //	die           it ends at once
 //	deaf          the process that hears this first hears nothing any more
 //	stubborn      it does not stop when it is told to
@@ -138,6 +140,9 @@ func (s *toySession) Line(line []byte) driver.Result {
 		h = driver.Did{Turn: id, Step: step}
 	case "asked":
 		request, text, _ := strings.Cut(rest, " ")
+		if strings.HasPrefix(text, "long") {
+			text += strings.Repeat(" and on", 20_000) + " to the end"
+		}
 		h = driver.Asked{Turn: id, Request: driver.Request{ID: request, Kind: driver.Command, Command: text, Scope: map[bool]string{true: "all"}[strings.HasPrefix(text, "often")]}}
 	case "withdrawn":
 		h = driver.Withdrawn{Request: id}

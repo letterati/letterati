@@ -328,5 +328,241 @@
   "space_log_output_later": "It shows here once the command has ended.",
   "space_log_output_none": "None.",
   "space_log_output_gone": "There was some, but it could no longer be read.",
-  "space_log_output_cut": "Only the end is kept."
+  "space_log_output_cut": "Only the end is kept.",
+  "coding_or": "Or work with a coding agent on one of your machines",
+  "coding_not_with": "{name} can’t come together with an agent yet.",
+  "coding_only": "A coding agent on one of your machines.",
+  "coding_space": "Space",
+  "coding_no_space": "A coding agent works on a machine you have connected, and no agent may have it alone. There is none yet.",
+  "coding_connect_space": "Connect a machine",
+  "coding_not_connected": "not connected",
+  "coding_none_connected": "None of these machines is connected at the moment.",
+  "coding_see_spaces": "Look at the Spaces",
+  "coding_looking": "Looking for {name} on {space}",
+  "coding_look_again": "Look again",
+  "coding_missing": "{name} is not installed on {space}.",
+  "coding_signed_out": "{name} is not signed in on {space}.",
+  "coding_run_there": "Run this on the machine:",
+  "coding_unclear": "Couldn’t find out whether {name} is ready on {space}.",
+  "coding_directory": "Directory",
+  "coding_directory_hint": "~/code/project",
+  "coding_recent": "Recent",
+  "coding_directory_more": "There are more. Go on typing.",
+  "coding_directory_repository": "A git repository",
+  "coding_directory_missing": "There is no such directory.",
+  "coding_directory_whole": "Write the whole path, beginning with / or ~/.",
+  "coding_directory_none": "Choose a directory to work in.",
+  "coding_directory_failed": "Couldn’t look there.",
+  "coding_choose_space": "Choose a Space to work in.",
+  "coding_first": "What is to be done?",
+  "coding_not_ready": "{name} can’t work there yet.",
+  "coding_not_opened": "The Space can’t be used just now. Choose another, or try again.",
+  "coding_settings": "What it works with: {what}",
+  "coding_configured": "As configured on the machine",
+  "coding_configured_as": "As configured on the machine ({what})",
+  "coding_model": "Model",
+  "coding_effort": "Effort",
+  "coding_effort_configured": "As configured",
+  "coding_free": "Works without asking",
+  "coding_free_text": "It does everything {user} can do on that machine, without asking.",
+  "coding_free_text_somebody": "It does everything its user can do on that machine, without asking.",
+  "coding_free_not": "Not possible on that machine: {why}",
+  "coding_next_turn": "Changes apply from the next turn on.",
+  "coding_models_failed": "Couldn’t read which models there are.",
+  "coding_working": "At work",
+  "coding_stopping": "Stopping",
+  "coding_waits": "Waits for you",
+  "coding_away": "Not connected to {space}. What {name} does there goes on, and shows here once the connection is back.",
+  "coding_open_space": "Open the Space",
+  "coding_was_stopped": "You stopped it",
+  "coding_space_gone": "The Space {space} is deleted, so nothing more can be done here. What was said and done stays.",
+  "coding_new_room": "Open a new room",
+  "coding_signed_out_do": "Sign in there, then say something.",
+  "coding_missing_do": "Install it there, then say something.",
+  "coding_limit": "The quota of {name}’s account is used up.",
+  "coding_limit_do": "Say something once there is some again.",
+  "coding_no_model": "This model doesn’t exist, or this account can’t use it.",
+  "coding_no_model_do": "Choose another one below, then say something.",
+  "coding_busy": "{name} can’t answer at the moment.",
+  "coding_again_do": "Say something to try again.",
+  "coding_no_directory": "{directory} is not there any more.",
+  "coding_no_directory_do": "Put it back and say something, or open a new room.",
+  "coding_not_free_there": "{name} can’t work without asking on that machine.",
+  "coding_not_free_do": "Turn it off below, then say something.",
+  "coding_ended": "{name} quit in the middle of its work.",
+  "coding_ended_do": "Say something, and it goes on from there.",
+  "coding_exclusive": "{space} belongs to an agent alone now.",
+  "coding_exclusive_do": "Take it back from that agent, then say something.",
+  "coding_other": "{name} couldn’t go on.",
+  "coding_where": "Where it works",
+  "coding_archive_note": "It stops, and everything it runs in the background ends. The room comes back when you say something there.",
+  "ask_command": "Run this command?",
+  "ask_files": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Change this file?",
+        "n=other": "Change these {count} files?"
+      }
+    }
+  ],
+  "ask_tool": "Use {name}?",
+  "ask_more": "and {count} more",
+  "ask_in": "in {directory}",
+  "ask_also": "Approving allows this too:",
+  "ask_why": "Its reason: {why}",
+  "ask_scope": "For all of this room, that allows from now on: {scope}",
+  "ask_approve": "Approve",
+  "ask_approve_room": "Approve in this room",
+  "ask_refuse": "Refuse",
+  "ask_loading": "Reading what it asks for",
+  "ask_reason": "Why not? It reads this and goes on. (optional)",
+  "ask_back": "Back",
+  "turn_steps": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} step",
+        "n=other": "{count} steps"
+      }
+    }
+  ],
+  "turn_files": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} file",
+        "n=other": "{count} files"
+      }
+    }
+  ],
+  "turn_stopped": "Stopped",
+  "turn_failed": "Failed",
+  "turn_loading": "Reading what it did",
+  "step_running": "Running {what}",
+  "step_ran": "Ran {what}",
+  "step_changing": "Changing {what}",
+  "step_changed": "Changed {what}",
+  "step_created": "Created {what}",
+  "step_deleted": "Deleted {what}",
+  "step_files": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} file",
+        "n=other": "{count} files"
+      }
+    }
+  ],
+  "step_reading": "Reading {what}",
+  "step_read": "Read {what}",
+  "step_searching": "Searching for {what}",
+  "step_searched": "Searched for {what}",
+  "step_finding": "Looking for files {what}",
+  "step_found": "Looked for files {what}",
+  "step_listing": "Listing {what}",
+  "step_listed": "Listed {what}",
+  "step_web_now": "Searching the web",
+  "step_web": "Searched the web",
+  "step_web_searching": "Searching the web for {what}",
+  "step_web_searched": "Searched the web for {what}",
+  "step_using": "Using {what}",
+  "step_used": "Used {what}",
+  "step_agent": "Subagent: {what}",
+  "step_plan": "Plan, {done} of {count} done",
+  "step_compacting": "Shortening its context",
+  "step_compacted": "Shortened its context",
+  "step_heard": "You said: {what}",
+  "step_heard_you": "It read what you said meanwhile",
+  "step_thought": "Thought: {what}",
+  "step_asked": "Asked you for something",
+  "step_asks": "Asks for your approval: {what}",
+  "step_approved": "You approved {what}",
+  "step_approved_room": "You approved {what} for this room",
+  "step_denied": "You refused {what}",
+  "step_gone": "No longer asks for {what}",
+  "step_failed": "Failed",
+  "step_unanswered": "No result",
+  "step_failed_load": "Couldn’t read it.",
+  "steps_commands": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Ran {count} command",
+        "n=other": "Ran {count} commands"
+      }
+    }
+  ],
+  "steps_edits": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Changed files once",
+        "n=other": "Changed files {count} times"
+      }
+    }
+  ],
+  "steps_looks": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Read or searched files once",
+        "n=other": "Read and searched files {count} times"
+      }
+    }
+  ],
+  "steps_web": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Used the web once",
+        "n=other": "Used the web {count} times"
+      }
+    }
+  ],
+  "steps_tools": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Used a tool",
+        "n=other": "Used tools {count} times"
+      }
+    }
+  ],
+  "steps_thoughts": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} thought",
+        "n=other": "{count} thoughts"
+      }
+    }
+  ],
+  "steps_not_well": "{count} did not go well",
+  "step_told": "What it was told",
+  "step_report": "Its report",
+  "step_input": "Input",
+  "step_no_output": "It printed nothing.",
+  "step_output_cut": "Something was left out.",
+  "file_created": "new",
+  "file_deleted": "deleted",
+  "file_moved": "moved from {from}",
+  "file_no_diff": "The changes to it are not known.",
+  "plan_open": "open",
+  "plan_doing": "under way",
+  "plan_done": "done",
+  "reason_yours": "You said: {reason}",
+  "table_label": "Table",
+  "nav_waiting": "Waits for you",
+  "coding_was_working": "At work when last connected"
 }

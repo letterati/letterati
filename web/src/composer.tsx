@@ -4,6 +4,7 @@ import { cn } from "cn"
 import { AtSign, X } from "lucide-react"
 import {
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -30,6 +31,8 @@ export function Composer({
   people = nobody,
   placeholder,
   from,
+  above,
+  tools,
   send,
 }: {
   /** The name the words are kept by until they are sent. */
@@ -44,6 +47,10 @@ export function Composer({
   placeholder: string
   /** The portrait whose light runs down to the box. */
   from?: RefObject<HTMLElement | null>
+  /** Stands over the words, in the same frame. */
+  above?: ReactNode
+  /** Stands at the foot of the box, where nobody can be named. */
+  tools?: ReactNode
   /** Says whether the words are on their way. False means that they are too
    * long, and nothing that they stay where they are. */
   send(text: string, to: string[]): boolean | undefined
@@ -222,13 +229,14 @@ export function Composer({
           setChosen(draft, [])
         }}
         enterSends
+        above={above}
         placeholder={
           to.length > 0
             ? m.chat_say({ name: to.map((p) => p.name).join(m.list_separator()) })
             : placeholder
         }
         tools={
-          several && (
+          several ? (
             <>
               <Button
                 variant="ghost"
@@ -253,6 +261,8 @@ export function Composer({
                 </Button>
               )}
             </>
+          ) : (
+            tools
           )
         }
       />

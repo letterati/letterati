@@ -1,0 +1,25 @@
+import type { ReactNode } from "react"
+
+const mark = (d: string, width: number, turns = 1) => (
+  <svg
+    viewBox="-12 -12 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={width}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden
+  >
+    {Array.from({ length: turns }, (_, i) => (
+      // oxlint-disable-next-line react/no-array-index-key -- the same stroke, turned
+      <path key={i} d={d} transform={`rotate(${(i * 360) / turns})`} />
+    ))}
+  </svg>
+)
+
+/** What the coding agents have in the place of a letter, which is how one
+ * tells a program from somebody. They are stand-ins, not the vendors' logos. */
+export const marks: Record<"burst" | "box", ReactNode> = {
+  burst: mark("M0-3.4V-10.6", 2.3, 10),
+  box: mark("M-9-5.5 0-11 9-5.5v11L0 11-9 5.5ZM-9-5.5 0 0 9-5.5M0 0v11", 2),
+}

@@ -1,9 +1,10 @@
 import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt"
-import { Light, Message } from "@letterati/react"
+import { Light, Message, useWords } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowDown, ArrowLeft } from "lucide-react"
 import {
+  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -14,6 +15,7 @@ import {
   useState,
 } from "react"
 
+import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
 import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
 import { Elapsed } from "@/elapsed"
@@ -23,11 +25,21 @@ import { type Line, lines } from "@/lib/lines"
 import type { Person } from "@/lib/mention"
 import { explain } from "@/lib/models"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
+import { type Turns, weave } from "@/lib/weave"
 import { when } from "@/lib/when"
+import { Article } from "@/markdown"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { ReadToHere } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
+
+/** What a coding agent did, to stand among what was said. */
+export interface Work {
+  /** Nothing until it is known. */
+  turns?: Turns
+  /** Draws a turn, with the portrait whose light it is if it is the one. */
+  draw(turn: CodingTurn, live?: RefObject<HTMLSpanElement | null>): ReactNode
+}
 
 const still = matchMedia("(prefers-reduced-motion: reduce)")
 
@@ -45,6 +57,7 @@ export function Conversation({
   head,
   status,
   trouble,
+  work,
   children,
 }: {
   id: string
@@ -65,13 +78,19 @@ export function Conversation({
   /** What there is to say while nobody is at work. */
   status?: ReactNode
   trouble?: ReactNode
+  /** Where somebody works, that has the width of the page. What it is doing
+   * stands in the box one writes in. */
+  work?: Work
   /** Where one writes. */
   children: ReactNode
 }) {
   const live = useRef<HTMLSpanElement>(null)
   // Asked to be still, the light is drawn only when the page is: it has to
-  // follow the portrait as that scrolls.
+  // follow the portrait as that scrolls or is moved by what grows.
   const [, draw] = useReducer((n: number) => n + 1, 0)
+  const moved = useCallback(() => {
+    if (still.matches) draw()
+  }, [])
   return (
     <div className="relative isolate grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]">
       <Light kind="near" source={live} name={present?.name} hue={present?.hue} working={!!since} />
@@ -95,14 +114,15 @@ export function Conversation({
         who={who}
         working={since && present}
         room={room}
+        work={work}
         live={live}
-        moved={() => still.matches && draw()}
+        moved={moved}
       />
       <footer className="overflow-hidden bg-linear-to-t from-background from-80% px-6 pb-5 [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pb-3.5">
-        <div className="mx-auto max-w-190">
+        <div className={cn("mx-auto", work ? wide : narrow)}>
           <div className="flex min-h-2 items-center gap-2.5 text-muted-foreground">
             <output className="label min-w-0 flex-1 truncate text-foreground">
-              {since && present ? (
+              {since && present && !work ? (
                 place ? (
                   m.chat_working_in({ name: present.name, space: place })
                 ) : (
@@ -112,7 +132,7 @@ export function Conversation({
                 <span className="block py-1.5 text-muted-foreground empty:hidden">{status}</span>
               )}
             </output>
-            {since && (
+            {since && !work && (
               <span className="label py-1.5">
                 <Elapsed from={timestampMs(since)} />
               </span>
@@ -125,6 +145,9 @@ export function Conversation({
     </div>
   )
 }
+
+const narrow = "max-w-190"
+const wide = "max-w-230"
 
 /** Why somebody does not answer. */
 export function Trouble({ of }: { of: { id: string; name?: string; problem: ModelProblem }[] }) {
@@ -174,6 +197,7 @@ function Said({
   who,
   working,
   room,
+  work,
   live,
   moved,
 }: {
@@ -183,16 +207,22 @@ function Said({
   who(id: string): Person
   working?: Person
   room: boolean
+  work?: Work
   live: RefObject<HTMLSpanElement | null>
   moved(): void
 }) {
   const talk = useTalk(id)
   const sent = useOutbox(id)
-  const all = lines(talk?.events ?? [], sent)
-  const { box, body, far, down, scrolled, state } = useScroll(all, id, talk?.more)
+  // The words wait for the work that led to them, or they would move when it
+  // comes.
+  const said = work && !work.turns ? [] : lines(talk?.events ?? [], sent)
+  const rows = weave(said, !!talk?.more, work?.turns ?? { turns: [], more: false })
+  const all = rows.flatMap((row) => row.line ?? [])
+  const { box, body, far, down, scrolled, opened, state } = useScroll(all, id, moved, talk?.more)
 
   // The light stands beside the words they said last, or where the next ones
   // will come.
+  const words = useWords()
   const last = all.at(-1)
   const lit =
     working && last?.by === working.id && last.text !== undefined
@@ -209,25 +239,50 @@ function Said({
         }}
         className="h-full overflow-y-auto px-6 pt-7 pb-6 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pt-5"
       >
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- it only hears of what the buttons within do, with keys too */}
         <div
           ref={body}
           role="log"
           aria-label={name}
-          className="relative mx-auto grid min-h-full max-w-190 grid-cols-[minmax(0,1fr)] content-end gap-5"
+          onClickCapture={opened}
+          className={cn(
+            "relative mx-auto grid min-h-full grid-cols-[minmax(0,1fr)] content-end gap-5",
+            work ? wide : narrow,
+          )}
         >
           {talk?.more && state === "failed" && (
             <p className="label text-center text-muted-foreground">{m.chat_older_failed()}</p>
           )}
-          {all.map((line, i) =>
-            line.text === undefined ? (
-              // Several such lines in a row belong together.
-              <div
-                key={line.key}
-                className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3")}
-              >
-                <Happened line={line} who={who} />
-              </div>
-            ) : (
+          {rows.map(({ line, turn }) => {
+            if (turn) {
+              const running = turn.state === CodingState.RUNNING
+              return (
+                <Fragment key={turn.id}>{work!.draw(turn, running ? live : undefined)}</Fragment>
+              )
+            }
+            const i = all.indexOf(line)
+            // Several such lines in a row belong together.
+            if (line.text === undefined)
+              return (
+                <div
+                  key={line.key}
+                  className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3")}
+                >
+                  <Happened line={line} who={who} work={!!work} />
+                </div>
+              )
+            if (work && !line.own)
+              return (
+                <article
+                  key={line.key}
+                  aria-label={words.messageFrom(who(line.by).name)}
+                  // Close to the line of the turn that led to it.
+                  className="-mt-2"
+                >
+                  <Article>{line.text}</Article>
+                </article>
+              )
+            return (
               <Row
                 key={line.key}
                 line={line}
@@ -235,9 +290,9 @@ function Said({
                 room={room}
                 live={i === lit ? live : undefined}
               />
-            ),
-          )}
-          {working && lit < 0 && (
+            )
+          })}
+          {working && lit < 0 && !work && (
             <Message from={working} unnamed={!room} portraitRef={live}>
               {/* Its line, so that the page does not move when the words come. */}
               <p aria-hidden>{"\u00a0"}</p>
@@ -262,7 +317,15 @@ function Said({
 
 /** Something nobody said: who came and went, what the room is about now, and
  * what an agent took from here to its own conversation or the other way. */
-function Happened({ line: { event, by }, who }: { line: Line; who(id: string): Person }) {
+function Happened({
+  line: { event, by },
+  who,
+  work,
+}: {
+  line: Line
+  who(id: string): Person
+  work: boolean
+}) {
   const body = event!.body
   if (body.case === "pass")
     return (
@@ -275,7 +338,9 @@ function Happened({ line: { event, by }, who }: { line: Line; who(id: string): P
         <p className="ui border-l-2 pl-3 wrap-anywhere whitespace-pre-wrap">{body.value.text}</p>
       </div>
     )
-  return <p className="label pl-8 wrap-anywhere text-muted-foreground">{what()}</p>
+  return (
+    <p className={cn("label wrap-anywhere text-muted-foreground", !work && "pl-8")}>{what()}</p>
+  )
 
   function what() {
     switch (body.case) {
@@ -288,7 +353,7 @@ function Happened({ line: { event, by }, who }: { line: Line; who(id: string): P
       case "renamed":
         return m.room_renamed({ topic: body.value })
       case "stopped":
-        return m.room_was_stopped()
+        return work ? m.coding_was_stopped() : m.room_was_stopped()
       default:
         return null
     }
@@ -352,7 +417,7 @@ function Row({
 
 /** Stays with the newest words unless one has gone up to read, and fetches
  * older ones as one comes near the first. */
-function useScroll(all: Line[], conversation: string, more = false) {
+function useScroll(all: Line[], conversation: string, moved: () => void, more = false) {
   const box = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -373,12 +438,14 @@ function useScroll(all: Line[], conversation: string, more = false) {
     const seen = new ResizeObserver(() => {
       const b = box.current!
       size.current = `${b.scrollHeight} ${b.clientHeight}`
+      height.current = b.scrollHeight
       if (stick.current) down()
+      moved()
     })
     seen.observe(body.current!)
     seen.observe(box.current!)
     return () => seen.disconnect()
-  }, [down])
+  }, [down, moved])
 
   const first = all[0]?.key
   const last = all.at(-1)
@@ -409,5 +476,9 @@ function useScroll(all: Line[], conversation: string, more = false) {
       )
     }
   }
-  return { box, body, far, down, scrolled, state }
+  /** What one opens stays under the pointer, and grows downwards. */
+  function opened({ target }: { target: EventTarget }) {
+    if ((target as Element).closest("[aria-expanded=false], summary")) stick.current = false
+  }
+  return { box, body, far, down, scrolled, opened, state }
 }

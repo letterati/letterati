@@ -8,7 +8,7 @@ import { when } from "@/lib/when"
 import { Why } from "@/models"
 import { Card, lineOf, pressable, Page } from "@/page"
 import { m } from "@/paraglide/messages"
-import { Faces } from "@/room"
+import { Faces, faces } from "@/room"
 
 export const Route = createFileRoute("/rooms/archived")({ component: Archived })
 
@@ -21,20 +21,20 @@ function Archived() {
       {data?.length === 0 && <p className="ui text-muted-foreground">{m.room_archived_none()}</p>}
       {!!data?.length && (
         <Card>
-          {data.map(({ id, topic, members, lastMessageAt }) => (
+          {data.map((room) => (
             <Link
-              key={id}
+              key={room.id}
               to="/rooms/$roomId"
-              params={{ roomId: id }}
+              params={{ roomId: room.id }}
               className={cn(lineOf, pressable, "flex-nowrap")}
             >
               <span className="flex min-w-0 items-center gap-2.5">
-                <Faces of={(agents ?? []).filter((a) => members.some((p) => p.agentId === a.id))} />
-                <span className="truncate">{topic}</span>
+                <Faces of={faces(room, agents ?? [])} />
+                <span className="truncate">{room.topic}</span>
               </span>
-              {lastMessageAt && (
+              {room.lastMessageAt && (
                 <span className="label shrink-0 text-muted-foreground">
-                  {when(timestampMs(lastMessageAt))}
+                  {when(timestampMs(room.lastMessageAt))}
                 </span>
               )}
             </Link>

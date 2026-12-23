@@ -887,27 +887,36 @@ func (q *Queries) TakeInput(ctx context.Context, arg TakeInputParams) (int64, er
 }
 
 const waitingRequests = `-- name: WaitingRequests :many
-SELECT id, coding_agent_id, turn_id, body, state, reason, asked_at, answered_at FROM coding_requests WHERE coding_agent_id = ANY($1::uuid[]) AND state = 'waiting' ORDER BY asked_at, id
+SELECT r.id, r.coding_agent_id, r.turn_id, r.body, r.state, r.reason, r.asked_at, r.answered_at, COALESCE(s.id, 0)::bigint AS step_id
+FROM coding_requests r LEFT JOIN coding_steps s ON s.turn_id = r.turn_id AND s.key = 'asked:' || r.id
+WHERE r.coding_agent_id = ANY($1::uuid[]) AND r.state = 'waiting' ORDER BY r.asked_at, r.id
 `
 
-func (q *Queries) WaitingRequests(ctx context.Context, ids []uuid.UUID) ([]CodingRequest, error) {
+type WaitingRequestsRow struct {
+	CodingRequest CodingRequest
+	StepID        int64
+}
+
+// With the step each is in its turn, or 0.
+func (q *Queries) WaitingRequests(ctx context.Context, ids []uuid.UUID) ([]WaitingRequestsRow, error) {
 	rows, err := q.db.Query(ctx, waitingRequests, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CodingRequest
+	var items []WaitingRequestsRow
 	for rows.Next() {
-		var i CodingRequest
+		var i WaitingRequestsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.CodingAgentID,
-			&i.TurnID,
-			&i.Body,
-			&i.State,
-			&i.Reason,
-			&i.AskedAt,
-			&i.AnsweredAt,
+			&i.CodingRequest.ID,
+			&i.CodingRequest.CodingAgentID,
+			&i.CodingRequest.TurnID,
+			&i.CodingRequest.Body,
+			&i.CodingRequest.State,
+			&i.CodingRequest.Reason,
+			&i.CodingRequest.AskedAt,
+			&i.CodingRequest.AnsweredAt,
+			&i.StepID,
 		); err != nil {
 			return nil, err
 		}

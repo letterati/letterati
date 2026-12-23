@@ -3,6 +3,7 @@ import { createFileRoute, Navigate } from "@tanstack/react-router"
 import { lastOpened, useAgents } from "@/lib/agents"
 import { useNext } from "@/lib/draft"
 import { usePhone } from "@/lib/look"
+import { useRooms } from "@/lib/rooms"
 import { useMeeting } from "@/lib/talk"
 import { Side } from "@/side"
 
@@ -14,10 +15,11 @@ function Home() {
   const agents = useAgents()
   const next = useNext()
   const phone = usePhone()
+  const rooms = useRooms()
   const meeting = useMeeting(agents?.[0])
   if (!agents || meeting === undefined) return null
   // With one letter alone there is nothing to choose from yet.
-  if (phone && (agents.length > 1 || !meeting)) return <Side />
+  if (phone && (agents.length > 1 || !meeting || rooms?.length)) return <Side />
   return (
     <Navigate to="/agents/$agentId" params={{ agentId: lastOpened(agents)?.id ?? next }} replace />
   )

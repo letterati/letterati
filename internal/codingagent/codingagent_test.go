@@ -605,6 +605,29 @@ func TestAProgramThatDoesNotRun(t *testing.T) {
 	}
 }
 
+// What waits is told again with every change anywhere, so a very long request
+// waits with its beginning alone. It says where the rest is, for nobody can
+// approve what they have not been shown.
+func TestALongRequest(t *testing.T) {
+	d := newDesk(t)
+	d.open("ask short; ask long")
+	d.until("two requests", func() bool { return len(d.agent().Requests) == 2 })
+	short, long := d.agent().Requests[0], d.agent().Requests[1]
+	if short.Command != "short" { // both came at the same moment
+		short, long = long, short
+	}
+	if short.Whole != 0 || short.Command != "short" {
+		t.Errorf("a short one is told as %+v", short)
+	}
+	if long.Whole == 0 || len(long.Command) > 1000 {
+		t.Fatalf("of a long one %d bytes are told, and the step %d", len(long.Command), long.Whole)
+	}
+	all, err := d.host.Step(t.Context(), long.Whole)
+	if err != nil || all.Request == nil || all.Request.ID != long.ID || !strings.HasSuffix(all.Request.Command, " to the end") {
+		t.Errorf("the step does not have it: %v", err)
+	}
+}
+
 // One that starts slowly has a minute, three times.
 func TestAProgramThatSaysNothing(t *testing.T) {
 	d := newDesk(t)

@@ -367,6 +367,10 @@ message CodingRequest {
   // What the user said to a refusal.
   string reason = 11;
   google.protobuf.Timestamp asked_at = 12;
+  // A request that is very long waits with its beginning alone. This is the
+  // step that has all of it then, for nobody can approve what they have not
+  // been shown; 0 when nothing is missing.
+  int64 step = 13;
 }
 
 message AnswerRequest {

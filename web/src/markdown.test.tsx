@@ -1,0 +1,82 @@
+import { renderToStaticMarkup as html } from "react-dom/server"
+import { expect, test } from "vitest"
+
+import { Article } from "./markdown"
+
+const of = (text: string) => html(<Article>{text}</Article>)
+
+test("an article has headings, lists, code and tables", () => {
+  const all = of(
+    "# One\n\nSome **bold** and `code`.\n\n- a\n- b\n\n```go\nx := 1 < 2\n```\n\n| a | b |\n|---|--:|\n| 1 | 2 |",
+  )
+  for (const part of ["<h3", "<strong>bold", "<code", "<ul", "<table", "x := 1 &lt; 2"])
+    expect(all).toContain(part)
+  // No heading takes the place of the page's own.
+  expect(all).not.toMatch(/<h[12]/)
+})
+
+test("HTML in it is text", () => {
+  const all = of(
+    '<script>x()</script>\n\n<img src=x onerror="x()"> <b style="position:fixed">b</b>',
+  )
+  expect(all).not.toMatch(/<(script|img|b)\b/)
+  expect(all).toContain("&lt;script&gt;")
+})
+
+test("a link leads to the web or nowhere", () => {
+  expect(of("[a](https://example.org)")).toContain('href="https://example.org"')
+  for (const to of [
+    "javascript:x()",
+    "JaVaScRiPt:x()",
+    "data:text/html,x",
+    "/settings",
+    "//e.org",
+    "a.go:3",
+  ])
+    expect(of(`[a](${to})`)).not.toContain("href")
+  expect(of("[a][1]\n\n[1]: javascript:x()")).not.toContain("href")
+  expect(of("<javascript:x()>")).not.toContain("href")
+})
+
+test("no picture is loaded", () => {
+  const all = of("![A cat](https://example.org/cat.png) ![x](data:image/png;base64,AA)")
+  expect(all).not.toContain("<img")
+  expect(all).toContain('href="https://example.org/cat.png"')
+  expect(all).toContain("A cat")
+})
+
+test("what cannot be seen is not there", () => {
+  expect(of("a\u202eb\u0000c\u001b[31md")).toContain("abcd")
+})
+
+test("bold and emphasis need no spaces around them in Chinese", () => {
+  const cases = {
+    "**中文。**后面": "<strong>中文。</strong>后面",
+    "前面**「引用」**后面": "前面<strong>「引用」</strong>后面",
+    "前面**“引用”**": "前面<strong>“引用”</strong>",
+    "前面**（括号）**，后面": "前面<strong>（括号）</strong>，后面",
+    "《书》**《书》**书": "《书》<strong>《书》</strong>书",
+    "**注意:**后面": "<strong>注意:</strong>后面",
+    "*强调。*后面": "<em>强调。</em>后面",
+    "前面*「强调」*后面": "前面<em>「强调」</em>后面",
+    "***都有。***后面": "<em><strong>都有。</strong></em>后面",
+    "**甲。**乙**丙。**丁": "<strong>甲。</strong>乙<strong>丙。</strong>丁",
+    "（**重点**）和**重点**": "（<strong>重点</strong>）和<strong>重点</strong>",
+    "**Plain** and *plain*.": "<strong>Plain</strong> and <em>plain</em>.",
+  }
+  for (const [text, page] of Object.entries(cases)) expect(of(text)).toContain(`<p>${page}</p>`)
+  expect(of("- **第一：**做这个")).toContain("<strong>第一：</strong>做这个")
+  expect(of("用**`x`**做")).toMatch(/用<strong><code[^>]*>x<\/code><\/strong>做/)
+})
+
+test("asterisks that are none of these stay as they are", () => {
+  for (const text of ["2 * 3 * 4", "\\*\\*中文。\\*\\*后面", "**中文。"])
+    expect(of(text)).toContain(`<p>${text.replaceAll("\\", "")}</p>`)
+  expect(of("a `**中文。**后面` b")).toContain(">**中文。**后面</code>")
+  expect(of("```\n前**「中文。」**后\n```")).toContain(">前**「中文。」**后</code>")
+  expect(of("**用 `a。**b`。**后面")).toMatch(
+    /<strong>用 <code[^>]*>a。\*\*b<\/code>。<\/strong>后面/,
+  )
+  expect(of("[a](https://example.org/。**b)")).not.toContain("\u2060")
+  expect(of("**中文。**后面 `。**后`")).not.toContain("\u2060")
+})

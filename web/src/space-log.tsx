@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
+import { Block } from "@/code"
 import { Elapsed, span } from "@/elapsed"
 import { outcome, useEntry, useLog } from "@/lib/space-log"
 import { when } from "@/lib/when"
@@ -216,34 +217,4 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
     <dt className="text-muted-foreground">{name}</dt>
     <dd className="min-w-0 wrap-anywhere">{children}</dd>
   </>
-)
-
-interface BlockProps {
-  title: string
-  code: string
-  /** Shows the end first when there is more than fits. */
-  fromEnd?: boolean
-  children: ReactNode
-}
-
-/** Something in the type of a terminal, with a word about it. */
-const Block = ({ title, code, fromEnd, children }: BlockProps) => (
-  <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-    <div className="label flex flex-wrap gap-x-3 text-muted-foreground">
-      <span>{title}</span>
-      {children && <span>{children}</span>}
-    </div>
-    {code && (
-      // A reversed column begins scrolled to its end, where a program says what
-      // went wrong.
-      <div
-        className={cn(
-          "flex max-h-80 overflow-y-auto bg-muted",
-          fromEnd ? "flex-col-reverse" : "flex-col",
-        )}
-      >
-        <pre className="code shrink-0 px-3 py-2 wrap-anywhere whitespace-pre-wrap">{code}</pre>
-      </div>
-    )}
-  </div>
 )

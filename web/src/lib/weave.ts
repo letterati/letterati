@@ -1,0 +1,71 @@
+import type { CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+
+import type { Line } from "./lines"
+
+export interface Turns {
+  /** The oldest first. */
+  turns: CodingTurn[]
+  /** There are others before the first of them. */
+  more: boolean
+}
+
+/** A turn as it stands now. */
+export function put(have: Turns, turn: CodingTurn): Turns {
+  const at = have.turns.findIndex((t) => t.id === turn.id)
+  return {
+    ...have,
+    turns: at < 0 ? [...have.turns, turn] : have.turns.with(at, turn),
+  }
+}
+
+/** The latest turns, behind those that are known already. When none is among
+ * both, there may be others in between, and what was known goes. */
+export function join(have: Turns | undefined, latest: Turns): Turns {
+  const at = have?.turns.findIndex((t) => t.id === latest.turns[0]?.id) ?? -1
+  if (!have || at < 0) return latest
+  return {
+    turns: [...have.turns.slice(0, at), ...latest.turns],
+    more: at > 0 ? have.more : latest.more,
+  }
+}
+
+const turnOf = ({ event }: Line) =>
+  event?.body.case === "message" ? event.body.value.turnId : undefined
+
+export type Row = { line: Line; turn?: undefined } | { turn: CodingTurn; line?: undefined }
+
+/** Puts the turns among what was said: each behind the event it is to stand
+ * behind and before the words it ended with, and the one that runs at the end.
+ * Where one of the two begins later than the other, what is older of the other
+ * waits, so that nothing is added in the middle of what one is reading. */
+export function weave(lines: Line[], more: boolean, known: Turns): Row[] {
+  const from = known.more ? (known.turns[0]?.afterEvent ?? 0n) : 0n
+  const said = lines.filter((l) => !l.event || l.event.id > from)
+  const first = said[0]?.event?.id ?? 0n
+  const ends = new Set(said.map(turnOf))
+  const turns = known.turns.filter(
+    (t) => !more || !t.afterEvent || t.afterEvent >= first || ends.has(t.id),
+  )
+
+  const rows: Row[] = []
+  let next = 0
+  for (const line of said) {
+    for (let turn = turns[next]; turn; turn = turns[++next]) {
+      const { id, afterEvent } = turn
+      // What was sent and has not arrived is newer than any turn that ended.
+      // One that is over, but not known to be, stands before its words at
+      // least.
+      const before = afterEvent
+        ? !line.event || afterEvent < line.event.id
+        : !!id && turnOf(line) === id
+      if (!before) break
+      rows.push({ turn })
+    }
+    rows.push({ line })
+  }
+  return [...rows, ...turns.slice(next).map((turn) => ({ turn }))]
+}
+
+/** Whether there are turns to ask for, to go with the words that are there. */
+export const behind = (first: bigint | undefined, { turns, more }: Turns) =>
+  more && first !== undefined && !!turns[0]?.afterEvent && turns[0].afterEvent >= first

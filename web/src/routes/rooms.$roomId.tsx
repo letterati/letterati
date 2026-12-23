@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 
+import { CodingRoom } from "@/coding-room"
 import { useAgents } from "@/lib/agents"
 import { useRoom } from "@/lib/rooms"
 import { Missing } from "@/missing"
@@ -16,5 +17,11 @@ function One({ id }: { id: string }) {
   const agents = useAgents()
   const found = useRoom(id)
   if (!agents || found === undefined) return null
-  return found ? <RoomTalk {...found} agents={agents} /> : <Missing />
+  if (!found) return <Missing />
+  const coding = found.room.codingAgent
+  return coding ? (
+    <CodingRoom {...found} coding={coding} />
+  ) : (
+    <RoomTalk {...found} agents={agents} />
+  )
 }

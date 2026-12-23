@@ -80,6 +80,8 @@ type Request struct {
 	State  string // waiting, gone, or a driver.Verdict
 	Reason string
 	Asked  time.Time
+	// Whole is the step that has all of it, when this is only its beginning.
+	Whole int64
 }
 
 func readProblem(raw []byte) (*driver.Problem, error) {
@@ -181,11 +183,16 @@ func (h *Host) In(ctx context.Context, rooms []uuid.UUID) (map[uuid.UUID]*Agent,
 		return nil, fmt.Errorf("the requests that wait: %w", err)
 	}
 	for _, r := range asked {
-		one, err := readRequest(r, len(r.Body) > maxTold)
+		// Where nothing else has all of it, it is told whole.
+		short := len(r.CodingRequest.Body) > maxTold && r.StepID != 0
+		one, err := readRequest(r.CodingRequest, short)
 		if err != nil {
 			return nil, err
 		}
-		a := byID[r.CodingAgentID]
+		if short {
+			one.Whole = r.StepID
+		}
+		a := byID[r.CodingRequest.CodingAgentID]
 		a.Requests = append(a.Requests, one)
 	}
 	return out, nil

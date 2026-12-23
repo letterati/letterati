@@ -31,11 +31,11 @@ listen(({ rooms: next }) => {
     void refreshArchived()
 })
 
-/** Opens a room, and waits until the page knows it. */
-export async function open(request: Parameters<typeof api.open>[0] & { id: string }) {
-  await api.open(request)
-  if (rooms.get()?.some((r) => r.id === request.id)) return
-  await new Promise<void>((done) => waiting.set(request.id, done))
+/** Opens a room of that id, and waits until the page knows it. */
+export async function known(id: string, open: () => Promise<unknown>) {
+  await open()
+  if (rooms.get()?.some((r) => r.id === id)) return
+  await new Promise<void>((done) => waiting.set(id, done))
 }
 
 export const useArchived = (options?: { enabled: boolean }) =>

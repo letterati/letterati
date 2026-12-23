@@ -313,7 +313,7 @@ func codingFiles(files []driver.File) []*letterativ1.CodingFile {
 func codingRequest(r *codingagent.Request) *letterativ1.CodingRequest {
 	return &letterativ1.CodingRequest{
 		Id: r.ID.String(), Kind: codingKinds[r.Kind], Command: r.Command, Directory: r.Directory, Files: codingFiles(r.Files), Name: r.Name, Input: string(r.Input),
-		Why: r.Why, Scope: r.Scope, Reason: r.Reason, AskedAt: timestamppb.New(r.Asked), State: map[string]letterativ1.CodingRequest_State{
+		Why: r.Why, Scope: r.Scope, Reason: r.Reason, AskedAt: timestamppb.New(r.Asked), Step: r.Whole, State: map[string]letterativ1.CodingRequest_State{
 			"waiting": letterativ1.CodingRequest_STATE_WAITING, "gone": letterativ1.CodingRequest_STATE_GONE, string(driver.Approve): letterativ1.CodingRequest_STATE_APPROVED,
 			string(driver.ApproveRoom): letterativ1.CodingRequest_STATE_APPROVED_ROOM, string(driver.Deny): letterativ1.CodingRequest_STATE_DENIED,
 		}[r.State],
