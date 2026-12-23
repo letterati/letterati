@@ -181,3 +181,16 @@ func TestWhatACodingAgentForgot(t *testing.T) {
 		}
 	}
 }
+
+// What goes into a coding agent's phrases goes in once, in every language.
+func TestCodingPhrases(t *testing.T) {
+	t.Parallel()
+	for _, l := range Languages {
+		p := CodingPhrases(l)
+		for text, holes := range map[string]int{p.Denied: 0, p.DeniedBecause: 1, p.Stopped: 1, p.HeardBefore: 0, p.CannotAsk: 1} {
+			if strings.Count(text, "%") != holes || strings.Count(text, "%s") != holes || text == "" {
+				t.Errorf("%s: %q", l, text)
+			}
+		}
+	}
+}

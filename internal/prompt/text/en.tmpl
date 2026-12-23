@@ -468,3 +468,8 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{.Text}}{{end}}
 {{define "coding_lost"}}Its own record of what went on here is gone from the machine, so it begins anew. It was given the latest messages of this room; what it did itself it does not remember.{{end}}
 {{define "coding_skipped"}}It wrote something here that is too long to be kept, and it is left out.{{end}}
+{{define "coding_denied"}}The user looked at this and said no. Do not try to get the same done another way: go on without it, or say what you would need it for and end your turn.{{end}}
+{{define "coding_denied_because"}}The user looked at this and said no, with these words: %s{{end}}
+{{define "coding_stopped"}}The user ended this while it ran, and it is not to be started again unless they ask for it: %s{{end}}
+{{define "coding_heard_before"}}It had this message already when its program ended, and was not given it again. What you asked for may be half done.{{end}}
+{{define "coding_cannot_ask"}}%s asked something that cannot be answered here, and was told so.{{end}}

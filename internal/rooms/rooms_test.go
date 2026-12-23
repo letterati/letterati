@@ -601,3 +601,65 @@ func TestNobodyIsCalledLikeAnother(t *testing.T) {
 		t.Errorf("people %v", got)
 	}
 }
+
+// A coding agent has a room with the user alone, and no agent learns of it.
+func TestARoomWithACodingAgent(t *testing.T) {
+	w := newWorld(t, "Ada")
+	ctx, room, coding, machine := t.Context(), uuid.New(), uuid.New(), uuid.New()
+	w.exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, 'Laptop', 'ssh', '{}', '', $2)", machine, start)
+	brought := 0
+	bring := func(tx pgx.Tx) (uuid.UUID, error) {
+		brought++
+		_, err := tx.Exec(ctx, `INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at)
+			VALUES ($1, 'codex', $2, 'Laptop', '/', '', '', 'config', 'en', $3)`, coding, machine, start)
+		return coding, err
+	}
+	o := rooms.Opening{ID: room, Text: "Fix the door.", TZ: "Asia/Shanghai"}
+	w.must(w.rooms.OpenCoding(ctx, o, bring))
+	w.must(w.rooms.OpenCoding(ctx, o, bring))
+	if brought != 1 {
+		t.Errorf("brought %d times", brought)
+	}
+	w.must(w.user(room, "Ada, look at this.", "Ada"))
+	if n := w.count("SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id WHERE m.coding_agent_id = $1 AND d.state = 'pending'", coding); n != 2 {
+		t.Errorf("it is to hear %d", n)
+	}
+	if n := w.count("SELECT count(*) FROM wakes"); n != 0 {
+		t.Errorf("%d agents wake", n)
+	}
+	if err := w.rooms.Invite(ctx, room, w.ids["Ada"]); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("invited an agent: %v", err)
+	}
+	if err := w.rooms.Remove(ctx, room, coding); !errors.Is(err, rooms.ErrInvalid) {
+		t.Errorf("removed it: %v", err)
+	}
+	if got := w.history("Ada", w.main("Ada"), room.String()[:8], 0); len(got.Page.Lines) != 0 {
+		t.Errorf("an agent read %+v", got)
+	}
+
+	// What it says is news to the user, as an agent's is.
+	var member uuid.UUID
+	w.must(w.pool.QueryRow(ctx, "SELECT id FROM members WHERE coding_agent_id = $1", coding).Scan(&member))
+	w.clock.Advance(time.Hour)
+	w.must(pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+		_, _, err := events.Record(ctx, tx, events.New{RequestID: "turn:1", Kind: events.KindMessage, Conversation: room, Author: member, Payload: events.Message{Text: "Fixed."}, At: w.clock.Now()})
+		return err
+	}))
+	list, err := w.rooms.List(ctx, false)
+	if err != nil || len(list) != 1 || list[0].Unread != 1 || !list[0].LastAt.Equal(w.clock.Now()) || list[0].Topic != "Fix the door." || len(list[0].Agents) != 0 {
+		t.Errorf("rooms %+v %v", list, err)
+	}
+
+	w.exec("UPDATE coding_agents SET problem = '{}'")
+	w.must(w.rooms.Stop(ctx, room))
+	w.must(w.user(room, "Go on."))
+	if n := w.count("SELECT count(*) FROM coding_agents WHERE problem IS NULL AND stopping_at IS NULL"); n != 1 {
+		t.Error("it does not try again")
+	}
+	w.exec("DELETE FROM spaces")
+	if err := w.user(room, "Hello?"); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("said with the Space gone: %v", err)
+	}
+	w.must(w.rooms.Rename(ctx, room, "The door"))
+	w.must(w.rooms.Archive(ctx, room))
+}
