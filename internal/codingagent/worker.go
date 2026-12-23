@@ -59,7 +59,8 @@ type memory struct {
 	// Owed are the answers to requests that may not have been written yet: a
 	// program waits for one for as long as it takes, and says nothing when it
 	// comes. So they are written until that has worked. One it gets twice, it
-	// does not wait for any more.
+	// does not wait for any more; only the reason of a refusal, which Codex is
+	// told as something said, it may then read twice in the same turn.
 	Owed []byte `json:"owed,omitempty"`
 	// Turn is the one that runs. Begun says that it has what it began with:
 	// what is taken after that was said while it worked.

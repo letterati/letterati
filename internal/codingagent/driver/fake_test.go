@@ -128,13 +128,20 @@ func TestTurn(t *testing.T) {
 func TestApprovals(t *testing.T) {
 	both(t, func(t *testing.T, h *host) {
 		h.start(h.open)
+		var answer driver.Result
+		// The core writes an answer again when it cannot know whether it
+		// arrived. The programs have to make nothing of the second, whether
+		// the turn goes on or has ended.
+		twice := func() { _, _ = h.in.Write(answer.Write) }
 		asked := func(from int, then driver.Decision) driver.Request {
 			t.Helper()
 			h.until("a request", from, has(any1[driver.Asked]))
 			for _, one := range h.what[from:] {
 				if a, ok := one.(driver.Asked); ok {
-					h.do(h.s.Answer(a.Request.ID, then))
+					answer = h.s.Answer(a.Request.ID, then)
+					h.do(answer)
 					h.do(h.s.Answer(a.Request.ID, then)) // twice is once
+					twice()
 					return a.Request
 				}
 			}
@@ -150,6 +157,7 @@ func TestApprovals(t *testing.T) {
 		if e, _ := h.end(from); e.Say != "on" {
 			t.Errorf("ended with %+v", e)
 		}
+		twice()
 
 		from = len(h.what)
 		h.say("ask echo b > b", driver.Settings{})
@@ -158,6 +166,7 @@ func TestApprovals(t *testing.T) {
 		if e.State != driver.Done || !strings.Contains(e.Say, "DENIED BECAUSE not b") || steps(what)[0].State != driver.Stopped {
 			t.Errorf("a refusal ended with %+v after\n%s", e, shown(what))
 		}
+		twice()
 
 		for _, what := range []string{"ask echo c > c", "asktool look c"} {
 			from = len(h.what)
