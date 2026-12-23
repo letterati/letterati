@@ -179,8 +179,10 @@ func (w *world) message(text string) {
 	}
 }
 
+// last is what a request shows last, but for the note that says what time it
+// is.
 func last(req llm.Request) string {
-	m := req.Messages[len(req.Messages)-2] // the one behind it says what time it is
+	m := req.Messages[req.History-1]
 	if m.Result != nil {
 		return m.Result.Text
 	}
@@ -202,6 +204,14 @@ func TestALetterWakesAnAgent(t *testing.T) {
 	if !strings.HasPrefix(first.System, "You are Ferney.") || !strings.Contains(first.Messages[0].Text, "2026-12-23 Wed 17:00, Kim wrote you this letter") ||
 		!strings.Contains(first.Messages[0].Text, "Hello there.") || !strings.Contains(last(first), "first time") {
 		t.Errorf("asked %+v", first.Messages)
+	}
+	// What time it is comes with something new. Behind the result of its own
+	// words an agent would answer it.
+	if end := first.Messages[len(first.Messages)-1]; end.Role != llm.RoleDeveloper || !strings.Contains(end.Text, "17:00") {
+		t.Errorf("the letter ends with %+v", end)
+	}
+	if end := w.asked[1].Messages[len(w.asked[1].Messages)-1]; end.Role != llm.RoleTool || !strings.Contains(end.Result.Text, "Do not say it again") {
+		t.Errorf("its own words end with %+v", end)
 	}
 	// Red is not for anybody, and it is told so.
 	if res := w.asked[1].Messages[3].Result; res == nil || !res.IsError || !strings.Contains(res.Text, "red") {

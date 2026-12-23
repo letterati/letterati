@@ -62,7 +62,7 @@ func (v Voice) write(name string, w words) string {
 	return b.String()
 }
 
-// Now is the note a request ends with.
+// Now is the note a request ends with when something new was heard.
 func (v Voice) Now(at time.Time, tz string) string {
 	return v.write("now", words{When: v.when(at, tz)})
 }
@@ -83,7 +83,7 @@ func (v Voice) when(at time.Time, tz string) string {
 	return at.Format("2006-01-02 ") + day + at.Format(" 15:04")
 }
 
-// Request puts a context, what it shows and a last note together.
+// Request puts a context, what it shows and a last note, if any, together.
 func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) (llm.Request, error) {
 	req := llm.Request{System: c.System, Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead")}
 	for _, it := range items {
@@ -96,7 +96,9 @@ func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) 
 		}
 	}
 	req.History = len(req.Messages)
-	req.Messages = append(req.Messages, llm.Message{Role: llm.RoleDeveloper, Text: note})
+	if note != "" {
+		req.Messages = append(req.Messages, llm.Message{Role: llm.RoleDeveloper, Text: note})
+	}
 	return req, nil
 }
 
