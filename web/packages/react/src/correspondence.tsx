@@ -1,16 +1,9 @@
 "use client"
-import {
-  useId,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-  type Ref,
-  type RefObject,
-} from "react"
+import { useId, useState, type CSSProperties, type ReactNode, type Ref } from "react"
 import { Button } from "./controls"
 import { cx } from "./cx"
 import { useWords } from "./Lang"
-import { Halo } from "./Light"
+import { Halo, type HaloProps } from "./Light"
 import { Sort } from "./Logo"
 
 /** A person or an agent. One type for both, on purpose. */
@@ -227,8 +220,8 @@ export interface ComposerProps {
   hue?: number
   /** someone in the room is at work: the line round the box runs. Say over the box what is being done. */
   working?: boolean
-  /** The portrait whose light runs down to this box, where `Light` is given the box as `into`. */
-  from?: RefObject<Element | null>
+  /** The portrait whose light runs down to this box, where `Light` is given the box as `into`. Several are given as they are to `Light`; `hue` is then left out. */
+  from?: HaloProps["from"]
   value?: string
   defaultValue?: string
   placeholder?: string

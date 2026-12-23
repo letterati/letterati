@@ -3,6 +3,7 @@ import { Composer as Box, Seal } from "@letterati/react"
 import { cn } from "cn"
 import { AtSign, X } from "lucide-react"
 import {
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -31,6 +32,7 @@ export function Composer({
   people = nobody,
   placeholder,
   from,
+  fieldRef,
   above,
   tools,
   send,
@@ -45,8 +47,10 @@ export function Composer({
   people?: Person[]
   /** While nobody is named. */
   placeholder: string
-  /** The portrait whose light runs down to the box. */
-  from?: RefObject<HTMLElement | null>
+  /** The portrait whose light runs down to the box, or those of several. */
+  from?: ComponentProps<typeof Box>["from"]
+  /** The field itself, for a page that has something else to press first. */
+  fieldRef?: RefObject<HTMLTextAreaElement | null>
   /** Stands over the words, in the same frame. */
   above?: ReactNode
   /** Stands at the foot of the box, where nobody can be named. */
@@ -55,7 +59,8 @@ export function Composer({
    * long, and nothing that they stay where they are. */
   send(text: string, to: string[]): boolean | undefined
 }) {
-  const field = useRef<HTMLTextAreaElement>(null)
+  const own = useRef<HTMLTextAreaElement>(null)
+  const field = fieldRef ?? own
   const around = useRef<HTMLDivElement>(null)
   const text = useWords(draft)
   const chosen = useChosen(draft)
@@ -75,7 +80,7 @@ export function Composer({
 
   useEffect(() => {
     if (!touch) field.current?.focus({ preventScroll: true })
-  }, [])
+  }, [field])
   /** Where the cursor goes once the words have changed. */
   const next = useRef<number>(undefined)
   useLayoutEffect(() => {

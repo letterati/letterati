@@ -53,10 +53,11 @@ async function open(page: Page, who: string, where: string, ...lines: string[]) 
   await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/)
 }
 
-test("without a machine there is none to work on, and one is connected", async ({ page }) => {
+test("the coding agents are there once a machine is", async ({ page }) => {
   await page.goto("/rooms/new")
-  await button(page, "Codex").click()
-  await page.getByRole("link", { name: "Connect a machine" }).click()
+  await expect(button(page, "Ferney")).toBeVisible()
+  await expect(button(page, "Codex")).toHaveCount(0)
+  await page.goto("/admin/spaces")
   await button(page, "Connect a machine").click()
   await page.getByLabel("Host").fill(host)
   await page.getByLabel("Port").fill(port)
@@ -91,11 +92,24 @@ test("what is missing on the machine is said, with what to run there", async ({ 
   await expect(directory(page)).toBeVisible()
 
   // It cannot come together with an agent, and nobody is taken away for one.
+  const line = page.getByRole("main").getByRole("status").first()
+  await expect(line).toHaveText("Choose a directory to work in.")
   await button(page, "Ferney").click({ force: true })
-  await expect(page.getByRole("alert")).toContainText("Codex can’t come together")
-  await expect(page.getByRole("button", { name: "Codex", pressed: true })).toBeVisible()
+  await expect(line).toHaveText("Codex can’t come together with an agent yet.")
+  await expect(page.getByRole("heading", { name: "Codex" })).toBeVisible()
+  // Of two programs the one that is pressed takes the place of the other.
   await button(page, "Claude Code").click()
+  await expect(page.getByRole("heading", { name: "Claude Code" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Codex", pressed: false })).toBeVisible()
+  // The same the other way round, and with the keyboard.
+  await button(page, "Claude Code").press("Enter")
+  await expect(button(page, "Claude Code")).toBeFocused()
+  await button(page, "Ferney").press("Enter")
+  await button(page, "Claude Code").press("Enter")
+  await expect(line).toHaveText("Claude Code can’t come together with an agent yet.")
+  await expect(page.getByRole("heading", { name: "Ferney" })).toBeVisible()
+  await button(page, "Ferney").press("Enter")
+  await button(page, "Claude Code").press("Enter")
   await page.getByRole("button", { name: "What it works with" }).click()
   await expect(page.getByRole("dialog").getByText("Not possible on that machine")).toBeVisible()
   await expect(page.getByRole("switch")).toBeDisabled()
@@ -112,7 +126,8 @@ test("a directory is found while one types, and one that is not there opens noth
   await expect(page.getByRole("option")).toHaveText(["plants"])
   await directory(page).fill("~/code/nowhere")
   await say(page, "say Hello")
-  await expect(page.getByText("There is no such directory")).toBeVisible()
+  // At the field, and in the line that says what will happen.
+  await expect(page.getByText("There is no such directory")).toHaveCount(2)
   await expect(page).toHaveURL("/rooms/new")
 
   await directory(page).fill("~/code/letters")
@@ -293,7 +308,7 @@ test("an agent that gets the Space alone ends the work there", async ({ page }) 
   await expect(page.getByRole("link", { name: "Open the Space" })).toBeVisible()
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
-  await expect(page.getByText("Workshop")).toHaveCount(0)
+  await expect(page.getByText("no agent may have it alone")).toBeVisible()
 
   // Without the Space, what was said there can still be read.
   await page.goto("/admin/spaces")

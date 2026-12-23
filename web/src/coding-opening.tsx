@@ -4,12 +4,15 @@ import { type ReactNode, useState } from "react"
 import { Place, usePlace } from "@/coding-place"
 import { SettingsLine } from "@/coding-settings"
 import { asConfigured, choices, isMissing, openCoding, type Settings, vendors } from "@/lib/coding"
-import { whole } from "@/lib/path"
+import { short, whole } from "@/lib/path"
+import { plain } from "@/lib/plain"
 import { m } from "@/paraglide/messages"
 
 /** What the page that opens a room needs for a coding agent. */
 export interface CodingOpening {
-  /** Asks where it is to work. */
+  /** Where it is going to work, or what is to be chosen for that. */
+  where: string
+  /** Asks for that. */
   place: ReactNode
   /** What it works with, for the foot of the box. */
   tools: ReactNode
@@ -33,12 +36,22 @@ export function useCodingOpening(
   const { space, ready, standing } = place
   const settings = place.settings ?? asConfigured
 
+  const directory = place.directory.trim()
+
   const wrongly = (why: string) => {
     setWrong(why)
     return no()
   }
 
+  let where: string = m.coding_directory_none()
+  if (wrong) where = wrong
+  else if (!space) where = m.coding_choose_space()
+  else if (!ready) where = m.coding_works_on({ space: space.place!.name })
+  else if (directory)
+    where = m.coding_works_in({ space: space.place!.name, directory: plain(short(directory)) })
+
   return {
+    where,
     place: (
       <Place
         who={who}
@@ -62,7 +75,6 @@ export function useCodingOpening(
     ),
     async open(id, text) {
       setWrong(undefined)
-      const directory = place.directory.trim()
       if (!space) return no(m.coding_choose_space())
       if (!ready) return no(m.coding_not_ready({ name: who.name }))
       if (!directory) return wrongly(m.coding_directory_none())
