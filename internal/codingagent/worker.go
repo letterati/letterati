@@ -86,8 +86,6 @@ type worker struct {
 	loaded  string // the process it belongs to
 	out     *reader
 	offset  int64
-	// last is the time of the last thing that was written down.
-	last time.Time
 	// ending says that the process has been told to end.
 	ending bool
 	// These are when something is over; zero when nothing is waited for.
@@ -604,7 +602,7 @@ func (w *worker) errors(ctx context.Context) string {
 	}
 	defer func() { _ = r.Close() }()
 	b, _ := io.ReadAll(io.LimitReader(r, errorsKept))
-	return space.Clean(strings.ToValidUTF8(string(b), ""))
+	return strings.TrimSpace(space.Clean(strings.ToValidUTF8(string(b), "")))
 }
 
 // finish is what follows from the end of the process: whatever ran is over.
@@ -614,8 +612,9 @@ func (w *worker) finish(ctx context.Context, ch change, end *space.Process) erro
 	if w.session != nil {
 		ch.add(w.session.Ended(said), w.mem.Settings)
 	}
-	f := &finished{problem: driver.Problem{Kind: driver.ProblemOther, Detail: strings.TrimSpace(said)}}
+	f := &finished{problem: driver.Problem{Kind: driver.ProblemOther, Detail: said}}
 	if end != nil {
+		f.taken = end.State == space.ProcessStopped && !w.ending
 		// 127 is what a shell says of a command that is not there.
 		if f.missing = end.State == space.ProcessExited && end.ExitCode == 127; f.missing {
 			f.problem.Kind = driver.ProblemMissing

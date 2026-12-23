@@ -14,7 +14,8 @@ import (
 
 const beginCodingTurn = `-- name: BeginCodingTurn :exec
 INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at)
-VALUES ($1, $2, $3, $4, $5, 'running', $6)
+SELECT $1, $2, $3, $4, $5, 'running', GREATEST($6::timestamptz, max(t.started_at) + interval '1 microsecond')
+FROM coding_turns t WHERE t.coding_agent_id = $2
 ON CONFLICT DO NOTHING
 `
 
@@ -27,6 +28,7 @@ type BeginCodingTurnParams struct {
 	Now           time.Time
 }
 
+// After the one before, whatever the clock says.
 func (q *Queries) BeginCodingTurn(ctx context.Context, arg BeginCodingTurnParams) error {
 	_, err := q.db.Exec(ctx, beginCodingTurn,
 		arg.ID,
