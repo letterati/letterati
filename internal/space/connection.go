@@ -1,0 +1,398 @@
+package space
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	spacev1 "github.com/letterati/letterati/rpc/letterati/space/v1"
+	"github.com/letterati/letterati/rpc/letterati/space/v1/spacev1connect"
+)
+
+const (
+	// Doubling from one second stays clear of OpenSSH's PerSourcePenalties,
+	// which shut out an address that fails to log in too often.
+	firstRetry = time.Second
+	lastRetry  = time.Minute
+	// steady is how long a connection must last to count as a good one.
+	steady       = time.Minute
+	checkTimeout = 10 * time.Second
+	// tidyRetry comes before ending commands again that did not end.
+	tidyRetry   = 5 * time.Minute
+	forgetEvery = time.Hour
+	// maxMessage caps one message from the daemon.
+	maxMessage = 4 << 20
+)
+
+// checkEvery is how often the daemon is asked whether it is still there. The
+// tests shorten it.
+var checkEvery = 15 * time.Second
+
+// ProblemKind is why a Space does not connect.
+type ProblemKind string
+
+const (
+	// ProblemOther is a failure of the core's own; its log says more.
+	ProblemOther       ProblemKind = "other"
+	ProblemUnreachable ProblemKind = "unreachable"
+	ProblemHandshake   ProblemKind = "handshake"
+	// ProblemKeyRefused means that the public key is not in the user's
+	// authorized_keys, or that there is no such user.
+	ProblemKeyRefused ProblemKind = "key_refused"
+	// ProblemUnsupported means that the machine is not Linux on x86_64 or
+	// arm64.
+	ProblemUnsupported ProblemKind = "unsupported"
+	// ProblemInstall means that the daemon could not be put there or started.
+	ProblemInstall ProblemKind = "install"
+	// ProblemForwarding means that sshd does not forward to unix sockets.
+	ProblemForwarding ProblemKind = "forwarding"
+	// ProblemDaemon means that the daemon does not answer.
+	ProblemDaemon ProblemKind = "daemon"
+	// ProblemNoDaemon means that this core carries no daemon.
+	ProblemNoDaemon ProblemKind = "no_daemon"
+	// ProblemLost means that the connection was there and broke.
+	ProblemLost ProblemKind = "lost"
+)
+
+// Problem is why a Space did not connect.
+type Problem struct {
+	Kind ProblemKind
+	// Detail is what the system or the machine said.
+	Detail string
+}
+
+func (p *Problem) Error() string { return string(p.Kind) + ": " + p.Detail }
+
+func problem(kind ProblemKind, err error) error {
+	return &Problem{Kind: kind, Detail: say(err.Error(), maxReason)}
+}
+
+// connection is an open connection with a daemon that answers.
+type connection struct {
+	access access
+	client spacev1connect.DaemonServiceClient
+	// doubt asks for a check now.
+	doubt chan struct{}
+}
+
+func connectDaemon(a access) (*connection, func()) {
+	protocols := &http.Protocols{}
+	protocols.SetUnencryptedHTTP2(true)
+	t := &http.Transport{Protocols: protocols, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return a.dial(ctx) }}
+	client := spacev1connect.NewDaemonServiceClient(&http.Client{Transport: t}, "http://space", connect.WithReadMaxBytes(maxMessage))
+	return &connection{access: a, client: client, doubt: make(chan struct{}, 1)}, t.CloseIdleConnections
+}
+
+// check has the connection looked at now, with all that is left to do there.
+func (c *connection) check() {
+	select {
+	case c.doubt <- struct{}{}:
+	default:
+	}
+}
+
+func (c *connection) status(ctx context.Context) (*Info, error) {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	res, err := c.client.GetStatus(ctx, connect.NewRequest(&spacev1.GetStatusRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	s := res.Msg
+	info := &Info{
+		DaemonVersion: say(s.GetVersion(), maxWord), OS: say(s.GetOs(), maxWord), Arch: say(s.GetArch(), maxWord), Hostname: say(s.GetHostname(), maxWord),
+		User: say(s.GetUser(), maxWord), Home: say(s.GetHome(), maxPath),
+		Administrator: s.GetAdministrator(), DiskFree: s.GetDiskFreeBytes(), DiskTotal: s.GetDiskTotalBytes(),
+	}
+	if id, err := uuid.Parse(s.GetSpaceId()); err == nil {
+		info.SpaceID = id.String()
+	}
+	return info, nil
+}
+
+// Run keeps a connection to each Space until ctx ends.
+func (m *Manager) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for {
+		rows, err := dbq.New(m.o.Pool).ListSpaces(ctx)
+		if err == nil {
+			m.track(ctx, &wg, rows)
+		} else if ctx.Err() == nil {
+			m.o.Log.Error("list the spaces", "err", err)
+		}
+		var again <-chan time.Time
+		if err != nil {
+			again = m.o.Clock.After(firstRetry)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.reload:
+		case <-again:
+		}
+	}
+}
+
+// track starts a loop for each stored Space that has none, and ends those
+// of the Spaces that are gone.
+func (m *Manager) track(ctx context.Context, wg *sync.WaitGroup, rows []dbq.Space) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	stored := map[uuid.UUID]bool{}
+	for _, row := range rows {
+		stored[row.ID] = true
+		if m.machines[row.ID] != nil {
+			continue
+		}
+		own, quit := context.WithCancel(ctx)
+		mc := &machine{interrupt: func() {}, quit: quit, live: live{state: StateConnecting}}
+		m.machines[row.ID] = mc
+		wg.Go(func() { m.keep(own, row.ID, mc) })
+	}
+	for id, mc := range m.machines {
+		if !stored[id] {
+			mc.quit()
+			delete(m.machines, id)
+		}
+	}
+	m.notifyLocked()
+}
+
+// keep keeps the connection to one Space until ctx ends.
+func (m *Manager) keep(ctx context.Context, id uuid.UUID, mc *machine) {
+	retry := firstRetry
+	for ctx.Err() == nil {
+		round, cancel := context.WithCancel(ctx)
+		m.mu.Lock()
+		mc.interrupt = cancel
+		m.mu.Unlock()
+		// From here on a change ends this round, so the settings read below
+		// are never older than the last change.
+		begin := m.o.Clock.Now()
+		err := m.round(round, id, mc)
+		if round.Err() != nil || m.o.Clock.Now().Sub(begin) > steady {
+			retry = firstRetry
+		}
+		if err != nil && round.Err() == nil {
+			m.o.Log.Warn("space connection", "space", id, "err", err, "retry_in", retry)
+			why, ok := errors.AsType[*Problem](err)
+			if !ok {
+				why = &Problem{Kind: ProblemOther}
+			}
+			m.setIn(round, mc, live{state: StateFailed, problem: why, retryAt: m.o.Clock.Now().Add(retry)})
+			_ = clock.Sleep(round, m.o.Clock, retry)
+			retry = min(retry*2, lastRetry)
+		}
+		cancel()
+	}
+	// Gone: whoever waits for it stops waiting.
+	m.mu.Lock()
+	mc.live = live{state: StateDisabled}
+	m.notifyLocked()
+	m.mu.Unlock()
+}
+
+// setIn changes the state unless the round is over: kick has set it then.
+func (m *Manager) setIn(round context.Context, mc *machine, l live) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if round.Err() == nil {
+		mc.live = l
+		m.notifyLocked()
+	}
+}
+
+// setInfo keeps what the daemon says now. The free space changes all the
+// time; nobody is told of that alone.
+func (m *Manager) setInfo(round context.Context, mc *machine, info *Info) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if round.Err() != nil {
+		return
+	}
+	before, now := *mc.live.info, *info
+	mc.live.info = info
+	before.DiskFree, now.DiskFree = 0, 0
+	if before != now {
+		m.notifyLocked()
+	}
+}
+
+// round connects once and stays as long as it lasts.
+func (m *Manager) round(ctx context.Context, id uuid.UUID, mc *machine) error {
+	// stand waits for the user to do something: trying again by itself would
+	// not help.
+	stand := func(l live) error {
+		m.setIn(ctx, mc, l)
+		<-ctx.Done()
+		return nil
+	}
+	row, c, err := m.load(ctx, id)
+	if errors.Is(err, ErrNotFound) || (err == nil && !row.Enabled) {
+		return stand(live{state: StateDisabled})
+	}
+	if err != nil {
+		return err
+	}
+	m.setIn(ctx, mc, live{state: StateConnecting})
+	key, err := m.o.Vault.Open(sealName(id), row.PrivateKey)
+	if err != nil {
+		m.o.Log.Warn("the space's private key does not open; it needs a new one", "space", id)
+		return stand(live{state: StateKeyLost})
+	}
+	a, err := openSSH(ctx, sshTarget{id: id, host: c.Host, port: c.Port, user: c.User, hostKey: c.HostKey, privateKey: key, daemon: m.o.Daemon})
+	if pending, ok := errors.AsType[*hostKeyError](err); ok {
+		pending.host, pending.port = c.Host, c.Port
+		return stand(live{state: StateConfirmHostKey, pending: pending})
+	}
+	if err != nil {
+		return err
+	}
+	defer a.close()
+	taken := func() error {
+		a.close()
+		m.o.Log.Warn("the space is registered elsewhere", "space", id)
+		return stand(live{state: StateTaken})
+	}
+	if err := a.start(ctx); errors.Is(err, errTaken) {
+		return taken()
+	} else if err != nil {
+		return err
+	}
+	conn, closeIdle := connectDaemon(a)
+	defer closeIdle()
+	info, err := conn.status(ctx)
+	if err != nil {
+		return problem(ProblemDaemon, err)
+	}
+	// Before anybody can use it: what an agent that lost the Space left there
+	// must not run beside the next one's. Commands that do not end keep nobody
+	// out, though.
+	var tidyAt, forgetAt time.Time
+	tidy := func() {
+		now := m.o.Clock.Now()
+		if !now.Before(tidyAt) {
+			if err := m.tidy(ctx, id, conn); err != nil && ctx.Err() == nil {
+				m.o.Log.Warn("end the commands left in a space", "space", id, "err", err)
+				tidyAt = now.Add(tidyRetry)
+			}
+		}
+		if !now.Before(forgetAt) {
+			if err := m.forget(ctx, id, conn); err != nil && ctx.Err() == nil {
+				m.o.Log.Warn("forget the old commands of a space", "space", id, "err", err)
+			}
+			forgetAt = now.Add(forgetEvery)
+		}
+	}
+	tidy()
+	m.o.Log.Info("space connected", "space", id, "daemon", info.DaemonVersion, "arch", info.Arch)
+	m.setIn(ctx, mc, live{state: StateConnected, conn: conn, connectedAt: m.o.Clock.Now(), info: info})
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-a.done():
+			return problem(ProblemLost, errors.New("the connection is closed"))
+		case <-conn.doubt:
+		case <-m.o.Clock.After(checkEvery):
+		}
+		info, err := conn.status(ctx)
+		if err != nil && ctx.Err() == nil {
+			// An agent can stop the daemon; the way in is still open, so
+			// start it again.
+			m.o.Log.Warn("space daemon does not answer", "space", id, "err", err)
+			if err := a.start(ctx); errors.Is(err, errTaken) {
+				return taken()
+			} else if err != nil {
+				return err
+			}
+			if info, err = conn.status(ctx); err != nil {
+				return problem(ProblemDaemon, err)
+			}
+		} else if err := a.claim(ctx); errors.Is(err, errTaken) {
+			return taken()
+		} else if err != nil && !errors.Is(err, errReleased) && ctx.Err() == nil {
+			// The daemon answers: what it does goes on.
+			m.o.Log.Warn("check the space's registration", "space", id, "err", err)
+		}
+		if ctx.Err() == nil {
+			m.setInfo(ctx, mc, info)
+			tidy()
+		}
+	}
+}
+
+// connection returns a Space's open connection, or ErrNotConnected.
+func (m *Manager) connection(id uuid.UUID) (*connection, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if mc := m.machines[id]; mc != nil && mc.live.conn != nil {
+		return mc.live.conn, nil
+	}
+	return nil, ErrNotConnected
+}
+
+// failed turns a call's error into one for the caller. An error the daemon
+// itself answered with keeps its text and one of two meanings; whatever
+// else it claims must not pass for the core's own.
+func (c *connection) failed(err error) error {
+	if err == nil {
+		return nil
+	}
+	if broken(err) {
+		c.check()
+		return fmt.Errorf("%w: %w", ErrNotConnected, err)
+	}
+	ce, ok := errors.AsType[*connect.Error](err)
+	if !ok || !connect.IsWireError(err) {
+		return err
+	}
+	said := &InvalidError{Reason: say(ce.Message(), maxReason)}
+	switch ce.Code() {
+	case connect.CodeNotFound:
+		said.is = ErrMissing
+	case connect.CodeAlreadyExists:
+		said.is = ErrFileExists
+	}
+	return said
+}
+
+// broken reports whether the call failed on the way, not at the daemon.
+func broken(err error) bool {
+	ce, ok := errors.AsType[*connect.Error](err)
+	return ok && !connect.IsWireError(err) && ce.Code() != connect.CodeCanceled && ce.Code() != connect.CodeDeadlineExceeded
+}
+
+// Bounds on what the daemon says of itself, in characters.
+const (
+	maxWord   = 200
+	maxReason = 500
+	maxPath   = 4096
+)
+
+// Clean makes text from a machine fit to be stored and shown: the database
+// takes no NUL, and no bytes that are not UTF-8.
+func Clean(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
+}
+
+// say is Clean for something short: of more than n characters, the first are
+// kept.
+func say(s string, n int) string {
+	s = Clean(s)
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}

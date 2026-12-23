@@ -1,6 +1,7 @@
 .git
 .github
 bin
+internal/space/daemonbin/dist
 web/node_modules
 web/dist
 web/src/paraglide

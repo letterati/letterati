@@ -110,6 +110,33 @@ type Provider struct {
 	ConnectedAt time.Time
 }
 
+type Space struct {
+	ID         uuid.UUID
+	Name       string
+	Kind       string
+	Enabled    bool
+	Config     []byte
+	PrivateKey []byte
+	CreatedAt  time.Time
+}
+
+type SpaceGrant struct {
+	SpaceID   uuid.UUID
+	AgentID   uuid.UUID
+	Mode      string
+	Note      string
+	Main      bool
+	CreatedAt time.Time
+}
+
+type SpaceProcess struct {
+	SpaceID   uuid.UUID
+	ProcessID string
+	AgentID   *uuid.UUID
+	StartedAt time.Time
+	Ending    bool
+}
+
 type Timeline struct {
 	AgentID   uuid.UUID
 	Seq       int64
