@@ -159,10 +159,12 @@ func (s *codexSession) call(c codexCall, method string, params map[string]any) {
 	s.write(map[string]any{"id": id, "method": method, "params": params})
 }
 
-// join goes on with the thread, or begins one. Neither opens the sandbox:
-// Codex would write the directory into the user's configuration as trusted.
+// join goes on with the thread, or begins one. A new one names no directory,
+// and is in the one the process was started in: named together with a sandbox
+// that lets it write, whether that is asked for or in the configuration, Codex
+// writes it into the user's configuration as trusted.
 func (s *codexSession) join() {
-	with := map[string]any{"cwd": s.Directory}
+	with := map[string]any{}
 	if s.Instructions != "" {
 		with["developerInstructions"] = s.Instructions
 	}
@@ -171,7 +173,7 @@ func (s *codexSession) join() {
 		s.call(codexCall{What: "start"}, "thread/start", with)
 		return
 	}
-	with["threadId"], with["excludeTurns"] = s.Name, true
+	with["threadId"], with["excludeTurns"], with["cwd"] = s.Name, true, s.Directory
 	with["initialTurnsPage"] = map[string]any{"limit": 5, "itemsView": "full"}
 	s.call(codexCall{What: "resume"}, "thread/resume", with)
 }
@@ -223,7 +225,7 @@ func (s *codexSession) next() {
 	case s.Wide && !given(s.Asks):
 		// What holds for the thread is what was said last. A new one that is
 		// not kept tells what its configuration would have.
-		s.call(codexCall{What: "probe"}, "thread/start", map[string]any{"cwd": s.Directory, "ephemeral": true})
+		s.call(codexCall{What: "probe"}, "thread/start", map[string]any{"ephemeral": true})
 		return
 	case s.Wide:
 		with["approvalPolicy"], with["sandboxPolicy"], s.Wide = s.Asks, s.Sandbox, false

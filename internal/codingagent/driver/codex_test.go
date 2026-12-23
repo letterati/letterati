@@ -314,7 +314,7 @@ TurnEnded {"Turn":"#13","State":"failed","Say":"","Problem":{"kind":"limit","det
 			want: `
 > {"id":"#4","method":"thread/unarchive","params":{"threadId":"T"}}
 > {"id":"#5","method":"thread/resume","params":{"cwd":"/w","developerInstructions":"Be kind.","excludeTurns":true,"initialTurnsPage":{"itemsView":"full","limit":5},"threadId":"T"}}
-> {"id":"#6","method":"thread/start","params":{"cwd":"/w","ephemeral":true}}
+> {"id":"#6","method":"thread/start","params":{"ephemeral":true}}
 TurnBegan {"Turn":"#7","Alone":false}
 Taken {"Input":"b","Turn":"#7"}
 Did {"Turn":"#7","Step":{"key":"#8","kind":"notice","state":"done","text":"HEARD BEFORE"}}
@@ -334,13 +334,15 @@ TurnEnded {"Turn":"#7","State":"done","Say":"","Problem":null}
 func TestCodexBegins(t *testing.T) {
 	_, r := driver.Codex().Begin(driver.Open{Directory: "/w", Instructions: "Be kind.", Settings: driver.Settings{Free: true}})
 	got := string(r.Write)
-	for _, want := range []string{`"experimentalRawEvents":true`, `"developerInstructions":"Be kind."`, `"cwd":"/w"`} {
+	for _, want := range []string{`"experimentalRawEvents":true`, `"developerInstructions":"Be kind."`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s is missing in %s", want, got)
 		}
 	}
 	// It would write the directory into the user's configuration as trusted.
-	if strings.Contains(got, "sandbox") || strings.Contains(got, "approval") {
-		t.Errorf("it opens the sandbox at once: %s", got)
+	for line := range strings.Lines(got) {
+		if strings.Contains(line, "thread/start") && (strings.Contains(line, "cwd") || strings.Contains(line, "sandbox") || strings.Contains(line, "approval")) {
+			t.Errorf("it names the directory, or opens the sandbox at once: %s", line)
+		}
 	}
 }
