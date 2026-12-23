@@ -36,4 +36,6 @@ message WatchResponse {
   int64 spaces = 6;
   // All that are not archived, the latest talk first.
   repeated Room rooms = 7;
+  // The number of the last migration the database has.
+  int64 migration = 8;
 }

@@ -25,6 +25,9 @@ function Core() {
             <Line label={m.core_version()}>
               <span className="code">{core.version}</span>
             </Line>
+            <Line label={m.core_migration()}>
+              <span className="code">{core.migration}</span>
+            </Line>
             <Line label={m.core_since()}>
               <span>{when(core.startedAt)}</span>
             </Line>
