@@ -85,7 +85,10 @@ test("the letter waits for a model, comes back when it was not read, and is answ
   await page.getByRole("link", { name: "Settings" }).click()
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
   await expect(page.getByText("Thank you for the rain.")).toBeVisible()
-  expect(await page.evaluate(() => localStorage.getItem("letterati.first-letter"))).toBeNull()
+  // Nothing of the letter stays behind, and the next one has an id of its own.
+  const kept = await page.evaluate(() => localStorage.getItem("letterati.letters"))
+  expect(JSON.parse(kept!)).toEqual({ next: expect.any(String), letters: {} })
+  expect(page.url()).not.toContain(JSON.parse(kept!).next)
 
   await elsewhere.close()
   provider.close()

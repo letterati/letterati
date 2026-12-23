@@ -59,10 +59,13 @@ const offered = async (provider: string, signal?: AbortSignal) => {
   return models.map((o) => model(provider, o.id, o.name))
 }
 
-/** Talks with what a provider suggests from now on. */
-export async function switchChatTo(provider: string) {
+/** Chooses what a provider suggests. */
+export async function chooseFirst(
+  provider: string,
+  choose: (model: Model) => unknown = chooseChat,
+) {
   const [first] = await offered(provider)
-  if (first) await chooseChat(first)
+  if (first) await choose(first)
   await queries.invalidateQueries({ queryKey: settings })
 }
 

@@ -1,8 +1,11 @@
 import { Code, ConnectError } from "@connectrpc/connect"
+import { Seal } from "@letterati/react"
 import { useQuery } from "@tanstack/react-query"
 import { ExternalLink } from "lucide-react"
 import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
+import { setModel, useAgents } from "@/lib/agents"
+import type { Draft } from "@/lib/draft"
 import {
   api,
   chooseChat,
@@ -16,6 +19,7 @@ import {
   useOffers,
 } from "@/lib/models"
 import { m } from "@/paraglide/messages"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Provider } from "@rpc/letterati/v1/models_pb"
 import { Button, buttonVariants } from "@/ui/button"
 import {
@@ -42,7 +46,9 @@ const keyPages: Record<string, string> = {
 
 export function ModelSettings() {
   const { data, error } = useModels()
+  const agents = useAgents()
   const heading = useId()
+  const connected = data?.providers.some((p) => p.connected)
   return (
     <section aria-labelledby={heading} className="mx-auto mt-8 grid max-w-190 gap-3">
       <h2 id={heading} className="ui-strong">
@@ -51,8 +57,10 @@ export function ModelSettings() {
       {error && !data && <p className="ui text-stuck">{m.models_failed()}</p>}
       {data && (
         <div className="border bg-card">
-          <div className="border-b px-4.5 py-3">
-            <ChatModel />
+          <div className="grid gap-3 border-b px-4.5 py-3">
+            <DefaultModel />
+            {connected && agents?.map((agent) => <AgentModel key={agent.id} agent={agent} />)}
+            <Offers />
           </div>
           {data.providers.map((p) => (
             <ProviderRow key={p.id} provider={p} />
@@ -63,28 +71,64 @@ export function ModelSettings() {
   )
 }
 
-function ChatModel() {
+function DefaultModel() {
   const id = useId()
   return (
     <div className="grid gap-2">
       <ModelPicker
         id={id}
-        label={<label htmlFor={id}>{m.models_chat()}</label>}
+        label={<label htmlFor={id}>{m.models_default()}</label>}
         none={<span className="text-muted-foreground">{m.models_none()}</span>}
       />
     </div>
   )
 }
 
-/** Chooses the model that agents talk with, from all that is connected, and
- * says below which provider did not tell what it has. */
+function AgentModel({ agent }: { agent: Agent }) {
+  const id = useId()
+  return (
+    <div className="grid gap-2">
+      <ModelPicker
+        id={id}
+        own={{ model: agent.model, choose: (to) => setModel(agent.id, to) }}
+        label={
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Seal name={agent.name} hue={agent.hue} size={24} />
+            <label htmlFor={id} className="truncate">
+              {agent.name}
+            </label>
+          </span>
+        }
+      />
+    </div>
+  )
+}
+
+const useConnected = () =>
+  useModels()
+    .data?.providers.filter((p) => p.connected)
+    .map((p) => p.id) ?? []
+
+/** Says which of the providers did not tell what they have. */
+export function Offers() {
+  return useOffers(useConnected()).map((o) => {
+    const why = o.error && reason(o.error)
+    return why && <Why key={o.provider} reason={why} />
+  })
+}
+
+/** Chooses the model that agents talk with, from all that is connected. */
 export function ModelPicker({
   id,
+  own,
   label,
   none,
   children,
 }: {
   id: string
+  /** Chooses one agent's instead. The first there is to choose is then the
+   * default, which it has without a model of its own. */
+  own?: { model?: Draft["model"]; choose(model: Draft["model"]): unknown }
   label: ReactNode
   /** In its place while nothing is connected. */
   none?: ReactNode
@@ -92,19 +136,27 @@ export function ModelPicker({
   children?: ReactNode
 }) {
   const { data } = useModels()
-  const providers = data?.providers.filter((p) => p.connected).map((p) => p.id) ?? []
+  const providers = useConnected()
   const offers = useOffers(providers)
-  const choose = useChange(chooseChat)
+  const choose = useChange(async (to: Model) =>
+    own ? own.choose(to.id ? { provider: to.provider, model: to.id } : undefined) : chooseChat(to),
+  )
 
+  const named = (to?: { provider: string; model: string }) =>
+    to &&
+    (offers.find((o) => o.provider === to.provider)?.data?.find((o) => o.id === to.model) ??
+      model(to.provider, to.model))
+  const byDefault = named(data?.usages.find((u) => u.id === "chat"))
+  const unset = model(
+    "",
+    "",
+    byDefault ? m.models_default_is({ model: byDefault.label }) : m.models_default_none(),
+  )
   const groups = offers
     .filter((o) => o.data?.length)
     .map((o) => ({ value: providerName(o.provider), items: o.data! }))
-  const used = data?.usages.find((u) => u.id === "chat")
-  const now = choose.isPending
-    ? choose.variables
-    : used &&
-      (offers.find((o) => o.provider === used.provider)?.data?.find((o) => o.id === used.model) ??
-        model(used.provider, used.model))
+  if (own) groups.unshift({ value: "", items: [unset] })
+  const now = choose.isPending ? choose.variables : own ? (named(own.model) ?? unset) : byDefault
 
   return (
     <>
@@ -133,7 +185,7 @@ export function ModelPicker({
                 <ComboboxList>
                   {(group: (typeof groups)[number]) => (
                     <ComboboxGroup key={group.value} items={group.items}>
-                      <ComboboxLabel>{group.value}</ComboboxLabel>
+                      {group.value && <ComboboxLabel>{group.value}</ComboboxLabel>}
                       <ComboboxCollection>
                         {(item: Model) => (
                           <ComboboxItem key={item.value} value={item} className="max-md:min-h-11">
@@ -151,10 +203,6 @@ export function ModelPicker({
         )}
       </div>
       {choose.error && <Why reason={reason(choose.error) ?? { text: m.models_failed() }} />}
-      {offers.map((o) => {
-        const why = o.error && reason(o.error)
-        return why && <Why key={o.provider} reason={why} />
-      })}
     </>
   )
 }

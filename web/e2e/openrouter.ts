@@ -1,6 +1,7 @@
 import { once } from "node:events"
 import { createServer, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
+import { json } from "node:stream/consumers"
 
 /** What the model does when it is asked: it calls tools, or its host refuses. */
 export type Step =
@@ -8,12 +9,17 @@ export type Step =
   | { status: number; message: string }
 
 /** Speaks as much of OpenRouter's API as the core asks for. The model does
- * the steps in turn, and has nothing more to say once they are done. */
+ * the steps in turn, and has nothing more to say once they are done. A model
+ * may have steps of its own, to tell apart agents that are awake at once. */
 export async function openRouter() {
   const steps: Step[] = []
-  const server = createServer((req, res) => {
+  const own = new Map<string, Step[]>()
+  const server = createServer(async (req, res) => {
+    if (req.url?.endsWith("/chat/completions")) {
+      const { model } = (await json(req)) as { model: string }
+      return void answer(res, (own.get(model) ?? steps).shift())
+    }
     req.resume()
-    if (req.url?.endsWith("/chat/completions")) return void answer(res, steps.shift())
     res.writeHead(200, { "content-type": "application/json" })
     const models = ["swift-1", "swift-2"].map((id) => ({
       id: `birds/${id}`,
@@ -27,6 +33,8 @@ export async function openRouter() {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     will: (...next: Step[]) => void steps.push(...next),
+    willAs: (model: string, ...next: Step[]) =>
+      void own.set(model, [...(own.get(model) ?? []), ...next]),
     close: () => {
       server.closeAllConnections()
       server.close()

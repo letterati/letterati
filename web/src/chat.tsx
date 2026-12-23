@@ -2,7 +2,7 @@ import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Light, Message, Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowDown, Settings } from "lucide-react"
+import { ArrowDown, ArrowLeft } from "lucide-react"
 import {
   type RefObject,
   useCallback,
@@ -25,6 +25,7 @@ import { type Line, lines } from "@/lib/lines"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
+import { ReadToHere } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
 
 const still = matchMedia("(prefers-reduced-motion: reduce)")
@@ -40,18 +41,18 @@ export function Chat({ agent }: { agent: Agent }) {
     <div className="relative isolate grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]">
       <Light kind="near" source={live} name={agent.name} hue={agent.hue} working={!!working} />
       <header className="flex h-14 items-center gap-2.5 border-b bg-background px-5 max-md:px-3.5">
-        <Seal name={agent.name} hue={agent.hue} size={30} />
-        <h1 className="ui-strong min-w-0 flex-1 truncate">{agent.name}</h1>
         <Link
-          to="/settings"
-          aria-label={m.nav_settings()}
+          to="/"
+          aria-label={m.nav_back()}
           className={cn(
             buttonVariants({ variant: "ghost", size: "icon" }),
-            "-mr-2 size-11 text-muted-foreground md:hidden",
+            "-mr-1.5 -ml-2 size-11 md:hidden",
           )}
         >
-          <Settings />
+          <ArrowLeft />
         </Link>
+        <Seal name={agent.name} hue={agent.hue} size={30} />
+        <h1 className="ui-strong min-w-0 flex-1 truncate">{agent.name}</h1>
       </header>
       <Said agent={agent} live={live} moved={() => still.matches && draw()} />
       <footer className="overflow-hidden bg-linear-to-t from-background from-80% px-6 pb-5 [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pb-3.5">
@@ -145,7 +146,7 @@ function Said({
           ref={body}
           role="log"
           aria-label={agent.name}
-          className="mx-auto grid min-h-full max-w-190 grid-cols-[minmax(0,1fr)] content-end gap-5"
+          className="relative mx-auto grid min-h-full max-w-190 grid-cols-[minmax(0,1fr)] content-end gap-5"
         >
           {talk?.more && state === "failed" && (
             <p className="label text-center text-muted-foreground">{m.chat_older_failed()}</p>
@@ -159,6 +160,7 @@ function Said({
               <p aria-hidden>{"\u00a0"}</p>
             </Message>
           )}
+          <ReadToHere agent={agent} />
         </div>
       </div>
       {far && (

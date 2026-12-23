@@ -1,51 +1,51 @@
-import { createRootRoute, Link, Outlet, useLocation } from "@tanstack/react-router"
+import { createRootRoute, Outlet, useLocation, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 
+import { useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
+import { useNext } from "@/lib/draft"
 import { useMeeting } from "@/lib/talk"
 import { Login } from "@/login"
+import { Missing } from "@/missing"
 import { m } from "@/paraglide/messages"
 import { Side } from "@/side"
-import { buttonVariants } from "@/ui/button"
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/ui/empty"
 
 export const Route = createRootRoute({ component: Shell, notFoundComponent: Missing })
 
-/** The first letter, and what the agent answers, have the page to themselves.
- * On a phone so has every page: with one agent there is no list to choose
- * from yet. */
 function Shell() {
-  const home = useLocation({ select: (l) => l.pathname === "/" })
   const { state } = useCore()
   // Until the core has answered, nobody knows which page this is.
   if (state === "connecting") return null
   if (state === "logged-out") return <Login />
-  return <Pages home={home} lost={state === "lost"} />
+  return <Pages lost={state === "lost"} />
 }
 
-function Pages({ home, lost }: { home: boolean; lost: boolean }) {
-  // Until that is known, there is no list that may have to go again.
-  const full = useMeeting() !== false && home
+/** The only letter there is, and what its agent answers, have the page to
+ * themselves. On a phone so has every page, and the list of agents is one. */
+function Pages({ lost }: { lost: boolean }) {
+  const home = useLocation({ select: (l) => l.pathname === "/" })
+  const alone = useAlone(home)
   return (
     <div
       className={cn(
         "relative grid h-dvh grid-cols-[minmax(0,1fr)]",
-        !full && "md:grid-cols-[256px_minmax(0,1fr)]",
+        !alone && "md:grid-cols-[256px_minmax(0,1fr)]",
       )}
     >
-      {!full && (
+      {!alone && (
         <div className="min-h-0 max-md:hidden">
           <Side />
         </div>
       )}
-      <main className={cn("min-h-0 min-w-0", !full && "md:border-l")}>
+      <main className={cn("min-h-0 min-w-0", !alone && "md:border-l")}>
         <Outlet />
       </main>
-      {lost && (
+      {/* The list says so itself. */}
+      {lost && (alone || !home) && (
         <output
           className={cn(
             "label absolute bottom-3 left-1/2 z-20 -translate-x-1/2 border bg-card px-3 py-1.5 text-stuck",
-            !full && "md:hidden",
+            !alone && "md:hidden",
           )}
         >
           {m.core_lost()}
@@ -55,17 +55,15 @@ function Pages({ home, lost }: { home: boolean; lost: boolean }) {
   )
 }
 
-function Missing() {
-  return (
-    <Empty className="h-full">
-      <EmptyHeader>
-        <EmptyTitle className="ui-strong">{m.missing_title()}</EmptyTitle>
-      </EmptyHeader>
-      <EmptyContent>
-        <Link to="/" className={buttonVariants({ variant: "outline" })}>
-          {m.missing_home()}
-        </Link>
-      </EmptyContent>
-    </Empty>
-  )
+function useAlone(home: boolean) {
+  const agents = useAgents()
+  const next = useNext()
+  const { agentId } = useParams({ strict: false })
+  const agent = home ? agents?.[0] : agents?.find((a) => a.id === agentId)
+  const meeting = useMeeting(agent)
+  if (!home && !agentId) return false
+  // Until that is known, there is no list that may have to go again.
+  if (!agents) return true
+  if (!home && !agent && agentId !== next) return false
+  return meeting !== false && agents.every((a) => a === agent)
 }

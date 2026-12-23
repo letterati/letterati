@@ -1,0 +1,208 @@
+import { devices, expect, type Page, test } from "@playwright/test"
+
+import { openRouter } from "./openrouter"
+import { session } from "./session"
+
+// Ferney is there and has been talked with. Voltaire is the second, with a
+// model of his own.
+test.describe.configure({ mode: "serial" })
+
+const side = (page: Page) => page.getByRole("navigation", { name: "Main" })
+const row = (page: Page, name: string) => side(page).getByRole("link", { name })
+const box = (page: Page) => page.getByRole("textbox")
+const log = (page: Page) => page.getByRole("log")
+const model = (page: Page, of: string) => page.getByRole("combobox", { name: of, exact: true })
+
+/** Connects a provider, with swift-1 for the default. */
+async function connected(page: Page) {
+  const provider = await openRouter()
+  await page.goto("/")
+  await expect(box(page).first()).toBeVisible()
+  const headers = { origin: new URL(page.url()).origin }
+  const call = async (method: string, data: object) => {
+    const res = await page.request.post(`/rpc/letterati.v1.ModelService/${method}`, {
+      data,
+      headers,
+    })
+    expect(res.status(), await res.text()).toBe(200)
+  }
+  await call("Connect", { provider: "openrouter", key: "sk-or-v1-test", baseUrl: provider.url })
+  await call("SetUsage", { usage: { id: "chat", provider: "openrouter", model: "birds/swift-1" } })
+  await page.reload()
+  await expect(box(page).first()).toBeVisible()
+  return provider
+}
+
+test("a second letter is written, comes back, is taken back, and wakes one agent", async ({
+  page,
+}) => {
+  const provider = await connected(page)
+  const ferney = page.url()
+  await box(page).fill("I was about to say")
+
+  await row(page, "New agent").click()
+  const letter = page.getByRole("textbox", { name: "Letter" })
+  await letter.fill("Is it you?")
+  await page.getByLabel("Its name").fill("Voltaire")
+  await expect(model(page, "Model")).toHaveValue("Default (swift-1)")
+  await model(page, "Model").fill("2")
+  await page.getByRole("option", { name: "swift-2" }).click()
+
+  // Going elsewhere loses nothing, on either page.
+  await row(page, "Ferney").click()
+  await expect(page).toHaveURL(ferney)
+  await expect(box(page)).toHaveValue("I was about to say")
+  await page.goBack()
+  await expect(letter).toHaveValue("Is it you?")
+  const written = page.url()
+  await page.reload()
+  await expect(page).toHaveURL(written)
+  await expect(letter).toHaveValue("Is it you?")
+  await expect(model(page, "Model")).toHaveValue("swift-2")
+  await expect(page.getByRole("button", { name: "Take the letter back" })).toBeHidden()
+
+  provider.willAs("birds/swift-2", { status: 402, message: "Insufficient credits" })
+  await page.getByRole("button", { name: "Send" }).click()
+  await expect(page.getByText("It couldn’t wake")).toBeVisible()
+  await expect(page.getByText("The quota at OpenRouter is used up.")).toBeVisible()
+  await expect(row(page, "Voltaire").getByText("Stuck")).toBeVisible()
+  await expect(page).toHaveURL(written)
+
+  await page.getByRole("button", { name: "Take the letter back" }).click()
+  await expect(row(page, "Voltaire")).toBeHidden()
+  await expect(page).toHaveURL(ferney)
+  await row(page, "New agent").click()
+  await expect(page).not.toHaveURL(written)
+  await expect(page.getByLabel("Its name")).toHaveValue("Voltaire")
+  await expect(letter).toHaveValue("Is it you?")
+  await expect(model(page, "Model")).toHaveValue("swift-2")
+
+  // Pressed twice, with the first answer lost, it is still one letter.
+  const read = Promise.withResolvers<void>()
+  provider.willAs("birds/swift-2", {
+    calls: [["say", { text: "It is I." }]],
+    after: read.promise,
+  })
+  await page.route(/AgentService\/WriteFirstLetter$/, async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await page.getByRole("button", { name: "Send" }).dblclick()
+  await expect(page.getByText("Awake, and reading your letter")).toBeVisible()
+  await expect(row(page, "Voltaire").getByText("Working")).toBeAttached()
+  read.resolve()
+  await expect(page.getByText("It is I.")).toBeVisible()
+  await expect(row(page, "Voltaire")).toHaveCount(1)
+  await expect(row(page, "Voltaire").getByText("unread")).toHaveCount(0)
+  // The next letter begins anew.
+  await row(page, "New agent").click()
+  await expect(page.getByLabel("Its name")).toHaveValue("")
+
+  await page.goto("/agents/00000000-0000-4000-8000-000000000000")
+  await expect(page.getByText("Nothing at this address")).toBeVisible()
+  await page.getByRole("link", { name: "Go home" }).click()
+  await expect(page.getByText("It is I.")).toBeVisible()
+  provider.close()
+})
+
+test("both work at once, and what one says is unread until a page shows it", async ({
+  page,
+  context,
+}) => {
+  const provider = await connected(page)
+  const other = await context.newPage()
+  await row(page, "Ferney").click()
+  await other.goto("/")
+  await row(other, "Voltaire").click()
+
+  const one = Promise.withResolvers<void>()
+  const two = Promise.withResolvers<void>()
+  provider.willAs("birds/swift-1", { calls: [["say", { text: "I am." }]], after: one.promise })
+  provider.willAs("birds/swift-2", { calls: [["say", { text: "I am not." }]], after: two.promise })
+  await box(page).fill("Are you busy?")
+  await box(page).press("Enter")
+  await box(other).fill("And you?")
+  await box(other).press("Enter")
+  for (const name of ["Ferney", "Voltaire"])
+    // oxlint-disable-next-line no-await-in-loop -- both are there at once
+    await expect(row(page, name).getByText("Working")).toBeAttached()
+
+  await row(page, "New agent").click()
+  one.resolve()
+  await expect(row(page, "Ferney").getByText("1 unread")).toBeAttached()
+  await expect(row(other, "Ferney").getByText("1 unread")).toBeAttached()
+  // The other has not finished, and nobody waits for it.
+  await expect(row(page, "Voltaire").getByText("Working")).toBeAttached()
+  two.resolve()
+  await expect(log(other).getByText("I am not.")).toBeVisible()
+  // It is open there, so it is read here.
+  await expect(row(page, "Voltaire").getByText("Working")).toHaveCount(0)
+  await expect(row(page, "Voltaire").getByText("unread")).toHaveCount(0)
+
+  await row(other, "Ferney").click()
+  await expect(log(other).getByText("I am.", { exact: true })).toBeVisible()
+  await expect(row(other, "Ferney").getByText("unread")).toHaveCount(0)
+  await expect(row(page, "Ferney").getByText("unread")).toHaveCount(0)
+  provider.close()
+})
+
+test("the settings have a model for all, and one for each", async ({ page }) => {
+  const provider = await connected(page)
+  await page.goto("/settings")
+  await expect(model(page, "Default")).toHaveValue("swift-1")
+  await expect(model(page, "Ferney")).toHaveValue("Default (swift-1)")
+  await expect(model(page, "Voltaire")).toHaveValue("swift-2")
+
+  await model(page, "Voltaire").click()
+  await page.getByRole("option", { name: "Default (swift-1)" }).click()
+  await expect(model(page, "Voltaire")).toHaveValue("Default (swift-1)")
+  await model(page, "Default").fill("2")
+  await page.getByRole("option", { name: "swift-2" }).click()
+  await expect(model(page, "Voltaire")).toHaveValue("Default (swift-2)")
+  await model(page, "Ferney").fill("1")
+  await page.getByRole("option", { name: "swift-1", exact: true }).click()
+  await page.reload()
+  await expect(model(page, "Ferney")).toHaveValue("swift-1")
+  await expect(model(page, "Voltaire")).toHaveValue("Default (swift-2)")
+  await expect(model(page, "Default")).toHaveValue("swift-2")
+  await model(page, "Ferney").click()
+  await page.getByRole("option", { name: "Default (swift-2)" }).click()
+  await expect(model(page, "Ferney")).toHaveValue("Default (swift-2)")
+  provider.close()
+})
+
+test("on a phone the list comes first, and every page leads back to it", async ({
+  browser,
+  baseURL,
+}) => {
+  const phone = await browser.newContext({
+    ...devices["Pixel 7"],
+    baseURL,
+    storageState: session,
+    reducedMotion: "reduce",
+  })
+  const page = await phone.newPage()
+  await page.goto("/")
+  await expect(row(page, "Ferney")).toBeVisible()
+  await expect(page).toHaveURL("/")
+  await row(page, "Voltaire").click()
+  await expect(log(page).getByText("I am not.")).toBeVisible()
+  await expect(side(page)).toBeHidden()
+  await box(page).fill("On the way")
+  await page.getByRole("link", { name: "Back" }).click()
+  await row(page, "Ferney").click()
+  await expect(box(page)).toHaveValue("")
+  await page.goBack()
+  await row(page, "Voltaire").click()
+  await expect(box(page)).toHaveValue("On the way")
+  await page.getByRole("link", { name: "Back" }).click()
+
+  await row(page, "New agent").click()
+  await expect(page.getByLabel("Its name")).toBeVisible()
+  await page.getByRole("link", { name: "Back" }).click()
+  await row(page, "Settings").click()
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
+  await page.getByRole("link", { name: "Back" }).click()
+  await expect(row(page, "Ferney")).toBeVisible()
+  await phone.close()
+})

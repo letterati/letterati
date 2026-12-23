@@ -1,28 +1,46 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { KeyRound } from "lucide-react"
 
-import { providerName, type Reason, switchChatTo, useModels } from "@/lib/models"
-import { ChatGPT, Key, ModelPicker, Why } from "@/models"
+import type { Draft } from "@/lib/draft"
+import { chooseFirst, type Model, providerName, type Reason, useModels } from "@/lib/models"
+import { ChatGPT, Key, ModelPicker, Offers, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 import { FieldLabel } from "@/ui/field"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
-/** Whether there is a model to wake an agent with. */
-export function useReady() {
+interface OwnModel {
+  /** Whether the agent may have a model of its own; the default is chosen
+   * otherwise. */
+  allowed: boolean
+  model?: Draft["model"]
+  /** There is a model to wake the agent with. */
+  ready: boolean
+}
+
+/** The model a letter goes with, as far as it still can: its provider may be
+ * gone since it was chosen. */
+export function useOwnModel(chosen: Draft["model"], allowed: boolean): OwnModel {
   const { data } = useModels()
-  return !!data?.usages.some((u) => u.id === "chat")
+  const there = data?.providers.some((p) => p.connected && p.id === chosen?.provider)
+  const model = allowed && there ? chosen : undefined
+  return { allowed, model, ready: !!model || !!data?.usages.some((u) => u.id === "chat") }
 }
 
 /** The model, under the first letter. It is worded as plainly as the settings
  * are: a formality, not part of the letter. It may be seen to before the
  * letter, after it, or when the letter is sent. */
 export function FirstModel({
+  own,
+  choose,
   held,
   trouble,
   again,
   busy,
 }: {
+  own: OwnModel
+  /** Chooses one for this letter; the default without any. */
+  choose(model: Draft["model"]): void
   /** The letter waits for a model. */
   held: boolean
   /** Why the letter came back. */
@@ -35,7 +53,7 @@ export function FirstModel({
   const { data, error } = useModels()
   const [way, setWay] = useState<"login" | "key">()
   const [other, setOther] = useState(false)
-  const ready = useReady()
+  const { allowed, ready } = own
   const wants = !!trouble || (held && !ready)
   const connected = data?.providers.filter((p) => p.connected).map((p) => p.id) ?? []
   const offering = !!data && (connected.length === 0 || other)
@@ -52,12 +70,20 @@ export function FirstModel({
 
   const close = useCallback(() => setWay(undefined), [])
   // One is connected here to be used, whatever was used before.
-  const use = useCallback((provider: string) => {
-    setWay(undefined)
-    setOther(false)
-    // Should it not answer now, the picker still shows what is used.
-    switchChatTo(provider).catch(() => {})
-  }, [])
+  const chooses = useRef(choose)
+  useEffect(() => {
+    chooses.current = choose
+  })
+  const use = useCallback(
+    (provider: string) => {
+      setWay(undefined)
+      setOther(false)
+      const alone = (to: Model) => chooses.current({ provider: to.provider, model: to.id })
+      // Should it not answer now, the picker still shows what is used.
+      chooseFirst(provider, allowed ? alone : undefined).catch(() => {})
+    },
+    [allowed],
+  )
   const useLogin = useCallback(() => use("chatgpt"), [use])
 
   return (
@@ -70,6 +96,7 @@ export function FirstModel({
       {error && !data && <p className="ui text-stuck">{m.models_failed()}</p>}
       <ModelPicker
         id={id}
+        own={allowed ? { model: own.model, choose } : undefined}
         label={
           connected.length > 0 ? (
             <label htmlFor={id} className="text-muted-foreground">
@@ -88,6 +115,7 @@ export function FirstModel({
           </Button>
         )}
       </ModelPicker>
+      <Offers />
       {connected.length > 0 && !other && (
         <Button
           variant="ghost"

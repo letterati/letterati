@@ -59,5 +59,5 @@ test("the first letter is kept while it is written", async ({ page }) => {
 test("an address that is not there leads home", async ({ page }) => {
   await page.goto("/nowhere")
   await page.getByRole("link", { name: "Go home" }).click()
-  await expect(page).toHaveURL("/")
+  await expect(page.getByLabel("Its name")).toBeVisible()
 })
