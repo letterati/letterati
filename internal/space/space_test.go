@@ -185,8 +185,6 @@ func TestHostKeyChanged(t *testing.T) {
 	}
 }
 
-// TestLostKeyFile covers a core whose key file is another one: the private
-// key opens no more, and a new pair brings the Space back.
 // TestForwardingRefused is a machine whose sshd lets the core in, but not
 // through to the daemon's socket.
 func TestForwardingRefused(t *testing.T) {
@@ -208,6 +206,8 @@ func TestForwardingRefused(t *testing.T) {
 	}
 }
 
+// TestLostKeyFile covers a core whose key file is another one: the private
+// key opens no more, and a new pair brings the Space back.
 func TestLostKeyFile(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

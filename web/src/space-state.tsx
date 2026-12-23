@@ -184,6 +184,9 @@ const Step = ({
   </li>
 )
 
+/** Read from sshd's own files, since it may listen on any port. */
+const fingerprints = "for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $f; done"
+
 function Confirm({
   space: { id: spaceId, hostKeyFingerprint: fingerprint, hostKeyChanged: changed },
 }: {
@@ -194,7 +197,7 @@ function Confirm({
     <>
       <p className="code text-[17px]! leading-7! wrap-anywhere">{fingerprint}</p>
       <p className="ui text-pretty text-muted-foreground">{m.space_step_host_how()}</p>
-      <Command>{"ssh-keyscan localhost 2>/dev/null | ssh-keygen -lf -"}</Command>
+      <Command>{fingerprints}</Command>
       {confirm.error && <Why reason={refusal(confirm.error)} />}
       <Actions>
         <Button
