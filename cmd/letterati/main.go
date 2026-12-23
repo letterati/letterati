@@ -39,6 +39,7 @@ import (
 	"github.com/letterati/letterati/internal/server"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/daemonbin"
+	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/vault"
 	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/web"
@@ -151,13 +152,15 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	portNumber, _ := strconv.Atoi(port)
 	providers, ring := models.New(pool, secrets, clk, log), &bell.Bell{}
 	people := agents.New(pool, clk, ring)
+	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Daemon: daemonbin.Binary})
+	tools := spacetools.New(spacetools.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces})
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			return providers.Target(ctx, agent, models.Chat)
 		},
+		Spaces: tools,
 	})
-	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Daemon: daemonbin.Binary})
 	var awake sync.WaitGroup
 	defer func() {
 		stop() // the server may have failed on its own
@@ -165,6 +168,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	}()
 	awake.Go(func() { runner.Run(ctx) })
 	awake.Go(func() { spaces.Run(ctx) })
+	awake.Go(func() { tools.Run(ctx) })
 	o := rpcapi.Options{
 		Auth: owner, Models: providers, Agents: people, Rooms: rooms.New(pool, clk, ring), Runner: runner, Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,

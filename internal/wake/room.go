@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
 )
@@ -38,7 +39,7 @@ func (w *wake) meet() error {
 }
 
 // stands returns errHalted when the member's work in its room is over.
-func (w *wake) stands(tx pgx.Tx) error {
+func (w *wake) stands(tx dbq.DBTX) error {
 	if !w.agent.Room {
 		return nil
 	}

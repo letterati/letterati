@@ -30,6 +30,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/spacetools"
 )
 
 // Model answers requests; llm.Client is one.
@@ -48,6 +49,9 @@ type Options struct {
 	// Target returns the model an agent talks with; its Provider is empty
 	// when none is chosen.
 	Target func(ctx context.Context, agent uuid.UUID) (llm.Target, error)
+	// Spaces is what the agents work with in their Spaces; nil when there are
+	// none.
+	Spaces *spacetools.Tools
 	// MaxContext is how many tokens a context may take before the agent
 	// sums it up, and Keep how many of the latest it then still sees in
 	// full. Zero means the defaults.
@@ -75,6 +79,8 @@ type Runner struct {
 
 type state struct {
 	workingSince time.Time
+	// workingIn is the Space it is at work in now; empty when it is in none.
+	workingIn    string
 	conversation uuid.UUID
 	// mark is the last event that ended the member's work before this wake
 	// (rooms.Standing), and halt ends this one when another comes.
@@ -271,6 +277,32 @@ func (r *Runner) WorkingSince(member uuid.UUID) time.Time {
 		return s.workingSince
 	}
 	return time.Time{}
+}
+
+// WorkingIn returns the Space an agent is at work in at the moment, by name;
+// empty when it is in none.
+func (r *Runner) WorkingIn(member uuid.UUID) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if s := r.awake[member]; s != nil {
+		return s.workingIn
+	}
+	return ""
+}
+
+// goesTo says that the agent begins to work in a Space, or, without a name,
+// that it is done there.
+func (r *Runner) goesTo(member uuid.UUID, space string) {
+	r.mu.Lock()
+	s := r.awake[member]
+	moved := s != nil && s.workingIn != space
+	if moved {
+		s.workingIn = space
+	}
+	r.mu.Unlock()
+	if moved {
+		r.Bell.Ring()
+	}
 }
 
 // working says that the agent has something to do.

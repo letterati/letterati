@@ -19,6 +19,7 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -27,7 +28,7 @@ const (
 	// rests.
 	maxCuts = 3
 	// maxSteps ends a wake that goes round in circles.
-	maxSteps = 50
+	maxSteps = 200
 )
 
 // errHalted means that a member's work in a room is over: the user stopped the
@@ -72,6 +73,11 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	w.voice.Taken = taken(all, a)
 	if err := w.meet(); err != nil {
 		return err
+	}
+	if r.Spaces != nil {
+		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
+			return err
+		}
 	}
 	w.tools = w.definitions()
 
@@ -241,9 +247,15 @@ func sameTools(a, b []llm.Tool) bool {
 }
 
 // closeCalls answers the calls a core that stopped left without a result.
-// They did not run: a call's work and its result are written at once.
+// They did not run, since a call's work and its result are written at once; but
+// for those that work in a Space, of which spacetools says what is known.
 func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
-	var open []llm.ToolCall
+	type call struct {
+		llm.ToolCall
+		step  int64
+		place int
+	}
+	var open []call
 	for _, it := range w.items {
 		switch it.Kind {
 		case timeline.KindStep:
@@ -251,17 +263,27 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 			if err := it.Decode(&s); err != nil {
 				return err
 			}
-			open = s.Calls
+			open = nil
+			for i, c := range s.Calls {
+				open = append(open, call{c, it.Seq, i})
+			}
 		case timeline.KindResult:
 			var res timeline.Result
 			if err := it.Decode(&res); err != nil {
 				return err
 			}
-			open = slices.DeleteFunc(slices.Clone(open), func(c llm.ToolCall) bool { return c.ID == res.CallID })
+			open = slices.DeleteFunc(open, func(c call) bool { return c.ID == res.CallID })
 		}
 	}
 	for _, c := range open {
 		res := timeline.Result{CallID: c.ID, Name: c.Name, Text: w.voice.Say("interrupted"), Error: true}
+		if w.r.Spaces != nil && spacetools.Is(c.Name) {
+			known, err := w.r.Spaces.Interrupted(w.ctx, tx, w.spaceCall(c.step, c.place, c.ToolCall))
+			if err != nil {
+				return err
+			}
+			res.Text = w.voice.Space(known)
+		}
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, res); err != nil {
 			return err
 		}

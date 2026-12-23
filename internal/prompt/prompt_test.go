@@ -11,6 +11,8 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -45,19 +47,49 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped} {
 		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
 	}
+	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindCommand, By: "Ada", Command: events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: events.CommandGone}})
+	yours, own := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true}
+	some := []words{
+		{When: "now", Memory: little, Room: few, Line: rooms.Line{By: "Kim", Text: "hello"}},
+		{When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much, Room: many, Line: many.Page.Lines[0]},
+	}
+	for _, state := range []string{string(space.ProcessRunning), string(space.ProcessExited), string(space.ProcessStopped), string(space.ProcessTimedOut), string(space.ProcessFailed), string(space.ProcessLost), events.CommandUnknown, events.CommandGone} {
+		c := events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: state, TookMS: 61_000}
+		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{Space: "Laptop", Names: []string{"Laptop"}, Command: c, Lists: []spacetools.List{{Space: "Laptop"}}}})
+		c.Output, c.Size, c.Path, c.Cut, c.Room, c.Reason = "a\nb", 1<<20, "/tmp/out", true, "Paint", "it said no"
+		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{
+			Space: "Laptop", Names: []string{"Laptop", "Atelier"}, Command: c, End: "z",
+			Lists: []spacetools.List{{Space: "Laptop", Running: []events.Command{c}, Ended: []events.Command{c, c}, More: 2}, {Space: "Atelier", State: space.StateDisabled}},
+			File:  spacetools.File{Path: "/tmp/a", Size: 9, Kind: "image/png", Text: "1\ta", First: 1, Last: 2, Next: 3, Cut: true, Lines: 9, Times: 2},
+		}})
+	}
+	for _, state := range []space.State{space.StateDisabled, space.StateConnected, space.StateConfirmHostKey, space.StateFailed} {
+		some = append(some, words{When: "now", Space: spacetools.Result{Space: "Laptop", State: state, Names: []string{"Laptop"}}})
+	}
+	for i := range some {
+		w := &some[i]
+		if w.Space.File.Path == "" {
+			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
+		}
+		w.Space.Reason = "it said no"
+		if i > 1 {
+			w.Text, w.Memory, w.Room, w.Line = "hello", little, few, some[0].Line
+		}
+	}
 	for _, l := range Languages {
 		if got := names(l); !slices.Equal(got, want) {
 			t.Errorf("%s has %v, %s has %v", l, got, Languages[0], want)
 		}
-		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Rooms: true, Others: many.People}} {
+		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Rooms: true, Others: many.People},
+			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}},
+			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{yours, own}},
+			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{own}},
+		} {
 			for _, n := range want {
-				if n == "change" || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
-				for _, w := range []words{
-					{When: "now", Memory: little, Room: few, Line: rooms.Line{By: "Kim", Text: "hello"}},
-					{When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much, Room: many, Line: many.Page.Lines[0]},
-				} {
+				for _, w := range some {
 					if w.Text == "" && slices.Contains([]string{"message", "note", "summary", "memory"}, strings.TrimPrefix(n, "room/")) {
 						continue // there is always one
 					}

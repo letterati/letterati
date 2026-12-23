@@ -15,6 +15,7 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -50,6 +51,7 @@ const (
 	typeNumberOrNull = `["integer","null"]`
 	typeTexts        = `"array","items":{"type":"string"}`
 	typeTextsOrNull  = `["array","null"],"items":{"type":"string"}`
+	typeYesOrNull    = `["boolean","null"]`
 )
 
 // definitions are the tools. The text with a tool's name describes it, and
@@ -65,6 +67,20 @@ func (w *wake) definitions() []llm.Tool {
 		return llm.Tool{Name: name, Description: w.voice.Say(name), Parameters: json.RawMessage(
 			`{"type":"object","properties":{` + strings.Join(props, ",") + `},"required":[` + strings.Join(names, ",") + `],"additionalProperties":false}`)}
 	}
+	inSpace := func(name string, params ...param) llm.Tool {
+		return tool(name, append(params, param{"space", typeTextOrNull})...)
+	}
+	var there []llm.Tool
+	if len(w.voice.Spaces) > 0 {
+		there = []llm.Tool{
+			inSpace(spacetools.RunCommand, param{"command", typeText}, param{"directory", typeTextOrNull}, param{"input", typeTextOrNull},
+				param{"keep_input", typeYesOrNull}, param{"timeout", typeNumberOrNull}, param{"wait", typeNumberOrNull}),
+			tool(spacetools.Process, param{"action", `"string","enum":["` + strings.Join(spacetools.Actions, `","`) + `"]`}, param{"id", typeTextOrNull},
+				param{"text", typeTextOrNull}, param{"end_input", typeYesOrNull}),
+			inSpace(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
+			inSpace(spacetools.EditFile, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
+		}
+	}
 	read := tool(toolReadMemory, param{"name", typeTextOrNull}, param{"start_line", typeNumberOrNull})
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
 	if w.agent.Room {
@@ -75,7 +91,7 @@ func (w *wake) definitions() []llm.Tool {
 		if len(w.voice.Others) > 0 {
 			tools = append(tools, tool(toolInvite, param{"name", typeText}))
 		}
-		return tools
+		return append(tools, there...)
 	}
 	tools := []llm.Tool{
 		tool(toolSay, param{"text", typeText}),
@@ -90,12 +106,27 @@ func (w *wake) definitions() []llm.Tool {
 		tools = append(tools, tool(toolListRooms), tool(toolRoomHistory, param{"room", typeText}, param{"before", typeNumberOrNull}),
 			tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
 	}
-	return tools
+	return append(tools, there...)
 }
 
 // act runs one call. Its work and its result are written in one transaction,
-// so there is never a call that may or may not have run.
+// so there is never a call that may or may not have run. Only what is done in a
+// Space is different (space.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
+	if spacetools.Is(c.Name) && w.offered(c.Name) && c.Raw == "" {
+		return w.actInSpace(step, i, c)
+	}
+	return w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c) })
+}
+
+func (w *wake) offered(tool string) bool {
+	return slices.ContainsFunc(w.tools, func(t llm.Tool) bool { return t.Name == tool })
+}
+
+// answer writes the result of a call, and in the same transaction what work
+// does. That returns what the call is answered with, and whether it did what it
+// was asked to.
+func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (string, bool, error)) error {
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
 		if w.agent.Room {
 			// Nobody stops the room until this is written.
@@ -106,7 +137,7 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 				return err
 			}
 		}
-		answer, ok, err := w.run(tx, t, step, i, c)
+		answer, ok, err := work(tx, t)
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Name, err)
 		}
@@ -148,7 +179,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		return w.voice.Room(r), !r.Refused, nil
 	}
-	if !slices.ContainsFunc(w.tools, func(t llm.Tool) bool { return t.Name == c.Name }) {
+	if !w.offered(c.Name) {
 		return no("unknown_tool")
 	}
 	if c.Raw != "" || json.Unmarshal(c.Args, &args) != nil {

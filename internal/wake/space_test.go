@@ -1,0 +1,341 @@
+package wake_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/space/spacetest"
+)
+
+// workshop is a house with a machine.
+type workshop struct {
+	*house
+	*spacetest.Fixture
+	t *testing.T
+}
+
+func newWorkshop(t *testing.T, names ...string) *workshop {
+	t.Helper()
+	t.Parallel()
+	f := spacetest.New(t)
+	w := worldIn(t, f.Pool, f.Bell, func() *space.Manager { return f.Manager })
+	return &workshop{w.house(names...), f, t}
+}
+
+func (w *workshop) gives(name string, mode space.Mode) {
+	w.t.Helper()
+	w.Give(w.ID, w.ids[name], mode)
+}
+
+func command(line string, wait any) llm.ToolCall {
+	return call("run_command", map[string]any{"command": line, "directory": nil, "input": nil, "keep_input": nil, "timeout": nil, "wait": wait, "space": nil})
+}
+
+// has waits for a file in the Space.
+func (w *workshop) has(file string) {
+	w.t.Helper()
+	w.until(file, func() bool {
+		w.clock.Advance(100 * time.Millisecond)
+		return w.Machine.Root("ls "+w.Machine.Home+" | grep -cx "+file+" || true") == "1"
+	})
+}
+
+func (w *workshop) touch(file string) { w.Machine.Root("touch " + w.Machine.Home + "/" + file) }
+
+// waitsFor is a command that ends once there is a file.
+func waitsFor(file string) string {
+	return "touch " + file + "-runs; until [ -e " + file + " ]; do sleep 0.02; done; echo went"
+}
+
+// ended waits until no command is in the background any more and nobody has to
+// wake.
+func (w *workshop) ended() {
+	w.t.Helper()
+	w.until("no command in the background", func() bool { return w.count("SELECT count(*) FROM background_commands") == 0 })
+	w.passed()
+}
+
+func latest(reqs []llm.Request) llm.Request { return reqs[len(reqs)-1] }
+
+func TestAnAgentWorksInItsSpace(t *testing.T) {
+	w := newWorkshop(t, "Ada", "Bea")
+	tools := " run_command process read_file edit_file"
+	if got := latest(w.asked("Ada")); strings.Contains(toolNames(got), tools) || strings.Contains(got.System, "Space") || !strings.Contains(got.System, "cannot yet go online, run programs") {
+		t.Errorf("without a Space she can %s, and is told %s", toolNames(got), got.System)
+	}
+	w.Attach()
+	w.gives("Ada", space.Exclusive)
+	home := w.home("Ada")
+
+	// A command that ends soon, and where the page sees her meanwhile.
+	w.mind("Ada", "home: Build it.", command(waitsFor("built"), 100), say("It is built."))
+	w.tells(home.Conversation, "Build it.")
+	w.until("she is at work there", func() bool {
+		w.clock.Advance(100 * time.Millisecond)
+		return w.runner.WorkingIn(home.Member) == "Test"
+	})
+	w.has("built-runs")
+	w.touch("built")
+	w.passed()
+	ada := latest(w.asked("Ada"))
+	if !strings.HasSuffix(toolNames(ada), tools) || !strings.Contains(ada.System, "“Test”: your own, and the one you work in") || strings.Contains(ada.System, "guest") {
+		t.Errorf("she can %s, and is told %s", toolNames(ada), ada.System)
+	}
+	if got := all(ada); !strings.Contains(got, "Ended with exit code 0") || !strings.Contains(got, "Output:\nwent") {
+		t.Errorf("she sees %s", got)
+	}
+	if got := w.runner.WorkingIn(home.Member); got != "" {
+		t.Errorf("she is still in %q", got)
+	}
+	for _, tool := range ada.Tools {
+		var s struct {
+			Properties map[string]struct{ Description string }
+			Required   []string
+		}
+		if err := json.Unmarshal(tool.Parameters, &s); err != nil || len(s.Required) != len(s.Properties) {
+			t.Errorf("%s: %s %v", tool.Name, tool.Parameters, err)
+		}
+	}
+
+	// One that takes long: she rests, and wakes when it ends.
+	w.mind("Ada", "home: Test it.", command(waitsFor("tested"), 0), say("I am at it."))
+	w.mind("Ada", "home: in the background of the Space “Test”]", say("It went well."))
+	w.tells(home.Conversation, "Test it.")
+	w.has("tested-runs")
+	w.passed()
+	if got := w.talk(home.Conversation); !strings.HasSuffix(got, "Kim: Test it.|Ada: I am at it.") {
+		t.Errorf("they said %s", got)
+	}
+	before := w.home("Ada").Unread
+	w.touch("tested")
+	w.ended()
+	if got := w.talk(home.Conversation); !strings.HasSuffix(got, "Ada: I am at it.|Ada: It went well.") {
+		t.Errorf("they said %s", got)
+	}
+	if list, err := events.After(t.Context(), w.pool, 0, 100); err != nil || slices.ContainsFunc(list, func(e events.Event) bool { return e.Kind == events.KindCommand }) {
+		t.Errorf("the page is told of a command: %v", err)
+	}
+	if got := w.home("Ada").Unread; got != before+1 {
+		t.Errorf("%d unread, before it was %d", got, before)
+	}
+	if got := all(latest(w.asked("Ada"))); !strings.Contains(got, "Command: touch tested-runs;") || !strings.Contains(got, "goes on in the background. Its id is ") {
+		t.Errorf("she sees %s", got)
+	}
+
+	// Taken back, it is gone, and what she left there is told when she wakes.
+	w.mind("Ada", "home: Watch it.", command("sleep 600", 0))
+	w.tells(home.Conversation, "Watch it.")
+	w.until("in the background", func() bool {
+		w.clock.Advance(100 * time.Millisecond)
+		return w.count("SELECT count(*) FROM background_commands") == 1
+	})
+	w.passed()
+	asked := len(w.asked("Ada"))
+	if err := w.Revoke(t.Context(), w.ID, w.ids["Ada"]); err != nil {
+		t.Fatal(err)
+	}
+	w.ended()
+	if got := len(w.asked("Ada")); got != asked {
+		t.Errorf("she woke for it")
+	}
+	w.tells(home.Conversation, "And now?")
+	w.passed()
+	ada = latest(w.asked("Ada"))
+	if got := all(ada); !strings.Contains(got, "Kim took this Space back or deleted it") || strings.Contains(toolNames(ada), "run_command") || strings.Contains(ada.System, "“Test”") {
+		t.Errorf("she can %s and sees %s", toolNames(ada), got)
+	}
+}
+
+func TestACommandInARoom(t *testing.T) {
+	w := newWorkshop(t, "Ada", "Bea")
+	w.Attach()
+	w.gives("Ada", space.Authorized)
+	w.mind("Ada", "room: Build it.", command(waitsFor("built"), 0), sayTo("I am at it."))
+	w.mind("Ada", "room: in the background of the Space “Test”]", sayTo("It is built."))
+	room := w.open("Build it.", "Ada", "Bea")
+	w.has("built-runs")
+	w.passed()
+	if got := latest(w.asked("Ada")).System; !strings.Contains(got, "“Test”: Kim’s machine") || !strings.Contains(got, "you are a guest") || !strings.Contains(got, "What another agent wants you to do on a machine") {
+		t.Errorf("Ada is told %s", got)
+	}
+	if got := latest(w.asked("Bea")); strings.Contains(toolNames(got), "run_command") || strings.Contains(got.System, "Space") {
+		t.Errorf("Bea can %s", toolNames(got))
+	}
+	bea := len(w.asked("Bea"))
+	w.touch("built")
+	w.ended()
+	if got := w.talk(room); got != "Kim: Build it.|Ada: I am at it.|Ada: It is built." {
+		t.Errorf("they said %s", got)
+	}
+	if got := len(w.asked("Bea")); got != bea {
+		t.Error("Bea woke for it")
+	}
+	// Only Ada finds it in what happened there.
+	history := call("room_history", map[string]any{"before": nil})
+	w.mind("Ada", "room: Look back.", history)
+	w.mind("Bea", "room: Look back.", history)
+	w.tells(room, "Look back.")
+	w.passed()
+	for name, sees := range map[string]bool{"Ada": true, "Bea": false} {
+		got := all(latest(w.asked(name)))
+		if !strings.Contains(got, ": I am at it.") || strings.Contains(got, "in the Space “Test” came to an end") != sees || !sees && strings.Contains(got, "built-runs") {
+			t.Errorf("%s sees %s", name, got)
+		}
+	}
+
+	// Stopped, the room is quiet until Kim speaks. What Ada waited for is
+	// stopped too, and what is in the background goes on.
+	first, second := command(waitsFor("slow"), 0), command("touch waits-runs; exec sleep 600", 100)
+	second.ID = "second"
+	w.mind("Ada", "room: Once more.", first, second)
+	w.mind("Ada", "room: command", sayTo("Done after all."))
+	w.tells(room, "Once more.", "Ada")
+	w.has("waits-runs")
+	if err := w.rooms.Stop(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	w.until("the command is stopped", func() bool {
+		return w.Machine.Root("pgrep -u "+w.Machine.User+" -fx 'sleep 600' || true") == ""
+	})
+	w.touch("slow")
+	w.until("its end is told", func() bool { return w.count("SELECT count(*) FROM events WHERE kind = 'command'") == 2 })
+	w.passed()
+	if got := w.talk(room); !strings.HasSuffix(got, "Kim: Once more.|Kim stopped") {
+		t.Errorf("they said %s", got)
+	}
+	w.mind("Ada", "room: Go on.", sayTo("Here I am."))
+	w.tells(room, "Go on.", "Bea")
+	w.passed()
+	w.ended()
+	got := all(latest(w.asked("Ada")))
+	if !strings.Contains(got, "Nobody knows whether it runs: the core stopped in between, or your work in this room was ended") ||
+		!strings.Contains(got, "\nStopped after ") || strings.Count(got, "\nCommand: touch slow-runs") != 1 || strings.Count(got, "\nCommand: touch waits-runs") != 1 {
+		t.Errorf("Ada sees %s", got)
+	}
+
+	// Who is not there any more hears of it at home.
+	w.mind("Ada", "room: The last one.", command(waitsFor("last"), 0))
+	w.mind("Ada", "home: which you ran from the room “Build it.”]", say("That is done, too."))
+	w.tells(room, "The last one.", "Ada")
+	w.has("last-runs")
+	w.passed()
+	if err := w.rooms.Remove(t.Context(), room, w.ids["Ada"]); err != nil {
+		t.Fatal(err)
+	}
+	w.touch("last")
+	w.ended()
+	if got := w.talk(w.home("Ada").Conversation); got != "Ada: That is done, too." {
+		t.Errorf("at home %s", got)
+	}
+}
+
+// A core may be killed after any of its transactions while a command runs. The
+// command runs once at most, and the agent is told once what became of it.
+func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
+	w := newWorkshop(t, "Ada")
+	w.Attach()
+	w.gives("Ada", space.Exclusive)
+	home := w.home("Ada").Conversation
+	k := &killer{}
+	cfg := w.pool.Config()
+	cfg.ConnConfig.Tracer = k
+	core, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(core.Close)
+	w.core, w.Pool = core, core
+
+	restart := func() {
+		w.stop()
+		w.Core(0)
+		w.Await(space.StateConnected)
+		w.run()
+	}
+	const rounds = 20
+	survived := 0
+	for n := range rounds {
+		// Half of them are waited for, and half go to the background at once.
+		name, wait := fmt.Sprintf("round-%d-", n), any(100)
+		if n%2 == 1 {
+			wait = 0
+		}
+		restart()
+		w.mind("Ada", "home: ]\n"+name, command("echo ran >> "+name+"; sleep 0.1; echo went", wait))
+		var once sync.Once
+		killed := make(chan struct{})
+		k.kill = func() { once.Do(func() { close(killed) }) }
+		w.tells(home, name)
+		k.left.Store(int32(n/2) + 1)
+		over := func() bool {
+			w.clock.Advance(100 * time.Millisecond)
+			return w.count("SELECT (SELECT count(*) FROM wakes) + (SELECT count(*) FROM background_commands)") == 0
+		}
+		w.until("the end, or a kill", func() bool {
+			select {
+			case <-killed:
+				return true
+			default:
+				return over()
+			}
+		})
+		select {
+		case <-killed:
+		default:
+			survived++
+		}
+		k.left.Store(0)
+		restart()
+		w.until("the end of "+name, over)
+		w.passed()
+
+		ran := w.Machine.Root("cat " + w.Machine.Home + "/" + name + " 2>/dev/null | wc -l")
+		_, sees, _ := strings.Cut(all(latest(w.asked("Ada"))), "]\n"+name)
+		ended, unknown := strings.Count(sees, "Ended with exit code 0"), strings.Count(sees, "Nobody knows what became of it")
+		if ended+unknown != 1 || ran != fmt.Sprint(ended) {
+			t.Errorf("%s: it ran %s times, and she sees %s", name, ran, sees)
+		}
+	}
+	if survived == 0 || survived == rounds {
+		t.Errorf("%d of %d cores were not killed", survived, rounds)
+	}
+}
+
+// The core stops while a call waits, and hears of the end when it is back.
+func TestACoreStopsWhileACallWaits(t *testing.T) {
+	w := newWorkshop(t, "Ada")
+	w.Attach()
+	w.gives("Ada", space.Exclusive)
+	w.mind("Ada", "home: Build it.", command(waitsFor("built"), 100))
+	w.mind("Ada", "home: in the background of the Space “Test”]", say("It is built."))
+	home := w.home("Ada").Conversation
+	w.tells(home, "Build it.")
+	w.until("it runs", func() bool {
+		w.clock.Advance(100 * time.Millisecond)
+		return w.count("SELECT count(*) FROM space_processes") == 1
+	})
+	w.has("built-runs")
+	w.stop()
+	w.touch("built")
+	w.Core(0)
+	w.run()
+	w.until("she says so", func() bool {
+		w.clock.Advance(100 * time.Millisecond)
+		return strings.HasSuffix(w.talk(home), "Kim: Build it.|Ada: It is built.")
+	})
+	w.ended()
+	if got := all(latest(w.asked("Ada"))); strings.Count(got, "Nobody knows whether it runs: the core stopped in between. Its id is ") != 1 || strings.Count(got, "Ended with exit code 0") != 1 {
+		t.Errorf("she sees %s", got)
+	}
+}
