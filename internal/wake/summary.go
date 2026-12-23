@@ -22,24 +22,11 @@ func (w *wake) fit() error {
 	if err != nil || w.tried || size <= w.r.MaxContext {
 		return err
 	}
-	var summaries, items []timeline.Entry
-	for _, it := range w.items {
-		if it.Kind == timeline.KindSummary {
-			summaries = append(summaries, it)
-			continue
-		}
-		if it.Kind == timeline.KindNote {
-			var n timeline.Note
-			if err := it.Decode(&n); err != nil {
-				return err
-			}
-			if n.Once {
-				continue
-			}
-		}
-		items = append(items, it)
+	items, err := lasting(w.items)
+	if err != nil {
+		return err
 	}
-	kept := keep(items, w.recent(items))
+	kept := keep(items, w.recent(items, w.r.Keep))
 	if len(kept) == len(items) {
 		return nil // all of it is recent; the model gets it as it is
 	}
@@ -62,17 +49,7 @@ func (w *wake) fit() error {
 	}
 	s := timeline.Summary{Text: text, TZ: zone(w.items), Provider: res.target.Provider, Model: res.target.Model, Usage: res.Usage, TookMS: res.took.Milliseconds()}
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
-		seq, err := t.Append(w.ctx, w.now.ID, timeline.KindSummary, 0, s)
-		if err != nil {
-			return err
-		}
-		// The new one comes after what is kept, as it did. In front of it,
-		// the agent takes what is kept for something that happened again.
-		var show []int64
-		for _, it := range append(summaries[max(0, len(summaries)-maxSummaries+1):], kept...) {
-			show = append(show, it.Seq)
-		}
-		if w.now, err = t.Begin(w.ctx, w.now.System, w.now.Tools, append(show, seq)); err != nil {
+		if err := w.replace(t, s, kept); err != nil {
 			return err
 		}
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("go_on"), Once: true}); err != nil {
@@ -81,6 +58,51 @@ func (w *wake) fit() error {
 		w.items, err = timeline.Items(w.ctx, tx, w.now.ID)
 		return err
 	})
+}
+
+// replace writes a summary down and begins the next context. That shows the
+// latest summaries, what is kept of this one, and the new summary. It comes
+// after what is kept, as it did: in front of it, the agent takes what is kept
+// for something that happened again.
+func (w *wake) replace(t *timeline.Writer, s timeline.Summary, kept []timeline.Entry) error {
+	seq, err := t.Append(w.ctx, w.now.ID, timeline.KindSummary, 0, s)
+	if err != nil {
+		return err
+	}
+	var show []int64
+	for _, it := range w.items {
+		if it.Kind == timeline.KindSummary {
+			show = append(show, it.Seq)
+		}
+	}
+	show = show[max(0, len(show)-maxSummaries+1):]
+	for _, it := range kept {
+		show = append(show, it.Seq)
+	}
+	w.now, err = t.Begin(w.ctx, w.now.System, w.now.Tools, append(show, seq))
+	return err
+}
+
+// lasting is what the next context may go on showing: all but the summaries,
+// which have their own place, and the notes that were of use only once.
+func lasting(all []timeline.Entry) ([]timeline.Entry, error) {
+	var items []timeline.Entry
+	for _, it := range all {
+		if it.Kind == timeline.KindSummary {
+			continue
+		}
+		if it.Kind == timeline.KindNote {
+			var n timeline.Note
+			if err := it.Decode(&n); err != nil {
+				return nil, err
+			}
+			if n.Once {
+				continue
+			}
+		}
+		items = append(items, it)
+	}
+	return items, nil
 }
 
 // size estimates how long the next request is: what the provider counted for
@@ -102,9 +124,9 @@ func (w *wake) size() (int, error) {
 }
 
 // recent is the index of the first entry to keep as it is: the latest that
-// take at most Keep tokens, and whatever the model has not seen yet.
-func (w *wake) recent(items []timeline.Entry) int {
-	from, room := len(items), w.r.Keep
+// fit in room, in tokens, and whatever the model has not seen yet.
+func (w *wake) recent(items []timeline.Entry, room int) int {
+	from := len(items)
 	for from > 0 {
 		if room -= w.voice.Tokens(items[from-1 : from]); room < 0 {
 			break

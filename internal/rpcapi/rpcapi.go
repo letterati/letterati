@@ -54,6 +54,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewAgentServiceHandler(&agentService{o}, with))
 	mux.Handle(letterativ1connect.NewConversationServiceHandler(&conversationService{o}, with))
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
+	mux.Handle(letterativ1connect.NewMemoryServiceHandler(&memoryService{o}, with))
 	mux.Handle(letterativ1connect.NewModelServiceHandler(&modelService{o}, with))
 	mux.Handle(letterativ1connect.NewSystemServiceHandler(&system{o}, with))
 	return http.StripPrefix(Prefix, &guard{Options: o, next: mux, errors: connect.NewErrorWriter()})

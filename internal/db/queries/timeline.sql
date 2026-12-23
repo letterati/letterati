@@ -5,8 +5,8 @@ SELECT * FROM contexts WHERE member_id = @member_id AND closed_at IS NULL;
 UPDATE contexts SET closed_at = @now::timestamptz WHERE member_id = @member_id AND closed_at IS NULL;
 
 -- name: CreateContext :exec
-INSERT INTO contexts (id, member_id, follows, system, tools, created_at)
-VALUES (@id, @member_id, @follows, @system, @tools, @now);
+INSERT INTO contexts (id, member_id, follows, system, memory, tools, created_at)
+VALUES (@id, @member_id, @follows, @system, @memory, @tools, @now);
 
 -- name: AppendTimeline :one
 INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id, body)
@@ -29,3 +29,11 @@ ORDER BY i.position;
 SELECT sqlc.embed(e), m.person_id AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.id = ANY(@ids::bigint[]);
+
+-- name: HasSaid :one
+-- Whether an agent has said exactly this since it last heard something.
+SELECT EXISTS (
+    SELECT 1 FROM timeline t JOIN events e ON e.id = t.event_id
+    WHERE t.agent_id = @agent_id AND t.kind = 'said' AND e.payload->>'text' = @text::text
+      AND t.seq > (SELECT COALESCE(max(h.seq), 0) FROM timeline h WHERE h.agent_id = @agent_id AND h.kind = 'heard')
+);

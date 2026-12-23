@@ -1,57 +1,34 @@
 import { createRootRoute, Outlet, useLocation, useParams } from "@tanstack/react-router"
-import { cn } from "cn"
 
+import { Frame } from "@/frame"
 import { useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
 import { useMeeting } from "@/lib/talk"
 import { Login } from "@/login"
 import { Missing } from "@/missing"
-import { m } from "@/paraglide/messages"
 import { Side } from "@/side"
 
 export const Route = createRootRoute({ component: Shell, notFoundComponent: Missing })
 
 function Shell() {
   const { state } = useCore()
+  const admin = useLocation({ select: (l) => /^\/admin(\/|$)/.test(l.pathname) })
   // Until the core has answered, nobody knows which page this is.
   if (state === "connecting") return null
   if (state === "logged-out") return <Login />
-  return <Pages lost={state === "lost"} />
+  return admin ? <Outlet /> : <Front />
 }
 
 /** The only letter there is, and what its agent answers, have the page to
- * themselves. On a phone so has every page, and the list of agents is one. */
-function Pages({ lost }: { lost: boolean }) {
+ * themselves. */
+function Front() {
   const home = useLocation({ select: (l) => l.pathname === "/" })
   const alone = useAlone(home)
   return (
-    <div
-      className={cn(
-        "relative grid h-dvh grid-cols-[minmax(0,1fr)]",
-        !alone && "md:grid-cols-[256px_minmax(0,1fr)]",
-      )}
-    >
-      {!alone && (
-        <div className="min-h-0 max-md:hidden">
-          <Side />
-        </div>
-      )}
-      <main className={cn("min-h-0 min-w-0", !alone && "md:border-l")}>
-        <Outlet />
-      </main>
-      {/* The list says so itself. */}
-      {lost && (alone || !home) && (
-        <output
-          className={cn(
-            "label absolute bottom-3 left-1/2 z-20 -translate-x-1/2 border bg-card px-3 py-1.5 text-stuck",
-            !alone && "md:hidden",
-          )}
-        >
-          {m.core_lost()}
-        </output>
-      )}
-    </div>
+    <Frame side={!alone && <Side />} listed={home}>
+      <Outlet />
+    </Frame>
   )
 }
 

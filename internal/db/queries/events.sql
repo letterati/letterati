@@ -71,3 +71,20 @@ WHERE m.id = w.member_id AND a.problem IS NOT NULL AND w.due_at > @now;
 
 -- name: DropWake :exec
 DELETE FROM wakes WHERE member_id = @member_id;
+
+-- name: ListQuiet :many
+-- The agents that rest and have not taken a nap since the user last said
+-- something in their main conversation, with that and the time of the last
+-- thing either of them said.
+SELECT m.id AS member_id, heard.id AS heard_id, last.occurred_at AS since
+FROM agents a
+JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
+CROSS JOIN LATERAL (
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id ORDER BY e.id DESC LIMIT 1
+) last
+CROSS JOIN LATERAL (
+    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id ORDER BY e.id DESC LIMIT 1
+) heard
+WHERE a.awake_at IS NOT NULL AND a.problem IS NULL
+  AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
+  AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id);
