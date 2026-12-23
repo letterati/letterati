@@ -1,0 +1,143 @@
+package wake
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/timeline"
+)
+
+// maxSummaries is how many of its latest summaries an agent sees.
+const maxSummaries = 10
+
+// fit keeps the context within MaxContext. When it is longer, the agent sums
+// it up, and another context takes over: it shows the summaries, and the
+// latest of what was said as it was. A core that stops before that is written
+// has changed nothing, and asks again.
+func (w *wake) fit() error {
+	size, err := w.size()
+	if err != nil || w.tried || size <= w.r.MaxContext {
+		return err
+	}
+	var summaries, items []timeline.Entry
+	for _, it := range w.items {
+		if it.Kind == timeline.KindSummary {
+			summaries = append(summaries, it)
+			continue
+		}
+		if it.Kind == timeline.KindNote {
+			var n timeline.Note
+			if err := it.Decode(&n); err != nil {
+				return err
+			}
+			if n.Once {
+				continue
+			}
+		}
+		items = append(items, it)
+	}
+	kept := keep(items, w.recent(items))
+	if len(kept) == len(items) {
+		return nil // all of it is recent; the model gets it as it is
+	}
+
+	note, err := json.Marshal(timeline.Note{Text: w.voice.Say("sum_up")})
+	if err != nil {
+		return err
+	}
+	res, err := w.ask(append(slices.Clone(w.items), timeline.Entry{Kind: timeline.KindNote, Body: note}), true)
+	if err != nil {
+		return err
+	}
+	text := strings.TrimSpace(res.Text)
+	if text == "" {
+		// There is still room beyond the limit, and forgetting without a
+		// word would be worse. The next wake asks again.
+		w.tried = true
+		w.r.Log.Warn("the agent wrote no summary; its context goes on", "agent", w.agent.ID, "model", res.target.String(), "tokens", size)
+		return nil
+	}
+	s := timeline.Summary{Text: text, TZ: zone(w.items), Provider: res.target.Provider, Model: res.target.Model, Usage: res.Usage, TookMS: res.took.Milliseconds()}
+	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
+		seq, err := t.Append(w.ctx, w.now.ID, timeline.KindSummary, 0, s)
+		if err != nil {
+			return err
+		}
+		// The new one comes after what is kept, as it did. In front of it,
+		// the agent takes what is kept for something that happened again.
+		var show []int64
+		for _, it := range append(summaries[max(0, len(summaries)-maxSummaries+1):], kept...) {
+			show = append(show, it.Seq)
+		}
+		if w.now, err = t.Begin(w.ctx, w.now.System, w.now.Tools, append(show, seq)); err != nil {
+			return err
+		}
+		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("go_on"), Once: true}); err != nil {
+			return err
+		}
+		w.items, err = timeline.Items(w.ctx, tx, w.now.ID)
+		return err
+	})
+}
+
+// size estimates how long the next request is: what the provider counted for
+// the last step in this context, and an estimate of what came after it.
+func (w *wake) size() (int, error) {
+	for i, it := range slices.Backward(w.items) {
+		if it.Kind != timeline.KindStep || it.Context != w.now.ID {
+			continue
+		}
+		var s timeline.Step
+		if err := it.Decode(&s); err != nil {
+			return 0, err
+		}
+		if s.Usage.Input > 0 {
+			return int(s.Usage.Input+s.Usage.Output) + w.voice.Tokens(w.items[i+1:]), nil
+		}
+	}
+	return w.voice.Tokens(w.items), nil
+}
+
+// recent is the index of the first entry to keep as it is: the latest that
+// take at most Keep tokens, and whatever the model has not seen yet.
+func (w *wake) recent(items []timeline.Entry) int {
+	from, room := len(items), w.r.Keep
+	for from > 0 {
+		if room -= w.voice.Tokens(items[from-1 : from]); room < 0 {
+			break
+		}
+		from--
+	}
+	last := lastOf(items, timeline.KindStep)
+	return min(from, max(last, 0))
+}
+
+// keep is what the next context goes on showing: the entries from recent on,
+// and the last thing that was heard. It begins with that, since not every
+// provider takes a conversation that begins with the agent's own step, and no
+// step is parted from its results.
+func keep(items []timeline.Entry, recent int) []timeline.Entry {
+	for recent > 0 && items[recent].Kind == timeline.KindResult {
+		recent--
+	}
+	heard := lastOf(items, timeline.KindHeard)
+	if heard >= 0 && heard < recent {
+		return append([]timeline.Entry{items[heard]}, items[recent:]...)
+	}
+	for recent < heard && items[recent].Kind != timeline.KindHeard {
+		recent++
+	}
+	return items[recent:]
+}
+
+func lastOf(items []timeline.Entry, kind string) int {
+	for i, it := range slices.Backward(items) {
+		if it.Kind == kind {
+			return i
+		}
+	}
+	return -1
+}

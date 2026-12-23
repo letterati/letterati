@@ -41,6 +41,9 @@ type wake struct {
 	// now is the context in use, and items what it shows.
 	now   timeline.Context
 	items []timeline.Entry
+	// tried says that a summary was asked for in vain; once in a wake is
+	// enough.
+	tried bool
 }
 
 func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
@@ -64,6 +67,9 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 			break
 		}
 		r.working(member)
+		if err := w.fit(); err != nil {
+			return err
+		}
 		step, s, err := w.think(cuts)
 		if err != nil {
 			return err
@@ -213,34 +219,50 @@ func unanswered(items []timeline.Entry) bool {
 	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep
 }
 
-// think makes one model call and writes down the step. The first one is the
-// moment the agent wakes for the first time.
-func (w *wake) think(cuts int) (int64, timeline.Step, error) {
+// answer is what a model said, and how it was asked.
+type answer struct {
+	llm.Result
+	target llm.Target
+	// note is what the request ended with.
+	note string
+	took time.Duration
+}
+
+// ask makes one model call that shows items. It writes nothing down.
+func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	target, err := w.r.Target(w.ctx)
 	if err != nil {
-		return 0, timeline.Step{}, err
+		return answer{}, err
 	}
 	if target.Provider == "" {
-		return 0, timeline.Step{}, &llm.Error{Kind: llm.KindNotConnected}
+		return answer{}, &llm.Error{Kind: llm.KindNotConnected}
 	}
 	began := w.r.Clock.Now()
-	note := w.voice.Now(began, zone(w.items))
-	req, err := w.voice.Request(w.now, w.items, note)
+	note := w.voice.Now(began, zone(items))
+	req, err := w.voice.Request(w.now, items, note)
 	if err != nil {
-		return 0, timeline.Step{}, err
+		return answer{}, err
 	}
+	req.NoTools = noTools
 	res, err := w.r.Model.Generate(w.ctx, target, req)
 	if e, ok := errors.AsType[*llm.Error](err); ok && e.Kind == llm.KindUnavailable {
 		// Most of these are over the moment they happen.
 		w.r.Log.Warn("a model call failed; once more", "model", target.String(), "err", err)
 		res, err = w.r.Model.Generate(w.ctx, target, req)
 	}
+	return answer{Result: res, target: target, note: note, took: w.r.Clock.Now().Sub(began)}, err
+}
+
+// think makes one model call and writes down the step. The first one is the
+// moment the agent wakes for the first time.
+func (w *wake) think(cuts int) (int64, timeline.Step, error) {
+	res, err := w.ask(w.items, false)
 	if err != nil {
 		return 0, timeline.Step{}, err
 	}
 	s := timeline.Step{
-		Provider: target.Provider, Model: target.Model, Text: res.Text, Reasoning: res.Reasoning, Calls: res.ToolCalls,
-		Cut: res.Truncated, Now: note, Usage: res.Usage, TookMS: w.r.Clock.Now().Sub(began).Milliseconds(),
+		Provider: res.target.Provider, Model: res.target.Model, Text: res.Text, Reasoning: res.Reasoning, Calls: res.ToolCalls,
+		Cut: res.Truncated, Now: res.note, Usage: res.Usage, TookMS: res.took.Milliseconds(),
 	}
 	if s.Cut {
 		// Reasoning that led to calls goes back only along with them.
@@ -258,7 +280,7 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 			return err
 		}
 		if s.Cut && cuts+1 < maxCuts {
-			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("cut")}); err != nil {
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("cut"), Once: true}); err != nil {
 				return err
 			}
 		}

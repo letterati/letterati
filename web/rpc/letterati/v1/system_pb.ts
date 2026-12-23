@@ -7,18 +7,29 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Agent } from "./agents_pb";
+import { file_letterati_v1_agents } from "./agents_pb";
+import type { Event } from "./conversations_pb";
+import { file_letterati_v1_conversations } from "./conversations_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file letterati/v1/system.proto.
  */
 export const file_letterati_v1_system: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiDgoMV2F0Y2hSZXF1ZXN0IlAKDVdhdGNoUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoCRIuCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDJTCg1TeXN0ZW1TZXJ2aWNlEkIKBVdhdGNoEhoubGV0dGVyYXRpLnYxLldhdGNoUmVxdWVzdBobLmxldHRlcmF0aS52MS5XYXRjaFJlc3BvbnNlMAFCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC1N5c3RlbVByb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiLAoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQFCCAoGX2FmdGVyIq4BCg1XYXRjaFJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSLgoKc3RhcnRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIwoGYWdlbnRzGAMgAygLMhMubGV0dGVyYXRpLnYxLkFnZW50EiMKBmV2ZW50cxgEIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBISCgpsYXN0X2V2ZW50GAUgASgDMlMKDVN5c3RlbVNlcnZpY2USQgoFV2F0Y2gSGi5sZXR0ZXJhdGkudjEuV2F0Y2hSZXF1ZXN0GhsubGV0dGVyYXRpLnYxLldhdGNoUmVzcG9uc2UwAUKtAQoQY29tLmxldHRlcmF0aS52MUILU3lzdGVtUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations]);
 
 /**
  * @generated from message letterati.v1.WatchRequest
  */
 export type WatchRequest = Message<"letterati.v1.WatchRequest"> & {
+  /**
+   * The last event the page was told of: it hears what followed. Without it,
+   * it hears what happens from now on.
+   *
+   * @generated from field: optional int64 after = 1;
+   */
+  after?: bigint | undefined;
 };
 
 /**
@@ -41,6 +52,27 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
    * @generated from field: google.protobuf.Timestamp started_at = 2;
    */
   startedAt?: Timestamp | undefined;
+
+  /**
+   * All there are, the oldest first.
+   *
+   * @generated from field: repeated letterati.v1.Agent agents = 3;
+   */
+  agents: Agent[];
+
+  /**
+   * What happened since the last answer, in any conversation.
+   *
+   * @generated from field: repeated letterati.v1.Event events = 4;
+   */
+  events: Event[];
+
+  /**
+   * What to give as after when the stream has to be opened again.
+   *
+   * @generated from field: int64 last_event = 5;
+   */
+  lastEvent: bigint;
 };
 
 /**
@@ -57,8 +89,10 @@ export const WatchResponseSchema: GenMessage<WatchResponse> = /*@__PURE__*/
  */
 export const SystemService: GenService<{
   /**
-   * Watch says which core is running, at once and then again as a heartbeat,
-   * so the Web UI can tell that it is connected and when the core restarted.
+   * Watch tells a page all that changes, at once and then whenever it does.
+   * It also answers now and then when nothing did, so that the page can tell
+   * that it is connected. It is the only stream there is: over plain HTTP a
+   * browser opens six connections to one address, for all its tabs together.
    *
    * @generated from rpc letterati.v1.SystemService.Watch
    */

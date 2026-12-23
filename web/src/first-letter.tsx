@@ -14,20 +14,20 @@ import {
   useState,
 } from "react"
 
-import type { Agent, Letter } from "@rpc/letterati/v1/agents_pb"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
 import { FirstModel, useReady } from "@/first-model"
-import { useAgents, useEvents, write } from "@/lib/agents"
+import { Composer } from "@/composer"
+import { Slow } from "@/elapsed"
+import { date, type Sheet, Written } from "@/letter"
+import { useAgents, write } from "@/lib/agents"
 import { type Draft, dropDraft, isBlank, isUntouched, pen, useDraft } from "@/lib/draft"
-import { locale } from "@/lib/look"
+import { locale, touch } from "@/lib/look"
 import { explain, type Reason } from "@/lib/models"
+import { useTalk, zone } from "@/lib/talk"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { Button, buttonVariants } from "@/ui/button"
-
-/** With a finger, taking the focus brings up the keyboard over the page. */
-const touch = matchMedia("(hover: none)").matches
-const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** An agent is woken by a letter, whose form already asks for all that is
  * needed: whom it is to, who signs, where and when. The page stays the same
@@ -35,7 +35,7 @@ const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 export function FirstLetter() {
   const agents = useAgents()
   const agent = agents?.[0]
-  const events = useEvents(agent?.mainConversationId)
+  const events = useTalk(agent?.mainConversationId)?.events
   const draft = useDraft()
   const first = events?.find((e) => e.body.case === "letter")
   const sent = first?.body.case === "letter" ? first.body.value : undefined
@@ -106,28 +106,37 @@ export function FirstLetter() {
   const trouble = agent.problem && !agent.workingSince ? explain(agent.problem) : undefined
   return (
     <Page name={agent.name} hue={agent.hue} state="met" status={met(agent, said.length > 0)}>
-      {({ words }) =>
-        (said.length > 0 || trouble) && (
-          <div
-            ref={words}
-            className="mt-9 grid max-w-[min(34em,100%)] justify-items-center gap-8 text-center text-[20px] max-md:mt-7 max-md:text-[18px]"
-          >
-            {said.length > 0 && (
-              <div className="message grid gap-4 text-[1em]! leading-[1.7]! text-balance break-words whitespace-pre-line">
-                {said.map(({ id, text }) => (
-                  <p key={id}>{text}</p>
-                ))}
-              </div>
-            )}
-            {trouble && (
-              <div className="grid gap-3">
-                <Why reason={trouble} />
-                <p className="label text-muted-foreground">{m.first_tries_again()}</p>
-              </div>
-            )}
+      {({ portrait, box, words }) => (
+        <>
+          {(said.length > 0 || trouble) && (
+            <div
+              ref={words}
+              className="mt-9 grid max-w-[min(34em,100%)] justify-items-center gap-8 text-center text-[20px] max-md:mt-7 max-md:text-[18px]"
+            >
+              {said.length > 0 && (
+                <div className="message grid gap-4 text-[1em]! leading-[1.7]! text-balance break-words whitespace-pre-line">
+                  {said.map(({ id, text }) => (
+                    <p key={id}>{text}</p>
+                  ))}
+                </div>
+              )}
+              {trouble && (
+                <div className="grid gap-3">
+                  <Why reason={trouble} />
+                  <p className="label text-muted-foreground">{m.first_tries_again()}</p>
+                </div>
+              )}
+            </div>
+          )}
+          <div ref={box} className="mt-10 w-full max-w-165 max-md:mt-8">
+            <Composer
+              agent={agent}
+              from={portrait}
+              placeholder={said.length > 0 ? m.first_answer() : m.first_speak()}
+            />
           </div>
-        )
-      }
+        </>
+      )}
     </Page>
   )
 }
@@ -199,7 +208,7 @@ function Writing({ trouble }: { trouble?: Reason }) {
   )
 }
 
-type Place = RefObject<HTMLDivElement | null>
+type Place = RefObject<HTMLElement | null>
 
 /** The portrait with its light, which stays while the rest changes. Before
  * the agent wakes nobody is there, so the light is only engraved. Then it
@@ -215,7 +224,11 @@ function Page({
   hue?: number
   state: "writing" | "reading" | "met"
   status: ReactNode
-  children(at: { box: Place; words: Place }): ReactNode
+  children(at: {
+    portrait: Place
+    box: RefObject<HTMLDivElement | null>
+    words: RefObject<HTMLDivElement | null>
+  }): ReactNode
 }) {
   const portrait = useRef<HTMLSpanElement>(null)
   const title = useRef<HTMLDivElement>(null)
@@ -284,7 +297,7 @@ function Page({
             {!writing && <h1 className="heading-2">{name}</h1>}
             <output className="ui text-muted-foreground">{status}</output>
           </div>
-          {children({ box, words })}
+          {children({ portrait, box, words })}
         </div>
       </div>
     </div>
@@ -293,41 +306,6 @@ function Page({
 
 const sheet = "border bg-card px-11 pt-9 pb-8 max-md:px-5 max-md:pt-6 max-md:pb-6"
 const bare = "bg-transparent outline-none placeholder:text-muted-foreground/75"
-
-/** A dateline in the language of the page. */
-const date = (at: number, timeZone: string) => {
-  const options = { year: "numeric", month: "long", day: "numeric" } as const
-  try {
-    return new Date(at).toLocaleDateString(locale.get(), { ...options, timeZone })
-  } catch {
-    // The core may know zones this browser does not.
-    return new Date(at).toLocaleDateString(locale.get(), options)
-  }
-}
-
-type Sheet = Pick<Letter, "to" | "text" | "sign" | "place">
-
-/** The letter as it was sent. */
-function Written({ letter, at, zone: where }: { letter: Sheet; at?: number; zone?: string }) {
-  const day = at && date(at, where || zone)
-  return (
-    <>
-      <p className="heading-2 flex items-baseline gap-2.5">
-        <span>{m.first_to()}</span>
-        <span className="min-w-0 break-words">{letter.to}</span>
-      </p>
-      <p className="letter mt-4 break-words whitespace-pre-line">{letter.text}</p>
-      <div className="mt-7 text-right">
-        {letter.sign && <p className="letter">{letter.sign}</p>}
-        <p className="note text-muted-foreground">
-          {letter.place && day
-            ? m.first_dateline({ place: letter.place, date: day })
-            : letter.place || day}
-        </p>
-      </div>
-    </>
-  )
-}
 
 function Write({
   draft,
@@ -463,23 +441,5 @@ function Write({
         </Button>
       </div>
     </form>
-  )
-}
-
-/** For how long already, once it takes longer than one would wait without a
- * word. */
-function Slow({ from }: { from: number }) {
-  const [seconds, setSeconds] = useState(() => Math.floor((Date.now() - from) / 1000))
-  useEffect(() => {
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - from) / 1000)), 1000)
-    return () => clearInterval(timer)
-  }, [from])
-  if (seconds < 15) return null
-  return (
-    <span className="tabular-nums">
-      {seconds < 60
-        ? m.first_slow_seconds({ seconds })
-        : m.first_slow_minutes({ minutes: Math.floor(seconds / 60), seconds: seconds % 60 })}
-    </span>
   )
 }

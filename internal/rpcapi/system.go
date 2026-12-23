@@ -7,22 +7,63 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
-// heartbeat is shorter than the idle timeouts of common reverse proxies.
+// heartbeat is shorter than the idle timeouts of common reverse proxies,
+// which cut a line that carries nothing for long.
 const heartbeat = 15 * time.Second
 
 type system struct{ Options }
 
-func (s *system) Watch(ctx context.Context, _ *connect.Request[letterativ1.WatchRequest], stream *connect.ServerStream[letterativ1.WatchResponse]) error {
-	for {
-		if err := stream.Send(&letterativ1.WatchResponse{Version: s.Version, StartedAt: timestamppb.New(s.StartedAt)}); err != nil {
+func (s *system) Watch(ctx context.Context, req *connect.Request[letterativ1.WatchRequest], stream *connect.ServerStream[letterativ1.WatchResponse]) error {
+	last := req.Msg.GetAfter()
+	if req.Msg.After == nil {
+		var err error
+		if last, err = dbq.New(s.Pool).LastEvent(ctx); err != nil {
 			return err
 		}
-		if err := clock.Sleep(ctx, s.Clock, heartbeat); err != nil {
+	}
+	for {
+		ring := s.Bell.Next()
+		found, err := events.After(ctx, s.Pool, last, pageSize)
+		if err == nil {
+			err = s.tell(ctx, stream, found, &last)
+		}
+		if ctx.Err() != nil {
 			return nil // the page left, or the core is stopping
 		}
+		if err != nil {
+			return err
+		}
+		if len(found) == pageSize {
+			continue // there may be more
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ring:
+		case <-s.Clock.After(heartbeat):
+		}
 	}
+}
+
+func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterativ1.WatchResponse], found []events.Event, last *int64) error {
+	list, err := s.Agents.List(ctx)
+	if err != nil {
+		return err
+	}
+	if len(found) > 0 {
+		*last = found[len(found)-1].ID
+	}
+	res := &letterativ1.WatchResponse{Version: s.Version, StartedAt: timestamppb.New(s.StartedAt), LastEvent: *last}
+	for _, a := range list {
+		res.Agents = append(res.Agents, s.agent(a))
+	}
+	if res.Events, err = told(found, list); err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

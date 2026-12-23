@@ -25,10 +25,14 @@ import (
 )
 
 var (
-	// ErrInvalid means that a letter lacks a name or is far too long.
-	ErrInvalid = errors.New("a letter needs a name, and has its limits")
+	// ErrInvalid means that a letter lacks a name, that a message has no
+	// words, or that either is far too long.
+	ErrInvalid = errors.New("it lacks what it needs, or is too long")
 	// ErrExists means that the letter has been read, or is being read.
 	ErrExists = errors.New("the agent has its first letter already")
+	// ErrNobody means that there is no such conversation, or nobody awake
+	// in it.
+	ErrNobody = errors.New("nobody is there to hear it")
 )
 
 const (
@@ -82,20 +86,31 @@ type First struct {
 
 func (f *First) clean() error {
 	for _, s := range []*string{&f.To, &f.Sign, &f.Place, &f.Text, &f.About} {
-		*s = strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(*s, "\x00", ""), ""))
+		*s = clean(*s)
 	}
 	for _, s := range []string{f.To, f.Sign, f.Place} {
 		if utf8.RuneCountInString(s) > maxName || strings.ContainsAny(s, "\r\n") {
 			return ErrInvalid
 		}
 	}
-	if _, err := time.LoadLocation(f.TZ); err != nil {
-		f.TZ = ""
-	}
+	f.TZ = known(f.TZ)
 	if f.To == "" || utf8.RuneCountInString(f.Text)+utf8.RuneCountInString(f.About) > maxText || !slices.Contains(prompt.Languages, f.Language) {
 		return ErrInvalid
 	}
 	return nil
+}
+
+// clean leaves out what Postgres cannot keep, and the space around it.
+func clean(s string) string {
+	return strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), ""))
+}
+
+// known is the zone, or nothing when it is none.
+func known(tz string) string {
+	if _, err := time.LoadLocation(tz); err != nil {
+		return ""
+	}
+	return tz
 }
 
 // Write makes an agent and sends it its first letter, which wakes it. A
@@ -239,6 +254,80 @@ func fromRow(p dbq.Person, r dbq.Agent, member uuid.UUID) (Agent, error) {
 		}
 	}
 	return a, nil
+}
+
+// Said is something the user says in a conversation.
+type Said struct {
+	Conversation uuid.UUID
+	// ID is the page's own for it. It counts once, however often it comes.
+	ID   uuid.UUID
+	Text string
+	TZ   string
+}
+
+// UserRequest is the request id of what the user said, before the page's own.
+const UserRequest = "user:"
+
+// Say records what the user says and delivers it to the agents there. One
+// that failed tries again with it.
+func (s *Store) Say(ctx context.Context, m Said) error {
+	m.Text, m.TZ = clean(m.Text), known(m.TZ)
+	if m.Text == "" || utf8.RuneCountInString(m.Text) > maxText {
+		return ErrInvalid
+	}
+	now := s.clock.Now()
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		members, err := dbq.New(tx).MembersOf(ctx, m.Conversation)
+		if err != nil {
+			return err
+		}
+		var author uuid.UUID
+		var to []uuid.UUID
+		for _, one := range members {
+			switch {
+			case one.Kind == "user":
+				author = one.ID
+			case one.Awake:
+				to = append(to, one.ID)
+			}
+		}
+		if author == uuid.Nil || len(to) == 0 {
+			return ErrNobody
+		}
+		id, fresh, err := events.Record(ctx, tx, events.New{
+			RequestID: UserRequest + m.ID.String(), Kind: events.KindMessage, Conversation: m.Conversation, Author: author,
+			Payload: events.Message{Text: m.Text}, At: now, TZ: m.TZ,
+		})
+		if err != nil || !fresh {
+			return err
+		}
+		for _, member := range to {
+			if err := events.Deliver(ctx, tx, id, member, now, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, ErrNobody) {
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("say something: %w", err)
+	}
+	s.bell.Ring()
+	return nil
+}
+
+// TryAgain wakes the agents that wait after a failure now.
+func (s *Store) TryAgain(ctx context.Context) error {
+	n, err := dbq.New(s.pool).HurryWakes(ctx, s.clock.Now())
+	if err != nil {
+		return fmt.Errorf("wake the agents that failed: %w", err)
+	}
+	if n > 0 {
+		s.bell.Ring()
+	}
+	return nil
 }
 
 // SetLanguage makes the agents' instructions follow the Web UI's language.

@@ -1,5 +1,7 @@
 -- name: LockInstallation :exec
--- Agents are made one after another.
+-- Agents are made and events recorded one after another. An event then gets
+-- its id in the order they become visible, and whoever reads on from one
+-- misses none.
 SELECT 1 FROM installation FOR UPDATE;
 
 -- name: PutUser :one
@@ -18,6 +20,13 @@ INSERT INTO conversations (id, created_at) VALUES (@id, @now);
 
 -- name: CreateMember :exec
 INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @conversation_id, @person_id, @now);
+
+-- name: MembersOf :many
+SELECT m.id, p.kind, a.awake_at IS NOT NULL AS awake
+FROM members m
+JOIN persons p ON p.id = m.person_id
+LEFT JOIN agents a ON a.person_id = m.person_id
+WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL;
 
 -- name: PutAgent :exec
 INSERT INTO agents (person_id, main_conversation_id, about, user_name, language)

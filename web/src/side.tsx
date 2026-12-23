@@ -50,7 +50,11 @@ function First() {
   if (!agents) return null
   const agent = agents.find((a) => a.awake)
   return (
-    <Link to="/" className={cn(row, "h-11")}>
+    <Link
+      to="/"
+      activeOptions={{ exact: true }}
+      className={cn(row, "h-11 aria-[current=page]:bg-sidebar-accent")}
+    >
       {agent ? (
         <Seal name={agent.name} hue={agent.hue} size={28} />
       ) : (

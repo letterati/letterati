@@ -35,7 +35,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250"}} {
 			for _, n := range want {
 				for _, w := range []words{{When: "now"}, {When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train"}} {
-					if w.Text == "" && (n == "message" || n == "note") {
+					if w.Text == "" && (n == "message" || n == "note" || n == "summary") {
 						continue // there is always one
 					}
 					if got := v.write(n, w); strings.TrimSpace(got) != got || got == "" || strings.Contains(got, "\n\n\n") {

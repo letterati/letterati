@@ -31,6 +31,8 @@ const (
 	KindStep   = "step"   // Step
 	KindResult = "result" // Result
 	KindNote   = "note"   // Note
+	// KindSummary is a Summary.
+	KindSummary = "summary"
 )
 
 // Step is what one model call wrote. Its text is thought: nobody is told.
@@ -61,6 +63,22 @@ type Result struct {
 // Note is something the core tells the agent.
 type Note struct {
 	Text string `json:"text"`
+	// Once means that it was of use only where it stood: the context after
+	// this one leaves it out.
+	Once bool `json:"once,omitempty"`
+}
+
+// Summary is what the agent wrote down of a stretch of thinking before the
+// older part of it went out of its sight. It is written once and never summed
+// up again, which would wear it down.
+type Summary struct {
+	Text string `json:"text"`
+	// TZ is the zone the user was in.
+	TZ       string    `json:"tz,omitempty"`
+	Provider string    `json:"provider"`
+	Model    string    `json:"model"`
+	Usage    llm.Usage `json:"usage"`
+	TookMS   int64     `json:"took_ms"`
 }
 
 // Entry is one entry of a timeline.
@@ -68,6 +86,8 @@ type Entry struct {
 	Seq     int64
 	Kind    string
 	KnownAt time.Time
+	// Context is the one it came about in.
+	Context uuid.UUID
 	// Event is what a heard or said entry points at.
 	Event *events.Event
 	Body  json.RawMessage
@@ -207,7 +227,7 @@ func Items(ctx context.Context, q dbq.DBTX, c uuid.UUID) ([]Entry, error) {
 	}
 	out := make([]Entry, len(rows))
 	for i, r := range rows {
-		out[i] = Entry{Seq: r.Timeline.Seq, Kind: r.Timeline.Kind, KnownAt: r.Timeline.KnownAt, Body: r.Timeline.Body}
+		out[i] = Entry{Seq: r.Timeline.Seq, Kind: r.Timeline.Kind, KnownAt: r.Timeline.KnownAt, Context: r.Timeline.ContextID, Body: r.Timeline.Body}
 		if r.Timeline.EventID != nil {
 			out[i].Event = byID[*r.Timeline.EventID]
 		}

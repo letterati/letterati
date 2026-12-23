@@ -15,48 +15,104 @@ import type { Message as Message$1 } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/conversations.proto.
  */
 export const file_letterati_v1_conversations: GenFile = /*@__PURE__*/
-  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIkIKGFdhdGNoQ29udmVyc2F0aW9uUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSDQoFYWZ0ZXIYAiABKAMiQAoZV2F0Y2hDb252ZXJzYXRpb25SZXNwb25zZRIjCgZldmVudHMYASADKAsyEy5sZXR0ZXJhdGkudjEuRXZlbnQiFwoHTWVzc2FnZRIMCgR0ZXh0GAEgASgJIroBCgVFdmVudBIKCgJpZBgBIAEoAxIQCghhZ2VudF9pZBgCIAEoCRImCgJhdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJdGltZV96b25lGAQgASgJEiYKBmxldHRlchgFIAEoCzIULmxldHRlcmF0aS52MS5MZXR0ZXJIABIoCgdtZXNzYWdlGAYgASgLMhUubGV0dGVyYXRpLnYxLk1lc3NhZ2VIAEIGCgRib2R5Mn0KE0NvbnZlcnNhdGlvblNlcnZpY2USZgoRV2F0Y2hDb252ZXJzYXRpb24SJi5sZXR0ZXJhdGkudjEuV2F0Y2hDb252ZXJzYXRpb25SZXF1ZXN0GicubGV0dGVyYXRpLnYxLldhdGNoQ29udmVyc2F0aW9uUmVzcG9uc2UwAUK0AQoQY29tLmxldHRlcmF0aS52MUISQ29udmVyc2F0aW9uc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
+  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIjwKEUxpc3RFdmVudHNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAMiRwoSTGlzdEV2ZW50c1Jlc3BvbnNlEiMKBmV2ZW50cxgBIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBIMCgRtb3JlGAIgASgIIlIKClNheVJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEgoKAmlkGAIgASgJEgwKBHRleHQYAyABKAkSEQoJdGltZV96b25lGAQgASgJIg0KC1NheVJlc3BvbnNlIhcKB01lc3NhZ2USDAoEdGV4dBgBIAEoCSLkAQoFRXZlbnQSCgoCaWQYASABKAMSEAoIYWdlbnRfaWQYAiABKAkSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXRpbWVfem9uZRgEIAEoCRImCgZsZXR0ZXIYBSABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVySAASKAoHbWVzc2FnZRgGIAEoCzIVLmxldHRlcmF0aS52MS5NZXNzYWdlSAASDwoHc2VudF9pZBgHIAEoCRIXCg9jb252ZXJzYXRpb25faWQYCCABKAlCBgoEYm9keTKiAQoTQ29udmVyc2F0aW9uU2VydmljZRJPCgpMaXN0RXZlbnRzEh8ubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXNwb25zZRI6CgNTYXkSGC5sZXR0ZXJhdGkudjEuU2F5UmVxdWVzdBoZLmxldHRlcmF0aS52MS5TYXlSZXNwb25zZUK0AQoQY29tLmxldHRlcmF0aS52MUISQ29udmVyc2F0aW9uc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
 
 /**
- * @generated from message letterati.v1.WatchConversationRequest
+ * @generated from message letterati.v1.ListEventsRequest
  */
-export type WatchConversationRequest = Message$1<"letterati.v1.WatchConversationRequest"> & {
+export type ListEventsRequest = Message$1<"letterati.v1.ListEventsRequest"> & {
   /**
    * @generated from field: string conversation_id = 1;
    */
   conversationId: string;
 
   /**
-   * The last event the page has; 0 for none.
+   * 0 for the latest.
    *
-   * @generated from field: int64 after = 2;
+   * @generated from field: int64 before = 2;
    */
-  after: bigint;
+  before: bigint;
 };
 
 /**
- * Describes the message letterati.v1.WatchConversationRequest.
- * Use `create(WatchConversationRequestSchema)` to create a new message.
+ * Describes the message letterati.v1.ListEventsRequest.
+ * Use `create(ListEventsRequestSchema)` to create a new message.
  */
-export const WatchConversationRequestSchema: GenMessage<WatchConversationRequest> = /*@__PURE__*/
+export const ListEventsRequestSchema: GenMessage<ListEventsRequest> = /*@__PURE__*/
   messageDesc(file_letterati_v1_conversations, 0);
 
 /**
- * @generated from message letterati.v1.WatchConversationResponse
+ * @generated from message letterati.v1.ListEventsResponse
  */
-export type WatchConversationResponse = Message$1<"letterati.v1.WatchConversationResponse"> & {
+export type ListEventsResponse = Message$1<"letterati.v1.ListEventsResponse"> & {
   /**
    * @generated from field: repeated letterati.v1.Event events = 1;
    */
   events: Event[];
+
+  /**
+   * Whether there are more before the first of them.
+   *
+   * @generated from field: bool more = 2;
+   */
+  more: boolean;
 };
 
 /**
- * Describes the message letterati.v1.WatchConversationResponse.
- * Use `create(WatchConversationResponseSchema)` to create a new message.
+ * Describes the message letterati.v1.ListEventsResponse.
+ * Use `create(ListEventsResponseSchema)` to create a new message.
  */
-export const WatchConversationResponseSchema: GenMessage<WatchConversationResponse> = /*@__PURE__*/
+export const ListEventsResponseSchema: GenMessage<ListEventsResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_conversations, 1);
+
+/**
+ * @generated from message letterati.v1.SayRequest
+ */
+export type SayRequest = Message$1<"letterati.v1.SayRequest"> & {
+  /**
+   * @generated from field: string conversation_id = 1;
+   */
+  conversationId: string;
+
+  /**
+   * A UUID the page gives it.
+   *
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string text = 3;
+   */
+  text: string;
+
+  /**
+   * The IANA name of the zone it is written in.
+   *
+   * @generated from field: string time_zone = 4;
+   */
+  timeZone: string;
+};
+
+/**
+ * Describes the message letterati.v1.SayRequest.
+ * Use `create(SayRequestSchema)` to create a new message.
+ */
+export const SayRequestSchema: GenMessage<SayRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_conversations, 2);
+
+/**
+ * @generated from message letterati.v1.SayResponse
+ */
+export type SayResponse = Message$1<"letterati.v1.SayResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.SayResponse.
+ * Use `create(SayResponseSchema)` to create a new message.
+ */
+export const SayResponseSchema: GenMessage<SayResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_conversations, 3);
 
 /**
  * @generated from message letterati.v1.Message
@@ -73,7 +129,7 @@ export type Message = Message$1<"letterati.v1.Message"> & {
  * Use `create(MessageSchema)` to create a new message.
  */
 export const MessageSchema: GenMessage<Message> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 2);
+  messageDesc(file_letterati_v1_conversations, 4);
 
 /**
  * @generated from message letterati.v1.Event
@@ -119,6 +175,19 @@ export type Event = Message$1<"letterati.v1.Event"> & {
     value: Message;
     case: "message";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * What the page that sent it gave as its id; empty when it is not a message
+   * from the user.
+   *
+   * @generated from field: string sent_id = 7;
+   */
+  sentId: string;
+
+  /**
+   * @generated from field: string conversation_id = 8;
+   */
+  conversationId: string;
 };
 
 /**
@@ -126,7 +195,7 @@ export type Event = Message$1<"letterati.v1.Event"> & {
  * Use `create(EventSchema)` to create a new message.
  */
 export const EventSchema: GenMessage<Event> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 3);
+  messageDesc(file_letterati_v1_conversations, 5);
 
 /**
  * ConversationService is about what is said.
@@ -135,15 +204,27 @@ export const EventSchema: GenMessage<Event> = /*@__PURE__*/
  */
 export const ConversationService: GenService<{
   /**
-   * WatchConversation sends the events behind one of them, and then every
-   * new one. An answer may have nothing in it.
+   * ListEvents returns the latest events, or those right before one of them.
+   * SystemService.Watch tells the ones that follow.
    *
-   * @generated from rpc letterati.v1.ConversationService.WatchConversation
+   * @generated from rpc letterati.v1.ConversationService.ListEvents
    */
-  watchConversation: {
-    methodKind: "server_streaming";
-    input: typeof WatchConversationRequestSchema;
-    output: typeof WatchConversationResponseSchema;
+  listEvents: {
+    methodKind: "unary";
+    input: typeof ListEventsRequestSchema;
+    output: typeof ListEventsResponseSchema;
+  },
+  /**
+   * Say sends a message from the user. It counts once, however often it is
+   * sent. It fails with InvalidArgument for one that is empty or too long,
+   * and with FailedPrecondition when no agent there is awake.
+   *
+   * @generated from rpc letterati.v1.ConversationService.Say
+   */
+  say: {
+    methodKind: "unary";
+    input: typeof SayRequestSchema;
+    output: typeof SayResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_letterati_v1_conversations, 0);

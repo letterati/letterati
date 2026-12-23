@@ -44,7 +44,9 @@ type Event struct {
 	// Author is the person who did it; Nil when nobody did.
 	Author  uuid.UUID
 	Payload json.RawMessage
-	At      time.Time
+	// RequestID is what whoever did it called it.
+	RequestID string
+	At        time.Time
 	// TZ is the zone it happened in; empty when that is unknown.
 	TZ string
 }
@@ -76,6 +78,9 @@ func Record(ctx context.Context, tx pgx.Tx, n New) (int64, bool, error) {
 	payload, err := json.Marshal(n.Payload)
 	if err != nil {
 		return 0, false, err
+	}
+	if err := dbq.New(tx).LockInstallation(ctx); err != nil {
+		return 0, false, fmt.Errorf("record event %s: %w", n.RequestID, err)
 	}
 	id, err := dbq.New(tx).InsertEvent(ctx, dbq.InsertEventParams{
 		RequestID: n.RequestID, Kind: n.Kind, ConversationID: &n.Conversation, AuthorID: &n.Author,
@@ -113,11 +118,11 @@ func Deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, now 
 	return nil
 }
 
-// After lists the events of a conversation behind one of them, in order.
-func After(ctx context.Context, db dbq.DBTX, conversation uuid.UUID, id int64) ([]Event, error) {
-	rows, err := dbq.New(db).EventsAfter(ctx, dbq.EventsAfterParams{ConversationID: &conversation, After: id})
+// After lists the first events behind one, of all conversations, in order.
+func After(ctx context.Context, db dbq.DBTX, id int64, most int) ([]Event, error) {
+	rows, err := dbq.New(db).EventsAfter(ctx, dbq.EventsAfterParams{After: id, Most: int32(most)}) //nolint:gosec // a page
 	if err != nil {
-		return nil, fmt.Errorf("events of conversation %s: %w", conversation, err)
+		return nil, fmt.Errorf("events after %d: %w", id, err)
 	}
 	out := make([]Event, len(rows))
 	for i, r := range rows {
@@ -126,9 +131,26 @@ func After(ctx context.Context, db dbq.DBTX, conversation uuid.UUID, id int64) (
 	return out, nil
 }
 
+// Before lists the last events of a conversation before one of them, in
+// order, and whether there are more before those. An id of 0 is the end of the
+// conversation.
+func Before(ctx context.Context, db dbq.DBTX, conversation uuid.UUID, id int64, most int) ([]Event, bool, error) {
+	rows, err := dbq.New(db).EventsBefore(ctx, dbq.EventsBeforeParams{ConversationID: &conversation, Before: id, Most: int32(most) + 1}) //nolint:gosec // a page
+	if err != nil {
+		return nil, false, fmt.Errorf("events of conversation %s: %w", conversation, err)
+	}
+	more := len(rows) > most
+	rows = rows[:min(len(rows), most)]
+	out := make([]Event, len(rows))
+	for i, r := range rows {
+		out[len(rows)-1-i] = FromRow(r.Event, r.Author)
+	}
+	return out, more, nil
+}
+
 // FromRow is an event as stored, with the person who did it.
 func FromRow(r dbq.Event, author *uuid.UUID) Event {
-	e := Event{ID: r.ID, Kind: r.Kind, Payload: r.Payload, At: r.OccurredAt, TZ: r.Tz}
+	e := Event{ID: r.ID, Kind: r.Kind, RequestID: r.RequestID, Payload: r.Payload, At: r.OccurredAt, TZ: r.Tz}
 	if r.ConversationID != nil {
 		e.Conversation = *r.ConversationID
 	}

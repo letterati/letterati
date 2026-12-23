@@ -15,37 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/agents.proto.
  */
 export const file_letterati_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvYWdlbnRzLnByb3RvEgxsZXR0ZXJhdGkudjEiFAoSV2F0Y2hBZ2VudHNSZXF1ZXN0IjoKE1dhdGNoQWdlbnRzUmVzcG9uc2USIwoGYWdlbnRzGAEgAygLMhMubGV0dGVyYXRpLnYxLkFnZW50ItcBCgVBZ2VudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBWFib3V0GAMgASgJEhAKA2h1ZRgEIAEoBUgAiAEBEg0KBWF3YWtlGAUgASgIEjEKDXdvcmtpbmdfc2luY2UYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB3Byb2JsZW0YByABKAsyGi5sZXR0ZXJhdGkudjEuTW9kZWxQcm9ibGVtEhwKFG1haW5fY29udmVyc2F0aW9uX2lkGAggASgJQgYKBF9odWUiPwoGTGV0dGVyEgoKAnRvGAEgASgJEgwKBHRleHQYAiABKAkSDAoEc2lnbhgDIAEoCRINCgVwbGFjZRgEIAEoCSJzChdXcml0ZUZpcnN0TGV0dGVyUmVxdWVzdBIkCgZsZXR0ZXIYASABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVyEg0KBWFib3V0GAIgASgJEhAKCGxhbmd1YWdlGAMgASgJEhEKCXRpbWVfem9uZRgEIAEoCSIaChhXcml0ZUZpcnN0TGV0dGVyUmVzcG9uc2UiJgoSU2V0TGFuZ3VhZ2VSZXF1ZXN0EhAKCGxhbmd1YWdlGAEgASgJIhUKE1NldExhbmd1YWdlUmVzcG9uc2UymwIKDEFnZW50U2VydmljZRJUCgtXYXRjaEFnZW50cxIgLmxldHRlcmF0aS52MS5XYXRjaEFnZW50c1JlcXVlc3QaIS5sZXR0ZXJhdGkudjEuV2F0Y2hBZ2VudHNSZXNwb25zZTABEmEKEFdyaXRlRmlyc3RMZXR0ZXISJS5sZXR0ZXJhdGkudjEuV3JpdGVGaXJzdExldHRlclJlcXVlc3QaJi5sZXR0ZXJhdGkudjEuV3JpdGVGaXJzdExldHRlclJlc3BvbnNlElIKC1NldExhbmd1YWdlEiAubGV0dGVyYXRpLnYxLlNldExhbmd1YWdlUmVxdWVzdBohLmxldHRlcmF0aS52MS5TZXRMYW5ndWFnZVJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtBZ2VudHNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_models]);
-
-/**
- * @generated from message letterati.v1.WatchAgentsRequest
- */
-export type WatchAgentsRequest = Message<"letterati.v1.WatchAgentsRequest"> & {
-};
-
-/**
- * Describes the message letterati.v1.WatchAgentsRequest.
- * Use `create(WatchAgentsRequestSchema)` to create a new message.
- */
-export const WatchAgentsRequestSchema: GenMessage<WatchAgentsRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 0);
-
-/**
- * @generated from message letterati.v1.WatchAgentsResponse
- */
-export type WatchAgentsResponse = Message<"letterati.v1.WatchAgentsResponse"> & {
-  /**
-   * @generated from field: repeated letterati.v1.Agent agents = 1;
-   */
-  agents: Agent[];
-};
-
-/**
- * Describes the message letterati.v1.WatchAgentsResponse.
- * Use `create(WatchAgentsResponseSchema)` to create a new message.
- */
-export const WatchAgentsResponseSchema: GenMessage<WatchAgentsResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 1);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvYWdlbnRzLnByb3RvEgxsZXR0ZXJhdGkudjEi1wEKBUFnZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFYWJvdXQYAyABKAkSEAoDaHVlGAQgASgFSACIAQESDQoFYXdha2UYBSABKAgSMQoNd29ya2luZ19zaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgHIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SHAoUbWFpbl9jb252ZXJzYXRpb25faWQYCCABKAlCBgoEX2h1ZSI/CgZMZXR0ZXISCgoCdG8YASABKAkSDAoEdGV4dBgCIAEoCRIMCgRzaWduGAMgASgJEg0KBXBsYWNlGAQgASgJInMKF1dyaXRlRmlyc3RMZXR0ZXJSZXF1ZXN0EiQKBmxldHRlchgBIAEoCzIULmxldHRlcmF0aS52MS5MZXR0ZXISDQoFYWJvdXQYAiABKAkSEAoIbGFuZ3VhZ2UYAyABKAkSEQoJdGltZV96b25lGAQgASgJIhoKGFdyaXRlRmlyc3RMZXR0ZXJSZXNwb25zZSImChJTZXRMYW5ndWFnZVJlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkiFQoTU2V0TGFuZ3VhZ2VSZXNwb25zZSIRCg9UcnlBZ2FpblJlcXVlc3QiEgoQVHJ5QWdhaW5SZXNwb25zZTKQAgoMQWdlbnRTZXJ2aWNlEmEKEFdyaXRlRmlyc3RMZXR0ZXISJS5sZXR0ZXJhdGkudjEuV3JpdGVGaXJzdExldHRlclJlcXVlc3QaJi5sZXR0ZXJhdGkudjEuV3JpdGVGaXJzdExldHRlclJlc3BvbnNlElIKC1NldExhbmd1YWdlEiAubGV0dGVyYXRpLnYxLlNldExhbmd1YWdlUmVxdWVzdBohLmxldHRlcmF0aS52MS5TZXRMYW5ndWFnZVJlc3BvbnNlEkkKCFRyeUFnYWluEh0ubGV0dGVyYXRpLnYxLlRyeUFnYWluUmVxdWVzdBoeLmxldHRlcmF0aS52MS5UcnlBZ2FpblJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtBZ2VudHNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.Agent
@@ -110,7 +80,7 @@ export type Agent = Message<"letterati.v1.Agent"> & {
  * Use `create(AgentSchema)` to create a new message.
  */
 export const AgentSchema: GenMessage<Agent> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 2);
+  messageDesc(file_letterati_v1_agents, 0);
 
 /**
  * @generated from message letterati.v1.Letter
@@ -142,7 +112,7 @@ export type Letter = Message<"letterati.v1.Letter"> & {
  * Use `create(LetterSchema)` to create a new message.
  */
 export const LetterSchema: GenMessage<Letter> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 3);
+  messageDesc(file_letterati_v1_agents, 1);
 
 /**
  * @generated from message letterati.v1.WriteFirstLetterRequest
@@ -178,7 +148,7 @@ export type WriteFirstLetterRequest = Message<"letterati.v1.WriteFirstLetterRequ
  * Use `create(WriteFirstLetterRequestSchema)` to create a new message.
  */
 export const WriteFirstLetterRequestSchema: GenMessage<WriteFirstLetterRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 4);
+  messageDesc(file_letterati_v1_agents, 2);
 
 /**
  * @generated from message letterati.v1.WriteFirstLetterResponse
@@ -191,7 +161,7 @@ export type WriteFirstLetterResponse = Message<"letterati.v1.WriteFirstLetterRes
  * Use `create(WriteFirstLetterResponseSchema)` to create a new message.
  */
 export const WriteFirstLetterResponseSchema: GenMessage<WriteFirstLetterResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 5);
+  messageDesc(file_letterati_v1_agents, 3);
 
 /**
  * @generated from message letterati.v1.SetLanguageRequest
@@ -208,7 +178,7 @@ export type SetLanguageRequest = Message<"letterati.v1.SetLanguageRequest"> & {
  * Use `create(SetLanguageRequestSchema)` to create a new message.
  */
 export const SetLanguageRequestSchema: GenMessage<SetLanguageRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 6);
+  messageDesc(file_letterati_v1_agents, 4);
 
 /**
  * @generated from message letterati.v1.SetLanguageResponse
@@ -221,6 +191,32 @@ export type SetLanguageResponse = Message<"letterati.v1.SetLanguageResponse"> & 
  * Use `create(SetLanguageResponseSchema)` to create a new message.
  */
 export const SetLanguageResponseSchema: GenMessage<SetLanguageResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 5);
+
+/**
+ * @generated from message letterati.v1.TryAgainRequest
+ */
+export type TryAgainRequest = Message<"letterati.v1.TryAgainRequest"> & {
+};
+
+/**
+ * Describes the message letterati.v1.TryAgainRequest.
+ * Use `create(TryAgainRequestSchema)` to create a new message.
+ */
+export const TryAgainRequestSchema: GenMessage<TryAgainRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 6);
+
+/**
+ * @generated from message letterati.v1.TryAgainResponse
+ */
+export type TryAgainResponse = Message<"letterati.v1.TryAgainResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.TryAgainResponse.
+ * Use `create(TryAgainResponseSchema)` to create a new message.
+ */
+export const TryAgainResponseSchema: GenMessage<TryAgainResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_agents, 7);
 
 /**
@@ -229,16 +225,6 @@ export const SetLanguageResponseSchema: GenMessage<SetLanguageResponse> = /*@__P
  * @generated from service letterati.v1.AgentService
  */
 export const AgentService: GenService<{
-  /**
-   * WatchAgents sends all agents at once, and again whenever one changes.
-   *
-   * @generated from rpc letterati.v1.AgentService.WatchAgents
-   */
-  watchAgents: {
-    methodKind: "server_streaming";
-    input: typeof WatchAgentsRequestSchema;
-    output: typeof WatchAgentsResponseSchema;
-  },
   /**
    * WriteFirstLetter makes an agent and wakes it with a letter. When no
    * model could be reached for it, the agent has a problem and is not awake;
@@ -262,6 +248,18 @@ export const AgentService: GenService<{
     methodKind: "unary";
     input: typeof SetLanguageRequestSchema;
     output: typeof SetLanguageResponseSchema;
+  },
+  /**
+   * TryAgain wakes the agents that have a problem now. They would try again
+   * later on their own, and do so at once when a model is connected or
+   * chosen.
+   *
+   * @generated from rpc letterati.v1.AgentService.TryAgain
+   */
+  tryAgain: {
+    methodKind: "unary";
+    input: typeof TryAgainRequestSchema;
+    output: typeof TryAgainResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_letterati_v1_agents, 0);

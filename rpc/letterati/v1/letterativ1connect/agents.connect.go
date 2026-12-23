@@ -33,21 +33,18 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// AgentServiceWatchAgentsProcedure is the fully-qualified name of the AgentService's WatchAgents
-	// RPC.
-	AgentServiceWatchAgentsProcedure = "/letterati.v1.AgentService/WatchAgents"
 	// AgentServiceWriteFirstLetterProcedure is the fully-qualified name of the AgentService's
 	// WriteFirstLetter RPC.
 	AgentServiceWriteFirstLetterProcedure = "/letterati.v1.AgentService/WriteFirstLetter"
 	// AgentServiceSetLanguageProcedure is the fully-qualified name of the AgentService's SetLanguage
 	// RPC.
 	AgentServiceSetLanguageProcedure = "/letterati.v1.AgentService/SetLanguage"
+	// AgentServiceTryAgainProcedure is the fully-qualified name of the AgentService's TryAgain RPC.
+	AgentServiceTryAgainProcedure = "/letterati.v1.AgentService/TryAgain"
 )
 
 // AgentServiceClient is a client for the letterati.v1.AgentService service.
 type AgentServiceClient interface {
-	// WatchAgents sends all agents at once, and again whenever one changes.
-	WatchAgents(context.Context, *connect.Request[v1.WatchAgentsRequest]) (*connect.ServerStreamForClient[v1.WatchAgentsResponse], error)
 	// WriteFirstLetter makes an agent and wakes it with a letter. When no
 	// model could be reached for it, the agent has a problem and is not awake;
 	// writing again then replaces the letter. It fails with InvalidArgument
@@ -56,6 +53,10 @@ type AgentServiceClient interface {
 	WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
+	// TryAgain wakes the agents that have a problem now. They would try again
+	// later on their own, and do so at once when a model is connected or
+	// chosen.
+	TryAgain(context.Context, *connect.Request[v1.TryAgainRequest]) (*connect.Response[v1.TryAgainResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the letterati.v1.AgentService service. By default,
@@ -69,12 +70,6 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 	baseURL = strings.TrimRight(baseURL, "/")
 	agentServiceMethods := v1.File_letterati_v1_agents_proto.Services().ByName("AgentService").Methods()
 	return &agentServiceClient{
-		watchAgents: connect.NewClient[v1.WatchAgentsRequest, v1.WatchAgentsResponse](
-			httpClient,
-			baseURL+AgentServiceWatchAgentsProcedure,
-			connect.WithSchema(agentServiceMethods.ByName("WatchAgents")),
-			connect.WithClientOptions(opts...),
-		),
 		writeFirstLetter: connect.NewClient[v1.WriteFirstLetterRequest, v1.WriteFirstLetterResponse](
 			httpClient,
 			baseURL+AgentServiceWriteFirstLetterProcedure,
@@ -87,19 +82,20 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("SetLanguage")),
 			connect.WithClientOptions(opts...),
 		),
+		tryAgain: connect.NewClient[v1.TryAgainRequest, v1.TryAgainResponse](
+			httpClient,
+			baseURL+AgentServiceTryAgainProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("TryAgain")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // agentServiceClient implements AgentServiceClient.
 type agentServiceClient struct {
-	watchAgents      *connect.Client[v1.WatchAgentsRequest, v1.WatchAgentsResponse]
 	writeFirstLetter *connect.Client[v1.WriteFirstLetterRequest, v1.WriteFirstLetterResponse]
 	setLanguage      *connect.Client[v1.SetLanguageRequest, v1.SetLanguageResponse]
-}
-
-// WatchAgents calls letterati.v1.AgentService.WatchAgents.
-func (c *agentServiceClient) WatchAgents(ctx context.Context, req *connect.Request[v1.WatchAgentsRequest]) (*connect.ServerStreamForClient[v1.WatchAgentsResponse], error) {
-	return c.watchAgents.CallServerStream(ctx, req)
+	tryAgain         *connect.Client[v1.TryAgainRequest, v1.TryAgainResponse]
 }
 
 // WriteFirstLetter calls letterati.v1.AgentService.WriteFirstLetter.
@@ -112,10 +108,13 @@ func (c *agentServiceClient) SetLanguage(ctx context.Context, req *connect.Reque
 	return c.setLanguage.CallUnary(ctx, req)
 }
 
+// TryAgain calls letterati.v1.AgentService.TryAgain.
+func (c *agentServiceClient) TryAgain(ctx context.Context, req *connect.Request[v1.TryAgainRequest]) (*connect.Response[v1.TryAgainResponse], error) {
+	return c.tryAgain.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the letterati.v1.AgentService service.
 type AgentServiceHandler interface {
-	// WatchAgents sends all agents at once, and again whenever one changes.
-	WatchAgents(context.Context, *connect.Request[v1.WatchAgentsRequest], *connect.ServerStream[v1.WatchAgentsResponse]) error
 	// WriteFirstLetter makes an agent and wakes it with a letter. When no
 	// model could be reached for it, the agent has a problem and is not awake;
 	// writing again then replaces the letter. It fails with InvalidArgument
@@ -124,6 +123,10 @@ type AgentServiceHandler interface {
 	WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
+	// TryAgain wakes the agents that have a problem now. They would try again
+	// later on their own, and do so at once when a model is connected or
+	// chosen.
+	TryAgain(context.Context, *connect.Request[v1.TryAgainRequest]) (*connect.Response[v1.TryAgainResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -133,12 +136,6 @@ type AgentServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	agentServiceMethods := v1.File_letterati_v1_agents_proto.Services().ByName("AgentService").Methods()
-	agentServiceWatchAgentsHandler := connect.NewServerStreamHandler(
-		AgentServiceWatchAgentsProcedure,
-		svc.WatchAgents,
-		connect.WithSchema(agentServiceMethods.ByName("WatchAgents")),
-		connect.WithHandlerOptions(opts...),
-	)
 	agentServiceWriteFirstLetterHandler := connect.NewUnaryHandler(
 		AgentServiceWriteFirstLetterProcedure,
 		svc.WriteFirstLetter,
@@ -151,14 +148,20 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("SetLanguage")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceTryAgainHandler := connect.NewUnaryHandler(
+		AgentServiceTryAgainProcedure,
+		svc.TryAgain,
+		connect.WithSchema(agentServiceMethods.ByName("TryAgain")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case AgentServiceWatchAgentsProcedure:
-			agentServiceWatchAgentsHandler.ServeHTTP(w, r)
 		case AgentServiceWriteFirstLetterProcedure:
 			agentServiceWriteFirstLetterHandler.ServeHTTP(w, r)
 		case AgentServiceSetLanguageProcedure:
 			agentServiceSetLanguageHandler.ServeHTTP(w, r)
+		case AgentServiceTryAgainProcedure:
+			agentServiceTryAgainHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -168,14 +171,14 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 // UnimplementedAgentServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAgentServiceHandler struct{}
 
-func (UnimplementedAgentServiceHandler) WatchAgents(context.Context, *connect.Request[v1.WatchAgentsRequest], *connect.ServerStream[v1.WatchAgentsResponse]) error {
-	return connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.WatchAgents is not implemented"))
-}
-
 func (UnimplementedAgentServiceHandler) WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.WriteFirstLetter is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.SetLanguage is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) TryAgain(context.Context, *connect.Request[v1.TryAgainRequest]) (*connect.Response[v1.TryAgainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.TryAgain is not implemented"))
 }

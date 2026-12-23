@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/agents"
@@ -59,6 +58,9 @@ type world struct {
 	agents *agents.Store
 	stop   func()
 
+	// long and keep are when a context is too long, and what the next keeps.
+	long, keep int
+
 	mu     sync.Mutex
 	script []reply
 	asked  []llm.Request
@@ -95,7 +97,7 @@ func newWorld(t *testing.T, script ...reply) *world {
 func (w *world) run() {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := wake.New(wake.Options{
-		Pool: w.pool, Clock: w.clock, Log: slog.New(slog.DiscardHandler), Bell: w.bell, Agents: w.agents, Model: w,
+		Pool: w.pool, Clock: w.clock, Log: slog.New(slog.DiscardHandler), Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep,
 		Target: func(context.Context) (llm.Target, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
@@ -152,7 +154,7 @@ func (w *world) rested() {
 
 func (w *world) said() string {
 	w.t.Helper()
-	list, err := events.After(w.t.Context(), w.pool, w.agent().Conversation, 0)
+	list, err := events.After(w.t.Context(), w.pool, 0, 1000)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -172,24 +174,9 @@ func (w *world) said() string {
 // message is what the user says next.
 func (w *world) message(text string) {
 	w.t.Helper()
-	a := w.agent()
-	var user uuid.UUID
-	if err := w.pool.QueryRow(w.t.Context(), "SELECT author_id FROM events WHERE kind = 'letter'").Scan(&user); err != nil {
+	if err := w.agents.Say(w.t.Context(), agents.Said{Conversation: w.agent().Conversation, ID: uuid.New(), Text: text, TZ: "Asia/Shanghai"}); err != nil {
 		w.t.Fatal(err)
 	}
-	err := pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) error {
-		id, _, err := events.Record(w.t.Context(), tx, events.New{
-			RequestID: "test:" + text, Kind: events.KindMessage, Conversation: a.Conversation, Author: user, Payload: events.Message{Text: text}, At: w.clock.Now(),
-		})
-		if err != nil {
-			return err
-		}
-		return events.Deliver(w.t.Context(), tx, id, a.Member, w.clock.Now(), false)
-	})
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	w.bell.Ring()
 }
 
 func last(req llm.Request) string {
@@ -308,11 +295,130 @@ func TestAnAwakeAgentTriesAgainLater(t *testing.T) {
 	}
 }
 
+func TestItTriesAgainAtOnceWhenAsked(t *testing.T) {
+	w := newWorld(t, rests, fails(llm.KindLimit), calls(say("Here.")), rests)
+	w.write(letter("Ferney", ""))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	if err := w.agents.TryAgain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.message("Are you there?")
+	w.until("a problem", func() bool { w.clock.Advance(time.Second / 10); return w.agent().Problem != nil })
+	if err := w.agents.TryAgain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.rested() // though no time passes
+	if got := w.said(); got != "Here." || w.agent().Problem != nil {
+		t.Errorf("said %q, problem %+v", got, w.agent().Problem)
+	}
+}
+
+func TestSayingSomething(t *testing.T) {
+	w := newWorld(t, fails(llm.KindLimit), rests, rests)
+	w.write(letter("Ferney", "Hello."))
+	w.until("a problem", func() bool { return w.agent().Problem != nil })
+	said := agents.Said{Conversation: w.agent().Conversation, ID: uuid.New(), Text: " Morning. ", TZ: "nowhere"}
+	if err := w.agents.Say(t.Context(), said); !errors.Is(err, agents.ErrNobody) {
+		t.Errorf("to one that sleeps: %v", err)
+	}
+	w.write(letter("Ferney", "Hello."))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	for range 2 { // the page did not hear that it arrived
+		if err := w.agents.Say(t.Context(), said); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.until("heard", func() bool {
+		w.clock.Advance(time.Second)
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return len(w.asked) == 3
+	})
+	if got := fmt.Sprintf("%+v", w.asked[2].Messages); strings.Count(got, "Kim]\nMorning.") != 1 {
+		t.Errorf("asked %s", got)
+	}
+	for _, bad := range []agents.Said{{Conversation: said.Conversation, Text: " \x00 "}, {Conversation: said.Conversation, Text: strings.Repeat("x", 50_001)}} {
+		if err := w.agents.Say(t.Context(), bad); !errors.Is(err, agents.ErrInvalid) {
+			t.Errorf("%.10q: %v", bad.Text, err)
+		}
+	}
+	if err := w.agents.Say(t.Context(), agents.Said{Conversation: uuid.New(), Text: "Hello?"}); !errors.Is(err, agents.ErrNobody) {
+		t.Errorf("nowhere: %v", err)
+	}
+}
+
+func TestALongConversationIsSummedUp(t *testing.T) {
+	writes := func(text string) reply {
+		return func(_ context.Context, req llm.Request) (llm.Result, error) {
+			if !req.NoTools || len(req.Tools) == 0 || !strings.Contains(last(req), "write the summary directly") {
+				t.Errorf("not asked for a summary: %q", last(req))
+			}
+			return llm.Result{Text: text}, nil
+		}
+	}
+	w := newWorld(t)
+	w.stop()
+	w.long, w.keep = 1200, 300
+	w.script = []reply{
+		calls(say("one")), rests, // the letter
+		calls(say("two")), rests, // the first message fits
+		fails(llm.KindRateLimited),                            // the summary fails, and is asked for again
+		writes("Kim likes rain."), calls(say("three")), rests, // the second does not
+		writes("Kim likes snow."), calls(say("four")), rests,
+		writes(" "), calls(say("five")), rests, // nothing written: it goes on as it was
+	}
+	w.run()
+	long := func(about string) string { return about + strings.Repeat(" and so on and on", 200) }
+	w.write(letter("Ferney", "The letter."))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	for i, about := range []string{"First,", "Second,", "Third,", "Fourth,"} {
+		w.message(long(about))
+		want := []string{"one|two", "one|two|three", "one|two|three|four", "one|two|three|four|five"}[i]
+		w.until(want, func() bool { w.clock.Advance(time.Second); return w.said() == want })
+		w.until("rest", func() bool {
+			rows, err := dbq.New(w.pool).ListWakes(context.Background())
+			return err == nil && len(rows) == 0
+		})
+	}
+	if len(w.script) != 0 {
+		t.Fatalf("%d answers left", len(w.script))
+	}
+	text := func(n int) string {
+		var all []string
+		for _, m := range w.asked[n].Messages {
+			all = append(all, m.Text)
+		}
+		return strings.Join(all, "\n")
+	}
+	third := text(6)
+	if strings.Contains(third, "The letter.") || strings.Contains(third, "First,") || !strings.Contains(third, "Second,") ||
+		!strings.Contains(third, "a summary you wrote") || !strings.Contains(third, "Kim likes rain.") || !strings.Contains(last(w.asked[6]), "The summary is written") {
+		t.Errorf("after the first summary: %s", third)
+	}
+	if strings.Contains(third, "write the summary directly") {
+		t.Error("it is asked for the summary again")
+	}
+	fourth := text(9)
+	if rain, snow := strings.Index(fourth, "rain."), strings.Index(fourth, "snow."); rain < 0 || snow < rain ||
+		strings.Contains(fourth, "Second,") || !strings.Contains(fourth, "Third,") || strings.Count(fourth, "The summary is written") != 1 {
+		t.Errorf("after the second summary: %s", fourth)
+	}
+	if w.asked[9].CacheKey == w.asked[6].CacheKey {
+		t.Error("the context goes on, though it was too long")
+	}
+	if fifth := text(12); !strings.Contains(fifth, "Third,") || !strings.Contains(fifth, "Fourth,") {
+		t.Errorf("without a summary: %s", fifth)
+	}
+}
+
 // What is said while the agent is at work is heard before it rests.
 func TestAMessageDuringAWake(t *testing.T) {
 	var w *world
 	asked, answer := make(chan struct{}), make(chan struct{})
-	w = newWorld(t,
+	w = newWorld(t, rests,
 		func(context.Context, llm.Request) (llm.Result, error) {
 			close(asked)
 			<-answer
@@ -325,7 +431,18 @@ func TestAMessageDuringAWake(t *testing.T) {
 			return llm.Result{ToolCalls: []llm.ToolCall{say("Yes?")}}, nil
 		}, rests)
 	w.write(letter("Ferney", "Hello."))
-	<-asked
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	w.message("How are you?")
+	w.until("an answer on its way", func() bool {
+		w.clock.Advance(time.Second)
+		select {
+		case <-asked:
+			return true
+		default:
+			return false
+		}
+	})
 	w.message("One more thing")
 	close(answer)
 	w.until("both answered", func() bool { return w.said() == "Hello.|Yes?" })

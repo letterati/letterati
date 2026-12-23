@@ -3,7 +3,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect"
 import { createConnectTransport } from "@connectrpc/connect-web"
 
 import { AuthService } from "@rpc/letterati/v1/auth_pb"
-import { SystemService } from "@rpc/letterati/v1/system_pb"
+import { SystemService, type WatchResponse } from "@rpc/letterati/v1/system_pb"
 
 import { store } from "./store"
 import { follow } from "./stream"
@@ -18,17 +18,28 @@ export type Core =
   | { state: "lost" }
   | { state: "logged-out" }
 
+/** The one stream there is of the core, so that many tabs find room in the
+ * few connections a browser opens to one address. */
 let stream: ReturnType<typeof follow> | undefined
+/** The last event it told of. */
+let last: bigint | undefined
+const listeners: ((told: WatchResponse) => void)[] = []
+
+/** Hears all that the core tells, for as long as the page is open. */
+export const listen = (heard: (told: WatchResponse) => void) => void listeners.push(heard)
 
 const core = store<Core>({ state: "connecting" }, () => {
   stream = follow({
-    open: (signal) => system.watch({}, { signal }),
-    heard: (beat) =>
-      core.set({
-        state: "connected",
-        version: beat.version,
-        startedAt: beat.startedAt ? timestampMs(beat.startedAt) : 0,
-      }),
+    open: (signal) => system.watch({ after: last }, { signal }),
+    heard(told) {
+      last = told.lastEvent
+      for (const heard of listeners) heard(told)
+      const { version } = told
+      const startedAt = told.startedAt ? timestampMs(told.startedAt) : 0
+      const now = core.get()
+      if (now.state !== "connected" || now.version !== version || now.startedAt !== startedAt)
+        core.set({ state: "connected", version, startedAt })
+    },
     // Logged out it goes on trying as well: another tab may log in.
     ended(error) {
       const out = error && ConnectError.from(error).code === Code.Unauthenticated

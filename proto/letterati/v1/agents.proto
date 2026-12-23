@@ -7,8 +7,6 @@ import "letterati/v1/models.proto";
 
 // AgentService is about who there is.
 service AgentService {
-  // WatchAgents sends all agents at once, and again whenever one changes.
-  rpc WatchAgents(WatchAgentsRequest) returns (stream WatchAgentsResponse);
   // WriteFirstLetter makes an agent and wakes it with a letter. When no
   // model could be reached for it, the agent has a problem and is not awake;
   // writing again then replaces the letter. It fails with InvalidArgument
@@ -17,12 +15,10 @@ service AgentService {
   rpc WriteFirstLetter(WriteFirstLetterRequest) returns (WriteFirstLetterResponse);
   // SetLanguage makes the agents' instructions follow the page's language.
   rpc SetLanguage(SetLanguageRequest) returns (SetLanguageResponse);
-}
-
-message WatchAgentsRequest {}
-
-message WatchAgentsResponse {
-  repeated Agent agents = 1;
+  // TryAgain wakes the agents that have a problem now. They would try again
+  // later on their own, and do so at once when a model is connected or
+  // chosen.
+  rpc TryAgain(TryAgainRequest) returns (TryAgainResponse);
 }
 
 message Agent {
@@ -66,3 +62,7 @@ message SetLanguageRequest {
 }
 
 message SetLanguageResponse {}
+
+message TryAgainRequest {}
+
+message TryAgainResponse {}

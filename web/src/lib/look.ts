@@ -6,6 +6,9 @@ import { preference } from "./preference"
 export const themes = ["system", "day", "night"] as const
 export type Theme = (typeof themes)[number]
 
+/** With a finger, taking the focus brings up the keyboard over the page. */
+export const touch = matchMedia("(hover: none)").matches
+
 const dark = matchMedia("(prefers-color-scheme: dark)")
 const root = document.documentElement
 

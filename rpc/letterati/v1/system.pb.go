@@ -23,7 +23,10 @@ const (
 )
 
 type WatchRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The last event the page was told of: it hears what followed. Without it,
+	// it hears what happens from now on.
+	After         *int64 `protobuf:"varint,1,opt,name=after,proto3,oneof" json:"after,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,10 +61,23 @@ func (*WatchRequest) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_system_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *WatchRequest) GetAfter() int64 {
+	if x != nil && x.After != nil {
+		return *x.After
+	}
+	return 0
+}
+
 type WatchResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
-	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Version   string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	StartedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	// All there are, the oldest first.
+	Agents []*Agent `protobuf:"bytes,3,rep,name=agents,proto3" json:"agents,omitempty"`
+	// What happened since the last answer, in any conversation.
+	Events []*Event `protobuf:"bytes,4,rep,name=events,proto3" json:"events,omitempty"`
+	// What to give as after when the stream has to be opened again.
+	LastEvent     int64 `protobuf:"varint,5,opt,name=last_event,json=lastEvent,proto3" json:"last_event,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -110,16 +126,43 @@ func (x *WatchResponse) GetStartedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *WatchResponse) GetAgents() []*Agent {
+	if x != nil {
+		return x.Agents
+	}
+	return nil
+}
+
+func (x *WatchResponse) GetEvents() []*Event {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+func (x *WatchResponse) GetLastEvent() int64 {
+	if x != nil {
+		return x.LastEvent
+	}
+	return 0
+}
+
 var File_letterati_v1_system_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_system_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0e\n" +
-	"\fWatchRequest\"d\n" +
+	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/conversations.proto\"3\n" +
+	"\fWatchRequest\x12\x19\n" +
+	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01B\b\n" +
+	"\x06_after\"\xdd\x01\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
-	"started_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt2S\n" +
+	"started_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12+\n" +
+	"\x06agents\x18\x03 \x03(\v2\x13.letterati.v1.AgentR\x06agents\x12+\n" +
+	"\x06events\x18\x04 \x03(\v2\x13.letterati.v1.EventR\x06events\x12\x1d\n" +
+	"\n" +
+	"last_event\x18\x05 \x01(\x03R\tlastEvent2S\n" +
 	"\rSystemService\x12B\n" +
 	"\x05Watch\x12\x1a.letterati.v1.WatchRequest\x1a\x1b.letterati.v1.WatchResponse0\x01B\xad\x01\n" +
 	"\x10com.letterati.v1B\vSystemProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
@@ -141,16 +184,20 @@ var file_letterati_v1_system_proto_goTypes = []any{
 	(*WatchRequest)(nil),          // 0: letterati.v1.WatchRequest
 	(*WatchResponse)(nil),         // 1: letterati.v1.WatchResponse
 	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
+	(*Agent)(nil),                 // 3: letterati.v1.Agent
+	(*Event)(nil),                 // 4: letterati.v1.Event
 }
 var file_letterati_v1_system_proto_depIdxs = []int32{
 	2, // 0: letterati.v1.WatchResponse.started_at:type_name -> google.protobuf.Timestamp
-	0, // 1: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
-	1, // 2: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	3, // 1: letterati.v1.WatchResponse.agents:type_name -> letterati.v1.Agent
+	4, // 2: letterati.v1.WatchResponse.events:type_name -> letterati.v1.Event
+	0, // 3: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
+	1, // 4: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
+	4, // [4:5] is the sub-list for method output_type
+	3, // [3:4] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_system_proto_init() }
@@ -158,6 +205,9 @@ func file_letterati_v1_system_proto_init() {
 	if File_letterati_v1_system_proto != nil {
 		return
 	}
+	file_letterati_v1_agents_proto_init()
+	file_letterati_v1_conversations_proto_init()
+	file_letterati_v1_system_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

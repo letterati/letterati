@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
@@ -37,6 +38,7 @@ type core struct {
 	*httptest.Server
 	auth  *auth.Service
 	clock *clock.Fake
+	pool  *pgxpool.Pool
 }
 
 func serve(t *testing.T) *core {
@@ -57,7 +59,7 @@ func serve(t *testing.T) *core {
 		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Runner: wake.New(wake.Options{}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", StartedAt: start,
 	}))
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk}
+	return &core{srv, a, clk, pool}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.

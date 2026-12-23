@@ -60,6 +60,7 @@ mise run ci         # everything, before every commit
 - **Base UI, not Radix.** Add components with `pnpm dlx shadcn@latest add <name>` in `web/`, and do not edit `src/ui` by hand: what looks wrong is fixed in the design system. Do not add `command`; it brings Radix in.
 - A link that looks like a button is a `Link` with `buttonVariants(...)`. Base UI's `Button` rendered as a link is announced as a button.
 - **No text in components.** Every word goes in `web/messages/`, in every language at once, and is used as `m.some_name()`.
+- What the core has to tell goes through one stream, `SystemService.Watch`. Over plain HTTP a browser opens six connections to one address for all its tabs together, and a second stream for each page soon leaves none to send anything with.
 - The core serves the pages under a strict policy (`internal/server`): no inline scripts, nothing from other origins. `mise run dev` does not apply it; the browser tests do.
 - `web/vendor` holds the design system's packages until they are on npm. To update one, run `pnpm pack:all` in letterati-design, copy the `.tgz` over, and run `pnpm install`.
 - New dependencies wait two weeks after their release (`minimumReleaseAge`).

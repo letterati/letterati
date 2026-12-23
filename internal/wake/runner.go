@@ -8,6 +8,7 @@
 package wake
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -42,7 +43,18 @@ type Options struct {
 	// Target returns the model to talk with; its Provider is empty when
 	// none is chosen.
 	Target func(ctx context.Context) (llm.Target, error)
+	// MaxContext is how many tokens a context may take before the agent
+	// sums it up, and Keep how many of the latest it then still sees in
+	// full. Zero means the defaults.
+	MaxContext, Keep int
 }
+
+// The models people connect take 128,000 tokens and more. This leaves room
+// for one long message and the answer.
+const (
+	defaultMaxContext = 100_000
+	defaultKeep       = 20_000
+)
 
 // Runner wakes the agents.
 type Runner struct {
@@ -59,6 +71,7 @@ type state struct{ workingSince time.Time }
 
 // New returns a runner.
 func New(o Options) *Runner {
+	o.MaxContext, o.Keep = cmp.Or(o.MaxContext, defaultMaxContext), cmp.Or(o.Keep, defaultKeep)
 	return &Runner{Options: o, awake: map[uuid.UUID]*state{}, failed: map[uuid.UUID]int{}}
 }
 

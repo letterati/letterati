@@ -181,10 +181,46 @@ const lockInstallation = `-- name: LockInstallation :exec
 SELECT 1 FROM installation FOR UPDATE
 `
 
-// Agents are made one after another.
+// Agents are made and events recorded one after another. An event then gets
+// its id in the order they become visible, and whoever reads on from one
+// misses none.
 func (q *Queries) LockInstallation(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockInstallation)
 	return err
+}
+
+const membersOf = `-- name: MembersOf :many
+SELECT m.id, p.kind, a.awake_at IS NOT NULL AS awake
+FROM members m
+JOIN persons p ON p.id = m.person_id
+LEFT JOIN agents a ON a.person_id = m.person_id
+WHERE m.conversation_id = $1 AND m.left_at IS NULL
+`
+
+type MembersOfRow struct {
+	ID    uuid.UUID
+	Kind  string
+	Awake interface{}
+}
+
+func (q *Queries) MembersOf(ctx context.Context, conversationID uuid.UUID) ([]MembersOfRow, error) {
+	rows, err := q.db.Query(ctx, membersOf, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MembersOfRow
+	for rows.Next() {
+		var i MembersOfRow
+		if err := rows.Scan(&i.ID, &i.Kind, &i.Awake); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const putAgent = `-- name: PutAgent :exec
