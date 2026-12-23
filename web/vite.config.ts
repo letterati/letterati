@@ -4,10 +4,16 @@ import { paraglideVitePlugin } from "@inlang/paraglide-js"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
+import { loadEnv } from "vite"
 import { defineConfig } from "vitest/config"
 
 // The core `mise run dev` starts with deploy/letterati.dev.toml.
 const core = process.env.LETTERATI_CORE_URL ?? "http://127.0.0.1:7881"
+const { LETTERATI_DEV_HOST } = loadEnv(
+  "development",
+  path.resolve(import.meta.dirname, "../.dev"),
+  "LETTERATI_DEV_HOST",
+)
 
 export default defineConfig({
   plugins: [
@@ -31,6 +37,7 @@ export default defineConfig({
     // and a port forwarded over IPv4 would find nothing.
     host: "127.0.0.1",
     port: 7882,
+    allowedHosts: LETTERATI_DEV_HOST ? [LETTERATI_DEV_HOST] : [],
     strictPort: true,
     // Only calls: the generated code under rpc/ is served at /rpc/ too.
     proxy: { "^/rpc/[^/]+Service/": { target: core } },
