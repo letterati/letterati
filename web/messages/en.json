@@ -98,5 +98,17 @@
   "first_again": "Try again",
   "first_other_model": "Connect another provider",
   "first_chatgpt": "Use a ChatGPT subscription",
-  "first_key_note": "API keys from Anthropic, OpenAI, Gemini and OpenRouter work, and are pay as you go."
+  "first_key_note": "API keys from Anthropic, OpenAI, Gemini and OpenRouter work, and are pay as you go.",
+  "first_answer": "Say something back…",
+  "first_speak": "Speak first…",
+  "chat_say": "Say something to {name}…",
+  "chat_say_more": "Add something…",
+  "chat_writing": "{name} is writing",
+  "chat_seconds": "{seconds} s",
+  "chat_minutes": "{minutes} min {seconds} s",
+  "chat_too_long": "This is too long for one message.",
+  "chat_send_again": "Send again",
+  "chat_discard": "Delete",
+  "chat_older_failed": "Couldn’t load what was said before.",
+  "chat_newest": "Latest"
 }

@@ -3,6 +3,8 @@ package rpcapi
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -16,27 +18,13 @@ import (
 
 type agentService struct{ Options }
 
-func (s *agentService) WatchAgents(ctx context.Context, _ *connect.Request[letterativ1.WatchAgentsRequest], stream *connect.ServerStream[letterativ1.WatchAgentsResponse]) error {
-	return s.watch(ctx, func() error {
-		list, err := s.Agents.List(ctx)
-		if err != nil {
-			return err
-		}
-		res := &letterativ1.WatchAgentsResponse{}
-		for _, a := range list {
-			res.Agents = append(res.Agents, s.agent(a))
-		}
-		return stream.Send(res)
-	})
-}
-
-func (s *agentService) agent(a agents.Agent) *letterativ1.Agent {
+func (o Options) agent(a agents.Agent) *letterativ1.Agent {
 	out := &letterativ1.Agent{Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String()}
 	if a.Hue != nil {
 		hue := int32(*a.Hue) //nolint:gosec // 0 to 359
 		out.Hue = &hue
 	}
-	if since := s.Runner.WorkingSince(a.Member); !since.IsZero() {
+	if since := o.Runner.WorkingSince(a.Member); !since.IsZero() {
 		out.WorkingSince = timestamppb.New(since)
 	}
 	if p := a.Problem; p != nil {
@@ -65,11 +53,18 @@ func (s *agentService) SetLanguage(ctx context.Context, req *connect.Request[let
 	return connect.NewResponse(&letterativ1.SetLanguageResponse{}), nil
 }
 
+func (s *agentService) TryAgain(ctx context.Context, _ *connect.Request[letterativ1.TryAgainRequest]) (*connect.Response[letterativ1.TryAgainResponse], error) {
+	if err := s.Agents.TryAgain(ctx); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&letterativ1.TryAgainResponse{}), nil
+}
+
 func agentError(err error) error {
 	switch {
 	case errors.Is(err, agents.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, agents.ErrExists):
+	case errors.Is(err, agents.ErrExists), errors.Is(err, agents.ErrNobody):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	return err
@@ -77,41 +72,64 @@ func agentError(err error) error {
 
 type conversationService struct{ Options }
 
-func (s *conversationService) WatchConversation(ctx context.Context, req *connect.Request[letterativ1.WatchConversationRequest], stream *connect.ServerStream[letterativ1.WatchConversationResponse]) error {
+// pageSize is how many events a page is given at a time.
+const pageSize = 60
+
+func (s *conversationService) ListEvents(ctx context.Context, req *connect.Request[letterativ1.ListEventsRequest]) (*connect.Response[letterativ1.ListEventsResponse], error) {
 	id, err := uuid.Parse(req.Msg.GetConversationId())
-	if err != nil {
-		return connect.NewError(connect.CodeInvalidArgument, err)
+	if err != nil || req.Msg.GetBefore() < 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no such conversation or event"))
 	}
+	found, more, err := events.Before(ctx, s.Pool, id, req.Msg.GetBefore(), pageSize)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.events(ctx, found)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&letterativ1.ListEventsResponse{Events: out, More: more}), nil
+}
+
+func (s *conversationService) Say(ctx context.Context, req *connect.Request[letterativ1.SayRequest]) (*connect.Response[letterativ1.SayResponse], error) {
+	conversation, err := uuid.Parse(req.Msg.GetConversationId())
+	id, err2 := uuid.Parse(req.Msg.GetId())
+	if err := errors.Join(err, err2); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.Say(ctx, agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone()}); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.SayResponse{}), nil
+}
+
+func (s *conversationService) events(ctx context.Context, found []events.Event) ([]*letterativ1.Event, error) {
 	list, err := s.Agents.List(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	isAgent := map[uuid.UUID]bool{}
-	for _, a := range list {
-		isAgent[a.ID] = true
+	return told(found, list)
+}
+
+func told(found []events.Event, list []agents.Agent) ([]*letterativ1.Event, error) {
+	out := make([]*letterativ1.Event, len(found))
+	for i, e := range found {
+		byAgent := slices.ContainsFunc(list, func(a agents.Agent) bool { return a.ID == e.Author })
+		var err error
+		if out[i], err = event(e, byAgent); err != nil {
+			return nil, err
+		}
 	}
-	after := req.Msg.GetAfter()
-	return s.watch(ctx, func() error {
-		found, err := events.After(ctx, s.Pool, id, after)
-		if err != nil {
-			return err
-		}
-		res := &letterativ1.WatchConversationResponse{}
-		for _, e := range found {
-			m, err := event(e, isAgent[e.Author])
-			if err != nil {
-				return err
-			}
-			res.Events, after = append(res.Events, m), e.ID
-		}
-		return stream.Send(res)
-	})
+	return out, nil
 }
 
 func event(e events.Event, byAgent bool) (*letterativ1.Event, error) {
-	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ}
+	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String()}
 	if byAgent {
 		out.AgentId = e.Author.String()
+	}
+	if id, ok := strings.CutPrefix(e.RequestID, agents.UserRequest); ok {
+		out.SentId = id
 	}
 	switch e.Kind {
 	case events.KindLetter:
@@ -128,24 +146,4 @@ func event(e events.Event, byAgent bool) (*letterativ1.Event, error) {
 		out.Body = &letterativ1.Event_Message{Message: &letterativ1.Message{Text: m.Text}}
 	}
 	return out, nil
-}
-
-// watch calls send now and after every ring, until the page leaves. A line
-// that carries nothing for long is cut by proxies, so it is also sent then.
-func (o Options) watch(ctx context.Context, send func() error) error {
-	for {
-		ring := o.Bell.Next()
-		if err := send(); err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ring:
-		case <-o.Clock.After(heartbeat):
-		}
-	}
 }

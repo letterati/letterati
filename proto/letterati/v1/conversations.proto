@@ -7,20 +7,37 @@ import "letterati/v1/agents.proto";
 
 // ConversationService is about what is said.
 service ConversationService {
-  // WatchConversation sends the events behind one of them, and then every
-  // new one. An answer may have nothing in it.
-  rpc WatchConversation(WatchConversationRequest) returns (stream WatchConversationResponse);
+  // ListEvents returns the latest events, or those right before one of them.
+  // SystemService.Watch tells the ones that follow.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse);
+  // Say sends a message from the user. It counts once, however often it is
+  // sent. It fails with InvalidArgument for one that is empty or too long,
+  // and with FailedPrecondition when no agent there is awake.
+  rpc Say(SayRequest) returns (SayResponse);
 }
 
-message WatchConversationRequest {
+message ListEventsRequest {
   string conversation_id = 1;
-  // The last event the page has; 0 for none.
-  int64 after = 2;
+  // 0 for the latest.
+  int64 before = 2;
 }
 
-message WatchConversationResponse {
+message ListEventsResponse {
   repeated Event events = 1;
+  // Whether there are more before the first of them.
+  bool more = 2;
 }
+
+message SayRequest {
+  string conversation_id = 1;
+  // A UUID the page gives it.
+  string id = 2;
+  string text = 3;
+  // The IANA name of the zone it is written in.
+  string time_zone = 4;
+}
+
+message SayResponse {}
 
 message Message {
   string text = 1;
@@ -37,4 +54,8 @@ message Event {
     Letter letter = 5;
     Message message = 6;
   }
+  // What the page that sent it gave as its id; empty when it is not a message
+  // from the user.
+  string sent_id = 7;
+  string conversation_id = 8;
 }

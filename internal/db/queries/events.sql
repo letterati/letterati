@@ -7,12 +7,24 @@ RETURNING id;
 -- name: RewriteEvent :exec
 UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = @tz WHERE request_id = @request_id;
 
+-- name: LastEvent :one
+SELECT COALESCE(max(id), 0)::bigint FROM events;
+
 -- name: EventsAfter :many
 -- With who wrote each.
 SELECT sqlc.embed(e), m.person_id AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
-WHERE e.conversation_id = @conversation_id AND e.id > @after
-ORDER BY e.id;
+WHERE e.id > @after
+ORDER BY e.id
+LIMIT @most;
+
+-- name: EventsBefore :many
+-- The latest first; before is 0 for the end of the conversation.
+SELECT sqlc.embed(e), m.person_id AS author
+FROM events e LEFT JOIN members m ON m.id = e.author_id
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
+ORDER BY e.id DESC
+LIMIT @most;
 
 -- name: Deliver :exec
 INSERT INTO deliveries (event_id, member_id, wakes) VALUES (@event_id, @member_id, @wakes);
@@ -50,6 +62,12 @@ DELETE FROM wakes w WHERE w.member_id = @member_id AND w.due_at = @due_at
 
 -- name: DelayWake :exec
 UPDATE wakes SET due_at = @due_at, since = @now WHERE member_id = @member_id;
+
+-- name: HurryWakes :execrows
+-- Agents that failed try again now and not later.
+UPDATE wakes w SET due_at = @now, since = @now
+FROM members m JOIN agents a ON a.person_id = m.person_id
+WHERE m.id = w.member_id AND a.problem IS NOT NULL AND w.due_at > @now;
 
 -- name: DropWake :exec
 DELETE FROM wakes WHERE member_id = @member_id;

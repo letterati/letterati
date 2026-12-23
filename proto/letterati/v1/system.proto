@@ -3,17 +3,31 @@ syntax = "proto3";
 package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
+import "letterati/v1/agents.proto";
+import "letterati/v1/conversations.proto";
 
 // SystemService reports on the running core.
 service SystemService {
-  // Watch says which core is running, at once and then again as a heartbeat,
-  // so the Web UI can tell that it is connected and when the core restarted.
+  // Watch tells a page all that changes, at once and then whenever it does.
+  // It also answers now and then when nothing did, so that the page can tell
+  // that it is connected. It is the only stream there is: over plain HTTP a
+  // browser opens six connections to one address, for all its tabs together.
   rpc Watch(WatchRequest) returns (stream WatchResponse);
 }
 
-message WatchRequest {}
+message WatchRequest {
+  // The last event the page was told of: it hears what followed. Without it,
+  // it hears what happens from now on.
+  optional int64 after = 1;
+}
 
 message WatchResponse {
   string version = 1;
   google.protobuf.Timestamp started_at = 2;
+  // All there are, the oldest first.
+  repeated Agent agents = 3;
+  // What happened since the last answer, in any conversation.
+  repeated Event events = 4;
+  // What to give as after when the stream has to be opened again.
+  int64 last_event = 5;
 }

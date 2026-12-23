@@ -33,16 +33,22 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// ConversationServiceWatchConversationProcedure is the fully-qualified name of the
-	// ConversationService's WatchConversation RPC.
-	ConversationServiceWatchConversationProcedure = "/letterati.v1.ConversationService/WatchConversation"
+	// ConversationServiceListEventsProcedure is the fully-qualified name of the ConversationService's
+	// ListEvents RPC.
+	ConversationServiceListEventsProcedure = "/letterati.v1.ConversationService/ListEvents"
+	// ConversationServiceSayProcedure is the fully-qualified name of the ConversationService's Say RPC.
+	ConversationServiceSayProcedure = "/letterati.v1.ConversationService/Say"
 )
 
 // ConversationServiceClient is a client for the letterati.v1.ConversationService service.
 type ConversationServiceClient interface {
-	// WatchConversation sends the events behind one of them, and then every
-	// new one. An answer may have nothing in it.
-	WatchConversation(context.Context, *connect.Request[v1.WatchConversationRequest]) (*connect.ServerStreamForClient[v1.WatchConversationResponse], error)
+	// ListEvents returns the latest events, or those right before one of them.
+	// SystemService.Watch tells the ones that follow.
+	ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
+	// Say sends a message from the user. It counts once, however often it is
+	// sent. It fails with InvalidArgument for one that is empty or too long,
+	// and with FailedPrecondition when no agent there is awake.
+	Say(context.Context, *connect.Request[v1.SayRequest]) (*connect.Response[v1.SayResponse], error)
 }
 
 // NewConversationServiceClient constructs a client for the letterati.v1.ConversationService
@@ -56,10 +62,16 @@ func NewConversationServiceClient(httpClient connect.HTTPClient, baseURL string,
 	baseURL = strings.TrimRight(baseURL, "/")
 	conversationServiceMethods := v1.File_letterati_v1_conversations_proto.Services().ByName("ConversationService").Methods()
 	return &conversationServiceClient{
-		watchConversation: connect.NewClient[v1.WatchConversationRequest, v1.WatchConversationResponse](
+		listEvents: connect.NewClient[v1.ListEventsRequest, v1.ListEventsResponse](
 			httpClient,
-			baseURL+ConversationServiceWatchConversationProcedure,
-			connect.WithSchema(conversationServiceMethods.ByName("WatchConversation")),
+			baseURL+ConversationServiceListEventsProcedure,
+			connect.WithSchema(conversationServiceMethods.ByName("ListEvents")),
+			connect.WithClientOptions(opts...),
+		),
+		say: connect.NewClient[v1.SayRequest, v1.SayResponse](
+			httpClient,
+			baseURL+ConversationServiceSayProcedure,
+			connect.WithSchema(conversationServiceMethods.ByName("Say")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -67,19 +79,29 @@ func NewConversationServiceClient(httpClient connect.HTTPClient, baseURL string,
 
 // conversationServiceClient implements ConversationServiceClient.
 type conversationServiceClient struct {
-	watchConversation *connect.Client[v1.WatchConversationRequest, v1.WatchConversationResponse]
+	listEvents *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
+	say        *connect.Client[v1.SayRequest, v1.SayResponse]
 }
 
-// WatchConversation calls letterati.v1.ConversationService.WatchConversation.
-func (c *conversationServiceClient) WatchConversation(ctx context.Context, req *connect.Request[v1.WatchConversationRequest]) (*connect.ServerStreamForClient[v1.WatchConversationResponse], error) {
-	return c.watchConversation.CallServerStream(ctx, req)
+// ListEvents calls letterati.v1.ConversationService.ListEvents.
+func (c *conversationServiceClient) ListEvents(ctx context.Context, req *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error) {
+	return c.listEvents.CallUnary(ctx, req)
+}
+
+// Say calls letterati.v1.ConversationService.Say.
+func (c *conversationServiceClient) Say(ctx context.Context, req *connect.Request[v1.SayRequest]) (*connect.Response[v1.SayResponse], error) {
+	return c.say.CallUnary(ctx, req)
 }
 
 // ConversationServiceHandler is an implementation of the letterati.v1.ConversationService service.
 type ConversationServiceHandler interface {
-	// WatchConversation sends the events behind one of them, and then every
-	// new one. An answer may have nothing in it.
-	WatchConversation(context.Context, *connect.Request[v1.WatchConversationRequest], *connect.ServerStream[v1.WatchConversationResponse]) error
+	// ListEvents returns the latest events, or those right before one of them.
+	// SystemService.Watch tells the ones that follow.
+	ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
+	// Say sends a message from the user. It counts once, however often it is
+	// sent. It fails with InvalidArgument for one that is empty or too long,
+	// and with FailedPrecondition when no agent there is awake.
+	Say(context.Context, *connect.Request[v1.SayRequest]) (*connect.Response[v1.SayResponse], error)
 }
 
 // NewConversationServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -89,16 +111,24 @@ type ConversationServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewConversationServiceHandler(svc ConversationServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	conversationServiceMethods := v1.File_letterati_v1_conversations_proto.Services().ByName("ConversationService").Methods()
-	conversationServiceWatchConversationHandler := connect.NewServerStreamHandler(
-		ConversationServiceWatchConversationProcedure,
-		svc.WatchConversation,
-		connect.WithSchema(conversationServiceMethods.ByName("WatchConversation")),
+	conversationServiceListEventsHandler := connect.NewUnaryHandler(
+		ConversationServiceListEventsProcedure,
+		svc.ListEvents,
+		connect.WithSchema(conversationServiceMethods.ByName("ListEvents")),
+		connect.WithHandlerOptions(opts...),
+	)
+	conversationServiceSayHandler := connect.NewUnaryHandler(
+		ConversationServiceSayProcedure,
+		svc.Say,
+		connect.WithSchema(conversationServiceMethods.ByName("Say")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/letterati.v1.ConversationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case ConversationServiceWatchConversationProcedure:
-			conversationServiceWatchConversationHandler.ServeHTTP(w, r)
+		case ConversationServiceListEventsProcedure:
+			conversationServiceListEventsHandler.ServeHTTP(w, r)
+		case ConversationServiceSayProcedure:
+			conversationServiceSayHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -108,6 +138,10 @@ func NewConversationServiceHandler(svc ConversationServiceHandler, opts ...conne
 // UnimplementedConversationServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedConversationServiceHandler struct{}
 
-func (UnimplementedConversationServiceHandler) WatchConversation(context.Context, *connect.Request[v1.WatchConversationRequest], *connect.ServerStream[v1.WatchConversationResponse]) error {
-	return connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ConversationService.WatchConversation is not implemented"))
+func (UnimplementedConversationServiceHandler) ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ConversationService.ListEvents is not implemented"))
+}
+
+func (UnimplementedConversationServiceHandler) Say(context.Context, *connect.Request[v1.SayRequest]) (*connect.Response[v1.SayResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ConversationService.Say is not implemented"))
 }

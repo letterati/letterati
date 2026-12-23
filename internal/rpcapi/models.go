@@ -47,6 +47,7 @@ func (s *modelService) Connect(ctx context.Context, req *connect.Request[lettera
 	if err := s.Models.Connect(ctx, req.Msg.GetProvider(), req.Msg.GetKey(), req.Msg.GetBaseUrl()); err != nil {
 		return nil, modelError(err)
 	}
+	s.tryAgain(ctx)
 	return connect.NewResponse(&letterativ1.ConnectResponse{}), nil
 }
 
@@ -62,7 +63,16 @@ func (s *modelService) FinishChatGPTLogin(ctx context.Context, req *connect.Requ
 	if err := s.Models.FinishChatGPT(ctx, req.Msg.GetCallbackUrl()); err != nil {
 		return nil, modelError(err)
 	}
+	s.tryAgain(ctx)
 	return connect.NewResponse(&letterativ1.FinishChatGPTLoginResponse{}), nil
+}
+
+// tryAgain has the agents that failed try again: what kept them from going on
+// may have been the model.
+func (o Options) tryAgain(ctx context.Context) {
+	if err := o.Agents.TryAgain(ctx); err != nil {
+		o.Log.Error("try again with the model as it is now", "err", err) // they will on their own
+	}
 }
 
 // ChatGPTCallback is where the browser returns to after a ChatGPT login. The
@@ -83,6 +93,7 @@ func ChatGPTCallback(o Options) http.Handler {
 			_, _ = io.WriteString(w, say[1]+"\n")
 			return
 		}
+		o.tryAgain(r.Context())
 		_, _ = io.WriteString(w, say[0]+"\n")
 	})
 }
@@ -111,6 +122,7 @@ func (s *modelService) SetUsage(ctx context.Context, req *connect.Request[letter
 	if err := s.Models.SetTarget(ctx, u.GetId(), llm.Target{Provider: u.GetProvider(), Model: u.GetModel()}); err != nil {
 		return nil, modelError(err)
 	}
+	s.tryAgain(ctx)
 	return connect.NewResponse(&letterativ1.SetUsageResponse{}), nil
 }
 

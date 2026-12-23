@@ -39,8 +39,10 @@ const (
 
 // SystemServiceClient is a client for the letterati.v1.SystemService service.
 type SystemServiceClient interface {
-	// Watch says which core is running, at once and then again as a heartbeat,
-	// so the Web UI can tell that it is connected and when the core restarted.
+	// Watch tells a page all that changes, at once and then whenever it does.
+	// It also answers now and then when nothing did, so that the page can tell
+	// that it is connected. It is the only stream there is: over plain HTTP a
+	// browser opens six connections to one address, for all its tabs together.
 	Watch(context.Context, *connect.Request[v1.WatchRequest]) (*connect.ServerStreamForClient[v1.WatchResponse], error)
 }
 
@@ -76,8 +78,10 @@ func (c *systemServiceClient) Watch(ctx context.Context, req *connect.Request[v1
 
 // SystemServiceHandler is an implementation of the letterati.v1.SystemService service.
 type SystemServiceHandler interface {
-	// Watch says which core is running, at once and then again as a heartbeat,
-	// so the Web UI can tell that it is connected and when the core restarted.
+	// Watch tells a page all that changes, at once and then whenever it does.
+	// It also answers now and then when nothing did, so that the page can tell
+	// that it is connected. It is the only stream there is: over plain HTTP a
+	// browser opens six connections to one address, for all its tabs together.
 	Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.WatchResponse]) error
 }
 

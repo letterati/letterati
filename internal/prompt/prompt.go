@@ -9,6 +9,7 @@ import (
 	"strings"
 	"text/template"
 	"time"
+	"unicode/utf8"
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
@@ -126,6 +127,12 @@ func (v Voice) message(it timeline.Entry) (llm.Message, error) {
 		// The user's role, though it is not theirs: some providers move the
 		// notes of a developer to the front, and this one has its place.
 		return llm.Message{Role: llm.RoleUser, Text: v.write("note", words{Text: n.Text})}, nil
+	case timeline.KindSummary:
+		var s timeline.Summary
+		if err := it.Decode(&s); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("summary", words{When: v.when(it.KnownAt, s.TZ), Text: s.Text})}, nil
 	}
 	return llm.Message{}, fmt.Errorf("entry %d: a context does not show a %q", it.Seq, it.Kind)
 }
@@ -152,4 +159,45 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
 	}
 	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
+}
+
+// around is for what a provider puts around a message.
+const around = 8
+
+// Tokens estimates how long entries are in a request. No provider counts
+// before it is asked, and the count only has to tell when it is time for a
+// summary. Each entry counts for itself, so two estimates add up.
+func (v Voice) Tokens(items []timeline.Entry) int {
+	total := 0
+	for _, it := range items {
+		m, err := v.message(it)
+		if err != nil {
+			continue // Request says what is wrong with it
+		}
+		total += around + tokens(m.Text)
+		for _, r := range m.Reasoning {
+			total += tokens(string(r.Data))
+		}
+		for _, c := range m.ToolCalls {
+			total += around + tokens(c.ID+c.Name+string(c.Args)+c.Raw)
+		}
+		if r := m.Result; r != nil {
+			total += tokens(r.CallID + r.Name + r.Text)
+		}
+	}
+	return total
+}
+
+// tokens takes a Chinese character for one token and four letters for
+// another.
+func tokens(s string) int {
+	wide, rest := 0, 0
+	for _, r := range s {
+		if r >= 0x2E80 && r <= 0xFFEF {
+			wide++
+		} else {
+			rest += utf8.RuneLen(r)
+		}
+	}
+	return wide + (rest+3)/4
 }
