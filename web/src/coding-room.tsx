@@ -1,6 +1,6 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Request } from "@letterati/react"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { CircleStop } from "lucide-react"
@@ -157,7 +157,7 @@ export function CodingRoom({
   )
 }
 
-const Note = ({ text, children }: { text: string; children: ReactNode }) => (
+const Note = ({ text, children }: { text: string; children?: ReactNode }) => (
   <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 bg-muted py-2.5 pr-2.5 pl-3.5">
     <p className="ui min-w-60 flex-1 text-pretty wrap-anywhere">{text}</p>
     {children}
@@ -321,7 +321,17 @@ function Asks({
   more: number
   place: Place
 }) {
-  const { id, kind, files, name, scope } = request
+  const { id, step } = request
+  // Of a long one only the beginning is told. Nobody can approve what they
+  // have not been shown, so the rest is asked for first.
+  const rest = useQuery({
+    queryKey: ["coding", "request", id],
+    queryFn: async ({ signal }) => (await api.getStep({ id: step }, { signal })).step?.request,
+    enabled: !!step,
+    staleTime: Infinity,
+  })
+  const all = step ? rest.data : request
+  const { kind, files, name, scope } = all ?? request
   const [refusing, setRefusing] = useState(false)
   const [reason, setReason] = useState("")
   const answer = useMutation({
@@ -339,6 +349,16 @@ function Asks({
         ? m.ask_files({ count: files.length })
         : m.ask_tool({ name: plain(name) })
   const refuse = () => decide(Verdict.DENY)
+  if (!all)
+    return (
+      <Note text={rest.error ? m.step_failed_load() : m.ask_loading()}>
+        {rest.error && (
+          <Button variant="outline" className="max-md:h-11" onClick={() => void rest.refetch()}>
+            {m.first_again()}
+          </Button>
+        )}
+      </Note>
+    )
   return (
     <div className="mb-3">
       <Request
@@ -363,7 +383,7 @@ function Asks({
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 text-foreground">
           {/* However long it is, the buttons stay on the page. */}
           <div className="grid max-h-[40dvh] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto">
-            <Wanted request={request} room={place} />
+            <Wanted request={all} room={place} />
           </div>
           {scope && !refusing && (
             <p className="label wrap-anywhere text-muted-foreground">

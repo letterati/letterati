@@ -330,6 +330,8 @@
   "space_log_output_gone": "There was some, but it could no longer be read.",
   "space_log_output_cut": "Only the end is kept.",
   "coding_or": "Or work with a coding agent on one of your machines",
+  "coding_not_with": "{name} can’t come together with an agent yet.",
+  "coding_only": "A coding agent on one of your machines.",
   "coding_space": "Space",
   "coding_no_space": "A coding agent works on a machine you have connected, and no agent may have it alone. There is none yet.",
   "coding_connect_space": "Connect a machine",
@@ -413,6 +415,7 @@
   "ask_approve": "Approve",
   "ask_approve_room": "Approve in this room",
   "ask_refuse": "Refuse",
+  "ask_loading": "Reading what it asks for",
   "ask_reason": "Why not? It reads this and goes on. (optional)",
   "ask_back": "Back",
   "turn_steps": [

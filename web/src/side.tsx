@@ -12,6 +12,7 @@ import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
 import { type Theme, theme, themes } from "@/lib/look"
 import { useRooms } from "@/lib/rooms"
+import { useSpaces } from "@/lib/spaces"
 import { m } from "@/paraglide/messages"
 import { Faces, faces } from "@/room"
 import { Button, buttonVariants } from "@/ui/button"
@@ -75,11 +76,14 @@ const New = () => (
   </span>
 )
 
-/** Nobody can be brought into a room before one has answered. */
+/** Nobody can be brought into a room before one has answered, but a coding
+ * agent needs no more than a machine to work on. */
 function Rooms() {
   const rooms = useRooms()
   const agents = useAgents()
-  if (!rooms || !agents?.some((a) => a.awake)) return null
+  const spaces = useSpaces().data?.spaces
+  if (!rooms || !agents) return null
+  if (!rooms.length && !spaces?.length && !agents.some((a) => a.awake)) return null
   return (
     <section aria-label={m.nav_rooms()} className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-px">
       <div className="flex h-8 items-center justify-between pl-2 text-muted-foreground max-md:h-11">
