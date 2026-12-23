@@ -338,7 +338,14 @@ function Whole({ step: brief, room, all }: { step: CodingStep; room: Room; all?:
     case Kind.PLAN:
       return <Plan of={step} />
     case Kind.ASKED:
-      return step.request && <Wanted request={step.request} room={room} />
+      return (
+        step.request && (
+          <>
+            <Wanted request={step.request} room={room} />
+            <Besides request={step.request} />
+          </>
+        )
+      )
     default:
       return (
         <>
@@ -424,7 +431,15 @@ const Plan = ({ of: { plan } }: { of: CodingStep }) => (
   </ul>
 )
 
-/** What it asks for, all of it, and what it and the user said about it. */
+/** What approving a command or a change allows besides, in the vendor's words.
+ * With a tool, these are what it is used with. */
+export const Besides = ({ request: { kind, input } }: { request: CodingRequest }) =>
+  input &&
+  (kind === Kind.COMMAND || kind === Kind.EDIT) && (
+    <Block title={m.ask_also()} code={pretty(input)} />
+  )
+
+/** What it asks for, and what it and the user said about it. */
 export const Wanted = ({ request, room }: { request: CodingRequest; room: Room }) => {
   const { kind, command, directory, files, name, input, why, reason } = request
   return (

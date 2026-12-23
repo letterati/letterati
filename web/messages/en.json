@@ -410,6 +410,7 @@
   "ask_tool": "Use {name}?",
   "ask_more": "and {count} more",
   "ask_in": "in {directory}",
+  "ask_also": "Approving allows this too:",
   "ask_why": "Its reason: {why}",
   "ask_scope": "For all of this room, that allows from now on: {scope}",
   "ask_approve": "Approve",

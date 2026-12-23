@@ -23,7 +23,7 @@ import { useTurns } from "@/lib/turns"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { RoomDialog } from "@/room-dialog"
-import { type Room as Place, Sentence, Turn, Wanted } from "@/turn"
+import { Besides, type Room as Place, Sentence, Turn, Wanted } from "@/turn"
 import {
   AnswerRequest_Verdict as Verdict,
   type CodingAgent,
@@ -331,7 +331,7 @@ function Asks({
     staleTime: Infinity,
   })
   const all = step ? rest.data : request
-  const { kind, files, name, scope } = all ?? request
+  const { kind, files, name, input, scope } = all ?? request
   const [refusing, setRefusing] = useState(false)
   const [reason, setReason] = useState("")
   const answer = useMutation({
@@ -382,8 +382,17 @@ function Asks({
       >
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 text-foreground">
           {/* However long it is, the buttons stay on the page. */}
-          <div className="grid max-h-[40dvh] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto">
+          <div
+            className={cn(
+              "grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto",
+              input && kind !== Kind.TOOL ? "max-h-[26dvh]" : "max-h-[40dvh]",
+            )}
+          >
             <Wanted request={all} room={place} />
+          </div>
+          {/* Never below the end of a long command, where nobody would see it. */}
+          <div className="max-h-[20dvh] overflow-y-auto empty:hidden">
+            <Besides request={all} />
           </div>
           {scope && !refusing && (
             <p className="label wrap-anywhere text-muted-foreground">

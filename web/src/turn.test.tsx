@@ -17,9 +17,9 @@ import { pieces } from "./code"
 // The steps are asked for once a turn is opened, which none is here.
 vi.mock("@/lib/turns", () => ({}))
 vi.mock("@/lib/look", () => ({ locale: { get: () => "en", use: () => "en" } }))
-const { Files, Sentence, Turn, Wanted } = await import("./turn")
+const { Besides, Files, Sentence, Turn, Wanted } = await import("./turn")
 
-const who = { id: "codex", name: "Codex", mark: "X", hue: 175 }
+const who = { id: "codex", name: "Codex", hue: 160 }
 const room = { directory: "/srv/site", said: () => undefined }
 const text = (page: string) => page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")
 const turn = (init: object) =>
@@ -80,6 +80,22 @@ test("a request shows all of the command, and where it runs if that is elsewhere
   expect(wanted("/srv/site")).toContain("git push &amp;&amp; \\\n  rm -rf /")
   expect(wanted("/srv/site")).not.toContain("/srv/site")
   expect(wanted("/etc")).toContain("/etc")
+})
+
+test("what else a yes allows is shown with every kind of request", () => {
+  const input = '{"network":{"host":"example.org"}}'
+  for (const kind of [Kind.COMMAND, Kind.EDIT, Kind.TOOL]) {
+    const all = create(CodingRequestSchema, { kind, command: "curl", name: "fetch", input })
+    const page = html(
+      <>
+        <Wanted room={room} request={all} />
+        <Besides request={all} />
+      </>,
+    )
+    expect(page).toContain("example.org")
+    expect(page).not.toContain("<details")
+    expect(page.includes("Approving allows this too")).toBe(kind !== Kind.TOOL)
+  }
 })
 
 test("a diff is drawn in runs of one kind", () => {
