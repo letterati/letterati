@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+// AuthService logs the owner in and out. The session is a cookie the page
+// cannot read. Every other service needs it.
+service AuthService {
+  // Login exchanges a one-time login code for a session. It fails with
+  // InvalidArgument for a code that is wrong, used or expired, and with
+  // ResourceExhausted after too many of those.
+  rpc Login(LoginRequest) returns (LoginResponse);
+  // Logout ends the session. Streams opened with it end soon after.
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+}
+
+message LoginRequest {
+  string code = 1;
+}
+
+message LoginResponse {}
+
+message LogoutRequest {}
+
+message LogoutResponse {}

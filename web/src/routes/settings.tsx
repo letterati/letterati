@@ -3,12 +3,12 @@ import { cn } from "cn"
 import { ArrowLeft } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { useCore } from "@/lib/core"
+import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
 import { m } from "@/paraglide/messages"
 import { locales } from "@/paraglide/runtime"
 import { themeNames } from "@/side"
-import { buttonVariants } from "@/ui/button"
+import { Button, buttonVariants } from "@/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 export const Route = createFileRoute("/settings")({ component: Settings })
@@ -17,6 +17,7 @@ export const Route = createFileRoute("/settings")({ component: Settings })
 const languages = { en: "English", "zh-Hans": "简体中文" }
 
 function Settings() {
+  const core = useCore()
   return (
     <div className="grid h-full grid-rows-[auto_minmax(0,1fr)]">
       <header className="flex h-13 items-center gap-1 border-b px-6 max-md:px-1.5">
@@ -49,6 +50,16 @@ function Settings() {
           </Line>
           <Line label={m.settings_core()}>
             <CoreState />
+          </Line>
+          <Line label={m.settings_login()}>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              disabled={core.state !== "connected"}
+              onClick={() => void logout()}
+            >
+              {m.settings_logout()}
+            </Button>
           </Line>
         </section>
       </div>
@@ -95,9 +106,7 @@ function Choice<T extends string>({
 
 function CoreState() {
   const core = useCore()
-  if (core.state === "connecting")
-    return <span className="text-muted-foreground">{m.core_connecting()}</span>
-  if (core.state === "lost") return <span className="text-stuck">{m.core_lost()}</span>
+  if (core.state !== "connected") return <span className="text-stuck">{m.core_lost()}</span>
   return (
     <span>
       <span className="text-done">{m.core_connected()}</span>{" "}

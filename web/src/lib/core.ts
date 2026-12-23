@@ -1,19 +1,20 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
-import { createClient } from "@connectrpc/connect"
+import { Code, ConnectError, createClient } from "@connectrpc/connect"
 import { createConnectTransport } from "@connectrpc/connect-web"
 import { useSyncExternalStore } from "react"
 
+import { AuthService } from "@rpc/letterati/v1/auth_pb"
 import { SystemService } from "@rpc/letterati/v1/system_pb"
 
-const client = createClient(
-  SystemService,
-  createConnectTransport({ baseUrl: `${location.origin}/rpc` }),
-)
+const transport = createConnectTransport({ baseUrl: `${location.origin}/rpc` })
+const auth = createClient(AuthService, transport)
+const system = createClient(SystemService, transport)
 
 export type Core =
   | { state: "connecting" }
   | { state: "connected"; version: string; startedAt: number }
   | { state: "lost" }
+  | { state: "logged-out" }
 
 /** The core beats every 15 seconds; a laptop that slept keeps a dead
  * connection open without an error, so silence counts as one. */
@@ -23,6 +24,8 @@ const retry = 3_000
 let core: Core = { state: "connecting" }
 const listeners = new Set<() => void>()
 let stop: AbortController | undefined
+/** Ends the wait before the next try. */
+let hurry = () => {}
 
 function tell(next: Core) {
   core = next
@@ -33,9 +36,10 @@ async function follow(signal: AbortSignal) {
   while (!signal.aborted) {
     const quiet = new AbortController()
     let timer = setTimeout(() => quiet.abort(), silence)
+    let state: "lost" | "logged-out" = "lost"
     try {
       // oxlint-disable-next-line no-await-in-loop -- one connection at a time
-      for await (const m of client.watch({}, { signal: AbortSignal.any([signal, quiet.signal]) })) {
+      for await (const m of system.watch({}, { signal: AbortSignal.any([signal, quiet.signal]) })) {
         clearTimeout(timer)
         timer = setTimeout(() => quiet.abort(), silence)
         tell({
@@ -44,15 +48,19 @@ async function follow(signal: AbortSignal) {
           startedAt: m.startedAt ? timestampMs(m.startedAt) : 0,
         })
       }
-    } catch {
-      // Whatever ended it, the answer is the same: say so and try again.
+    } catch (error) {
+      if (ConnectError.from(error).code === Code.Unauthenticated) state = "logged-out"
     } finally {
       clearTimeout(timer)
     }
     if (signal.aborted) return
-    tell({ state: "lost" })
+    if (core.state !== state) tell({ state })
+    // Logged out it goes on trying as well: another tab may log in.
     // oxlint-disable-next-line no-await-in-loop
-    await new Promise((done) => setTimeout(done, retry))
+    await new Promise<void>((done) => {
+      hurry = done
+      setTimeout(done, retry)
+    })
   }
 }
 
@@ -72,3 +80,34 @@ function subscribe(listener: () => void) {
 }
 
 export const useCore = () => useSyncExternalStore(subscribe, () => core)
+
+/** One browser has one session, so its other tabs hear of it at once. The core
+ * would tell them too, with its next heartbeat. */
+const tabs = new BroadcastChannel("letterati.session")
+tabs.addEventListener("message", ({ data }) => {
+  if (data === "logged-in") hurry()
+  else location.reload()
+})
+
+/** Why logging in failed; nothing when it did not. */
+export async function login(code: string): Promise<"wrong" | "too-many" | "failed" | undefined> {
+  try {
+    await auth.login({ code })
+  } catch (error) {
+    const why = ConnectError.from(error).code
+    if (why === Code.InvalidArgument) return "wrong"
+    return why === Code.ResourceExhausted ? "too-many" : "failed"
+  }
+  hurry()
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a channel has none
+  tabs.postMessage("logged-in")
+  return undefined
+}
+
+/** The page is loaded anew, so that nothing it knew stays in memory. */
+export async function logout() {
+  await auth.logout({})
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a channel has none
+  tabs.postMessage("logged-out")
+  location.replace("/")
+}

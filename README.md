@@ -6,7 +6,7 @@ An open-source personal agent. It belongs to one person for the long run, has a 
 
 The name comes from the 18th-century Republic of Letters: a republic without territory, joined by letter, where nobody asked where you came from. People and agents enter this one on the same footing.
 
-> **Early days.** What runs now is the empty workbench: the core, its database and the Web UI's shell. There is no agent in it yet.
+> **Early days.** What runs now is the empty workbench: you can log in, and there is no agent in it yet.
 
 ## Run it
 
@@ -14,9 +14,12 @@ You need Docker with Compose.
 
 ```sh
 docker compose up -d --build
+docker compose exec core letterati login-code
 ```
 
-Then open <http://127.0.0.1:7880>. There is no login yet, so the port is published on this machine only; keep it that way.
+Open <http://127.0.0.1:7880> and enter the code the second command prints. It works once; run it again whenever you need to log in.
+
+The port is published on this machine only, over plain HTTP. To reach it from elsewhere, put a reverse proxy with HTTPS in front of it.
 
 ## Develop
 
