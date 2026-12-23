@@ -86,7 +86,7 @@ test("what is missing on the machine is said, with what to run there", async ({ 
   await say(page, "say Hello")
   await expect(page.getByRole("alert")).toBeVisible()
   await expect(box(page)).toHaveValue("say Hello")
-  setCodingAgents(user, {})
+  setCodingAgents(user, { claude: { not_free: true } })
   await button(page, "Look again").click()
   await expect(directory(page)).toBeVisible()
 
@@ -96,6 +96,9 @@ test("what is missing on the machine is said, with what to run there", async ({ 
   await expect(page.getByRole("button", { name: "Codex", pressed: true })).toBeVisible()
   await button(page, "Claude Code").click()
   await expect(page.getByRole("button", { name: "Codex", pressed: false })).toBeVisible()
+  await page.getByRole("button", { name: "What it works with" }).click()
+  await expect(page.getByRole("dialog").getByText("Not possible on that machine")).toBeVisible()
+  await expect(page.getByRole("switch")).toBeDisabled()
 })
 
 test("a directory is found while one types, and one that is not there opens nothing", async ({
