@@ -54,6 +54,9 @@ type wake struct {
 	// tried says that a summary was asked for in vain; once in a wake is
 	// enough.
 	tried bool
+	// reminded says that the agent was told once in this wake that somebody
+	// waits for its answer.
+	reminded bool
 }
 
 func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {

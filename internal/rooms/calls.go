@@ -154,6 +154,18 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string) (Res
 	return res, p.tell(ctx, tx, w)
 }
 
+// Waiting are the agents in the room that have named the agent in what they
+// said there since it last spoke, and that will not hear an answer unless it
+// names them.
+func (c Call) Waiting(ctx context.Context, tx dbq.DBTX) (Result, error) {
+	asked, err := dbq.New(tx).Unanswered(ctx, dbq.UnansweredParams{ConversationID: &c.Conversation, MemberID: c.Member})
+	if err != nil {
+		return Result{}, fmt.Errorf("who waits for member %s: %w", c.Member, err)
+	}
+	all, err := People(ctx, tx, c.User, c.Self)
+	return Result{Say: "room_waiting", Refused: true, Names: names(pick(all, func(p Person) bool { return slices.Contains(asked, p.ID) }))}, err
+}
+
 func names(people []Person) []string {
 	out := make([]string, len(people))
 	for i, p := range people {
@@ -328,18 +340,6 @@ func (c Call) Invite(ctx context.Context, tx pgx.Tx, name string) (Result, error
 		res.Say, res.Name = "room_there", one.Name
 	}
 	return res, nil
-}
-
-// Leave takes the agent out of the room it is in.
-func (c Call) Leave(ctx context.Context, tx pgx.Tx) (Result, error) {
-	p, err := enter(ctx, tx, c.Conversation)
-	if err != nil {
-		return Result{}, err
-	}
-	if err := p.part(ctx, tx, c.Member, c.Now); err != nil {
-		return Result{}, err
-	}
-	return Result{Say: "room_left"}, p.announce(ctx, tx, events.KindLeft, events.Member{Member: c.Member}, c.Member, uuid.Nil, c.Now)
 }
 
 // List lists the rooms the agent is in.
@@ -535,7 +535,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var p events.Pass
 		err = e.Decode(&p)
 		l.Text, l.ToMain, l.Topic = Quote(p.Text), p.ToMain, p.Topic
-	case events.KindJoined, events.KindLeft, events.KindRemoved:
+	case events.KindJoined, events.KindRemoved:
 		var m events.Member
 		err = e.Decode(&m)
 		l.Whom = called[m.Member]

@@ -22,7 +22,6 @@ const (
 	KindMessage = "message" // Message
 	KindNap     = "nap"     // Nap
 	KindJoined  = "joined"  // Member, by whoever brought them in
-	KindLeft    = "left"    // Member, on their own
 	KindRemoved = "removed" // Member, by the user
 	KindRenamed = "renamed" // Renamed
 	KindStopped = "stopped" // Stopped
@@ -124,7 +123,7 @@ func (e Event) Members() ([]uuid.UUID, error) {
 		var m Message
 		err := e.Decode(&m)
 		return m.To, err
-	case KindJoined, KindLeft, KindRemoved:
+	case KindJoined, KindRemoved:
 		var m Member
 		err := e.Decode(&m)
 		return []uuid.UUID{m.Member}, err

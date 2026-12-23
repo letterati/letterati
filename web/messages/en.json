@@ -143,7 +143,6 @@
   "room_name_nobody": "To everyone instead",
   "room_joined": "You brought {name} in",
   "room_joined_by": "{by} brought {name} in",
-  "room_left": "{name} left",
   "room_removed": "You took {name} out",
   "room_renamed": "You changed the topic to “{topic}”",
   "room_was_stopped": "You stopped the room",

@@ -143,7 +143,6 @@
   "room_name_nobody": "改为对所有人说",
   "room_joined": "你请来了{name}",
   "room_joined_by": "{by}请来了{name}",
-  "room_left": "{name}离开了",
   "room_removed": "你把{name}移出了聊天室",
   "room_renamed": "你把话题改成了“{topic}”",
   "room_was_stopped": "你让大家停了下来",

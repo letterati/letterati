@@ -41,7 +41,7 @@ UPDATE members SET problem = NULL WHERE conversation_id = @conversation_id AND p
 SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.stopped_at IS NOT NULL)::boolean AS stopped, COALESCE((
     SELECT max(e.id) FROM events e
     WHERE e.conversation_id = m.conversation_id
-      AND (e.kind = 'stopped' OR e.kind IN ('left', 'removed') AND e.payload->>'member' = m.id::text)
+      AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text)
 ), 0)::bigint AS halted
 FROM members m JOIN conversations c ON c.id = m.conversation_id
 WHERE m.id = ANY(@ids::uuid[]);
@@ -137,3 +137,12 @@ SELECT id, person_id FROM members WHERE id = ANY(@ids::uuid[]);
 -- An agent in its main conversation.
 SELECT m.id FROM agents a JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 WHERE a.person_id = @agent_id;
+
+-- name: Unanswered :many
+-- The agents in a room that have named a member since that last said something
+-- there.
+SELECT DISTINCT a.person_id FROM events e
+JOIN members m ON m.id = e.author_id AND m.left_at IS NULL
+JOIN agents a ON a.person_id = m.person_id
+WHERE e.conversation_id = @conversation_id AND e.kind = 'message' AND e.payload->'to' ? (@member_id::uuid)::text
+  AND e.id > COALESCE((SELECT max(l.id) FROM events l WHERE l.conversation_id = @conversation_id AND l.author_id = @member_id AND l.kind = 'message'), 0);

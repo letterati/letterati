@@ -250,15 +250,12 @@ func event(e events.Event, byAgent bool, agentOf map[uuid.UUID]string) (*lettera
 		var p events.Pass
 		err = e.Decode(&p)
 		out.Body = &letterativ1.Event_Pass{Pass: &letterativ1.Pass{Text: p.Text, ToMain: p.ToMain}}
-	case events.KindJoined, events.KindLeft, events.KindRemoved:
+	case events.KindJoined, events.KindRemoved:
 		var m events.Member
 		err = e.Decode(&m)
-		switch who := agentOf[m.Member]; e.Kind {
-		case events.KindJoined:
+		if who := agentOf[m.Member]; e.Kind == events.KindJoined {
 			out.Body = &letterativ1.Event_Joined{Joined: who}
-		case events.KindLeft:
-			out.Body = &letterativ1.Event_Left{Left: who}
-		default:
+		} else {
 			out.Body = &letterativ1.Event_Removed{Removed: who}
 		}
 	case events.KindRenamed:

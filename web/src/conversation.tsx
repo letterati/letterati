@@ -276,8 +276,6 @@ function Happened({ line: { event, by }, who }: { line: Line; who(id: string): P
         return by
           ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })
           : m.room_joined({ name: who(body.value).name })
-      case "left":
-        return m.room_left({ name: who(body.value).name })
       case "removed":
         return m.room_removed({ name: who(body.value).name })
       case "renamed":

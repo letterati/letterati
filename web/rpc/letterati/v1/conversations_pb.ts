@@ -15,7 +15,7 @@ import type { Message as Message$1 } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/conversations.proto.
  */
 export const file_letterati_v1_conversations: GenFile = /*@__PURE__*/
-  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIjwKEUxpc3RFdmVudHNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAMiRwoSTGlzdEV2ZW50c1Jlc3BvbnNlEiMKBmV2ZW50cxgBIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBIMCgRtb3JlGAIgASgIIl4KClNheVJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEgoKAmlkGAIgASgJEgwKBHRleHQYAyABKAkSEQoJdGltZV96b25lGAQgASgJEgoKAnRvGAUgAygJIg0KC1NheVJlc3BvbnNlIjwKD01hcmtSZWFkUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEAoIZXZlbnRfaWQYAiABKAMiEgoQTWFya1JlYWRSZXNwb25zZSI0CgdNZXNzYWdlEgwKBHRleHQYASABKAkSCgoCdG8YAiADKAkSDwoHdG9fdXNlchgDIAEoCCIlCgRQYXNzEgwKBHRleHQYASABKAkSDwoHdG9fbWFpbhgCIAEoCCLjAgoFRXZlbnQSCgoCaWQYASABKAMSEAoIYWdlbnRfaWQYAiABKAkSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXRpbWVfem9uZRgEIAEoCRImCgZsZXR0ZXIYBSABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVySAASKAoHbWVzc2FnZRgGIAEoCzIVLmxldHRlcmF0aS52MS5NZXNzYWdlSAASEAoGam9pbmVkGAkgASgJSAASDgoEbGVmdBgKIAEoCUgAEhEKB3JlbW92ZWQYCyABKAlIABIRCgdyZW5hbWVkGAwgASgJSAASEQoHc3RvcHBlZBgNIAEoCEgAEiIKBHBhc3MYDiABKAsyEi5sZXR0ZXJhdGkudjEuUGFzc0gAEg8KB3NlbnRfaWQYByABKAkSFwoPY29udmVyc2F0aW9uX2lkGAggASgJQgYKBGJvZHky7QEKE0NvbnZlcnNhdGlvblNlcnZpY2USTwoKTGlzdEV2ZW50cxIfLmxldHRlcmF0aS52MS5MaXN0RXZlbnRzUmVxdWVzdBogLmxldHRlcmF0aS52MS5MaXN0RXZlbnRzUmVzcG9uc2USOgoDU2F5EhgubGV0dGVyYXRpLnYxLlNheVJlcXVlc3QaGS5sZXR0ZXJhdGkudjEuU2F5UmVzcG9uc2USSQoITWFya1JlYWQSHS5sZXR0ZXJhdGkudjEuTWFya1JlYWRSZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLk1hcmtSZWFkUmVzcG9uc2VCtAEKEGNvbS5sZXR0ZXJhdGkudjFCEkNvbnZlcnNhdGlvbnNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
+  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIjwKEUxpc3RFdmVudHNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAMiRwoSTGlzdEV2ZW50c1Jlc3BvbnNlEiMKBmV2ZW50cxgBIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBIMCgRtb3JlGAIgASgIIl4KClNheVJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEgoKAmlkGAIgASgJEgwKBHRleHQYAyABKAkSEQoJdGltZV96b25lGAQgASgJEgoKAnRvGAUgAygJIg0KC1NheVJlc3BvbnNlIjwKD01hcmtSZWFkUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEAoIZXZlbnRfaWQYAiABKAMiEgoQTWFya1JlYWRSZXNwb25zZSI0CgdNZXNzYWdlEgwKBHRleHQYASABKAkSCgoCdG8YAiADKAkSDwoHdG9fdXNlchgDIAEoCCIlCgRQYXNzEgwKBHRleHQYASABKAkSDwoHdG9fbWFpbhgCIAEoCCLTAgoFRXZlbnQSCgoCaWQYASABKAMSEAoIYWdlbnRfaWQYAiABKAkSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXRpbWVfem9uZRgEIAEoCRImCgZsZXR0ZXIYBSABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVySAASKAoHbWVzc2FnZRgGIAEoCzIVLmxldHRlcmF0aS52MS5NZXNzYWdlSAASEAoGam9pbmVkGAkgASgJSAASEQoHcmVtb3ZlZBgKIAEoCUgAEhEKB3JlbmFtZWQYCyABKAlIABIRCgdzdG9wcGVkGAwgASgISAASIgoEcGFzcxgNIAEoCzISLmxldHRlcmF0aS52MS5QYXNzSAASDwoHc2VudF9pZBgHIAEoCRIXCg9jb252ZXJzYXRpb25faWQYCCABKAlCBgoEYm9keTLtAQoTQ29udmVyc2F0aW9uU2VydmljZRJPCgpMaXN0RXZlbnRzEh8ubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXNwb25zZRI6CgNTYXkSGC5sZXR0ZXJhdGkudjEuU2F5UmVxdWVzdBoZLmxldHRlcmF0aS52MS5TYXlSZXNwb25zZRJJCghNYXJrUmVhZBIdLmxldHRlcmF0aS52MS5NYXJrUmVhZFJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuTWFya1JlYWRSZXNwb25zZUK0AQoQY29tLmxldHRlcmF0aS52MUISQ29udmVyc2F0aW9uc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
 
 /**
  * @generated from message letterati.v1.ListEventsRequest
@@ -261,8 +261,8 @@ export type Event = Message$1<"letterati.v1.Event"> & {
     case: "message";
   } | {
     /**
-     * The rest happens in rooms only. These three are the agent that was
-     * brought in, that left, or that the user took out.
+     * The rest happens in rooms only. These two are the agent that was
+     * brought in, or that the user took out.
      *
      * @generated from field: string joined = 9;
      */
@@ -270,13 +270,7 @@ export type Event = Message$1<"letterati.v1.Event"> & {
     case: "joined";
   } | {
     /**
-     * @generated from field: string left = 10;
-     */
-    value: string;
-    case: "left";
-  } | {
-    /**
-     * @generated from field: string removed = 11;
+     * @generated from field: string removed = 10;
      */
     value: string;
     case: "removed";
@@ -284,7 +278,7 @@ export type Event = Message$1<"letterati.v1.Event"> & {
     /**
      * What the room is about from now on.
      *
-     * @generated from field: string renamed = 12;
+     * @generated from field: string renamed = 11;
      */
     value: string;
     case: "renamed";
@@ -292,13 +286,13 @@ export type Event = Message$1<"letterati.v1.Event"> & {
     /**
      * The user stopped the room; always true.
      *
-     * @generated from field: bool stopped = 13;
+     * @generated from field: bool stopped = 12;
      */
     value: boolean;
     case: "stopped";
   } | {
     /**
-     * @generated from field: letterati.v1.Pass pass = 14;
+     * @generated from field: letterati.v1.Pass pass = 13;
      */
     value: Pass;
     case: "pass";

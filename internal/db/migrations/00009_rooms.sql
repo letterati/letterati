@@ -33,7 +33,7 @@ ALTER TABLE contexts ADD COLUMN room text NOT NULL DEFAULT '';
 -- main conversation, or the other way round; it belongs to the room.
 ALTER TABLE events DROP CONSTRAINT events_kind_check;
 ALTER TABLE events ADD CONSTRAINT events_kind_check
-    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'left', 'removed', 'renamed', 'stopped', 'pass'));
+    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass'));
 
 -- +goose Down
 

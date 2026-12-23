@@ -29,7 +29,6 @@ const (
 	toolRoomHistory = "room_history"
 	toolPassOn      = "pass_on"
 	toolInvite      = "invite"
-	toolLeaveRoom   = "leave_room"
 
 	maxSay = 20_000
 )
@@ -76,7 +75,7 @@ func (w *wake) definitions() []llm.Tool {
 		if len(w.voice.Others) > 0 {
 			tools = append(tools, tool(toolInvite, param{"name", typeText}))
 		}
-		return append(tools, tool(toolLeaveRoom))
+		return tools
 	}
 	tools := []llm.Tool{
 		tool(toolSay, param{"text", typeText}),
@@ -176,6 +175,15 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if again {
 			return no("say_again")
 		}
+		// An agent that asked another only hears the answer when it is named,
+		// and some models forget to. They are reminded once.
+		if w.agent.Room && to == nil && !w.reminded {
+			res, err := call.Waiting(w.ctx, tx)
+			if err != nil || len(res.Names) > 0 {
+				w.reminded = true
+				return told(res, err)
+			}
+		}
 		res, err := call.Say(w.ctx, tx, text, to)
 		if err == nil && !res.Refused {
 			_, err = t.Append(w.ctx, w.now.ID, timeline.KindSaid, res.Event, nil)
@@ -197,8 +205,6 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return told(call.History(w.ctx, tx, args.Room, args.Before))
 	case toolInvite:
 		return told(call.Invite(w.ctx, tx, args.Name))
-	case toolLeaveRoom:
-		return told(call.Leave(w.ctx, tx))
 	case toolChooseColor:
 		hue, err := args.Hue.Int64()
 		if err != nil || hue < 0 || hue > 359 {

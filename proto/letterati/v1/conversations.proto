@@ -79,16 +79,15 @@ message Event {
   oneof body {
     Letter letter = 5;
     Message message = 6;
-    // The rest happens in rooms only. These three are the agent that was
-    // brought in, that left, or that the user took out.
+    // The rest happens in rooms only. These two are the agent that was
+    // brought in, or that the user took out.
     string joined = 9;
-    string left = 10;
-    string removed = 11;
+    string removed = 10;
     // What the room is about from now on.
-    string renamed = 12;
+    string renamed = 11;
     // The user stopped the room; always true.
-    bool stopped = 13;
-    Pass pass = 14;
+    bool stopped = 12;
+    Pass pass = 13;
   }
   // What the page that sent it gave as its id; empty when it is not a message
   // from the user.

@@ -52,7 +52,7 @@ test("in a room each speaker begins anew, and so do words for somebody else", ()
       said(5, "Well.", "v"),
       happened(6, "", { case: "joined", value: "m" }),
       said(7, "I will.", "f"),
-      happened(8, "f", { case: "left", value: "f" }),
+      happened(8, "", { case: "removed", value: "f" }),
       said(9, "Gone.", "f"),
     ],
     [{ ...waiting, to: ["v"] }],
@@ -67,7 +67,7 @@ test("in a room each speaker begins anew, and so do words for somebody else", ()
     ["Well.", "v", [], false, true],
     [undefined, "", [], false, true],
     ["I will.", "f", [], false, true],
-    [undefined, "f", [], false, true],
+    [undefined, "", [], false, true],
     ["Gone.", "f", [], false, true],
     ["And?", "", ["v"], false, true],
   ])

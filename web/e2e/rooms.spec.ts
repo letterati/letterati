@@ -119,7 +119,7 @@ test("only whoever is named with an @ answers", async ({ page }) => {
   await expect(addressed(page, "Voltaire")).toBeVisible()
 
   voltaire(say("My own."))
-  ferney(say("Nobody asked me."))
+  ferney(say("Nobody asked me.", []))
   await box(page).press("Enter")
   await expect(said(page, "Voltaire").getByText("My own.")).toBeVisible()
   const mine = log(page).getByRole("article", { name: "Your message" }).last()

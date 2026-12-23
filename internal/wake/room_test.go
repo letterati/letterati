@@ -203,7 +203,7 @@ func TestARoundInARoom(t *testing.T) {
 	}
 	h.mind("Ada", "room: Which colour?", sayTo("Blue."))
 	h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
-	h.mind("Ada", "room: Why blue?", sayTo("It is calm."))
+	h.mind("Ada", "room: Why blue?", sayTo("It is calm.", "Kim"))
 	room := h.open("Which colour?", "Ada", "Bea")
 	h.passed()
 	if got := h.talk(room); got != "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: It is calm." {
@@ -238,7 +238,7 @@ func TestARoundInARoom(t *testing.T) {
 	if got := len(h.asked("Bea")); got != n+2 {
 		t.Errorf("Bea was asked %d times more", got-n)
 	}
-	if tools := toolNames(bea); tools != "say read_memory search_past room_history pass_on leave_room" {
+	if tools := toolNames(bea); tools != "say read_memory search_past room_history pass_on" {
 		t.Errorf("the tools of a room: %s", tools)
 	}
 	h.tells(h.home("Ada").Conversation, "Hello at home.")
@@ -461,31 +461,57 @@ func TestOneThatFailsHoldsUpNobody(t *testing.T) {
 	}
 }
 
-func TestWhoComesInCatchesUpAndWhoLeavesIsDone(t *testing.T) {
+// One that forgets to name whoever asked it is told so once: the other would
+// otherwise never hear the answer.
+func TestAnAnswerNamesWhoeverAsked(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	h.mind("Ada", "home: Ask Bea.", call("open_room", map[string]any{"topic": "Colours", "with": []string{"Bea"}, "text": "Bea, which colour?"}))
+	h.mind("Bea", "room: Bea, which colour?", sayTo("Blue."))
+	h.tells(h.home("Ada").Conversation, "Ask Bea.")
+	h.passed()
+	bea := h.asked("Bea")
+	req := bea[len(bea)-2]
+	if got := req.Messages[len(req.Messages)-1].Result; got == nil || !got.IsError || !strings.Contains(all(req), "Not said yet: Ada named you") {
+		t.Errorf("Bea is told %s", all(req))
+	}
+	list, err := h.rooms.List(t.Context(), false)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%d rooms, %v", len(list), err)
+	}
+	// It holds to it, and nobody waits any more.
+	if got := h.talk(list[0].ID); got != "Ada: Bea, which colour?|Bea: Blue." {
+		t.Errorf("they said %s", got)
+	}
+}
+
+func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
 	h.mind("Ada", "room: Hello, Ada.", sayTo("Hello."), call("invite", map[string]any{"name": "Bea"}))
-	h.mind("Bea", "room: Ada brought you into the room", sayTo("Hello, all."), call("leave_room", nil), call("pass_on", map[string]any{"text": "I left."}))
+	h.mind("Bea", "room: Ada brought you into the room", sayTo("Hello, all."))
 	room := h.open("Hello, Ada.", "Ada")
 	h.passed()
-	if got := h.talk(room); got != "Kim: Hello, Ada.|Ada: Hello.|Ada joined|Bea: Hello, all.|Bea left" {
+	if got := h.talk(room); got != "Kim: Hello, Ada.|Ada: Hello.|Ada joined|Bea: Hello, all." {
 		t.Errorf("they said %s", got)
 	}
 	bea := h.asked("Bea")
-	if got := all(bea[1]); len(bea) != 2 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00 Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00 Ada: Hello.") {
+	if got := all(bea[1]); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00 Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00 Ada: Hello.") {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
-	if got := toolNames(ada[1]); got != "say read_memory search_past room_history pass_on invite leave_room" {
+	if got := toolNames(ada[1]); got != "say read_memory search_past room_history pass_on invite" {
 		t.Errorf("Ada can %s", got)
 	}
-	// She hears of it when she wakes, and Bea does not.
+	// Ada hears that Bea is gone when she wakes, and Bea does not.
+	if err := h.rooms.Remove(t.Context(), room, h.ids["Bea"]); err != nil {
+		t.Fatal(err)
+	}
 	h.tells(room, "Alone again.")
 	h.passed()
 	ada = h.asked("Ada")
-	if got := all(ada[len(ada)-1]); !strings.Contains(got, "[2026-12-23 Wed 17:00: Bea left the room]") || strings.Contains(got, "[2026-12-23 Wed 17:00: you brought") {
+	if got := all(ada[len(ada)-1]); !strings.Contains(got, "[2026-12-23 Wed 17:00: Kim took Bea out of the room]") || strings.Contains(got, "[2026-12-23 Wed 17:00: you brought") {
 		t.Errorf("Ada sees %s", got)
 	}
-	if got := len(h.asked("Bea")); got != 2 {
+	if got := len(h.asked("Bea")); got != 3 {
 		t.Errorf("Bea was asked %d times", got)
 	}
 }
@@ -571,7 +597,7 @@ func (k *killer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQuer
 // and in the end everything has happened once.
 func TestACoreIsKilledAtAnyMoment(t *testing.T) {
 	const want = "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: Kim likes it.|Ada pass|Bea: Fine."
-	const kills = 40
+	const kills = 45
 	var survived atomic.Int32
 	for n := range int32(kills) {
 		t.Run(fmt.Sprint(n+1), func(t *testing.T) {

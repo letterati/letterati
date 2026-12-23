@@ -339,7 +339,7 @@ func TestComingAndGoing(t *testing.T) {
 	w.must(w.user(room, "Without Cy."))
 	w.want("Cy hears nothing", pending("Cy"), "1")
 	if err := w.user(room, "Cy?", "Cy"); !errors.Is(err, rooms.ErrNobody) {
-		t.Errorf("to one that left: %v", err)
+		t.Errorf("to one that is not there: %v", err)
 	}
 	w.must(w.user(room, "Cy, Bea?", "Cy", "Bea"))
 
@@ -363,10 +363,10 @@ func TestComingAndGoing(t *testing.T) {
 		}
 	}
 	w.rest()
-	w.as("Bea", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Leave(ctx, tx) })
+	w.must(w.rooms.Remove(t.Context(), room, w.ids["Bea"]))
 	w.must(w.user(room, "Who is there?"))
 	if got := w.wakes(room); strings.Contains(got, "Bea") || strings.Count(got, ",") != 1 {
-		t.Errorf("after Bea left: %s", got)
+		t.Errorf("after Bea was removed: %s", got)
 	}
 
 	w.must(w.rooms.Rename(t.Context(), room, " About\npaint [x] "))

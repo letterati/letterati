@@ -42,7 +42,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		Listed: []rooms.Listed{{ID: "0123abcd", Topic: "Paint", Names: []string{"Kim"}, Archived: true}, {ID: "4567abcd", Topic: "Food", Stopped: true}},
 		Page:   rooms.Page{Zone: "UTC", Before: 7, Cut: true},
 	}
-	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindLeft, events.KindRemoved, events.KindRenamed, events.KindStopped} {
+	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped} {
 		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
 	}
 	for _, l := range Languages {

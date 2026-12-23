@@ -463,7 +463,6 @@ type Event struct {
 	//	*Event_Letter
 	//	*Event_Message
 	//	*Event_Joined
-	//	*Event_Left
 	//	*Event_Removed
 	//	*Event_Renamed
 	//	*Event_Stopped
@@ -569,15 +568,6 @@ func (x *Event) GetJoined() string {
 	return ""
 }
 
-func (x *Event) GetLeft() string {
-	if x != nil {
-		if x, ok := x.Body.(*Event_Left); ok {
-			return x.Left
-		}
-	}
-	return ""
-}
-
 func (x *Event) GetRemoved() string {
 	if x != nil {
 		if x, ok := x.Body.(*Event_Removed); ok {
@@ -641,31 +631,27 @@ type Event_Message struct {
 }
 
 type Event_Joined struct {
-	// The rest happens in rooms only. These three are the agent that was
-	// brought in, that left, or that the user took out.
+	// The rest happens in rooms only. These two are the agent that was
+	// brought in, or that the user took out.
 	Joined string `protobuf:"bytes,9,opt,name=joined,proto3,oneof"`
 }
 
-type Event_Left struct {
-	Left string `protobuf:"bytes,10,opt,name=left,proto3,oneof"`
-}
-
 type Event_Removed struct {
-	Removed string `protobuf:"bytes,11,opt,name=removed,proto3,oneof"`
+	Removed string `protobuf:"bytes,10,opt,name=removed,proto3,oneof"`
 }
 
 type Event_Renamed struct {
 	// What the room is about from now on.
-	Renamed string `protobuf:"bytes,12,opt,name=renamed,proto3,oneof"`
+	Renamed string `protobuf:"bytes,11,opt,name=renamed,proto3,oneof"`
 }
 
 type Event_Stopped struct {
 	// The user stopped the room; always true.
-	Stopped bool `protobuf:"varint,13,opt,name=stopped,proto3,oneof"`
+	Stopped bool `protobuf:"varint,12,opt,name=stopped,proto3,oneof"`
 }
 
 type Event_Pass struct {
-	Pass *Pass `protobuf:"bytes,14,opt,name=pass,proto3,oneof"`
+	Pass *Pass `protobuf:"bytes,13,opt,name=pass,proto3,oneof"`
 }
 
 func (*Event_Letter) isEvent_Body() {}
@@ -673,8 +659,6 @@ func (*Event_Letter) isEvent_Body() {}
 func (*Event_Message) isEvent_Body() {}
 
 func (*Event_Joined) isEvent_Body() {}
-
-func (*Event_Left) isEvent_Body() {}
 
 func (*Event_Removed) isEvent_Body() {}
 
@@ -713,7 +697,7 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\ato_user\x18\x03 \x01(\bR\x06toUser\"3\n" +
 	"\x04Pass\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x17\n" +
-	"\ato_main\x18\x02 \x01(\bR\x06toMain\"\xd6\x03\n" +
+	"\ato_main\x18\x02 \x01(\bR\x06toMain\"\xc0\x03\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12*\n" +
@@ -721,13 +705,12 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\x12.\n" +
 	"\x06letter\x18\x05 \x01(\v2\x14.letterati.v1.LetterH\x00R\x06letter\x121\n" +
 	"\amessage\x18\x06 \x01(\v2\x15.letterati.v1.MessageH\x00R\amessage\x12\x18\n" +
-	"\x06joined\x18\t \x01(\tH\x00R\x06joined\x12\x14\n" +
-	"\x04left\x18\n" +
-	" \x01(\tH\x00R\x04left\x12\x1a\n" +
-	"\aremoved\x18\v \x01(\tH\x00R\aremoved\x12\x1a\n" +
-	"\arenamed\x18\f \x01(\tH\x00R\arenamed\x12\x1a\n" +
-	"\astopped\x18\r \x01(\bH\x00R\astopped\x12(\n" +
-	"\x04pass\x18\x0e \x01(\v2\x12.letterati.v1.PassH\x00R\x04pass\x12\x17\n" +
+	"\x06joined\x18\t \x01(\tH\x00R\x06joined\x12\x1a\n" +
+	"\aremoved\x18\n" +
+	" \x01(\tH\x00R\aremoved\x12\x1a\n" +
+	"\arenamed\x18\v \x01(\tH\x00R\arenamed\x12\x1a\n" +
+	"\astopped\x18\f \x01(\bH\x00R\astopped\x12(\n" +
+	"\x04pass\x18\r \x01(\v2\x12.letterati.v1.PassH\x00R\x04pass\x12\x17\n" +
 	"\asent_id\x18\a \x01(\tR\x06sentId\x12'\n" +
 	"\x0fconversation_id\x18\b \x01(\tR\x0econversationIdB\x06\n" +
 	"\x04body2\xed\x01\n" +
@@ -793,7 +776,6 @@ func file_letterati_v1_conversations_proto_init() {
 		(*Event_Letter)(nil),
 		(*Event_Message)(nil),
 		(*Event_Joined)(nil),
-		(*Event_Left)(nil),
 		(*Event_Removed)(nil),
 		(*Event_Renamed)(nil),
 		(*Event_Stopped)(nil),
