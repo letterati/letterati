@@ -3,6 +3,8 @@ import { createServer, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { json } from "node:stream/consumers"
 
+import { expect, type Page } from "@playwright/test"
+
 /** What the model does when it is asked: it calls tools, or its host refuses. */
 export type Step =
   | { calls: [tool: string, args: object][]; after?: Promise<unknown> }
@@ -69,4 +71,26 @@ async function answer(res: ServerResponse, step: Step = { calls: [] }) {
   }
   res.writeHead(200, { "content-type": "text/event-stream" })
   res.end(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`)
+}
+
+/** Connects a provider, with swift-1 for the default. An agent has to be there,
+ * or the letter to one. */
+export async function connected(page: Page) {
+  const provider = await openRouter()
+  await page.goto("/")
+  const box = page.getByRole("textbox").first()
+  await expect(box).toBeVisible()
+  const headers = { origin: new URL(page.url()).origin }
+  const call = async (method: string, data: object) => {
+    const res = await page.request.post(`/rpc/letterati.v1.ModelService/${method}`, {
+      data,
+      headers,
+    })
+    expect(res.status(), await res.text()).toBe(200)
+  }
+  await call("Connect", { provider: "openrouter", key: "sk-or-v1-test", baseUrl: provider.url })
+  await call("SetUsage", { usage: { id: "chat", provider: "openrouter", model: "birds/swift-1" } })
+  await page.reload()
+  await expect(box).toBeVisible()
+  return provider
 }

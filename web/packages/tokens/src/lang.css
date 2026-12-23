@@ -1,0 +1,78 @@
+/* ---------- Languages. The lang attribute picks the typefaces. Each CJK family already holds its own Latin, set 6% larger, with lining figures. ---------- */
+:root {
+  font-synthesis: none;
+}
+:lang(zh) {
+  --lt-font-text: var(--lt-font-text-sc);
+  --lt-font-letter: var(--lt-font-letter-sc);
+  --lt-font-ui:
+    "Libre Franklin", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+:lang(zh-Hant),
+:lang(zh-TW),
+:lang(zh-HK),
+:lang(zh-MO) {
+  --lt-font-text: var(--lt-font-text-tc);
+  --lt-font-letter: var(--lt-font-letter-tc);
+  --lt-font-ui:
+    "Libre Franklin", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+:lang(ja) {
+  --lt-font-text: var(--lt-font-text-jp);
+  --lt-font-letter: var(--lt-font-letter-jp);
+  --lt-font-ui:
+    "Libre Franklin", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, system-ui, sans-serif;
+}
+:lang(ko) {
+  --lt-font-text: var(--lt-font-text-kr);
+  --lt-font-letter: var(--lt-font-letter-kr);
+  --lt-font-ui:
+    "Libre Franklin", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+}
+/* a passage in another language inside a CJK page goes back to the Latin cuts */
+:is(:lang(zh), :lang(ja), :lang(ko)) [lang]:not(:lang(zh), :lang(ja), :lang(ko)) {
+  --lt-font-text: "Letterati Text", Baskervville, Baskerville, serif;
+  --lt-font-letter: Baskervville, Baskerville, serif;
+  text-autospace: no-autospace;
+  word-break: normal;
+}
+:where(.letter, .message, .note, .lead, .imprint) :where([lang]) {
+  font-family: var(--lt-font-text);
+}
+:where(.title, .title-caps, .heading-1, .heading-2) :where([lang]) {
+  font-family: var(--lt-font-letter);
+}
+:where(.ui, .ui-strong, .label, .caption) :where([lang]) {
+  font-family: var(--lt-font-ui);
+}
+:where(.letter, .message, .note, .lead, .title, .heading-1, .heading-2):is(
+    :lang(zh),
+    :lang(ja),
+    :lang(ko)
+  )
+  :where(span, q, em, i, cite, a)[lang]:not(:lang(zh), :lang(ja), :lang(ko)) {
+  font-size: 1.06em;
+}
+:is(:lang(zh), :lang(ja)) {
+  text-autospace: normal;
+  text-spacing-trim: normal;
+  line-break: strict;
+}
+:lang(ko) {
+  text-autospace: no-autospace;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.letter:is(:lang(zh), :lang(ja), :lang(ko)) {
+  font-size: 17px;
+}
+.message:is(:lang(zh), :lang(ja), :lang(ko)) {
+  font-size: 16px;
+}
+:is(.title, .heading-1, .lead):is(:lang(zh), :lang(ja), :lang(ko)) {
+  letter-spacing: 0;
+}
+.imprint:is(:lang(zh), :lang(ja), :lang(ko)) {
+  font-size: 14px;
+  line-height: 22px;
+}

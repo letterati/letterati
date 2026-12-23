@@ -19,6 +19,7 @@ import (
 const (
 	KindLetter  = "letter"  // Letter
 	KindMessage = "message" // Message
+	KindNap     = "nap"     // Nap
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -36,10 +37,19 @@ type Message struct {
 	Text string `json:"text"`
 }
 
+// Nap tells an agent that nobody has said anything for a while, so that it may
+// look back. It belongs to no conversation, and no page is told of it.
+type Nap struct {
+	// Text is what the agent is told, kept so that a request stays the same
+	// when the core words it otherwise one day.
+	Text string `json:"text"`
+}
+
 // Event is something that happened.
 type Event struct {
-	ID           int64
-	Kind         string
+	ID   int64
+	Kind string
+	// Conversation is Nil for what happened in none.
 	Conversation uuid.UUID
 	// Author is the person who did it; Nil when nobody did.
 	Author  uuid.UUID
@@ -62,10 +72,11 @@ func (e Event) Decode(v any) error {
 // New is an event to record.
 type New struct {
 	// RequestID makes it count once.
-	RequestID    string
-	Kind         string
+	RequestID string
+	Kind      string
+	// Conversation is Nil for what happens in none.
 	Conversation uuid.UUID
-	// Author is the member who did it.
+	// Author is the member who did it; Nil when nobody did.
 	Author  uuid.UUID
 	Payload any
 	At      time.Time
@@ -83,7 +94,7 @@ func Record(ctx context.Context, tx pgx.Tx, n New) (int64, bool, error) {
 		return 0, false, fmt.Errorf("record event %s: %w", n.RequestID, err)
 	}
 	id, err := dbq.New(tx).InsertEvent(ctx, dbq.InsertEventParams{
-		RequestID: n.RequestID, Kind: n.Kind, ConversationID: &n.Conversation, AuthorID: &n.Author,
+		RequestID: n.RequestID, Kind: n.Kind, ConversationID: some(n.Conversation), AuthorID: some(n.Author),
 		Payload: payload, OccurredAt: n.At, Tz: n.TZ,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -93,6 +104,13 @@ func Record(ctx context.Context, tx pgx.Tx, n New) (int64, bool, error) {
 		return 0, false, fmt.Errorf("record event %s: %w", n.RequestID, err)
 	}
 	return id, true, nil
+}
+
+func some(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
 }
 
 // People rarely say all they have to say in one message. An agent wakes

@@ -24,7 +24,7 @@ watchexec = "2.9.1"
 [tasks.web-install]
 description = "Install the Web UI's dependencies from the lockfile"
 hide = true
-sources = ["web/package.json", "web/pnpm-lock.yaml", "web/pnpm-workspace.yaml", "web/vendor/*.tgz"]
+sources = ["web/package.json", "web/packages/*/package.json", "web/pnpm-lock.yaml", "web/pnpm-workspace.yaml", "web/vendor/*.tgz"]
 outputs = ["web/node_modules/.modules.yaml"]
 run = "pnpm --dir web install --frozen-lockfile"
 

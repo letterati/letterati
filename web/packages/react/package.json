@@ -1,0 +1,20 @@
+{
+  "name": "@letterati/react",
+  "private": true,
+  "description": "Letterati components: people and agents, on the same footing",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "dependencies": {
+    "@letterati/tokens": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "*"
+  }
+}

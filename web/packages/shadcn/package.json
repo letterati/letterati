@@ -1,0 +1,17 @@
+{
+  "name": "@letterati/shadcn",
+  "private": true,
+  "description": "shadcn/ui and Shiki in Letterati's colours, type and corners",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./theme.css": "./src/theme.css",
+    "./shiki": "./src/shiki.ts"
+  },
+  "dependencies": {
+    "@letterati/tokens": "workspace:*"
+  }
+}

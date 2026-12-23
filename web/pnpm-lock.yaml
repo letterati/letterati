@@ -204,14 +204,14 @@ importers:
         specifier: file:vendor/letterati-fonts-latin-0.1.0.tgz
         version: file:vendor/letterati-fonts-latin-0.1.0.tgz
       '@letterati/react':
-        specifier: file:vendor/letterati-react-0.1.0.tgz
-        version: file:vendor/letterati-react-0.1.0.tgz(@letterati/tokens@file:vendor/letterati-tokens-0.1.0.tgz)(react@19.3.1)
+        specifier: workspace:*
+        version: link:packages/react
       '@letterati/shadcn':
-        specifier: file:vendor/letterati-shadcn-0.1.0.tgz
-        version: file:vendor/letterati-shadcn-0.1.0.tgz(@letterati/tokens@file:vendor/letterati-tokens-0.1.0.tgz)
+        specifier: workspace:*
+        version: link:packages/shadcn
       '@letterati/tokens':
-        specifier: file:vendor/letterati-tokens-0.1.0.tgz
-        version: file:vendor/letterati-tokens-0.1.0.tgz
+        specifier: workspace:*
+        version: link:packages/tokens
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.3.3)(react@19.3.1)
@@ -288,6 +288,23 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
+
+  packages/react:
+    dependencies:
+      '@letterati/tokens':
+        specifier: workspace:*
+        version: link:../tokens
+      react:
+        specifier: '*'
+        version: 19.3.1
+
+  packages/shadcn:
+    dependencies:
+      '@letterati/tokens':
+        specifier: workspace:*
+        version: link:../tokens
+
+  packages/tokens: {}
 
 packages:
 
@@ -550,23 +567,6 @@ packages:
 
   '@letterati/fonts-latin@file:vendor/letterati-fonts-latin-0.1.0.tgz':
     resolution: {integrity: sha512-FuUBW9qM5V2ag4YfxDeX1txKb2Sey28aMsxMO0c/YsqnfWSBi8TlHdRteqS846kH3D5oNDZQ/W8T0Xq2yC8CNA==, tarball: file:vendor/letterati-fonts-latin-0.1.0.tgz}
-    version: 0.1.0
-
-  '@letterati/react@file:vendor/letterati-react-0.1.0.tgz':
-    resolution: {integrity: sha512-nQcKFDkAY68BzM7Q29QHUjuDLD1DQjje7rgKDNhgtABRI5a05nIIgkmfm/wK5l6tM7TJmI9c7wuwaxcOBit54g==, tarball: file:vendor/letterati-react-0.1.0.tgz}
-    version: 0.1.0
-    peerDependencies:
-      '@letterati/tokens': ^0.1.0
-      react: '>=18'
-
-  '@letterati/shadcn@file:vendor/letterati-shadcn-0.1.0.tgz':
-    resolution: {integrity: sha512-GgS0EaI0zn+b5ISFjHvZZ1SbSe3xrPdVzhmz0IdsddImvb8qCV4/CxlzHVgs7/fm5UgV3wLTUa454iFXyJ3E0w==, tarball: file:vendor/letterati-shadcn-0.1.0.tgz}
-    version: 0.1.0
-    peerDependencies:
-      '@letterati/tokens': ^0.1.0
-
-  '@letterati/tokens@file:vendor/letterati-tokens-0.1.0.tgz':
-    resolution: {integrity: sha512-NYjKxo8lGk0afKv9bBaQN3z1qU7R3Cl3tlr7YmAhcQAEIr0EanjGNWv1EPArxCWhrZ4IPtFWXCBQ0sFR9/tdTA==, tarball: file:vendor/letterati-tokens-0.1.0.tgz}
     version: 0.1.0
 
   '@lix-js/sdk@0.20.1':
@@ -2323,17 +2323,6 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   '@letterati/fonts-latin@file:vendor/letterati-fonts-latin-0.1.0.tgz': {}
-
-  '@letterati/react@file:vendor/letterati-react-0.1.0.tgz(@letterati/tokens@file:vendor/letterati-tokens-0.1.0.tgz)(react@19.3.1)':
-    dependencies:
-      '@letterati/tokens': file:vendor/letterati-tokens-0.1.0.tgz
-      react: 19.3.1
-
-  '@letterati/shadcn@file:vendor/letterati-shadcn-0.1.0.tgz(@letterati/tokens@file:vendor/letterati-tokens-0.1.0.tgz)':
-    dependencies:
-      '@letterati/tokens': file:vendor/letterati-tokens-0.1.0.tgz
-
-  '@letterati/tokens@file:vendor/letterati-tokens-0.1.0.tgz': {}
 
   '@lix-js/sdk@0.20.1':
     dependencies:

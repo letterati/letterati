@@ -107,11 +107,10 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 	r.mu.Lock()
 	awake := maps.Clone(r.awake)
 	r.mu.Unlock()
+	// Before the wakes, since a nap is a reason for one.
+	sleep, napErr := r.callNaps(ctx)
 	rows, err := dbq.New(r.Pool).ListWakes(ctx)
-	if err != nil {
-		return longestSleep, err
-	}
-	now, sleep := r.Clock.Now(), longestSleep
+	now := r.Clock.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, row := range rows {
@@ -131,7 +130,7 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 			r.Bell.Ring()
 		})
 	}
-	return sleep, nil
+	return sleep, errors.Join(napErr, err)
 }
 
 // How long after a wake that failed the next one comes: it doubles.

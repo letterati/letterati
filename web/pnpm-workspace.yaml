@@ -1,4 +1,4 @@
-packages: ["."]
+packages: [".", "packages/*"]
 # A new release waits two weeks before it is used, to keep clear of poisoned
 # packages.
 minimumReleaseAge: 20160

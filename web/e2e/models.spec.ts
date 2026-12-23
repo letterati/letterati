@@ -42,7 +42,7 @@ test.afterAll(() => {
 test("an API key is checked, gives a model to choose from, and can be removed", async ({
   page,
 }) => {
-  await page.goto("/settings")
+  await page.goto("/admin/models")
   await expect(page.getByText("Connect a provider first")).toBeVisible()
   const row = page.getByRole("group", { name: "OpenAI" })
   await row.getByRole("button", { name: "Connect" }).click()
@@ -83,7 +83,7 @@ test("ChatGPT is authorized on its own page, or with the address pasted", async 
   context,
 }) => {
   await context.route("https://auth.openai.com/**", (route) => route.fulfill({ body: "ChatGPT" }))
-  await page.goto("/settings")
+  await page.goto("/admin/models")
   const row = page.getByRole("group", { name: "ChatGPT" })
   await row.getByRole("button", { name: "Connect" }).click()
   await expect(row.getByText("in the background")).toBeVisible()

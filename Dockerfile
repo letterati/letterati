@@ -6,6 +6,7 @@ FROM node:24.24.0-alpine AS web
 WORKDIR /src/web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+COPY --parents web/./packages/*/package.json ./
 COPY web/vendor ./vendor
 RUN pnpm install --frozen-lockfile
 COPY web/ ./

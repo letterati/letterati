@@ -41,6 +41,7 @@ type Context struct {
 	Tools     []byte
 	CreatedAt time.Time
 	ClosedAt  *time.Time
+	Memory    string
 }
 
 type ContextItem struct {
@@ -93,6 +94,15 @@ type Member struct {
 	JoinedAt       time.Time
 	LeftAt         *time.Time
 	ReadEventID    *int64
+}
+
+type Memory struct {
+	AgentID   uuid.UUID
+	Name      string
+	Version   int32
+	Text      string
+	Step      int64
+	CreatedAt time.Time
 }
 
 type Person struct {

@@ -1,6 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test"
 
-import { openRouter } from "./openrouter"
+import { connected } from "./openrouter"
 import { session } from "./session"
 
 // Ferney is there and has been talked with. Voltaire is the second, with a
@@ -12,26 +12,6 @@ const row = (page: Page, name: string) => side(page).getByRole("link", { name })
 const box = (page: Page) => page.getByRole("textbox")
 const log = (page: Page) => page.getByRole("log")
 const model = (page: Page, of: string) => page.getByRole("combobox", { name: of, exact: true })
-
-/** Connects a provider, with swift-1 for the default. */
-async function connected(page: Page) {
-  const provider = await openRouter()
-  await page.goto("/")
-  await expect(box(page).first()).toBeVisible()
-  const headers = { origin: new URL(page.url()).origin }
-  const call = async (method: string, data: object) => {
-    const res = await page.request.post(`/rpc/letterati.v1.ModelService/${method}`, {
-      data,
-      headers,
-    })
-    expect(res.status(), await res.text()).toBe(200)
-  }
-  await call("Connect", { provider: "openrouter", key: "sk-or-v1-test", baseUrl: provider.url })
-  await call("SetUsage", { usage: { id: "chat", provider: "openrouter", model: "birds/swift-1" } })
-  await page.reload()
-  await expect(box(page).first()).toBeVisible()
-  return provider
-}
 
 test("a second letter is written, comes back, is taken back, and wakes one agent", async ({
   page,
@@ -146,9 +126,9 @@ test("both work at once, and what one says is unread until a page shows it", asy
   provider.close()
 })
 
-test("the settings have a model for all, and one for each", async ({ page }) => {
+test("there is a model for all, and one for each", async ({ page }) => {
   const provider = await connected(page)
-  await page.goto("/settings")
+  await page.goto("/admin/models")
   await expect(model(page, "Default")).toHaveValue("swift-1")
   await expect(model(page, "Ferney")).toHaveValue("Default (swift-1)")
   await expect(model(page, "Voltaire")).toHaveValue("swift-2")

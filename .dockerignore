@@ -3,6 +3,8 @@
 bin
 internal/space/daemonbin/dist
 web/node_modules
+web/packages/*/node_modules
+web/packages/tokens/dist
 web/dist
 web/src/paraglide
 web/test-results

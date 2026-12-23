@@ -19,10 +19,10 @@ import { Composer } from "@/composer"
 import { Elapsed } from "@/elapsed"
 import { Written } from "@/letter"
 import { api } from "@/lib/agents"
-import { locale } from "@/lib/look"
 import { explain } from "@/lib/models"
 import { type Line, lines } from "@/lib/lines"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
+import { when } from "@/lib/when"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { ReadToHere } from "@/read"
@@ -95,8 +95,11 @@ function Trouble({ agent }: { agent: Agent }) {
         <p className="caption text-muted-foreground">{m.first_tries_again()}</p>
       </div>
       <div className="flex gap-2">
-        <Link to="/settings" className={cn(buttonVariants({ variant: "ghost" }), "max-md:h-11")}>
-          {m.nav_settings()}
+        <Link
+          to="/admin/models"
+          className={cn(buttonVariants({ variant: "ghost" }), "max-md:h-11")}
+        >
+          {m.models_title()}
         </Link>
         <Button
           variant="outline"
@@ -222,19 +225,6 @@ function Row({
         </div>
       )}
     </div>
-  )
-}
-
-/** The time alone today, and with its day before that. */
-function when(at: number) {
-  const then = new Date(at)
-  const now = new Date()
-  const time = { hour: "numeric", minute: "2-digit" } as const
-  if (then.toDateString() === now.toDateString()) return then.toLocaleTimeString(locale.get(), time)
-  const day = { month: "long", day: "numeric", ...time } as const
-  return then.toLocaleString(
-    locale.get(),
-    then.getFullYear() === now.getFullYear() ? day : { year: "numeric", ...day },
   )
 }
 

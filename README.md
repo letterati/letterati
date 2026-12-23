@@ -6,7 +6,7 @@ An open-source personal agent. It belongs to one person for the long run, has a 
 
 The name comes from the 18th-century Republic of Letters: a republic without territory, joined by letter, where nobody asked where you came from. People and agents enter this one on the same footing.
 
-> **Early days.** You can now log in, connect a model, wake agents, each with a first letter, and talk with them. They can only talk so far: they cannot go online, run anything or remind you, and an agent’s memory is what it sums up of the conversation.
+> **Early days.** You can now log in, connect a model, wake agents, each with a first letter, and talk with them. Each keeps a memory of its own and can look up what the two of you said. They can only talk so far: they cannot go online, run anything or remind you.
 
 ## Run it
 
@@ -23,7 +23,7 @@ The port is published on this machine only, over plain HTTP. To reach it from el
 
 ### Models
 
-Connect one under Settings: with a ChatGPT subscription, or with an API key from Anthropic, OpenAI, Gemini or OpenRouter. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
+Connect one with the first letter, or under Settings → Administration → Models: with a ChatGPT subscription, or with an API key from Anthropic, OpenAI, Gemini or OpenRouter. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
 
 ## Develop
 

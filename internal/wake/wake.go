@@ -55,7 +55,8 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	w := &wake{r: r, ctx: ctx, agent: a, voice: prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserName, Taken: taken(all, a)}}
+	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a)}
+	w.voice.Taken = taken(all, a)
 	w.tools = w.definitions()
 
 	if err := w.look(); err != nil {
@@ -66,7 +67,9 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		if !unanswered(w.items) {
 			break
 		}
-		r.working(member)
+		if w.nap() < 0 { // nobody waits for the end of one
+			r.working(member)
+		}
 		if err := w.fit(); err != nil {
 			return err
 		}
@@ -86,7 +89,11 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 			return err
 		}
 	}
-	return dbq.New(r.Pool).MarkHandled(ctx, member)
+	return w.rest()
+}
+
+func voice(a agents.Agent) prompt.Voice {
+	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserName}
 }
 
 func taken(all []agents.Agent, but agents.Agent) string {
