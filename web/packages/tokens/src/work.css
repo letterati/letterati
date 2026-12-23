@@ -1,0 +1,6 @@
+/* ---------- The workbench. Put data-density="work" on <html> of an app, or on one part of a page. ---------- */
+[data-density="work"]{--lt-font-code:"JetBrains Mono Variable","JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+[data-density="work"] :is(.ui,.ui-strong){font-size:14px;line-height:20px}
+[data-density="work"] .code{font-size:13px;line-height:20px;font-variant-ligatures:none}
+/* with a mouse a control is 32px high; a finger still gets 44px */
+@media (pointer:fine){[data-density="work"]{--lt-control-height:32px;--lt-radius-control:6px}}

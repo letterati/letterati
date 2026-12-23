@@ -1,0 +1,66 @@
+'use client';
+import type { CSSProperties, ReactNode, Ref } from 'react';
+import { cx } from './cx.js';
+import { useWords } from './Lang.js';
+
+export interface SealProps {
+  name?: string;
+  /** portrait URL */
+  src?: string;
+  /** a drawing in place of the initial, such as a vendor's mark */
+  mark?: ReactNode;
+  /** 0–360. The colour of one party, the only place where it shows. Leave it out for plain ink. */
+  hue?: number;
+  /** px */
+  size?: number;
+  /** The one that was chosen: filled with its colour. A photograph keeps a ring of it. */
+  filled?: boolean;
+  /** the element itself, to give to `Light` as its source */
+  portraitRef?: Ref<HTMLSpanElement>;
+  className?: string;
+}
+/** The portrait of a person or an agent in the app: a circle at every size. The oval `Medallion` is for letters and print. */
+export function Seal({ name = '', src, mark, hue, size = 24, filled = false, portraitRef, className }: SealProps) {
+  return <span ref={portraitRef} className={cx('lt-seal', hue !== undefined && 'party', filled && 'lt-seal--filled', className)} style={{ width: size, height: size, fontSize: size * .58, '--lt-hue': hue } as CSSProperties} aria-hidden="true">
+    {src ? <img src={src} alt="" /> : mark ?? ([...name.trim()][0] || '·').toUpperCase()}</span>;
+}
+
+export interface MessageProps {
+  /** Who speaks. Leave it out for the reader's own words, which stand on the right, unsigned. */
+  from?: { name: string } & Pick<SealProps, 'src' | 'mark' | 'hue'>;
+  /** Whom the reader's words went to. Only where more than one agent is in the room. */
+  to?: string | string[];
+  date?: string;
+  /** where it came in, such as Telegram */
+  via?: string;
+  /** goes on from the message above, by the same speaker */
+  follows?: boolean;
+  /** Two alone need no names. The date then goes beneath, on the last message of a run. */
+  unnamed?: boolean;
+  /** seen by its addressee only */
+  whisper?: boolean;
+  quote?: { name: string; text: string };
+  state?: 'sending' | 'failed';
+  /** the speaker's portrait, to give to `Light` as its source while he works */
+  portraitRef?: Ref<HTMLSpanElement>;
+  /** small buttons: reply, react, keep. They show on hover. On a touch screen they stand beneath the words; a long press with a menu is better there. */
+  actions?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+}
+/** One message in a room. Left and right part the reader from everyone else, never persons from agents. */
+export function Message({ from, to, date, via, follows = false, unnamed = false, whisper = false, quote, state, portraitRef, actions, children, className }: MessageProps) {
+  const w = useWords(), head = from && !follows, whom = to && [to].flat().join(w.between);
+  const when = [date, date && via].filter(Boolean).join(' · ');
+  const note = !from ? [whom && w.to(whom), whisper && w.whisper].filter(Boolean).join(' · ') : '';
+  return <article className={cx('lt-message', from ? 'lt-message--other' : 'lt-message--own', follows && 'lt-message--follows', unnamed && 'lt-message--unnamed', whisper && 'lt-message--whisper', state && `lt-message--${state}`, className)}
+    aria-label={from ? w.messageFrom(from.name) : w.yourMessage}>
+    {head && <header className="lt-message-head"><Seal {...from} portraitRef={portraitRef} />{!unnamed && <><strong className="ui-strong">{from.name}</strong><span className="lt-message-meta caption">{[when, whisper && w.whisper].filter(Boolean).join(' · ')}</span></>}</header>}
+    {note && !follows && <p className="lt-message-meta caption">{note}</p>}
+    <div className="lt-message-line">
+      <div className="lt-message-body message">{quote && <blockquote className="lt-message-quote label"><strong>{quote.name}</strong> {quote.text}</blockquote>}{children}</div>
+      {actions && <div className="lt-message-actions">{actions}</div>}
+    </div>
+    {((!head || unnamed) && when || state === 'failed') && <p className="lt-message-meta caption">{(!head || unnamed) && when}{(!head || unnamed) && when && state === 'failed' && ' · '}{state === 'failed' && <span className="lt-message-failed">{w.failed}</span>}</p>}
+  </article>;
+}
