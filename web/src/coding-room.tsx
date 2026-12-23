@@ -1,18 +1,17 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
-import { Request } from "@letterati/react"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { CircleStop } from "lucide-react"
-import { type ReactNode, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 
+import { Asks } from "@/coding-asks"
 import { SettingsLine } from "@/coding-settings"
 import { Command } from "@/command"
 import { Composer } from "@/composer"
 import { Conversation } from "@/conversation"
 import { Elapsed } from "@/elapsed"
 import { api, personOf, type Settings, standingOf, trouble, useStandings } from "@/lib/coding"
-import type { Person } from "@/lib/mention"
 import { last, short } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import { api as rooms } from "@/lib/rooms"
@@ -21,21 +20,19 @@ import { words } from "@/lib/steps"
 import { say, saidAt } from "@/lib/talk"
 import { useTurns } from "@/lib/turns"
 import { Why } from "@/models"
+import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
 import { RoomDialog } from "@/room-dialog"
-import { Besides, type Room as Place, Sentence, Turn, Wanted } from "@/turn"
+import { type Room as Place, Sentence, Turn } from "@/turn"
 import {
-  AnswerRequest_Verdict as Verdict,
   type CodingAgent,
   type CodingProblem,
   CodingProblem_Kind as Problem,
-  type CodingRequest,
   CodingStep_Kind as Kind,
   type CodingTurn,
 } from "@rpc/letterati/v1/coding_agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 import { Button, buttonVariants } from "@/ui/button"
-import { Input } from "@/ui/input"
 
 /** A room with a coding agent, where one sees what it does. */
 export function CodingRoom({
@@ -156,13 +153,6 @@ export function CodingRoom({
     </Conversation>
   )
 }
-
-const Note = ({ text, children }: { text: string; children?: ReactNode }) => (
-  <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 bg-muted py-2.5 pr-2.5 pl-3.5">
-    <p className="ui min-w-60 flex-1 text-pretty wrap-anywhere">{text}</p>
-    {children}
-  </div>
-)
 
 const SpaceLink = ({ id }: { id: string }) => (
   <Link
@@ -305,123 +295,5 @@ function Trouble({
         </div>
       )}
     </div>
-  )
-}
-
-/** What waits for the user, one at a time. */
-function Asks({
-  who,
-  request,
-  more,
-  place,
-}: {
-  who: Person
-  request: CodingRequest
-  /** How many wait behind it. */
-  more: number
-  place: Place
-}) {
-  const { id, step } = request
-  // Of a long one only the beginning is told. Nobody can approve what they
-  // have not been shown, so the rest is asked for first.
-  const rest = useQuery({
-    queryKey: ["coding", "request", id],
-    queryFn: async ({ signal }) => (await api.getStep({ id: step }, { signal })).step?.request,
-    enabled: !!step,
-    staleTime: Infinity,
-  })
-  const all = step ? rest.data : request
-  const { kind, files, name, input, scope } = all ?? request
-  const [refusing, setRefusing] = useState(false)
-  const [reason, setReason] = useState("")
-  const answer = useMutation({
-    mutationFn: (verdict: Verdict) =>
-      api.answer({ requestId: id, verdict, reason: verdict === Verdict.DENY ? reason.trim() : "" }),
-  })
-  // It goes when the core tells that it is decided.
-  const decide = (verdict: Verdict) => {
-    if (!answer.isPending && !answer.isSuccess) answer.mutate(verdict)
-  }
-  const ask =
-    kind === Kind.COMMAND
-      ? m.ask_command()
-      : kind === Kind.EDIT
-        ? m.ask_files({ count: files.length })
-        : m.ask_tool({ name: plain(name) })
-  const refuse = () => decide(Verdict.DENY)
-  if (!all)
-    return (
-      <Note text={rest.error ? m.step_failed_load() : m.ask_loading()}>
-        {rest.error && (
-          <Button variant="outline" className="max-md:h-11" onClick={() => void rest.refetch()}>
-            {m.first_again()}
-          </Button>
-        )}
-      </Note>
-    )
-  return (
-    <div className="mb-3">
-      <Request
-        who={who.name}
-        ask={
-          <>
-            {ask}
-            {more > 0 && (
-              <span className="label ml-3 text-muted-foreground">
-                {m.ask_more({ count: more })}
-              </span>
-            )}
-          </>
-        }
-        primary={refusing ? m.ask_refuse() : m.ask_approve()}
-        secondary={!refusing && scope ? m.ask_approve_room() : undefined}
-        decline={refusing ? m.ask_back() : m.ask_refuse()}
-        onAllow={refusing ? refuse : () => decide(Verdict.APPROVE)}
-        onEdit={() => decide(Verdict.APPROVE_ROOM)}
-        onDecline={() => setRefusing(!refusing)}
-      >
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 text-foreground">
-          {/* However long it is, the buttons stay on the page. */}
-          <div
-            className={cn(
-              "grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto",
-              input && kind !== Kind.TOOL ? "max-h-[26dvh]" : "max-h-[40dvh]",
-            )}
-          >
-            <Wanted request={all} room={place} />
-          </div>
-          {/* Never below the end of a long command, where nobody would see it. */}
-          <div className="max-h-[20dvh] overflow-y-auto empty:hidden">
-            <Besides request={all} />
-          </div>
-          {scope && !refusing && (
-            <p className="label wrap-anywhere text-muted-foreground">
-              {m.ask_scope({ scope: plain(scope) })}
-            </p>
-          )}
-          {refusing && <Reason value={reason} set={setReason} send={refuse} />}
-          {answer.error && <Why reason={{ text: m.models_failed() }} />}
-        </div>
-      </Request>
-    </div>
-  )
-}
-
-function Reason({ value, set, send }: { value: string; set(value: string): void; send(): void }) {
-  return (
-    <label className="grid gap-1.5">
-      <span className="label">{m.ask_reason()}</span>
-      <Input
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- one has just asked for it
-        autoFocus
-        value={value}
-        autoComplete="off"
-        className="max-md:h-11"
-        onChange={(e) => set(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) send()
-        }}
-      />
-    </label>
   )
 }

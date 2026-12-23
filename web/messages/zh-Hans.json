@@ -401,6 +401,7 @@
   "ask_tool": "使用{name}吗？",
   "ask_more": "还有{count}件",
   "ask_in": "在 {directory}",
+  "ask_cut": "它请求的内容太长，这里缺了一部分。",
   "ask_also": "批准的话，也会允许这些：",
   "ask_why": "它的理由：{why}",
   "ask_scope": "在这个聊天室里都批准，就是从现在起允许：{scope}",

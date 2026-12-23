@@ -341,6 +341,7 @@ function Whole({ step: brief, room, all }: { step: CodingStep; room: Room; all?:
       return (
         step.request && (
           <>
+            <Missing request={step.request} />
             <Wanted request={step.request} room={room} />
             <Besides request={step.request} />
           </>
@@ -430,6 +431,10 @@ const Plan = ({ of: { plan } }: { of: CodingStep }) => (
     })}
   </ul>
 )
+
+/** That not even the core has all of it. */
+export const Missing = ({ request: { cut } }: { request: CodingRequest }) =>
+  cut && <p className="ui text-pretty text-stuck">{m.ask_cut()}</p>
 
 /** What approving a command or a change allows besides, in the vendor's words.
  * With a tool, these are what it is used with. */

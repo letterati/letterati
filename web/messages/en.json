@@ -410,6 +410,7 @@
   "ask_tool": "Use {name}?",
   "ask_more": "and {count} more",
   "ask_in": "in {directory}",
+  "ask_cut": "Part of what it asks for is missing here, because it is too long.",
   "ask_also": "Approving allows this too:",
   "ask_why": "Its reason: {why}",
   "ask_scope": "For all of this room, that allows from now on: {scope}",
