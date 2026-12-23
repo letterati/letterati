@@ -487,7 +487,8 @@ func TestStrangeAnswersStopNobody(t *testing.T) {
 		return llm.Result{Text: "and so on", Truncated: true, ToolCalls: []llm.ToolCall{say("half")}}, nil
 	}
 	w := newWorld(t,
-		calls(say("  "), llm.ToolCall{ID: "x", Name: "fly", Args: json.RawMessage(`{}`)}, llm.ToolCall{Name: "say", Raw: "{"}, color(`"blue"`), color("400")),
+		calls(say("  "), llm.ToolCall{ID: "x", Name: "fly", Args: json.RawMessage(`{}`)}, llm.ToolCall{Name: "say", Raw: "{"}, color(`"blue"`), color("400"),
+			call("edit_memory", map[string]any{"name": 3, "old_text": "", "new_text": "x"}), call("edit_memory", nil), call("search_past", nil)),
 		calls(say("nul \x00 and half a pair \xed\xa0\x80")),
 		cut, cut, cut)
 	w.write(letter("Ferney", "Hello."))

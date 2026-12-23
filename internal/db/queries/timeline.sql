@@ -5,8 +5,8 @@ SELECT * FROM contexts WHERE member_id = @member_id AND closed_at IS NULL;
 UPDATE contexts SET closed_at = @now::timestamptz WHERE member_id = @member_id AND closed_at IS NULL;
 
 -- name: CreateContext :exec
-INSERT INTO contexts (id, member_id, follows, system, tools, created_at)
-VALUES (@id, @member_id, @follows, @system, @tools, @now);
+INSERT INTO contexts (id, member_id, follows, system, memory, tools, created_at)
+VALUES (@id, @member_id, @follows, @system, @memory, @tools, @now);
 
 -- name: AppendTimeline :one
 INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id, body)

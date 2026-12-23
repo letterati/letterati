@@ -13,6 +13,7 @@ import (
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -22,10 +23,16 @@ var Languages = []string{"en", "zh-Hans"}
 //go:embed text/*.tmpl
 var files embed.FS
 
+// limits are the numbers an agent is told of beforehand.
+var limits = template.FuncMap{
+	"maxList":     func() int { return memory.MaxList },
+	"maxDocument": func() int { return memory.MaxDocument },
+}
+
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for _, l := range Languages {
-		out[l] = template.Must(template.New(l).Option("missingkey=error").ParseFS(files, "text/"+l+".tmpl"))
+		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(limits).ParseFS(files, "text/"+l+".tmpl"))
 	}
 	return out
 }()
@@ -44,10 +51,14 @@ type Voice struct {
 type words struct {
 	Voice
 	When, Text, To, Sign, Place string
+	Memory                      memory.Result
 }
 
 // Say returns one of the fixed texts.
 func (v Voice) Say(name string) string { return v.write(name, words{}) }
+
+// Memory tells what became of a call about the agent's memory.
+func (v Voice) Memory(r memory.Result) string { return v.write(r.Say, words{Memory: r}) }
 
 func (v Voice) write(name string, w words) string {
 	t := texts[v.Language]
@@ -64,13 +75,13 @@ func (v Voice) write(name string, w words) string {
 
 // Now is the note a request ends with when something new was heard.
 func (v Voice) Now(at time.Time, tz string) string {
-	return v.write("now", words{When: v.when(at, tz)})
+	return v.write("now", words{When: v.Time(at, tz)})
 }
 
 var weekdays = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
 
-// when writes a time in the zone it happened in.
-func (v Voice) when(at time.Time, tz string) string {
+// Time writes a time in the zone it happened in.
+func (v Voice) Time(at time.Time, tz string) string {
 	zone, err := time.LoadLocation(tz)
 	if err != nil {
 		zone = time.UTC
@@ -86,6 +97,9 @@ func (v Voice) when(at time.Time, tz string) string {
 // Request puts a context, what it shows and a last note, if any, together.
 func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) (llm.Request, error) {
 	req := llm.Request{System: c.System, Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead")}
+	if c.Memory != "" {
+		req.System += "\n\n" + v.write("memory", words{Text: c.Memory})
+	}
 	for _, it := range items {
 		m, err := v.message(it)
 		if err != nil {
@@ -134,7 +148,7 @@ func (v Voice) message(it timeline.Entry) (llm.Message, error) {
 		if err := it.Decode(&s); err != nil {
 			return llm.Message{}, err
 		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("summary", words{When: v.when(it.KnownAt, s.TZ), Text: s.Text})}, nil
+		return llm.Message{Role: llm.RoleUser, Text: v.write("summary", words{When: v.Time(it.KnownAt, s.TZ), Text: s.Text})}, nil
 	}
 	return llm.Message{}, fmt.Errorf("entry %d: a context does not show a %q", it.Seq, it.Kind)
 }
@@ -143,7 +157,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	if e == nil {
 		return llm.Message{}, fmt.Errorf("an event is missing")
 	}
-	w := words{When: v.when(e.At, e.TZ)}
+	w := words{When: v.Time(e.At, e.TZ)}
 	switch e.Kind {
 	case events.KindLetter:
 		var l events.Letter

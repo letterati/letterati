@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/testpg"
@@ -86,5 +88,50 @@ func TestAnAgentFromBeforeThereWereSeveral(t *testing.T) {
 	}
 	if _, err := m.DownTo(ctx, 5); err != nil {
 		t.Errorf("and back: %v", err)
+	}
+}
+
+// Contexts from before there was a list go on without one.
+func TestAContextFromBeforeThereWasMemory(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.UpTo(ctx, 6); err != nil {
+		t.Fatal(err)
+	}
+	const agent, room, member, thinks = "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003",
+		"00000000-0000-0000-0000-000000000005", "00000000-0000-0000-0000-000000000006"
+	exec := func(queries ...string) {
+		t.Helper()
+		for _, q := range queries {
+			if _, err := pool.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	exec("INSERT INTO persons VALUES ('"+agent+"', 'agent', 'Ferney', now())",
+		"INSERT INTO conversations VALUES ('"+room+"', now())",
+		"INSERT INTO members VALUES ('"+member+"', '"+room+"', '"+agent+"', now())",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) VALUES ('"+agent+"', '"+room+"', '', 'Kim', 'en', now())",
+		"INSERT INTO contexts (id, member_id, system, tools, created_at) VALUES ('"+thinks+"', '"+member+"', 'You are Ferney.', '[]', now())",
+		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id) VALUES ('"+agent+"', 1, 'step', now(), '"+thinks+"')",
+		"INSERT INTO context_items VALUES ('"+thinks+"', 1, '"+agent+"', 1)")
+	if err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	c, err := dbq.New(pool).OpenContext(ctx, uuid.MustParse(member))
+	if err != nil || c.Memory != "" || c.System != "You are Ferney." {
+		t.Errorf("context %+v %v", c, err)
+	}
+	exec("INSERT INTO memories VALUES ('" + agent + "', '', 1, 'a', 1, now())")
+	if _, err := m.DownTo(ctx, 6); err != nil {
+		t.Fatalf("and back: %v", err)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM context_items").Scan(&left); err != nil || left != 1 {
+		t.Errorf("%d entries left, %v", left, err)
 	}
 }
