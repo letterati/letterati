@@ -42,6 +42,14 @@ export function Page({
   )
 }
 
+/** One of the things a page is about. */
+export const Part = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section aria-label={title} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <h2 className="ui-strong">{title}</h2>
+    {children}
+  </section>
+)
+
 export const Card = ({ children }: { children: ReactNode }) => (
   <section className="border bg-card">{children}</section>
 )

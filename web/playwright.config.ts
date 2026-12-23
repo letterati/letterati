@@ -3,10 +3,12 @@ import { defineConfig, devices } from "@playwright/test"
 import { session } from "./e2e/session"
 
 const port = 57880
+const models = "models.spec.ts"
 const first = "first-letter.spec.ts"
 const chat = "chat.spec.ts"
 const several = "several.spec.ts"
 const memory = "memory.spec.ts"
+const spaces = "spaces.spec.ts"
 
 // The real core with the built Web UI in it, so its security policy applies.
 export default defineConfig({
@@ -31,15 +33,24 @@ export default defineConfig({
       { name: "phone", device: devices["Pixel 7"] },
     ].map(({ name, device }) => ({
       name,
-      testIgnore: [first, chat, several, memory],
+      testIgnore: [models, first, chat, several, memory, spaces],
       dependencies: ["login"],
       use: { ...device, storageState: session },
     })),
+    // It connects providers and takes them away again. All tests share one
+    // core, and the page of the first letter, open in another test meanwhile,
+    // would ask a provider for its models that is gone by then.
+    {
+      name: "models",
+      testMatch: models,
+      dependencies: ["desktop", "phone"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
     // An agent wakes only once in a core, and the others expect none.
     {
       name: "first letter",
       testMatch: first,
-      dependencies: ["desktop", "phone"],
+      dependencies: ["models"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
@@ -58,6 +69,12 @@ export default defineConfig({
       name: "memory",
       testMatch: memory,
       dependencies: ["several"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
+    {
+      name: "spaces",
+      testMatch: spaces,
+      dependencies: ["memory"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
   ],
