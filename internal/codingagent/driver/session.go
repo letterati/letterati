@@ -1,0 +1,407 @@
+package driver
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+)
+
+// base is what a session of either vendor keeps, and how it tells of things.
+type base struct {
+	// Seed and Made make the ids. They are the same ones when a session goes
+	// on from where it was written down.
+	Seed uuid.UUID
+	Made int
+
+	Phrases Phrases
+	// Name is the vendor's for the conversation. Opened is the one that was
+	// told: there is nothing to go on with before the first input is in.
+	Name, Opened string
+	// Settings are those wanted for the next turn.
+	Settings Settings
+	// Waiting are the inputs that are to begin the next turn, not written yet.
+	Waiting []Input
+	// Written are those the program has not said it has.
+	Written []written
+	// Lost says that the conversation is not there. Nothing goes on then.
+	Lost bool
+
+	// Turn is the one that runs, Stopping whether it was told to end.
+	Turn     string
+	Stopping bool
+	// Open are the steps that go on, those of a subagent too, and Requests
+	// what waits for the user.
+	Open     []open
+	Requests []pending
+	// Held are the last words of each agent, by the key of its step: whether
+	// they are the last is only known when something else comes, or the end.
+	Held map[string]held
+
+	out Result
+}
+
+type written struct {
+	Input
+	// Arrived says that the program has them, though not yet in a turn.
+	Arrived bool
+}
+
+// open is a step that goes on.
+type open struct {
+	Turn string
+	Step Step
+	// Task is the vendor's name for what does it, if it has one.
+	Task string
+	// Apart says that nobody waits for its end, which may come after the
+	// turn's.
+	Apart bool
+	// Left says that whoever began it does not wait for it any more, though it
+	// has a part in the turn until that ends.
+	Left bool
+	// Quiet says that nothing is told of it before its end.
+	Quiet bool
+	// Message is what a tool of the vendor's own server was used in. Its end
+	// may never be told.
+	Message string
+}
+
+type held struct{ Turn, Key, Text, Message string }
+
+// pending is a request that waits.
+type pending struct {
+	ID string
+	// Key is the vendor's name for it, as JSON.
+	Key json.RawMessage
+	// Agent is the key of the step of the subagent that asked.
+	Agent string
+	// Input is what has to be given back with a yes, and Grants what approving
+	// it for the room allows.
+	Input  json.RawMessage
+	Grants []json.RawMessage
+	// Form is the way in which the vendor wants the answer.
+	Form string
+}
+
+func begun(o Open) base {
+	return base{Seed: uuid.New(), Phrases: o.Phrases, Name: o.Session, Opened: o.Session, Settings: o.Settings, Held: map[string]held{}}
+}
+
+// take is what came of a call.
+func (b *base) take() Result {
+	r := b.out
+	b.out = Result{}
+	return r
+}
+
+func (b *base) tell(h ...Happening) { b.out.What = append(b.out.What, h...) }
+
+// write puts a line to the program.
+func (b *base) write(v any) {
+	b.out.Write = append(append(b.out.Write, mustJSON(v)...), '\n')
+}
+
+// id makes one that nothing else has.
+func (b *base) id() string {
+	b.Made++
+	return uuid.NewSHA1(b.Seed, []byte(strconv.Itoa(b.Made))).String()
+}
+
+func (b *base) begin(alone bool) {
+	b.Turn, b.Stopping = b.id(), false
+	b.tell(TurnBegan{Turn: b.Turn, Alone: alone})
+}
+
+// heard says that the program has an input, and in which turn.
+func (b *base) heard(id, turn string) {
+	if b.Name != b.Opened {
+		b.Opened = b.Name
+		b.tell(Opened{Session: b.Name})
+	}
+	b.tell(Taken{Input: id, Turn: turn})
+}
+
+// before tells of an input that the program had already before this process
+// was started. It is not acted on again: whatever it was, it may have been
+// done.
+func (b *base) before(id string) {
+	turn := b.id()
+	b.tell(TurnBegan{Turn: turn})
+	b.heard(id, turn)
+	b.notice(turn, b.Phrases.HeardBefore)
+	b.tell(TurnEnded{Turn: turn, State: Done})
+}
+
+// refuse ends a turn that never began, because the program would not have the
+// settings.
+func (b *base) refuse(p Problem) {
+	if len(b.Waiting) == 0 {
+		return
+	}
+	turn := b.id()
+	b.tell(TurnBegan{Turn: turn})
+	for _, in := range b.Waiting {
+		b.tell(Taken{Input: in.ID, Turn: turn})
+	}
+	b.Waiting = nil
+	b.tell(TurnEnded{Turn: turn, State: Failed, Problem: &p})
+}
+
+// cannot tells that somebody asked for something that nobody can give here.
+func (b *base) cannot(turn, who string) {
+	if turn == "" && len(b.Open) > 0 {
+		turn = b.Open[len(b.Open)-1].Turn
+	}
+	if turn != "" {
+		b.notice(turn, phrase(b.Phrases.CannotAsk, who))
+	}
+}
+
+func (b *base) notice(turn, text string) {
+	b.tell(Did{turn, Step{Key: b.id(), Kind: Notice, State: Done, Text: text}})
+}
+
+// known says whether an input was given already.
+func (b *base) known(id string) bool {
+	return slices.ContainsFunc(b.Waiting, func(in Input) bool { return in.ID == id }) ||
+		slices.ContainsFunc(b.Written, func(in written) bool { return in.ID == id })
+}
+
+// step is one that goes on, or nil. It is good until another begins or ends.
+func (b *base) step(key string) *open {
+	if i := slices.IndexFunc(b.Open, func(o open) bool { return o.Step.Key == key }); i >= 0 {
+		return &b.Open[i]
+	}
+	return nil
+}
+
+// turnOf is the turn that the steps of an agent belong to; empty when there is
+// none. The key is empty for the program itself.
+func (b *base) turnOf(agent string) string {
+	if agent == "" {
+		return b.Turn
+	}
+	if o := b.step(agent); o != nil {
+		return o.Turn
+	}
+	return ""
+}
+
+func (b *base) start(o open) {
+	b.Open = append(b.Open, o)
+	if !o.Quiet {
+		b.tell(Did{o.Turn, o.Step})
+	}
+}
+
+// end ends a step, and with an agent all that it does.
+func (b *base) end(key string, state State, change func(*Step)) {
+	i := slices.IndexFunc(b.Open, func(o open) bool { return o.Step.Key == key })
+	if i < 0 {
+		return
+	}
+	o := b.Open[i]
+	b.Open = slices.Delete(b.Open, i, i+1)
+	b.over(key, state)
+	o.Step.State = state
+	if change != nil {
+		change(&o.Step)
+	}
+	if h, ok := b.Held[key]; ok && strings.TrimSpace(h.Text) == strings.TrimSpace(o.Step.Output) {
+		delete(b.Held, key) // its report is what it said last
+	}
+	b.words(key)
+	if !o.Quiet {
+		b.tell(Did{o.Turn, o.Step})
+	}
+}
+
+// over ends what an agent was waiting for when it has ended itself. Unless it
+// was stopped, there is no telling why that has no end of its own.
+func (b *base) over(agent string, state State) {
+	if state != Stopped {
+		state = Unanswered
+	}
+	for {
+		i := slices.IndexFunc(b.Open, func(o open) bool { return o.Step.Parent == agent && !o.Apart })
+		if i < 0 {
+			break
+		}
+		b.end(b.Open[i].Step.Key, state, nil)
+	}
+	for _, r := range slices.Clone(b.Requests) {
+		if r.Agent == agent {
+			b.withdraw(r.ID)
+		}
+	}
+}
+
+// hold keeps words back until it is known whether they are the last.
+func (b *base) hold(agent, turn, key, message, text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	if h, ok := b.Held[agent]; ok && message != "" && h.Message == message {
+		h.Text += "\n\n" + text
+		b.Held[agent] = h
+		return
+	}
+	b.words(agent)
+	b.Held[agent] = held{Turn: turn, Key: key, Text: text, Message: message}
+}
+
+// words tells of what an agent said before something else.
+func (b *base) words(agent string) {
+	if h, ok := b.Held[agent]; ok {
+		delete(b.Held, agent)
+		b.tell(Did{h.Turn, Step{Key: h.Key, Parent: agent, Kind: Words, State: Done, Text: h.Text}})
+	}
+}
+
+// ended ends the turn that runs. What it said last is for everybody only when
+// it came to its end.
+func (b *base) ended(state State, p *Problem) {
+	b.over("", state)
+	say := ""
+	if state == Done {
+		say = b.Held[""].Text
+		delete(b.Held, "")
+	}
+	b.words("")
+	turn := b.Turn
+	b.Turn, b.Stopping = "", false
+	b.tell(TurnEnded{Turn: turn, State: state, Say: say, Problem: p})
+}
+
+// gone ends all there is, with the process.
+func (b *base) gone(said string) {
+	state := Unanswered
+	if b.Stopping {
+		state = Stopped
+	}
+	for len(b.Open) > 0 {
+		o := b.Open[len(b.Open)-1]
+		b.end(o.Step.Key, state, nil)
+	}
+	for _, r := range slices.Clone(b.Requests) {
+		b.withdraw(r.ID)
+	}
+	if b.Turn == "" {
+		return
+	}
+	if b.Stopping {
+		b.ended(Stopped, nil)
+	} else {
+		b.ended(Failed, &Problem{Kind: ProblemEnded, Detail: strings.TrimSpace(said)})
+	}
+}
+
+func (b *base) ask(turn string, r Request, p pending) {
+	p.ID = b.id()
+	r.ID = p.ID
+	b.Requests = append(b.Requests, p)
+	b.tell(Asked{turn, r})
+}
+
+// answer takes a request off those that wait.
+func (b *base) answer(id string) (pending, bool) {
+	i := slices.IndexFunc(b.Requests, func(p pending) bool { return p.ID == id })
+	if i < 0 {
+		return pending{}, false
+	}
+	p := b.Requests[i]
+	b.Requests = slices.Delete(b.Requests, i, i+1)
+	return p, true
+}
+
+func (b *base) withdraw(id string) {
+	if _, ok := b.answer(id); ok {
+		b.tell(Withdrawn{Request: id})
+	}
+}
+
+// refusal is what the model is told when the user refuses.
+func (b *base) refusal(d Decision) string {
+	if strings.TrimSpace(d.Reason) == "" {
+		return b.Phrases.Denied
+	}
+	return phrase(b.Phrases.DeniedBecause, d.Reason)
+}
+
+// phrase puts something into a phrase. Without a place for it, it stands
+// alone.
+func phrase(p, what string) string {
+	if !strings.Contains(p, "%s") {
+		return what
+	}
+	return strings.Replace(p, "%s", what, 1)
+}
+
+// understood reads a line as far as it is as expected, and says whether it is
+// JSON at all. A field that has another type in another version of the program
+// is no reason to miss the rest.
+func understood(line []byte, v any) bool {
+	err := json.Unmarshal(line, v)
+	var other *json.UnmarshalTypeError
+	return err == nil || errors.As(err, &other)
+}
+
+// quoted makes a text one word of a shell line.
+func quoted(s string) string {
+	return "'" + strings.ReplaceAll(strings.ReplaceAll(s, "\x00", ""), "'", `'\''`) + "'"
+}
+
+// file is a change to one, with its lines counted.
+func file(path, from, kind, diff string) File {
+	f := File{Path: path, From: from, Kind: kind, Diff: diff}
+	for line := range strings.Lines(diff) {
+		switch line[0] {
+		case '+':
+			f.Added++
+		case '-':
+			f.Removed++
+		}
+	}
+	return f
+}
+
+// replaced is a diff in which old goes and what is new comes. Where in the
+// file that is, nobody knows here.
+func replaced(old, new string) string {
+	var out strings.Builder
+	n, m := strings.Count(lined(old), "\n"), strings.Count(lined(new), "\n")
+	if n+m == 0 {
+		return ""
+	}
+	fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", min(n, 1), n, min(m, 1), m)
+	for _, part := range []struct{ mark, text string }{{"-", old}, {"+", new}} {
+		for line := range strings.Lines(part.text) {
+			out.WriteString(part.mark + lined(line))
+			if !strings.HasSuffix(line, "\n") {
+				out.WriteString("\\ No newline at end of file\n")
+			}
+		}
+	}
+	return out.String()
+}
+
+// lined is a text with an end to its last line, if it has any.
+func lined(s string) string {
+	if s == "" || strings.HasSuffix(s, "\n") {
+		return s
+	}
+	return s + "\n"
+}
+
+// mustJSON encodes what is made here, or was read as JSON.
+func mustJSON(v any) json.RawMessage {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
