@@ -1,0 +1,105 @@
+package prompt
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/timeline"
+)
+
+func names(language string) []string {
+	var out []string
+	for _, t := range texts[language].Templates() {
+		if !strings.Contains(t.Name(), ".tmpl") && t.Name() != language {
+			out = append(out, t.Name())
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Every text exists in every language, and can be written with nothing known
+// about the user as well as with everything.
+func TestEveryTextInEveryLanguage(t *testing.T) {
+	t.Parallel()
+	want := names(Languages[0])
+	for _, l := range Languages {
+		if got := names(l); !slices.Equal(got, want) {
+			t.Errorf("%s has %v, %s has %v", l, got, Languages[0], want)
+		}
+		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250"}} {
+			for _, n := range want {
+				for _, w := range []words{{When: "now"}, {When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train"}} {
+					if w.Text == "" && (n == "message" || n == "note") {
+						continue // there is always one
+					}
+					if got := v.write(n, w); strings.TrimSpace(got) != got || got == "" || strings.Contains(got, "\n\n\n") {
+						t.Errorf("%s %s: %q", l, n, got)
+					}
+				}
+			}
+		}
+	}
+}
+
+func entry(t *testing.T, kind string, body any) timeline.Entry {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return timeline.Entry{Kind: kind, Body: raw}
+}
+
+func heard(t *testing.T, kind string, payload any) timeline.Entry {
+	t.Helper()
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return timeline.Entry{Kind: timeline.KindHeard, Event: &events.Event{
+		Kind: kind, Payload: raw, At: time.Date(2026, 12, 23, 23, 30, 0, 0, time.UTC), TZ: "Asia/Shanghai",
+	}}
+}
+
+func TestARequestTellsTheContextInOrder(t *testing.T) {
+	t.Parallel()
+	v := Voice{Language: "zh-Hans", Name: "Ferney", User: "小林"}
+	call := llm.ToolCall{ID: "c", Name: "say", Args: json.RawMessage(`{"text":"你好"}`)}
+	req, err := v.Request(timeline.Context{System: "s"}, []timeline.Entry{
+		heard(t, events.KindLetter, events.Letter{To: "Ferney", Text: "早。", Sign: "小林", Place: "去青岛的火车上"}),
+		entry(t, timeline.KindStep, timeline.Step{Text: " \n", Calls: []llm.ToolCall{call}}),
+		entry(t, timeline.KindResult, timeline.Result{CallID: "c", Name: "say", Text: "已经说了。"}),
+		entry(t, timeline.KindStep, timeline.Step{}), // nothing left to do
+		heard(t, events.KindMessage, events.Message{Text: "在吗"}),
+	}, "now")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roles []llm.Role
+	for _, m := range req.Messages {
+		roles = append(roles, m.Role)
+	}
+	if want := []llm.Role{llm.RoleUser, llm.RoleAssistant, llm.RoleTool, llm.RoleUser, llm.RoleDeveloper}; !slices.Equal(roles, want) {
+		t.Fatalf("roles %v", roles)
+	}
+	if want := "[2026-12-24 周四 07:30，小林在去青岛的火车上写给你的信]\n致Ferney\n\n早。\n\n小林"; req.Messages[0].Text != want {
+		t.Errorf("the letter: %q", req.Messages[0].Text)
+	}
+	if want := "[2026-12-24 周四 07:30，小林]\n在吗"; req.Messages[3].Text != want {
+		t.Errorf("the message: %q", req.Messages[3].Text)
+	}
+	if req.Messages[1].Text != "" || req.History != 4 {
+		t.Errorf("text %q, history %d", req.Messages[1].Text, req.History)
+	}
+	en := Voice{Language: "en", Name: "Ferney"}
+	m, err := en.heard(heard(t, events.KindLetter, events.Letter{To: "Ferney"}).Event)
+	if want := "[2026-12-24 Thu 07:30, the user woke you without writing a letter]"; err != nil || m.Text != want {
+		t.Errorf("no letter: %q %v", m.Text, err)
+	}
+}

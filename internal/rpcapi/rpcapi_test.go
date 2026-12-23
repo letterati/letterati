@@ -15,13 +15,16 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
+	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/auth"
+	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/vault"
+	"github.com/letterati/letterati/internal/wake"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
@@ -45,12 +48,13 @@ func serve(t *testing.T) *core {
 	}
 	log := slog.New(slog.DiscardHandler)
 	a := auth.New(pool, clk, log)
+	ring := &bell.Bell{}
 	v, err := vault.Open(filepath.Join(t.TempDir(), "key"), log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(rpcapi.Handler(rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Clock: clk, Log: log, CookieName: cookieName, Version: "v1", StartedAt: start,
+		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Runner: wake.New(wake.Options{}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", StartedAt: start,
 	}))
 	t.Cleanup(srv.Close)
 	return &core{srv, a, clk}

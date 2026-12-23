@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/agents.proto";
+
+// ConversationService is about what is said.
+service ConversationService {
+  // WatchConversation sends the events behind one of them, and then every
+  // new one. An answer may have nothing in it.
+  rpc WatchConversation(WatchConversationRequest) returns (stream WatchConversationResponse);
+}
+
+message WatchConversationRequest {
+  string conversation_id = 1;
+  // The last event the page has; 0 for none.
+  int64 after = 2;
+}
+
+message WatchConversationResponse {
+  repeated Event events = 1;
+}
+
+message Message {
+  string text = 1;
+}
+
+message Event {
+  int64 id = 1;
+  // The agent it is by; empty when it is by the user.
+  string agent_id = 2;
+  google.protobuf.Timestamp at = 3;
+  // The IANA name of the zone it happened in; empty when that is unknown.
+  string time_zone = 4;
+  oneof body {
+    Letter letter = 5;
+    Message message = 6;
+  }
+}

@@ -5,6 +5,7 @@ import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } 
 
 import {
   api,
+  chooseChat,
   type Model,
   model,
   providerName,
@@ -62,15 +63,38 @@ export function ModelSettings() {
   )
 }
 
-/** Chooses the model that agents talk with. */
 function ChatModel() {
   const id = useId()
+  return (
+    <div className="grid gap-2">
+      <ModelPicker
+        id={id}
+        label={<label htmlFor={id}>{m.models_chat()}</label>}
+        none={<span className="text-muted-foreground">{m.models_none()}</span>}
+      />
+    </div>
+  )
+}
+
+/** Chooses the model that agents talk with, from all that is connected, and
+ * says below which provider did not tell what it has. */
+export function ModelPicker({
+  id,
+  label,
+  none,
+  children,
+}: {
+  id: string
+  label: ReactNode
+  /** In its place while nothing is connected. */
+  none?: ReactNode
+  /** Stands behind it. */
+  children?: ReactNode
+}) {
   const { data } = useModels()
   const providers = data?.providers.filter((p) => p.connected).map((p) => p.id) ?? []
   const offers = useOffers(providers)
-  const choose = useChange((to: Model) =>
-    api.setUsage({ usage: { id: "chat", provider: to.provider, model: to.id } }),
-  )
+  const choose = useChange(chooseChat)
 
   const groups = offers
     .filter((o) => o.data?.length)
@@ -83,44 +107,47 @@ function ChatModel() {
         model(used.provider, used.model))
 
   return (
-    <div className="grid gap-2">
+    <>
       <div className="ui flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <label htmlFor={id}>{m.models_chat()}</label>
+        {label}
         {providers.length === 0 ? (
-          <span className="text-muted-foreground">{m.models_none()}</span>
+          none
         ) : (
-          <Combobox
-            items={groups}
-            value={now ?? null}
-            // Emptying the field is how one starts to search, not a choice.
-            onValueChange={(next: Model | null) => next && choose.mutate(next)}
-            isItemEqualToValue={(a: Model, b: Model) => a.value === b.value}
-          >
-            <ComboboxInput
-              id={id}
-              placeholder={m.models_choose()}
-              className="w-72 max-md:h-11 max-md:w-full"
-            />
-            <ComboboxContent>
-              <ComboboxEmpty>
-                {offers.some((o) => o.isPending) ? m.models_loading() : m.models_no_match()}
-              </ComboboxEmpty>
-              <ComboboxList>
-                {(group: (typeof groups)[number]) => (
-                  <ComboboxGroup key={group.value} items={group.items}>
-                    <ComboboxLabel>{group.value}</ComboboxLabel>
-                    <ComboboxCollection>
-                      {(item: Model) => (
-                        <ComboboxItem key={item.value} value={item} className="max-md:min-h-11">
-                          {item.label}
-                        </ComboboxItem>
-                      )}
-                    </ComboboxCollection>
-                  </ComboboxGroup>
-                )}
-              </ComboboxList>
-            </ComboboxContent>
-          </Combobox>
+          <div className="flex min-w-0 items-center gap-2 max-md:w-full">
+            <Combobox
+              items={groups}
+              value={now ?? null}
+              // Emptying the field is how one starts to search, not a choice.
+              onValueChange={(next: Model | null) => next && choose.mutate(next)}
+              isItemEqualToValue={(a: Model, b: Model) => a.value === b.value}
+            >
+              <ComboboxInput
+                id={id}
+                placeholder={m.models_choose()}
+                className="w-72 min-w-0 max-md:h-11 max-md:flex-1"
+              />
+              <ComboboxContent>
+                <ComboboxEmpty>
+                  {offers.some((o) => o.isPending) ? m.models_loading() : m.models_no_match()}
+                </ComboboxEmpty>
+                <ComboboxList>
+                  {(group: (typeof groups)[number]) => (
+                    <ComboboxGroup key={group.value} items={group.items}>
+                      <ComboboxLabel>{group.value}</ComboboxLabel>
+                      <ComboboxCollection>
+                        {(item: Model) => (
+                          <ComboboxItem key={item.value} value={item} className="max-md:min-h-11">
+                            {item.label}
+                          </ComboboxItem>
+                        )}
+                      </ComboboxCollection>
+                    </ComboboxGroup>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+            {children}
+          </div>
         )}
       </div>
       {choose.error && <Why reason={reason(choose.error) ?? { text: m.models_failed() }} />}
@@ -128,7 +155,7 @@ function ChatModel() {
         const why = o.error && reason(o.error)
         return why && <Why key={o.provider} reason={why} />
       })}
-    </div>
+    </>
   )
 }
 
@@ -204,11 +231,27 @@ function Disconnect({ id, close }: { id: string; close(): void }) {
   )
 }
 
-function Key({ provider, close }: { provider: Provider; close(): void }) {
+/** Asks for an API key. The provider may change while it is typed. */
+export function Key({
+  provider,
+  close,
+  connected = close,
+  onKey,
+  brief = false,
+}: {
+  provider: Provider
+  close(): void
+  connected?(): void
+  onKey?(key: string): void
+  /** The address is out of the way until it is asked for. */
+  brief?: boolean
+}) {
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
   const [key, setKey] = useState("")
-  const [baseUrl, setBaseUrl] = useState(provider.baseUrl)
+  const [typedUrl, setBaseUrl] = useState<string>()
+  const [addressed, setAddressed] = useState(!brief || !!provider.baseUrl)
+  const baseUrl = typedUrl ?? provider.baseUrl
   const change = useChange(() => api.connect({ provider: provider.id, key, baseUrl }), provider.id)
   const why = change.error && reason(change.error)
   // The one other thing the core refuses is an address that cannot be one.
@@ -220,7 +263,7 @@ function Key({ provider, close }: { provider: Provider; close(): void }) {
   function submit(event: SubmitEvent) {
     event.preventDefault()
     if (!key.trim()) return field.current?.focus()
-    change.mutate(undefined, { onSuccess: close })
+    change.mutate(undefined, { onSuccess: connected })
   }
 
   return (
@@ -236,26 +279,31 @@ function Key({ provider, close }: { provider: Provider; close(): void }) {
           type="password"
           autoComplete="off"
           value={key}
-          onChange={(e) => setKey(e.target.value)}
+          onChange={(e) => {
+            setKey(e.target.value)
+            onKey?.(e.target.value.trim())
+          }}
           className="code max-md:h-11"
         />
       </Field>
-      <Field data-invalid={badUrl || undefined}>
-        <FieldLabel htmlFor={`${id}-url`}>{m.key_url()}</FieldLabel>
-        <Input
-          id={`${id}-url`}
-          inputMode="url"
-          autoComplete="off"
-          spellCheck={false}
-          value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value)}
-          aria-invalid={badUrl || undefined}
-          aria-describedby={`${id}-url-note`}
-          className="code max-md:h-11"
-        />
-        {badUrl && <FieldError>{m.key_url_wrong()}</FieldError>}
-        <FieldDescription id={`${id}-url-note`}>{m.key_url_note()}</FieldDescription>
-      </Field>
+      {addressed && (
+        <Field data-invalid={badUrl || undefined}>
+          <FieldLabel htmlFor={`${id}-url`}>{m.key_url()}</FieldLabel>
+          <Input
+            id={`${id}-url`}
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value)}
+            aria-invalid={badUrl || undefined}
+            aria-describedby={`${id}-url-note`}
+            className="code max-md:h-11"
+          />
+          {badUrl && <FieldError>{m.key_url_wrong()}</FieldError>}
+          <FieldDescription id={`${id}-url-note`}>{m.key_url_note()}</FieldDescription>
+        </Field>
+      )}
       {change.error && !badUrl && <Why reason={why ?? { text: m.models_failed() }} />}
       <Actions>
         <Button type="submit" className="max-md:h-11" disabled={change.isPending}>
@@ -264,6 +312,15 @@ function Key({ provider, close }: { provider: Provider; close(): void }) {
         <Button variant="ghost" className="max-md:h-11" onClick={close}>
           {m.provider_not_now()}
         </Button>
+        {!addressed && (
+          <Button
+            variant="ghost"
+            className="text-muted-foreground max-md:h-11"
+            onClick={() => setAddressed(true)}
+          >
+            {m.key_url_other()}
+          </Button>
+        )}
       </Actions>
     </form>
   )
@@ -272,7 +329,7 @@ function Key({ provider, close }: { provider: Provider; close(): void }) {
 /** The owner agrees on ChatGPT's own page. From there the browser goes to the
  * core, if the core is on the same machine; this page hears of it by asking.
  * If it is not, that address leads nowhere and is pasted here instead. */
-function ChatGPT({ close }: { close(): void }) {
+export function ChatGPT({ close, connected: done = close }: { close(): void; connected?(): void }) {
   const id = useId()
   const [gone, setGone] = useState(false)
   const [address, setAddress] = useState("")
@@ -289,8 +346,8 @@ function ChatGPT({ close }: { close(): void }) {
   const connected = data?.providers.some((p) => p.id === "chatgpt" && p.connected)
 
   useEffect(() => {
-    if (connected) close()
-  }, [connected, close])
+    if (connected) done()
+  }, [connected, done])
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
@@ -367,7 +424,7 @@ function loginReason(error: unknown): Reason {
   return { text: (text ?? m.models_failed)() }
 }
 
-const Actions = ({ children }: { children: ReactNode }) => (
+export const Actions = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-wrap gap-2">{children}</div>
 )
 
@@ -382,7 +439,7 @@ const Outside = ({ href, children }: { href: string; children: ReactNode }) => (
   </a>
 )
 
-function Why({ reason: { text, detail } }: { reason: Reason }) {
+export function Why({ reason: { text, detail } }: { reason: Reason }) {
   return (
     <div role="alert" className="grid gap-1">
       <p className="ui text-stuck">{text}</p>

@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { ArrowLeft } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { api } from "@/lib/agents"
 import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
 import { ModelSettings } from "@/models"
@@ -46,7 +47,12 @@ function Settings() {
               label={m.settings_language()}
               value={locale.use()}
               options={locales.map((l) => [l, languages[l], l])}
-              onChange={locale.set}
+              onChange={(next) => {
+                locale.set(next)
+                // The agents are told in this language what they can do. If
+                // that fails, they go on in the one they had.
+                api.setLanguage({ language: next }).catch(() => {})
+              }}
             />
           </Line>
           <Line label={m.settings_core()}>

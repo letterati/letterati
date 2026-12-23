@@ -1,0 +1,68 @@
+package events_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/testpg"
+)
+
+func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
+	t.Parallel()
+	ctx, pool, start := t.Context(), testpg.Pool(t), time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	q := dbq.New(pool)
+	if _, err := q.EnsureInstallation(ctx, start); err != nil {
+		t.Fatal(err)
+	}
+	store := agents.New(pool, clock.NewFake(start), &bell.Bell{})
+	if err := store.Write(ctx, agents.First{Letter: events.Letter{To: "Ferney"}, Language: "en"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := list[0]
+	if err := q.DropWake(ctx, a.Member); err != nil {
+		t.Fatal(err)
+	}
+	send := func(id string, after time.Duration) (due time.Duration) {
+		t.Helper()
+		now := start.Add(after)
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			event, isNew, err := events.Record(ctx, tx, events.New{RequestID: id, Kind: events.KindMessage, Conversation: a.Conversation, Author: a.Member, Payload: events.Message{Text: id}, At: now})
+			if err != nil || !isNew {
+				t.Errorf("%s: %v %v", id, isNew, err)
+				return err
+			}
+			return events.Deliver(ctx, tx, event, a.Member, now, false)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := q.ListWakes(ctx)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("wakes %+v %v", rows, err)
+		}
+		return rows[0].DueAt.Sub(start)
+	}
+	for _, tt := range []struct{ at, due time.Duration }{{0, 3}, {2, 5}, {4, 7}, {6, 9}, {8, 11}, {10, 13}, {12, 15}, {14, 15}} {
+		if got := send(tt.at.String(), tt.at*time.Second); got != tt.due*time.Second {
+			t.Errorf("a message after %d s: due after %s", tt.at, got)
+		}
+	}
+	// The wake is on. What comes now is a reason for another, which the end
+	// of this one must not take away.
+	if got := send("during", 15*time.Second); got != 18*time.Second {
+		t.Errorf("during the wake: due after %s", got)
+	}
+	if n, err := q.EndWake(ctx, dbq.EndWakeParams{MemberID: a.Member, DueAt: start.Add(15 * time.Second)}); err != nil || n != 0 {
+		t.Errorf("ended %d %v", n, err)
+	}
+}

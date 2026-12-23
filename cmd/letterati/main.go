@@ -17,21 +17,26 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	_ "time/tzdata" // the image has no zone data of its own
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/auth"
+	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/chatgpt"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/config"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/server"
 	"github.com/letterati/letterati/internal/vault"
+	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/web"
 )
 
@@ -137,8 +142,23 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	_, port, _ := net.SplitHostPort(cfg.Server.Listen) // config has checked it
 	portNumber, _ := strconv.Atoi(port)
+	providers, ring := models.New(pool, secrets, clk, log), &bell.Bell{}
+	people := agents.New(pool, clk, ring)
+	runner := wake.New(wake.Options{
+		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
+		Target: func(ctx context.Context) (llm.Target, error) {
+			targets, err := providers.Targets(ctx)
+			return targets[models.Chat], err
+		},
+	})
+	var awake sync.WaitGroup
+	defer func() {
+		stop() // the server may have failed on its own
+		awake.Wait()
+	}()
+	awake.Go(func() { runner.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: models.New(pool, secrets, clk, log), Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Runner: runner, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, StartedAt: started,
 	}

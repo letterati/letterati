@@ -1,0 +1,358 @@
+package wake_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/testpg"
+	"github.com/letterati/letterati/internal/wake"
+)
+
+var start = time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+
+// reply is one answer of the scripted model.
+type reply func(ctx context.Context, req llm.Request) (llm.Result, error)
+
+func calls(cs ...llm.ToolCall) reply {
+	return func(context.Context, llm.Request) (llm.Result, error) { return llm.Result{ToolCalls: cs}, nil }
+}
+
+func say(text string) llm.ToolCall {
+	args, _ := json.Marshal(map[string]string{"text": text})
+	return llm.ToolCall{ID: "say-" + text, Name: "say", Args: args}
+}
+
+func color(hue string) llm.ToolCall {
+	return llm.ToolCall{ID: "color-" + hue, Name: "choose_color", Args: json.RawMessage(`{"hue":` + hue + `}`)}
+}
+
+func fails(kind llm.ErrorKind) reply {
+	return func(context.Context, llm.Request) (llm.Result, error) {
+		return llm.Result{}, &llm.Error{Kind: kind, Provider: "openai", Err: errors.New("as the provider says")}
+	}
+}
+
+var rests = calls()
+
+type world struct {
+	t      *testing.T
+	pool   *pgxpool.Pool
+	clock  *clock.Fake
+	bell   *bell.Bell
+	agents *agents.Store
+	stop   func()
+
+	mu     sync.Mutex
+	script []reply
+	asked  []llm.Request
+	target llm.Target
+}
+
+func (w *world) Generate(ctx context.Context, _ llm.Target, req llm.Request) (llm.Result, error) {
+	w.mu.Lock()
+	w.asked = append(w.asked, req)
+	if len(w.script) == 0 {
+		w.mu.Unlock()
+		w.t.Error("the model was asked once too often")
+		return llm.Result{}, &llm.Error{Kind: llm.KindBadRequest}
+	}
+	next := w.script[0]
+	w.script = w.script[1:]
+	w.mu.Unlock()
+	return next(ctx, req)
+}
+
+func newWorld(t *testing.T, script ...reply) *world {
+	t.Helper()
+	t.Parallel()
+	w := &world{t: t, pool: testpg.Pool(t), clock: clock.NewFake(start), bell: &bell.Bell{}, script: script, target: llm.Target{Provider: "openai", Model: "m"}}
+	if _, err := dbq.New(w.pool).EnsureInstallation(t.Context(), start); err != nil {
+		t.Fatal(err)
+	}
+	w.agents = agents.New(w.pool, w.clock, w.bell)
+	w.run()
+	return w
+}
+
+// run starts a core; the one before it has to be stopped.
+func (w *world) run() {
+	ctx, cancel := context.WithCancel(context.Background())
+	r := wake.New(wake.Options{
+		Pool: w.pool, Clock: w.clock, Log: slog.New(slog.DiscardHandler), Bell: w.bell, Agents: w.agents, Model: w,
+		Target: func(context.Context) (llm.Target, error) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			return w.target, nil
+		},
+	})
+	done := make(chan struct{})
+	go func() { r.Run(ctx); close(done) }()
+	w.stop = sync.OnceFunc(func() { cancel(); <-done })
+	w.t.Cleanup(func() { w.stop() })
+}
+
+func (w *world) write(f agents.First) {
+	w.t.Helper()
+	if f.Language == "" {
+		f.Language = "en"
+	}
+	if err := w.agents.Write(w.t.Context(), f); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func letter(to, text string) agents.First {
+	return agents.First{Letter: events.Letter{To: to, Text: text, Sign: "Kim"}, TZ: "Asia/Shanghai"}
+}
+
+// until waits for what is to come true.
+func (w *world) until(what string, true func() bool) {
+	w.t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !true(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			w.t.Fatalf("never: %s", what)
+		}
+	}
+}
+
+func (w *world) agent() agents.Agent {
+	w.t.Helper()
+	list, err := w.agents.List(w.t.Context())
+	if err != nil || len(list) != 1 {
+		w.t.Fatalf("agents %+v %v", list, err)
+	}
+	return list[0]
+}
+
+// rested waits until nobody has to wake.
+func (w *world) rested() {
+	w.t.Helper()
+	w.until("rest", func() bool {
+		rows, err := dbq.New(w.pool).ListWakes(context.Background())
+		return err == nil && len(rows) == 0
+	})
+}
+
+func (w *world) said() string {
+	w.t.Helper()
+	list, err := events.After(w.t.Context(), w.pool, w.agent().Conversation, 0)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	var out []string
+	for _, e := range list {
+		var m events.Message
+		if err := e.Decode(&m); err != nil {
+			w.t.Fatal(err)
+		}
+		if e.Kind == events.KindMessage && e.Author == w.agent().ID {
+			out = append(out, m.Text)
+		}
+	}
+	return strings.Join(out, "|")
+}
+
+// message is what the user says next.
+func (w *world) message(text string) {
+	w.t.Helper()
+	a := w.agent()
+	var user uuid.UUID
+	if err := w.pool.QueryRow(w.t.Context(), "SELECT author_id FROM events WHERE kind = 'letter'").Scan(&user); err != nil {
+		w.t.Fatal(err)
+	}
+	err := pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) error {
+		id, _, err := events.Record(w.t.Context(), tx, events.New{
+			RequestID: "test:" + text, Kind: events.KindMessage, Conversation: a.Conversation, Author: user, Payload: events.Message{Text: text}, At: w.clock.Now(),
+		})
+		if err != nil {
+			return err
+		}
+		return events.Deliver(w.t.Context(), tx, id, a.Member, w.clock.Now(), false)
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.bell.Ring()
+}
+
+func last(req llm.Request) string {
+	m := req.Messages[len(req.Messages)-2] // the one behind it says what time it is
+	if m.Result != nil {
+		return m.Result.Text
+	}
+	return m.Text
+}
+
+func TestALetterWakesAnAgent(t *testing.T) {
+	w := newWorld(t, calls(color("30"), color("250"), say("Good morning.")), rests)
+	w.write(letter(" Ferney ", "Hello there."))
+	w.rested()
+	a := w.agent()
+	if a.Name != "Ferney" || !a.Awake || a.Hue == nil || *a.Hue != 250 || a.Problem != nil {
+		t.Errorf("agent %+v", a)
+	}
+	if got := w.said(); got != "Good morning." {
+		t.Errorf("said %q", got)
+	}
+	first := w.asked[0]
+	if !strings.HasPrefix(first.System, "You are Ferney.") || !strings.Contains(first.Messages[0].Text, "2026-12-23 Wed 17:00, Kim wrote you this letter") ||
+		!strings.Contains(first.Messages[0].Text, "Hello there.") || !strings.Contains(last(first), "first time") {
+		t.Errorf("asked %+v", first.Messages)
+	}
+	// Red is not for anybody, and it is told so.
+	if res := w.asked[1].Messages[3].Result; res == nil || !res.IsError || !strings.Contains(res.Text, "red") {
+		t.Errorf("red: %+v", res)
+	}
+	if err := w.agents.Write(t.Context(), agents.First{Letter: events.Letter{To: "Another"}, Language: "en"}); !errors.Is(err, agents.ErrExists) {
+		t.Errorf("a second letter: %v", err)
+	}
+}
+
+func TestALetterNobodyCouldReadIsWrittenAgain(t *testing.T) {
+	w := newWorld(t, fails(llm.KindLimit), calls(say("Hello.")), rests)
+	w.write(letter("Ferney", "The first try."))
+	w.until("a problem", func() bool { return w.agent().Problem != nil })
+	if a := w.agent(); a.Awake || *a.Problem != (agents.Problem{Kind: llm.KindLimit, Provider: "openai", Detail: "as the provider says"}) {
+		t.Errorf("agent %+v %+v", a, a.Problem)
+	}
+	w.rested() // it does not try again on its own
+	before := w.agent()
+	w.write(letter("Voltaire", "The second try."))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	if a := w.agent(); a.ID != before.ID || a.Name != "Voltaire" || a.Problem != nil || w.said() != "Hello." {
+		t.Errorf("agent %+v said %q", a, w.said())
+	}
+	if all := fmt.Sprintf("%+v", w.asked[1].Messages); strings.Contains(all, "first try") || strings.Count(all, "second try") != 1 {
+		t.Errorf("asked %s", all)
+	}
+}
+
+func TestWithoutAModelTheLetterComesBack(t *testing.T) {
+	w := newWorld(t)
+	w.target = llm.Target{}
+	w.write(letter("Ferney", "Hello."))
+	w.until("a problem", func() bool { return w.agent().Problem != nil })
+	if p := w.agent().Problem; p.Kind != llm.KindNotConnected {
+		t.Errorf("problem %+v", p)
+	}
+}
+
+func TestAStoppedCoreGoesOnWhereItWas(t *testing.T) {
+	reached := make(chan struct{})
+	w := newWorld(t,
+		calls(say("One.")),
+		func(ctx context.Context, _ llm.Request) (llm.Result, error) { // the core is stopped here
+			close(reached)
+			<-ctx.Done()
+			return llm.Result{}, ctx.Err()
+		},
+		calls(say("Two.")), rests)
+	w.write(letter("Ferney", "Hello."))
+	<-reached
+	w.stop()
+	if w.agent().Problem != nil {
+		t.Error("being stopped is no problem of the agent's")
+	}
+	w.run()
+	w.rested()
+	if got := w.said(); got != "One.|Two." {
+		t.Errorf("said %q", got)
+	}
+	if n := len(w.asked[2].Messages); n != len(w.asked[1].Messages) {
+		t.Errorf("asked with %d messages, before with %d", n, len(w.asked[1].Messages))
+	}
+}
+
+func TestAnAwakeAgentTriesAgainLater(t *testing.T) {
+	w := newWorld(t, rests, fails(llm.KindRateLimited), fails(llm.KindRateLimited), calls(say("Here.")), rests)
+	w.write(letter("Ferney", ""))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	w.message("Are you there?")
+	tried := func(n int) func() bool {
+		return func() bool {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			return len(w.asked) >= n
+		}
+	}
+	// It waits until the user has been quiet for a moment.
+	time.Sleep(20 * time.Millisecond)
+	if tried(2)() {
+		t.Error("it did not wait")
+	}
+	for i, wait := range []time.Duration{3 * time.Second, time.Minute, 2 * time.Minute} {
+		w.until(fmt.Sprintf("try %d", i+1), func() bool { w.clock.Advance(wait / 50); return tried(i + 2)() })
+	}
+	w.rested()
+	if got := w.said(); got != "Here." || w.agent().Problem != nil {
+		t.Errorf("said %q, problem %+v", got, w.agent().Problem)
+	}
+}
+
+// What is said while the agent is at work is heard before it rests.
+func TestAMessageDuringAWake(t *testing.T) {
+	var w *world
+	asked, answer := make(chan struct{}), make(chan struct{})
+	w = newWorld(t,
+		func(context.Context, llm.Request) (llm.Result, error) {
+			close(asked)
+			<-answer
+			return llm.Result{ToolCalls: []llm.ToolCall{say("Hello.")}}, nil
+		},
+		func(_ context.Context, req llm.Request) (llm.Result, error) {
+			if !strings.Contains(last(req), "One more thing") {
+				t.Errorf("last heard %q", last(req))
+			}
+			return llm.Result{ToolCalls: []llm.ToolCall{say("Yes?")}}, nil
+		}, rests)
+	w.write(letter("Ferney", "Hello."))
+	<-asked
+	w.message("One more thing")
+	close(answer)
+	w.until("both answered", func() bool { return w.said() == "Hello.|Yes?" })
+	w.until("rest", func() bool {
+		w.clock.Advance(time.Second)
+		rows, err := dbq.New(w.pool).ListWakes(context.Background())
+		return err == nil && len(rows) == 0
+	})
+}
+
+func TestStrangeAnswersStopNobody(t *testing.T) {
+	cut := func(context.Context, llm.Request) (llm.Result, error) {
+		return llm.Result{Text: "and so on", Truncated: true, ToolCalls: []llm.ToolCall{say("half")}}, nil
+	}
+	w := newWorld(t,
+		calls(say("  "), llm.ToolCall{ID: "x", Name: "fly", Args: json.RawMessage(`{}`)}, llm.ToolCall{Name: "say", Raw: "{"}, color(`"blue"`), color("400")),
+		calls(say("nul \x00 and half a pair \xed\xa0\x80")),
+		cut, cut, cut)
+	w.write(letter("Ferney", "Hello."))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	if got := w.said(); !strings.HasPrefix(got, "nul  and half a pair") || strings.Contains(got, "half|") {
+		t.Errorf("said %q", got)
+	}
+	for _, m := range w.asked[1].Messages {
+		if m.Result != nil && !m.Result.IsError {
+			t.Errorf("taken for good: %+v", m.Result)
+		}
+	}
+}

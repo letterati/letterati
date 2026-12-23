@@ -1,0 +1,155 @@
+// Package prompt holds every word the core says to a model, in each of the
+// Web UI's languages, and turns a context into a request. It reads and
+// writes nothing: the same context gives the same request.
+package prompt
+
+import (
+	"embed"
+	"fmt"
+	"strings"
+	"text/template"
+	"time"
+
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/timeline"
+)
+
+// Languages are those there are instructions in, named as the Web UI does.
+var Languages = []string{"en", "zh-Hans"}
+
+//go:embed text/*.tmpl
+var files embed.FS
+
+var texts = func() map[string]*template.Template {
+	out := map[string]*template.Template{}
+	for _, l := range Languages {
+		out[l] = template.Must(template.New(l).Option("missingkey=error").ParseFS(files, "text/"+l+".tmpl"))
+	}
+	return out
+}()
+
+// Voice speaks to one agent, in its language and with its names.
+type Voice struct {
+	Language string
+	// Name and About are the agent's. User is what it calls the user;
+	// empty when they did not say.
+	Name, About, User string
+	// Taken are the hues others use, as a list.
+	Taken string
+}
+
+// words are what the templates may use.
+type words struct {
+	Voice
+	When, Text, To, Sign, Place string
+}
+
+// Say returns one of the fixed texts.
+func (v Voice) Say(name string) string { return v.write(name, words{}) }
+
+func (v Voice) write(name string, w words) string {
+	t := texts[v.Language]
+	if t == nil {
+		t = texts[Languages[0]]
+	}
+	w.Voice = v
+	var b strings.Builder
+	if err := t.ExecuteTemplate(&b, name, w); err != nil {
+		panic(err) // the tests write every text there is
+	}
+	return b.String()
+}
+
+// Now is the note a request ends with.
+func (v Voice) Now(at time.Time, tz string) string {
+	return v.write("now", words{When: v.when(at, tz)})
+}
+
+var weekdays = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
+
+// when writes a time in the zone it happened in.
+func (v Voice) when(at time.Time, tz string) string {
+	zone, err := time.LoadLocation(tz)
+	if err != nil {
+		zone = time.UTC
+	}
+	at = at.In(zone)
+	day := at.Format("Mon")
+	if v.Language == "zh-Hans" {
+		day = weekdays[at.Weekday()]
+	}
+	return at.Format("2006-01-02 ") + day + at.Format(" 15:04")
+}
+
+// Request puts a context, what it shows and a last note together.
+func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) (llm.Request, error) {
+	req := llm.Request{System: c.System, Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead")}
+	for _, it := range items {
+		m, err := v.message(it)
+		if err != nil {
+			return llm.Request{}, err
+		}
+		if m.Text != "" || len(m.ToolCalls) > 0 || m.Result != nil {
+			req.Messages = append(req.Messages, m)
+		}
+	}
+	req.History = len(req.Messages)
+	req.Messages = append(req.Messages, llm.Message{Role: llm.RoleDeveloper, Text: note})
+	return req, nil
+}
+
+func (v Voice) message(it timeline.Entry) (llm.Message, error) {
+	switch it.Kind {
+	case timeline.KindHeard:
+		return v.heard(it.Event)
+	case timeline.KindStep:
+		var s timeline.Step
+		if err := it.Decode(&s); err != nil {
+			return llm.Message{}, err
+		}
+		if strings.TrimSpace(s.Text) == "" {
+			s.Text = "" // Anthropic refuses a text of nothing but spaces
+		}
+		return llm.Message{Role: llm.RoleAssistant, Text: s.Text, Reasoning: s.Reasoning, ToolCalls: s.Calls}, nil
+	case timeline.KindResult:
+		var r timeline.Result
+		if err := it.Decode(&r); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: r.CallID, Name: r.Name, Text: r.Text, IsError: r.Error}}, nil
+	case timeline.KindNote:
+		var n timeline.Note
+		if err := it.Decode(&n); err != nil {
+			return llm.Message{}, err
+		}
+		// The user's role, though it is not theirs: some providers move the
+		// notes of a developer to the front, and this one has its place.
+		return llm.Message{Role: llm.RoleUser, Text: v.write("note", words{Text: n.Text})}, nil
+	}
+	return llm.Message{}, fmt.Errorf("entry %d: a context does not show a %q", it.Seq, it.Kind)
+}
+
+func (v Voice) heard(e *events.Event) (llm.Message, error) {
+	if e == nil {
+		return llm.Message{}, fmt.Errorf("an event is missing")
+	}
+	w := words{When: v.when(e.At, e.TZ)}
+	switch e.Kind {
+	case events.KindLetter:
+		var l events.Letter
+		if err := e.Decode(&l); err != nil {
+			return llm.Message{}, err
+		}
+		w.To, w.Text, w.Sign, w.Place = l.To, l.Text, l.Sign, l.Place
+	case events.KindMessage:
+		var m events.Message
+		if err := e.Decode(&m); err != nil {
+			return llm.Message{}, err
+		}
+		w.Text = m.Text
+	default:
+		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
+	}
+	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
+}

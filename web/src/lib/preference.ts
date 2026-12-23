@@ -1,10 +1,6 @@
-import { useSyncExternalStore } from "react"
+import { type Store, store } from "./store"
 
-export interface Preference<T extends string> {
-  get(): T
-  set(value: T): void
-  use(): T
-}
+export type Preference<T extends string> = Store<T>
 
 /** One choice kept in this browser. `read` turns what was kept, which may be
  * nothing or from another version, into a value that is valid now. */
@@ -13,34 +9,32 @@ export function preference<T extends string>(
   read: (kept: string | null) => T,
   apply: (value: T) => void,
 ): Preference<T> {
-  let value = read(recall(key))
-  const listeners = new Set<() => void>()
-  apply(value)
-  const get = () => value
+  const value = store(read(recall(key)))
+  apply(value.get())
   return {
-    get,
+    ...value,
     set(next) {
-      value = next
-      try {
-        localStorage.setItem(key, next)
-      } catch {
-        // Storage is off or full: the choice lasts as long as the page.
-      }
+      keep(key, next)
       apply(next)
-      for (const listener of listeners) listener()
+      value.set(next)
     },
-    use: () =>
-      useSyncExternalStore((listener) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      }, get),
   }
 }
 
-function recall(key: string) {
+export function recall(key: string) {
   try {
     return localStorage.getItem(key)
   } catch {
     return null
+  }
+}
+
+/** Nothing forgets it. */
+export function keep(key: string, value: string | undefined) {
+  try {
+    if (value === undefined) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // Storage is off or full: it lasts as long as the page.
   }
 }

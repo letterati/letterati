@@ -13,7 +13,8 @@ test.beforeEach(({ page }) => {
 test("language and appearance change at once and are kept", async ({ page }) => {
   await page.goto("/")
   await page.getByRole("link", { name: "Settings" }).click()
-  await expect(page.getByText("Connected")).toBeVisible()
+  // The first is the core; below it a provider may be, from another test.
+  await expect(page.getByText("Connected").first()).toBeVisible()
 
   await page.getByRole("button", { name: "简体中文" }).click()
   await expect(page.getByRole("heading", { name: "设置" })).toBeVisible()
@@ -33,13 +34,26 @@ test.describe("in a Chinese browser", () => {
   })
 })
 
-test("on a phone settings cover the list and lead back to it", async ({ page, isMobile }) => {
+test("on a phone settings have the page, and lead back to the letter", async ({
+  page,
+  isMobile,
+}) => {
   test.skip(!isMobile)
   await page.goto("/settings")
-  const list = page.getByRole("navigation", { name: "Main" })
-  await expect(list).toBeHidden()
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden()
   await page.getByRole("link", { name: "Back" }).click()
-  await expect(list).toBeVisible()
+  await expect(page.getByLabel("Its name")).toBeVisible()
+})
+
+test("the first letter is kept while it is written", async ({ page }) => {
+  await page.goto("/")
+  await page.getByLabel("Its name").fill("Ferney")
+  const letter = page.getByRole("textbox", { name: "Letter" })
+  await letter.fill("It rains.\nCome in.")
+  await page.reload()
+  await expect(page.getByLabel("Its name")).toHaveValue("Ferney")
+  await expect(letter).toHaveValue("It rains.\nCome in.")
 })
 
 test("an address that is not there leads home", async ({ page }) => {

@@ -1,10 +1,12 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Code, ConnectError, createClient } from "@connectrpc/connect"
 import { createConnectTransport } from "@connectrpc/connect-web"
-import { useSyncExternalStore } from "react"
 
 import { AuthService } from "@rpc/letterati/v1/auth_pb"
 import { SystemService } from "@rpc/letterati/v1/system_pb"
+
+import { store } from "./store"
+import { follow } from "./stream"
 
 export const transport = createConnectTransport({ baseUrl: `${location.origin}/rpc` })
 const auth = createClient(AuthService, transport)
@@ -16,76 +18,34 @@ export type Core =
   | { state: "lost" }
   | { state: "logged-out" }
 
-/** The core beats every 15 seconds; a laptop that slept keeps a dead
- * connection open without an error, so silence counts as one. */
-const silence = 40_000
-const retry = 3_000
+let stream: ReturnType<typeof follow> | undefined
 
-let core: Core = { state: "connecting" }
-const listeners = new Set<() => void>()
-let stop: AbortController | undefined
-/** Ends the wait before the next try. */
-let hurry = () => {}
-
-function tell(next: Core) {
-  core = next
-  for (const listener of listeners) listener()
-}
-
-async function follow(signal: AbortSignal) {
-  while (!signal.aborted) {
-    const quiet = new AbortController()
-    let timer = setTimeout(() => quiet.abort(), silence)
-    let state: "lost" | "logged-out" = "lost"
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- one connection at a time
-      for await (const m of system.watch({}, { signal: AbortSignal.any([signal, quiet.signal]) })) {
-        clearTimeout(timer)
-        timer = setTimeout(() => quiet.abort(), silence)
-        tell({
-          state: "connected",
-          version: m.version,
-          startedAt: m.startedAt ? timestampMs(m.startedAt) : 0,
-        })
-      }
-    } catch (error) {
-      if (ConnectError.from(error).code === Code.Unauthenticated) state = "logged-out"
-    } finally {
-      clearTimeout(timer)
-    }
-    if (signal.aborted) return
-    if (core.state !== state) tell({ state })
+const core = store<Core>({ state: "connecting" }, () => {
+  stream = follow({
+    open: (signal) => system.watch({}, { signal }),
+    heard: (beat) =>
+      core.set({
+        state: "connected",
+        version: beat.version,
+        startedAt: beat.startedAt ? timestampMs(beat.startedAt) : 0,
+      }),
     // Logged out it goes on trying as well: another tab may log in.
-    // oxlint-disable-next-line no-await-in-loop
-    await new Promise<void>((done) => {
-      hurry = done
-      setTimeout(done, retry)
-    })
-  }
-}
+    ended(error) {
+      const out = error && ConnectError.from(error).code === Code.Unauthenticated
+      const state = out ? "logged-out" : "lost"
+      if (core.get().state !== state) core.set({ state })
+    },
+  })
+  return stream.stop
+})
 
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  if (!stop) {
-    stop = new AbortController()
-    void follow(stop.signal)
-  }
-  return () => {
-    listeners.delete(listener)
-    if (listeners.size === 0) {
-      stop?.abort()
-      stop = undefined
-    }
-  }
-}
-
-export const useCore = () => useSyncExternalStore(subscribe, () => core)
+export const useCore = core.use
 
 /** One browser has one session, so its other tabs hear of it at once. The core
  * would tell them too, with its next heartbeat. */
 const tabs = new BroadcastChannel("letterati.session")
 tabs.addEventListener("message", ({ data }) => {
-  if (data === "logged-in") hurry()
+  if (data === "logged-in") stream?.hurry()
   else location.reload()
 })
 
@@ -98,7 +58,7 @@ export async function login(code: string): Promise<"wrong" | "too-many" | "faile
     if (why === Code.InvalidArgument) return "wrong"
     return why === Code.ResourceExhausted ? "too-many" : "failed"
   }
-  hurry()
+  stream?.hurry()
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a channel has none
   tabs.postMessage("logged-in")
   return undefined

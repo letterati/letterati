@@ -1,10 +1,11 @@
-import { Logo } from "@letterati/react"
+import { Logo, Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
-import { Monitor, Moon, Settings, Sun } from "lucide-react"
+import { cn } from "cn"
+import { Monitor, Moon, PenLine, Settings, Sun } from "lucide-react"
 
+import { useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
 import { type Theme, theme, themes } from "@/lib/look"
-import { NoAgent } from "@/no-agent"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
@@ -28,7 +29,7 @@ function ThemeButton() {
             variant="ghost"
             size="icon"
             aria-label={label}
-            className="text-muted-foreground hover:text-foreground max-md:size-11"
+            className="text-muted-foreground hover:text-foreground"
             onClick={() => theme.set(themes[(themes.indexOf(now) + 1) % themes.length]!)}
           />
         }
@@ -37,6 +38,26 @@ function ThemeButton() {
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  )
+}
+
+const row =
+  "ui flex min-w-0 items-center gap-2.5 px-2 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
+
+/** The agent, or the letter that wakes one. */
+function First() {
+  const agents = useAgents()
+  if (!agents) return null
+  const agent = agents.find((a) => a.awake)
+  return (
+    <Link to="/" className={cn(row, "h-11")}>
+      {agent ? (
+        <Seal name={agent.name} hue={agent.hue} size={28} />
+      ) : (
+        <PenLine className="mx-1.5 size-4.25 text-muted-foreground" />
+      )}
+      <span className="truncate">{agent ? agent.name : m.nav_first_letter()}</span>
+    </Link>
   )
 }
 
@@ -55,11 +76,8 @@ export function Side() {
           <Logo kind="lockup" height={26} dot={false} />
         </Link>
       </div>
-      {/* On a phone the list is the whole home page. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="h-full md:hidden">
-          <NoAgent />
-        </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5">
+        <First />
       </div>
       {core.state === "lost" && (
         <output className="label px-4.5 py-2 text-stuck">{m.core_lost()}</output>
@@ -67,7 +85,7 @@ export function Side() {
       <div className="flex items-center gap-1 border-t px-2.5 py-2">
         <Link
           to="/settings"
-          className="ui flex h-8.5 min-w-0 flex-1 items-center gap-2.5 px-2 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-sidebar-accent max-md:h-11.5"
+          className={cn(row, "h-8.5 flex-1 aria-[current=page]:bg-sidebar-accent")}
         >
           <Settings className="size-4.25 text-muted-foreground" />
           <span className="truncate">{m.nav_settings()}</span>

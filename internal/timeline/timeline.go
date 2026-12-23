@@ -1,0 +1,216 @@
+// Package timeline keeps what an agent went through and what a model was
+// shown of it.
+//
+// The timeline is one append-only list per agent. What happened with others
+// is an event (internal/events) and the timeline points at it; the agent's
+// own part, its thoughts and tool calls, is kept here. A context is the list
+// of entries a stretch of thinking was shown. It only grows, which is what
+// the providers' caches need, and with it every request can be told again.
+package timeline
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/db"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/llm"
+)
+
+// Kinds of entries. Heard and said point at an event and have no body.
+const (
+	KindHeard  = "heard"  // an event reached the agent
+	KindSaid   = "said"   // the agent caused one; the call it did so with shows it
+	KindStep   = "step"   // Step
+	KindResult = "result" // Result
+	KindNote   = "note"   // Note
+)
+
+// Step is what one model call wrote. Its text is thought: nobody is told.
+type Step struct {
+	Provider  string          `json:"provider"`
+	Model     string          `json:"model"`
+	Text      string          `json:"text,omitempty"`
+	Reasoning []llm.Reasoning `json:"reasoning,omitempty"`
+	Calls     []llm.ToolCall  `json:"calls,omitempty"`
+	// Cut means that it hit the length limit. Its calls are void and not
+	// kept.
+	Cut bool `json:"cut,omitempty"`
+	// Now is the note its request ended with. With the entries before it,
+	// that is the whole request.
+	Now    string    `json:"now,omitempty"`
+	Usage  llm.Usage `json:"usage"`
+	TookMS int64     `json:"took_ms"`
+}
+
+// Result answers a call of the step before it.
+type Result struct {
+	CallID string `json:"call_id"`
+	Name   string `json:"name"`
+	Text   string `json:"text"`
+	Error  bool   `json:"error,omitempty"`
+}
+
+// Note is something the core tells the agent.
+type Note struct {
+	Text string `json:"text"`
+}
+
+// Entry is one entry of a timeline.
+type Entry struct {
+	Seq     int64
+	Kind    string
+	KnownAt time.Time
+	// Event is what a heard or said entry points at.
+	Event *events.Event
+	Body  json.RawMessage
+}
+
+// Decode reads the body into the type of the entry's kind.
+func (e Entry) Decode(v any) error {
+	if err := json.Unmarshal(e.Body, v); err != nil {
+		return fmt.Errorf("entry %d, %s: %w", e.Seq, e.Kind, err)
+	}
+	return nil
+}
+
+// Context is the fixed part of a context.
+type Context struct {
+	ID     uuid.UUID
+	System string
+	Tools  []llm.Tool
+}
+
+// Writer writes one agent's timeline within one transaction. It locks the
+// agent until the end of it, so the transaction must not wait for a model.
+type Writer struct {
+	tx            pgx.Tx
+	agent, member uuid.UUID
+	now           time.Time
+}
+
+// Write locks the timeline of the agent that is member.
+func Write(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID, now time.Time) (*Writer, error) {
+	if err := dbq.New(tx).LockAgent(ctx, agent); err != nil {
+		return nil, fmt.Errorf("lock the timeline of %s: %w", agent, err)
+	}
+	return &Writer{tx: tx, agent: agent, member: member, now: now}, nil
+}
+
+// Append adds an entry the context does not show.
+func (w *Writer) Append(ctx context.Context, c uuid.UUID, kind string, event int64, body any) (int64, error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return 0, fmt.Errorf("encode a %s: %w", kind, err)
+	}
+	if body == nil {
+		raw = []byte("{}")
+	}
+	p := dbq.AppendTimelineParams{
+		// A model may write what Postgres cannot keep. It must not stop the
+		// agent at the same place for ever.
+		AgentID: w.agent, Kind: kind, KnownAt: w.now, ContextID: c, Body: db.CleanJSON(raw, ""),
+	}
+	if event != 0 {
+		p.EventID = &event
+	}
+	seq, err := dbq.New(w.tx).AppendTimeline(ctx, p)
+	if err != nil {
+		return 0, fmt.Errorf("append a %s: %w", kind, err)
+	}
+	return seq, nil
+}
+
+// Record adds an entry and shows it in the context.
+func (w *Writer) Record(ctx context.Context, c uuid.UUID, kind string, event int64, body any) (int64, error) {
+	seq, err := w.Append(ctx, c, kind, event, body)
+	if err != nil {
+		return 0, err
+	}
+	return seq, w.show(ctx, c, []int64{seq})
+}
+
+func (w *Writer) show(ctx context.Context, c uuid.UUID, seqs []int64) error {
+	if err := dbq.New(w.tx).ShowInContext(ctx, dbq.ShowInContextParams{ContextID: c, AgentID: w.agent, Seqs: seqs}); err != nil {
+		return fmt.Errorf("show in context %s: %w", c, err)
+	}
+	return nil
+}
+
+// Begin ends the context in use, if there is one, and opens another that
+// shows the entries in seqs.
+func (w *Writer) Begin(ctx context.Context, system string, tools []llm.Tool, seqs []int64) (Context, error) {
+	q := dbq.New(w.tx)
+	last, found, err := Open(ctx, w.tx, w.member)
+	if err != nil {
+		return Context{}, err
+	}
+	next := dbq.CreateContextParams{ID: uuid.New(), MemberID: w.member, System: system, Now: w.now}
+	if found {
+		next.Follows = &last.ID
+		if err := q.CloseContext(ctx, dbq.CloseContextParams{MemberID: w.member, Now: w.now}); err != nil {
+			return Context{}, fmt.Errorf("close context %s: %w", last.ID, err)
+		}
+	}
+	if next.Tools, err = json.Marshal(tools); err != nil {
+		return Context{}, err
+	}
+	if err := q.CreateContext(ctx, next); err != nil {
+		return Context{}, fmt.Errorf("open a context: %w", err)
+	}
+	return Context{ID: next.ID, System: system, Tools: tools}, w.show(ctx, next.ID, seqs)
+}
+
+// Open returns the context in use; false when there is none.
+func Open(ctx context.Context, q dbq.DBTX, member uuid.UUID) (Context, bool, error) {
+	r, err := dbq.New(q).OpenContext(ctx, member)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Context{}, false, nil
+	}
+	if err != nil {
+		return Context{}, false, fmt.Errorf("read the context in use: %w", err)
+	}
+	c := Context{ID: r.ID, System: r.System}
+	if err := json.Unmarshal(r.Tools, &c.Tools); err != nil {
+		return Context{}, false, fmt.Errorf("the tools of context %s: %w", r.ID, err)
+	}
+	return c, true, nil
+}
+
+// Items returns what a context shows, in order.
+func Items(ctx context.Context, q dbq.DBTX, c uuid.UUID) ([]Entry, error) {
+	rows, err := dbq.New(q).ContextEntries(ctx, c)
+	if err != nil {
+		return nil, fmt.Errorf("the entries of context %s: %w", c, err)
+	}
+	var ids []int64
+	for _, r := range rows {
+		if r.Timeline.EventID != nil {
+			ids = append(ids, *r.Timeline.EventID)
+		}
+	}
+	found, err := dbq.New(q).EventsByID(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("the events of context %s: %w", c, err)
+	}
+	byID := make(map[int64]*events.Event, len(found))
+	for _, r := range found {
+		e := events.FromRow(r.Event, r.Author)
+		byID[e.ID] = &e
+	}
+	out := make([]Entry, len(rows))
+	for i, r := range rows {
+		out[i] = Entry{Seq: r.Timeline.Seq, Kind: r.Timeline.Kind, KnownAt: r.Timeline.KnownAt, Body: r.Timeline.Body}
+		if r.Timeline.EventID != nil {
+			out[i].Event = byID[*r.Timeline.EventID]
+		}
+	}
+	return out, nil
+}

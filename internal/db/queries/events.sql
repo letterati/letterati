@@ -1,0 +1,55 @@
+-- name: InsertEvent :one
+INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
+VALUES (@request_id, @kind, @conversation_id, @author_id, @payload, @occurred_at, @tz)
+ON CONFLICT (request_id) DO NOTHING
+RETURNING id;
+
+-- name: RewriteEvent :exec
+UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = @tz WHERE request_id = @request_id;
+
+-- name: EventsAfter :many
+-- With who wrote each.
+SELECT sqlc.embed(e), m.person_id AS author
+FROM events e LEFT JOIN members m ON m.id = e.author_id
+WHERE e.conversation_id = @conversation_id AND e.id > @after
+ORDER BY e.id;
+
+-- name: Deliver :exec
+INSERT INTO deliveries (event_id, member_id, wakes) VALUES (@event_id, @member_id, @wakes);
+
+-- name: Inbox :many
+SELECT sqlc.embed(e), d.wakes, m.person_id AS author
+FROM deliveries d
+JOIN events e ON e.id = d.event_id
+LEFT JOIN members m ON m.id = e.author_id
+WHERE d.member_id = @member_id AND d.state = 'pending'
+ORDER BY e.id;
+
+-- name: MarkSeen :exec
+UPDATE deliveries SET state = 'seen' WHERE member_id = @member_id AND event_id = ANY(@event_ids::bigint[]);
+
+-- name: MarkHandled :exec
+UPDATE deliveries SET state = 'handled' WHERE member_id = @member_id AND state = 'seen';
+
+-- name: ScheduleWake :exec
+-- Another reason puts the wake off to due_at, but not past max_wait after
+-- the first one. A wake that is due already may be going on, and what comes
+-- now is the first reason for another.
+INSERT INTO wakes (member_id, due_at, since) VALUES (@member_id, @due_at, @now)
+ON CONFLICT (member_id) DO UPDATE
+SET since = CASE WHEN wakes.due_at <= @now THEN @now ELSE wakes.since END,
+    due_at = LEAST(excluded.due_at, CASE WHEN wakes.due_at <= @now THEN @now ELSE wakes.since END + make_interval(secs => @max_wait_secs::float8));
+
+-- name: ListWakes :many
+SELECT * FROM wakes ORDER BY due_at;
+
+-- name: EndWake :execrows
+-- Only if nothing asked for another meanwhile.
+DELETE FROM wakes w WHERE w.member_id = @member_id AND w.due_at = @due_at
+  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.member_id = w.member_id AND d.state = 'pending' AND d.wakes);
+
+-- name: DelayWake :exec
+UPDATE wakes SET due_at = @due_at, since = @now WHERE member_id = @member_id;
+
+-- name: DropWake :exec
+DELETE FROM wakes WHERE member_id = @member_id;

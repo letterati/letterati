@@ -8,10 +8,14 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/auth"
+	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
 
@@ -28,6 +32,11 @@ type Options struct {
 	Models *models.Service
 	Clock  clock.Clock
 	Log    *slog.Logger
+	Pool   *pgxpool.Pool
+	Agents *agents.Store
+	Runner *wake.Runner
+	// Bell rings when there is something new for the pages that watch.
+	Bell *bell.Bell
 	// CookieName is the session cookie's. Cookies ignore ports, so two
 	// cores on one machine must not share a name.
 	CookieName string
@@ -42,6 +51,8 @@ type Options struct {
 func Handler(o Options) http.Handler {
 	with := connect.WithHandlerOptions(connect.WithReadMaxBytes(maxRequest), connect.WithInterceptors(plainErrors{o.Log}))
 	mux := http.NewServeMux()
+	mux.Handle(letterativ1connect.NewAgentServiceHandler(&agentService{o}, with))
+	mux.Handle(letterativ1connect.NewConversationServiceHandler(&conversationService{o}, with))
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
 	mux.Handle(letterativ1connect.NewModelServiceHandler(&modelService{o}, with))
 	mux.Handle(letterativ1connect.NewSystemServiceHandler(&system{o}, with))
