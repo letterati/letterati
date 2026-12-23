@@ -2,6 +2,8 @@
 .github
 bin
 web/node_modules
+web/packages/*/node_modules
+web/packages/tokens/dist
 web/dist
 web/src/paraglide
 web/test-results

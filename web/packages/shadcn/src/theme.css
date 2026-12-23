@@ -1,0 +1,188 @@
+/* shadcn/ui in Letterati's hand. For Tailwind 4; import after tailwindcss and @letterati/tokens/tokens.css.
+   Set data-theme="day" or "night" on <html>: colours and dark: utilities both follow it. */
+@custom-variant dark (&:where([data-theme="night"], [data-theme="night"] *));
+
+:root,
+[data-theme] {
+  --background: var(--lt-paper);
+  --foreground: var(--lt-ink);
+  --card: var(--lt-sheet);
+  --card-foreground: var(--lt-ink);
+  --popover: var(--lt-sheet);
+  --popover-foreground: var(--lt-ink);
+  --primary: var(--lt-action);
+  --primary-foreground: var(--lt-on-action);
+  --secondary: var(--lt-wash);
+  --secondary-foreground: var(--lt-ink);
+  --muted: var(--lt-wash);
+  --muted-foreground: var(--lt-ink-soft);
+  --accent: var(--lt-wash);
+  --accent-foreground: var(--lt-ink);
+  --destructive: var(--lt-danger);
+  --destructive-foreground: var(--lt-on-waiting);
+  --border: var(--lt-rule);
+  --input: var(--lt-border);
+  --ring: var(--lt-focus);
+  --sidebar: var(--lt-wrapper);
+  --sidebar-foreground: var(--lt-ink);
+  --sidebar-primary: var(--lt-action);
+  --sidebar-primary-foreground: var(--lt-on-action);
+  --sidebar-accent: var(--lt-wash-deep);
+  --sidebar-accent-foreground: var(--lt-ink);
+  --sidebar-border: var(--lt-rule);
+  --sidebar-ring: var(--lt-focus);
+  --radius: var(--lt-radius-sheet);
+}
+
+@theme inline {
+  /* shadcn's own names, so that a new app needs no other list */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* text-waiting, bg-waiting, border-stuck, bg-fault/10 … Say what it means; never text-red-600. */
+  --color-waiting: var(--lt-waiting);
+  --color-on-waiting: var(--lt-on-waiting);
+  --color-stuck: var(--lt-stuck);
+  --color-danger: var(--lt-danger);
+  --color-fault: var(--lt-fault);
+  --color-removed: var(--lt-removed);
+  --color-caution: var(--lt-caution);
+  --color-working: var(--lt-working);
+  --color-done: var(--lt-done);
+  --color-added: var(--lt-added);
+
+  /* shadcn fills night inputs and idle switches with bg-input; our --input is a strong edge, so the fill is its own colour */
+  --background-color-input: var(--lt-wash-deep);
+
+  /* font-sans is what is done, font-serif is what is said */
+  --font-sans: var(--lt-font-ui);
+  --font-serif: var(--lt-font-text);
+  --font-mono: var(--lt-font-code);
+  --font-heading: var(--lt-font-ui);
+
+  /* Paper is square, and in shadcn/ui nearly everything is paper: dialogs, menus, cards, fields, rows, labels. What is pressed is set below, by name. */
+  --radius-xs: var(--lt-radius-sheet);
+  --radius-sm: var(--lt-radius-sheet);
+  --radius-md: var(--lt-radius-sheet);
+  --radius-lg: var(--lt-radius-sheet);
+  --radius-xl: var(--lt-radius-sheet);
+  --radius-2xl: var(--lt-radius-sheet);
+  --radius-3xl: var(--lt-radius-sheet);
+  --radius-4xl: var(--lt-radius-sheet);
+
+  /* paper has edges, not shadows; only what lies on top of something casts one */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: var(--lt-shadow-sheet);
+  --shadow-lg: var(--lt-shadow-sheet);
+  --shadow-xl: var(--lt-shadow-sheet);
+}
+
+/* Tailwind keeps this one apart from the scale above, and a few components write their own number */
+.rounded,
+[data-slot="checkbox"],
+[data-slot="tooltip-content"] *,
+[data-slot="kbd"] {
+  border-radius: var(--lt-radius-sheet);
+}
+
+/* What is pressed has a small soft corner, 3/16 of its height. Every Button carries the class group/button, whatever part it plays. */
+.group\/button,
+[data-slot="toggle"],
+[data-slot="toggle-group"],
+[data-slot="toggle-group-item"],
+[data-slot="tabs-list"][data-variant="default"] {
+  border-radius: var(--lt-radius-control);
+}
+.group\/button:is(.h-7, .size-7) {
+  border-radius: calc(var(--lt-radius-control) * 0.875);
+}
+.group\/button:is(.h-6, .size-6) {
+  border-radius: calc(var(--lt-radius-control) * 0.75);
+}
+[data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] {
+  border-radius: calc(var(--lt-radius-control) - 3px);
+}
+/* buttons that share their edges are one button */
+[data-slot="toggle-group"][data-spacing="0"] > [data-slot="toggle-group-item"] {
+  border-radius: 0;
+}
+[data-slot="toggle-group"][data-spacing="0"][data-orientation="horizontal"] > :first-child {
+  border-radius: var(--lt-radius-control) 0 0 var(--lt-radius-control);
+}
+[data-slot="toggle-group"][data-spacing="0"][data-orientation="horizontal"] > :last-child {
+  border-radius: 0 var(--lt-radius-control) var(--lt-radius-control) 0;
+}
+[data-slot="toggle-group"][data-spacing="0"][data-orientation="vertical"] > :first-child {
+  border-radius: var(--lt-radius-control) var(--lt-radius-control) 0 0;
+}
+[data-slot="toggle-group"][data-spacing="0"][data-orientation="vertical"] > :last-child {
+  border-radius: 0 0 var(--lt-radius-control) var(--lt-radius-control);
+}
+
+/* As high as the hand needs: 32px with a mouse, 44px with a finger. The height comes from data-density="work". */
+[data-slot="button"]:is(.h-8, .h-9),
+:is([data-slot="select-trigger"], [data-slot="toggle-group-item"])[data-size="default"],
+[data-slot="input"] {
+  min-height: var(--lt-control-height);
+}
+@media (pointer: coarse) {
+  [data-slot="button"].h-7 {
+    min-height: 40px;
+  }
+  :is([data-slot^="dropdown-menu-"], [data-slot^="context-menu-"])[role^="menuitem"],
+  [data-slot="select-item"] {
+    min-height: 44px;
+  }
+}
+
+/* Where a system always shows its scrollbars, they are thin and take the colour of the page. */
+[data-density="work"] * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--lt-ink-soft) 45%, transparent) transparent;
+}
+
+/* The veil under a dialog is thin blue, never a blur: what lies beneath stays readable. */
+[data-slot$="-overlay"] {
+  background-color: color-mix(in oklab, var(--lt-prussian) 24%, transparent) !important;
+  backdrop-filter: none !important;
+}
+[data-theme="night"] [data-slot$="-overlay"] {
+  background-color: color-mix(in oklab, var(--lt-wrapper) 70%, transparent) !important;
+}
+
+/* What opens fades in where it stands: nothing grows, slides or springs. Only light moves. */
+[data-slot$="-content"] {
+  --tw-enter-scale: 1 !important;
+  --tw-enter-translate-x: 0 !important;
+  --tw-enter-translate-y: 0 !important;
+  --tw-exit-scale: 1 !important;
+  --tw-exit-translate-x: 0 !important;
+  --tw-exit-translate-y: 0 !important;
+}

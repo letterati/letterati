@@ -6,7 +6,8 @@
     "react/react-in-jsx-scope": "off",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
-    "import/no-unassigned-import": "off"
+    "import/no-unassigned-import": "off",
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }]
   },
   "ignorePatterns": ["dist", "rpc", "src/paraglide", "src/ui", "src/routeTree.gen.ts"]
 }

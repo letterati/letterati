@@ -1,0 +1,17 @@
+{
+  "name": "@letterati/tokens",
+  "private": true,
+  "description": "Letterati design tokens: colour, type, spacing, as CSS variables and TypeScript",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./tokens.css": "./dist/tokens.css"
+  }
+}

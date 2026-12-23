@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* The packages write no utilities, and what their documents and tests say would
+   be taken for some. */
+@source not "../packages";
 @import "tw-animate-css";
 @import "./ui/shadcn.css";
 /* One layer, tokens first: styles.css makes some of its sizes smaller. */
