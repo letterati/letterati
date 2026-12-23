@@ -11,7 +11,8 @@ const VERTEX = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"
 const FRAGMENT = `#extension GL_OES_standard_derivatives : enable
 precision highp float;
 uniform vec2 size, src; uniform vec3 ink, wash; uniform vec4 calm, more, box;
-uniform float dpr, time, seed, energy, reach, pitch, hole, oval, thick, fold, side, print, join, bend, fall, drift; uniform vec2 beats[6];
+uniform vec4 folk[8]; uniform vec3 inks[8], washes[8];
+uniform float several, dpr, time, seed, energy, reach, pitch, hole, oval, thick, fold, side, print, join, bend, fall, drift; uniform vec2 beats[6];
 const float TAU = 6.2831853;
 vec3 mod289(vec3 x){return x-floor(x/289.)*289.;} vec2 mod289(vec2 x){return x-floor(x/289.)*289.;} vec3 perm(vec3 x){return mod289((x*34.+1.)*x);}
 float noise(vec2 v){
@@ -29,7 +30,16 @@ float beside(vec2 c){ vec2 q=abs(c)-box.zw+bend, o=max(q,0.); float s=min(max(q.
 float along(vec2 c){ float w=box.z, t=box.w, x=min(abs(c.x),w); return t-abs(c.y)>w-abs(c.x)?w+c.y+t:c.y<0.?x:2.*(w+t)-x; }
 float ring(float s, float age){ float u=(s-age*210.)/(24.+age*44.); return exp(-u*u)*exp(-age*1.3)*step(0.,age); }
 void main(){
-  vec2 css=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y)/dpr, p=css-src, q=p*vec2(1.,oval); float r=length(q), far=r, near=0., s=r-hole, run=r, loose=1., spill=0., shade=0.;
+  vec2 css=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y)/dpr, p=css-src, q=p*vec2(1.,oval); float r=length(q), bare=r-hole;
+  vec2 from=normalize(p+.001); vec3 dye=ink, haze=wash;
+  if(several>.5){ // the line goes round each of them, and further out round them all: nobody is its middle. Beside whom it runs, it has that one's colour
+    float sum=0., all=0.; vec2 lit=vec2(0.); vec3 i3=vec3(0.), w3=vec3(0.); float here=1e4;
+    for(int i=0;i<8;i++){ vec4 f=folk[i]; if(f.w>.001){
+      vec2 v=css-f.xy; float l=length(v)-f.z, d=max(l,.5)+60.*(1.-f.w)/f.w, k=f.w*exp((bare-d)/26.);
+      here=min(here,l); sum+=pow(d,-2.4); all+=k; lit+=k*normalize(v+.001); i3+=k*inks[i]; w3+=k*washes[i]; } }
+    bare=here; r=hole+pow(sum,-1./2.4); from=normalize(lit+.0001); dye=i3/all; haze=w3/all;
+  }
+  float far=r, near=0., s=r-hole, run=r, loose=1., spill=0., shade=0.;
   if(join>0.){
     vec2 c=css-box.xy; s=max(beside(c),0.);
     // level with the portrait's edge near the portrait, with the box's edge near the box, round them both further out: its edge is the innermost turn
@@ -42,7 +52,7 @@ void main(){
   float h=folds(p), base=(far+h*fold*loose*smoothstep(hole*.8,hole*.8+260.,r))/pitch+join*(.5-hole/pitch), turn=1.-near, a=turn*atan(q.y,q.x)/TAU, b=turn*atan(-q.y,-q.x)/TAU;
   float g=max(min(fwidth(base-a),fwidth(base-b))*dpr,1e-4);        // turns per css pixel
   float off=abs(fract(base-a)-.5)/g;                              // css pixels to the middle of the line
-  float slope=(folds(p+normalize(p+.001)*14.)-h)*2.2;             // the side of a fold that faces the source is lit
+  float slope=(folds(p+from*14.)-h)*2.2;             // the side of a fold that faces the source is lit
   float light=exp(-r/reach)*(1.-shade*.75)+spill*.42, wave=energy*pow(.5+.5*sin(run*.030-time*2.4),3.)*exp(-r/(reach*1.25));
   float stream=join*pow(.5+.5*sin(run*${RUN}-time*${PACE}+h*2.*loose),3.);
   float told=0.; for(int i=0;i<6;i++) told+=ring(beats[i].y>.5?s:r-hole,beats[i].x);
@@ -52,13 +62,24 @@ void main(){
   float lee=side>0.?1.-smoothstep(.0,.62,p.x/max(r,1.)):1.;       // beside a small portrait: a crescent, away from the words
   if(more.z>1.){ vec2 m=abs(css-more.xy)/more.zw; m*=m; quiet*=1.-exp(-dot(m,m)*.9); } // a second place, longer than high: its own shape
   d*=mix(1.,quiet,step(1.,calm.z))*lee*mix(1.,smoothstep(1.5,3.5,s),join);   // the innermost turn is the box's own edge, drawn there
-  float w=.5*min(d/g,mix(99.,3.4,join)), aa=.55/dpr+.12, open=smoothstep(hole-.5,hole+.5,r-join);
+  float w=.5*min(d/g,mix(99.,3.4,join)), aa=.55/dpr+.12, open=smoothstep(-.5,.5,bare-join);
   float line=smoothstep(w+aa,w-aa,off)*smoothstep(0.,.35,w)*open, glow=(exp(-r/(reach*.78))*.62*(1.-shade*.6)+wave*.16)*open*(1.-print)*mix(.25,1.,lee);
   float grit=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.; // so that the faint end of the glow shows no steps
-  gl_FragColor=vec4(ink*line+wash*glow*(1.-line),line+glow*(1.-line))+grit*step(.002,glow);
+  gl_FragColor=vec4(dye*line+haze*glow*(1.-line),line+glow*(1.-line))+grit*step(.002,glow);
 }`
 
 type Triple = readonly [number, number, number]
+/** How many the line can go round. More than that still have their portraits, only not each a turn of their own. */
+export const MOST = 8
+/** one of several who are present: the middle and half the width of the portrait, and how far it has come on, 0 to 1 */
+export interface One {
+  x: number
+  y: number
+  hole: number
+  on: number
+  ink: Triple
+  wash: Triple
+}
 export interface Frame {
   /** css pixels: the source, how far the light reaches, the pitch of the line, half the width of the source */
   x: number
@@ -77,6 +98,8 @@ export interface Frame {
   print: boolean
   ink: Triple
   wash: Triple
+  /** where more than one is present. `x`, `y` and `hole` are then those of the one in the middle, from whom the folds are measured. */
+  folk?: readonly One[] | undefined
   /** words to go round: middle and half size */
   calm?: readonly [number, number, number, number] | undefined
   /** more words, further down */
@@ -163,6 +186,26 @@ export function engrave(canvas: HTMLCanvasElement): { draw(f: Frame): void } | n
       g.uniform4fv(at("more"), f.more ?? [0, 0, 0, 0])
       g.uniform4fv(at("box"), f.box ?? [0, 0, 1, 1])
       g.uniform1f(at("join"), f.box ? f.join : 0)
+      const folk = f.folk?.slice(0, MOST) ?? [],
+        each = (v: (o: One) => readonly number[], n: number) =>
+          Array.from({ length: MOST }, (_, i) =>
+            folk[i] ? v(folk[i]) : Array<number>(n).fill(0),
+          ).flat()
+      g.uniform1f(at("several"), +(folk.length > 0))
+      if (folk.length) {
+        g.uniform4fv(
+          at("folk"),
+          each((o) => [o.x, o.y, o.hole, o.on], 4),
+        )
+        g.uniform3fv(
+          at("inks"),
+          each((o) => colour(o.ink, wide), 3),
+        )
+        g.uniform3fv(
+          at("washes"),
+          each((o) => colour(o.wash, wide), 3),
+        )
+      }
       g.uniform2fv(at("beats"), Array.from({ length: 6 }, (_, i) => f.beats[i] ?? [-1, 0]).flat())
       g.drawArrays(g.TRIANGLES, 0, 3)
     },

@@ -49,13 +49,36 @@ async function begun(page: Page) {
 test("a room is opened with two agents, who answer one after another", async ({ page }) => {
   const { ferney, voltaire, close } = await begun(page)
   await row(page, "New room").click()
+  const portrait = (name: string) => page.getByRole("button", { name, exact: true })
+  const status = page.getByRole("main").getByRole("status")
+  await expect(page.getByRole("heading", { name: "Who should come?" })).toBeVisible()
   await box(page).fill("Where shall we go on Sunday?")
   await box(page).press("Enter")
-  await expect(page.getByText("Choose at least one of them.")).toBeVisible()
-  await page.getByRole("button", { name: "Ferney" }).click()
-  await page.getByRole("button", { name: "Voltaire" }).click()
-  await expect(page.getByRole("button", { name: "Voltaire", pressed: true })).toBeVisible()
-  await expect(page.getByText("Choose at least one of them.")).toBeHidden()
+  await expect(status).toHaveText("Choose somebody first, then send.")
+  await expect(box(page)).toHaveValue("Where shall we go on Sunday?")
+
+  // After the mouse one goes on writing, after the keyboard one may choose on.
+  await portrait("Voltaire").click()
+  await expect(portrait("Voltaire")).toHaveAttribute("aria-pressed", "true")
+  await expect(portrait("Ferney")).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByRole("heading", { name: "Voltaire", exact: true })).toBeVisible()
+  await expect(status).toHaveText("This opens a room of its own, for one matter.")
+  await expect(box(page)).toBeFocused()
+  await portrait("Ferney").focus()
+  await page.keyboard.press("Space")
+  await expect(portrait("Ferney")).toHaveAttribute("aria-pressed", "true")
+  await expect(portrait("Ferney")).toBeFocused()
+  await expect(status).toHaveText("They answer in turn, and each sees what came before.")
+  // They stand as they stood, whoever was chosen first.
+  await expect(page.getByRole("heading", { name: "Ferney and Voltaire" })).toBeVisible()
+  await expect(addressed(page, "Ferney and Voltaire")).toBeAttached()
+  await expect(
+    page.getByRole("group", { name: "Who should come?" }).getByRole("button"),
+  ).toHaveText([/^F/, /^V/])
+  await page.keyboard.press("Enter")
+  await expect(portrait("Ferney")).toHaveAttribute("aria-pressed", "false")
+  await portrait("Ferney").click()
+  await expect(page.getByRole("heading", { name: "Ferney and Voltaire" })).toBeVisible()
 
   // The core hears it, but its answer gets lost. It stays one room.
   await page.route(/RoomService\/Open$/, async (route) => {
@@ -263,6 +286,11 @@ test("on a phone a room is opened, named in and left by touch", async ({ browser
   await page.getByRole("link", { name: "Back" }).tap()
   await row(page, "New room").tap()
   await expect(page.getByRole("button", { name: "Ferney" })).toBeInViewport()
+  await expect(box(page)).toBeInViewport()
+  // Only a finger on the box itself brings up the keyboard.
+  await page.getByRole("button", { name: "Ferney" }).tap()
+  await expect(page.getByRole("button", { name: "Ferney", pressed: true })).toBeVisible()
+  await expect(box(page)).not.toBeFocused()
   await expect(box(page)).toBeInViewport()
   await page.getByRole("link", { name: "Back" }).tap()
   await expect(row(page, "Sunday")).toBeVisible()

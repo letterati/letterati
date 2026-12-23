@@ -68,5 +68,5 @@ export default defineConfig({
     // Only calls: the generated code under rpc/ is served at /rpc/ too.
     proxy: { "^/rpc/[^/]+Service/": { target: core } },
   },
-  test: { include: ["src/**/*.test.ts", "packages/*/test/**/*.test.{ts,tsx}"] },
+  test: { include: ["src/**/*.test.{ts,tsx}", "packages/*/test/**/*.test.{ts,tsx}"] },
 })
