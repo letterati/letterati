@@ -241,6 +241,24 @@ func TestALetterWakesAnAgent(t *testing.T) {
 	}
 }
 
+// Some models say the same once more, in the same step or after the result.
+func TestTheSameMessageIsSaidOnce(t *testing.T) {
+	w := newWorld(t, calls(say("Hello."), say("Hello. ")), calls(say("Hello.")), rests, calls(say("Hello.")), rests)
+	w.write(letter("Ferney", "The letter."))
+	w.answered(3)
+	if got := w.count("SELECT count(*) FROM timeline WHERE kind = 'said'"); got != 1 {
+		t.Errorf("said %d times", got)
+	}
+	if got := last(w.asked[2]); !strings.HasPrefix(got, "Not said again") {
+		t.Errorf("told %q", got)
+	}
+	w.message("Say hello again.") // now it is an answer
+	w.answered(5)
+	if got := w.count("SELECT count(*) FROM timeline WHERE kind = 'said'"); got != 2 {
+		t.Errorf("said %d times in all", got)
+	}
+}
+
 func TestALetterNobodyCouldReadIsWrittenAgain(t *testing.T) {
 	w := newWorld(t, fails(llm.KindLimit), calls(say("Hello.")), rests)
 	w.write(letter("Ferney", "The first try."))

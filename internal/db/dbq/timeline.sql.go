@@ -164,6 +164,27 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 	return items, nil
 }
 
+const hasSaid = `-- name: HasSaid :one
+SELECT EXISTS (
+    SELECT 1 FROM timeline t JOIN events e ON e.id = t.event_id
+    WHERE t.agent_id = $1 AND t.kind = 'said' AND e.payload->>'text' = $2::text
+      AND t.seq > (SELECT COALESCE(max(h.seq), 0) FROM timeline h WHERE h.agent_id = $1 AND h.kind = 'heard')
+)
+`
+
+type HasSaidParams struct {
+	AgentID uuid.UUID
+	Text    string
+}
+
+// Whether an agent has said exactly this since it last heard something.
+func (q *Queries) HasSaid(ctx context.Context, arg HasSaidParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasSaid, arg.AgentID, arg.Text)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const openContext = `-- name: OpenContext :one
 SELECT id, member_id, follows, system, tools, created_at, closed_at, memory FROM contexts WHERE member_id = $1 AND closed_at IS NULL
 `

@@ -110,6 +110,15 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if text == "" || utf8.RuneCountInString(text) > maxSay {
 			return no("say_empty")
 		}
+		// Some models say a message once more after its result, whatever the
+		// result asks of them.
+		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, Text: text})
+		if err != nil {
+			return "", false, err
+		}
+		if again {
+			return no("say_again")
+		}
 		event, _, err := events.Record(w.ctx, tx, events.New{
 			RequestID: fmt.Sprintf("say:%s:%d:%d", w.agent.ID, step, i), Kind: events.KindMessage,
 			Conversation: w.agent.Conversation, Author: w.agent.Member, Payload: events.Message{Text: text}, At: now,
