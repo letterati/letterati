@@ -1,0 +1,294 @@
+// Package llm is the model client. The providers' wire formats appear only
+// here; the rest of the core speaks in this package's request, result and
+// error types.
+//
+// Every call streams: ChatGPT refuses requests that do not.
+package llm
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+)
+
+// Providers.
+const (
+	// ProviderChatGPT is the owner's ChatGPT subscription.
+	ProviderChatGPT    = "chatgpt"
+	ProviderAnthropic  = "anthropic"
+	ProviderOpenAI     = "openai"
+	ProviderGemini     = "gemini"
+	ProviderOpenRouter = "openrouter"
+)
+
+// Providers are all of them, in the order they are shown.
+var Providers = []string{ProviderChatGPT, ProviderAnthropic, ProviderOpenAI, ProviderGemini, ProviderOpenRouter}
+
+// baseURLs are the providers' own addresses. ChatGPT's access token works on
+// OpenAI's.
+var baseURLs = map[string]string{
+	ProviderChatGPT:    "https://api.openai.com/v1",
+	ProviderAnthropic:  "https://api.anthropic.com/v1",
+	ProviderOpenAI:     "https://api.openai.com/v1",
+	ProviderGemini:     "https://generativelanguage.googleapis.com/v1beta",
+	ProviderOpenRouter: "https://openrouter.ai/api/v1",
+}
+
+// Access is what it takes to call a provider.
+type Access struct {
+	// Key is the API key, or ChatGPT's access token.
+	Key string
+	// BaseURL replaces the provider's own address; empty keeps it.
+	BaseURL string
+}
+
+func (a Access) base(provider string) string {
+	if a.BaseURL != "" {
+		return strings.TrimRight(a.BaseURL, "/")
+	}
+	return baseURLs[provider]
+}
+
+func (a Access) header(provider string) map[string]string {
+	switch provider {
+	case ProviderAnthropic:
+		return map[string]string{"x-api-key": a.Key, "anthropic-version": anthropicVersion}
+	case ProviderGemini:
+		return map[string]string{"x-goog-api-key": a.Key}
+	case ProviderOpenRouter:
+		return map[string]string{"Authorization": "Bearer " + a.Key, "X-Title": "Letterati"}
+	}
+	return map[string]string{"Authorization": "Bearer " + a.Key}
+}
+
+// Role of a message.
+type Role string
+
+// The roles. A developer message is a note from the core, not anyone's words.
+const (
+	RoleUser      Role = "user"
+	RoleAssistant Role = "assistant"
+	RoleDeveloper Role = "developer"
+	// RoleTool carries one tool result.
+	RoleTool Role = "tool"
+)
+
+// Message is one message of the conversation.
+type Message struct {
+	Role Role
+	Text string
+	// Reasoning is sealed reasoning that came before Text in an assistant
+	// message. It is sent back only to the model that wrote it.
+	Reasoning []Reasoning
+	// ToolCalls are the calls an assistant message made.
+	ToolCalls []ToolCall
+	// Result is a tool message's result.
+	Result *ToolResult
+}
+
+// Tool describes a tool to the model.
+type Tool struct {
+	Name        string
+	Description string
+	// Parameters is the JSON Schema of the arguments, an object.
+	Parameters json.RawMessage
+}
+
+// ToolCall is a call the model asked for.
+type ToolCall struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Args is the arguments object. Raw holds arguments that were not JSON,
+	// as the model sent them.
+	Args json.RawMessage `json:"args,omitempty"`
+	Raw  string          `json:"raw,omitempty"`
+}
+
+// ToolResult answers one call.
+type ToolResult struct {
+	CallID  string `json:"call_id"`
+	Name    string `json:"name"`
+	Text    string `json:"text"`
+	IsError bool   `json:"is_error,omitempty"`
+}
+
+// Reasoning is one model's reasoning in its own format, opaque outside this
+// package.
+type Reasoning struct {
+	Provider string          `json:"provider"`
+	Model    string          `json:"model"`
+	Data     json.RawMessage `json:"data"`
+}
+
+// Request is one model call.
+type Request struct {
+	// System is the stable prefix.
+	System   string
+	Messages []Message
+	// CacheKey groups requests that share a prefix.
+	CacheKey string
+	// History counts the leading messages that stay the same in the next
+	// request. An Anthropic request puts its second cache breakpoint on the
+	// last of them; 0 puts none.
+	History int
+	// NoteLead opens a developer message that has to go as a user message:
+	// it says that the note is nobody's words. Anthropic needs it when the
+	// transcript ends with the model's own message, and Gemini when the
+	// request holds nothing but notes.
+	NoteLead string
+	// Tools are offered to the model. NoTools keeps them in the request,
+	// which the calls already in the history need, but lets the model call
+	// none.
+	Tools   []Tool
+	NoTools bool
+	// OnDelta, when set, receives text as it streams.
+	OnDelta func(string)
+}
+
+// Target is the model a call goes to.
+type Target struct {
+	Provider string
+	Model    string
+	// Effort is the reasoning effort, empty for the model's default.
+	Effort string
+}
+
+func (t Target) String() string { return t.Provider + ":" + t.Model }
+
+// Usage counts the tokens of one call.
+type Usage struct {
+	// Input is all of the input: what was read from the cache and written
+	// to it included.
+	Input int64
+	// Cached is what was read from the cache. CachedUnreported says that the
+	// provider's answer had no such count, so that its 0 says nothing.
+	Cached           int64
+	CachedUnreported bool
+	// Written is what was written to the cache, and WrittenHour the part of
+	// it kept an hour. WrittenReported says that the provider told the
+	// writes: without it, 0 is not a count.
+	Written         int64
+	WrittenHour     int64
+	WrittenReported bool
+	Output          int64
+	Reasoning       int64
+}
+
+// Result is a finished call.
+type Result struct {
+	Text      string
+	Reasoning []Reasoning
+	ToolCalls []ToolCall
+	Usage     Usage
+	// Truncated means the reply hit the length limit; tool calls in it are
+	// void.
+	Truncated bool
+}
+
+// ErrorKind classifies a failed call.
+type ErrorKind string
+
+const (
+	// KindNotConnected means that the provider has no credentials.
+	KindNotConnected ErrorKind = "not_connected"
+	// KindAuth means that the credentials were refused.
+	KindAuth ErrorKind = "auth"
+	// KindLimit means that the subscription's allowance or the account's
+	// credit is used up.
+	KindLimit ErrorKind = "limit"
+	// KindRateLimited means too many requests at the moment.
+	KindRateLimited ErrorKind = "rate_limited"
+	// KindUnavailable is a failure on the way or on the provider's side.
+	KindUnavailable ErrorKind = "unavailable"
+	// KindBadRequest means that the request itself was refused.
+	KindBadRequest ErrorKind = "bad_request"
+	// KindUnknown is anything else.
+	KindUnknown ErrorKind = "unknown"
+)
+
+// Error is a classified model failure.
+type Error struct {
+	Kind     ErrorKind
+	Provider string
+	Status   int
+	// Code is the provider's error code when there is one.
+	Code string
+	// RequestID is the provider's id for the request.
+	RequestID string
+	Err       error
+}
+
+func (e *Error) Error() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s: %s", e.Provider, e.Kind)
+	if e.Status != 0 {
+		fmt.Fprintf(&b, " (HTTP %d)", e.Status)
+	}
+	if e.Code != "" {
+		fmt.Fprintf(&b, " %s", e.Code)
+	}
+	if e.RequestID != "" {
+		fmt.Fprintf(&b, " request %s", e.RequestID)
+	}
+	if e.Err != nil {
+		fmt.Fprintf(&b, ": %v", e.Err)
+	}
+	return b.String()
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// Retryable reports whether trying the same model again may help.
+func (e *Error) Retryable() bool { return e.Kind == KindUnavailable || e.Kind == KindRateLimited }
+
+// Client calls the providers, each in its own wire format.
+type Client struct {
+	http   *http.Client
+	access func(ctx context.Context, provider string) (Access, error)
+	log    *slog.Logger
+}
+
+// NewClient returns a client. access is asked before every call, so that a
+// token can be renewed; its error is a *Error when the provider is not
+// connected.
+func NewClient(access func(ctx context.Context, provider string) (Access, error), log *slog.Logger) *Client {
+	return &Client{http: &http.Client{}, access: access, log: log}
+}
+
+// Generate makes one streamed call.
+func (c *Client) Generate(ctx context.Context, t Target, req Request) (Result, error) {
+	access, err := c.access(ctx, t.Provider)
+	if err != nil {
+		return Result{}, classify(t.Provider, err)
+	}
+	turns, err := turnsOf(t, req.Messages, c.log)
+	if err != nil {
+		return Result{}, &Error{Kind: KindBadRequest, Provider: t.Provider, Err: err}
+	}
+	e := endpoint{url: access.base(t.Provider), header: access.header(t.Provider), client: c.http, log: c.log}
+	var res Result
+	switch t.Provider {
+	case ProviderChatGPT, ProviderOpenAI:
+		e.url += "/responses"
+		res, err = e.responses(ctx, t, req, turns)
+	case ProviderOpenRouter:
+		e.url += "/chat/completions"
+		res, err = e.chat(ctx, t, req, turns)
+	case ProviderAnthropic:
+		e.url += "/messages"
+		res, err = e.messages(ctx, t, req, turns)
+	case ProviderGemini:
+		e.url += "/models/" + t.Model + ":streamGenerateContent?alt=sse"
+		res, err = e.generateContent(ctx, t, req, turns)
+	default:
+		err = &Error{Kind: KindBadRequest, Err: errors.New("unknown provider")}
+	}
+	if err != nil {
+		return Result{}, classify(t.Provider, err)
+	}
+	return res, nil
+}

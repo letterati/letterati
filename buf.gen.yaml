@@ -16,4 +16,5 @@ plugins:
     opt: paths=source_relative
   - local: web/node_modules/.bin/protoc-gen-es
     out: web/rpc
-    opt: target=ts
+    # Its enums are not plain type annotations, which our own code is held to.
+    opt: [target=ts, ts_nocheck=true]

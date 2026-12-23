@@ -20,10 +20,12 @@ COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -tags webui -trimpath \
-    -ldflags "-s -w -X main.version=${VERSION}" -o /out/letterati ./cmd/letterati
+    -ldflags "-s -w -X main.version=${VERSION}" -o /out/letterati ./cmd/letterati && mkdir /out/data
 
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=core /out/letterati /usr/local/bin/letterati
+# A new volume takes over the owner of what the image has in its place.
+COPY --from=core --chown=nonroot:nonroot /out/data /var/lib/letterati
 ENV LETTERATI_CONFIG=/etc/letterati/letterati.toml
 EXPOSE 7880
 ENTRYPOINT ["/usr/local/bin/letterati"]

@@ -6,18 +6,22 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"github.com/letterati/letterati/internal/auth"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/testpg"
+	"github.com/letterati/letterati/internal/vault"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
@@ -41,8 +45,12 @@ func serve(t *testing.T) *core {
 	}
 	log := slog.New(slog.DiscardHandler)
 	a := auth.New(pool, clk, log)
+	v, err := vault.Open(filepath.Join(t.TempDir(), "key"), log)
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv := httptest.NewServer(rpcapi.Handler(rpcapi.Options{
-		Auth: a, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", StartedAt: start,
+		Auth: a, Models: models.New(pool, v, clk, log), Clock: clk, Log: log, CookieName: cookieName, Version: "v1", StartedAt: start,
 	}))
 	t.Cleanup(srv.Close)
 	return &core{srv, a, clk}
@@ -126,7 +134,7 @@ func TestWatchAnswersAtOnceAndBeats(t *testing.T) {
 func TestEverythingButLoginNeedsASession(t *testing.T) {
 	c := serve(t)
 	seen := 0
-	for _, file := range []protoreflect.FileDescriptor{letterativ1.File_letterati_v1_auth_proto, letterativ1.File_letterati_v1_system_proto} {
+	protoregistry.GlobalFiles.RangeFilesByPackage("letterati.v1", func(file protoreflect.FileDescriptor) bool {
 		for i := range file.Services().Len() {
 			service := file.Services().Get(i)
 			for j := range service.Methods().Len() {
@@ -141,7 +149,8 @@ func TestEverythingButLoginNeedsASession(t *testing.T) {
 				}
 			}
 		}
-	}
+		return true
+	})
 	if seen == 0 {
 		t.Error("no methods found")
 	}

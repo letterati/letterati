@@ -25,7 +25,7 @@ export default defineConfig({
     })),
   ],
   webServer: {
-    command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL"`,
+    command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -key-file test-results/letterati.key`,
     url: `http://127.0.0.1:${port}/healthz`,
   },
 })

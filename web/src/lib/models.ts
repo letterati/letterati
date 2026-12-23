@@ -1,0 +1,94 @@
+import { ConnectError, createClient } from "@connectrpc/connect"
+import { QueryClient, useMutation, useQueries, useQuery } from "@tanstack/react-query"
+
+import { transport } from "@/lib/core"
+import { m } from "@/paraglide/messages"
+import { ModelProblem_Kind, ModelProblemSchema, ModelService } from "@rpc/letterati/v1/models_pb"
+
+export const api = createClient(ModelService, transport)
+
+/** Nothing is tried again on its own: whether a provider refused or is out of
+ * reach, the owner is told at once. Coming back to the page asks anew. */
+export const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+/** The providers' names are the same in every language; ChatGPT's says which
+ * of the two ways to OpenAI it is. */
+export const providerName = (id: string) =>
+  ({
+    chatgpt: m.provider_chatgpt(),
+    anthropic: "Anthropic",
+    openai: "OpenAI",
+    gemini: "Gemini",
+    openrouter: "OpenRouter",
+  })[id] ?? id
+
+const settings = ["models"]
+
+export const useModels = (options?: { poll: boolean }) =>
+  useQuery({
+    queryKey: settings,
+    queryFn: ({ signal }) => api.getModels({}, { signal }),
+    refetchInterval: options?.poll ? 2_000 : false,
+  })
+
+export interface Model {
+  /** Tells apart the same model from two providers. */
+  value: string
+  label: string
+  provider: string
+  id: string
+}
+
+export const model = (provider: string, id: string, name = id): Model => ({
+  value: `${provider}/${id}`,
+  label: name || id,
+  provider,
+  id,
+})
+
+/** What each of the providers offers, or why it does not say. */
+export const useOffers = (providers: string[]) =>
+  useQueries({
+    queries: providers.map((provider) => ({
+      queryKey: ["offer", provider],
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const { models } = await api.listProviderModels({ provider }, { signal })
+        return models.map((o) => model(provider, o.id, o.name))
+      },
+      staleTime: 5 * 60_000,
+    })),
+  }).map((query, i) => ({ provider: providers[i]!, ...query }))
+
+/** Changes something about the models, and then shows what is true. */
+export const useChange = <T>(change: (value: T) => Promise<unknown>, provider?: string) =>
+  useMutation({
+    mutationFn: change,
+    onSettled: () => {
+      if (provider) queries.removeQueries({ queryKey: ["offer", provider] })
+      return queries.invalidateQueries({ queryKey: settings })
+    },
+  })
+
+export interface Reason {
+  text: string
+  /** What the provider said, in its own words. */
+  detail?: string
+}
+
+/** Why a provider did not do what it was asked to; nothing when the error is
+ * not about a provider. */
+export function reason(error: unknown): Reason | undefined {
+  const problem = ConnectError.from(error).findDetails(ModelProblemSchema)[0]
+  if (!problem) return undefined
+  const provider = providerName(problem.provider)
+  const text = {
+    [ModelProblem_Kind.UNSPECIFIED]: m.problem_unknown,
+    [ModelProblem_Kind.NOT_CONNECTED]: m.problem_not_connected,
+    [ModelProblem_Kind.AUTH]: problem.provider === "chatgpt" ? m.problem_login : m.problem_key,
+    [ModelProblem_Kind.LIMIT]: m.problem_limit,
+    [ModelProblem_Kind.RATE_LIMITED]: m.problem_rate_limited,
+    [ModelProblem_Kind.UNAVAILABLE]: m.problem_unavailable,
+    [ModelProblem_Kind.BAD_REQUEST]: m.problem_unknown,
+  }[problem.kind]
+  return { text: (text ?? m.problem_unknown)({ provider }), detail: problem.detail }
+}

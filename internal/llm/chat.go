@@ -1,0 +1,243 @@
+package llm
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// Chat Completions, as OpenRouter speaks it. Reasoning comes and goes back
+// in reasoning_details, the only member that carries signatures and
+// encrypted parts.
+
+const formatChat = "openai-chat-v1"
+
+// openRouterMaxTokens caps a reply, reasoning included: some hosts'
+// reasoning never ends.
+const openRouterMaxTokens = 16384
+
+func chatBody(t Target, req Request, turns []turn) object {
+	msgs := []object{}
+	if req.System != "" {
+		msgs = append(msgs, object{"role": "system", "content": req.System})
+	}
+	for _, m := range turns {
+		switch m.Role {
+		case RoleUser:
+			msgs = append(msgs, object{"role": "user", "content": m.Text})
+		case RoleDeveloper:
+			msgs = append(msgs, object{"role": "developer", "content": m.Text})
+		case RoleAssistant:
+			if m.empty() {
+				continue
+			}
+			msg := object{"role": "assistant", "content": nil}
+			if m.Text != "" {
+				msg["content"] = m.Text
+			}
+			var details []json.RawMessage
+			for _, r := range m.reasoning {
+				var d []json.RawMessage
+				if json.Unmarshal([]byte(r.Metadata["openai-chat"]["reasoning_details"]), &d) == nil {
+					details = append(details, d...)
+				}
+			}
+			if len(details) > 0 {
+				msg["reasoning_details"] = details
+			}
+			var calls []object
+			for _, c := range m.ToolCalls {
+				calls = append(calls, object{"id": c.ID, "type": "function", "function": object{"name": c.Name, "arguments": string(c.object())}})
+			}
+			if len(calls) > 0 {
+				msg["tool_calls"] = calls
+			}
+			msgs = append(msgs, msg)
+		case RoleTool:
+			msgs = append(msgs, object{"role": "tool", "tool_call_id": m.Result.CallID, "content": m.Result.Text})
+		}
+	}
+	body := object{
+		"model": t.Model, "messages": msgs, "max_tokens": openRouterMaxTokens,
+		"stream": true, "stream_options": object{"include_usage": true}, "usage": object{"include": true},
+	}
+	if tools := functionTools(req.Tools); len(tools) > 0 {
+		wrapped := make([]object, 0, len(tools))
+		for _, f := range tools {
+			wrapped = append(wrapped, object{"type": "function", "function": f})
+		}
+		body["tools"] = wrapped
+		if req.NoTools {
+			body["tool_choice"] = "none"
+		}
+	}
+	switch {
+	case thinkingOff(t.Effort) && strings.HasPrefix(t.Model, "deepseek/"):
+		// DeepSeek has a switch of its own.
+		body["thinking"] = object{"type": "disabled"}
+	case t.Effort != "":
+		body["reasoning_effort"] = t.Effort
+	}
+	if req.CacheKey != "" {
+		// Keeps one conversation with the host that has it cached.
+		body["session_id"] = req.CacheKey
+	}
+	return body
+}
+
+func (e endpoint) chat(ctx context.Context, t Target, req Request, turns []turn) (Result, error) {
+	type call struct{ id, name, args string }
+	var (
+		res     Result
+		part    = reasoningPart{Format: formatChat}
+		details []object
+		calls   = map[int]*call{}
+		done    bool
+	)
+	err := e.stream(ctx, chatBody(t, req, turns), func(data []byte) (bool, error) {
+		if bytes.Equal(data, []byte("[DONE]")) {
+			done = true
+			return true, nil
+		}
+		var chunk struct {
+			ID    string          `json:"id"`
+			Model string          `json:"model"`
+			Error json.RawMessage `json:"error"`
+			Usage *struct {
+				Prompt     int64 `json:"prompt_tokens"`
+				Completion int64 `json:"completion_tokens"`
+				Details    struct {
+					Cached count `json:"cached_tokens"`
+				} `json:"prompt_tokens_details"`
+				CompletionDetails struct {
+					Reasoning int64 `json:"reasoning_tokens"`
+				} `json:"completion_tokens_details"`
+			} `json:"usage"`
+			Choices []struct {
+				Delta struct {
+					Content   string   `json:"content"`
+					Reasoning string   `json:"reasoning"`
+					Plain     string   `json:"reasoning_content"`
+					Details   []object `json:"reasoning_details"`
+					ToolCalls []struct {
+						Index    int    `json:"index"`
+						ID       string `json:"id"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
+			} `json:"choices"`
+		}
+		if err := e.decode(data, &chunk); err != nil {
+			return false, err
+		}
+		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
+			// Once the stream began, a host's failure comes in it, even
+			// before the first word.
+			return false, decodeError(0, nil, data)
+		}
+		part.ID, part.Model = cmp.Or(part.ID, chunk.ID), cmp.Or(part.Model, chunk.Model)
+		if u := chunk.Usage; u != nil {
+			res.Usage = Usage{
+				Input: u.Prompt, Cached: u.Details.Cached.n, CachedUnreported: !u.Details.Cached.reported,
+				Output: u.Completion, Reasoning: u.CompletionDetails.Reasoning,
+			}
+		}
+		if len(chunk.Choices) == 0 {
+			return false, nil
+		}
+		c := chunk.Choices[0]
+		part.Text += cmp.Or(detailText(c.Delta.Details), c.Delta.Plain, c.Delta.Reasoning)
+		details = mergeDetails(details, c.Delta.Details)
+		res.Text += c.Delta.Content
+		req.delta(c.Delta.Content)
+		for _, tc := range c.Delta.ToolCalls {
+			got := calls[tc.Index]
+			if got == nil {
+				got = &call{}
+				calls[tc.Index] = got
+			}
+			got.id, got.name = cmp.Or(got.id, tc.ID), cmp.Or(got.name, tc.Function.Name)
+			got.args += tc.Function.Arguments
+		}
+		if c.FinishReason != "" {
+			// The usage may come in a later chunk, so reading goes on.
+			res.Truncated, done = c.FinishReason == "length", true
+		}
+		return false, nil
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	if !done {
+		return Result{}, errCut
+	}
+	for _, i := range slices.Sorted(maps.Keys(calls)) {
+		c := calls[i]
+		res.ToolCalls = append(res.ToolCalls, newToolCall(cmp.Or(c.id, newCallID()), c.name, c.args))
+	}
+	if len(details) > 0 {
+		raw, err := json.Marshal(details)
+		if err != nil {
+			return Result{}, err
+		}
+		part.Metadata = map[string]map[string]string{"openai-chat": {"reasoning_details": string(raw)}}
+	}
+	if part.Text == "" && part.Metadata == nil {
+		return res, nil
+	}
+	res.Reasoning, err = sealReasoning(t, []reasoningPart{part})
+	return res, err
+}
+
+// detailMember is the member a type of detail streams in pieces.
+var detailMember = map[string]string{"reasoning.text": "text", "reasoning.summary": "summary"}
+
+// mergeDetails puts streamed reasoning_details back together in the order
+// they came. OpenRouter's index does not tell entries apart, so only
+// neighbours of the same type, text or summary, are pieces of one entry; an
+// encrypted one always stands alone. Every member is kept: a signature
+// comes with a late piece.
+func mergeDetails(all, more []object) []object {
+	for _, d := range more {
+		typ, _ := d["type"].(string)
+		member := detailMember[typ]
+		if member == "" || len(all) == 0 || all[len(all)-1]["type"] != typ {
+			all = append(all, d)
+			continue
+		}
+		last := all[len(all)-1]
+		for k, v := range d {
+			s, isText := v.(string)
+			_, had := last[k]
+			switch {
+			case k == member && isText:
+				before, _ := last[k].(string)
+				last[k] = before + s
+			case isText && s == "" && had:
+				// An empty piece does not clear what an earlier one set.
+			default:
+				last[k] = v
+			}
+		}
+	}
+	return all
+}
+
+// detailText is the readable text of a chunk's details.
+func detailText(details []object) string {
+	var b strings.Builder
+	for _, d := range details {
+		typ, _ := d["type"].(string)
+		s, _ := d[detailMember[typ]].(string)
+		b.WriteString(s)
+	}
+	return b.String()
+}
