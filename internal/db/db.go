@@ -58,21 +58,26 @@ func NewMigrator(pool *pgxpool.Pool) (*goose.Provider, func() error, error) {
 	return p, sqlDB.Close, nil
 }
 
-// Migrate applies every pending migration.
-func Migrate(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
+// Migrate applies every pending migration, and tells the number of the last one
+// the database has.
+func Migrate(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) (int64, error) {
 	p, closeDB, err := NewMigrator(pool)
 	if err != nil {
-		return fmt.Errorf("prepare migrations: %w", err)
+		return 0, fmt.Errorf("prepare migrations: %w", err)
 	}
 	defer func() { _ = closeDB() }()
 	results, err := p.Up(ctx)
 	if err != nil {
-		return fmt.Errorf("apply migrations: %w", err)
+		return 0, fmt.Errorf("apply migrations: %w", err)
 	}
 	for _, r := range results {
 		log.Info("applied migration", "version", r.Source.Version, "file", r.Source.Path, "duration", r.Duration)
 	}
-	return nil
+	at, err := p.GetDBVersion(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read the last migration: %w", err)
+	}
+	return at, nil
 }
 
 // InTx runs fn in a transaction and commits when it returns nil.

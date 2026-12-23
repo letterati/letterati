@@ -45,8 +45,10 @@ type Options struct {
 	// cores on one machine must not share a name.
 	CookieName string
 	// Port is the core's own. ChatGPT sends the browser there.
-	Port      int
-	Version   string
+	Port    int
+	Version string
+	// Migration is the last one the database has.
+	Migration int64
 	StartedAt time.Time
 }
 

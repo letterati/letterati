@@ -59,7 +59,7 @@ func serve(t *testing.T) *core {
 	}
 	spaces := space.New(space.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring})
 	srv := httptest.NewServer(rpcapi.Handler(rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: rooms.New(pool, clk, ring), Runner: wake.New(wake.Options{}), Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", StartedAt: start,
+		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: rooms.New(pool, clk, ring), Runner: wake.New(wake.Options{}), Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}))
 	t.Cleanup(srv.Close)
 	return &core{srv, a, clk, pool}
@@ -130,7 +130,7 @@ func TestWatchAnswersAtOnceAndBeats(t *testing.T) {
 	if !stream.Receive() {
 		t.Fatalf("no first message: %v", stream.Err())
 	}
-	if m := stream.Msg(); m.GetVersion() != "v1" || !m.GetStartedAt().AsTime().Equal(start) {
+	if m := stream.Msg(); m.GetVersion() != "v1" || m.GetMigration() != 9 || !m.GetStartedAt().AsTime().Equal(start) {
 		t.Errorf("got %v", m)
 	}
 	c.beat()

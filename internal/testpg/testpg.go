@@ -199,7 +199,7 @@ func makeTemplate(ctx context.Context, conn *pgx.Conn, admin, name string) (err 
 	if err != nil {
 		return err
 	}
-	err = db.Migrate(ctx, pool, slog.New(slog.DiscardHandler))
+	_, err = db.Migrate(ctx, pool, slog.New(slog.DiscardHandler))
 	pool.Close()
 	if err != nil {
 		return err

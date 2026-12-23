@@ -19,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/system.proto.
  */
 export const file_letterati_v1_system: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiLAoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQFCCAoGX2FmdGVyIuEBCg1XYXRjaFJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSLgoKc3RhcnRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIwoGYWdlbnRzGAMgAygLMhMubGV0dGVyYXRpLnYxLkFnZW50EiMKBmV2ZW50cxgEIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBISCgpsYXN0X2V2ZW50GAUgASgDEg4KBnNwYWNlcxgGIAEoAxIhCgVyb29tcxgHIAMoCzISLmxldHRlcmF0aS52MS5Sb29tMlMKDVN5c3RlbVNlcnZpY2USQgoFV2F0Y2gSGi5sZXR0ZXJhdGkudjEuV2F0Y2hSZXF1ZXN0GhsubGV0dGVyYXRpLnYxLldhdGNoUmVzcG9uc2UwAUKtAQoQY29tLmxldHRlcmF0aS52MUILU3lzdGVtUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_rooms]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiLAoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQFCCAoGX2FmdGVyIvQBCg1XYXRjaFJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSLgoKc3RhcnRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIwoGYWdlbnRzGAMgAygLMhMubGV0dGVyYXRpLnYxLkFnZW50EiMKBmV2ZW50cxgEIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBISCgpsYXN0X2V2ZW50GAUgASgDEg4KBnNwYWNlcxgGIAEoAxIhCgVyb29tcxgHIAMoCzISLmxldHRlcmF0aS52MS5Sb29tEhEKCW1pZ3JhdGlvbhgIIAEoAzJTCg1TeXN0ZW1TZXJ2aWNlEkIKBVdhdGNoEhoubGV0dGVyYXRpLnYxLldhdGNoUmVxdWVzdBobLmxldHRlcmF0aS52MS5XYXRjaFJlc3BvbnNlMAFCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC1N5c3RlbVByb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_rooms]);
 
 /**
  * @generated from message letterati.v1.WatchRequest
@@ -90,6 +90,13 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
    * @generated from field: repeated letterati.v1.Room rooms = 7;
    */
   rooms: Room[];
+
+  /**
+   * The number of the last migration the database has.
+   *
+   * @generated from field: int64 migration = 8;
+   */
+  migration: bigint;
 };
 
 /**
