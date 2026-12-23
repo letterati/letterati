@@ -21,6 +21,7 @@ import (
 	"syscall"
 	_ "time/tzdata" // the image has no zone data of its own
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/letterati/letterati/internal/agents"
@@ -146,9 +147,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	people := agents.New(pool, clk, ring)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
-		Target: func(ctx context.Context) (llm.Target, error) {
-			targets, err := providers.Targets(ctx)
-			return targets[models.Chat], err
+		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
+			return providers.Target(ctx, agent, models.Chat)
 		},
 	})
 	var awake sync.WaitGroup

@@ -21,6 +21,13 @@ type Agent struct {
 	Problem            []byte
 }
 
+type AgentUsage struct {
+	AgentID  uuid.UUID
+	Usage    string
+	Provider string
+	Model    string
+}
+
 type ChatgptClient struct {
 	Singleton bool
 	ClientID  string
@@ -85,6 +92,7 @@ type Member struct {
 	PersonID       uuid.UUID
 	JoinedAt       time.Time
 	LeftAt         *time.Time
+	ReadEventID    *int64
 }
 
 type Person struct {

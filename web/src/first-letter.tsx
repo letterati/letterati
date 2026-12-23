@@ -67,7 +67,7 @@ export function FirstLetter() {
           returned ? <span className="text-stuck">{m.first_failed()}</span> : m.first_asleep()
         }
       >
-        {() => <Writing trouble={returned ? explain(agent.problem!) : undefined} />}
+        {() => <Writing to={agent?.id} trouble={returned ? explain(agent.problem!) : undefined} />}
       </Page>
     )
   if (!letter) return null
@@ -147,7 +147,8 @@ function met(agent: Agent, spoke: boolean) {
 }
 
 /** The letter while it is written, and when it came back unread. */
-function Writing({ trouble }: { trouble?: Reason }) {
+function Writing({ to, trouble }: { to?: string; trouble?: Reason }) {
+  const [id] = useState(() => to ?? crypto.randomUUID())
   const draft = useDraft()
   const ready = useReady()
   const [held, setHeld] = useState(false)
@@ -170,6 +171,7 @@ function Writing({ trouble }: { trouble?: Reason }) {
     setFailed(undefined)
     try {
       await write({
+        agentId: id,
         letter: { to: name, text: draft.text, sign: draft.sign, place: draft.place },
         about: draft.about,
         language: locale.get(),

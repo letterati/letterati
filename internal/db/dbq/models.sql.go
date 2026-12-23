@@ -8,7 +8,23 @@ package dbq
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
+
+const deleteOwnUsage = `-- name: DeleteOwnUsage :exec
+DELETE FROM agent_usages WHERE agent_id = $1 AND usage = $2
+`
+
+type DeleteOwnUsageParams struct {
+	AgentID uuid.UUID
+	Usage   string
+}
+
+func (q *Queries) DeleteOwnUsage(ctx context.Context, arg DeleteOwnUsageParams) error {
+	_, err := q.db.Exec(ctx, deleteOwnUsage, arg.AgentID, arg.Usage)
+	return err
+}
 
 const deleteProvider = `-- name: DeleteProvider :exec
 DELETE FROM providers WHERE id = $1
@@ -47,14 +63,29 @@ func (q *Queries) GetProvider(ctx context.Context, id string) (Provider, error) 
 	return i, err
 }
 
-const getUsage = `-- name: GetUsage :one
-SELECT usage, provider, model FROM usages WHERE usage = $1
+const getTarget = `-- name: GetTarget :one
+SELECT provider, model FROM (
+    SELECT 1 AS place, o.provider, o.model FROM agent_usages o WHERE o.agent_id = $1 AND o.usage = $2
+    UNION ALL
+    SELECT 2, d.provider, d.model FROM usages d WHERE d.usage = $2
+) AS either ORDER BY place LIMIT 1
 `
 
-func (q *Queries) GetUsage(ctx context.Context, usage string) (Usage, error) {
-	row := q.db.QueryRow(ctx, getUsage, usage)
-	var i Usage
-	err := row.Scan(&i.Usage, &i.Provider, &i.Model)
+type GetTargetParams struct {
+	AgentID uuid.UUID
+	Usage   string
+}
+
+type GetTargetRow struct {
+	Provider string
+	Model    string
+}
+
+// What an agent has of its own comes before the default.
+func (q *Queries) GetTarget(ctx context.Context, arg GetTargetParams) (GetTargetRow, error) {
+	row := q.db.QueryRow(ctx, getTarget, arg.AgentID, arg.Usage)
+	var i GetTargetRow
+	err := row.Scan(&i.Provider, &i.Model)
 	return i, err
 }
 
@@ -136,6 +167,28 @@ ON CONFLICT (singleton) DO UPDATE SET client_id = excluded.client_id
 
 func (q *Queries) PutChatGPTClient(ctx context.Context, clientID string) error {
 	_, err := q.db.Exec(ctx, putChatGPTClient, clientID)
+	return err
+}
+
+const putOwnUsage = `-- name: PutOwnUsage :exec
+INSERT INTO agent_usages (agent_id, usage, provider, model) VALUES ($1, $2, $3, $4)
+ON CONFLICT (agent_id, usage) DO UPDATE SET provider = excluded.provider, model = excluded.model
+`
+
+type PutOwnUsageParams struct {
+	AgentID  uuid.UUID
+	Usage    string
+	Provider string
+	Model    string
+}
+
+func (q *Queries) PutOwnUsage(ctx context.Context, arg PutOwnUsageParams) error {
+	_, err := q.db.Exec(ctx, putOwnUsage,
+		arg.AgentID,
+		arg.Usage,
+		arg.Provider,
+		arg.Model,
+	)
 	return err
 }
 

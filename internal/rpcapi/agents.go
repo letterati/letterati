@@ -13,13 +13,20 @@ import (
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/models"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
 type agentService struct{ Options }
 
 func (o Options) agent(a agents.Agent) *letterativ1.Agent {
-	out := &letterativ1.Agent{Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String()}
+	out := &letterativ1.Agent{
+		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
+		Unread: int32(a.Unread), //nolint:gosec // counted in 32 bits
+	}
+	if a.Model != nil {
+		out.Model = &letterativ1.ChatModel{Provider: a.Model.Provider, Model: a.Model.Model}
+	}
 	if a.Hue != nil {
 		hue := int32(*a.Hue) //nolint:gosec // 0 to 359
 		out.Hue = &hue
@@ -35,8 +42,13 @@ func (o Options) agent(a agents.Agent) *letterativ1.Agent {
 }
 
 func (s *agentService) WriteFirstLetter(ctx context.Context, req *connect.Request[letterativ1.WriteFirstLetterRequest]) (*connect.Response[letterativ1.WriteFirstLetterResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
 	l := req.Msg.GetLetter()
-	err := s.Agents.Write(ctx, agents.First{
+	err = s.Agents.Write(ctx, agents.First{
+		Agent: id, Model: target(req.Msg.GetModel()),
 		Letter: events.Letter{To: l.GetTo(), Text: l.GetText(), Sign: l.GetSign(), Place: l.GetPlace()},
 		About:  req.Msg.GetAbout(), Language: req.Msg.GetLanguage(), TZ: req.Msg.GetTimeZone(),
 	})
@@ -44,6 +56,37 @@ func (s *agentService) WriteFirstLetter(ctx context.Context, req *connect.Reques
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.WriteFirstLetterResponse{}), nil
+}
+
+func (s *agentService) WithdrawLetter(ctx context.Context, req *connect.Request[letterativ1.WithdrawLetterRequest]) (*connect.Response[letterativ1.WithdrawLetterResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.Withdraw(ctx, id); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.WithdrawLetterResponse{}), nil
+}
+
+func (s *agentService) SetModel(ctx context.Context, req *connect.Request[letterativ1.SetModelRequest]) (*connect.Response[letterativ1.SetModelResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Models.SetOwn(ctx, id, models.Chat, target(req.Msg.GetModel())); err != nil {
+		return nil, modelError(err)
+	}
+	s.Bell.Ring()
+	s.tryAgain(ctx)
+	return connect.NewResponse(&letterativ1.SetModelResponse{}), nil
+}
+
+func target(m *letterativ1.ChatModel) *llm.Target {
+	if m == nil {
+		return nil
+	}
+	return &llm.Target{Provider: m.GetProvider(), Model: m.GetModel()}
 }
 
 func (s *agentService) SetLanguage(ctx context.Context, req *connect.Request[letterativ1.SetLanguageRequest]) (*connect.Response[letterativ1.SetLanguageResponse], error) {
@@ -67,7 +110,7 @@ func agentError(err error) error {
 	case errors.Is(err, agents.ErrExists), errors.Is(err, agents.ErrNobody):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
-	return err
+	return modelError(err)
 }
 
 type conversationService struct{ Options }
@@ -101,6 +144,17 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SayResponse{}), nil
+}
+
+func (s *conversationService) MarkRead(ctx context.Context, req *connect.Request[letterativ1.MarkReadRequest]) (*connect.Response[letterativ1.MarkReadResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetConversationId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.MarkRead(ctx, id, req.Msg.GetEventId()); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&letterativ1.MarkReadResponse{}), nil
 }
 
 func (s *conversationService) events(ctx context.Context, found []events.Event) ([]*letterativ1.Event, error) {

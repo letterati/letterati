@@ -16,8 +16,20 @@ DELETE FROM providers WHERE id = @id;
 -- name: ListUsages :many
 SELECT * FROM usages;
 
--- name: GetUsage :one
-SELECT * FROM usages WHERE usage = @usage;
+-- name: GetTarget :one
+-- What an agent has of its own comes before the default.
+SELECT provider, model FROM (
+    SELECT 1 AS place, o.provider, o.model FROM agent_usages o WHERE o.agent_id = @agent_id AND o.usage = @usage
+    UNION ALL
+    SELECT 2, d.provider, d.model FROM usages d WHERE d.usage = @usage
+) AS either ORDER BY place LIMIT 1;
+
+-- name: PutOwnUsage :exec
+INSERT INTO agent_usages (agent_id, usage, provider, model) VALUES (@agent_id, @usage, @provider, @model)
+ON CONFLICT (agent_id, usage) DO UPDATE SET provider = excluded.provider, model = excluded.model;
+
+-- name: DeleteOwnUsage :exec
+DELETE FROM agent_usages WHERE agent_id = @agent_id AND usage = @usage;
 
 -- name: PutUsage :exec
 INSERT INTO usages (usage, provider, model) VALUES (@usage, @provider, @model)

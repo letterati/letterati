@@ -28,8 +28,9 @@ func TestPagesHearOfALetterAtOnce(t *testing.T) {
 		t.Fatalf("at first %v %v", watched.Msg(), watched.Err())
 	}
 
+	id := uuid.NewString()
 	write := func(l *letterativ1.Letter, language string) connect.Code {
-		_, err := api.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{Letter: l, About: "Dry wit.", Language: language, TimeZone: "Asia/Shanghai"}))
+		_, err := api.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: l, About: "Dry wit.", Language: language, TimeZone: "Asia/Shanghai"}))
 		if err == nil {
 			return 0
 		}
@@ -56,7 +57,7 @@ func TestPagesHearOfALetterAtOnce(t *testing.T) {
 		t.Fatalf("then %v %v", watched.Msg(), watched.Err())
 	}
 	a := watched.Msg().GetAgents()[0]
-	if a.GetName() != "Ferney" || a.GetAbout() != "Dry wit." || a.GetAwake() || a.Hue != nil || a.GetProblem() != nil {
+	if a.GetId() != id || a.GetName() != "Ferney" || a.GetAbout() != "Dry wit." || a.GetAwake() || a.Hue != nil || a.GetProblem() != nil {
 		t.Errorf("agent %v", a)
 	}
 
@@ -78,7 +79,7 @@ func TestAPageReadsAndSpeaks(t *testing.T) {
 	c.login(t, h)
 	ctx := t.Context()
 	people, talks := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix), letterativ1connect.NewConversationServiceClient(h, c.URL+rpcapi.Prefix)
-	if _, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+	if _, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
 		t.Fatal(err)
 	}
 	var room string
@@ -148,7 +149,7 @@ func TestNothingSaidAtTheSameTimeIsMissed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second) // one that is missed never comes
 	defer cancel()
 	if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
 		t.Fatal(err)
 	}
 	var room string
@@ -187,4 +188,105 @@ func TestNothingSaidAtTheSameTimeIsMissed(t *testing.T) {
 	if watch.Err() != nil {
 		t.Errorf("saw %d: %v", seen, watch.Err())
 	}
+}
+
+// Two pages see the same: whom a letter went to, what is read, and whose
+// model is whose.
+func TestAPageHasSeveralAgents(t *testing.T) {
+	c := serve(t)
+	_, h := c.page()
+	c.login(t, h)
+	ctx := t.Context()
+	people, talks := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix), letterativ1connect.NewConversationServiceClient(h, c.URL+rpcapi.Prefix)
+	if _, err := c.pool.Exec(ctx, "INSERT INTO providers (id, credential, connected_at) VALUES ('openai', '', now())"); err != nil {
+		t.Fatal(err)
+	}
+	own := &letterativ1.ChatModel{Provider: "openai", Model: "m-1"}
+	first, second := uuid.NewString(), uuid.NewString()
+	write := func(id string, model *letterativ1.ChatModel) error {
+		_, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en", Model: model}))
+		return err
+	}
+	if err := write("nobody", nil); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("without an id: %v", err)
+	}
+	if err := write(second, &letterativ1.ChatModel{Provider: "gemini", Model: "m"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("with a model that is not connected: %v", err)
+	}
+	for id, model := range map[string]*letterativ1.ChatModel{first: nil, second: own} {
+		if err := write(id, model); err != nil {
+			t.Fatal(err)
+		}
+	}
+	watched := c.watch(t, h)
+	see := func(what string, true func(a, b *letterativ1.Agent) bool) {
+		t.Helper()
+		for watched.Receive() {
+			all := watched.Msg().GetAgents()
+			i := slices.IndexFunc(all, func(a *letterativ1.Agent) bool { return a.GetId() == first })
+			if len(all) == 2 && true(all[i], all[1-i]) {
+				return
+			}
+			if len(all) == 1 && i == 0 && true(all[0], nil) {
+				return
+			}
+		}
+		t.Fatalf("never: %s, %v", what, watched.Err())
+	}
+	see("a model of its own", func(a, b *letterativ1.Agent) bool {
+		return a.GetModel() == nil && b.GetModel().GetProvider() == "openai" && b.GetModel().GetModel() == "m-1"
+	})
+	set := func(id string, model *letterativ1.ChatModel) connect.Code {
+		_, err := people.SetModel(ctx, connect.NewRequest(&letterativ1.SetModelRequest{AgentId: id, Model: model}))
+		if err == nil {
+			return 0
+		}
+		return connect.CodeOf(err)
+	}
+	if a, b := set(first, own), set(second, nil); a != 0 || b != 0 {
+		t.Fatal(a, b)
+	}
+	see("the other way round", func(a, b *letterativ1.Agent) bool { return a.GetModel() != nil && b.GetModel() == nil })
+	if code := set(uuid.NewString(), own); code != connect.CodeInvalidArgument {
+		t.Errorf("a model for nobody: %v", code)
+	}
+	if code := set(first, &letterativ1.ChatModel{Provider: "gemini", Model: "m"}); code != connect.CodeFailedPrecondition {
+		t.Errorf("a model that is not connected: %v", code)
+	}
+	if _, err := letterativ1connect.NewModelServiceClient(h, c.URL+rpcapi.Prefix).Disconnect(ctx, connect.NewRequest(&letterativ1.DisconnectRequest{Provider: "openai"})); err != nil {
+		t.Fatal(err)
+	}
+	see("the default again", func(a, _ *letterativ1.Agent) bool { return a.GetModel() == nil })
+
+	var event int64
+	var room string
+	if err := c.pool.QueryRow(ctx, `INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
+		SELECT 'say', 'message', m.conversation_id, m.id, '{"text":"Well."}', now(), '' FROM members m WHERE m.person_id = $1
+		RETURNING id, conversation_id`, first).Scan(&event, &room); err != nil {
+		t.Fatal(err)
+	}
+	c.beat()
+	see("something unread", func(a, b *letterativ1.Agent) bool { return a.GetUnread() == 1 && b.GetUnread() == 0 })
+	if _, err := talks.MarkRead(ctx, connect.NewRequest(&letterativ1.MarkReadRequest{ConversationId: room, EventId: event})); err != nil {
+		t.Fatal(err)
+	}
+	see("all read", func(a, _ *letterativ1.Agent) bool { return a.GetUnread() == 0 })
+
+	withdraw := func() connect.Code {
+		_, err := people.WithdrawLetter(ctx, connect.NewRequest(&letterativ1.WithdrawLetterRequest{AgentId: second}))
+		if err == nil {
+			return 0
+		}
+		return connect.CodeOf(err)
+	}
+	if code := withdraw(); code != connect.CodeFailedPrecondition {
+		t.Errorf("a letter on its way: %v", code)
+	}
+	if _, err := c.pool.Exec(ctx, "UPDATE agents SET problem = '{}' WHERE person_id = $1", second); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := withdraw(), withdraw(); a != 0 || b != 0 {
+		t.Errorf("one that came back: %v, and again: %v", a, b)
+	}
+	see("it is gone", func(_, b *letterativ1.Agent) bool { return b == nil })
 }
