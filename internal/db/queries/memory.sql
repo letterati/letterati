@@ -33,7 +33,7 @@ WITH past AS (
     UNION ALL
     SELECT -e.id, e.occurred_at, e.payload->>'text', false
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
-    WHERE m.person_id = @agent_id AND d.state = 'pending' AND e.kind IN ('letter', 'message', 'pass')
+    WHERE m.person_id = @agent_id::uuid AND d.state = 'pending' AND e.kind IN ('letter', 'message', 'pass')
 ), hits AS (
     SELECT p.seq, p.happened, p.shown AND cardinality(@patterns::text[]) > 0 AS shown,
            (SELECT count(*) FROM unnest(@patterns::text[]) AS w (pattern) WHERE p.words ILIKE w.pattern) AS found
@@ -69,7 +69,7 @@ WITH past AS (
     UNION ALL
     SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
-    WHERE m.person_id = @agent_id AND d.state = 'pending' AND e.kind IN ('letter', 'message', 'pass')
+    WHERE m.person_id = @agent_id::uuid AND d.state = 'pending' AND e.kind IN ('letter', 'message', 'pass')
 ), placed AS (
     SELECT p.*, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> ''
 )

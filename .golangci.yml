@@ -55,6 +55,9 @@ linters:
       # clock.
       - path: internal/space/daemon/
         linters: [forbidigo]
+      # It plays a program of another vendor's, on another machine.
+      - path: internal/codingagent/driver/fake/
+        linters: [forbidigo]
       # Polling for a goroutine to reach the fake clock takes real time.
       - path: _test\.go
         linters: [forbidigo]

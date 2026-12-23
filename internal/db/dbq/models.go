@@ -57,6 +57,8 @@ type CodingAgent struct {
 	ReadOffset int64
 	State      []byte
 	Problem    []byte
+	StoppingAt *time.Time
+	Revision   int64
 	CreatedAt  time.Time
 }
 
@@ -236,6 +238,7 @@ type SpaceProcess struct {
 	AgentID   *uuid.UUID
 	StartedAt time.Time
 	Ending    bool
+	ByUser    bool
 }
 
 type Timeline struct {

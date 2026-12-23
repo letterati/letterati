@@ -36,9 +36,19 @@ CREATE TABLE coding_agents (
     state       jsonb       NOT NULL DEFAULT '{}',
     -- Why it cannot go on, while that lasts.
     problem     jsonb,
+    -- Since when the user wants it to stop; none once it has. The room may go
+    -- on before that, so that its stopped_at cannot say it.
+    stopping_at timestamptz,
+    -- A higher number of coding_revision whenever something of it changed.
+    revision    bigint      NOT NULL DEFAULT 0,
     created_at  timestamptz NOT NULL
 );
 CREATE INDEX coding_agents_space ON coding_agents (space_id);
+
+-- A process of the user's own there, such as a coding agent's: agent_id is
+-- empty, and still nobody is gone.
+ALTER TABLE space_processes ADD COLUMN by_user boolean NOT NULL DEFAULT false;
+ALTER TABLE space_processes ADD CONSTRAINT space_processes_whose CHECK (NOT by_user OR agent_id IS NULL);
 
 -- A member is a person or a coding agent.
 ALTER TABLE members ALTER COLUMN person_id DROP NOT NULL;
@@ -65,7 +75,9 @@ CREATE TABLE coding_turns (
 CREATE INDEX coding_turns_agent ON coding_turns (coding_agent_id, started_at);
 CREATE UNIQUE INDEX coding_turns_running ON coding_turns (coding_agent_id) WHERE state = 'running';
 
--- Counts every change to a step or a request, for pages that follow them.
+-- Counts every change to a turn, a step or a request, for pages that follow
+-- them. Whoever takes a number holds the row in coding_agents, so that those of
+-- one coding agent become visible in order.
 CREATE SEQUENCE coding_revision;
 
 -- One thing it did in a turn: a command, a change to files, a thought.
@@ -107,3 +119,24 @@ CREATE INDEX coding_requests_waiting ON coding_requests (coding_agent_id) WHERE 
 CREATE INDEX coding_requests_turn ON coding_requests (turn_id);
 
 -- +goose Down
+
+-- The rooms with coding agents go, with all that happened there. No agent was
+-- in one, so nothing an agent went through refers to them.
+CREATE TEMPORARY TABLE rooms_gone ON COMMIT DROP AS
+    SELECT conversation_id AS id FROM members WHERE coding_agent_id IS NOT NULL;
+DROP TABLE coding_requests;
+DROP TABLE coding_steps;
+DROP SEQUENCE coding_revision;
+DROP TABLE coding_turns;
+DELETE FROM deliveries d USING events e WHERE e.id = d.event_id AND e.conversation_id IN (SELECT id FROM rooms_gone);
+DELETE FROM events WHERE conversation_id IN (SELECT id FROM rooms_gone);
+DELETE FROM members WHERE conversation_id IN (SELECT id FROM rooms_gone);
+DELETE FROM conversations WHERE id IN (SELECT id FROM rooms_gone);
+ALTER TABLE members DROP CONSTRAINT members_somebody;
+ALTER TABLE members DROP COLUMN coding_agent_id;
+ALTER TABLE members ALTER COLUMN person_id SET NOT NULL;
+-- What they left running has nobody now, and is ended as an agent's is that is
+-- gone.
+ALTER TABLE space_processes DROP CONSTRAINT space_processes_whose;
+ALTER TABLE space_processes DROP COLUMN by_user;
+DROP TABLE coding_agents;

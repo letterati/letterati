@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/agents"
@@ -18,11 +19,22 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]uuid.UUID, len(list))
+	for i, r := range list {
+		ids[i] = r.ID
+	}
+	coding, err := o.Coding.In(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*letterativ1.Room, len(list))
 	for i, r := range list {
 		out[i] = &letterativ1.Room{
 			Id: r.ID.String(), Topic: r.Topic, Stopped: r.Stopped, LastMessageAt: timestamppb.New(r.LastAt),
 			Unread: int32(r.Unread), //nolint:gosec // counted in 32 bits
+		}
+		if c := coding[r.ID]; c != nil {
+			out[i].CodingAgent = codingAgent(c)
 		}
 		if !r.NextAt.IsZero() {
 			out[i].NextAt = timestamppb.New(r.NextAt)

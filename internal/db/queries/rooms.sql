@@ -7,9 +7,12 @@ FROM conversations c WHERE c.id = @id;
 
 -- name: Join :one
 -- One that was there before is the same member again.
-INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @conversation_id, @person_id, @now)
+INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @conversation_id, @person_id::uuid, @now)
 ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL
 RETURNING id;
+
+-- name: JoinCoding :exec
+INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES (@id, @conversation_id, @coding_agent_id::uuid, @now);
 
 -- name: Leave :exec
 UPDATE members SET left_at = @now::timestamptz, problem = NULL WHERE id = @id;
@@ -100,7 +103,7 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 
 -- name: RoomMembers :many
 -- The agents present in some conversations, in the order they first came.
-SELECT m.conversation_id, m.id, m.person_id, m.problem
+SELECT m.conversation_id, m.id, a.person_id, m.problem
 FROM members m JOIN agents a ON a.person_id = m.person_id JOIN persons p ON p.id = m.person_id
 WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NULL
 ORDER BY m.joined_at, p.created_at, p.id;
@@ -113,7 +116,7 @@ JOIN conversations c ON c.id = m.conversation_id
 LEFT JOIN LATERAL (
     SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
 ) last ON true
-WHERE m.person_id = @person_id AND m.left_at IS NULL
+WHERE m.person_id = @person_id::uuid AND m.left_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
 ORDER BY last.id DESC NULLS LAST, c.id;
 
@@ -125,14 +128,15 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 SELECT sqlc.embed(e), m.person_id AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND (e.kind NOT IN ('pass', 'command') OR m.person_id = @agent_id)
+  AND (e.kind NOT IN ('pass', 'command') OR m.person_id = @agent_id::uuid)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind = 'message' AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by)))
 ORDER BY e.id DESC
 LIMIT @most;
 
--- name: PersonsOfMembers :many
-SELECT id, person_id FROM members WHERE id = ANY(@ids::uuid[]);
+-- name: WhoMembersAre :many
+-- As persons or coding agents.
+SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who FROM members WHERE id = ANY(@ids::uuid[]);
 
 -- name: MainMember :one
 -- An agent in its main conversation.

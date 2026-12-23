@@ -17,6 +17,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/space/daemon"
 	spacev1 "github.com/letterati/letterati/rpc/letterati/space/v1"
 )
 
@@ -48,9 +49,10 @@ func (e *InvalidError) Is(target error) bool { return e.is != nil && target == e
 // as when there is no such Space. A call that waits looks again each time it
 // goes on.
 type Agent struct {
-	m    *Manager
-	id   uuid.UUID
-	user bool
+	m  *Manager
+	id uuid.UUID
+	// user looks at everything, and own is what the user runs.
+	user, own bool
 }
 
 // As returns what an agent can do.
@@ -60,6 +62,26 @@ func (m *Manager) As(agent uuid.UUID) Agent { return Agent{m: m, id: agent} }
 // Space was taken back. It is for what the user is shown; nothing an agent
 // asks for goes through it. It starts nothing.
 func (m *Manager) AsUser() Agent { return Agent{m: m, user: true} }
+
+// ForUser is what is done on the user's own behalf, such as what coding agents
+// need: they work with the user, and no agent is told of it. It has the
+// processes started through it, and every Space that no agent has to itself:
+// there the answer is ErrExclusive.
+func (m *Manager) ForUser() Agent { return Agent{m: m, own: true} }
+
+// Connected says whether anything can be done in a Space right now.
+func (m *Manager) Connected(space uuid.UUID) bool {
+	_, err := m.connection(space)
+	return err == nil
+}
+
+// KeptWith is a file that a command may write beside its own output: it stays
+// as long as that does, and goes with it. The path is as OpenFile takes it, and
+// quoted as a shell does.
+func KeptWith(process, name string) (path, quoted string) {
+	path = daemon.Kept(process, name)
+	return "~/" + path, `"$HOME"/'` + path + `'`
+}
 
 // Granted is a Space as the agent that has it sees it: it does not learn who
 // else does.
@@ -94,6 +116,19 @@ func (a Agent) check(ctx context.Context, space uuid.UUID, process string) error
 		return err
 	}
 	q := dbq.New(a.m.o.Pool)
+	if a.own {
+		if err := exclusive(ctx, q, space); err != nil || process == "" {
+			return err
+		}
+		owns, err := q.IsUserProcess(ctx, dbq.IsUserProcessParams{SpaceID: space, ProcessID: process})
+		if err != nil {
+			return fmt.Errorf("look up a process: %w", err)
+		}
+		if !owns {
+			return missing(process)
+		}
+		return nil
+	}
 	_, err := q.GetGrant(ctx, dbq.GetGrantParams{SpaceID: space, AgentID: a.id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
@@ -110,6 +145,20 @@ func (a Agent) check(ctx context.Context, space uuid.UUID, process string) error
 	}
 	if !owns {
 		return missing(process)
+	}
+	return nil
+}
+
+// exclusive fails when there is no such Space, or an agent has it to itself.
+func exclusive(ctx context.Context, q *dbq.Queries, space uuid.UUID) error {
+	taken, err := q.IsExclusive(ctx, space)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("look up who has a Space: %w", err)
+	case taken:
+		return ErrExclusive
 	}
 	return nil
 }
@@ -300,17 +349,21 @@ func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, 
 	})
 	// The Space taken back meanwhile is no uncertainty: whatever started
 	// there ends.
-	if _, bad := errors.AsType[*InvalidError](err); err != nil && !bad && !errors.Is(err, ErrNotFound) {
+	if _, bad := errors.AsType[*InvalidError](err); err != nil && !bad && !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrExclusive) {
 		err = fmt.Errorf("%w: %w", ErrUncertain, err)
 	}
 	return p, err
 }
 
 // record writes down whose a command is before it can run. It holds the
-// grant meanwhile, so that whoever takes the Space back finds the command.
+// grant meanwhile, or for the user the Space, so that whoever takes the Space
+// back finds the command.
 func (a Agent) record(ctx context.Context, space uuid.UUID, c Command) error {
 	err := db.InTx(ctx, a.m.o.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
+		if a.own {
+			return a.recordOwn(ctx, tx, q, space, c)
+		}
 		if _, err := q.HoldGrant(ctx, dbq.HoldGrantParams{SpaceID: space, AgentID: a.id}); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
@@ -332,6 +385,26 @@ func (a Agent) record(ctx context.Context, space uuid.UUID, c Command) error {
 		return fmt.Errorf("write down a command: %w", err)
 	}
 	return nil
+}
+
+func (a Agent) recordOwn(ctx context.Context, tx pgx.Tx, q *dbq.Queries, space uuid.UUID, c Command) error {
+	if _, err := q.HoldSpace(ctx, space); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if err := exclusive(ctx, q, space); err != nil {
+		return err
+	}
+	if err := q.RecordUserProcess(ctx, dbq.RecordUserProcessParams{SpaceID: space, ProcessID: c.ID, Now: a.m.o.Clock.Now()}); err != nil {
+		return err
+	}
+	owns, err := q.IsUserProcess(ctx, dbq.IsUserProcessParams{SpaceID: space, ProcessID: c.ID})
+	if err == nil && !owns {
+		err = &InvalidError{Reason: "this process id cannot be used"}
+	}
+	if err == nil && c.Record != nil {
+		err = c.Record(ctx, tx)
+	}
+	return err
 }
 
 // Process says how a command stands.
