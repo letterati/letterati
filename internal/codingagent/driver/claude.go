@@ -114,25 +114,27 @@ func (s *claudeSession) Say(in Input, st Settings) Result {
 		return Result{}
 	}
 	s.Settings = st
-	if s.Turn != "" && !s.Stopping || len(s.Written) > 0 {
-		s.said(in)
-	} else {
-		s.Waiting = append(s.Waiting, in)
-		s.next()
+	s.Waiting = append(s.Waiting, in)
+	if !s.Stopping && (s.Turn != "" || len(s.Written) > 0) {
+		s.give()
 	}
+	s.next()
 	return s.take()
 }
 
-func (s *claudeSession) said(in Input) {
-	text := in.Text
-	if strings.HasPrefix(text, "/") {
-		text = " " + text // else it is a command of the program's: /clear
+// give writes what waits.
+func (s *claudeSession) give() {
+	for _, in := range s.Waiting {
+		if strings.HasPrefix(in.Text, "/") {
+			in.Text = " " + in.Text // else it is a command of the program's: /clear
+		}
+		s.Written = append(s.Written, written{Input: Input{ID: in.ID}})
+		s.write(map[string]any{
+			"type": "user", "uuid": in.ID, "parent_tool_use_id": nil,
+			"message": map[string]any{"role": "user", "content": in.Text},
+		})
 	}
-	s.Written = append(s.Written, written{Input: Input{ID: in.ID}})
-	s.write(map[string]any{
-		"type": "user", "uuid": in.ID, "parent_tool_use_id": nil,
-		"message": map[string]any{"role": "user", "content": text},
-	})
+	s.Waiting = nil
 }
 
 // next has the settings applied that are wanted, and once they are, gives what
@@ -163,10 +165,7 @@ func (s *claudeSession) next() {
 	if len(s.Controls) > 0 {
 		return
 	}
-	for _, in := range s.Waiting {
-		s.said(in)
-	}
-	s.Waiting = nil
+	s.give()
 }
 
 const claudeFree = "bypassPermissions"
@@ -450,6 +449,7 @@ func (s *claudeSession) came(id string) {
 	}
 	s.words("")
 	s.heard(id, s.Turn)
+	s.give() // whatever waited for its turn goes into this one
 }
 
 func (s *claudeSession) system(l *claudeLine) {
@@ -526,6 +526,7 @@ type claudeBlock struct {
 func (s *claudeSession) assistant(l *claudeLine) {
 	if l.Parent == "" && s.Turn == "" {
 		s.begin(true) // something in the background had ended
+		s.give()
 	}
 	turn := s.turnOf(l.Parent)
 	if turn == "" {
@@ -636,9 +637,9 @@ func claudeStep(name string, raw json.RawMessage) Step {
 		// Whether there is a file already is known afterwards.
 		return Step{Kind: Edit, Files: []File{file(in.File, "", "change", replaced("", in.Content))}}
 	case "Edit", "MultiEdit":
-		diff := replaced(in.Old, in.New)
+		diff := replaced(lined(in.Old), lined(in.New))
 		for _, e := range in.Edits {
-			diff += replaced(e.Old, e.New)
+			diff += replaced(lined(e.Old), lined(e.New))
 		}
 		return Step{Kind: Edit, Files: []File{file(in.File, "", "change", diff)}}
 	case "NotebookEdit":
