@@ -149,7 +149,7 @@ WITH past AS (
     SELECT p.seq, p.kind, p.happened, p.words, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> ''
 )
 SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words,
-       a.person_id AS author, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
+       COALESCE(a.person_id, a.coding_agent_id) AS author, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
        EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main
 FROM placed h
 JOIN placed n ON n.member_id = h.member_id AND abs(n.nth - h.nth) <= $1::bigint

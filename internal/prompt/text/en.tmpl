@@ -295,10 +295,11 @@ Do not write anything that did not happen.{{end}}
 
 {{define "room/say"}}Say one message in this room. Everyone here can read what you say this way, and nothing else that you write.{{end}}
 {{define "say_to"}}Whom you speak to, by the names they have here. The agents among them wake to read it. When an agent has named you and waits for your answer, name it, or it does not hear you. null to speak to everyone and wake nobody.{{end}}
-{{define "room/said"}}Said; everyone here can read it. Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
+{{define "room/said"}}Said; everyone here can read it.{{if .Room.Name}} You did not name {{.Room.Name}}, so it will not do anything about this.{{end}} Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "room/say_again"}}Not said again: you have just said exactly this, and everyone here can read it. When there is nothing else to do, just end, without a word.{{end}}
 {{define "room_waiting"}}Not said yet: {{join .Room.Names ", "}} named you and may be waiting for your answer, and you did not write whom you speak to. Name in to whoever is to wake and hear it. When nobody has to, say it once more just as it was.{{end}}
 {{define "room_not_here"}}Not said: there is nobody called “{{.Room.Name}}” here. These are here: {{join .Room.Names ", "}}.{{end}}
+{{define "room_coding_shut"}}Not said: {{.Room.Name}} cannot work here any more, because its Space was deleted or given to one agent alone. Only {{template "user" .}} can change that.{{end}}
 
 {{define "room/search_past"}}Look up what was said before, word for word, in every conversation you were in, this room among them: by others, by you, and in the summaries you wrote. What you find from elsewhere was not said to those who are here. Any one of the words is enough for a match, and what has more of them comes first. With only a time, all that was said then is listed in order. Give at least one of words, from and to. Times are in the time zone {{template "user" .}} is in.{{end}}
 
@@ -472,4 +473,6 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "coding_denied_because"}}The user looked at this and said no, with these words: %s{{end}}
 {{define "coding_stopped"}}The user ended this while it ran, and it is not to be started again unless they ask for it: %s{{end}}
 {{define "coding_heard_before"}}It had this message already when its program ended, and was not given it again. What you asked for may be half done.{{end}}
+{{define "coding_said"}}Said; everyone in the room can read it. Do not say it again, not at the end of your turn either.{{end}}
+{{define "coding_say_stopped"}}Not said: the user has stopped this room. End your turn.{{end}}
 {{define "coding_cannot_ask"}}%s asked something that cannot be answered here, and was told so.{{end}}

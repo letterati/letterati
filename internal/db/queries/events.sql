@@ -12,10 +12,11 @@ SELECT COALESCE(max(id), 0)::bigint FROM events;
 
 -- name: EventsAfter :many
 -- With who wrote each, a person or a coding agent. This and the next are what
--- the user is shown, and how an agent's command ended is for that agent alone.
+-- the user is shown: how an agent's command ended is for that agent alone, and a
+-- coding agent's turn is shown by itself.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > @after AND e.kind <> 'command'
+WHERE e.id > @after AND e.kind NOT IN ('command', 'turn')
 ORDER BY e.id
 LIMIT @most;
 
@@ -23,7 +24,7 @@ LIMIT @most;
 -- The latest first; before is 0 for the end of the conversation.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind <> 'command'
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -31,7 +32,7 @@ LIMIT @most;
 INSERT INTO deliveries (event_id, member_id, wakes) VALUES (@event_id, @member_id, @wakes);
 
 -- name: Inbox :many
-SELECT sqlc.embed(e), d.wakes, m.person_id AS author
+SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
@@ -40,6 +41,10 @@ ORDER BY e.id;
 
 -- name: MarkSeen :exec
 UPDATE deliveries SET state = 'seen' WHERE member_id = @member_id AND event_id = ANY(@event_ids::bigint[]);
+
+-- name: ShelveDeliveries :exec
+-- What a member has not seen is no reason any more to do anything.
+UPDATE deliveries SET wakes = false WHERE member_id = @member_id AND state = 'pending' AND wakes;
 
 -- name: MarkHandled :exec
 UPDATE deliveries SET state = 'handled' WHERE member_id = @member_id AND state = 'seen';

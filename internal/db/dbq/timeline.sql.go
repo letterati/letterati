@@ -126,7 +126,7 @@ func (q *Queries) CreateContext(ctx context.Context, arg CreateContextParams) er
 }
 
 const eventsByID = `-- name: EventsByID :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, m.person_id AS author
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.id = ANY($1::bigint[])
 `

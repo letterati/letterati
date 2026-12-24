@@ -39,8 +39,8 @@ type Said struct {
 	ID   uuid.UUID
 	Text string
 	TZ   string
-	// To are the agents it is for, by their own ids; none when it is for
-	// everybody.
+	// To are the agents and coding agents it is for, by their own ids; none when
+	// it names nobody.
 	To []uuid.UUID
 }
 
@@ -64,11 +64,9 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 		return err
 	}
 	w := words{by: p.user(), byUser: true, at: now}
-	// Only one hears what is said in a main conversation, or to a coding agent.
-	coding := p.coding()
-	alone := p.main || coding != nil
-	for _, agent := range m.To {
-		if member := p.of(agent); member != uuid.Nil && !alone {
+	// Only one hears what is said in a main conversation.
+	for _, one := range m.To {
+		if member := p.of(one); member != uuid.Nil && member != w.by && !p.main && !slices.Contains(w.to, member) {
 			w.to = append(w.to, member)
 		}
 	}
@@ -80,14 +78,21 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if err != nil || !fresh {
 		return err
 	}
-	// Whoever it was for may have left since the page was drawn. The others
-	// have not been asked.
-	heard := len(p.agents()) > 0 || coding != nil && coding.Awake
-	if w.by == uuid.Nil || !heard || len(m.To) > 0 && len(w.to) == 0 && !alone {
+	// Whoever it was for may have left since the page was drawn, or may not hear
+	// anything any more. The others have not been asked.
+	coding, there := p.coding(), p.agents()
+	if coding != nil && coding.Awake {
+		there = append(there, coding.ID)
+	}
+	if len(m.To) > 0 && !p.main {
+		there = slices.DeleteFunc(there, func(one uuid.UUID) bool { return !slices.Contains(w.to, one) })
+	}
+	if w.by == uuid.Nil || len(there) == 0 {
 		return ErrNobody
 	}
 	q := dbq.New(tx)
 	if coding != nil {
+		// Whoever this is for: the user may have done something about it.
 		if err := q.ClearCodingProblem(ctx, coding.Who); err != nil {
 			return err
 		}
@@ -138,32 +143,39 @@ type Opening struct {
 // Open opens a room with agents that are awake, and says the first message
 // there. The room is called by how that begins, until it is given a name.
 func (s *Store) Open(ctx context.Context, o Opening) error {
-	return s.open(ctx, o, func(tx pgx.Tx) ([]Person, error) {
-		all, err := People(ctx, tx, "", "")
-		there := pick(all, func(p Person) bool { return p.User || slices.Contains(o.With, p.ID) })
-		asked := map[uuid.UUID]bool{}
-		for _, id := range o.With {
-			asked[id] = true
-		}
-		if err == nil && len(there) != len(asked)+1 { // one of them is not awake, or nobody
-			err = ErrNobody
-		}
-		return there, err
-	})
+	return s.open(ctx, o, func(tx pgx.Tx) ([]Person, error) { return meeting(ctx, tx, o.With) })
 }
 
 // OpenCoding opens a room with a coding agent, which bring writes down in the
-// same transaction. It is not called when there is such a room already.
+// same transaction, and with the agent there is in With, if any. It is not
+// called when there is such a room already.
 func (s *Store) OpenCoding(ctx context.Context, o Opening, bring func(pgx.Tx) (uuid.UUID, error)) error {
 	return s.open(ctx, o, func(tx pgx.Tx) ([]Person, error) {
 		// There may be no agent yet, and then nobody has made the user.
-		user, err := dbq.New(tx).PutUser(ctx, dbq.PutUserParams{ID: uuid.New(), Now: s.clock.Now()})
+		if _, err := dbq.New(tx).PutUser(ctx, dbq.PutUserParams{ID: uuid.New(), Now: s.clock.Now()}); err != nil {
+			return nil, err
+		}
+		there, err := meeting(ctx, tx, o.With)
 		if err != nil {
 			return nil, err
 		}
 		id, err := bring(tx)
-		return []Person{{ID: user, User: true}, {ID: id, Coding: true}}, err
+		return append(there, Person{ID: id, Coding: true}), err
 	})
+}
+
+// meeting is the user with some agents.
+func meeting(ctx context.Context, tx pgx.Tx, with []uuid.UUID) ([]Person, error) {
+	all, err := People(ctx, tx, "", "")
+	there := pick(all, func(p Person) bool { return p.User || slices.Contains(with, p.ID) })
+	asked := map[uuid.UUID]bool{}
+	for _, id := range with {
+		asked[id] = true
+	}
+	if err == nil && len(there) != len(asked)+1 { // one of them is not awake, or nobody
+		err = ErrNobody
+	}
+	return there, err
 }
 
 func (s *Store) open(ctx context.Context, o Opening, who func(pgx.Tx) ([]Person, error)) error {
@@ -204,7 +216,8 @@ func (s *Store) open(ctx context.Context, o Opening, who func(pgx.Tx) ([]Person,
 }
 
 // Invite brings an agent that is awake into a room, and wakes it there. One
-// that is there already stays as it is, and none can come to a coding agent.
+// that is there already stays as it is, and beside a coding agent there is no
+// room for a second.
 func (s *Store) Invite(ctx context.Context, room, agent uuid.UUID) error {
 	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
 		if p.of(agent) != uuid.Nil {
@@ -215,7 +228,7 @@ func (s *Store) Invite(ctx context.Context, room, agent uuid.UUID) error {
 			return err
 		}
 		one := pick(all, func(o Person) bool { return o.ID == agent && !o.User })
-		if len(one) == 0 || p.coding() != nil {
+		if len(one) == 0 || p.coding() != nil && slices.ContainsFunc(p.members, func(m dbq.MembersOfRow) bool { return m.Present && m.Kind == kindAgent }) {
 			return ErrNobody
 		}
 		return p.invite(ctx, tx, one[0], p.user(), now)
@@ -230,8 +243,8 @@ func (p *place) invite(ctx context.Context, tx pgx.Tx, one Person, by uuid.UUID,
 	return p.announce(ctx, tx, events.KindJoined, events.Member{Member: member}, by, member, now)
 }
 
-// Remove takes an agent out of a room. Only the user can. What it is doing
-// there ends.
+// Remove takes an agent out of a room. Only the user can, and a coding agent
+// stays. What the agent is doing there ends.
 func (s *Store) Remove(ctx context.Context, room, agent uuid.UUID) error {
 	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
 		member := p.of(agent)
@@ -278,14 +291,19 @@ func (s *Store) Stop(ctx context.Context, room uuid.UUID) error {
 	})
 }
 
-// quiet stops a room, and returns how many were to wake there. Those that are
-// awake are among them: a wake is written down until it is over.
+// quiet stops a room, and returns how many were to wake there, or had
+// something under way. Those that are awake are among them: a wake is written
+// down until it is over.
 func (p place) quiet(ctx context.Context, tx pgx.Tx, now time.Time) (int64, error) {
 	q := dbq.New(tx)
 	if err := q.SetStopped(ctx, dbq.SetStoppedParams{ID: p.ID, Now: now}); err != nil {
 		return 0, err
 	}
 	if err := q.ClearProblemsOf(ctx, p.ID); err != nil {
+		return 0, err
+	}
+	going, err := q.DropWakesOf(ctx, p.ID)
+	if err != nil {
 		return 0, err
 	}
 	if c := p.coding(); c != nil {
@@ -299,9 +317,17 @@ func (p place) quiet(ctx context.Context, tx pgx.Tx, now time.Time) (int64, erro
 		if err != nil {
 			return 0, fmt.Errorf("stop coding agent %s: %w", c.Who, err)
 		}
-		return n, q.WithdrawRequests(ctx, dbq.WithdrawRequestsParams{CodingAgentID: c.Who, Now: now})
+		if err := q.WithdrawRequests(ctx, dbq.WithdrawRequestsParams{CodingAgentID: c.Who, Now: now}); err != nil {
+			return 0, err
+		}
+		// What it was to hear does not start it when the room goes on: it hears
+		// that with the next thing that is for it.
+		if err := q.ShelveDeliveries(ctx, c.ID); err != nil {
+			return 0, err
+		}
+		going += n
 	}
-	return q.DropWakesOf(ctx, p.ID)
+	return going, nil
 }
 
 // Archive stops a room and takes it off the list. It is said that it was
@@ -329,7 +355,10 @@ type Room struct {
 	ID    uuid.UUID
 	Topic string
 	// Agents are those present, in the order they first came.
-	Agents  []Member
+	Agents []Member
+	// Hears is whom the user's words are for that name nobody, an agent or the
+	// coding agent; Nil when they are for everybody.
+	Hears   uuid.UUID
 	Stopped bool
 	Unread  int
 	LastAt  time.Time
@@ -362,15 +391,23 @@ func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
 			Unread: int(r.Unread), LastAt: r.LastAt, NextAt: r.NextAt,
 		}
 	}
-	members, err := q.RoomMembers(ctx, ids)
+	there, err := members(ctx, s.pool, ids...)
 	if err != nil {
-		return nil, fmt.Errorf("who is in the rooms: %w", err)
+		return nil, err
 	}
-	for _, m := range members {
-		for i := range out {
-			if out[i].ID == m.ConversationID {
-				out[i].Agents = append(out[i].Agents, Member{ID: m.ID, Agent: m.PersonID, Problem: m.Problem})
+	for i := range out {
+		var p place
+		for _, m := range there {
+			if m.ConversationID != out[i].ID {
+				continue
 			}
+			p.members = append(p.members, m)
+			if m.Present && m.Kind == kindAgent {
+				out[i].Agents = append(out[i].Agents, Member{ID: m.ID, Agent: m.Who, Problem: m.Problem})
+			}
+		}
+		if one := p.hears(); one != nil {
+			out[i].Hears = one.Who
 		}
 	}
 	return out, nil
