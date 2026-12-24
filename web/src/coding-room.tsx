@@ -11,7 +11,17 @@ import { Steps } from "@/coding-steps"
 import { Composer } from "@/composer"
 import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
 import { Elapsed } from "@/elapsed"
-import { api, personOf, type Settings, standingOf, trouble, useStandings } from "@/lib/coding"
+import {
+  api,
+  choices,
+  nameOf,
+  personOf,
+  remembered,
+  type Settings,
+  standingOf,
+  trouble,
+  useStandings,
+} from "@/lib/coding"
 import { last, short } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import { api as rooms } from "@/lib/rooms"
@@ -263,12 +273,14 @@ function Doing({
   )
 }
 
-/** What it works with. What there is to choose from is asked for once one
- * wants to. */
+/** What it works with. The machine is asked what there is to choose from once
+ * one wants to, or when this browser has not seen yet what applies there. */
 function Works({ room, coding }: { room: string; coding: CodingAgent }) {
   const { vendor, spaceId, settings } = coding
   const [open, setOpen] = useState(false)
-  const { data, error } = useStandings(spaceId, open)
+  const known = remembered(choices.use(), spaceId, nameOf(vendor), settings?.model ?? "")
+  const { data, error } = useStandings(spaceId, open || !known)
+  const standing = standingOf(data?.standings, vendor)
   const user = useSpaces().data?.spaces.find((s) => s.id === spaceId)?.place?.user
   const change = useMutation({
     mutationFn: ({ model, effort, free }: Settings) =>
@@ -283,7 +295,9 @@ function Works({ room, coding }: { room: string; coding: CodingAgent }) {
       vendor={vendor}
       settings={shown}
       choose={(to) => change.mutate(to)}
-      standing={standingOf(data?.standings, vendor)}
+      // Where nothing was found out, what is known is all there is.
+      offer={standing?.models.length ? standing : known}
+      notFree={standing?.notFree}
       user={user}
       onOpen={() => setOpen(true)}
     >

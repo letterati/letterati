@@ -3,32 +3,11 @@ import { cn } from "cn"
 import { Check, ChevronRight, Search } from "lucide-react"
 import { useMemo, useState } from "react"
 
-import { providerName } from "@/lib/coding"
+import { arrange, type Group, many, type Model, providerName, type Row } from "@/lib/coding-models"
 import { touch } from "@/lib/look"
 import { plain } from "@/lib/plain"
 import { m } from "@/paraglide/messages"
-import type { CodingModel } from "@rpc/letterati/v1/coding_agents_pb"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/ui/input-group"
-
-type Model = Pick<CodingModel, "id" | "name"> & {
-  provider?: string
-  /** It stands for this many of the provider's, which are shown when it is
-   * pressed. */
-  folded?: number
-}
-type Group = { value: string; label?: string; items: Model[] }
-
-/** With fewer one sees them all at once: there is nothing to search or fold. */
-const many = 8
-
-/** Whether every word one typed is in it somewhere. */
-const fits = ({ id, name, provider = "" }: Model, typed: string) => {
-  const all = `${name} ${id} ${providerName(provider)}`.toLowerCase()
-  return typed
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => all.includes(word))
-}
 
 /** The models to choose from: those used lately, and then all, by whom they are
  * reached through. */
@@ -46,7 +25,7 @@ export function Models({
   chosen: string
   /** The one that applies when none is chosen. */
   usual: string
-  choose(id: string): void
+  choose(model: Model): void
 }) {
   const [typed, setTyped] = useState("")
   const [unfolded, setUnfolded] = useState<string[]>([])
@@ -55,37 +34,10 @@ export function Models({
   const long = models.length > many
   const words = typed.trim()
 
-  const groups = useMemo<Group[]>(() => {
-    const found = words ? models.filter((o) => fits(o, words)) : models
-    // Those with few come first: behind one with hundreds nobody finds them.
-    const by = [...Map.groupBy(found, (o) => o.provider ?? "")].toSorted(
-      ([, a], [, b]) => a.length - b.length,
-    )
-    const crowd = (items: Model[]) => !words && by.length > 1 && items.length > many
-    const folds = (provider: string, items: Model[]) => crowd(items) && !unfolded.includes(provider)
-    // The others are in sight as they are, and are not to stand there twice.
-    const hidden = by.flatMap(([, items]) => (crowd(items) || by.length === 1 ? items : []))
-    const used = long && !words ? lately.flatMap((id) => hidden.filter((o) => o.id === id)) : []
-    const whole = by.filter(([provider, items]) => !folds(provider, items))
-    const folded = by.filter(([provider, items]) => folds(provider, items))
-    return [
-      { value: "recent", label: m.coding_model_recent(), items: used },
-      ...whole.map(([provider, items]) => ({
-        value: `from ${provider}`,
-        label: plain(providerName(provider)),
-        items,
-      })),
-      {
-        value: "folded",
-        items: folded.map(([provider, items]) => ({
-          id: `folded ${provider}`,
-          name: providerName(provider),
-          provider,
-          folded: items.length,
-        })),
-      },
-    ].filter((g) => g.items.length > 0)
-  }, [models, lately, long, words, unfolded])
+  const groups = useMemo(
+    () => arrange(models, { typed, lately, unfolded }),
+    [models, typed, lately, unfolded],
+  )
   const none = groups.length === 0
 
   return (
@@ -96,16 +48,16 @@ export function Models({
       // What is shown is found above.
       filter={null}
       value={models.find((o) => o.id === chosen) ?? null}
-      isItemEqualToValue={(a: Model, b: Model) => a.id === b.id}
-      itemToStringLabel={(o: Model) => o.name || o.id}
+      isItemEqualToValue={(a: Row, b: Row) => a.id === b.id}
+      itemToStringLabel={(o: Row) => o.name || o.id}
       inputValue={typed}
       onInputValueChange={(next, { reason }) => {
         // Choosing one is no reason to search for it.
         if (reason === "input-change" || reason === "input-clear") setTyped(next)
       }}
-      onValueChange={(next: Model | null) => {
-        if (next?.folded) setUnfolded((now) => [...now, next.provider!])
-        else if (next) choose(next.id)
+      onValueChange={(next: Row | null) => {
+        if (next?.folded) setUnfolded((now) => [...now, next.provider])
+        else if (next) choose(next)
       }}
       autoHighlight={!!words}
     >
@@ -154,7 +106,7 @@ export function Models({
                 </Combobox.GroupLabel>
               )}
               <Combobox.Collection>
-                {(o: Model) => (
+                {(o: Row) => (
                   <Combobox.Item
                     key={o.id}
                     value={o}
@@ -168,9 +120,7 @@ export function Models({
                         ? m.coding_model_count({ count: o.folded })
                         : [
                             // The others stand below whom they are reached through.
-                            group.value === "recent" &&
-                              o.provider &&
-                              plain(providerName(o.provider)),
+                            group.value === "lately" && o.provider && providerName(o.provider),
                             o.id === usual && m.coding_usual(),
                           ]
                             .filter(Boolean)

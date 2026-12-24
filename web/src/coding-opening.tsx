@@ -105,7 +105,8 @@ export function useCodingOpening(
             choose={(to: Settings) =>
               choices.change((now) => ({ ...now, settings: { ...now.settings, [vendor]: to } }))
             }
-            standing={standing}
+            offer={standing}
+            notFree={standing?.notFree}
             user={space?.place?.user}
           />
         )}

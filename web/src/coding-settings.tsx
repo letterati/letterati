@@ -5,10 +5,11 @@ import { type ReactNode, useId } from "react"
 
 import { Menu } from "@/coding-menu"
 import { Models } from "@/coding-models"
-import { choices, chose, providerName, type Settings, vendors } from "@/lib/coding"
+import { choices, chose, nameOf, type Settings } from "@/lib/coding"
+import { type Offer, providerName, unlisted } from "@/lib/coding-models"
 import { plain } from "@/lib/plain"
 import { m } from "@/paraglide/messages"
-import { type CodingStanding, CodingVendor } from "@rpc/letterati/v1/coding_agents_pb"
+import { CodingVendor } from "@rpc/letterati/v1/coding_agents_pb"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 /** What a coding agent works with, at the foot of the box one writes in: the
@@ -18,7 +19,8 @@ export function SettingsLine({
   vendor,
   settings,
   choose,
-  standing,
+  offer,
+  notFree,
   user,
   below,
   onOpen,
@@ -27,8 +29,10 @@ export function SettingsLine({
   vendor: CodingVendor
   settings: Settings
   choose(settings: Settings): void
-  /** What there is to choose from, once that is known. */
-  standing?: CodingStanding
+  /** What there is to choose from, as far as that is known. */
+  offer?: Offer
+  /** Why it has to ask on that machine. */
+  notFree?: string
   /** Whose permissions it has on the machine. */
   user?: string
   /** What opens is to leave free what stands above. */
@@ -38,28 +42,28 @@ export function SettingsLine({
   children?: ReactNode
 }) {
   const { effort, free } = settings
-  const known = standing?.models ?? []
-  const name = Object.values(vendors).find((v) => v.vendor === vendor)!.id
+  const known = offer?.models ?? []
+  const name = nameOf(vendor)
   const recent = choices.use().models[name] ?? []
-  const usual = standing?.model ?? ""
+  const usual = offer?.model ?? ""
   // Nobody has to know that a machine has a configuration: what is in it is
   // simply what is chosen already.
   const model = settings.model || usual
-  // What was chosen elsewhere may be gone here, and is still what applies.
-  const models =
-    model && !known.some((o) => o.id === model) ? [{ id: model, name: model }, ...known] : known
   const now = known.find((o) => o.id === model)
+  // What was chosen elsewhere may be gone here, and is still what applies.
+  const models = model && !now ? [unlisted(model), ...known] : known
   // Who bills for it matters where the same one is reached through several.
   const twice = now?.provider && known.some((o) => o !== now && o.name === now.name)
   const efforts = now?.efforts ?? []
-  const usualEffort = standing?.effort ?? ""
+  const usualEffort = offer?.effort ?? ""
   const applies = effort || (!now || efforts.includes(usualEffort) ? usualEffort : "")
   const title = useId()
 
   return (
     <>
       <Menu
-        below={below ? 340 : undefined}
+        below={below ? 240 : undefined}
+        className="w-96"
         onOpen={onOpen}
         label={m.coding_model()}
         gives
@@ -68,7 +72,7 @@ export function SettingsLine({
             <span className="truncate">{plain(now?.name || model) || m.coding_model_usual()}</span>
             {twice && (
               <span className="truncate text-muted-foreground max-md:hidden">
-                {plain(providerName(now.provider))}
+                {providerName(now.provider)}
               </span>
             )}
             {applies && (
@@ -79,23 +83,22 @@ export function SettingsLine({
       >
         <Models
           models={models}
-          recent={recent}
+          recent={recent.map((o) => o.id)}
           chosen={model}
           usual={usual}
-          choose={(id) => {
-            const can = known.find((o) => o.id === id)?.efforts
-            chose(name, id)
+          choose={(next) => {
+            chose(name, next)
             choose({
               ...settings,
               // What is configured goes on to apply when that is changed.
-              model: id === usual ? "" : id,
-              effort: can?.includes(effort) ? effort : "",
+              model: next.id === usual ? "" : next.id,
+              effort: next.efforts.includes(effort) ? effort : "",
             })
           }}
         />
         {efforts.length > 0 && (
-          <div className="grid shrink-0 gap-1.5 border-t px-3 py-2.5">
-            <span id={title} className="label text-muted-foreground">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t px-3 py-2">
+            <span id={title} className="label shrink-0 text-muted-foreground">
               {m.coding_effort()}
             </span>
             <ToggleGroup
@@ -103,7 +106,7 @@ export function SettingsLine({
               variant="outline"
               size="sm"
               spacing={0}
-              className="w-full"
+              className="flex-auto"
               value={[applies]}
               // Pressing the chosen one again would leave none.
               onValueChange={([next]) =>
@@ -129,7 +132,7 @@ export function SettingsLine({
         <Asking
           vendor={vendor}
           free={free}
-          notFree={standing?.notFree}
+          notFree={notFree}
           user={user}
           choose={(to) => choose({ ...settings, free: to })}
         />
