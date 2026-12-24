@@ -1,6 +1,6 @@
 import type { CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
 
-import type { Line } from "./lines"
+import { type Line, turnOf } from "./lines"
 
 export interface Turns {
   /** The oldest first. */
@@ -28,9 +28,6 @@ export function join(have: Turns | undefined, latest: Turns): Turns {
     more: at > 0 ? have.more : latest.more,
   }
 }
-
-const turnOf = ({ event }: Line) =>
-  event?.body.case === "message" ? event.body.value.turnId : undefined
 
 export type Row = { line: Line; turn?: undefined } | { turn: CodingTurn; line?: undefined }
 

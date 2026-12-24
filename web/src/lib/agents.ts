@@ -14,6 +14,10 @@ export const api = createClient(AgentService, transport)
 const agents = store<Agent[] | undefined>(undefined)
 export const useAgents = agents.use
 
+/** What an agent is called, for what is drawn too often to hear of all that
+ * changes about it. */
+export const nameOf = (id: string) => agents.get()?.find((a) => a.id === id)?.name
+
 const told: (() => void)[] = []
 listen(({ agents: next }) => {
   agents.set(next)

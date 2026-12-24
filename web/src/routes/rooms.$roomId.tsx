@@ -20,7 +20,7 @@ function One({ id }: { id: string }) {
   if (!found) return <Missing />
   const coding = found.room.codingAgent
   return coding ? (
-    <CodingRoom {...found} coding={coding} />
+    <CodingRoom {...found} coding={coding} agents={agents} />
   ) : (
     <RoomTalk {...found} agents={agents} />
   )

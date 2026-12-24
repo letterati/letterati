@@ -1,5 +1,5 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
-import { Seal } from "@letterati/react"
+import { Seal, useWords } from "@letterati/react"
 import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
 import { memo, type ReactNode, type RefObject, useMemo, useState } from "react"
@@ -9,7 +9,7 @@ import { Elapsed, span } from "@/elapsed"
 import type { Person } from "@/lib/mention"
 import { within } from "@/lib/path"
 import { plain, pretty } from "@/lib/plain"
-import { byParent, outcome, type Run, runs, took, type Words, words } from "@/lib/steps"
+import { byParent, type Heard, outcome, type Run, runs, took, type Words, words } from "@/lib/steps"
 import { useStep, useSteps } from "@/lib/turns"
 import { when } from "@/lib/when"
 import { Article } from "@/markdown"
@@ -29,8 +29,8 @@ import { Button } from "@/ui/button"
 /** What the steps of a turn need to know of the room. */
 export interface Room {
   directory: string
-  /** What the user said, by the event it is. */
-  said(event: bigint): string | undefined
+  /** What was said to it, by the event it is. */
+  said(event: bigint): Heard | undefined
 }
 
 const line =
@@ -53,22 +53,29 @@ const Lines = ({ added, removed }: { added: number; removed: number }) => (
 export function Turn({
   turn,
   who,
+  named = false,
   revision,
   room,
   live,
+  to,
   trouble,
 }: {
   turn: CodingTurn
   who: Person
+  /** Others speak there too, so that its name is written out. */
+  named?: boolean
   /** How far the core has told of the room. */
   revision: bigint
   room: Room
   /** Its portrait, whose light it is while it works. */
   live?: RefObject<HTMLSpanElement | null>
+  /** Whom the words name that it ended with. */
+  to?: string[]
   /** Why it failed. */
   trouble?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const own = useWords()
   const { state, steps, files, added, removed, startedAt, endedAt } = turn
   const seconds = took(turn)
   const ended = {
@@ -76,6 +83,12 @@ export function Turn({
     [State.FAILED]: { word: m.turn_failed(), look: "text-fault" },
   }[state]
   const parts = [
+    named && (
+      <strong key="name" className="ui-strong text-foreground">
+        {who.name}
+      </strong>
+    ),
+    !!to?.length && <span key="to">{own.to(to.join(own.between))}</span>,
     ended && (
       <span key="end" className={ended.look}>
         {ended.word}
@@ -97,7 +110,7 @@ export function Turn({
   const summary = (
     <>
       <Seal {...who} portraitRef={live} />
-      <span className="sr-only">{who.name}</span>
+      {!named && <span className="sr-only">{who.name}</span>}
       <span className="flex min-w-0 flex-wrap gap-x-3">{parts}</span>
       {steps > 0 && <Turned open={open} />}
       {endedAt && (

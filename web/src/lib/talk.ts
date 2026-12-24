@@ -3,11 +3,12 @@ import { createClient } from "@connectrpc/connect"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
 
-import { showRead } from "./agents"
+import { nameOf, showRead } from "./agents"
 import { listen, transport } from "./core"
 import { readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
 import { showRoomRead } from "./rooms"
+import type { Heard } from "./steps"
 import { type Store, store } from "./store"
 import { uuid } from "./uuid"
 
@@ -42,13 +43,16 @@ function watch(conversationId: string) {
   return now
 }
 
-/** What was said at an event, if the page has it. */
-export function saidAt(conversationId: string, id: bigint) {
+/** What was said at an event, and by which agent if it was one, if the page has
+ * it. */
+export function saidAt(conversationId: string, id: bigint): Heard | undefined {
   const event = talks
     .get(conversationId)
     ?.get()
     ?.events.find((e) => e.id === id)
-  return event?.body.case === "message" ? event.body.value.text : undefined
+  const by = event?.agentId ? nameOf(event.agentId) : undefined
+  if (event?.body.case !== "message" || (event.agentId && !by)) return undefined
+  return { text: event.body.value.text, by }
 }
 
 /** What happened while the latest of a conversation was on its way. */
