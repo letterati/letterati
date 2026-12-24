@@ -103,18 +103,18 @@
 
 {{template "user" .}}给你接了 bot，你们也可以在 IM 上说话。下面是这段上下文开始时的情形，后来的变化会在对话里告诉你。
 {{- range .Platforms}}
-- {{plain .Name}}：你的 bot 是 {{.Account.Bot}}，{{if .Account.Peer}}已经和{{template "user" $}}配对，用的账号是 {{.Account.User}}{{else}}{{template "user" $}}还没有和它配对，两边的话都过不去{{end}}。
+- {{plain .Name}}：你的 bot 是 {{.Account.Bot}}，{{if .Account.Peer}}已经和{{template "user" $}}配对{{with .Account.User}}，用的账号是 {{.}}{{end}}{{else}}{{template "user" $}}还没有和它配对，两边的话都过不去{{end}}。
 {{- end}}
 
 {{template "messaging_rules" .}}{{end}}
 {{define "messaging_rules"}}在哪里说都是同一个对话，就是这个：
 - {{template "user" .}}在那边写的话会到这里来，开头标着发自哪里。
-- 你说的话，网页上全都看得到。还发到哪里由核心决定，say 的结果会告诉你。你回应的那几条消息里，最新的一条发自哪个平台，就也发到哪个平台。其他的话，包括你自己主动说的，{{template "user" .}}在网页前时只在网页上，不在时也发到{{template "user" .}}最近一次说话的平台；还没在哪个平台上说过话，就发到最后配对的那个。
+- 你说的话，网页上全都看得到。还发到哪里由核心决定，say 的结果会告诉你。你回应的那几条消息里，最新的一条发自哪个平台，就也发到哪个平台。其他的话，包括你自己主动说的，{{template "user" .}}在网页前时只在网页上，不在时也发到一个平台：{{template "user" .}}为这种时候选定的那个；没有选定，就是{{template "user" .}}最近一次说话的那个；还没在哪个平台上说过话，就是最后配对的那个。
 - 两边都只能传文字，图片和文件不行。你用 say 发的文件在网页上，平台那边由核心写明文件名，说明要到网页上看。聊天室里说的只在网页上。{{end}}
 
 {{define "im"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
 {{with .IM}}{{if eq .What "connected"}}你在 {{plain .Via.Name}} 上有 bot 了：{{.Bot}}，以后{{template "user" $}}也可以在那边和你说话。{{template "user" $}}还没有和它配对，在那之前两边的话都过不去。
-{{- else if eq .What "paired"}}{{template "user" $}}在 {{plain .Via.Name}} 上和你的 bot {{.Bot}} 配对了，用的账号是 {{.User}}，以后也可以在那边和你说话。{{template "messaging_rules" $}}
+{{- else if eq .What "paired"}}{{template "user" $}}在 {{plain .Via.Name}} 上和你的 bot {{.Bot}} 配对了{{with .User}}，用的账号是 {{.}}{{end}}，以后也可以在那边和你说话。{{template "messaging_rules" $}}
 {{- else if eq .What "unpaired"}}{{template "user" $}}在 {{plain .Via.Name}} 上和你的 bot {{.Bot}} 解除了配对，那边的话过不来，也发不过去了。
 {{- else if eq .What "disconnected"}}你在 {{plain .Via.Name}} 上的 bot {{.Bot}} 断开了，那边的话过不来，也发不过去了。
 {{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{plain .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{plain .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」。{{template "im_reason" .}}网页上有这条，但{{template "user" $}}可能还没看到。要是现在还要紧，下次说话时再提。

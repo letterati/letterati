@@ -91,7 +91,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	some[0].Due, some[1].Due = events.Reminder{Number: 2, Text: "Go."}, events.Reminder{Number: 2, Text: "Go.", Repeat: reminders.Monthly, Until: "2027-03-31", Zone: "Asia/Tokyo", Room: "Paint", LateMS: 7_200_000}
 	some[1].Via = &events.Via{Platform: "carrier", Name: "Carrier"}
 	routes := []im.Route{{Why: im.WhyWeb}, {Via: some[1].Via, Platform: "Carrier"}, {Via: some[1].Via, Platform: "Carrier", Stuck: true}, {Via: some[1].Via, Platform: "Carrier", Away: true}, {Why: im.WhyUnpaired, Platform: "Carrier"}, {Why: im.WhyDisconnected, Platform: "Carrier"}}
-	about := []events.IM{{What: events.IMConnected}, {What: events.IMPaired, User: "Kim"}, {What: events.IMUnpaired, Unsent: 2}, {What: events.IMDisconnected, Unsent: 1}}
+	about := []events.IM{{What: events.IMConnected}, {What: events.IMPaired, User: "Kim"}, {What: events.IMPaired}, {What: events.IMUnpaired, Unsent: 2}, {What: events.IMDisconnected, Unsent: 1}}
 	for _, reason := range []string{im.ReasonBlocked, im.ReasonRejected, im.ReasonUnknown, im.ReasonLate, im.ReasonUnpaired} {
 		about = append(about, events.IM{What: events.IMNotArrived, Text: "hello", Reason: reason, Detail: "no"})
 	}
@@ -99,7 +99,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w := &some[i]
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
-		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}}
+		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}, {Name: "Heron", Account: &im.Account{Name: "Ferney", Peer: &im.Person{ID: "7"}}}}
 		if i > 1 {
 			w.Reminder, w.Due = some[0].Reminder, some[0].Due
 		}

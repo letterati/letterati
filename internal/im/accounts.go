@@ -229,10 +229,11 @@ func (s *Service) Connect(ctx context.Context, agent uuid.UUID, b Bot, peer *Per
 			return err
 		}
 		added := dbq.ImAccount{ID: n.ID, AgentID: agent, Platform: b.Platform, Name: b.Name, Handle: b.Handle}
-		if err := s.about(ctx, tx, added, events.IMConnected, 0); err != nil || peer == nil {
-			return err
+		if peer != nil {
+			// That says that there is an account as well.
+			return s.greet(ctx, tx, q, added, *peer)
 		}
-		return s.greet(ctx, tx, q, added, *peer)
+		return s.about(ctx, tx, added, events.IMConnected, 0)
 	})
 }
 

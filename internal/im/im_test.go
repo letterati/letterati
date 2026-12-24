@@ -341,7 +341,7 @@ func TestConnecting(t *testing.T) {
 	// On some platforms it is known at once who the user is.
 	w.connect(w.ada, "pigeon", "p1", &kim)
 	w.connect(w.ada, "carrier", "c1", &kim)
-	if got := w.whats(w.ada); got != "connected paired connected paired" {
+	if got := w.whats(w.ada); got != "paired paired" {
 		t.Errorf("told %s", got)
 	}
 	err := w.Connect(ctx, w.bea, bot("carrier", "c1", "x"), nil)
@@ -357,7 +357,7 @@ func TestConnecting(t *testing.T) {
 	if n := w.count("im_accounts WHERE position('another'::bytea IN credential) > 0"); n != 0 {
 		t.Error("the credential is not sealed")
 	}
-	if got := w.whats(w.ada); got != "connected paired connected paired" {
+	if got := w.whats(w.ada); got != "paired paired" {
 		t.Errorf("told %s", got)
 	}
 	// Another bot takes its place, and has to be paired.
@@ -373,7 +373,7 @@ func TestConnecting(t *testing.T) {
 	if err := w.Disconnect(ctx, w.ada, "pigeon"); !errors.Is(err, im.ErrNone) {
 		t.Errorf("twice: %v", err)
 	}
-	if got := w.whats(w.ada); got != "connected paired connected paired disconnected connected unpaired disconnected" {
+	if got := w.whats(w.ada); got != "paired paired disconnected connected unpaired disconnected" {
 		t.Errorf("told %s", got)
 	}
 	if strings.Contains(w.log.String(), "secret of") {
@@ -426,7 +426,7 @@ func TestOnlyWords(t *testing.T) {
 	if got := w.pigeon.Sent("p1"); len(got) != 2 || !got[0].System || !strings.Contains(got[0].Text, "not passed on to Ada") {
 		t.Errorf("%+v", got)
 	}
-	if got := w.whats(w.ada); got != "connected paired" {
+	if got := w.whats(w.ada); got != "paired" {
 		t.Errorf("told %s", got)
 	}
 }
@@ -548,7 +548,7 @@ func TestLongWordsGoInParts(t *testing.T) {
 	}
 	// It arrived only when all of it did.
 	w.until("it is written down", func() bool { return w.undelivered(w.ada) == "rejected Not that." && w.undelivered(w.bea) == "" })
-	if got := w.told(w.ada); len(got) != 3 || got[2].What != events.IMNotArrived || got[2].Reason != im.ReasonRejected || got[2].Text != strings.TrimSpace(strings.Repeat("more ", 7)) {
+	if got := w.told(w.ada); len(got) != 2 || got[1].What != events.IMNotArrived || got[1].Reason != im.ReasonRejected || got[1].Text != strings.TrimSpace(strings.Repeat("more ", 7)) {
 		t.Errorf("%+v", got)
 	}
 }
@@ -676,7 +676,7 @@ func TestOneAfterAnother(t *testing.T) {
 	}
 	w.passes(10*time.Minute, "the end of a day", func() bool { return w.undelivered(w.ada) == "|late" })
 	w.passes(10*time.Minute, "the end of another", func() bool { return w.undelivered(w.ada) == "late|late" })
-	if got := w.told(w.ada); len(got) != 4 || got[3].Text != "four" || got[3].Reason != im.ReasonLate {
+	if got := w.told(w.ada); len(got) != 3 || got[2].Text != "four" || got[2].Reason != im.ReasonLate {
 		t.Errorf("told %+v", got)
 	}
 }
@@ -754,7 +754,7 @@ func TestWhatWasNotSentBeforeTheEnd(t *testing.T) {
 	if got := w.undelivered(w.ada); got != "disconnected|disconnected|unpaired" {
 		t.Error(got)
 	}
-	if got := w.told(w.ada); len(got) != 5 || got[2].Unsent != 1 || got[4].Unsent != 2 || got[4].Bot != "c1’s (@c1_bot)" {
+	if got := w.told(w.ada); len(got) != 4 || got[1].Unsent != 1 || got[3].Unsent != 2 || got[3].Bot != "c1’s (@c1_bot)" {
 		t.Errorf("%+v", got)
 	}
 }
@@ -919,7 +919,7 @@ func TestAUserWithoutAName(t *testing.T) {
 	if a := w.of(w.ada, "pigeon"); a.Peer == nil || a.User() != "" {
 		t.Errorf("%+v", a)
 	}
-	if got := w.told(w.ada); len(got) != 2 || got[1].What != events.IMPaired || got[1].User != "" {
+	if got := w.told(w.ada); len(got) != 1 || got[0].What != events.IMPaired || got[0].User != "" {
 		t.Errorf("told %+v", got)
 	}
 }
