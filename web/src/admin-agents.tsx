@@ -25,7 +25,7 @@ export function AdminAgents({
       {agents?.length === 0 && <p className="ui text-muted-foreground">{m.admin_nobody()}</p>}
       {!!agents?.length && (
         <Card>
-          {agents.map(({ id, name, hue }) => (
+          {agents.map(({ id, name, hue, dormantSince }) => (
             <Link
               key={id}
               to={to}
@@ -36,6 +36,11 @@ export function AdminAgents({
                 <Seal name={name} hue={hue} size={24} />
                 <span className="truncate">{name}</span>
               </span>
+              {dormantSince && (
+                <span className="label ml-auto shrink-0 text-muted-foreground">
+                  {m.agent_parted()}
+                </span>
+              )}
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </Link>
           ))}

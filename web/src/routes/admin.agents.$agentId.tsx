@@ -5,10 +5,11 @@ import { AgentSelf } from "@/agent-self"
 import { useAgents } from "@/lib/agents"
 import { Missing } from "@/missing"
 import { Page } from "@/page"
+import { Parting } from "@/parting"
 
 export const Route = createFileRoute("/admin/agents/$agentId")({ component: One })
 
-/** Who an agent is. Until it wakes, that stands on its letter. */
+/** Who an agent is, and the way to part from it for a time. Until it wakes, that stands on its letter. */
 function One() {
   const { agentId } = Route.useParams()
   const agents = useAgents()
@@ -30,6 +31,7 @@ function One() {
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
         <AgentSelf agent={agent} />
+        <Parting agent={agent} />
       </div>
     </Page>
   )

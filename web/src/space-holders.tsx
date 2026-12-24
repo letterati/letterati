@@ -28,7 +28,7 @@ export function HoldersPart({ space, agents }: { space: Space; agents: Agent[] }
     const agent = agents.find((a) => a.id === grant.agentId)
     return agent ? [{ grant, agent }] : []
   })
-  const others = agents.filter((a) => grants.every((g) => g.agentId !== a.id))
+  const others = agents.filter((a) => !a.dormantSince && grants.every((g) => g.agentId !== a.id))
   const alone = holders.find(({ grant }) => grant.mode === EXCLUSIVE)
   const close = () => setGiving(false)
   return (

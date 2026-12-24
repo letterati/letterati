@@ -10,8 +10,10 @@ import { when } from "@/lib/when"
 import { Actions, Why } from "@/models"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   ConnectionProblem_Kind as Problem,
+  GrantMode,
   type Space,
   SpaceState,
 } from "@rpc/letterati/v1/spaces_pb"
@@ -35,10 +37,17 @@ const registration = "~/.letterati/registration"
 export const forget = `rm ${registration}`
 
 /** How the connection stands, and what the user can do about it. */
-export function StatePart({ space: now }: { space: Space }) {
+export function StatePart({ space: now, agents }: { space: Space; agents?: Agent[] }) {
   const space = useSteady(now)
   const { id: spaceId, state, problem, retryAt, connectedAt, ending, container } = space
   const how = standing(space)
+  // A container stops with the agent that has it to itself, when the user has not
+  // stopped it anyway.
+  const alone = space.grants.find((g) => g.mode === GrantMode.EXCLUSIVE)
+  const away =
+    container && space.enabled && state === SpaceState.DISABLED
+      ? agents?.find((a) => a.id === alone?.agentId && a.dormantSince)
+      : undefined
   const failed = state === SpaceState.FAILED
   const refused = failed && problem?.kind === Problem.KEY_REFUSED
   const steps =
@@ -63,7 +72,11 @@ export function StatePart({ space: now }: { space: Space }) {
             )}
             {failed && retryAt && <Next key={timestampMs(retryAt)} at={timestampMs(retryAt)} />}
           </div>
-          {how.text && <p className="ui text-pretty">{how.text}</p>}
+          {how.text && (
+            <p className="ui text-pretty">
+              {away ? m.space_rests_text({ name: away.name }) : how.text}
+            </p>
+          )}
           {failed && problem?.detail && (
             <p className="caption wrap-anywhere text-muted-foreground">{problem.detail}</p>
           )}
@@ -77,7 +90,7 @@ export function StatePart({ space: now }: { space: Space }) {
           {state === SpaceState.KEY_LOST && (
             <Do act={() => api.renewSpaceKey({ spaceId })}>{m.space_key_new()}</Do>
           )}
-          {state === SpaceState.DISABLED && (
+          {state === SpaceState.DISABLED && !away && (
             <Do act={() => api.setSpaceEnabled({ spaceId, enabled: true })}>
               {container ? m.space_start() : m.provider_connect()}
             </Do>

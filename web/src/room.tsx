@@ -35,6 +35,12 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
   let status: ReactNode = null
   if (archived) status = m.room_is_archived()
   else if (stopped) status = m.room_is_stopped()
+  else if (
+    !codingAgent &&
+    members.length > 0 &&
+    members.every((p) => agents.find((a) => a.id === p.agentId)?.dormantSince)
+  )
+    status = m.room_all_parted()
   // One that is stuck tries again by itself, which is told elsewhere.
   else if (next && members.length > 0 && stuck.length === 0)
     status = (

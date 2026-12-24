@@ -206,3 +206,56 @@ test("a long conversation is read from its end", async ({ page }) => {
   await expect(log(page).getByText("No. 70.")).toBeInViewport()
   provider.close()
 })
+
+test("one parts from the only agent, and meets it again", async ({ page }) => {
+  const provider = await connected(page)
+  const main = page.getByRole("main")
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  const side = page.getByRole("navigation", { name: "Main" })
+
+  await page.goto("/admin/agents")
+  await main.getByRole("link", { name: "Ferney" }).click()
+  await button("Part for now").click()
+  await expect(main.getByText("Ferney stops whatever it is doing at once")).toBeVisible()
+  await button("Not now").click()
+  await expect(main.getByText("nothing wakes Ferney")).toBeVisible()
+  await button("Part for now").click()
+  await button("Part for now").click()
+  await expect(main.getByText("You and Ferney have parted for now, since")).toBeVisible()
+
+  // Its conversation is still where the way in leads, only that one cannot write.
+  await page.goto("/")
+  await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}$/)
+  await expect(log(page).getByText("You and Ferney parted for now")).toBeVisible()
+  await expect(button("Meet again")).toBeVisible()
+  await expect(box(page)).toHaveCount(0)
+  await expect(side.getByRole("button", { name: "Parted for now" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  )
+  await expect(side.getByRole("link", { name: "Ferney" })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/")
+  await side.getByRole("link", { name: "New agent" }).click()
+  await page.getByLabel("Its name").fill("Voltaire")
+  await page.getByRole("link", { name: "Back" }).click()
+  await side.getByRole("link", { name: "New agent" }).click()
+  await expect(page.getByLabel("Its name")).toHaveValue("Voltaire")
+  await page.setViewportSize({ width: 1280, height: 720 })
+
+  // It came with a machine of its own, which rests with it.
+  await page.goto("/admin/spaces")
+  await main.getByRole("link", { name: "Ferney" }).click()
+  const state = page.getByRole("region", { name: "State" })
+  await expect(state).toContainText("It is stopped while you and Ferney have parted for now")
+  await expect(state.getByRole("button")).toHaveCount(0)
+
+  provider.will({ calls: [["say", { text: "Here I am." }]] })
+  await page.getByRole("link", { name: "Back to chat" }).click()
+  await button("Meet again").click()
+  await expect(log(page).getByText("You and Ferney met again")).toBeVisible()
+  await expect(log(page).getByText("Here I am.")).toBeVisible()
+  await expect(box(page)).toBeVisible()
+  await expect(side.getByRole("button", { name: "Parted for now" })).toHaveCount(0)
+  provider.close()
+})

@@ -668,5 +668,16 @@
   "agent_moved": "{name}刚刚自己改过，它写的在「所有版本」里。现在保存，会换成你写的。",
   "agent_version_letter": "第 1 版，来自第一封信",
   "agent_version_you": "第 {version} 版，你写的",
-  "agent_version_self": "第 {version} 版，它自己写的"
+  "agent_version_self": "第 {version} 版，它自己写的",
+  "agent_part": "暂别",
+  "agent_part_text": "暂别期间，什么都不会叫醒{name}，也不会为它请求模型。对话、记忆和文件都留着，它自己的容器会停下。",
+  "agent_part_ask": "{name}会马上停下手里的事，正在运行的命令也会结束。这期间找它的，都等到你们重逢。",
+  "agent_part_not": "先不",
+  "agent_parted": "暂别中",
+  "agent_parted_since": "你和{name}从{time}起暂别。",
+  "agent_meet": "重逢",
+  "agent_has_parted": "你和{name}暂别了",
+  "agent_has_met": "你和{name}重逢了",
+  "room_all_parted": "你和这里的 Agent 都在暂别中，重逢以后才有回答。",
+  "space_rests_text": "你和{name}暂别中，所以它停着，重逢时会重新启动。里面的东西都还在。"
 }

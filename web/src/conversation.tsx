@@ -357,9 +357,8 @@ function Said({
 }
 
 /** Something nobody said: who came and went, what the room is about now or an
- * agent is called, when
- * an agent wakes by itself, and what one took from here to its own conversation
- * or the other way. */
+ * agent is called, whom the user has parted from or met again, when an agent wakes
+ * by itself, and what one took from here to its own conversation or the other way. */
 function Happened({
   line: { event, by },
   who,
@@ -396,6 +395,10 @@ function Happened({
       }
       case "named":
         return m.agent_named(body.value)
+      case "parted":
+        return m.agent_has_parted({ name: who(body.value).name })
+      case "met":
+        return m.agent_has_met({ name: who(body.value).name })
       case "joined":
         return by
           ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })

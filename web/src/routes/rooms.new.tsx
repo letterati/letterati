@@ -33,7 +33,7 @@ function New() {
   const { data, isPending } = useSpaces()
   // Nothing is to move under the finger once the page is there.
   if (!agents || isPending) return null
-  const awake = agents.filter((a) => a.awake)
+  const awake = agents.filter((a) => a.awake && !a.dormantSince)
   // A coding agent works on a machine, and needs nothing else.
   const machines = !!data?.spaces.length
   if (!machines && awake.length === 0) return <Navigate to="/" replace />
