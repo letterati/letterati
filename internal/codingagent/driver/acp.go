@@ -620,8 +620,14 @@ func (s *acpSession) stirs() {
 	s.Rests = false
 	if s.Turn == "" {
 		s.Now.Free = s.Settings.Free
-		s.begin(true)
-		s.Alone = true
+		if len(s.Written) > 0 && len(s.Background) == 0 {
+			// It was quicker than its sign: this is what it does about that, for
+			// nothing else is there that could have moved it.
+			s.took(s.Written[0].ID)
+		} else {
+			s.begin(true)
+			s.Alone = true
+		}
 	}
 	if s.Stopping {
 		// One that comes right behind its prompt gets lost.

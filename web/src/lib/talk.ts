@@ -182,5 +182,7 @@ export function useMeeting(agent: Agent | undefined): boolean | undefined {
   const sent = useOutbox(agent?.mainConversationId)
   if (!agent?.awake) return true
   if (!now) return undefined
-  return !now.more && sent.length === 0 && !now.events.some((e) => e.sentId)
+  // What they say on a messaging platform was sent from no page.
+  const answered = now.events.some((e) => !e.agentId && e.body.case === "message")
+  return !now.more && sent.length === 0 && !answered
 }

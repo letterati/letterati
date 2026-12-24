@@ -101,7 +101,7 @@ func TestOnlyTheLetterThatIsNamedIsRewritten(t *testing.T) {
 		t.Helper()
 		for _, a := range list(t, s) {
 			if a.ID == id {
-				if again, err := s.Fail(ctx, a.Member, agents.Problem{Kind: llm.KindLimit}, time.Minute); err != nil || again {
+				if again, err := s.Fail(ctx, a.Member, agents.Problem{Kind: llm.KindLimit}, time.Minute, nil); err != nil || again {
 					t.Fatal(again, err)
 				}
 			}

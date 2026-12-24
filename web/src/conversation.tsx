@@ -16,12 +16,14 @@ import {
 } from "react"
 
 import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+import { type Undelivered, Undelivered_Reason as Reason } from "@rpc/letterati/v1/im_pb"
 import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
-import { Elapsed } from "@/elapsed"
+import { Elapsed, Late } from "@/elapsed"
 import { Written } from "@/letter"
 import { api } from "@/lib/agents"
-import { type Line, lines, turnOf } from "@/lib/lines"
+import { useUndelivered } from "@/lib/im"
+import { type Line, lines, turnOf, viaOf } from "@/lib/lines"
 import type { Person } from "@/lib/mention"
 import { explain } from "@/lib/models"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
@@ -240,6 +242,10 @@ function Said({
   const said = work && !work.turns ? [] : lines(talk?.events ?? [], sent)
   const rows = weave(said, !!talk?.more, work?.turns ?? { turns: [], more: false })
   const all = rows.flatMap((row) => row.line ?? [])
+  const undelivered = useUndelivered(
+    id,
+    all.some((line) => !line.own && !!viaOf(line)),
+  )
   const { box, body, far, down, scrolled, opened, state } = useScroll(all, id, moved, talk?.more)
 
   // The light stands beside the words they said last, or where the next ones
@@ -318,6 +324,7 @@ function Said({
                 room={room || !!work}
                 article={line.by === work?.by.id}
                 live={i === lit ? live : undefined}
+                undelivered={line.event && undelivered?.get(line.event.id)}
               />
             )
           })}
@@ -409,6 +416,7 @@ function Row({
   room,
   article,
   live,
+  undelivered,
 }: {
   line: Line
   who(id: string): Person
@@ -416,6 +424,8 @@ function Row({
   /** It is by one that writes in Markdown. */
   article: boolean
   live?: RefObject<HTMLSpanElement | null>
+  /** It is not on the platform it was for. */
+  undelivered?: Undelivered
 }) {
   const { own, sent, event, follows } = line
   const state = sent && (sent.failed ? "failed" : "sending")
@@ -428,6 +438,7 @@ function Row({
         {...(own ? {} : { from: who(line.by), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
         date={dated ? when(line.at) : undefined}
+        via={viaOf(line)}
         state={state}
       >
         {event?.body.case === "letter" ? (
@@ -438,6 +449,7 @@ function Row({
           <p className="whitespace-pre-wrap">{line.text}</p>
         )}
       </Message>
+      {undelivered && <NotThere of={undelivered} platform={viaOf(line)} at={line.at} />}
       {sent?.failed && (
         <div className="mt-1 flex justify-end gap-1">
           <Button
@@ -458,6 +470,42 @@ function Row({
           </Button>
         </div>
       )}
+    </div>
+  )
+}
+
+const lost: Record<Reason, ((to: { platform: string }) => string) | undefined> = {
+  [Reason.UNSPECIFIED]: undefined,
+  [Reason.BLOCKED]: m.im_lost_blocked,
+  [Reason.REJECTED]: m.im_lost_rejected,
+  [Reason.UNKNOWN]: m.im_lost_unknown,
+  [Reason.LATE]: m.im_lost_late,
+  [Reason.UNPAIRED]: m.im_lost_unpaired,
+  [Reason.DISCONNECTED]: m.im_lost_disconnected,
+}
+
+/** Why something an agent said is not where it was sent. Most is on its way for
+ * no longer than a moment, and nothing is said about that. */
+function NotThere({
+  of: { reason, detail },
+  platform,
+  at,
+}: {
+  of: Undelivered
+  platform: string
+  at: number
+}) {
+  const why = lost[reason]
+  if (!why)
+    return (
+      <Late from={at}>
+        <p className="caption mt-0.5 pl-8 text-muted-foreground">{m.im_waits({ platform })}</p>
+      </Late>
+    )
+  return (
+    <div className="caption mt-0.5 pl-8 wrap-anywhere">
+      <p className="text-stuck">{why({ platform })}</p>
+      {detail && <p className="text-muted-foreground">{detail}</p>}
     </div>
   )
 }

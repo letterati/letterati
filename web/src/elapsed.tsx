@@ -15,6 +15,9 @@ function useSeconds(at: number, count = passed) {
   return seconds
 }
 
+/** How many seconds there are until then. */
+export const useLeft = (at: number) => useSeconds(at, left)
+
 export const span = (seconds: number) =>
   seconds < 60
     ? m.chat_seconds({ seconds })
@@ -27,7 +30,7 @@ export function Elapsed({ from }: { from: number }) {
 /** What there is to say until something begins, if that is still a while away,
  * and how long it is. */
 export function Until({ at, children }: { at: number; children: ReactNode }) {
-  const seconds = useSeconds(at, left)
+  const seconds = useLeft(at)
   if (seconds <= 5) return null
   return (
     <span className="flex justify-between gap-2.5">
@@ -52,4 +55,9 @@ export function Slow({ from }: { from: number }) {
         : m.first_slow_minutes({ minutes: Math.floor(seconds / 60), seconds: seconds % 60 })}
     </span>
   )
+}
+
+/** What there is to say once something has taken a while. */
+export function Late({ from, children }: { from: number; children: ReactNode }) {
+  return useSeconds(from) < 10 ? null : children
 }

@@ -228,7 +228,8 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 }
 
 // begin opens a context that shows some entries. In a room it tells of that as
-// it is now.
+// it is now, and in a main conversation of where else the user can speak there.
+// What changes of these is told as it does, so that the context stays the same.
 func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.Tool, seqs []int64) error {
 	var room string
 	if w.agent.Room {
@@ -237,6 +238,14 @@ func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.T
 			return err
 		}
 		room = w.voice.Room(here)
+	} else if w.r.IM != nil {
+		there, err := w.r.IM.Standing(w.ctx, tx, w.agent.ID)
+		if err != nil {
+			return err
+		}
+		if len(there) > 0 {
+			room = w.voice.Messaging(there)
+		}
 	}
 	var err error
 	w.now, err = t.Begin(w.ctx, system, room, tools, seqs)

@@ -1,0 +1,160 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// IMService is about the accounts, such as bots, by which the agents reach the
+// user on messaging platforms, and about what was sent there. What is said there
+// is said in an agent's main conversation. WatchResponse.im tells when to ask
+// again.
+//
+// Where a call fails for a reason the page can explain, the error carries an
+// IMError. An agent that is not there, or has no such account, is NotFound.
+service IMService {
+  // ListIMPlatforms lists all there are, with what an agent has on each.
+  rpc ListIMPlatforms(ListIMPlatformsRequest) returns (ListIMPlatformsResponse);
+  // ConnectTelegram gives an agent a bot, by the token BotFather hands out, once
+  // Telegram has said whose it is. A new token of the bot it has changes nothing
+  // else; another bot takes the place of the one before.
+  rpc ConnectTelegram(ConnectTelegramRequest) returns (ConnectTelegramResponse);
+  // CreateIMLink makes a link by which the user shows who they are on a platform:
+  // whoever opens it is the user there. It works once, and the ones before it do
+  // not any more. Whoever is paired stays so until it is opened.
+  rpc CreateIMLink(CreateIMLinkRequest) returns (CreateIMLinkResponse);
+  rpc UnpairIM(UnpairIMRequest) returns (UnpairIMResponse);
+  // DisconnectIM takes an account from an agent and deletes its credential. What
+  // was said stays.
+  rpc DisconnectIM(DisconnectIMRequest) returns (DisconnectIMResponse);
+  // ListUndelivered lists what agents said in a conversation that was to be sent
+  // to a platform and is not there, or not all of it: the latest thousand, the
+  // last one first. What is not among them has arrived.
+  rpc ListUndelivered(ListUndeliveredRequest) returns (ListUndeliveredResponse);
+}
+
+message ListIMPlatformsRequest {
+  string agent_id = 1;
+}
+
+message ListIMPlatformsResponse {
+  repeated IMPlatform platforms = 1;
+}
+
+message IMPlatform {
+  string id = 1;
+  // What users call it.
+  string name = 2;
+  // The agent's there; not set when it has none.
+  IMAccount account = 3;
+}
+
+message IMAccount {
+  // What the account is called there, and the name that finds it, if it has one.
+  string name = 1;
+  string handle = 2;
+  // The user there; not set until they are paired.
+  IMPerson peer = 3;
+  // What is in the way of receiving; unspecified when nothing is. The core goes
+  // on trying.
+  IMProblem problem = 4;
+  // What the platform said about it.
+  string detail = 5;
+  // Since when they are paired. Another one means that it was done anew, be it
+  // with the same person.
+  google.protobuf.Timestamp paired_at = 6;
+}
+
+message IMPerson {
+  string name = 1;
+  string handle = 2;
+}
+
+enum IMProblem {
+  IM_PROBLEM_UNSPECIFIED = 0;
+  // The platform does not accept the credential, or not any more.
+  IM_PROBLEM_REFUSED = 1;
+  // Another program receives with the same credential.
+  IM_PROBLEM_ELSEWHERE = 2;
+  // The platform hands all that is written to the account to another address.
+  IM_PROBLEM_DIVERTED = 3;
+  // The platform cannot be reached.
+  IM_PROBLEM_AWAY = 4;
+}
+
+// IMError is why a call failed.
+message IMError {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // The platform does not know the credential.
+    KIND_CREDENTIAL = 1;
+    // Another agent has this account.
+    KIND_TAKEN = 2;
+    // The platform cannot be reached.
+    KIND_UNREACHABLE = 3;
+  }
+  Kind kind = 1;
+  // The name of the agent that has it.
+  string agent = 2;
+}
+
+message ConnectTelegramRequest {
+  string agent_id = 1;
+  string token = 2;
+}
+
+message ConnectTelegramResponse {}
+
+message CreateIMLinkRequest {
+  string agent_id = 1;
+  string platform = 2;
+}
+
+message CreateIMLinkResponse {
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message UnpairIMRequest {
+  string agent_id = 1;
+  string platform = 2;
+}
+
+message UnpairIMResponse {}
+
+message DisconnectIMRequest {
+  string agent_id = 1;
+  string platform = 2;
+}
+
+message DisconnectIMResponse {}
+
+message ListUndeliveredRequest {
+  string conversation_id = 1;
+}
+
+message ListUndeliveredResponse {
+  repeated Undelivered messages = 1;
+}
+
+message Undelivered {
+  int64 event_id = 1;
+  Reason reason = 2;
+  // What the platform said.
+  string detail = 3;
+
+  enum Reason {
+    // It is still to be sent.
+    REASON_UNSPECIFIED = 0;
+    // The user does not let the account write to them, or is not there any more.
+    REASON_BLOCKED = 1;
+    // The platform did not want it.
+    REASON_REJECTED = 2;
+    // It was sent, and nobody knows whether it arrived.
+    REASON_UNKNOWN = 3;
+    // It could not be sent for a whole day.
+    REASON_LATE = 4;
+    // Nobody was paired any more, or the account was gone, before it was sent.
+    REASON_UNPAIRED = 5;
+    REASON_DISCONNECTED = 6;
+  }
+}

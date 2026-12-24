@@ -108,8 +108,9 @@ func (e Entry) Decode(v any) error {
 type Context struct {
 	ID     uuid.UUID
 	System string
-	// Room tells of the room it is in, as that was when the context began;
-	// empty in a main conversation.
+	// Room tells of the room it is in, as that was when the context began. In a
+	// main conversation it tells where else the user can speak there, and is
+	// empty when that is nowhere.
 	Room string
 	// Memory is the agent's list as it was when the context began.
 	Memory string

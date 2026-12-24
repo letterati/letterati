@@ -1,0 +1,272 @@
+package im
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/rooms"
+)
+
+const (
+	// longestSleep is how long a loop sleeps at most, in case a ring got lost
+	// with the database.
+	longestSleep = 30 * time.Second
+	// An account that does not receive tries again after firstTry, and then after
+	// twice as long each time.
+	firstTry = time.Second
+	lastTry  = time.Minute
+	// awayAfter is for how long a platform has to be out of reach before that is
+	// worth a word.
+	awayAfter = 30 * time.Second
+)
+
+// errGone means that an account is not there any more, or has another credential
+// now.
+var errGone = errors.New("the account is gone")
+
+// line is an account at work.
+type line struct {
+	sealed []byte
+	stop   context.CancelFunc
+	// done is closed once nothing is being sent any more.
+	done chan struct{}
+}
+
+// Run lets every account receive and send until ctx ends, and then waits for what
+// is being sent.
+func (s *Service) Run(ctx context.Context) {
+	lines := map[uuid.UUID]line{}
+	defer func() {
+		for _, l := range lines {
+			l.stop()
+			<-l.done
+		}
+	}()
+	swept := false
+	for ctx.Err() == nil {
+		ring := s.Bell.Next()
+		if !swept {
+			err := dbq.New(s.Pool).ForsakenOutgoing(ctx, ReasonUnknown)
+			swept = err == nil
+		}
+		rows, err := dbq.New(s.Pool).ListIMAccounts(ctx)
+		if err == nil {
+			s.keep(ctx, lines, rows)
+		} else if ctx.Err() == nil {
+			s.Log.Error("look for messaging accounts", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-ring:
+		case <-s.Clock.After(longestSleep):
+		}
+	}
+}
+
+// keep starts and stops the lines, so that they are those of the accounts there
+// are.
+func (s *Service) keep(ctx context.Context, lines map[uuid.UUID]line, rows []dbq.ImAccount) {
+	there := make(map[uuid.UUID]dbq.ImAccount, len(rows))
+	for _, r := range rows {
+		there[r.ID] = r
+	}
+	before := map[uuid.UUID]chan struct{}{}
+	for id, l := range lines {
+		if r, ok := there[id]; !ok || !bytes.Equal(r.Credential, l.sealed) {
+			l.stop()
+			before[id] = l.done
+			delete(lines, id)
+		}
+	}
+	for id, r := range there {
+		adapter := s.Adapters[r.Platform]
+		if _, ok := lines[id]; ok || adapter == nil {
+			continue
+		}
+		ctx, stop := context.WithCancel(ctx)
+		l := line{sealed: r.Credential, stop: stop, done: make(chan struct{})}
+		lines[id] = l
+		go func() {
+			defer close(l.done)
+			// Only one sends at a time, also when the credential changes.
+			if b := before[id]; b != nil {
+				<-b
+			}
+			s.work(ctx, adapter, r)
+		}()
+	}
+}
+
+// work is all that one account does.
+func (s *Service) work(ctx context.Context, adapter Adapter, r dbq.ImAccount) {
+	log := s.Log.With("platform", r.Platform, "account", r.Account)
+	c := Connection{Account: r.Account}
+	var err error
+	if c.Credential, err = s.Vault.Open(sealedAs(r.Platform, r.Account), r.Credential); err != nil {
+		// The key was lost: it has to be entered again.
+		log.Warn("a messaging account's credential does not open", "err", err)
+		s.trouble(ctx, log, r, &Trouble{Problem: ProblemRefused})
+		return
+	}
+	sending := make(chan struct{})
+	go func() {
+		defer close(sending)
+		s.send(ctx, log, adapter, r, c)
+	}()
+	s.receive(ctx, log, adapter, r, c)
+	<-sending
+}
+
+// receive lets the adapter receive, again and again.
+func (s *Service) receive(ctx context.Context, log *slog.Logger, adapter Adapter, r dbq.ImAccount, c Connection) {
+	wait, since := firstTry, time.Time{}
+	take := func(ctx context.Context, came []Incoming, cursor string) error {
+		err := s.take(ctx, log, r, came, cursor)
+		if err == nil {
+			wait, since = firstTry, time.Time{}
+		}
+		return err
+	}
+	for ctx.Err() == nil {
+		now, err := dbq.New(s.Pool).IMAccount(ctx, r.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return
+		}
+		if err == nil {
+			c.Cursor = now.Cursor
+			err = adapter.Receive(ctx, c, take)
+		}
+		if ctx.Err() != nil || errors.Is(err, errGone) {
+			return
+		}
+		if since.IsZero() {
+			since = s.Clock.Now()
+		}
+		log.Warn("a messaging account does not receive", "err", err)
+		t, known := errors.AsType[*Trouble](err)
+		if !known && s.Clock.Now().Sub(since) >= awayAfter {
+			t = &Trouble{Problem: ProblemAway}
+		}
+		if t != nil {
+			s.trouble(ctx, log, r, t)
+		}
+		if clock.Sleep(ctx, s.Clock, wait) != nil {
+			return
+		}
+		wait = min(2*wait, lastTry)
+	}
+}
+
+// trouble writes down why an account does not receive.
+func (s *Service) trouble(ctx context.Context, log *slog.Logger, r dbq.ImAccount, t *Trouble) {
+	n, err := dbq.New(s.Pool).SetIMProblem(ctx, dbq.SetIMProblemParams{
+		ID: r.ID, Credential: r.Credential, Problem: t.Problem, Detail: rooms.Plain(t.Detail, maxDetail),
+	})
+	if err != nil && ctx.Err() == nil {
+		log.Error("write down what is in the way of a messaging account", "err", err)
+	}
+	if n > 0 {
+		s.changed()
+	}
+}
+
+// take writes down what came to an account, and how far the adapter is.
+func (s *Service) take(ctx context.Context, log *slog.Logger, r dbq.ImAccount, came []Incoming, cursor string) error {
+	if len(came) == 0 {
+		// Mostly there is nothing to write, and nobody to wake for that.
+		now, err := dbq.New(s.Pool).IMAccount(ctx, r.ID)
+		if err == nil && bytes.Equal(now.Credential, r.Credential) && now.Cursor == cursor && now.Problem == "" {
+			return nil
+		}
+	}
+	return s.write(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
+		now, err := q.IMAccount(ctx, r.ID)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && !bytes.Equal(now.Credential, r.Credential) {
+			return errGone
+		}
+		if err != nil {
+			return err
+		}
+		if now.Problem != "" {
+			if _, err := q.SetIMProblem(ctx, dbq.SetIMProblemParams{ID: r.ID, Credential: r.Credential}); err != nil {
+				return err
+			}
+			if err := q.HurryOutgoing(ctx, dbq.HurryOutgoingParams{AccountID: r.ID, Now: s.Clock.Now()}); err != nil {
+				return err
+			}
+		}
+		for _, m := range came {
+			err := s.hear(ctx, tx, q, now, m)
+			if errors.Is(err, rooms.ErrInvalid) || errors.Is(err, rooms.ErrNobody) {
+				// It would be in the way for ever.
+				log.Warn("a message from a platform was passed over", "err", err)
+			} else if err != nil {
+				return fmt.Errorf("take in a message: %w", err)
+			}
+			// It may have been the one that paired somebody.
+			if now, err = q.IMAccount(ctx, r.ID); err != nil {
+				return err
+			}
+		}
+		if now.Cursor == cursor {
+			return nil
+		}
+		return q.SetIMCursor(ctx, dbq.SetIMCursorParams{ID: r.ID, Cursor: cursor})
+	})
+}
+
+// hear takes in one message. Only the user is heard, and only whoever opens a
+// link that was made here is answered: anybody can write to a bot.
+func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m Incoming) error {
+	key, now := "im:"+r.Platform+":"+r.Account+":", s.Clock.Now()
+	if m.Secret != "" {
+		l, err := q.GetIMLink(ctx, dbq.GetIMLinkParams{SecretHash: hashed(m.Secret), AccountID: r.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		say := sayPaired
+		if l.UsedAt != nil || !l.ExpiresAt.After(now) {
+			say = sayLinkOver
+		} else {
+			if err := q.UseIMLink(ctx, dbq.UseIMLinkParams{SecretHash: l.SecretHash, Now: now}); err != nil {
+				return err
+			}
+			if err := s.pair(ctx, tx, q, r, m.From); err != nil {
+				return err
+			}
+		}
+		return s.tell(ctx, q, r, key+m.ID, &m.From.ID, say)
+	}
+	if r.PeerID == nil || *r.PeerID != m.From.ID {
+		return nil
+	}
+	if m.Other {
+		if m.Group != "" {
+			key += "group:" + m.Group
+		} else {
+			key += m.ID
+		}
+		return s.tell(ctx, q, r, key, &m.From.ID, sayOnlyWords)
+	}
+	agent, err := q.MainConversation(ctx, r.AgentID)
+	if err != nil {
+		return err
+	}
+	via := s.via(r.Platform)
+	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: agent, Text: m.Text, Via: &via, Request: key + m.ID, At: m.At}, now); err != nil {
+		return err
+	}
+	return q.SetIMSpoke(ctx, dbq.SetIMSpokeParams{ID: r.ID, Now: now})
+}

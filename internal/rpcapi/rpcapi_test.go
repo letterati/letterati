@@ -22,6 +22,9 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/telegram"
+	"github.com/letterati/letterati/internal/im/telegram/telegramtest"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
@@ -42,6 +45,8 @@ type core struct {
 	auth  *auth.Service
 	clock *clock.Fake
 	pool  *pgxpool.Pool
+	bots  *telegramtest.Server
+	im    *im.Service
 }
 
 func serve(t *testing.T) *core {
@@ -61,11 +66,14 @@ func serve(t *testing.T) *core {
 	spaces := space.New(space.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring})
 	chats := rooms.New(pool, clk, ring)
 	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats})
+	bots := telegramtest.New(t)
+	tg := telegram.New(bots.URL)
+	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Adapters: map[string]im.Adapter{telegram.Platform: tg}})
 	srv := httptest.NewServer(rpcapi.Handler(rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
+		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}))
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk, pool}
+	return &core{srv, a, clk, pool, bots, messaging}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.

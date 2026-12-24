@@ -239,6 +239,9 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		var m events.Message
 		err = e.Decode(&m)
 		said := &letterativ1.Message{Text: m.Text}
+		if m.Via != nil {
+			said.Via = m.Via.Name
+		}
 		if turn, ok := strings.CutPrefix(e.RequestID, codingagent.TurnRequest); ok {
 			said.TurnId = turn
 		}

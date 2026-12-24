@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/reminders"
@@ -151,6 +152,13 @@ type words struct {
 	// when that was in the zone the reminder stays with, if it has one.
 	Due         events.Reminder
 	Zone, There string
+	// Via is where the user wrote a message, if not on the web.
+	Via *events.Via
+	// IM is what became of the agent's messaging accounts, Platforms are those it
+	// has one on, and Route is where something goes that it said.
+	IM        events.IM
+	Platforms []im.Platform
+	Route     im.Route
 }
 
 // Of speaks of one among the reminders.
@@ -195,6 +203,14 @@ func (v Voice) Space(r spacetools.Result) string {
 
 // Reminder tells what became of a call about the agent's reminders.
 func (v Voice) Reminder(r reminders.Result) string { return v.write(r.Say, words{Reminder: r}) }
+
+// Messaging tells where else than on the web the user can talk with the agent.
+func (v Voice) Messaging(on []im.Platform) string {
+	return v.write("messaging", words{Platforms: on})
+}
+
+// Sent tells the agent where something goes that it said.
+func (v Voice) Sent(r im.Route) string { return v.write("said_where", words{Route: r}) }
 
 // Nap tells the agent that it may look back, and how many characters its list
 // has.
@@ -326,6 +342,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("reminder_due", w)}, nil
 	}
+	if e.Kind == events.KindIM {
+		if err := e.Decode(&w.IM); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("im", w)}, nil
+	}
 	if v.InRoom || e.Kind == events.KindPass {
 		line, err := rooms.LineOf(*e, v.Names)
 		if err != nil {
@@ -350,7 +372,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&m); err != nil {
 			return llm.Message{}, err
 		}
-		w.Text = m.Text
+		w.Text, w.Via = m.Text, m.Via
 	case events.KindNap:
 		var n events.Nap
 		if err := e.Decode(&n); err != nil {

@@ -61,6 +61,10 @@ message Message {
   bool to_user = 3;
   // The turn of a coding agent that ended with it.
   string turn_id = 4;
+  // The messaging platform the user wrote it on, or that it is sent to as well
+  // when an agent said it, by its name; empty for the web alone. Whether it
+  // arrived there IMService.ListUndelivered tells.
+  string via = 5;
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.

@@ -1,0 +1,204 @@
+// Package telegramtest is a Bot API server for tests. It answers as Telegram
+// does, as far as this repository asks it.
+package telegramtest
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// Server has the bots of a test. Tokens and accounts are made up.
+type Server struct {
+	*httptest.Server
+	mu     sync.Mutex
+	bots   map[string]*Bot
+	ring   chan struct{}
+	answer map[string][]func(http.ResponseWriter)
+}
+
+// Bot is one of them.
+type Bot struct {
+	ID         int64
+	Name, User string
+	// Webhook is where its messages are handed to, if anywhere.
+	Webhook string
+	updates []update
+	last    int64
+	Sent    []Call
+}
+
+type update struct {
+	ID      int64 `json:"update_id"`
+	Message any   `json:"message"`
+}
+
+// Call is what a method was called with.
+type Call struct {
+	Method string
+	Params map[string]any
+}
+
+// Text is what a call says, whichever way.
+func (c Call) Text() string {
+	if rich, ok := c.Params["rich_message"].(map[string]any); ok {
+		return fmt.Sprint(rich["markdown"])
+	}
+	return fmt.Sprint(c.Params["text"])
+}
+
+// New starts a server.
+func New(t testing.TB) *Server {
+	s := &Server{bots: map[string]*Bot{}, ring: make(chan struct{}), answer: map[string][]func(http.ResponseWriter){}}
+	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
+	t.Cleanup(func() {
+		s.CloseClientConnections()
+		s.Close()
+	})
+	return s
+}
+
+// Add makes a bot with a token.
+func (s *Server) Add(token string, b Bot) {
+	s.change(func() { s.bots[token] = &b })
+}
+
+// Change changes a bot; it is gone when fn is nil.
+func (s *Server) Change(token string, fn func(*Bot)) {
+	s.change(func() {
+		if fn == nil {
+			delete(s.bots, token)
+			return
+		}
+		fn(s.bots[token])
+	})
+}
+
+// Next has a method answered otherwise, once.
+func (s *Server) Next(method string, answer func(http.ResponseWriter)) {
+	s.change(func() { s.answer[method] = append(s.answer[method], answer) })
+}
+
+// Refuse is an answer of the Bot API's that says no.
+func Refuse(code int, description string, retryAfter int) func(http.ResponseWriter) {
+	return func(w http.ResponseWriter) {
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": code, "description": description, "parameters": map[string]any{"retry_after": retryAfter}})
+	}
+}
+
+// HangUp takes the question and never answers.
+func HangUp(w http.ResponseWriter) {
+	c, _, err := http.NewResponseController(w).Hijack()
+	if err == nil {
+		_ = c.Close()
+	}
+}
+
+// Write hands messages to a bot; each is the message object's fields.
+func (s *Server) Write(token string, messages ...map[string]any) {
+	s.change(func() {
+		b := s.bots[token]
+		for _, m := range messages {
+			b.last++
+			b.updates = append(b.updates, update{b.last, m})
+		}
+	})
+}
+
+// Private is a message from somebody to a bot alone.
+func Private(id, from int64, with map[string]any) map[string]any {
+	m := map[string]any{
+		"message_id": id, "date": time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC).Unix(),
+		"from": map[string]any{"id": from, "is_bot": false, "first_name": "Kim", "username": fmt.Sprintf("kim_%d", from)}, "chat": map[string]any{"id": from, "type": "private"},
+	}
+	for k, v := range with {
+		m[k] = v
+	}
+	return m
+}
+
+// Sent is what a bot was told to send.
+func (s *Server) Sent(token string) []Call {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Call(nil), s.bots[token].Sent...)
+}
+
+func (s *Server) change(fn func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn()
+	close(s.ring)
+	s.ring = make(chan struct{})
+}
+
+func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	token, method, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/bot"), "/")
+	var params map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&params)
+	s.mu.Lock()
+	b := s.bots[token]
+	var other func(http.ResponseWriter)
+	if list := s.answer[method]; len(list) > 0 {
+		other, s.answer[method] = list[0], list[1:]
+	}
+	s.mu.Unlock()
+	switch {
+	case other != nil:
+		other(w)
+		return
+	case b == nil:
+		Refuse(http.StatusUnauthorized, "Unauthorized", 0)(w)
+		return
+	}
+	ok := func(result any) { _ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result}) }
+	switch method {
+	case "getMe":
+		ok(map[string]any{"id": b.ID, "is_bot": true, "first_name": b.Name, "username": b.User})
+	case "getWebhookInfo":
+		ok(map[string]any{"url": b.Webhook})
+	case "getUpdates":
+		offset, _ := params["offset"].(float64)
+		wait, _ := params["timeout"].(float64)
+		// Nobody waits for half a minute in a test.
+		for deadline := time.After(time.Duration(min(wait, 1)) * 200 * time.Millisecond); ; { //nolint:forbidigo // a network timeout
+			s.mu.Lock()
+			ring, hook := s.ring, b.Webhook
+			for len(b.updates) > 0 && b.updates[0].ID < int64(offset) {
+				b.updates = b.updates[1:]
+			}
+			found := append([]update{}, b.updates...)
+			s.mu.Unlock()
+			if hook != "" {
+				Refuse(http.StatusConflict, "Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first", 0)(w)
+				return
+			}
+			if len(found) > 0 || wait == 0 {
+				ok(found)
+				return
+			}
+			select {
+			case <-r.Context().Done():
+				return
+			case <-deadline:
+				ok(found)
+				return
+			case <-ring:
+			}
+		}
+	case "sendMessage", "sendRichMessage":
+		s.mu.Lock()
+		b.Sent = append(b.Sent, Call{method, params})
+		n := len(b.Sent)
+		s.mu.Unlock()
+		ok(map[string]any{"message_id": 1000 + n})
+	default:
+		Refuse(http.StatusNotFound, "Not Found: method not found", 0)(w)
+	}
+}
