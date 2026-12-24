@@ -717,3 +717,11 @@ Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。�
 {{define "coding_request"}}{{if eq .Kind "command"}}运行 {{indent .Command}}{{else if eq .Kind "edit"}}改文件：{{template "coding_files" .}}{{else}}用工具 {{.Name}}{{end}}{{if .Given}}
   内容：{{indent .Given}}{{end}}{{if .Why}}
   它说：{{indent .Why}}{{end}}{{end}}
+
+{{/* What a model is asked before it is chosen, to see whether it calls tools. */}}
+{{define "trial"}}这是在试你能不能调用工具。请调用工具 ready，word 填 yes，别的什么都不要写。{{end}}
+{{define "trial_tool"}}告诉核心你能调用工具。{{end}}
+{{define "trial_word"}}填 yes。{{end}}
+
+{{/* Takes the place of what does not fit into the context of a small model. */}}
+{{define "left_out"}}[这里被核心略去了一段：内容太长，你的模型放不下。略去的字数：{{.Text}}。]{{end}}

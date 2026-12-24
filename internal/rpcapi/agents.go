@@ -45,7 +45,7 @@ func problem(p *agents.Problem) *letterativ1.ModelProblem {
 	if p == nil {
 		return nil
 	}
-	out := modelProblem(&llm.Error{Kind: p.Kind, Provider: p.Provider})
+	out := modelProblem(&llm.Error{Kind: p.Kind, Provider: p.Provider, Name: p.Name})
 	out.Detail = p.Detail
 	return out
 }
@@ -55,9 +55,15 @@ func (s *agentService) WriteFirstLetter(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
+	own := target(req.Msg.GetModel())
+	if own != nil {
+		if err := s.Models.Tried(ctx, *own); err != nil {
+			return nil, modelError(err)
+		}
+	}
 	l := req.Msg.GetLetter()
 	err = s.Agents.Write(ctx, agents.First{
-		Agent: id, Model: target(req.Msg.GetModel()),
+		Agent: id, Model: own,
 		Letter: events.Letter{To: l.GetTo(), Text: l.GetText(), Sign: l.GetSign(), Place: l.GetPlace()},
 		About:  req.Msg.GetAbout(), Language: req.Msg.GetLanguage(), TZ: req.Msg.GetTimeZone(),
 	})

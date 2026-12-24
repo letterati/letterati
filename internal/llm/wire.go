@@ -23,8 +23,8 @@ import (
 
 // What the four wire formats share: the streamed POST, the errors, and the
 // transcript as a request needs it. The formats are in responses.go (ChatGPT,
-// OpenAI), chat.go (OpenRouter), messages.go (Anthropic) and
-// generatecontent.go (Gemini).
+// OpenAI), chat.go (OpenRouter, and with compatible.go every server that speaks
+// as OpenAI does), messages.go (Anthropic) and generatecontent.go (Gemini).
 
 // object is a JSON object of a request; its members go out sorted, so the
 // same request always has the same bytes.
@@ -33,6 +33,7 @@ type object = map[string]any
 // endpoint is where one provider's calls go.
 type endpoint struct {
 	url    string
+	access Access
 	header map[string]string
 	client *http.Client
 	log    *slog.Logger
@@ -70,7 +71,7 @@ func (e endpoint) stream(ctx context.Context, body object, onEvent func(data []b
 			// The request is not logged, and the piece of the key some
 			// answers repeat is taken out.
 			e.log.Warn("model request failed", "host", req.URL.Host, "path", req.URL.Path, "status", resp.StatusCode,
-				"body", hideKey(string(answer[:min(len(answer), 4096)])))
+				"body", e.access.hide(string(answer[:min(len(answer), 4096)])))
 		}
 		return decodeError(resp.StatusCode, resp.Header, answer)
 	}
@@ -199,7 +200,7 @@ type errorObject struct {
 // inside the response.
 func decodeError(status int, h http.Header, body []byte) *wireError {
 	var b struct {
-		Error    *errorObject    `json:"error"`
+		Error    json.RawMessage `json:"error"`
 		Detail   json.RawMessage `json:"detail"`
 		Message  string          `json:"message"`
 		Code     json.RawMessage `json:"code"`
@@ -209,8 +210,17 @@ func decodeError(status int, h http.Header, body []byte) *wireError {
 		RequestID string `json:"request_id"`
 	}
 	// A member of another type leaves the rest readable.
-	_ = json.Unmarshal(body, &b)
-	o := cmp.Or(b.Error, b.Response.Error, &errorObject{Message: b.Message, Code: b.Code})
+	broken := json.Unmarshal(body, &b)
+	o := cmp.Or(b.Response.Error, &errorObject{Message: b.Message, Code: b.Code})
+	if _, notJSON := errors.AsType[*json.SyntaxError](broken); notJSON && !bytes.Contains(body, []byte("<")) {
+		o.Message = strings.TrimSpace(string(body[:min(len(body), 500)])) // a line of text, and no web page
+	}
+	if len(b.Error) > 0 && string(b.Error) != "null" {
+		o = &errorObject{}
+		if json.Unmarshal(b.Error, o) != nil && b.Error[0] != '{' {
+			o.Message = plain(b.Error) // some servers send no more than a sentence
+		}
+	}
 	e := &wireError{
 		status: status, message: o.Message, requestID: cmp.Or(requestID(h), b.RequestID),
 		typ: cmp.Or(o.Metadata.ErrorType, o.Type, o.Status), code: plain(o.Code),
@@ -256,6 +266,27 @@ var (
 		"server", "timeout", "provider_overloaded", "provider_unavailable", "INTERNAL", "UNAVAILABLE", "DEADLINE_EXCEEDED",
 	}
 )
+
+// hide takes the key out of what a provider said.
+func (a Access) hide(s string) string {
+	// A shorter one only stands in for a key, and may be a part of any word.
+	if len(a.Key) >= 4 {
+		s = strings.ReplaceAll(s, a.Key, "…")
+	}
+	return hideKey(s)
+}
+
+// classify is that of a provider that was called with a.
+func (a Access) classify(provider string, err error) error {
+	if we, ok := errors.AsType[*wireError](err); ok {
+		we.message = a.hide(we.message)
+	}
+	err = classify(provider, err)
+	if e, ok := errors.AsType[*Error](err); ok {
+		e.Name = a.Name
+	}
+	return err
+}
 
 // classify turns a failure into an Error.
 func classify(provider string, err error) error {

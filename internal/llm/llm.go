@@ -14,6 +14,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 // Providers.
@@ -26,8 +28,19 @@ const (
 	ProviderOpenRouter = "openrouter"
 )
 
-// Providers are all of them, in the order they are shown.
+// Providers are those with a protocol or an address of their own, in the order
+// they are shown. Beside them there may be any number of compatible ones.
 var Providers = []string{ProviderChatGPT, ProviderAnthropic, ProviderOpenAI, ProviderGemini, ProviderOpenRouter}
+
+// compatible begins the id of a server that speaks Chat Completions as OpenAI
+// does. There may be several, so each has an id of its own, and a name for people.
+const compatible = "compatible:"
+
+// NewCompatible returns an id for another one.
+func NewCompatible() string { return compatible + uuid.NewString() }
+
+// IsCompatible reports whether a provider is such a server.
+func IsCompatible(provider string) bool { return strings.HasPrefix(provider, compatible) }
 
 // baseURLs are the providers' own addresses. ChatGPT's access token works on
 // OpenAI's.
@@ -41,10 +54,13 @@ var baseURLs = map[string]string{
 
 // Access is what it takes to call a provider.
 type Access struct {
-	// Key is the API key, or ChatGPT's access token.
+	// Key is the API key, or ChatGPT's access token. A compatible provider may
+	// need none.
 	Key string
 	// BaseURL replaces the provider's own address; empty keeps it.
 	BaseURL string
+	// Name is what the user calls a compatible provider.
+	Name string
 }
 
 func (a Access) base(provider string) string {
@@ -55,6 +71,9 @@ func (a Access) base(provider string) string {
 }
 
 func (a Access) header(provider string) map[string]string {
+	if a.Key == "" {
+		return nil
+	}
 	switch provider {
 	case ProviderAnthropic:
 		return map[string]string{"x-api-key": a.Key, "anthropic-version": anthropicVersion}
@@ -177,6 +196,21 @@ type Target struct {
 	Model    string
 	// Effort is the reasoning effort, empty for the model's default.
 	Effort string
+	// Context is how many tokens the model takes, the reply included; 0 where
+	// nobody said.
+	Context int
+}
+
+// maxReply caps a reply, reasoning included: some hosts' reasoning never ends.
+const maxReply = 16384
+
+// Reply is how many tokens a reply may have: no more than an eighth of what the
+// model takes, so that most of that is left for what it is shown.
+func (t Target) Reply() int {
+	if t.Context == 0 {
+		return maxReply
+	}
+	return min(t.Context/8, maxReply)
 }
 
 func (t Target) String() string { return t.Provider + ":" + t.Model }
@@ -228,6 +262,10 @@ const (
 	KindUnavailable ErrorKind = "unavailable"
 	// KindBadRequest means that the request itself was refused.
 	KindBadRequest ErrorKind = "bad_request"
+	// KindNoModel means that the provider has no such model, and KindNoTools
+	// that the model calls no tools. Only Client.Try tells these.
+	KindNoModel ErrorKind = "no_model"
+	KindNoTools ErrorKind = "no_tools"
 	// KindUnknown is anything else.
 	KindUnknown ErrorKind = "unknown"
 )
@@ -236,7 +274,9 @@ const (
 type Error struct {
 	Kind     ErrorKind
 	Provider string
-	Status   int
+	// Name is what the user calls the provider, if it is a compatible one.
+	Name   string
+	Status int
 	// Code is the provider's error code when there is one.
 	Code string
 	// RequestID is the provider's id for the request.
@@ -291,7 +331,7 @@ func (c *Client) Generate(ctx context.Context, t Target, req Request) (Result, e
 	if err != nil {
 		return Result{}, &Error{Kind: KindBadRequest, Provider: t.Provider, Err: err}
 	}
-	e := endpoint{url: access.base(t.Provider), header: access.header(t.Provider), client: c.http, log: c.log}
+	e := endpoint{url: access.base(t.Provider), access: access, header: access.header(t.Provider), client: c.http, log: c.log}
 	var res Result
 	switch t.Provider {
 	case ProviderChatGPT, ProviderOpenAI:
@@ -299,7 +339,7 @@ func (c *Client) Generate(ctx context.Context, t Target, req Request) (Result, e
 		res, err = e.responses(ctx, t, req, turns)
 	case ProviderOpenRouter:
 		e.url += "/chat/completions"
-		res, err = e.chat(ctx, t, req, turns)
+		res, err = e.chat(ctx, t, req, chatBody(t, req, turns))
 	case ProviderAnthropic:
 		e.url += "/messages"
 		res, err = e.messages(ctx, t, req, turns)
@@ -307,10 +347,15 @@ func (c *Client) Generate(ctx context.Context, t Target, req Request) (Result, e
 		e.url += "/models/" + t.Model + ":streamGenerateContent?alt=sse"
 		res, err = e.generateContent(ctx, t, req, turns)
 	default:
-		err = &Error{Kind: KindBadRequest, Err: errors.New("unknown provider")}
+		if !IsCompatible(t.Provider) {
+			err = &Error{Kind: KindBadRequest, Err: errors.New("unknown provider")}
+			break
+		}
+		e.url += "/chat/completions"
+		res, err = e.compatible(ctx, t, req, turns)
 	}
 	if err != nil {
-		return Result{}, classify(t.Provider, err)
+		return Result{}, access.classify(t.Provider, err)
 	}
 	return res, nil
 }

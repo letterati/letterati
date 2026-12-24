@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,12 +110,24 @@ var answers = map[string][]string{
 		`{"candidates":[{"content":{"parts":[{"functionCall":{"id":"c1","name":"choose","args":{"hue":40}},"thoughtSignature":"SEALED"}]},"finishReason":"STOP"}],` +
 			`"usageMetadata":{"promptTokenCount":20,"cachedContentTokenCount":4,"candidatesTokenCount":5}}`,
 	},
+	local: {
+		`{"choices":[{"delta":{"role":"assistant","content":null,"reasoning_content":"SEA"}}]}`,
+		`{"choices":[{"delta":{"reasoning_content":"LED"}}]}`,
+		`{"choices":[{"delta":{"content":"Hello"}}]}`,
+		`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"choose","arguments":"{\"hue\":"}}]}}]}`,
+		`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":" 40}"}}]},"finish_reason":"tool_calls"}]}`,
+		`{"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":4}}}`,
+		`[DONE]`,
+	},
 }
+
+// local is the id of a compatible provider.
+const local = "compatible:1"
 
 func init() { answers[llm.ProviderChatGPT] = answers[llm.ProviderOpenAI] }
 
 func TestEveryProviderIsReadAlike(t *testing.T) {
-	for _, name := range llm.Providers {
+	for _, name := range append(slices.Clone(llm.Providers), local) {
 		t.Run(name, func(t *testing.T) {
 			p := answering(t, http.StatusOK, answers[name]...)
 			var streamed strings.Builder
@@ -169,6 +182,7 @@ var sealed = map[string]json.RawMessage{
 	llm.ProviderOpenAI:     json.RawMessage(`[{"id":"rs_1","text":"","providerMetadata":{"openai":{"itemId":"rs_1","reasoningEncryptedContent":"E"}}}]`),
 	llm.ProviderOpenRouter: json.RawMessage(`[{"text":"","providerMetadata":{"openai-chat":{"reasoning_details":"[{\"type\":\"reasoning.encrypted\",\"data\":\"E\"}]"}}}]`),
 	llm.ProviderAnthropic:  json.RawMessage(`[{"text":"","providerMetadata":{"anthropic":{"signature":"E"}}}]`),
+	local:                  json.RawMessage(`[{"text":"E","format":"openai-chat-v1"}]`),
 	llm.ProviderGemini:     json.RawMessage(`[{"text":"","providerMetadata":{"google":{"callId":"c1","thoughtSignature":"E"}}}]`),
 }
 
@@ -196,6 +210,18 @@ func TestRequestsInEachFormat(t *testing.T) {
 				`{"content":"R1","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
 				`{"content":"N2","role":"developer"}]`,
 			"session_id": `"ctx-1"`,
+		},
+		// Only roles that everybody knows, in turns, and what was thought in the
+		// member it came in.
+		local: {
+			"messages": `[{"content":"S","role":"system"},{"content":"(note)\nN1\n\nU1","role":"user"},` +
+				`{"content":"A1","reasoning_content":"E","role":"assistant","tool_calls":[` +
+				`{"function":{"arguments":"{\"a\":1}","name":"t"},"id":"c1","type":"function"},` +
+				`{"function":{"arguments":"{}","name":"t"},"id":"c2","type":"function"}]},` +
+				`{"content":"R1","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
+				`{"content":"(note)\nN2","role":"user"}]`,
+			"tools":  `[{"function":{"description":"d","name":"t","parameters":{"type":"object"}},"type":"function"}]`,
+			"stream": `true`, "stream_options": `{"include_usage":true}`, "max_tokens": `16384`, "model": `"m-1"`,
 		},
 		// Its thoughts are bound to what stood before them, so none go back.
 		// The two breakpoints are what makes the next request cheap.
@@ -245,6 +271,10 @@ func TestPicturesInEachFormat(t *testing.T) {
 			`{"call_id":"c2","output":"R2","type":"function_call_output"}]`,
 		llm.ProviderOpenRouter: `[{"content":[{"text":"U","type":"text"},{"image_url":{"url":"data:image/png;base64,b25l"},"type":"image_url"}],"role":"user"},` +
 			`{"content":null,"role":"assistant","tool_calls":[{"function":{"arguments":"{}","name":"t"},"id":"c1","type":"function"},{"function":{"arguments":"{}","name":"t"},"id":"c2","type":"function"}]},` +
+			`{"content":"R1","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
+			`{"content":[{"text":"(pictures)","type":"text"},{"image_url":{"url":"data:image/png;base64,dHdv"},"type":"image_url"}],"role":"user"}]`,
+		local: `[{"content":[{"text":"U","type":"text"},{"image_url":{"url":"data:image/png;base64,b25l"},"type":"image_url"}],"role":"user"},` +
+			`{"content":"","role":"assistant","tool_calls":[{"function":{"arguments":"{}","name":"t"},"id":"c1","type":"function"},{"function":{"arguments":"{}","name":"t"},"id":"c2","type":"function"}]},` +
 			`{"content":"R1","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
 			`{"content":[{"text":"(pictures)","type":"text"},{"image_url":{"url":"data:image/png;base64,dHdv"},"type":"image_url"}],"role":"user"}]`,
 		llm.ProviderAnthropic: `[{"content":[{"text":"U","type":"text"},{"source":{"data":"b25l","media_type":"image/png","type":"base64"},"type":"image"}],"role":"user"},` +
@@ -340,6 +370,12 @@ func TestFailuresAreTold(t *testing.T) {
 		"cut off, OpenRouter":      {llm.ProviderOpenRouter, ok, `{"choices":[{"delta":{"content":"He"}}]}`, llm.KindUnavailable},
 		"cut off, Anthropic":       {llm.ProviderAnthropic, ok, `{"type":"message_start","message":{"id":"m"}}`, llm.KindUnavailable},
 		"cut off, Gemini":          {llm.ProviderGemini, ok, `{"candidates":[{"content":{"parts":[{"text":"He"}]}}]}`, llm.KindUnavailable},
+		"cut off, compatible":      {local, ok, `{"choices":[{"delta":{"content":"He"}}]}`, llm.KindUnavailable},
+		"a sentence":               {local, 400, `{"error":"no such thing"}`, llm.KindBadRequest},
+		"a sentence, mid-stream":   {local, ok, `{"error":"out of memory"}`, llm.KindUnknown},
+		"a list of what is wrong":  {local, 422, `{"detail":[{"loc":["body","x"],"msg":"extra fields not permitted"}]}`, llm.KindBadRequest},
+		"a line of text":           {local, 404, `404 page not found`, llm.KindBadRequest},
+		"nothing":                  {local, 502, ``, llm.KindUnavailable},
 		"not JSON":                 {llm.ProviderOpenAI, ok, `<html>`, llm.KindUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -13,20 +13,37 @@ import (
 // maxSummaries is how many of its latest summaries an agent sees.
 const maxSummaries = 10
 
-// fit keeps the context within MaxContext. When it is longer, the agent sums
+// limits are how long a context may be before the agent sums it up, and how much
+// of the latest it then still sees in full, both in tokens. Where the user said
+// how much a model takes, a quarter of that is left: one half of it for the reply
+// (llm.Target.Reply), and the other for what comes before the next summary, since
+// lengths are only estimated.
+func (w *wake) limits() (most, keep int) {
+	if whole := w.model.Context; whole > 0 {
+		return whole / 4 * 3, whole / 8
+	}
+	return w.r.MaxContext, w.r.Keep
+}
+
+// fit keeps the context within its limits. When it is longer, the agent sums
 // it up, and another context takes over: it shows the summaries, and the
 // latest of what was said as it was. A core that stops before that is written
 // has changed nothing, and asks again.
 func (w *wake) fit() error {
+	// Another model may have been chosen since the last step.
+	if _, err := w.target(); err != nil {
+		return err
+	}
 	size, err := w.size()
-	if err != nil || w.tried || size <= w.r.MaxContext {
+	most, latest := w.limits()
+	if err != nil || w.tried || size <= most {
 		return err
 	}
 	items, err := lasting(w.items)
 	if err != nil {
 		return err
 	}
-	kept := keep(items, w.recent(items, w.r.Keep))
+	kept := keep(items, w.recent(items, latest))
 	if len(kept) == len(items) {
 		return nil // all of it is recent; the model gets it as it is
 	}
@@ -69,13 +86,21 @@ func (w *wake) replace(tx pgx.Tx, t *timeline.Writer, s timeline.Summary, kept [
 	if err != nil {
 		return err
 	}
+	// They take no more room than half of what is kept in full, which only
+	// matters where a model takes little.
 	var show []int64
-	for _, it := range w.items {
-		if it.Kind == timeline.KindSummary {
-			show = append(show, it.Seq)
+	_, room := w.limits()
+	room /= 2
+	for i, it := range slices.Backward(w.items) {
+		if it.Kind != timeline.KindSummary {
+			continue
 		}
+		if room -= w.voice.Tokens(w.items[i : i+1]); room < 0 || len(show) == maxSummaries-1 {
+			break
+		}
+		show = append(show, it.Seq)
 	}
-	show = show[max(0, len(show)-maxSummaries+1):]
+	slices.Reverse(show)
 	for _, it := range kept {
 		show = append(show, it.Seq)
 	}
@@ -105,11 +130,12 @@ func lasting(all []timeline.Entry) ([]timeline.Entry, error) {
 }
 
 // size estimates how long the next request is: what the provider counted for
-// the last step in this context, and an estimate of what came after it. With too
-// many pictures it is too long in any case.
+// the last step in this context, and an estimate of what came after it, or of all
+// where it does not count. With too many pictures it is too long in any case.
 func (w *wake) size() (int, error) {
 	if n, bytes := w.voice.Pictures(w.items); n > manyPictures || bytes > manyPictureBytes {
-		return w.r.MaxContext + 1, nil
+		most, _ := w.limits()
+		return most + 1, nil
 	}
 	for i, it := range slices.Backward(w.items) {
 		if it.Kind != timeline.KindStep || it.Context != w.now.ID {
@@ -123,7 +149,10 @@ func (w *wake) size() (int, error) {
 			return int(s.Usage.Input+s.Usage.Output) + w.voice.Tokens(w.items[i+1:]), nil
 		}
 	}
-	return w.voice.Tokens(w.items), nil
+	if w.model.Context == 0 {
+		return w.voice.Tokens(w.items), nil // the rest is a small part of the limit
+	}
+	return w.voice.Fixed(w.now) + w.voice.Tokens(w.items), nil
 }
 
 // recent is the index of the first entry to keep as it is: the latest that

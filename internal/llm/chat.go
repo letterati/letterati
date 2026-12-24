@@ -5,20 +5,16 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"maps"
 	"slices"
 	"strings"
 )
 
-// Chat Completions, as OpenRouter speaks it. Reasoning comes and goes back
+// Chat Completions, as OpenRouter speaks it; compatible.go has what is different
+// for other servers. Reasoning comes and goes back
 // in reasoning_details, the only member that carries signatures and
 // encrypted parts.
 
 const formatChat = "openai-chat-v1"
-
-// openRouterMaxTokens caps a reply, reasoning included: some hosts'
-// reasoning never ends.
-const openRouterMaxTokens = 16384
 
 func chatBody(t Target, req Request, turns []turn) object {
 	msgs := []object{}
@@ -50,12 +46,8 @@ func chatBody(t Target, req Request, turns []turn) object {
 			if len(details) > 0 {
 				msg["reasoning_details"] = details
 			}
-			var calls []object
-			for _, c := range m.ToolCalls {
-				calls = append(calls, object{"id": c.ID, "type": "function", "function": object{"name": c.Name, "arguments": string(c.object())}})
-			}
-			if len(calls) > 0 {
-				msg["tool_calls"] = calls
+			if len(m.ToolCalls) > 0 {
+				msg["tool_calls"] = chatCalls(m.ToolCalls)
 			}
 			msgs = append(msgs, msg)
 		case RoleTool:
@@ -69,19 +61,10 @@ func chatBody(t Target, req Request, turns []turn) object {
 		}
 	}
 	body := object{
-		"model": t.Model, "messages": msgs, "max_tokens": openRouterMaxTokens,
+		"model": t.Model, "messages": msgs, "max_tokens": maxReply,
 		"stream": true, "stream_options": object{"include_usage": true}, "usage": object{"include": true},
 	}
-	if tools := functionTools(req.Tools); len(tools) > 0 {
-		wrapped := make([]object, 0, len(tools))
-		for _, f := range tools {
-			wrapped = append(wrapped, object{"type": "function", "function": f})
-		}
-		body["tools"] = wrapped
-		if req.NoTools {
-			body["tool_choice"] = "none"
-		}
-	}
+	chatTools(body, req)
 	switch {
 	case thinkingOff(t.Effort) && strings.HasPrefix(t.Model, "deepseek/"):
 		// DeepSeek has a switch of its own.
@@ -94,6 +77,29 @@ func chatBody(t Target, req Request, turns []turn) object {
 		body["session_id"] = req.CacheKey
 	}
 	return body
+}
+
+func chatTools(body object, req Request) {
+	tools := functionTools(req.Tools)
+	if len(tools) == 0 {
+		return
+	}
+	wrapped := make([]object, 0, len(tools))
+	for _, f := range tools {
+		wrapped = append(wrapped, object{"type": "function", "function": f})
+	}
+	body["tools"] = wrapped
+	if req.NoTools {
+		body["tool_choice"] = "none"
+	}
+}
+
+func chatCalls(calls []ToolCall) []object {
+	var out []object
+	for _, c := range calls {
+		out = append(out, object{"id": c.ID, "type": "function", "function": object{"name": c.Name, "arguments": string(c.object())}})
+	}
+	return out
 }
 
 // chatContent is only text where there is nothing else: not every host takes
@@ -112,16 +118,19 @@ func chatContent(text string, pictures []Picture) any {
 	return out
 }
 
-func (e endpoint) chat(ctx context.Context, t Target, req Request, turns []turn) (Result, error) {
-	type call struct{ id, name, args string }
+func (e endpoint) chat(ctx context.Context, t Target, req Request, body object) (Result, error) {
+	type call struct {
+		index          int
+		id, name, args string
+	}
 	var (
 		res     Result
 		part    = reasoningPart{Format: formatChat}
 		details []object
-		calls   = map[int]*call{}
+		calls   []*call
 		done    bool
 	)
-	err := e.stream(ctx, chatBody(t, req, turns), func(data []byte) (bool, error) {
+	err := e.stream(ctx, body, func(data []byte) (bool, error) {
 		if bytes.Equal(data, []byte("[DONE]")) {
 			done = true
 			return true, nil
@@ -150,8 +159,8 @@ func (e endpoint) chat(ctx context.Context, t Target, req Request, turns []turn)
 						Index    int    `json:"index"`
 						ID       string `json:"id"`
 						Function struct {
-							Name      string `json:"name"`
-							Arguments string `json:"arguments"`
+							Name      string          `json:"name"`
+							Arguments json.RawMessage `json:"arguments"`
 						} `json:"function"`
 					} `json:"tool_calls"`
 				} `json:"delta"`
@@ -177,18 +186,30 @@ func (e endpoint) chat(ctx context.Context, t Target, req Request, turns []turn)
 			return false, nil
 		}
 		c := chunk.Choices[0]
-		part.Text += cmp.Or(detailText(c.Delta.Details), c.Delta.Plain, c.Delta.Reasoning)
-		details = mergeDetails(details, c.Delta.Details)
+		if IsCompatible(t.Provider) {
+			part.Text += c.Delta.Plain // the only one of them that goes back
+		} else {
+			part.Text += cmp.Or(detailText(c.Delta.Details), c.Delta.Plain, c.Delta.Reasoning)
+			details = mergeDetails(details, c.Delta.Details)
+		}
 		res.Text += c.Delta.Content
 		req.delta(c.Delta.Content)
 		for _, tc := range c.Delta.ToolCalls {
-			got := calls[tc.Index]
-			if got == nil {
-				got = &call{}
-				calls[tc.Index] = got
+			// Some servers give all calls the same index, and tell them apart by
+			// their ids alone; and some send the arguments as an object.
+			var got *call
+			for _, have := range slices.Backward(calls) {
+				if have.index == tc.Index {
+					got = have
+					break
+				}
+			}
+			if got == nil || tc.ID != "" && got.id != "" && tc.ID != got.id {
+				got = &call{index: tc.Index}
+				calls = append(calls, got)
 			}
 			got.id, got.name = cmp.Or(got.id, tc.ID), cmp.Or(got.name, tc.Function.Name)
-			got.args += tc.Function.Arguments
+			got.args += plain(tc.Function.Arguments)
 		}
 		if c.FinishReason != "" {
 			// The usage may come in a later chunk, so reading goes on.
@@ -202,8 +223,8 @@ func (e endpoint) chat(ctx context.Context, t Target, req Request, turns []turn)
 	if !done {
 		return Result{}, errCut
 	}
-	for _, i := range slices.Sorted(maps.Keys(calls)) {
-		c := calls[i]
+	slices.SortStableFunc(calls, func(a, b *call) int { return cmp.Compare(a.index, b.index) })
+	for _, c := range calls {
 		res.ToolCalls = append(res.ToolCalls, newToolCall(cmp.Or(c.id, newCallID()), c.name, c.args))
 	}
 	if len(details) > 0 {

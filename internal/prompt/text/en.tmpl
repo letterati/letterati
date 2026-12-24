@@ -717,3 +717,11 @@ Waits until {{template "user" $}} approves it: {{template "coding_request" .}}{{
 {{define "coding_request"}}{{if eq .Kind "command"}}to run {{indent .Command}}{{else if eq .Kind "edit"}}to change files:{{template "coding_files" .}}{{else}}to use the tool {{.Name}}{{end}}{{if .Given}}
   With: {{indent .Given}}{{end}}{{if .Why}}
   It says: {{indent .Why}}{{end}}{{end}}
+
+{{/* What a model is asked before it is chosen, to see whether it calls tools. */}}
+{{define "trial"}}This is a test of whether you can call tools. Call the tool ready with the word yes. Do not write anything else.{{end}}
+{{define "trial_tool"}}Tells the core that you can call tools.{{end}}
+{{define "trial_word"}}The word yes.{{end}}
+
+{{/* Takes the place of what does not fit into the context of a small model. */}}
+{{define "left_out"}}[The core left something out here: this is too long for your model. Characters left out: {{.Text}}.]{{end}}

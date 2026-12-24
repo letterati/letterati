@@ -27,13 +27,17 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	if err != nil {
 		return nil, err
 	}
-	res := &letterativ1.GetModelsResponse{}
+	res := &letterativ1.GetModelsResponse{SmallestContext: models.SmallestContext}
 	for _, id := range llm.Providers {
-		p := &letterativ1.Provider{Id: id}
-		if i := slices.IndexFunc(connected, func(p models.Provider) bool { return p.ID == id }); i >= 0 {
-			p.Connected, p.Account, p.BaseUrl = true, connected[i].Account, connected[i].BaseURL
+		if !slices.ContainsFunc(connected, func(p models.Provider) bool { return p.ID == id }) {
+			res.Providers = append(res.Providers, &letterativ1.Provider{Id: id})
+			continue
 		}
-		res.Providers = append(res.Providers, p)
+		res.Providers = append(res.Providers, provider(connected[0]))
+		connected = connected[1:] // they come in the same order
+	}
+	for _, p := range connected {
+		res.Providers = append(res.Providers, provider(p))
 	}
 	for _, usage := range models.Usages {
 		if t, ok := targets[usage]; ok {
@@ -43,12 +47,30 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	return connect.NewResponse(res), nil
 }
 
+func provider(p models.Provider) *letterativ1.Provider {
+	return &letterativ1.Provider{
+		Id: p.ID, Connected: !p.Lost, Account: p.Account, BaseUrl: p.BaseURL, Compatible: llm.IsCompatible(p.ID), Name: p.Name,
+		ContextLength: int32(p.Context), //nolint:gosec // kept in 32 bits
+	}
+}
+
 func (s *modelService) Connect(ctx context.Context, req *connect.Request[letterativ1.ConnectRequest]) (*connect.Response[letterativ1.ConnectResponse], error) {
 	if err := s.Models.Connect(ctx, req.Msg.GetProvider(), req.Msg.GetKey(), req.Msg.GetBaseUrl()); err != nil {
 		return nil, modelError(err)
 	}
 	s.tryAgain(ctx)
 	return connect.NewResponse(&letterativ1.ConnectResponse{}), nil
+}
+
+func (s *modelService) ConnectCompatible(ctx context.Context, req *connect.Request[letterativ1.ConnectCompatibleRequest]) (*connect.Response[letterativ1.ConnectCompatibleResponse], error) {
+	id, err := s.Models.ConnectCompatible(ctx, models.Compatible{
+		ID: req.Msg.GetId(), Name: req.Msg.GetName(), BaseURL: req.Msg.GetBaseUrl(), Key: req.Msg.Key, Context: int(req.Msg.GetContextLength()),
+	})
+	if err != nil {
+		return nil, modelError(err)
+	}
+	s.tryAgain(ctx)
+	return connect.NewResponse(&letterativ1.ConnectCompatibleResponse{Id: id}), nil
 }
 
 func (s *modelService) StartChatGPTLogin(ctx context.Context, _ *connect.Request[letterativ1.StartChatGPTLoginRequest]) (*connect.Response[letterativ1.StartChatGPTLoginResponse], error) {
@@ -129,6 +151,13 @@ func (s *modelService) SetUsage(ctx context.Context, req *connect.Request[letter
 	return connect.NewResponse(&letterativ1.SetUsageResponse{}), nil
 }
 
+func (s *modelService) TryModel(ctx context.Context, req *connect.Request[letterativ1.TryModelRequest]) (*connect.Response[letterativ1.TryModelResponse], error) {
+	if err := s.Models.Try(ctx, llm.Target{Provider: req.Msg.GetProvider(), Model: req.Msg.GetModel()}); err != nil {
+		return nil, modelError(err)
+	}
+	return connect.NewResponse(&letterativ1.TryModelResponse{}), nil
+}
+
 // kinds are the failures the page has words for, with the code each goes out
 // with.
 var kinds = map[llm.ErrorKind]struct {
@@ -141,11 +170,13 @@ var kinds = map[llm.ErrorKind]struct {
 	llm.KindRateLimited:  {letterativ1.ModelProblem_KIND_RATE_LIMITED, connect.CodeResourceExhausted},
 	llm.KindUnavailable:  {letterativ1.ModelProblem_KIND_UNAVAILABLE, connect.CodeUnavailable},
 	llm.KindBadRequest:   {letterativ1.ModelProblem_KIND_BAD_REQUEST, connect.CodeInvalidArgument},
+	llm.KindNoModel:      {letterativ1.ModelProblem_KIND_NO_MODEL, connect.CodeFailedPrecondition},
+	llm.KindNoTools:      {letterativ1.ModelProblem_KIND_NO_TOOLS, connect.CodeFailedPrecondition},
 	llm.KindUnknown:      {letterativ1.ModelProblem_KIND_UNSPECIFIED, connect.CodeUnknown},
 }
 
 func modelProblem(e *llm.Error) *letterativ1.ModelProblem {
-	p := &letterativ1.ModelProblem{Kind: kinds[e.Kind].kind, Provider: e.Provider}
+	p := &letterativ1.ModelProblem{Kind: kinds[e.Kind].kind, Provider: e.Provider, ProviderName: e.Name}
 	if e.Err != nil {
 		p.Detail = e.Err.Error()
 	}
@@ -160,7 +191,7 @@ func modelError(err error) error {
 		}
 		return out
 	}
-	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrBaseURL) {
+	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, chatgpt.ErrNotCallback) {

@@ -1,14 +1,15 @@
 -- name: ListProviders :many
-SELECT * FROM providers;
+-- In the order they were first connected, which changing one does not change.
+SELECT * FROM providers ORDER BY connected_at, id;
 
 -- name: GetProvider :one
 SELECT * FROM providers WHERE id = @id;
 
 -- name: PutProvider :exec
-INSERT INTO providers (id, credential, account, base_url, connected_at)
-VALUES (@id, @credential, @account, @base_url, @connected_at)
+INSERT INTO providers (id, credential, account, base_url, connected_at, name, context_length)
+VALUES (@id, @credential, @account, @base_url, @connected_at, @name, @context_length)
 ON CONFLICT (id) DO UPDATE SET credential = excluded.credential, account = excluded.account,
-    base_url = excluded.base_url, connected_at = excluded.connected_at;
+    base_url = excluded.base_url, name = excluded.name, context_length = excluded.context_length;
 
 -- name: DeleteProvider :exec
 DELETE FROM providers WHERE id = @id;
@@ -18,11 +19,11 @@ SELECT * FROM usages;
 
 -- name: GetTarget :one
 -- What an agent has of its own comes before the default.
-SELECT provider, model FROM (
+SELECT provider, model, p.context_length FROM (
     SELECT 1 AS place, o.provider, o.model FROM agent_usages o WHERE o.agent_id = @agent_id AND o.usage = @usage
     UNION ALL
     SELECT 2, d.provider, d.model FROM usages d WHERE d.usage = @usage
-) AS either ORDER BY place LIMIT 1;
+) AS either JOIN providers p ON p.id = provider ORDER BY place LIMIT 1;
 
 -- name: PutOwnUsage :exec
 INSERT INTO agent_usages (agent_id, usage, provider, model) VALUES (@agent_id, @usage, @provider, @model)

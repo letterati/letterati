@@ -67,7 +67,8 @@ type Options struct {
 	IM *im.Service
 	// MaxContext is how many tokens a context may take before the agent
 	// sums it up, and Keep how many of the latest it then still sees in
-	// full. Zero means the defaults.
+	// full. Zero means the defaults. They are for the models of which nobody
+	// said how much they take; see limits.
 	MaxContext, Keep int
 }
 
@@ -290,7 +291,7 @@ func (r *Runner) safely(ctx context.Context, member uuid.UUID) (err error) {
 func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, wait time.Duration) (bool, error) {
 	problem := agents.Problem{Kind: llm.KindUnknown}
 	if e, ok := errors.AsType[*llm.Error](cause); ok {
-		problem.Kind, problem.Provider = e.Kind, e.Provider
+		problem.Kind, problem.Provider, problem.Name = e.Kind, e.Provider, e.Name
 		if e.Err != nil {
 			problem.Detail = e.Err.Error()
 		}

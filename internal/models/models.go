@@ -5,6 +5,7 @@
 package models
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -39,11 +40,32 @@ var ErrUnknown = errors.New("no such provider, use or agent")
 // ErrBaseURL means that a base URL cannot be one.
 var ErrBaseURL = errors.New("a base URL is a full http or https address, without a query")
 
+// ErrCompatible means that a compatible provider lacks a name, or that its models
+// take too little for an agent.
+var ErrCompatible = fmt.Errorf("a compatible provider has a name of at most %d characters, and models that take %d tokens or more", maxName, SmallestContext)
+
+const (
+	maxName = 60
+	// SmallestContext is how many tokens a model has to take. The instructions
+	// and tools of an agent with Spaces and rooms have about 6,500 and its memory
+	// list up to 10,000. What is left has to hold a reply, the latest summaries,
+	// and enough of a conversation that it can go on for a while before it is
+	// summed up again; a test in internal/wake counts it. Models are mostly set to
+	// this or to half of it, and with half a full list would not fit.
+	SmallestContext = 32_000
+)
+
 // Provider is one that is connected.
 type Provider struct {
 	ID      string
 	Account string
 	BaseURL string
+	// Name and Context are those of a compatible one; see Compatible.
+	Name    string
+	Context int
+	// Lost says that a compatible one's key no longer opens. Everything else
+	// about it is known, so it is still there to be connected again.
+	Lost bool
 }
 
 // Service keeps the providers and uses.
@@ -51,6 +73,7 @@ type Service struct {
 	pool    *pgxpool.Pool
 	vault   *vault.Vault
 	chatgpt *chatgpt.Client
+	client  *llm.Client
 	clock   clock.Clock
 	log     *slog.Logger
 
@@ -64,31 +87,42 @@ type Service struct {
 	listing sync.Mutex
 	sees    map[string]bool
 	listed  time.Time
+	// tried are the models of compatible providers that called a tool.
+	tried map[llm.Target]bool
 }
 
 // New returns the service.
 func New(pool *pgxpool.Pool, v *vault.Vault, c clock.Clock, log *slog.Logger) *Service {
-	return &Service{pool: pool, vault: v, chatgpt: chatgpt.New(c), clock: c, log: log}
+	s := &Service{pool: pool, vault: v, chatgpt: chatgpt.New(c), clock: c, log: log, tried: map[llm.Target]bool{}}
+	s.client = llm.NewClient(s.Access, log)
+	return s
 }
 
-// Providers lists the connected ones in llm's order. One whose credential no
-// longer opens counts as not connected: it has to be entered again.
+// Providers lists the connected ones in llm's order, and then the compatible ones,
+// the oldest first. One whose credential no longer opens counts as not connected:
+// it has to be entered again.
 func (s *Service) Providers(ctx context.Context) ([]Provider, error) {
 	rows, err := dbq.New(s.pool).ListProviders(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list the providers: %w", err)
 	}
+	place := func(r dbq.Provider) int {
+		if i := slices.Index(llm.Providers, r.ID); i >= 0 {
+			return i
+		}
+		return len(llm.Providers)
+	}
+	slices.SortStableFunc(rows, func(a, b dbq.Provider) int { return cmp.Compare(place(a), place(b)) })
 	var out []Provider
-	for _, id := range llm.Providers {
-		i := slices.IndexFunc(rows, func(r dbq.Provider) bool { return r.ID == id })
-		if i < 0 {
-			continue
+	for _, r := range rows {
+		_, lost := s.vault.Open(sealName(r.ID), r.Credential)
+		if lost != nil {
+			s.log.Warn("a provider's credential does not open; it has to be connected again", "provider", r.ID)
+			if !llm.IsCompatible(r.ID) {
+				continue
+			}
 		}
-		if _, err := s.vault.Open(sealName(id), rows[i].Credential); err != nil {
-			s.log.Warn("a provider's credential does not open; it has to be connected again", "provider", id)
-			continue
-		}
-		out = append(out, Provider{ID: id, Account: rows[i].Account, BaseURL: rows[i].BaseURL})
+		out = append(out, Provider{ID: r.ID, Account: r.Account, BaseURL: r.BaseURL, Name: r.Name, Context: int(r.ContextLength), Lost: lost != nil})
 	}
 	return out, nil
 }
@@ -116,7 +150,9 @@ func (s *Service) connect(ctx context.Context, row dbq.PutProviderParams, access
 	row.Credential, row.ConnectedAt = s.vault.Seal(sealName(row.ID), credential), s.clock.Now()
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		if err := q.PutProvider(ctx, row); err != nil || len(list) == 0 {
+		// A compatible one's list says nothing about what its models are good
+		// for: the user chooses, and that is tried.
+		if err := q.PutProvider(ctx, row); err != nil || len(list) == 0 || llm.IsCompatible(row.ID) {
 			return err
 		}
 		for _, usage := range Usages {
@@ -169,7 +205,7 @@ func (s *Service) Access(ctx context.Context, provider string) (llm.Access, erro
 	if provider == llm.ProviderChatGPT {
 		return s.chatGPTAccess(ctx, key)
 	}
-	return llm.Access{Key: string(key), BaseURL: row.BaseURL}, nil
+	return llm.Access{Key: string(key), BaseURL: row.BaseURL, Name: row.Name}, nil
 }
 
 // Target is the model that serves an agent for a use: its own, or else the
@@ -182,7 +218,7 @@ func (s *Service) Target(ctx context.Context, agent uuid.UUID, usage string) (ll
 	if err != nil {
 		return llm.Target{}, fmt.Errorf("read the model of agent %s: %w", agent, err)
 	}
-	return llm.Target{Provider: r.Provider, Model: r.Model}, nil
+	return llm.Target{Provider: r.Provider, Model: r.Model, Context: int(r.ContextLength)}, nil
 }
 
 // keepList is how long the word of OpenRouter's list counts.
@@ -190,7 +226,8 @@ const keepList = 24 * time.Hour
 
 // Sees reports whether a model takes pictures, as far as anybody knows. All that
 // the vendors themselves offer to talk with do, and one that does not refuses the
-// request. OpenRouter has many that do not, and says so.
+// request. A compatible provider has no way to say, so it is found out the same
+// way (internal/wake). OpenRouter has many that do not, and says so.
 func (s *Service) Sees(ctx context.Context, t llm.Target) bool {
 	if t.Provider != llm.ProviderOpenRouter {
 		return true
@@ -212,12 +249,18 @@ func (s *Service) Sees(ctx context.Context, t llm.Target) bool {
 }
 
 // SetOwn gives an agent a model of its own for a use, or with nil the default
-// again. The model's provider has to be connected.
+// again. The model's provider has to be connected, and a compatible one's is
+// tried first.
 func (s *Service) SetOwn(ctx context.Context, agent uuid.UUID, usage string, t *llm.Target) error {
+	if t != nil {
+		if err := s.Try(ctx, *t); err != nil {
+			return err
+		}
+	}
 	return SetOwn(ctx, s.pool, agent, usage, t)
 }
 
-// SetOwn is the Service's, within a transaction.
+// SetOwn is the Service's, within a transaction, and so without a try.
 func SetOwn(ctx context.Context, db dbq.DBTX, agent uuid.UUID, usage string, t *llm.Target) error {
 	q := dbq.New(db)
 	if t == nil {
@@ -260,10 +303,13 @@ func (s *Service) Targets(ctx context.Context) (map[string]llm.Target, error) {
 }
 
 // SetTarget chooses the default model of a use. Its provider has to be
-// connected.
+// connected, and a compatible one's model is tried first.
 func (s *Service) SetTarget(ctx context.Context, usage string, t llm.Target) error {
 	if !slices.Contains(Usages, usage) || t.Model == "" {
 		return ErrUnknown
+	}
+	if err := s.Try(ctx, t); err != nil {
+		return err
 	}
 	return chosen(t.Provider, dbq.New(s.pool).PutUsage(ctx, dbq.PutUsageParams{Usage: usage, Provider: t.Provider, Model: t.Model}))
 }

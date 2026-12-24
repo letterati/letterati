@@ -5,8 +5,10 @@ package prompt
 
 import (
 	"embed"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"text/template"
 	"time"
@@ -144,6 +146,9 @@ type Voice struct {
 	// see them.
 	Blind  bool
 	Hidden map[uuid.UUID]bool
+	// Longest is how many characters of an entry the agent is shown, where not
+	// all of the context fits into its model; 0 for all.
+	Longest int
 }
 
 // Shows reports whether the agent sees a picture.
@@ -323,7 +328,41 @@ func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) 
 	return req, nil
 }
 
+// message is an entry as a model is shown it.
 func (v Voice) message(it timeline.Entry) (llm.Message, error) {
+	m, err := v.whole(it)
+	if err != nil || v.Longest == 0 {
+		return m, err
+	}
+	m.Text = v.shorten(m.Text)
+	if m.Result != nil {
+		m.Result.Text = v.shorten(m.Result.Text)
+	}
+	m.ToolCalls = slices.Clone(m.ToolCalls)
+	for i, c := range m.ToolCalls {
+		if len(c.Args) > v.Longest { // half of them would be no JSON
+			m.ToolCalls[i].Args = nil
+		}
+	}
+	if slices.ContainsFunc(m.Reasoning, func(r llm.Reasoning) bool { return len(r.Data) > v.Longest }) {
+		m.Reasoning = nil
+	}
+	return m, nil
+}
+
+// shorten leaves out the middle of a text that is too long. Where it comes from
+// stands at its beginning.
+func (v Voice) shorten(text string) string {
+	r := []rune(text)
+	left := len(r) - v.Longest
+	if left <= 0 {
+		return text
+	}
+	half := v.Longest / 2
+	return string(r[:half]) + "\n" + v.write("left_out", words{Text: strconv.Itoa(left)}) + "\n" + string(r[len(r)-half:])
+}
+
+func (v Voice) whole(it timeline.Entry) (llm.Message, error) {
 	switch it.Kind {
 	case timeline.KindHeard:
 		return v.heard(it.Event)
@@ -430,6 +469,26 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
 	}
 	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(w.Files)}, nil
+}
+
+// Fixed estimates how long the part of a request is that comes before the entries.
+func (v Voice) Fixed(c timeline.Context) int {
+	total := around + tokens(c.System) + tokens(c.Room) + tokens(c.Memory)
+	for _, t := range c.Tools {
+		total += around + tokens(t.Name+t.Description+string(t.Parameters))
+	}
+	return total
+}
+
+// Trial asks a model to call a tool, in words that are nobody's.
+func Trial() llm.Request {
+	v := Voice{}
+	word, _ := json.Marshal(v.Say("trial_word")) // a string always encodes
+	return llm.Request{
+		Messages: []llm.Message{{Role: llm.RoleUser, Text: v.Say("trial")}},
+		Tools: []llm.Tool{{Name: "ready", Description: v.Say("trial_tool"), Parameters: json.RawMessage(
+			`{"type":"object","properties":{"word":{"type":"string","description":` + string(word) + `}},"required":["word"],"additionalProperties":false}`)}},
+	}
 }
 
 // around is for what a provider puts around a message.

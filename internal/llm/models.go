@@ -50,10 +50,13 @@ func Models(ctx context.Context, provider string, access Access) ([]Model, error
 	case ProviderOpenRouter:
 		models, err = l.openRouter(ctx)
 	default:
-		return nil, &Error{Kind: KindBadRequest, Provider: provider}
+		if !IsCompatible(provider) {
+			return nil, &Error{Kind: KindBadRequest, Provider: provider}
+		}
+		models, err = l.compatible(ctx)
 	}
 	if err != nil {
-		return nil, classify(provider, err)
+		return nil, access.classify(provider, err)
 	}
 	slices.SortStableFunc(models, func(a, b Model) int { return cmp.Compare(rank(provider, a), rank(provider, b)) })
 	return models, nil

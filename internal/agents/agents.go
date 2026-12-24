@@ -78,6 +78,9 @@ func (a Agent) asleep() bool { return !a.Awake && a.Problem != nil }
 type Problem struct {
 	Kind     llm.ErrorKind `json:"kind"`
 	Provider string        `json:"provider,omitempty"`
+	// Name is what the user calls the provider, if it is a compatible one: it
+	// may be gone by the time this is read.
+	Name string `json:"name,omitempty"`
 	// Detail is what the provider said.
 	Detail string `json:"detail,omitempty"`
 	// Told says that the user was told of it where they do not see the page. It

@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/models.proto.
  */
 export const file_letterati_v1_models: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvbW9kZWxzLnByb3RvEgxsZXR0ZXJhdGkudjEiEgoQR2V0TW9kZWxzUmVxdWVzdCJjChFHZXRNb2RlbHNSZXNwb25zZRIpCglwcm92aWRlcnMYASADKAsyFi5sZXR0ZXJhdGkudjEuUHJvdmlkZXISIwoGdXNhZ2VzGAIgAygLMhMubGV0dGVyYXRpLnYxLlVzYWdlIkwKCFByb3ZpZGVyEgoKAmlkGAEgASgJEhEKCWNvbm5lY3RlZBgCIAEoCBIPCgdhY2NvdW50GAMgASgJEhAKCGJhc2VfdXJsGAQgASgJIjQKBVVzYWdlEgoKAmlkGAEgASgJEhAKCHByb3ZpZGVyGAIgASgJEg0KBW1vZGVsGAMgASgJIkEKDkNvbm5lY3RSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEgsKA2tleRgCIAEoCRIQCghiYXNlX3VybBgDIAEoCSIRCg9Db25uZWN0UmVzcG9uc2UiGgoYU3RhcnRDaGF0R1BUTG9naW5SZXF1ZXN0IjIKGVN0YXJ0Q2hhdEdQVExvZ2luUmVzcG9uc2USFQoNYXV0aG9yaXplX3VybBgBIAEoCSIxChlGaW5pc2hDaGF0R1BUTG9naW5SZXF1ZXN0EhQKDGNhbGxiYWNrX3VybBgBIAEoCSIcChpGaW5pc2hDaGF0R1BUTG9naW5SZXNwb25zZSIlChFEaXNjb25uZWN0UmVxdWVzdBIQCghwcm92aWRlchgBIAEoCSIUChJEaXNjb25uZWN0UmVzcG9uc2UiLQoZTGlzdFByb3ZpZGVyTW9kZWxzUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCSJ/ChpMaXN0UHJvdmlkZXJNb2RlbHNSZXNwb25zZRI+CgZtb2RlbHMYASADKAsyLi5sZXR0ZXJhdGkudjEuTGlzdFByb3ZpZGVyTW9kZWxzUmVzcG9uc2UuTW9kZWwaIQoFTW9kZWwSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSI1Cg9TZXRVc2FnZVJlcXVlc3QSIgoFdXNhZ2UYASABKAsyEy5sZXR0ZXJhdGkudjEuVXNhZ2UiEgoQU2V0VXNhZ2VSZXNwb25zZSL4AQoMTW9kZWxQcm9ibGVtEi0KBGtpbmQYASABKA4yHy5sZXR0ZXJhdGkudjEuTW9kZWxQcm9ibGVtLktpbmQSEAoIcHJvdmlkZXIYAiABKAkSDgoGZGV0YWlsGAMgASgJIpYBCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABIWChJLSU5EX05PVF9DT05ORUNURUQQARINCglLSU5EX0FVVEgQAhIOCgpLSU5EX0xJTUlUEAMSFQoRS0lORF9SQVRFX0xJTUlURUQQBBIUChBLSU5EX1VOQVZBSUxBQkxFEAUSFAoQS0lORF9CQURfUkVRVUVTVBAGMvgECgxNb2RlbFNlcnZpY2USTAoJR2V0TW9kZWxzEh4ubGV0dGVyYXRpLnYxLkdldE1vZGVsc1JlcXVlc3QaHy5sZXR0ZXJhdGkudjEuR2V0TW9kZWxzUmVzcG9uc2USRgoHQ29ubmVjdBIcLmxldHRlcmF0aS52MS5Db25uZWN0UmVxdWVzdBodLmxldHRlcmF0aS52MS5Db25uZWN0UmVzcG9uc2USZAoRU3RhcnRDaGF0R1BUTG9naW4SJi5sZXR0ZXJhdGkudjEuU3RhcnRDaGF0R1BUTG9naW5SZXF1ZXN0GicubGV0dGVyYXRpLnYxLlN0YXJ0Q2hhdEdQVExvZ2luUmVzcG9uc2USZwoSRmluaXNoQ2hhdEdQVExvZ2luEicubGV0dGVyYXRpLnYxLkZpbmlzaENoYXRHUFRMb2dpblJlcXVlc3QaKC5sZXR0ZXJhdGkudjEuRmluaXNoQ2hhdEdQVExvZ2luUmVzcG9uc2USTwoKRGlzY29ubmVjdBIfLmxldHRlcmF0aS52MS5EaXNjb25uZWN0UmVxdWVzdBogLmxldHRlcmF0aS52MS5EaXNjb25uZWN0UmVzcG9uc2USZwoSTGlzdFByb3ZpZGVyTW9kZWxzEicubGV0dGVyYXRpLnYxLkxpc3RQcm92aWRlck1vZGVsc1JlcXVlc3QaKC5sZXR0ZXJhdGkudjEuTGlzdFByb3ZpZGVyTW9kZWxzUmVzcG9uc2USSQoIU2V0VXNhZ2USHS5sZXR0ZXJhdGkudjEuU2V0VXNhZ2VSZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLlNldFVzYWdlUmVzcG9uc2VCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC01vZGVsc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z");
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvbW9kZWxzLnByb3RvEgxsZXR0ZXJhdGkudjEiEgoQR2V0TW9kZWxzUmVxdWVzdCJ9ChFHZXRNb2RlbHNSZXNwb25zZRIpCglwcm92aWRlcnMYASADKAsyFi5sZXR0ZXJhdGkudjEuUHJvdmlkZXISIwoGdXNhZ2VzGAIgAygLMhMubGV0dGVyYXRpLnYxLlVzYWdlEhgKEHNtYWxsZXN0X2NvbnRleHQYAyABKAUihgEKCFByb3ZpZGVyEgoKAmlkGAEgASgJEhEKCWNvbm5lY3RlZBgCIAEoCBIPCgdhY2NvdW50GAMgASgJEhAKCGJhc2VfdXJsGAQgASgJEhIKCmNvbXBhdGlibGUYBSABKAgSDAoEbmFtZRgGIAEoCRIWCg5jb250ZXh0X2xlbmd0aBgHIAEoBSI0CgVVc2FnZRIKCgJpZBgBIAEoCRIQCghwcm92aWRlchgCIAEoCRINCgVtb2RlbBgDIAEoCSJBCg5Db25uZWN0UmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRILCgNrZXkYAiABKAkSEAoIYmFzZV91cmwYAyABKAkiEQoPQ29ubmVjdFJlc3BvbnNlIngKGENvbm5lY3RDb21wYXRpYmxlUmVxdWVzdBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCGJhc2VfdXJsGAMgASgJEhAKA2tleRgEIAEoCUgAiAEBEhYKDmNvbnRleHRfbGVuZ3RoGAUgASgFQgYKBF9rZXkiJwoZQ29ubmVjdENvbXBhdGlibGVSZXNwb25zZRIKCgJpZBgBIAEoCSIaChhTdGFydENoYXRHUFRMb2dpblJlcXVlc3QiMgoZU3RhcnRDaGF0R1BUTG9naW5SZXNwb25zZRIVCg1hdXRob3JpemVfdXJsGAEgASgJIjEKGUZpbmlzaENoYXRHUFRMb2dpblJlcXVlc3QSFAoMY2FsbGJhY2tfdXJsGAEgASgJIhwKGkZpbmlzaENoYXRHUFRMb2dpblJlc3BvbnNlIiUKEURpc2Nvbm5lY3RSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIhQKEkRpc2Nvbm5lY3RSZXNwb25zZSItChlMaXN0UHJvdmlkZXJNb2RlbHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIn8KGkxpc3RQcm92aWRlck1vZGVsc1Jlc3BvbnNlEj4KBm1vZGVscxgBIAMoCzIuLmxldHRlcmF0aS52MS5MaXN0UHJvdmlkZXJNb2RlbHNSZXNwb25zZS5Nb2RlbBohCgVNb2RlbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJIjUKD1NldFVzYWdlUmVxdWVzdBIiCgV1c2FnZRgBIAEoCzITLmxldHRlcmF0aS52MS5Vc2FnZSISChBTZXRVc2FnZVJlc3BvbnNlIjIKD1RyeU1vZGVsUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCSISChBUcnlNb2RlbFJlc3BvbnNlIrUCCgxNb2RlbFByb2JsZW0SLQoEa2luZBgBIAEoDjIfLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0uS2luZBIQCghwcm92aWRlchgCIAEoCRIOCgZkZXRhaWwYAyABKAkSFQoNcHJvdmlkZXJfbmFtZRgEIAEoCSK8AQoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASFgoSS0lORF9OT1RfQ09OTkVDVEVEEAESDQoJS0lORF9BVVRIEAISDgoKS0lORF9MSU1JVBADEhUKEUtJTkRfUkFURV9MSU1JVEVEEAQSFAoQS0lORF9VTkFWQUlMQUJMRRAFEhQKEEtJTkRfQkFEX1JFUVVFU1QQBhIRCg1LSU5EX05PX01PREVMEAcSEQoNS0lORF9OT19UT09MUxAIMqkGCgxNb2RlbFNlcnZpY2USTAoJR2V0TW9kZWxzEh4ubGV0dGVyYXRpLnYxLkdldE1vZGVsc1JlcXVlc3QaHy5sZXR0ZXJhdGkudjEuR2V0TW9kZWxzUmVzcG9uc2USRgoHQ29ubmVjdBIcLmxldHRlcmF0aS52MS5Db25uZWN0UmVxdWVzdBodLmxldHRlcmF0aS52MS5Db25uZWN0UmVzcG9uc2USZAoRQ29ubmVjdENvbXBhdGlibGUSJi5sZXR0ZXJhdGkudjEuQ29ubmVjdENvbXBhdGlibGVSZXF1ZXN0GicubGV0dGVyYXRpLnYxLkNvbm5lY3RDb21wYXRpYmxlUmVzcG9uc2USZAoRU3RhcnRDaGF0R1BUTG9naW4SJi5sZXR0ZXJhdGkudjEuU3RhcnRDaGF0R1BUTG9naW5SZXF1ZXN0GicubGV0dGVyYXRpLnYxLlN0YXJ0Q2hhdEdQVExvZ2luUmVzcG9uc2USZwoSRmluaXNoQ2hhdEdQVExvZ2luEicubGV0dGVyYXRpLnYxLkZpbmlzaENoYXRHUFRMb2dpblJlcXVlc3QaKC5sZXR0ZXJhdGkudjEuRmluaXNoQ2hhdEdQVExvZ2luUmVzcG9uc2USTwoKRGlzY29ubmVjdBIfLmxldHRlcmF0aS52MS5EaXNjb25uZWN0UmVxdWVzdBogLmxldHRlcmF0aS52MS5EaXNjb25uZWN0UmVzcG9uc2USZwoSTGlzdFByb3ZpZGVyTW9kZWxzEicubGV0dGVyYXRpLnYxLkxpc3RQcm92aWRlck1vZGVsc1JlcXVlc3QaKC5sZXR0ZXJhdGkudjEuTGlzdFByb3ZpZGVyTW9kZWxzUmVzcG9uc2USSQoIU2V0VXNhZ2USHS5sZXR0ZXJhdGkudjEuU2V0VXNhZ2VSZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLlNldFVzYWdlUmVzcG9uc2USSQoIVHJ5TW9kZWwSHS5sZXR0ZXJhdGkudjEuVHJ5TW9kZWxSZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLlRyeU1vZGVsUmVzcG9uc2VCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC01vZGVsc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z");
 
 /**
  * @generated from message letterati.v1.GetModelsRequest
@@ -31,7 +31,8 @@ export const GetModelsRequestSchema: GenMessage<GetModelsRequest> = /*@__PURE__*
  */
 export type GetModelsResponse = Message<"letterati.v1.GetModelsResponse"> & {
   /**
-   * Every provider there is, connected or not.
+   * Every provider there is, connected or not, and then the compatible ones,
+   * which are there as long as they are connected.
    *
    * @generated from field: repeated letterati.v1.Provider providers = 1;
    */
@@ -43,6 +44,13 @@ export type GetModelsResponse = Message<"letterati.v1.GetModelsResponse"> & {
    * @generated from field: repeated letterati.v1.Usage usages = 2;
    */
   usages: Usage[];
+
+  /**
+   * How many tokens a compatible provider's models have to take.
+   *
+   * @generated from field: int32 smallest_context = 3;
+   */
+  smallestContext: number;
 };
 
 /**
@@ -57,7 +65,8 @@ export const GetModelsResponseSchema: GenMessage<GetModelsResponse> = /*@__PURE_
  */
 export type Provider = Message<"letterati.v1.Provider"> & {
   /**
-   * "chatgpt", "anthropic", "openai", "gemini" or "openrouter".
+   * "chatgpt", "anthropic", "openai", "gemini" or "openrouter", or the id that
+   * the core gave a compatible one.
    *
    * @generated from field: string id = 1;
    */
@@ -81,6 +90,24 @@ export type Provider = Message<"letterati.v1.Provider"> & {
    * @generated from field: string base_url = 4;
    */
   baseUrl: string;
+
+  /**
+   * Only a compatible one has these: what the user calls it, and how many tokens
+   * its models take, or 0 when they did not say.
+   *
+   * @generated from field: bool compatible = 5;
+   */
+  compatible: boolean;
+
+  /**
+   * @generated from field: string name = 6;
+   */
+  name: string;
+
+  /**
+   * @generated from field: int32 context_length = 7;
+   */
+  contextLength: number;
 };
 
 /**
@@ -160,6 +187,64 @@ export const ConnectResponseSchema: GenMessage<ConnectResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_models, 5);
 
 /**
+ * @generated from message letterati.v1.ConnectCompatibleRequest
+ */
+export type ConnectCompatibleRequest = Message<"letterati.v1.ConnectCompatibleRequest"> & {
+  /**
+   * The one to change; empty for another one.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string base_url = 3;
+   */
+  baseUrl: string;
+
+  /**
+   * Empty for a server that wants none; absent to keep the one there is.
+   *
+   * @generated from field: optional string key = 4;
+   */
+  key?: string | undefined;
+
+  /**
+   * @generated from field: int32 context_length = 5;
+   */
+  contextLength: number;
+};
+
+/**
+ * Describes the message letterati.v1.ConnectCompatibleRequest.
+ * Use `create(ConnectCompatibleRequestSchema)` to create a new message.
+ */
+export const ConnectCompatibleRequestSchema: GenMessage<ConnectCompatibleRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 6);
+
+/**
+ * @generated from message letterati.v1.ConnectCompatibleResponse
+ */
+export type ConnectCompatibleResponse = Message<"letterati.v1.ConnectCompatibleResponse"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message letterati.v1.ConnectCompatibleResponse.
+ * Use `create(ConnectCompatibleResponseSchema)` to create a new message.
+ */
+export const ConnectCompatibleResponseSchema: GenMessage<ConnectCompatibleResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 7);
+
+/**
  * @generated from message letterati.v1.StartChatGPTLoginRequest
  */
 export type StartChatGPTLoginRequest = Message<"letterati.v1.StartChatGPTLoginRequest"> & {
@@ -170,7 +255,7 @@ export type StartChatGPTLoginRequest = Message<"letterati.v1.StartChatGPTLoginRe
  * Use `create(StartChatGPTLoginRequestSchema)` to create a new message.
  */
 export const StartChatGPTLoginRequestSchema: GenMessage<StartChatGPTLoginRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 6);
+  messageDesc(file_letterati_v1_models, 8);
 
 /**
  * @generated from message letterati.v1.StartChatGPTLoginResponse
@@ -187,7 +272,7 @@ export type StartChatGPTLoginResponse = Message<"letterati.v1.StartChatGPTLoginR
  * Use `create(StartChatGPTLoginResponseSchema)` to create a new message.
  */
 export const StartChatGPTLoginResponseSchema: GenMessage<StartChatGPTLoginResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 7);
+  messageDesc(file_letterati_v1_models, 9);
 
 /**
  * @generated from message letterati.v1.FinishChatGPTLoginRequest
@@ -206,7 +291,7 @@ export type FinishChatGPTLoginRequest = Message<"letterati.v1.FinishChatGPTLogin
  * Use `create(FinishChatGPTLoginRequestSchema)` to create a new message.
  */
 export const FinishChatGPTLoginRequestSchema: GenMessage<FinishChatGPTLoginRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 8);
+  messageDesc(file_letterati_v1_models, 10);
 
 /**
  * @generated from message letterati.v1.FinishChatGPTLoginResponse
@@ -219,7 +304,7 @@ export type FinishChatGPTLoginResponse = Message<"letterati.v1.FinishChatGPTLogi
  * Use `create(FinishChatGPTLoginResponseSchema)` to create a new message.
  */
 export const FinishChatGPTLoginResponseSchema: GenMessage<FinishChatGPTLoginResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 9);
+  messageDesc(file_letterati_v1_models, 11);
 
 /**
  * @generated from message letterati.v1.DisconnectRequest
@@ -236,7 +321,7 @@ export type DisconnectRequest = Message<"letterati.v1.DisconnectRequest"> & {
  * Use `create(DisconnectRequestSchema)` to create a new message.
  */
 export const DisconnectRequestSchema: GenMessage<DisconnectRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 10);
+  messageDesc(file_letterati_v1_models, 12);
 
 /**
  * @generated from message letterati.v1.DisconnectResponse
@@ -249,7 +334,7 @@ export type DisconnectResponse = Message<"letterati.v1.DisconnectResponse"> & {
  * Use `create(DisconnectResponseSchema)` to create a new message.
  */
 export const DisconnectResponseSchema: GenMessage<DisconnectResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 11);
+  messageDesc(file_letterati_v1_models, 13);
 
 /**
  * @generated from message letterati.v1.ListProviderModelsRequest
@@ -266,7 +351,7 @@ export type ListProviderModelsRequest = Message<"letterati.v1.ListProviderModels
  * Use `create(ListProviderModelsRequestSchema)` to create a new message.
  */
 export const ListProviderModelsRequestSchema: GenMessage<ListProviderModelsRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 12);
+  messageDesc(file_letterati_v1_models, 14);
 
 /**
  * @generated from message letterati.v1.ListProviderModelsResponse
@@ -285,7 +370,7 @@ export type ListProviderModelsResponse = Message<"letterati.v1.ListProviderModel
  * Use `create(ListProviderModelsResponseSchema)` to create a new message.
  */
 export const ListProviderModelsResponseSchema: GenMessage<ListProviderModelsResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 13);
+  messageDesc(file_letterati_v1_models, 15);
 
 /**
  * @generated from message letterati.v1.ListProviderModelsResponse.Model
@@ -307,7 +392,7 @@ export type ListProviderModelsResponse_Model = Message<"letterati.v1.ListProvide
  * Use `create(ListProviderModelsResponse_ModelSchema)` to create a new message.
  */
 export const ListProviderModelsResponse_ModelSchema: GenMessage<ListProviderModelsResponse_Model> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 13, 0);
+  messageDesc(file_letterati_v1_models, 15, 0);
 
 /**
  * @generated from message letterati.v1.SetUsageRequest
@@ -324,7 +409,7 @@ export type SetUsageRequest = Message<"letterati.v1.SetUsageRequest"> & {
  * Use `create(SetUsageRequestSchema)` to create a new message.
  */
 export const SetUsageRequestSchema: GenMessage<SetUsageRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 14);
+  messageDesc(file_letterati_v1_models, 16);
 
 /**
  * @generated from message letterati.v1.SetUsageResponse
@@ -337,7 +422,42 @@ export type SetUsageResponse = Message<"letterati.v1.SetUsageResponse"> & {
  * Use `create(SetUsageResponseSchema)` to create a new message.
  */
 export const SetUsageResponseSchema: GenMessage<SetUsageResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 15);
+  messageDesc(file_letterati_v1_models, 17);
+
+/**
+ * @generated from message letterati.v1.TryModelRequest
+ */
+export type TryModelRequest = Message<"letterati.v1.TryModelRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string model = 2;
+   */
+  model: string;
+};
+
+/**
+ * Describes the message letterati.v1.TryModelRequest.
+ * Use `create(TryModelRequestSchema)` to create a new message.
+ */
+export const TryModelRequestSchema: GenMessage<TryModelRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 18);
+
+/**
+ * @generated from message letterati.v1.TryModelResponse
+ */
+export type TryModelResponse = Message<"letterati.v1.TryModelResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.TryModelResponse.
+ * Use `create(TryModelResponseSchema)` to create a new message.
+ */
+export const TryModelResponseSchema: GenMessage<TryModelResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 19);
 
 /**
  * ModelProblem says why a provider did not do what it was asked to.
@@ -361,6 +481,13 @@ export type ModelProblem = Message<"letterati.v1.ModelProblem"> & {
    * @generated from field: string detail = 3;
    */
   detail: string;
+
+  /**
+   * What the user calls the provider, if it is a compatible one.
+   *
+   * @generated from field: string provider_name = 4;
+   */
+  providerName: string;
 };
 
 /**
@@ -368,7 +495,7 @@ export type ModelProblem = Message<"letterati.v1.ModelProblem"> & {
  * Use `create(ModelProblemSchema)` to create a new message.
  */
 export const ModelProblemSchema: GenMessage<ModelProblem> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 16);
+  messageDesc(file_letterati_v1_models, 20);
 
 /**
  * @generated from enum letterati.v1.ModelProblem.Kind
@@ -416,13 +543,25 @@ export enum ModelProblem_Kind {
    * @generated from enum value: KIND_BAD_REQUEST = 6;
    */
   BAD_REQUEST = 6,
+
+  /**
+   * A compatible provider has no such model, or the model calls no tools.
+   *
+   * @generated from enum value: KIND_NO_MODEL = 7;
+   */
+  NO_MODEL = 7,
+
+  /**
+   * @generated from enum value: KIND_NO_TOOLS = 8;
+   */
+  NO_TOOLS = 8,
 }
 
 /**
  * Describes the enum letterati.v1.ModelProblem.Kind.
  */
 export const ModelProblem_KindSchema: GenEnum<ModelProblem_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_models, 16, 0);
+  enumDesc(file_letterati_v1_models, 20, 0);
 
 /**
  * ModelService connects model providers and chooses which model serves which
@@ -452,6 +591,18 @@ export const ModelService: GenService<{
     methodKind: "unary";
     input: typeof ConnectRequestSchema;
     output: typeof ConnectResponseSchema;
+  },
+  /**
+   * ConnectCompatible connects a server that speaks as OpenAI does, or changes
+   * one. It fails with InvalidArgument and no ModelProblem for an address, a
+   * name or a context length that cannot be one.
+   *
+   * @generated from rpc letterati.v1.ModelService.ConnectCompatible
+   */
+  connectCompatible: {
+    methodKind: "unary";
+    input: typeof ConnectCompatibleRequestSchema;
+    output: typeof ConnectCompatibleResponseSchema;
   },
   /**
    * StartChatGPTLogin returns the page on which the owner lets the core use
@@ -497,12 +648,25 @@ export const ModelService: GenService<{
     output: typeof ListProviderModelsResponseSchema;
   },
   /**
+   * SetUsage first tries a compatible provider's model: whether it is there and
+   * calls tools. That takes minutes where a local model has to be loaded.
+   *
    * @generated from rpc letterati.v1.ModelService.SetUsage
    */
   setUsage: {
     methodKind: "unary";
     input: typeof SetUsageRequestSchema;
     output: typeof SetUsageResponseSchema;
+  },
+  /**
+   * TryModel does the same for a model that is chosen later on.
+   *
+   * @generated from rpc letterati.v1.ModelService.TryModel
+   */
+  tryModel: {
+    methodKind: "unary";
+    input: typeof TryModelRequestSchema;
+    output: typeof TryModelResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_letterati_v1_models, 0);
