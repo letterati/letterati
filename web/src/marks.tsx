@@ -1,27 +1,40 @@
 import type { ReactNode } from "react"
 
-const mark = (d: string, width: number, turns = 1) => (
+/** `size` is how much of the drawing's own space stands in the circle, 24 being
+ * all of it: a full shape looks larger than a flat or a thin one. */
+const logo = (size: number, ...paths: string[]) => (
   <svg
-    viewBox="-12 -12 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={width}
-    strokeLinecap="round"
-    strokeLinejoin="round"
+    viewBox={`${12 - size / 2} ${12 - size / 2} ${size} ${size}`}
+    fill="currentColor"
+    fillRule="evenodd"
+    className="overflow-visible"
     aria-hidden
   >
-    {Array.from({ length: turns }, (_, i) => (
-      // oxlint-disable-next-line react/no-array-index-key -- the same stroke, turned
-      <path key={i} d={d} transform={`rotate(${(i * 360) / turns})`} />
+    {paths.map((d) => (
+      <path key={d} d={d} />
     ))}
   </svg>
 )
 
 /** What the coding agents have in the place of a letter, which is how one
- * tells a program from somebody. They are stand-ins, not the vendors' logos. */
-export const marks: Record<"burst" | "box" | "ring" | "pi", ReactNode> = {
-  burst: mark("M0-3.4V-10.6", 2.3, 10),
-  box: mark("M-9-5.5 0-11 9-5.5v11L0 11-9 5.5ZM-9-5.5 0 0 9-5.5M0 0v11", 2),
-  pi: mark("M-10-6.5Q-8.5-9-5.5-9H10M-4-9Q-4 3-8 9.5M4.5-9V5Q4.5 9.5 9 8.5", 2.3),
-  ring: mark("M6.5 0A6.5 6.5 0 1 1-6.5 0 6.5 6.5 0 0 1 6.5 0ZM-6.9.6A11.5 2.2-20 1 0 5.7-4", 2),
+ * tells a program from somebody: their vendors' logos, path for path as in
+ * Lobe Icons (@lobehub/icons-static-svg 1.107.0, MIT License). */
+export const marks: Record<"codex" | "claude" | "antigravity" | "pi", ReactNode> = {
+  codex: logo(
+    25.5,
+    "M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z",
+  ),
+  claude: logo(
+    22,
+    "M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z",
+  ),
+  antigravity: logo(
+    25,
+    "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z",
+  ),
+  pi: logo(
+    27.5,
+    "M1 1h16.5v11H12v5.5H6.5V23H1V1zm5.5 5.5V12H12V6.5H6.5z",
+    "M17.5 12H23v11h-5.5V12z",
+  ),
 }
