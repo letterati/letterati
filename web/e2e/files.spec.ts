@@ -80,7 +80,12 @@ const hand = (page: Page, event: "dragover" | "drop" | "paste", names: string[],
     [event, names, words] as const,
   )
 
-const agent = (page: Page) => side(page).getByRole("link", { name: "Ferney", exact: true }).click()
+/** Its link also says when the agent works, or cannot go on: it may still be at
+ * what the test before told it. */
+const agent = (page: Page) =>
+  side(page)
+    .getByRole("link", { name: /^Ferney/ })
+    .click()
 
 test("a machine is there for the agent", async ({ page }) => {
   await page.goto("/admin/spaces")
