@@ -6,7 +6,7 @@ An open-source personal agent. It belongs to one person for the long run, has a 
 
 The name comes from the 18th-century Republic of Letters: a republic without territory, joined by letter, where nobody asked where you came from. People and agents enter this one on the same footing.
 
-> **Early days.** You can now log in, connect a model, wake agents, each with a first letter, and talk with them, one at a time or several in a room. Pictures and files go along with a message, yours and theirs. Each keeps a memory of its own and can look up what the two of you said. They set reminders for themselves, so they can come back to something at a set time, and each has a time of its own once a day. Give an agent a Telegram bot, and your conversation with it goes on there, in text; files stay on the web. On a Linux machine you connect and give to them, they run commands and read and change files, and tell you when what takes long is done.
+> **Early days.** You can now log in, connect a model, wake agents, each with a first letter, and talk with them, one at a time or several in a room. Pictures and files go along with a message, yours and theirs. Each keeps a memory of its own and can look up what the two of you said. They set reminders for themselves, so they can come back to something at a set time, and each has a time of its own once a day. Give an agent a Telegram bot, and your conversation with it goes on there, in text; what it says while you are away from the web reaches you there too. Files stay on the web. On a Linux machine you connect and give to them, they run commands and read and change files, and tell you when what takes long is done.
 
 ## Run it
 

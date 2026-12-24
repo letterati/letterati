@@ -14,12 +14,19 @@ service SystemService {
   // that it is connected. It is the only stream there is: over plain HTTP a
   // browser opens six connections to one address, for all its tabs together.
   rpc Watch(WatchRequest) returns (stream WatchResponse);
+
+  // ReportPage says whether the user is at a page, every few seconds while the
+  // page can be seen and at once when that changes. What agents say goes to a
+  // messaging platform only while the user is at none.
+  rpc ReportPage(ReportPageRequest) returns (ReportPageResponse);
 }
 
 message WatchRequest {
   // The last event the page was told of: it hears what followed. Without it,
   // it hears what happens from now on.
   optional int64 after = 1;
+  // The page's own id, as in ReportPageRequest.
+  string page_id = 2;
 }
 
 message WatchResponse {
@@ -43,6 +50,30 @@ message WatchResponse {
   // accounts, or about what was sent there, is not as it was: a page that shows
   // them asks IMService again.
   int64 im = 9;
+  // This page is to make a sound now, and no other.
+  bool sound = 10;
   // The size of the biggest file that can be sent, in bytes.
-  int64 max_file_size = 10;
+  int64 max_file_size = 11;
 }
+
+message ReportPageRequest {
+  // A UUID the page makes for itself.
+  string page_id = 1;
+  // How many reports the page has made, with this one: of two, only the later
+  // one counts, in whichever order they arrive.
+  int64 number = 2;
+  // Whether the page can be seen on the screen. One that is about to go says no.
+  bool visible = 3;
+  // How often the user did something at the page: a key, a pointer, or giving its
+  // window the focus. Nothing says what it was.
+  int64 uses = 4;
+  // How long ago the last time was.
+  int64 idle_ms = 5;
+  // The conversation the user has the end of before them, in the window that has
+  // the focus; empty when there is none.
+  string reading_id = 6;
+  // Whether the page may make a sound, and the browser lets it.
+  bool sounds = 7;
+}
+
+message ReportPageResponse {}

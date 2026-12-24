@@ -10,12 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/vault"
 )
@@ -24,6 +26,13 @@ import (
 type messaging struct {
 	*house
 	carrier, pigeon *imtest.Platform
+	// atTheWeb says that the user is at a page while an agent thinks.
+	atTheWeb atomic.Bool
+}
+
+// present has a page say that the user did something there just now.
+func (m *messaging) present() {
+	m.pages.Report(presence.Report{Page: uuid.New(), Number: 1, Visible: true, Uses: 1})
 }
 
 var there = im.Person{ID: "kim", Name: "Kim", Handle: "kim_k"}
@@ -43,6 +52,12 @@ func (h *house) messaging() *messaging {
 	var err error
 	if h.secrets, err = vault.Open(filepath.Join(h.t.TempDir(), "key"), slog.New(slog.DiscardHandler)); err != nil {
 		h.t.Fatal(err)
+	}
+	m.before = func(context.Context, string, llm.Request) error {
+		if m.atTheWeb.Load() {
+			m.present()
+		}
+		return nil
 	}
 	h.run()
 	m.undisturbed()
@@ -114,9 +129,10 @@ func TestATalkOnAPlatform(t *testing.T) {
 	if first := m.asked("Ada")[before-1]; first.System != asked[0].System || first.CacheKey != asked[0].CacheKey {
 		t.Error("another context began")
 	}
+	m.atTheWeb.Store(true)
 	m.tells(m.home("Ada").Conversation, "On the web.")
 	m.passed()
-	if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.HasPrefix(got, "Said, on the web only, since that is where Kim wrote.") {
+	if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.HasPrefix(got, "Said, on the web only, since Kim is there now.") {
 		t.Errorf("told %q", got)
 	}
 	if got := m.talk(m.home("Ada").Conversation); got != "Kim: Good morning.|Kim: Hello from afar.|Ada: Hello yourself.|Kim: On the web.|Ada: On the web as well." {
@@ -138,21 +154,30 @@ func TestFilesAreOnTheWebOnly(t *testing.T) {
 	m.connect("Ada", "pigeon", &there)
 	home := m.home("Ada").Conversation
 	const line = "Sent by Ada, to be seen in Letterati on the web: a.txt"
-	for i, c := range []struct{ asked, text, sent string }{{"Send it.", "Here it is.", "Here it is.|" + line}, {"Without a word.", "", line}} {
+	const only = " The files themselves are on the web only: on Pigeon the core just names them and says where to see them."
+	hears := func(asked, text string, ask func(), wantSent, wantTold string) {
+		t.Helper()
 		before := len(m.pigeon.Sent("Ada"))
-		m.mind("Ada", "home: "+c.asked, sayWith(c.text, "a.txt"))
-		m.pigeon.Write("Ada", incoming(fmt.Sprint(i), c.asked))
+		m.mind("Ada", "home: "+asked, sayWith(text, "a.txt"))
+		ask()
 		m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
 		m.passed()
 		m.until("it is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
-		if got := sent(m.pigeon.Sent("Ada")[before:]); got != c.sent {
-			t.Errorf("sent %s", got)
+		if got := sent(m.pigeon.Sent("Ada")[before:]); got != wantSent {
+			t.Errorf("%s: sent %s", asked, got)
 		}
-		if got := last(latest(m.asked("Ada"))); !strings.Contains(got, "It is being sent to Kim on Pigeon, and stands on the web as well. The files themselves are on the web only: on Pigeon the core just names them") {
-			t.Errorf("told %q", got)
+		if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, wantTold+" Do not say it again") {
+			t.Errorf("%s: told %q", asked, got)
 		}
 	}
-	if got := m.sent(home); got != "a.txt|a.txt" {
+	pigeon := func(asked string) func() { return func() { m.pigeon.Write("Ada", incoming(asked, asked)) } }
+	web := func(asked string) func() { return func() { m.tells(home, asked) } }
+	hears("Send it.", "Here it is.", pigeon("Send it."), "Here it is.|"+line, "Said. It is being sent to Kim on Pigeon, and stands on the web as well."+only)
+	hears("Without a word.", "", pigeon("Without a word."), line, "Said. It is being sent to Kim on Pigeon, and stands on the web as well."+only)
+	hears("I am off.", "", web("I am off."), line, "Said. Since Kim is not at the web now, it is being sent to Pigeon too."+only)
+	m.atTheWeb.Store(true)
+	hears("I am here.", "", web("I am here."), "", "Said, on the web only, since Kim is there now.")
+	if got := m.sent(home); got != "a.txt|a.txt|a.txt|a.txt" {
 		t.Errorf("on the web %s", got)
 	}
 }
@@ -273,6 +298,23 @@ func (c *cutter) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQuer
 	}
 }
 
+// dies ends a core that was cut off. What it is sending goes out, and it cannot say
+// so any more.
+func (m *messaging) dies() {
+	m.t.Helper()
+	over := make(chan struct{})
+	go func() { m.stop(); close(over) }()
+	m.until("the end of the core", func() bool {
+		m.clock.Advance(time.Second)
+		select {
+		case <-over:
+			return true
+		default:
+			return false
+		}
+	})
+}
+
 // A core may be killed after any of its transactions, while it takes in what the
 // user says on a platform, answers, and sends that. All is heard once and said
 // once. It is sent once where the platform can tell; where it cannot, it is sent
@@ -318,18 +360,7 @@ func TestACoreIsKilledWhileItReceivesAndSends(t *testing.T) {
 			if !c.gone.Load() {
 				survived.Add(1)
 			}
-			// What it is sending goes out, and it cannot say so any more.
-			over := make(chan struct{})
-			go func() { m.stop(); close(over) }()
-			m.until("the end of the core", func() bool {
-				m.clock.Advance(time.Second)
-				select {
-				case <-over:
-					return true
-				default:
-					return false
-				}
-			})
+			m.dies()
 			core.Close()
 			m.core = nil
 			m.pigeon.Again("Bea")

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
+import { shows } from "@/lib/presence"
 import { markRead, useTalk } from "@/lib/talk"
 
 const onVisible = (changed: () => void) => {
@@ -23,6 +24,12 @@ export function ReadToHere({ id, unread }: { id: string; unread: number }) {
   useEffect(() => {
     if (seen && looking && unread > 0 && last !== undefined) markRead(id, last)
   }, [seen, looking, id, unread, last])
+
+  useEffect(() => {
+    if (!seen) return
+    shows(id)
+    return () => shows(undefined)
+  }, [seen, id])
 
   return <span ref={end} aria-hidden className="absolute bottom-0 left-0 size-px" />
 }

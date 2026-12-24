@@ -24,6 +24,7 @@ import (
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -79,6 +80,7 @@ type world struct {
 	blind   bool
 	// im carries what is said to messaging platforms; nil without any.
 	im       *im.Service
+	pages    *presence.Service
 	adapters map[string]im.Adapter
 	secrets  *vault.Vault
 	// first is whom a letter is to that names nobody.
@@ -156,9 +158,9 @@ func (w *world) run() {
 		})
 		tools = spacetools.New(spacetools.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces(), Files: kept})
 	}
-	w.im = nil
+	w.im, w.pages = nil, presence.New(presence.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell})
 	if w.adapters != nil {
-		w.im = im.New(im.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Adapters: w.adapters})
+		w.im = im.New(im.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Presence: w.pages, Adapters: w.adapters})
 	}
 	w.runner = wake.New(wake.Options{
 		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,

@@ -1,6 +1,7 @@
 // Package im lets an agent talk with the user on messaging platforms. What is
 // said there is said in the agent's main conversation: it comes in as anything
-// the user says, and what the agent answers is sent there.
+// the user says, and what the agent answers is sent there. So is what it says
+// while the user is not at the web.
 //
 // This package knows no platform. Each has an adapter in a package below, which
 // receives, sends and writes as that platform wants it, and says what that can
@@ -26,6 +27,7 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/vault"
 )
 
@@ -192,6 +194,8 @@ type Options struct {
 	Clock clock.Clock
 	Log   *slog.Logger
 	Bell  *bell.Bell
+	// Presence knows whether the user is at the web.
+	Presence *presence.Service
 	// Adapters are those there are, by the platform's name in the database.
 	Adapters map[string]Adapter
 }

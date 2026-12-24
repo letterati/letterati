@@ -27,6 +27,7 @@ import (
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/im/telegram/telegramtest"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/space"
@@ -52,6 +53,8 @@ type core struct {
 	files *files.Store
 	bots  *telegramtest.Server
 	im    *im.Service
+	pages *presence.Service
+	ring  *bell.Bell
 }
 
 func serve(t *testing.T) *core {
@@ -74,9 +77,10 @@ func serve(t *testing.T) *core {
 	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: kept})
 	bots := telegramtest.New(t)
 	tg := telegram.New(bots.URL)
-	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Adapters: map[string]im.Adapter{telegram.Platform: tg}})
+	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
+	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: tg}})
 	o := rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
+		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Presence: pages, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", rpcapi.Handler(o))
@@ -87,7 +91,7 @@ func serve(t *testing.T) *core {
 	mux.Handle("/broken"+rpcapi.FilesPath, http.StripPrefix("/broken", rpcapi.Files(o)))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk, pool, kept, bots, messaging}
+	return &core{srv, a, clk, pool, kept, bots, messaging, pages, ring}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.

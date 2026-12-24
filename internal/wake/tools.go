@@ -149,6 +149,13 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if done || err != nil {
 		return err
 	}
+	// Only now, since files may have taken long to fetch, and what counts is where
+	// the user is when it is said.
+	if c.Name == toolSay && w.r.IM != nil && !w.agent.Room {
+		if err := w.r.IM.Settle(w.ctx, w.agent.ID, w.agent.Member); err != nil {
+			return err
+		}
+	}
 	return w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c, ids) })
 }
 

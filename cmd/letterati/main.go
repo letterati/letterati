@@ -39,6 +39,7 @@ import (
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/server"
@@ -170,7 +171,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity()},
 	})
 	bots := telegram.New(cfg.Telegram.API)
-	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Adapters: map[string]im.Adapter{telegram.Platform: bots}})
+	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
+	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: bots}})
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
@@ -189,8 +191,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { coding.Run(ctx) })
 	awake.Go(func() { attached.Run(ctx) })
 	awake.Go(func() { messaging.Run(ctx) })
+	awake.Go(func() { pages.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Files: attached, Telegram: bots, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Files: attached, Telegram: bots, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}
