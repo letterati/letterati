@@ -364,6 +364,15 @@ test("the coding agent is named directly, on a phone too", async ({ page, browse
   expect(await wider(small)).toBe(0)
   await phone.close()
 
+  // What it says with its tool while it works stands there with its name.
+  await box(page).pressSequentially("@codex")
+  await box(page).press("Enter")
+  await say(page, 'call room_say {"text":"Halfway.","to":[]}', "say The rest too.")
+  await expect(said(page, "Codex").getByText("Halfway.")).toBeVisible()
+  await expect(log(page).getByText("The rest too.", { exact: true })).toBeVisible()
+  await turns(page).last().click()
+  await expect(step(page, "Said something here")).toBeVisible()
+
   // There is one way to stop, for both of them.
   await box(page).pressSequentially("@codex run sleep 600")
   await box(page).press("Enter")
