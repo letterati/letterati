@@ -252,13 +252,6 @@ func (s *piSession) choose(key json.RawMessage, answer map[string]any) {
 func (s *piSession) Ended(errors string) Result {
 	s.gone(errors)
 	s.Calls = nil
-	if strings.Contains(errors, piNoModels) {
-		for i := len(s.Written) - 1; i >= 0; i-- {
-			s.Waiting = slices.Insert(s.Waiting, 0, s.Written[i].Input)
-		}
-		s.Written = nil
-		s.refuse(Problem{Kind: ProblemSignedOut, Detail: strings.TrimSpace(errors)})
-	}
 	return s.take()
 }
 
@@ -364,8 +357,9 @@ func (s *piSession) Line(line []byte) Result {
 		s.stirs()
 		s.notice(s.Turn, l.Why)
 	case "compaction_start":
+		// What it said before may still be the last: often it does this at the
+		// end, for the next turn.
 		s.stirs()
-		s.words("")
 		s.Compacting = s.id()
 		s.start(open{Turn: s.Turn, Step: Step{Key: s.Compacting, Kind: Compact, State: Running}})
 	case "compaction_end":
@@ -399,6 +393,7 @@ func (s *piSession) finish(stopped bool) {
 		s.ended(Stopped, nil)
 	case p != nil:
 		s.ended(Failed, p)
+		s.leave(*p)
 	default:
 		s.ended(Done, nil)
 	}
@@ -457,9 +452,15 @@ func (s *piSession) prompted(input string, l *piLine) {
 	if i < 0 {
 		return
 	}
-	if !l.Success && s.Compacting != "" {
+	p := Problem{Kind: piProblem(l.Error), Detail: l.Error}
+	if !l.Success && (s.Compacting != "" || s.Turn == "") {
 		s.Waiting = slices.Insert(s.Waiting, 0, s.Written[i].Input)
 		s.Written = slices.Delete(s.Written, i, i+1)
+		if s.Compacting == "" {
+			// The conversation is not kept before it has begun with something.
+			s.refuse(p)
+			s.leave(p)
+		}
 		return
 	}
 	if l.Success && l.Data.Disposition != "handled" {
@@ -468,10 +469,18 @@ func (s *piSession) prompted(input string, l *piLine) {
 	}
 	s.took(input)
 	if !l.Success {
-		s.Failure = &Problem{Kind: piProblem(l.Error), Detail: l.Error}
+		s.Failure = &p
 	}
 	if !s.Runs {
 		s.finish(false)
+	}
+}
+
+// leave has it end when nobody is signed in: which models and keys there are it
+// reads only when it starts, and the next one is to know better.
+func (s *piSession) leave(p Problem) {
+	if p.Kind == ProblemSignedOut {
+		s.tellExtension(piCall{What: "leave"}, map[string]any{"leave": true}, "")
 	}
 }
 
@@ -634,7 +643,7 @@ func (s *piSession) made(call, name string, input json.RawMessage) Step {
 	case name == "edit" && in.Path != "" && len(in.Edits) > 0:
 		var diff strings.Builder
 		for _, e := range in.Edits {
-			diff.WriteString(replaced(e.Old, e.New))
+			diff.WriteString(replaced(lined(e.Old), lined(e.New)))
 		}
 		step.Kind, step.Files = Edit, []File{file(s.at(in.Path), "", "change", diff.String())}
 	case name == "write" && in.Path != "":
@@ -740,9 +749,6 @@ func (s *piSession) asked(l *piLine) {
 	s.ask(s.Turn, ask, wait)
 }
 
-// piNoModels is what it ends with when it has no model it could use.
-const piNoModels = "No models available"
-
 var piProblems = []struct {
 	words *regexp.Regexp
 	kind  string
@@ -764,7 +770,7 @@ func piProblem(why string) string {
 }
 
 // piLook asks for what a session would begin with, and for the models there is
-// a key for. Without any it ends at once, and says so.
+// a key for.
 const piLook = `command -v pi >/dev/null || exit 127
 pi --version </dev/null 2>/dev/null | tail -n 1
 exec pi --mode rpc --no-session --no-mcp 2>&1`
@@ -783,7 +789,7 @@ func (pi) Look(run Run) (Standing, error) {
 	}
 	first, rest, _ := strings.Cut(out, "\n")
 	st := Standing{Installed: true, Version: versionIn(first)}
-	answered := strings.Contains(rest, piNoModels)
+	answered := false
 	for line := range strings.Lines(rest) {
 		var l struct {
 			Command string
@@ -825,6 +831,8 @@ func (pi) Look(run Run) (Standing, error) {
 	if !answered {
 		return st, fmt.Errorf("ask Pi how it stands: it ended with %d: %.300s", code, rest)
 	}
-	st.SignedIn = len(st.Models) > 0
+	if st.SignedIn = len(st.Models) > 0; !st.SignedIn {
+		st.Model, st.Effort = "", "" // it has a name for none
+	}
 	return st, nil
 }

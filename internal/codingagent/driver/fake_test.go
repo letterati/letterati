@@ -148,6 +148,7 @@ func roomServer() {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
 			Params struct {
+				Version   string          `json:"protocolVersion"`
 				Name      string          `json:"name"`
 				Arguments json.RawMessage `json:"arguments"`
 			} `json:"params"`
@@ -155,9 +156,17 @@ func roomServer() {
 		_ = json.Unmarshal(in.Bytes(), &m)
 		result := map[string]any{}
 		switch m.Method {
+		case "initialize":
+			result["protocolVersion"], result["capabilities"] = m.Params.Version, map[string]any{"tools": map[string]any{}}
+			result["serverInfo"] = map[string]any{"name": "letterati", "version": "1"}
 		case "tools/list":
-			meta := map[string]any{"antigravity/alwaysLoad": true}
-			result["tools"] = []any{map[string]any{"name": "room_say", "_meta": meta}, map[string]any{"name": "room_history", "_meta": meta}}
+			var tools []any
+			for _, name := range []string{"room_say", "room_history"} {
+				tools = append(tools, map[string]any{
+					"name": name, "inputSchema": map[string]any{"type": "object"}, "_meta": map[string]any{"antigravity/alwaysLoad": true},
+				})
+			}
+			result["tools"] = tools
 		case "tools/call":
 			if m.Params.Name == "room_history" {
 				continue // it takes for ever

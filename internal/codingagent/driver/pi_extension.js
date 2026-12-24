@@ -82,11 +82,18 @@ export default function (pi) {
       free = head.free === true
       return { action: "handled" }
     }
+    if (head.leave) {
+      ctx.shutdown()
+      return { action: "handled" }
+    }
     const had = (e) => e.type === "custom" && e.customType === mark && e.data?.input === head.input
     if (ctx.sessionManager.getEntries().some(had) || waiting.some((w) => w.id === head.input)) {
       tell(ctx, { had: head.input })
       return { action: "handled" }
     }
+    // At rest nothing else is on its way. Another extension may have taken what
+    // was here before.
+    if (!event.streamingBehavior) waiting = []
     const text = event.text.slice(end + 1)
     waiting.push({ id: head.input, text })
     return { action: "transform", text }
