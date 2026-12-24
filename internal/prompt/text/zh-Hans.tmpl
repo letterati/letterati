@@ -181,7 +181,7 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 
 {{define "say"}}对{{template "user" .}}说一条消息。只有这样说的话，{{template "user" .}}才看得到。{{end}}
 {{define "say_text"}}要说的话。{{if .Spaces}}有文件一起发时可以留空。{{end}}{{end}}
-{{define "say_files"}}一起发的文件，写它们在 Space 里的路径，相对路径从家目录算；最多 {{maxFiles}} 个，每个最大 {{size .MaxFile}}。发出去的是它们这一刻的样子。不发就写 null。{{end}}
+{{define "say_files"}}一起发的文件，写它们在 Space 里的路径，相对路径从家目录算；最多 {{maxFiles}} 个，每个最大 {{size .MaxFile}}。发出去的是它们这一刻的样子。只有 PNG、JPEG、GIF 和 WebP 会直接显示成图片，别的都只是要点开的文件，SVG 也一样；想让人直接看到，就先转成 PNG。不发就写 null。{{end}}
 {{define "say_space"}}文件在哪个 Space 里；不写名字就用的那一个，或者没有文件，写 null。{{end}}
 {{define "say_unsent"}}没有说：文件都能发出去，消息才会发。{{end}}
 {{define "said"}}已经说了，{{template "user" .}}看得到。不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
@@ -731,7 +731,7 @@ Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。�
 
 {{define "coding_room_say"}}在你所在的聊天室里马上说一条消息，说完接着干活。那里的人都看得到。要问那里的 Agent、要告诉它什么，或者有等不到这一轮结束的事要告诉用户，就用它。你在一轮最后说的话会自动发出去，不要再用它说一遍。{{end}}
 {{define "coding_room_say_text"}}要说的话。带了文件的话可以留空。{{end}}
-{{define "coding_room_say_files"}}一起发的文件，写路径，绝对路径或者从工作目录算的相对路径；最多 {{maxFiles}} 个，每个最大 {{size .MaxFile}}。可以是工作目录、同一个仓库的其他 worktree 和系统临时目录里的文件。发出去的是它们这一刻的样子。不发就不写。{{end}}
+{{define "coding_room_say_files"}}一起发的文件，写路径，绝对路径或者从工作目录算的相对路径；最多 {{maxFiles}} 个，每个最大 {{size .MaxFile}}。可以是工作目录、同一个仓库的其他 worktree 和系统临时目录里的文件。发出去的是它们这一刻的样子。只有 PNG、JPEG、GIF 和 WebP 会直接显示成图片，别的都只是要点开的文件，SVG 也一样；想让人直接看到，就先转成 PNG。不发就不写。{{end}}
 {{define "coding_room_say_to"}}对谁说，写他们在聊天室里的名字。点到名的会听到，也会去做。对大家说就不写；那样 Agent 不会为这句话做什么。{{end}}
 {{define "coding_room_history"}}读你所在的聊天室里说过的原话，先给最近的一段。从头到尾都有，包括没有告诉过你的和你已经忘了的。{{end}}
 {{define "coding_room_history_before"}}往前接着读，就写上次结果里给的数字；读最近的就不写。{{end}}
