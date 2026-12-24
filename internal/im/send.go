@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -59,8 +60,8 @@ const (
 // that says it: so it is decided once, and what is said goes there whatever
 // happens after that. It goes where the latest came from that the user said and
 // this wake is about, if that was a platform. Anything else goes there only while
-// the user is not at the web: to the platform they spoke on last, or were paired
-// on last.
+// the user is not at the web: to the platform they chose for that, or else to the
+// one they spoke on last, or were paired on last.
 func (s *Service) Route(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID) (Route, error) {
 	q := dbq.New(tx)
 	// Nobody disconnects it until the words are written.
@@ -100,8 +101,16 @@ func (s *Service) route(ctx context.Context, q *dbq.Queries, agent, member uuid.
 		case s.Presence.Present():
 			return Route{Why: WhyWeb}, true, nil
 		}
+		chosen, err := q.IMPlatformOf(ctx, agent)
+		if err != nil {
+			return Route{}, false, fmt.Errorf("where agent %s is to write: %w", agent, err)
+		}
 		// The one they spoke on last comes first.
-		from.Platform, asks = rows[0].Platform, rows[0].PeerID != nil
+		to := rows[0]
+		if i := slices.IndexFunc(rows, func(a dbq.ImAccount) bool { return a.Platform == chosen && a.PeerID != nil }); i >= 0 {
+			to = rows[i]
+		}
+		from.Platform, asks = to.Platform, to.PeerID != nil
 	}
 	for _, a := range rows {
 		if a.Platform != from.Platform {
@@ -225,6 +234,13 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	case o.DueAt.After(now):
 		return o.DueAt.Sub(now), nil
 	}
+	if ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
+	// Once it is said to be on its way, whether it arrives is worth waiting for,
+	// even when the core stops or the account gets another credential. The adapter
+	// does not take for ever.
+	ctx = context.WithoutCancel(ctx)
 	to, err := q.BeginOutgoing(ctx, dbq.BeginOutgoingParams{ID: o.ID, Now: now})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
@@ -232,9 +248,6 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	if err != nil {
 		return 0, err
 	}
-	// Once it is on its way, whether it arrives is worth waiting for, even when
-	// the core stops. The adapter does not take for ever.
-	ctx = context.WithoutCancel(ctx)
 	answer := Answer{Outcome: Refused, Reason: ReasonUnpaired}
 	if to != "" {
 		answer = adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, Text: o.Text, System: o.EventID == nil || o.Key == filesKey(*o.EventID)})
@@ -273,6 +286,11 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 			e.State, e.Reason, e.Detail = "failed", ReasonUnknown, rooms.Plain(a.Detail, maxDetail)
 			if a.Outcome == Refused {
 				e.Reason = cmp.Or(a.Reason, ReasonRejected)
+			}
+		}
+		if a.Outcome == Sent && a.Cursor != "" {
+			if err := q.BeginIMCursor(ctx, dbq.BeginIMCursorParams{ID: r.ID, Cursor: a.Cursor}); err != nil {
+				return err
 			}
 		}
 		if err := q.EndOutgoing(ctx, e); err != nil || a.Outcome == Sent || o.EventID == nil {

@@ -18,6 +18,7 @@ type Agent struct {
 	Language           string
 	Hue                *int16
 	AwakeAt            *time.Time
+	ImPlatform         string
 }
 
 type AgentUsage struct {

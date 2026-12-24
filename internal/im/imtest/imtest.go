@@ -4,7 +4,9 @@ package imtest
 
 import (
 	"context"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -172,6 +174,22 @@ func (p *Platform) Sent(account string) []im.Outgoing {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return append([]im.Outgoing(nil), p.of(account).sent...)
+}
+
+// Greeted reports whether somebody whom it was known to be from the start was
+// told that they are paired, and forgets that it was sent: most tests are about
+// what comes after.
+func (p *Platform) Greeted(account string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b := p.of(account)
+	i := slices.IndexFunc(b.sent, func(m im.Outgoing) bool { return strings.HasPrefix(m.Key, "im:paired:") })
+	if i < 0 {
+		return false
+	}
+	b.sent = slices.Delete(b.sent, i, i+1)
+	p.tried--
+	return true
 }
 
 // Used are the credentials a bot received with, in order.
