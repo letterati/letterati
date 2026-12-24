@@ -41,6 +41,7 @@ func (s *imService) ListIMPlatforms(ctx context.Context, req *connect.Request[le
 		if a := p.Account; a != nil {
 			out.Account = &letterativ1.IMAccount{Name: a.Name, Handle: a.Handle, Problem: imProblems[a.Problem], Detail: a.Detail}
 			if a.Peer != nil {
+				out.Account.PairedAt = timestamppb.New(a.PairedAt)
 				out.Account.Peer = &letterativ1.IMPerson{Name: a.Peer.Name, Handle: a.Peer.Handle}
 			}
 		}

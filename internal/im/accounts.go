@@ -40,7 +40,8 @@ type Platform struct {
 type Account struct {
 	Name, Handle string
 	// Peer is the user there; nil until they are paired.
-	Peer *Person
+	Peer     *Person
+	PairedAt time.Time
 	// Problem is what is in the way of receiving; empty when nothing is.
 	Problem, Detail string
 }
@@ -72,6 +73,7 @@ func account(r dbq.ImAccount) *Account {
 	a := &Account{Name: r.Name, Handle: r.Handle, Problem: r.Problem, Detail: r.ProblemDetail}
 	if r.PeerID != nil {
 		a.Peer = &Person{ID: *r.PeerID, Name: r.PeerName, Handle: r.PeerHandle}
+		a.PairedAt = *r.PairedAt
 	}
 	return a
 }
@@ -205,7 +207,7 @@ func (s *Service) pair(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	if err := q.PairIMAccount(ctx, dbq.PairIMAccountParams{ID: r.ID, PeerID: &p.ID, PeerName: p.Name, PeerHandle: p.Handle, PairedAt: now}); err != nil || known {
 		return err
 	}
-	r.PeerID, r.PeerName, r.PeerHandle = &p.ID, p.Name, p.Handle
+	r.PeerID, r.PeerName, r.PeerHandle, r.PairedAt = &p.ID, p.Name, p.Handle, &now
 	return s.about(ctx, tx, r, events.IMPaired, 0)
 }
 

@@ -105,7 +105,7 @@ func TestABotOnTelegram(t *testing.T) {
 			t.Error("the pages do not learn that somebody was paired")
 		}
 	}
-	if a := account(); a.GetPeer().GetHandle() != "kim_7" {
+	if a := account(); a.GetPeer().GetHandle() != "kim_7" || a.GetPairedAt() == nil {
 		t.Errorf("%v", a)
 	}
 	if _, err := api.UnpairIM(ctx, connect.NewRequest(&letterativ1.UnpairIMRequest{AgentId: ferney, Platform: "telegram"})); err != nil || account().GetPeer() != nil {

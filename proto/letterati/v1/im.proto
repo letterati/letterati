@@ -59,6 +59,9 @@ message IMAccount {
   IMProblem problem = 4;
   // What the platform said about it.
   string detail = 5;
+  // Since when they are paired. Another one means that it was done anew, be it
+  // with the same person.
+  google.protobuf.Timestamp paired_at = 6;
 }
 
 message IMPerson {

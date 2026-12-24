@@ -364,7 +364,10 @@ type IMAccount struct {
 	// on trying.
 	Problem IMProblem `protobuf:"varint,4,opt,name=problem,proto3,enum=letterati.v1.IMProblem" json:"problem,omitempty"`
 	// What the platform said about it.
-	Detail        string `protobuf:"bytes,5,opt,name=detail,proto3" json:"detail,omitempty"`
+	Detail string `protobuf:"bytes,5,opt,name=detail,proto3" json:"detail,omitempty"`
+	// Since when they are paired. Another one means that it was done anew, be it
+	// with the same person.
+	PairedAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=paired_at,json=pairedAt,proto3" json:"paired_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -432,6 +435,13 @@ func (x *IMAccount) GetDetail() string {
 		return x.Detail
 	}
 	return ""
+}
+
+func (x *IMAccount) GetPairedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PairedAt
+	}
+	return nil
 }
 
 type IMPerson struct {
@@ -1070,13 +1080,14 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"IMPlatform\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x121\n" +
-	"\aaccount\x18\x03 \x01(\v2\x17.letterati.v1.IMAccountR\aaccount\"\xae\x01\n" +
+	"\aaccount\x18\x03 \x01(\v2\x17.letterati.v1.IMAccountR\aaccount\"\xe7\x01\n" +
 	"\tIMAccount\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\x12*\n" +
 	"\x04peer\x18\x03 \x01(\v2\x16.letterati.v1.IMPersonR\x04peer\x121\n" +
 	"\aproblem\x18\x04 \x01(\x0e2\x17.letterati.v1.IMProblemR\aproblem\x12\x16\n" +
-	"\x06detail\x18\x05 \x01(\tR\x06detail\"6\n" +
+	"\x06detail\x18\x05 \x01(\tR\x06detail\x127\n" +
+	"\tpaired_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bpairedAt\"6\n" +
 	"\bIMPerson\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\"\xa8\x01\n" +
@@ -1181,27 +1192,28 @@ var file_letterati_v1_im_proto_depIdxs = []int32{
 	6,  // 1: letterati.v1.IMPlatform.account:type_name -> letterati.v1.IMAccount
 	7,  // 2: letterati.v1.IMAccount.peer:type_name -> letterati.v1.IMPerson
 	0,  // 3: letterati.v1.IMAccount.problem:type_name -> letterati.v1.IMProblem
-	1,  // 4: letterati.v1.IMError.kind:type_name -> letterati.v1.IMError.Kind
-	20, // 5: letterati.v1.CreateIMLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
-	19, // 6: letterati.v1.ListUndeliveredResponse.messages:type_name -> letterati.v1.Undelivered
-	2,  // 7: letterati.v1.Undelivered.reason:type_name -> letterati.v1.Undelivered.Reason
-	3,  // 8: letterati.v1.IMService.ListIMPlatforms:input_type -> letterati.v1.ListIMPlatformsRequest
-	9,  // 9: letterati.v1.IMService.ConnectTelegram:input_type -> letterati.v1.ConnectTelegramRequest
-	11, // 10: letterati.v1.IMService.CreateIMLink:input_type -> letterati.v1.CreateIMLinkRequest
-	13, // 11: letterati.v1.IMService.UnpairIM:input_type -> letterati.v1.UnpairIMRequest
-	15, // 12: letterati.v1.IMService.DisconnectIM:input_type -> letterati.v1.DisconnectIMRequest
-	17, // 13: letterati.v1.IMService.ListUndelivered:input_type -> letterati.v1.ListUndeliveredRequest
-	4,  // 14: letterati.v1.IMService.ListIMPlatforms:output_type -> letterati.v1.ListIMPlatformsResponse
-	10, // 15: letterati.v1.IMService.ConnectTelegram:output_type -> letterati.v1.ConnectTelegramResponse
-	12, // 16: letterati.v1.IMService.CreateIMLink:output_type -> letterati.v1.CreateIMLinkResponse
-	14, // 17: letterati.v1.IMService.UnpairIM:output_type -> letterati.v1.UnpairIMResponse
-	16, // 18: letterati.v1.IMService.DisconnectIM:output_type -> letterati.v1.DisconnectIMResponse
-	18, // 19: letterati.v1.IMService.ListUndelivered:output_type -> letterati.v1.ListUndeliveredResponse
-	14, // [14:20] is the sub-list for method output_type
-	8,  // [8:14] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	20, // 4: letterati.v1.IMAccount.paired_at:type_name -> google.protobuf.Timestamp
+	1,  // 5: letterati.v1.IMError.kind:type_name -> letterati.v1.IMError.Kind
+	20, // 6: letterati.v1.CreateIMLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	19, // 7: letterati.v1.ListUndeliveredResponse.messages:type_name -> letterati.v1.Undelivered
+	2,  // 8: letterati.v1.Undelivered.reason:type_name -> letterati.v1.Undelivered.Reason
+	3,  // 9: letterati.v1.IMService.ListIMPlatforms:input_type -> letterati.v1.ListIMPlatformsRequest
+	9,  // 10: letterati.v1.IMService.ConnectTelegram:input_type -> letterati.v1.ConnectTelegramRequest
+	11, // 11: letterati.v1.IMService.CreateIMLink:input_type -> letterati.v1.CreateIMLinkRequest
+	13, // 12: letterati.v1.IMService.UnpairIM:input_type -> letterati.v1.UnpairIMRequest
+	15, // 13: letterati.v1.IMService.DisconnectIM:input_type -> letterati.v1.DisconnectIMRequest
+	17, // 14: letterati.v1.IMService.ListUndelivered:input_type -> letterati.v1.ListUndeliveredRequest
+	4,  // 15: letterati.v1.IMService.ListIMPlatforms:output_type -> letterati.v1.ListIMPlatformsResponse
+	10, // 16: letterati.v1.IMService.ConnectTelegram:output_type -> letterati.v1.ConnectTelegramResponse
+	12, // 17: letterati.v1.IMService.CreateIMLink:output_type -> letterati.v1.CreateIMLinkResponse
+	14, // 18: letterati.v1.IMService.UnpairIM:output_type -> letterati.v1.UnpairIMResponse
+	16, // 19: letterati.v1.IMService.DisconnectIM:output_type -> letterati.v1.DisconnectIMResponse
+	18, // 20: letterati.v1.IMService.ListUndelivered:output_type -> letterati.v1.ListUndeliveredResponse
+	15, // [15:21] is the sub-list for method output_type
+	9,  // [9:15] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_im_proto_init() }
