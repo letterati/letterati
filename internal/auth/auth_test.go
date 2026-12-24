@@ -66,6 +66,21 @@ func TestANewCodeReplacesTheOldOne(t *testing.T) {
 	}
 }
 
+func TestTheFirstCodeLeavesOneThatWasAskedFor(t *testing.T) {
+	s, _, _ := service(t)
+	issue(t, s, 0) // of a start before
+	asked := issue(t, s, auth.CodeTTL)
+	if code := issue(t, s, 0); code != "" {
+		t.Errorf("there is another: %q", code)
+	}
+	if _, err := s.Login(t.Context(), asked); err != nil {
+		t.Errorf("the code that was asked for: %v", err)
+	}
+	if code := issue(t, s, 0); code == "" {
+		t.Error("none, though the other is used")
+	}
+}
+
 func TestCodesExpire(t *testing.T) {
 	s, clk, _ := service(t)
 	code := issue(t, s, auth.CodeTTL)
