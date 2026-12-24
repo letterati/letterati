@@ -95,19 +95,25 @@ func (q *Queries) AddOutgoing(ctx context.Context, arg AddOutgoingParams) error 
 }
 
 const agentOnIM = `-- name: AgentOnIM :one
-SELECT p.name, a.language, (a.awake_at IS NOT NULL)::boolean AS awake FROM agents a JOIN persons p ON p.id = a.person_id WHERE a.person_id = $1
+SELECT p.name, a.language, (a.awake_at IS NOT NULL)::boolean AS awake, a.dormant_since FROM agents a JOIN persons p ON p.id = a.person_id WHERE a.person_id = $1
 `
 
 type AgentOnIMRow struct {
-	Name     string
-	Language string
-	Awake    bool
+	Name         string
+	Language     string
+	Awake        bool
+	DormantSince *time.Time
 }
 
 func (q *Queries) AgentOnIM(ctx context.Context, agentID uuid.UUID) (AgentOnIMRow, error) {
 	row := q.db.QueryRow(ctx, agentOnIM, agentID)
 	var i AgentOnIMRow
-	err := row.Scan(&i.Name, &i.Language, &i.Awake)
+	err := row.Scan(
+		&i.Name,
+		&i.Language,
+		&i.Awake,
+		&i.DormantSince,
+	)
 	return i, err
 }
 

@@ -147,7 +147,7 @@ func Change(ctx context.Context, tx pgx.Tx, agent uuid.UUID, to Self, version in
 	}
 	if to.Name != was.Name {
 		told.From, told.To = was.Name, to.Name
-		if err := rooms.Wherever(ctx, tx, agent, bySelf, events.KindNamed, events.Named{Agent: agent, From: was.Name, To: to.Name}, now); err != nil {
+		if _, _, err := rooms.Wherever(ctx, tx, agent, bySelf, events.KindNamed, events.Named{Agent: agent, From: was.Name, To: to.Name}, now); err != nil {
 			return err
 		}
 	}

@@ -267,6 +267,19 @@ func (q *Queries) HasExclusiveSpace(ctx context.Context, agentID uuid.UUID) (boo
 	return exists, err
 }
 
+const holdAgent = `-- name: HoldAgent :one
+SELECT dormant_since FROM agents WHERE person_id = $1 FOR SHARE
+`
+
+// Nobody parts from the agent until this transaction is over. It comes before
+// the grant, as it does for whoever gives a Space.
+func (q *Queries) HoldAgent(ctx context.Context, personID uuid.UUID) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, holdAgent, personID)
+	var dormant_since *time.Time
+	err := row.Scan(&dormant_since)
+	return dormant_since, err
+}
+
 const holdGrant = `-- name: HoldGrant :one
 SELECT mode FROM space_grants WHERE space_id = $1 AND agent_id = $2 FOR SHARE
 `
@@ -355,6 +368,21 @@ SELECT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.mode = '
 // Whether an agent has a Space to itself. No row comes back without a Space.
 func (q *Queries) IsExclusive(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, isExclusive, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const isResting = `-- name: IsResting :one
+SELECT EXISTS (
+    SELECT FROM spaces s JOIN space_grants g ON g.space_id = s.id JOIN agents a ON a.person_id = g.agent_id
+    WHERE s.id = $1 AND s.kind = 'container' AND g.mode = 'exclusive' AND a.dormant_since IS NOT NULL
+)
+`
+
+// Whether a Space is a container that an agent has to itself which is dormant.
+func (q *Queries) IsResting(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isResting, id)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -875,6 +903,30 @@ func (q *Queries) ListSpacesOf(ctx context.Context, agentID uuid.UUID) ([]ListSp
 	return items, nil
 }
 
+const listStoppingProcesses = `-- name: ListStoppingProcesses :many
+SELECT process_id FROM space_processes WHERE space_id = $1 AND stopping AND NOT ending
+`
+
+func (q *Queries) ListStoppingProcesses(ctx context.Context, spaceID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listStoppingProcesses, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var process_id string
+		if err := rows.Scan(&process_id); err != nil {
+			return nil, err
+		}
+		items = append(items, process_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserProcessesIn = `-- name: ListUserProcessesIn :many
 SELECT process_id FROM space_processes WHERE space_id = $1 AND by_user AND NOT ending
 `
@@ -957,6 +1009,20 @@ func (q *Queries) LogAction(ctx context.Context, arg LogActionParams) (int64, er
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const markStopped = `-- name: MarkStopped :exec
+UPDATE space_processes SET stopping = false WHERE space_id = $1 AND process_id = ANY ($2::text[])
+`
+
+type MarkStoppedParams struct {
+	SpaceID    uuid.UUID
+	ProcessIds []string
+}
+
+func (q *Queries) MarkStopped(ctx context.Context, arg MarkStoppedParams) error {
+	_, err := q.db.Exec(ctx, markStopped, arg.SpaceID, arg.ProcessIds)
+	return err
 }
 
 const ownsProcess = `-- name: OwnsProcess :one
@@ -1131,6 +1197,16 @@ type SetMainParams struct {
 // moves it could clash with itself.
 func (q *Queries) SetMain(ctx context.Context, arg SetMainParams) error {
 	_, err := q.db.Exec(ctx, setMain, arg.SpaceID, arg.AgentID)
+	return err
+}
+
+const stopProcessesOf = `-- name: StopProcessesOf :exec
+UPDATE space_processes SET stopping = true WHERE agent_id = $1::uuid AND NOT ending
+`
+
+// Those of an agent that are over are among them: only their machines know.
+func (q *Queries) StopProcessesOf(ctx context.Context, agentID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, stopProcessesOf, agentID)
 	return err
 }
 

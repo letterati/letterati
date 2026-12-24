@@ -217,3 +217,66 @@ func TestWhatTheUserHasRead(t *testing.T) {
 	speaks(voltaire)
 	unread("after it", 0, 1)
 }
+
+// Only the user parts from an agent, and only from one that has woken. What was in
+// its way is not there any more, and what fails for it meanwhile is not either.
+func TestPartingFromAnAgent(t *testing.T) {
+	s, pool, clk := store(t)
+	ctx, id := t.Context(), uuid.New()
+	if err := s.Write(ctx, letter(id, "Ferney", "Kim")); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []uuid.UUID{id, uuid.New()} {
+		if err := errors.Join(s.Part(ctx, who), s.Meet(ctx, who)); !errors.Is(err, agents.ErrNobody) {
+			t.Errorf("before it has woken: %v", err)
+		}
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("UPDATE agents SET awake_at = $1", clk.Now())
+	exec(`UPDATE members SET problem = '{"kind":"limit"}' WHERE person_id = $1`, id)
+	exec("UPDATE wakes SET due_at = $1", clk.Now().Add(time.Hour))
+	if a := list(t, s)[0]; a.Problem == nil {
+		t.Fatalf("it has no problem: %+v", a)
+	}
+	since := clk.Now()
+	if err := s.Part(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Minute)
+	if err := s.Part(ctx, id); err != nil {
+		t.Errorf("once more: %v", err)
+	}
+	a := list(t, s)[0]
+	if !a.DormantSince.Equal(since) || a.Problem != nil {
+		t.Errorf("it is %+v", a)
+	}
+	none := func(pgx.Tx, agents.Agent) (bool, error) { t.Error("somebody hears of it"); return false, nil }
+	if again, err := s.Fail(ctx, a.Member, agents.Problem{Kind: llm.KindLimit}, time.Minute, none); err != nil || !again || list(t, s)[0].Problem != nil {
+		t.Errorf("a wake that fails then: %v %v %+v", again, err, list(t, s)[0].Problem)
+	}
+	count := func(kind string) (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM events WHERE kind = $1", kind).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for range 2 {
+		if err := s.Meet(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a := list(t, s)[0]; !a.DormantSince.IsZero() || count(events.KindParted) != 1 || count(events.KindMet) != 1 {
+		t.Errorf("it is %+v, with %d and %d events", a, count(events.KindParted), count(events.KindMet))
+	}
+	// What was in its way does not keep it waiting.
+	var due time.Time
+	if err := pool.QueryRow(ctx, "SELECT max(due_at) FROM wakes").Scan(&due); err != nil || due.After(clk.Now()) {
+		t.Errorf("it wakes at %s, %v", due, err)
+	}
+}

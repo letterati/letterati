@@ -201,6 +201,23 @@ func (q *Queries) HurryWakes(ctx context.Context, now time.Time) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const hurryWakesOf = `-- name: HurryWakesOf :exec
+UPDATE wakes w SET due_at = $1, since = $1
+FROM members m
+WHERE m.id = w.member_id AND m.person_id = $2::uuid AND m.problem IS NOT NULL AND w.due_at > $1
+`
+
+type HurryWakesOfParams struct {
+	Now      time.Time
+	PersonID uuid.UUID
+}
+
+// The same for one agent, wherever it is.
+func (q *Queries) HurryWakesOf(ctx context.Context, arg HurryWakesOfParams) error {
+	_, err := q.db.Exec(ctx, hurryWakesOf, arg.Now, arg.PersonID)
+	return err
+}
+
 const inbox = `-- name: Inbox :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM deliveries d
@@ -300,7 +317,7 @@ CROSS JOIN LATERAL (
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind <> 'named' ORDER BY e.id DESC LIMIT 1
 ) heard
-WHERE a.awake_at IS NOT NULL AND m.problem IS NULL
+WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id)
 `
@@ -335,7 +352,12 @@ func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 }
 
 const listWakes = `-- name: ListWakes :many
-SELECT w.member_id, w.due_at, w.since, m.conversation_id FROM wakes w JOIN members m ON m.id = w.member_id ORDER BY w.due_at, w.member_id
+SELECT w.member_id, w.due_at, w.since, m.conversation_id
+FROM wakes w
+JOIN members m ON m.id = w.member_id
+JOIN agents a ON a.person_id = m.person_id
+WHERE a.dormant_since IS NULL
+ORDER BY w.due_at, w.member_id
 `
 
 type ListWakesRow struct {
@@ -343,6 +365,8 @@ type ListWakesRow struct {
 	ConversationID uuid.UUID
 }
 
+// Every wake begins here, whatever it is for. So this is the one place where
+// those that are dormant are left out: theirs wait until they are back.
 func (q *Queries) ListWakes(ctx context.Context) ([]ListWakesRow, error) {
 	rows, err := q.db.Query(ctx, listWakes)
 	if err != nil {

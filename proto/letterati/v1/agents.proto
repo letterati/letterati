@@ -33,6 +33,13 @@ service AgentService {
   // ListVersions returns all an agent has been, the newest first. The last one
   // is what its first letter brought.
   rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
+  // Part parts the user from an agent for a time: what it does ends at once, and
+  // nothing wakes it until Meet. Each does nothing when it is so already, and
+  // fails with FailedPrecondition when the agent has not woken yet.
+  rpc Part(PartRequest) returns (PartResponse);
+  // Meet has the user meet the agent again. It wakes, and what has waited for it
+  // reaches it.
+  rpc Meet(MeetRequest) returns (MeetResponse);
   // SetLanguage makes the agents' instructions follow the page's language.
   rpc SetLanguage(SetLanguageRequest) returns (SetLanguageResponse);
   // TryAgain wakes the agents that have a problem now. They would try again
@@ -69,6 +76,8 @@ message Agent {
   string user_name = 13;
   // Which of its versions this is: name, about and user_name.
   int32 version = 14;
+  // Since when the user has parted from it for a time, if they have.
+  google.protobuf.Timestamp dormant_since = 15;
 }
 
 message AgentVersion {
@@ -135,6 +144,18 @@ message ChangeRequest {
 }
 
 message ChangeResponse {}
+
+message PartRequest {
+  string agent_id = 1;
+}
+
+message PartResponse {}
+
+message MeetRequest {
+  string agent_id = 1;
+}
+
+message MeetResponse {}
 
 message ListVersionsRequest {
   string agent_id = 1;

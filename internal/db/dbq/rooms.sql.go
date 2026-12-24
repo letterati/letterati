@@ -256,17 +256,19 @@ func (q *Queries) Leave(ctx context.Context, arg LeaveParams) error {
 }
 
 const listPeople = `-- name: ListPeople :many
-SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake
+SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
+    (a.dormant_since IS NOT NULL)::boolean AS dormant
 FROM persons p LEFT JOIN agents a ON a.person_id = p.id
 ORDER BY p.kind <> 'user', a.awake_at, p.created_at, p.id
 `
 
 type ListPeopleRow struct {
-	ID    uuid.UUID
-	Kind  string
-	Name  string
-	About string
-	Awake bool
+	ID      uuid.UUID
+	Kind    string
+	Name    string
+	About   string
+	Awake   bool
+	Dormant bool
 }
 
 // The user, and the agents in the order they woke for the first time.
@@ -285,6 +287,7 @@ func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 			&i.Name,
 			&i.About,
 			&i.Awake,
+			&i.Dormant,
 		); err != nil {
 			return nil, err
 		}
@@ -301,8 +304,8 @@ SELECT c.id, c.created_at, c.topic, c.archived_at, c.stopped_at, COALESCE(last.o
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread,
-    COALESCE((SELECT min(w.due_at) FROM wakes w JOIN members m ON m.id = w.member_id
-     WHERE m.conversation_id = c.id), '0001-01-01 00:00:00+00')::timestamptz AS next_at
+    COALESCE((SELECT min(w.due_at) FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
+     WHERE m.conversation_id = c.id AND a.dormant_since IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
 FROM conversations c
 JOIN persons you ON you.kind = 'user'
 JOIN members u ON u.conversation_id = c.id AND u.person_id = you.id
@@ -323,6 +326,7 @@ type ListRoomsRow struct {
 
 // The latest talk first. unread is how much of it the user has not read, and
 // next_at when the next wake there is due: the year 1, Go's zero, when none is.
+// Nobody waits for one that is dormant.
 func (q *Queries) ListRooms(ctx context.Context, archived bool) ([]ListRoomsRow, error) {
 	rows, err := q.db.Query(ctx, listRooms, archived)
 	if err != nil {
@@ -512,12 +516,17 @@ func (q *Queries) SetTopic(ctx context.Context, arg SetTopicParams) error {
 }
 
 const standing = `-- name: Standing :many
-SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.stopped_at IS NOT NULL)::boolean AS stopped, COALESCE((
-    SELECT max(e.id) FROM events e
-    WHERE e.conversation_id = m.conversation_id
-      AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text)
-), 0)::bigint AS halted
-FROM members m JOIN conversations c ON c.id = m.conversation_id
+SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.stopped_at IS NOT NULL)::boolean AS stopped, (a.dormant_since IS NOT NULL)::boolean AS dormant,
+    COALESCE(last.id, 0)::bigint AS halted, COALESCE(last.kind = 'parted', false)::boolean AS parted
+FROM members m
+JOIN conversations c ON c.id = m.conversation_id
+LEFT JOIN agents a ON a.person_id = m.person_id
+LEFT JOIN LATERAL (
+    SELECT e.id, e.kind FROM events e
+    WHERE e.conversation_id = m.conversation_id AND e.kind IN ('stopped', 'removed', 'parted')
+      AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind = 'parted' AND e.payload->>'agent' = m.person_id::text)
+    ORDER BY e.id DESC LIMIT 1
+) last ON true
 WHERE m.id = ANY($1::uuid[])
 `
 
@@ -525,11 +534,14 @@ type StandingRow struct {
 	ID      uuid.UUID
 	Present bool
 	Stopped bool
+	Dormant bool
 	Halted  int64
+	Parted  bool
 }
 
-// Whether members are in their conversation, whether that is stopped, and the
-// last event that ended what they were doing there: 0 when none did.
+// Whether members are in their conversation, whether that is stopped, whether
+// they are agents that are dormant, and the last event that ended what they were
+// doing there: 0 when none did.
 func (q *Queries) Standing(ctx context.Context, ids []uuid.UUID) ([]StandingRow, error) {
 	rows, err := q.db.Query(ctx, standing, ids)
 	if err != nil {
@@ -543,7 +555,9 @@ func (q *Queries) Standing(ctx context.Context, ids []uuid.UUID) ([]StandingRow,
 			&i.ID,
 			&i.Present,
 			&i.Stopped,
+			&i.Dormant,
 			&i.Halted,
+			&i.Parted,
 		); err != nil {
 			return nil, err
 		}

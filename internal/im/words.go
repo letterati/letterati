@@ -19,6 +19,8 @@ const (
 	sayTooBig     = "too_big"
 	sayTooBigHere = "too_big_here"
 	sayLost       = "lost"
+	// sayDormant answers the user for an agent they have parted from for a time.
+	sayDormant = "dormant"
 	// sayFiles is followed by the names of the files, with sayAnd between them.
 	sayFiles = "files"
 	sayAnd   = "and"
@@ -34,6 +36,7 @@ var said = map[string]map[string]string{
 		sayTooBig:     "This was not passed on to {agent}: it is too big to come from here. You can send it in Letterati on the web.",
 		sayTooBigHere: "This was not passed on to {agent}: the file is bigger than Letterati takes.",
 		sayLost:       "This was not passed on to {agent}: the file could not be fetched. Please send it again.",
+		sayDormant:    "This is Letterati, not {agent}: the two of you have parted for now. What you write here is kept, and {agent} sees it once you meet again, which you do in Letterati on the web.",
 		sayFiles:      "Sent by {agent}, to be seen in Letterati on the web: ",
 		sayAnd:        ", ",
 
@@ -51,6 +54,7 @@ var said = map[string]map[string]string{
 		sayTooBig:     "这条没有传给 {agent}：太大了，从这里传不过去。请到 Letterati 的网页上发。",
 		sayTooBigHere: "这条没有传给 {agent}：文件超过了 Letterati 能收的大小。",
 		sayLost:       "这条没有传给 {agent}：文件没能取到，请再发一次。",
+		sayDormant:    "这是 Letterati，不是 {agent}：你们正在暂别。你在这里写的都会留着，重逢以后 {agent} 会看到。要重逢，请到 Letterati 的网页上。",
 		sayFiles:      "{agent} 发了文件，在 Letterati 的网页上看：",
 		sayAnd:        "、",
 

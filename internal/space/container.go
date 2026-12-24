@@ -337,7 +337,22 @@ func (a *containerAccess) dial(ctx context.Context) (net.Conn, error) {
 func (a *containerAccess) done() <-chan struct{} { return a.gone }
 func (a *containerAccess) close()                { a.once.Do(func() { close(a.gone) }) }
 
-// stopContainer stops the container of a Space the user has disabled. It goes
+// Follow has the Spaces of an agent, as ListSpacesOf gives them, see at once that
+// the user has parted from it for a time, or has met it again. Meanwhile it runs no
+// command anywhere, and the containers it has to itself are stopped. That is found
+// out from the grant and the agent in every round (IsResting), and is none of the
+// user's own doing: one they have disabled stays so.
+func (m *Manager) Follow(all []dbq.ListSpacesOfRow) {
+	for _, one := range all {
+		if conn, err := m.connection(one.Space.ID); err == nil {
+			conn.check()
+		} else if one.Space.Kind == kindContainer && Mode(one.SpaceGrant.Mode) == Exclusive {
+			m.kick(one.Space.ID)
+		}
+	}
+}
+
+// stopContainer stops the container of a Space that is disabled or rests. It goes
 // on trying: a machine that is off must not go on for want of a keeper.
 func (m *Manager) stopContainer(ctx context.Context, id uuid.UUID) {
 	if m.o.Keeper == nil {

@@ -27,9 +27,10 @@ INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @co
 -- Everybody who is or was in some conversations, in the order they came; those
 -- who came together have the coding agent last. who is the person's id or the
 -- coding agent's, and awake says that they can hear something: a coding agent
--- cannot once its Space is deleted.
+-- cannot once its Space is deleted. What an agent that is dormant is told waits.
 SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
     COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL OR c.space_id IS NOT NULL)::boolean AS awake,
+    (a.dormant_since IS NOT NULL)::boolean AS dormant,
     COALESCE(c.vendor, '')::text AS vendor, m.problem
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
@@ -83,6 +84,9 @@ JOIN agents a ON a.person_id = m.person_id
 JOIN persons p ON p.id = m.person_id
 WHERE m.id = @member_id;
 
+-- name: GetAgent :one
+SELECT * FROM agents WHERE person_id = @person_id;
+
 -- name: LockAgent :exec
 -- Its timeline has one writer at a time.
 SELECT 1 FROM agents WHERE person_id = @person_id FOR NO KEY UPDATE;
@@ -97,11 +101,17 @@ UPDATE agents SET hue = @hue WHERE person_id = @person_id;
 -- A model answered for the first time.
 UPDATE agents SET awake_at = @now WHERE person_id = @person_id AND awake_at IS NULL;
 
+-- name: SetDormant :exec
+UPDATE agents SET dormant_since = sqlc.narg(since) WHERE person_id = @person_id;
+
 -- name: SetProblem :exec
 UPDATE members SET problem = @problem WHERE id = @member_id;
 
 -- name: ClearProblem :execrows
 UPDATE members SET problem = NULL WHERE id = @member_id AND problem IS NOT NULL;
+
+-- name: ClearProblemsOfAgent :exec
+UPDATE members SET problem = NULL WHERE person_id = @person_id::uuid AND problem IS NOT NULL;
 
 -- name: ForgetItems :exec
 -- These take back a first wake that no model answered.

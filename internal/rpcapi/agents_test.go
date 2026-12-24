@@ -302,6 +302,29 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 		t.Errorf("the page hears %v", last)
 	}
 
+	part := func(id string) connect.Code {
+		_, err := people.Part(ctx, connect.NewRequest(&letterativ1.PartRequest{AgentId: id}))
+		return connect.CodeOf(err)
+	}
+	meet := func(id string) connect.Code {
+		_, err := people.Meet(ctx, connect.NewRequest(&letterativ1.MeetRequest{AgentId: id}))
+		return connect.CodeOf(err)
+	}
+	for _, do := range []func(string) connect.Code{part, meet} {
+		if a, b := do("nobody"), do(second); a != connect.CodeInvalidArgument || b != connect.CodeFailedPrecondition {
+			t.Errorf("nobody %v, asleep %v", a, b)
+		}
+	}
+	part(first)
+	see("it is away", func(a, b *letterativ1.Agent) bool { return a.GetDormantSince() != nil && b.GetDormantSince() == nil })
+	meet(first)
+	see("it is back", func(a, _ *letterativ1.Agent) bool { return a.GetDormantSince() == nil })
+	if said, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room})); err != nil {
+		t.Error(err)
+	} else if last := said.Msg.GetEvents()[len(said.Msg.GetEvents())-2:]; last[0].GetParted() != first || last[1].GetMet() != first || last[1].GetAgentId() != "" {
+		t.Errorf("the page hears %v", last)
+	}
+
 	withdraw := func() connect.Code {
 		_, err := people.WithdrawLetter(ctx, connect.NewRequest(&letterativ1.WithdrawLetterRequest{AgentId: second}))
 		if err == nil {

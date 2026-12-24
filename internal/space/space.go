@@ -59,8 +59,9 @@ var (
 )
 
 const (
-	kindSSH = "ssh"
-	maxName = 40
+	kindSSH       = "ssh"
+	kindContainer = "container" // as InsertContainer has it
+	maxName       = 40
 )
 
 // Place is what the user fills in: the Space's name and where it is. A
@@ -235,6 +236,7 @@ type live struct {
 	info        *Info
 	connectedAt time.Time
 	preparing   time.Time // since when
+	resting     bool      // stopped for as long as its agent is dormant
 	conn        *connection
 }
 

@@ -19,6 +19,7 @@ type Agent struct {
 	Hue                *int16
 	AwakeAt            *time.Time
 	ImPlatform         string
+	DormantSince       *time.Time
 }
 
 type AgentUsage struct {
@@ -334,6 +335,7 @@ type SpaceProcess struct {
 	StartedAt time.Time
 	Ending    bool
 	ByUser    bool
+	Stopping  bool
 }
 
 type Timeline struct {

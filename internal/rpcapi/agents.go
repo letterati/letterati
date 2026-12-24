@@ -39,6 +39,9 @@ func (o Options) agent(a agents.Agent) *letterativ1.Agent {
 		out.WorkingSince, out.WorkingIn = timestamppb.New(since), o.Runner.WorkingIn(a.Member)
 		out.Searching = o.Runner.Searching(a.Member)
 	}
+	if !a.DormantSince.IsZero() {
+		out.DormantSince = timestamppb.New(a.DormantSince)
+	}
 	out.Problem = problem(a.Problem)
 	return out
 }
@@ -111,6 +114,28 @@ func (s *agentService) Change(ctx context.Context, req *connect.Request[letterat
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.ChangeResponse{}), nil
+}
+
+func (s *agentService) Part(ctx context.Context, req *connect.Request[letterativ1.PartRequest]) (*connect.Response[letterativ1.PartResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.Part(ctx, id); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.PartResponse{}), nil
+}
+
+func (s *agentService) Meet(ctx context.Context, req *connect.Request[letterativ1.MeetRequest]) (*connect.Response[letterativ1.MeetResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.Meet(ctx, id); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.MeetResponse{}), nil
 }
 
 func (s *agentService) ListVersions(ctx context.Context, req *connect.Request[letterativ1.ListVersionsRequest]) (*connect.Response[letterativ1.ListVersionsResponse], error) {
@@ -325,6 +350,14 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		var n events.Named
 		err = e.Decode(&n)
 		out.Body = &letterativ1.Event_Named{Named: &letterativ1.Named{AgentId: n.Agent.String(), From: n.From, To: n.To}}
+	case events.KindParted:
+		var p events.Parted
+		err = e.Decode(&p)
+		out.Body = &letterativ1.Event_Parted{Parted: p.Agent.String()}
+	case events.KindMet:
+		var m events.Met
+		err = e.Decode(&m)
+		out.Body = &letterativ1.Event_Met{Met: m.Agent.String()}
 	case events.KindStopped:
 		out.Body = &letterativ1.Event_Stopped{Stopped: true}
 	}

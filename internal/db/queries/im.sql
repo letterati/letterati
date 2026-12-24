@@ -119,7 +119,7 @@ ORDER BY one.event_id DESC, one.id
 LIMIT 1000;
 
 -- name: AgentOnIM :one
-SELECT p.name, a.language, (a.awake_at IS NOT NULL)::boolean AS awake FROM agents a JOIN persons p ON p.id = a.person_id WHERE a.person_id = @agent_id;
+SELECT p.name, a.language, (a.awake_at IS NOT NULL)::boolean AS awake, a.dormant_since FROM agents a JOIN persons p ON p.id = a.person_id WHERE a.person_id = @agent_id;
 
 -- name: HurryOutgoing :exec
 -- What an account could not send it can again.

@@ -56,6 +56,9 @@ type Agent struct {
 	Hue *int
 	// Awake is false until a model first answered as this agent.
 	Awake bool
+	// DormantSince is when the user has parted from it for a time; zero while they
+	// have not.
+	DormantSince time.Time
 	// Problem is why it cannot go on in Conversation; nil when nothing is in
 	// its way there.
 	Problem *Problem
@@ -352,6 +355,9 @@ func fromRow(p dbq.Person, r dbq.Agent, version int32, member uuid.UUID, problem
 		hue := int(*r.Hue)
 		a.Hue = &hue
 	}
+	if r.DormantSince != nil {
+		a.DormantSince = *r.DormantSince
+	}
 	var err error
 	a.Problem, err = ReadProblem(problem)
 	return a, err
@@ -426,7 +432,8 @@ func (s *Store) SetLanguage(ctx context.Context, language string) error {
 // Fail writes down why an agent cannot go on in a conversation, and wakes it
 // there again after a while. It reports whether it does: one that has never
 // been awake is left alone, since whoever wrote to it has the letter back, and
-// sends it again; and one may be gone, or its room stopped. tell tells the user
+// sends it again; and one may be gone, or its room stopped. For one that is dormant
+// nothing changes: it tries again when it is back. tell tells the user
 // where they do not see the page, and whether it did; nil when there is no such
 // place.
 func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time.Duration, tell func(pgx.Tx, Agent) (bool, error)) (bool, error) {
@@ -448,6 +455,9 @@ func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time
 		stands, err := rooms.Stand(ctx, tx, member)
 		if err != nil {
 			return err
+		}
+		if stands[member].Dormant {
+			return nil
 		}
 		if stands[member].Out {
 			again = false

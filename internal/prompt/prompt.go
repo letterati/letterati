@@ -194,7 +194,8 @@ type words struct {
 	Sent                        []Sent
 	Lines                       []SentLine
 	// Due is a reminder that has come, Zone where the user was then, and There
-	// when that was in the zone the reminder stays with, if it has one.
+	// when that was in the zone the reminder stays with, if it has one. There is
+	// also when the user and the agent had parted.
 	Due         events.Reminder
 	Zone, There string
 	// Via is where the user wrote a message, if not on the web.
@@ -455,6 +456,14 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
+	}
+	if e.Kind == events.KindMet && !v.InRoom {
+		var m events.Met
+		if err := e.Decode(&m); err != nil {
+			return llm.Message{}, err
+		}
+		w.There = v.Time(m.Since, e.TZ)
+		return llm.Message{Role: llm.RoleUser, Text: v.write("met", w)}, nil
 	}
 	if v.InRoom || e.Kind == events.KindPass {
 		line, err := rooms.LineOf(*e, v.Names)

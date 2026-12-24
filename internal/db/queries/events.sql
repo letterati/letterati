@@ -84,7 +84,14 @@ WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL AND e.kind IN (
 ON CONFLICT DO NOTHING;
 
 -- name: ListWakes :many
-SELECT sqlc.embed(w), m.conversation_id FROM wakes w JOIN members m ON m.id = w.member_id ORDER BY w.due_at, w.member_id;
+-- Every wake begins here, whatever it is for. So this is the one place where
+-- those that are dormant are left out: theirs wait until they are back.
+SELECT sqlc.embed(w), m.conversation_id
+FROM wakes w
+JOIN members m ON m.id = w.member_id
+JOIN agents a ON a.person_id = m.person_id
+WHERE a.dormant_since IS NULL
+ORDER BY w.due_at, w.member_id;
 
 -- name: Reasons :many
 -- What a member has not seen and has to wake for, and whether the user did it.
@@ -105,6 +112,12 @@ UPDATE wakes w SET due_at = @now, since = @now
 FROM members m
 WHERE m.id = w.member_id AND m.problem IS NOT NULL AND w.due_at > @now;
 
+-- name: HurryWakesOf :exec
+-- The same for one agent, wherever it is.
+UPDATE wakes w SET due_at = @now, since = @now
+FROM members m
+WHERE m.id = w.member_id AND m.person_id = @person_id::uuid AND m.problem IS NOT NULL AND w.due_at > @now;
+
 -- name: DropWake :exec
 DELETE FROM wakes WHERE member_id = @member_id;
 
@@ -121,6 +134,6 @@ CROSS JOIN LATERAL (
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind <> 'named' ORDER BY e.id DESC LIMIT 1
 ) heard
-WHERE a.awake_at IS NOT NULL AND m.problem IS NULL
+WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id);

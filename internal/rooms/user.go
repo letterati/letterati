@@ -204,15 +204,15 @@ func (s *Store) OpenCoding(ctx context.Context, o Opening, bring func(pgx.Tx) (u
 	})
 }
 
-// meeting is the user with some agents.
+// meeting is the user with some agents, none of them dormant.
 func meeting(ctx context.Context, tx pgx.Tx, with []uuid.UUID) ([]Person, error) {
 	all, err := People(ctx, tx, "", "")
-	there := pick(all, func(p Person) bool { return p.User || slices.Contains(with, p.ID) })
+	there := pick(all, func(p Person) bool { return p.User || !p.Dormant && slices.Contains(with, p.ID) })
 	asked := map[uuid.UUID]bool{}
 	for _, id := range with {
 		asked[id] = true
 	}
-	if err == nil && len(there) != len(asked)+1 { // one of them is not awake, or nobody
+	if err == nil && len(there) != len(asked)+1 { // one of them cannot come, or is nobody
 		err = ErrNobody
 	}
 	return there, err
@@ -265,7 +265,7 @@ func (s *Store) open(ctx context.Context, o Opening, who func(pgx.Tx) ([]Person,
 	return nil
 }
 
-// Invite brings an agent that is awake into a room, and wakes it there. One
+// Invite brings an agent that can hear into a room, and wakes it there. One
 // that is there already stays as it is, and beside a coding agent there is no
 // room for a second.
 func (s *Store) Invite(ctx context.Context, room, agent uuid.UUID) error {
@@ -277,7 +277,7 @@ func (s *Store) Invite(ctx context.Context, room, agent uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		one := pick(all, func(o Person) bool { return o.ID == agent && !o.User })
+		one := pick(all, func(o Person) bool { return o.ID == agent && !o.User && !o.Dormant })
 		if len(one) == 0 || p.coding() != nil && slices.ContainsFunc(p.members, func(m dbq.MembersOfRow) bool { return m.Present && m.Kind == kindAgent }) {
 			return ErrNobody
 		}

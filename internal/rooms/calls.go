@@ -53,6 +53,9 @@ type Result struct {
 	// Name is whom the call was about, and Names are those it could have been.
 	Name  string
 	Names []string
+	// Dormant are those a message names who see it only once the user has met them
+	// again.
+	Dormant []string
 	// Room is the one that was opened, or something was passed on to.
 	Room Listed
 	// Size is how long a text was, and Max how long it may be.
@@ -93,7 +96,8 @@ type Line struct {
 	By   string
 	// To are those a message names.
 	To []string
-	// Whom is who came in or was taken out, or what an agent was called before.
+	// Whom is who came in or was taken out, whom the user has parted from or met
+	// again, or what an agent was called before.
 	Whom string
 	// Text is what was said, what the room or that agent is called now, or what
 	// the agent reminded itself of.
@@ -170,6 +174,7 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string, file
 		if named, bad = p.named(there, to); bad != nil {
 			return *bad, nil
 		}
+		res.Dormant = p.dormant(there, named)
 		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {
 			res.Name = CodingNames[coding.Vendor]
 		} else if coding != nil {
@@ -207,6 +212,11 @@ func (p place) named(there []Person, to []string) ([]uuid.UUID, *Result) {
 	return out, nil
 }
 
+// dormant are those among some members, by name, whom the user has parted from.
+func (p place) dormant(there []Person, named []uuid.UUID) []string {
+	return names(pick(there, func(one Person) bool { return one.Dormant && slices.Contains(named, p.of(one.ID)) }))
+}
+
 // Waiting are the agents in the room that have named the agent in what they
 // said there since it last spoke, and that will not hear an answer unless it
 // names them.
@@ -235,7 +245,8 @@ func (c Call) others(ctx context.Context, q dbq.DBTX, p place, present bool) ([]
 }
 
 // Others are the other agents it could bring: into a room of theirs, or, when it
-// is in a room, into that; there it can bring none to a coding agent.
+// is in a room, into that; there it can bring none to a coding agent. Those that
+// are dormant are not among them.
 func (c Call) Others(ctx context.Context, q dbq.DBTX) ([]Person, error) {
 	there, err := members(ctx, q, c.Conversation)
 	p := place{members: there}
@@ -243,14 +254,14 @@ func (c Call) Others(ctx context.Context, q dbq.DBTX) ([]Person, error) {
 		return nil, err
 	}
 	all, err := c.others(ctx, q, p, false)
-	return pick(all, func(p Person) bool { return !p.User }), err
+	return pick(all, func(p Person) bool { return !p.User && !p.Dormant }), err
 }
 
 // Open opens a room with other agents, whom the first message wakes there. The
 // agent itself and the user are always in it.
 func (c Call) Open(ctx context.Context, tx pgx.Tx, topic string, with []string, text string) (Result, error) {
 	res, there, err := c.open(ctx, tx, topic, text, func(there, others []Person) ([]Person, *Result, error) {
-		could := names(others)
+		could := names(pick(others, func(p Person) bool { return !p.Dormant }))
 		if c.Coding {
 			could = append(could, slices.Sorted(maps.Values(CodingNames))...)
 		}
@@ -258,6 +269,9 @@ func (c Call) Open(ctx context.Context, tx pgx.Tx, topic string, with []string, 
 			one := Find(slices.Concat(there, others), name)
 			if one == nil {
 				return nil, &Result{Say: "room_unknown", Name: Plain(name, maxShown), Names: could}, nil
+			}
+			if one.Dormant {
+				return nil, &Result{Say: "room_dormant", Name: one.Name}, nil
 			}
 			if !slices.Contains(there, *one) {
 				there = append(there, *one)
@@ -447,14 +461,16 @@ func (c Call) Invite(ctx context.Context, tx pgx.Tx, name string) (Result, error
 	if err != nil {
 		return Result{}, err
 	}
-	if one := Find(out, name); one != nil {
+	if one := Find(out, name); one != nil && one.Dormant {
+		return Result{Say: "room_dormant", Refused: true, Name: one.Name}, nil
+	} else if one != nil {
 		return Result{Say: "invited", Name: one.Name}, p.invite(ctx, tx, *one, c.Member, c.Now)
 	}
 	in, err := c.others(ctx, tx, p, true)
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Say: "room_unknown", Refused: true, Name: Plain(name, maxShown), Names: names(out)}
+	res := Result{Say: "room_unknown", Refused: true, Name: Plain(name, maxShown), Names: names(pick(out, func(p Person) bool { return !p.Dormant }))}
 	if one := Find(in, name); one != nil {
 		res.Say, res.Name = "room_there", one.Name
 	}
@@ -715,6 +731,10 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var n events.Named
 		err = e.Decode(&n)
 		l.Whom, l.Text = Plain(n.From, maxShown), Plain(n.To, maxShown)
+	case events.KindParted, events.KindMet:
+		var p events.Parted // the other says more, of no use here
+		err = e.Decode(&p)
+		l.Whom = called[p.Agent]
 	case events.KindCommand:
 		err = e.Decode(&l.Command)
 	case events.KindReminder:

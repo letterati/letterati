@@ -660,6 +660,8 @@ type Event struct {
 	//	*Event_Message
 	//	*Event_Daily
 	//	*Event_Named
+	//	*Event_Parted
+	//	*Event_Met
 	//	*Event_Joined
 	//	*Event_Removed
 	//	*Event_Renamed
@@ -775,6 +777,24 @@ func (x *Event) GetNamed() *Named {
 	return nil
 }
 
+func (x *Event) GetParted() string {
+	if x != nil {
+		if x, ok := x.Body.(*Event_Parted); ok {
+			return x.Parted
+		}
+	}
+	return ""
+}
+
+func (x *Event) GetMet() string {
+	if x != nil {
+		if x, ok := x.Body.(*Event_Met); ok {
+			return x.Met
+		}
+	}
+	return ""
+}
+
 func (x *Event) GetJoined() string {
 	if x != nil {
 		if x, ok := x.Body.(*Event_Joined); ok {
@@ -857,6 +877,15 @@ type Event_Named struct {
 	Named *Named `protobuf:"bytes,15,opt,name=named,proto3,oneof"`
 }
 
+type Event_Parted struct {
+	// The agent the user has parted from for a time, or has met again, there too.
+	Parted string `protobuf:"bytes,16,opt,name=parted,proto3,oneof"`
+}
+
+type Event_Met struct {
+	Met string `protobuf:"bytes,17,opt,name=met,proto3,oneof"`
+}
+
 type Event_Joined struct {
 	// The rest happens in rooms only. These two are the agent that was
 	// brought in, or that the user took out.
@@ -888,6 +917,10 @@ func (*Event_Message) isEvent_Body() {}
 func (*Event_Daily) isEvent_Body() {}
 
 func (*Event_Named) isEvent_Body() {}
+
+func (*Event_Parted) isEvent_Body() {}
+
+func (*Event_Met) isEvent_Body() {}
 
 func (*Event_Joined) isEvent_Body() {}
 
@@ -944,7 +977,7 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x05Named\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\x03 \x01(\tR\x02to\"\xa1\x04\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\"\xcf\x04\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12*\n" +
@@ -954,6 +987,8 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\amessage\x18\x06 \x01(\v2\x15.letterati.v1.MessageH\x00R\amessage\x122\n" +
 	"\x05daily\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x05daily\x12+\n" +
 	"\x05named\x18\x0f \x01(\v2\x13.letterati.v1.NamedH\x00R\x05named\x12\x18\n" +
+	"\x06parted\x18\x10 \x01(\tH\x00R\x06parted\x12\x12\n" +
+	"\x03met\x18\x11 \x01(\tH\x00R\x03met\x12\x18\n" +
 	"\x06joined\x18\t \x01(\tH\x00R\x06joined\x12\x1a\n" +
 	"\aremoved\x18\n" +
 	" \x01(\tH\x00R\aremoved\x12\x1a\n" +
@@ -1031,6 +1066,8 @@ func file_letterati_v1_conversations_proto_init() {
 		(*Event_Message)(nil),
 		(*Event_Daily)(nil),
 		(*Event_Named)(nil),
+		(*Event_Parted)(nil),
+		(*Event_Met)(nil),
 		(*Event_Joined)(nil),
 		(*Event_Removed)(nil),
 		(*Event_Renamed)(nil),

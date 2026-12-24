@@ -44,6 +44,11 @@ const (
 	KindNamed = "named"
 	// KindChanged is a Changed, of the agent. Only that agent is told.
 	KindChanged = "changed"
+	// KindParted is a Parted, by the user, who parts from an agent for a time, and
+	// KindMet a Met, when they meet again. The other agents there are told too. The
+	// agent itself is told of the second in its main conversation, and wakes.
+	KindParted = "parted"
+	KindMet    = "met"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -357,6 +362,18 @@ const (
 	ChangedAnew = "anew"
 	ChangedNone = "none"
 )
+
+// Parted says from whom the user has parted for a time.
+type Parted struct {
+	Agent uuid.UUID `json:"agent"`
+}
+
+// Met says whom the user has met again.
+type Met struct {
+	Agent uuid.UUID `json:"agent"`
+	// Since is when they had parted.
+	Since time.Time `json:"since"`
+}
 
 // Nap tells an agent that nobody has said anything for a while, so that it may
 // look back. It belongs to no conversation, and no page is told of it.

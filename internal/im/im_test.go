@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
@@ -87,6 +88,7 @@ func newWorld(t *testing.T) *world {
 		w.exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3, now())", uuid.New(), home, user)
 		w.exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3, now())", member, home, id)
 		w.exec("INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) VALUES ($1, $2, '', 'Kim', 'en', now())", id, home)
+		w.exec("INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at) SELECT id, 1, name, '', 'Kim', false, now() FROM persons WHERE id = $1", id)
 	}
 	w.carrier, w.pigeon = imtest.Two()
 	log := slog.New(slog.NewTextHandler(w.log, nil))
@@ -444,6 +446,32 @@ func TestWhatIsNeitherWordsNorAFile(t *testing.T) {
 	}
 	if got := w.whats(w.ada); got != "paired" {
 		t.Errorf("told %s", got)
+	}
+}
+
+// What the user writes to a dormant agent is kept, and they are told so, once each
+// time they have parted.
+func TestWritingToADormantAgent(t *testing.T) {
+	w := newWorld(t)
+	ctx, people := t.Context(), agents.New(w.pool, w.clock, w.Bell)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.connect(w.bea, "pigeon", "p1", &kim)
+	for i, want := range []int{1, 2} {
+		w.must(people.Part(ctx, w.ada))
+		w.carrier.Write("c1", from(kim, "Are you"), from(kim, "there?"))
+		w.pigeon.Write("p1", from(kim, "Hello."))
+		w.until("it is heard", func() bool { return strings.Count(w.heard(w.ada), "there?") == want })
+		w.until("they are told", func() bool { return len(w.carrier.Sent("c1")) == want })
+		if m := w.carrier.Sent("c1")[i]; !m.System || !strings.Contains(m.Text, "This is Letterati, not Ada") {
+			t.Errorf("told %+v", m)
+		}
+		w.clock.Advance(time.Minute)
+		w.must(people.Meet(ctx, w.ada))
+		w.carrier.Write("c1", from(kim, "Well then."))
+		w.until("it is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Well then.") })
+	}
+	if n := w.count("im_outgoing WHERE key NOT LIKE 'im:dormant:%'"); n != 0 || len(w.carrier.Sent("c1")) != 2 || len(w.pigeon.Sent("p1")) != 0 {
+		t.Errorf("%d more, and %s", n, texts(w.pigeon.Sent("p1")))
 	}
 }
 

@@ -46,6 +46,10 @@ const (
 	// AgentServiceListVersionsProcedure is the fully-qualified name of the AgentService's ListVersions
 	// RPC.
 	AgentServiceListVersionsProcedure = "/letterati.v1.AgentService/ListVersions"
+	// AgentServicePartProcedure is the fully-qualified name of the AgentService's Part RPC.
+	AgentServicePartProcedure = "/letterati.v1.AgentService/Part"
+	// AgentServiceMeetProcedure is the fully-qualified name of the AgentService's Meet RPC.
+	AgentServiceMeetProcedure = "/letterati.v1.AgentService/Meet"
 	// AgentServiceSetLanguageProcedure is the fully-qualified name of the AgentService's SetLanguage
 	// RPC.
 	AgentServiceSetLanguageProcedure = "/letterati.v1.AgentService/SetLanguage"
@@ -81,6 +85,13 @@ type AgentServiceClient interface {
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.
 	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
+	// Part parts the user from an agent for a time: what it does ends at once, and
+	// nothing wakes it until Meet. Each does nothing when it is so already, and
+	// fails with FailedPrecondition when the agent has not woken yet.
+	Part(context.Context, *connect.Request[v1.PartRequest]) (*connect.Response[v1.PartResponse], error)
+	// Meet has the user meet the agent again. It wakes, and what has waited for it
+	// reaches it.
+	Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
@@ -130,6 +141,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("ListVersions")),
 			connect.WithClientOptions(opts...),
 		),
+		part: connect.NewClient[v1.PartRequest, v1.PartResponse](
+			httpClient,
+			baseURL+AgentServicePartProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("Part")),
+			connect.WithClientOptions(opts...),
+		),
+		meet: connect.NewClient[v1.MeetRequest, v1.MeetResponse](
+			httpClient,
+			baseURL+AgentServiceMeetProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("Meet")),
+			connect.WithClientOptions(opts...),
+		),
 		setLanguage: connect.NewClient[v1.SetLanguageRequest, v1.SetLanguageResponse](
 			httpClient,
 			baseURL+AgentServiceSetLanguageProcedure,
@@ -152,6 +175,8 @@ type agentServiceClient struct {
 	setModel         *connect.Client[v1.SetModelRequest, v1.SetModelResponse]
 	change           *connect.Client[v1.ChangeRequest, v1.ChangeResponse]
 	listVersions     *connect.Client[v1.ListVersionsRequest, v1.ListVersionsResponse]
+	part             *connect.Client[v1.PartRequest, v1.PartResponse]
+	meet             *connect.Client[v1.MeetRequest, v1.MeetResponse]
 	setLanguage      *connect.Client[v1.SetLanguageRequest, v1.SetLanguageResponse]
 	tryAgain         *connect.Client[v1.TryAgainRequest, v1.TryAgainResponse]
 }
@@ -179,6 +204,16 @@ func (c *agentServiceClient) Change(ctx context.Context, req *connect.Request[v1
 // ListVersions calls letterati.v1.AgentService.ListVersions.
 func (c *agentServiceClient) ListVersions(ctx context.Context, req *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error) {
 	return c.listVersions.CallUnary(ctx, req)
+}
+
+// Part calls letterati.v1.AgentService.Part.
+func (c *agentServiceClient) Part(ctx context.Context, req *connect.Request[v1.PartRequest]) (*connect.Response[v1.PartResponse], error) {
+	return c.part.CallUnary(ctx, req)
+}
+
+// Meet calls letterati.v1.AgentService.Meet.
+func (c *agentServiceClient) Meet(ctx context.Context, req *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error) {
+	return c.meet.CallUnary(ctx, req)
 }
 
 // SetLanguage calls letterati.v1.AgentService.SetLanguage.
@@ -219,6 +254,13 @@ type AgentServiceHandler interface {
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.
 	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
+	// Part parts the user from an agent for a time: what it does ends at once, and
+	// nothing wakes it until Meet. Each does nothing when it is so already, and
+	// fails with FailedPrecondition when the agent has not woken yet.
+	Part(context.Context, *connect.Request[v1.PartRequest]) (*connect.Response[v1.PartResponse], error)
+	// Meet has the user meet the agent again. It wakes, and what has waited for it
+	// reaches it.
+	Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
@@ -264,6 +306,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("ListVersions")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServicePartHandler := connect.NewUnaryHandler(
+		AgentServicePartProcedure,
+		svc.Part,
+		connect.WithSchema(agentServiceMethods.ByName("Part")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceMeetHandler := connect.NewUnaryHandler(
+		AgentServiceMeetProcedure,
+		svc.Meet,
+		connect.WithSchema(agentServiceMethods.ByName("Meet")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceSetLanguageHandler := connect.NewUnaryHandler(
 		AgentServiceSetLanguageProcedure,
 		svc.SetLanguage,
@@ -288,6 +342,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceChangeHandler.ServeHTTP(w, r)
 		case AgentServiceListVersionsProcedure:
 			agentServiceListVersionsHandler.ServeHTTP(w, r)
+		case AgentServicePartProcedure:
+			agentServicePartHandler.ServeHTTP(w, r)
+		case AgentServiceMeetProcedure:
+			agentServiceMeetHandler.ServeHTTP(w, r)
 		case AgentServiceSetLanguageProcedure:
 			agentServiceSetLanguageHandler.ServeHTTP(w, r)
 		case AgentServiceTryAgainProcedure:
@@ -319,6 +377,14 @@ func (UnimplementedAgentServiceHandler) Change(context.Context, *connect.Request
 
 func (UnimplementedAgentServiceHandler) ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.ListVersions is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) Part(context.Context, *connect.Request[v1.PartRequest]) (*connect.Response[v1.PartResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.Part is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.Meet is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error) {

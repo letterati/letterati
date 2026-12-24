@@ -183,9 +183,10 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 			if err := dbq.New(tx).LockInstallation(w.ctx); err != nil {
 				return err
 			}
-			if err := w.stands(tx); err != nil {
-				return err
-			}
+		}
+		// Nor does the user part from the agent, whose timeline this holds.
+		if err := w.stands(tx); err != nil {
+			return err
 		}
 		w.pictures = nil
 		answer, ok, err := work(tx, t)

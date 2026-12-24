@@ -256,8 +256,12 @@ func (m *Manager) round(ctx context.Context, id uuid.UUID, mc *machine) error {
 		return nil
 	}
 	row, c, err := m.load(ctx, id)
-	if errors.Is(err, ErrNotFound) || (err == nil && !row.Enabled) {
-		m.setIn(ctx, mc, live{state: StateDisabled})
+	resting := false
+	if err == nil {
+		resting, err = dbq.New(m.o.Pool).IsResting(ctx, id)
+	}
+	if errors.Is(err, ErrNotFound) || err == nil && (!row.Enabled || resting) {
+		m.setIn(ctx, mc, live{state: StateDisabled, resting: resting})
 		if c.Container != nil {
 			m.stopContainer(ctx, id)
 		}
@@ -372,6 +376,10 @@ func (m *Manager) stay(ctx context.Context, id uuid.UUID, mc *machine, a access,
 		if ctx.Err() == nil {
 			m.setInfo(ctx, mc, info)
 			tidy()
+			// Only now, so that its commands were ended and did not get lost.
+			if resting, err := dbq.New(m.o.Pool).IsResting(ctx, id); err == nil && resting {
+				return nil // to the next round, which stops it
+			}
 		}
 	}
 }
