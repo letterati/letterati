@@ -7,6 +7,7 @@ import { devices, expect, type Locator, type Page, test } from "@playwright/test
 import { installCodingAgents } from "./coding"
 import { connected } from "./openrouter"
 import { session } from "./session"
+import { telegram } from "./telegram"
 
 // Ferney and Voltaire are awake. The core takes files of 2 MB at most. The
 // machine is the one `mise run test-ssh` starts, with a user of this test's own.
@@ -285,6 +286,59 @@ test("a coding agent finds a file on its machine, and sends one", async ({ page 
   const link = said(page, "Codex").getByRole("link", { name: "Download mine.txt" })
   const [download] = await Promise.all([page.waitForEvent("download"), link.click()])
   expect(readFileSync(await download.path(), "utf8")).toBe("Poppies.")
+})
+
+let there: Awaited<ReturnType<typeof telegram>>
+
+test("a picture sent on Telegram is seen here, and by the agent", async ({ page }) => {
+  const token = "654321:made-up-for-this-test"
+  there = await telegram(token, { id: 654321, name: "Ferney’s bot", user: "ferney_other_bot" })
+  await page.goto("/admin")
+  await page.getByRole("link", { name: "Messaging" }).click()
+  await page.getByRole("main").getByRole("link", { name: "Ferney" }).click()
+  await page.getByRole("region", { name: "Telegram" }).getByLabel("Token").fill(token)
+  await button(page, "Connect").click()
+  await button(page, "Make a link").click()
+  const link = page.getByRole("link", { name: "Open in Telegram" })
+  const secret = new URL((await link.getAttribute("href"))!).searchParams.get("start")
+  there.write(`/start ${secret}`)
+  await expect(page.getByText("Kim (@kim_7)")).toBeVisible()
+
+  const provider = await connected(page)
+  await agent(page)
+  provider.will({ calls: [["say", { text: "The beds look dry." }]] })
+  there.write("How is the garden?", (await picture(page, "", 600, 300)).buffer)
+  await expect(mine(page)).toContainText("How is the garden?")
+  await expect(mine(page)).toContainText("Telegram")
+  await drawn(mine(page).getByRole("button", { name: "View picture.png" }))
+  await expect.poll(() => there.sent).toContain("The beds look dry.")
+  expect(provider.shown()).toContain("data:image/")
+  provider.close()
+})
+
+test("what the agent sends goes to Telegram, and what does not get there is named", async ({
+  page,
+}) => {
+  const provider = await connected(page)
+  await agent(page)
+  const files = ["code/garden/the plan.png", "code/garden/list.txt"]
+  provider.will({ calls: [["say", { text: "Plan and list.", files, space: "Garden", to: null }]] })
+  there.refuse({ code: 400, description: "Bad Request: no lists", method: "sendDocument" })
+  there.write("What do we plant?")
+  await expect(said(page, "Ferney").last()).toContainText("Plan and list.")
+  await expect.poll(() => there.sent.at(-2)).toBe("Plan and list.")
+  expect(there.sent.at(-1)).toMatch(/^sendPhoto the plan\.png, \d+ bytes$/)
+  await expect(log(page).getByText("list.txt", { exact: true }).last()).toBeVisible()
+  await expect(
+    log(page).getByText("Not delivered on Telegram: it did not accept this."),
+  ).toBeVisible()
+  await expect(log(page).getByText("Bad Request: no lists")).toBeVisible()
+  // Here it is all the same.
+  await expect(
+    said(page, "Ferney").last().getByRole("link", { name: "Download list.txt" }),
+  ).toBeVisible()
+  there.close()
+  provider.close()
 })
 
 /** What a finger does not find. */

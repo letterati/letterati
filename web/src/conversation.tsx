@@ -422,7 +422,7 @@ function Row({
   room: boolean
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
-  undelivered?: Undelivered
+  undelivered?: Undelivered[]
 }) {
   const { own, sent, event, follows } = line
   const state = sent && (sent.failed ? "failed" : "sending")
@@ -449,7 +449,7 @@ function Row({
         <Files files={line.files} />
       </Message>
       {sent?.gone && <p className="ui mt-1 text-right text-stuck">{m.files_gone()}</p>}
-      {undelivered && <NotThere of={undelivered} platform={viaOf(line)} at={line.at} />}
+      {undelivered && <NotThere all={undelivered} platform={viaOf(line)} at={line.at} />}
       {sent?.failed && (
         <div className="mt-1 flex justify-end gap-1">
           <Button
@@ -484,31 +484,33 @@ const lost: Record<Reason, ((to: { platform: string }) => string) | undefined> =
   [Reason.LATE]: m.im_lost_late,
   [Reason.UNPAIRED]: m.im_lost_unpaired,
   [Reason.DISCONNECTED]: m.im_lost_disconnected,
+  [Reason.UNALLOWED]: m.im_lost_unallowed,
+  [Reason.GONE]: m.im_lost_gone,
 }
 
 /** Why something an agent said is not where it was sent. Most is on its way for
- * no longer than a moment, and nothing is said about that. */
-function NotThere({
-  of: { reason, detail },
-  platform,
-  at,
-}: {
-  of: Undelivered
-  platform: string
-  at: number
-}) {
-  const why = lost[reason]
-  if (!why)
-    return (
-      <Late from={at}>
-        <p className="caption mt-0.5 pl-8 text-muted-foreground">{m.im_waits({ platform })}</p>
-      </Late>
-    )
+ * no longer than a moment, and nothing is said about that. Files are named, and
+ * those that did not arrive for one reason together. */
+function NotThere({ all, platform, at }: { all: Undelivered[]; platform: string; at: number }) {
+  const waits = all.some((one) => !lost[one.reason])
+  const failed = all.filter((one) => lost[one.reason])
   return (
-    <div className="caption mt-0.5 pl-8 wrap-anywhere">
-      <p className="text-stuck">{why({ platform })}</p>
-      {detail && <p className="text-muted-foreground">{detail}</p>}
-    </div>
+    <>
+      {[...Map.groupBy(failed, (one) => [!one.file, one.reason, one.detail].join())].map(
+        ([key, together]) => (
+          <div key={key} className="caption mt-0.5 pl-8 wrap-anywhere">
+            <p>{together.map((one) => one.file).join(m.list_separator())}</p>
+            <p className="text-stuck">{lost[together[0]!.reason]?.({ platform })}</p>
+            <p className="text-muted-foreground">{together[0]!.detail}</p>
+          </div>
+        ),
+      )}
+      {waits && (
+        <Late from={at}>
+          <p className="caption mt-0.5 pl-8 text-muted-foreground">{m.im_waits({ platform })}</p>
+        </Late>
+      )}
+    </>
   )
 }
 
