@@ -89,7 +89,7 @@ services:
     network_mode: none
 
   # Never runs by itself. Backing up and restoring borrow it for its tar, as the
-  # README has it: the storage keeps what it knows of a file in extended
+  # guide has it: the storage keeps what it knows of a file in extended
   # attributes, which many a tar leaves out, and `docker cp` as well.
   backup:
     image: *postgres

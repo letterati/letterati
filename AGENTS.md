@@ -43,6 +43,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `proto/` | The API. `rpc/` (Go) and `web/rpc/` (TypeScript) are generated from it |
 | `web/` | The Web UI: Vite and React. `src/ui` is shadcn/ui, `packages/` the design system |
 | `deploy/`, `compose.yaml`, `letterati.toml`, `Dockerfile` | Deployment; `compose.override.yaml` builds from the source here, and is in no release; `deploy/machine` is the image the containers of agents are made from |
+| `docs/guide.md` | How to upgrade, back up and use what the README leaves out |
 | `docs/images` | The README's pictures, in both languages, light and dark; what is said in them is made up |
 
 ## Commands
@@ -56,7 +57,7 @@ mise run generate   # after changing proto/, migrations, queries, routes or mess
 mise run fmt
 mise run test       # unit tests; starts a Postgres on 56433, an object storage on 56435 and a machine with SSH on 56437, and makes containers
 mise run test-e2e   # browser tests against the built core
-mise run test-deployment # after changing the Dockerfile, compose.yaml or commands in the READMEs
+mise run test-deployment # after changing the Dockerfile, compose.yaml or commands in the README or the guide
 mise run ci         # everything, before every commit
 ```
 
@@ -103,7 +104,7 @@ mise run ci         # everything, before every commit
 
 ## Releases
 
-- `deploy/check.sh` runs the commands out of `README.md`, by their headings and in their order, and both READMEs have the same ones. Change them there, and nowhere else.
+- `deploy/check.sh` runs the commands out of `README.md` and `docs/guide.md`, by their headings and in their order, and both languages have the same ones. Change them there, and nowhere else.
 - `compose.yaml` names no published version here but `dev`, which `compose.override.yaml` builds: a number would be wrong before the first release, and while one is being made. `deploy/release-files.sh` writes it into the files of a release.
 - A tag `v1.2.3` or `v1.2.3-rc.1` runs all checks, pushes the images and leaves a draft of the release. A person reads and publishes it, and says in it when more than the number changed in the two files.
 - An image is one entry in `.github/workflows/images.yml`.
@@ -111,6 +112,6 @@ mise run ci         # everything, before every commit
 ## Writing
 
 - Comments and documents say why, in full: a reader has only this repository. Do not refer to documents or discussions that are not in it.
-- Code, comments and commits are in English. The README is in English and Simplified Chinese; change both.
+- Code, comments and commits are in English. The README and the guide are in English and Simplified Chinese; change both.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(web): add the first letter`.
 - Never commit anyone's private data: no real conversations, names, tokens or addresses, in tests and examples either.

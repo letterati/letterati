@@ -4,10 +4,10 @@
 # again each time is a file, which lies in the storage, and the key of a Space,
 # which is in the database and sealed with the core's own key: together they need
 # all three volumes, and no model. A container for agents is made as well, from the
-# image built from this source, and taken away as the README has it.
+# image built from this source, and taken away as the guide has it.
 #
-# The commands are not here. They are read out of README.md and run as they are,
-# so that nobody is told to do what was never tried.
+# The commands are not here. They are read out of README.md and docs/guide.md and
+# run as they are, so that nobody is told to do what was never tried.
 #
 # Several may run at once: each has a project, images and a port of its own, and
 # leaves nothing but Docker's build cache.
@@ -42,7 +42,7 @@ trap cleanup EXIT
 
 step() { step=$*; echo "== $*"; }
 
-# blocks FILE [HEADING] prints the shell commands in a README, all or those
+# blocks FILE [HEADING] prints the shell commands in a document, all or those
 # under a heading. A line of its own parts the blocks.
 blocks() {
   awk -v want="${2:-}" '
@@ -53,11 +53,12 @@ blocks() {
   ' "$1"
 }
 
-# readme HEADING N runs the Nth block under a heading.
-readme() {
+# documented HEADING N runs the Nth block under a heading, which only one of the
+# two documents has.
+documented() {
   local commands
-  commands=$(blocks "$repository/README.md" "$1" | awk -v n="$2" '/^#$/ { at++; next } at == n')
-  [ -n "$commands" ] || { echo "README.md has no block $2 under $1" >&2; return 1; }
+  commands=$(for each in README docs/guide; do blocks "$repository/$each.md" "$1"; done | awk -v n="$2" '/^#$/ { at++; next } at == n')
+  [ -n "$commands" ] || { echo "README.md and docs/guide.md have no block $2 under $1" >&2; return 1; }
   echo "$commands" | sed 's/^/   $ /' >&2
   bash -euo pipefail -c "$commands"
 }
@@ -95,8 +96,10 @@ all_there() {
   eventually container_there
 }
 
-step the READMEs have the same commands
-diff <(blocks README.md | sed 's/ *#.*//') <(blocks README.zh-Hans.md | sed 's/ *#.*//')
+step both languages have the same commands
+for each in README docs/guide; do
+  diff <(blocks $each.md | sed 's/ *#.*//') <(blocks $each.zh-Hans.md | sed 's/ *#.*//')
+done
 
 step build the images
 docker build --tag $image:$version --build-arg VERSION=$version .
@@ -120,7 +123,7 @@ services:
   storage:
     pull_policy: missing
 YAML
-readme "Run it" 2 > "$work/code"
+documented "Run it" 2 > "$work/code"
 eventually healthy
 [ "$(docker compose exec -T core letterati version)" = $version ]
 
@@ -140,25 +143,25 @@ step upgrade
 docker tag $image:$version $image:$version.next
 sed "s|:$version\$|:$version.next|" compose.yaml > "$work/next"
 cp "$work/next" compose.yaml
-readme Upgrade 1
+documented Upgrade 1
 [ "$(docker compose ps --format '{{.Image}}' core)" = $image:$version.next ]
 all_there
 
 step back up
-readme "Back up and restore" 1
+documented "Back up and restore" 1
 all_there
 
 step throw everything away
 cp -R backup "$work/restored"
 docker compose down --volumes
 [ "$(in_container sh -c 'cat ~/kept')" = stays ]
-readme Machines 1
+documented Machines 1
 [ -z "$(docker ps -aq --filter label=letterati.keeper=$COMPOSE_PROJECT_NAME-machine)" ]
 cd "$work/restored"
 rm -r "$work/letterati"
 
 step restore
-readme "Back up and restore" 2
+documented "Back up and restore" 2
 all_there
 
 echo "== all of it was there each time"
