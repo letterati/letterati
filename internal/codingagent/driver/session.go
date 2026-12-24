@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// base is what a session of either vendor keeps, and how it tells of things.
+// base is what a session of any vendor keeps, and how it tells of things.
 type base struct {
 	// Seed and Made make the ids. They are the same ones when a session goes
 	// on from where it was written down.
@@ -423,6 +423,50 @@ func replaced(old, new string) string {
 		}
 	}
 	return out.String()
+}
+
+// changed is a diff between two texts that are mostly the same: one piece, with
+// a few lines around it. It counts the lines as if a file began with them.
+func changed(old, now string) string {
+	a, b := strings.SplitAfter(old, "\n"), strings.SplitAfter(now, "\n")
+	head, tail := 0, 0
+	for head < min(len(a), len(b)) && a[head] == b[head] {
+		head++
+	}
+	if head == len(a) && head == len(b) {
+		return ""
+	}
+	for tail < min(len(a), len(b))-head && a[len(a)-1-tail] == b[len(b)-1-tail] {
+		tail++
+	}
+	const around = 3
+	from := max(head-around, 0)
+	after := a[len(a)-tail : len(a)-max(tail-around, 0)]
+	if n := len(after); n > 0 && after[n-1] == "" {
+		after = after[:n-1] // what follows the end of the last line
+	}
+	_, middle, _ := strings.Cut(replaced(strings.Join(a[head:len(a)-tail], ""), strings.Join(b[head:len(b)-tail], "")), "\n")
+	var out strings.Builder
+	n, m := 0, 0
+	for _, line := range a[from:head] {
+		out.WriteString(" " + line)
+	}
+	out.WriteString(middle)
+	for _, line := range after {
+		out.WriteString(" " + lined(line))
+		if !strings.HasSuffix(line, "\n") {
+			out.WriteString("\\ No newline at end of file\n")
+		}
+	}
+	for line := range strings.Lines(out.String()) {
+		if line[0] == ' ' || line[0] == '-' {
+			n++
+		}
+		if line[0] == ' ' || line[0] == '+' {
+			m++
+		}
+	}
+	return fmt.Sprintf("@@ -%d,%d +%d,%d @@\n", from+min(n, 1), n, from+min(m, 1), m) + out.String()
 }
 
 // lined is a text with an end to its last line, if it has any.

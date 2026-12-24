@@ -17,6 +17,9 @@ import (
 type server struct {
 	name  string
 	tools []string
+	// eager are those that say themselves that they are to be there from the
+	// start, which is Antigravity's way.
+	eager []string
 
 	mu      sync.Mutex
 	in      io.Writer
@@ -29,6 +32,9 @@ type serverAnswer struct {
 	Result struct {
 		Tools []struct {
 			Name string `json:"name"`
+			Meta struct {
+				Always bool `json:"antigravity/alwaysLoad"`
+			} `json:"_meta"`
 		} `json:"tools"`
 		Content []struct {
 			Text string `json:"text"`
@@ -40,7 +46,7 @@ type serverAnswer struct {
 	} `json:"error"`
 }
 
-// serverConfig is one as both programs are told of it.
+// serverConfig is one as the programs are told of it.
 type serverConfig struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
@@ -79,6 +85,9 @@ func serve(all map[string]serverConfig) *server {
 		}
 		for _, t := range list.Result.Tools {
 			s.tools = append(s.tools, t.Name)
+			if t.Meta.Always {
+				s.eager = append(s.eager, t.Name)
+			}
 		}
 		return s
 	}

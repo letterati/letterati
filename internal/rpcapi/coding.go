@@ -37,8 +37,9 @@ func codingError(err error) error {
 
 // vendors are the programs by their names in the database.
 var vendors = map[string]letterativ1.CodingVendor{
-	"codex":  letterativ1.CodingVendor_CODING_VENDOR_CODEX,
-	"claude": letterativ1.CodingVendor_CODING_VENDOR_CLAUDE,
+	"codex":       letterativ1.CodingVendor_CODING_VENDOR_CODEX,
+	"claude":      letterativ1.CodingVendor_CODING_VENDOR_CLAUDE,
+	"antigravity": letterativ1.CodingVendor_CODING_VENDOR_ANTIGRAVITY,
 }
 
 func codingSettings(s driver.Settings) *letterativ1.CodingSettings {

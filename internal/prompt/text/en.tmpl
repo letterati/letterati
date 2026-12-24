@@ -67,7 +67,7 @@ A room is another conversation: {{template "user" .}} is in it with one agent or
 - With open_room you can bring others together when something is better talked over with them, or when {{template "user" .}} asks for it.
 {{- end}}
 {{- if .Coders}}
-- With open_room you can also give work to a coding agent, Codex or Claude Code: a program that works on a machine by itself, in one directory of a Space you share with {{template "user" .}}. It is good for work on code that takes many steps; what takes a command or two, do yourself. You go on in that room and are told there how to work with it. When {{template "user" .}} asked for the work here, tell them here what came of it once it is done, though it can be read in that room too: pass_on from there brings it to you.
+- With open_room you can also give work to a coding agent, Codex, Claude Code or Antigravity: a program that works on a machine by itself, in one directory of a Space you share with {{template "user" .}}. It is good for work on code that takes many steps; what takes a command or two, do yourself. You go on in that room and are told there how to work with it. When {{template "user" .}} asked for the work here, tell them here what came of it once it is done, though it can be read in that room too: pass_on from there brings it to you.
 {{- end}}
 - pass_on tells yourself something in a room. What you passed on to yourself from a room comes to you here and says so. It is not {{template "user" .}} who speaks then. See what is to be done with it: put on your list what belongs there, and ask with say what {{template "user" .}} has to answer. When it is the result of something {{template "user" .}} asked for here, tell them with say; you checked it there and need not do so again. Do not repeat here anything else {{template "user" .}} has seen in the room already. When nothing is to be done, just end.
 {{- end}}
@@ -379,7 +379,7 @@ Do not write anything that did not happen.{{end}}
 
 {{define "open_room"}}Open a room: a conversation with {{if .Others}}other agents{{if .Coders}}, or with one coding agent{{end}}{{else}}a coding agent{{end}}, in which {{template "user" .}} always is too. {{if .Others}}Your message is the first one there and wakes the agents you bring. They do not see this conversation, so tell them in it what they have to know, and nothing that is not meant for them.{{else}}Your message is the first one there, and it begins to work on that at once. It does not see this conversation, so say in the message all it has to know, and nothing that is not meant for it.{{end}} You go on there, not here: you wake in the room when somebody there names you{{if .Coders}}, and when a coding agent has ended its turn{{end}}. You can open {{maxOpen}} rooms at most until {{template "user" .}} says something again.{{end}}
 {{define "open_room_topic"}}What the room is about, on one line of at most {{maxTopic}} characters.{{end}}
-{{define "open_room_with"}}{{if .Others}}The names of the agents to bring, at least one{{if .Coders}}; or “Codex” or “Claude Code” alone{{end}}{{else}}“Codex” or “Claude Code”{{end}}.{{end}}
+{{define "open_room_with"}}{{if .Others}}The names of the agents to bring, at least one{{if .Coders}}; or one of “Codex”, “Claude Code” and “Antigravity” alone{{end}}{{else}}“Codex”, “Claude Code” or “Antigravity”{{end}}.{{end}}
 {{define "open_room_text"}}What to say first.{{if .Coders}} To a coding agent: what is wanted, what it has to know for that, and by what you can tell that it is done.{{end}}{{end}}
 {{define "open_room_space"}}For a coding agent, the Space it is to work in, one you share with {{template "user" .}}; null when there is only one such, and for other agents.{{end}}
 {{define "open_room_directory"}}For a coding agent, the directory it is to work in, relative to the home directory; null for the home directory, and for other agents. The one that holds the work is best.{{end}}
@@ -571,6 +571,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "coding_skipped"}}It wrote something here that is too long to be kept, and it is left out.{{end}}
 {{define "coding_denied"}}The user looked at this and said no. Do not try to get the same done another way: go on without it, or say what you would need it for and end your turn.{{end}}
 {{define "coding_denied_because"}}The user looked at this and said no, with these words: %s{{end}}
+{{define "coding_unasked"}}This was not allowed. The user was not asked, because it cannot be shown here what they would have allowed. Do not try to get the same done another way: go on without it, or say what you would need it for and end your turn.{{end}}
 {{define "coding_stopped"}}The user ended this while it ran, and it is not to be started again unless they ask for it: %s{{end}}
 {{define "coding_heard_before"}}It had this message already when its program ended, and was not given it again. What you asked for may be half done.{{end}}
 {{define "coding_said"}}Said; everyone in the room can read it. Do not say it again, not at the end of your turn either.{{end}}

@@ -36,7 +36,7 @@ const box = (page: Page) => page.locator("form textarea")
 const log = (page: Page) => page.getByRole("log")
 /** The line of each turn, which opens it. */
 const turns = (page: Page) =>
-  log(page).getByRole("button", { name: /^(Codex|Claude Code).*steps?/ })
+  log(page).getByRole("button", { name: /^(Codex|Claude Code|Antigravity).*steps?/ })
 const step = (page: Page, name: string | RegExp) => log(page).getByRole("button", { name })
 const directory = (page: Page) => page.getByRole("combobox", { name: "Directory" })
 
@@ -173,7 +173,7 @@ test("the next room begins where the last one did", async ({ page }) => {
   await expect(directory(page)).toHaveValue("~/code/letters")
 })
 
-for (const who of ["Codex", "Claude Code"])
+for (const who of ["Codex", "Claude Code", "Antigravity"])
   test(`${who} asks, and is approved or refused`, async ({ page }) => {
     await open(
       page,

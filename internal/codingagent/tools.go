@@ -35,6 +35,9 @@ type tool struct {
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"inputSchema"`
 	Annotations map[string]bool `json:"annotations"`
+	// Meta is for Antigravity, whose model would have to search for the tool
+	// before it knew of it. The others are told where the server is named.
+	Meta map[string]bool `json:"_meta"`
 }
 
 // toolList are the tools in a language. The text with a tool's name describes
@@ -50,7 +53,8 @@ func toolList(v prompt.Voice) []tool {
 		// neither is so.
 		return tool{Name: name, Description: v.Say("coding_" + name), InputSchema: json.RawMessage(
 			`{"type":"object","properties":{` + strings.Join(props, ",") + `},"required":[` + required + `],"additionalProperties":false}`),
-			Annotations: map[string]bool{"readOnlyHint": readOnly, "destructiveHint": false, "openWorldHint": false}}
+			Annotations: map[string]bool{"readOnlyHint": readOnly, "destructiveHint": false, "openWorldHint": false},
+			Meta:        map[string]bool{"antigravity/alwaysLoad": true}}
 	}
 	return []tool{
 		one(toolSay, `"text"`, false, [2]string{"text", `"string"`}, [2]string{"to", `"array","items":{"type":"string"}`}),

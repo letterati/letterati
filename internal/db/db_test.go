@@ -295,7 +295,7 @@ func TestCodingAgentsComeAndGo(t *testing.T) {
 	if _, err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
-	exec("INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at) VALUES ('"+coding+"', 'codex', '"+machine+"', 'Laptop', '/', '', '', 'config', 'en', now())",
+	exec("INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at) VALUES ('"+coding+"', 'antigravity', '"+machine+"', 'Laptop', '/', '', '', 'config', 'en', now())",
 		"INSERT INTO conversations (id, topic, created_at) VALUES ('"+room+"', 'Paint', now())",
 		"INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ('"+there+"', '"+room+"', '"+user+"', now())",
 		"INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES ('"+inside+"', '"+room+"', '"+coding+"', now())",

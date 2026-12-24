@@ -1,0 +1,218 @@
+package driver
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Antigravity is Google's, as `agy acp`.
+//
+// Its subagents tell nothing of what they do unless they ask for approval, and
+// nothing of their end but that the turn ends after them. It has a tool to set
+// itself a timer, which nothing but a hook in a directory of its own could turn
+// off; a timer is gone when the process ends.
+func Antigravity() Driver {
+	return acp{acpVendor{
+		Name: "Antigravity",
+		Start: func(errors string) string {
+			return "exec 2>" + errors + "\n" + agySignedIn + "\n" + agyConfigured + "\nexec agy acp"
+		},
+		Instruct: func(open map[string]any, instructions string) {
+			// Subagents do not have the tools of the room then. The other way
+			// would be a file in another directory that it works in too.
+			open["_meta"] = map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": instructions}}}
+		},
+		Configured: agySettings,
+		Lost: func(_ int, message string) bool {
+			return strings.HasPrefix(message, "Failed to read session") || strings.HasPrefix(message, "Session not found")
+		},
+		Failed: func(said string) (string, bool) { return strings.CutPrefix(strings.TrimSpace(said), "⚠ ") },
+		Problem: func(why string) string {
+			for _, k := range agyProblems {
+				if k.words.MatchString(why) {
+					return k.kind
+				}
+			}
+			return ProblemOther
+		},
+		Refine: agyRefine,
+		Shown:  []string{"CommandLine", "Cwd", "WaitMsBeforeAsync", "Path", "Target", "Replacement", "Content"},
+		Why:    "toolSummary",
+		Parent: func(call string) string {
+			conversation, _, below := strings.Cut(call, ":")
+			if !below {
+				return ""
+			}
+			return conversation
+		},
+		Idle:   "/usage",
+		Stands: agyStands,
+	}}
+}
+
+// agySignedIn exits with 0 when it is signed in, and leaves the environment in
+// which it is. In what it takes for a session over SSH it looks for that in a
+// file only, and elsewhere in the system's keyring only. The user signs in over
+// SSH as a rule, and the daemon's environment says nothing of that, so that is
+// looked at first. With an API key it is not signed in, and works. What it
+// prints names the account, and goes nowhere.
+const agySignedIn = `agy_in() { agy login --status </dev/null >/dev/null 2>&1; }
+export SSH_CONNECTION="${SSH_CONNECTION:-127.0.0.1 0 127.0.0.1 22}"
+agy_in || { unset SSH_CONNECTION SSH_CLIENT SSH_TTY; agy_in; } ||
+	{ [ -n "$GEMINI_API_KEY" ] && grep -qE '"modelProvider": *"gemini"' "$HOME/.gemini/antigravity-cli/settings.json" 2>/dev/null; }`
+
+// agyConfigured prints the model of its configuration, without asking one. In a
+// conversation over the protocol it would begin with another.
+const agyConfigured = `agy -p /model --output-format json --print-timeout 20s </dev/null 2>/dev/null`
+
+func agySettings(line []byte) (Settings, bool) {
+	var l struct {
+		Command struct {
+			Name string `json:"name"`
+			Data struct {
+				ID     string `json:"id"`
+				Effort string `json:"effort"`
+			} `json:"data"`
+		} `json:"command"`
+	}
+	if !understood(line, &l) || l.Command.Name != "model" || l.Command.Data.ID == "" {
+		return Settings{}, false
+	}
+	m := l.Command.Data
+	return Settings{Model: strings.TrimSuffix(m.ID, "-"+m.Effort), Effort: m.Effort}, true
+}
+
+var agyProblems = []struct {
+	words *regexp.Regexp
+	kind  string
+}{
+	{regexp.MustCompile(`(?i)\bquota\b|insufficient credits`), ProblemLimit},
+	{regexp.MustCompile(`(?i)sign in|not logged in|authentication`), ProblemSignedOut},
+	{regexp.MustCompile(`(?i)network issue|capacity|high demand|overloaded|temporarily`), ProblemBusy},
+	{regexp.MustCompile(`(?i)unknown model|model .*not (available|found|supported)`), ProblemModel},
+}
+
+var (
+	// agyHead stands before what a command printed.
+	agyHead = regexp.MustCompile(`^(?:Duration: [^\n]*\n)?Command (?:exited with code -?\d+\.|was terminated[^\n]*)(?:\n+(?:Command output:\n|No output from the command\.\n?)|\n*$)`)
+	// agyCut stands before that when it is long. The middle is left out then.
+	agyCut = regexp.MustCompile(`^The tool's output was truncated[^\n]*? in a file at (\S+?)\.?\n+(?:Here is a preview[^\n]*\n+)?`)
+)
+
+func agyRefine(t *acpTool, room string, step *Step) {
+	var in struct {
+		Command   string `json:"CommandLine"`
+		Directory string `json:"Cwd"`
+
+		Role   string `json:"Role"`
+		Type   string `json:"TypeName"`
+		Prompt string `json:"Prompt"`
+
+		Server    string          `json:"ServerName"`
+		Tool      string          `json:"ToolName"`
+		Arguments json.RawMessage `json:"Arguments"`
+	}
+	_ = understood(t.Input, &in)
+	if m := agyCut.FindStringSubmatch(step.Output); m != nil {
+		step.Cut, step.More, step.Output = true, m[1], step.Output[len(m[0]):]
+		if at, err := url.Parse(m[1]); err == nil && at.Scheme == "file" {
+			step.More = at.Path
+		}
+	}
+	if name, ok := strings.CutPrefix(t.Name, "mcp_"+room+"_"); ok && room != "" {
+		step.Name = name
+		return
+	}
+	switch t.Name {
+	case "run_command":
+		step.Command, step.Directory = in.Command, in.Directory
+		step.Output = strings.ReplaceAll(step.Output, "\r\n", "\n")
+		step.Output = step.Output[len(agyHead.FindString(step.Output)):]
+		var out struct {
+			Code *int `json:"exit_code"`
+		}
+		_ = understood(t.Output, &out)
+		switch {
+		case step.State == Running || out.Code == nil:
+		case *out.Code < 0:
+			step.State = Stopped // it was ended
+		default:
+			// For itself, one that failed is completed too.
+			if step.ExitCode = out.Code; *out.Code != 0 {
+				step.State = Failed
+			}
+		}
+	case "invoke_subagent":
+		*step = Step{Key: step.Key, Kind: Agent, State: step.State, Name: cmp.Or(in.Role, in.Type), Text: in.Prompt, Output: step.Output}
+	case "call_mcp_tool":
+		// The way to the tools it was not shown at first.
+		if in.Server != "" && in.Tool != "" {
+			step.Name, step.Input = in.Server+"."+in.Tool, in.Arguments
+			if in.Server == room {
+				step.Name = in.Tool
+			}
+		}
+	}
+}
+
+// agyLook tells first whether it is signed in, and then of the models and the
+// one of its configuration, whichever comes first.
+const agyLook = `command -v agy >/dev/null || exit 127
+agy --version </dev/null 2>/dev/null | tail -n 1
+` + agySignedIn + ` || exit 0
+echo signed in
+agy models </dev/null 2>/dev/null &
+` + agyConfigured + `
+wait`
+
+// agyLevels are the efforts, weakest first.
+var agyLevels = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+
+func agyStands(run Run) (Standing, error) {
+	out, code, err := run(agyLook, "")
+	if err != nil {
+		return Standing{}, fmt.Errorf("ask Antigravity how it stands: %w", err)
+	}
+	if code == 127 {
+		return Standing{}, nil
+	}
+	first, _, _ := strings.Cut(out, "\n")
+	st := Standing{Installed: true, Version: versionIn(first)}
+	for line := range strings.Lines(out) {
+		line = strings.TrimSpace(line)
+		if line == "signed in" {
+			st.SignedIn = true
+			continue
+		}
+		if own, ok := agySettings([]byte(line)); ok {
+			st.Model, st.Effort = own.Model, own.Effort
+			continue
+		}
+		// A model is listed once with each effort, as in
+		// "some-model-high	Some Model (High)".
+		id, name, ok := strings.Cut(line, "\t")
+		if !ok || strings.Contains(id, " ") {
+			continue
+		}
+		level := id[strings.LastIndex(id, "-")+1:]
+		if slices.Contains(agyLevels, level) && strings.HasSuffix(name, ")") {
+			id, name = strings.TrimSuffix(id, "-"+level), strings.TrimSpace(name[:strings.LastIndex(name, "(")])
+		} else {
+			level = ""
+		}
+		i := slices.IndexFunc(st.Models, func(m Model) bool { return m.ID == id })
+		if i < 0 {
+			i, st.Models = len(st.Models), append(st.Models, Model{ID: id, Name: name})
+		}
+		if m := &st.Models[i]; level != "" {
+			m.Efforts = append(m.Efforts, level)
+			slices.SortFunc(m.Efforts, func(a, b string) int { return slices.Index(agyLevels, a) - slices.Index(agyLevels, b) })
+		}
+	}
+	return st, nil
+}

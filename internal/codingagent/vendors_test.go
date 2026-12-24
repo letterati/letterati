@@ -13,7 +13,7 @@ import (
 	"github.com/letterati/letterati/internal/codingagent/driver"
 )
 
-// withVendors is a desk on whose machine both programs are installed.
+// withVendors is a desk on whose machine the programs are installed.
 func withVendors(t *testing.T, vendor string) *desk {
 	t.Helper()
 	d := newDesk(t)
@@ -85,7 +85,11 @@ func TestAConversationWithAVendorsProgram(t *testing.T) {
 			t.Fatal(err)
 		}
 		d.say("settings")
-		d.answered("model fake-small, effort low, free")
+		free := "free"
+		if d.vendor == "antigravity" {
+			free = "asks" // and is told yes: there is no such setting
+		}
+		d.answered("model fake-small, effort low, " + free)
 
 		// The session outlives the process, and what it runs in the background
 		// keeps that.
@@ -181,7 +185,7 @@ func TestAVendorsProgramIsStoppedOrGone(t *testing.T) {
 
 		d.say("run echo x >> log\nrun sleep 600")
 		d.until("the second command", func() bool { a := d.agent(); return a.Turn != nil && a.Turn.At != nil && a.Turn.Steps == 2 })
-		d.Machine.Root("pkill -KILL -u " + d.Machine.User + " -x 'codex|claude'")
+		d.Machine.Root("pkill -KILL -u " + d.Machine.User + " -x 'codex|claude|agy'")
 		d.until("the turn to fail", func() bool { return strings.Contains(d.did(), "failed(ended)") })
 		d.say("say Here again.")
 		d.answered("Here again.")

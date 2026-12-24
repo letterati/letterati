@@ -28,6 +28,7 @@ const (
 	CodingVendor_CODING_VENDOR_UNSPECIFIED CodingVendor = 0
 	CodingVendor_CODING_VENDOR_CODEX       CodingVendor = 1
 	CodingVendor_CODING_VENDOR_CLAUDE      CodingVendor = 2
+	CodingVendor_CODING_VENDOR_ANTIGRAVITY CodingVendor = 3
 )
 
 // Enum value maps for CodingVendor.
@@ -36,11 +37,13 @@ var (
 		0: "CODING_VENDOR_UNSPECIFIED",
 		1: "CODING_VENDOR_CODEX",
 		2: "CODING_VENDOR_CLAUDE",
+		3: "CODING_VENDOR_ANTIGRAVITY",
 	}
 	CodingVendor_value = map[string]int32{
 		"CODING_VENDOR_UNSPECIFIED": 0,
 		"CODING_VENDOR_CODEX":       1,
 		"CODING_VENDOR_CLAUDE":      2,
+		"CODING_VENDOR_ANTIGRAVITY": 3,
 	}
 )
 
@@ -2705,11 +2708,12 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x0fVERDICT_APPROVE\x10\x01\x12\x18\n" +
 	"\x14VERDICT_APPROVE_ROOM\x10\x02\x12\x10\n" +
 	"\fVERDICT_DENY\x10\x03\"\x10\n" +
-	"\x0eAnswerResponse*`\n" +
+	"\x0eAnswerResponse*\x7f\n" +
 	"\fCodingVendor\x12\x1d\n" +
 	"\x19CODING_VENDOR_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13CODING_VENDOR_CODEX\x10\x01\x12\x18\n" +
-	"\x14CODING_VENDOR_CLAUDE\x10\x02*\xac\x01\n" +
+	"\x14CODING_VENDOR_CLAUDE\x10\x02\x12\x1d\n" +
+	"\x19CODING_VENDOR_ANTIGRAVITY\x10\x03*\xac\x01\n" +
 	"\vCodingState\x12\x1c\n" +
 	"\x18CODING_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CODING_STATE_RUNNING\x10\x01\x12\x15\n" +

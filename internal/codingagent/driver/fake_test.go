@@ -18,7 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/codingagent/driver"
 )
 
-// fakes builds the program that speaks as both do, once.
+// fakes builds the program that speaks as all of them do, once.
 var fakes = sync.OnceValues(func() (string, error) {
 	dir, err := os.MkdirTemp("", "fake")
 	if err != nil {
@@ -28,7 +28,7 @@ var fakes = sync.OnceValues(func() (string, error) {
 	if err != nil {
 		return "", errors.New(string(out))
 	}
-	return dir, os.Link(filepath.Join(dir, "codex"), filepath.Join(dir, "claude"))
+	return dir, errors.Join(os.Link(filepath.Join(dir, "codex"), filepath.Join(dir, "claude")), os.Link(filepath.Join(dir, "codex"), filepath.Join(dir, "agy")))
 })
 
 func TestMain(m *testing.M) {
@@ -43,14 +43,14 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// both runs a test with each driver and its program.
-func both(t *testing.T, f func(t *testing.T, h *host)) {
+// each runs a test with each driver and its program.
+func each(t *testing.T, f func(t *testing.T, h *host)) {
 	t.Helper()
 	bin, err := fakes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, d := range map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude()} {
+	for name, d := range map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity()} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h := &host{t: t, name: name, d: d, home: t.TempDir()}
@@ -78,7 +78,7 @@ func steps(what []driver.Happening) []driver.Step {
 }
 
 func TestTurn(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		file := filepath.Join(h.open.Directory, "a.txt")
 		e, what := h.turn(strings.Join([]string{
@@ -96,7 +96,11 @@ func TestTurn(t *testing.T) {
 			}
 			kinds = append(kinds, string(s.Kind))
 		}
-		if got, want := strings.Join(kinds, " "), "words thought command edit edit look web tool plan agent command compact"; got != want {
+		want := "words thought command edit edit look web tool plan agent command compact"
+		if h.name == "antigravity" { // which says no more of a subagent, and nothing of the other
+			want = strings.TrimSuffix(want, " command compact")
+		}
+		if got := strings.Join(kinds, " "); got != want {
 			t.Fatalf("steps %s, want %s", got, want)
 		}
 		ran := all[2]
@@ -115,7 +119,11 @@ func TestTurn(t *testing.T) {
 		if want := []driver.Item{{Text: "a", State: "done"}, {Text: "b", State: "doing"}, {Text: "c", State: "open"}}; !slices.Equal(all[8].Items, want) {
 			t.Errorf("plan %+v", all[8].Items)
 		}
-		if all[9].Output != "Report." || all[10].Parent != all[9].Key {
+		if h.name == "antigravity" {
+			if all[9].State != driver.Unanswered || all[9].Name != "subagent" || all[9].Text != "run echo sub\nsay Report." {
+				t.Errorf("subagent %+v", all[9])
+			}
+		} else if all[9].Output != "Report." || all[10].Parent != all[9].Key {
 			t.Errorf("subagent %+v with %+v", all[9], all[10])
 		}
 		if h.s.Busy() || h.s.Unanswered() {
@@ -148,7 +156,8 @@ func roomServer() {
 		result := map[string]any{}
 		switch m.Method {
 		case "tools/list":
-			result["tools"] = []any{map[string]any{"name": "room_say"}, map[string]any{"name": "room_history"}}
+			meta := map[string]any{"antigravity/alwaysLoad": true}
+			result["tools"] = []any{map[string]any{"name": "room_say", "_meta": meta}, map[string]any{"name": "room_history", "_meta": meta}}
 		case "tools/call":
 			if m.Params.Name == "room_history" {
 				continue // it takes for ever
@@ -166,7 +175,7 @@ func roomServer() {
 // The tools of the room are there from the start and need no approval, in a
 // conversation that is gone on with too.
 func TestRoomTools(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		if e, _ := h.turn("tools", driver.Settings{}); e.Say != "no tools" {
 			t.Errorf("without a server: %q", e.Say)
@@ -198,7 +207,7 @@ func TestRoomTools(t *testing.T) {
 }
 
 func TestApprovals(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		var answer driver.Result
 		// The core writes an answer again when it cannot know whether it
@@ -283,13 +292,16 @@ func TestApprovals(t *testing.T) {
 }
 
 func TestStop(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		from := len(h.what)
 		left := filepath.Join(h.open.Directory, "left")
 		h.say("background sleep 2; echo x > "+left+"\nbackground subagent run sleep 61\nsay Now.\nrun sleep 62", driver.Settings{Free: true})
+		// What it does below, and what it leaves, is not everybody's to tell or
+		// to spare.
+		all := h.name != "antigravity"
 		h.until("all to run", from, func(what []driver.Happening) bool {
-			return did(func(s driver.Step) bool { return s.Command == "sleep 61" })(what) && did(func(s driver.Step) bool { return s.Command == "sleep 62" })(what)
+			return (!all || did(func(s driver.Step) bool { return s.Command == "sleep 61" })(what)) && did(func(s driver.Step) bool { return s.Command == "sleep 62" })(what)
 		})
 		// Said while it runs, and not heard before it was stopped.
 		late := h.say("say late", driver.Settings{Free: true})
@@ -307,11 +319,14 @@ func TestStop(t *testing.T) {
 			t.Error("taken for one it knew")
 		}
 		for _, c := range []string{"sleep 61", "sleep 62"} {
+			if !all && c == "sleep 61" {
+				continue
+			}
 			h.until(c+" to end", from, did(func(s driver.Step) bool { return s.Command == c && s.State == driver.Stopped }))
 		}
 		h.until("the end of what was left", from, func(what []driver.Happening) bool { return !h.s.Busy() })
-		if _, err := os.Stat(left); err != nil {
-			t.Error("the command in the background was ended too")
+		if _, err := os.Stat(left); (err == nil) != all {
+			t.Errorf("of the command in the background there is %v", err)
 		}
 	})
 }
@@ -337,11 +352,14 @@ func TestTold(t *testing.T) {
 }
 
 func TestSettings(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		h.stands(map[string]any{"model": "fake-small", "effort": "high"})
 		h.start(h.open)
 		check := func(st driver.Settings, want string) {
 			t.Helper()
+			if h.name == "antigravity" { // it asks, and the driver says yes
+				want = strings.Replace(want, ", free", ", asks", 1)
+			}
 			if e, _ := h.turn("settings", st); e.Say != want {
 				t.Errorf("with %+v it has %q, want %q", st, e.Say, want)
 			}
@@ -358,7 +376,7 @@ func TestSettings(t *testing.T) {
 }
 
 func TestMeanwhile(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		from := len(h.what)
 		// Two at once, before it has even begun, and one more later.
@@ -386,7 +404,7 @@ func TestMeanwhile(t *testing.T) {
 }
 
 func TestAlone(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		from := len(h.what)
 		e, _ := h.turn("background sleep 0.5; exit 4\nsay Off it goes.", driver.Settings{Free: true})
@@ -397,7 +415,7 @@ func TestAlone(t *testing.T) {
 		if s := steps(what)[0]; s.State != driver.Failed {
 			t.Errorf("command %+v", s)
 		}
-		if h.name == "claude" {
+		if h.name != "codex" {
 			from = len(h.what)
 			h.until("a turn of its own", from, has(func(b driver.TurnBegan) bool { return b.Alone }))
 			if e, _ := h.end(from); !strings.HasSuffix(e.Say, "ended") {
@@ -410,7 +428,7 @@ func TestAlone(t *testing.T) {
 
 // A core that was killed gives again what it has no sign of.
 func TestNothingTwice(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		h.turn("say hello", driver.Settings{})
 
@@ -432,11 +450,23 @@ func TestNothingTwice(t *testing.T) {
 		h.start(h.open)
 		from = len(h.what)
 		h.do(h.s.Say(id, driver.Settings{Free: true}))
+		once := "x\n"
+		if h.name == "antigravity" {
+			// It keeps no id of what it was told, so it does that again.
+			h.until("it runs again", from, did(func(s driver.Step) bool { return s.Kind == driver.Command }))
+			time.Sleep(300 * time.Millisecond)
+			h.do(h.s.Stop())
+			once = "x\nx\n"
+		}
 		e, what := h.end(from)
-		if e.State != driver.Done || !has(func(taken driver.Taken) bool { return taken.Input == id.ID })(what) || !did(func(s driver.Step) bool { return s.Kind == driver.Notice && s.Text == "HEARD BEFORE" })(what) {
+		if h.name == "antigravity" {
+			if e.State != driver.Stopped {
+				t.Errorf("stopped it ended with %+v", e)
+			}
+		} else if e.State != driver.Done || !has(func(taken driver.Taken) bool { return taken.Input == id.ID })(what) || !did(func(s driver.Step) bool { return s.Kind == driver.Notice && s.Text == "HEARD BEFORE" })(what) {
 			t.Errorf("given again:\n%s", shown(what))
 		}
-		if b, _ := os.ReadFile(filepath.Join(h.open.Directory, "once")); string(b) != "x\n" {
+		if b, _ := os.ReadFile(filepath.Join(h.open.Directory, "once")); string(b) != once {
 			t.Errorf("it ran %q", b)
 		}
 
@@ -465,7 +495,7 @@ func (nothing) Write(b []byte) (int, error) { return len(b), nil }
 func (nothing) Close() error                { return nil }
 
 func TestEnds(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		for why, want := range map[string]string{"limit": driver.ProblemLimit, "busy": driver.ProblemBusy, "it is broken": driver.ProblemOther} {
 			e, _ := h.turn("say before\nfail "+why, driver.Settings{})
@@ -524,7 +554,7 @@ func TestNotFree(t *testing.T) {
 }
 
 func TestLook(t *testing.T) {
-	both(t, func(t *testing.T, h *host) {
+	each(t, func(t *testing.T, h *host) {
 		look := func(env []string) driver.Standing {
 			t.Helper()
 			st, err := h.d.Look(func(command, input string) (string, int, error) {
@@ -549,7 +579,7 @@ func TestLook(t *testing.T) {
 		if !st.Installed || !st.SignedIn || st.Version == "" || st.Model != "fake-small" || st.Effort != "high" || st.NotFree != "" {
 			t.Errorf("it stands %+v", st)
 		}
-		if m := st.Models[len(st.Models)-1]; m.ID != "fake-small" || m.Name != "Fake-small" || !slices.Equal(m.Efforts, []string{"low", "high"}) || !st.Models[0].Default {
+		if m := st.Models[len(st.Models)-1]; m.ID != "fake-small" || m.Name != "Fake-small" || !slices.Equal(m.Efforts, []string{"low", "high"}) || st.Models[0].Default != (h.name != "antigravity") {
 			t.Errorf("models %+v", st.Models)
 		}
 		h.stands(map[string]any{"signed_out": true, "not_free": true})
@@ -557,7 +587,7 @@ func TestLook(t *testing.T) {
 			t.Errorf("signed out it stands %+v", st)
 		}
 		empty := t.TempDir()
-		for _, tool := range []string{"mktemp", "mkfifo", "cat", "rm", "id"} {
+		for _, tool := range []string{"mktemp", "mkfifo", "cat", "rm", "id", "tail", "grep"} {
 			at, err := exec.LookPath(tool)
 			if err != nil {
 				t.Fatal(err)

@@ -1,5 +1,5 @@
-// Package codingagent works with coding agents: programs such as Codex and
-// Claude Code that run in a Space, each in a room with the user.
+// Package codingagent works with coding agents: programs such as Codex,
+// Claude Code and Antigravity that run in a Space, each in a room with the user.
 //
 // The program runs there as an ordinary process with its input kept open, and
 // what it prints is appended to a file. The Host follows that file, has a
