@@ -667,6 +667,14 @@ func TestInstallInterrupted(t *testing.T) {
 		f.Wire.Cut()
 		_ = f.Retry(t.Context(), f.ID)
 	}
+	// The last cut may be noticed only after the last retry, which then did
+	// nothing, and by now the core waits longer than Await does.
+	for range 100 {
+		if s, err := f.Get(f.ID); err == nil && s.State == space.StateFailed {
+			_ = f.Retry(t.Context(), f.ID)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	f.Await(space.StateConnected)
 	time.Sleep(500 * time.Millisecond) // what was cut off cleans up after itself
 	if got := f.Machine.Root("ls -A " + f.Machine.Home + "/.letterati/bin"); !strings.HasPrefix(got, "letterati-spaced\nspaced-") || strings.Count(got, "\n") != 1 {
