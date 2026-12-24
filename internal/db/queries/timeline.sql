@@ -26,7 +26,7 @@ WHERE i.context_id = @context_id
 ORDER BY i.position;
 
 -- name: EventsByID :many
-SELECT sqlc.embed(e), m.person_id AS author
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.id = ANY(@ids::bigint[]);
 

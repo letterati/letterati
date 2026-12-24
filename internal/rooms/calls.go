@@ -138,13 +138,20 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string) (Res
 		if err != nil {
 			return Result{}, err
 		}
-		for _, name := range to {
-			one := Find(there, name)
-			if one == nil {
-				return Result{Say: "room_not_here", Refused: true, Name: Plain(name, maxShown), Names: names(there)}, nil
+		var bad *Result
+		if named, bad = p.named(there, to); bad != nil {
+			return *bad, nil
+		}
+		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {
+			res.Name = CodingNames[coding.Vendor]
+		} else if coding != nil {
+			// Nobody would ever tell the agent that nothing comes of it.
+			rows, err := dbq.New(tx).CodingAgentsIn(ctx, []uuid.UUID{p.ID})
+			if err != nil {
+				return Result{}, fmt.Errorf("how the coding agent in %s stands: %w", p.ID, err)
 			}
-			if member := p.of(one.ID); !slices.Contains(named, member) {
-				named = append(named, member)
+			if slices.ContainsFunc(rows, func(r dbq.CodingAgentsInRow) bool { return r.CodingAgent.SpaceID == nil || r.Exclusive }) {
+				return Result{Say: "room_coding_shut", Refused: true, Name: CodingNames[coding.Vendor]}, nil
 			}
 		}
 	}
@@ -154,6 +161,22 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string) (Res
 	}
 	res.Event = w.event
 	return res, p.tell(ctx, tx, w)
+}
+
+// named are the members that names stand for, or what to answer when one of them
+// is not there.
+func (p place) named(there []Person, to []string) ([]uuid.UUID, *Result) {
+	var out []uuid.UUID
+	for _, name := range to {
+		one := Find(there, name)
+		if one == nil {
+			return nil, &Result{Say: "room_not_here", Refused: true, Name: Plain(name, maxShown), Names: names(there)}
+		}
+		if member := p.of(one.ID); !slices.Contains(out, member) {
+			out = append(out, member)
+		}
+	}
+	return out, nil
 }
 
 // Waiting are the agents in the room that have named the agent in what they
@@ -179,18 +202,19 @@ func names(people []Person) []string {
 // others are all but the agent itself: those who are in a room, or those who
 // are not.
 func (c Call) others(ctx context.Context, q dbq.DBTX, p place, present bool) ([]Person, error) {
-	all, err := People(ctx, q, c.User, c.Self)
+	all, err := p.people(ctx, q, c.User, c.Self)
 	return pick(all, func(o Person) bool { return o.ID != c.Agent && (p.of(o.ID) != uuid.Nil) == present }), err
 }
 
 // Others are the other agents it could bring: into a room of theirs, or, when it
-// is in a room, into that.
+// is in a room, into that; there it can bring none to a coding agent.
 func (c Call) Others(ctx context.Context, q dbq.DBTX) ([]Person, error) {
-	members, err := dbq.New(q).MembersOf(ctx, c.Conversation)
-	if err != nil {
-		return nil, fmt.Errorf("who is in %s: %w", c.Conversation, err)
+	there, err := members(ctx, q, c.Conversation)
+	p := place{members: there}
+	if err != nil || p.coding() != nil {
+		return nil, err
 	}
-	all, err := c.others(ctx, q, place{members: members}, false)
+	all, err := c.others(ctx, q, p, false)
 	return pick(all, func(p Person) bool { return !p.User }), err
 }
 
@@ -326,6 +350,9 @@ func (c Call) Invite(ctx context.Context, tx pgx.Tx, name string) (Result, error
 	if err != nil {
 		return Result{}, err
 	}
+	if p.coding() != nil {
+		return Result{Say: "unknown_tool", Refused: true}, nil
+	}
 	out, err := c.others(ctx, tx, p, false)
 	if err != nil {
 		return Result{}, err
@@ -366,16 +393,21 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX) (Result, error) {
 	for i, r := range rows {
 		ids[i] = r.Conversation.ID
 	}
-	members, err := dbq.New(tx).RoomMembers(ctx, ids)
+	there, err := members(ctx, tx, ids...)
 	if err != nil {
 		return Result{}, err
 	}
 	for _, r := range rows {
 		l := listed(r.Conversation)
 		l.LastAt = r.LastAt
-		for _, m := range members {
-			if i := slices.IndexFunc(people, func(p Person) bool { return p.ID == m.PersonID }); i >= 0 && m.ConversationID == r.Conversation.ID && m.PersonID != c.Agent {
+		for _, m := range there {
+			if m.ConversationID != r.Conversation.ID || !m.Present || m.Who == c.Agent || m.Kind == kindUser {
+				continue
+			}
+			if i := slices.IndexFunc(people, func(p Person) bool { return p.ID == m.Who }); i >= 0 {
 				l.Names = append(l.Names, people[i].Name)
+			} else if m.Kind == kindCoding {
+				l.Names = append(l.Names, CodingNames[m.Vendor])
 			}
 		}
 		res.Listed = append(res.Listed, l)
@@ -402,7 +434,16 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 		}
 		in = r.Conversation
 	}
-	lines, ids, err := c.lines(ctx, tx, in.ID, max(before, 0), nil, page)
+	called, err := Names(ctx, tx, in.ID, c.Agent, c.User, c.Self)
+	if err != nil {
+		return Result{}, err
+	}
+	return history(ctx, tx, in, c.Agent, called, before)
+}
+
+// history is a page of what happened in a room, as one of those there reads it.
+func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID, called map[uuid.UUID]string, before int64) (Result, error) {
+	lines, ids, err := lines(ctx, tx, in.ID, one, called, max(before, 0), nil, page)
 	if err != nil {
 		return Result{}, err
 	}
@@ -430,7 +471,11 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 // Before is what was said last in the agent's room before an event and
 // without it, for one that comes in then.
 func (c Call) Before(ctx context.Context, tx pgx.Tx, event int64) (Result, error) {
-	lines, ids, err := c.lines(ctx, tx, c.Conversation, event, &c.Member, latest)
+	called, err := Names(ctx, tx, c.Conversation, c.Agent, c.User, c.Self)
+	if err != nil {
+		return Result{}, err
+	}
+	lines, ids, err := lines(ctx, tx, c.Conversation, c.Agent, called, event, &c.Member, latest)
 	if err != nil {
 		return Result{}, err
 	}
@@ -479,10 +524,10 @@ func (c Call) Here(ctx context.Context, q dbq.DBTX, own string) (Result, error) 
 		return Result{}, fmt.Errorf("read room %s: %w", c.Conversation, err)
 	}
 	p := place{Conversation: r.Conversation}
-	if p.members, err = dbq.New(q).MembersOf(ctx, p.ID); err != nil {
-		return Result{}, fmt.Errorf("who is in %s: %w", p.ID, err)
+	if p.members, err = members(ctx, q, p.ID); err != nil {
+		return Result{}, err
 	}
-	all, err := People(ctx, q, c.User, c.Self)
+	all, err := p.people(ctx, q, c.User, c.Self)
 	if err != nil {
 		return Result{}, err
 	}
@@ -499,14 +544,10 @@ func (c Call) Here(ctx context.Context, q dbq.DBTX, own string) (Result, error) 
 }
 
 // lines are one more than most of the last events before one, the latest
-// first, and their ids.
-func (c Call) lines(ctx context.Context, tx pgx.Tx, room uuid.UUID, before int64, missedBy *uuid.UUID, most int) ([]Line, []int64, error) {
-	called, err := Names(ctx, tx, room, c.Agent, c.User, c.Self)
-	if err != nil {
-		return nil, nil, err
-	}
+// first, and their ids, as one of those there reads them.
+func lines(ctx context.Context, tx pgx.Tx, room, one uuid.UUID, called map[uuid.UUID]string, before int64, missedBy *uuid.UUID, most int) ([]Line, []int64, error) {
 	rows, err := dbq.New(tx).History(ctx, dbq.HistoryParams{
-		ConversationID: &room, Before: before, AgentID: c.Agent, MissedBy: missedBy, Most: int32(most) + 1, //nolint:gosec // a page
+		ConversationID: &room, Before: before, AgentID: one, MissedBy: missedBy, Most: int32(most) + 1, //nolint:gosec // a page
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("what happened in %s: %w", room, err)

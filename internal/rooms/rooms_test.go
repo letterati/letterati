@@ -590,47 +590,91 @@ func TestWhatIsWrittenLooksLikeNoLineOfTheCores(t *testing.T) {
 }
 
 func TestNobodyIsCalledLikeAnother(t *testing.T) {
-	w := newWorld(t, "Kim", "you", "Ada", " ada")
+	w := newWorld(t, "Kim", "you", "Ada", " ada", "claude code")
 	all, err := rooms.People(t.Context(), w.pool, "Kim", "you")
 	w.must(err)
 	got := map[string]bool{}
 	for _, p := range all {
 		got[p.Name] = p.User
 	}
-	if want := map[string]bool{"Kim": true, "Kim (2)": false, "you (2)": false, "Ada": false, "ada (2)": false}; !maps.Equal(got, want) {
+	if want := map[string]bool{"Kim": true, "Kim (2)": false, "you (2)": false, "Ada": false, "ada (2)": false, "claude code (2)": false}; !maps.Equal(got, want) {
 		t.Errorf("people %v", got)
 	}
 }
 
-// A coding agent has a room with the user alone, and no agent learns of it.
-func TestARoomWithACodingAgent(t *testing.T) {
-	w := newWorld(t, "Ada")
-	ctx, room, coding, machine := t.Context(), uuid.New(), uuid.New(), uuid.New()
-	w.exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, 'Laptop', 'ssh', '{}', '', $2)", machine, start)
-	brought := 0
+// coding opens a room with a coding agent, and with one agent or none. In
+// w.ids it is "Codex".
+func (w *world) coding(text string, with ...string) uuid.UUID {
+	w.t.Helper()
+	room, coding, machine := uuid.New(), uuid.New(), uuid.New()
+	w.exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, $2, 'ssh', '{}', '', $3)", machine, machine.String(), start)
 	bring := func(tx pgx.Tx) (uuid.UUID, error) {
-		brought++
-		_, err := tx.Exec(ctx, `INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at)
+		_, err := tx.Exec(w.t.Context(), `INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at)
 			VALUES ($1, 'codex', $2, 'Laptop', '/', '', '', 'config', 'en', $3)`, coding, machine, start)
 		return coding, err
 	}
-	o := rooms.Opening{ID: room, Text: "Fix the door.", TZ: "Asia/Shanghai"}
-	w.must(w.rooms.OpenCoding(ctx, o, bring))
-	w.must(w.rooms.OpenCoding(ctx, o, bring))
-	if brought != 1 {
-		t.Errorf("brought %d times", brought)
+	o := rooms.Opening{ID: room, With: w.of(with...), Text: text, TZ: "Asia/Shanghai"}
+	w.must(w.rooms.OpenCoding(w.t.Context(), o, bring))
+	o.Text = "Not said."
+	w.must(w.rooms.OpenCoding(w.t.Context(), o, bring)) // once
+	w.ids["Codex"] = coding
+	return room
+}
+
+// hears is what the coding agent has not taken; what is not for it is in
+// brackets.
+func (w *world) hears() string {
+	w.t.Helper()
+	rows, err := w.pool.Query(w.t.Context(), `SELECT CASE WHEN d.wakes THEN e.payload->>'text' ELSE '(' || (e.payload->>'text') || ')' END
+		FROM deliveries d JOIN members m ON m.id = d.member_id JOIN events e ON e.id = d.event_id
+		WHERE m.coding_agent_id = $1 AND d.state = 'pending' ORDER BY e.id`, w.ids["Codex"])
+	w.must(err)
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	w.must(err)
+	return strings.Join(out, " ")
+}
+
+// tool is a coding agent's call of a tool.
+func (w *world) tool(id string, do func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error)) rooms.Result {
+	w.t.Helper()
+	c := rooms.CodingCall{Coding: w.ids["Codex"], ID: id, Now: w.clock.Now(), User: "the user", Self: "you"}
+	var res rooms.Result
+	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) (err error) {
+		res, err = do(w.t.Context(), c, tx)
+		return err
+	}))
+	return res
+}
+
+func (w *world) codexSays(text string, to ...string) rooms.Result {
+	w.t.Helper()
+	w.calls++
+	return w.tool(fmt.Sprint(w.calls), func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) { return c.Say(ctx, tx, text, to) })
+}
+
+func (w *world) listed() rooms.Room {
+	w.t.Helper()
+	list, err := w.rooms.List(w.t.Context(), false)
+	if err != nil || len(list) != 1 {
+		w.t.Fatalf("rooms %+v %v", list, err)
 	}
-	w.must(w.user(room, "Ada, look at this.", "Ada"))
-	if n := w.count("SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id WHERE m.coding_agent_id = $1 AND d.state = 'pending'", coding); n != 2 {
-		t.Errorf("it is to hear %d", n)
+	return list[0]
+}
+
+// Alone with the user, it hears whatever they say.
+func TestARoomWithACodingAgent(t *testing.T) {
+	w := newWorld(t, "Ada")
+	ctx, room := t.Context(), w.coding("Fix the door.")
+	if err := w.user(room, "Ada, look at this.", "Ada"); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("said to one who is not there: %v", err)
 	}
+	w.must(w.user(room, "And the window."))
+	w.must(w.user(room, "Both.", "Codex"))
+	w.want("it hears", w.hears(), "Fix the door. And the window. Both.")
 	if n := w.count("SELECT count(*) FROM wakes"); n != 0 {
 		t.Errorf("%d agents wake", n)
 	}
-	if err := w.rooms.Invite(ctx, room, w.ids["Ada"]); !errors.Is(err, rooms.ErrNobody) {
-		t.Errorf("invited an agent: %v", err)
-	}
-	if err := w.rooms.Remove(ctx, room, coding); !errors.Is(err, rooms.ErrInvalid) {
+	if err := w.rooms.Remove(ctx, room, w.ids["Codex"]); !errors.Is(err, rooms.ErrInvalid) {
 		t.Errorf("removed it: %v", err)
 	}
 	if got := w.history("Ada", w.main("Ada"), room.String()[:8], 0); len(got.Page.Lines) != 0 {
@@ -638,20 +682,16 @@ func TestARoomWithACodingAgent(t *testing.T) {
 	}
 
 	// What it says is news to the user, as an agent's is.
-	var member uuid.UUID
-	w.must(w.pool.QueryRow(ctx, "SELECT id FROM members WHERE coding_agent_id = $1", coding).Scan(&member))
 	w.clock.Advance(time.Hour)
-	w.must(pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
-		_, _, err := events.Record(ctx, tx, events.New{RequestID: "turn:1", Kind: events.KindMessage, Conversation: room, Author: member, Payload: events.Message{Text: "Fixed."}, At: w.clock.Now()})
-		return err
-	}))
-	list, err := w.rooms.List(ctx, false)
-	if err != nil || len(list) != 1 || list[0].Unread != 1 || !list[0].LastAt.Equal(w.clock.Now()) || list[0].Topic != "Fix the door." || len(list[0].Agents) != 0 {
-		t.Errorf("rooms %+v %v", list, err)
+	w.want("said", w.codexSays("Fixed.").Say, "coding_said")
+	if r := w.listed(); r.Unread != 1 || !r.LastAt.Equal(w.clock.Now()) || r.Topic != "Fix the door." || len(r.Agents) != 0 || r.Hears != w.ids["Codex"] {
+		t.Errorf("room %+v", r)
 	}
 
 	w.exec("UPDATE coding_agents SET problem = '{}'")
 	w.must(w.rooms.Stop(ctx, room))
+	w.want("after the stop it hears", w.hears(), "(Fix the door.) (And the window.) (Both.)")
+	w.want("while stopped it says", w.codexSays("Still here.").Say, "coding_say_stopped")
 	w.must(w.user(room, "Go on."))
 	if n := w.count("SELECT count(*) FROM coding_agents WHERE problem IS NULL AND stopping_at IS NULL"); n != 1 {
 		t.Error("it does not try again")
@@ -662,4 +702,177 @@ func TestARoomWithACodingAgent(t *testing.T) {
 	}
 	w.must(w.rooms.Rename(ctx, room, "The door"))
 	w.must(w.rooms.Archive(ctx, room))
+}
+
+// Who may meet, and whom the user speaks to without naming anybody.
+func TestAnAgentJoinsACodingAgent(t *testing.T) {
+	w := newWorld(t, "Ada", "Bob")
+	ctx := t.Context()
+	if err := w.rooms.OpenCoding(ctx, rooms.Opening{ID: uuid.New(), Text: "All of you.", With: w.of("Ada", "Bob")}, func(tx pgx.Tx) (uuid.UUID, error) { return uuid.New(), nil }); err == nil {
+		t.Error("a room with two agents and a coding agent")
+	}
+	if err := w.rooms.OpenCoding(ctx, rooms.Opening{ID: uuid.New(), Text: "Hello.", With: []uuid.UUID{uuid.New()}}, nil); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("opened with nobody: %v", err)
+	}
+
+	room := w.coding("Fix the door.")
+	hears := func(what, who string) {
+		t.Helper()
+		w.want(what+" the user speaks to", w.listed().Hears.String(), w.ids[who].String())
+	}
+	w.clock.Advance(time.Minute)
+	w.must(w.rooms.Invite(ctx, room, w.ids["Ada"]))
+	w.must(w.rooms.Invite(ctx, room, w.ids["Ada"]))
+	w.want("invited", w.wakes(room), "Ada 0s")
+	if err := w.rooms.Invite(ctx, room, w.ids["Bob"]); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("invited a second: %v", err)
+	}
+	hears("after one came in", "Codex")
+	w.exec("DELETE FROM spaces")
+	hears("with the Space gone", "Ada")
+	w.rest()
+	w.must(w.user(room, "Ada, can you see it?"))
+	w.want("with the Space gone", w.wakes(room), "Ada 3s")
+	if err := w.user(room, "Codex?", "Codex"); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("said to one whose Space is gone: %v", err)
+	}
+	w.want("to one whose Space is gone", w.says("Ada", room, "Go on.", "Codex").Say, "room_coding_shut")
+	w.must(w.rooms.Archive(ctx, room))
+
+	room = w.coding("Paint the door.", "Ada")
+	w.want("opened", w.wakes(room), "Ada 3s")
+	hears("when both came with the room", "Ada")
+	w.must(w.rooms.Remove(ctx, room, w.ids["Ada"]))
+	hears("when the agent is gone", "Codex")
+	w.clock.Advance(time.Minute)
+	w.must(w.rooms.Invite(ctx, room, w.ids["Ada"]))
+	hears("when it is back", "Codex")
+	w.must(w.rooms.Remove(ctx, room, w.ids["Ada"]))
+	w.must(w.rooms.Invite(ctx, room, w.ids["Bob"]))
+	hears("when another is there", "Codex")
+	w.want("an agent invites", w.as("Bob", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Invite(ctx, tx, "Ada") }).Say, "unknown_tool")
+	if others := w.as("Bob", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (r rooms.Result, err error) {
+		r.People, err = c.Others(ctx, tx)
+		return r, err
+	}).People; len(others) != 0 {
+		t.Errorf("it could bring %+v", others)
+	}
+}
+
+func TestWhoHearsWhatBesideACodingAgent(t *testing.T) {
+	w := newWorld(t, "Ada", "codex")
+	ctx, room := t.Context(), w.coding("Fix the door.", "Ada")
+	step := func(what, wakes, hears string) {
+		t.Helper()
+		w.want(what+", who wakes", w.wakes(room), wakes)
+		w.want(what+", what it hears", w.hears(), hears)
+		w.rest()
+	}
+	step("the first message", "Ada 3s", "(Fix the door.)")
+	w.must(w.user(room, "Begin with the lock.", "Codex"))
+	step("the user names the coding agent", "", "Begin with the lock.")
+	w.must(w.user(room, "Both, now.", "Ada", "Codex"))
+	step("the user names both", "Ada 3s", "Both, now.")
+	w.must(w.user(room, "Well?"))
+	step("the user names nobody", "Ada 3s", "(Well?)")
+	w.exec("UPDATE coding_agents SET problem = '{}'")
+	res := w.says("Ada", room, "I wonder.")
+	w.want("the agent names nobody", res.Say+" "+res.Name, "said Codex")
+	step("the agent names nobody", "", "(I wonder.)")
+	if n := w.count("SELECT count(*) FROM coding_agents WHERE problem IS NULL"); n != 0 {
+		t.Error("it tries again for what is not for it")
+	}
+	res = w.says("Ada", room, "Oil the hinges.", "@codex", "Kim")
+	w.want("the agent names it", res.Say+" "+res.Name, "said ")
+	step("the agent names it", "", "Oil the hinges.")
+	if n := w.count("SELECT count(*) FROM coding_agents WHERE problem IS NULL"); n != 1 {
+		t.Error("it does not try again")
+	}
+	w.codexSays("Two of three are rusty.")
+	step("it names nobody", "", "")
+	w.codexSays("Shall I replace them?", "Ada", "the user")
+	step("it names the agent", "Ada 0s", "")
+	res = w.codexSays("Hello?", "Bob")
+	w.want("it names one who is not there", res.Say+" "+strings.Join(res.Names, ", "), "room_not_here the user, Ada")
+	w.want("it says nothing", w.codexSays(" \n").Say, "say_empty")
+	if n := w.as("Ada", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Waiting(ctx, tx) }); len(n.Names) != 0 {
+		t.Errorf("%v wait for an answer", n.Names)
+	}
+
+	// A call that comes twice is said once.
+	for range 2 {
+		w.want("said twice", w.tool("same", func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) { return c.Say(ctx, tx, "Done.", []string{"Ada"}) }).Say, "coding_said")
+	}
+	if n := w.count("SELECT count(*) FROM events WHERE payload->>'text' = 'Done.'"); n != 1 {
+		t.Errorf("said %d times", n)
+	}
+
+	want := `Kim: Fix the door.
+Kim → Codex: Begin with the lock.
+Kim → you, Codex: Both, now.
+Kim: Well?
+you: I wonder.
+you → Codex, Kim: Oil the hinges.
+Codex: Two of three are rusty.
+Codex → you, Kim: Shall I replace them?
+Codex → you: Done.`
+	w.want("the agent reads", talk(w.history("Ada", room, "", 0)), want)
+	w.want("the coding agent reads", talk(w.tool("", func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) { return c.History(ctx, tx, 0) })),
+		strings.NewReplacer("Kim", "the user", "you", "Ada", "Codex", "you").Replace(want))
+	here := w.as("Ada", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Here(ctx, tx, "Ada") })
+	if len(here.People) != 2 || here.People[1].Name != "Codex" || !here.People[1].Coding {
+		t.Errorf("there are %+v", here.People)
+	}
+	listed := w.as("Ada", w.main("Ada"), func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.List(ctx, tx) })
+	w.want("in the list", strings.Join(listed.Listed[0].Names, ", "), "Codex")
+	w.must(w.rooms.Remove(ctx, room, w.ids["Ada"]))
+	w.must(w.rooms.Invite(ctx, room, w.ids["codex"]))
+	w.want("one with its name", w.as("codex", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Here(ctx, tx, "codex") }).Name, "codex (2)")
+}
+
+// talk is a history, a line for each message.
+func talk(r rooms.Result) string {
+	var out []string
+	for _, l := range r.Page.Lines {
+		who := l.By
+		if len(l.To) > 0 {
+			who += " → " + strings.Join(l.To, ", ")
+		}
+		out = append(out, who+": "+l.Text)
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestBesideACodingAgentItGetsSlowerLater(t *testing.T) {
+	w := newWorld(t, "Ada")
+	room := w.coding("Fix the door.", "Ada")
+	for i := range 21 {
+		w.rest()
+		if i%2 == 0 {
+			w.says("Ada", room, fmt.Sprint(i), "Codex")
+			w.want("it hears at once", w.hears(), fmt.Sprint(i))
+			continue
+		}
+		w.codexSays(fmt.Sprint(i), "Ada")
+		w.want(fmt.Sprintf("word %d", i+1), w.wakes(room), "Ada 0s")
+	}
+	w.rest()
+	w.codexSays("22", "Ada")
+	w.want("word 22", w.wakes(room), "Ada 1m0s")
+}
+
+func TestStoppingARoomWithBoth(t *testing.T) {
+	w := newWorld(t, "Ada")
+	ctx, room := t.Context(), w.coding("Fix the door.", "Ada")
+	w.says("Ada", room, "Oil the hinges.", "Codex")
+	w.exec("UPDATE coding_agents SET process_id = 'p'")
+	w.must(w.rooms.Stop(ctx, room))
+	w.want("stopped", w.wakes(room), "")
+	w.want("it hears", w.hears(), "(Fix the door.) (Oil the hinges.)")
+	if n := w.count("SELECT count(*) FROM coding_agents WHERE stopping_at IS NOT NULL"); n != 1 {
+		t.Error("the coding agent goes on")
+	}
+	w.must(w.user(room, "Leave the hinges."))
+	w.want("it goes on", w.wakes(room), "Ada 3s")
+	w.want("it hears", w.hears(), "(Fix the door.) (Oil the hinges.) (Leave the hinges.)")
 }

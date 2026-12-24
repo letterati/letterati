@@ -134,7 +134,7 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 }
 
 const codingInbox = `-- name: CodingInbox :many
-SELECT e.id, e.request_id, (e.payload->>'text')::text AS text
+SELECT e.id, e.request_id, (e.payload->>'text')::text AS text, d.wakes
 FROM deliveries d JOIN events e ON e.id = d.event_id
 WHERE d.member_id = $1 AND d.state = 'pending'
 ORDER BY e.id
@@ -144,9 +144,11 @@ type CodingInboxRow struct {
 	ID        int64
 	RequestID string
 	Text      string
+	Wakes     bool
 }
 
-// What the user said that it has not taken.
+// What was said that it has not taken. Only what wakes is for it; the rest it is
+// given along with that.
 func (q *Queries) CodingInbox(ctx context.Context, memberID uuid.UUID) ([]CodingInboxRow, error) {
 	rows, err := q.db.Query(ctx, codingInbox, memberID)
 	if err != nil {
@@ -156,7 +158,12 @@ func (q *Queries) CodingInbox(ctx context.Context, memberID uuid.UUID) ([]Coding
 	var items []CodingInboxRow
 	for rows.Next() {
 		var i CodingInboxRow
-		if err := rows.Scan(&i.ID, &i.RequestID, &i.Text); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.Text,
+			&i.Wakes,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -551,11 +558,11 @@ JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
 WHERE c.process_id <> '' OR (c.space_id IS NOT NULL AND c.problem IS NULL AND v.stopped_at IS NULL
     AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive')
-    AND EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending'))
+    AND EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes))
 `
 
-// Those whose process has to be looked after, or that have something to hear
-// and could.
+// Those whose process has to be looked after, or that something is said to and
+// that could hear it.
 func (q *Queries) ListCodingDue(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listCodingDue)
 	if err != nil {

@@ -32,14 +32,14 @@ UPDATE coding_agents c SET model = @model, effort = @effort, permission = @permi
 FROM members m WHERE m.coding_agent_id = c.id AND m.conversation_id = @conversation_id;
 
 -- name: ListCodingDue :many
--- Those whose process has to be looked after, or that have something to hear
--- and could.
+-- Those whose process has to be looked after, or that something is said to and
+-- that could hear it.
 SELECT c.id FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
 WHERE c.process_id <> '' OR (c.space_id IS NOT NULL AND c.problem IS NULL AND v.stopped_at IS NULL
     AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive')
-    AND EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending'));
+    AND EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes));
 
 -- name: GetCodingAgent :one
 -- With the room it is in, and whether an agent has its Space to itself.
@@ -51,8 +51,9 @@ JOIN conversations v ON v.id = m.conversation_id
 WHERE c.id = @id;
 
 -- name: CodingInbox :many
--- What the user said that it has not taken.
-SELECT e.id, e.request_id, (e.payload->>'text')::text AS text
+-- What was said that it has not taken. Only what wakes is for it; the rest it is
+-- given along with that.
+SELECT e.id, e.request_id, (e.payload->>'text')::text AS text, d.wakes
 FROM deliveries d JOIN events e ON e.id = d.event_id
 WHERE d.member_id = @member_id AND d.state = 'pending'
 ORDER BY e.id;

@@ -24,16 +24,18 @@ INSERT INTO conversations (id, created_at) VALUES (@id, @now);
 INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @conversation_id, @person_id::uuid, @now);
 
 -- name: MembersOf :many
--- Everybody who is or was in a conversation, in the order they first came.
--- who is the person's id or the coding agent's, and awake says that they can
--- hear something: a coding agent cannot once its Space is deleted.
-SELECT m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
-    COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL OR c.space_id IS NOT NULL)::boolean AS awake
+-- Everybody who is or was in some conversations, in the order they came; those
+-- who came together have the coding agent last. who is the person's id or the
+-- coding agent's, and awake says that they can hear something: a coding agent
+-- cannot once its Space is deleted.
+SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
+    COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL OR c.space_id IS NOT NULL)::boolean AS awake,
+    COALESCE(c.vendor, '')::text AS vendor, m.problem
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
 LEFT JOIN coding_agents c ON c.id = m.coding_agent_id
-WHERE m.conversation_id = @conversation_id
+WHERE m.conversation_id = ANY(@ids::uuid[])
 ORDER BY m.joined_at, p.created_at, p.id;
 
 -- name: PutAgent :exec
