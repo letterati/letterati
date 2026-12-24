@@ -578,9 +578,9 @@ export const AgentService: GenService<{
    * WriteFirstLetter makes an agent and wakes it with a letter. When no
    * model could be reached for it, the agent has a problem and is not awake;
    * writing to it again then replaces the letter. It fails with
-   * InvalidArgument for a letter without a name or one that is too long, and
-   * with FailedPrecondition when the agent has read its letter or is reading
-   * it, so a letter that is sent twice makes one agent. A model whose
+   * InvalidArgument for a letter without a name or a word, or one that is too
+   * long, and with FailedPrecondition when the agent has read its letter or is
+   * reading it, so a letter that is sent twice makes one agent. A model whose
    * provider is not connected fails as in ModelService.SetUsage, with a
    * ModelProblem.
    *

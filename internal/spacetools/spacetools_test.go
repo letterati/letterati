@@ -55,7 +55,7 @@ func newBench(t *testing.T) *bench {
 func (b *bench) somebody(name string) agents.Agent {
 	b.t.Helper()
 	store, id := agents.New(b.Pool, b.clock, b.Bell), uuid.New()
-	if err := store.Write(b.t.Context(), agents.First{Agent: id, Letter: events.Letter{To: name}, Language: "en"}); err != nil {
+	if err := store.Write(b.t.Context(), agents.First{Agent: id, Letter: events.Letter{To: name, Text: "Hello."}, Language: "en"}); err != nil {
 		b.t.Fatal(err)
 	}
 	all, err := store.List(b.t.Context())

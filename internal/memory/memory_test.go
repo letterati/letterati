@@ -55,7 +55,7 @@ func (w *world) agent(name string) *agent {
 	w.t.Helper()
 	ctx, store := w.t.Context(), agents.New(w.pool, w.clock, &bell.Bell{})
 	id := uuid.New()
-	if err := store.Write(ctx, agents.First{Agent: id, Letter: events.Letter{To: name, Sign: "Kim"}, Language: "en"}); err != nil {
+	if err := store.Write(ctx, agents.First{Agent: id, Letter: events.Letter{To: name, Text: "Hello.", Sign: "Kim"}, Language: "en"}); err != nil {
 		w.t.Fatal(err)
 	}
 	list, err := store.List(ctx)

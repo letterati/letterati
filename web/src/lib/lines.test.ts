@@ -34,7 +34,7 @@ const picture = { id: "p", name: "p", type: "image/png", size: 9, width: 3, heig
 test("an agent’s words in a row belong together, and the user’s stand alone", () => {
   const all = lines(
     [
-      // Woken without a word: there is nothing to show of the letter.
+      // Without a word there is nothing to show.
       create(EventSchema, { id: 1n, body: { case: "letter", value: { to: "Ferney" } } }),
       said(2, "Hello.", "f"),
       said(3, "Good morning.", "f"),

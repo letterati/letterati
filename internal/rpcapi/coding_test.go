@@ -90,7 +90,7 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	// An agent comes in, and each is named by an id of its own.
 	ada, bob := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{ada, bob} {
-		if _, err := letterativ1connect.NewAgentServiceClient(h, url).WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ada"}, Language: "en"})); err != nil {
+		if _, err := letterativ1connect.NewAgentServiceClient(h, url).WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ada", Text: "Hello."}, Language: "en"})); err != nil {
 			t.Fatal(err)
 		}
 	}

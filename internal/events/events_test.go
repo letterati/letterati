@@ -24,7 +24,7 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := agents.New(pool, clock.NewFake(start), &bell.Bell{})
-	if err := store.Write(ctx, agents.First{Agent: uuid.New(), Letter: events.Letter{To: "Ferney"}, Language: "en"}); err != nil {
+	if err := store.Write(ctx, agents.First{Agent: uuid.New(), Letter: events.Letter{To: "Ferney", Text: "Hello."}, Language: "en"}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := store.List(ctx)

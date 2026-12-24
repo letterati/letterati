@@ -309,7 +309,7 @@ func TestALetterWakesAnAgent(t *testing.T) {
 	if res := w.asked[1].Messages[3].Result; res == nil || !res.IsError || !strings.Contains(res.Text, "red") {
 		t.Errorf("red: %+v", res)
 	}
-	if err := w.agents.Write(t.Context(), agents.First{Agent: a.ID, Letter: events.Letter{To: "Another"}, Language: "en"}); !errors.Is(err, agents.ErrExists) {
+	if err := w.agents.Write(t.Context(), agents.First{Agent: a.ID, Letter: events.Letter{To: "Another", Text: "Hello."}, Language: "en"}); !errors.Is(err, agents.ErrExists) {
 		t.Errorf("a second letter to it: %v", err)
 	}
 }
@@ -390,7 +390,7 @@ func TestAStoppedCoreGoesOnWhereItWas(t *testing.T) {
 
 func TestAnAwakeAgentTriesAgainLater(t *testing.T) {
 	w := newWorld(t, rests, fails(llm.KindRateLimited), fails(llm.KindRateLimited), calls(say("Here.")), rests)
-	w.write(letter("Ferney", ""))
+	w.write(letter("Ferney", "Hello."))
 	w.until("awake", func() bool { return w.agent().Awake })
 	w.rested()
 	w.message("Are you there?")
@@ -425,7 +425,7 @@ func TestAProviderGoesAwayWhileItIsUsed(t *testing.T) {
 		return calls(say("One moment."))(ctx, req)
 	}
 	w = newWorld(t, rests, leaves, rests)
-	w.write(letter("Ferney", ""))
+	w.write(letter("Ferney", "Hello."))
 	w.until("awake", func() bool { return w.agent().Awake })
 	w.rested()
 	w.message("Are you there?")
@@ -448,7 +448,7 @@ func TestAProviderGoesAwayWhileItIsUsed(t *testing.T) {
 
 func TestItTriesAgainAtOnceWhenAsked(t *testing.T) {
 	w := newWorld(t, rests, fails(llm.KindLimit), calls(say("Here.")), rests)
-	w.write(letter("Ferney", ""))
+	w.write(letter("Ferney", "Hello."))
 	w.until("awake", func() bool { return w.agent().Awake })
 	w.rested()
 	if err := w.agents.TryAgain(t.Context()); err != nil {

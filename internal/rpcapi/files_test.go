@@ -173,7 +173,7 @@ func TestAPageSaysFiles(t *testing.T) {
 	c.login(t, h)
 	ctx := t.Context()
 	people, talks := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix), letterativ1connect.NewConversationServiceClient(h, c.URL+rpcapi.Prefix)
-	if _, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+	if _, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
 		t.Fatal(err)
 	}
 	var room string

@@ -13,13 +13,18 @@ test("the letter waits for a model, comes back when it was not read, and is answ
 
   const name = page.getByLabel("Its name")
   await expect(name).toBeFocused()
-  await page.getByRole("button", { name: "Meet", exact: true }).click()
+  await page.getByRole("button", { name: "Send" }).click()
   await expect(name).toBeFocused()
   await expect(name).toHaveAttribute("aria-invalid", "true")
   await name.fill("Ferney")
   await expect(name).not.toHaveAttribute("aria-invalid")
+  // Nor is anybody met without a letter.
   const letter = page.getByRole("textbox", { name: "Letter" })
+  await page.getByRole("button", { name: "Send" }).click()
+  await expect(letter).toBeFocused()
+  await expect(letter).toHaveAttribute("aria-invalid", "true")
   await letter.fill(words)
+  await expect(letter).not.toHaveAttribute("aria-invalid")
   await page.getByLabel("Your name").fill("Wren")
   await page.getByLabel("Where you write from").fill("Harbour Street")
   await page.getByRole("button", { name: "Say who it is" }).click()
@@ -45,7 +50,7 @@ test("the letter waits for a model, comes back when it was not read, and is answ
   // It goes by itself then, and comes back.
   provider.will({ status: 402, message: "Insufficient credits" })
   await page.getByRole("button", { name: "Connect", exact: true }).click()
-  await expect(page.getByText("It couldn’t wake")).toBeVisible()
+  await expect(page.getByText("The letter did not arrive")).toBeVisible()
   await expect(page.getByText("The quota at OpenRouter is used up.")).toBeVisible()
   await expect(page.getByText("Insufficient credits")).toBeVisible()
   await expect(letter).toHaveValue(words)
@@ -78,7 +83,7 @@ test("the letter waits for a model, comes back when it was not read, and is answ
   await letter.fill(`${words} F.`)
   await page.getByRole("button", { name: "Try again" }).click()
   await both(async (p) => {
-    await expect(p.getByText("Awake, and reading your letter")).toBeVisible()
+    await expect(p.getByText("Reading your letter")).toBeVisible()
     await expect(p.getByText("Stay as long as you like. F.")).toBeVisible()
     await expect(p.getByText("Harbour Street, ")).toBeVisible()
   })

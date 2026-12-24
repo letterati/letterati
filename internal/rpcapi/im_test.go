@@ -36,7 +36,7 @@ func TestABotOnTelegram(t *testing.T) {
 	ferney, voltaire := uuid.NewString(), uuid.NewString()
 	for id, name := range map[string]string{ferney: "Ferney", voltaire: "Voltaire"} {
 		if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-			WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: name}, Language: "en"})); err != nil {
+			WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: name, Text: "Hello."}, Language: "en"})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -143,7 +143,7 @@ func TestABotOnLark(t *testing.T) {
 	ctx, api := t.Context(), letterativ1connect.NewIMServiceClient(h, c.URL+rpcapi.Prefix)
 	agent := uuid.NewString()
 	if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: agent, Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: agent, Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
 		t.Fatal(err)
 	}
 	begins := func() error {

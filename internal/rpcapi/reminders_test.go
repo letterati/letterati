@@ -20,7 +20,7 @@ func TestTheOwnerSeesWhatAnAgentIsRemindedOf(t *testing.T) {
 	ferney, voltaire, room := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	for _, id := range []string{ferney, voltaire} {
 		if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-			WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+			WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
 			t.Fatal(err)
 		}
 	}
