@@ -356,7 +356,8 @@ function Said({
   )
 }
 
-/** Something nobody said: who came and went, what the room is about now, when
+/** Something nobody said: who came and went, what the room is about now or an
+ * agent is called, when
  * an agent wakes by itself, and what one took from here to its own conversation
  * or the other way. */
 function Happened({
@@ -393,6 +394,8 @@ function Happened({
         const time = clockIn(at, event!.timeZone, true) ?? when(at)
         return m.daily_wakes({ name: who(by).name, time })
       }
+      case "named":
+        return m.agent_named(body.value)
       case "joined":
         return by
           ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })

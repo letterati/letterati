@@ -22,6 +22,7 @@ const spaces = "spaces.spec.ts"
 const containers = "containers.spec.ts"
 const coding = "coding.spec.ts"
 const files = "files.spec.ts"
+const agents = "agents.spec.ts"
 
 // The real core with the built Web UI in it, so its security policy applies.
 export default defineConfig({
@@ -61,6 +62,7 @@ export default defineConfig({
         containers,
         coding,
         files,
+        agents,
       ],
       dependencies: ["login"],
       use: { ...device, storageState: session },
@@ -153,6 +155,13 @@ export default defineConfig({
       name: "files",
       testMatch: files,
       dependencies: ["spaces"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
+    // The names the others know are gone after it.
+    {
+      name: "agents",
+      testMatch: agents,
+      dependencies: ["files"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
   ],

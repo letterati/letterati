@@ -45,6 +45,9 @@ export const setModel = (agentId: string, model: Draft["model"]) =>
     if (hasDraft(agentId)) pen(agentId, { model })
   })
 
+/** Makes an agent somebody else, from a version of it on. */
+export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))
+
 /** Shows an agent's words as read before the core has said so: they were never
  * news on this page. */
 export const showRead = (conversationId: string) =>

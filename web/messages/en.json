@@ -751,5 +751,13 @@
   "compatible_context_small": "There has to be room for a conversation beside an agent’s instructions and memory: at least {least}.",
   "problem_no_provider": "The provider",
   "problem_no_model_there": "{provider} has no model by this name, or its address is not complete.",
-  "problem_no_tools": "This model did not call a tool when it was asked to. Agents need that even to speak, so it was not chosen."
+  "problem_no_tools": "This model did not call a tool when it was asked to. Agents need that even to speak, so it was not chosen.",
+  "agents_title": "Agents",
+  "agent_named": "{from} is now called {to}",
+  "agent_calls_you": "What it calls you",
+  "agent_counts": "It counts from the next time it wakes. It is told what you changed.",
+  "agent_moved": "{name} has changed this itself meanwhile. What it wrote is under “All versions”. If you save, yours takes its place.",
+  "agent_version_letter": "Version 1, from its first letter",
+  "agent_version_you": "Version {version}, by you",
+  "agent_version_self": "Version {version}, by itself"
 }
