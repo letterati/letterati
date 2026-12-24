@@ -1,12 +1,15 @@
 package db_test
 
 import (
+	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/pressly/goose/v3/lock"
 
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
@@ -35,6 +38,52 @@ func TestMigrateTwiceAndDown(t *testing.T) {
 	}
 	if _, err := m.DownTo(t.Context(), 0); err != nil {
 		t.Fatalf("migrate down: %v", err)
+	}
+}
+
+// Every connection is read-only here, so that it fails otherwise if anything at
+// all is written.
+func TestANewerDatabaseIsLeftAlone(t *testing.T) {
+	pool, ctx := testpg.Pool(t), t.Context()
+	if _, err := pool.Exec(ctx, `INSERT INTO goose_db_version (version_id, is_applied) SELECT max(version_id) + 1, true FROM goose_db_version`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET default_transaction_read_only = on', current_database()); END $$`); err != nil {
+		t.Fatal(err)
+	}
+	pool.Reset()
+	if _, err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err == nil || !strings.HasPrefix(err.Error(), "a newer version of Letterati has upgraded this database") {
+		t.Errorf("an older core says: %v", err)
+	}
+}
+
+// The test holds the lock that a core has while it migrates.
+func TestTwoCoresDoNotMigrateAtOnce(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	other, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Release()
+	if _, err := other.Exec(ctx, "SELECT pg_advisory_lock($1)", lock.DefaultLockID); err != nil {
+		t.Fatal(err)
+	}
+	// Several times as long as all the migrations take.
+	waits, giveUp := context.WithTimeout(ctx, 3*time.Second)
+	defer giveUp()
+	if at, err := db.Migrate(waits, pool, slog.New(slog.DiscardHandler)); err == nil {
+		t.Errorf("migrated to %d while another core did", at)
+	}
+	// goose makes the table it counts in without the lock, and two may do that.
+	var tables int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'goose_db_version'").Scan(&tables); err != nil || tables != 0 {
+		t.Errorf("it made %d tables, %v", tables, err)
+	}
+	if _, err := other.Exec(ctx, "SELECT pg_advisory_unlock($1)", lock.DefaultLockID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Errorf("once the other one is done: %v", err)
 	}
 }
 
