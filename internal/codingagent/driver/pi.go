@@ -176,7 +176,8 @@ func (s *piSession) next() {
 		return
 	}
 	model := cmp.Or(s.Settings.Model, s.Own.Model)
-	if provider, id, ok := strings.Cut(model, "/"); ok && model != s.Now.Model {
+	if model != s.Now.Model {
+		provider, id, _ := strings.Cut(model, "/")
 		s.call(piCall{"model", model}, "set_model", map[string]any{"provider": provider, "modelId": id})
 		return
 	}
@@ -827,6 +828,10 @@ func (pi) Look(run Run) (Standing, error) {
 				st.Models = append(st.Models, one)
 			}
 		}
+	}
+	if strings.Contains(rest, "Unknown option") {
+		// It is from before 1.0.4, and what is there is of no use.
+		return Standing{Version: st.Version}, nil
 	}
 	if !answered {
 		return st, fmt.Errorf("ask Pi how it stands: it ended with %d: %.300s", code, rest)

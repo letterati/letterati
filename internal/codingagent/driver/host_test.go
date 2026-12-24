@@ -92,6 +92,14 @@ func (h *host) stands(how map[string]any) {
 	}
 }
 
+// model is what a model of the fake's is called by the vendor's program.
+func (h *host) model(name string) string {
+	if name == "" || h.name != "pi" {
+		return name
+	}
+	return "fake/" + name
+}
+
 // again goes on with the same conversation in another process.
 func (h *host) again() {
 	h.t.Helper()

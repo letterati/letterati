@@ -18,8 +18,7 @@ import { resolve } from "node:path"
 const large = 1 << 20
 
 export default function (pi) {
-  // The first version with all that is needed here is the one that can be given
-  // an MCP server. 127 is what a shell says when there is no such program.
+  // The versions before had no tools of MCP servers, and less than this needs. 127 is what a shell says when there is no such program.
   if (typeof pi.registerMcpServer !== "function") {
     console.error("This version of Pi is too old for Letterati. Update it with: pi update")
     process.exit(127)

@@ -1465,9 +1465,9 @@ export const CodingStateSchema: GenEnum<CodingState> = /*@__PURE__*/
   enumDesc(file_letterati_v1_coding_agents, 1);
 
 /**
- * CodingAgentService is about programs such as Codex, Claude Code and
- * Antigravity that work in a Space together with the user, each in a room of
- * its own, in which one agent may be too. What the user says there goes through
+ * CodingAgentService is about programs such as Codex, Claude Code,
+ * Antigravity and Pi that work in a Space together with the user, each in a
+ * room of its own, in which one agent may be too. What the user says there goes through
  * ConversationService and stopping, archiving and renaming through RoomService,
  * as in every room. That something changed is told by SystemService.Watch, in
  * Room.coding_agent.

@@ -42,6 +42,7 @@ var vendors = map[string]letterativ1.CodingVendor{
 	"codex":       letterativ1.CodingVendor_CODING_VENDOR_CODEX,
 	"claude":      letterativ1.CodingVendor_CODING_VENDOR_CLAUDE,
 	"antigravity": letterativ1.CodingVendor_CODING_VENDOR_ANTIGRAVITY,
+	"pi":          letterativ1.CodingVendor_CODING_VENDOR_PI,
 }
 
 func codingSettings(s driver.Settings) *letterativ1.CodingSettings {
@@ -72,7 +73,7 @@ func (s *codingAgentService) LookAround(ctx context.Context, req *connect.Reques
 			NotFree: space.Clean(f.NotFree), InstallCommand: setup.Install, SignInCommand: setup.SignIn, Failure: f.Failure,
 		}
 		for _, m := range f.Models {
-			model := &letterativ1.CodingModel{Id: space.Clean(m.ID), Name: space.Clean(m.Name)}
+			model := &letterativ1.CodingModel{Id: space.Clean(m.ID), Name: space.Clean(m.Name), Provider: space.Clean(m.Provider)}
 			for _, e := range m.Efforts {
 				model.Efforts = append(model.Efforts, space.Clean(e))
 			}

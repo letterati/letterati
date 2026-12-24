@@ -28,7 +28,10 @@ var fakes = sync.OnceValues(func() (string, error) {
 	if err != nil {
 		return "", errors.New(string(out))
 	}
-	return dir, errors.Join(os.Link(filepath.Join(dir, "codex"), filepath.Join(dir, "claude")), os.Link(filepath.Join(dir, "codex"), filepath.Join(dir, "agy")))
+	for _, name := range []string{"claude", "agy", "pi"} {
+		err = errors.Join(err, os.Link(filepath.Join(dir, "codex"), filepath.Join(dir, name)))
+	}
+	return dir, err
 })
 
 func TestMain(m *testing.M) {
@@ -50,7 +53,7 @@ func each(t *testing.T, f func(t *testing.T, h *host)) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, d := range map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity()} {
+	for name, d := range map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity(), "pi": driver.Pi()} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h := &host{t: t, name: name, d: d, home: t.TempDir()}
@@ -97,8 +100,11 @@ func TestTurn(t *testing.T) {
 			kinds = append(kinds, string(s.Kind))
 		}
 		want := "words thought command edit edit look web tool plan agent command compact"
-		if h.name == "antigravity" { // which says no more of a subagent, and nothing of the other
+		switch h.name {
+		case "antigravity": // which says no more of a subagent, and nothing of the other
 			want = strings.TrimSuffix(want, " command compact")
+		case "pi": // which has less
+			want = "words thought command edit edit look tool compact"
 		}
 		if got := strings.Join(kinds, " "); got != want {
 			t.Fatalf("steps %s, want %s", got, want)
@@ -113,17 +119,19 @@ func TestTurn(t *testing.T) {
 		if f := all[4].Files; len(f) != 1 || f[0] != (driver.File{Path: file, Kind: "change", Diff: "@@ -1,1 +1,1 @@\n-one\n+two\n", Added: 1, Removed: 1}) {
 			t.Errorf("changed %+v", f)
 		}
-		if all[7].Name != "fake.look" || all[7].Output != "look had here" {
-			t.Errorf("tool %+v", all[7])
+		if tool := all[slices.Index(kinds, "tool")]; tool.Name != "fake.look" || tool.Output != "look had here" {
+			t.Errorf("tool %+v", tool)
 		}
-		if want := []driver.Item{{Text: "a", State: "done"}, {Text: "b", State: "doing"}, {Text: "c", State: "open"}}; !slices.Equal(all[8].Items, want) {
+		planned := []driver.Item{{Text: "a", State: "done"}, {Text: "b", State: "doing"}, {Text: "c", State: "open"}}
+		switch {
+		case h.name == "pi":
+		case !slices.Equal(all[8].Items, planned):
 			t.Errorf("plan %+v", all[8].Items)
-		}
-		if h.name == "antigravity" {
+		case h.name == "antigravity":
 			if all[9].State != driver.Unanswered || all[9].Name != "subagent" || all[9].Text != "run echo sub\nsay Report." {
 				t.Errorf("subagent %+v", all[9])
 			}
-		} else if all[9].Output != "Report." || all[10].Parent != all[9].Key {
+		case all[9].Output != "Report." || all[10].Parent != all[9].Key:
 			t.Errorf("subagent %+v with %+v", all[9], all[10])
 		}
 		if h.s.Busy() || h.s.Unanswered() {
@@ -307,8 +315,8 @@ func TestStop(t *testing.T) {
 		left := filepath.Join(h.open.Directory, "left")
 		h.say("background sleep 2; echo x > "+left+"\nbackground subagent run sleep 61\nsay Now.\nrun sleep 62", driver.Settings{Free: true})
 		// What it does below, and what it leaves, is not everybody's to tell or
-		// to spare.
-		all := h.name != "antigravity"
+		// to spare, and Pi does neither.
+		all := h.name != "antigravity" && h.name != "pi"
 		h.until("all to run", from, func(what []driver.Happening) bool {
 			return (!all || did(func(s driver.Step) bool { return s.Command == "sleep 61" })(what)) && did(func(s driver.Step) bool { return s.Command == "sleep 62" })(what)
 		})
@@ -323,6 +331,10 @@ func TestStop(t *testing.T) {
 			t.Error("what it said is gone")
 		}
 		what = h.until("the late one", from, has(func(taken driver.Taken) bool { return taken.Input == late }))
+		if h.name == "pi" {
+			h.until("rest", from, func([]driver.Happening) bool { return !h.s.Busy() })
+			return
+		}
 		h.until("the end of the subagent", from, did(func(s driver.Step) bool { return s.Kind == driver.Agent && s.State == driver.Stopped }))
 		if strings.Contains(shown(what), "HEARD") {
 			t.Error("taken for one it knew")
@@ -366,6 +378,7 @@ func TestSettings(t *testing.T) {
 		h.start(h.open)
 		check := func(st driver.Settings, want string) {
 			t.Helper()
+			st.Model = h.model(st.Model)
 			if h.name == "antigravity" { // it asks, and the driver says yes
 				want = strings.Replace(want, ", free", ", asks", 1)
 			}
@@ -379,7 +392,7 @@ func TestSettings(t *testing.T) {
 		check(driver.Settings{Free: true}, "model fake-small, effort high, free")
 		h.again()
 		check(driver.Settings{}, "model fake-small, effort high, asks")
-		h.do(h.s.Settle(driver.Settings{Model: "fake-large"}))
+		h.do(h.s.Settle(driver.Settings{Model: h.model("fake-large")}))
 		check(driver.Settings{Model: "fake-large"}, "model fake-large, effort high, asks")
 	})
 }
@@ -414,6 +427,9 @@ func TestMeanwhile(t *testing.T) {
 
 func TestAlone(t *testing.T) {
 	each(t, func(t *testing.T, h *host) {
+		if h.name == "pi" {
+			return // it leaves nothing behind that could wake it: see TestPiAlone
+		}
 		h.start(h.open)
 		from := len(h.what)
 		e, _ := h.turn("background sleep 0.5; exit 4\nsay Off it goes.", driver.Settings{Free: true})
@@ -520,6 +536,12 @@ func TestEnds(t *testing.T) {
 			t.Errorf("signed out ended with %+v", e)
 		}
 		h.stands(nil)
+		if h.name == "pi" { // it knows only what there was when it began, and so it leaves
+			for line := range h.lines {
+				h.do(h.s.Line(line))
+			}
+			h.again()
+		}
 
 		from := len(h.what)
 		h.say("say before\nrun true\ndie", driver.Settings{})
@@ -585,10 +607,10 @@ func TestLook(t *testing.T) {
 		}
 		h.stands(map[string]any{"model": "fake-small", "effort": "high"})
 		st := look(h.env)
-		if !st.Installed || !st.SignedIn || st.Version == "" || st.Model != "fake-small" || st.Effort != "high" || st.NotFree != "" {
+		if !st.Installed || !st.SignedIn || st.Version == "" || st.Model != h.model("fake-small") || st.Effort != "high" || st.NotFree != "" {
 			t.Errorf("it stands %+v", st)
 		}
-		if m := st.Models[len(st.Models)-1]; m.ID != "fake-small" || m.Name != "Fake-small" || !slices.Equal(m.Efforts, []string{"low", "high"}) || st.Models[0].Default != (h.name != "antigravity") {
+		if m := st.Models[len(st.Models)-1]; m.ID != h.model("fake-small") || m.Name != "Fake-small" || !slices.Equal(m.Efforts, []string{"low", "high"}) || slices.ContainsFunc(st.Models, func(m driver.Model) bool { return m.Default }) != (h.name != "antigravity") {
 			t.Errorf("models %+v", st.Models)
 		}
 		h.stands(map[string]any{"signed_out": true, "not_free": true})
