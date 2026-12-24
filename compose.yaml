@@ -1,4 +1,4 @@
-# Letterati: one core and one Postgres.
+# Letterati: one core, one Postgres, and an object storage for files.
 #
 #   docker compose up -d --build
 #   docker compose exec core letterati login-code
@@ -24,6 +24,21 @@ services:
       retries: 30
     networks: [internal]
 
+  # Keeps the files as files, in a directory for each bucket.
+  storage:
+    image: versity/versitygw:v1.8.0
+    restart: unless-stopped
+    command: ["--quiet", "--health", "/health", "posix", "/data"]
+    environment:
+      ROOT_ACCESS_KEY: letterati
+      ROOT_SECRET_KEY: letterati
+    volumes:
+      - storage-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+
   core:
     build: .
     image: letterati:dev
@@ -31,6 +46,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # The core runs without it, and only files wait until it is there.
+      storage:
+        condition: service_started
     ports:
       - "127.0.0.1:7880:7880"
     volumes:
@@ -47,4 +65,5 @@ networks:
 
 volumes:
   postgres-data:
+  storage-data:
   core-data:

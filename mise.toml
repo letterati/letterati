@@ -10,6 +10,9 @@ LETTERATI_TEST_DATABASE_URL = "{{ env.LETTERATI_TEST_DATABASE_URL | default(valu
 # The same for a machine to log in to over SSH (internal/testssh, `mise run
 # test-ssh`).
 LETTERATI_TEST_SSH_URL = "{{ env.LETTERATI_TEST_SSH_URL | default(value='ssh://root:letterati-test@127.0.0.1:56437') }}"
+# And for an object storage that speaks S3 (internal/tests3, `mise run
+# test-s3`); each test makes a bucket of its own there.
+LETTERATI_TEST_S3_URL = "{{ env.LETTERATI_TEST_S3_URL | default(value='http://letterati:letterati-test@127.0.0.1:56435') }}"
 
 [tools]
 go = "1.27.5"
@@ -97,9 +100,22 @@ docker start letterati-test-ssh >/dev/null 2>&1 || \
 until ssh-keyscan -p 56437 127.0.0.1 2>/dev/null | grep -q .; do sleep 0.5; done
 '''
 
+# The image compose.yaml runs. What the tests put there is small, and the limit
+# is for one that does not clear away after itself.
+[tasks.test-s3]
+description = "Start the test object storage if it is not running"
+hide = true
+run = '''
+docker start letterati-test-s3 >/dev/null 2>&1 || \
+  docker run -d --name letterati-test-s3 --tmpfs /data:rw,size=512m \
+    -e ROOT_ACCESS_KEY=letterati -e ROOT_SECRET_KEY=letterati-test \
+    -p 127.0.0.1:56435:7070 versity/versitygw:v1.8.0 --quiet --health /health posix /data >/dev/null
+until curl -sf -o /dev/null http://127.0.0.1:56435/health; do sleep 0.5; done
+'''
+
 [tasks.test-go]
 description = "Run the Go tests with the race detector"
-depends = ["test-db", "test-ssh"]
+depends = ["test-db", "test-s3", "test-ssh"]
 run = "go test -race -trimpath ./..."
 
 [tasks.test-web]
@@ -109,7 +125,7 @@ run = "pnpm --dir web test"
 
 [tasks.test-e2e]
 description = "Run the browser tests against the built core"
-depends = ["build", "test-db", "test-ssh"]
+depends = ["build", "test-db", "test-s3", "test-ssh"]
 env = { LETTERATI_E2E_DATABASE_URL = "{{ env.LETTERATI_TEST_DATABASE_URL | default(value='postgres://postgres:test@127.0.0.1:56433/postgres?sslmode=disable') | replace(from='/postgres?', to='/letterati_e2e?') }}" }
 # A fresh database each time, as after an installation, and a program that
 # passes for the coding agents on the machine (web/e2e/coding.ts).
@@ -151,9 +167,20 @@ docker start letterati-dev-postgres >/dev/null 2>&1 || \
 until docker exec letterati-dev-postgres pg_isready -h 127.0.0.1 -U letterati >/dev/null 2>&1; do sleep 0.5; done
 '''
 
+[tasks.dev-s3]
+description = "Start the development object storage if it is not running"
+hide = true
+run = '''
+docker start letterati-dev-s3 >/dev/null 2>&1 || \
+  docker run -d --name letterati-dev-s3 -v letterati-dev-s3:/data \
+    -e ROOT_ACCESS_KEY=letterati -e ROOT_SECRET_KEY=letterati \
+    -p 127.0.0.1:56436:7070 versity/versitygw:v1.8.0 --quiet --health /health posix /data >/dev/null
+until curl -sf -o /dev/null http://127.0.0.1:56436/health; do sleep 0.5; done
+'''
+
 [tasks.dev-core]
 description = "Build and run the core on the host"
-depends = ["dev-db", "spaced"]
+depends = ["dev-db", "dev-s3", "spaced"]
 sources = ["go.mod", "go.sum", "cmd/**/*.go", "internal/**/*.go", "internal/**/*.sql", "rpc/**/*.go", "web/*.go", "deploy/letterati.dev.toml"]
 outputs = []
 run = "go build -tags spaced -o bin/letterati-dev ./cmd/letterati && exec bin/letterati-dev serve -config deploy/letterati.dev.toml"
@@ -164,12 +191,12 @@ hide = true
 run = "mise watch dev-core --restart"
 
 [tasks.dev-web]
-description = "Run the Vite dev server with hot reload; it proxies /rpc to the core"
+description = "Run the Vite dev server with hot reload; it proxies /rpc and /files to the core"
 depends = ["web-install"]
 run = "pnpm --dir web dev"
 
 [tasks.dev]
-description = "Run the core and the Web UI with only Postgres in Docker; open http://127.0.0.1:7882"
+description = "Run the core and the Web UI with only Postgres and the object storage in Docker; open http://127.0.0.1:7882"
 depends = ["dev-core-watch", "dev-web"]
 
 [tasks.login-code]

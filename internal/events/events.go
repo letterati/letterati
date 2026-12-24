@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -44,14 +47,98 @@ type Letter struct {
 	Place string `json:"place,omitempty"`
 }
 
-// Message is something said in a conversation.
+// Message is something said in a conversation: words, files, or both.
 type Message struct {
 	Text string `json:"text"`
+	// Files are in the order they were given. What is in them is with
+	// internal/files.
+	Files []File `json:"files,omitempty"`
 	// To are the members it is for, where it names any. Whom it wakes goes by
 	// that, and never by what the text says.
 	To []uuid.UUID `json:"to,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
+}
+
+// MaxFiles is how many files one message may have.
+const MaxFiles = 10
+
+// File is what a message says of a file that is part of it, so that nobody has
+// to look further to show the message, or to hand it on.
+type File struct {
+	ID uuid.UUID `json:"id"`
+	// Number is what an agent calls it by.
+	Number int64  `json:"number"`
+	Name   string `json:"name"`
+	// Type is what its first bytes say that it is, as image/png.
+	Type string `json:"type"`
+	Size int64  `json:"size"`
+	// Width and Height are a picture's, as it is seen; zero when unknown.
+	Width  int32 `json:"width,omitempty"`
+	Height int32 `json:"height,omitempty"`
+	// Copy is the type of the copy that a model can be shown; empty when it is
+	// no picture, or none that the core can open.
+	Copy string `json:"copy,omitempty"`
+	// CopySize is how many bytes that has.
+	CopySize int32 `json:"copy_size,omitempty"`
+}
+
+// FileName makes what a file is called fit to be shown and to be one name in a
+// directory: without a path, control characters and marks that turn the writing
+// around, and short enough for every file system with its ending kept.
+func FileName(s string) string {
+	s = Clean(s)
+	s = s[strings.LastIndexAny(s, `/\`)+1:]
+	s = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsControl(r), unicode.IsSpace(r), unicode.In(r, unicode.Zl, unicode.Zp):
+			return ' '
+		case unicode.Is(unicode.Cf, r) && r != '\u200d': // that one holds emoji together
+			return -1
+		}
+		return r
+	}, s)), " ")
+	const most = 200 // bytes, of the 255 that are usual
+	if len(s) > most {
+		end := path.Ext(s)
+		if len(end) > 20 {
+			end = ""
+		}
+		s = strings.TrimSpace(strings.ToValidUTF8(s[:most-len(end)], "")) + end
+	}
+	if strings.Trim(s, ".") == "" {
+		return "file"
+	}
+	return s
+}
+
+// Take locks files that are ready, for a message that will have them, and says
+// what it is to say of them, in the order asked for. It reports false when one is
+// not there, is part of another message, or is there twice.
+func Take(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]File, bool, error) {
+	if len(ids) == 0 {
+		return nil, true, nil
+	}
+	rows, err := dbq.New(tx).LockFiles(ctx, ids)
+	if err != nil {
+		return nil, false, fmt.Errorf("files for a message: %w", err)
+	}
+	out := make([]File, len(ids))
+	for _, r := range rows {
+		if i := slices.Index(ids, r.ID); r.State == "ready" {
+			out[i] = FileOf(r)
+		}
+	}
+	return out, !slices.ContainsFunc(out, func(f File) bool { return f.ID == uuid.Nil }), nil
+}
+
+// FileOf is a file as a message has it.
+func FileOf(r dbq.File) File {
+	f := File{ID: r.ID, Number: r.Number, Name: r.Name, Type: r.Type, Size: r.Size, Copy: r.CopyType, CopySize: r.CopySize}
+	if r.Width != nil && r.Height != nil {
+		f.Width, f.Height = *r.Width, *r.Height
+	}
+	return f
 }
 
 // Turn is what a coding agent did until it rested, in brief and as it was when
@@ -277,6 +364,19 @@ func Record(ctx context.Context, tx pgx.Tx, n New) (int64, bool, error) {
 	}
 	if err != nil {
 		return 0, false, fmt.Errorf("record event %s: %w", n.RequestID, err)
+	}
+	if m, ok := n.Payload.(Message); ok && len(m.Files) > 0 {
+		ids := make([]uuid.UUID, len(m.Files))
+		for i, f := range m.Files {
+			ids[i] = f.ID
+		}
+		kept, err := dbq.New(tx).KeepFiles(ctx, dbq.KeepFilesParams{EventID: &id, Ids: ids})
+		if err == nil && int(kept) != len(ids) {
+			err = fmt.Errorf("only %d of its %d files were there", kept, len(ids)) // whoever calls has taken them
+		}
+		if err != nil {
+			return 0, false, fmt.Errorf("record event %s: %w", n.RequestID, err)
+		}
 	}
 	return id, true, nil
 }

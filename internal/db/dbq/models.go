@@ -146,6 +146,22 @@ type Event struct {
 	Tz             string
 }
 
+type File struct {
+	ID        uuid.UUID
+	Number    int64
+	Name      string
+	Type      string
+	Size      int64
+	Sha256    []byte
+	Width     *int32
+	Height    *int32
+	CopyType  string
+	CopySize  int32
+	State     string
+	EventID   *int64
+	CreatedAt time.Time
+}
+
 type Installation struct {
 	Singleton bool
 	InstallID uuid.UUID
