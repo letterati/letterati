@@ -96,6 +96,9 @@ func geminiBody(t Target, req Request, turns []turn) object {
 			body["toolConfig"] = object{"functionCallingConfig": object{"mode": "NONE"}}
 		}
 	}
+	if req.Search {
+		body["tools"] = []object{{"google_search": object{}}}
+	}
 	return body
 }
 
@@ -170,6 +173,15 @@ func (e endpoint) generateContent(ctx context.Context, t Target, req Request, tu
 					} `json:"parts"`
 				} `json:"content"`
 				FinishReason string `json:"finishReason"`
+				// The addresses are Google's own, and lead on to the pages.
+				Grounding struct {
+					Chunks []struct {
+						Web struct {
+							URI   string `json:"uri"`
+							Title string `json:"title"`
+						} `json:"web"`
+					} `json:"groundingChunks"`
+				} `json:"groundingMetadata"`
 			} `json:"candidates"`
 			Feedback struct {
 				BlockReason string `json:"blockReason"`
@@ -229,6 +241,9 @@ func (e endpoint) generateContent(ctx context.Context, t Target, req Request, tu
 				res.Text += p.Text
 				req.delta(p.Text)
 			}
+		}
+		for _, g := range c.Grounding.Chunks {
+			res.source(g.Web.Title, g.Web.URI)
 		}
 		if c.FinishReason != "" {
 			res.Truncated, done = c.FinishReason == "MAX_TOKENS", true

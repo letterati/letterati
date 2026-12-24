@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -186,6 +187,10 @@ type Request struct {
 	// none.
 	Tools   []Tool
 	NoTools bool
+	// Search has the provider search the web for what the messages ask, and the
+	// reply say where it comes from. Only a target that Searches takes it, and
+	// without tools.
+	Search bool
 	// OnDelta, when set, receives text as it streams.
 	OnDelta func(string)
 }
@@ -213,6 +218,19 @@ func (t Target) Reply() int {
 	return min(t.Context/8, maxReply)
 }
 
+// Searches reports whether a model can search the web by what its provider has for
+// that: a tool of the provider's own or, at OpenRouter, a plugin that does it for any
+// model.
+func (t Target) Searches() bool {
+	switch t.Provider {
+	case ProviderChatGPT, ProviderOpenAI, ProviderOpenRouter:
+		return true
+	case ProviderGemini:
+		return strings.HasPrefix(t.Model, "gemini-") // the open models there, such as Gemma, have no such tool
+	}
+	return false
+}
+
 func (t Target) String() string { return t.Provider + ":" + t.Model }
 
 // Usage counts the tokens of one call.
@@ -234,15 +252,27 @@ type Usage struct {
 	Reasoning       int64
 }
 
+// Source is a page that a search found.
+type Source struct{ Title, URL string }
+
 // Result is a finished call.
 type Result struct {
-	Text      string
+	Text string
+	// Sources are the pages that a search came upon, each once.
+	Sources   []Source
 	Reasoning []Reasoning
 	ToolCalls []ToolCall
 	Usage     Usage
 	// Truncated means the reply hit the length limit; tool calls in it are
 	// void.
 	Truncated bool
+}
+
+// source notes a page, unless it is there already.
+func (r *Result) source(title, url string) {
+	if url != "" && !slices.ContainsFunc(r.Sources, func(s Source) bool { return s.URL == url }) {
+		r.Sources = append(r.Sources, Source{Title: title, URL: url})
+	}
 }
 
 // ErrorKind classifies a failed call.
@@ -328,6 +358,9 @@ func (c *Client) Generate(ctx context.Context, t Target, req Request) (Result, e
 		return Result{}, classify(t.Provider, err)
 	}
 	turns, err := turnsOf(t, req.Messages, c.log)
+	if err == nil && req.Search && !t.Searches() {
+		err = errors.New("this model cannot search the web") // it would answer from memory
+	}
 	if err != nil {
 		return Result{}, &Error{Kind: KindBadRequest, Provider: t.Provider, Err: err}
 	}

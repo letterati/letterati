@@ -137,7 +137,9 @@ func (s *modelService) ListProviderModels(ctx context.Context, req *connect.Requ
 	}
 	res := &letterativ1.ListProviderModelsResponse{}
 	for _, m := range list {
-		res.Models = append(res.Models, &letterativ1.ListProviderModelsResponse_Model{Id: m.ID, Name: m.Name})
+		res.Models = append(res.Models, &letterativ1.ListProviderModelsResponse_Model{
+			Id: m.ID, Name: m.Name, Searches: llm.Target{Provider: req.Msg.GetProvider(), Model: m.ID}.Searches(),
+		})
 	}
 	return connect.NewResponse(res), nil
 }
@@ -191,7 +193,7 @@ func modelError(err error) error {
 		}
 		return out
 	}
-	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) {
+	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, chatgpt.ErrNotCallback) {

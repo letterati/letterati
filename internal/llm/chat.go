@@ -72,6 +72,10 @@ func chatBody(t Target, req Request, turns []turn) object {
 	case t.Effort != "":
 		body["reasoning_effort"] = t.Effort
 	}
+	if req.Search {
+		// It searches before the model is asked, and gives it what was found.
+		body["plugins"] = []object{{"id": "web"}}
+	}
 	if req.CacheKey != "" {
 		// Keeps one conversation with the host that has it cached.
 		body["session_id"] = req.CacheKey
@@ -163,6 +167,13 @@ func (e endpoint) chat(ctx context.Context, t Target, req Request, body object) 
 							Arguments json.RawMessage `json:"arguments"`
 						} `json:"function"`
 					} `json:"tool_calls"`
+					Annotations []struct {
+						Type     string `json:"type"`
+						Citation struct {
+							URL   string `json:"url"`
+							Title string `json:"title"`
+						} `json:"url_citation"`
+					} `json:"annotations"`
 				} `json:"delta"`
 				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
@@ -194,6 +205,11 @@ func (e endpoint) chat(ctx context.Context, t Target, req Request, body object) 
 		}
 		res.Text += c.Delta.Content
 		req.delta(c.Delta.Content)
+		for _, a := range c.Delta.Annotations {
+			if a.Type == "url_citation" {
+				res.source(a.Citation.Title, a.Citation.URL)
+			}
+		}
 		for _, tc := range c.Delta.ToolCalls {
 			// Some servers give all calls the same index, and tell them apart by
 			// their ids alone; and some send the arguments as an object.

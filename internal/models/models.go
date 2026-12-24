@@ -28,14 +28,22 @@ import (
 	"github.com/letterati/letterati/internal/vault"
 )
 
-// Chat is the use of talking with the owner.
-const Chat = "chat"
+const (
+	// Chat is the use of talking with the owner.
+	Chat = "chat"
+	// Search is that of searching the web for an agent. It need not have a model;
+	// see SearchTarget.
+	Search = "search"
+)
 
 // Usages are all the uses there are.
-var Usages = []string{Chat}
+var Usages = []string{Chat, Search}
 
 // ErrUnknown means that there is no such provider, use or agent.
 var ErrUnknown = errors.New("no such provider, use or agent")
+
+// ErrNoSearch means that a model cannot search the web.
+var ErrNoSearch = errors.New("this model cannot search the web")
 
 // ErrBaseURL means that a base URL cannot be one.
 var ErrBaseURL = errors.New("a base URL is a full http or https address, without a query")
@@ -127,8 +135,8 @@ func (s *Service) Providers(ctx context.Context) ([]Provider, error) {
 	return out, nil
 }
 
-// Connect checks an API key and keeps it. The uses without a model get one
-// of this provider's. A key or an address that does not work is a
+// Connect checks an API key and keeps it. When there is no model to talk with yet,
+// that is one of this provider's. A key or an address that does not work is a
 // *llm.Error, and nothing changes.
 func (s *Service) Connect(ctx context.Context, provider, key, baseURL string) error {
 	if !slices.Contains(llm.Providers, provider) || provider == llm.ProviderChatGPT {
@@ -155,12 +163,7 @@ func (s *Service) connect(ctx context.Context, row dbq.PutProviderParams, access
 		if err := q.PutProvider(ctx, row); err != nil || len(list) == 0 || llm.IsCompatible(row.ID) {
 			return err
 		}
-		for _, usage := range Usages {
-			if err := q.PutUsageIfNone(ctx, dbq.PutUsageIfNoneParams{Usage: usage, Provider: row.ID, Model: list[0].ID}); err != nil {
-				return err
-			}
-		}
-		return nil
+		return q.PutUsageIfNone(ctx, dbq.PutUsageIfNoneParams{Usage: Chat, Provider: row.ID, Model: list[0].ID})
 	})
 	if err != nil {
 		return fmt.Errorf("keep the provider: %w", err)
@@ -219,6 +222,20 @@ func (s *Service) Target(ctx context.Context, agent uuid.UUID, usage string) (ll
 		return llm.Target{}, fmt.Errorf("read the model of agent %s: %w", agent, err)
 	}
 	return llm.Target{Provider: r.Provider, Model: r.Model, Context: int(r.ContextLength)}, nil
+}
+
+// SearchTarget is the model that searches the web for an agent: the one chosen for
+// that, or else the one the agent talks with, if that can. Its Provider is empty
+// when there is neither.
+func (s *Service) SearchTarget(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
+	t, err := s.Target(ctx, agent, Search)
+	if err != nil || t.Provider != "" {
+		return t, err
+	}
+	if t, err = s.Target(ctx, agent, Chat); err != nil || !t.Searches() {
+		return llm.Target{}, err
+	}
+	return t, nil
 }
 
 // keepList is how long the word of OpenRouter's list counts.
@@ -303,8 +320,20 @@ func (s *Service) Targets(ctx context.Context) (map[string]llm.Target, error) {
 }
 
 // SetTarget chooses the default model of a use. Its provider has to be
-// connected, and a compatible one's model is tried first.
+// connected, and a compatible one's model is tried first. For Search there may be
+// none, which an empty target says.
 func (s *Service) SetTarget(ctx context.Context, usage string, t llm.Target) error {
+	if usage == Search {
+		if t == (llm.Target{}) {
+			if err := dbq.New(s.pool).DeleteUsage(ctx, usage); err != nil {
+				return fmt.Errorf("choose no model: %w", err)
+			}
+			return nil
+		}
+		if !t.Searches() {
+			return ErrNoSearch
+		}
+	}
 	if !slices.Contains(Usages, usage) || t.Model == "" {
 		return ErrUnknown
 	}

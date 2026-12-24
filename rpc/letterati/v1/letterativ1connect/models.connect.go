@@ -80,7 +80,8 @@ type ModelServiceClient interface {
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
 	// SetUsage first tries a compatible provider's model: whether it is there and
-	// calls tools. That takes minutes where a local model has to be loaded.
+	// calls tools. That takes minutes where a local model has to be loaded. A
+	// usage "search" without a provider and a model chooses none for that.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
 	// TryModel does the same for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
@@ -235,7 +236,8 @@ type ModelServiceHandler interface {
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
 	// SetUsage first tries a compatible provider's model: whether it is there and
-	// calls tools. That takes minutes where a local model has to be loaded.
+	// calls tools. That takes minutes where a local model has to be loaded. A
+	// usage "search" without a provider and a model chooses none for that.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
 	// TryModel does the same for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)

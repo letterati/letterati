@@ -256,6 +256,61 @@ func TestRequestsInEachFormat(t *testing.T) {
 
 // A user's pictures are in the message. Those of a tool are in its result where a
 // result can have some, and right behind the results of the step where it cannot.
+// A search is asked for in the way of each provider that has one, and the pages come
+// back once each.
+func TestSearchingInEachFormat(t *testing.T) {
+	cited := func(url, title string) string {
+		return `{"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","url":"` + url + `","title":"` + title + `","start_index":0,"end_index":4}}`
+	}
+	responses := []string{
+		`{"type":"response.created","response":{"model":"m-1"}}`,
+		`{"type":"response.output_item.done","output_index":0,"item":{"type":"web_search_call","id":"ws_1","status":"completed"}}`,
+		`{"type":"response.output_text.delta","delta":"It rains."}`,
+		cited("https://a.example/1", "A"), cited("https://b.example/2", "B"), cited("https://a.example/1", "A"),
+		`{"type":"response.output_text.annotation.added","annotation":{"type":"file_citation","file_id":"f"}}`,
+		`{"type":"response.completed","response":{"usage":{"input_tokens":20,"output_tokens":5}}}`,
+	}
+	for name, one := range map[string]struct {
+		model, body string
+		events      []string
+	}{
+		llm.ProviderChatGPT: {"m-1", `"tools":[{"type":"web_search"}]`, responses},
+		llm.ProviderOpenAI:  {"m-1", `"tools":[{"type":"web_search"}]`, responses},
+		llm.ProviderGemini: {"gemini-1", `"tools":[{"google_search":{}}]`, []string{
+			`{"candidates":[{"content":{"parts":[{"text":"It "}]},"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://a.example/1","title":"A"}}]}}]}`,
+			`{"candidates":[{"content":{"parts":[{"text":"rains."}]},"finishReason":"STOP","groundingMetadata":{"webSearchQueries":["rain"],"groundingChunks":[{"web":{"uri":"https://a.example/1","title":"A"}},{"retrievedContext":{}},{"web":{"uri":"https://b.example/2","title":"B"}}]}}]}`,
+		}},
+		llm.ProviderOpenRouter: {"any/one", `"plugins":[{"id":"web"}]`, []string{
+			`{"choices":[{"delta":{"content":"It rains.","annotations":[{"type":"url_citation","url_citation":{"url":"https://a.example/1","title":"A","content":"rain"}}]}}]}`,
+			`{"choices":[{"delta":{"annotations":[{"type":"url_citation","url_citation":{"url":"https://a.example/1","title":"A"}},{"type":"url_citation","url_citation":{"url":"https://b.example/2","title":"B"}}]},"finish_reason":"stop"}]}`,
+			`[DONE]`,
+		}},
+	} {
+		p := answering(t, http.StatusOK, one.events...)
+		req := llm.Request{System: "Look it up.", Messages: []llm.Message{{Role: llm.RoleUser, Text: "Does it rain?"}}, Search: true}
+		res, err := p.ask(t, llm.Target{Provider: name, Model: one.model}, req)
+		if err != nil || res.Text != "It rains." || !slices.Equal(res.Sources, []llm.Source{{Title: "A", URL: "https://a.example/1"}, {Title: "B", URL: "https://b.example/2"}}) {
+			t.Errorf("%s: %+v %v", name, res, err)
+		}
+		if got := asJSON(t, p.body); !strings.Contains(got, one.body) {
+			t.Errorf("%s was sent %s", name, got)
+		}
+		req.Search = false
+		if _, err := p.ask(t, llm.Target{Provider: name, Model: one.model}, req); err != nil || strings.Contains(asJSON(t, p.body), one.body) {
+			t.Errorf("%s searches unasked: %v", name, err)
+		}
+	}
+
+	// Who cannot search is not asked to: it would answer from memory.
+	for _, target := range []llm.Target{{Provider: llm.ProviderAnthropic, Model: "m"}, {Provider: local, Model: "m"}, {Provider: llm.ProviderGemini, Model: "gemma-4"}} {
+		p := answering(t, http.StatusOK, answers[target.Provider]...)
+		_, err := p.ask(t, target, llm.Request{Messages: []llm.Message{{Role: llm.RoleUser, Text: "Does it rain?"}}, Search: true})
+		if e, _ := errors.AsType[*llm.Error](err); e == nil || e.Kind != llm.KindBadRequest || p.path != "" {
+			t.Errorf("%s: %v, asked at %q", target, err, p.path)
+		}
+	}
+}
+
 func TestPicturesInEachFormat(t *testing.T) {
 	picture := func(id string) []llm.Picture { return []llm.Picture{{ID: id, Type: "image/png", Data: []byte(id)}} }
 	req := llm.Request{PicturesLead: "(pictures)", Messages: []llm.Message{

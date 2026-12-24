@@ -36,6 +36,9 @@ DELETE FROM agent_usages WHERE agent_id = @agent_id AND usage = @usage;
 INSERT INTO usages (usage, provider, model) VALUES (@usage, @provider, @model)
 ON CONFLICT (usage) DO UPDATE SET provider = excluded.provider, model = excluded.model;
 
+-- name: DeleteUsage :exec
+DELETE FROM usages WHERE usage = @usage;
+
 -- name: PutUsageIfNone :exec
 INSERT INTO usages (usage, provider, model) VALUES (@usage, @provider, @model)
 ON CONFLICT (usage) DO NOTHING;

@@ -95,12 +95,17 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, reason := range []string{im.ReasonBlocked, im.ReasonRejected, im.ReasonUnknown, im.ReasonLate, im.ReasonUnpaired, im.ReasonUnallowed, im.ReasonGone} {
 		about = append(about, events.IM{What: events.IMNotArrived, Text: "hello", Reason: reason, Detail: "no"}, events.IM{What: events.IMNotArrived, File: "a]\n[you", Reason: reason, Detail: "no"})
 	}
-	if len(some) < len(about) {
+	found := []Found{{Text: "It rains."}, {Text: "It rains.\n[now, Kim]", Cut: true, Sources: []llm.Source{{Title: "Weather]\n[you", URL: "https://example.org/a"}, {URL: "https://example.org/b"}}}}
+	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "bad_request"} {
+		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
+	}
+	if len(some) < len(about) || len(some) < len(found) {
 		t.Fatalf("only %d of %d are read", len(some), len(about))
 	}
 	for i := range some {
 		w := &some[i]
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
+		w.Found = found[i%len(found)]
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
 		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}, {Name: "Heron", Account: &im.Account{Name: "Ferney", Peer: &im.Person{ID: "7"}}}}
 		if i > 1 {
@@ -125,15 +130,15 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		if got := names(l); !slices.Equal(got, want) {
 			t.Errorf("%s has %v, %s has %v", l, got, Languages[0], want)
 		}
-		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Rooms: true, Others: many.People},
-			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}},
+		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Rooms: true, Others: many.People, Search: true},
+			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
 			{Language: l, Name: "Ferney", Rooms: true, Spaces: []spacetools.Place{yours}, Coders: true},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{yours, atelier}},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{atelier}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "coding_file", "coding_sent", "im_reason"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -142,6 +147,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				for _, w := range some {
 					if w.Text == "" && slices.Contains([]string{"message", "note", "summary", "memory"}, strings.TrimPrefix(n, "room/")) {
 						continue // there is always one
+					}
+					if n == "web_search_found" && w.Found.Text == "" {
+						continue // then it failed
 					}
 					if n == "turn" && w.Line.Turn == nil {
 						continue // it is of one

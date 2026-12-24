@@ -29,7 +29,8 @@ service ModelService {
   // ListProviderModels asks the provider, so it takes a while and may fail.
   rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
   // SetUsage first tries a compatible provider's model: whether it is there and
-  // calls tools. That takes minutes where a local model has to be loaded.
+  // calls tools. That takes minutes where a local model has to be loaded. A
+  // usage "search" without a provider and a model chooses none for that.
   rpc SetUsage(SetUsageRequest) returns (SetUsageResponse);
   // TryModel does the same for a model that is chosen later on.
   rpc TryModel(TryModelRequest) returns (TryModelResponse);
@@ -64,7 +65,8 @@ message Provider {
 }
 
 message Usage {
-  // "chat".
+  // "chat", or "search" for the web. Without a model of its own for search, an
+  // agent searches with the one it talks with, if that can.
   string id = 1;
   string provider = 2;
   string model = 3;
@@ -119,6 +121,8 @@ message ListProviderModelsResponse {
   message Model {
     string id = 1;
     string name = 2;
+    // Whether it can search the web.
+    bool searches = 3;
   }
   // The ones to suggest come first.
   repeated Model models = 1;

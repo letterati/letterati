@@ -293,7 +293,8 @@ func (x *Provider) GetContextLength() int32 {
 
 type Usage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "chat".
+	// "chat", or "search" for the web. Without a model of its own for search, an
+	// agent searches with the one it talks with, if that can.
 	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Provider      string `protobuf:"bytes,2,opt,name=provider,proto3" json:"provider,omitempty"`
 	Model         string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
@@ -1140,9 +1141,11 @@ func (x *ModelProblem) GetProviderName() string {
 }
 
 type ListProviderModelsResponse_Model struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Whether it can search the web.
+	Searches      bool `protobuf:"varint,3,opt,name=searches,proto3" json:"searches,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1189,6 +1192,13 @@ func (x *ListProviderModelsResponse_Model) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *ListProviderModelsResponse_Model) GetSearches() bool {
+	if x != nil {
+		return x.Searches
+	}
+	return false
 }
 
 var File_letterati_v1_models_proto protoreflect.FileDescriptor
@@ -1239,12 +1249,13 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\"\x14\n" +
 	"\x12DisconnectResponse\"7\n" +
 	"\x19ListProviderModelsRequest\x12\x1a\n" +
-	"\bprovider\x18\x01 \x01(\tR\bprovider\"\x91\x01\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\"\xad\x01\n" +
 	"\x1aListProviderModelsResponse\x12F\n" +
-	"\x06models\x18\x01 \x03(\v2..letterati.v1.ListProviderModelsResponse.ModelR\x06models\x1a+\n" +
+	"\x06models\x18\x01 \x03(\v2..letterati.v1.ListProviderModelsResponse.ModelR\x06models\x1aG\n" +
 	"\x05Model\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"<\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
+	"\bsearches\x18\x03 \x01(\bR\bsearches\"<\n" +
 	"\x0fSetUsageRequest\x12)\n" +
 	"\x05usage\x18\x01 \x01(\v2\x13.letterati.v1.UsageR\x05usage\"\x12\n" +
 	"\x10SetUsageResponse\"C\n" +

@@ -23,7 +23,7 @@ func TestTheSmallestContextHoldsAnAgent(t *testing.T) {
 	for _, language := range prompt.Languages {
 		for _, room := range []bool{false, true} {
 			w := &wake{agent: agents.Agent{Room: room}, turns: true, voice: prompt.Voice{
-				Language: language, Name: "Ferney", User: "Kim", About: strings.Repeat("Dry wit. ", 50), InRoom: room, Rooms: true, Coders: true, MaxFile: 1 << 30,
+				Language: language, Name: "Ferney", User: "Kim", About: strings.Repeat("Dry wit. ", 50), InRoom: room, Rooms: true, Coders: true, Search: true, MaxFile: 1 << 30,
 				Others: []rooms.Person{{Name: "Ada", About: "Paints."}, {Name: "Voltaire", About: "Writes letters."}},
 				Spaces: []spacetools.Place{{Name: "Laptop", Default: true}, {Name: "Atelier", Own: true}},
 			}, model: llm.Target{Context: models.SmallestContext}}

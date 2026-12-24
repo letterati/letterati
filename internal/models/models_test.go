@@ -94,6 +94,55 @@ func TestConnectingGivesTheUsesAModel(t *testing.T) {
 	}
 }
 
+// An agent searches with the model chosen for that, or else with its own, if that
+// can.
+func TestWhoSearches(t *testing.T) {
+	t.Parallel()
+	ctx, pool, url := t.Context(), testpg.Pool(t), provider(t)
+	s, agent := service(t, pool), uuid.New()
+	searches := func(when string, want llm.Target) {
+		t.Helper()
+		if got, err := s.SearchTarget(ctx, agent); err != nil || got != want {
+			t.Errorf("%s: %v searches, not %v (%v)", when, got, want, err)
+		}
+	}
+	searches("nothing is connected", llm.Target{})
+	if err := s.Connect(ctx, llm.ProviderAnthropic, "good", url); err != nil {
+		t.Fatal(err)
+	}
+	searches("its model cannot", llm.Target{})
+	if err := s.Connect(ctx, llm.ProviderOpenAI, "good", url); err != nil {
+		t.Fatal(err)
+	}
+	searches("another could, but nobody chose it", llm.Target{})
+	claude, gpt, small := llm.Target{Provider: llm.ProviderAnthropic, Model: "m-1"}, llm.Target{Provider: llm.ProviderOpenAI, Model: "m-1"}, llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}
+	if err := s.SetTarget(ctx, models.Search, claude); !errors.Is(err, models.ErrNoSearch) {
+		t.Errorf("chosen, though it cannot: %v", err)
+	}
+	if err := s.SetTarget(ctx, models.Search, small); err != nil {
+		t.Fatal(err)
+	}
+	searches("it is chosen", small)
+	if err := s.SetTarget(ctx, models.Chat, gpt); err != nil {
+		t.Fatal(err)
+	}
+	searches("it is still chosen", small)
+	if err := s.SetTarget(ctx, models.Search, llm.Target{}); err != nil {
+		t.Fatal(err)
+	}
+	searches("nobody is chosen any more", gpt)
+	if err := s.SetTarget(ctx, models.Chat, llm.Target{}); !errors.Is(err, models.ErrUnknown) {
+		t.Errorf("nobody to talk with: %v", err)
+	}
+	if err := s.SetTarget(ctx, models.Search, small); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Disconnect(ctx, llm.ProviderOpenAI); err != nil {
+		t.Fatal(err)
+	}
+	searches("its provider is gone", llm.Target{})
+}
+
 // Only OpenRouter offers models of which it says that they take no pictures.
 func TestWhichModelsSee(t *testing.T) {
 	t.Parallel()

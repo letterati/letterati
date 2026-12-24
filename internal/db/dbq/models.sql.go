@@ -35,6 +35,15 @@ func (q *Queries) DeleteProvider(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteUsage = `-- name: DeleteUsage :exec
+DELETE FROM usages WHERE usage = $1
+`
+
+func (q *Queries) DeleteUsage(ctx context.Context, usage string) error {
+	_, err := q.db.Exec(ctx, deleteUsage, usage)
+	return err
+}
+
 const getChatGPTClient = `-- name: GetChatGPTClient :one
 SELECT client_id FROM chatgpt_client
 `

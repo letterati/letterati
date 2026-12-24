@@ -52,6 +52,9 @@ type Options struct {
 	// Target returns the model an agent talks with; its Provider is empty
 	// when none is chosen.
 	Target func(ctx context.Context, agent uuid.UUID) (llm.Target, error)
+	// Searcher returns the model that searches the web for an agent; its Provider is
+	// empty when none can. It is nil when nobody searches.
+	Searcher func(ctx context.Context, agent uuid.UUID) (llm.Target, error)
 	// Spaces is what the agents work with in their Spaces; nil when there are
 	// none.
 	Spaces *spacetools.Tools
@@ -102,7 +105,9 @@ type blindness struct {
 type state struct {
 	workingSince time.Time
 	// workingIn is the Space it is at work in now; empty when it is in none.
-	workingIn    string
+	workingIn string
+	// searching says that it is searching the web now.
+	searching    bool
 	conversation uuid.UUID
 	// mark is the last event that ended the member's work before this wake
 	// (rooms.Standing), and halt ends this one when another comes.
@@ -326,17 +331,35 @@ func (r *Runner) WorkingIn(member uuid.UUID) string {
 	return ""
 }
 
+// Searching reports whether an agent is searching the web at the moment.
+func (r *Runner) Searching(member uuid.UUID) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.awake[member]
+	return s != nil && s.searching
+}
+
 // goesTo says that the agent begins to work in a Space, or, without a name,
 // that it is done there.
 func (r *Runner) goesTo(member uuid.UUID, space string) {
+	r.does(member, func(s *state) { s.workingIn = space })
+}
+
+// searches says that the agent begins to search the web, or is done with that.
+func (r *Runner) searches(member uuid.UUID, now bool) {
+	r.does(member, func(s *state) { s.searching = now })
+}
+
+func (r *Runner) does(member uuid.UUID, what func(*state)) {
 	r.mu.Lock()
-	s := r.awake[member]
-	moved := s != nil && s.workingIn != space
-	if moved {
-		s.workingIn = space
+	changed := false
+	if s := r.awake[member]; s != nil {
+		place, searching := s.workingIn, s.searching
+		what(s)
+		changed = s.workingIn != place || s.searching != searching
 	}
 	r.mu.Unlock()
-	if moved {
+	if changed {
 		r.Bell.Ring()
 	}
 }

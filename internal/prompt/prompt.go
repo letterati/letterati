@@ -59,6 +59,8 @@ var functions = template.FuncMap{
 	"indent":      indent,
 	"size":        size,
 	"span":        span,
+	"maxQuestion": func() int { return MaxQuestion },
+	"add":         func(a, b int) int { return a + b },
 }
 
 // size writes a number of bytes, and span a length of time, the same in every
@@ -131,6 +133,8 @@ type Voice struct {
 	Rooms  bool
 	// Spaces are those the agent has.
 	Spaces []spacetools.Place
+	// Search says that the agent can search the web.
+	Search bool
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one into a room it opens.
 	Beside string
@@ -184,6 +188,7 @@ type words struct {
 	Command                     events.Command
 	Coding                      Coding
 	Reminder                    reminders.Result
+	Found                       Found
 	Files                       []events.File
 	Sent                        []Sent
 	Lines                       []SentLine
@@ -478,6 +483,40 @@ func (v Voice) Fixed(c timeline.Context) int {
 		total += around + tokens(t.Name+t.Description+string(t.Parameters))
 	}
 	return total
+}
+
+// MaxQuestion is how many characters a question to the web may have.
+const MaxQuestion = 2_000
+
+// Found is what came of a search on the web: a text with the pages it is from, or
+// the problem with which nothing came of it. That is an llm.ErrorKind, "none"
+// without a model that searches, "late" or "empty".
+type Found struct {
+	Text    string
+	Cut     bool
+	Sources []llm.Source
+
+	Problem, Model, Detail string
+	// Minutes is how long there was.
+	Minutes int
+}
+
+// Found tells what came of a search.
+func (v Voice) Found(f Found) string {
+	name := "web_search_found"
+	if f.Problem != "" {
+		name = "web_search_failed"
+	}
+	return v.write(name, words{Found: f})
+}
+
+// Question asks a model to search the web. The question is all it is given: the
+// instructions are nobody's, and have nothing of the agent or the user.
+func (v Voice) Question(question string) llm.Request {
+	return llm.Request{
+		System: Voice{Language: v.Language}.Say("web_searcher"), Search: true,
+		Messages: []llm.Message{{Role: llm.RoleUser, Text: question}},
+	}
 }
 
 // Trial asks a model to call a tool, in words that are nobody's.

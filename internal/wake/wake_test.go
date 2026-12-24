@@ -95,6 +95,8 @@ type world struct {
 	script []reply
 	asked  []llm.Request
 	target llm.Target
+	// searcher is the model that searches the web, if there is one.
+	searcher llm.Target
 	// others are what the model does as the agents that have a target of
 	// their own, by its model.
 	others map[string]reply
@@ -164,6 +166,11 @@ func (w *world) run() {
 	}
 	w.runner = wake.New(wake.Options{
 		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
+		Searcher: func(context.Context, uuid.UUID) (llm.Target, error) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			return w.searcher, nil
+		},
 		Sees: func(context.Context, llm.Target) bool { return !w.blind },
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			w.mu.Lock()

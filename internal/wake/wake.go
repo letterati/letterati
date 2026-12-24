@@ -84,6 +84,13 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 			return err
 		}
 	}
+	if r.Searcher != nil {
+		searcher, err := r.Searcher(ctx, a.ID)
+		if err != nil {
+			return err
+		}
+		w.voice.Search = searcher.Provider != ""
+	}
 	if err := w.meet(); err != nil {
 		return err
 	}
@@ -268,7 +275,8 @@ func sameTools(a, b []llm.Tool) bool {
 
 // closeCalls answers the calls a core that stopped left without a result.
 // They did not run, since a call's work and its result are written at once; but
-// for those that work in a Space, of which spacetools says what is known.
+// for those that work in a Space, of which spacetools says what is known, and for a
+// search, of which nothing is.
 func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 	type call struct {
 		llm.ToolCall
@@ -303,6 +311,9 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 				return err
 			}
 			res.Text = w.voice.Space(known)
+		}
+		if c.Name == toolWebSearch {
+			res.Text = w.voice.Say("web_search_interrupted")
 		}
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, res); err != nil {
 			return err
