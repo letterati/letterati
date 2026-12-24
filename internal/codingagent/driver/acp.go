@@ -117,6 +117,8 @@ type acpSession struct {
 	ModelOption, EffortOption string
 	Efforts                   []string
 
+	// Alone says that the turn has none of the user's words, as far as is known.
+	Alone bool
 	// Late says that it takes nothing into the turn any more.
 	Late bool
 	// Refusals are what it is to be told of what the user refused, once it has
@@ -539,8 +541,13 @@ func (s *acpSession) took(id string) {
 	if s.Turn == "" {
 		s.begin(false)
 	}
-	s.said()
-	s.words("")
+	if !s.Alone {
+		s.said()
+		s.words("")
+	}
+	// Else it may have been quicker to answer than to give the sign, and what
+	// it said is the answer.
+	s.Alone = false
 	s.heard(id, s.Turn)
 }
 
@@ -599,7 +606,7 @@ func (s *acpSession) over(p *Problem) {
 		}
 	}
 	s.ended(state, p)
-	s.Late, s.Rests, s.Refusals, s.Below, s.Refused = false, false, nil, nil, nil
+	s.Alone, s.Late, s.Rests, s.Refusals, s.Below, s.Refused = false, false, false, nil, nil, nil
 	for key := range s.Used {
 		if s.Background[key].Turn == "" {
 			delete(s.Used, key)
@@ -614,6 +621,7 @@ func (s *acpSession) stirs() {
 	if s.Turn == "" {
 		s.Now.Free = s.Settings.Free
 		s.begin(true)
+		s.Alone = true
 	}
 	if s.Stopping {
 		// One that comes right behind its prompt gets lost.

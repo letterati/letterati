@@ -223,6 +223,21 @@ Did {"Turn":"#5","Step":{"key":"s2:A","parent":"S","kind":"command","state":"sto
 Did {"Turn":"#5","Step":{"key":"S","kind":"agent","state":"unanswered","name":"Looker","text":"Look."}}
 TurnEnded {"Turn":"#5","State":"done","Say":"","Problem":null}
 `},
+		// An answer that is quicker than the sign is no less of an answer.
+		"quick": {agyReady(
+			agySays("step-1", "Done."), agyUsage, agyRest,
+			"# the next",
+			say("b", "More.", driver.Settings{}),
+			agySays("step-2", "Here"), agySign, agySays("step-2", " it is."), agyUsage, agyRest,
+		), `
+TurnEnded {"Turn":"#5","State":"done","Say":"Done.","Problem":null}
+# the next
+> {"id":"#6","jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"text":"More.","type":"text"}],"sessionId":"s1"}}
+> {"id":"#7","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
+TurnBegan {"Turn":"#8","Alone":true}
+Taken {"Input":"b","Turn":"#8"}
+TurnEnded {"Turn":"#8","State":"done","Say":"Here it is.","Problem":null}
+`},
 		"by itself": {agyReady(
 			agyUses(agyRuns("A", "serve", `,"IsDaemon":true`)),
 			agySays("step-1", "It runs."), agyUsage, agyRest,
