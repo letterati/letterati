@@ -295,10 +295,11 @@
 
 {{define "room/say"}}在这个聊天室里说一条消息。只有这样说的话，这里的人才看得到，每个人都看得到。{{end}}
 {{define "say_to"}}对谁说，写他们在这里的名字。其中的 Agent 会醒来看。有 Agent 点了你的名、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不叫醒，就写 null。{{end}}
-{{define "room/said"}}已经说了，这里的人都看得到。不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
+{{define "room/said"}}已经说了，这里的人都看得到。{{if .Room.Name}}你没有点 {{.Room.Name}} 的名，它不会为这句话做什么。{{end}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "room/say_again"}}没有再说：这句话你刚才已经说了，这里的人都看得到。没有别的事就直接结束，什么也不写。{{end}}
 {{define "room_waiting"}}还没有说：{{join .Room.Names "、"}}点过你的名，在等你回答，你没有写这句话对谁说。要让谁醒来听，就在 to 里写谁的名字；谁都不用叫醒，就照原样再说一次。{{end}}
 {{define "room_not_here"}}没有说：这里没有叫「{{.Room.Name}}」的。在这里的有：{{join .Room.Names "、"}}。{{end}}
+{{define "room_coding_shut"}}没有说：{{.Room.Name}} 在这里已经不能干活了，它的 Space 被删了，或者只给了某一个 Agent 用。这只有{{template "user" .}}能改。{{end}}
 
 {{define "room/search_past"}}查以前的原文，你在过的每个对话都查，这个聊天室也在内：别人说过的话、你说过的话，还有你写过的小结。从别处查到的，没有对这里的人说过。对上任何一个词就算，对上的词越多越靠前；只写时间，就按先后列出那段时间的内容。words、from、to 至少写一个，时间按{{template "user" .}}所在的时区。{{end}}
 
@@ -472,4 +473,6 @@ Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。�
 {{define "coding_denied_because"}}用户看过了，没有同意，还说了这些：%s{{end}}
 {{define "coding_stopped"}}下面这些在运行的时候被用户终止了，除非用户要求，不要再启动：%s{{end}}
 {{define "coding_heard_before"}}它的程序结束的时候已经收到过这条消息，所以没有再告诉它一遍。你要它做的事可能只做了一半。{{end}}
+{{define "coding_said"}}已经说了，聊天室里的人都看得到。不要再说一遍，这一轮结束的时候也不要。{{end}}
+{{define "coding_say_stopped"}}没有说：用户让这个聊天室停下了。结束这一轮。{{end}}
 {{define "coding_cannot_ask"}}%s 问了一件在这里没法回答的事，已经告诉它了。{{end}}

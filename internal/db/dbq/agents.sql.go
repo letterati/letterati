@@ -257,29 +257,34 @@ func (q *Queries) MarkRead(ctx context.Context, arg MarkReadParams) (int64, erro
 }
 
 const membersOf = `-- name: MembersOf :many
-SELECT m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
-    COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL OR c.space_id IS NOT NULL)::boolean AS awake
+SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
+    COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL OR c.space_id IS NOT NULL)::boolean AS awake,
+    COALESCE(c.vendor, '')::text AS vendor, m.problem
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
 LEFT JOIN coding_agents c ON c.id = m.coding_agent_id
-WHERE m.conversation_id = $1
+WHERE m.conversation_id = ANY($1::uuid[])
 ORDER BY m.joined_at, p.created_at, p.id
 `
 
 type MembersOfRow struct {
-	ID      uuid.UUID
-	Who     uuid.UUID
-	Present bool
-	Kind    string
-	Awake   bool
+	ConversationID uuid.UUID
+	ID             uuid.UUID
+	Who            uuid.UUID
+	Present        bool
+	Kind           string
+	Awake          bool
+	Vendor         string
+	Problem        []byte
 }
 
-// Everybody who is or was in a conversation, in the order they first came.
-// who is the person's id or the coding agent's, and awake says that they can
-// hear something: a coding agent cannot once its Space is deleted.
-func (q *Queries) MembersOf(ctx context.Context, conversationID uuid.UUID) ([]MembersOfRow, error) {
-	rows, err := q.db.Query(ctx, membersOf, conversationID)
+// Everybody who is or was in some conversations, in the order they came; those
+// who came together have the coding agent last. who is the person's id or the
+// coding agent's, and awake says that they can hear something: a coding agent
+// cannot once its Space is deleted.
+func (q *Queries) MembersOf(ctx context.Context, ids []uuid.UUID) ([]MembersOfRow, error) {
+	rows, err := q.db.Query(ctx, membersOf, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -288,11 +293,14 @@ func (q *Queries) MembersOf(ctx context.Context, conversationID uuid.UUID) ([]Me
 	for rows.Next() {
 		var i MembersOfRow
 		if err := rows.Scan(
+			&i.ConversationID,
 			&i.ID,
 			&i.Who,
 			&i.Present,
 			&i.Kind,
 			&i.Awake,
+			&i.Vendor,
+			&i.Problem,
 		); err != nil {
 			return nil, err
 		}

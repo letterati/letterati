@@ -253,7 +253,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read what the user said: %w", err)
 	}
-	if len(inbox) == 0 {
+	if !slices.ContainsFunc(inbox, isFor) {
 		return time.Time{}, errRests
 	}
 	in := *c.SpaceID
@@ -358,6 +358,10 @@ func (w *worker) cannot(ctx context.Context, p driver.Problem, known int64) erro
 	w.Bell.Ring()
 	return nil
 }
+
+// isFor says that something was said to the coding agent, and not just where it
+// is.
+func isFor(m dbq.CodingInboxRow) bool { return m.Wakes }
 
 // inputID is what the user's message is called as an input: the page's own id
 // for it, which no other has.
@@ -534,6 +538,9 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 	inbox, err := q.CodingInbox(ctx, w.row.MemberID)
 	if err != nil {
 		return fmt.Errorf("read what the user said: %w", err)
+	}
+	if !slices.ContainsFunc(inbox, isFor) {
+		return nil
 	}
 	// What was read just now may say that some of these are taken.
 	inbox = slices.DeleteFunc(inbox, func(m dbq.CodingInboxRow) bool {

@@ -22,9 +22,10 @@ func (q *Queries) ClearProblemsOf(ctx context.Context, conversationID uuid.UUID)
 }
 
 const countAgentsWords = `-- name: CountAgentsWords :one
-SELECT count(*) FROM events e
+SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = $1 AND c.coding_agent_id IS NOT NULL) AS coding
+FROM events e
 WHERE e.conversation_id = $1 AND e.id <= $2
-  AND (e.kind = 'message' OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
+  AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
     WHERE u.conversation_id = $1 AND u.kind = 'message' AND p.kind = 'user'
@@ -32,17 +33,23 @@ WHERE e.conversation_id = $1 AND e.id <= $2
 `
 
 type CountAgentsWordsParams struct {
-	ConversationID *uuid.UUID
+	ConversationID uuid.UUID
 	Upto           int64
 }
 
+type CountAgentsWordsRow struct {
+	Count  int64
+	Coding bool
+}
+
 // How much agents have said in a room since the user last did, up to an event:
-// messages, and what an agent told itself from its main conversation.
-func (q *Queries) CountAgentsWords(ctx context.Context, arg CountAgentsWordsParams) (int64, error) {
+// messages, what an agent told itself from its main conversation, and turns of
+// a coding agent that ended without a word. And whether one is there.
+func (q *Queries) CountAgentsWords(ctx context.Context, arg CountAgentsWordsParams) (CountAgentsWordsRow, error) {
 	row := q.db.QueryRow(ctx, countAgentsWords, arg.ConversationID, arg.Upto)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var i CountAgentsWordsRow
+	err := row.Scan(&i.Count, &i.Coding)
+	return i, err
 }
 
 const countOpened = `-- name: CountOpened :one
@@ -120,11 +127,11 @@ func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (GetConvers
 }
 
 const history = `-- name: History :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, m.person_id AS author
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2)
   AND (e.kind NOT IN ('pass', 'command') OR m.person_id = $3::uuid)
-  AND ($4::uuid IS NULL OR e.kind = 'message' AND e.author_id <> $4
+  AND ($4::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> $4
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4))
 ORDER BY e.id DESC
 LIMIT $5
@@ -185,7 +192,9 @@ func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow,
 
 const join = `-- name: Join :one
 INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3::uuid, $4)
-ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL
+ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL, joined_at = CASE
+    WHEN EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = excluded.conversation_id AND c.coding_agent_id IS NOT NULL) THEN excluded.joined_at
+    ELSE members.joined_at END
 RETURNING id
 `
 
@@ -196,7 +205,9 @@ type JoinParams struct {
 	Now            time.Time
 }
 
-// One that was there before is the same member again.
+// One that was there before is the same member again. Beside a coding agent it
+// comes anew all the same: whoever of the two came first hears what the user
+// says to nobody in particular, and nobody takes that over by coming back.
 func (q *Queries) Join(ctx context.Context, arg JoinParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, join,
 		arg.ID,
@@ -383,46 +394,6 @@ func (q *Queries) Reopen(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const roomMembers = `-- name: RoomMembers :many
-SELECT m.conversation_id, m.id, a.person_id, m.problem
-FROM members m JOIN agents a ON a.person_id = m.person_id JOIN persons p ON p.id = m.person_id
-WHERE m.conversation_id = ANY($1::uuid[]) AND m.left_at IS NULL
-ORDER BY m.joined_at, p.created_at, p.id
-`
-
-type RoomMembersRow struct {
-	ConversationID uuid.UUID
-	ID             uuid.UUID
-	PersonID       uuid.UUID
-	Problem        []byte
-}
-
-// The agents present in some conversations, in the order they first came.
-func (q *Queries) RoomMembers(ctx context.Context, ids []uuid.UUID) ([]RoomMembersRow, error) {
-	rows, err := q.db.Query(ctx, roomMembers, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []RoomMembersRow
-	for rows.Next() {
-		var i RoomMembersRow
-		if err := rows.Scan(
-			&i.ConversationID,
-			&i.ID,
-			&i.PersonID,
-			&i.Problem,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const roomsOf = `-- name: RoomsOf :many
 SELECT c.id, c.created_at, c.topic, c.archived_at, c.stopped_at, m.id AS member_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
 FROM members m
@@ -592,12 +563,13 @@ func (q *Queries) Unanswered(ctx context.Context, arg UnansweredParams) ([]uuid.
 }
 
 const whoMembersAre = `-- name: WhoMembersAre :many
-SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who FROM members WHERE id = ANY($1::uuid[])
+SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who, (coding_agent_id IS NOT NULL)::boolean AS coding FROM members WHERE id = ANY($1::uuid[])
 `
 
 type WhoMembersAreRow struct {
-	ID  uuid.UUID
-	Who uuid.UUID
+	ID     uuid.UUID
+	Who    uuid.UUID
+	Coding bool
 }
 
 // As persons or coding agents.
@@ -610,7 +582,7 @@ func (q *Queries) WhoMembersAre(ctx context.Context, ids []uuid.UUID) ([]WhoMemb
 	var items []WhoMembersAreRow
 	for rows.Next() {
 		var i WhoMembersAreRow
-		if err := rows.Scan(&i.ID, &i.Who); err != nil {
+		if err := rows.Scan(&i.ID, &i.Who, &i.Coding); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
