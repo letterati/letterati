@@ -46,7 +46,7 @@ test("what it does in the room is told without the name of a tool", () => {
     line({ kind: TOOL, name, state: State.RUNNING }),
   ])
   expect(new Set(did).size).toBe(4)
-  for (const words of did) expect(words).not.toMatch(/_|[Uu]s(ed|ing)/)
+  for (const said of did) expect(said).not.toMatch(/_|[Uu]s(ed|ing)/)
   // Neither is a name of its own that means something to the language.
   expect(line({ kind: TOOL, name: "constructor" })).toBe("Used constructor")
 })

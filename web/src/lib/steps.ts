@@ -62,8 +62,8 @@ const looks: [RegExp, (typeof m)["step_read"], (typeof m)["step_read"]][] = [
 
 /** What the core's own tools do, whose names nobody has to know. */
 const inRoom = new Map([
-  ["room_say", { now: m.step_room_saying, then: m.step_room_said }],
-  ["room_history", { now: m.step_room_reading, then: m.step_room_read }],
+  ["room_say", [m.step_room_saying, m.step_room_said]],
+  ["room_history", [m.step_room_reading, m.step_room_read]],
 ])
 
 /** `heard` is what was said, where that is what the step is about, and
@@ -136,8 +136,8 @@ export function words(step: CodingStep, directory = "", heard?: Heard): Words {
     case Kind.NOTICE:
       return { say: ({ what }) => what, what: bare(step.text) }
     default: {
-      const own = inRoom.get(name)
-      return own ? { say: now ? own.now : own.then } : tool(name, now)
+      const [doing, did] = inRoom.get(name) ?? []
+      return doing && did ? { say: now ? doing : did } : tool(name, now)
     }
   }
 }
