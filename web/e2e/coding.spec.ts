@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto"
 import { devices, expect, type Page, test } from "@playwright/test"
 
 import { installCodingAgents, removeCodingAgents, setCodingAgents } from "./coding"
+import { connected, type Step } from "./openrouter"
 import { session } from "./session"
 
 // Ferney and Voltaire are awake, and no machine is connected. The coding
@@ -91,25 +92,31 @@ test("what is missing on the machine is said, with what to run there", async ({ 
   await button(page, "Look again").click()
   await expect(directory(page)).toBeVisible()
 
-  // It cannot come together with an agent, and nobody is taken away for one.
+  // One agent can come with it, and nobody is taken away for a second.
   const line = page.getByRole("main").getByRole("status").first()
+  const heading = (name: string) => page.getByRole("heading", { name, exact: true })
   await expect(line).toHaveText("Choose a directory to work in.")
-  await button(page, "Ferney").click({ force: true })
-  await expect(line).toHaveText("Codex can’t come together with an agent yet.")
-  await expect(page.getByRole("heading", { name: "Codex" })).toBeVisible()
+  await button(page, "Ferney").click()
+  await expect(heading("Ferney and Codex")).toBeVisible()
+  await expect(line).toHaveText("Choose a directory to work in.")
+  await button(page, "Voltaire").click({ force: true })
+  await expect(line).toHaveText("Only one agent can be in a room with Codex.")
+  await expect(heading("Ferney and Codex")).toBeVisible()
   // Of two programs the one that is pressed takes the place of the other.
   await button(page, "Claude Code").click()
-  await expect(page.getByRole("heading", { name: "Claude Code" })).toBeVisible()
+  await expect(heading("Ferney and Claude Code")).toBeVisible()
   await expect(page.getByRole("button", { name: "Codex", pressed: false })).toBeVisible()
   // The same the other way round, and with the keyboard.
   await button(page, "Claude Code").press("Enter")
   await expect(button(page, "Claude Code")).toBeFocused()
-  await button(page, "Ferney").press("Enter")
+  await button(page, "Voltaire").press("Enter")
   await button(page, "Claude Code").press("Enter")
-  await expect(line).toHaveText("Claude Code can’t come together with an agent yet.")
-  await expect(page.getByRole("heading", { name: "Ferney" })).toBeVisible()
+  await expect(line).toHaveText("Only one agent can be in a room with Claude Code.")
+  await expect(heading("Ferney and Voltaire")).toBeVisible()
   await button(page, "Ferney").press("Enter")
+  await button(page, "Voltaire").press("Enter")
   await button(page, "Claude Code").press("Enter")
+  await expect(heading("Claude Code")).toBeVisible()
   await page.getByRole("button", { name: "What it works with" }).click()
   await expect(page.getByRole("dialog").getByText("Not possible on that machine")).toBeVisible()
   await expect(page.getByRole("switch")).toBeDisabled()
@@ -270,6 +277,134 @@ test("why it cannot go on is said, with what to do", async ({ page }) => {
   await expect(side(page).getByText("Stuck")).toHaveCount(0)
 })
 
+/** Ferney, whose model does as it is told. */
+async function ferney(page: Page) {
+  const provider = await connected(page)
+  const will = (...steps: Step[]) => provider.willAs("birds/swift-1", ...steps)
+  const says = (text: string, to: string[] | null = null) =>
+    will({ calls: [["say", { text, to }]] })
+  return { says, close: provider.close }
+}
+const said = (page: Page, by: string) =>
+  log(page).getByRole("article", { name: `Message from ${by}` })
+/** Whom the box says it writes to. */
+const addressed = (page: Page, name: string) =>
+  page.locator("form label").filter({ hasText: new RegExp(`^To ${name}$`) })
+const topic = "See to the plants."
+
+test("an agent hands the work on, is told when it is done, and says so", async ({ page }) => {
+  const { says, close } = await ferney(page)
+  await page.goto("/rooms/new")
+  await button(page, "Codex").click()
+  await button(page, "Ferney").click()
+  await directory(page).fill("~/code/plants")
+  await directory(page).press("Escape")
+  await expect(
+    page.getByText("Ferney hears this first, and hands the work on to Codex."),
+  ).toBeVisible()
+  says(
+    [
+      "Water them, please.",
+      "run until [ -e go ]; do sleep 0.1; done",
+      "edit water.txt today",
+      "say They are **watered**.",
+    ].join("\n"),
+    ["Codex"],
+  )
+  await say(page, topic)
+  await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/)
+  await expect(said(page, "Ferney").getByText("To Codex")).toBeVisible()
+  await expect(page.locator("form").getByText("Running until")).toBeVisible()
+  await expect(side(page).getByRole("link", { name: topic }).getByText("Working")).toBeAttached()
+  await expect(button(page, "Stop")).toHaveCount(1)
+  await expect(page.getByText("Ferney is writing")).toBeHidden()
+  await expect(addressed(page, "Ferney")).toBeVisible()
+  await expect(box(page)).toHaveAttribute("placeholder", "Say something to Ferney…")
+
+  says("All of them have water.")
+  run("touch code/plants/go")
+  await expect(log(page).locator("strong", { hasText: "watered" })).toBeVisible()
+  await expect(turns(page)).toContainText("To Ferney")
+  await expect(said(page, "Ferney").getByText("All of them have water.")).toBeVisible()
+  await expect(button(page, "Stop")).toHaveCount(0)
+  expect(run("cd code/plants && cat water.txt && rm go water.txt")).toBe("today\n")
+  close()
+})
+
+test("the coding agent is named directly, on a phone too", async ({ page, browser, baseURL }) => {
+  const { close } = await ferney(page)
+  await side(page).getByRole("link", { name: topic }).click()
+  await expect(addressed(page, "Ferney")).toBeVisible()
+  await box(page).pressSequentially("@codex say Here I am.")
+  await expect(addressed(page, "Codex")).toBeVisible()
+  await expect(button(page, "To Ferney instead")).toBeVisible()
+  await box(page).press("Enter")
+  const mine = log(page).getByRole("article", { name: "Your message" }).last()
+  await expect(mine).toContainText("To Codex")
+  await expect(log(page).getByText("Here I am.", { exact: true })).toBeVisible()
+  await expect(addressed(page, "Ferney")).toBeVisible()
+  // It answered the user, and nobody else has to do anything about it.
+  await expect(log(page).getByText("To Ferney")).toHaveCount(1)
+  await expect(page.getByText("Ferney is writing")).toHaveCount(0)
+
+  const phone = await browser.newContext({
+    ...devices["Pixel 7"],
+    baseURL,
+    storageState: session,
+    reducedMotion: "reduce",
+  })
+  const small = await phone.newPage()
+  await small.goto(page.url())
+  await button(small, "Say it to somebody").tap()
+  await expect(small.getByRole("option")).toHaveText([/Ferney/, /Codex/])
+  await small.getByRole("option", { name: "Codex" }).tap()
+  await expect(addressed(small, "Codex")).toBeVisible()
+  await button(small, "To Ferney instead").tap()
+  await expect(addressed(small, "Ferney")).toBeVisible()
+  expect(await wider(small)).toBe(0)
+  await phone.close()
+  close()
+})
+
+test("an agent is invited to a coding agent, and taken out again", async ({ page }) => {
+  const { close } = await ferney(page)
+  await open(page, "Claude Code", "~/code/plants", "say Alone so far.")
+  await expect(log(page).getByText("Alone so far.", { exact: true })).toBeVisible()
+  await expect(button(page, "Say it to somebody")).toHaveCount(0)
+  await page.getByRole("button", { name: "Who is here" }).click()
+  const dialog = page.getByRole("dialog", { name: "About this room" })
+  await expect(dialog.getByRole("button", { name: "Remove" })).toHaveCount(0)
+  await button(page, "Invite Ferney").click()
+  await expect(button(page, "Remove Ferney")).toBeVisible()
+  await expect(dialog.getByText("Only one agent can be in a room with Claude Code.")).toBeVisible()
+  await expect(button(page, "Invite Voltaire")).toHaveCount(0)
+  await button(page, "Close").click()
+  await expect(log(page).getByText("You brought Ferney in")).toBeVisible()
+  // Whoever was there first still hears what names nobody.
+  await expect(addressed(page, "Claude Code")).toBeVisible()
+  await say(page, "say Still me.")
+  await expect(log(page).getByText("Still me.", { exact: true })).toBeVisible()
+
+  await page.getByRole("button", { name: "Who is here" }).click()
+  await button(page, "Remove Ferney").click()
+  await button(page, "Remove Ferney").click()
+  await expect(button(page, "Invite Voltaire")).toBeVisible()
+  await button(page, "Close").click()
+  await expect(log(page).getByText("You took Ferney out")).toBeVisible()
+  await expect(button(page, "Say it to somebody")).toHaveCount(0)
+  await say(page, "say Alone again.")
+  await expect(log(page).getByText("Alone again.", { exact: true })).toBeVisible()
+  close()
+})
+
+/** How many things there are that one would have to push aside. */
+const wider = (page: Page) =>
+  page.evaluate(
+    () =>
+      [...document.querySelectorAll("html, main")].filter((e) => e.scrollWidth > e.clientWidth)
+        .length,
+  )
+
 test("nothing is wider than a phone", async ({ browser, baseURL }) => {
   const phone = await browser.newContext({
     ...devices["Pixel 7"],
@@ -283,12 +418,7 @@ test("nothing is wider than a phone", async ({ browser, baseURL }) => {
   await expect(button(page, "Approve")).toBeVisible()
   await turns(page).tap()
   await step(page, /^Ran echo/).tap()
-  const wide = await page.evaluate(
-    () =>
-      [...document.querySelectorAll("html, main")].filter((e) => e.scrollWidth > e.clientWidth)
-        .length,
-  )
-  expect(wide).toBe(0)
+  expect(await wider(page)).toBe(0)
   await button(page, "Approve").tap()
   await expect(log(page).getByText("Done.", { exact: true })).toBeVisible()
   await phone.close()
