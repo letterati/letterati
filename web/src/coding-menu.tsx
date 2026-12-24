@@ -21,8 +21,8 @@ export function Menu({
   shows: ReactNode
   /** What it shows may be long, and gives way. */
   gives?: boolean
-  /** It opens downwards where there is this much room, in pixels, and leaves
-   * free what stands above. */
+  /** It opens downwards where there is this much room below the box, in
+   * pixels, and leaves free what stands above. */
   below?: number
   /** For a page that opens it by itself. */
   open?: boolean
@@ -34,8 +34,10 @@ export function Menu({
   const [own, setOwn] = useState(false)
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
   const open = asked ?? own
-  const room = open && trigger ? innerHeight - trigger.getBoundingClientRect().bottom : 0
-  const down = !!below && room >= below
+  // Below the box, not over what else stands at its foot.
+  const from = open && trigger ? trigger.getBoundingClientRect().bottom : 0
+  const foot = (open && trigger?.closest("form")?.getBoundingClientRect().bottom) || from
+  const down = !!below && innerHeight - foot >= below
   return (
     <Popover.Root
       open={open}
@@ -59,13 +61,17 @@ export function Menu({
       >
         <span className="sr-only">{label}</span>
         {shows}
-        <ChevronDown className="size-3.5 text-muted-foreground" />
+        <ChevronDown
+          // On a phone, where it opens upwards, the words need its place.
+          className={cn("size-3.5 text-muted-foreground", !below && "max-md:hidden")}
+        />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
           side={down ? "bottom" : "top"}
           align="start"
-          sideOffset={down ? 16 : 6}
+          sideOffset={down ? foot - from + 4 : 6}
+          collisionPadding={10}
           collisionAvoidance={{ side: "none" }}
           className="z-50"
         >

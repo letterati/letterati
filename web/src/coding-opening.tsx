@@ -98,17 +98,21 @@ export function useCodingOpening(
         />
         {/* Where it cannot work yet there is nothing to choose. */}
         {ready && (
-          <SettingsLine
-            vendor={who.vendor}
-            below
-            settings={settings}
-            choose={(to: Settings) =>
-              choices.change((now) => ({ ...now, settings: { ...now.settings, [vendor]: to } }))
-            }
-            offer={standing}
-            notFree={standing?.notFree}
-            user={space?.place?.user}
-          />
+          <>
+            {/* On a phone there is no room for all of it in one line. */}
+            <span className="basis-full md:hidden" />
+            <SettingsLine
+              vendor={who.vendor}
+              below
+              settings={settings}
+              choose={(to: Settings) =>
+                choices.change((now) => ({ ...now, settings: { ...now.settings, [vendor]: to } }))
+              }
+              offer={standing}
+              notFree={standing?.notFree}
+              user={space?.place?.user}
+            />
+          </>
         )}
       </>
     ),

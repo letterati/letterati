@@ -95,6 +95,8 @@ export function Models({
             <Combobox.Group
               key={group.value}
               items={group.items}
+              // One pressed it to see what is in it.
+              ref={group.value === `from ${unfolded.at(-1)}` ? toTop : undefined}
               // They belong to none of those above.
               className={cn(
                 group.value === "folded" && "border-t not-first:mt-1.5 first:border-t-0",
@@ -110,7 +112,7 @@ export function Models({
                   <Combobox.Item
                     key={o.id}
                     value={o}
-                    className="ui flex min-h-8 cursor-default items-center gap-2 px-3 py-1.5 outline-none data-highlighted:bg-accent max-md:min-h-11"
+                    className="ui flex min-h-8 cursor-default items-center gap-2 px-3 py-1.5 outline-none data-highlighted:bg-accent max-md:min-h-11 scroll-mt-8"
                   >
                     <span className="min-w-0 flex-1 truncate" title={plain(o.name || o.id)}>
                       {plain(o.name || o.id)}
@@ -143,3 +145,5 @@ export function Models({
     </Combobox.Root>
   )
 }
+
+const toTop = (group: HTMLElement | null) => group?.scrollIntoView({ block: "start" })

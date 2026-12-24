@@ -74,13 +74,14 @@ export function Place({
   }
   return (
     <Menu
-      below={230}
+      // The steps are to be seen as a whole, and on a phone they take more lines.
+      below={ready || innerWidth >= 768 ? 200 : 360}
       gives
       open={open}
       onOpenChange={setOpen}
       label={m.coding_place()}
       // The steps are to stand in few lines.
-      className={cn("overflow-y-auto", !space || ready ? "w-100" : "w-130")}
+      className={!space || ready ? "w-100" : "w-140"}
       shows={
         <>
           <Folder className="size-4 text-muted-foreground" />
@@ -101,83 +102,87 @@ export function Place({
         </>
       }
     >
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-3">
-        {failed && <Why reason={{ text: m.spaces_failed() }} />}
-        {spaces?.length === 0 && (
-          <Nowhere text={m.coding_no_space()}>{m.coding_connect_space()}</Nowhere>
-        )}
-        {/* Where there is only one, there is nothing to choose. */}
-        {spaces && (spaces.length > 1 || (spaces.length === 1 && !space)) && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-            <span id="space" className="label">
-              {m.coding_space()}
-            </span>
-            <ToggleGroup
-              aria-labelledby="space"
-              variant="outline"
-              className="w-full flex-wrap"
-              value={space ? [space.id] : []}
-              // Pressing the chosen one again would leave none.
-              onValueChange={([next]) => {
-                if (!next) return
-                changed()
-                choices.change((now) => ({ ...now, spaceId: next }))
-              }}
-            >
-              {spaces.map(({ id, place, state }) => {
-                const there = state === SpaceState.CONNECTED
-                return (
-                  <ToggleGroupItem
-                    key={id}
-                    value={id}
-                    disabled={!there}
-                    className="max-w-full max-md:h-11"
-                  >
-                    <span className="truncate">{place!.name}</span>
-                    {!there && <span className="label">· {m.coding_not_connected()}</span>}
-                  </ToggleGroupItem>
-                )
-              })}
-            </ToggleGroup>
+      {/* Not the menu itself: what scrolls and has a ground of its own makes
+          Chrome leave a hole in the light behind, as high above as it is below. */}
+      <div className="min-h-0 overflow-y-auto">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-3">
+          {failed && <Why reason={{ text: m.spaces_failed() }} />}
+          {spaces?.length === 0 && (
+            <Nowhere text={m.coding_no_space()}>{m.coding_connect_space()}</Nowhere>
+          )}
+          {/* Where there is only one, there is nothing to choose. */}
+          {spaces && (spaces.length > 1 || (spaces.length === 1 && !space)) && (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+              <span id="space" className="label">
+                {m.coding_space()}
+              </span>
+              <ToggleGroup
+                aria-labelledby="space"
+                variant="outline"
+                className="w-full flex-wrap"
+                value={space ? [space.id] : []}
+                // Pressing the chosen one again would leave none.
+                onValueChange={([next]) => {
+                  if (!next) return
+                  changed()
+                  choices.change((now) => ({ ...now, spaceId: next }))
+                }}
+              >
+                {spaces.map(({ id, place, state }) => {
+                  const there = state === SpaceState.CONNECTED
+                  return (
+                    <ToggleGroupItem
+                      key={id}
+                      value={id}
+                      disabled={!there}
+                      className="max-w-full max-md:h-11"
+                    >
+                      <span className="truncate">{place!.name}</span>
+                      {!there && <span className="label">· {m.coding_not_connected()}</span>}
+                    </ToggleGroupItem>
+                  )
+                })}
+              </ToggleGroup>
+            </div>
+          )}
+          {!!spaces?.length && none && (
+            <Nowhere text={m.coding_none_connected()}>{m.coding_see_spaces()}</Nowhere>
+          )}
+          {space && !ready && (
+            <Standing
+              key={`${space.id} ${who.id}`}
+              name={who.name}
+              space={space.place!.name}
+              spaceId={space.id}
+              container={!!space.container}
+              standing={standing}
+              error={looked.error}
+              looking={looked.isPending}
+            />
+          )}
+          {space && ready && (
+            <Directory key={space.id} spaceId={space.id} path={directory} wrong={wrong} set={go} />
+          )}
+        </div>
+        {space && ready && others.length > 0 && (
+          <div className="grid grid-cols-[minmax(0,1fr)] border-t py-1">
+            <p className="label px-3 pt-1.5 pb-1 text-muted-foreground">{m.coding_recent()}</p>
+            {others.map((path) => (
+              <button
+                key={path}
+                type="button"
+                className="code min-h-8 px-3 py-1 text-left wrap-anywhere outline-none hover:bg-accent focus-visible:bg-accent max-md:min-h-11"
+                onClick={() => {
+                  go(path)
+                  setOpen(false)
+                }}
+              >
+                {plain(path)}
+              </button>
+            ))}
           </div>
         )}
-        {!!spaces?.length && none && (
-          <Nowhere text={m.coding_none_connected()}>{m.coding_see_spaces()}</Nowhere>
-        )}
-        {space && !ready && (
-          <Standing
-            key={`${space.id} ${who.id}`}
-            name={who.name}
-            space={space.place!.name}
-            spaceId={space.id}
-            container={!!space.container}
-            standing={standing}
-            error={looked.error}
-            looking={looked.isPending}
-          />
-        )}
-        {space && ready && (
-          <Directory key={space.id} spaceId={space.id} path={directory} wrong={wrong} set={go} />
-        )}
       </div>
-      {space && ready && others.length > 0 && (
-        <div className="grid grid-cols-[minmax(0,1fr)] border-t py-1">
-          <p className="label px-3 pt-1.5 pb-1 text-muted-foreground">{m.coding_recent()}</p>
-          {others.map((path) => (
-            <button
-              key={path}
-              type="button"
-              className="code min-h-8 px-3 py-1 text-left wrap-anywhere outline-none hover:bg-accent focus-visible:bg-accent max-md:min-h-11"
-              onClick={() => {
-                go(path)
-                setOpen(false)
-              }}
-            >
-              {plain(path)}
-            </button>
-          ))}
-        </div>
-      )}
     </Menu>
   )
 }
@@ -210,7 +215,7 @@ function Standing({
   looking: boolean
 }) {
   const [again, setAgain] = useState(false)
-  if (looking || again)
+  if (looking)
     return <output className="ui text-muted-foreground">{m.coding_looking({ name, space })}</output>
   async function look() {
     setAgain(true)
@@ -220,8 +225,14 @@ function Standing({
   }
   const unclear = !!error || !standing || !!standing.failure
   const button = (
-    <Button variant="outline" className="max-md:h-11" onClick={() => void look()}>
-      {m.coding_look_again()}
+    <Button
+      variant="outline"
+      className="max-md:h-11"
+      disabled={again}
+      aria-live="polite"
+      onClick={() => void look()}
+    >
+      {again ? m.coding_looking({ name, space }) : m.coding_look_again()}
     </Button>
   )
   if (unclear)

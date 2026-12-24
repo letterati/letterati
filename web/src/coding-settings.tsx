@@ -60,9 +60,10 @@ export function SettingsLine({
   const title = useId()
 
   return (
-    <>
+    // The name gives way before any of it goes to another line.
+    <div className="flex min-w-44 flex-1">
       <Menu
-        below={below ? 240 : undefined}
+        below={below ? 225 : undefined}
         className="w-96"
         onOpen={onOpen}
         label={m.coding_model()}
@@ -138,7 +139,7 @@ export function SettingsLine({
         />
         {children && <div className="grid shrink-0 gap-1.5 border-t px-3 py-2">{children}</div>}
       </Menu>
-    </>
+    </div>
   )
 }
 
@@ -181,7 +182,7 @@ function Asking({
         aria-label={m.coding_asking()}
         value={free}
         onValueChange={(to) => choose(to)}
-        className="grid py-1"
+        className="grid min-h-0 overflow-y-auto py-1"
       >
         {all.map(({ value, title, text }) => (
           <Radio.Root

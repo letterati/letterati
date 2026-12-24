@@ -316,7 +316,7 @@ export function Composer({
                 {m.room_name_nobody({ name })}
               </Button>
             )}
-            {tools && <div className="flex min-w-32 flex-1">{tools}</div>}
+            {tools}
           </>
         }
       />
