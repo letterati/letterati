@@ -15,6 +15,11 @@ test("an article has headings, lists, code and tables", () => {
   expect(all).not.toMatch(/<h[12]/)
 })
 
+test("a single line break is kept, for the page to show", () => {
+  expect(of("one\ntwo\n\nthree")).toMatch(/pre-line.*<p>one\ntwo<\/p><p>three<\/p>/s)
+  expect(of("- one\n  two\n- three")).toMatch(/>one\ntwo<\/li>/)
+})
+
 test("HTML in it is text", () => {
   const all = of(
     '<script>x()</script>\n\n<img src=x onerror="x()"> <b style="position:fixed">b</b>',
