@@ -224,6 +224,8 @@ func TestSend(t *testing.T) {
 		t.Errorf("%d arrived", n-before)
 	}
 	s.Close()
+	// Written to an old connection before its end is noticed, it may have arrived.
+	tg.http.CloseIdleConnections()
 	if a := send(im.Outgoing{Text: "Hello."}); a.Outcome != im.NotNow {
 		t.Errorf("nobody there: %+v", a)
 	}

@@ -138,8 +138,13 @@ func (t *Telegram) call(ctx context.Context, token, method string, params, resul
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	// The client asks for a second connection only when it knows that nothing was
+	// taken over the first, such as an old one that Telegram had closed.
 	connected := false
-	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected = true }})
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GetConn: func(string) { connected = false },
+		GotConn: func(httptrace.GotConnInfo) { connected = true },
+	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.api+"/bot"+token+"/"+method, bytes.NewReader(body))
 	if err != nil {
 		return unheard{errors.New("telegram: " + method + ": the address of the API is not valid")}
