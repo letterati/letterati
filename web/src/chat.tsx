@@ -19,6 +19,7 @@ export function Chat({ agent }: { agent: Agent }) {
       present={agent}
       since={workingSince}
       place={agent.workingIn}
+      searching={agent.searching}
       head={
         <>
           <Seal name={name} hue={hue} size={30} />

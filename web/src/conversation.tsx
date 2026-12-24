@@ -61,6 +61,7 @@ export function Conversation({
   present,
   since,
   place,
+  searching = false,
   room = false,
   head,
   status,
@@ -80,6 +81,8 @@ export function Conversation({
   since?: Timestamp
   /** The Space they are at work in just now, if they are in one. */
   place?: string
+  /** Whether they are searching the web just now. */
+  searching?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
   head: ReactNode
@@ -147,6 +150,8 @@ export function Conversation({
               {since && present ? (
                 place ? (
                   m.chat_working_in({ name: present.name, space: place })
+                ) : searching ? (
+                  m.chat_searching({ name: present.name })
                 ) : (
                   m.chat_writing({ name: present.name })
                 )

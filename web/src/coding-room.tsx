@@ -101,6 +101,7 @@ export function CodingRoom({
       present={present}
       since={working?.workingSince}
       place={working?.workingIn}
+      searching={working?.searching}
       room={several}
       // Where it waits for somebody else, it is not at work.
       work={{ turns, draw, by: who, busy }}

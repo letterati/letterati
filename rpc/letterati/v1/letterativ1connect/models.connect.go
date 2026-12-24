@@ -37,6 +37,9 @@ const (
 	ModelServiceGetModelsProcedure = "/letterati.v1.ModelService/GetModels"
 	// ModelServiceConnectProcedure is the fully-qualified name of the ModelService's Connect RPC.
 	ModelServiceConnectProcedure = "/letterati.v1.ModelService/Connect"
+	// ModelServiceConnectCompatibleProcedure is the fully-qualified name of the ModelService's
+	// ConnectCompatible RPC.
+	ModelServiceConnectCompatibleProcedure = "/letterati.v1.ModelService/ConnectCompatible"
 	// ModelServiceStartChatGPTLoginProcedure is the fully-qualified name of the ModelService's
 	// StartChatGPTLogin RPC.
 	ModelServiceStartChatGPTLoginProcedure = "/letterati.v1.ModelService/StartChatGPTLogin"
@@ -50,6 +53,8 @@ const (
 	ModelServiceListProviderModelsProcedure = "/letterati.v1.ModelService/ListProviderModels"
 	// ModelServiceSetUsageProcedure is the fully-qualified name of the ModelService's SetUsage RPC.
 	ModelServiceSetUsageProcedure = "/letterati.v1.ModelService/SetUsage"
+	// ModelServiceTryModelProcedure is the fully-qualified name of the ModelService's TryModel RPC.
+	ModelServiceTryModelProcedure = "/letterati.v1.ModelService/TryModel"
 )
 
 // ModelServiceClient is a client for the letterati.v1.ModelService service.
@@ -58,6 +63,10 @@ type ModelServiceClient interface {
 	// Connect checks an API key and keeps it. It fails with InvalidArgument
 	// and no ModelProblem for a base URL that cannot be one.
 	Connect(context.Context, *connect.Request[v1.ConnectRequest]) (*connect.Response[v1.ConnectResponse], error)
+	// ConnectCompatible connects a server that speaks as OpenAI does, or changes
+	// one. It fails with InvalidArgument and no ModelProblem for an address, a
+	// name or a context length that cannot be one.
+	ConnectCompatible(context.Context, *connect.Request[v1.ConnectCompatibleRequest]) (*connect.Response[v1.ConnectCompatibleResponse], error)
 	// StartChatGPTLogin returns the page on which the owner lets the core use
 	// their ChatGPT subscription. From there the browser goes to this machine's
 	// loopback address, where the core finishes the login.
@@ -70,7 +79,12 @@ type ModelServiceClient interface {
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
+	// SetUsage first tries a compatible provider's model: whether it is there and
+	// calls tools. That takes minutes where a local model has to be loaded. A
+	// usage "search" without a provider and a model chooses none for that.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
+	// TryModel does the same for a model that is chosen later on.
+	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
 }
 
 // NewModelServiceClient constructs a client for the letterati.v1.ModelService service. By default,
@@ -94,6 +108,12 @@ func NewModelServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+ModelServiceConnectProcedure,
 			connect.WithSchema(modelServiceMethods.ByName("Connect")),
+			connect.WithClientOptions(opts...),
+		),
+		connectCompatible: connect.NewClient[v1.ConnectCompatibleRequest, v1.ConnectCompatibleResponse](
+			httpClient,
+			baseURL+ModelServiceConnectCompatibleProcedure,
+			connect.WithSchema(modelServiceMethods.ByName("ConnectCompatible")),
 			connect.WithClientOptions(opts...),
 		),
 		startChatGPTLogin: connect.NewClient[v1.StartChatGPTLoginRequest, v1.StartChatGPTLoginResponse](
@@ -126,6 +146,12 @@ func NewModelServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(modelServiceMethods.ByName("SetUsage")),
 			connect.WithClientOptions(opts...),
 		),
+		tryModel: connect.NewClient[v1.TryModelRequest, v1.TryModelResponse](
+			httpClient,
+			baseURL+ModelServiceTryModelProcedure,
+			connect.WithSchema(modelServiceMethods.ByName("TryModel")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -133,11 +159,13 @@ func NewModelServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 type modelServiceClient struct {
 	getModels          *connect.Client[v1.GetModelsRequest, v1.GetModelsResponse]
 	connect            *connect.Client[v1.ConnectRequest, v1.ConnectResponse]
+	connectCompatible  *connect.Client[v1.ConnectCompatibleRequest, v1.ConnectCompatibleResponse]
 	startChatGPTLogin  *connect.Client[v1.StartChatGPTLoginRequest, v1.StartChatGPTLoginResponse]
 	finishChatGPTLogin *connect.Client[v1.FinishChatGPTLoginRequest, v1.FinishChatGPTLoginResponse]
 	disconnect         *connect.Client[v1.DisconnectRequest, v1.DisconnectResponse]
 	listProviderModels *connect.Client[v1.ListProviderModelsRequest, v1.ListProviderModelsResponse]
 	setUsage           *connect.Client[v1.SetUsageRequest, v1.SetUsageResponse]
+	tryModel           *connect.Client[v1.TryModelRequest, v1.TryModelResponse]
 }
 
 // GetModels calls letterati.v1.ModelService.GetModels.
@@ -148,6 +176,11 @@ func (c *modelServiceClient) GetModels(ctx context.Context, req *connect.Request
 // Connect calls letterati.v1.ModelService.Connect.
 func (c *modelServiceClient) Connect(ctx context.Context, req *connect.Request[v1.ConnectRequest]) (*connect.Response[v1.ConnectResponse], error) {
 	return c.connect.CallUnary(ctx, req)
+}
+
+// ConnectCompatible calls letterati.v1.ModelService.ConnectCompatible.
+func (c *modelServiceClient) ConnectCompatible(ctx context.Context, req *connect.Request[v1.ConnectCompatibleRequest]) (*connect.Response[v1.ConnectCompatibleResponse], error) {
+	return c.connectCompatible.CallUnary(ctx, req)
 }
 
 // StartChatGPTLogin calls letterati.v1.ModelService.StartChatGPTLogin.
@@ -175,12 +208,21 @@ func (c *modelServiceClient) SetUsage(ctx context.Context, req *connect.Request[
 	return c.setUsage.CallUnary(ctx, req)
 }
 
+// TryModel calls letterati.v1.ModelService.TryModel.
+func (c *modelServiceClient) TryModel(ctx context.Context, req *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error) {
+	return c.tryModel.CallUnary(ctx, req)
+}
+
 // ModelServiceHandler is an implementation of the letterati.v1.ModelService service.
 type ModelServiceHandler interface {
 	GetModels(context.Context, *connect.Request[v1.GetModelsRequest]) (*connect.Response[v1.GetModelsResponse], error)
 	// Connect checks an API key and keeps it. It fails with InvalidArgument
 	// and no ModelProblem for a base URL that cannot be one.
 	Connect(context.Context, *connect.Request[v1.ConnectRequest]) (*connect.Response[v1.ConnectResponse], error)
+	// ConnectCompatible connects a server that speaks as OpenAI does, or changes
+	// one. It fails with InvalidArgument and no ModelProblem for an address, a
+	// name or a context length that cannot be one.
+	ConnectCompatible(context.Context, *connect.Request[v1.ConnectCompatibleRequest]) (*connect.Response[v1.ConnectCompatibleResponse], error)
 	// StartChatGPTLogin returns the page on which the owner lets the core use
 	// their ChatGPT subscription. From there the browser goes to this machine's
 	// loopback address, where the core finishes the login.
@@ -193,7 +235,12 @@ type ModelServiceHandler interface {
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
+	// SetUsage first tries a compatible provider's model: whether it is there and
+	// calls tools. That takes minutes where a local model has to be loaded. A
+	// usage "search" without a provider and a model chooses none for that.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
+	// TryModel does the same for a model that is chosen later on.
+	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
 }
 
 // NewModelServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -213,6 +260,12 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 		ModelServiceConnectProcedure,
 		svc.Connect,
 		connect.WithSchema(modelServiceMethods.ByName("Connect")),
+		connect.WithHandlerOptions(opts...),
+	)
+	modelServiceConnectCompatibleHandler := connect.NewUnaryHandler(
+		ModelServiceConnectCompatibleProcedure,
+		svc.ConnectCompatible,
+		connect.WithSchema(modelServiceMethods.ByName("ConnectCompatible")),
 		connect.WithHandlerOptions(opts...),
 	)
 	modelServiceStartChatGPTLoginHandler := connect.NewUnaryHandler(
@@ -245,12 +298,20 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(modelServiceMethods.ByName("SetUsage")),
 		connect.WithHandlerOptions(opts...),
 	)
+	modelServiceTryModelHandler := connect.NewUnaryHandler(
+		ModelServiceTryModelProcedure,
+		svc.TryModel,
+		connect.WithSchema(modelServiceMethods.ByName("TryModel")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.ModelService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ModelServiceGetModelsProcedure:
 			modelServiceGetModelsHandler.ServeHTTP(w, r)
 		case ModelServiceConnectProcedure:
 			modelServiceConnectHandler.ServeHTTP(w, r)
+		case ModelServiceConnectCompatibleProcedure:
+			modelServiceConnectCompatibleHandler.ServeHTTP(w, r)
 		case ModelServiceStartChatGPTLoginProcedure:
 			modelServiceStartChatGPTLoginHandler.ServeHTTP(w, r)
 		case ModelServiceFinishChatGPTLoginProcedure:
@@ -261,6 +322,8 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 			modelServiceListProviderModelsHandler.ServeHTTP(w, r)
 		case ModelServiceSetUsageProcedure:
 			modelServiceSetUsageHandler.ServeHTTP(w, r)
+		case ModelServiceTryModelProcedure:
+			modelServiceTryModelHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -276,6 +339,10 @@ func (UnimplementedModelServiceHandler) GetModels(context.Context, *connect.Requ
 
 func (UnimplementedModelServiceHandler) Connect(context.Context, *connect.Request[v1.ConnectRequest]) (*connect.Response[v1.ConnectResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.Connect is not implemented"))
+}
+
+func (UnimplementedModelServiceHandler) ConnectCompatible(context.Context, *connect.Request[v1.ConnectCompatibleRequest]) (*connect.Response[v1.ConnectCompatibleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.ConnectCompatible is not implemented"))
 }
 
 func (UnimplementedModelServiceHandler) StartChatGPTLogin(context.Context, *connect.Request[v1.StartChatGPTLoginRequest]) (*connect.Response[v1.StartChatGPTLoginResponse], error) {
@@ -296,4 +363,8 @@ func (UnimplementedModelServiceHandler) ListProviderModels(context.Context, *con
 
 func (UnimplementedModelServiceHandler) SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.SetUsage is not implemented"))
+}
+
+func (UnimplementedModelServiceHandler) TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.TryModel is not implemented"))
 }

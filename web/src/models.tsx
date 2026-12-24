@@ -9,6 +9,8 @@ import type { Draft } from "@/lib/draft"
 import {
   api,
   chooseChat,
+  chooseSearch,
+  isCompatible,
   type Model,
   model,
   providerName,
@@ -19,6 +21,7 @@ import {
   useOffers,
 } from "@/lib/models"
 import { m } from "@/paraglide/messages"
+import { getLocale } from "@/paraglide/runtime"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Provider } from "@rpc/letterati/v1/models_pb"
 import { Button, buttonVariants } from "@/ui/button"
@@ -56,11 +59,13 @@ export function ModelSettings() {
           <div className="grid gap-3 border-b px-4.5 py-3">
             <DefaultModel />
             {connected && agents?.map((agent) => <AgentModel key={agent.id} agent={agent} />)}
+            {connected && <SearchModel />}
             <Offers />
           </div>
           {data.providers.map((p) => (
-            <ProviderRow key={p.id} provider={p} />
+            <ProviderRow key={p.id} provider={p} least={data.smallestContext} />
           ))}
+          <NewCompatible least={data.smallestContext} />
         </div>
       )}
     </>
@@ -100,31 +105,74 @@ function AgentModel({ agent }: { agent: Agent }) {
   )
 }
 
+/** Chooses what searches the web for all agents. */
+function SearchModel() {
+  const id = useId()
+  const { data } = useModels()
+  const offers = useOffers(useConnected())
+  const chosen = data?.usages.find((u) => u.id === "search")
+  const nobody = offers.every((o) => o.data && !o.data.some((i) => i.searches))
+  if (nobody)
+    return (
+      <div className="ui flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        {m.models_search()}
+        <span className="caption text-muted-foreground">{m.models_search_nobody()}</span>
+      </div>
+    )
+  return (
+    <div className="grid gap-2">
+      <ModelPicker
+        id={id}
+        own={{ model: chosen, choose: chooseSearch }}
+        unset={m.models_search_own()}
+        only={(to) => to.searches}
+        label={<label htmlFor={id}>{m.models_search()}</label>}
+      />
+      <p className="caption text-muted-foreground">
+        {m.models_search_note()} {!chosen && m.models_search_which()}
+      </p>
+    </div>
+  )
+}
+
 const useConnected = () =>
   useModels()
     .data?.providers.filter((p) => p.connected)
     .map((p) => p.id) ?? []
 
-/** Says which of the providers did not tell what they have. */
+/** Says which of the providers did not tell what they have, or have no list. */
 export function Offers() {
   return useOffers(useConnected()).map((o) => {
+    if (o.data?.length === 0 && isCompatible(o.provider))
+      return (
+        <p key={o.provider} className="caption text-muted-foreground">
+          {m.models_unlisted({ provider: providerName(o.provider) })}
+        </p>
+      )
     const why = o.error && reason(o.error)
     return why && <Why key={o.provider} reason={why} />
   })
 }
 
-/** Chooses the model that agents talk with, from all that is connected. */
+/** Chooses a model from all that is connected: the default to talk with, or what
+ * `own` is about. */
 export function ModelPicker({
   id,
   own,
+  unset: without,
+  only,
   label,
   none,
   children,
 }: {
   id: string
-  /** Chooses one agent's instead. The first there is to choose is then the
-   * default, which it has without a model of its own. */
+  /** Chooses one agent's instead, or the one that searches. The first there is to
+   * choose is then to have none of its own, and so the default. */
   own?: { model?: Draft["model"]; choose(model: Draft["model"]): unknown }
+  /** What that first one is called, where it is not the default. */
+  unset?: string
+  /** Which there are to choose. */
+  only?(model: Model): boolean
   label: ReactNode
   /** In its place while nothing is connected. */
   none?: ReactNode
@@ -134,6 +182,10 @@ export function ModelPicker({
   const { data } = useModels()
   const providers = useConnected()
   const offers = useOffers(providers)
+  // What stands in the field while one searches. Were it left to the field, that
+  // would go back to what is chosen as soon as what was typed adds to the list.
+  const [text, setText] = useState<string>()
+  const typed = text?.trim()
   const choose = useChange(async (to: Model) =>
     own ? own.choose(to.id ? { provider: to.provider, model: to.id } : undefined) : chooseChat(to),
   )
@@ -146,11 +198,26 @@ export function ModelPicker({
   const unset = model(
     "",
     "",
-    byDefault ? m.models_default_is({ model: byDefault.label }) : m.models_default_none(),
+    without ??
+      (byDefault ? m.models_default_is({ model: byDefault.label }) : m.models_default_none()),
   )
+  // A compatible provider may have more than it lists, and need not list any: what
+  // is typed can be chosen as it stands.
+  const anyName = !only && providers.some(isCompatible)
   const groups = offers
-    .filter((o) => o.data?.length)
-    .map((o) => ({ value: providerName(o.provider), items: o.data! }))
+    .map((o) => {
+      const items = (o.data ?? []).filter((i) => !only || only(i))
+      const unlisted =
+        anyName &&
+        typed &&
+        isCompatible(o.provider) &&
+        !items.some((i) => i.id === typed || i.label === typed)
+      return {
+        value: o.provider,
+        items: unlisted ? [...items, model(o.provider, typed)] : items,
+      }
+    })
+    .filter((g) => g.items.length)
   if (own) groups.unshift({ value: "", items: [unset] })
   const now = choose.isPending ? choose.variables : own ? (named(own.model) ?? unset) : byDefault
 
@@ -167,6 +234,12 @@ export function ModelPicker({
               value={now ?? null}
               // Emptying the field is how one starts to search, not a choice.
               onValueChange={(next: Model | null) => next && choose.mutate(next)}
+              inputValue={text ?? now?.label ?? ""}
+              onInputValueChange={(next, { reason: why }) =>
+                setText(why === "input-change" || why === "input-clear" ? next : undefined)
+              }
+              onOpenChange={(open) => !open && setText(undefined)}
+              autoHighlight
               isItemEqualToValue={(a: Model, b: Model) => a.value === b.value}
             >
               <ComboboxInput
@@ -176,12 +249,16 @@ export function ModelPicker({
               />
               <ComboboxContent>
                 <ComboboxEmpty>
-                  {offers.some((o) => o.isPending) ? m.models_loading() : m.models_no_match()}
+                  {offers.some((o) => o.isPending)
+                    ? m.models_loading()
+                    : anyName
+                      ? m.models_type()
+                      : m.models_no_match()}
                 </ComboboxEmpty>
                 <ComboboxList>
                   {(group: (typeof groups)[number]) => (
                     <ComboboxGroup key={group.value} items={group.items}>
-                      {group.value && <ComboboxLabel>{group.value}</ComboboxLabel>}
+                      {group.value && <ComboboxLabel>{providerName(group.value)}</ComboboxLabel>}
                       <ComboboxCollection>
                         {(item: Model) => (
                           <ComboboxItem key={item.value} value={item} className="max-md:min-h-11">
@@ -198,14 +275,19 @@ export function ModelPicker({
           </div>
         )}
       </div>
+      {choose.isPending && isCompatible(choose.variables.provider) && (
+        <output className="caption text-muted-foreground">
+          {m.models_trying({ model: choose.variables.label })}
+        </output>
+      )}
       {choose.error && <Why reason={reason(choose.error) ?? { text: m.models_failed() }} />}
     </>
   )
 }
 
-function ProviderRow({ provider }: { provider: Provider }) {
+function ProviderRow({ provider, least }: { provider: Provider; least: number }) {
   const [open, setOpen] = useState<"connect" | "disconnect">()
-  const { id, connected, account, baseUrl } = provider
+  const { id, connected, account, baseUrl, compatible } = provider
   const name = providerName(id)
   const chatgpt = id === "chatgpt"
   const close = () => setOpen(undefined)
@@ -219,6 +301,8 @@ function ProviderRow({ provider }: { provider: Provider }) {
               <>
                 <span className="text-done">{m.provider_connected()}</span> {account || baseUrl}
               </>
+            ) : compatible ? (
+              m.compatible_lost()
             ) : chatgpt ? (
               m.provider_subscription()
             ) : (
@@ -228,25 +312,183 @@ function ProviderRow({ provider }: { provider: Provider }) {
         </div>
         {!open && (
           <div className="flex gap-2">
-            {connected && !chatgpt && (
+            {(compatible || (connected && !chatgpt)) && (
               <Button variant="ghost" className="max-md:h-11" onClick={() => setOpen("connect")}>
-                {m.provider_change()}
+                {!connected
+                  ? m.provider_connect()
+                  : compatible
+                    ? m.compatible_change()
+                    : m.provider_change()}
               </Button>
             )}
             <Button
               variant="outline"
               className="max-md:h-11"
-              onClick={() => setOpen(connected ? "disconnect" : "connect")}
+              onClick={() => setOpen(connected || compatible ? "disconnect" : "connect")}
             >
-              {connected ? m.provider_disconnect() : m.provider_connect()}
+              {connected || compatible ? m.provider_disconnect() : m.provider_connect()}
             </Button>
           </div>
         )}
       </div>
       {open === "disconnect" && <Disconnect id={id} close={close} />}
       {open === "connect" &&
-        (chatgpt ? <ChatGPT close={close} /> : <Key provider={provider} close={close} />)}
+        (compatible ? (
+          <Compatible provider={provider} least={least} close={close} />
+        ) : chatgpt ? (
+          <ChatGPT close={close} />
+        ) : (
+          <Key provider={provider} close={close} />
+        ))}
     </fieldset>
+  )
+}
+
+/** Another server that speaks as OpenAI does. There may be any number. */
+function NewCompatible({ least }: { least: number }) {
+  const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
+  return (
+    <fieldset aria-label={m.compatible_new()} className="min-w-0 border-t px-4.5 py-2">
+      <div className="ui flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <div>{m.compatible_new()}</div>
+          <div className="caption text-muted-foreground">{m.compatible_new_note()}</div>
+        </div>
+        {!open && (
+          <Button variant="outline" className="max-md:h-11" onClick={() => setOpen(true)}>
+            {m.provider_connect()}
+          </Button>
+        )}
+      </div>
+      {open && <Compatible least={least} close={close} />}
+    </fieldset>
+  )
+}
+
+/** Asks where such a server is, or changes what was said about one. */
+function Compatible({
+  provider,
+  least,
+  close,
+}: {
+  provider?: Provider
+  /** How many tokens its models have to take. */
+  least: number
+  close(): void
+}) {
+  const id = useId()
+  const form = useRef<HTMLFormElement>(null)
+  const [name, setName] = useState(provider?.name ?? "")
+  const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? "")
+  const [key, setKey] = useState("")
+  const [length, setLength] = useState(provider?.contextLength ? `${provider.contextLength}` : "")
+  const [sent, setSent] = useState(false)
+  const change = useChange(
+    () =>
+      api.connectCompatible({
+        id: provider?.id,
+        name,
+        baseUrl,
+        key: provider?.connected && !key.trim() ? undefined : key,
+        contextLength: Number(length),
+      }),
+    provider?.id,
+  )
+  const why = change.error && reason(change.error)
+  // The page has looked at the rest, so this is all the core still refuses.
+  const badUrl =
+    !!change.error && !why && ConnectError.from(change.error).code === Code.InvalidArgument
+  const unnamed = sent && !name.trim()
+  const little = !!length && Number(length) < least
+  const small = sent && little
+  const smallest = { least: least.toLocaleString(getLocale()) }
+
+  useEffect(() => form.current?.querySelector("input")?.focus(), [])
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault()
+    setSent(true)
+    if (name.trim() && !little) change.mutate(undefined, { onSuccess: close })
+  }
+
+  return (
+    <form ref={form} onSubmit={submit} className="grid gap-4 pt-2 pb-3">
+      <Field data-invalid={unnamed || undefined}>
+        <FieldLabel htmlFor={`${id}-name`}>{m.compatible_name()}</FieldLabel>
+        <Input
+          id={`${id}-name`}
+          autoComplete="off"
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-invalid={unnamed || undefined}
+          className="max-md:h-11"
+        />
+        {unnamed && <FieldError>{m.compatible_name_missing()}</FieldError>}
+      </Field>
+      <Field data-invalid={badUrl || undefined}>
+        <FieldLabel htmlFor={`${id}-url`}>{m.compatible_url()}</FieldLabel>
+        <Input
+          id={`${id}-url`}
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          value={baseUrl}
+          onChange={(e) => setBaseUrl(e.target.value)}
+          aria-invalid={badUrl || undefined}
+          aria-describedby={`${id}-url-note`}
+          className="code max-md:h-11"
+        />
+        {badUrl && <FieldError>{m.key_url_wrong()}</FieldError>}
+        <FieldDescription id={`${id}-url-note`}>{m.compatible_url_note()}</FieldDescription>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-key`}>{m.compatible_key()}</FieldLabel>
+        <Input
+          id={`${id}-key`}
+          type="password"
+          autoComplete="off"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          aria-describedby={provider?.connected ? `${id}-key-note` : undefined}
+          className="code max-md:h-11"
+        />
+        {provider?.connected && (
+          <FieldDescription id={`${id}-key-note`}>{m.compatible_key_kept()}</FieldDescription>
+        )}
+      </Field>
+      <Field data-invalid={small || undefined}>
+        <FieldLabel htmlFor={`${id}-context`}>{m.compatible_context()}</FieldLabel>
+        <Input
+          id={`${id}-context`}
+          inputMode="numeric"
+          autoComplete="off"
+          value={length}
+          onChange={(e) => setLength(e.target.value.replace(/\D/g, "").slice(0, 8))}
+          aria-invalid={small || undefined}
+          aria-describedby={`${id}-context-note`}
+          className="code max-md:h-11"
+        />
+        {small && <FieldError>{m.compatible_context_small(smallest)}</FieldError>}
+        <FieldDescription id={`${id}-context-note`}>
+          {m.compatible_context_note(smallest)}
+        </FieldDescription>
+      </Field>
+      {change.error && !badUrl && <Why reason={why ?? { text: m.models_failed() }} />}
+      <Actions>
+        <Button type="submit" className="max-md:h-11" disabled={change.isPending}>
+          {change.isPending
+            ? m.compatible_checking()
+            : provider?.connected
+              ? m.compatible_save()
+              : m.provider_connect()}
+        </Button>
+        <Button variant="ghost" className="max-md:h-11" onClick={close}>
+          {m.provider_not_now()}
+        </Button>
+      </Actions>
+    </form>
   )
 }
 
@@ -255,7 +497,11 @@ function Disconnect({ id, close }: { id: string; close(): void }) {
   return (
     <div className="grid gap-3 pt-2 pb-3">
       <p className="ui">
-        {id === "chatgpt" ? m.provider_disconnect_login() : m.provider_disconnect_key()}
+        {isCompatible(id)
+          ? m.compatible_disconnect()
+          : id === "chatgpt"
+            ? m.provider_disconnect_login()
+            : m.provider_disconnect_key()}
       </p>
       {change.error && <Why reason={{ text: m.models_failed() }} />}
       <Actions>

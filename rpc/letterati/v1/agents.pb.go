@@ -44,7 +44,9 @@ type Agent struct {
 	// How many messages the user has not read in its main conversation.
 	Unread int32 `protobuf:"varint,10,opt,name=unread,proto3" json:"unread,omitempty"`
 	// The Space it is at work in at the moment, by name, if it is in one.
-	WorkingIn     string `protobuf:"bytes,11,opt,name=working_in,json=workingIn,proto3" json:"working_in,omitempty"`
+	WorkingIn string `protobuf:"bytes,11,opt,name=working_in,json=workingIn,proto3" json:"working_in,omitempty"`
+	// Whether it is searching the web at the moment.
+	Searching     bool `protobuf:"varint,12,opt,name=searching,proto3" json:"searching,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -154,6 +156,13 @@ func (x *Agent) GetWorkingIn() string {
 		return x.WorkingIn
 	}
 	return ""
+}
+
+func (x *Agent) GetSearching() bool {
+	if x != nil {
+		return x.Searching
+	}
+	return false
 }
 
 type ChatModel struct {
@@ -724,7 +733,7 @@ var File_letterati_v1_agents_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\x85\x03\n" +
+	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\xa3\x03\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -738,7 +747,8 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x06unread\x18\n" +
 	" \x01(\x05R\x06unread\x12\x1d\n" +
 	"\n" +
-	"working_in\x18\v \x01(\tR\tworkingInB\x06\n" +
+	"working_in\x18\v \x01(\tR\tworkingIn\x12\x1c\n" +
+	"\tsearching\x18\f \x01(\bR\tsearchingB\x06\n" +
 	"\x04_hue\"=\n" +
 	"\tChatModel\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +

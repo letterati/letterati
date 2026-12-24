@@ -248,11 +248,13 @@ type Person struct {
 }
 
 type Provider struct {
-	ID          string
-	Credential  []byte
-	Account     string
-	BaseURL     string
-	ConnectedAt time.Time
+	ID            string
+	Credential    []byte
+	Account       string
+	BaseURL       string
+	ConnectedAt   time.Time
+	Name          string
+	ContextLength int32
 }
 
 type Reminder struct {

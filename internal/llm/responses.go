@@ -77,6 +77,9 @@ func responsesBody(t Target, req Request, turns []turn) object {
 			body["tool_choice"] = "none"
 		}
 	}
+	if req.Search {
+		body["tools"] = []object{{"type": "web_search"}}
+	}
 	return body
 }
 
@@ -126,6 +129,20 @@ func (e endpoint) responses(ctx context.Context, t Target, req Request, turns []
 			}
 			res.Text += ev.Delta
 			req.delta(ev.Delta)
+		case "response.output_text.annotation.added":
+			var ev struct {
+				Annotation struct {
+					Type  string `json:"type"`
+					URL   string `json:"url"`
+					Title string `json:"title"`
+				} `json:"annotation"`
+			}
+			if err := e.decode(data, &ev); err != nil {
+				return false, err
+			}
+			if a := ev.Annotation; a.Type == "url_citation" {
+				res.source(a.Title, a.URL)
+			}
 		case "response.function_call_arguments.delta":
 			var ev struct {
 				Index int    `json:"output_index"`

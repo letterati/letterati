@@ -105,8 +105,10 @@ func (w *wake) rest() error {
 	if err != nil {
 		return err
 	}
+	_, latest := w.limits()
+	latest = min(latest, keepNap)
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
-		if err := w.replace(tx, t, s, keep(before, w.recent(before, keepNap))); err != nil {
+		if err := w.replace(tx, t, s, keep(before, w.recent(before, latest))); err != nil {
 			return err
 		}
 		return dbq.New(tx).MarkHandled(w.ctx, w.agent.Member)

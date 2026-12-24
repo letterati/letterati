@@ -110,7 +110,7 @@ func TestAPageHasRooms(t *testing.T) {
 		WHERE a.person_id = $1 AND a.conversation_id = $2 ORDER BY x.n`, ada, id); err != nil {
 		t.Fatal(err)
 	}
-	c.beat()
+	c.ring.Ring()
 	see("what agents say", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
 		return len(all) == 2 && all[0].GetMessage().GetToUser() && len(all[0].GetMessage().GetTo()) == 0 && all[0].GetAgentId() == ada &&
 			all[1].GetPass().GetText() == "Blue." && all[1].GetPass().GetToMain() && rooms[0].GetUnread() == 1

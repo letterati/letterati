@@ -52,6 +52,9 @@ type Options struct {
 	// Target returns the model an agent talks with; its Provider is empty
 	// when none is chosen.
 	Target func(ctx context.Context, agent uuid.UUID) (llm.Target, error)
+	// Searcher returns the model that searches the web for an agent; its Provider is
+	// empty when none can. It is nil when nobody searches.
+	Searcher func(ctx context.Context, agent uuid.UUID) (llm.Target, error)
 	// Spaces is what the agents work with in their Spaces; nil when there are
 	// none.
 	Spaces *spacetools.Tools
@@ -67,7 +70,8 @@ type Options struct {
 	IM *im.Service
 	// MaxContext is how many tokens a context may take before the agent
 	// sums it up, and Keep how many of the latest it then still sees in
-	// full. Zero means the defaults.
+	// full. Zero means the defaults. They are for the models of which nobody
+	// said how much they take; see limits.
 	MaxContext, Keep int
 }
 
@@ -101,7 +105,9 @@ type blindness struct {
 type state struct {
 	workingSince time.Time
 	// workingIn is the Space it is at work in now; empty when it is in none.
-	workingIn    string
+	workingIn string
+	// searching says that it is searching the web now.
+	searching    bool
 	conversation uuid.UUID
 	// mark is the last event that ended the member's work before this wake
 	// (rooms.Standing), and halt ends this one when another comes.
@@ -290,7 +296,7 @@ func (r *Runner) safely(ctx context.Context, member uuid.UUID) (err error) {
 func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, wait time.Duration) (bool, error) {
 	problem := agents.Problem{Kind: llm.KindUnknown}
 	if e, ok := errors.AsType[*llm.Error](cause); ok {
-		problem.Kind, problem.Provider = e.Kind, e.Provider
+		problem.Kind, problem.Provider, problem.Name = e.Kind, e.Provider, e.Name
 		if e.Err != nil {
 			problem.Detail = e.Err.Error()
 		}
@@ -325,17 +331,35 @@ func (r *Runner) WorkingIn(member uuid.UUID) string {
 	return ""
 }
 
+// Searching reports whether an agent is searching the web at the moment.
+func (r *Runner) Searching(member uuid.UUID) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.awake[member]
+	return s != nil && s.searching
+}
+
 // goesTo says that the agent begins to work in a Space, or, without a name,
 // that it is done there.
 func (r *Runner) goesTo(member uuid.UUID, space string) {
+	r.does(member, func(s *state) { s.workingIn = space })
+}
+
+// searches says that the agent begins to search the web, or is done with that.
+func (r *Runner) searches(member uuid.UUID, now bool) {
+	r.does(member, func(s *state) { s.searching = now })
+}
+
+func (r *Runner) does(member uuid.UUID, what func(*state)) {
 	r.mu.Lock()
-	s := r.awake[member]
-	moved := s != nil && s.workingIn != space
-	if moved {
-		s.workingIn = space
+	changed := false
+	if s := r.awake[member]; s != nil {
+		place, searching := s.workingIn, s.searching
+		what(s)
+		changed = s.workingIn != place || s.searching != searching
 	}
 	r.mu.Unlock()
-	if moved {
+	if changed {
 		r.Bell.Ring()
 	}
 }
