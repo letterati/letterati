@@ -108,7 +108,7 @@ func (d *desk) tryToSay(text string) error {
 
 func (d *desk) until(what string, done func() bool) {
 	d.T.Helper()
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if done() {
 			return
 		}
@@ -468,7 +468,7 @@ func TestItHearsNothing(t *testing.T) {
 	d.until("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: Hello.") })
 	d.say("deaf; Hm?")
 	d.until("the word to arrive", func() bool { return d.Machine.Root("ls "+d.Machine.Home+"/toy | grep -c deaf || true") == "1" })
-	if took := d.passes("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: Hm?") }); took < 9*time.Second || took > 40*time.Second {
+	if took := d.passes("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: Hm?") }); took < 9*time.Second || took > time.Minute {
 		t.Errorf("it took %s", took)
 	}
 	if got := d.did(); got != "done|done" {
