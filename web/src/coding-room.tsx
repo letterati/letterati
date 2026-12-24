@@ -9,7 +9,7 @@ import { Asks } from "@/coding-asks"
 import { SettingsLine } from "@/coding-settings"
 import { Command } from "@/command"
 import { Composer } from "@/composer"
-import { Conversation } from "@/conversation"
+import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
 import { Elapsed } from "@/elapsed"
 import { api, personOf, type Settings, standingOf, trouble, useStandings } from "@/lib/coding"
 import { last, short } from "@/lib/path"
@@ -22,8 +22,10 @@ import { useTurns } from "@/lib/turns"
 import { Why } from "@/models"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
+import { faces, Stop, useMembers } from "@/room"
 import { RoomDialog } from "@/room-dialog"
 import { type Room as Place, Sentence, Turn } from "@/turn"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   type CodingAgent,
   type CodingProblem,
@@ -34,19 +36,29 @@ import {
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 import { Button, buttonVariants } from "@/ui/button"
 
-/** A room with a coding agent, where one sees what it does. */
+/** A room with a coding agent, where one sees what it does. An agent may be
+ * there too, who is shown as in any other room. */
 export function CodingRoom({
   room,
   coding,
+  agents,
   archived,
 }: {
   room: Room
   coding: CodingAgent
+  agents: Agent[]
   archived: boolean
 }) {
   const { id, topic } = room
-  const { turn, requests, spaceId, spaceName, directory, problem, away, revision } = coding
+  const { turn, requests, stopping, spaceId, spaceName, directory, problem, away, revision } =
+    coding
   const who = personOf(coding)
+  const people = faces(room, agents)
+  const several = people.length > 1
+  const { who: agent, present, working, next, stuck, status } = useMembers(room, agents, archived)
+  const anybody = (of: string) => (of === coding.id ? who : agent(of))
+  // Whom the words are for that name nobody.
+  const hears = anybody(room.hears || coding.id)
   const turns = useTurns(id)
   const latest = turns?.turns.at(-1)?.id
   const place = useMemo<Place>(
@@ -57,10 +69,12 @@ export function CodingRoom({
   const busy = !!turn && !request && !away
   const facts = { name: who.name, space: spaceName, directory }
 
-  const draw = (of: CodingTurn, live?: Parameters<typeof Turn>[0]["live"]) => (
+  const draw: Work["draw"] = (of, live, to) => (
     <Turn
       turn={of}
       who={who}
+      named={several || !!to?.length}
+      to={to}
       revision={revision}
       room={place}
       live={live}
@@ -83,29 +97,37 @@ export function CodingRoom({
       id={id}
       name={topic}
       unread={room.unread}
-      who={() => who}
-      present={who}
-      // Where it waits for somebody else, nobody is at work.
-      since={busy ? turn?.startedAt : undefined}
-      work={{ turns, draw }}
+      who={anybody}
+      present={present}
+      since={working?.workingSince}
+      place={working?.workingIn}
+      room={several}
+      // Where it waits for somebody else, it is not at work.
+      work={{ turns, draw, by: who, busy }}
       head={
         <>
-          <h1 className="ui-strong min-w-0 truncate">{topic}</h1>
+          <h1 className={cn("ui-strong min-w-0 truncate", several && "max-md:flex-1")}>{topic}</h1>
           <p
             title={directory}
-            className="label ml-auto max-w-1/2 min-w-16 shrink truncate text-right text-muted-foreground"
+            className={cn(
+              "label ml-auto max-w-1/2 min-w-16 shrink truncate text-right text-muted-foreground",
+              // Two portraits and the way to stop them leave no room for it.
+              several && "max-md:hidden",
+            )}
           >
             <span className="md:hidden">{last(directory)}</span>
             <span className="max-md:hidden">
               {spaceName} · {short(directory)}
             </span>
           </p>
-          <RoomDialog room={room} archived={archived} people={[who]} agents={[]} />
+          {several && (working || next || (turn && !stopping)) && <Stop id={id} />}
+          <RoomDialog room={room} archived={archived} people={people} agents={agents} />
         </>
       }
-      status={archived && m.room_is_archived()}
+      status={several ? status : archived && m.room_is_archived()}
       trouble={
         <>
+          <Stuck of={stuck} />
           {request && (
             <Asks
               key={request.id}
@@ -132,13 +154,25 @@ export function CodingRoom({
       {spaceId ? (
         <Composer
           draft={`rooms/${id}`}
-          name={who.name}
-          hue={who.hue}
-          working={busy}
-          placeholder={turn ? m.chat_say_more() : m.chat_say({ name: who.name })}
-          above={turn && <Doing coding={coding} turn={turn} room={id} place={place} />}
+          name={hears.name}
+          hue={several ? (busy ? who : working && present)?.hue : who.hue}
+          working={busy || !!working}
+          people={several ? people : undefined}
+          shown={several}
+          placeholder={turn && !several ? m.chat_say_more() : m.chat_say({ name: hears.name })}
+          above={
+            turn && (
+              <Doing
+                coding={coding}
+                turn={turn}
+                name={several ? who.name : undefined}
+                room={id}
+                place={place}
+              />
+            )
+          }
           tools={<Works room={id} coding={coding} />}
-          send={(text) => say(id, text)}
+          send={(text, to) => say(id, text, to)}
         />
       ) : (
         <Note text={m.coding_space_gone({ space: spaceName })}>
@@ -164,16 +198,19 @@ const SpaceLink = ({ id }: { id: string }) => (
   </Link>
 )
 
-/** What it does now, or what keeps it, and since when; and the way to stop
- * it. */
+/** What it does now, or what keeps it, and since when; and the way to stop it,
+ * where it is not stopped together with somebody else. */
 function Doing({
   coding: { requests, stopping, away },
   turn,
+  name,
   room,
   place,
 }: {
   coding: CodingAgent
   turn: CodingTurn
+  /** Where it is not the only one who can be at work. */
+  name?: string
   room: string
   place: Place
 }) {
@@ -186,6 +223,7 @@ function Doing({
   return (
     <div className="ui -mt-1 flex min-h-8 min-w-0 items-center gap-3 border-b pb-1 max-md:min-h-11">
       <output className="min-w-0 flex-1 truncate">
+        {name && <strong className="ui-strong mr-2">{name}</strong>}
         {stopping ? (
           m.coding_stopping()
         ) : waits ? (
@@ -206,7 +244,7 @@ function Doing({
           <Elapsed key={timestampMs(since)} from={timestampMs(since)} />
         </span>
       )}
-      {!stopping && (
+      {!stopping && !name && (
         <Button
           variant="outline"
           size="sm"

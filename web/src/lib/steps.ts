@@ -25,6 +25,13 @@ export interface Words {
   code?: boolean
 }
 
+/** What was said to it while it worked. */
+export interface Heard {
+  text: string
+  /** The agent who said it; nobody when it was the user. */
+  by?: string
+}
+
 type Of = Pick<CodingRequest, "kind" | "command" | "files" | "name">
 
 /** What was asked for: a command, changes to files, or a tool. */
@@ -53,9 +60,15 @@ const looks: [RegExp, (typeof m)["step_read"], (typeof m)["step_read"]][] = [
   [/^(ls|list)/i, m.step_listing, m.step_listed],
 ]
 
-/** `heard` is what the user said, where that is what the step is about, and
+/** What the core's own tools do, whose names nobody has to know. */
+const inRoom = new Map([
+  ["room_say", { now: m.step_room_saying, then: m.step_room_said }],
+  ["room_history", { now: m.step_room_reading, then: m.step_room_read }],
+])
+
+/** `heard` is what was said, where that is what the step is about, and
  * `directory` where the work is done: what is in there goes without it. */
-export function words(step: CodingStep, directory = "", heard?: string): Words {
+export function words(step: CodingStep, directory = "", heard?: Heard): Words {
   const now = step.state === State.RUNNING
   const name = plain(step.name)
   const detail = firstLine(step.detail)
@@ -106,7 +119,12 @@ export function words(step: CodingStep, directory = "", heard?: string): Words {
     case Kind.COMPACT:
       return { say: now ? m.step_compacting : m.step_compacted }
     case Kind.HEARD:
-      return heard ? { say: m.step_heard, what: firstLine(heard) } : { say: m.step_heard_you }
+      if (!heard) return { say: m.step_heard_some }
+      return {
+        say: ({ what }) =>
+          heard.by ? m.step_heard_by({ name: heard.by, what }) : m.step_heard({ what }),
+        what: firstLine(heard.text),
+      }
     case Kind.ASKED: {
       const { request } = step
       if (!request) return { say: m.step_asked }
@@ -117,8 +135,10 @@ export function words(step: CodingStep, directory = "", heard?: string): Words {
     case Kind.WORDS:
     case Kind.NOTICE:
       return { say: ({ what }) => what, what: bare(step.text) }
-    default:
-      return tool(name, now)
+    default: {
+      const own = inRoom.get(name)
+      return own ? { say: now ? own.now : own.then } : tool(name, now)
+    }
   }
 }
 

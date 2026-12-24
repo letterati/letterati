@@ -43,6 +43,24 @@ test("a turn that is over is one line, closed", () => {
   expect(text(turn({ ...over, state: State.FAILED }))).toContain("Failed 12 steps")
 })
 
+test("among others its name stands there, and whom it answered", () => {
+  const of = (props: object) =>
+    text(
+      html(
+        <Turn
+          turn={create(CodingTurnSchema, { state: State.DONE, steps: 2 })}
+          who={who}
+          revision={1n}
+          room={room}
+          {...props}
+        />,
+      ),
+    )
+  expect(of({ named: true, to: ["Ferney", "you"] })).toMatch(/Codex To Ferney.*you 2 steps/)
+  expect(of({ named: true, to: [] })).toMatch(/Codex 2 steps/)
+  expect(of({})).not.toContain("To ")
+})
+
 test("where nothing was done there is nothing to open", () => {
   expect(turn({ state: State.DONE })).not.toContain("<button")
 })

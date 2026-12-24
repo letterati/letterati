@@ -11,11 +11,11 @@ import {
   CodingStepSchema,
 } from "@rpc/letterati/v1/coding_agents_pb"
 
-import { byParent, outcome, runs, took, words } from "./steps"
+import { byParent, type Heard, outcome, runs, took, words } from "./steps"
 
 const step = (init: MessageInitShape<typeof CodingStepSchema>) =>
   create(CodingStepSchema, { state: State.DONE, ...init })
-const line = (init: MessageInitShape<typeof CodingStepSchema>, heard?: string) => {
+const line = (init: MessageInitShape<typeof CodingStepSchema>, heard?: Heard) => {
   const { say, what = "" } = words(step(init), "/srv/site", heard)
   return say({ what })
 }
@@ -35,8 +35,20 @@ test("a step is one line, now or in the past", () => {
   expect(line({ kind: AGENT, text: "Look for it.\nAll of it." })).toContain("Look for it.")
   expect(line({ kind: WORDS, text: "## Now **the** `tests`\nand" })).toBe("Now the tests")
   expect(line({ kind: THOUGHT, text: "1. First" })).toBe("Thought: First")
-  expect(line({ kind: HEARD }, "And the docs")).toContain("And the docs")
+  expect(line({ kind: HEARD }, { text: "And the docs\ntoo" })).toBe("You said: And the docs")
+  expect(line({ kind: HEARD }, { text: "Go on", by: "Ferney" })).toBe("Ferney said: Go on")
   expect(line({ kind: HEARD })).not.toBe("")
+})
+
+test("what it does in the room is told without the name of a tool", () => {
+  const did = ["room_say", "room_history"].flatMap((name) => [
+    line({ kind: TOOL, name }),
+    line({ kind: TOOL, name, state: State.RUNNING }),
+  ])
+  expect(new Set(did).size).toBe(4)
+  for (const words of did) expect(words).not.toMatch(/_|[Uu]s(ed|ing)/)
+  // Neither is a name of its own that means something to the language.
+  expect(line({ kind: TOOL, name: "constructor" })).toBe("Used constructor")
 })
 
 const file = (path: string, kind = Change.CHANGE) => ({ path, kind })

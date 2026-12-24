@@ -11,6 +11,7 @@ import { Choice } from "@/choice"
 import { type CodingOpening, useCodingOpening } from "@/coding-opening"
 import { Composer } from "@/composer"
 import { useAgents } from "@/lib/agents"
+import { choose as chose } from "@/lib/choosing"
 import { vendors } from "@/lib/coding"
 import { locale, touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
@@ -41,9 +42,9 @@ const draft = "rooms/new"
 
 /** A room is opened as a letter is begun: with those it is for, and the first
  * words. One light goes round all who are chosen and runs down to the box;
- * until somebody is chosen there is none. A room has some agents or one coding
- * agent; whoever cannot come says why, and nobody who was chosen is taken away
- * for it. */
+ * until somebody is chosen there is none. A room has some agents, or a coding
+ * agent and one agent at most; whoever cannot come says why, and nobody who
+ * was chosen is taken away for it. */
 function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) {
   const navigate = useNavigate()
   const words = useRef<HTMLDivElement>(null)
@@ -59,8 +60,9 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
   const [refused, setRefused] = useState<string>()
   // As they stand on the page, not as they were chosen: nobody leads.
   const program = programs.find((p) => chosen.includes(p.id))
-  const there: Person[] = program ? [program] : agents.filter((a) => chosen.includes(a.id))
-  const coding = useCodingOpening(program?.id, () => setFailed(undefined))
+  const invited = agents.filter((a) => chosen.includes(a.id))
+  const there: Person[] = program ? [...invited, program] : invited
+  const coding = useCodingOpening(program?.id, invited[0], () => setFailed(undefined))
   const [first] = there
   const one = there.length === 1 ? first : undefined
   const lights = there.map(({ id, hue }) => ({ source: portrait(id), hue }))
@@ -76,19 +78,21 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
     return found
   }
 
-  const isProgram = (id: string) => programs.some((p) => p.id === id)
-  /** The coding agent that keeps somebody from coming, or cannot come itself. */
-  const between = (id: string) =>
-    isProgram(id) ? (first && !program ? programs.find((p) => p.id === id) : undefined) : program
+  const pressed = (id: string) =>
+    chose(
+      id,
+      there.map((a) => a.id),
+      programs.map((p) => p.id),
+    )
 
   function choose(id: string, pointed: boolean) {
     setFailed(undefined)
-    const why = between(id)
-    setRefused(why && m.coding_not_with({ name: why.name }))
-    if (why) return
-    const now = there.map((a) => a.id)
-    const others = isProgram(id) ? [] : now
-    setChosen(draft, now.includes(id) ? now.filter((c) => c !== id) : [...others, id])
+    const next = pressed(id)
+    // It is always a coding agent that has room for one only.
+    const { name } = program ?? programs.find((p) => p.id === id) ?? {}
+    setRefused(!next && name ? m.coding_one_agent({ name }) : undefined)
+    if (!next) return
+    setChosen(draft, next)
     // Whoever chooses with the keyboard may want to choose another.
     if (pointed && !touch) field.current?.focus({ preventScroll: true })
   }
@@ -165,7 +169,7 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
               label={label}
               people={people}
               chosen={there.map((a) => a.id)}
-              barred={(id) => !!between(id)}
+              barred={(id) => !pressed(id)}
               portrait={portrait}
               choose={choose}
             />
@@ -191,7 +195,8 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
           <div ref={box} className="w-full max-w-165">
             <Composer
               draft={draft}
-              name={names || m.room_everyone()}
+              // With a coding agent there, the agent has the first word.
+              name={(coding ? first?.name : names) || m.room_everyone()}
               hue={one?.hue}
               from={lights}
               fieldRef={field}
