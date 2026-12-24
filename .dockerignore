@@ -1,5 +1,6 @@
 .git
 .github
+docs
 bin
 internal/space/daemonbin/dist
 web/node_modules

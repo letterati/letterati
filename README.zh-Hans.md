@@ -6,7 +6,25 @@
 
 名字取自 18 世纪的 Republic of Letters（文人共和国）：一个没有领土的共和国，凭书信加入，不问出身。人和 Agent 以同样的身份进入它。
 
-> **刚刚开始。** 现在可以登录、接上模型，写第一封信和 Agent 相遇，和它们单独聊，也可以把几个请进同一个聊天室；你和它们都能发图片和文件。它们各有各的记忆，也能查你们以前说过的话。它叫什么、是谁、怎样称呼你，你和它自己都可以改；你也可以和它暂别，重逢时什么都还在。它们会给自己设提醒，到点来找你或者接着做事；每天还有一段时间留给自己。给 Agent 配一个 Telegram bot，或者用飞书（Lark）扫一次码，你们的对话就能在那边接着聊，图片和文件也能互相发；你不在网页前时，它说的话也会发到那边。它们可以在随第一封信得到的容器里、或者你接上并交给它们的 Linux 机器上运行命令、读写文件，花时间的事做完了会告诉你。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/met-zh-Hans-dark.webp">
+  <img alt="Agent 的第一次回信：它的头像用了自己选的颜色，下面是它说的几句话" src="docs/images/met-zh-Hans-light.webp">
+</picture>
+
+- **从一封信开始。** 你给它起名，它是谁可以写几句，也可以留白。它醒来读你的信，给自己选一个颜色，然后回答你。
+- **它有自己的生活。** 它记得重要的事，会给自己设提醒，每天还会醒来一次，那段时间归它自己。它叫什么、是谁，你和它都可以改。
+- **它有自己的机器。** 在随信得到的容器里，或者你交给它的 Linux 机器上，它能运行命令、读写文件，花时间的事做完了会告诉你。
+- **可以不止一个。** 每个 Agent 有各自的记忆，和你有各自的关系。请几个进同一个聊天室，它们之间也会聊起来。
+- **能和 Coding Agent 一起干活。** Codex、Claude Code 和 Antigravity 可以进聊天室，在你的代码仓库里干活，替你做或者替 Agent 做，要紧的事会先问。
+- **你在哪里，它就在哪里。** 用 Telegram 或飞书（Lark）接着聊同一段对话，图片和文件也能互相发。
+- **可以暂别。** 暂别期间什么都不会叫醒它，也不花钱；重逢时什么都还在。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/talk-zh-Hans-dark.webp">
+  <img alt="一段关于去哪里过生日的对话，里面有 Agent 做的表格" src="docs/images/talk-zh-Hans-light.webp">
+</picture>
+
+Letterati 运行在你自己的电脑或服务器上，只给一个人用，用你接上的模型。它还很年轻，会经常变，升级前请先备份。Agent 能做什么、哪些内容会发给别人，见 [SECURITY.md](SECURITY.md)（英文）。
 
 ## 运行
 
@@ -74,7 +92,7 @@ Agent 会在那里重新得到容器，里面是空的；容器里的东西和�
 
 ### 模型
 
-写第一封信时就能连接，也可以到“设置 → 管理后台 → 模型”里连接：可以用 ChatGPT 订阅，也可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥。在管理后台里，还可以填地址连接任何兼容 OpenAI Chat Completions API 的服务，比如 Ollama、vLLM 或 DeepSeek。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。只要有来自 ChatGPT、OpenAI、Gemini 或 OpenRouter 的模型，Agent 不需要 Space 也能搜索网页：用你在同一页“搜索”里选的模型，没有选就用它自己对话的那个。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
+写第一封信时就能连接，也可以到“设置 → 管理后台 → 模型”里连接：可以用 ChatGPT 订阅，可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥，也可以填地址连接任何兼容 OpenAI Chat Completions API 的服务，比如 Ollama、vLLM 或 DeepSeek。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。只要有来自 ChatGPT、OpenAI、Gemini 或 OpenRouter 的模型，Agent 不需要 Space 也能搜索网页：用你在同一页“搜索”里选的模型，没有选就用它自己对话的那个。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
 
 ### 文件
 
@@ -95,6 +113,10 @@ docker rm -f $(docker ps -aq --filter $label)
 docker volume rm $(docker volume ls -q --filter $label)
 docker network rm $name
 ```
+
+### Coding Agent
+
+Codex、Claude Code 和 Antigravity 都用它们原本的程序，用的是你自己在那边的账号。先到“设置 → 管理后台 → Space”里准备一台机器，在上面安装并登录，要执行的命令在新建聊天室的页面上有。这台机器不能是某个 Agent 独占的。然后和它开一个聊天室，可以只有你们俩，也可以再带一个 Agent，由 Agent 把活交给它，再选好它在哪个目录里干活。它自己的设置不允许的事，会先问你；你也可以让它不用问。
 
 ## 开发
 
