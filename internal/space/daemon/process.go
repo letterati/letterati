@@ -61,7 +61,7 @@ func (s *service) StartProcess(ctx context.Context, req *connect.Request[spacev1
 	fresh, err := s.take(spec{
 		ID: m.GetId(), Command: m.GetCommand(), Directory: s.path(m.GetDirectory()),
 		Input: m.GetInput(), Timeout: m.GetTimeout().AsDuration(), CreatedAt: time.Now(),
-	}, m.GetInitialInput(), nil)
+	}, m.GetInitialInput(), m.GetTools(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -98,15 +98,18 @@ const newProcess = ".new-"
 // take makes an id's directory with all that is known of its command, whole
 // or not at all: whoever dies in the middle leaves the id free. It reports
 // whether the id was free. ended is set for a command that will never run.
-func (s *service) take(sp spec, first []byte, ended *exit) (bool, error) {
+func (s *service) take(sp spec, first, tools []byte, ended *exit) (bool, error) {
 	tmp, err := os.MkdirTemp(s.l.processes(), newProcess+"*")
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	dir := processDir(tmp)
-	if len(first) > 0 {
-		if err := os.WriteFile(dir.first(), first, 0o600); err != nil {
+	for path, b := range map[string][]byte{dir.first(): first, dir.tools(): tools} {
+		if len(b) == 0 {
+			continue
+		}
+		if err := os.WriteFile(path, b, 0o600); err != nil {
 			return false, err
 		}
 	}
@@ -413,7 +416,7 @@ func (s *service) StopProcess(ctx context.Context, req *connect.Request[spacev1.
 		// Its start may still be on the way here: from now on it comes too
 		// late. If it came first, the id is known now.
 		now := time.Now()
-		if _, err := s.take(spec{ID: id, CreatedAt: now}, nil, &exit{Reason: reasonStopped, EndedAt: now}); err != nil {
+		if _, err := s.take(spec{ID: id, CreatedAt: now}, nil, nil, &exit{Reason: reasonStopped, EndedAt: now}); err != nil {
 			return nil, err
 		}
 		p, err = s.describe(id)

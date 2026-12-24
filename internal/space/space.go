@@ -15,7 +15,8 @@
 // The kind of a Space, SSH for now, only decides how to get in (access);
 // everything done there goes through the daemon the core installs
 // (internal/space/daemon). Nothing the daemon says is trusted: an agent can
-// change it. No secret of the core's goes there.
+// change it. No secret of the core's goes there, but for the credentials made
+// for programs there to call the core with (Call).
 package space
 
 import (
@@ -188,6 +189,7 @@ type Manager struct {
 	// changed is closed and replaced at every change.
 	changed  chan struct{}
 	revision int64
+	onCall   func(context.Context, Call) (Answer, error)
 }
 
 // machine is one Space's connection.

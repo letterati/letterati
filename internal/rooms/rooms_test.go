@@ -694,6 +694,9 @@ func TestARoomWithACodingAgent(t *testing.T) {
 	w.must(w.rooms.Stop(ctx, room))
 	w.want("after the stop it hears", w.hears(), "(Fix the door.) (And the window.) (Both.)")
 	w.want("while stopped it says", w.codexSays("Still here.").Say, "coding_say_stopped")
+	w.calls -= 2
+	w.want("what it has said and says again", w.codexSays("Fixed.").Say, "coding_said") // the answer to it got lost
+	w.calls++
 	w.must(w.user(room, "Go on."))
 	if n := w.count("SELECT count(*) FROM coding_agents WHERE problem IS NULL AND stopping_at IS NULL"); n != 1 {
 		t.Error("it does not try again")

@@ -77,6 +77,7 @@ type codexThread struct {
 	cwd       string
 	developer string
 	ephemeral bool
+	server    *server
 	queue     []codexInput
 	turn      *codexTurn // the one that runs
 	stop      context.CancelFunc
@@ -154,7 +155,10 @@ type codexParams struct {
 	Approval  json.RawMessage `json:"approvalPolicy"`
 	Sandbox   json.RawMessage `json:"sandboxPolicy"`
 	Exclude   bool            `json:"excludeTurns"`
-	Page      *struct {
+	Config    struct {
+		Servers map[string]serverConfig `json:"mcp_servers"`
+	} `json:"config"`
+	Page *struct {
 		Limit int `json:"limit"`
 	} `json:"initialTurnsPage"`
 	Input []struct {
@@ -197,7 +201,7 @@ func (s *codexServer) call(method string, raw json.RawMessage) (any, func(), err
 		}
 		return obj{"data": data, "nextCursor": nil}, nil, nil
 	case "thread/start":
-		t := &codexThread{s: s, ID: uuid(), Model: or(how.Model, models[0]), Effort: or(how.Effort, "low"), Approval: codexAsks, Sandbox: codexSandbox, cwd: or(p.Cwd, s.cwd), developer: p.Developer, ephemeral: p.Ephemeral}
+		t := &codexThread{s: s, ID: uuid(), Model: or(how.Model, models[0]), Effort: or(how.Effort, "low"), Approval: codexAsks, Sandbox: codexSandbox, cwd: or(p.Cwd, s.cwd), developer: p.Developer, ephemeral: p.Ephemeral, server: codexServe(p)}
 		s.add(t)
 		return t.answer(false), func() { s.notify("thread/started", obj{"thread": t.shown(false)}) }, nil
 	case "thread/resume":
@@ -210,7 +214,7 @@ func (s *codexServer) call(method string, raw json.RawMessage) (any, func(), err
 				turn.Status = "interrupted"
 			}
 		}
-		t.cwd, t.developer = or(p.Cwd, s.cwd), p.Developer
+		t.cwd, t.developer, t.server = or(p.Cwd, s.cwd), p.Developer, codexServe(p)
 		s.add(t)
 		answer := t.answer(!p.Exclude)
 		if p.Page != nil {
@@ -602,6 +606,41 @@ func (t *codexThread) tool(a *agent, name, text string, ask bool) {
 	t.returned(a.turn)
 }
 
+// codexServe starts the server a thread is given, whose tools count when they
+// are neither hidden nor asked about.
+func codexServe(p codexParams) *server {
+	s := serve(p.Config.Servers)
+	if s == nil {
+		return nil
+	}
+	c := p.Config.Servers[s.name]
+	if c.Approval != "approve" || !slices.Contains(c.Omit, "code_mode") || !slices.Contains(c.Omit, "deferred") {
+		return nil
+	}
+	return s
+}
+
+func (t *codexThread) call(a *agent, name string, arguments json.RawMessage) {
+	of := "none"
+	if t.server != nil {
+		of = t.server.name
+	}
+	item := obj{"type": "mcpToolCall", "id": named("call_"), "server": of, "tool": name, "status": "inProgress", "arguments": arguments, "result": nil, "error": nil}
+	t.item("started", a.turn, item, nil)
+	text, failed := t.server.call(a.ctx, name, arguments)
+	if a.ctx.Err() != nil {
+		return
+	}
+	status := "completed"
+	if failed {
+		status = "failed"
+	}
+	t.item("completed", a.turn, item, obj{"status": status, "result": obj{"content": []obj{{"type": "text", "text": text}}}})
+	t.returned(a.turn)
+}
+
+func (t *codexThread) tools() string { return t.server.has() }
+
 func (t *codexThread) plan(a *agent, items []item) {
 	steps := []obj{}
 	for _, i := range items {
@@ -613,7 +652,7 @@ func (t *codexThread) plan(a *agent, items []item) {
 
 func (t *codexThread) subagent(a *agent, steps []string, background bool) {
 	s := t.s
-	sub := &codexThread{s: s, ID: uuid(), Model: t.Model, Effort: t.Effort, Approval: t.Approval, Sandbox: t.Sandbox, cwd: t.cwd, parent: t}
+	sub := &codexThread{s: s, ID: uuid(), Model: t.Model, Effort: t.Effort, Approval: t.Approval, Sandbox: t.Sandbox, cwd: t.cwd, parent: t, server: t.server}
 	s.add(sub)
 	activity := func(kind string) {
 		item := obj{"type": "subAgentActivity", "id": "call_" + uuid(), "kind": kind, "agentThreadId": sub.ID, "agentPath": "/root/subagent"}

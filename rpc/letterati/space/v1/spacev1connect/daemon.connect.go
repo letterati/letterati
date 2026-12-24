@@ -69,6 +69,11 @@ const (
 	DaemonServiceReadFileProcedure = "/letterati.space.v1.DaemonService/ReadFile"
 	// DaemonServiceWriteFileProcedure is the fully-qualified name of the DaemonService's WriteFile RPC.
 	DaemonServiceWriteFileProcedure = "/letterati.space.v1.DaemonService/WriteFile"
+	// DaemonServiceTakeCallsProcedure is the fully-qualified name of the DaemonService's TakeCalls RPC.
+	DaemonServiceTakeCallsProcedure = "/letterati.space.v1.DaemonService/TakeCalls"
+	// DaemonServiceAnswerCallProcedure is the fully-qualified name of the DaemonService's AnswerCall
+	// RPC.
+	DaemonServiceAnswerCallProcedure = "/letterati.space.v1.DaemonService/AnswerCall"
 )
 
 // DaemonServiceClient is a client for the letterati.space.v1.DaemonService service.
@@ -102,6 +107,13 @@ type DaemonServiceClient interface {
 	// WriteFile replaces the file whole or not at all. Through a link, it
 	// replaces the file that it points at.
 	WriteFile(context.Context) *connect.ClientStreamForClient[v1.WriteFileRequest, v1.WriteFileResponse]
+	// TakeCalls sends the calls of tools that programs make there through
+	// `letterati-spaced mcp`, as they come, for as long as the core listens. Only
+	// the latest stream gets any, and first those that an earlier one was sent
+	// and that have no answer yet.
+	TakeCalls(context.Context, *connect.Request[v1.TakeCallsRequest]) (*connect.ServerStreamForClient[v1.TakeCallsResponse], error)
+	// AnswerCall answers one. A call that nobody waits for any more is no error.
+	AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error)
 }
 
 // NewDaemonServiceClient constructs a client for the letterati.space.v1.DaemonService service. By
@@ -187,6 +199,18 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("WriteFile")),
 			connect.WithClientOptions(opts...),
 		),
+		takeCalls: connect.NewClient[v1.TakeCallsRequest, v1.TakeCallsResponse](
+			httpClient,
+			baseURL+DaemonServiceTakeCallsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("TakeCalls")),
+			connect.WithClientOptions(opts...),
+		),
+		answerCall: connect.NewClient[v1.AnswerCallRequest, v1.AnswerCallResponse](
+			httpClient,
+			baseURL+DaemonServiceAnswerCallProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("AnswerCall")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -204,6 +228,8 @@ type daemonServiceClient struct {
 	listDirectory *connect.Client[v1.ListDirectoryRequest, v1.ListDirectoryResponse]
 	readFile      *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
 	writeFile     *connect.Client[v1.WriteFileRequest, v1.WriteFileResponse]
+	takeCalls     *connect.Client[v1.TakeCallsRequest, v1.TakeCallsResponse]
+	answerCall    *connect.Client[v1.AnswerCallRequest, v1.AnswerCallResponse]
 }
 
 // GetStatus calls letterati.space.v1.DaemonService.GetStatus.
@@ -266,6 +292,16 @@ func (c *daemonServiceClient) WriteFile(ctx context.Context) *connect.ClientStre
 	return c.writeFile.CallClientStream(ctx)
 }
 
+// TakeCalls calls letterati.space.v1.DaemonService.TakeCalls.
+func (c *daemonServiceClient) TakeCalls(ctx context.Context, req *connect.Request[v1.TakeCallsRequest]) (*connect.ServerStreamForClient[v1.TakeCallsResponse], error) {
+	return c.takeCalls.CallServerStream(ctx, req)
+}
+
+// AnswerCall calls letterati.space.v1.DaemonService.AnswerCall.
+func (c *daemonServiceClient) AnswerCall(ctx context.Context, req *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error) {
+	return c.answerCall.CallUnary(ctx, req)
+}
+
 // DaemonServiceHandler is an implementation of the letterati.space.v1.DaemonService service.
 type DaemonServiceHandler interface {
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
@@ -297,6 +333,13 @@ type DaemonServiceHandler interface {
 	// WriteFile replaces the file whole or not at all. Through a link, it
 	// replaces the file that it points at.
 	WriteFile(context.Context, *connect.ClientStream[v1.WriteFileRequest]) (*connect.Response[v1.WriteFileResponse], error)
+	// TakeCalls sends the calls of tools that programs make there through
+	// `letterati-spaced mcp`, as they come, for as long as the core listens. Only
+	// the latest stream gets any, and first those that an earlier one was sent
+	// and that have no answer yet.
+	TakeCalls(context.Context, *connect.Request[v1.TakeCallsRequest], *connect.ServerStream[v1.TakeCallsResponse]) error
+	// AnswerCall answers one. A call that nobody waits for any more is no error.
+	AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error)
 }
 
 // NewDaemonServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -378,6 +421,18 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("WriteFile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceTakeCallsHandler := connect.NewServerStreamHandler(
+		DaemonServiceTakeCallsProcedure,
+		svc.TakeCalls,
+		connect.WithSchema(daemonServiceMethods.ByName("TakeCalls")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceAnswerCallHandler := connect.NewUnaryHandler(
+		DaemonServiceAnswerCallProcedure,
+		svc.AnswerCall,
+		connect.WithSchema(daemonServiceMethods.ByName("AnswerCall")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.space.v1.DaemonService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DaemonServiceGetStatusProcedure:
@@ -404,6 +459,10 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceReadFileHandler.ServeHTTP(w, r)
 		case DaemonServiceWriteFileProcedure:
 			daemonServiceWriteFileHandler.ServeHTTP(w, r)
+		case DaemonServiceTakeCallsProcedure:
+			daemonServiceTakeCallsHandler.ServeHTTP(w, r)
+		case DaemonServiceAnswerCallProcedure:
+			daemonServiceAnswerCallHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -459,4 +518,12 @@ func (UnimplementedDaemonServiceHandler) ReadFile(context.Context, *connect.Requ
 
 func (UnimplementedDaemonServiceHandler) WriteFile(context.Context, *connect.ClientStream[v1.WriteFileRequest]) (*connect.Response[v1.WriteFileResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.WriteFile is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) TakeCalls(context.Context, *connect.Request[v1.TakeCallsRequest], *connect.ServerStream[v1.TakeCallsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.TakeCalls is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.AnswerCall is not implemented"))
 }

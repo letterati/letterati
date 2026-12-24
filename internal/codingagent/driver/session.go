@@ -20,6 +20,8 @@ type base struct {
 	Made int
 
 	Phrases Phrases
+	// Room is the server that has the tools of the room.
+	Room string
 	// Name is the vendor's for the conversation. Opened is the one that was
 	// told: there is nothing to go on with before the first input is in.
 	Name, Opened string
@@ -89,7 +91,20 @@ type pending struct {
 }
 
 func begun(o Open) base {
-	return base{Seed: uuid.New(), Phrases: o.Phrases, Name: o.Session, Opened: o.Session, Settings: o.Settings, Held: map[string]held{}}
+	b := base{Seed: uuid.New(), Phrases: o.Phrases, Name: o.Session, Opened: o.Session, Settings: o.Settings, Held: map[string]held{}}
+	if o.Tools != nil {
+		b.Room = o.Tools.Name
+	}
+	return b
+}
+
+// tool is what a tool of an MCP server is called. Those of the room are known
+// without saying whose they are.
+func (b *base) tool(server, name string) string {
+	if server == b.Room {
+		return name
+	}
+	return server + "." + name
 }
 
 // take is what came of a call.

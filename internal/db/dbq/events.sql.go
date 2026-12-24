@@ -174,6 +174,17 @@ func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]E
 	return items, nil
 }
 
+const hasEvent = `-- name: HasEvent :one
+SELECT EXISTS (SELECT FROM events WHERE request_id = $1)
+`
+
+func (q *Queries) HasEvent(ctx context.Context, requestID string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasEvent, requestID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hurryWakes = `-- name: HurryWakes :execrows
 UPDATE wakes w SET due_at = $1, since = $1
 FROM members m

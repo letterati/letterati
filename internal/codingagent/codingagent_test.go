@@ -66,7 +66,7 @@ func (d *desk) run() {
 		pool = d.core
 	}
 	d.host = codingagent.New(codingagent.Options{
-		Pool: pool, Clock: d.clock, Log: slog.New(slog.NewTextHandler(d.T.Output(), nil)), Bell: d.Bell, Spaces: d.Manager, Rooms: d.rooms,
+		Pool: pool, Clock: d.clock, Log: slog.New(slog.NewTextHandler(d.Log, nil)), Bell: d.Bell, Spaces: d.Manager, Rooms: d.rooms,
 		Drivers: d.drivers,
 	})
 	ctx, cancel := context.WithCancel(context.Background())

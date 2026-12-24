@@ -328,3 +328,36 @@ func TestCodingAgentsComeAndGo(t *testing.T) {
 		}
 	}
 }
+
+// Those that were there before the tools get credentials, each its own.
+func TestCodingAgentsGetCredentials(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.UpTo(ctx, 12); err != nil {
+		t.Fatal(err)
+	}
+	const add = `INSERT INTO coding_agents (id, vendor, space_name, directory, model, effort, permission, language, created_at)
+		SELECT gen_random_uuid(), 'codex', '', '/', '', '', 'config', 'en', now() FROM generate_series(1, 3)`
+	if _, err := pool.Exec(ctx, add); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := m.UpTo(ctx, 13); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, add); err != nil {
+			t.Fatal(err)
+		}
+		var all, own int
+		if err := pool.QueryRow(ctx, "SELECT count(*), count(DISTINCT credential) FROM coding_agents").Scan(&all, &own); err != nil || all != own || own < 6 {
+			t.Errorf("%d credentials for %d: %v", own, all, err)
+		}
+		if _, err := m.DownTo(ctx, 12); err != nil {
+			t.Fatalf("and back: %v", err)
+		}
+	}
+}

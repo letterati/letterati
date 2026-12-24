@@ -47,6 +47,12 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if err != nil {
 		return Result{}, err
 	}
+	// The answer to a call can get lost, and it comes again. Whatever has become of
+	// the room since, it was said.
+	request := fmt.Sprintf("say:%s:%s", c.Coding, c.ID)
+	if known, err := dbq.New(tx).HasEvent(ctx, request); err != nil || known {
+		return Result{Say: "coding_said"}, err
+	}
 	if p.StoppedAt != nil {
 		return Result{Say: "coding_say_stopped", Refused: true}, nil
 	}
@@ -61,7 +67,7 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if bad != nil {
 		return *bad, nil
 	}
-	return Result{Say: "coding_said"}, p.said(ctx, tx, self, fmt.Sprintf("say:%s:%s", c.Coding, c.ID), events.Message{Text: text, To: named}, c.Now)
+	return Result{Say: "coding_said"}, p.said(ctx, tx, self, request, events.Message{Text: text, To: named}, c.Now)
 }
 
 // History reads what happened in the room, the latest first and then
