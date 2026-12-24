@@ -72,7 +72,9 @@ type Service struct {
 
 	mu    sync.Mutex
 	pages map[uuid.UUID]page
-	sound Sound
+	// elsewhere is when the user last spoke on a messaging platform.
+	elsewhere time.Time
+	sound     Sound
 	// sounded is when the last sound was made.
 	sounded time.Time
 }
@@ -110,8 +112,18 @@ func (s *Service) Report(r Report) {
 	s.came.Ring()
 }
 
+// Elsewhere says that the user spoke on a messaging platform then. They have left
+// every page they did nothing at since, though it may still be on a screen.
+func (s *Service) Elsewhere(at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if at.After(s.elsewhere) {
+		s.elsewhere = at
+	}
+}
+
 // Present reports whether the user is at any page now: they can see it, and did
-// something there not long ago.
+// something there not long ago, and later than they spoke elsewhere.
 func (s *Service) Present() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -122,7 +134,7 @@ func (s *Service) present() []page {
 	now := s.Clock.Now()
 	var out []page
 	for _, p := range s.pages {
-		if p.Visible && now.Sub(p.at) < lease && !p.used.IsZero() && now.Sub(p.used) < inUse {
+		if p.Visible && now.Sub(p.at) < lease && p.used.After(s.elsewhere) && now.Sub(p.used) < inUse {
 			out = append(out, p)
 		}
 	}

@@ -63,6 +63,11 @@ func (s *Service) Run(ctx context.Context) {
 		}
 		rows, err := dbq.New(s.Pool).ListIMAccounts(ctx)
 		if err == nil {
+			for _, r := range rows {
+				if r.SpokeAt != nil { // maybe to a core before this one
+					s.Presence.Elsewhere(*r.SpokeAt)
+				}
+			}
 			s.keep(ctx, lines, rows)
 		} else if ctx.Err() == nil {
 			s.Log.Error("look for messaging accounts", "err", err)
@@ -279,10 +284,11 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: agent, Text: m.Text, Via: &via, Request: key + m.ID, At: m.At}, now); err != nil {
 		return err
 	}
-	// It may have waited long for a core, or have been heard before.
-	at := now
+	// Not when it came: it may have waited for the core to run again, or have been
+	// heard before, and the user may be at the web by now.
 	if m.At.Before(now) {
-		at = m.At
+		now = m.At
 	}
-	return q.SetIMSpoke(ctx, dbq.SetIMSpokeParams{ID: r.ID, At: at})
+	s.Presence.Elsewhere(now)
+	return q.SetIMSpoke(ctx, dbq.SetIMSpokeParams{ID: r.ID, At: now})
 }
