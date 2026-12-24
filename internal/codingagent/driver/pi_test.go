@@ -2,6 +2,11 @@ package driver_test
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
 
 	"testing"
 
@@ -295,5 +300,127 @@ TurnEnded {"Turn":"#4","State":"failed","Say":"","Problem":{"kind":"limit","deta
 		t.Run(name, func(t *testing.T) {
 			c.told.check(t, driver.Pi(), driver.Open{Directory: "/w"}, c.want)
 		})
+	}
+}
+
+// piRun runs what a session is started with, on a machine whose Pi is
+// testdata/pi.mjs.
+func piRun(t *testing.T, o driver.Open, more string) (output, errors string, code int) {
+	t.Helper()
+	dir, bin := t.TempDir(), t.TempDir()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub, err := filepath.Abs("testdata/pi.mjs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		filepath.Join(bin, "pi"):    "#!/bin/sh\nexec '" + node + "' '" + stub + "' \"$@\" " + more + "\n",
+		filepath.Join(dir, "there"): "old",
+	} {
+		if err := os.WriteFile(name, []byte(text), 0o700); err != nil { //nolint:gosec // one of them is a program
+			t.Fatal(err)
+		}
+	}
+	said := filepath.Join(bin, "err ors")
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", driver.Pi().Command(o, "'"+said+"'")) //nolint:gosec // that is what is tested
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+	out, _ := cmd.Output()
+	b, _ := os.ReadFile(said) //nolint:gosec // our own
+	return string(out), string(b), cmd.ProcessState.ExitCode()
+}
+
+// Whatever the extension does not know for harmless it asks about, and without
+// a clear yes nothing is done.
+func TestPiExtension(t *testing.T) {
+	out, said, code := piRun(t, driver.Open{
+		Session: "s1", Instructions: "It's \"quoted\"\nand has $lines and `ticks`.\u2028",
+		Tools: &driver.Tools{Name: "room", Command: []string{"/bin/it's", "a b"}, Has: []string{"room_say"}},
+	}, "")
+	if code != 0 || said != "" {
+		t.Fatalf("it ended with %d: %s", code, said)
+	}
+	if want := strings.TrimSpace(`
+server room {"command":"/bin/it's","args":["a b"],"exposure":"direct","description":"letterati"}
+new: {"hello":{"session":"s1","messages":0,"now":{"model":"p/last","effort":"high"},"own":{"model":"p/last","effort":"high"},"efforts":{}}}
+gone on with: {"hello":{"session":"s1","messages":1,"now":{"model":"p/last","effort":"high"},"own":{"model":"p/first","effort":"low"},"efforts":{}}}
+instructions: {"letterati":"It's \"quoted\"\nand has $lines and ` + "`ticks`" + `. "}
+a command: asks, goes on
+letterati {"call":"c","name":"bash","own":true,"input":{"command":"make"}}
+and stays what it was: make
+refused: asks, blocked (Not that.)
+without an answer: asks, blocked (undefined)
+not quite a yes: asks, blocked (undefined)
+not understood: asks, blocked with an error
+an error: asks, blocked with an error
+read: goes on
+grep: goes on
+find: goes on
+ls: goes on
+read of another: asks, blocked (undefined)
+read of another package: asks, blocked (undefined)
+a room tool: goes on
+a room tool of another server: asks, blocked (undefined)
+a room tool of an extension: asks, blocked (undefined)
+another tool of the server: asks, blocked (undefined)
+an unknown tool: asks, blocked (undefined)
+a new file: asks, blocked (undefined) {"call":"c","text":"x","old":null}
+a file: asks, blocked (undefined) {"call":"c","text":"x","old":"old"}
+a directory: asks, blocked (undefined) {"call":"c","text":"x"}
+{"action":"transform","text":"Hello.\nYou."}
+{"action":"transform","text":"More."}
+begins with {"took":"1"} |  | {"took":"2"}
+again: {"action":"handled"} {"had":"1"}
+{"action":"handled"}
+free: goes on
+{"action":"handled"}
+not free: asks, blocked (undefined)
+shutdown
+{"action":"handled"}
+`); strings.TrimSpace(out) != want {
+		t.Errorf("got\n%s\nwant\n%s", out, want)
+	}
+	if _, said, code := piRun(t, driver.Open{}, "--old"); code != 127 || !strings.Contains(said, "too old") {
+		t.Errorf("an old one ends with %d: %s", code, said)
+	}
+}
+
+func TestPiLook(t *testing.T) {
+	look := func(out string, code int) (driver.Standing, error) {
+		return driver.Pi().Look(func(string, string) (string, int, error) { return out, code, nil })
+	}
+	st, err := look(`1.11.0
+{"type":"extension_ui_request","method":"notify","message":"Hello."}
+{"type":"response","command":"get_state","success":true,"data":{"model":{"provider":"p","id":"x/b"},"thinkingLevel":"high"}}
+{"type":"response","command":"get_available_models","success":true,"data":{"models":[
+`+"", 0)
+	if err == nil {
+		t.Errorf("half an answer is %+v", st)
+	}
+	st, err = look(`1.11.0
+{"type":"response","command":"get_state","success":true,"data":{"model":{"provider":"p","id":"x/b"},"thinkingLevel":"high"}}
+{"type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"q","id":"a"},{"provider":"p","id":"x/b","name":"B","reasoning":true,"thinkingLevelMap":{"off":null,"max":"most"}}]}}
+`, 0)
+	want := driver.Standing{Installed: true, Version: "1.11.0", SignedIn: true, Model: "p/x/b", Effort: "high", Models: []driver.Model{
+		{ID: "q/a", Name: "a", Provider: "q"},
+		{ID: "p/x/b", Name: "B", Provider: "p", Efforts: []string{"minimal", "low", "medium", "high", "max"}, Default: true},
+	}}
+	if err != nil || !reflect.DeepEqual(st, want) {
+		t.Errorf("it stands %+v %v", st, err)
+	}
+	// Without a key it has a name for no model.
+	if st, err = look(`1.11.0
+{"type":"response","command":"get_state","success":true,"data":{"model":{"provider":"unknown","id":"unknown"},"thinkingLevel":"off"}}
+{"type":"response","command":"get_available_models","success":true,"data":{"models":[]}}
+`, 0); err != nil || !reflect.DeepEqual(st, driver.Standing{Installed: true, Version: "1.11.0"}) {
+		t.Errorf("signed out it stands %+v %v", st, err)
+	}
+	if st, err = look("0.87.1\nError: Unknown option: --no-mcp\n", 1); err != nil || st.Installed {
+		t.Errorf("an old one stands %+v %v", st, err)
+	}
+	if st, err = look("1.11.0\nError: it broke\n", 1); err == nil {
+		t.Errorf("a broken one stands %+v", st)
 	}
 }
