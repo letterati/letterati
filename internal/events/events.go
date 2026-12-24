@@ -27,6 +27,7 @@ const (
 	KindStopped = "stopped" // Stopped
 	KindPass    = "pass"    // Pass
 	KindCommand = "command" // Command, by the agent that started it
+	KindTurn    = "turn"    // Turn, by the coding agent
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -45,7 +46,45 @@ type Message struct {
 	// To are the members it is for, where it names any. Whom it wakes goes by
 	// that, and never by what the text says.
 	To []uuid.UUID `json:"to,omitempty"`
+	// Turn is what a coding agent did before it said this, at the end of a turn.
+	Turn *Turn `json:"turn,omitempty"`
 }
+
+// Turn is what a coding agent did until it rested, in brief and as it was when
+// it did, so that a request to a model stays the same. It is an event of its own
+// where the coding agent had no last word, and an agent is there to be told. The
+// words are in internal/prompt; what the machine said is cleaned and cut.
+type Turn struct {
+	// ID is the beginning of the turn's own; empty when it did not begin.
+	ID string `json:"id,omitempty"`
+	// State is one of internal/codingagent/driver's, or TurnUnbegun.
+	State string `json:"state"`
+	// Problem is why it failed, or did not begin: one of the kinds in
+	// internal/codingagent and its driver. Detail is what the vendor or the
+	// machine said.
+	Problem string `json:"problem,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+	TookMS  int64  `json:"took_ms,omitempty"`
+	// Commands is how many it ran, and Failed how many of these failed.
+	Commands int `json:"commands,omitempty"`
+	Failed   int `json:"failed,omitempty"`
+	// Files are the first it changed, and More how many there are besides.
+	Files []TurnFile `json:"files,omitempty"`
+	More  int        `json:"more,omitempty"`
+}
+
+// TurnFile is a file that was changed, by its path from the directory the coding
+// agent works in where it is within that.
+type TurnFile struct {
+	Path string `json:"path"`
+	// Kind is create, change or delete.
+	Kind    string `json:"kind"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+}
+
+// TurnUnbegun means that the coding agent could not even begin.
+const TurnUnbegun = "unbegun"
 
 // Member is who came into a room or went out of it.
 type Member struct {

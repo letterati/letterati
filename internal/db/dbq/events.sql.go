@@ -474,14 +474,24 @@ func (q *Queries) ScheduleWake(ctx context.Context, arg ScheduleWakeParams) erro
 	return err
 }
 
-const shelveDeliveries = `-- name: ShelveDeliveries :exec
-UPDATE deliveries SET wakes = false WHERE member_id = $1 AND state = 'pending' AND wakes
+const shelveDeliveries = `-- name: ShelveDeliveries :execrows
+UPDATE deliveries SET wakes = false
+WHERE member_id = $1 AND state = 'pending' AND wakes AND ($2::bigint[] IS NULL OR event_id = ANY($2::bigint[]))
 `
 
-// What a member has not seen is no reason any more to do anything.
-func (q *Queries) ShelveDeliveries(ctx context.Context, memberID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, shelveDeliveries, memberID)
-	return err
+type ShelveDeliveriesParams struct {
+	MemberID uuid.UUID
+	EventIds []int64
+}
+
+// What a member has not seen is no reason any more to do anything: some of it, or
+// all when none is named.
+func (q *Queries) ShelveDeliveries(ctx context.Context, arg ShelveDeliveriesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, shelveDeliveries, arg.MemberID, arg.EventIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const wakeForCommands = `-- name: WakeForCommands :exec

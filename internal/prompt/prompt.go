@@ -278,7 +278,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		w.Line, w.To = line, rooms.Short(e.Conversation)
 		name := "happened"
-		if e.Kind == events.KindMessage || e.Kind == events.KindPass {
+		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn {
 			name = e.Kind
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w)}, nil
