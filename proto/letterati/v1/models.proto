@@ -13,8 +13,8 @@ service ModelService {
   // and no ModelProblem for a base URL that cannot be one.
   rpc Connect(ConnectRequest) returns (ConnectResponse);
   // ConnectCompatible connects a server that speaks as OpenAI does, or changes
-  // one. It fails with InvalidArgument and no ModelProblem for an address, a
-  // name or a context length that cannot be one.
+  // one. It fails with InvalidArgument and no ModelProblem for an address or a
+  // name that cannot be one.
   rpc ConnectCompatible(ConnectCompatibleRequest) returns (ConnectCompatibleResponse);
   // StartChatGPTLogin returns the page on which the owner lets the core use
   // their ChatGPT subscription. From there the browser goes to this machine's
@@ -28,12 +28,17 @@ service ModelService {
   rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
   // ListProviderModels asks the provider, so it takes a while and may fail.
   rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
-  // SetUsage first tries a compatible provider's model: whether it is there and
-  // calls tools. That takes minutes where a local model has to be loaded. A
-  // usage "search" without a provider and a model chooses none for that.
+  // SetUsage first tries a compatible provider's model: whether it is there,
+  // takes enough and calls tools. That takes minutes where a local model has to
+  // be loaded. A usage "search" without a provider and a model chooses none for
+  // that.
   rpc SetUsage(SetUsageRequest) returns (SetUsageResponse);
   // TryModel does the same for a model that is chosen later on.
   rpc TryModel(TryModelRequest) returns (TryModelResponse);
+  // SetModelLength says how much a compatible provider's model takes, or takes
+  // that back. It fails with InvalidArgument and no ModelProblem for a length that
+  // cannot be one.
+  rpc SetModelLength(SetModelLengthRequest) returns (SetModelLengthResponse);
 }
 
 message GetModelsRequest {}
@@ -46,6 +51,8 @@ message GetModelsResponse {
   repeated Usage usages = 2;
   // How many tokens a compatible provider's models have to take.
   int32 smallest_context = 3;
+  // Those of compatible providers' models, as far as anything is known of them.
+  repeated ModelLength lengths = 4;
 }
 
 message Provider {
@@ -57,11 +64,21 @@ message Provider {
   string account = 3;
   // In place of the provider's own address.
   string base_url = 4;
-  // Only a compatible one has these: what the user calls it, and how many tokens
-  // its models take, or 0 when they did not say.
   bool compatible = 5;
+  // What the user calls it. Only a compatible one has this.
   string name = 6;
-  int32 context_length = 7;
+  reserved 7;
+  reserved "context_length";
+}
+
+// How many tokens a model takes; 0 where it is not known.
+message ModelLength {
+  string provider = 1;
+  string model = 2;
+  // What the provider's list said when the model was last chosen.
+  int32 listed = 3;
+  // What the user says, which goes before that.
+  int32 said = 4;
 }
 
 message Usage {
@@ -87,7 +104,8 @@ message ConnectCompatibleRequest {
   string base_url = 3;
   // Empty for a server that wants none; absent to keep the one there is.
   optional string key = 4;
-  int32 context_length = 5;
+  reserved 5;
+  reserved "context_length";
 }
 
 message ConnectCompatibleResponse {
@@ -141,6 +159,15 @@ message TryModelRequest {
 
 message TryModelResponse {}
 
+message SetModelLengthRequest {
+  string provider = 1;
+  string model = 2;
+  // In tokens; 0 goes back to what the provider's list says.
+  int32 said = 3;
+}
+
+message SetModelLengthResponse {}
+
 // ModelProblem says why a provider did not do what it was asked to.
 message ModelProblem {
   enum Kind {
@@ -158,6 +185,8 @@ message ModelProblem {
     // A compatible provider has no such model, or the model calls no tools.
     KIND_NO_MODEL = 7;
     KIND_NO_TOOLS = 8;
+    // By the provider's list the model takes less than an agent needs.
+    KIND_TOO_SMALL = 9;
   }
   Kind kind = 1;
   string provider = 2;

@@ -6,10 +6,10 @@ SELECT * FROM providers ORDER BY connected_at, id;
 SELECT * FROM providers WHERE id = @id;
 
 -- name: PutProvider :exec
-INSERT INTO providers (id, credential, account, base_url, connected_at, name, context_length)
-VALUES (@id, @credential, @account, @base_url, @connected_at, @name, @context_length)
+INSERT INTO providers (id, credential, account, base_url, connected_at, name)
+VALUES (@id, @credential, @account, @base_url, @connected_at, @name)
 ON CONFLICT (id) DO UPDATE SET credential = excluded.credential, account = excluded.account,
-    base_url = excluded.base_url, name = excluded.name, context_length = excluded.context_length;
+    base_url = excluded.base_url, name = excluded.name;
 
 -- name: DeleteProvider :exec
 DELETE FROM providers WHERE id = @id;
@@ -19,11 +19,25 @@ SELECT * FROM usages;
 
 -- name: GetTarget :one
 -- What an agent has of its own comes before the default.
-SELECT provider, model, p.context_length FROM (
+SELECT either.provider, either.model, COALESCE(l.listed, 0)::integer AS listed, COALESCE(l.said, 0)::integer AS said FROM (
     SELECT 1 AS place, o.provider, o.model FROM agent_usages o WHERE o.agent_id = @agent_id AND o.usage = @usage
     UNION ALL
     SELECT 2, d.provider, d.model FROM usages d WHERE d.usage = @usage
-) AS either JOIN providers p ON p.id = provider ORDER BY place LIMIT 1;
+) AS either LEFT JOIN model_lengths l ON l.provider = either.provider AND l.model = either.model ORDER BY place LIMIT 1;
+
+-- name: ListLengths :many
+SELECT * FROM model_lengths ORDER BY provider, model;
+
+-- name: GetLength :one
+SELECT * FROM model_lengths WHERE provider = @provider AND model = @model;
+
+-- name: PutListedLength :exec
+INSERT INTO model_lengths (provider, model, listed) VALUES (@provider, @model, @listed)
+ON CONFLICT (provider, model) DO UPDATE SET listed = excluded.listed;
+
+-- name: PutSaidLength :exec
+INSERT INTO model_lengths (provider, model, said) VALUES (@provider, @model, @said)
+ON CONFLICT (provider, model) DO UPDATE SET said = excluded.said;
 
 -- name: PutOwnUsage :exec
 INSERT INTO agent_usages (agent_id, usage, provider, model) VALUES (@agent_id, @usage, @provider, @model)

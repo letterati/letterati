@@ -18,10 +18,11 @@ import (
 
 // ollama is a compatible server that wants the key, if any. "speaks" calls no
 // tools, "gone" is not there, and "calls" does what it is asked to, once loaded
-// lets it.
+// lets it. Unlike the real one it may have a list.
 type ollama struct {
 	*httptest.Server
 	key    string
+	list   atomic.Pointer[string]
 	loaded chan struct{}
 	asked  atomic.Int32
 }
@@ -32,6 +33,10 @@ func newOllama(t *testing.T, key string) *ollama {
 	o.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if o.key != "" && r.Header.Get("Authorization") != "Bearer "+o.key {
 			http.Error(w, `{"error":"this server wants a key"}`, http.StatusUnauthorized)
+			return
+		}
+		if list := o.list.Load(); list != nil && r.URL.Path == "/v1/models" {
+			_, _ = io.WriteString(w, *list)
 			return
 		}
 		if r.URL.Path != "/v1/chat/completions" {
@@ -72,7 +77,7 @@ func TestCompatibleProvidersSideBySide(t *testing.T) {
 	close(open.loaded)
 
 	key := "secret-1"
-	first, err := s.ConnectCompatible(ctx, models.Compatible{Name: " My computer ", BaseURL: open.URL + "/v1/", Context: 32_768})
+	first, err := s.ConnectCompatible(ctx, models.Compatible{Name: " My computer ", BaseURL: open.URL + "/v1/"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +97,7 @@ func TestCompatibleProvidersSideBySide(t *testing.T) {
 	}
 	got, err := s.Providers(ctx)
 	if err != nil || len(got) != 2 ||
-		!slices.Contains(got, models.Provider{ID: first, Name: "My computer", BaseURL: open.URL + "/v1", Context: 32_768}) ||
+		!slices.Contains(got, models.Provider{ID: first, Name: "My computer", BaseURL: open.URL + "/v1"}) ||
 		!slices.Contains(got, models.Provider{ID: second, Name: "Rack", BaseURL: locked.URL + "/v1"}) {
 		t.Errorf("providers %+v %v", got, err)
 	}
@@ -116,7 +121,7 @@ func TestCompatibleProvidersSideBySide(t *testing.T) {
 	}
 
 	// Its name and address change without the key, and it stays what is chosen.
-	if _, err := s.ConnectCompatible(ctx, models.Compatible{ID: second, Name: "The rack", BaseURL: locked.URL + "/v1", Context: 64_000}); err != nil {
+	if _, err := s.ConnectCompatible(ctx, models.Compatible{ID: second, Name: "The rack", BaseURL: locked.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
 	if a, err := s.Access(ctx, second); err != nil || a != (llm.Access{Key: key, BaseURL: locked.URL + "/v1", Name: "The rack"}) {
@@ -147,7 +152,6 @@ func TestWhatACompatibleProviderCannotBe(t *testing.T) {
 		"no name":        {models.Compatible{Name: " ", BaseURL: o.URL}, models.ErrCompatible},
 		"two lines":      {models.Compatible{Name: "a\nb", BaseURL: o.URL}, models.ErrCompatible},
 		"a long name":    {models.Compatible{Name: strings.Repeat("a", 61), BaseURL: o.URL}, models.ErrCompatible},
-		"too little":     {models.Compatible{Name: "a", BaseURL: o.URL, Context: models.SmallestContext - 1}, models.ErrCompatible},
 		"no address":     {models.Compatible{Name: "a"}, models.ErrBaseURL},
 		"half of one":    {models.Compatible{Name: "a", BaseURL: "localhost:11434"}, models.ErrBaseURL},
 		"another's id":   {models.Compatible{ID: llm.ProviderOpenAI, Name: "a", BaseURL: o.URL}, models.ErrUnknown},

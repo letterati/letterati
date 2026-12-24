@@ -39,6 +39,15 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	for _, p := range connected {
 		res.Providers = append(res.Providers, provider(p))
 	}
+	lengths, err := s.Models.Lengths(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range lengths {
+		res.Lengths = append(res.Lengths, &letterativ1.ModelLength{
+			Provider: l.Provider, Model: l.Model, Listed: int32(l.Listed), Said: int32(l.Said), //nolint:gosec // kept in 32 bits
+		})
+	}
 	for _, usage := range models.Usages {
 		if t, ok := targets[usage]; ok {
 			res.Usages = append(res.Usages, &letterativ1.Usage{Id: usage, Provider: t.Provider, Model: t.Model})
@@ -50,7 +59,6 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 func provider(p models.Provider) *letterativ1.Provider {
 	return &letterativ1.Provider{
 		Id: p.ID, Connected: !p.Lost, Account: p.Account, BaseUrl: p.BaseURL, Compatible: llm.IsCompatible(p.ID), Name: p.Name,
-		ContextLength: int32(p.Context), //nolint:gosec // kept in 32 bits
 	}
 }
 
@@ -64,7 +72,7 @@ func (s *modelService) Connect(ctx context.Context, req *connect.Request[lettera
 
 func (s *modelService) ConnectCompatible(ctx context.Context, req *connect.Request[letterativ1.ConnectCompatibleRequest]) (*connect.Response[letterativ1.ConnectCompatibleResponse], error) {
 	id, err := s.Models.ConnectCompatible(ctx, models.Compatible{
-		ID: req.Msg.GetId(), Name: req.Msg.GetName(), BaseURL: req.Msg.GetBaseUrl(), Key: req.Msg.Key, Context: int(req.Msg.GetContextLength()),
+		ID: req.Msg.GetId(), Name: req.Msg.GetName(), BaseURL: req.Msg.GetBaseUrl(), Key: req.Msg.Key,
 	})
 	if err != nil {
 		return nil, modelError(err)
@@ -160,6 +168,14 @@ func (s *modelService) TryModel(ctx context.Context, req *connect.Request[letter
 	return connect.NewResponse(&letterativ1.TryModelResponse{}), nil
 }
 
+func (s *modelService) SetModelLength(ctx context.Context, req *connect.Request[letterativ1.SetModelLengthRequest]) (*connect.Response[letterativ1.SetModelLengthResponse], error) {
+	if err := s.Models.SetLength(ctx, req.Msg.GetProvider(), req.Msg.GetModel(), int(req.Msg.GetSaid())); err != nil {
+		return nil, modelError(err)
+	}
+	s.tryAgain(ctx)
+	return connect.NewResponse(&letterativ1.SetModelLengthResponse{}), nil
+}
+
 // kinds are the failures the page has words for, with the code each goes out
 // with.
 var kinds = map[llm.ErrorKind]struct {
@@ -174,6 +190,7 @@ var kinds = map[llm.ErrorKind]struct {
 	llm.KindBadRequest:   {letterativ1.ModelProblem_KIND_BAD_REQUEST, connect.CodeInvalidArgument},
 	llm.KindNoModel:      {letterativ1.ModelProblem_KIND_NO_MODEL, connect.CodeFailedPrecondition},
 	llm.KindNoTools:      {letterativ1.ModelProblem_KIND_NO_TOOLS, connect.CodeFailedPrecondition},
+	llm.KindTooSmall:     {letterativ1.ModelProblem_KIND_TOO_SMALL, connect.CodeFailedPrecondition},
 	llm.KindUnknown:      {letterativ1.ModelProblem_KIND_UNSPECIFIED, connect.CodeUnknown},
 }
 
@@ -193,7 +210,7 @@ func modelError(err error) error {
 		}
 		return out
 	}
-	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) {
+	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, chatgpt.ErrNotCallback) {

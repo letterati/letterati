@@ -1,5 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test"
 
+import { computer } from "./computer"
 import { connected } from "./openrouter"
 import { session } from "./session"
 
@@ -153,6 +154,41 @@ test("there is a model for all, and one for each", async ({ page }) => {
   await model(page, "Ferney").click()
   await page.getByRole("option", { name: "Default (swift-2)" }).click()
   await expect(model(page, "Ferney")).toHaveValue("Default (swift-2)")
+  provider.close()
+})
+
+test("agents that share a model share how much it takes", async ({ page }) => {
+  const provider = await connected(page)
+  const rack = await computer([{ id: "goose", context_length: 131_072 }, { id: "heron" }])
+  await page.goto("/admin/models")
+  const add = page.getByRole("group", { name: "OpenAI-compatible API" })
+  await add.getByRole("button", { name: "Connect" }).click()
+  await add.getByLabel("A name for this service").fill("The rack")
+  await add.getByLabel("API address").fill(rack.url)
+  await add.getByRole("button", { name: "Connect" }).click()
+  const service = page.getByRole("group", { name: "The rack" })
+  const length = page.getByLabel("Context length")
+  const choose = async (name: string, to: string) => {
+    await model(page, name).fill(to)
+    await page.getByRole("option", { name: to }).click()
+  }
+  await expect(service).toBeVisible()
+  await expect(length).toHaveCount(0)
+  await choose("Ferney", "goose")
+  await choose("Voltaire", "heron")
+  await expect(length).toHaveCount(2)
+  await expect(service.getByRole("textbox", { name: "Context length heron" })).toHaveValue("")
+  const goose = service.getByRole("textbox", { name: "Context length goose" })
+  await expect(goose).toHaveAttribute("placeholder", "131,072")
+  await choose("Voltaire", "goose")
+  await expect(length).toHaveCount(1)
+  await expect(goose).toBeVisible()
+
+  await service.getByRole("button", { name: "Disconnect" }).click()
+  await service.getByRole("button", { name: "Disconnect The rack" }).click()
+  await expect(model(page, "Voltaire")).toHaveValue(/^Default/)
+  await expect(length).toHaveCount(0)
+  rack.close()
   provider.close()
 })
 

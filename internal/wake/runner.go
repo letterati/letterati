@@ -78,7 +78,7 @@ type Options struct {
 // The models people connect take 128,000 tokens and more. This leaves room
 // for one long message and the answer.
 const (
-	defaultMaxContext = 100_000
+	defaultMaxContext = llm.SumUpAt
 	defaultKeep       = 20_000
 )
 

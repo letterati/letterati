@@ -55,6 +55,9 @@ const (
 	ModelServiceSetUsageProcedure = "/letterati.v1.ModelService/SetUsage"
 	// ModelServiceTryModelProcedure is the fully-qualified name of the ModelService's TryModel RPC.
 	ModelServiceTryModelProcedure = "/letterati.v1.ModelService/TryModel"
+	// ModelServiceSetModelLengthProcedure is the fully-qualified name of the ModelService's
+	// SetModelLength RPC.
+	ModelServiceSetModelLengthProcedure = "/letterati.v1.ModelService/SetModelLength"
 )
 
 // ModelServiceClient is a client for the letterati.v1.ModelService service.
@@ -64,8 +67,8 @@ type ModelServiceClient interface {
 	// and no ModelProblem for a base URL that cannot be one.
 	Connect(context.Context, *connect.Request[v1.ConnectRequest]) (*connect.Response[v1.ConnectResponse], error)
 	// ConnectCompatible connects a server that speaks as OpenAI does, or changes
-	// one. It fails with InvalidArgument and no ModelProblem for an address, a
-	// name or a context length that cannot be one.
+	// one. It fails with InvalidArgument and no ModelProblem for an address or a
+	// name that cannot be one.
 	ConnectCompatible(context.Context, *connect.Request[v1.ConnectCompatibleRequest]) (*connect.Response[v1.ConnectCompatibleResponse], error)
 	// StartChatGPTLogin returns the page on which the owner lets the core use
 	// their ChatGPT subscription. From there the browser goes to this machine's
@@ -79,12 +82,17 @@ type ModelServiceClient interface {
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
-	// SetUsage first tries a compatible provider's model: whether it is there and
-	// calls tools. That takes minutes where a local model has to be loaded. A
-	// usage "search" without a provider and a model chooses none for that.
+	// SetUsage first tries a compatible provider's model: whether it is there,
+	// takes enough and calls tools. That takes minutes where a local model has to
+	// be loaded. A usage "search" without a provider and a model chooses none for
+	// that.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
 	// TryModel does the same for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
+	// SetModelLength says how much a compatible provider's model takes, or takes
+	// that back. It fails with InvalidArgument and no ModelProblem for a length that
+	// cannot be one.
+	SetModelLength(context.Context, *connect.Request[v1.SetModelLengthRequest]) (*connect.Response[v1.SetModelLengthResponse], error)
 }
 
 // NewModelServiceClient constructs a client for the letterati.v1.ModelService service. By default,
@@ -152,6 +160,12 @@ func NewModelServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(modelServiceMethods.ByName("TryModel")),
 			connect.WithClientOptions(opts...),
 		),
+		setModelLength: connect.NewClient[v1.SetModelLengthRequest, v1.SetModelLengthResponse](
+			httpClient,
+			baseURL+ModelServiceSetModelLengthProcedure,
+			connect.WithSchema(modelServiceMethods.ByName("SetModelLength")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -166,6 +180,7 @@ type modelServiceClient struct {
 	listProviderModels *connect.Client[v1.ListProviderModelsRequest, v1.ListProviderModelsResponse]
 	setUsage           *connect.Client[v1.SetUsageRequest, v1.SetUsageResponse]
 	tryModel           *connect.Client[v1.TryModelRequest, v1.TryModelResponse]
+	setModelLength     *connect.Client[v1.SetModelLengthRequest, v1.SetModelLengthResponse]
 }
 
 // GetModels calls letterati.v1.ModelService.GetModels.
@@ -213,6 +228,11 @@ func (c *modelServiceClient) TryModel(ctx context.Context, req *connect.Request[
 	return c.tryModel.CallUnary(ctx, req)
 }
 
+// SetModelLength calls letterati.v1.ModelService.SetModelLength.
+func (c *modelServiceClient) SetModelLength(ctx context.Context, req *connect.Request[v1.SetModelLengthRequest]) (*connect.Response[v1.SetModelLengthResponse], error) {
+	return c.setModelLength.CallUnary(ctx, req)
+}
+
 // ModelServiceHandler is an implementation of the letterati.v1.ModelService service.
 type ModelServiceHandler interface {
 	GetModels(context.Context, *connect.Request[v1.GetModelsRequest]) (*connect.Response[v1.GetModelsResponse], error)
@@ -220,8 +240,8 @@ type ModelServiceHandler interface {
 	// and no ModelProblem for a base URL that cannot be one.
 	Connect(context.Context, *connect.Request[v1.ConnectRequest]) (*connect.Response[v1.ConnectResponse], error)
 	// ConnectCompatible connects a server that speaks as OpenAI does, or changes
-	// one. It fails with InvalidArgument and no ModelProblem for an address, a
-	// name or a context length that cannot be one.
+	// one. It fails with InvalidArgument and no ModelProblem for an address or a
+	// name that cannot be one.
 	ConnectCompatible(context.Context, *connect.Request[v1.ConnectCompatibleRequest]) (*connect.Response[v1.ConnectCompatibleResponse], error)
 	// StartChatGPTLogin returns the page on which the owner lets the core use
 	// their ChatGPT subscription. From there the browser goes to this machine's
@@ -235,12 +255,17 @@ type ModelServiceHandler interface {
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
-	// SetUsage first tries a compatible provider's model: whether it is there and
-	// calls tools. That takes minutes where a local model has to be loaded. A
-	// usage "search" without a provider and a model chooses none for that.
+	// SetUsage first tries a compatible provider's model: whether it is there,
+	// takes enough and calls tools. That takes minutes where a local model has to
+	// be loaded. A usage "search" without a provider and a model chooses none for
+	// that.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
 	// TryModel does the same for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
+	// SetModelLength says how much a compatible provider's model takes, or takes
+	// that back. It fails with InvalidArgument and no ModelProblem for a length that
+	// cannot be one.
+	SetModelLength(context.Context, *connect.Request[v1.SetModelLengthRequest]) (*connect.Response[v1.SetModelLengthResponse], error)
 }
 
 // NewModelServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -304,6 +329,12 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(modelServiceMethods.ByName("TryModel")),
 		connect.WithHandlerOptions(opts...),
 	)
+	modelServiceSetModelLengthHandler := connect.NewUnaryHandler(
+		ModelServiceSetModelLengthProcedure,
+		svc.SetModelLength,
+		connect.WithSchema(modelServiceMethods.ByName("SetModelLength")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.ModelService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ModelServiceGetModelsProcedure:
@@ -324,6 +355,8 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 			modelServiceSetUsageHandler.ServeHTTP(w, r)
 		case ModelServiceTryModelProcedure:
 			modelServiceTryModelHandler.ServeHTTP(w, r)
+		case ModelServiceSetModelLengthProcedure:
+			modelServiceSetModelLengthHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -367,4 +400,8 @@ func (UnimplementedModelServiceHandler) SetUsage(context.Context, *connect.Reque
 
 func (UnimplementedModelServiceHandler) TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.TryModel is not implemented"))
+}
+
+func (UnimplementedModelServiceHandler) SetModelLength(context.Context, *connect.Request[v1.SetModelLengthRequest]) (*connect.Response[v1.SetModelLengthResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.SetModelLength is not implemented"))
 }

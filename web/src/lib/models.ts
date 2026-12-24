@@ -3,6 +3,7 @@ import { QueryClient, useMutation, useQueries, useQuery } from "@tanstack/react-
 
 import { transport } from "@/lib/core"
 import { m } from "@/paraglide/messages"
+import { getLocale } from "@/paraglide/runtime"
 import {
   type GetModelsResponse,
   type ModelProblem,
@@ -28,9 +29,9 @@ export const queries = new QueryClient({
   },
 })
 
-/** What the page knows of a provider, once it has asked. */
-const known = (id: string) =>
-  queries.getQueryData<GetModelsResponse>(settings)?.providers.find((p) => p.id === id)
+/** What the page knows, once it has asked. */
+const told = () => queries.getQueryData<GetModelsResponse>(settings)
+const known = (id: string) => told()?.providers.find((p) => p.id === id)
 
 /** Whether it is a server of the user's choice, which nobody else can say
  * anything about. */
@@ -47,6 +48,9 @@ export const providerName = (id: string) =>
     openrouter: "OpenRouter",
   })[id] ??
   (known(id)?.name || m.problem_no_provider())
+
+/** A number of tokens, for people. */
+export const written = (tokens: number) => tokens.toLocaleString(getLocale())
 
 export const useModels = (options?: { poll: boolean }) =>
   useQuery({
@@ -82,7 +86,7 @@ export const chooseSearch = (to?: { provider: string; model: string }) =>
   api.setUsage({ usage: { id: "search", ...to } })
 
 /** Makes sure of a model that is chosen later on, as the core does when one is
- * chosen: it says why when a compatible provider's does not call tools. */
+ * chosen: it says why when a compatible provider's is of no use to an agent. */
 export const tryModel = async (to: { provider: string; model: string }) => {
   if (isCompatible(to.provider)) await api.tryModel(to)
 }
@@ -156,6 +160,11 @@ export function explain({
     [ModelProblem_Kind.BAD_REQUEST]: m.problem_unknown,
     [ModelProblem_Kind.NO_MODEL]: m.problem_no_model_there,
     [ModelProblem_Kind.NO_TOOLS]: m.problem_no_tools,
+    [ModelProblem_Kind.TOO_SMALL]: m.problem_too_small,
   }[kind]
-  return { text: (text ?? m.problem_unknown)({ provider: called || providerName(id) }), detail }
+  const words = {
+    provider: called || providerName(id),
+    least: written(told()?.smallestContext ?? 0),
+  }
+  return { text: (text ?? m.problem_unknown)(words), detail }
 }
