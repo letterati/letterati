@@ -21,6 +21,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/letterati/letterati/rpc/letterati/space/mcp/v1/mcpv1connect"
 	spacev1 "github.com/letterati/letterati/rpc/letterati/space/v1"
 	"github.com/letterati/letterati/rpc/letterati/space/v1/spacev1connect"
 )
@@ -34,7 +35,7 @@ type Started struct {
 
 // Main runs the command line and returns the exit status.
 func Main(args []string) int {
-	err := errors.New("usage: letterati-spaced start | serve | supervise <directory>")
+	err := errors.New("usage: letterati-spaced start | serve | supervise <directory> | mcp <directory>")
 	switch {
 	case len(args) == 1 && args[0] == "start":
 		var st Started
@@ -45,6 +46,8 @@ func Main(args []string) int {
 		err = serve()
 	case len(args) == 2 && args[0] == "supervise":
 		err = supervise(processDir(args[1]))
+	case len(args) == 2 && args[0] == "mcp":
+		err = serveMCP(processDir(args[1]), os.Stdin, os.Stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -87,7 +90,7 @@ func start() (Started, error) {
 	} else {
 		var old daemonRecord
 		if _, err := readJSON(l.daemonRecord(), &old); err == nil && old.Version == v && answers(l.socket()) == nil {
-			return st, nil
+			return st, linkProgram(l)
 		}
 		if err := replace(l, old); err != nil {
 			return Started{}, err
@@ -124,6 +127,9 @@ func start() (Started, error) {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
+	if err := linkProgram(l); err != nil {
+		return Started{}, err
+	}
 	removeOthers(l)
 	return st, nil
 }
@@ -142,16 +148,45 @@ func replace(l layout, old daemonRecord) error {
 	return fmt.Errorf("the old daemon (pid %d) does not stop", old.PID)
 }
 
+// installed is the name of this binary's file, when it is one of those the core
+// has put there.
+func installed(l layout) (name string, ok bool) {
+	me, err := os.Executable()
+	if err != nil {
+		return "", false
+	}
+	// The home directory may be behind a link, and me is not.
+	bin, err := filepath.EvalSymlinks(l.bin())
+	return filepath.Base(me), err == nil && filepath.Dir(me) == bin
+}
+
+// linkProgram has the link lead to this binary, whatever it led to before. It
+// is never missing meanwhile.
+func linkProgram(l layout) error {
+	me, ok := installed(l)
+	if to, err := os.Readlink(l.program()); !ok || err == nil && to == me {
+		return nil
+	}
+	tmp := l.program() + ".tmp"
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Symlink(me, tmp); err != nil {
+		return err
+	}
+	return os.Rename(tmp, l.program())
+}
+
 // removeOthers deletes the installed daemons of other versions. A command
 // supervised by one goes on: a running program keeps its file.
 func removeOthers(l layout) {
-	me, err := os.Executable()
-	if err != nil || filepath.Dir(me) != l.bin() {
+	me, ok := installed(l)
+	if !ok {
 		return
 	}
 	files, _ := filepath.Glob(filepath.Join(l.bin(), BinaryPrefix+"*"))
 	for _, f := range files {
-		if f != me {
+		if filepath.Base(f) != me {
 			_ = os.Remove(f)
 		}
 	}
@@ -201,13 +236,14 @@ func environment(env []string) []string {
 	return out
 }
 
-// service implements DaemonService.
+// service implements DaemonService and CallService.
 type service struct {
 	l       layout
 	env     []string
 	version string
 	log     *slog.Logger
 	logFile *os.File
+	calls   *calls
 
 	mu        sync.Mutex
 	admin     bool
@@ -239,7 +275,7 @@ func serve() error {
 	if err := writeJSON(l.daemonRecord(), daemonRecord{PID: os.Getpid(), Version: v}); err != nil {
 		return err
 	}
-	s := &service{l: l, env: environment(os.Environ()), version: v, log: slog.New(slog.NewTextHandler(os.Stderr, nil)), logFile: os.Stderr}
+	s := &service{l: l, env: environment(os.Environ()), version: v, log: slog.New(slog.NewTextHandler(os.Stderr, nil)), logFile: os.Stderr, calls: newCalls()}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	// The lock is held, so a socket that is there belongs to nobody.
@@ -255,6 +291,7 @@ func serve() error {
 	}
 	mux := http.NewServeMux()
 	mux.Handle(spacev1connect.NewDaemonServiceHandler(s, connect.WithReadMaxBytes(4<<20)))
+	mux.Handle(mcpv1connect.NewCallServiceHandler(s, connect.WithReadMaxBytes(MaxArguments+4<<10)))
 	// HTTP/2 without TLS: the core's connection is already private, and one
 	// stream carries every call.
 	protocols := &http.Protocols{}

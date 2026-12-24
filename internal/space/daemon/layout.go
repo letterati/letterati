@@ -2,9 +2,10 @@
 // logs in as, and does what the core asks over a unix socket. The core may be
 // away for days: what runs goes on, and the core finds it again by its id.
 //
-// Three commands share the binary. start replaces a daemon of another
+// Four commands share the binary. start replaces a daemon of another
 // version and returns once the new one answers; serve is the daemon itself;
-// supervise watches one command. Each command has its own supervisor, which
+// supervise watches one command; mcp gives a program that a command started
+// the tools the core has for it. Each command has its own supervisor, which
 // writes what happens to files, so commands outlive the daemon: a new daemon
 // finds them by reading those files. Those files are therefore what two
 // versions share: an old supervisor writes what a new daemon reads, and an
@@ -47,7 +48,12 @@ func newLayout() (layout, error) {
 	return layout{home: home, root: filepath.Join(home, Directory)}, nil
 }
 
-func (l layout) bin() string          { return filepath.Join(l.root, "bin") }
+func (l layout) bin() string { return filepath.Join(l.root, "bin") }
+
+// program is a link to the installed daemon, for whatever has to find it after
+// an upgrade too.
+func (l layout) program() string { return filepath.Join(l.bin(), programName) }
+
 func (l layout) run() string          { return filepath.Join(l.root, "run") }
 func (l layout) processes() string    { return filepath.Join(l.root, "processes") }
 func (l layout) socket() string       { return filepath.Join(l.run(), "daemon.sock") }
@@ -88,6 +94,9 @@ func (d processDir) output() string { return filepath.Join(string(d), "output") 
 // first is what the command reads first from its input.
 func (d processDir) first() string { return filepath.Join(string(d), "first-input") }
 func (d processDir) input() string { return filepath.Join(string(d), "input") }
+
+// tools is what `letterati-spaced mcp` reads (Tools).
+func (d processDir) tools() string { return filepath.Join(string(d), "tools.json") }
 
 // stop is there once StopProcess was called: a SIGTERM without it comes from
 // the system, and a supervisor that finds it starts nothing.

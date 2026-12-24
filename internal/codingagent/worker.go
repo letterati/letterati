@@ -296,6 +296,14 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	if err := json.Unmarshal(c.Grants, &open.Grants); err != nil {
 		return time.Time{}, fmt.Errorf("read the grants: %w", err)
 	}
+	id := "coding-" + uuid.Must(uuid.NewV7()).String()
+	tools, err := w.tools(ctx, &open, id)
+	if errors.Is(err, space.ErrNotConnected) || errors.Is(err, space.ErrExclusive) || errors.Is(err, space.ErrNotFound) {
+		return w.Clock.Now().Add(time.Second), nil // as above
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
 	var ch change
 	session, res := d.Begin(open)
 	w.session = session
@@ -311,14 +319,13 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 		return time.Time{}, err
 	}
 
-	id := "coding-" + uuid.Must(uuid.NewV7()).String()
 	_, errorsFile := space.KeptWith(id, "errors")
 	w.offset = 0
 	recorded := false
 	starting, started := context.WithTimeout(ctx, callWithin)
 	defer started()
 	_, err = w.as.Start(starting, in, space.Command{
-		ID: id, Command: d.Command(open, errorsFile), Directory: c.Directory, InitialInput: ch.write, KeepInput: true,
+		ID: id, Command: d.Command(open, errorsFile), Directory: c.Directory, InitialInput: ch.write, KeepInput: true, Tools: tools,
 		Record: func(ctx context.Context, tx pgx.Tx) error {
 			q := dbq.New(tx)
 			if err := q.LockCodingAgent(ctx, w.id); err != nil {

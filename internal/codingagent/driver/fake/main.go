@@ -20,6 +20,12 @@
 //	web <address>          it reads a page: only says so
 //	tool <name> <text>     it uses a tool of the name with the text
 //	asktool <name> <text>  the same, but it asks for approval first
+//	call <name> <JSON>     it uses a tool of the MCP server it was given, with
+//	                       the arguments, as in
+//	                       call room_say {"text":"Hello.","to":["Ada"]}
+//	                       What the tool gives back is the step's output
+//	tools                  it says the names of that server's tools, or "no
+//	                       tools"
 //	plan <a>; <b>; <c>     it plans that: the first is done, the second under
 //	                       way, the others are open
 //	background <command>   it runs the command and goes on without waiting. As
@@ -47,6 +53,10 @@
 // Commands run with `bash -c` in the directory it was started in. When a
 // request is refused, it says "refused" and goes on; Claude Code says it with
 // the reason it was told, Codex hears that as something said meanwhile.
+//
+// An MCP server that it is given, it starts for as long as it runs itself, and
+// the first time it asks for its tools it waits no longer than the programs do.
+// It uses no tool that it would have to search for or ask about.
 //
 // # What it keeps
 //
@@ -103,6 +113,8 @@ type vendor interface {
 	read(a *agent, file string)
 	web(a *agent, address string)
 	tool(a *agent, name, text string, ask bool)
+	call(a *agent, name string, arguments json.RawMessage)
+	tools() string
 	plan(a *agent, items []item)
 	subagent(a *agent, steps []string, background bool)
 	compact(a *agent)
@@ -133,7 +145,7 @@ type failure struct{ kind, text string }
 // instructionWords are the words an instruction begins with.
 var instructionWords = map[string]bool{
 	"say": true, "think": true, "run": true, "ask": true, "edit": true, "askedit": true, "read": true, "web": true,
-	"tool": true, "asktool": true, "plan": true, "background": true, "subagent": true, "sleep": true, "compact": true,
+	"tool": true, "asktool": true, "call": true, "tools": true, "plan": true, "background": true, "subagent": true, "sleep": true, "compact": true,
 	"settings": true, "instructions": true, "heard": true, "fail": true, "die": true,
 }
 
@@ -184,6 +196,10 @@ func play(v vendor, a *agent, steps []string, more func() []string) *failure {
 			v.web(a, rest)
 		case "tool", "asktool":
 			v.tool(a, first, second, word == "asktool")
+		case "call":
+			v.call(a, first, arguments(second))
+		case "tools":
+			v.say(a, v.tools())
 		case "plan":
 			var items []item
 			for i, text := range split(rest) {

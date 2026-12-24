@@ -1,9 +1,11 @@
 package driver_test
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +32,10 @@ var fakes = sync.OnceValues(func() (string, error) {
 })
 
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "room-server" {
+		roomServer()
+		return
+	}
 	code := m.Run()
 	if dir, err := fakes(); err == nil {
 		_ = os.RemoveAll(dir)
@@ -121,6 +127,72 @@ func TestTurn(t *testing.T) {
 		// Not a command of the program's.
 		if e, _ := h.turn("/clear", driver.Settings{}); e.Say != "heard: /clear" {
 			t.Errorf("a slash became %q", e.Say)
+		}
+	})
+}
+
+// roomServer is this program as an MCP server with the tools of a room, which
+// repeats what it is given.
+func roomServer() {
+	in := bufio.NewScanner(os.Stdin)
+	for in.Scan() {
+		var m struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Name      string          `json:"name"`
+				Arguments json.RawMessage `json:"arguments"`
+			} `json:"params"`
+		}
+		_ = json.Unmarshal(in.Bytes(), &m)
+		result := map[string]any{}
+		switch m.Method {
+		case "tools/list":
+			result["tools"] = []any{map[string]any{"name": "room_say"}, map[string]any{"name": "room_history"}}
+		case "tools/call":
+			if m.Params.Name == "room_history" {
+				continue // it takes for ever
+			}
+			result["content"] = []any{map[string]any{"type": "text", "text": os.Args[2] + " " + string(m.Params.Arguments)}}
+			result["isError"] = strings.Contains(string(m.Params.Arguments), "nobody")
+		}
+		if m.ID != nil {
+			b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
+			fmt.Println(string(b))
+		}
+	}
+}
+
+// The tools of the room are there from the start and need no approval, in a
+// conversation that is gone on with too.
+func TestRoomTools(t *testing.T) {
+	both(t, func(t *testing.T, h *host) {
+		h.start(h.open)
+		if e, _ := h.turn("tools", driver.Settings{}); e.Say != "no tools" {
+			t.Errorf("without a server: %q", e.Say)
+		}
+		h.open.Tools = &driver.Tools{Name: "letterati", Command: []string{os.Args[0], "room-server", "it's"}, Has: []string{"room_say", "room_history"}}
+		for range 2 {
+			h.again()
+			e, what := h.turn("call room_say {\"text\":\"Hi.\"}\ncall room_say {\"to\":\"nobody\"}\ntools", driver.Settings{})
+			if e.Say != "room_say, room_history" {
+				t.Errorf("with a server: %q", e.Say)
+			}
+			if has(any1[driver.Asked])(what) {
+				t.Error("it asks")
+			}
+			all := steps(what)
+			if len(all) != 2 || all[0].Name != "room_say" || all[0].Kind != driver.Tool || all[0].State != driver.Done || all[0].Output != `it's {"text":"Hi."}` ||
+				string(all[0].Input) != `{"text":"Hi."}` || all[1].State != driver.Failed {
+				t.Errorf("steps %+v", all)
+			}
+		}
+		from := len(h.what)
+		h.say("call room_history {}\nsay No.", driver.Settings{})
+		h.until("the call", from, did(func(s driver.Step) bool { return s.Name == "room_history" }))
+		h.do(h.s.Stop())
+		if e, _ := h.end(from); e.State != driver.Stopped || h.s.Busy() {
+			t.Errorf("ended with %+v", e)
 		}
 	})
 }

@@ -44,7 +44,7 @@ func codexHello() []any {
 
 func (codex) Begin(o Open) (Session, Result) {
 	s := &codexSession{
-		base: begun(o), Directory: o.Directory, Instructions: o.Instructions,
+		base: begun(o), Directory: o.Directory, Instructions: o.Instructions, Tools: o.Tools,
 		Calls: map[string]codexCall{}, Background: map[string]open{}, Agents: map[string]codexAgent{},
 		Raw: map[string]codexWait{}, Cells: map[string]codexWait{},
 	}
@@ -76,6 +76,7 @@ type codexSession struct {
 	base
 
 	Directory, Instructions string
+	Tools                   *Tools
 	// Calls are the requests to it that it has not answered.
 	Calls map[string]codexCall
 	// Ready says that the thread is there.
@@ -167,6 +168,16 @@ func (s *codexSession) join() {
 	with := map[string]any{}
 	if s.Instructions != "" {
 		with["developerInstructions"] = s.Instructions
+	}
+	if s.Tools != nil {
+		// This is added to the user's configuration for the thread, and not
+		// written into it. Codex would show an MCP server's tools only to a
+		// model that searches for them, or in a script of its: left out of
+		// both, they are there from the start.
+		with["config"] = map[string]any{"mcp_servers": map[string]any{s.Tools.Name: map[string]any{
+			"command": s.Tools.Command[0], "args": s.Tools.Command[1:],
+			"default_tools_approval_mode": "approve", "omit_tools_from": []string{"code_mode", "deferred"},
+		}}}
 	}
 	if s.Name == "" {
 		with["experimentalRawEvents"] = true // only here can it be asked for
@@ -856,7 +867,7 @@ func (c content) text() string {
 
 // item takes in a step; over says that it has ended.
 func (s *codexSession) item(agent string, it *codexItem, over bool) {
-	step, known := codexStep(it)
+	step, known := s.told(it)
 	step.Key, step.Parent = it.ID, agent
 	if o, ok := s.Background[it.ID]; ok && over {
 		delete(s.Background, it.ID)
@@ -905,8 +916,8 @@ func (s *codexSession) item(agent string, it *codexItem, over bool) {
 	}
 }
 
-// codexStep is an item as a step, when it is one that is told of as it comes.
-func codexStep(it *codexItem) (Step, bool) {
+// told is an item as a step, when it is one that is told of as it comes.
+func (s *codexSession) told(it *codexItem) (Step, bool) {
 	state, ok := map[string]State{"inProgress": Running, "failed": Failed, "declined": Stopped}[it.Status]
 	if !ok {
 		state = Done
@@ -940,7 +951,7 @@ func codexStep(it *codexItem) (Step, bool) {
 		}
 		return step, true
 	case "mcpToolCall":
-		return Step{Kind: Tool, State: state, Name: it.Server + "." + it.Tool, Input: it.Arguments, Output: cmp.Or(it.Error.Message, it.Result.Content.text())}, true
+		return Step{Kind: Tool, State: state, Name: s.tool(it.Server, it.Tool), Input: it.Arguments, Output: cmp.Or(it.Error.Message, it.Result.Content.text())}, true
 	case "dynamicToolCall":
 		return Step{Kind: Tool, State: state, Name: it.Tool, Input: it.Arguments, Output: it.Contents.text()}, true
 	case "imageGeneration":
@@ -1079,7 +1090,7 @@ func (s *codexSession) asked(agent string, l *codexLine, line []byte) {
 		ask.Kind, ask.Name, ask.Directory, ask.Input = Tool, "request_permissions", p.Cwd, object(more)
 		wait.Form, wait.Input, unseen = "permissions", p.Permissions, !given(p.Permissions)
 	case l.Method == "mcpServer/elicitation/request" && p.Meta.Kind == "mcp_tool_call":
-		ask.Kind, ask.Name, ask.Input = Tool, p.Server+"."+p.Meta.Tool, p.Meta.Params
+		ask.Kind, ask.Name, ask.Input = Tool, s.tool(p.Server, p.Meta.Tool), p.Meta.Params
 		ask.Scope = ask.Name
 		wait.Form, grants = "tool", []codexGrant{{Server: p.Server, Tool: p.Meta.Tool}}
 		if !given(p.Meta.Params) {

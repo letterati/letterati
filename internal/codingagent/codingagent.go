@@ -11,6 +11,9 @@
 // process and begins another, which goes on with the same session and is told
 // again what the first did not take.
 //
+// It has tools of the core's for its room, which come to the Host by way of the
+// Space's daemon (tools.go).
+//
 // What a program prints is cleaned and cut before it is kept (step.go), and
 // never logged.
 package codingagent
@@ -65,7 +68,11 @@ type Host struct {
 }
 
 // New returns a Host; Run does what there is to do.
-func New(o Options) *Host { return &Host{Options: o} }
+func New(o Options) *Host {
+	h := &Host{Options: o}
+	o.Spaces.OnCall(h.call)
+	return h
+}
 
 // Run gives each coding agent that has anything to do a goroutine of its own
 // until ctx ends. The programs go on without it.
