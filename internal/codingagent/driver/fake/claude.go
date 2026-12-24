@@ -22,6 +22,7 @@ type claudeInput struct{ id, text string }
 type claude struct {
 	session, appended string
 	cwd               string
+	server            *server
 
 	mu            sync.Mutex
 	inputs        []string // the ids of all the session had
@@ -84,6 +85,13 @@ func claudeMain(args []string) {
 	}
 	_ = json.Unmarshal([]byte(at("--settings")), &flags)
 	c.allowed = flags.Permissions.Allow
+	var given struct {
+		Servers map[string]serverConfig `json:"mcpServers"`
+	}
+	_ = json.Unmarshal([]byte(at("--mcp-config")), &given)
+	if c.server = serve(given.Servers); c.server != nil && !given.Servers[c.server.name].Always {
+		c.server = nil
+	}
 	if id := at("--resume"); id != "" {
 		c.session = id
 		var kept claudeSession
@@ -650,6 +658,29 @@ func (c *claude) tool(a *agent, name, text string, ask bool) {
 	}
 	c.gave(a, id, name+" had "+text, false, nil, nil)
 }
+
+func (c *claude) call(a *agent, name string, arguments json.RawMessage) {
+	of := "none"
+	if c.server != nil {
+		of = c.server.name
+	}
+	full := "mcp__" + of + "__" + name
+	input := obj{}
+	_ = json.Unmarshal(arguments, &input)
+	id := c.use(a, full, input)
+	if ok, reason := c.allow(a, id, full, input, ""); !ok {
+		c.denied(a, id, reason)
+		return
+	}
+	text, failed := c.server.call(a.ctx, name, arguments)
+	if a.ctx.Err() != nil {
+		c.stopped(a, id)
+		return
+	}
+	c.gave(a, id, text, failed, nil, nil)
+}
+
+func (c *claude) tools() string { return c.server.has() }
 
 func (c *claude) plan(a *agent, items []item) {
 	todos := []obj{}
