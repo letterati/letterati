@@ -7,8 +7,10 @@ import { SystemService, type WatchResponse } from "@rpc/letterati/v1/system_pb"
 
 import { store } from "./store"
 import { follow } from "./stream"
+import { uuid } from "./uuid"
 
-export const transport = createConnectTransport({ baseUrl: `${location.origin}/rpc` })
+export const baseUrl = `${location.origin}/rpc`
+export const transport = createConnectTransport({ baseUrl })
 const auth = createClient(AuthService, transport)
 const system = createClient(SystemService, transport)
 
@@ -17,6 +19,9 @@ export type Core =
   | { state: "connected"; version: string; migration: number; startedAt: number }
   | { state: "lost" }
   | { state: "logged-out" }
+
+/** What the core knows this page by, until it is loaded anew. */
+export const pageId = uuid()
 
 /** The one stream there is of the core, so that many tabs find room in the
  * few connections a browser opens to one address. */
@@ -30,7 +35,7 @@ export const listen = (heard: (told: WatchResponse) => void) => void listeners.p
 
 const core = store<Core>({ state: "connecting" }, () => {
   stream = follow({
-    open: (signal) => system.watch({ after: last }, { signal }),
+    open: (signal) => system.watch({ after: last, pageId }, { signal }),
     heard(told) {
       last = told.lastEvent
       for (const heard of listeners) heard(told)
@@ -52,6 +57,7 @@ const core = store<Core>({ state: "connecting" }, () => {
 })
 
 export const useCore = core.use
+export const isLoggedOut = () => core.get().state === "logged-out"
 
 /** One browser has one session, so its other tabs hear of it at once. The core
  * would tell them too, with its next heartbeat. */

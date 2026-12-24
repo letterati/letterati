@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react"
 import { api } from "@/lib/agents"
 import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
+import { chime, setSound, useSound } from "@/lib/sound"
 import { Card, Line, lineOf, pressable, Page } from "@/page"
 import { m } from "@/paraglide/messages"
 import { locales } from "@/paraglide/runtime"
@@ -42,6 +43,22 @@ function Settings() {
               api.setLanguage({ language: next }).catch(() => {})
             }}
           />
+        </Line>
+        <Line label={m.settings_sound()} note={m.settings_sound_note()}>
+          <span className="ml-auto flex gap-3">
+            <Button variant="outline" className="max-md:h-11" onClick={() => void chime()}>
+              {m.settings_sound_play()}
+            </Button>
+            <Choice
+              label={m.settings_sound()}
+              value={useSound() ? "on" : "off"}
+              options={[
+                ["on", m.settings_sound_on()],
+                ["off", m.settings_sound_off()],
+              ]}
+              onChange={(next) => setSound(next === "on")}
+            />
+          </span>
         </Line>
         <Line label={m.settings_login()}>
           <Button

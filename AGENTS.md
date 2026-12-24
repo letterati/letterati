@@ -22,6 +22,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
 | `internal/memory` | What an agent keeps for itself, a list and documents, and the search of what was said |
 | `internal/models` | Which providers are connected, and which model serves which use, by default and for an agent |
+| `internal/presence` | Whether the user is at a page, as the pages report it, and which page makes a sound; kept in memory |
 | `internal/prompt` | Every word the core says to a model, in each language, in `text/` |
 | `internal/reminders` | What agents want to be woken for, and when, and the daily one that each has from the start |
 | `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room |
@@ -85,6 +86,7 @@ mise run ci         # everything, before every commit
 - A link that looks like a button is a `Link` with `buttonVariants(...)`. Base UI's `Button` rendered as a link is announced as a button.
 - **No text in components.** Every word goes in `web/messages/`, in every language at once, and is used as `m.some_name()`.
 - What the core has to tell goes through one stream, `SystemService.Watch`. Over plain HTTP a browser opens six connections to one address for all its tabs together, and a second stream for each page soon leaves none to send anything with.
+- Whether the user is at a page is told by `web/src/lib/presence.ts` alone, and only what they do with their hands counts. A page that does something by itself must not pass for them.
 - The core serves the pages under a strict policy (`internal/server`): no inline scripts, nothing from other origins. `mise run dev` does not apply it; the browser tests do.
 - The design system is source in `web/packages`, and a change to it shows in the dev server at once. The fonts are files, not source: Latin in `web/vendor`, Simplified Chinese in `web/packages/fonts-sc`, 13 MB that every new version adds to the history again.
 - New dependencies wait two weeks after their release (`minimumReleaseAge`).
