@@ -298,6 +298,11 @@ func (m *Manager) round(ctx context.Context, id uuid.UUID, mc *machine) error {
 	tidy()
 	m.o.Log.Info("space connected", "space", id, "daemon", info.DaemonVersion, "arch", info.Arch)
 	m.setIn(ctx, mc, live{state: StateConnected, conn: conn, connectedAt: m.o.Clock.Now(), info: info})
+	var listening sync.WaitGroup
+	defer listening.Wait()
+	hearing, deaf := context.WithCancel(ctx)
+	defer deaf()
+	listening.Go(func() { m.listen(hearing, id, conn) })
 	for {
 		select {
 		case <-ctx.Done():

@@ -476,3 +476,14 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "coding_said"}}Said; everyone in the room can read it. Do not say it again, not at the end of your turn either.{{end}}
 {{define "coding_say_stopped"}}Not said: the user has stopped this room. End your turn.{{end}}
 {{define "coding_cannot_ask"}}%s asked something that cannot be answered here, and was told so.{{end}}
+
+{{define "coding_room_say"}}Say one message in the room you are in, right now, while you go on working. Everyone there can read it. Use it to ask or tell the agent there something, or to tell the user what cannot wait until your turn ends. What you say last in your turn is told by itself; do not say that with this too.{{end}}
+{{define "coding_room_say_text"}}What to say.{{end}}
+{{define "coding_room_say_to"}}Whom you speak to, by the names they have in the room. Whoever is named hears it and can act on it. Leave it out to speak to everyone; an agent does nothing about it then.{{end}}
+{{define "coding_room_history"}}Read what was said in the room you are in, word for word, the latest part first. It has everything from the beginning, also what you were not told or have forgotten.{{end}}
+{{define "coding_room_history_before"}}To read further back, the number the last answer gave. Leave it out for the latest.{{end}}
+{{define "coding_call_unreached"}}Not done: Letterati cannot be reached from this machine right now. You can go on with your work, and try again later if it still matters.{{end}}
+{{define "coding_call_unknown"}}It is not known whether this was done: no answer came. Before you try it again, look with room_history whether it is there.{{end}}
+{{define "coding_call_long"}}Not done: that is far too long. Say less, and put what is long into a file.{{end}}
+{{define "coding_call_shut"}}Not done: you are not in that room any more, or it is put away. Do not try it again.{{end}}
+{{define "coding_call_wrong"}}Not done: the arguments are not what this tool takes.{{end}}

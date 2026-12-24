@@ -77,7 +77,7 @@ func (q *Queries) ClearCodingProblem(ctx context.Context, id uuid.UUID) error {
 }
 
 const codingAgentsIn = `-- name: CodingAgentsIn :many
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
     EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
 WHERE m.conversation_id = ANY($1::uuid[])
@@ -119,6 +119,7 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 			&i.CodingAgent.StoppingAt,
 			&i.CodingAgent.Revision,
 			&i.CodingAgent.CreatedAt,
+			&i.CodingAgent.Credential,
 			&i.ConversationID,
 			&i.Space,
 			&i.Exclusive,
@@ -446,7 +447,7 @@ func (q *Queries) EndCodingTurn(ctx context.Context, arg EndCodingTurnParams) (i
 }
 
 const getCodingAgent = `-- name: GetCodingAgent :one
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
     EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive
 FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
@@ -486,6 +487,7 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.CodingAgent.StoppingAt,
 		&i.CodingAgent.Revision,
 		&i.CodingAgent.CreatedAt,
+		&i.CodingAgent.Credential,
 		&i.MemberID,
 		&i.ConversationID,
 		&i.Stopped,

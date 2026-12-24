@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -136,6 +137,9 @@ type Fixture struct {
 	Bell    *bell.Bell
 	// KeyFile is the vault's, which the next core Core starts opens.
 	KeyFile string
+	// Log is where the cores log to; the test's output unless it is changed
+	// before one starts.
+	Log io.Writer
 	// ID is the Space Attach or Connect added, Agent the one Connect gave it
 	// to.
 	ID    uuid.UUID
@@ -149,7 +153,7 @@ type Fixture struct {
 func New(t *testing.T) *Fixture {
 	t.Helper()
 	m := testssh.New(t)
-	f := &Fixture{T: t, Machine: m, Wire: newWire(t, net.JoinHostPort(m.Host, strconv.Itoa(m.Port))), Pool: testpg.Pool(t), Bell: &bell.Bell{}, KeyFile: filepath.Join(t.TempDir(), "key")}
+	f := &Fixture{T: t, Machine: m, Wire: newWire(t, net.JoinHostPort(m.Host, strconv.Itoa(m.Port))), Pool: testpg.Pool(t), Bell: &bell.Bell{}, Log: t.Output(), KeyFile: filepath.Join(t.TempDir(), "key")}
 	f.Agent = f.NewAgent()
 	f.Core(0)
 	return f
@@ -178,7 +182,7 @@ func (f *Fixture) Core(build int) {
 	if err != nil {
 		f.T.Fatal(err)
 	}
-	log := slog.New(slog.NewTextHandler(f.T.Output(), nil))
+	log := slog.New(slog.NewTextHandler(f.Log, nil))
 	v, err := vault.Open(f.KeyFile, log)
 	if err != nil {
 		f.T.Fatal(err)

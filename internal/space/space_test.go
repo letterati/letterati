@@ -658,7 +658,7 @@ func TestInstallInterrupted(t *testing.T) {
 	}
 	f.Await(space.StateConnected)
 	time.Sleep(500 * time.Millisecond) // what was cut off cleans up after itself
-	if got := f.Machine.Root("ls -A " + f.Machine.Home + "/.letterati/bin"); !strings.HasPrefix(got, "spaced-") || strings.Contains(got, "\n") {
+	if got := f.Machine.Root("ls -A " + f.Machine.Home + "/.letterati/bin"); !strings.HasPrefix(got, "letterati-spaced\nspaced-") || strings.Count(got, "\n") != 1 {
 		t.Errorf("installed: %q", got)
 	}
 }

@@ -60,6 +60,7 @@ type CodingAgent struct {
 	StoppingAt *time.Time
 	Revision   int64
 	CreatedAt  time.Time
+	Credential uuid.UUID
 }
 
 type CodingRequest struct {

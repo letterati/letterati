@@ -40,3 +40,11 @@ func CodingPhrases(language string) driver.Phrases {
 		HeardBefore: v.Say("coding_heard_before"), CannotAsk: v.Say("coding_cannot_ask"),
 	}
 }
+
+// CodingCalls are what the program that has a coding agent's tools answers by
+// itself, when the core cannot: that the core never had the call, that nobody
+// knows what came of it, and that there is too much in it.
+func CodingCalls(language string) (unreached, unknown, long string) {
+	v := Voice{Language: language}
+	return v.Say("coding_call_unreached"), v.Say("coding_call_unknown"), v.Say("coding_call_long")
+}

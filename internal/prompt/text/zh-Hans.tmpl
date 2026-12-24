@@ -476,3 +476,14 @@ Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。�
 {{define "coding_said"}}已经说了，聊天室里的人都看得到。不要再说一遍，这一轮结束的时候也不要。{{end}}
 {{define "coding_say_stopped"}}没有说：用户让这个聊天室停下了。结束这一轮。{{end}}
 {{define "coding_cannot_ask"}}%s 问了一件在这里没法回答的事，已经告诉它了。{{end}}
+
+{{define "coding_room_say"}}在你所在的聊天室里马上说一条消息，说完接着干活。那里的人都看得到。要问那里的 Agent、要告诉它什么，或者有等不到这一轮结束的事要告诉用户，就用它。你在一轮最后说的话会自动发出去，不要再用它说一遍。{{end}}
+{{define "coding_room_say_text"}}要说的话。{{end}}
+{{define "coding_room_say_to"}}对谁说，写他们在聊天室里的名字。点到名的会听到，也会去做。对大家说就不写；那样 Agent 不会为这句话做什么。{{end}}
+{{define "coding_room_history"}}读你所在的聊天室里说过的原话，先给最近的一段。从头到尾都有，包括没有告诉过你的和你已经忘了的。{{end}}
+{{define "coding_room_history_before"}}往前接着读，就写上次结果里给的数字；读最近的就不写。{{end}}
+{{define "coding_call_unreached"}}没有做：现在从这台机器连不上 Letterati。你可以接着干活，如果之后还需要，再试一次。{{end}}
+{{define "coding_call_unknown"}}不知道这件事做了没有：没有收到回答。再试之前，先用 room_history 看看是不是已经有了。{{end}}
+{{define "coding_call_long"}}没有做：太长了。说短一点，长的内容写到文件里。{{end}}
+{{define "coding_call_shut"}}没有做：你已经不在那个聊天室里了，或者它已经收起来了。不要再试。{{end}}
+{{define "coding_call_wrong"}}没有做：参数不是这个工具要的样子。{{end}}

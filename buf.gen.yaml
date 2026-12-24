@@ -19,4 +19,4 @@ plugins:
     # Its enums are not plain type annotations, which our own code is held to.
     opt: [target=ts, ts_nocheck=true]
     # Only the core speaks to a Space's daemon.
-    exclude_types: [letterati.space.v1]
+    exclude_types: [letterati.space.v1, letterati.space.mcp.v1]

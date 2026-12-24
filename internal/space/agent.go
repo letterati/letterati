@@ -299,6 +299,8 @@ type Command struct {
 	// KeepInput keeps it open for WriteInput.
 	InitialInput []byte
 	KeepInput    bool
+	// Tools are for what the command starts with ToolsCommand; empty for none.
+	Tools []byte
 	// Timeout ends it; zero means no limit.
 	Timeout time.Duration
 	// Record writes down what the caller keeps of the command, in the
@@ -333,7 +335,7 @@ func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, 
 	if err := a.record(ctx, space, c); err != nil {
 		return Process{}, err
 	}
-	req := &spacev1.StartProcessRequest{Id: c.ID, Command: c.Command, Directory: c.Directory, InitialInput: c.InitialInput, Input: c.KeepInput}
+	req := &spacev1.StartProcessRequest{Id: c.ID, Command: c.Command, Directory: c.Directory, InitialInput: c.InitialInput, Input: c.KeepInput, Tools: c.Tools}
 	if c.Timeout > 0 {
 		req.Timeout = durationpb.New(c.Timeout)
 	}
