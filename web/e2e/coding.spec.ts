@@ -363,6 +363,15 @@ test("the coding agent is named directly, on a phone too", async ({ page, browse
   await expect(addressed(small, "Ferney")).toBeVisible()
   expect(await wider(small)).toBe(0)
   await phone.close()
+
+  // There is one way to stop, for both of them.
+  await box(page).pressSequentially("@codex run sleep 600")
+  await box(page).press("Enter")
+  await expect(page.locator("form").getByText("Running sleep 600")).toBeVisible()
+  await button(page, "Stop").click()
+  await expect(turns(page).last()).toContainText("Stopped")
+  await expect(log(page).getByText("You stopped the room")).toBeVisible()
+  await expect(button(page, "Stop")).toHaveCount(0)
   close()
 })
 
