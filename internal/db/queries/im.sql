@@ -34,7 +34,7 @@ UPDATE im_accounts SET peer_id = NULL, peer_name = '', peer_handle = '', paired_
 UPDATE im_accounts SET cursor = @cursor WHERE id = @id;
 
 -- name: SetIMSpoke :exec
-UPDATE im_accounts SET spoke_at = @now::timestamptz WHERE id = @id;
+UPDATE im_accounts SET spoke_at = GREATEST(spoke_at, @at::timestamptz) WHERE id = @id;
 
 -- name: SetIMProblem :execrows
 -- Of a credential that has been replaced meanwhile nobody wants to know.

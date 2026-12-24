@@ -93,6 +93,21 @@ func TestOnlyWhoDoesSomethingIsThere(t *testing.T) {
 	w.is(false, "behind another tab")
 }
 
+func TestWhoSpeaksElsewhereHasLeft(t *testing.T) {
+	w := newWorld(t, nil)
+	p := w.tab()
+	p.use()
+	w.passes(5*time.Second, p)
+	w.Elsewhere(w.clock.Now())
+	w.is(false, "after they spoke elsewhere")
+	w.passes(time.Minute, p)
+	w.is(false, "at a page that is still open")
+	p.use()
+	w.is(true, "back again")
+	w.Elsewhere(w.clock.Now().Add(-time.Second))
+	w.is(true, "when it is told late")
+}
+
 func TestAPageGoesAway(t *testing.T) {
 	w := newWorld(t, nil)
 	p, other := w.tab(), w.tab()
