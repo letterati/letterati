@@ -36,6 +36,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
@@ -170,9 +171,10 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: attached,
 		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity()},
 	})
-	bots := telegram.New(cfg.Telegram.API)
+	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
-	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: bots}})
+	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
+	scans := lark.NewScans(larks, messaging, log)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
@@ -191,9 +193,10 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { coding.Run(ctx) })
 	awake.Go(func() { attached.Run(ctx) })
 	awake.Go(func() { messaging.Run(ctx) })
+	awake.Go(func() { scans.Run(ctx) })
 	awake.Go(func() { pages.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Files: attached, Telegram: bots, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Files: attached, Telegram: bots, Lark: scans, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}

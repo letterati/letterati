@@ -39,6 +39,11 @@ const (
 	// IMServiceConnectTelegramProcedure is the fully-qualified name of the IMService's ConnectTelegram
 	// RPC.
 	IMServiceConnectTelegramProcedure = "/letterati.v1.IMService/ConnectTelegram"
+	// IMServiceBeginLarkScanProcedure is the fully-qualified name of the IMService's BeginLarkScan RPC.
+	IMServiceBeginLarkScanProcedure = "/letterati.v1.IMService/BeginLarkScan"
+	// IMServiceChooseIMPlatformProcedure is the fully-qualified name of the IMService's
+	// ChooseIMPlatform RPC.
+	IMServiceChooseIMPlatformProcedure = "/letterati.v1.IMService/ChooseIMPlatform"
 	// IMServiceCreateIMLinkProcedure is the fully-qualified name of the IMService's CreateIMLink RPC.
 	IMServiceCreateIMLinkProcedure = "/letterati.v1.IMService/CreateIMLink"
 	// IMServiceUnpairIMProcedure is the fully-qualified name of the IMService's UnpairIM RPC.
@@ -58,6 +63,14 @@ type IMServiceClient interface {
 	// Telegram has said whose it is. A new token of the bot it has changes nothing
 	// else; another bot takes the place of the one before.
 	ConnectTelegram(context.Context, *connect.Request[v1.ConnectTelegramRequest]) (*connect.Response[v1.ConnectTelegramResponse], error)
+	// BeginLarkScan begins an attempt to give an agent an account on Lark, unless one
+	// is waiting: the user scans a code, and a bot is made for them there. It goes on
+	// without any page. IMPlatform.scan tells how it stands, and once it is over the
+	// account is there, with the user paired, in the place of any before it.
+	BeginLarkScan(context.Context, *connect.Request[v1.BeginLarkScanRequest]) (*connect.Response[v1.BeginLarkScanResponse], error)
+	// ChooseIMPlatform sets where an agent writes of its own accord. The user has to
+	// be paired with it there.
+	ChooseIMPlatform(context.Context, *connect.Request[v1.ChooseIMPlatformRequest]) (*connect.Response[v1.ChooseIMPlatformResponse], error)
 	// CreateIMLink makes a link by which the user shows who they are on a platform:
 	// whoever opens it is the user there. It works once, and the ones before it do
 	// not any more. Whoever is paired stays so until it is opened.
@@ -95,6 +108,18 @@ func NewIMServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...c
 			connect.WithSchema(iMServiceMethods.ByName("ConnectTelegram")),
 			connect.WithClientOptions(opts...),
 		),
+		beginLarkScan: connect.NewClient[v1.BeginLarkScanRequest, v1.BeginLarkScanResponse](
+			httpClient,
+			baseURL+IMServiceBeginLarkScanProcedure,
+			connect.WithSchema(iMServiceMethods.ByName("BeginLarkScan")),
+			connect.WithClientOptions(opts...),
+		),
+		chooseIMPlatform: connect.NewClient[v1.ChooseIMPlatformRequest, v1.ChooseIMPlatformResponse](
+			httpClient,
+			baseURL+IMServiceChooseIMPlatformProcedure,
+			connect.WithSchema(iMServiceMethods.ByName("ChooseIMPlatform")),
+			connect.WithClientOptions(opts...),
+		),
 		createIMLink: connect.NewClient[v1.CreateIMLinkRequest, v1.CreateIMLinkResponse](
 			httpClient,
 			baseURL+IMServiceCreateIMLinkProcedure,
@@ -124,12 +149,14 @@ func NewIMServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...c
 
 // iMServiceClient implements IMServiceClient.
 type iMServiceClient struct {
-	listIMPlatforms *connect.Client[v1.ListIMPlatformsRequest, v1.ListIMPlatformsResponse]
-	connectTelegram *connect.Client[v1.ConnectTelegramRequest, v1.ConnectTelegramResponse]
-	createIMLink    *connect.Client[v1.CreateIMLinkRequest, v1.CreateIMLinkResponse]
-	unpairIM        *connect.Client[v1.UnpairIMRequest, v1.UnpairIMResponse]
-	disconnectIM    *connect.Client[v1.DisconnectIMRequest, v1.DisconnectIMResponse]
-	listUndelivered *connect.Client[v1.ListUndeliveredRequest, v1.ListUndeliveredResponse]
+	listIMPlatforms  *connect.Client[v1.ListIMPlatformsRequest, v1.ListIMPlatformsResponse]
+	connectTelegram  *connect.Client[v1.ConnectTelegramRequest, v1.ConnectTelegramResponse]
+	beginLarkScan    *connect.Client[v1.BeginLarkScanRequest, v1.BeginLarkScanResponse]
+	chooseIMPlatform *connect.Client[v1.ChooseIMPlatformRequest, v1.ChooseIMPlatformResponse]
+	createIMLink     *connect.Client[v1.CreateIMLinkRequest, v1.CreateIMLinkResponse]
+	unpairIM         *connect.Client[v1.UnpairIMRequest, v1.UnpairIMResponse]
+	disconnectIM     *connect.Client[v1.DisconnectIMRequest, v1.DisconnectIMResponse]
+	listUndelivered  *connect.Client[v1.ListUndeliveredRequest, v1.ListUndeliveredResponse]
 }
 
 // ListIMPlatforms calls letterati.v1.IMService.ListIMPlatforms.
@@ -140,6 +167,16 @@ func (c *iMServiceClient) ListIMPlatforms(ctx context.Context, req *connect.Requ
 // ConnectTelegram calls letterati.v1.IMService.ConnectTelegram.
 func (c *iMServiceClient) ConnectTelegram(ctx context.Context, req *connect.Request[v1.ConnectTelegramRequest]) (*connect.Response[v1.ConnectTelegramResponse], error) {
 	return c.connectTelegram.CallUnary(ctx, req)
+}
+
+// BeginLarkScan calls letterati.v1.IMService.BeginLarkScan.
+func (c *iMServiceClient) BeginLarkScan(ctx context.Context, req *connect.Request[v1.BeginLarkScanRequest]) (*connect.Response[v1.BeginLarkScanResponse], error) {
+	return c.beginLarkScan.CallUnary(ctx, req)
+}
+
+// ChooseIMPlatform calls letterati.v1.IMService.ChooseIMPlatform.
+func (c *iMServiceClient) ChooseIMPlatform(ctx context.Context, req *connect.Request[v1.ChooseIMPlatformRequest]) (*connect.Response[v1.ChooseIMPlatformResponse], error) {
+	return c.chooseIMPlatform.CallUnary(ctx, req)
 }
 
 // CreateIMLink calls letterati.v1.IMService.CreateIMLink.
@@ -170,6 +207,14 @@ type IMServiceHandler interface {
 	// Telegram has said whose it is. A new token of the bot it has changes nothing
 	// else; another bot takes the place of the one before.
 	ConnectTelegram(context.Context, *connect.Request[v1.ConnectTelegramRequest]) (*connect.Response[v1.ConnectTelegramResponse], error)
+	// BeginLarkScan begins an attempt to give an agent an account on Lark, unless one
+	// is waiting: the user scans a code, and a bot is made for them there. It goes on
+	// without any page. IMPlatform.scan tells how it stands, and once it is over the
+	// account is there, with the user paired, in the place of any before it.
+	BeginLarkScan(context.Context, *connect.Request[v1.BeginLarkScanRequest]) (*connect.Response[v1.BeginLarkScanResponse], error)
+	// ChooseIMPlatform sets where an agent writes of its own accord. The user has to
+	// be paired with it there.
+	ChooseIMPlatform(context.Context, *connect.Request[v1.ChooseIMPlatformRequest]) (*connect.Response[v1.ChooseIMPlatformResponse], error)
 	// CreateIMLink makes a link by which the user shows who they are on a platform:
 	// whoever opens it is the user there. It works once, and the ones before it do
 	// not any more. Whoever is paired stays so until it is opened.
@@ -203,6 +248,18 @@ func NewIMServiceHandler(svc IMServiceHandler, opts ...connect.HandlerOption) (s
 		connect.WithSchema(iMServiceMethods.ByName("ConnectTelegram")),
 		connect.WithHandlerOptions(opts...),
 	)
+	iMServiceBeginLarkScanHandler := connect.NewUnaryHandler(
+		IMServiceBeginLarkScanProcedure,
+		svc.BeginLarkScan,
+		connect.WithSchema(iMServiceMethods.ByName("BeginLarkScan")),
+		connect.WithHandlerOptions(opts...),
+	)
+	iMServiceChooseIMPlatformHandler := connect.NewUnaryHandler(
+		IMServiceChooseIMPlatformProcedure,
+		svc.ChooseIMPlatform,
+		connect.WithSchema(iMServiceMethods.ByName("ChooseIMPlatform")),
+		connect.WithHandlerOptions(opts...),
+	)
 	iMServiceCreateIMLinkHandler := connect.NewUnaryHandler(
 		IMServiceCreateIMLinkProcedure,
 		svc.CreateIMLink,
@@ -233,6 +290,10 @@ func NewIMServiceHandler(svc IMServiceHandler, opts ...connect.HandlerOption) (s
 			iMServiceListIMPlatformsHandler.ServeHTTP(w, r)
 		case IMServiceConnectTelegramProcedure:
 			iMServiceConnectTelegramHandler.ServeHTTP(w, r)
+		case IMServiceBeginLarkScanProcedure:
+			iMServiceBeginLarkScanHandler.ServeHTTP(w, r)
+		case IMServiceChooseIMPlatformProcedure:
+			iMServiceChooseIMPlatformHandler.ServeHTTP(w, r)
 		case IMServiceCreateIMLinkProcedure:
 			iMServiceCreateIMLinkHandler.ServeHTTP(w, r)
 		case IMServiceUnpairIMProcedure:
@@ -256,6 +317,14 @@ func (UnimplementedIMServiceHandler) ListIMPlatforms(context.Context, *connect.R
 
 func (UnimplementedIMServiceHandler) ConnectTelegram(context.Context, *connect.Request[v1.ConnectTelegramRequest]) (*connect.Response[v1.ConnectTelegramResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.IMService.ConnectTelegram is not implemented"))
+}
+
+func (UnimplementedIMServiceHandler) BeginLarkScan(context.Context, *connect.Request[v1.BeginLarkScanRequest]) (*connect.Response[v1.BeginLarkScanResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.IMService.BeginLarkScan is not implemented"))
+}
+
+func (UnimplementedIMServiceHandler) ChooseIMPlatform(context.Context, *connect.Request[v1.ChooseIMPlatformRequest]) (*connect.Response[v1.ChooseIMPlatformResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.IMService.ChooseIMPlatform is not implemented"))
 }
 
 func (UnimplementedIMServiceHandler) CreateIMLink(context.Context, *connect.Request[v1.CreateIMLinkRequest]) (*connect.Response[v1.CreateIMLinkResponse], error) {

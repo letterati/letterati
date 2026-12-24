@@ -17,6 +17,7 @@ import (
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/presence"
@@ -49,6 +50,8 @@ type Options struct {
 	IM     *im.Service
 	// Telegram checks the bots that are to be connected.
 	Telegram *telegram.Telegram
+	// Lark are the codes that are scanned to make a bot there.
+	Lark *lark.Scans
 	// Presence is told by the pages whether the user is there.
 	Presence *presence.Service
 	// Bell rings when there is something new for the pages that watch.

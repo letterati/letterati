@@ -24,6 +24,8 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/lark"
+	"github.com/letterati/letterati/internal/im/lark/larktest"
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/im/telegram/telegramtest"
 	"github.com/letterati/letterati/internal/models"
@@ -52,6 +54,8 @@ type core struct {
 	// their storage.
 	files *files.Store
 	bots  *telegramtest.Server
+	larks *larktest.Server
+	scans *lark.Scans
 	im    *im.Service
 	pages *presence.Service
 	ring  *bell.Bell
@@ -77,10 +81,14 @@ func serve(t *testing.T) *core {
 	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: kept})
 	bots := telegramtest.New(t)
 	tg := telegram.New(bots.URL)
+	larks := larktest.New(clk.Now)
+	t.Cleanup(larks.Close)
+	lk := lark.New(larks.URL, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
-	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: tg}})
+	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: tg, lark.Platform: lk}})
+	scans := lark.NewScans(lk, messaging, log)
 	o := rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Presence: pages, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
+		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", rpcapi.Handler(o))
@@ -91,7 +99,7 @@ func serve(t *testing.T) *core {
 	mux.Handle("/broken"+rpcapi.FilesPath, http.StripPrefix("/broken", rpcapi.Files(o)))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk, pool, kept, bots, messaging, pages, ring}
+	return &core{srv, a, clk, pool, kept, bots, larks, scans, messaging, pages, ring}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.

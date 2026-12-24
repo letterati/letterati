@@ -34,6 +34,11 @@ const (
 	IMProblem_IM_PROBLEM_DIVERTED IMProblem = 3
 	// The platform cannot be reached.
 	IMProblem_IM_PROBLEM_AWAY IMProblem = 4
+	// The account was switched off on the platform.
+	IMProblem_IM_PROBLEM_DISABLED IMProblem = 5
+	// Somebody there, such as the administrator of the user's organisation, has yet
+	// to allow it.
+	IMProblem_IM_PROBLEM_UNAPPROVED IMProblem = 6
 )
 
 // Enum value maps for IMProblem.
@@ -44,6 +49,8 @@ var (
 		2: "IM_PROBLEM_ELSEWHERE",
 		3: "IM_PROBLEM_DIVERTED",
 		4: "IM_PROBLEM_AWAY",
+		5: "IM_PROBLEM_DISABLED",
+		6: "IM_PROBLEM_UNAPPROVED",
 	}
 	IMProblem_value = map[string]int32{
 		"IM_PROBLEM_UNSPECIFIED": 0,
@@ -51,6 +58,8 @@ var (
 		"IM_PROBLEM_ELSEWHERE":   2,
 		"IM_PROBLEM_DIVERTED":    3,
 		"IM_PROBLEM_AWAY":        4,
+		"IM_PROBLEM_DISABLED":    5,
+		"IM_PROBLEM_UNAPPROVED":  6,
 	}
 )
 
@@ -79,6 +88,64 @@ func (x IMProblem) Number() protoreflect.EnumNumber {
 // Deprecated: Use IMProblem.Descriptor instead.
 func (IMProblem) EnumDescriptor() ([]byte, []int) {
 	return file_letterati_v1_im_proto_rawDescGZIP(), []int{0}
+}
+
+type IMScan_State int32
+
+const (
+	IMScan_STATE_UNSPECIFIED IMScan_State = 0
+	IMScan_STATE_WAITING     IMScan_State = 1
+	// Nobody scanned it in time.
+	IMScan_STATE_EXPIRED IMScan_State = 2
+	// The user did not agree.
+	IMScan_STATE_DECLINED IMScan_State = 3
+	// No account came of it for another reason.
+	IMScan_STATE_FAILED IMScan_State = 4
+)
+
+// Enum value maps for IMScan_State.
+var (
+	IMScan_State_name = map[int32]string{
+		0: "STATE_UNSPECIFIED",
+		1: "STATE_WAITING",
+		2: "STATE_EXPIRED",
+		3: "STATE_DECLINED",
+		4: "STATE_FAILED",
+	}
+	IMScan_State_value = map[string]int32{
+		"STATE_UNSPECIFIED": 0,
+		"STATE_WAITING":     1,
+		"STATE_EXPIRED":     2,
+		"STATE_DECLINED":    3,
+		"STATE_FAILED":      4,
+	}
+)
+
+func (x IMScan_State) Enum() *IMScan_State {
+	p := new(IMScan_State)
+	*p = x
+	return p
+}
+
+func (x IMScan_State) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (IMScan_State) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_im_proto_enumTypes[1].Descriptor()
+}
+
+func (IMScan_State) Type() protoreflect.EnumType {
+	return &file_letterati_v1_im_proto_enumTypes[1]
+}
+
+func (x IMScan_State) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use IMScan_State.Descriptor instead.
+func (IMScan_State) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{3, 0}
 }
 
 type IMError_Kind int32
@@ -120,11 +187,11 @@ func (x IMError_Kind) String() string {
 }
 
 func (IMError_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_im_proto_enumTypes[1].Descriptor()
+	return file_letterati_v1_im_proto_enumTypes[2].Descriptor()
 }
 
 func (IMError_Kind) Type() protoreflect.EnumType {
-	return &file_letterati_v1_im_proto_enumTypes[1]
+	return &file_letterati_v1_im_proto_enumTypes[2]
 }
 
 func (x IMError_Kind) Number() protoreflect.EnumNumber {
@@ -133,7 +200,7 @@ func (x IMError_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use IMError_Kind.Descriptor instead.
 func (IMError_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{5, 0}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{6, 0}
 }
 
 type Undelivered_Reason int32
@@ -187,11 +254,11 @@ func (x Undelivered_Reason) String() string {
 }
 
 func (Undelivered_Reason) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_im_proto_enumTypes[2].Descriptor()
+	return file_letterati_v1_im_proto_enumTypes[3].Descriptor()
 }
 
 func (Undelivered_Reason) Type() protoreflect.EnumType {
-	return &file_letterati_v1_im_proto_enumTypes[2]
+	return &file_letterati_v1_im_proto_enumTypes[3]
 }
 
 func (x Undelivered_Reason) Number() protoreflect.EnumNumber {
@@ -200,7 +267,7 @@ func (x Undelivered_Reason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Undelivered_Reason.Descriptor instead.
 func (Undelivered_Reason) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{16, 0}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{21, 0}
 }
 
 type ListIMPlatformsRequest struct {
@@ -248,8 +315,12 @@ func (x *ListIMPlatformsRequest) GetAgentId() string {
 }
 
 type ListIMPlatformsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Platforms     []*IMPlatform          `protobuf:"bytes,1,rep,name=platforms,proto3" json:"platforms,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Platforms []*IMPlatform          `protobuf:"bytes,1,rep,name=platforms,proto3" json:"platforms,omitempty"`
+	// Where the user wants the agent to write of its own accord, by id; empty for the
+	// platform they spoke on last. While nobody is paired there it does not count,
+	// and is as if it were empty.
+	Chosen        string `protobuf:"bytes,2,opt,name=chosen,proto3" json:"chosen,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -291,13 +362,22 @@ func (x *ListIMPlatformsResponse) GetPlatforms() []*IMPlatform {
 	return nil
 }
 
+func (x *ListIMPlatformsResponse) GetChosen() string {
+	if x != nil {
+		return x.Chosen
+	}
+	return ""
+}
+
 type IMPlatform struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// What users call it.
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// The agent's there; not set when it has none.
-	Account       *IMAccount `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`
+	Account *IMAccount `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`
+	// The attempt to give it one that is under way, or was over not long ago.
+	Scan          *IMScan `protobuf:"bytes,4,opt,name=scan,proto3" json:"scan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -353,12 +433,82 @@ func (x *IMPlatform) GetAccount() *IMAccount {
 	return nil
 }
 
+func (x *IMPlatform) GetScan() *IMScan {
+	if x != nil {
+		return x.Scan
+	}
+	return nil
+}
+
+// IMScan is a code to scan with the app of a platform.
+type IMScan struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the code says. Opening it on a phone does the same.
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	State         IMScan_State           `protobuf:"varint,3,opt,name=state,proto3,enum=letterati.v1.IMScan_State" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IMScan) Reset() {
+	*x = IMScan{}
+	mi := &file_letterati_v1_im_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IMScan) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IMScan) ProtoMessage() {}
+
+func (x *IMScan) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_im_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IMScan.ProtoReflect.Descriptor instead.
+func (*IMScan) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *IMScan) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *IMScan) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *IMScan) GetState() IMScan_State {
+	if x != nil {
+		return x.State
+	}
+	return IMScan_STATE_UNSPECIFIED
+}
+
 type IMAccount struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What the account is called there, and the name that finds it, if it has one.
 	Name   string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Handle string `protobuf:"bytes,2,opt,name=handle,proto3" json:"handle,omitempty"`
-	// The user there; not set until they are paired.
+	// The user there; not set until they are paired. Not every platform tells what
+	// they are called: then all of it is empty.
 	Peer *IMPerson `protobuf:"bytes,3,opt,name=peer,proto3" json:"peer,omitempty"`
 	// What is in the way of receiving; unspecified when nothing is. The core goes
 	// on trying.
@@ -374,7 +524,7 @@ type IMAccount struct {
 
 func (x *IMAccount) Reset() {
 	*x = IMAccount{}
-	mi := &file_letterati_v1_im_proto_msgTypes[3]
+	mi := &file_letterati_v1_im_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -386,7 +536,7 @@ func (x *IMAccount) String() string {
 func (*IMAccount) ProtoMessage() {}
 
 func (x *IMAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[3]
+	mi := &file_letterati_v1_im_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -399,7 +549,7 @@ func (x *IMAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IMAccount.ProtoReflect.Descriptor instead.
 func (*IMAccount) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{3}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *IMAccount) GetName() string {
@@ -454,7 +604,7 @@ type IMPerson struct {
 
 func (x *IMPerson) Reset() {
 	*x = IMPerson{}
-	mi := &file_letterati_v1_im_proto_msgTypes[4]
+	mi := &file_letterati_v1_im_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -466,7 +616,7 @@ func (x *IMPerson) String() string {
 func (*IMPerson) ProtoMessage() {}
 
 func (x *IMPerson) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[4]
+	mi := &file_letterati_v1_im_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -479,7 +629,7 @@ func (x *IMPerson) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IMPerson.ProtoReflect.Descriptor instead.
 func (*IMPerson) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{4}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *IMPerson) GetName() string {
@@ -508,7 +658,7 @@ type IMError struct {
 
 func (x *IMError) Reset() {
 	*x = IMError{}
-	mi := &file_letterati_v1_im_proto_msgTypes[5]
+	mi := &file_letterati_v1_im_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -520,7 +670,7 @@ func (x *IMError) String() string {
 func (*IMError) ProtoMessage() {}
 
 func (x *IMError) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[5]
+	mi := &file_letterati_v1_im_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -533,7 +683,7 @@ func (x *IMError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IMError.ProtoReflect.Descriptor instead.
 func (*IMError) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{5}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *IMError) GetKind() IMError_Kind {
@@ -560,7 +710,7 @@ type ConnectTelegramRequest struct {
 
 func (x *ConnectTelegramRequest) Reset() {
 	*x = ConnectTelegramRequest{}
-	mi := &file_letterati_v1_im_proto_msgTypes[6]
+	mi := &file_letterati_v1_im_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -572,7 +722,7 @@ func (x *ConnectTelegramRequest) String() string {
 func (*ConnectTelegramRequest) ProtoMessage() {}
 
 func (x *ConnectTelegramRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[6]
+	mi := &file_letterati_v1_im_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -585,7 +735,7 @@ func (x *ConnectTelegramRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectTelegramRequest.ProtoReflect.Descriptor instead.
 func (*ConnectTelegramRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{6}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ConnectTelegramRequest) GetAgentId() string {
@@ -610,7 +760,7 @@ type ConnectTelegramResponse struct {
 
 func (x *ConnectTelegramResponse) Reset() {
 	*x = ConnectTelegramResponse{}
-	mi := &file_letterati_v1_im_proto_msgTypes[7]
+	mi := &file_letterati_v1_im_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -622,7 +772,7 @@ func (x *ConnectTelegramResponse) String() string {
 func (*ConnectTelegramResponse) ProtoMessage() {}
 
 func (x *ConnectTelegramResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[7]
+	mi := &file_letterati_v1_im_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -635,7 +785,176 @@ func (x *ConnectTelegramResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectTelegramResponse.ProtoReflect.Descriptor instead.
 func (*ConnectTelegramResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{7}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{8}
+}
+
+type BeginLarkScanRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginLarkScanRequest) Reset() {
+	*x = BeginLarkScanRequest{}
+	mi := &file_letterati_v1_im_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginLarkScanRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginLarkScanRequest) ProtoMessage() {}
+
+func (x *BeginLarkScanRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_im_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginLarkScanRequest.ProtoReflect.Descriptor instead.
+func (*BeginLarkScanRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *BeginLarkScanRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+type BeginLarkScanResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginLarkScanResponse) Reset() {
+	*x = BeginLarkScanResponse{}
+	mi := &file_letterati_v1_im_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginLarkScanResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginLarkScanResponse) ProtoMessage() {}
+
+func (x *BeginLarkScanResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_im_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginLarkScanResponse.ProtoReflect.Descriptor instead.
+func (*BeginLarkScanResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{10}
+}
+
+type ChooseIMPlatformRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	AgentId string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	// Empty for the platform the user spoke on last.
+	Platform      string `protobuf:"bytes,2,opt,name=platform,proto3" json:"platform,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChooseIMPlatformRequest) Reset() {
+	*x = ChooseIMPlatformRequest{}
+	mi := &file_letterati_v1_im_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseIMPlatformRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseIMPlatformRequest) ProtoMessage() {}
+
+func (x *ChooseIMPlatformRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_im_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseIMPlatformRequest.ProtoReflect.Descriptor instead.
+func (*ChooseIMPlatformRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ChooseIMPlatformRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *ChooseIMPlatformRequest) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+type ChooseIMPlatformResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChooseIMPlatformResponse) Reset() {
+	*x = ChooseIMPlatformResponse{}
+	mi := &file_letterati_v1_im_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseIMPlatformResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseIMPlatformResponse) ProtoMessage() {}
+
+func (x *ChooseIMPlatformResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_im_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseIMPlatformResponse.ProtoReflect.Descriptor instead.
+func (*ChooseIMPlatformResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{12}
 }
 
 type CreateIMLinkRequest struct {
@@ -648,7 +967,7 @@ type CreateIMLinkRequest struct {
 
 func (x *CreateIMLinkRequest) Reset() {
 	*x = CreateIMLinkRequest{}
-	mi := &file_letterati_v1_im_proto_msgTypes[8]
+	mi := &file_letterati_v1_im_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +979,7 @@ func (x *CreateIMLinkRequest) String() string {
 func (*CreateIMLinkRequest) ProtoMessage() {}
 
 func (x *CreateIMLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[8]
+	mi := &file_letterati_v1_im_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +992,7 @@ func (x *CreateIMLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIMLinkRequest.ProtoReflect.Descriptor instead.
 func (*CreateIMLinkRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{8}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CreateIMLinkRequest) GetAgentId() string {
@@ -700,7 +1019,7 @@ type CreateIMLinkResponse struct {
 
 func (x *CreateIMLinkResponse) Reset() {
 	*x = CreateIMLinkResponse{}
-	mi := &file_letterati_v1_im_proto_msgTypes[9]
+	mi := &file_letterati_v1_im_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -712,7 +1031,7 @@ func (x *CreateIMLinkResponse) String() string {
 func (*CreateIMLinkResponse) ProtoMessage() {}
 
 func (x *CreateIMLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[9]
+	mi := &file_letterati_v1_im_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -725,7 +1044,7 @@ func (x *CreateIMLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIMLinkResponse.ProtoReflect.Descriptor instead.
 func (*CreateIMLinkResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{9}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CreateIMLinkResponse) GetUrl() string {
@@ -752,7 +1071,7 @@ type UnpairIMRequest struct {
 
 func (x *UnpairIMRequest) Reset() {
 	*x = UnpairIMRequest{}
-	mi := &file_letterati_v1_im_proto_msgTypes[10]
+	mi := &file_letterati_v1_im_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -764,7 +1083,7 @@ func (x *UnpairIMRequest) String() string {
 func (*UnpairIMRequest) ProtoMessage() {}
 
 func (x *UnpairIMRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[10]
+	mi := &file_letterati_v1_im_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -777,7 +1096,7 @@ func (x *UnpairIMRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnpairIMRequest.ProtoReflect.Descriptor instead.
 func (*UnpairIMRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{10}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UnpairIMRequest) GetAgentId() string {
@@ -802,7 +1121,7 @@ type UnpairIMResponse struct {
 
 func (x *UnpairIMResponse) Reset() {
 	*x = UnpairIMResponse{}
-	mi := &file_letterati_v1_im_proto_msgTypes[11]
+	mi := &file_letterati_v1_im_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -814,7 +1133,7 @@ func (x *UnpairIMResponse) String() string {
 func (*UnpairIMResponse) ProtoMessage() {}
 
 func (x *UnpairIMResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[11]
+	mi := &file_letterati_v1_im_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -827,7 +1146,7 @@ func (x *UnpairIMResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnpairIMResponse.ProtoReflect.Descriptor instead.
 func (*UnpairIMResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{11}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{16}
 }
 
 type DisconnectIMRequest struct {
@@ -840,7 +1159,7 @@ type DisconnectIMRequest struct {
 
 func (x *DisconnectIMRequest) Reset() {
 	*x = DisconnectIMRequest{}
-	mi := &file_letterati_v1_im_proto_msgTypes[12]
+	mi := &file_letterati_v1_im_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -852,7 +1171,7 @@ func (x *DisconnectIMRequest) String() string {
 func (*DisconnectIMRequest) ProtoMessage() {}
 
 func (x *DisconnectIMRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[12]
+	mi := &file_letterati_v1_im_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -865,7 +1184,7 @@ func (x *DisconnectIMRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectIMRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectIMRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{12}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DisconnectIMRequest) GetAgentId() string {
@@ -890,7 +1209,7 @@ type DisconnectIMResponse struct {
 
 func (x *DisconnectIMResponse) Reset() {
 	*x = DisconnectIMResponse{}
-	mi := &file_letterati_v1_im_proto_msgTypes[13]
+	mi := &file_letterati_v1_im_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +1221,7 @@ func (x *DisconnectIMResponse) String() string {
 func (*DisconnectIMResponse) ProtoMessage() {}
 
 func (x *DisconnectIMResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[13]
+	mi := &file_letterati_v1_im_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -915,7 +1234,7 @@ func (x *DisconnectIMResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectIMResponse.ProtoReflect.Descriptor instead.
 func (*DisconnectIMResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{13}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{18}
 }
 
 type ListUndeliveredRequest struct {
@@ -927,7 +1246,7 @@ type ListUndeliveredRequest struct {
 
 func (x *ListUndeliveredRequest) Reset() {
 	*x = ListUndeliveredRequest{}
-	mi := &file_letterati_v1_im_proto_msgTypes[14]
+	mi := &file_letterati_v1_im_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -939,7 +1258,7 @@ func (x *ListUndeliveredRequest) String() string {
 func (*ListUndeliveredRequest) ProtoMessage() {}
 
 func (x *ListUndeliveredRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[14]
+	mi := &file_letterati_v1_im_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -952,7 +1271,7 @@ func (x *ListUndeliveredRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUndeliveredRequest.ProtoReflect.Descriptor instead.
 func (*ListUndeliveredRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{14}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListUndeliveredRequest) GetConversationId() string {
@@ -971,7 +1290,7 @@ type ListUndeliveredResponse struct {
 
 func (x *ListUndeliveredResponse) Reset() {
 	*x = ListUndeliveredResponse{}
-	mi := &file_letterati_v1_im_proto_msgTypes[15]
+	mi := &file_letterati_v1_im_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -983,7 +1302,7 @@ func (x *ListUndeliveredResponse) String() string {
 func (*ListUndeliveredResponse) ProtoMessage() {}
 
 func (x *ListUndeliveredResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[15]
+	mi := &file_letterati_v1_im_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -996,7 +1315,7 @@ func (x *ListUndeliveredResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUndeliveredResponse.ProtoReflect.Descriptor instead.
 func (*ListUndeliveredResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{15}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListUndeliveredResponse) GetMessages() []*Undelivered {
@@ -1018,7 +1337,7 @@ type Undelivered struct {
 
 func (x *Undelivered) Reset() {
 	*x = Undelivered{}
-	mi := &file_letterati_v1_im_proto_msgTypes[16]
+	mi := &file_letterati_v1_im_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1030,7 +1349,7 @@ func (x *Undelivered) String() string {
 func (*Undelivered) ProtoMessage() {}
 
 func (x *Undelivered) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_im_proto_msgTypes[16]
+	mi := &file_letterati_v1_im_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1043,7 +1362,7 @@ func (x *Undelivered) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Undelivered.ProtoReflect.Descriptor instead.
 func (*Undelivered) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_im_proto_rawDescGZIP(), []int{16}
+	return file_letterati_v1_im_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Undelivered) GetEventId() int64 {
@@ -1073,14 +1392,27 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\n" +
 	"\x15letterati/v1/im.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"3\n" +
 	"\x16ListIMPlatformsRequest\x12\x19\n" +
-	"\bagent_id\x18\x01 \x01(\tR\aagentId\"Q\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"i\n" +
 	"\x17ListIMPlatformsResponse\x126\n" +
-	"\tplatforms\x18\x01 \x03(\v2\x18.letterati.v1.IMPlatformR\tplatforms\"c\n" +
+	"\tplatforms\x18\x01 \x03(\v2\x18.letterati.v1.IMPlatformR\tplatforms\x12\x16\n" +
+	"\x06chosen\x18\x02 \x01(\tR\x06chosen\"\x8d\x01\n" +
 	"\n" +
 	"IMPlatform\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x121\n" +
-	"\aaccount\x18\x03 \x01(\v2\x17.letterati.v1.IMAccountR\aaccount\"\xe7\x01\n" +
+	"\aaccount\x18\x03 \x01(\v2\x17.letterati.v1.IMAccountR\aaccount\x12(\n" +
+	"\x04scan\x18\x04 \x01(\v2\x14.letterati.v1.IMScanR\x04scan\"\xf3\x01\n" +
+	"\x06IMScan\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x120\n" +
+	"\x05state\x18\x03 \x01(\x0e2\x1a.letterati.v1.IMScan.StateR\x05state\"j\n" +
+	"\x05State\x12\x15\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
+	"\rSTATE_WAITING\x10\x01\x12\x11\n" +
+	"\rSTATE_EXPIRED\x10\x02\x12\x12\n" +
+	"\x0eSTATE_DECLINED\x10\x03\x12\x10\n" +
+	"\fSTATE_FAILED\x10\x04\"\xe7\x01\n" +
 	"\tIMAccount\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\x12*\n" +
@@ -1103,7 +1435,14 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x16ConnectTelegramRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\"\x19\n" +
-	"\x17ConnectTelegramResponse\"L\n" +
+	"\x17ConnectTelegramResponse\"1\n" +
+	"\x14BeginLarkScanRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\x17\n" +
+	"\x15BeginLarkScanResponse\"P\n" +
+	"\x17ChooseIMPlatformRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1a\n" +
+	"\bplatform\x18\x02 \x01(\tR\bplatform\"\x1a\n" +
+	"\x18ChooseIMPlatformResponse\"L\n" +
 	"\x13CreateIMLinkRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1a\n" +
 	"\bplatform\x18\x02 \x01(\tR\bplatform\"c\n" +
@@ -1134,16 +1473,20 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x0eREASON_UNKNOWN\x10\x03\x12\x0f\n" +
 	"\vREASON_LATE\x10\x04\x12\x13\n" +
 	"\x0fREASON_UNPAIRED\x10\x05\x12\x17\n" +
-	"\x13REASON_DISCONNECTED\x10\x06*\x87\x01\n" +
+	"\x13REASON_DISCONNECTED\x10\x06*\xbb\x01\n" +
 	"\tIMProblem\x12\x1a\n" +
 	"\x16IM_PROBLEM_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12IM_PROBLEM_REFUSED\x10\x01\x12\x18\n" +
 	"\x14IM_PROBLEM_ELSEWHERE\x10\x02\x12\x17\n" +
 	"\x13IM_PROBLEM_DIVERTED\x10\x03\x12\x13\n" +
-	"\x0fIM_PROBLEM_AWAY\x10\x042\xa4\x04\n" +
+	"\x0fIM_PROBLEM_AWAY\x10\x04\x12\x17\n" +
+	"\x13IM_PROBLEM_DISABLED\x10\x05\x12\x19\n" +
+	"\x15IM_PROBLEM_UNAPPROVED\x10\x062\xe1\x05\n" +
 	"\tIMService\x12^\n" +
 	"\x0fListIMPlatforms\x12$.letterati.v1.ListIMPlatformsRequest\x1a%.letterati.v1.ListIMPlatformsResponse\x12^\n" +
-	"\x0fConnectTelegram\x12$.letterati.v1.ConnectTelegramRequest\x1a%.letterati.v1.ConnectTelegramResponse\x12U\n" +
+	"\x0fConnectTelegram\x12$.letterati.v1.ConnectTelegramRequest\x1a%.letterati.v1.ConnectTelegramResponse\x12X\n" +
+	"\rBeginLarkScan\x12\".letterati.v1.BeginLarkScanRequest\x1a#.letterati.v1.BeginLarkScanResponse\x12a\n" +
+	"\x10ChooseIMPlatform\x12%.letterati.v1.ChooseIMPlatformRequest\x1a&.letterati.v1.ChooseIMPlatformResponse\x12U\n" +
 	"\fCreateIMLink\x12!.letterati.v1.CreateIMLinkRequest\x1a\".letterati.v1.CreateIMLinkResponse\x12I\n" +
 	"\bUnpairIM\x12\x1d.letterati.v1.UnpairIMRequest\x1a\x1e.letterati.v1.UnpairIMResponse\x12U\n" +
 	"\fDisconnectIM\x12!.letterati.v1.DisconnectIMRequest\x1a\".letterati.v1.DisconnectIMResponse\x12^\n" +
@@ -1162,58 +1505,71 @@ func file_letterati_v1_im_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_im_proto_rawDescData
 }
 
-var file_letterati_v1_im_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_letterati_v1_im_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_letterati_v1_im_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_letterati_v1_im_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_letterati_v1_im_proto_goTypes = []any{
-	(IMProblem)(0),                  // 0: letterati.v1.IMProblem
-	(IMError_Kind)(0),               // 1: letterati.v1.IMError.Kind
-	(Undelivered_Reason)(0),         // 2: letterati.v1.Undelivered.Reason
-	(*ListIMPlatformsRequest)(nil),  // 3: letterati.v1.ListIMPlatformsRequest
-	(*ListIMPlatformsResponse)(nil), // 4: letterati.v1.ListIMPlatformsResponse
-	(*IMPlatform)(nil),              // 5: letterati.v1.IMPlatform
-	(*IMAccount)(nil),               // 6: letterati.v1.IMAccount
-	(*IMPerson)(nil),                // 7: letterati.v1.IMPerson
-	(*IMError)(nil),                 // 8: letterati.v1.IMError
-	(*ConnectTelegramRequest)(nil),  // 9: letterati.v1.ConnectTelegramRequest
-	(*ConnectTelegramResponse)(nil), // 10: letterati.v1.ConnectTelegramResponse
-	(*CreateIMLinkRequest)(nil),     // 11: letterati.v1.CreateIMLinkRequest
-	(*CreateIMLinkResponse)(nil),    // 12: letterati.v1.CreateIMLinkResponse
-	(*UnpairIMRequest)(nil),         // 13: letterati.v1.UnpairIMRequest
-	(*UnpairIMResponse)(nil),        // 14: letterati.v1.UnpairIMResponse
-	(*DisconnectIMRequest)(nil),     // 15: letterati.v1.DisconnectIMRequest
-	(*DisconnectIMResponse)(nil),    // 16: letterati.v1.DisconnectIMResponse
-	(*ListUndeliveredRequest)(nil),  // 17: letterati.v1.ListUndeliveredRequest
-	(*ListUndeliveredResponse)(nil), // 18: letterati.v1.ListUndeliveredResponse
-	(*Undelivered)(nil),             // 19: letterati.v1.Undelivered
-	(*timestamppb.Timestamp)(nil),   // 20: google.protobuf.Timestamp
+	(IMProblem)(0),                   // 0: letterati.v1.IMProblem
+	(IMScan_State)(0),                // 1: letterati.v1.IMScan.State
+	(IMError_Kind)(0),                // 2: letterati.v1.IMError.Kind
+	(Undelivered_Reason)(0),          // 3: letterati.v1.Undelivered.Reason
+	(*ListIMPlatformsRequest)(nil),   // 4: letterati.v1.ListIMPlatformsRequest
+	(*ListIMPlatformsResponse)(nil),  // 5: letterati.v1.ListIMPlatformsResponse
+	(*IMPlatform)(nil),               // 6: letterati.v1.IMPlatform
+	(*IMScan)(nil),                   // 7: letterati.v1.IMScan
+	(*IMAccount)(nil),                // 8: letterati.v1.IMAccount
+	(*IMPerson)(nil),                 // 9: letterati.v1.IMPerson
+	(*IMError)(nil),                  // 10: letterati.v1.IMError
+	(*ConnectTelegramRequest)(nil),   // 11: letterati.v1.ConnectTelegramRequest
+	(*ConnectTelegramResponse)(nil),  // 12: letterati.v1.ConnectTelegramResponse
+	(*BeginLarkScanRequest)(nil),     // 13: letterati.v1.BeginLarkScanRequest
+	(*BeginLarkScanResponse)(nil),    // 14: letterati.v1.BeginLarkScanResponse
+	(*ChooseIMPlatformRequest)(nil),  // 15: letterati.v1.ChooseIMPlatformRequest
+	(*ChooseIMPlatformResponse)(nil), // 16: letterati.v1.ChooseIMPlatformResponse
+	(*CreateIMLinkRequest)(nil),      // 17: letterati.v1.CreateIMLinkRequest
+	(*CreateIMLinkResponse)(nil),     // 18: letterati.v1.CreateIMLinkResponse
+	(*UnpairIMRequest)(nil),          // 19: letterati.v1.UnpairIMRequest
+	(*UnpairIMResponse)(nil),         // 20: letterati.v1.UnpairIMResponse
+	(*DisconnectIMRequest)(nil),      // 21: letterati.v1.DisconnectIMRequest
+	(*DisconnectIMResponse)(nil),     // 22: letterati.v1.DisconnectIMResponse
+	(*ListUndeliveredRequest)(nil),   // 23: letterati.v1.ListUndeliveredRequest
+	(*ListUndeliveredResponse)(nil),  // 24: letterati.v1.ListUndeliveredResponse
+	(*Undelivered)(nil),              // 25: letterati.v1.Undelivered
+	(*timestamppb.Timestamp)(nil),    // 26: google.protobuf.Timestamp
 }
 var file_letterati_v1_im_proto_depIdxs = []int32{
-	5,  // 0: letterati.v1.ListIMPlatformsResponse.platforms:type_name -> letterati.v1.IMPlatform
-	6,  // 1: letterati.v1.IMPlatform.account:type_name -> letterati.v1.IMAccount
-	7,  // 2: letterati.v1.IMAccount.peer:type_name -> letterati.v1.IMPerson
-	0,  // 3: letterati.v1.IMAccount.problem:type_name -> letterati.v1.IMProblem
-	20, // 4: letterati.v1.IMAccount.paired_at:type_name -> google.protobuf.Timestamp
-	1,  // 5: letterati.v1.IMError.kind:type_name -> letterati.v1.IMError.Kind
-	20, // 6: letterati.v1.CreateIMLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
-	19, // 7: letterati.v1.ListUndeliveredResponse.messages:type_name -> letterati.v1.Undelivered
-	2,  // 8: letterati.v1.Undelivered.reason:type_name -> letterati.v1.Undelivered.Reason
-	3,  // 9: letterati.v1.IMService.ListIMPlatforms:input_type -> letterati.v1.ListIMPlatformsRequest
-	9,  // 10: letterati.v1.IMService.ConnectTelegram:input_type -> letterati.v1.ConnectTelegramRequest
-	11, // 11: letterati.v1.IMService.CreateIMLink:input_type -> letterati.v1.CreateIMLinkRequest
-	13, // 12: letterati.v1.IMService.UnpairIM:input_type -> letterati.v1.UnpairIMRequest
-	15, // 13: letterati.v1.IMService.DisconnectIM:input_type -> letterati.v1.DisconnectIMRequest
-	17, // 14: letterati.v1.IMService.ListUndelivered:input_type -> letterati.v1.ListUndeliveredRequest
-	4,  // 15: letterati.v1.IMService.ListIMPlatforms:output_type -> letterati.v1.ListIMPlatformsResponse
-	10, // 16: letterati.v1.IMService.ConnectTelegram:output_type -> letterati.v1.ConnectTelegramResponse
-	12, // 17: letterati.v1.IMService.CreateIMLink:output_type -> letterati.v1.CreateIMLinkResponse
-	14, // 18: letterati.v1.IMService.UnpairIM:output_type -> letterati.v1.UnpairIMResponse
-	16, // 19: letterati.v1.IMService.DisconnectIM:output_type -> letterati.v1.DisconnectIMResponse
-	18, // 20: letterati.v1.IMService.ListUndelivered:output_type -> letterati.v1.ListUndeliveredResponse
-	15, // [15:21] is the sub-list for method output_type
-	9,  // [9:15] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	6,  // 0: letterati.v1.ListIMPlatformsResponse.platforms:type_name -> letterati.v1.IMPlatform
+	8,  // 1: letterati.v1.IMPlatform.account:type_name -> letterati.v1.IMAccount
+	7,  // 2: letterati.v1.IMPlatform.scan:type_name -> letterati.v1.IMScan
+	26, // 3: letterati.v1.IMScan.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 4: letterati.v1.IMScan.state:type_name -> letterati.v1.IMScan.State
+	9,  // 5: letterati.v1.IMAccount.peer:type_name -> letterati.v1.IMPerson
+	0,  // 6: letterati.v1.IMAccount.problem:type_name -> letterati.v1.IMProblem
+	26, // 7: letterati.v1.IMAccount.paired_at:type_name -> google.protobuf.Timestamp
+	2,  // 8: letterati.v1.IMError.kind:type_name -> letterati.v1.IMError.Kind
+	26, // 9: letterati.v1.CreateIMLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	25, // 10: letterati.v1.ListUndeliveredResponse.messages:type_name -> letterati.v1.Undelivered
+	3,  // 11: letterati.v1.Undelivered.reason:type_name -> letterati.v1.Undelivered.Reason
+	4,  // 12: letterati.v1.IMService.ListIMPlatforms:input_type -> letterati.v1.ListIMPlatformsRequest
+	11, // 13: letterati.v1.IMService.ConnectTelegram:input_type -> letterati.v1.ConnectTelegramRequest
+	13, // 14: letterati.v1.IMService.BeginLarkScan:input_type -> letterati.v1.BeginLarkScanRequest
+	15, // 15: letterati.v1.IMService.ChooseIMPlatform:input_type -> letterati.v1.ChooseIMPlatformRequest
+	17, // 16: letterati.v1.IMService.CreateIMLink:input_type -> letterati.v1.CreateIMLinkRequest
+	19, // 17: letterati.v1.IMService.UnpairIM:input_type -> letterati.v1.UnpairIMRequest
+	21, // 18: letterati.v1.IMService.DisconnectIM:input_type -> letterati.v1.DisconnectIMRequest
+	23, // 19: letterati.v1.IMService.ListUndelivered:input_type -> letterati.v1.ListUndeliveredRequest
+	5,  // 20: letterati.v1.IMService.ListIMPlatforms:output_type -> letterati.v1.ListIMPlatformsResponse
+	12, // 21: letterati.v1.IMService.ConnectTelegram:output_type -> letterati.v1.ConnectTelegramResponse
+	14, // 22: letterati.v1.IMService.BeginLarkScan:output_type -> letterati.v1.BeginLarkScanResponse
+	16, // 23: letterati.v1.IMService.ChooseIMPlatform:output_type -> letterati.v1.ChooseIMPlatformResponse
+	18, // 24: letterati.v1.IMService.CreateIMLink:output_type -> letterati.v1.CreateIMLinkResponse
+	20, // 25: letterati.v1.IMService.UnpairIM:output_type -> letterati.v1.UnpairIMResponse
+	22, // 26: letterati.v1.IMService.DisconnectIM:output_type -> letterati.v1.DisconnectIMResponse
+	24, // 27: letterati.v1.IMService.ListUndelivered:output_type -> letterati.v1.ListUndeliveredResponse
+	20, // [20:28] is the sub-list for method output_type
+	12, // [12:20] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_im_proto_init() }
@@ -1226,8 +1582,8 @@ func file_letterati_v1_im_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_im_proto_rawDesc), len(file_letterati_v1_im_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   17,
+			NumEnums:      4,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

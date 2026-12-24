@@ -18,6 +18,14 @@ service IMService {
   // Telegram has said whose it is. A new token of the bot it has changes nothing
   // else; another bot takes the place of the one before.
   rpc ConnectTelegram(ConnectTelegramRequest) returns (ConnectTelegramResponse);
+  // BeginLarkScan begins an attempt to give an agent an account on Lark, unless one
+  // is waiting: the user scans a code, and a bot is made for them there. It goes on
+  // without any page. IMPlatform.scan tells how it stands, and once it is over the
+  // account is there, with the user paired, in the place of any before it.
+  rpc BeginLarkScan(BeginLarkScanRequest) returns (BeginLarkScanResponse);
+  // ChooseIMPlatform sets where an agent writes of its own accord. The user has to
+  // be paired with it there.
+  rpc ChooseIMPlatform(ChooseIMPlatformRequest) returns (ChooseIMPlatformResponse);
   // CreateIMLink makes a link by which the user shows who they are on a platform:
   // whoever opens it is the user there. It works once, and the ones before it do
   // not any more. Whoever is paired stays so until it is opened.
@@ -38,6 +46,10 @@ message ListIMPlatformsRequest {
 
 message ListIMPlatformsResponse {
   repeated IMPlatform platforms = 1;
+  // Where the user wants the agent to write of its own accord, by id; empty for the
+  // platform they spoke on last. While nobody is paired there it does not count,
+  // and is as if it were empty.
+  string chosen = 2;
 }
 
 message IMPlatform {
@@ -46,13 +58,35 @@ message IMPlatform {
   string name = 2;
   // The agent's there; not set when it has none.
   IMAccount account = 3;
+  // The attempt to give it one that is under way, or was over not long ago.
+  IMScan scan = 4;
+}
+
+// IMScan is a code to scan with the app of a platform.
+message IMScan {
+  // What the code says. Opening it on a phone does the same.
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  State state = 3;
+
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_WAITING = 1;
+    // Nobody scanned it in time.
+    STATE_EXPIRED = 2;
+    // The user did not agree.
+    STATE_DECLINED = 3;
+    // No account came of it for another reason.
+    STATE_FAILED = 4;
+  }
 }
 
 message IMAccount {
   // What the account is called there, and the name that finds it, if it has one.
   string name = 1;
   string handle = 2;
-  // The user there; not set until they are paired.
+  // The user there; not set until they are paired. Not every platform tells what
+  // they are called: then all of it is empty.
   IMPerson peer = 3;
   // What is in the way of receiving; unspecified when nothing is. The core goes
   // on trying.
@@ -79,6 +113,11 @@ enum IMProblem {
   IM_PROBLEM_DIVERTED = 3;
   // The platform cannot be reached.
   IM_PROBLEM_AWAY = 4;
+  // The account was switched off on the platform.
+  IM_PROBLEM_DISABLED = 5;
+  // Somebody there, such as the administrator of the user's organisation, has yet
+  // to allow it.
+  IM_PROBLEM_UNAPPROVED = 6;
 }
 
 // IMError is why a call failed.
@@ -103,6 +142,20 @@ message ConnectTelegramRequest {
 }
 
 message ConnectTelegramResponse {}
+
+message BeginLarkScanRequest {
+  string agent_id = 1;
+}
+
+message BeginLarkScanResponse {}
+
+message ChooseIMPlatformRequest {
+  string agent_id = 1;
+  // Empty for the platform the user spoke on last.
+  string platform = 2;
+}
+
+message ChooseIMPlatformResponse {}
 
 message CreateIMLinkRequest {
   string agent_id = 1;
