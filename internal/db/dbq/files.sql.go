@@ -54,45 +54,6 @@ func (q *Queries) FileForAgent(ctx context.Context, arg FileForAgentParams) (Fil
 	return i, err
 }
 
-const filesOf = `-- name: FilesOf :many
-SELECT id, number, name, type, size, sha256, width, height, copy_type, copy_size, state, event_id, created_at FROM files WHERE event_id = ANY($1::bigint[]) ORDER BY number
-`
-
-// Those of some messages.
-func (q *Queries) FilesOf(ctx context.Context, events []int64) ([]File, error) {
-	rows, err := q.db.Query(ctx, filesOf, events)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []File
-	for rows.Next() {
-		var i File
-		if err := rows.Scan(
-			&i.ID,
-			&i.Number,
-			&i.Name,
-			&i.Type,
-			&i.Size,
-			&i.Sha256,
-			&i.Width,
-			&i.Height,
-			&i.CopyType,
-			&i.CopySize,
-			&i.State,
-			&i.EventID,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const finishFile = `-- name: FinishFile :one
 UPDATE files SET state = 'ready', type = $1, size = $2, sha256 = $3, width = $4, height = $5, copy_type = $6, copy_size = $7
 WHERE id = $8 AND state = 'arriving' RETURNING id, number, name, type, size, sha256, width, height, copy_type, copy_size, state, event_id, created_at

@@ -9,10 +9,6 @@ WHERE id = @id AND state = 'arriving' RETURNING *;
 -- name: GetFile :one
 SELECT * FROM files WHERE id = @id;
 
--- name: FilesOf :many
--- Those of some messages.
-SELECT * FROM files WHERE event_id = ANY(@events::bigint[]) ORDER BY number;
-
 -- name: LockFiles :many
 -- Files for a message, held so that none is cleared away while it is recorded.
 SELECT * FROM files WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR UPDATE;
