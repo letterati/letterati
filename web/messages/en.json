@@ -157,7 +157,7 @@
   "reminder_where": "Set in",
   "daily_wakes": "{name} wakes by itself once a day, around {time}, and has that time to itself. If another hour suits you better, tell it.",
   "im_title": "Messaging",
-  "im_about": "On a messaging platform you can go on with your chat with {name}: it is the same conversation as here, and all of it stays here too. Only text gets across, and rooms are only on the web.",
+  "im_about": "On a messaging platform you can go on with your chat with {name}: it is the same conversation as here, and all of it stays here too. While you are at no page of Letterati, what {name} says goes there as well. Only text gets across, and rooms are only on the web.",
   "im_asleep": "{name} is not awake yet. Once it has read your letter, you can reach it on a messaging platform too.",
   "im_checking": "Asking {platform}",
   "im_leave": "Leave as it is",

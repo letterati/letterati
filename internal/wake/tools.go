@@ -134,6 +134,11 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 			return err
 		}
 	}
+	if c.Name == toolSay && w.r.IM != nil && !w.agent.Room {
+		if err := w.r.IM.Settle(w.ctx, w.agent.ID, w.agent.Member); err != nil {
+			return err
+		}
+	}
 	return w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c) })
 }
 

@@ -167,7 +167,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	})
 	bots := telegram.New(cfg.Telegram.API)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
-	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Adapters: map[string]im.Adapter{telegram.Platform: bots}})
+	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: bots}})
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {

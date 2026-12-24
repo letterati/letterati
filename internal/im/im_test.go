@@ -22,6 +22,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/vault"
@@ -37,6 +38,7 @@ type world struct {
 	clock           *clock.Fake
 	log             *written
 	carrier, pigeon *imtest.Platform
+	page            presence.Report
 	ada, bea        uuid.UUID
 	home            map[uuid.UUID]uuid.UUID // conversation
 	member          map[uuid.UUID]uuid.UUID
@@ -87,10 +89,24 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: &bell.Bell{}, Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
+	ring := &bell.Bell{}
+	pages := presence.New(presence.Options{Pool: w.pool, Clock: w.clock, Log: log, Bell: ring})
+	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
 	w.run()
 	t.Cleanup(func() { w.stop() })
 	return w
+}
+
+// comes has the user do something at a page of the web, and leaves has them close
+// it.
+func (w *world) comes() {
+	w.page = presence.Report{Page: uuid.Max, Number: w.page.Number + 1, Visible: true, Uses: w.page.Uses + 1}
+	w.Presence.Report(w.page)
+}
+
+func (w *world) leaves() {
+	w.page.Number, w.page.Visible = w.page.Number+1, false
+	w.Presence.Report(w.page)
 }
 
 func (w *world) run() {
@@ -412,6 +428,9 @@ func TestWhereWordsGo(t *testing.T) {
 		if r.Via != nil {
 			got = "to " + r.Via.Name
 		}
+		if r.Away {
+			got += ", since they are away"
+		}
 		if got != want {
 			t.Errorf("%s, not %s", got, want)
 		}
@@ -423,32 +442,41 @@ func TestWhereWordsGo(t *testing.T) {
 	w.connect(w.ada, "carrier", "c1", nil)
 	route("unpaired Carrier")
 	w.connect(w.ada, "carrier", "c1", &kim)
-	route("to Carrier")
+	route("to Carrier, since they are away")
 	w.clock.Advance(time.Minute)
 	w.connect(w.ada, "pigeon", "p1", &kim)
-	route("to Pigeon") // paired last
+	route("to Pigeon, since they are away") // paired last
+	w.comes()
+	route("web ")
+	w.leaves()
 	w.carrier.Write("c1", from(kim, "Here."))
 	w.until("heard", func() bool { return w.heard(w.ada) == "Hello.|Carrier: Here." })
-	route("to Carrier") // spoken on last, though it has not been seen
+	route("to Carrier, since they are away") // spoken on last, though it has not been seen
+	w.comes()
 	w.types(w.ada, "And there.")
 	w.wakes(w.ada)
 	route("web ")
+	w.leaves() // before they have their answer
+	route("to Carrier, since they are away")
 	w.rests(w.ada)
-	route("to Carrier")
+	route("to Carrier, since they are away")
 	w.pigeon.Write("p1", from(kim, "Now here."))
 	w.until("heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Now here.") })
 	w.wakes(w.ada)
 	route("to Pigeon")
+	w.comes()
+	route("to Pigeon") // it is where they spoke
+	w.leaves()
 	w.must(w.Unpair(ctx, w.ada, "pigeon"))
 	route("unpaired Pigeon")
 	w.must(w.Disconnect(ctx, w.ada, "pigeon"))
 	route("disconnected Pigeon")
 	w.rests(w.ada)
-	route("to Carrier")
+	route("to Carrier, since they are away")
 	w.must(w.Disconnect(ctx, w.ada, "carrier"))
 	route(" ")
 	// Every message says where it went, also when that is not there any more.
-	if n := w.count("events WHERE kind = 'message' AND payload #>> '{via,platform}' = 'carrier' AND author_id = $1", w.member[w.ada]); n != 4 {
+	if n := w.count("events WHERE kind = 'message' AND payload #>> '{via,platform}' = 'carrier' AND author_id = $1", w.member[w.ada]); n != 5 {
 		t.Errorf("%d went to the first", n)
 	}
 	if got := w.carrier.Sent("c2"); len(got) != 0 {

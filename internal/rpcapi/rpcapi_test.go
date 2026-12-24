@@ -72,7 +72,7 @@ func serve(t *testing.T) *core {
 	bots := telegramtest.New(t)
 	tg := telegram.New(bots.URL)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
-	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Adapters: map[string]im.Adapter{telegram.Platform: tg}})
+	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: tg}})
 	srv := httptest.NewServer(rpcapi.Handler(rpcapi.Options{
 		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}))

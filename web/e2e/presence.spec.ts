@@ -1,6 +1,9 @@
+import { setTimeout } from "node:timers/promises"
+
 import { type BrowserContext, expect, type Page, test } from "@playwright/test"
 
 import { connected } from "./openrouter"
+import { telegram } from "./telegram"
 
 // Ferney and Voltaire are there, and nobody is connected to Telegram. Every page
 // of a test has the focus, so opening one is doing something there.
@@ -116,5 +119,54 @@ test("one of two pages makes a sound, and none beside whoever reads along", asyn
   await expect.poll(() => [...last().values()], { timeout: 8_000 }).toEqual([false, false])
   await page.getByRole("button", { name: "Listen" }).click()
   await expect.poll(() => notes(page)).toBe(2)
+  provider.close()
+})
+
+test("an answer goes to Telegram once the page is closed", async ({ page, context }) => {
+  test.setTimeout(60_000)
+  // The pages of the test before ended without a word, as in a crash, and count
+  // until the core forgets them.
+  await setTimeout(15_000)
+  const provider = await connected(page)
+  const token = "654321:made-up-for-this-test"
+  const there = await telegram(token, { id: 654321, name: "Ferney", user: "ferney_other_bot" })
+  await row(page, "Ferney").click()
+  await expect(box(page)).toBeVisible()
+  const agentId = new URL(page.url()).pathname.split("/").at(-1)!
+  const im = async (method: string, data: object = {}) => {
+    const res = await context.request.post(`/rpc/letterati.v1.IMService/${method}`, {
+      data: { agentId, ...data },
+      headers: { origin: new URL(test.info().project.use.baseURL!).origin },
+    })
+    expect(res.status(), await res.text()).toBe(200)
+    return (await res.json()) as { url: string }
+  }
+  await im("ConnectTelegram", { token })
+  const { url } = await im("CreateIMLink", { platform: "telegram" })
+  there.write(`/start ${new URL(url).searchParams.get("start")}`)
+  await expect.poll(() => there.sent.join()).toContain("Paired with Ferney")
+
+  provider.will({ calls: [["say", { text: "You are here." }]] })
+  await write(page, "Where am I?")
+  await expect(said(page, "You are here.")).toBeVisible()
+  await expect(said(page, "You are here.")).not.toContainText("Telegram")
+
+  const thought = Promise.withResolvers<void>()
+  provider.will({ calls: [["say", { text: "You are gone." }]], after: thought.promise })
+  await write(page, "And in a minute?")
+  await expect(page.getByText("Ferney is writing")).toBeVisible()
+  // It says so with its last breath, and nobody waits until it is forgotten.
+  await page.close({ runBeforeUnload: true })
+  await setTimeout(1_000)
+  thought.resolve()
+  await expect.poll(() => there.sent, { timeout: 10_000 }).toContain("You are gone.")
+  expect(there.sent).not.toContain("You are here.")
+
+  const back = await context.newPage()
+  await back.goto("/")
+  await row(back, "Ferney").click()
+  await expect(said(back, "You are gone.")).toContainText("Telegram")
+  await im("DisconnectIM", { platform: "telegram" })
+  there.close()
   provider.close()
 })

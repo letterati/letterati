@@ -10,12 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/vault"
 )
 
@@ -23,6 +25,13 @@ import (
 type messaging struct {
 	*house
 	carrier, pigeon *imtest.Platform
+	// atTheWeb says that the user is at a page while an agent thinks.
+	atTheWeb atomic.Bool
+}
+
+// present has a page say that the user did something there just now.
+func (m *messaging) present() {
+	m.pages.Report(presence.Report{Page: uuid.New(), Number: 1, Visible: true, Uses: 1})
 }
 
 var there = im.Person{ID: "kim", Name: "Kim", Handle: "kim_k"}
@@ -40,6 +49,12 @@ func newMessaging(t *testing.T, names ...string) *messaging {
 	}
 	w.run()
 	m.house = w.house(names...)
+	m.before = func(context.Context, string, llm.Request) error {
+		if m.atTheWeb.Load() {
+			m.present()
+		}
+		return nil
+	}
 	m.undisturbed()
 	return m
 }
@@ -109,9 +124,10 @@ func TestATalkOnAPlatform(t *testing.T) {
 	if first := m.asked("Ada")[before-1]; first.System != asked[0].System || first.CacheKey != asked[0].CacheKey {
 		t.Error("another context began")
 	}
+	m.atTheWeb.Store(true)
 	m.tells(m.home("Ada").Conversation, "On the web.")
 	m.passed()
-	if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.HasPrefix(got, "Said, on the web only, since that is where Kim wrote.") {
+	if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.HasPrefix(got, "Said, on the web only, since Kim is there now.") {
 		t.Errorf("told %q", got)
 	}
 	if got := m.talk(m.home("Ada").Conversation); got != "Kim: Good morning.|Kim: Hello from afar.|Ada: Hello yourself.|Kim: On the web.|Ada: On the web as well." {
@@ -238,6 +254,23 @@ func (c *cutter) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQuer
 	}
 }
 
+// dies ends a core that was cut off. What it is sending goes out, and it cannot say
+// so any more.
+func (m *messaging) dies() {
+	m.t.Helper()
+	over := make(chan struct{})
+	go func() { m.stop(); close(over) }()
+	m.until("the end of the core", func() bool {
+		m.clock.Advance(time.Second)
+		select {
+		case <-over:
+			return true
+		default:
+			return false
+		}
+	})
+}
+
 // A core may be killed after any of its transactions, while it takes in what the
 // user says on a platform, answers, and sends that. All is heard once and said
 // once. It is sent once where the platform can tell; where it cannot, it is sent
@@ -283,18 +316,7 @@ func TestACoreIsKilledWhileItReceivesAndSends(t *testing.T) {
 			if !c.gone.Load() {
 				survived.Add(1)
 			}
-			// What it is sending goes out, and it cannot say so any more.
-			over := make(chan struct{})
-			go func() { m.stop(); close(over) }()
-			m.until("the end of the core", func() bool {
-				m.clock.Advance(time.Second)
-				select {
-				case <-over:
-					return true
-				default:
-					return false
-				}
-			})
+			m.dies()
 			core.Close()
 			m.core = nil
 			m.pigeon.Again("Bea")
