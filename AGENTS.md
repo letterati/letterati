@@ -22,6 +22,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/memory` | What an agent keeps for itself, a list and documents, and the search of what was said |
 | `internal/models` | Which providers are connected, and which model serves which use, by default and for an agent |
 | `internal/prompt` | Every word the core says to a model, in each language, in `text/` |
+| `internal/reminders` | What agents want to be woken for, and when, and the daily one that each has from the start |
 | `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room |
 | `internal/rpcapi` | The Web UI's Connect API; the only package that knows its generated types |
 | `internal/server` | HTTP: the API, a health check, the Web UI's files and their security policy |

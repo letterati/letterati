@@ -50,8 +50,8 @@ export interface Line {
   at: number
   event?: Event
   sent?: Sent
-  /** What was said. Without it, it is something else that happened in a room:
-   * nobody said it, and it is only noted. */
+  /** What was said. Without it, it is something else that happened: nobody
+   * said it, and it is only noted. */
   text?: string
   /** The agents it names, by their ids. */
   to: string[]
