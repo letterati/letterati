@@ -116,8 +116,8 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	}
 
 	// She finds it by its name, and opens it again.
-	h.mind("Ada", "home: Where is the cat?", call("search_past", map[string]any{"words": "cat.png plan", "from": nil, "to": nil}), call("view_picture", map[string]any{"number": cat.Number}))
-	h.shows(home, "Where is the cat?")
+	h.mind("Ada", "home: Look at it again.", call("search_past", map[string]any{"words": "cat.png plan", "from": nil, "to": nil}), call("view_picture", map[string]any{"number": cat.Number}))
+	h.shows(home, "Look at it again.")
 	got := latest(h.asked("Ada"))
 	if n := len(pictures(t, got)); n != 2 || !strings.Contains(all(got), fmt.Sprintf("This is file %d: cat.png, picture, 60 × 40", cat.Number)) {
 		t.Errorf("she sees %d, and is told %s", n, all(got))
