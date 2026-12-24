@@ -25,11 +25,10 @@ const (
 	SmallestContext = 32_000
 	// maxContext is more than any model takes.
 	maxContext = 100_000_000
-	// mostListed is how much of a model is used on the word of its provider's list
-	// alone. An agent sums up at three quarters of it (internal/wake), which is
-	// where it does without a list. A list may say a million: every wake would then
-	// cost the user many times as much, without their having asked for that.
-	mostListed = llm.SumUpAt / 3 * 4
+	// plenty is from where on what a list says makes no difference: an agent sums up
+	// at three quarters of what its model takes (internal/wake), and with this that
+	// is where it does with a model of which nothing is known.
+	plenty = llm.SumUpAt / 3 * 4
 )
 
 // Length is how many tokens a compatible provider's model takes: as the
@@ -40,12 +39,14 @@ type Length struct {
 	Listed, Said    int
 }
 
-// context is what a Target has of it.
+// context is what a Target has of it. A list may say a million, and an agent that
+// sums up only at three quarters of that costs the user many times as much at every
+// wake. Only their own number has it do so.
 func (l Length) context() int {
-	if l.Said > 0 {
+	if l.Said > 0 || l.Listed >= plenty {
 		return l.Said
 	}
-	return min(l.Listed, mostListed)
+	return l.Listed
 }
 
 // Lengths lists what is known.

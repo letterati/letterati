@@ -29,8 +29,9 @@ service ModelService {
   // ListProviderModels asks the provider, so it takes a while and may fail.
   rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
   // SetUsage first tries a compatible provider's model: whether it is there,
-  // takes enough and calls tools. That takes minutes where a local model has to be loaded. A
-  // usage "search" without a provider and a model chooses none for that.
+  // takes enough and calls tools. That takes minutes where a local model has to
+  // be loaded. A usage "search" without a provider and a model chooses none for
+  // that.
   rpc SetUsage(SetUsageRequest) returns (SetUsageResponse);
   // TryModel does the same for a model that is chosen later on.
   rpc TryModel(TryModelRequest) returns (TryModelResponse);

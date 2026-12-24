@@ -151,8 +151,10 @@ test("how much a model takes is for the user to say where its provider does not"
   await add.getByRole("button", { name: "Connect" }).click()
   await expect(page.getByRole("group", { name: "The rack" })).toBeVisible()
 
+  // Only those in use are asked about.
+  const row = page.getByRole("group", { name: "The rack" })
   const chat = page.getByRole("combobox", { name: "Default" })
-  const length = page.getByLabel("Context length")
+  const length = row.getByLabel("Context length")
   const choose = async (model: string) => {
     await chat.fill(model)
     await page.getByRole("option", { name: model }).click()
@@ -167,7 +169,8 @@ test("how much a model takes is for the user to say where its provider does not"
   await choose("plain")
   await expect(length).toHaveValue("")
   await expect(length).not.toHaveAttribute("placeholder")
-  await expect(page.getByText("Left empty, agents write a summary at 100,000")).toBeVisible()
+  await expect(length).toHaveAccessibleName("Context length plain")
+  await expect(row.getByText("Left empty, agents write a summary at 100,000")).toBeVisible()
   await length.fill("8,192")
   await length.press("Enter")
   await expect(page.getByText("There has to be room for a conversation")).toBeVisible()
@@ -181,11 +184,11 @@ test("how much a model takes is for the user to say where its provider does not"
   await choose("long")
   await expect(length).toHaveAttribute("placeholder", "1,000,000")
   await expect(length).toHaveValue("")
-  await expect(page.getByText("The rack says this model takes 1,000,000 tokens")).toBeVisible()
+  await expect(length).toHaveAccessibleName("Context length long")
   await length.fill("200000")
   await keeps(() => length.blur())
   await choose("tiny")
-  await expect(page.getByText("The rack says the model you chose takes fewer than")).toBeVisible()
+  await expect(page.getByText("The rack says this model takes fewer than 32,000")).toBeVisible()
   await page.reload()
   await expect(chat).toHaveValue("long")
   await expect(length).toHaveValue("200000")
@@ -197,7 +200,6 @@ test("how much a model takes is for the user to say where its provider does not"
   await choose("plain")
   await expect(length).toHaveValue("65536")
 
-  const row = page.getByRole("group", { name: "The rack" })
   await row.getByRole("button", { name: "Disconnect" }).click()
   await row.getByRole("button", { name: "Disconnect The rack" }).click()
   await expect(page.getByText("Connect a provider first")).toBeVisible()

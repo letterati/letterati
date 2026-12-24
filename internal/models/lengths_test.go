@@ -43,12 +43,23 @@ func TestHowMuchAModelTakes(t *testing.T) {
 	}
 	expect("as listed", 64_000, 0, 64_000)
 
-	// A long one is used only as far as the summary stays where it is without.
+	// With a long one the model is used as if nothing were known, unless the user
+	// says it too.
+	lists("133331")
+	if err := choose(); err != nil {
+		t.Fatal(err)
+	}
+	expect("not quite that long", 133_331, 0, 133_331)
+	lists("133332")
+	if err := choose(); err != nil {
+		t.Fatal(err)
+	}
+	expect("just that long", 133_332, 0, 0)
 	lists("1000000")
 	if err := choose(); err != nil {
 		t.Fatal(err)
 	}
-	expect("a million listed", 1_000_000, 0, 133_332)
+	expect("a million listed", 1_000_000, 0, 0)
 	if err := s.SetLength(ctx, id, "calls", 1_000_000); err != nil {
 		t.Fatal(err)
 	}

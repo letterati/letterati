@@ -74,7 +74,6 @@ export function ModelSettings() {
 
 function DefaultModel() {
   const id = useId()
-  const chosen = useModels().data?.usages.find((u) => u.id === "chat")
   return (
     <div className="grid gap-2">
       <ModelPicker
@@ -82,7 +81,6 @@ function DefaultModel() {
         label={<label htmlFor={id}>{m.models_default()}</label>}
         none={<span className="text-muted-foreground">{m.models_none()}</span>}
       />
-      <LengthOf model={chosen} />
     </div>
   )
 }
@@ -103,89 +101,7 @@ function AgentModel({ agent }: { agent: Agent }) {
           </span>
         }
       />
-      <LengthOf model={agent.model} />
     </div>
-  )
-}
-
-/** Asks how much the chosen model takes, where only the user can say: with a
- * compatible provider. */
-function LengthOf({ model: of }: { model?: Draft["model"] }) {
-  return of && isCompatible(of.provider) ? (
-    <Length key={`${of.provider}/${of.model}`} provider={of.provider} model={of.model} />
-  ) : null
-}
-
-/** How much a model takes, for all that use it. It is kept as soon as one is done
- * with the field. */
-function Length({ provider, model: of }: { provider: string; model: string }) {
-  const id = useId()
-  const { data } = useModels()
-  const { listed = 0, said = 0 } =
-    data?.lengths.find((l) => l.provider === provider && l.model === of) ?? {}
-  const kept = said ? `${said}` : ""
-  // What is typed and not kept yet.
-  const [typed, setTyped] = useState<string>()
-  const [small, setSmall] = useState(false)
-  const save = useChange((to: string) =>
-    api.setModelLength({ provider, model: of, said: Number(to) }),
-  )
-  const least = written(data?.smallestContext ?? 0)
-
-  function done() {
-    if (typed === undefined || (save.isPending && save.variables === typed)) return
-    if (typed === kept) return setTyped(undefined)
-    const little = !!typed && Number(typed) < (data?.smallestContext ?? 0)
-    setSmall(little)
-    if (!little)
-      save.mutate(typed, {
-        // One may have typed on meanwhile.
-        onSuccess: () => setTyped((now) => (now === typed ? undefined : now)),
-      })
-  }
-
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        done()
-      }}
-      className="grid gap-1"
-    >
-      <Field data-invalid={small || undefined} className="gap-1">
-        <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <label htmlFor={id} className="ui text-muted-foreground">
-            {m.compatible_context()}
-          </label>
-          <Input
-            id={id}
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder={listed ? written(listed) : undefined}
-            value={typed ?? kept}
-            onChange={(e) => {
-              setTyped(e.target.value.replace(/\D/g, "").slice(0, 8))
-              setSmall(false)
-              save.reset()
-            }}
-            onBlur={done}
-            aria-invalid={small || undefined}
-            aria-describedby={`${id}-note`}
-            className="code w-72 max-md:h-11 max-md:w-full"
-          />
-        </div>
-        {small && <FieldError>{m.compatible_context_small({ least })}</FieldError>}
-        <p id={`${id}-note`} className="caption text-muted-foreground">
-          {listed
-            ? m.compatible_context_listed({
-                provider: providerName(provider),
-                listed: written(listed),
-              })
-            : m.compatible_context_note({ least })}
-        </p>
-      </Field>
-      {save.error && <Why reason={reason(save.error) ?? { text: m.models_failed() }} />}
-    </form>
   )
 }
 
@@ -415,6 +331,7 @@ function ProviderRow({ provider }: { provider: Provider }) {
           </div>
         )}
       </div>
+      {compatible && <Lengths provider={id} />}
       {open === "disconnect" && <Disconnect id={id} close={close} />}
       {open === "connect" &&
         (compatible ? (
@@ -425,6 +342,105 @@ function ProviderRow({ provider }: { provider: Provider }) {
           <Key provider={provider} close={close} />
         ))}
     </fieldset>
+  )
+}
+
+/** How much each model of a compatible provider takes that is in use, by default or
+ * by an agent. Those that share a model share its length. */
+function Lengths({ provider }: { provider: string }) {
+  const id = useId()
+  const { data } = useModels()
+  const used = [
+    data?.usages.find((u) => u.id === "chat"),
+    ...(useAgents() ?? []).map((a) => a.model),
+  ].flatMap((to) => (to?.provider === provider ? [to.model] : []))
+  if (used.length === 0) return null
+  return (
+    <div className="grid gap-1.5 pt-2 pb-1">
+      <div id={id} className="label text-muted-foreground">
+        {m.compatible_context()}
+      </div>
+      {[...new Set(used)].map((of) => (
+        <Length key={of} provider={provider} model={of} what={id} note={`${id}-note`} />
+      ))}
+      <p id={`${id}-note`} className="caption text-muted-foreground">
+        {m.compatible_context_note()}
+      </p>
+    </div>
+  )
+}
+
+/** One of them. It is kept as soon as one is done with the field. */
+function Length({
+  provider,
+  model: of,
+  what,
+  note,
+}: {
+  provider: string
+  model: string
+  /** The ids of what says that this is a length, and what it means. */
+  what: string
+  note: string
+}) {
+  const id = useId()
+  const { data } = useModels()
+  const { listed = 0, said = 0 } =
+    data?.lengths.find((l) => l.provider === provider && l.model === of) ?? {}
+  const least = data?.smallestContext ?? 0
+  const kept = said ? `${said}` : ""
+  // What is typed and not kept yet.
+  const [typed, setTyped] = useState<string>()
+  const [small, setSmall] = useState(false)
+  const save = useChange((to: string) =>
+    api.setModelLength({ provider, model: of, said: Number(to) }),
+  )
+
+  function done() {
+    if (typed === undefined || (save.isPending && save.variables === typed)) return
+    if (typed === kept) return setTyped(undefined)
+    const little = !!typed && Number(typed) < least
+    setSmall(little)
+    if (!little)
+      save.mutate(typed, {
+        // One may have typed on meanwhile.
+        onSuccess: () => setTyped((now) => (now === typed ? undefined : now)),
+      })
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        done()
+      }}
+      className="grid gap-1"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <label id={`${id}-model`} htmlFor={id} className="ui min-w-0 break-all">
+          {of}
+        </label>
+        <Input
+          id={id}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder={listed ? written(listed) : undefined}
+          value={typed ?? kept}
+          onChange={(e) => {
+            setTyped(e.target.value.replace(/\D/g, "").slice(0, 8))
+            setSmall(false)
+            save.reset()
+          }}
+          onBlur={done}
+          aria-labelledby={`${what} ${id}-model`}
+          aria-invalid={small || undefined}
+          aria-describedby={note}
+          className="code w-36 shrink-0 max-md:h-11"
+        />
+      </div>
+      {small && <FieldError>{m.compatible_context_small({ least: written(least) })}</FieldError>}
+      {save.error && <Why reason={reason(save.error) ?? { text: m.models_failed() }} />}
+    </form>
   )
 }
 

@@ -740,8 +740,9 @@ export const ModelService: GenService<{
   },
   /**
    * SetUsage first tries a compatible provider's model: whether it is there,
-   * takes enough and calls tools. That takes minutes where a local model has to be loaded. A
-   * usage "search" without a provider and a model chooses none for that.
+   * takes enough and calls tools. That takes minutes where a local model has to
+   * be loaded. A usage "search" without a provider and a model chooses none for
+   * that.
    *
    * @generated from rpc letterati.v1.ModelService.SetUsage
    */
