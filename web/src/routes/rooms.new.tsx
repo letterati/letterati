@@ -197,9 +197,10 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
               {failed}
             </p>
           )}
-          <div ref={box} className="w-full max-w-165 [&_textarea]:min-h-19.5!">
+          <div ref={box} className="w-full max-w-165">
             <Composer
               draft={draft}
+              tall
               // With a coding agent there, the agent has the first word.
               name={(coding ? first?.name : names) || m.room_everyone()}
               hue={one?.hue}

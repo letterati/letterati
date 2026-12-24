@@ -5,7 +5,9 @@ import {
   CodingProblem_Kind as Problem,
   CodingProblemSchema,
   CodingState as State,
+  CodingStandingSchema,
   CodingStepSchema,
+  CodingVendor,
 } from "@rpc/letterati/v1/coding_agents_pb"
 import { GrantMode, SpaceSchema } from "@rpc/letterati/v1/spaces_pb"
 
@@ -16,11 +18,14 @@ vi.mock("./rooms", () => ({ known: () => {} }))
 vi.mock("./talk", () => ({ zone: "UTC", useTalk: () => {} }))
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} })
 vi.stubGlobal("window", { addEventListener: () => {} })
-const { offered, readChoices, trouble } = await import("./coding")
+const { noted, offered, readChoices, remembered, trouble } = await import("./coding")
 const { merge } = await import("./turns")
 
+const model = (id: string) => ({ id, name: id.toUpperCase(), provider: "", efforts: ["high"] })
+const swift = model("swift")
+
 test("what was chosen last is only taken as far as it makes sense", () => {
-  const none = { spaceId: "", directories: {}, settings: {}, models: {} }
+  const none = { spaceId: "", directories: {}, settings: {}, models: {}, usual: {} }
   for (const kept of [null, "", "{", "null", "3", '{"directories":[],"settings":3}'])
     expect(readChoices(kept)).toEqual(none)
   const settings = { model: "m", effort: "", free: true }
@@ -28,16 +33,45 @@ test("what was chosen last is only taken as far as it makes sense", () => {
     spaceId: "s",
     directories: { s: "/srv" },
     settings: { codex: settings },
-    models: { pi: ["m"] },
+    models: { pi: [swift] },
+    usual: { "s pi": { model: swift, effort: "high" }, "s claude": { effort: "" } },
   }
   expect(readChoices(JSON.stringify(good))).toEqual(good)
   const odd = {
     ...good,
     directories: { s: "/srv", t: 3 },
     settings: { codex: settings, claude: null, other: { model: 1 } },
-    models: { pi: ["m", 3], codex: "m" },
+    models: { pi: [swift, "m", { ...swift, efforts: [1] }], codex: "m" },
+    usual: { ...good.usual, "t pi": { model: swift }, "s claude": { model: "m", effort: "" } },
   }
   expect(readChoices(JSON.stringify(odd))).toEqual(good)
+})
+
+test("a room names its model by what was found and chosen before", () => {
+  const nothing = readChoices(null)
+  const ready = { installed: true, signedIn: true, model: "swift", effort: "high" }
+  const standing = (of: object) => create(CodingStandingSchema, { ...ready, ...of })
+  const now = noted({ ...nothing, models: { pi: [model("wren"), swift] } }, "s", [
+    standing({ vendor: CodingVendor.PI, models: [model("robin"), swift] }),
+    standing({ vendor: CodingVendor.CODEX, models: [] }),
+    standing({ vendor: CodingVendor.CLAUDE, model: "", effort: "" }),
+    standing({ vendor: CodingVendor.ANTIGRAVITY, signedIn: false }),
+  ])
+  const known = remembered(now, "s", "pi", "")
+  expect(known).toEqual({ model: "swift", effort: "high", models: [swift, model("wren")] })
+  expect(remembered(now, "s", "pi", "wren")).toEqual(known)
+  // A name the machine does not explain is still one.
+  expect(remembered(now, "s", "codex", "")?.models.map((o) => o.name)).toEqual(["swift"])
+  expect(remembered(now, "s", "claude", "")).toEqual({ model: "", effort: "", models: [] })
+
+  // Then the machine is to be asked.
+  expect(remembered(now, "s", "pi", "robin")).toBeUndefined()
+  expect(remembered(now, "s", "antigravity", "")).toBeUndefined()
+  expect(remembered(now, "t", "pi", "")).toBeUndefined()
+
+  // What was found before stays where it cannot be found out now.
+  const failed = standing({ vendor: CodingVendor.PI, failure: "no answer" })
+  expect(noted(now, "s", [failed])).toEqual(now)
 })
 
 const space = (id: string, ...modes: GrantMode[]) =>
