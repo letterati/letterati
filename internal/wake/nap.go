@@ -96,6 +96,9 @@ func (w *wake) rest() error {
 		return err
 	}
 	if s.Text == "" {
+		if err := w.introduce(); err != nil {
+			return err
+		}
 		return dbq.New(w.r.Pool).MarkHandled(w.ctx, w.agent.Member)
 	}
 	before, err := lasting(w.items[:w.nap()])

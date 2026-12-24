@@ -250,6 +250,10 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 			}
 		}
 		out.Body = &letterativ1.Event_Message{Message: said}
+	case events.KindDaily:
+		var d events.Daily
+		err = e.Decode(&d)
+		out.Body = &letterativ1.Event_Daily{Daily: timestamppb.New(d.First)}
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)

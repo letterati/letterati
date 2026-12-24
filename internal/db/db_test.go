@@ -361,3 +361,40 @@ func TestCodingAgentsGetCredentials(t *testing.T) {
 		}
 	}
 }
+
+// Reminders are forgotten on the way back, with whatever showed them, and what
+// was read before stays read.
+func TestRemindersOnTheWayBack(t *testing.T) {
+	pool, ctx := testpg.Pool(t), t.Context()
+	const user, agent, room, wrote, member, thinks = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003",
+		"00000000-0000-0000-0000-000000000004", "00000000-0000-0000-0000-000000000005", "00000000-0000-0000-0000-000000000006"
+	for _, q := range []string{
+		"INSERT INTO persons (id, kind, name, created_at) VALUES ('" + user + "', 'user', 'Kim', now()), ('" + agent + "', 'agent', 'Ferney', now())",
+		"INSERT INTO conversations (id, created_at) VALUES ('" + room + "', now())",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ('" + wrote + "', '" + room + "', '" + user + "', now()), ('" + member + "', '" + room + "', '" + agent + "', now())",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) VALUES ('" + agent + "', '" + room + "', '', 'Kim', 'en', now())",
+		"INSERT INTO contexts (id, member_id, system, tools, created_at) VALUES ('" + thinks + "', '" + member + "', 'You are Ferney.', '[]', now())",
+		"INSERT INTO reminders (agent_id, number, member_id, preset, text, repeat, first_at, time_zone, due_at, set_at) VALUES ('" + agent + "', 1, '" + member + "', true, '', 'daily', now(), '', now(), now())",
+		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT k, k, '" + room + "', '" + member + "', '{}', now(), '' FROM unnest(ARRAY['message', 'daily', 'reminder']) k",
+		"INSERT INTO deliveries (event_id, member_id, state, wakes) SELECT id, '" + member + "', 'handled', true FROM events WHERE kind <> 'daily'",
+		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id) SELECT '" + agent + "', id, 'heard', now(), '" + thinks + "', id FROM events WHERE kind <> 'daily'",
+		"INSERT INTO context_items SELECT '" + thinks + "', seq, agent_id, seq FROM timeline",
+		"UPDATE members SET read_event_id = (SELECT id FROM events WHERE kind = 'daily') WHERE id = '" + wrote + "'",
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.DownTo(ctx, 14); err != nil {
+		t.Fatalf("back: %v", err)
+	}
+	var left string
+	if err := pool.QueryRow(ctx, "SELECT concat_ws(' ', (SELECT string_agg(kind, ',') FROM events), (SELECT count(*) FROM deliveries), (SELECT count(*) FROM timeline), (SELECT count(*) FROM context_items), (SELECT e.kind FROM events e JOIN members m ON m.read_event_id = e.id))").Scan(&left); err != nil || left != "message 1 1 1 message" {
+		t.Errorf("left: %s, %v", left, err)
+	}
+}

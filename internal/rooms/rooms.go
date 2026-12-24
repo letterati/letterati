@@ -341,29 +341,49 @@ func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any
 // since no other agent makes it wait, but in a stopped room only once that goes
 // on. Quiet, it is no reason to wake.
 func Ended(ctx context.Context, tx pgx.Tx, member uuid.UUID, c events.Command, quiet bool, at, now time.Time) error {
+	return alone(ctx, tx, member, false, quiet, now, func(agent uuid.UUID, room string) events.New {
+		c.Room = room
+		return events.New{RequestID: fmt.Sprintf("command:%s:%s", agent, c.ID), Kind: events.KindCommand, Payload: c, At: at}
+	})
+}
+
+// Reminded tells an agent of a reminder it set as a member that was due at a
+// time, as Ended does of a command. One that was set in a room that is archived
+// comes in the main conversation too: nobody looks into the room any more.
+func Reminded(ctx context.Context, tx pgx.Tx, member uuid.UUID, r events.Reminder, at, now time.Time) error {
+	return alone(ctx, tx, member, true, false, now, func(agent uuid.UUID, room string) events.New {
+		r.Room = room
+		return events.New{RequestID: fmt.Sprintf("reminder:%s:%d:%d", agent, r.Number, at.UnixMicro()), Kind: events.KindReminder, Payload: r, At: at}
+	})
+}
+
+// alone tells one agent alone of something that came of what it did as a
+// member. what is given the agent and, when it is told in its main conversation
+// instead, what the room is called.
+func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, leavesArchived, quiet bool, now time.Time, what func(agent uuid.UUID, room string) events.New) error {
 	q := dbq.New(tx)
 	was, err := q.GetAgentOfMember(ctx, member)
 	if err != nil {
-		return fmt.Errorf("who started command %s: %w", c.ID, err)
+		return fmt.Errorf("which agent is member %s: %w", member, err)
 	}
 	p, err := enter(ctx, tx, was.ConversationID)
 	if err != nil {
 		return err
 	}
-	if p.of(was.Person.ID) == uuid.Nil {
-		c.Room = p.Topic
+	var room string
+	if p.of(was.Person.ID) == uuid.Nil || leavesArchived && p.ArchivedAt != nil {
+		room = p.Topic
 		if p, err = enter(ctx, tx, was.Agent.MainConversationID); err != nil {
 			return err
 		}
 		member = p.of(was.Person.ID)
 	}
-	zone, err := q.LastZone(ctx)
-	if err != nil {
+	n := what(was.Person.ID, room)
+	n.Conversation, n.Author = p.ID, member
+	if n.TZ, err = q.LastZone(ctx); err != nil {
 		return err
 	}
-	id, fresh, err := events.Record(ctx, tx, events.New{
-		RequestID: fmt.Sprintf("command:%s:%s", was.Person.ID, c.ID), Kind: events.KindCommand, Conversation: p.ID, Author: member, Payload: c, At: at, TZ: zone,
-	})
+	id, fresh, err := events.Record(ctx, tx, n)
 	switch {
 	case err != nil || !fresh:
 		return err
@@ -426,7 +446,7 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID) error {
 	}
 	var due time.Time
 	for _, r := range reasons {
-		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand {
+		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand || r.Kind == events.KindReminder {
 			return nil // it has a time of its own already
 		}
 		wait, err := slowness(ctx, tx, *r.ConversationID, r.ID)

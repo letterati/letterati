@@ -1,0 +1,101 @@
+package wake
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/reminders"
+	"github.com/letterati/letterati/internal/timeline"
+)
+
+// callReminders tells the agents of the reminders that are due, and returns
+// when to look again.
+func (r *Runner) callReminders(ctx context.Context) (time.Duration, error) {
+	now, sleep := r.Clock.Now(), longestSleep
+	due, err := reminders.By(ctx, r.Pool, now.Add(longestSleep))
+	if err != nil {
+		return sleep, fmt.Errorf("look for reminders that are due: %w", err)
+	}
+	for _, d := range due {
+		if wait := d.DueAt.Sub(now); wait > 0 {
+			return wait, err
+		}
+		// One that cannot be told holds up no other.
+		if e := r.callReminder(ctx, d, now); e != nil {
+			err = errors.Join(err, fmt.Errorf("tell agent %s of reminder %d: %w", d.AgentID, d.Number, e))
+		}
+	}
+	return sleep, err
+}
+
+func (r *Runner) callReminder(ctx context.Context, d reminders.Due, now time.Time) error {
+	a, err := r.Agents.OfMember(ctx, d.MemberID)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+		return reminders.Tell(ctx, tx, d, voice(a).Say("reminder_preset"), now)
+	})
+}
+
+// givePresets gives the daily reminder to the agents that woke before there was
+// one, at the clock they were made at. Nothing is said of it to the user.
+func (r *Runner) givePresets(ctx context.Context) error {
+	without, err := dbq.New(r.Pool).AgentsWithoutPreset(ctx)
+	for _, a := range without {
+		if e := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+			now := r.Clock.Now()
+			if _, err := timeline.Write(ctx, tx, a.AgentID, a.MemberID, now); err != nil {
+				return err
+			}
+			return reminders.Preset(ctx, tx, a.AgentID, a.MemberID, a.CreatedAt, now)
+		}); e != nil {
+			err = errors.Join(err, e)
+		}
+	}
+	return err
+}
+
+// introduce tells the user when an agent that woke for the first time will wake
+// by itself. It comes after whatever the agent answers to its letter, since who
+// is met should speak first.
+func (w *wake) introduce() error {
+	if w.agent.Room {
+		return nil
+	}
+	id := "daily:" + w.agent.ID.String()
+	first, err := dbq.New(w.r.Pool).UntoldPreset(w.ctx, dbq.UntoldPresetParams{AgentID: w.agent.ID, RequestID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return w.write(func(tx pgx.Tx, _ *timeline.Writer) error {
+		_, _, err := events.Record(w.ctx, tx, events.New{
+			RequestID: id, Kind: events.KindDaily, Conversation: w.agent.Conversation, Author: w.agent.Member,
+			Payload: events.Daily{First: first}, At: w.r.Clock.Now(), TZ: w.zone,
+		})
+		return err
+	})
+}
+
+// remind is a call about the agent's reminders.
+func (w *wake) remind(tx pgx.Tx, action string, number int32, n reminders.New) (reminders.Result, error) {
+	call := reminders.Call{Agent: w.agent.ID, Member: w.agent.Member, Now: w.r.Clock.Now(), Zone: w.zone}
+	switch action {
+	case "set":
+		return call.Set(w.ctx, tx, n)
+	case "list":
+		return call.List(w.ctx, tx)
+	case "cancel":
+		return call.Cancel(w.ctx, tx, number)
+	}
+	return reminders.Result{Say: "reminder_what", Refused: true}, nil
+}

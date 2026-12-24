@@ -26,7 +26,7 @@ import type { Person } from "@/lib/mention"
 import { explain } from "@/lib/models"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
 import { type Turns, weave } from "@/lib/weave"
-import { when } from "@/lib/when"
+import { clockIn, when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
@@ -344,8 +344,9 @@ function Said({
   )
 }
 
-/** Something nobody said: who came and went, what the room is about now, and
- * what an agent took from here to its own conversation or the other way. */
+/** Something nobody said: who came and went, what the room is about now, when
+ * an agent wakes by itself, and what one took from here to its own conversation
+ * or the other way. */
 function Happened({
   line: { event, by },
   who,
@@ -374,6 +375,12 @@ function Happened({
 
   function what() {
     switch (body.case) {
+      case "daily": {
+        const at = timestampMs(body.value)
+        // It goes along when the user moves, and the clock stays the same.
+        const time = clockIn(at, event!.timeZone, true) ?? when(at)
+        return m.daily_wakes({ name: who(by).name, time })
+      }
       case "joined":
         return by
           ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })

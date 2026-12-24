@@ -56,7 +56,7 @@ export function HoldersPart({ space, agents }: { space: Space; agents: Agent[] }
         <>
           {holders.length === 0 && (
             <p className="ui text-pretty text-muted-foreground">
-              {agents.length > 0 ? m.space_nobody() : m.memory_nobody()}
+              {agents.length > 0 ? m.space_nobody() : m.admin_nobody()}
             </p>
           )}
           {others.length > 0 && (

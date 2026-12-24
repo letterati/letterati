@@ -14,6 +14,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
@@ -30,6 +31,7 @@ const (
 	toolRoomHistory = "room_history"
 	toolPassOn      = "pass_on"
 	toolInvite      = "invite"
+	toolReminder    = "reminder"
 
 	maxSay = 20_000
 )
@@ -83,13 +85,15 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	read := tool(toolReadMemory, param{"name", typeTextOrNull}, param{"start_line", typeNumberOrNull})
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
+	remind := tool(toolReminder, param{"action", `"string","enum":["set","list","cancel"]`}, param{"time", typeTextOrNull}, param{"text", typeTextOrNull},
+		param{"repeat", typeTextOrNull}, param{"until", typeTextOrNull}, param{"time_zone", typeTextOrNull}, param{"number", typeNumberOrNull})
 	history := []param{{"before", typeNumberOrNull}}
 	if w.turns {
 		history = append(history, param{"turn", typeTextOrNull})
 	}
 	if w.agent.Room {
 		tools := []llm.Tool{
-			tool(toolSay, param{"text", typeText}, param{"to", typeTextsOrNull}), read, search,
+			tool(toolSay, param{"text", typeText}, param{"to", typeTextsOrNull}), read, search, remind,
 			tool(toolRoomHistory, history...), tool(toolPassOn, param{"text", typeText}),
 		}
 		if len(w.voice.Others) > 0 {
@@ -101,7 +105,7 @@ func (w *wake) definitions() []llm.Tool {
 		tool(toolSay, param{"text", typeText}),
 		tool(toolChooseColor, param{"hue", typeNumber}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
-		read, search,
+		read, search, remind,
 	}
 	if len(w.voice.Others) > 0 || w.voice.Coders {
 		open := []param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}
@@ -179,6 +183,12 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Room   string          `json:"room"`
 		Before int64           `json:"before"`
 		Turn   string          `json:"turn"`
+		Action string          `json:"action"`
+		Time   string          `json:"time"`
+		Repeat string          `json:"repeat"`
+		Until  string          `json:"until"`
+		Zone   string          `json:"time_zone"`
+		Number int32           `json:"number"`
 	}
 	no := func(why string) (string, bool, error) { return w.voice.Say(why), false, nil }
 	remembered := func(r memory.Result, err error) (string, bool, error) {
@@ -250,6 +260,12 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return w.history(tx, call, args.Room, args.Turn, args.Before)
 	case toolInvite:
 		return told(call.Invite(w.ctx, tx, args.Name))
+	case toolReminder:
+		res, err := w.remind(tx, args.Action, args.Number, reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until, Zone: args.Zone})
+		if err != nil {
+			return "", false, err
+		}
+		return w.voice.Reminder(res), !res.Refused, nil
 	case toolChooseColor:
 		hue, err := args.Hue.Int64()
 		if err != nil || hue < 0 || hue > 359 {

@@ -324,6 +324,12 @@ func (m *Manager) pass(ctx context.Context, holds ...hold) error {
 	return nil
 }
 
+// Settled waits until nobody is taking a Space away. What runs there is ended
+// before the database says whose the Space is now.
+func (m *Manager) Settled(ctx context.Context, space uuid.UUID) error {
+	return m.pass(ctx, hold{space: space})
+}
+
 // errMore undoes a transaction: there are more commands to end first.
 var errMore = errors.New("more commands began")
 

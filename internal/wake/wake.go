@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
@@ -371,13 +372,18 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 				return err
 			}
 		}
-		if _, err = dbq.New(tx).SetAwake(w.ctx, dbq.SetAwakeParams{PersonID: w.agent.ID, Now: ptr(w.r.Clock.Now())}); err != nil {
+		now := w.r.Clock.Now()
+		woke, err := dbq.New(tx).SetAwake(w.ctx, dbq.SetAwakeParams{PersonID: w.agent.ID, Now: &now})
+		if err != nil {
 			return err
+		}
+		if woke > 0 {
+			if err := reminders.Preset(w.ctx, tx, w.agent.ID, w.agent.Member, now, now); err != nil {
+				return err
+			}
 		}
 		_, err = dbq.New(tx).ClearProblem(w.ctx, w.agent.Member)
 		return err
 	})
 	return seq, s, err
 }
-
-func ptr(t time.Time) *time.Time { return &t }

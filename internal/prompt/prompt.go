@@ -17,6 +17,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -39,6 +40,10 @@ var functions = template.FuncMap{
 	"firstPause":  func() int { return int(rooms.FirstPause / time.Second) },
 	"lastPause":   func() int { return int(rooms.LastPause / time.Minute) },
 	"maxOpen":     func() int { return rooms.MaxOpen },
+	"maxPending":  func() int { return reminders.MaxPending },
+	"maxReminder": func() int { return reminders.MaxText },
+	"maxYears":    func() int { return reminders.MaxYears },
+	"duration":    lengthOf,
 	"maxTopic":    func() int { return rooms.MaxTopic },
 	"defaultWait": func() int { return int(spacetools.DefaultWait / time.Second) },
 	"maxWait":     func() int { return int(spacetools.MaxWait / time.Second) },
@@ -70,6 +75,15 @@ func span(ms int64) string {
 		return d.Round(100 * time.Millisecond).String()
 	}
 	return d.Round(time.Second).String()
+}
+
+// length is how long something is or lasts, in whole days, hours and minutes, for
+// a text to say in words.
+type length struct{ Days, Hours, Minutes int }
+
+func lengthOf(d time.Duration) length {
+	m := int(d.Round(time.Minute) / time.Minute)
+	return length{m / (24 * 60), m / 60 % 24, m % 60}
 }
 
 // indent sets in the lines of a text after its first, so that none looks like an
@@ -132,7 +146,22 @@ type words struct {
 	Space                       spacetools.Result
 	Command                     events.Command
 	Coding                      Coding
+	Reminder                    reminders.Result
+	// Due is a reminder that has come, Zone where the user was then, and There
+	// when that was in the zone the reminder stays with, if it has one.
+	Due         events.Reminder
+	Zone, There string
 }
+
+// Of speaks of one among the reminders.
+func (w words) Of(r reminders.Reminder) words {
+	w.Reminder.One = r
+	return w
+}
+
+// In is how long it is until the reminder comes, and Late how late it did.
+func (w words) In() time.Duration   { return w.Reminder.One.Due.Sub(w.Reminder.Now) }
+func (w words) Late() time.Duration { return time.Duration(w.Due.LateMS) * time.Millisecond }
 
 // At speaks of how one Space stands.
 func (w words) At(name string, state space.State) words {
@@ -163,6 +192,9 @@ func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r
 func (v Voice) Space(r spacetools.Result) string {
 	return v.write(r.Say, words{Space: r, Command: r.Command})
 }
+
+// Reminder tells what became of a call about the agent's reminders.
+func (v Voice) Reminder(r reminders.Result) string { return v.write(r.Say, words{Reminder: r}) }
 
 // Nap tells the agent that it may look back, and how many characters its list
 // has.
@@ -283,6 +315,16 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("command", w)}, nil
+	}
+	if e.Kind == events.KindReminder {
+		if err := e.Decode(&w.Due); err != nil {
+			return llm.Message{}, err
+		}
+		w.Zone = e.TZ
+		if w.Due.Zone != "" {
+			w.There = v.Time(e.At, w.Due.Zone)
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("reminder_due", w)}, nil
 	}
 	if v.InRoom || e.Kind == events.KindPass {
 		line, err := rooms.LineOf(*e, v.Names)
