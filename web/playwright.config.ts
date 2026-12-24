@@ -30,6 +30,9 @@ export default defineConfig({
   outputDir: "test-results",
   forbidOnly: !!process.env.CI,
   reporter: "list",
+  // An agent waits three seconds for more words before it begins. Of the usual
+  // five that leaves two for all the rest, too few on a busy machine.
+  expect: { timeout: 10_000 },
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: "retain-on-failure",

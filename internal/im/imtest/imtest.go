@@ -25,6 +25,8 @@ type Platform struct {
 	Pushes bool
 	// Hold is called before a file is read that is sent, and may take its time.
 	Hold func(ctx context.Context)
+	// Sending is called while a message is on its way here.
+	Sending func(m im.Outgoing)
 
 	mu      sync.Mutex
 	bots    map[string]*bot
@@ -125,6 +127,9 @@ func File(name, content string) im.Attachment {
 // Send takes a message, unless it was told to answer otherwise. A file that cannot
 // be read has not arrived.
 func (p *Platform) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.Answer {
+	if p.Sending != nil {
+		p.Sending(m)
+	}
 	content := ""
 	if m.File != nil {
 		if p.Hold != nil {
