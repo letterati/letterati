@@ -59,13 +59,14 @@ UPDATE im_links SET used_at = @now::timestamptz WHERE secret_hash = @secret_hash
 
 -- name: UserSpokeFrom :one
 -- Where the latest came from that the user said, among what an agent has seen in
--- this wake and not finished with.
+-- this wake and not finished with. To meet it again is as good as a word, and is
+-- done on the web, whatever they wrote elsewhere while they had parted.
 SELECT COALESCE(e.payload #>> '{via,platform}', '')::text AS platform, COALESCE(e.payload #>> '{via,name}', '')::text AS name
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 JOIN members m ON m.id = e.author_id
 JOIN persons p ON p.id = m.person_id
-WHERE d.member_id = @member_id AND d.state = 'seen' AND e.kind IN ('letter', 'message') AND p.kind = 'user'
+WHERE d.member_id = @member_id AND d.state = 'seen' AND e.kind IN ('letter', 'message', 'met') AND p.kind = 'user'
 ORDER BY e.id DESC
 LIMIT 1;
 

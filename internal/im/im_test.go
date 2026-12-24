@@ -475,6 +475,34 @@ func TestWritingToADormantAgent(t *testing.T) {
 	}
 }
 
+// Whoever meets an agent again does so on the web, and is answered there, though
+// they wrote to it elsewhere before.
+func TestMeetingAgainIsOnTheWeb(t *testing.T) {
+	w := newWorld(t)
+	ctx, people := t.Context(), agents.New(w.pool, w.clock, w.Bell)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.must(people.Part(ctx, w.ada))
+	w.carrier.Write("c1", from(kim, "Are you there?"))
+	w.until("it is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "there?") })
+	w.comes()
+	w.must(people.Meet(ctx, w.ada))
+	w.wakes(w.ada)
+	if r := w.say(w.ada, "Here I am."); r.Via != nil || r.Why != im.WhyWeb {
+		t.Errorf("%+v", r)
+	}
+	w.leaves() // before they have their answer
+	if r := w.say(w.ada, "Are you?"); r.Via == nil || !r.Away {
+		t.Errorf("%+v", r)
+	}
+	w.carrier.Write("c1", from(kim, "Yes."))
+	w.until("it is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Yes.") })
+	w.wakes(w.ada)
+	w.comes()
+	if r := w.say(w.ada, "Good."); r.Via == nil || r.Away {
+		t.Errorf("%+v", r)
+	}
+}
+
 func TestWhereWordsGo(t *testing.T) {
 	w := newWorld(t)
 	ctx := t.Context()

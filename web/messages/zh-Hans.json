@@ -674,7 +674,7 @@
   "agent_part_ask": "{name}会马上停下手里的事，正在运行的命令也会结束。这期间找它的，都等到你们重逢。",
   "agent_part_not": "先不",
   "agent_parted": "暂别中",
-  "agent_parted_since": "你和{name}从{time}起暂别。",
+  "agent_parted_since": "你和{name}在{time}暂别了。",
   "agent_meet": "重逢",
   "agent_has_parted": "你和{name}暂别了",
   "agent_has_met": "你和{name}重逢了",
