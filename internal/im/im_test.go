@@ -100,6 +100,7 @@ func newWorld(t *testing.T) *world {
 // comes has the user do something at a page of the web, and leaves has them close
 // it.
 func (w *world) comes() {
+	w.clock.Advance(time.Second)
 	w.page = presence.Report{Page: uuid.Max, Number: w.page.Number + 1, Visible: true, Uses: w.page.Uses + 1}
 	w.Presence.Report(w.page)
 }
@@ -454,8 +455,13 @@ func TestWhereWordsGo(t *testing.T) {
 	w.comes()
 	route("web ")
 	w.leaves()
-	w.carrier.Write("c1", from(kim, "Here."))
-	w.until("heard", func() bool { return w.heard(w.ada) == "Hello.|Carrier: Here." })
+	speaks := func(there *imtest.Platform, account, text string) {
+		t.Helper()
+		w.clock.Advance(time.Second)
+		there.Write(account, im.Incoming{From: kim, Text: text, At: w.clock.Now()})
+		w.until("heard", func() bool { return strings.HasSuffix(w.heard(w.ada), ": "+text) })
+	}
+	speaks(w.carrier, "c1", "Here.")
 	route("to Carrier, since they are away") // spoken on last, though it has not been seen
 	w.comes()
 	w.types(w.ada, "And there.")
@@ -465,8 +471,7 @@ func TestWhereWordsGo(t *testing.T) {
 	route("to Carrier, since they are away")
 	w.rests(w.ada)
 	route("to Carrier, since they are away")
-	w.pigeon.Write("p1", from(kim, "Now here."))
-	w.until("heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Now here.") })
+	speaks(w.pigeon, "p1", "Now here.")
 	w.wakes(w.ada)
 	route("to Pigeon")
 	w.comes()
@@ -478,10 +483,30 @@ func TestWhereWordsGo(t *testing.T) {
 	route("disconnected Pigeon")
 	w.rests(w.ada)
 	route("to Carrier, since they are away")
+
+	// Whoever speaks there has left the page they were at, though it is still open.
+	w.comes()
+	route("web ")
+	speaks(w.carrier, "c1", "On my way.")
+	route("to Carrier, since they are away")
+	w.stop()
+	w.Presence = presence.New(w.Presence.Options) // as in a core that runs again
+	w.page.Number, w.page.Idle = w.page.Number+1, time.Second
+	w.Presence.Report(w.page)
+	w.run()
+	w.until("gone", func() bool { return !w.Presence.Present() })
+	route("to Carrier, since they are away")
+	w.comes()
+	route("web ")
+	// It was written before that, and came late.
+	w.carrier.Write("c1", im.Incoming{From: kim, Text: "Almost there.", At: w.clock.Now().Add(-time.Second)})
+	w.until("heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Almost there.") })
+	route("web ")
+	w.leaves()
 	w.must(w.Disconnect(ctx, w.ada, "carrier"))
 	route(" ")
 	// Every message says where it went, also when that is not there any more.
-	if n := w.count("events WHERE kind = 'message' AND payload #>> '{via,platform}' = 'carrier' AND author_id = $1", w.member[w.ada]); n != 5 {
+	if n := w.count("events WHERE kind = 'message' AND payload #>> '{via,platform}' = 'carrier' AND author_id = $1", w.member[w.ada]); n != 7 {
 		t.Errorf("%d went to the first", n)
 	}
 	if got := w.carrier.Sent("c2"); len(got) != 0 {

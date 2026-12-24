@@ -533,16 +533,16 @@ func (q *Queries) SetIMProblem(ctx context.Context, arg SetIMProblemParams) (int
 }
 
 const setIMSpoke = `-- name: SetIMSpoke :exec
-UPDATE im_accounts SET spoke_at = $1::timestamptz WHERE id = $2
+UPDATE im_accounts SET spoke_at = GREATEST(spoke_at, $1::timestamptz) WHERE id = $2
 `
 
 type SetIMSpokeParams struct {
-	Now time.Time
-	ID  uuid.UUID
+	At time.Time
+	ID uuid.UUID
 }
 
 func (q *Queries) SetIMSpoke(ctx context.Context, arg SetIMSpokeParams) error {
-	_, err := q.db.Exec(ctx, setIMSpoke, arg.Now, arg.ID)
+	_, err := q.db.Exec(ctx, setIMSpoke, arg.At, arg.ID)
 	return err
 }
 
