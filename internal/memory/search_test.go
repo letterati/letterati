@@ -91,6 +91,9 @@ func told(r memory.Result) string {
 	return prompt.Voice{Language: "en", Name: "Ferney", User: "Kim"}.Memory(r)
 }
 
+// letter is the first there is to find, of every agent.
+const letter = "2026-12-01 Tue 09:00 Kim: Hello."
+
 // shows compares what stands below the first line.
 func shows(t *testing.T, r memory.Result, lines ...string) {
 	t.Helper()
@@ -187,7 +190,7 @@ func TestARangeOfTimeIsListed(t *testing.T) {
 
 	shows(t, w.search("", "2026-12-03", "2026-12-03"), midnight, two, past, last)
 	shows(t, w.search("", "2026-12-03 14:01", ""), past, last, after)
-	shows(t, w.search("", "", "2026-12-03 14:00"), before, midnight, two)
+	shows(t, w.search("", "", "2026-12-03 14:00"), letter, before, midnight, two)
 	shows(t, w.search("", "2026-12-03 14:00", " 2026-12-03 14:00 "), two)
 	// With words the range is for what matches, not for what is around it.
 	shows(t, w.search("two", "2026-12-03 14:01", "2026-12-03"), midnight, two, "» "+past, last, after)
@@ -259,13 +262,13 @@ func TestNobodyFindsWhatWasSaidToAnother(t *testing.T) {
 	ferney := w.me
 	w.me = w.agent("Voltaire")
 	says(t, w.search("peanuts", "", ""), "search_none")
-	says(t, w.search("", "2026-11-01", ""), "search_none")
+	shows(t, w.search("", "2026-11-01", ""), letter)
 	w.hears(day(3, 9, 1), "Peanuts, to Voltaire")
-	shows(t, w.search("peanuts", "", ""), "» 2026-12-03 Thu 09:01 Kim: Peanuts, to Voltaire")
+	shows(t, w.search("peanuts", "", ""), letter, "» 2026-12-03 Thu 09:01 Kim: Peanuts, to Voltaire")
 	says(t, w.read("", 1), "memory_list_empty")
 	w.edit("a document", "", "Voltaire’s")
 	w.me = ferney
-	shows(t, w.search("peanuts", "", ""), "» 2026-12-03 Thu 09:00 Kim: Peanuts, to Ferney")
+	shows(t, w.search("peanuts", "", ""), letter, "» 2026-12-03 Thu 09:00 Kim: Peanuts, to Ferney")
 	says(t, w.read("a document", 1), "memory_no_document", "no documents at all")
 	w.is("", "- Can’t have peanuts", 1)
 }

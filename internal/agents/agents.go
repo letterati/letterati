@@ -106,7 +106,8 @@ func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store {
 	return &Store{pool: pool, clock: c, bell: b}
 }
 
-// First is a first letter, with what goes along with it.
+// First is a first letter, with what goes along with it. Nobody is met without
+// a word: its text is never empty.
 type First struct {
 	events.Letter
 	// Agent is whom it is to. The page makes the id, so that the same letter
@@ -129,7 +130,7 @@ func (f *First) clean() error {
 	f.To, f.About, f.Sign = who.Name, who.About, who.UserName
 	f.Place, f.Text = events.Clean(f.Place), events.Clean(f.Text)
 	f.TZ = events.Zone(f.TZ)
-	if err != nil || !isName(f.Place) || f.Agent == uuid.Nil || utf8.RuneCountInString(f.Text)+utf8.RuneCountInString(f.About) > MaxAbout || !slices.Contains(prompt.Languages, f.Language) {
+	if err != nil || !isName(f.Place) || f.Text == "" || f.Agent == uuid.Nil || utf8.RuneCountInString(f.Text)+utf8.RuneCountInString(f.About) > MaxAbout || !slices.Contains(prompt.Languages, f.Language) {
 		return ErrInvalid
 	}
 	return nil

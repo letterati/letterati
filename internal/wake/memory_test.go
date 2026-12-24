@@ -84,7 +84,7 @@ func TestAContextKeepsTheListItBeganWith(t *testing.T) {
 // nothing besides them.
 func TestEveryParameterIsRequired(t *testing.T) {
 	w := newWorld(t, rests)
-	w.write(letter("Ferney", ""))
+	w.write(letter("Ferney", "Hello."))
 	w.rested()
 	if len(w.asked[0].Tools) != 8 {
 		t.Errorf("%d tools", len(w.asked[0].Tools))

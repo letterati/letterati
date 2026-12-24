@@ -55,7 +55,7 @@ func (w *world) house(names ...string) *house {
 	w.others = others
 	w.mu.Unlock()
 	for _, name := range names {
-		f := letter(name, "")
+		f := letter(name, "Hello.")
 		f.Agent, f.About = uuid.New(), "About "+name+"."
 		h.ids[name] = f.Agent
 		w.clock.Advance(time.Millisecond) // who is older comes first

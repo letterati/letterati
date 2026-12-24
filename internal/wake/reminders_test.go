@@ -401,7 +401,7 @@ func TestAgentsFromBeforeThereWasADailyReminder(t *testing.T) {
 	h.world.mu.Lock()
 	h.others["Cy"] = fails(llm.KindLimit)
 	h.world.mu.Unlock()
-	asleep := letter("Cy", "")
+	asleep := letter("Cy", "Hello.")
 	asleep.Agent, asleep.About, asleep.Language = uuid.New(), "About Cy.", "en"
 	if err := h.agents.Write(t.Context(), asleep); err != nil {
 		t.Fatal(err)
@@ -450,7 +450,7 @@ func TestACoreIsKilledWhileRemindersAreDue(t *testing.T) {
 			// Another wakes for the first time then.
 			h.ids["Cy"], h.minds["Cy"] = uuid.New(), map[string][]llm.ToolCall{}
 			h.others["Cy"] = func(ctx context.Context, req llm.Request) (llm.Result, error) { return h.think(ctx, "Cy", req) }
-			cy := letter("Cy", "")
+			cy := letter("Cy", "Hello.")
 			cy.Agent, cy.About = h.ids["Cy"], "About Cy."
 			h.write(cy)
 			h.clock.Advance(time.Hour)

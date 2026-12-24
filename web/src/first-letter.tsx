@@ -65,9 +65,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
         alone={alone}
         name={draft?.name.trim() ?? ""}
         state="writing"
-        status={
-          returned ? <span className="text-stuck">{m.first_failed()}</span> : m.first_asleep()
-        }
+        status={returned && <span className="text-stuck">{m.first_failed()}</span>}
       >
         {() => (
           <Writing
@@ -95,22 +93,20 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
         state="reading"
         status={
           <>
-            {letter.text ? m.first_reading() : m.first_woken()}
+            {m.first_reading()}
             {since && <Slow from={timestampMs(since)} />}
           </>
         }
       >
-        {({ box }) =>
-          letter.text && (
-            <div ref={box} className={cn(sheet, "mt-7 w-full max-w-150")}>
-              <Written
-                letter={letter}
-                at={first?.at && timestampMs(first.at)}
-                zone={first?.timeZone}
-              />
-            </div>
-          )
-        }
+        {({ box }) => (
+          <div ref={box} className={cn(sheet, "mt-7 w-full max-w-150")}>
+            <Written
+              letter={letter}
+              at={first?.at && timestampMs(first.at)}
+              zone={first?.timeZone}
+            />
+          </div>
+        )}
       </Page>
     )
   const trouble = agent.problem && !agent.workingSince ? explain(agent.problem) : undefined
@@ -171,7 +167,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
 
 function met(agent: Agent, spoke: boolean) {
   if (!spoke && !agent.problem) return m.first_silent()
-  return agent.hue === undefined ? m.first_woken() : m.first_colour()
+  return agent.hue === undefined ? m.first_met() : m.first_colour()
 }
 
 /** The letter while it is written, and when it came back unread. */
@@ -199,15 +195,18 @@ function Writing({
   const [held, setHeld] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<Reason>()
-  const [nameless, setNameless] = useState(false)
+  const [incomplete, setIncomplete] = useState(false)
   const top = useRef<HTMLInputElement>(null)
+  const body = useRef<HTMLTextAreaElement>(null)
   const name = draft.name.trim()
+  const wordless = !draft.text.trim()
 
   async function send() {
     if (busy) return
-    if (!name) {
-      setNameless(true)
-      top.current?.focus()
+    // Nobody is met without a name, nor without a letter.
+    if (!name || wordless) {
+      setIncomplete(true)
+      ;(name ? body : top).current?.focus()
       return
     }
     if (!ready) return setHeld(true)
@@ -265,7 +264,9 @@ function Writing({
         id={id}
         draft={draft}
         top={top}
-        nameless={nameless && !name}
+        body={body}
+        nameless={incomplete && !name}
+        wordless={incomplete && wordless}
         busy={busy}
         send={() => void send()}
       />
@@ -424,18 +425,21 @@ function Write({
   id,
   draft,
   top,
+  body,
   nameless,
+  wordless,
   busy,
   send,
 }: {
   id: string
   draft: Draft
   top: RefObject<HTMLInputElement | null>
+  body: RefObject<HTMLTextAreaElement | null>
   nameless: boolean
+  wordless: boolean
   busy: boolean
   send(): void
 }) {
-  const body = useRef<HTMLTextAreaElement>(null)
   const about = useRef<HTMLTextAreaElement>(null)
   const [who, setWho] = useState(!!draft.about)
   const [today] = useState(() => Date.now())
@@ -486,8 +490,13 @@ function Write({
           ref={body}
           value={draft.text}
           aria-label={m.first_letter()}
+          aria-required
+          aria-invalid={wordless || undefined}
           placeholder={m.first_letter_hint()}
-          className={cn("letter mt-4 block field-sizing-content min-h-30 w-full resize-none", bare)}
+          className={cn(
+            "letter mt-4 block field-sizing-content min-h-30 w-full resize-none aria-invalid:placeholder:text-stuck",
+            bare,
+          )}
           onChange={(e) => pen(id, { text: e.target.value })}
         />
         <div className="mt-4 grid justify-items-end">
@@ -547,7 +556,7 @@ function Write({
           </Button>
         )}
         <Button type="submit" disabled={busy} className="ml-auto max-md:h-11">
-          {draft.text.trim() ? m.first_send() : m.first_wake()}
+          {m.first_send()}
         </Button>
       </div>
     </form>

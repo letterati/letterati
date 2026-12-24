@@ -48,7 +48,7 @@ test("a second letter is written, comes back, is taken back, and wakes one agent
 
   provider.willAs("birds/swift-2", { status: 402, message: "Insufficient credits" })
   await page.getByRole("button", { name: "Send" }).click()
-  await expect(page.getByText("It couldn’t wake")).toBeVisible()
+  await expect(page.getByText("The letter did not arrive")).toBeVisible()
   await expect(page.getByText("The quota at OpenRouter is used up.")).toBeVisible()
   await expect(row(page, "Voltaire").getByText("Stuck")).toBeVisible()
   await expect(page).toHaveURL(written)
@@ -73,7 +73,7 @@ test("a second letter is written, comes back, is taken back, and wakes one agent
     await route.abort()
   })
   await page.getByRole("button", { name: "Send" }).dblclick()
-  await expect(page.getByText("Awake, and reading your letter")).toBeVisible()
+  await expect(page.getByText("Reading your letter")).toBeVisible()
   await expect(row(page, "Voltaire").getByText("Working")).toBeAttached()
   read.resolve()
   await expect(page.getByText("It is I.")).toBeVisible()

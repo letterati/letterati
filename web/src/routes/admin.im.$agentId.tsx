@@ -35,7 +35,7 @@ function One() {
       {data && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
           <p className="ui max-w-prose text-pretty">
-            {agent.awake ? m.im_about({ name }) : m.im_asleep({ name })}
+            {agent.awake ? m.im_about({ name }) : m.im_unmet({ name })}
           </p>
           {agent.awake && (
             <>

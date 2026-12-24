@@ -89,12 +89,12 @@ You wrote this yourself. It is the list as it was when this context began; for w
 
 {{.Text}}{{end}}
 
-{{define "letter"}}[{{.When}}, {{template "user" .}}{{if .Text}} wrote you this letter{{else}} woke you without writing a letter{{end}}{{if .Place}}; place: {{.Place}}{{end}}]{{if .Text}}
+{{define "letter"}}[{{.When}}, {{template "user" .}} wrote you this letter{{if .Place}}; place: {{.Place}}{{end}}]
 To {{.To}}
 
 {{.Text}}{{if .Sign}}
 
-{{.Sign}}{{end}}{{end}}{{end}}
+{{.Sign}}{{end}}{{end}}
 
 {{define "message"}}[{{.When}}, {{template "user" .}}{{with .Via}}, on {{plain .Name}}{{end}}]{{template "files" .}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
@@ -147,7 +147,7 @@ You and {{template "user" .}} have met again. You had parted for now on {{.There
 {{- else if eq .Reason "rejected"}}The platform refused it{{if .Detail}} (“{{.Detail}}”){{end}}.
 {{- else}}It was sent, but no answer came. It is not sent again, since it might then be there twice.{{end}}{{end}}
 
-{{define "first"}}This is the first time you wake. Begin by choosing a colour for yourself (choose_color): it is the first thing you decide for yourself. You may also leave it. If the letter asks for something that holds from now on, put it on your list with edit_memory. Then do say something, with say: it is the first time {{template "user" .}} hears you. What you say is up to you; a sentence or two will do.{{end}}
+{{define "first"}}This is the first time you and {{template "user" .}} meet. Begin by choosing a colour for yourself (choose_color): it is the first thing you decide for yourself. You may also leave it. If the letter asks for something that holds from now on, put it on your list with edit_memory. Then do say something, with say: it is the first time {{template "user" .}} hears you. What you say is up to you; a sentence or two will do.{{end}}
 
 {{define "note"}}[A note from the core, not something {{template "user" .}} said]
 {{.Text}}{{end}}

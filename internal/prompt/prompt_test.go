@@ -150,7 +150,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					continue // they always have something of all they need, see below
 				}
 				for _, w := range some {
-					if w.Text == "" && slices.Contains([]string{"message", "note", "summary", "memory"}, strings.TrimPrefix(n, "room/")) {
+					if w.Text == "" && slices.Contains([]string{"letter", "message", "note", "summary", "memory"}, strings.TrimPrefix(n, "room/")) {
 						continue // there is always one
 					}
 					if n == "web_search_found" && w.Found.Text == "" {
@@ -245,9 +245,9 @@ func TestARequestTellsTheContextInOrder(t *testing.T) {
 		t.Errorf("text %q, history %d", req.Messages[1].Text, req.History)
 	}
 	en := Voice{Language: "en", Name: "Ferney"}
-	m, err := en.heard(heard(t, events.KindLetter, events.Letter{To: "Ferney"}).Event)
-	if want := "[2026-12-24 Thu 07:30, the user woke you without writing a letter]"; err != nil || m.Text != want {
-		t.Errorf("no letter: %q %v", m.Text, err)
+	m, err := en.heard(heard(t, events.KindLetter, events.Letter{To: "Ferney", Text: "Morning.", Place: "a train"}).Event)
+	if want := "[2026-12-24 Thu 07:30, the user wrote you this letter; place: a train]\nTo Ferney\n\nMorning."; err != nil || m.Text != want {
+		t.Errorf("a letter in English: %q %v", m.Text, err)
 	}
 }
 
