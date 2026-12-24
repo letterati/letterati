@@ -29,6 +29,7 @@ const (
 	CodingVendor_CODING_VENDOR_CODEX       CodingVendor = 1
 	CodingVendor_CODING_VENDOR_CLAUDE      CodingVendor = 2
 	CodingVendor_CODING_VENDOR_ANTIGRAVITY CodingVendor = 3
+	CodingVendor_CODING_VENDOR_PI          CodingVendor = 4
 )
 
 // Enum value maps for CodingVendor.
@@ -38,12 +39,14 @@ var (
 		1: "CODING_VENDOR_CODEX",
 		2: "CODING_VENDOR_CLAUDE",
 		3: "CODING_VENDOR_ANTIGRAVITY",
+		4: "CODING_VENDOR_PI",
 	}
 	CodingVendor_value = map[string]int32{
 		"CODING_VENDOR_UNSPECIFIED": 0,
 		"CODING_VENDOR_CODEX":       1,
 		"CODING_VENDOR_CLAUDE":      2,
 		"CODING_VENDOR_ANTIGRAVITY": 3,
+		"CODING_VENDOR_PI":          4,
 	}
 )
 
@@ -590,10 +593,13 @@ func (x *CodingSettings) GetFree() bool {
 }
 
 type CodingModel struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Efforts       []string               `protobuf:"bytes,3,rep,name=efforts,proto3" json:"efforts,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Id      string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name    string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Efforts []string               `protobuf:"bytes,3,rep,name=efforts,proto3" json:"efforts,omitempty"`
+	// Through whom it is reached, where one has models of several; empty
+	// otherwise.
+	Provider      string `protobuf:"bytes,4,opt,name=provider,proto3" json:"provider,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -647,6 +653,13 @@ func (x *CodingModel) GetEfforts() []string {
 		return x.Efforts
 	}
 	return nil
+}
+
+func (x *CodingModel) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
 }
 
 // CodingStanding is how one stands on a machine.
@@ -2497,11 +2510,12 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x0eCodingSettings\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\x02 \x01(\tR\x06effort\x12\x12\n" +
-	"\x04free\x18\x03 \x01(\bR\x04free\"K\n" +
+	"\x04free\x18\x03 \x01(\bR\x04free\"g\n" +
 	"\vCodingModel\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
-	"\aefforts\x18\x03 \x03(\tR\aefforts\"\x80\x03\n" +
+	"\aefforts\x18\x03 \x03(\tR\aefforts\x12\x1a\n" +
+	"\bprovider\x18\x04 \x01(\tR\bprovider\"\x80\x03\n" +
 	"\x0eCodingStanding\x122\n" +
 	"\x06vendor\x18\x01 \x01(\x0e2\x1a.letterati.v1.CodingVendorR\x06vendor\x12\x1c\n" +
 	"\tinstalled\x18\x02 \x01(\bR\tinstalled\x12\x18\n" +
@@ -2720,12 +2734,13 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x0fVERDICT_APPROVE\x10\x01\x12\x18\n" +
 	"\x14VERDICT_APPROVE_ROOM\x10\x02\x12\x10\n" +
 	"\fVERDICT_DENY\x10\x03\"\x10\n" +
-	"\x0eAnswerResponse*\x7f\n" +
+	"\x0eAnswerResponse*\x95\x01\n" +
 	"\fCodingVendor\x12\x1d\n" +
 	"\x19CODING_VENDOR_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13CODING_VENDOR_CODEX\x10\x01\x12\x18\n" +
 	"\x14CODING_VENDOR_CLAUDE\x10\x02\x12\x1d\n" +
-	"\x19CODING_VENDOR_ANTIGRAVITY\x10\x03*\xac\x01\n" +
+	"\x19CODING_VENDOR_ANTIGRAVITY\x10\x03\x12\x14\n" +
+	"\x10CODING_VENDOR_PI\x10\x04*\xac\x01\n" +
 	"\vCodingState\x12\x1c\n" +
 	"\x18CODING_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CODING_STATE_RUNNING\x10\x01\x12\x15\n" +

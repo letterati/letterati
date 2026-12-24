@@ -43,6 +43,7 @@ enum CodingVendor {
   CODING_VENDOR_CODEX = 1;
   CODING_VENDOR_CLAUDE = 2;
   CODING_VENDOR_ANTIGRAVITY = 3;
+  CODING_VENDOR_PI = 4;
 }
 
 // CodingSettings are what one works with.
@@ -59,6 +60,9 @@ message CodingModel {
   string id = 1;
   string name = 2;
   repeated string efforts = 3;
+  // Through whom it is reached, where one has models of several; empty
+  // otherwise.
+  string provider = 4;
 }
 
 // CodingStanding is how one stands on a machine.
