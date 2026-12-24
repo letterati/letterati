@@ -511,6 +511,18 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 		w.detach()
 		switch {
 		case end.err == nil && end.process.State != space.ProcessLost:
+			if end.process.State == space.ProcessStopped && !w.ending {
+				// Somebody takes the Space. The turn's end is told with the
+				// reason, so it waits until the database has that.
+				if err := w.Spaces.Settled(ctx, in); err != nil {
+					return time.Time{}, err
+				}
+				row, err := dbq.New(w.Pool).GetCodingAgent(ctx, w.id)
+				if err != nil {
+					return time.Time{}, fmt.Errorf("read a coding agent: %w", err)
+				}
+				w.row = row
+			}
 			return w.Clock.Now(), w.finish(ctx, ch, &end.process)
 		case end.err == nil, errors.Is(end.err, space.ErrMissing):
 			// Nobody saw it end, or it never began, or the machine has

@@ -247,6 +247,9 @@ func TestATurnThatCannotBegin(t *testing.T) {
 	// The Space is taken away, while it works and while something waits.
 	d.ada("now; hold", "Claude Code")
 	d.until("a turn", func() bool { a := d.agent(); return a.Turn != nil && a.Turn.At != nil })
+	// Its process is ended some time before the Space is somebody else's.
+	d.exec("CREATE FUNCTION slowly() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$")
+	d.exec("CREATE TRIGGER slowly BEFORE INSERT ON space_grants FOR EACH ROW EXECUTE FUNCTION slowly()")
 	d.Give(d.ID, d.NewAgent(), space.Exclusive)
 	if turn = d.wakes(5, ""); turn.State != "stopped" || turn.Problem != codingagent.ProblemExclusive {
 		t.Errorf("it is told as %+v", turn)
