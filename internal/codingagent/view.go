@@ -128,10 +128,13 @@ func readRequest(r dbq.CodingRequest, short bool) (Request, error) {
 // again whenever anything changes anywhere, so it takes few and small queries,
 // and only one when there are none.
 func (h *Host) In(ctx context.Context, rooms []uuid.UUID) (map[uuid.UUID]*Agent, error) {
+	return h.in(ctx, dbq.New(h.Pool), rooms)
+}
+
+func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[uuid.UUID]*Agent, error) {
 	if len(rooms) == 0 {
 		return nil, nil
 	}
-	q := dbq.New(h.Pool)
 	rows, err := q.CodingAgentsIn(ctx, rooms)
 	if err != nil {
 		return nil, fmt.Errorf("the coding agents of some rooms: %w", err)

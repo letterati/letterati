@@ -3,12 +3,14 @@ package wake
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/spacetools"
 )
 
 // call is what the agent does with one call of a tool, by the step and its
@@ -17,12 +19,12 @@ func (w *wake) call(step int64, i int) rooms.Call {
 	return rooms.Call{
 		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation,
 		ID: fmt.Sprintf("%s:%d:%d", w.agent.ID, step, i), Now: w.r.Clock.Now(),
-		User: w.voice.Say("user"), Self: w.voice.Say("you"),
+		User: w.voice.Say("user"), Self: w.voice.Say("you"), Coding: w.voice.Coders,
 	}
 }
 
 // meet finds out whom the agent can bring together, and whether rooms concern
-// it at all.
+// it at all. A coding agent it can bring only where the user works too.
 func (w *wake) meet() error {
 	call := w.call(0, 0)
 	others, err := call.Others(w.ctx, w.r.Pool)
@@ -31,10 +33,14 @@ func (w *wake) meet() error {
 	}
 	w.voice.Others = others
 	if w.agent.Room {
-		return nil
+		w.voice.Beside, err = call.Beside(w.ctx, w.r.Pool)
+		w.turns = w.voice.Beside != ""
+		return err
 	}
+	w.voice.Coders = w.r.Coding != nil && slices.ContainsFunc(w.voice.Spaces, func(p spacetools.Place) bool { return !p.Own })
 	listed, err := call.List(w.ctx, w.r.Pool)
-	w.voice.Rooms = len(others) > 0 || len(listed.Listed) > 0
+	w.voice.Rooms = len(others) > 0 || len(listed.Listed) > 0 || w.voice.Coders
+	w.turns = w.voice.Coders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
 	return err
 }
 

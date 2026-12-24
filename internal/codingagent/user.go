@@ -39,6 +39,13 @@ var (
 // Vendors are the programs there can be, in the order they are offered in.
 var Vendors = []string{"codex", "claude"}
 
+// Setup is what the user runs on a machine to have a program there and to sign
+// in, by the vendor. The vendors' documents say how it is installed.
+var Setup = map[string]struct{ Install, SignIn string }{
+	"codex":  {"curl -fsSL https://chatgpt.com/codex/install.sh | sh", "codex login --device-auth"},
+	"claude": {"curl -fsSL https://claude.ai/install.sh | bash", "claude auth login"},
+}
+
 const (
 	// looksWithin is how long looking around takes at most, and remembered how
 	// long that is not done again.
@@ -279,17 +286,60 @@ func (h *Host) Open(ctx context.Context, o Opening) error {
 	if o.Agent != uuid.Nil {
 		first.With = []uuid.UUID{o.Agent}
 	}
-	return h.Rooms.OpenCoding(ctx, first, func(tx pgx.Tx) (uuid.UUID, error) {
-		id := uuid.New()
-		n, err := dbq.New(tx).InsertCodingAgent(ctx, dbq.InsertCodingAgentParams{
-			ID: id, Vendor: o.Vendor, SpaceID: o.Space, Directory: at.Path, Model: o.Model, Effort: o.Effort,
-			Permission: permission(o.Free), Language: o.Language, Now: h.Clock.Now(),
-		})
-		if err == nil && n == 0 {
-			err = space.ErrNotFound
-		}
-		return id, err
+	o.Directory = at.Path
+	return h.Rooms.OpenCoding(ctx, first, func(tx pgx.Tx) (uuid.UUID, error) { return h.make(ctx, tx, o) })
+}
+
+// make makes a coding agent for a room that is being opened.
+func (h *Host) make(ctx context.Context, tx pgx.Tx, o Opening) (uuid.UUID, error) {
+	id := uuid.New()
+	n, err := dbq.New(tx).InsertCodingAgent(ctx, dbq.InsertCodingAgentParams{
+		ID: id, Vendor: o.Vendor, SpaceID: o.Space, Directory: o.Directory, Model: o.Model, Effort: o.Effort,
+		Permission: permission(o.Free), Language: o.Language, Now: h.Clock.Now(),
 	})
+	if err == nil && n == 0 {
+		err = space.ErrNotFound
+	}
+	return id, err
+}
+
+// Prepare finds out for an agent whether a program could go to work in a
+// directory of a Space, and returns how the program stands there and what makes
+// it a coding agent, with the settings of its own configuration. A path that
+// begins nowhere is one from the home directory, as in the agent's other tools.
+// ErrNoDirectory means that there is no such directory.
+func (h *Host) Prepare(ctx context.Context, in uuid.UUID, vendor, directory, language string) (Standing, func(context.Context, pgx.Tx) (uuid.UUID, error), error) {
+	if directory != "" && !strings.HasPrefix(directory, "/") && !strings.HasPrefix(directory, "~") {
+		directory = "~/" + directory
+	}
+	asking, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	at, err := h.directory(asking, in, directory)
+	if errors.Is(err, ErrInvalid) {
+		err = ErrNoDirectory
+	}
+	if err != nil {
+		return Standing{}, nil, err
+	}
+	var stands Standing
+	// What was wrong a while ago may have been put right since.
+	for _, again := range []bool{false, true} {
+		all, _, err := h.LookAround(ctx, in, again)
+		if err != nil {
+			return Standing{}, nil, err
+		}
+		for _, one := range all {
+			if one.Vendor == vendor {
+				stands = one
+			}
+		}
+		if stands.Failure == "" && stands.Installed && stands.SignedIn {
+			break
+		}
+	}
+	return stands, func(ctx context.Context, tx pgx.Tx) (uuid.UUID, error) {
+		return h.make(ctx, tx, Opening{Space: in, Vendor: vendor, Directory: at.Path, Language: language})
+	}, nil
 }
 
 // Change changes what the one in a room works with from its next turn on.

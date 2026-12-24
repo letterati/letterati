@@ -208,3 +208,19 @@ WHERE s.id = @id;
 
 -- name: CodingRequests :many
 SELECT * FROM coding_requests WHERE id = ANY(@ids::uuid[]);
+
+-- name: FindCodingTurn :one
+-- By as much of its id as an agent is told.
+SELECT sqlc.embed(t), c.vendor, c.directory FROM coding_turns t
+JOIN coding_agents c ON c.id = t.coding_agent_id
+JOIN members m ON m.coding_agent_id = c.id
+WHERE m.conversation_id = @conversation_id AND starts_with(t.id::text, @id::text)
+ORDER BY t.started_at DESC LIMIT 1;
+
+-- name: CodingStepsBefore :many
+-- The latest first, with all there is of each, but without what the vendor shows
+-- of its thinking; before is 0 for the end of the turn.
+SELECT s.id, s.state, s.body, (s.parent <> '')::boolean AS inner_step, r.body AS request, COALESCE(r.state, '')::text AS answer, COALESCE(r.reason, '')::text AS reason
+FROM coding_steps s LEFT JOIN coding_requests r ON r.turn_id = s.turn_id AND s.key = 'asked:' || r.id
+WHERE s.turn_id = @turn_id AND s.kind <> 'thought' AND (@before::bigint = 0 OR s.id < @before)
+ORDER BY s.id DESC LIMIT @most;

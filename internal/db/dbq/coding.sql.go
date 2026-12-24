@@ -347,6 +347,59 @@ func (q *Queries) CodingSteps(ctx context.Context, arg CodingStepsParams) ([]Cod
 	return items, nil
 }
 
+const codingStepsBefore = `-- name: CodingStepsBefore :many
+SELECT s.id, s.state, s.body, (s.parent <> '')::boolean AS inner_step, r.body AS request, COALESCE(r.state, '')::text AS answer, COALESCE(r.reason, '')::text AS reason
+FROM coding_steps s LEFT JOIN coding_requests r ON r.turn_id = s.turn_id AND s.key = 'asked:' || r.id
+WHERE s.turn_id = $1 AND s.kind <> 'thought' AND ($2::bigint = 0 OR s.id < $2)
+ORDER BY s.id DESC LIMIT $3
+`
+
+type CodingStepsBeforeParams struct {
+	TurnID uuid.UUID
+	Before int64
+	Most   int32
+}
+
+type CodingStepsBeforeRow struct {
+	ID        int64
+	State     string
+	Body      []byte
+	InnerStep bool
+	Request   []byte
+	Answer    string
+	Reason    string
+}
+
+// The latest first, with all there is of each, but without what the vendor shows
+// of its thinking; before is 0 for the end of the turn.
+func (q *Queries) CodingStepsBefore(ctx context.Context, arg CodingStepsBeforeParams) ([]CodingStepsBeforeRow, error) {
+	rows, err := q.db.Query(ctx, codingStepsBefore, arg.TurnID, arg.Before, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingStepsBeforeRow
+	for rows.Next() {
+		var i CodingStepsBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.Body,
+			&i.InnerStep,
+			&i.Request,
+			&i.Answer,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codingTurns = `-- name: CodingTurns :many
 SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, n.steps, n.files, n.added, n.removed
 FROM coding_turns t
@@ -521,6 +574,46 @@ func (q *Queries) EndCodingTurn(ctx context.Context, arg EndCodingTurnParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const findCodingTurn = `-- name: FindCodingTurn :one
+SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, c.vendor, c.directory FROM coding_turns t
+JOIN coding_agents c ON c.id = t.coding_agent_id
+JOIN members m ON m.coding_agent_id = c.id
+WHERE m.conversation_id = $1 AND starts_with(t.id::text, $2::text)
+ORDER BY t.started_at DESC LIMIT 1
+`
+
+type FindCodingTurnParams struct {
+	ConversationID uuid.UUID
+	ID             string
+}
+
+type FindCodingTurnRow struct {
+	CodingTurn CodingTurn
+	Vendor     string
+	Directory  string
+}
+
+// By as much of its id as an agent is told.
+func (q *Queries) FindCodingTurn(ctx context.Context, arg FindCodingTurnParams) (FindCodingTurnRow, error) {
+	row := q.db.QueryRow(ctx, findCodingTurn, arg.ConversationID, arg.ID)
+	var i FindCodingTurnRow
+	err := row.Scan(
+		&i.CodingTurn.ID,
+		&i.CodingTurn.CodingAgentID,
+		&i.CodingTurn.Model,
+		&i.CodingTurn.Effort,
+		&i.CodingTurn.Permission,
+		&i.CodingTurn.State,
+		&i.CodingTurn.Problem,
+		&i.CodingTurn.StartedAt,
+		&i.CodingTurn.EndedAt,
+		&i.CodingTurn.AfterEventID,
+		&i.Vendor,
+		&i.Directory,
+	)
+	return i, err
 }
 
 const getCodingAgent = `-- name: GetCodingAgent :one

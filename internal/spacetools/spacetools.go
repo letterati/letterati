@@ -123,12 +123,13 @@ func (t *Tools) Places(ctx context.Context, agent uuid.UUID) ([]Place, error) {
 	}
 	out := make([]Place, len(all))
 	for i, s := range all {
-		out[i] = Place{Name: called(s), Own: s.Mode == space.Exclusive, Default: i == byDefault(all), Note: rooms.Plain(s.Note, maxShown)}
+		out[i] = Place{Name: Called(s), Own: s.Mode == space.Exclusive, Default: i == byDefault(all), Note: rooms.Plain(s.Note, maxShown)}
 	}
 	return out, nil
 }
 
-func called(s space.Granted) string { return rooms.Plain(s.Name, maxShown) }
+// Called is what an agent calls one of its Spaces.
+func Called(s space.Granted) string { return rooms.Plain(s.Name, maxShown) }
 
 // byDefault is the main Space, or the only one; -1 when the agent has to say
 // which it means.
@@ -357,7 +358,7 @@ func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
 	}
 	names := make([]string, len(all))
 	for i, s := range all {
-		names[i] = called(s)
+		names[i] = Called(s)
 	}
 	i := byDefault(all)
 	if name = rooms.Plain(name, maxShown); name != "" {
@@ -372,7 +373,7 @@ func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
 }
 
 func (t *Tools) in(c Call, s space.Granted) (here, error) {
-	h := here{t.Spaces.As(c.Agent), t, s.ID, called(s)}
+	h := here{t.Spaces.As(c.Agent), t, s.ID, Called(s)}
 	if s.State != space.StateConnected {
 		return h, no(Result{Say: "space_away", Space: h.name, State: s.State})
 	}

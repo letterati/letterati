@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
@@ -55,6 +56,15 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		{When: "now", Memory: little, Room: few, Line: rooms.Line{By: "Kim", Text: "hello"}},
 		{When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much, Room: many, Line: many.Page.Lines[0]},
 	}
+	some[1].Coding = Coding{
+		Name: "Codex", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Reason: "it said no", Zone: "UTC", Turn: *many.Page.Lines[0].Turn,
+		Waits: true, Away: true, Text: "- it did", Before: 7, Cut: true, Asked: []CodingRequest{{Request: driver.Request{Kind: driver.Tool, Name: "post"}}},
+	}
+	coding := Coding{Name: "Codex", Zone: "UTC", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Reason: "it said no", Turn: events.Turn{ID: "1a2b3c4d", State: "running"}}
+	for _, s := range someSteps() {
+		coding.Step = s
+		some = append(some, words{When: "now", Coding: coding})
+	}
 	for _, state := range []string{string(space.ProcessRunning), string(space.ProcessExited), string(space.ProcessStopped), string(space.ProcessTimedOut), string(space.ProcessFailed), string(space.ProcessLost), events.CommandUnknown, events.CommandGone} {
 		c := events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: state, TookMS: 61_000}
 		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{Space: "Laptop", Names: []string{"Laptop"}, Command: c, Lists: []spacetools.List{{Space: "Laptop"}}}})
@@ -74,7 +84,10 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
 		w.Space.Reason = "it said no"
-		if i > 1 {
+		if w.Coding.Name == "" {
+			w.Coding = coding
+		}
+		if i > 1 && w.Text == "" {
 			w.Text, w.Memory, w.Room, w.Line = "hello", little, few, some[0].Line
 		}
 	}
@@ -84,11 +97,13 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		}
 		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Rooms: true, Others: many.People},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}},
+			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
+			{Language: l, Name: "Ferney", Rooms: true, Spaces: []spacetools.Place{yours}, Coders: true},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{yours, own}},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{own}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "turn_brief", "turn_problem"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -108,6 +123,32 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			}
 		}
 	}
+}
+
+// someSteps are steps of every kind.
+func someSteps() []CodingStep {
+	no, files := 1, []driver.File{{Path: "a.go", Kind: "create", Diff: "@@ -0,0 +1 @@\n+package a\n", Added: 1}, {Path: "b.go", From: "c.go", Kind: "change", Diff: "@@ -1 +1 @@\n-a\n+b", Added: 1, Removed: 1}}
+	ask := func(r driver.Request) *CodingRequest { return &CodingRequest{Request: r, Given: "{}", More: 2} }
+	out := []CodingStep{
+		{Step: driver.Step{Kind: driver.Words, State: driver.Done, Text: "I look.\n- at it"}},
+		{Step: driver.Step{Kind: driver.Command, State: driver.Done, Command: "make\nmake test", Directory: "/tmp", ExitCode: &no, Output: "FAIL\nit fails\n", Cut: true}, Inner: true},
+		{Step: driver.Step{Kind: driver.Command, State: driver.Running, Command: "make"}},
+		{Step: driver.Step{Kind: driver.Edit, State: driver.Done, Files: files}, More: 3},
+		{Step: driver.Step{Kind: driver.Edit, State: driver.Failed, Files: files[:1]}},
+		{Step: driver.Step{Kind: driver.Look, State: driver.Done, Name: "Read", Detail: "a.go"}},
+		{Step: driver.Step{Kind: driver.Web, State: driver.Done, Name: "WebFetch", Detail: "example.org"}},
+		{Step: driver.Step{Kind: driver.Tool, State: driver.Unanswered, Name: "post", Output: "sent"}, Given: "{}"},
+		{Step: driver.Step{Kind: driver.Agent, State: driver.Stopped, Name: "Explore", Text: "Look.", Output: "I did."}},
+		{Step: driver.Step{Kind: driver.Plan, State: driver.Done, Items: []driver.Item{{Text: "a", State: "done"}, {Text: "b", State: "doing"}, {Text: "c", State: "open"}}}},
+		{Step: driver.Step{Kind: driver.Compact, State: driver.Done}},
+		{Step: driver.Step{Kind: driver.Notice, State: driver.Done, Text: "It begins anew."}},
+		{Step: driver.Step{Kind: "heard", State: driver.Done}},
+		{Step: driver.Step{Kind: "asked", State: driver.Done}, Answer: "denied", Reason: "Not there.", Asked: ask(driver.Request{Kind: driver.Command, Command: "rm x", Why: "to clean up"})},
+	}
+	for _, answer := range []string{"waiting", "gone", "approved", "approved_room"} {
+		out = append(out, CodingStep{Step: driver.Step{Kind: "asked", State: driver.Running}, Answer: answer, Asked: ask(driver.Request{Kind: driver.Edit, Files: files})})
+	}
+	return out
 }
 
 func entry(t *testing.T, kind string, body any) timeline.Entry {

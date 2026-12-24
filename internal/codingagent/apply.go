@@ -270,27 +270,30 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 
 // brief is what an agent is told of a turn that has ended.
 func (a *applying) brief(ctx context.Context, id uuid.UUID, h driver.TurnEnded, now time.Time) (events.Turn, error) {
-	out := events.Turn{ID: rooms.Short(id), State: string(h.State)}
-	if h.Problem != nil {
-		out.Problem = h.Problem.Kind
-		out.Detail, _ = clip(h.Problem.Detail, maxDetail)
-	}
 	began, err := a.q.TurnBegan(ctx, id)
 	if err != nil {
-		return out, fmt.Errorf("since when a turn ran: %w", err)
+		return events.Turn{}, fmt.Errorf("since when a turn ran: %w", err)
 	}
-	out.TookMS = max(0, now.Sub(began).Milliseconds())
-	n, err := a.q.CountCommands(ctx, id)
+	return briefTurn(ctx, a.q, a.row.CodingAgent.Directory, id, h.State, h.Problem, now.Sub(began))
+}
+
+func briefTurn(ctx context.Context, q *dbq.Queries, directory string, id uuid.UUID, state driver.State, problem *driver.Problem, took time.Duration) (events.Turn, error) {
+	out := events.Turn{ID: rooms.Short(id), State: string(state), TookMS: max(0, took.Milliseconds())}
+	if problem != nil {
+		out.Problem = problem.Kind
+		out.Detail, _ = clip(problem.Detail, maxDetail)
+	}
+	n, err := q.CountCommands(ctx, id)
 	if err != nil {
 		return out, fmt.Errorf("count the commands of a turn: %w", err)
 	}
 	out.Commands, out.Failed = int(n.Commands), int(n.Failed)
-	files, err := a.q.ChangedFiles(ctx, dbq.ChangedFilesParams{TurnID: id, Most: maxFiles})
+	files, err := q.ChangedFiles(ctx, dbq.ChangedFilesParams{TurnID: id, Most: maxFiles})
 	if err != nil {
 		return out, fmt.Errorf("the files a turn changed: %w", err)
 	}
 	for _, f := range files {
-		out.Files = append(out.Files, events.TurnFile{Path: within(a.row.CodingAgent.Directory, f.Path), Kind: f.Kind, Added: int(f.Added), Removed: int(f.Removed)})
+		out.Files = append(out.Files, events.TurnFile{Path: within(directory, f.Path), Kind: f.Kind, Added: int(f.Added), Removed: int(f.Removed)})
 		out.More = int(f.Total) - len(files)
 	}
 	return out, nil

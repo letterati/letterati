@@ -58,6 +58,8 @@ type wake struct {
 	// reminded says that the agent was told once in this wake that somebody
 	// waits for its answer.
 	reminded bool
+	// turns says that there may be turns of a coding agent for it to read.
+	turns bool
 }
 
 func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
@@ -71,13 +73,13 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	}
 	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a), mark: -1}
 	w.voice.Taken = taken(all, a)
-	if err := w.meet(); err != nil {
-		return err
-	}
 	if r.Spaces != nil {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
 			return err
 		}
+	}
+	if err := w.meet(); err != nil {
+		return err
 	}
 	w.tools = w.definitions()
 

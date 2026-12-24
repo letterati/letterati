@@ -471,6 +471,9 @@ type Person struct {
 	// Name is what an agent calls them. No two have the same.
 	Name  string
 	About string
+	// Directory is where a coding agent works, and Space where that is, if the
+	// one that asks has it too. Only Call.Here says so.
+	Directory, Space string
 }
 
 // maxShown is how much of a name is shown, and maxAbout how much of what the

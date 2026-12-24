@@ -35,15 +35,10 @@ func codingError(err error) error {
 	return spaceError(err)
 }
 
-// vendors are the programs by their names in the database, each with what the
-// user runs on a machine to have it and to sign in there. The vendors'
-// documents say how it is installed.
-var vendors = map[string]struct {
-	vendor          letterativ1.CodingVendor
-	install, signIn string
-}{
-	"codex":  {letterativ1.CodingVendor_CODING_VENDOR_CODEX, "curl -fsSL https://chatgpt.com/codex/install.sh | sh", "codex login --device-auth"},
-	"claude": {letterativ1.CodingVendor_CODING_VENDOR_CLAUDE, "curl -fsSL https://claude.ai/install.sh | bash", "claude auth login"},
+// vendors are the programs by their names in the database.
+var vendors = map[string]letterativ1.CodingVendor{
+	"codex":  letterativ1.CodingVendor_CODING_VENDOR_CODEX,
+	"claude": letterativ1.CodingVendor_CODING_VENDOR_CLAUDE,
 }
 
 func codingSettings(s driver.Settings) *letterativ1.CodingSettings {
@@ -65,10 +60,10 @@ func (s *codingAgentService) LookAround(ctx context.Context, req *connect.Reques
 	}
 	res := &letterativ1.LookAroundResponse{Recent: recent}
 	for _, f := range found {
-		v := vendors[f.Vendor]
+		setup := codingagent.Setup[f.Vendor]
 		one := &letterativ1.CodingStanding{
-			Vendor: v.vendor, Installed: f.Installed, Version: space.Clean(f.Version), SignedIn: f.SignedIn, Model: space.Clean(f.Model), Effort: space.Clean(f.Effort),
-			NotFree: space.Clean(f.NotFree), InstallCommand: v.install, SignInCommand: v.signIn, Failure: f.Failure,
+			Vendor: vendors[f.Vendor], Installed: f.Installed, Version: space.Clean(f.Version), SignedIn: f.SignedIn, Model: space.Clean(f.Model), Effort: space.Clean(f.Effort),
+			NotFree: space.Clean(f.NotFree), InstallCommand: setup.Install, SignInCommand: setup.SignIn, Failure: f.Failure,
 		}
 		for _, m := range f.Models {
 			model := &letterativ1.CodingModel{Id: space.Clean(m.ID), Name: space.Clean(m.Name)}
@@ -114,7 +109,7 @@ func (s *codingAgentService) OpenCodingRoom(ctx context.Context, req *connect.Re
 		o.Agent = agent[0]
 	}
 	for name, v := range vendors {
-		if v.vendor == req.Msg.GetVendor() {
+		if v == req.Msg.GetVendor() {
 			o.Vendor = name
 		}
 	}
@@ -201,7 +196,7 @@ func (s *codingAgentService) Answer(ctx context.Context, req *connect.Request[le
 
 func codingAgent(a *codingagent.Agent) *letterativ1.CodingAgent {
 	out := &letterativ1.CodingAgent{
-		Id: a.ID.String(), Vendor: vendors[a.Vendor].vendor, SpaceName: a.SpaceName, Directory: a.Directory, Settings: codingSettings(a.Settings),
+		Id: a.ID.String(), Vendor: vendors[a.Vendor], SpaceName: a.SpaceName, Directory: a.Directory, Settings: codingSettings(a.Settings),
 		Stopping: a.Stopping, Problem: codingProblem(a.Problem), Revision: a.Revision, Away: a.Away,
 	}
 	if a.Space != uuid.Nil {
