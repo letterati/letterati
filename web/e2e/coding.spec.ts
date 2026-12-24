@@ -36,9 +36,22 @@ const box = (page: Page) => page.locator("form textarea")
 const log = (page: Page) => page.getByRole("log")
 /** The line of each turn, which opens it. */
 const turns = (page: Page) =>
-  log(page).getByRole("button", { name: /^(Codex|Claude Code|Antigravity).*steps?/ })
+  log(page).getByRole("button", { name: /^(Codex|Claude Code|Antigravity|Pi).*steps?/ })
 const step = (page: Page, name: string | RegExp) => log(page).getByRole("button", { name })
 const directory = (page: Page) => page.getByRole("combobox", { name: "Directory" })
+// What stands at the foot of the box, each with a menu.
+const place = (page: Page) => page.getByRole("button", { name: /^Where it works/ })
+const model = (page: Page) => page.getByRole("button", { name: /^Model/ })
+const asking = (page: Page) => page.getByRole("button", { name: /^Whether it asks first/ })
+const option = (page: Page, name: string | RegExp) => page.getByRole("option", { name })
+
+async function work(page: Page, where: string) {
+  await place(page).click()
+  await directory(page).fill(where)
+  // Pressed again it closes.
+  await place(page).click()
+  await expect(directory(page)).toBeHidden()
+}
 
 async function say(page: Page, ...lines: string[]) {
   await box(page).fill(lines.join("\n"))
@@ -48,8 +61,7 @@ async function say(page: Page, ...lines: string[]) {
 async function open(page: Page, who: string, where: string, ...lines: string[]) {
   await page.goto("/rooms/new")
   await button(page, who).click()
-  await directory(page).fill(where)
-  await directory(page).press("Escape")
+  await work(page, where)
   await say(page, ...lines)
   await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/)
 }
@@ -79,21 +91,37 @@ test("the coding agents are there once a machine is", async ({ page }) => {
 
 test("what is missing on the machine is said, with what to run there", async ({ page }) => {
   await page.goto("/rooms/new")
+  const line = page.getByRole("main").getByRole("status").first()
   await button(page, "Codex").click()
+  await expect(line).toContainText("Codex is not installed on Workshop.")
+  // It takes one sentence, and the steps are there when one wants them.
+  await expect(page.getByText(/install\.sh/)).toHaveCount(0)
+  await button(page, "See the steps").click()
   await expect(page.getByText(/install\.sh/)).toBeVisible()
-  setCodingAgents(user, { codex: { signed_out: true } })
+  setCodingAgents(user, { codex: { signed_out: true }, pi: { signed_out: true } })
   installCodingAgents(user)
   await button(page, "Look again").click()
   await expect(page.getByText("codex login --device-auth")).toBeVisible()
+  await page.keyboard.press("Escape")
   await say(page, "say Hello")
   await expect(page.getByRole("alert")).toBeVisible()
   await expect(box(page)).toHaveValue("say Hello")
+  // Pi has no account of its own: it lacks a model, and how it gets one is a
+  // command within it.
+  await button(page, "Pi").click()
+  await expect(line).toContainText("Pi has no model it can use on Workshop yet.")
+  await expect(model(page)).toHaveCount(0)
+  await button(page, "See the steps").click()
+  await expect(page.locator("code", { hasText: /^pi$/ })).toBeVisible()
+  await expect(page.locator("code", { hasText: /^\/login$/ })).toBeVisible()
   setCodingAgents(user, { claude: { not_free: true } })
   await button(page, "Look again").click()
   await expect(directory(page)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(model(page)).toContainText("Fake-large")
+  await button(page, "Codex").click()
 
   // One agent can come with it, and nobody is taken away for a second.
-  const line = page.getByRole("main").getByRole("status").first()
   const heading = (name: string) => page.getByRole("heading", { name, exact: true })
   await expect(line).toHaveText("Choose a directory to work in.")
   await button(page, "Ferney").click()
@@ -117,9 +145,10 @@ test("what is missing on the machine is said, with what to run there", async ({ 
   await button(page, "Voltaire").press("Enter")
   await button(page, "Claude Code").press("Enter")
   await expect(heading("Claude Code")).toBeVisible()
-  await page.getByRole("button", { name: "What it works with" }).click()
-  await expect(page.getByRole("dialog").getByText("Not possible on that machine")).toBeVisible()
-  await expect(page.getByRole("switch")).toBeDisabled()
+  await asking(page).click()
+  await expect(page.getByText("Not possible on that machine")).toBeVisible()
+  await expect(page.getByRole("radio", { name: "Works without asking" })).toBeDisabled()
+  await expect(page.getByRole("radio", { name: "Asks first" })).toBeChecked()
 })
 
 test("a directory is found while one types, and one that is not there opens nothing", async ({
@@ -127,19 +156,21 @@ test("a directory is found while one types, and one that is not there opens noth
 }) => {
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
+  await place(page).click()
   await directory(page).pressSequentially("~/code/")
   await expect(page.getByRole("option")).toHaveText(["letters", "plants"])
   await directory(page).pressSequentially("pl")
   await expect(page.getByRole("option")).toHaveText(["plants"])
   await directory(page).fill("~/code/nowhere")
+  await place(page).click()
   await say(page, "say Hello")
   // At the field, and in the line that says what will happen.
   await expect(page.getByText("There is no such directory")).toHaveCount(2)
   await expect(page).toHaveURL("/rooms/new")
 
   await directory(page).fill("~/code/letters")
-  await directory(page).press("Escape")
   await expect(page.getByText("A git repository")).toBeVisible()
+  await place(page).click()
   await say(
     page,
     "say On it.",
@@ -170,10 +201,12 @@ test("the next room begins where the last one did", async ({ page }) => {
   await expect(log(page).getByRole("article", { name: "Message from Codex" })).toBeVisible()
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
+  await expect(place(page)).toContainText("letters Workshop")
+  await place(page).click()
   await expect(directory(page)).toHaveValue("~/code/letters")
 })
 
-for (const who of ["Codex", "Claude Code", "Antigravity"])
+for (const who of ["Codex", "Claude Code", "Antigravity", "Pi"])
   test(`${who} asks, and is approved or refused`, async ({ page }) => {
     await open(
       page,
@@ -245,17 +278,84 @@ test("a subagent is one line, with its own steps in it", async ({ page }) => {
 test("what it works with is changed for the next turn", async ({ page }) => {
   await open(page, "Codex", "~/code/plants", "settings")
   await expect(log(page).getByText(/, asks$/)).toBeVisible()
-  await page.getByRole("button", { name: "What it works with" }).click()
-  const panel = page.getByRole("dialog")
-  await panel.getByRole("button", { name: /^fake.small$/i }).click()
-  await panel.getByRole("button", { name: "high" }).click()
-  await panel.getByText("Works without asking", { exact: true }).click()
+  await model(page).click()
+  await option(page, /^fake.small/i).click()
+  await page.getByRole("button", { name: "high", exact: true }).click()
   await page.keyboard.press("Escape")
-  await expect(
-    page.getByRole("button", { name: /fake.small · high · Works without asking/i }),
-  ).toBeVisible()
+  await expect(model(page)).toHaveText(/fake.small.*high/i)
+  await asking(page).click()
+  await page.getByRole("radio", { name: "Works without asking" }).click()
+  await page.keyboard.press("Escape")
+  await expect(asking(page)).toContainText("Works without asking")
   await say(page, "settings")
   await expect(log(page).getByText("model fake-small, effort high, free")).toBeVisible()
+})
+
+test("a room names its model without asking the machine", async ({ page }) => {
+  await open(page, "Pi", "~/code/plants", "say Hello")
+  await expect(log(page).getByText("Hello", { exact: true })).toBeVisible()
+  let asked = 0
+  await page.route("**/CodingAgentService/LookAround", (route) => {
+    asked++
+    return route.abort()
+  })
+  await page.reload()
+  await expect(model(page)).toHaveText(/Fake-large.*low/)
+  expect(asked).toBe(0)
+})
+
+test("a model is found among hundreds, and is in front the next time", async ({ page }) => {
+  await page.goto("/rooms/new")
+  await button(page, "Pi").click()
+  await model(page).click()
+  // Those of a provider with so many are one line, below the few of the other.
+  await expect(page.getByRole("option")).toHaveText([
+    /^Fake-large/,
+    /^Fake-small/,
+    /^fake-router300$/,
+  ])
+  await option(page, "fake-router").click()
+  await expect(page.getByRole("option")).toHaveCount(302)
+  const search = page.getByRole("combobox", { name: "Search models" })
+  await search.fill("no such")
+  await expect(page.getByText("Nothing found for “no such”.")).toBeVisible()
+  await search.fill("router 118")
+  await expect(page.getByRole("option")).toHaveText([/^Maker 6: Model 118/])
+  await search.press("Enter")
+  await expect(model(page)).toContainText("Maker 6: Model 118")
+  await page.keyboard.press("Escape")
+  await work(page, "~/code/plants")
+  await say(page, "settings")
+  await expect(log(page).getByText(/^model fake-router\/maker-6\/model-118, /)).toBeVisible()
+
+  await page.goto("/rooms/new")
+  await button(page, "Pi").click()
+  await model(page).click()
+  await expect(page.getByRole("option").first()).toHaveText(/^Maker 6: Model 118fake-router/)
+  await option(page, /^Fake-large/).click()
+  await page.keyboard.press("Escape")
+  await expect(model(page)).toContainText("Fake-large")
+})
+
+test("Pi says that Letterati asks for it, and how it gets a model again", async ({ page }) => {
+  await open(page, "Pi", "~/code/plants", "ask echo watered")
+  await expect(button(page, "Approve")).toBeVisible()
+  await asking(page).click()
+  await expect(page.getByText(/^Pi never asks by itself, so Letterati asks/)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await button(page, "Approve").click()
+  await turns(page).click()
+  await expect(step(page, /^Ran echo watered/)).toBeVisible()
+
+  setCodingAgents(user, { pi: { signed_out: true } })
+  await say(page, "say Hello")
+  await expect(page.getByText("Pi has no model it can use on Workshop yet.")).toBeVisible()
+  await expect(page.locator("code", { hasText: /^\/login$/ })).toBeVisible()
+  await expect(side(page).getByText("Stuck")).toBeVisible()
+  setCodingAgents(user, {})
+  await say(page, "say Back")
+  await expect(log(page).getByText("Back", { exact: true })).toBeVisible()
+  await expect(side(page).getByText("Stuck")).toHaveCount(0)
 })
 
 test("why it cannot go on is said, with what to do", async ({ page }) => {
@@ -297,8 +397,7 @@ test("an agent hands the work on, is told when it is done, and says so", async (
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
   await button(page, "Ferney").click()
-  await directory(page).fill("~/code/plants")
-  await directory(page).press("Escape")
+  await work(page, "~/code/plants")
   await expect(
     page.getByText("Ferney hears this first, and hands the work on to Codex."),
   ).toBeVisible()

@@ -271,8 +271,9 @@ test("a room is opened with files alone, and has its name from them", async ({ p
 test("a coding agent finds a file on its machine, and sends one", async ({ page }) => {
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
+  await page.getByRole("button", { name: /^Where it works/ }).click()
   await page.getByRole("combobox", { name: "Directory" }).fill("~/code/garden")
-  await page.getByRole("combobox", { name: "Directory" }).press("Escape")
+  await page.getByRole("button", { name: /^Where it works/ }).click()
   await choose(page, text("seeds.txt", "Poppies."))
   await expect(going(page)).toHaveText(/seeds\.txt0\.1 kB/)
   await box(page).fill(
