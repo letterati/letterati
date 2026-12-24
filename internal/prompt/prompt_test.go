@@ -45,11 +45,11 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	few := rooms.Result{Name: "Voltaire", Names: []string{"Voltaire"}, Page: rooms.Page{Zone: "UTC", Lines: []rooms.Line{{Kind: events.KindMessage, By: "Kim", Text: "hello"}}}}
 	many := rooms.Result{
 		Name: "Voltaire", Names: []string{"Voltaire", "Ada"}, Size: 2, Max: 1, Room: rooms.Listed{ID: "0123abcd", Topic: "Paint", Stopped: true},
-		People: []rooms.Person{{Name: "Kim", User: true}, {Name: "Ada", About: "Paints."}, {Name: "Voltaire"}},
+		People: []rooms.Person{{Name: "Kim", User: true}, {Name: "Ada", About: "Paints."}, {Name: "Voltaire", Dormant: true}}, Dormant: []string{"Voltaire", "Ada"},
 		Listed: []rooms.Listed{{ID: "0123abcd", Topic: "Paint", Names: []string{"Kim"}, Archived: true}, {ID: "4567abcd", Topic: "Food", Stopped: true}},
 		Page:   rooms.Page{Zone: "UTC", Before: 7, Cut: true},
 	}
-	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped, events.KindReminder} {
+	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped, events.KindNamed, events.KindParted, events.KindMet, events.KindReminder} {
 		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
 	}
 	many.Page.Lines[0].Files = []events.File{{Number: 7, Name: "plan.pdf"}}
@@ -99,6 +99,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "bad_request"} {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
 	}
+	calls, none := "Kim", ""
+	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}}
 	if len(some) < len(about) || len(some) < len(found) {
 		t.Fatalf("only %d of %d are read", len(some), len(about))
 	}
@@ -106,6 +108,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w := &some[i]
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found = found[i%len(found)]
+		w.Changed = changed[i%len(changed)]
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
 		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}, {Name: "Heron", Account: &im.Account{Name: "Ferney", Peer: &im.Person{ID: "7"}}}}
 		if i > 1 {
@@ -115,6 +118,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
 		w.Space.Reason, w.Rebuilt.Space = "it said no", "Laptop"
+		w.Memory.Self = i == 1
 		if w.Files == nil {
 			w.Files = []events.File{{Number: 7, Name: "plan.pdf", Type: "application/pdf", Size: 1 << 20}, {Number: 8, Name: "cat.png", Type: "image/png", Size: 900, Width: 40, Height: 30, Copy: "image/png"}}
 			w.Files = w.Files[i%2:]
@@ -139,7 +143,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "unheard"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

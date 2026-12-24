@@ -86,7 +86,7 @@ func TestEveryParameterIsRequired(t *testing.T) {
 	w := newWorld(t, rests)
 	w.write(letter("Ferney", ""))
 	w.rested()
-	if len(w.asked[0].Tools) != 7 {
+	if len(w.asked[0].Tools) != 8 {
 		t.Errorf("%d tools", len(w.asked[0].Tools))
 	}
 	for _, tool := range w.asked[0].Tools {

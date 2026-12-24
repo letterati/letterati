@@ -49,10 +49,6 @@ func (w *wake) searchWeb(c llm.ToolCall) error {
 	if refused != "" {
 		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.Say(refused), false, nil })
 	}
-	// What it thought of before its room was stopped has no effect.
-	if err := w.stands(w.r.Pool); err != nil {
-		return err
-	}
 	w.r.searches(w.agent.Member, true)
 	found, err := w.find(args.Question)
 	w.r.searches(w.agent.Member, false)
@@ -76,9 +72,9 @@ func (w *wake) find(question string) (prompt.Found, error) {
 	}
 	ctx, cancel := context.WithTimeout(w.ctx, searchTimeout)
 	defer cancel()
-	res, err := w.r.Model.Generate(ctx, target, w.voice.Question(question))
-	if w.ctx.Err() != nil {
-		return prompt.Found{}, w.ctx.Err()
+	res, err := w.generate(ctx, target, w.voice.Question(question))
+	if w.ctx.Err() != nil || errors.Is(err, errHalted) {
+		return prompt.Found{}, errors.Join(err, w.ctx.Err())
 	}
 	found := prompt.Found{Model: target.Model}
 	if err != nil {

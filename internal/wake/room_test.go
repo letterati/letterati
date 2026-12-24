@@ -91,7 +91,7 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 	done := map[string]bool{}
 	for _, m := range req.Messages[:req.History] {
 		if m.Result != nil && (!m.Result.IsError || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "Do not just run it again") ||
-			(m.Result.Name == "open_room" || m.Result.Name == "room_history" || m.Result.Name == "view_picture") && !strings.Contains(m.Result.Text, "Not run")) {
+			(m.Result.Name == "open_room" || m.Result.Name == "room_history" || m.Result.Name == "view_picture" || m.Result.Name == "change_self") && !strings.Contains(m.Result.Text, "Not run")) {
 			done[m.Result.Name] = true
 		}
 		if m.Role != llm.RoleUser {
@@ -252,7 +252,7 @@ func TestARoundInARoom(t *testing.T) {
 	h.tells(h.home("Ada").Conversation, "Hello at home.")
 	h.passed()
 	home := h.asked("Ada")
-	if tools := toolNames(home[len(home)-1]); tools != "say choose_color edit_memory read_memory search_past view_picture reminder open_room list_rooms room_history pass_on" {
+	if tools := toolNames(home[len(home)-1]); tools != "say choose_color change_self edit_memory read_memory search_past view_picture reminder open_room list_rooms room_history pass_on" {
 		t.Errorf("the tools at home: %s", tools)
 	}
 }

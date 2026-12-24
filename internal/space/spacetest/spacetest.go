@@ -190,8 +190,9 @@ func (f *Fixture) NewAgent() uuid.UUID {
 	id := uuid.New()
 	_, err := f.Pool.Exec(f.T.Context(), `WITH p AS (INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'agent', 'Test', now()) RETURNING id),
 			c AS (INSERT INTO conversations (id, created_at) VALUES ($1, now()) RETURNING id),
-			m AS (INSERT INTO members (id, conversation_id, person_id, joined_at) SELECT $1, c.id, p.id, now() FROM p, c)
-		INSERT INTO agents (person_id, main_conversation_id, about, user_name, language) SELECT p.id, c.id, '', '', 'en' FROM p, c`, id)
+			m AS (INSERT INTO members (id, conversation_id, person_id, joined_at) SELECT $1, c.id, p.id, now() FROM p, c),
+			a AS (INSERT INTO agents (person_id, main_conversation_id, about, user_name, language) SELECT p.id, c.id, '', '', 'en' FROM p, c RETURNING person_id)
+		INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at) SELECT a.person_id, 1, 'Test', '', '', false, now() FROM a`, id)
 	if err != nil {
 		f.T.Fatal(err)
 	}

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -39,11 +38,6 @@ var (
 	ErrNobody = rooms.ErrNobody
 )
 
-const (
-	maxName = 60
-	maxText = 50_000
-)
-
 // Agent is one of the agents.
 type Agent struct {
 	ID uuid.UUID
@@ -53,6 +47,8 @@ type Agent struct {
 	// Room says that Conversation is a room.
 	Room        bool
 	Name, About string
+	// Version counts how often these and UserName have changed.
+	Version int
 	// UserName is what it calls the user; empty when they did not say.
 	UserName string
 	Language string
@@ -60,6 +56,9 @@ type Agent struct {
 	Hue *int
 	// Awake is false until a model first answered as this agent.
 	Awake bool
+	// DormantSince is when the user has parted from it for a time; zero while they
+	// have not.
+	DormantSince time.Time
 	// Problem is why it cannot go on in Conversation; nil when nothing is in
 	// its way there.
 	Problem *Problem
@@ -70,6 +69,9 @@ type Agent struct {
 	Model  *llm.Target
 	Unread int
 }
+
+// self is who the agent is, as far as that can be changed.
+func (a Agent) self() Self { return Self{Name: a.Name, About: a.About, UserName: a.UserName} }
 
 // asleep says that nobody has read its letter, nor is reading it: a wake that
 // goes on or is still to come has no problem yet.
@@ -122,16 +124,12 @@ type First struct {
 }
 
 func (f *First) clean() error {
-	for _, s := range []*string{&f.To, &f.Sign, &f.Place, &f.Text, &f.About} {
-		*s = events.Clean(*s)
-	}
-	for _, s := range []string{f.To, f.Sign, f.Place} {
-		if utf8.RuneCountInString(s) > maxName || strings.ContainsAny(s, "\r\n") {
-			return ErrInvalid
-		}
-	}
+	who := Self{Name: f.To, About: f.About, UserName: f.Sign}
+	err := who.clean()
+	f.To, f.About, f.Sign = who.Name, who.About, who.UserName
+	f.Place, f.Text = events.Clean(f.Place), events.Clean(f.Text)
 	f.TZ = events.Zone(f.TZ)
-	if f.Agent == uuid.Nil || f.To == "" || utf8.RuneCountInString(f.Text)+utf8.RuneCountInString(f.About) > maxText || !slices.Contains(prompt.Languages, f.Language) {
+	if err != nil || !isName(f.Place) || f.Agent == uuid.Nil || utf8.RuneCountInString(f.Text)+utf8.RuneCountInString(f.About) > MaxAbout || !slices.Contains(prompt.Languages, f.Language) {
 		return ErrInvalid
 	}
 	return nil
@@ -274,7 +272,14 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, f First, user uuid.UUID, 
 	if err != nil {
 		return err
 	}
-	return events.Wake(ctx, tx, id, member, now, now)
+	if err := events.Wake(ctx, tx, id, member, now, now); err != nil {
+		return err
+	}
+	return q.PutFirstVersion(ctx, first(f, now))
+}
+
+func first(f First, now time.Time) dbq.PutFirstVersionParams {
+	return dbq.PutFirstVersionParams{AgentID: f.Agent, Name: f.To, About: f.About, UserName: f.Sign, Now: now}
 }
 
 // rewrite replaces a letter nobody has read.
@@ -291,6 +296,7 @@ func (s *Store) rewrite(ctx context.Context, tx pgx.Tx, f First, a Agent, now ti
 		func() error {
 			return q.PutAgent(ctx, dbq.PutAgentParams{PersonID: a.ID, MainConversationID: a.Conversation, About: f.About, UserName: f.Sign, Language: f.Language})
 		},
+		func() error { return q.PutFirstVersion(ctx, first(f, now)) },
 		func() error { _, err := q.ClearProblem(ctx, a.Member); return err },
 		func() error {
 			return q.RewriteEvent(ctx, dbq.RewriteEventParams{RequestID: requestID(a.ID), Payload: payload, OccurredAt: now, Tz: f.TZ})
@@ -318,7 +324,7 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 	}
 	out := make([]Agent, len(rows))
 	for i, r := range rows {
-		if out[i], err = fromRow(r.Person, r.Agent, r.MemberID, r.Problem); err != nil {
+		if out[i], err = fromRow(r.Person, r.Agent, r.Version, r.MemberID, r.Problem); err != nil {
 			return nil, err
 		}
 		out[i].Unread = int(r.Unread)
@@ -335,19 +341,22 @@ func (s *Store) OfMember(ctx context.Context, member uuid.UUID) (Agent, error) {
 	if err != nil {
 		return Agent{}, fmt.Errorf("read the agent of member %s: %w", member, err)
 	}
-	a, err := fromRow(r.Person, r.Agent, member, r.Problem)
+	a, err := fromRow(r.Person, r.Agent, r.Version, member, r.Problem)
 	a.Conversation, a.Room = r.ConversationID, r.ConversationID != a.Conversation
 	return a, err
 }
 
-func fromRow(p dbq.Person, r dbq.Agent, member uuid.UUID, problem []byte) (Agent, error) {
+func fromRow(p dbq.Person, r dbq.Agent, version int32, member uuid.UUID, problem []byte) (Agent, error) {
 	a := Agent{
-		ID: p.ID, Member: member, Conversation: r.MainConversationID, Name: p.Name, About: r.About,
+		ID: p.ID, Member: member, Conversation: r.MainConversationID, Name: p.Name, About: r.About, Version: int(version),
 		UserName: r.UserName, Language: r.Language, Awake: r.AwakeAt != nil,
 	}
 	if r.Hue != nil {
 		hue := int(*r.Hue)
 		a.Hue = &hue
+	}
+	if r.DormantSince != nil {
+		a.DormantSince = *r.DormantSince
 	}
 	var err error
 	a.Problem, err = ReadProblem(problem)
@@ -423,7 +432,8 @@ func (s *Store) SetLanguage(ctx context.Context, language string) error {
 // Fail writes down why an agent cannot go on in a conversation, and wakes it
 // there again after a while. It reports whether it does: one that has never
 // been awake is left alone, since whoever wrote to it has the letter back, and
-// sends it again; and one may be gone, or its room stopped. tell tells the user
+// sends it again; and one may be gone, or its room stopped. For one that is dormant
+// nothing changes: it tries again when it is back. tell tells the user
 // where they do not see the page, and whether it did; nil when there is no such
 // place.
 func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time.Duration, tell func(pgx.Tx, Agent) (bool, error)) (bool, error) {
@@ -445,6 +455,9 @@ func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time
 		stands, err := rooms.Stand(ctx, tx, member)
 		if err != nil {
 			return err
+		}
+		if stands[member].Dormant {
+			return nil
 		}
 		if stands[member].Out {
 			again = false

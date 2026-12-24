@@ -34,7 +34,7 @@ function One() {
       {error && !data && <p className="ui text-stuck">{m.spaces_failed()}</p>}
       {space && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-          <StatePart space={space} />
+          <StatePart space={space} agents={agents} />
           {agents && <HoldersPart space={space} agents={agents} />}
           {space.machine && <MachinePart machine={space.machine} container={space.container} />}
           <SettingsPart space={space} />

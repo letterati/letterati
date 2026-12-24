@@ -185,7 +185,7 @@ export function markRead(conversationId: string, eventId: bigint) {
 }
 
 /** Whether an agent's page still is its first letter: until the user answers
- * its first words. So it is while there is no agent yet. Nothing until that is
+ * its first words, or parts from it. So it is while there is no agent yet. Nothing until that is
  * known. */
 export function useMeeting(agent: Agent | undefined): boolean | undefined {
   const now = useTalk(agent?.awake ? agent.mainConversationId : undefined)
@@ -193,6 +193,8 @@ export function useMeeting(agent: Agent | undefined): boolean | undefined {
   if (!agent?.awake) return true
   if (!now) return undefined
   // What they say on a messaging platform was sent from no page.
-  const answered = now.events.some((e) => !e.agentId && e.body.case === "message")
+  const answered = now.events.some(
+    (e) => (!e.agentId && e.body.case === "message") || e.body.case === "parted",
+  )
   return !now.more && sent.length === 0 && !answered
 }

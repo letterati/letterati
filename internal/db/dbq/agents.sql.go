@@ -12,6 +12,39 @@ import (
 	"github.com/google/uuid"
 )
 
+const agentVersions = `-- name: AgentVersions :many
+SELECT agent_id, version, name, about, user_name, by_self, created_at FROM agent_versions WHERE agent_id = $1 ORDER BY version DESC
+`
+
+// The newest first.
+func (q *Queries) AgentVersions(ctx context.Context, agentID uuid.UUID) ([]AgentVersion, error) {
+	rows, err := q.db.Query(ctx, agentVersions, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentVersion
+	for rows.Next() {
+		var i AgentVersion
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Version,
+			&i.Name,
+			&i.About,
+			&i.UserName,
+			&i.BySelf,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearProblem = `-- name: ClearProblem :execrows
 UPDATE members SET problem = NULL WHERE id = $1 AND problem IS NOT NULL
 `
@@ -22,6 +55,15 @@ func (q *Queries) ClearProblem(ctx context.Context, memberID uuid.UUID) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const clearProblemsOfAgent = `-- name: ClearProblemsOfAgent :exec
+UPDATE members SET problem = NULL WHERE person_id = $1::uuid AND problem IS NOT NULL
+`
+
+func (q *Queries) ClearProblemsOfAgent(ctx context.Context, personID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearProblemsOfAgent, personID)
+	return err
 }
 
 const createConversation = `-- name: CreateConversation :exec
@@ -113,8 +155,30 @@ func (q *Queries) ForgetTimeline(ctx context.Context, agentID uuid.UUID) error {
 	return err
 }
 
+const getAgent = `-- name: GetAgent :one
+SELECT person_id, main_conversation_id, about, user_name, language, hue, awake_at, im_platform, dormant_since FROM agents WHERE person_id = $1
+`
+
+func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, error) {
+	row := q.db.QueryRow(ctx, getAgent, personID)
+	var i Agent
+	err := row.Scan(
+		&i.PersonID,
+		&i.MainConversationID,
+		&i.About,
+		&i.UserName,
+		&i.Language,
+		&i.Hue,
+		&i.AwakeAt,
+		&i.ImPlatform,
+		&i.DormantSince,
+	)
+	return i, err
+}
+
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, m.conversation_id, m.problem
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, m.conversation_id, m.problem,
+    (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
 JOIN agents a ON a.person_id = m.person_id
 JOIN persons p ON p.id = m.person_id
@@ -126,6 +190,7 @@ type GetAgentOfMemberRow struct {
 	Agent          Agent
 	ConversationID uuid.UUID
 	Problem        []byte
+	Version        int32
 }
 
 func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (GetAgentOfMemberRow, error) {
@@ -144,14 +209,17 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Agent.Hue,
 		&i.Agent.AwakeAt,
 		&i.Agent.ImPlatform,
+		&i.Agent.DormantSince,
 		&i.ConversationID,
 		&i.Problem,
+		&i.Version,
 	)
 	return i, err
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, m.id AS member_id, m.problem, own.provider AS own_provider, own.model AS own_model,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, m.id AS member_id, m.problem,
+    (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version, own.provider AS own_provider, own.model AS own_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -169,6 +237,7 @@ type ListAgentsRow struct {
 	Agent       Agent
 	MemberID    uuid.UUID
 	Problem     []byte
+	Version     int32
 	OwnProvider *string
 	OwnModel    *string
 	Unread      int32
@@ -198,8 +267,10 @@ func (q *Queries) ListAgents(ctx context.Context, usage string) ([]ListAgentsRow
 			&i.Agent.Hue,
 			&i.Agent.AwakeAt,
 			&i.Agent.ImPlatform,
+			&i.Agent.DormantSince,
 			&i.MemberID,
 			&i.Problem,
+			&i.Version,
 			&i.OwnProvider,
 			&i.OwnModel,
 			&i.Unread,
@@ -261,6 +332,7 @@ func (q *Queries) MarkRead(ctx context.Context, arg MarkReadParams) (int64, erro
 const membersOf = `-- name: MembersOf :many
 SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
     COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL OR c.space_id IS NOT NULL)::boolean AS awake,
+    (a.dormant_since IS NOT NULL)::boolean AS dormant,
     COALESCE(c.vendor, '')::text AS vendor, m.problem
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
@@ -277,6 +349,7 @@ type MembersOfRow struct {
 	Present        bool
 	Kind           string
 	Awake          bool
+	Dormant        bool
 	Vendor         string
 	Problem        []byte
 }
@@ -284,7 +357,7 @@ type MembersOfRow struct {
 // Everybody who is or was in some conversations, in the order they came; those
 // who came together have the coding agent last. who is the person's id or the
 // coding agent's, and awake says that they can hear something: a coding agent
-// cannot once its Space is deleted.
+// cannot once its Space is deleted. What an agent that is dormant is told waits.
 func (q *Queries) MembersOf(ctx context.Context, ids []uuid.UUID) ([]MembersOfRow, error) {
 	rows, err := q.db.Query(ctx, membersOf, ids)
 	if err != nil {
@@ -301,6 +374,7 @@ func (q *Queries) MembersOf(ctx context.Context, ids []uuid.UUID) ([]MembersOfRo
 			&i.Present,
 			&i.Kind,
 			&i.Awake,
+			&i.Dormant,
 			&i.Vendor,
 			&i.Problem,
 		); err != nil {
@@ -336,6 +410,33 @@ func (q *Queries) PutAgent(ctx context.Context, arg PutAgentParams) error {
 		arg.About,
 		arg.UserName,
 		arg.Language,
+	)
+	return err
+}
+
+const putFirstVersion = `-- name: PutFirstVersion :exec
+INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at)
+VALUES ($1, 1, $2, $3, $4, false, $5)
+ON CONFLICT (agent_id, version) DO UPDATE
+SET name = excluded.name, about = excluded.about, user_name = excluded.user_name, created_at = excluded.created_at
+`
+
+type PutFirstVersionParams struct {
+	AgentID  uuid.UUID
+	Name     string
+	About    string
+	UserName string
+	Now      time.Time
+}
+
+// What the first letter brought. One nobody has read may be written again.
+func (q *Queries) PutFirstVersion(ctx context.Context, arg PutFirstVersionParams) error {
+	_, err := q.db.Exec(ctx, putFirstVersion,
+		arg.AgentID,
+		arg.Name,
+		arg.About,
+		arg.UserName,
+		arg.Now,
 	)
 	return err
 }
@@ -385,6 +486,34 @@ func (q *Queries) PutUser(ctx context.Context, arg PutUserParams) (uuid.UUID, er
 	return id, err
 }
 
+const putVersion = `-- name: PutVersion :exec
+INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type PutVersionParams struct {
+	AgentID  uuid.UUID
+	Version  int32
+	Name     string
+	About    string
+	UserName string
+	BySelf   bool
+	Now      time.Time
+}
+
+func (q *Queries) PutVersion(ctx context.Context, arg PutVersionParams) error {
+	_, err := q.db.Exec(ctx, putVersion,
+		arg.AgentID,
+		arg.Version,
+		arg.Name,
+		arg.About,
+		arg.UserName,
+		arg.BySelf,
+		arg.Now,
+	)
+	return err
+}
+
 const setAwake = `-- name: SetAwake :execrows
 UPDATE agents SET awake_at = $1 WHERE person_id = $2 AND awake_at IS NULL
 `
@@ -401,6 +530,20 @@ func (q *Queries) SetAwake(ctx context.Context, arg SetAwakeParams) (int64, erro
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setDormant = `-- name: SetDormant :exec
+UPDATE agents SET dormant_since = $1 WHERE person_id = $2
+`
+
+type SetDormantParams struct {
+	Since    *time.Time
+	PersonID uuid.UUID
+}
+
+func (q *Queries) SetDormant(ctx context.Context, arg SetDormantParams) error {
+	_, err := q.db.Exec(ctx, setDormant, arg.Since, arg.PersonID)
+	return err
 }
 
 const setHue = `-- name: SetHue :exec

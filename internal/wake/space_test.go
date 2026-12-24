@@ -352,7 +352,7 @@ func TestACoreStopsWhileACallWaits(t *testing.T) {
 		return strings.HasSuffix(w.talk(home), "Kim: Build it.|Ada: It is built.")
 	})
 	w.ended()
-	if got := all(latest(w.asked("Ada"))); strings.Count(got, "Nobody knows whether it runs: the core stopped in between. Its id is ") != 1 || strings.Count(got, "Ended with exit code 0") != 1 {
+	if got := all(latest(w.asked("Ada"))); strings.Count(got, "Nobody knows whether it runs: the core stopped in between, or you two parted for now. Its id is ") != 1 || strings.Count(got, "Ended with exit code 0") != 1 {
 		t.Errorf("she sees %s", got)
 	}
 }

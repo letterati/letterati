@@ -63,6 +63,7 @@ func newHouse(t *testing.T) *house {
 		h.exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3, now())", uuid.New(), home, user)
 		h.exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3, now())", member, home, id)
 		h.exec("INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) VALUES ($1, $2, '', 'Kim', 'en', now())", id, home)
+		h.exec("INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at) SELECT id, 1, name, '', 'Kim', false, now() FROM persons WHERE id = $1", id)
 	}
 	var err error
 	if h.vault, err = vault.Open(filepath.Join(t.TempDir(), "key"), slog.New(slog.DiscardHandler)); err != nil {

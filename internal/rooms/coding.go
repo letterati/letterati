@@ -64,7 +64,8 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if err != nil {
 		return Result{}, err
 	}
-	named, bad := p.named(pick(people, func(one Person) bool { return one.ID != c.Coding && p.of(one.ID) != uuid.Nil }), to)
+	there := pick(people, func(one Person) bool { return one.ID != c.Coding && p.of(one.ID) != uuid.Nil })
+	named, bad := p.named(there, to)
 	if bad != nil {
 		return *bad, nil
 	}
@@ -75,7 +76,7 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Say: "coding_said"}, p.said(ctx, tx, self, c.request(), events.Message{Text: text, To: named, Files: sent}, c.Now)
+	return Result{Say: "coding_said", Dormant: p.dormant(there, named)}, p.said(ctx, tx, self, c.request(), events.Message{Text: text, To: named, Files: sent}, c.Now)
 }
 
 // request is what names what the call says among all events.

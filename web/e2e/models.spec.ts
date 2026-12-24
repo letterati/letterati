@@ -173,7 +173,7 @@ test("a letter waits while a compatible provider is connected beside it", async 
   })
   await page.goto("/")
   await page.getByLabel("Its name").fill("Ferney")
-  await page.getByRole("button", { name: "Wake it" }).click()
+  await page.getByRole("button", { name: "Meet", exact: true }).click()
   await expect(page.getByText("Connect a model first")).toBeVisible()
 
   await page.getByRole("button", { name: "OpenAI-compatible API" }).click()

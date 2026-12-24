@@ -8,12 +8,14 @@ import {
   MessageCircle,
   NotebookText,
   Server,
+  UsersRound,
 } from "lucide-react"
 
 import { m } from "@/paraglide/messages"
 import { row, SideOf } from "@/side"
 
 const pages = [
+  { to: "/admin/agents", icon: UsersRound, name: m.agents_title },
   { to: "/admin/models", icon: Box, name: m.models_title },
   { to: "/admin/memory", icon: NotebookText, name: m.memory_title },
   { to: "/admin/reminders", icon: AlarmClock, name: m.reminders_title },

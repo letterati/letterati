@@ -469,8 +469,8 @@ function Write({
             value={draft.name}
             maxLength={40}
             aria-label={m.first_name()}
+            aria-required
             aria-invalid={nameless || undefined}
-            aria-describedby={nameless ? "nameless" : undefined}
             autoComplete="off"
             placeholder={m.first_name_hint()}
             className={cn("min-w-0 flex-1 aria-invalid:placeholder:text-stuck", bare)}
@@ -482,11 +482,6 @@ function Write({
             }}
           />
         </label>
-        {nameless && (
-          <p id="nameless" role="alert" className="label mt-1 text-stuck">
-            {m.first_nameless()}
-          </p>
-        )}
         <textarea
           ref={body}
           value={draft.text}

@@ -16,8 +16,11 @@ ORDER BY r.ended_at DESC, CASE WHEN r.state = 'pending' THEN r.due_at END, r.num
 LIMIT @most;
 
 -- name: RemindersDue :many
--- Of all agents, those that are due by some time.
-SELECT agent_id, number, member_id, due_at FROM reminders WHERE state = 'pending' AND due_at <= @by::timestamptz ORDER BY due_at, agent_id, number;
+-- Of all agents, those that are due by some time. Those of one that is dormant
+-- are when it is back.
+SELECT r.agent_id, r.number, r.member_id, r.due_at FROM reminders r JOIN agents a ON a.person_id = r.agent_id
+WHERE r.state = 'pending' AND r.due_at <= @by::timestamptz AND a.dormant_since IS NULL
+ORDER BY r.due_at, r.agent_id, r.number;
 
 -- name: HoldReminder :one
 SELECT * FROM reminders WHERE agent_id = @agent_id AND number = @number FOR UPDATE;

@@ -533,3 +533,52 @@ func TestContainersOnTheWayBack(t *testing.T) {
 		t.Errorf("and on again: %v", err)
 	}
 }
+
+func TestChangedAgentsOnTheWayBack(t *testing.T) {
+	pool, ctx := testpg.Pool(t), t.Context()
+	const agent, home, member = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003"
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.DownTo(ctx, 22); err != nil {
+		t.Fatal(err)
+	}
+	do := func(all ...string) {
+		t.Helper()
+		for _, q := range all {
+			if _, err := pool.Exec(ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	}
+	do(
+		"INSERT INTO persons (id, kind, name, created_at) VALUES ('"+agent+"', 'agent', 'Ferney', now())",
+		"INSERT INTO conversations (id, created_at) VALUES ('"+home+"', now())",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ('"+member+"', '"+home+"', '"+agent+"', now())",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) VALUES ('"+agent+"', '"+home+"', 'Dry wit.', 'Kim', 'en', now())",
+	)
+	if _, err := m.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var first string
+	if err := pool.QueryRow(ctx, "SELECT concat_ws(' ', version, name, about, user_name, by_self) FROM agent_versions").Scan(&first); err != nil || first != "1 Ferney Dry wit. Kim f" {
+		t.Errorf("one from before begins with %q, %v", first, err)
+	}
+	do(
+		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT k, k, '"+home+"', '"+member+"', '{}', now(), '' FROM unnest(ARRAY['message', 'named', 'changed', 'parted', 'met']) k",
+		"INSERT INTO deliveries (event_id, member_id, wakes) SELECT id, '"+member+"', false FROM events",
+		"UPDATE members SET read_event_id = (SELECT id FROM events WHERE kind = 'met')",
+	)
+	if _, err := m.DownTo(ctx, 22); err != nil {
+		t.Fatalf("back: %v", err)
+	}
+	var left string
+	if err := pool.QueryRow(ctx, "SELECT concat_ws(' ', string_agg(kind, ','), (SELECT count(*) FROM deliveries), (SELECT kind FROM events e JOIN members m ON m.read_event_id = e.id)) FROM events").Scan(&left); err != nil || left != "message 1 message" {
+		t.Errorf("left: %s, %v", left, err)
+	}
+	if _, err := m.Up(ctx); err != nil {
+		t.Errorf("and on again: %v", err)
+	}
+}

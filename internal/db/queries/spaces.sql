@@ -74,6 +74,18 @@ ORDER BY g.main DESC, g.created_at, s.id;
 -- name: HasExclusiveSpace :one
 SELECT EXISTS (SELECT FROM space_grants WHERE agent_id = @agent_id AND mode = 'exclusive');
 
+-- name: HoldAgent :one
+-- Nobody parts from the agent until this transaction is over. It comes before
+-- the grant, as it does for whoever gives a Space.
+SELECT dormant_since FROM agents WHERE person_id = @person_id FOR SHARE;
+
+-- name: IsResting :one
+-- Whether a Space is a container that an agent has to itself which is dormant.
+SELECT EXISTS (
+    SELECT FROM spaces s JOIN space_grants g ON g.space_id = s.id JOIN agents a ON a.person_id = g.agent_id
+    WHERE s.id = @id AND s.kind = 'container' AND g.mode = 'exclusive' AND a.dormant_since IS NOT NULL
+);
+
 -- name: PutGrant :exec
 INSERT INTO space_grants (space_id, agent_id, mode, note, main, created_at)
 VALUES (@space_id, @agent_id, @mode, @note, @main, @now)
@@ -124,6 +136,16 @@ SELECT process_id FROM space_processes WHERE space_id = @space_id AND started_at
 
 -- name: EndProcessesOf :exec
 UPDATE space_processes SET ending = true WHERE space_id = @space_id AND agent_id = @agent_id::uuid;
+
+-- name: StopProcessesOf :exec
+-- Those of an agent that are over are among them: only their machines know.
+UPDATE space_processes SET stopping = true WHERE agent_id = @agent_id::uuid AND NOT ending;
+
+-- name: ListStoppingProcesses :many
+SELECT process_id FROM space_processes WHERE space_id = @space_id AND stopping AND NOT ending;
+
+-- name: MarkStopped :exec
+UPDATE space_processes SET stopping = false WHERE space_id = @space_id AND process_id = ANY (@process_ids::text[]);
 
 -- name: ForgetProcesses :exec
 DELETE FROM space_processes WHERE space_id = @space_id AND process_id = ANY (@process_ids::text[]);

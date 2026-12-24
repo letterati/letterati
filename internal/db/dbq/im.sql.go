@@ -95,19 +95,25 @@ func (q *Queries) AddOutgoing(ctx context.Context, arg AddOutgoingParams) error 
 }
 
 const agentOnIM = `-- name: AgentOnIM :one
-SELECT p.name, a.language, (a.awake_at IS NOT NULL)::boolean AS awake FROM agents a JOIN persons p ON p.id = a.person_id WHERE a.person_id = $1
+SELECT p.name, a.language, (a.awake_at IS NOT NULL)::boolean AS awake, a.dormant_since FROM agents a JOIN persons p ON p.id = a.person_id WHERE a.person_id = $1
 `
 
 type AgentOnIMRow struct {
-	Name     string
-	Language string
-	Awake    bool
+	Name         string
+	Language     string
+	Awake        bool
+	DormantSince *time.Time
 }
 
 func (q *Queries) AgentOnIM(ctx context.Context, agentID uuid.UUID) (AgentOnIMRow, error) {
 	row := q.db.QueryRow(ctx, agentOnIM, agentID)
 	var i AgentOnIMRow
-	err := row.Scan(&i.Name, &i.Language, &i.Awake)
+	err := row.Scan(
+		&i.Name,
+		&i.Language,
+		&i.Awake,
+		&i.DormantSince,
+	)
 	return i, err
 }
 
@@ -631,7 +637,7 @@ FROM deliveries d
 JOIN events e ON e.id = d.event_id
 JOIN members m ON m.id = e.author_id
 JOIN persons p ON p.id = m.person_id
-WHERE d.member_id = $1 AND d.state = 'seen' AND e.kind IN ('letter', 'message') AND p.kind = 'user'
+WHERE d.member_id = $1 AND d.state = 'seen' AND e.kind IN ('letter', 'message', 'met') AND p.kind = 'user'
 ORDER BY e.id DESC
 LIMIT 1
 `
@@ -642,7 +648,8 @@ type UserSpokeFromRow struct {
 }
 
 // Where the latest came from that the user said, among what an agent has seen in
-// this wake and not finished with.
+// this wake and not finished with. To meet it again is as good as a word, and is
+// done on the web, whatever they wrote elsewhere while they had parted.
 func (q *Queries) UserSpokeFrom(ctx context.Context, memberID uuid.UUID) (UserSpokeFromRow, error) {
 	row := q.db.QueryRow(ctx, userSpokeFrom, memberID)
 	var i UserSpokeFromRow

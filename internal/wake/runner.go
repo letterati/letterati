@@ -205,8 +205,9 @@ const (
 	lastRetry  = 30 * time.Minute
 )
 
-// haltAwake ends the wakes of those whose room was stopped, or who are there no
-// more. Whatever a model still writes for them would have no effect.
+// haltAwake ends the wakes of those whose room was stopped, who are there no more,
+// or whom the user has parted from. Whatever a model still writes for them would
+// have no effect.
 func (r *Runner) haltAwake(ctx context.Context) error {
 	r.mu.Lock()
 	members := slices.Collect(maps.Keys(r.awake))
@@ -245,7 +246,8 @@ func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
 	if ctx.Err() != nil {
 		return // the core is stopping; the next one goes on
 	}
-	if errors.Is(err, errHalted) || errors.Is(context.Cause(awake), errHalted) {
+	halted := err != nil && (errors.Is(err, errHalted) || errors.Is(context.Cause(awake), errHalted))
+	if halted {
 		err = nil
 	}
 	r.mu.Lock()
@@ -256,6 +258,18 @@ func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
 	r.mu.Unlock()
 	if err == nil {
 		err = pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+			if halted {
+				if err := dbq.New(tx).LockInstallation(ctx); err != nil {
+					return err
+				}
+				stands, err := rooms.Stand(ctx, tx, row.MemberID)
+				if err != nil {
+					return err
+				}
+				if s := stands[row.MemberID]; s.Dormant || s.Parted {
+					return nil // it goes on when it is back, as after a stop of the core
+				}
+			}
 			if err := dbq.New(tx).MarkHandled(ctx, row.MemberID); err != nil {
 				return err
 			}

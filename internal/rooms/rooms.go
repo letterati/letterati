@@ -41,6 +41,8 @@ var (
 const (
 	// MaxTopic is how long a topic may be, in characters.
 	MaxTopic = 80
+	// MaxName is how long a name may be.
+	MaxName = 60
 	// maxText is how long one message of the user's may be.
 	maxText = 50_000
 	// fromText is how much of the first message a room the user opens is
@@ -178,19 +180,21 @@ func (p place) coding() *dbq.MembersOfRow {
 
 // hears is who hears what the user says to nobody in particular, beside a coding
 // agent: whoever of the two came first, which is the agent when they came
-// together. One that hears nothing any more leaves it to the other. It is nil
-// when they are all meant, as in every other room.
+// together. One that hears nothing any more leaves it to the other, and so does
+// an agent for as long as it is dormant. It is nil when they are all meant, as in
+// every other room.
 func (p place) hears() *dbq.MembersOfRow {
 	coding := p.coding()
 	if coding == nil {
 		return nil
 	}
-	for i, m := range p.members {
-		if m.Present && m.Awake && m.Kind != kindUser {
-			return &p.members[i]
+	first := coding
+	for i, m := range slices.Backward(p.members) {
+		if m.Present && m.Awake && m.Kind != kindUser && (!m.Dormant || !first.Awake) {
+			first = &p.members[i]
 		}
 	}
-	return coding
+	return first
 }
 
 // of is a person or a coding agent as a member who is present; Nil when they
@@ -304,29 +308,79 @@ func slowness(ctx context.Context, tx pgx.Tx, room uuid.UUID, event int64) (time
 	return pause(int(n.Count), free), nil
 }
 
-// announce records what became of a room and tells those who are there. It is
-// no reason to wake, but for the one that was brought in, if any.
-func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any, by, brought uuid.UUID, now time.Time) error {
+// spread records what happened in a conversation and tells the agents there, but
+// for some of them. It is no reason to wake.
+func (p place) spread(ctx context.Context, tx pgx.Tx, kind string, payload any, by uuid.UUID, now time.Time, but ...uuid.UUID) (int64, error) {
 	zone, err := dbq.New(tx).LastZone(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	id, _, err := events.Record(ctx, tx, events.New{
 		RequestID: kind + ":" + uuid.NewString(), Kind: kind, Conversation: p.ID, Author: by, Payload: payload, At: now, TZ: zone,
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, member := range p.agents() {
-		if member == by || member == brought {
+		if member == by || slices.Contains(but, member) {
 			continue
 		}
 		if err := events.Deliver(ctx, tx, id, member); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	if brought == uuid.Nil {
-		return nil
+	return id, nil
+}
+
+// Wherever records what became of an agent wherever it is and the user may look,
+// for the user and for the other agents there. It wakes nobody, and the agent
+// itself is told apart from this: home is the event in its main conversation, and
+// self which member of that it is. bySelf says that it did it, and not the user.
+func Wherever(ctx context.Context, tx pgx.Tx, agent uuid.UUID, bySelf bool, kind string, payload any, now time.Time) (home int64, self uuid.UUID, err error) {
+	q := dbq.New(tx)
+	if err := q.LockInstallation(ctx); err != nil {
+		return 0, uuid.Nil, err
+	}
+	all, err := q.PlacesOf(ctx, agent)
+	if err != nil {
+		return 0, uuid.Nil, fmt.Errorf("where agent %s is: %w", agent, err)
+	}
+	for _, id := range all {
+		p, err := enter(ctx, tx, id)
+		if err != nil {
+			return 0, uuid.Nil, err
+		}
+		one, by := p.of(agent), p.user()
+		if bySelf {
+			by = one
+		}
+		event, err := p.spread(ctx, tx, kind, payload, by, now, one)
+		if err != nil {
+			return 0, uuid.Nil, err
+		}
+		if p.main {
+			home, self = event, one
+		}
+	}
+	return home, self, nil
+}
+
+// Met tells wherever an agent is that the user has met it again, and wakes it in
+// its main conversation.
+func Met(ctx context.Context, tx pgx.Tx, m events.Met, now time.Time) error {
+	id, self, err := Wherever(ctx, tx, m.Agent, false, events.KindMet, m, now)
+	if err != nil {
+		return err
+	}
+	return events.Wake(ctx, tx, id, self, now, now)
+}
+
+// announce records what became of a room and tells those who are there. It is
+// no reason to wake, but for the one that was brought in, if any.
+func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any, by, brought uuid.UUID, now time.Time) error {
+	id, err := p.spread(ctx, tx, kind, payload, by, now, brought)
+	if err != nil || brought == uuid.Nil {
+		return err
 	}
 	if p.StoppedAt != nil {
 		return events.Deliver(ctx, tx, id, brought)
@@ -372,6 +426,13 @@ func About(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, m ev
 func Rebuilt(ctx context.Context, tx pgx.Tx, agent uuid.UUID, container, space string, now time.Time) error {
 	return note(ctx, tx, agent, events.New{
 		RequestID: "rebuilt:" + agent.String() + ":" + container, Kind: events.KindRebuilt, Payload: events.Rebuilt{Space: space}, At: now,
+	})
+}
+
+// Changed tells an agent what the user has changed about it, as About does.
+func Changed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, c events.Changed, now time.Time) error {
+	return note(ctx, tx, agent, events.New{
+		RequestID: fmt.Sprintf("changed:%s:%d", agent, c.Version), Kind: events.KindChanged, Payload: c, At: now,
 	})
 }
 
@@ -488,11 +549,14 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID) error {
 
 // Standing is how a member stands in its conversation.
 type Standing struct {
-	// Out means that it is not there, or that nobody wakes there now.
-	Out bool
+	// Out means that it is not there, or that nobody wakes there now. Dormant is
+	// apart from that: an agent that is wakes nowhere.
+	Out, Dormant bool
 	// Halted is the last event that ended whatever it was doing there; 0 when
-	// none did. What it thought of before that has no effect any more.
+	// none did. What it thought of before that has no effect any more. Parted
+	// says that this was the user parting from it: then what it had begun waits.
 	Halted int64
+	Parted bool
 }
 
 // Stand tells how members stand.
@@ -503,7 +567,7 @@ func Stand(ctx context.Context, q dbq.DBTX, members ...uuid.UUID) (map[uuid.UUID
 	}
 	out := make(map[uuid.UUID]Standing, len(rows))
 	for _, r := range rows {
-		out[r.ID] = Standing{Out: !r.Present || r.Stopped, Halted: r.Halted}
+		out[r.ID] = Standing{Out: !r.Present || r.Stopped, Dormant: r.Dormant, Halted: r.Halted, Parted: r.Parted}
 	}
 	return out, nil
 }
@@ -520,6 +584,9 @@ type Person struct {
 	// Directory is where a coding agent works, and Space where that is, if the
 	// one that asks has it too. Only Call.Here says so.
 	Directory, Space string
+	// Dormant means that the user has parted from the agent for a time: it hears
+	// nothing until they meet again, and nobody can bring it anywhere.
+	Dormant bool
 }
 
 // maxShown is how much of a name is shown, and maxAbout how much of what the
@@ -548,7 +615,7 @@ func People(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error
 	taken = append(taken, self)
 	var out []Person
 	for _, r := range rows {
-		p := Person{ID: r.ID, User: r.Kind == "user", Name: Plain(r.Name, maxShown), About: Plain(r.About, maxAbout)}
+		p := Person{ID: r.ID, User: r.Kind == "user", Name: Plain(r.Name, maxShown), About: Plain(r.About, maxAbout), Dormant: r.Dormant}
 		if p.User {
 			p.Name = Plain(user, maxShown)
 		} else if !r.Awake {

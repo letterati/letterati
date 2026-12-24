@@ -41,8 +41,10 @@ type Result struct {
 	Say string
 	// Refused means that nothing was done.
 	Refused bool
-	// Name is the document's; empty for the list.
+	// Name is the document's; empty for the list. Self says that it was neither
+	// of these, but the words on who the agent is.
 	Name string
+	Self bool
 	// Size is how many characters it has, or would have had, and Max how
 	// many it may have.
 	Size, Max int
@@ -153,6 +155,12 @@ func Edit(ctx context.Context, tx pgx.Tx, c Change) (Result, error) {
 		return Result{}, fmt.Errorf("write %q: %w", name, err)
 	}
 	return res, nil
+}
+
+// EditSelf changes a part of the words on who the agent is, or adds to them, as
+// Edit does with a document. It writes nothing: internal/agents keeps them.
+func EditSelf(text, old, with string, most int) (string, Result) {
+	return replace(text, scrub(old), scrub(with), Result{Self: true, Max: most})
 }
 
 // replace is what becomes of a text, and how to tell.

@@ -48,6 +48,7 @@ var functions = template.FuncMap{
 	"maxReminder": func() int { return reminders.MaxText },
 	"maxYears":    func() int { return reminders.MaxYears },
 	"duration":    lengthOf,
+	"maxName":     func() int { return rooms.MaxName },
 	"maxTopic":    func() int { return rooms.MaxTopic },
 	"maxFiles":    func() int { return events.MaxFiles },
 	"kind":        kind,
@@ -193,7 +194,8 @@ type words struct {
 	Sent                        []Sent
 	Lines                       []SentLine
 	// Due is a reminder that has come, Zone where the user was then, and There
-	// when that was in the zone the reminder stays with, if it has one.
+	// when that was in the zone the reminder stays with, if it has one. There is
+	// also when the user and the agent had parted.
 	Due         events.Reminder
 	Zone, There string
 	// Via is where the user wrote a message, if not on the web.
@@ -205,6 +207,8 @@ type words struct {
 	Route     im.Route
 	// Rebuilt is the Space that is a new container.
 	Rebuilt events.Rebuilt
+	// Changed is what the user changed about the agent.
+	Changed events.Changed
 }
 
 // Of speaks of one among the reminders.
@@ -446,6 +450,20 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("rebuilt", w)}, nil
+	}
+	if e.Kind == events.KindChanged {
+		if err := e.Decode(&w.Changed); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
+	}
+	if e.Kind == events.KindMet && !v.InRoom {
+		var m events.Met
+		if err := e.Decode(&m); err != nil {
+			return llm.Message{}, err
+		}
+		w.There = v.Time(m.Since, e.TZ)
+		return llm.Message{Role: llm.RoleUser, Text: v.write("met", w)}, nil
 	}
 	if v.InRoom || e.Kind == events.KindPass {
 		line, err := rooms.LineOf(*e, v.Names)

@@ -5,7 +5,9 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { Composer } from "@/composer"
 import { Conversation, Trouble } from "@/conversation"
 import { say } from "@/lib/talk"
+import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
+import { Meet, since } from "@/parting"
 
 /** The conversation with an agent, once the first words are said. */
 export function Chat({ agent }: { agent: Agent }) {
@@ -28,14 +30,20 @@ export function Chat({ agent }: { agent: Agent }) {
       }
       trouble={problem && !workingSince && <Trouble of={[{ id: agent.id, problem }]} />}
     >
-      <Composer
-        draft={id}
-        name={name}
-        hue={hue}
-        working={!!workingSince}
-        placeholder={workingSince ? m.chat_say_more() : m.chat_say({ name })}
-        send={(text, to, files) => say(id, text, to, files)}
-      />
+      {agent.dormantSince ? (
+        <Note text={since(agent)}>
+          <Meet agent={agent} />
+        </Note>
+      ) : (
+        <Composer
+          draft={id}
+          name={name}
+          hue={hue}
+          working={!!workingSince}
+          placeholder={workingSince ? m.chat_say_more() : m.chat_say({ name })}
+          send={(text, to, files) => say(id, text, to, files)}
+        />
+      )}
     </Conversation>
   )
 }

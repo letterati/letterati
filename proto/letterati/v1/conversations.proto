@@ -94,6 +94,14 @@ message Pass {
   bool to_main = 2;
 }
 
+// Named is what an agent is called from then on. It was done by whoever the
+// event is by.
+message Named {
+  string agent_id = 1;
+  string from = 2;
+  string to = 3;
+}
+
 message Event {
   int64 id = 1;
   // The agent or the coding agent it is by; empty when it is by the user.
@@ -107,6 +115,11 @@ message Event {
     // The agent has got the reminder every one has from the start: from this
     // time on it wakes by itself once a day.
     google.protobuf.Timestamp daily = 14;
+    // In the agent's main conversation, and in the rooms it is in.
+    Named named = 15;
+    // The agent the user has parted from for a time, or has met again, there too.
+    string parted = 16;
+    string met = 17;
     // The rest happens in rooms only. These two are the agent that was
     // brought in, or that the user took out.
     string joined = 9;

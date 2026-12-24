@@ -33,8 +33,9 @@ const (
 	maxSteps = 200
 )
 
-// errHalted means that a member's work in a room is over: the user stopped the
-// room, or the member is there no more. Nothing failed.
+// errHalted means that a member's work is over: the user stopped the room, or the
+// member is there no more, or the user has parted from the agent for a time.
+// Nothing failed.
 var errHalted = errors.New("it has nothing more to do here")
 
 // wake is one waking of an agent. What it has to do next is read from what
@@ -51,8 +52,8 @@ type wake struct {
 	items []timeline.Entry
 	// zone is where the user last was, as far as anybody knows.
 	zone string
-	// mark is the last event that ended the member's work in its room before
-	// this wake. One after it ends this.
+	// mark is the last event that ended the member's work in its conversation
+	// before this wake. One after it ends this.
 	mark int64
 	// model is the one it thinks with, as target last found it.
 	model llm.Target
@@ -184,6 +185,11 @@ func (w *wake) look() error {
 		}
 		inbox, err := q.Inbox(w.ctx, w.agent.Member)
 		if err != nil {
+			return err
+		}
+		// What the user has changed about it since this wake began counts from the
+		// next one, and is told then.
+		if inbox, err = w.known(inbox); err != nil {
 			return err
 		}
 		if len(inbox) == 0 || !unanswered(w.items) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes }) {
@@ -339,6 +345,19 @@ type answer struct {
 	took time.Duration
 }
 
+// generate is where every call to a model is made for an agent, whatever it is for.
+// None is for one whose work is over.
+func (w *wake) generate(ctx context.Context, t llm.Target, req llm.Request) (llm.Result, error) {
+	if err := w.stands(w.r.Pool); err != nil {
+		return llm.Result{}, err
+	}
+	res, err := w.r.Model.Generate(ctx, t, req)
+	if err != nil && w.ctx.Err() != nil {
+		err = context.Cause(w.ctx) // and no failure of the provider's
+	}
+	return res, err
+}
+
 // ask makes one model call that shows items. It writes nothing down.
 func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	target, err := w.target()
@@ -361,11 +380,11 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 			return llm.Result{}, shows, err
 		}
 		req.NoTools = noTools
-		res, err := w.r.Model.Generate(w.ctx, target, req)
+		res, err := w.generate(w.ctx, target, req)
 		if e, ok := errors.AsType[*llm.Error](err); ok && e.Kind == llm.KindUnavailable {
 			// Most of these are over the moment they happen.
 			w.r.Log.Warn("a model call failed; once more", "model", target.String(), "err", err)
-			res, err = w.r.Model.Generate(w.ctx, target, req)
+			res, err = w.generate(w.ctx, target, req)
 		}
 		return res, shows, err
 	}

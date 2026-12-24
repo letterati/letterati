@@ -104,6 +104,9 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 		if err != nil {
 			return err
 		}
+		if a, err := q.GetAgent(ctx, agent); !change && err == nil && a.DormantSince != nil {
+			return ErrNoAgent // it is offered nowhere, and could not be told
+		}
 		var before *dbq.SpaceGrant
 		if i := slices.IndexFunc(have, func(g dbq.SpaceGrant) bool { return g.AgentID == agent }); i >= 0 {
 			before = &have[i]
@@ -166,10 +169,19 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 }
 
 // tidySoon has what is left to end in a Space ended now: it may have connected
-// while it was given or taken back.
+// while it was given or taken back. A container that rested for the sake of the
+// agent that had it is looked at anew.
 func (m *Manager) tidySoon(space uuid.UUID) {
 	if conn, err := m.connection(space); err == nil {
 		conn.check()
+		return
+	}
+	m.mu.Lock()
+	mc := m.machines[space]
+	resting := mc != nil && mc.live.resting
+	m.mu.Unlock()
+	if resting {
+		m.kick(space)
 	}
 }
 
@@ -453,10 +465,21 @@ func (c *connection) end(ctx context.Context, ids []string) ([]string, error) {
 }
 
 // tidy ends the commands of agents the Space was taken back from while it was
-// not connected, and those of agents that are gone.
+// not connected, and those of agents that are gone. Those of agents the user has
+// parted from it stops, and forgets nothing: their agents are told of the end.
 func (m *Manager) tidy(ctx context.Context, space uuid.UUID, conn *connection) error {
 	q := dbq.New(m.o.Pool)
-	ids, err := q.ListEndingProcesses(ctx, space)
+	ids, err := q.ListStoppingProcesses(ctx, space)
+	if err != nil {
+		return err
+	}
+	if len(ids) > 0 {
+		stopped, failure := conn.end(ctx, ids)
+		if err := errors.Join(failure, q.MarkStopped(ctx, dbq.MarkStoppedParams{SpaceID: space, ProcessIds: stopped})); err != nil {
+			return err
+		}
+	}
+	ids, err = q.ListEndingProcesses(ctx, space)
 	if err != nil || len(ids) == 0 {
 		return err
 	}

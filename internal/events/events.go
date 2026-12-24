@@ -39,6 +39,16 @@ const (
 	KindIM = "im"
 	// KindRebuilt is a Rebuilt, of the agent. Only that agent is told.
 	KindRebuilt = "rebuilt"
+	// KindNamed is a Named, by whoever gave the agent its name. The user is told
+	// and the other agents that are there, but not the agent itself.
+	KindNamed = "named"
+	// KindChanged is a Changed, of the agent. Only that agent is told.
+	KindChanged = "changed"
+	// KindParted is a Parted, by the user, who parts from an agent for a time, and
+	// KindMet a Met, when they meet again. The other agents there are told too. The
+	// agent itself is told of the second in its main conversation, and wakes.
+	KindParted = "parted"
+	KindMet    = "met"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -317,6 +327,54 @@ type Rebuilt struct {
 	Space string `json:"space"`
 }
 
+// Named is what an agent is called from then on, as it was written.
+type Named struct {
+	Agent uuid.UUID `json:"agent"`
+	From  string    `json:"from"`
+	To    string    `json:"to"`
+}
+
+// Changed tells an agent what the user has changed about it, and nothing of what
+// stays.
+type Changed struct {
+	// Version is the one of the agent that came of it.
+	Version int `json:"version"`
+	// From and To are what it was called and is called; empty when that stays.
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
+	// About is what became of the words on who it is: ChangedAnew, ChangedNone, or
+	// empty when they stay. The words themselves stand where they always do.
+	About string `json:"about,omitempty"`
+	// UserName is what it calls the user from then on, and may be empty; nil when
+	// that stays.
+	UserName *string `json:"user_name,omitempty"`
+}
+
+// Calls is what the agent calls the user from then on, where that changed.
+func (c Changed) Calls() string {
+	if c.UserName == nil {
+		return ""
+	}
+	return *c.UserName
+}
+
+const (
+	ChangedAnew = "anew"
+	ChangedNone = "none"
+)
+
+// Parted says from whom the user has parted for a time.
+type Parted struct {
+	Agent uuid.UUID `json:"agent"`
+}
+
+// Met says whom the user has met again.
+type Met struct {
+	Agent uuid.UUID `json:"agent"`
+	// Since is when they had parted.
+	Since time.Time `json:"since"`
+}
+
 // Nap tells an agent that nobody has said anything for a while, so that it may
 // look back. It belongs to no conversation, and no page is told of it.
 type Nap struct {
@@ -504,7 +562,7 @@ func WakeWhenQuiet(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID
 
 // After lists the first events behind one, of all conversations, in order. Like
 // Before it is for the user, who is not told of an agent's commands,
-// reminders and messaging accounts.
+// reminders, messaging accounts and the like.
 func After(ctx context.Context, db dbq.DBTX, id int64, most int) ([]Event, error) {
 	rows, err := dbq.New(db).EventsAfter(ctx, dbq.EventsAfterParams{After: id, Most: int32(most)}) //nolint:gosec // a page
 	if err != nil {

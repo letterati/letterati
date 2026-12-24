@@ -215,7 +215,9 @@ func (q *Queries) MoveReminder(ctx context.Context, arg MoveReminderParams) erro
 }
 
 const remindersDue = `-- name: RemindersDue :many
-SELECT agent_id, number, member_id, due_at FROM reminders WHERE state = 'pending' AND due_at <= $1::timestamptz ORDER BY due_at, agent_id, number
+SELECT r.agent_id, r.number, r.member_id, r.due_at FROM reminders r JOIN agents a ON a.person_id = r.agent_id
+WHERE r.state = 'pending' AND r.due_at <= $1::timestamptz AND a.dormant_since IS NULL
+ORDER BY r.due_at, r.agent_id, r.number
 `
 
 type RemindersDueRow struct {
@@ -225,7 +227,8 @@ type RemindersDueRow struct {
 	DueAt    time.Time
 }
 
-// Of all agents, those that are due by some time.
+// Of all agents, those that are due by some time. Those of one that is dormant
+// are when it is back.
 func (q *Queries) RemindersDue(ctx context.Context, by time.Time) ([]RemindersDueRow, error) {
 	rows, err := q.db.Query(ctx, remindersDue, by)
 	if err != nil {

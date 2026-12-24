@@ -891,3 +891,36 @@ func TestStoppingARoomWithBoth(t *testing.T) {
 	w.want("it goes on", w.wakes(room), "Ada 3s")
 	w.want("it hears", w.hears(), "(Fix the door.) (Oil the hinges.) (Leave the hinges.)")
 }
+
+// Nobody brings an agent anywhere from which the user has parted. It stays where it
+// is, and whoever speaks to it is told that it sees that only later.
+func TestADormantAgent(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room := w.open("Which colour?", "Ada", "Bea")
+	w.rest()
+	w.must(w.people.Part(t.Context(), w.ids["Ada"]))
+	if err := w.rooms.Open(t.Context(), rooms.Opening{ID: uuid.New(), With: w.of("Ada", "Bea"), Text: "And now?"}); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("a new room: %v", err)
+	}
+	other := w.open("Which tree?", "Bea", "Cy")
+	w.rest()
+	if err := w.rooms.Invite(t.Context(), other, w.ids["Ada"]); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("brought into another: %v", err)
+	}
+	w.must(w.user(room, "What do you both say?"))
+	w.want("both are to wake, which waits for one", fmt.Sprint(strings.Count(w.wakes(room), "3s")), "2")
+	if res := w.says("Bea", room, "Blue?", "Ada", "Kim"); res.Refused || !slices.Equal(res.Dormant, []string{"Ada"}) {
+		t.Errorf("Bea asks: %+v", res)
+	}
+	if res := w.opens("Bea", "Hers", "Cy", "Ada"); !res.Refused || res.Say != "room_dormant" || res.Name != "Ada" {
+		t.Errorf("Bea opens a room: %+v", res)
+	}
+	if res := w.opens("Bea", "Hers", "Dora"); !res.Refused || !slices.Equal(res.Names, []string{"Cy"}) {
+		t.Errorf("Bea learns who could come: %+v", res)
+	}
+	all, err := w.rooms.List(t.Context(), false)
+	w.must(err)
+	if i := slices.IndexFunc(all, func(r rooms.Room) bool { return r.ID == room }); len(all[i].Agents) != 2 {
+		t.Errorf("there are %+v", all[i].Agents)
+	}
+}

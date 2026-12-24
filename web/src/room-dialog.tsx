@@ -162,7 +162,9 @@ function People({ room, people, agents }: { room: Room; people: Person[]; agents
   const { codingAgent: coding, members } = room
   // Without its Space the room is only there to be read.
   const over = !!coding && !coding.spaceId
-  const others = agents.filter((a) => a.awake && !over && !people.some((p) => p.id === a.id))
+  const others = agents.filter(
+    (a) => a.awake && !a.dormantSince && !over && !people.some((p) => p.id === a.id),
+  )
   // A coding agent has room for one, and stays as long as the room does.
   const full = !!coding && members.length > 0
   const busy = remove.isPending || invite.isPending
@@ -172,7 +174,7 @@ function People({ room, people, agents }: { room: Room; people: Person[]; agents
         {people.length === 0 && <li className="ui px-3 py-3">{m.room_nobody()}</li>}
         {people.map((p) => (
           <li key={p.id} className="border-t first:border-t-0">
-            <Someone person={p}>
+            <Someone person={p} away={!!agents.find((a) => a.id === p.id)?.dormantSince}>
               {asked !== p.id && p.id !== coding?.id && (
                 <Button
                   variant="ghost"
@@ -253,11 +255,23 @@ const List = ({ title, children }: { title: string; children: ReactNode }) => {
   )
 }
 
-const Someone = ({ person, children }: { person: Person; children: ReactNode }) => (
+const Someone = ({
+  person,
+  away = false,
+  children,
+}: {
+  person: Person
+  /** The user has parted from it for a time. */
+  away?: boolean
+  children: ReactNode
+}) => (
   <div className={`${lineOf} flex-nowrap px-3`}>
     <span className="flex min-w-0 items-center gap-2.5">
       <Seal name={person.name} hue={person.hue} mark={person.mark} size={24} />
-      <span className="truncate">{person.name}</span>
+      <span className="grid min-w-0">
+        <span className="truncate">{person.name}</span>
+        {away && <span className="caption text-muted-foreground">{m.agent_parted()}</span>}
+      </span>
     </span>
     {children}
   </div>

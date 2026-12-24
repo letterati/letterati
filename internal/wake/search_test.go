@@ -157,7 +157,7 @@ func TestACoreIsKilledDuringASearch(t *testing.T) {
 	w.run()
 	w.until("it speaks", func() bool { return w.said() == "I found nothing." })
 	w.rested()
-	if got := last(w.asked[1]); !strings.HasPrefix(got, "Nothing came of this search: the core stopped in between.") {
+	if got := last(w.asked[1]); !strings.HasPrefix(got, "Nothing came of this search: the core stopped in between, or ") {
 		t.Errorf("told %q", got)
 	}
 }

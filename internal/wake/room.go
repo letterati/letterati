@@ -44,11 +44,8 @@ func (w *wake) meet() error {
 	return err
 }
 
-// stands returns errHalted when the member's work in its room is over.
+// stands returns errHalted when the member's work in its conversation is over.
 func (w *wake) stands(tx dbq.DBTX) error {
-	if !w.agent.Room {
-		return nil
-	}
 	all, err := rooms.Stand(w.ctx, tx, w.agent.Member)
 	if err != nil {
 		return err
@@ -58,7 +55,7 @@ func (w *wake) stands(tx dbq.DBTX) error {
 		w.mark = s.Halted
 		w.r.began(w.agent.Member, w.mark)
 	}
-	if s.Out || s.Halted != w.mark {
+	if s.Out || s.Dormant || s.Halted != w.mark {
 		return errHalted
 	}
 	return nil

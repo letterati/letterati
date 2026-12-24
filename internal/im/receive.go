@@ -314,13 +314,23 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	if m.instead != "" {
 		return s.tell(ctx, q, r, key, &m.From.ID, m.instead)
 	}
-	agent, err := q.MainConversation(ctx, r.AgentID)
+	home, err := q.MainConversation(ctx, r.AgentID)
 	if err != nil {
 		return err
 	}
 	via := s.via(r.Platform)
-	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: agent, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At}, now); err != nil {
+	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At}, now); err != nil {
 		return err
+	}
+	a, err := q.AgentOnIM(ctx, r.AgentID)
+	if err != nil {
+		return err
+	}
+	if a.DormantSince != nil {
+		// Once, however much they write: nobody answers until they meet again.
+		if err := s.tell(ctx, q, r, fmt.Sprintf("im:dormant:%s:%d", r.ID, a.DormantSince.UnixMicro()), nil, sayDormant); err != nil {
+			return err
+		}
 	}
 	// Not when it came: it may have waited for the core to run again, or have been
 	// heard before, and the user may be at the web by now.
