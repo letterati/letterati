@@ -2,10 +2,11 @@
 // logs in as, and does what the core asks over a unix socket. The core may be
 // away for days: what runs goes on, and the core finds it again by its id.
 //
-// Four commands share the binary. start replaces a daemon of another
+// Five commands share the binary. start replaces a daemon of another
 // version and returns once the new one answers; serve is the daemon itself;
-// supervise watches one command; mcp gives a program that a command started
-// the tools the core has for it. Each command has its own supervisor, which
+// join connects its input and output to the daemon's socket; supervise watches
+// one command; mcp gives a program that a command started the tools the core
+// has for it. Each command has its own supervisor, which
 // writes what happens to files, so commands outlive the daemon: a new daemon
 // finds them by reading those files. Those files are therefore what two
 // versions share: an old supervisor writes what a new daemon reads, and an

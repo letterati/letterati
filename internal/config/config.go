@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -31,6 +32,7 @@ type Config struct {
 	Secrets  Secrets  `toml:"secrets"`
 	Telegram Telegram `toml:"telegram"`
 	Lark     Lark     `toml:"lark"`
+	Machines Machines `toml:"machines"`
 }
 
 // Server configures the HTTP listener for the Web UI and its API.
@@ -79,9 +81,29 @@ type Lark struct {
 	API string `toml:"api"`
 }
 
+// Machines configures the containers that can be Spaces, on the Docker of this
+// machine. The core reads only where the keeper listens; the keeper, a process
+// of its own that alone has Docker, reads the rest (internal/keeper).
+type Machines struct {
+	// Keeper is the socket at which the core asks the keeper. When it is empty
+	// there are no such containers.
+	Keeper string `toml:"keeper"`
+	// Docker is the socket of Docker itself. Whoever can open it has this whole
+	// machine.
+	Docker string `toml:"docker"`
+	// Image is what the containers are made from.
+	Image string `toml:"image"`
+	// MemoryGB is how much memory one may use, in GB of 1024 MB.
+	MemoryGB int64 `toml:"memory_gb"`
+	// Name begins the names of the containers, and tells them from those of
+	// another Letterati on the same Docker.
+	Name string `toml:"name"`
+}
+
 // Default returns the configuration used when nothing overrides it.
 func Default() Config {
-	return Config{Server: Server{Listen: "127.0.0.1:7880"}, Storage: Storage{MaxFileMB: 1024}, Secrets: Secrets{KeyFile: "letterati.key"}, Telegram: Telegram{API: "https://api.telegram.org"}}
+	return Config{Server: Server{Listen: "127.0.0.1:7880"}, Storage: Storage{MaxFileMB: 1024}, Secrets: Secrets{KeyFile: "letterati.key"}, Telegram: Telegram{API: "https://api.telegram.org"},
+		Machines: Machines{Docker: "/var/run/docker.sock", Image: "ghcr.io/letterati/machine:latest", MemoryGB: 4, Name: "letterati-machine"}}
 }
 
 // Flags binds the config flags to a flag set. Call Load after parsing.
@@ -95,6 +117,7 @@ type Flags struct {
 	keyFile    string
 	telegram   string
 	lark       string
+	machines   Machines
 }
 
 // Bind registers the shared flags on fs.
@@ -108,11 +131,34 @@ func Bind(fs *flag.FlagSet) *Flags {
 	fs.StringVar(&f.keyFile, "key-file", "", "file with the encryption key (default letterati.key)")
 	fs.StringVar(&f.telegram, "telegram-api", "", "address of the Telegram Bot API (default https://api.telegram.org)")
 	fs.StringVar(&f.lark, "lark-api", "", "address that stands in for the hosts of Lark and Feishu (default the hosts themselves)")
+	fs.StringVar(&f.machines.Keeper, "keeper", "", "socket of the keeper of the containers (default none: there are no containers)")
+	fs.StringVar(&f.machines.Docker, "docker", "", "socket of Docker, for the keeper (default /var/run/docker.sock)")
+	fs.StringVar(&f.machines.Image, "machine-image", "", "image the keeper makes containers from (default ghcr.io/letterati/machine:latest)")
+	fs.Int64Var(&f.machines.MemoryGB, "machine-memory-gb", 0, "memory one container may use, in GB (default 4)")
+	fs.StringVar(&f.machines.Name, "machine-name", "", "what the names of the containers begin with (default letterati-machine)")
 	return f
 }
 
 // Load reads the config file, if any, and applies the flags that were set.
 func (f *Flags) Load() (Config, error) {
+	cfg, err := f.read()
+	if err != nil {
+		return cfg, err
+	}
+	return cfg, cfg.Validate()
+}
+
+// LoadMachines is Load for the keeper: it has no use for anything else, and
+// does not ask that the rest is there.
+func (f *Flags) LoadMachines() (Machines, error) {
+	cfg, err := f.read()
+	if err == nil && cfg.Machines.Keeper == "" {
+		err = errors.New("machines.keeper is required (or -keeper)")
+	}
+	return cfg.Machines, errors.Join(err, cfg.Machines.validate())
+}
+
+func (f *Flags) read() (Config, error) {
 	cfg := Default()
 	path := f.configPath
 	if path == "" {
@@ -148,9 +194,19 @@ func (f *Flags) Load() (Config, error) {
 			cfg.Telegram.API = f.telegram
 		case "lark-api":
 			cfg.Lark.API = f.lark
+		case "keeper":
+			cfg.Machines.Keeper = f.machines.Keeper
+		case "docker":
+			cfg.Machines.Docker = f.machines.Docker
+		case "machine-image":
+			cfg.Machines.Image = f.machines.Image
+		case "machine-memory-gb":
+			cfg.Machines.MemoryGB = f.machines.MemoryGB
+		case "machine-name":
+			cfg.Machines.Name = f.machines.Name
 		}
 	})
-	return cfg, cfg.Validate()
+	return cfg, nil
 }
 
 // Validate reports every field that cannot work.
@@ -179,6 +235,26 @@ func (c Config) Validate() error {
 	}
 	if c.Lark.API != "" && !web(c.Lark.API) {
 		errs = append(errs, errors.New("lark.api must be an http:// or https:// URL"))
+	}
+	return errors.Join(append(errs, c.Machines.validate())...)
+}
+
+// Docker takes such names for containers, volumes and networks alike.
+var machineName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$`)
+
+func (m Machines) validate() error {
+	var errs []error
+	if m.Docker == "" {
+		errs = append(errs, errors.New("machines.docker must be the path of Docker's socket"))
+	}
+	if m.Image == "" || strings.ContainsAny(m.Image, " \t\r\n?#") {
+		errs = append(errs, errors.New("machines.image must be the name of an image"))
+	}
+	if m.MemoryGB < 1 || m.MemoryGB > 4096 {
+		errs = append(errs, errors.New("machines.memory_gb must be from 1 to 4096"))
+	}
+	if !machineName.MatchString(m.Name) {
+		errs = append(errs, errors.New("machines.name must be of letters, digits, dots, dashes and underscores"))
 	}
 	return errors.Join(errs...)
 }

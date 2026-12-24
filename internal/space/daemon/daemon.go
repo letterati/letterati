@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -35,7 +36,7 @@ type Started struct {
 
 // Main runs the command line and returns the exit status.
 func Main(args []string) int {
-	err := errors.New("usage: letterati-spaced start | serve | supervise <directory> | mcp <directory>")
+	err := errors.New("usage: letterati-spaced start | serve | join | supervise <directory> | mcp <directory>")
 	switch {
 	case len(args) == 1 && args[0] == "start":
 		var st Started
@@ -44,6 +45,8 @@ func Main(args []string) int {
 		}
 	case len(args) == 1 && args[0] == "serve":
 		err = serve()
+	case len(args) == 1 && args[0] == "join":
+		err = join(os.Stdin, os.Stdout)
 	case len(args) == 2 && args[0] == "supervise":
 		err = supervise(processDir(args[1]))
 	case len(args) == 2 && args[0] == "mcp":
@@ -54,6 +57,37 @@ func Main(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// lastWords is how long join goes on once nobody says anything any more.
+const lastWords = 2 * time.Second
+
+// join connects its input and output to the daemon, for a way in that can only
+// run a program there. It ends when the daemon hangs up, and soon after its
+// input has: whoever was at the other end may be gone without a word, and it
+// must not stay behind.
+func join(in io.Reader, out io.Writer) error {
+	l, err := newLayout()
+	if err != nil {
+		return err
+	}
+	conn, err := net.Dial("unix", l.socket()) //nolint:noctx // on this machine
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	over := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(out, conn)
+		over <- err
+	}()
+	go func() {
+		_, _ = io.Copy(conn, in)
+		_ = conn.(*net.UnixConn).CloseWrite()
+		time.Sleep(lastWords)
+		over <- nil
+	}()
+	return <-over
 }
 
 // daemonRecord says which daemon holds the lock.
