@@ -35,6 +35,15 @@ func (q *Queries) DeleteProvider(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteUsage = `-- name: DeleteUsage :exec
+DELETE FROM usages WHERE usage = $1
+`
+
+func (q *Queries) DeleteUsage(ctx context.Context, usage string) error {
+	_, err := q.db.Exec(ctx, deleteUsage, usage)
+	return err
+}
+
 const getChatGPTClient = `-- name: GetChatGPTClient :one
 SELECT client_id FROM chatgpt_client
 `
@@ -47,7 +56,7 @@ func (q *Queries) GetChatGPTClient(ctx context.Context) (string, error) {
 }
 
 const getProvider = `-- name: GetProvider :one
-SELECT id, credential, account, base_url, connected_at FROM providers WHERE id = $1
+SELECT id, credential, account, base_url, connected_at, name, context_length FROM providers WHERE id = $1
 `
 
 func (q *Queries) GetProvider(ctx context.Context, id string) (Provider, error) {
@@ -59,16 +68,18 @@ func (q *Queries) GetProvider(ctx context.Context, id string) (Provider, error) 
 		&i.Account,
 		&i.BaseURL,
 		&i.ConnectedAt,
+		&i.Name,
+		&i.ContextLength,
 	)
 	return i, err
 }
 
 const getTarget = `-- name: GetTarget :one
-SELECT provider, model FROM (
+SELECT provider, model, p.context_length FROM (
     SELECT 1 AS place, o.provider, o.model FROM agent_usages o WHERE o.agent_id = $1 AND o.usage = $2
     UNION ALL
     SELECT 2, d.provider, d.model FROM usages d WHERE d.usage = $2
-) AS either ORDER BY place LIMIT 1
+) AS either JOIN providers p ON p.id = provider ORDER BY place LIMIT 1
 `
 
 type GetTargetParams struct {
@@ -77,22 +88,24 @@ type GetTargetParams struct {
 }
 
 type GetTargetRow struct {
-	Provider string
-	Model    string
+	Provider      string
+	Model         string
+	ContextLength int32
 }
 
 // What an agent has of its own comes before the default.
 func (q *Queries) GetTarget(ctx context.Context, arg GetTargetParams) (GetTargetRow, error) {
 	row := q.db.QueryRow(ctx, getTarget, arg.AgentID, arg.Usage)
 	var i GetTargetRow
-	err := row.Scan(&i.Provider, &i.Model)
+	err := row.Scan(&i.Provider, &i.Model, &i.ContextLength)
 	return i, err
 }
 
 const listProviders = `-- name: ListProviders :many
-SELECT id, credential, account, base_url, connected_at FROM providers
+SELECT id, credential, account, base_url, connected_at, name, context_length FROM providers ORDER BY connected_at, id
 `
 
+// In the order they were first connected, which changing one does not change.
 func (q *Queries) ListProviders(ctx context.Context) ([]Provider, error) {
 	rows, err := q.db.Query(ctx, listProviders)
 	if err != nil {
@@ -108,6 +121,8 @@ func (q *Queries) ListProviders(ctx context.Context) ([]Provider, error) {
 			&i.Account,
 			&i.BaseURL,
 			&i.ConnectedAt,
+			&i.Name,
+			&i.ContextLength,
 		); err != nil {
 			return nil, err
 		}
@@ -144,7 +159,7 @@ func (q *Queries) ListUsages(ctx context.Context) ([]Usage, error) {
 }
 
 const lockProvider = `-- name: LockProvider :one
-SELECT id, credential, account, base_url, connected_at FROM providers WHERE id = $1 FOR UPDATE
+SELECT id, credential, account, base_url, connected_at, name, context_length FROM providers WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockProvider(ctx context.Context, id string) (Provider, error) {
@@ -156,6 +171,8 @@ func (q *Queries) LockProvider(ctx context.Context, id string) (Provider, error)
 		&i.Account,
 		&i.BaseURL,
 		&i.ConnectedAt,
+		&i.Name,
+		&i.ContextLength,
 	)
 	return i, err
 }
@@ -193,18 +210,20 @@ func (q *Queries) PutOwnUsage(ctx context.Context, arg PutOwnUsageParams) error 
 }
 
 const putProvider = `-- name: PutProvider :exec
-INSERT INTO providers (id, credential, account, base_url, connected_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO providers (id, credential, account, base_url, connected_at, name, context_length)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (id) DO UPDATE SET credential = excluded.credential, account = excluded.account,
-    base_url = excluded.base_url, connected_at = excluded.connected_at
+    base_url = excluded.base_url, name = excluded.name, context_length = excluded.context_length
 `
 
 type PutProviderParams struct {
-	ID          string
-	Credential  []byte
-	Account     string
-	BaseURL     string
-	ConnectedAt time.Time
+	ID            string
+	Credential    []byte
+	Account       string
+	BaseURL       string
+	ConnectedAt   time.Time
+	Name          string
+	ContextLength int32
 }
 
 func (q *Queries) PutProvider(ctx context.Context, arg PutProviderParams) error {
@@ -214,6 +233,8 @@ func (q *Queries) PutProvider(ctx context.Context, arg PutProviderParams) error 
 		arg.Account,
 		arg.BaseURL,
 		arg.ConnectedAt,
+		arg.Name,
+		arg.ContextLength,
 	)
 	return err
 }

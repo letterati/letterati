@@ -54,6 +54,8 @@ type wake struct {
 	// mark is the last event that ended the member's work in its room before
 	// this wake. One after it ends this.
 	mark int64
+	// model is the one it thinks with, as target last found it.
+	model llm.Target
 	// tried says that a summary was asked for in vain; once in a wake is
 	// enough.
 	tried bool
@@ -81,6 +83,13 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
 			return err
 		}
+	}
+	if r.Searcher != nil {
+		searcher, err := r.Searcher(ctx, a.ID)
+		if err != nil {
+			return err
+		}
+		w.voice.Search = searcher.Provider != ""
 	}
 	if err := w.meet(); err != nil {
 		return err
@@ -266,7 +275,8 @@ func sameTools(a, b []llm.Tool) bool {
 
 // closeCalls answers the calls a core that stopped left without a result.
 // They did not run, since a call's work and its result are written at once; but
-// for those that work in a Space, of which spacetools says what is known.
+// for those that work in a Space, of which spacetools says what is known, and for a
+// search, of which nothing is.
 func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 	type call struct {
 		llm.ToolCall
@@ -301,6 +311,9 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 				return err
 			}
 			res.Text = w.voice.Space(known)
+		}
+		if c.Name == toolWebSearch {
+			res.Text = w.voice.Say("web_search_interrupted")
 		}
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, res); err != nil {
 			return err
@@ -357,9 +370,10 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 		return res, shows, err
 	}
 	res, shows, err := generate()
-	if e, ok := errors.AsType[*llm.Error](err); ok && e.Kind == llm.KindBadRequest && shows {
+	if e, ok := errors.AsType[*llm.Error](err); ok && shows && (e.Kind == llm.KindBadRequest || llm.IsCompatible(e.Provider) && e.Status >= 500) {
 		// It may be the pictures that it does not take. Not every provider says
-		// so in a way that could be told from other reasons.
+		// so in a way that could be told from other reasons, and to some
+		// compatible ones it is a failure of their own.
 		w.r.Log.Warn("a model refused a request with pictures; once more without them", "model", target.String(), "err", err)
 		w.voice.Blind = true
 		if again, _, e := generate(); e == nil {
@@ -374,6 +388,7 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 // sees pictures.
 func (w *wake) target() (llm.Target, error) {
 	t, err := w.r.Target(w.ctx, w.agent.ID)
+	w.model = t
 	if err != nil || t.Provider == "" {
 		return t, err
 	}
@@ -404,9 +419,17 @@ const (
 // request puts the next request together, with what is in its pictures, and
 // reports whether it has any. Those that cannot be had are left out, and the
 // agent is told that it does not see them.
+//
+// What does not fit into a model of which it is known how much it takes is
+// shortened, each entry by itself, the longest first. That is where a single
+// message is too long for it, or another one was chosen meanwhile that takes less.
 func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, error) {
 	v := w.voice
 	v.Hidden = map[uuid.UUID]bool{}
+	most := maxPictures
+	if whole := w.model.Context; whole > 0 {
+		most = min(most, max(whole/tokensPerPicture, 1))
+	}
 	for {
 		req, err := v.Request(w.now, items, note)
 		if err != nil {
@@ -425,7 +448,7 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, 
 				return llm.Request{}, false, err
 			}
 			count, size = count+1, size+p.Size
-			if whole && count <= maxPictures && size <= maxPictureBytes {
+			if whole && count <= most && size <= maxPictureBytes {
 				p.Data, err = w.r.Files.Copy(w.ctx, id)
 				if err == nil {
 					continue
@@ -440,10 +463,46 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, 
 			}
 			v.Hidden[id] = true
 		}
-		if !slices.ContainsFunc(pictures, func(p *llm.Picture) bool { return p.Data == nil }) {
-			return req, len(pictures) > 0, nil
+		if slices.ContainsFunc(pictures, func(p *llm.Picture) bool { return p.Data == nil }) {
+			continue
+		}
+		if v.Longest = w.longest(v, items); v.Longest > 0 {
+			if req, err = v.Request(w.now, items, note); err != nil {
+				return llm.Request{}, false, err
+			}
+			i := 0
+			for _, m := range req.Messages {
+				for j := range m.Pictures {
+					m.Pictures[j].Data = pictures[i].Data
+					i++
+				}
+			}
+		}
+		return req, len(pictures) > 0, nil
+	}
+}
+
+// tokensPerPicture is of how much a model takes for each picture it is shown. The
+// largest have about 5,000 tokens, so all of them together have a third at most.
+const tokensPerPicture = 16_000
+
+// longest is how many characters of each entry fit into the model, with room for
+// the reply; 0 when all do, or nobody knows.
+func (w *wake) longest(v prompt.Voice, items []timeline.Entry) int {
+	if w.model.Context == 0 {
+		return 0
+	}
+	room := w.model.Context - w.model.Reply() - v.Fixed(w.now)
+	if v.Tokens(items) <= room {
+		return 0
+	}
+	const least = 100 // with less, nobody could tell what it was
+	for v.Longest = room; v.Longest > least; v.Longest /= 2 {
+		if v.Tokens(items) <= room {
+			return v.Longest
 		}
 	}
+	return least
 }
 
 // think makes one model call and writes down the step. The first one is the

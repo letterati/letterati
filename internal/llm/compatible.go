@@ -1,0 +1,209 @@
+package llm
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Chat Completions, as any other server speaks it: a model on the user's own
+// computer, or a service that says it is compatible with OpenAI. They differ in
+// what they take beyond the first few members, and some refuse a whole request for
+// one they do not know. So it has as few as possible, and nothing in it needs more
+// than the roles every model was trained with.
+
+// optional are the members that a server may refuse, by naming them, and that
+// a request can do without: then there is no count of the tokens, and no limit to
+// the reply but the server's own.
+var optional = []string{"stream_options", "max_tokens"}
+
+func compatibleBody(t Target, req Request, turns []turn) object {
+	msgs := []object{}
+	if req.System != "" {
+		msgs = append(msgs, object{"role": "system", "content": req.System})
+	}
+	// Many models' templates want user and assistant to take turns, so what comes
+	// from anybody else in a row is one message.
+	var parts []object
+	pictured := false
+	say := func(text string, pictures []Picture) {
+		if text != "" {
+			parts = append(parts, object{"type": "text", "text": text})
+		}
+		for _, p := range pictures {
+			parts, pictured = append(parts, object{"type": "image_url", "image_url": object{"url": p.url()}}), true
+		}
+	}
+	said := func() {
+		if len(parts) == 0 {
+			return
+		}
+		var content any = parts
+		if !pictured { // not every server takes parts
+			var texts []string
+			for _, p := range parts {
+				texts = append(texts, p["text"].(string))
+			}
+			content = strings.Join(texts, "\n\n")
+		}
+		msgs = append(msgs, object{"role": "user", "content": content})
+		parts, pictured = nil, false
+	}
+	var shown []Picture // by the results so far
+	for i, m := range turns {
+		switch m.Role {
+		case RoleUser:
+			say(m.Text, m.Pictures)
+		case RoleDeveloper:
+			// A role that few know, and a system message may only stand first.
+			say(strings.TrimSpace(req.NoteLead+"\n"+m.Text), nil)
+		case RoleAssistant:
+			if m.empty() {
+				continue
+			}
+			said()
+			msgs = append(msgs, compatibleTurn(t, m))
+		case RoleTool:
+			said()
+			msgs = append(msgs, object{"role": "tool", "tool_call_id": m.Result.CallID, "content": m.Result.Text})
+			shown = append(shown, m.Pictures...)
+			if len(shown) > 0 && (i+1 == len(turns) || turns[i+1].Role != RoleTool) {
+				say(req.PicturesLead, shown)
+				shown = nil
+			}
+		}
+	}
+	said()
+	body := object{
+		"model": t.Model, "messages": msgs, "stream": true,
+		"stream_options": object{"include_usage": true}, "max_tokens": t.Reply(),
+	}
+	chatTools(body, req)
+	return body
+}
+
+// compatibleTurn is one of the model's messages. DeepSeek refuses a request with
+// tools unless each of them has the reasoning_content that came with it. So
+// whoever sends that gets it back, and a DeepSeek model gets an empty one with
+// what another model wrote.
+func compatibleTurn(t Target, m turn) object {
+	msg := object{"role": "assistant", "content": m.Text}
+	thought := ""
+	for _, r := range m.reasoning {
+		thought += r.Text
+	}
+	if thought != "" || strings.Contains(strings.ToLower(t.Model), "deepseek") {
+		msg["reasoning_content"] = thought
+	}
+	if len(m.ToolCalls) > 0 {
+		msg["tool_calls"] = chatCalls(m.ToolCalls)
+	}
+	return msg
+}
+
+func (e endpoint) compatible(ctx context.Context, t Target, req Request, turns []turn) (Result, error) {
+	body := compatibleBody(t, req, turns)
+	for {
+		res, err := e.chat(ctx, t, req, body)
+		if err == nil {
+			// A server that does not know how its model marks its thoughts leaves
+			// them in the text.
+			if thought, rest, ok := strings.Cut(res.Text, "</think>"); ok && strings.HasPrefix(strings.TrimSpace(thought), "<think>") {
+				res.Text = strings.TrimSpace(rest)
+			}
+			return res, nil
+		}
+		we, ok := errors.AsType[*wireError](err)
+		if !ok || we.status != http.StatusBadRequest && we.status != http.StatusUnprocessableEntity {
+			return Result{}, err
+		}
+		less := false
+		for _, member := range optional {
+			if _, sent := body[member]; sent && strings.Contains(we.message, member) {
+				delete(body, member)
+				less = true
+			}
+		}
+		if !less {
+			return Result{}, err
+		}
+	}
+}
+
+// compatible lists all a server has. It says nothing about what they are good
+// for, and one without a list is told by hand which model to use.
+func (l lister) compatible(ctx context.Context) ([]Model, error) {
+	var raw json.RawMessage
+	err := l.get(ctx, "/models", nil, &raw)
+	if we, ok := errors.AsType[*wireError](err); ok && slices.Contains([]int{http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented}, we.status) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	var list struct {
+		Data []entry `json:"data"`
+	}
+	if bytes.HasPrefix(raw, []byte("[")) { // some leave out what is around it
+		err = json.Unmarshal(raw, &list.Data)
+	} else {
+		err = json.Unmarshal(raw, &list)
+	}
+	if err != nil {
+		return nil, &Error{Kind: KindUnavailable, Err: err}
+	}
+	var models []Model
+	for _, m := range list.Data {
+		if m.ID != "" {
+			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID)})
+		}
+	}
+	return models, nil
+}
+
+// tryTimeout is long, since a model on somebody's own computer is loaded only
+// when it is first asked.
+const tryTimeout = 5 * time.Minute
+
+// Try makes one call to see whether a model is there and calls tools. req asks it
+// to call the tool in it.
+func (c *Client) Try(ctx context.Context, t Target, req Request) error {
+	limited, cancel := context.WithTimeout(ctx, tryTimeout)
+	defer cancel()
+	res, err := c.Generate(limited, t, req)
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return &Error{Kind: KindUnavailable, Provider: t.Provider, Err: errors.New("no answer within " + tryTimeout.String())}
+	}
+	if e, ok := errors.AsType[*Error](err); ok && e.Status >= 400 && e.Kind != KindAuth && e.Kind != KindLimit && e.Kind != KindRateLimited {
+		// They have no common way to say either.
+		said := strings.ToLower(e.Error())
+		has := func(any ...string) bool {
+			return slices.ContainsFunc(any, func(s string) bool { return strings.Contains(said, s) })
+		}
+		switch {
+		case has("model") && has("not found", "not_found", "not exist", "no such model", "unknown model", "invalid model"):
+			e.Kind = KindNoModel
+		case has("tool"):
+			e.Kind = KindNoTools
+		case e.Status == http.StatusNotFound:
+			e.Kind = KindNoModel
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(res.ToolCalls, func(c ToolCall) bool { return c.Name == req.Tools[0].Name && c.Raw == "" }) {
+		return &Error{Kind: KindNoTools, Provider: t.Provider}
+	}
+	return nil
+}

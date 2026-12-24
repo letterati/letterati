@@ -2,7 +2,14 @@ import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { KeyRound } from "lucide-react"
 
 import type { Draft } from "@/lib/draft"
-import { chooseFirst, type Model, providerName, type Reason, useModels } from "@/lib/models"
+import {
+  chooseFirst,
+  type Model,
+  providerName,
+  type Reason,
+  tryModel,
+  useModels,
+} from "@/lib/models"
 import { ChatGPT, Key, ModelPicker, Offers, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
@@ -96,7 +103,17 @@ export function FirstModel({
       {error && !data && <p className="ui text-stuck">{m.models_failed()}</p>}
       <ModelPicker
         id={id}
-        own={allowed ? { model: own.model, choose } : undefined}
+        own={
+          allowed
+            ? {
+                model: own.model,
+                async choose(to) {
+                  if (to) await tryModel(to)
+                  choose(to)
+                },
+              }
+            : undefined
+        }
         label={
           connected.length > 0 ? (
             <label htmlFor={id} className="text-muted-foreground">
@@ -159,7 +176,7 @@ function AnyKey({ close, connected }: { close(): void; connected(provider: strin
   const id = useId()
   const { data } = useModels()
   const [whose, setWhose] = useState("anthropic")
-  const all = data?.providers.filter((p) => p.id !== "chatgpt") ?? []
+  const all = data?.providers.filter((p) => p.id !== "chatgpt" && !p.compatible) ?? []
   const provider = all.find((p) => p.id === whose)
   if (!provider) return null
   return (

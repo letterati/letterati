@@ -1,5 +1,6 @@
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
+import { json } from "node:stream/consumers"
 
 import { expect, test } from "@playwright/test"
 
@@ -43,7 +44,7 @@ test("an API key is checked, gives a model to choose from, and can be removed", 
 }) => {
   await page.goto("/admin/models")
   await expect(page.getByText("Connect a provider first")).toBeVisible()
-  const row = page.getByRole("group", { name: "OpenAI" })
+  const row = page.getByRole("group", { name: "OpenAI", exact: true })
   await row.getByRole("button", { name: "Connect" }).click()
   await expect(row.getByLabel("API key")).toBeFocused()
 
@@ -74,6 +75,131 @@ test("an API key is checked, gives a model to choose from, and can be removed", 
   await row.getByRole("button", { name: "Keep it" }).click()
   await row.getByRole("button", { name: "Disconnect" }).click()
   await row.getByRole("button", { name: "Disconnect OpenAI" }).click()
+  await expect(page.getByText("Connect a provider first")).toBeVisible()
+})
+
+/** A program on somebody's own computer: it has no list of its models, wants no
+ * key, and takes its time to load one. */
+function computer() {
+  const { promise: loaded, resolve: load } = Promise.withResolvers<void>()
+  const server = createServer(async (req, res) => {
+    if (req.url !== "/v1/chat/completions") {
+      res.writeHead(404, { "content-type": "text/plain" })
+      return void res.end("404 page not found")
+    }
+    const asked = (await json(req)) as { model: string; tools: { function: { name: string } }[] }
+    if (asked.model === "swift:7b") await loaded
+    const calls = { index: 0, id: "a", function: { name: asked.tools[0]!.function.name } }
+    const delta = asked.model === "mute:2b" ? { content: "I can." } : { tool_calls: [calls] }
+    res.writeHead(200, { "content-type": "text/event-stream" })
+    res.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: "stop" }] })}\n\n`)
+  })
+  return { server, load }
+}
+
+test("a compatible provider is given by its address, and its model by its name", async ({
+  page,
+}) => {
+  const { server, load } = computer()
+  await new Promise<void>((done) => {
+    server.listen(0, "127.0.0.1", done)
+  })
+  await page.goto("/admin/models")
+  const add = page.getByRole("group", { name: "OpenAI-compatible API" })
+  await add.getByRole("button", { name: "Connect" }).click()
+  await expect(add.getByLabel("Name")).toBeFocused()
+  await add.getByLabel("API address").fill("localhost:11434")
+  await add.getByLabel("Context length").fill("8,192")
+  await add.getByRole("button", { name: "Connect" }).click()
+  await expect(add.getByText("Give it a name")).toBeVisible()
+  await expect(add.getByText("There has to be room for a conversation")).toBeVisible()
+  await add.getByLabel("Name").fill("My computer")
+  await add.getByLabel("Context length").fill("32768")
+  await add.getByRole("button", { name: "Connect" }).click()
+  await expect(add.getByText("This has to be a full address")).toBeVisible()
+  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
+  await add.getByLabel("API address").fill(at)
+  await add.getByRole("button", { name: "Connect" }).click()
+  const row = page.getByRole("group", { name: "My computer" })
+  await expect(row.getByText(at)).toBeVisible()
+
+  // Nothing is chosen by itself, and one that calls no tools is not chosen.
+  const chat = page.getByRole("combobox", { name: "Default" })
+  await expect(chat).toHaveValue("")
+  await expect(page.getByText("My computer has no list of its models")).toBeVisible()
+  await chat.fill("mute:2b")
+  await page.getByRole("option", { name: "mute:2b" }).click()
+  await expect(page.getByText("This model did not call a tool")).toBeVisible()
+  await expect(chat).toHaveValue("")
+  await chat.fill("swift:7b")
+  await chat.press("Enter")
+  await expect(page.getByText("Trying whether swift:7b can call tools")).toBeVisible()
+  load()
+  await expect(page.getByText("Trying whether")).toBeHidden()
+  await page.reload()
+  await expect(chat).toHaveValue("swift:7b")
+
+  // Another name takes the place of the one that is chosen, or is given up again.
+  await chat.fill("mute:2b")
+  await expect(page.getByRole("option")).toHaveText(["mute:2b"])
+  await expect(chat).toHaveValue("mute:2b")
+  await chat.press("Escape")
+  await expect(chat).toHaveValue("swift:7b")
+
+  await row.getByRole("button", { name: "Change" }).click()
+  await expect(row.getByLabel("Context length")).toHaveValue("32768")
+  await row.getByLabel("Name").fill("The rack")
+  await row.getByRole("button", { name: "Save" }).click()
+  const renamed = page.getByRole("group", { name: "The rack" })
+  await expect(renamed.getByText("Connected")).toBeVisible()
+  await expect(chat).toHaveValue("swift:7b")
+  await renamed.getByRole("button", { name: "Disconnect" }).click()
+  await renamed.getByRole("button", { name: "Disconnect The rack" }).click()
+  await expect(page.getByText("Connect a provider first")).toBeVisible()
+  server.close()
+})
+
+test("what searches the web is chosen among the models that can", async ({ page }) => {
+  await page.goto("/admin/models")
+  const connect = async (name: string) => {
+    const row = page.getByRole("group", { name, exact: true })
+    await row.getByRole("button", { name: "Connect" }).click()
+    await row.getByLabel("API key").fill("good")
+    await row.getByLabel("API address").fill(url)
+    await row.getByRole("button", { name: "Connect" }).click()
+    await expect(row.getByText("Connected")).toBeVisible()
+  }
+  await connect("Anthropic")
+  await expect(page.getByText("No connected provider can search the web")).toBeVisible()
+  await connect("OpenAI")
+  const search = page.getByRole("combobox", { name: "Search" })
+  await expect(search).toHaveValue("Each agent’s own model")
+  await expect(page.getByText("Each search is one more call to a model")).toBeVisible()
+  await search.click()
+  // Those of the other provider cannot, and are not there to choose.
+  await expect(page.getByRole("option")).toHaveText([
+    "Each agent’s own model",
+    "swift-1",
+    "swift-2",
+  ])
+  await page.getByRole("option", { name: "swift-2" }).click()
+  await expect(search).toHaveValue("swift-2")
+  await page.reload()
+  await expect(search).toHaveValue("swift-2")
+  await search.click()
+  await page.getByRole("option", { name: "Each agent’s own model" }).click()
+  await expect(search).toHaveValue("Each agent’s own model")
+  await page.reload()
+  await expect(search).toHaveValue("Each agent’s own model")
+
+  const disconnect = async (name: string) => {
+    const row = page.getByRole("group", { name, exact: true })
+    await row.getByRole("button", { name: "Disconnect" }).click()
+    await row.getByRole("button", { name: `Disconnect ${name}` }).click()
+    await expect(row.getByRole("button", { name: "Connect" })).toBeVisible()
+  }
+  await disconnect("Anthropic")
+  await disconnect("OpenAI")
   await expect(page.getByText("Connect a provider first")).toBeVisible()
 })
 

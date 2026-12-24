@@ -5,9 +5,11 @@ import { json } from "node:stream/consumers"
 
 import { expect, type Page } from "@playwright/test"
 
-/** What the model does when it is asked: it calls tools, or its host refuses. */
+/** What the model does when it is asked: it calls tools, says what it found on
+ * the web, or its host refuses. */
 export type Step =
   | { calls: [tool: string, args: object][]; after?: Promise<unknown> }
+  | { found: string; at: string; after?: Promise<unknown> }
   | { status: number; message: string }
 
 /** Speaks as much of OpenRouter's API as the core asks for. The model does
@@ -56,6 +58,13 @@ async function answer(res: ServerResponse, step: Step = { calls: [] }) {
     return
   }
   await step.after
+  if ("found" in step) {
+    const annotations = [{ type: "url_citation", url_citation: { url: step.at, title: "A page" } }]
+    const delta = { content: step.found, annotations }
+    res.writeHead(200, { "content-type": "text/event-stream" })
+    res.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: "stop" }] })}\n\n`)
+    return
+  }
   const tool_calls = step.calls.map(([name, args], index) => ({
     index,
     id: `call_${index}`,

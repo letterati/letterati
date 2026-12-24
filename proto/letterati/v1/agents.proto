@@ -54,6 +54,8 @@ message Agent {
   int32 unread = 10;
   // The Space it is at work in at the moment, by name, if it is in one.
   string working_in = 11;
+  // Whether it is searching the web at the moment.
+  bool searching = 12;
 }
 
 message ChatModel {

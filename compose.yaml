@@ -65,6 +65,8 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     networks: [internal, default]
+    # For a model on this computer: "localhost" is the container itself.
+    extra_hosts: ["host.docker.internal:host-gateway"]
 
   # Makes a container of its own for an agent that is to have one. Docker's
   # socket is as good as root on this computer, so only this has it, with no

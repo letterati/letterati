@@ -12,6 +12,10 @@ service ModelService {
   // Connect checks an API key and keeps it. It fails with InvalidArgument
   // and no ModelProblem for a base URL that cannot be one.
   rpc Connect(ConnectRequest) returns (ConnectResponse);
+  // ConnectCompatible connects a server that speaks as OpenAI does, or changes
+  // one. It fails with InvalidArgument and no ModelProblem for an address, a
+  // name or a context length that cannot be one.
+  rpc ConnectCompatible(ConnectCompatibleRequest) returns (ConnectCompatibleResponse);
   // StartChatGPTLogin returns the page on which the owner lets the core use
   // their ChatGPT subscription. From there the browser goes to this machine's
   // loopback address, where the core finishes the login.
@@ -24,30 +28,45 @@ service ModelService {
   rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
   // ListProviderModels asks the provider, so it takes a while and may fail.
   rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
+  // SetUsage first tries a compatible provider's model: whether it is there and
+  // calls tools. That takes minutes where a local model has to be loaded. A
+  // usage "search" without a provider and a model chooses none for that.
   rpc SetUsage(SetUsageRequest) returns (SetUsageResponse);
+  // TryModel does the same for a model that is chosen later on.
+  rpc TryModel(TryModelRequest) returns (TryModelResponse);
 }
 
 message GetModelsRequest {}
 
 message GetModelsResponse {
-  // Every provider there is, connected or not.
+  // Every provider there is, connected or not, and then the compatible ones,
+  // which are there as long as they are connected.
   repeated Provider providers = 1;
   // The uses that have a model.
   repeated Usage usages = 2;
+  // How many tokens a compatible provider's models have to take.
+  int32 smallest_context = 3;
 }
 
 message Provider {
-  // "chatgpt", "anthropic", "openai", "gemini" or "openrouter".
+  // "chatgpt", "anthropic", "openai", "gemini" or "openrouter", or the id that
+  // the core gave a compatible one.
   string id = 1;
   bool connected = 2;
   // Whose account it is, where the provider says.
   string account = 3;
   // In place of the provider's own address.
   string base_url = 4;
+  // Only a compatible one has these: what the user calls it, and how many tokens
+  // its models take, or 0 when they did not say.
+  bool compatible = 5;
+  string name = 6;
+  int32 context_length = 7;
 }
 
 message Usage {
-  // "chat".
+  // "chat", or "search" for the web. Without a model of its own for search, an
+  // agent searches with the one it talks with, if that can.
   string id = 1;
   string provider = 2;
   string model = 3;
@@ -60,6 +79,20 @@ message ConnectRequest {
 }
 
 message ConnectResponse {}
+
+message ConnectCompatibleRequest {
+  // The one to change; empty for another one.
+  string id = 1;
+  string name = 2;
+  string base_url = 3;
+  // Empty for a server that wants none; absent to keep the one there is.
+  optional string key = 4;
+  int32 context_length = 5;
+}
+
+message ConnectCompatibleResponse {
+  string id = 1;
+}
 
 message StartChatGPTLoginRequest {}
 
@@ -88,6 +121,8 @@ message ListProviderModelsResponse {
   message Model {
     string id = 1;
     string name = 2;
+    // Whether it can search the web.
+    bool searches = 3;
   }
   // The ones to suggest come first.
   repeated Model models = 1;
@@ -98,6 +133,13 @@ message SetUsageRequest {
 }
 
 message SetUsageResponse {}
+
+message TryModelRequest {
+  string provider = 1;
+  string model = 2;
+}
+
+message TryModelResponse {}
 
 // ModelProblem says why a provider did not do what it was asked to.
 message ModelProblem {
@@ -113,9 +155,14 @@ message ModelProblem {
     // The provider could not be reached, or it is having trouble.
     KIND_UNAVAILABLE = 5;
     KIND_BAD_REQUEST = 6;
+    // A compatible provider has no such model, or the model calls no tools.
+    KIND_NO_MODEL = 7;
+    KIND_NO_TOOLS = 8;
   }
   Kind kind = 1;
   string provider = 2;
   // What the provider said, in its own words and language.
   string detail = 3;
+  // What the user calls the provider, if it is a compatible one.
+  string provider_name = 4;
 }

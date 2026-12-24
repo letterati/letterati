@@ -1,0 +1,163 @@
+package llm_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/letterati/letterati/internal/llm"
+)
+
+// server is a compatible one that answers each request as answer does, given what
+// it was sent.
+func server(t *testing.T, key string, answer func(w http.ResponseWriter, r *http.Request, body map[string]any)) (*llm.Client, llm.Access) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		answer(w, r, body)
+	}))
+	t.Cleanup(srv.Close)
+	access := llm.Access{Key: key, BaseURL: srv.URL + "/v1", Name: "My computer"}
+	return llm.NewClient(func(context.Context, string) (llm.Access, error) { return access, nil }, slog.New(slog.DiscardHandler)), access
+}
+
+func stream(w http.ResponseWriter, chunks ...string) {
+	for _, c := range chunks {
+		_, _ = io.WriteString(w, "data: "+c+"\n\n")
+	}
+}
+
+var hi = llm.Request{
+	Messages: []llm.Message{{Role: llm.RoleUser, Text: "Hi"}},
+	Tools:    []llm.Tool{{Name: "ready", Parameters: json.RawMessage(`{"type":"object"}`)}},
+}
+
+func TestACompatibleServerWithoutAKeyOrACount(t *testing.T) {
+	t.Parallel()
+	c, _ := server(t, "", func(w http.ResponseWriter, r *http.Request, body map[string]any) {
+		if _, has := r.Header["Authorization"]; has || r.URL.Path != "/v1/chat/completions" {
+			t.Errorf("%s with %v", r.URL.Path, r.Header)
+		}
+		if body["max_tokens"] != 4000.0 {
+			t.Errorf("room for %v", body["max_tokens"])
+		}
+		// It never says [DONE], gives two calls one index, and arguments that are no
+		// text; and its model thinks aloud.
+		stream(w, `{"choices":[{"delta":{"content":"<think>\nWell"}}]}`, `{"choices":[{"delta":{"content":", well.</think>\n\nHello"}}]}`,
+			`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"ready","arguments":{"word":"yes"}}}]}}]}`,
+			`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"b","function":{"name":"ready","arguments":""}}]},"finish_reason":"tool_calls"}]}`)
+	})
+	res, err := c.Generate(t.Context(), llm.Target{Provider: local, Model: "m", Context: 32_000}, hi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != "Hello" || res.Usage != (llm.Usage{}) || res.Reasoning != nil {
+		t.Errorf("%+v", res)
+	}
+	want(t, "calls", res.ToolCalls, `[{"id":"a","name":"ready","args":{"word":"yes"}},{"id":"b","name":"ready","args":{}}]`)
+}
+
+func TestWhatACompatibleServerDoesNotKnowIsLeftOut(t *testing.T) {
+	t.Parallel()
+	asked := 0
+	c, _ := server(t, "", func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
+		asked++
+		for _, member := range []string{"max_tokens", "stream_options"} {
+			if body[member] != nil {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = io.WriteString(w, `{"detail":[{"type":"extra_forbidden","loc":["body","`+member+`"]}]}`)
+				return
+			}
+		}
+		stream(w, `{"choices":[{"delta":{"content":"Hello"},"finish_reason":"stop"}]}`)
+	})
+	if res, err := c.Generate(t.Context(), llm.Target{Provider: local, Model: "m"}, hi); err != nil || res.Text != "Hello" || asked != 3 {
+		t.Errorf("asked %d times: %+v %v", asked, res, err)
+	}
+}
+
+// DeepSeek refuses calls that come without what was thought before them, also those
+// of another model.
+func TestWhatDeepSeekThoughtGoesBack(t *testing.T) {
+	t.Parallel()
+	for model, wanted := range map[string]string{"deepseek-v4-pro": `,"reasoning_content":""`, "llama": ``} {
+		c, _ := server(t, "", func(w http.ResponseWriter, _ *http.Request, body map[string]any) {
+			want(t, model, body["messages"], `[{"content":"U","role":"user"},{"content":"A"`+wanted+`,"role":"assistant"},{"content":"V","role":"user"}]`)
+			stream(w, `{"choices":[{"delta":{},"finish_reason":"stop"}]}`)
+		})
+		if _, err := c.Generate(t.Context(), llm.Target{Provider: local, Model: model}, llm.Request{Messages: []llm.Message{
+			{Role: llm.RoleUser, Text: "U"},
+			{Role: llm.RoleAssistant, Text: "A", Reasoning: []llm.Reasoning{{Provider: local, Model: "other", Data: json.RawMessage(`[{"text":"hm"}]`)}}},
+			{Role: llm.RoleUser, Text: "V"},
+		}}); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestTheListOfACompatibleServer(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		status       int
+		body, wanted string
+		kind         llm.ErrorKind
+	}{
+		"as OpenAI's":    {200, `{"object":"list","data":[{"id":"b","created":1},{"id":"embed"},{"id":"a","name":"A"}]}`, `[{"ID":"b","Name":"b","Blind":false},{"ID":"embed","Name":"embed","Blind":false},{"ID":"a","Name":"A","Blind":false}]`, ""},
+		"nothing around": {200, `[{"id":"a"}]`, `[{"ID":"a","Name":"a","Blind":false}]`, ""},
+		"empty":          {200, `{"object":"list","data":null}`, `null`, ""},
+		"none":           {404, `404 page not found`, `null`, ""},
+		"a refused key":  {401, `{"error":"no key-12345 here"}`, `null`, llm.KindAuth},
+		"a web page":     {200, `<html>`, `null`, llm.KindUnavailable},
+	} {
+		_, access := server(t, "key-12345", func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+			w.WriteHeader(c.status)
+			_, _ = io.WriteString(w, c.body)
+		})
+		list, err := llm.Models(t.Context(), local, access)
+		want(t, name, list, c.wanted)
+		if e, _ := errors.AsType[*llm.Error](err); (e == nil) != (c.kind == "") || e != nil && (e.Kind != c.kind || e.Name != "My computer" || strings.Contains(e.Error(), "12345")) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestTryingAModel(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		status int
+		body   string
+		kind   llm.ErrorKind
+	}{
+		"it calls":          {200, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"ready","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`, ""},
+		"it only talks":     {200, `{"choices":[{"delta":{"content":"ready(yes)"},"finish_reason":"stop"}]}`, llm.KindNoTools},
+		"it calls nonsense": {200, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"ready","arguments":"yes"}}]},"finish_reason":"tool_calls"}]}`, llm.KindNoTools},
+		"no tools, Ollama":  {400, `{"error":{"message":"registry.ollama.ai/library/gemma:2b does not support tools","type":"invalid_request_error"}}`, llm.KindNoTools},
+		"no tools, vLLM":    {400, `{"object":"error","message":"\"auto\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set","type":"BadRequestError","code":400}`, llm.KindNoTools},
+		"no model, Ollama":  {404, `{"error":{"message":"model \"m\" not found, try pulling it first","type":"api_error"}}`, llm.KindNoModel},
+		"no model, vLLM":    {404, `{"object":"error","message":"The model m does not exist.","type":"NotFoundError","code":404}`, llm.KindNoModel},
+		"no model, 400":     {400, `{"error":{"message":"Model Not Exist","type":"invalid_request_error"}}`, llm.KindNoModel},
+		"no such page":      {404, `404 page not found`, llm.KindNoModel},
+		"a refused key":     {401, `{"error":{"message":"no tools for you"}}`, llm.KindAuth},
+		"it broke":          {500, `{"error":"model runner has unexpectedly stopped"}`, llm.KindUnavailable},
+	} {
+		c1, _ := server(t, "", func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+			w.WriteHeader(c.status)
+			if c.status == http.StatusOK {
+				stream(w, c.body)
+				return
+			}
+			_, _ = io.WriteString(w, c.body)
+		})
+		err := c1.Try(t.Context(), llm.Target{Provider: local, Model: "m"}, hi)
+		if e, _ := errors.AsType[*llm.Error](err); (err == nil) != (c.kind == "") || e != nil && e.Kind != c.kind {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

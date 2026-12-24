@@ -37,6 +37,7 @@ const (
 	toolInvite      = "invite"
 	toolReminder    = "reminder"
 	toolViewPicture = "view_picture"
+	toolWebSearch   = "web_search"
 
 	maxSay = 20_000
 )
@@ -99,6 +100,9 @@ func (w *wake) definitions() []llm.Tool {
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
 	remind := tool(toolReminder, param{"action", `"string","enum":["set","list","cancel"]`}, param{"time", typeTextOrNull}, param{"text", typeTextOrNull},
 		param{"repeat", typeTextOrNull}, param{"until", typeTextOrNull}, param{"time_zone", typeTextOrNull}, param{"number", typeNumberOrNull})
+	if w.voice.Search {
+		there = append([]llm.Tool{tool(toolWebSearch, param{"question", typeText})}, there...)
+	}
 	history := []param{{"before", typeNumberOrNull}}
 	if w.turns {
 		history = append(history, param{"turn", typeTextOrNull})
@@ -135,10 +139,14 @@ func (w *wake) definitions() []llm.Tool {
 
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
-// Space, or fetched from one, is different (space.go), and what has to be asked there (coding.go).
+// Space, or fetched from one, is different (space.go), what has to be asked there
+// (coding.go), and what is searched on the web (search.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if spacetools.Is(c.Name) && w.offered(c.Name) && c.Raw == "" {
 		return w.actInSpace(step, i, c)
+	}
+	if c.Name == toolWebSearch && w.offered(c.Name) && c.Raw == "" {
+		return w.searchWeb(c)
 	}
 	if c.Name == toolOpenRoom && w.voice.Coders && c.Raw == "" {
 		if done, err := w.openWithCoding(step, i, c); done || err != nil {

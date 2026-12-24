@@ -220,7 +220,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			return providers.Target(ctx, agent, models.Chat)
 		},
-		Spaces: tools, Coding: coding, IM: messaging, Files: attached, Sees: providers.Sees,
+		Searcher: providers.SearchTarget,
+		Spaces:   tools, Coding: coding, IM: messaging, Files: attached, Sees: providers.Sees,
 	})
 	var awake sync.WaitGroup
 	defer func() {

@@ -95,6 +95,8 @@ type world struct {
 	script []reply
 	asked  []llm.Request
 	target llm.Target
+	// searcher is the model that searches the web, if there is one.
+	searcher llm.Target
 	// others are what the model does as the agents that have a target of
 	// their own, by its model.
 	others map[string]reply
@@ -164,6 +166,11 @@ func (w *world) run() {
 	}
 	w.runner = wake.New(wake.Options{
 		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
+		Searcher: func(context.Context, uuid.UUID) (llm.Target, error) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			return w.searcher, nil
+		},
 		Sees: func(context.Context, llm.Target) bool { return !w.blind },
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			w.mu.Lock()
@@ -408,6 +415,37 @@ func TestAnAwakeAgentTriesAgainLater(t *testing.T) {
 	}
 }
 
+// The provider is disconnected between two steps, and another is connected.
+func TestAProviderGoesAwayWhileItIsUsed(t *testing.T) {
+	var w *world
+	leaves := func(ctx context.Context, req llm.Request) (llm.Result, error) {
+		w.mu.Lock()
+		w.target = llm.Target{}
+		w.mu.Unlock()
+		return calls(say("One moment."))(ctx, req)
+	}
+	w = newWorld(t, rests, leaves, rests)
+	w.write(letter("Ferney", ""))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	w.message("Are you there?")
+	w.until("a problem", func() bool { w.clock.Advance(time.Second / 10); return w.agent().Problem != nil })
+	if p := w.agent().Problem; p.Kind != llm.KindNotConnected || w.said() != "One moment." {
+		t.Errorf("problem %+v, said %q", p, w.said())
+	}
+	w.mu.Lock()
+	w.target = llm.Target{Provider: "compatible:1", Model: "m", Context: 32_000}
+	w.mu.Unlock()
+	if err := w.agents.TryAgain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.until("no problem", func() bool { return w.agent().Problem == nil })
+	w.rested()
+	if got := w.said(); got != "One moment." {
+		t.Errorf("said %q", got)
+	}
+}
+
 func TestItTriesAgainAtOnceWhenAsked(t *testing.T) {
 	w := newWorld(t, rests, fails(llm.KindLimit), calls(say("Here.")), rests)
 	w.write(letter("Ferney", ""))
@@ -524,6 +562,106 @@ func TestALongConversationIsSummedUp(t *testing.T) {
 	}
 	if fifth := text(12); !strings.Contains(fifth, "Third,") || !strings.Contains(fifth, "Fourth,") {
 		t.Errorf("without a summary: %s", fifth)
+	}
+}
+
+// length is how many tokens a request has, by the estimate the core goes by.
+func length(req llm.Request) int {
+	n, wide := len(req.System), 0
+	count := func(s string) {
+		for _, r := range s {
+			if r > 0x2E80 {
+				wide++
+			} else {
+				n++
+			}
+		}
+	}
+	for _, m := range req.Messages {
+		count(m.Text)
+		if m.Result != nil {
+			count(m.Result.Text)
+		}
+		for _, c := range m.ToolCalls {
+			count(string(c.Args))
+		}
+	}
+	for _, t := range req.Tools {
+		n += len(t.Name) + len(t.Description) + len(t.Parameters)
+	}
+	return wide + n/4
+}
+
+// A model that takes little is never sent more than it takes, whatever is said to
+// it, though its server counts no tokens; and the conversation goes on.
+func TestAConversationWithASmallModel(t *testing.T) {
+	w := newWorld(t)
+	w.stop()
+	const whole = 32_000
+	w.target = llm.Target{Provider: "compatible:1", Model: "small", Context: whole}
+	summed, answers := 0, 0
+	w.others = map[string]reply{"small": func(_ context.Context, req llm.Request) (llm.Result, error) {
+		if n := length(req); n > whole*7/8+200 {
+			t.Errorf("sent %d tokens", n)
+		}
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.asked = append(w.asked, req)
+		if req.NoTools {
+			summed++
+			return llm.Result{Text: fmt.Sprint("Summary ", summed, strings.Repeat(" and more", 400))}, nil
+		}
+		if req.Messages[req.History-1].Result != nil {
+			return llm.Result{}, nil
+		}
+		answers++
+		return calls(say(fmt.Sprint("Answer ", answers)))(context.Background(), req)
+	}}
+	w.run()
+	w.write(letter("Ferney", "The letter."))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	says := func(text string) {
+		w.t.Helper()
+		w.mu.Lock()
+		want := fmt.Sprint("Answer ", answers+1)
+		w.mu.Unlock()
+		w.message(text)
+		w.until(want, func() bool { w.clock.Advance(time.Second); return strings.HasSuffix(w.said(), want) })
+		w.until("rest", func() bool {
+			rows, err := dbq.New(w.pool).ListWakes(context.Background())
+			return err == nil && len(rows) == 0
+		})
+	}
+	for i := range 12 {
+		says(fmt.Sprintf("Part %d.%s", i, strings.Repeat(" and so on and on", 1_200))) // 5,100 tokens
+	}
+	if summed < 2 || summed > 6 {
+		t.Errorf("summed up %d times", summed)
+	}
+	if got := all(w.asked[len(w.asked)-1]); !strings.Contains(got, "Part 11.") || !strings.Contains(got, fmt.Sprint("Summary ", summed)) || strings.Contains(got, "Part 1.") || strings.Contains(got, "left something out") {
+		t.Errorf("at the end it sees %.3000s", got)
+	}
+
+	// As long as a message may be: more than it takes at all.
+	says("开头。" + strings.Repeat("长", 49_990) + "结尾。")
+	long := all(w.asked[len(w.asked)-1])
+	if !strings.Contains(long, "开头。") || !strings.Contains(long, "结尾。") || !strings.Contains(long, "The core left something out here") {
+		t.Errorf("it sees %.3000s", long)
+	}
+	says("Thank you.")
+	if a := w.agent(); a.Problem != nil {
+		t.Errorf("%+v", a.Problem)
+	}
+
+	// One that takes as much as nobody said goes on without a summary.
+	before := summed
+	w.mu.Lock()
+	w.target.Context = 0
+	w.mu.Unlock()
+	says("And now?")
+	if got := all(w.asked[len(w.asked)-1]); summed != before || strings.Contains(got, "left something out") {
+		t.Errorf("summed up %d times, and it sees %.3000s", summed-before, got)
 	}
 }
 

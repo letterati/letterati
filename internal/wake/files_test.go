@@ -168,6 +168,23 @@ func TestAModelThatSeesNothing(t *testing.T) {
 	if a := h.home("Ada"); refused != 1 || a.Problem != nil {
 		t.Errorf("refused %d times, %+v", refused, a.Problem)
 	}
+	// To a compatible provider it may be a failure of its own.
+	h.stop()
+	h.run()
+	refused = 0
+	h.before = func(_ context.Context, _ string, req llm.Request) error {
+		if len(pictures(t, req)) > 0 {
+			refused++
+			return &llm.Error{Kind: llm.KindUnavailable, Provider: "compatible:1", Status: 500}
+		}
+		return nil
+	}
+	h.shows(home, "And what is that?")
+	h.shows(home, "And that?")
+	asks("one that fails", 0, "you cannot see it")
+	if a := h.home("Ada"); refused != 2 || a.Problem != nil { // such a failure is mostly over at once
+		t.Errorf("failed %d times, %+v", refused, a.Problem)
+	}
 	h.before = nil
 
 	// A picture that somebody took out of the storage is only that one's loss.
