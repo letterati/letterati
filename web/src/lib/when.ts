@@ -12,3 +12,19 @@ export function when(at: number) {
     then.getFullYear() === now.getFullYear() ? day : { year: "numeric", ...day },
   )
 }
+
+/** The clock in a zone, with its day where that may be another one than here.
+ * Nothing when this browser does not know the zone, as the core may. */
+export function clockIn(at: number, timeZone: string, alone = false) {
+  const day = alone ? {} : ({ month: "long", day: "numeric" } as const)
+  try {
+    return new Date(at).toLocaleString(locale.get(), {
+      ...day,
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    })
+  } catch {
+    return undefined
+  }
+}

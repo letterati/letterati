@@ -2,7 +2,7 @@ import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Seal } from "@letterati/react"
 import { cn } from "cn"
 import { CircleStop, MessageCircle } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
@@ -18,6 +18,36 @@ import { m } from "@/paraglide/messages"
 import { RoomDialog } from "@/room-dialog"
 import { Button } from "@/ui/button"
 
+/** The agents of a room: who they are, and what there is to say of them. */
+export function useMembers(room: Room, agents: Agent[], archived: boolean) {
+  const { members, nextAt, stopped, codingAgent } = room
+  const next = nextAt && timestampMs(nextAt)
+  // Those who left are still named over what they said.
+  const who = (of: string): Person => agents.find((a) => a.id === of) ?? { id: of, name: "" }
+  const working = members.find((p) => p.workingSince)
+  // The light goes out where it was.
+  const [last, setLast] = useState(working?.agentId)
+  if (working && working.agentId !== last) setLast(working.agentId)
+  const present = working ? who(working.agentId) : last === undefined ? undefined : who(last)
+  const stuck = members.flatMap(({ agentId, problem, workingSince }) =>
+    problem && !workingSince ? [{ id: agentId, name: who(agentId).name, problem }] : [],
+  )
+  let status: ReactNode = null
+  if (archived) status = m.room_is_archived()
+  else if (stopped) status = m.room_is_stopped()
+  // One that is stuck tries again by itself, which is told elsewhere.
+  else if (next && members.length > 0 && stuck.length === 0)
+    status = (
+      <Until key={next} at={next}>
+        {/* A coding agent never pauses, so there it is about the agent alone. */}
+        {codingAgent
+          ? m.coding_agent_rests({ name: who(members[0]!.agentId).name })
+          : m.room_rests()}
+      </Until>
+    )
+  return { who, present, working, next, stuck, status }
+}
+
 /** The conversation with several agents, of whom one speaks at a time. */
 export function RoomTalk({
   room,
@@ -29,18 +59,8 @@ export function RoomTalk({
   agents: Agent[]
 }) {
   const { id, topic, members } = room
-  const next = room.nextAt && timestampMs(room.nextAt)
-  // Those who left are still named over what they said.
-  const who = (of: string): Person => agents.find((a) => a.id === of) ?? { id: of, name: "" }
+  const { who, present, working, next, stuck, status } = useMembers(room, agents, archived)
   const people = members.map((p) => who(p.agentId))
-  const working = members.find((p) => p.workingSince)
-  // The light goes out where it was.
-  const [last, setLast] = useState(working?.agentId)
-  if (working && working.agentId !== last) setLast(working.agentId)
-  const present = working ? who(working.agentId) : last === undefined ? undefined : who(last)
-  const stuck = members.flatMap(({ agentId, problem, workingSince }) =>
-    problem && !workingSince ? [{ id: agentId, name: who(agentId).name, problem }] : [],
-  )
 
   return (
     <Conversation
@@ -59,18 +79,7 @@ export function RoomTalk({
           <RoomDialog room={room} archived={archived} people={people} agents={agents} />
         </>
       }
-      status={
-        archived ? (
-          m.room_is_archived()
-        ) : room.stopped ? (
-          m.room_is_stopped()
-        ) : next && stuck.length === 0 ? (
-          // One that is stuck tries again by itself, which is told below.
-          <Until key={next} at={next}>
-            {m.room_rests()}
-          </Until>
-        ) : null
-      }
+      status={status}
       trouble={<Trouble of={stuck} />}
     >
       <Composer
@@ -87,7 +96,7 @@ export function RoomTalk({
 }
 
 /** Whatever goes on ends at once, and nothing is lost by it. */
-function Stop({ id }: { id: string }) {
+export function Stop({ id }: { id: string }) {
   const [failed, setFailed] = useState(false)
   return (
     <>
@@ -112,10 +121,10 @@ function Stop({ id }: { id: string }) {
 }
 
 /** Everybody in a room but the user. */
-export const faces = ({ members, codingAgent }: Room, agents: Agent[]): Person[] =>
-  codingAgent
-    ? [personOf(codingAgent)]
-    : agents.filter((a) => members.some((p) => p.agentId === a.id))
+export const faces = ({ members, codingAgent }: Room, agents: Agent[]): Person[] => [
+  ...agents.filter((a) => members.some((p) => p.agentId === a.id)),
+  ...(codingAgent ? [personOf(codingAgent)] : []),
+]
 
 /** Those who are there, one over the other, as a portrait of the room. */
 export function Faces({ of, className }: { of: Person[]; className?: string }) {
@@ -125,8 +134,8 @@ export function Faces({ of, className }: { of: Person[]; className?: string }) {
   if (!two) return <Seal {...one} size={24} className={className} />
   return (
     <span className={cn("relative block size-6 shrink-0", className)}>
-      <Seal name={one.name} hue={one.hue} size={17} className="absolute! top-0 left-0" />
-      <Seal name={two.name} hue={two.hue} size={17} className="absolute! right-0 bottom-0" />
+      <Seal {...one} size={17} className="absolute! top-0 left-0" />
+      <Seal {...two} size={17} className="absolute! right-0 bottom-0" />
     </span>
   )
 }

@@ -21,12 +21,12 @@ import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 import { Elapsed } from "@/elapsed"
 import { Written } from "@/letter"
 import { api } from "@/lib/agents"
-import { type Line, lines } from "@/lib/lines"
+import { type Line, lines, turnOf } from "@/lib/lines"
 import type { Person } from "@/lib/mention"
 import { explain } from "@/lib/models"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
 import { type Turns, weave } from "@/lib/weave"
-import { when } from "@/lib/when"
+import { clockIn, when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
@@ -37,8 +37,13 @@ import { Button, buttonVariants } from "@/ui/button"
 export interface Work {
   /** Nothing until it is known. */
   turns?: Turns
-  /** Draws a turn, with the portrait whose light it is if it is the one. */
-  draw(turn: CodingTurn, live?: RefObject<HTMLSpanElement | null>): ReactNode
+  /** Draws a turn. It is given the portrait whose light it is, if it is the
+   * one that runs, and whom the words it ended with name. */
+  draw(turn: CodingTurn, live?: RefObject<HTMLSpanElement | null>, to?: string[]): ReactNode
+  by: Person
+  /** Whether it is at work. What it is doing stands in the box one writes
+   * in. */
+  busy: boolean
 }
 
 const still = matchMedia("(prefers-reduced-motion: reduce)")
@@ -66,7 +71,7 @@ export function Conversation({
   unread: number
   /** Everybody who has ever spoken there. */
   who(id: string): Person
-  /** Whose light it is: whoever is at work, or was last. */
+  /** The agent whose light it is: whoever is at work, or was last. */
   present?: Person
   /** Since when they are. */
   since?: Timestamp
@@ -78,13 +83,21 @@ export function Conversation({
   /** What there is to say while nobody is at work. */
   status?: ReactNode
   trouble?: ReactNode
-  /** Where somebody works, that has the width of the page. What it is doing
-   * stands in the box one writes in. */
+  /** What a coding agent does there, if one is there. It has the width of the
+   * page. */
   work?: Work
   /** Where one writes. */
   children: ReactNode
 }) {
   const live = useRef<HTMLSpanElement>(null)
+  const working = useRef<HTMLSpanElement>(null)
+  // An agent and a coding agent can be at work at once, each in its own light.
+  // Once nobody is, it goes out where it was.
+  const agent = (since || !work?.busy) && present
+  const lights = [
+    ...(agent ? [{ source: live, hue: agent.hue }] : []),
+    ...(work && (work.busy || !agent) ? [{ source: working, hue: work.by.hue }] : []),
+  ]
   // Asked to be still, the light is drawn only when the page is: it has to
   // follow the portrait as that scrolls or is moved by what grows.
   const [, draw] = useReducer((n: number) => n + 1, 0)
@@ -93,7 +106,12 @@ export function Conversation({
   }, [])
   return (
     <div className="relative isolate grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]">
-      <Light kind="near" source={live} name={present?.name} hue={present?.hue} working={!!since} />
+      <Light
+        kind="near"
+        source={lights}
+        name={(agent || work?.by)?.name}
+        working={!!since || !!work?.busy}
+      />
       <header className="flex h-14 min-w-0 items-center gap-2.5 border-b bg-background px-5 max-md:px-3.5">
         <Link
           to="/"
@@ -116,13 +134,14 @@ export function Conversation({
         room={room}
         work={work}
         live={live}
+        turning={working}
         moved={moved}
       />
       <footer className="overflow-hidden bg-linear-to-t from-background from-80% px-6 pb-5 [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pb-3.5">
         <div className={cn("mx-auto", work ? wide : narrow)}>
           <div className="flex min-h-2 items-center gap-2.5 text-muted-foreground">
             <output className="label min-w-0 flex-1 truncate text-foreground">
-              {since && present && !work ? (
+              {since && present ? (
                 place ? (
                   m.chat_working_in({ name: present.name, space: place })
                 ) : (
@@ -132,7 +151,7 @@ export function Conversation({
                 <span className="block py-1.5 text-muted-foreground empty:hidden">{status}</span>
               )}
             </output>
-            {since && !work && (
+            {since && present && (
               <span className="label py-1.5">
                 <Elapsed from={timestampMs(since)} />
               </span>
@@ -199,6 +218,7 @@ function Said({
   room,
   work,
   live,
+  turning,
   moved,
 }: {
   id: string
@@ -209,6 +229,8 @@ function Said({
   room: boolean
   work?: Work
   live: RefObject<HTMLSpanElement | null>
+  /** The portrait beside the turn that runs. */
+  turning: RefObject<HTMLSpanElement | null>
   moved(): void
 }) {
   const talk = useTalk(id)
@@ -253,13 +275,18 @@ function Said({
           {talk?.more && state === "failed" && (
             <p className="label text-center text-muted-foreground">{m.chat_older_failed()}</p>
           )}
-          {rows.map(({ line, turn }) => {
+          {rows.map(({ line, turn }, at) => {
             if (turn) {
               const running = turn.state === CodingState.RUNNING
+              const end = rows[at + 1]?.line
+              const to = end && turnOf(end) === turn.id ? names(end, who) : undefined
               return (
-                <Fragment key={turn.id}>{work!.draw(turn, running ? live : undefined)}</Fragment>
+                <Fragment key={turn.id}>
+                  {work!.draw(turn, running ? turning : undefined, to)}
+                </Fragment>
               )
             }
+            const above = rows[at - 1]?.turn
             const i = all.indexOf(line)
             // Several such lines in a row belong together.
             if (line.text === undefined)
@@ -268,16 +295,17 @@ function Said({
                   key={line.key}
                   className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3")}
                 >
-                  <Happened line={line} who={who} work={!!work} />
+                  <Happened line={line} who={who} work={work && !room} />
                 </div>
               )
-            if (work && !line.own)
+            if (above && turnOf(line) === above.id)
               return (
                 <article
                   key={line.key}
                   aria-label={words.messageFrom(who(line.by).name)}
-                  // Close to the line of the turn that led to it.
-                  className="-mt-2"
+                  // Close to the line of the turn that led to it, and among
+                  // others under the name in that.
+                  className={cn("-mt-2", room && "pl-8")}
                 >
                   <Article>{line.text}</Article>
                 </article>
@@ -285,14 +313,15 @@ function Said({
             return (
               <Row
                 key={line.key}
-                line={line}
+                line={above ? { ...line, follows: false } : line}
                 who={who}
-                room={room}
+                room={room || !!work}
+                article={line.by === work?.by.id}
                 live={i === lit ? live : undefined}
               />
             )
           })}
-          {working && lit < 0 && !work && (
+          {working && lit < 0 && (
             <Message from={working} unnamed={!room} portraitRef={live}>
               {/* Its line, so that the page does not move when the words come. */}
               <p aria-hidden>{"\u00a0"}</p>
@@ -315,8 +344,9 @@ function Said({
   )
 }
 
-/** Something nobody said: who came and went, what the room is about now, and
- * what an agent took from here to its own conversation or the other way. */
+/** Something nobody said: who came and went, what the room is about now, when
+ * an agent wakes by itself, and what one took from here to its own conversation
+ * or the other way. */
 function Happened({
   line: { event, by },
   who,
@@ -324,7 +354,8 @@ function Happened({
 }: {
   line: Line
   who(id: string): Person
-  work: boolean
+  /** Only a coding agent is there. */
+  work?: boolean
 }) {
   const body = event!.body
   if (body.case === "pass")
@@ -344,6 +375,12 @@ function Happened({
 
   function what() {
     switch (body.case) {
+      case "daily": {
+        const at = timestampMs(body.value)
+        // It goes along when the user moves, and the clock stays the same.
+        const time = clockIn(at, event!.timeZone, true) ?? when(at)
+        return m.daily_wakes({ name: who(by).name, time })
+      }
       case "joined":
         return by
           ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })
@@ -360,21 +397,29 @@ function Happened({
   }
 }
 
+/** Those a message names, as it is written to the user. */
+const names = ({ to, toUser }: Line, who: (id: string) => Person) => [
+  ...to.map((id) => who(id).name),
+  ...(toUser ? [m.room_you()] : []),
+]
+
 function Row({
   line,
   who,
   room,
+  article,
   live,
 }: {
   line: Line
   who(id: string): Person
   room: boolean
+  /** It is by one that writes in Markdown. */
+  article: boolean
   live?: RefObject<HTMLSpanElement | null>
 }) {
   const { own, sent, event, follows } = line
   const state = sent && (sent.failed ? "failed" : "sending")
-  const to = line.to.map((id) => who(id).name)
-  if (line.toUser) to.push(m.room_you())
+  const to = names(line, who)
   // With a name over it, the time stands beside that.
   const dated = line.last || (room && !follows)
   return (
@@ -387,6 +432,8 @@ function Row({
       >
         {event?.body.case === "letter" ? (
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
+        ) : article ? (
+          <Article>{line.text!}</Article>
         ) : (
           <p className="whitespace-pre-wrap">{line.text}</p>
         )}

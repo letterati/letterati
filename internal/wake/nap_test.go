@@ -52,6 +52,15 @@ func meet(t *testing.T, script ...reply) *world {
 	return w
 }
 
+// undisturbed takes the daily reminder from the agents that are awake, for the
+// tests that let more than a day go by and are about something else.
+func (w *world) undisturbed() {
+	w.t.Helper()
+	if _, err := w.pool.Exec(w.t.Context(), "UPDATE reminders SET state = 'cancelled', ended_at = $1 WHERE preset", w.clock.Now()); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
 // slept waits until as many naps are over.
 func (w *world) slept(n int) {
 	w.t.Helper()
@@ -82,6 +91,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 	}
 	w = meet(t, unseen(calls(note(nil, "- Kim sleeps badly"))), unseen(writes("We said hello.")),
 		calls(say("Still here.")), rests, writes("Then we met again."))
+	w.undisturbed()
 	w.passes(2*time.Hour - time.Second)
 	if n := w.count(naps); n != 0 {
 		t.Fatalf("%d naps too early", n)
@@ -123,6 +133,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 
 func TestANapWithoutASummaryChangesNothing(t *testing.T) {
 	w := meet(t, rests, rests)
+	w.undisturbed()
 	w.slept(1)
 	w.passes(24 * time.Hour)
 	w.message("Are you there?")
@@ -135,6 +146,7 @@ func TestANapWithoutASummaryChangesNothing(t *testing.T) {
 // What an agent says during a nap is no new quiet, or it would nap for ever.
 func TestSpeakingInANapBringsNoOther(t *testing.T) {
 	w := meet(t, calls(say("Good night.")), rests)
+	w.undisturbed()
 	w.slept(1)
 	w.passes(24 * time.Hour)
 	if n := w.count(naps); n != 1 || w.said() != "Hello.|Good night." {
@@ -285,6 +297,7 @@ func TestWhatStaysAfterANap(t *testing.T) {
 		script = append(script, rests, writes(fmt.Sprintf("Day %02d.", i)))
 	}
 	w := meet(t, append(script, rests)...)
+	w.undisturbed()
 	for i := range rounds {
 		w.message(fmt.Sprintf("Message %02d%s", i, strings.Repeat(" and so on and on", 600))) // 2,550 tokens
 		w.answered(2 + 2*i + 1)

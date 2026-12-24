@@ -81,6 +81,9 @@ message Event {
   oneof body {
     Letter letter = 5;
     Message message = 6;
+    // The agent has got the reminder every one has from the start: from this
+    // time on it wakes by itself once a day.
+    google.protobuf.Timestamp daily = 14;
     // The rest happens in rooms only. These two are the agent that was
     // brought in, or that the user took out.
     string joined = 9;

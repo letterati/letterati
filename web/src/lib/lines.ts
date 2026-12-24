@@ -50,8 +50,8 @@ export interface Line {
   at: number
   event?: Event
   sent?: Sent
-  /** What was said. Without it, it is something else that happened in a room:
-   * nobody said it, and it is only noted. */
+  /** What was said. Without it, it is something else that happened: nobody
+   * said it, and it is only noted. */
   text?: string
   /** The agents it names, by their ids. */
   to: string[]
@@ -62,6 +62,10 @@ export interface Line {
   /** The next one is by somebody else, or there is none yet. */
   last: boolean
 }
+
+/** The turn of a coding agent that ended with it. */
+export const turnOf = ({ event }: Pick<Line, "event">) =>
+  event?.body.case === "message" ? event.body.value.turnId : ""
 
 type Bare = Omit<Line, "follows" | "last">
 
@@ -104,6 +108,9 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       before?.by === line.by &&
       line.text !== undefined &&
       before.text !== undefined &&
+      // What a turn ended with stands under that turn.
+      !turnOf(line) &&
+      !turnOf(before) &&
       line.to.join() === before.to.join() &&
       line.toUser === before.toUser
     )

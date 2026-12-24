@@ -4,13 +4,15 @@ import { type ReactNode, useState } from "react"
 import { Place, usePlace } from "@/coding-place"
 import { SettingsLine } from "@/coding-settings"
 import { asConfigured, choices, isMissing, openCoding, type Settings, vendors } from "@/lib/coding"
+import type { Person } from "@/lib/mention"
 import { short, whole } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import { m } from "@/paraglide/messages"
 
 /** What the page that opens a room needs for a coding agent. */
 export interface CodingOpening {
-  /** Where it is going to work, or what is to be chosen for that. */
+  /** Where it is going to work, or who gives it the work; or else what is to be
+   * chosen first. */
   where: string
   /** Asks for that. */
   place: ReactNode
@@ -23,10 +25,12 @@ export interface CodingOpening {
 
 const no = (failed?: string) => ({ opened: false, failed })
 
-/** `vendor` is the one that was chosen, if one was; `changed` is called when
- * what kept the room from being opened may be so no more. */
+/** `vendor` is the one that was chosen, if one was, and `agent` who comes with
+ * it; `changed` is called when what kept the room from being opened may be so
+ * no more. */
 export function useCodingOpening(
   vendor: string | undefined,
+  agent: Person | undefined,
   changed: () => void,
 ): CodingOpening | undefined {
   const [wrong, setWrong] = useState<string>()
@@ -46,6 +50,8 @@ export function useCodingOpening(
   let where: string = m.coding_directory_none()
   if (wrong) where = wrong
   else if (!space) where = m.coding_choose_space()
+  else if (agent && (directory || !ready))
+    where = m.coding_hands_on({ agent: agent.name, name: who.name })
   else if (!ready) where = m.coding_works_on({ space: space.place!.name })
   else if (directory)
     where = m.coding_works_in({ space: space.place!.name, directory: plain(short(directory)) })
@@ -88,6 +94,7 @@ export function useCodingOpening(
           // What was chosen for another machine may not be possible on this one.
           settings: { ...settings, free: settings.free && !standing?.notFree },
           text,
+          agentId: agent?.id,
         })
         return { opened: true }
       } catch (error) {

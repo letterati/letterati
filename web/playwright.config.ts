@@ -8,6 +8,7 @@ const first = "first-letter.spec.ts"
 const chat = "chat.spec.ts"
 const several = "several.spec.ts"
 const memory = "memory.spec.ts"
+const reminders = "reminders.spec.ts"
 const rooms = "rooms.spec.ts"
 const spaces = "spaces.spec.ts"
 const coding = "coding.spec.ts"
@@ -35,7 +36,7 @@ export default defineConfig({
       { name: "phone", device: devices["Pixel 7"] },
     ].map(({ name, device }) => ({
       name,
-      testIgnore: [models, first, chat, several, memory, rooms, spaces, coding],
+      testIgnore: [models, first, chat, several, memory, reminders, rooms, spaces, coding],
       dependencies: ["login"],
       use: { ...device, storageState: session },
     })),
@@ -74,9 +75,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
+      name: "reminders",
+      testMatch: reminders,
+      dependencies: ["memory"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
+    {
       name: "rooms",
       testMatch: rooms,
-      dependencies: ["memory"],
+      dependencies: ["reminders"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     // It begins and ends without a Space.

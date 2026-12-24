@@ -471,6 +471,7 @@ type Event struct {
 	//
 	//	*Event_Letter
 	//	*Event_Message
+	//	*Event_Daily
 	//	*Event_Joined
 	//	*Event_Removed
 	//	*Event_Renamed
@@ -568,6 +569,15 @@ func (x *Event) GetMessage() *Message {
 	return nil
 }
 
+func (x *Event) GetDaily() *timestamppb.Timestamp {
+	if x != nil {
+		if x, ok := x.Body.(*Event_Daily); ok {
+			return x.Daily
+		}
+	}
+	return nil
+}
+
 func (x *Event) GetJoined() string {
 	if x != nil {
 		if x, ok := x.Body.(*Event_Joined); ok {
@@ -639,6 +649,12 @@ type Event_Message struct {
 	Message *Message `protobuf:"bytes,6,opt,name=message,proto3,oneof"`
 }
 
+type Event_Daily struct {
+	// The agent has got the reminder every one has from the start: from this
+	// time on it wakes by itself once a day.
+	Daily *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=daily,proto3,oneof"`
+}
+
 type Event_Joined struct {
 	// The rest happens in rooms only. These two are the agent that was
 	// brought in, or that the user took out.
@@ -666,6 +682,8 @@ type Event_Pass struct {
 func (*Event_Letter) isEvent_Body() {}
 
 func (*Event_Message) isEvent_Body() {}
+
+func (*Event_Daily) isEvent_Body() {}
 
 func (*Event_Joined) isEvent_Body() {}
 
@@ -707,14 +725,15 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\aturn_id\x18\x04 \x01(\tR\x06turnId\"3\n" +
 	"\x04Pass\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x17\n" +
-	"\ato_main\x18\x02 \x01(\bR\x06toMain\"\xc0\x03\n" +
+	"\ato_main\x18\x02 \x01(\bR\x06toMain\"\xf4\x03\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12*\n" +
 	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1b\n" +
 	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\x12.\n" +
 	"\x06letter\x18\x05 \x01(\v2\x14.letterati.v1.LetterH\x00R\x06letter\x121\n" +
-	"\amessage\x18\x06 \x01(\v2\x15.letterati.v1.MessageH\x00R\amessage\x12\x18\n" +
+	"\amessage\x18\x06 \x01(\v2\x15.letterati.v1.MessageH\x00R\amessage\x122\n" +
+	"\x05daily\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x05daily\x12\x18\n" +
 	"\x06joined\x18\t \x01(\tH\x00R\x06joined\x12\x1a\n" +
 	"\aremoved\x18\n" +
 	" \x01(\tH\x00R\aremoved\x12\x1a\n" +
@@ -762,18 +781,19 @@ var file_letterati_v1_conversations_proto_depIdxs = []int32{
 	9,  // 1: letterati.v1.Event.at:type_name -> google.protobuf.Timestamp
 	10, // 2: letterati.v1.Event.letter:type_name -> letterati.v1.Letter
 	6,  // 3: letterati.v1.Event.message:type_name -> letterati.v1.Message
-	7,  // 4: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
-	0,  // 5: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
-	2,  // 6: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
-	4,  // 7: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
-	1,  // 8: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
-	3,  // 9: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
-	5,  // 10: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
-	8,  // [8:11] is the sub-list for method output_type
-	5,  // [5:8] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	9,  // 4: letterati.v1.Event.daily:type_name -> google.protobuf.Timestamp
+	7,  // 5: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
+	0,  // 6: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
+	2,  // 7: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
+	4,  // 8: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
+	1,  // 9: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
+	3,  // 10: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
+	5,  // 11: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
+	9,  // [9:12] is the sub-list for method output_type
+	6,  // [6:9] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_conversations_proto_init() }
@@ -785,6 +805,7 @@ func file_letterati_v1_conversations_proto_init() {
 	file_letterati_v1_conversations_proto_msgTypes[8].OneofWrappers = []any{
 		(*Event_Letter)(nil),
 		(*Event_Message)(nil),
+		(*Event_Daily)(nil),
 		(*Event_Joined)(nil),
 		(*Event_Removed)(nil),
 		(*Event_Renamed)(nil),

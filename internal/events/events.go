@@ -28,6 +28,10 @@ const (
 	KindPass    = "pass"    // Pass
 	KindCommand = "command" // Command, by the agent that started it
 	KindTurn    = "turn"    // Turn, by the coding agent
+	// KindReminder is a Reminder, by the agent that set it.
+	KindReminder = "reminder"
+	// KindDaily is a Daily, of the agent. Only the user is told.
+	KindDaily = "daily"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -145,6 +149,37 @@ const (
 	// CommandGone means that the agent does not have the Space any more.
 	CommandGone = "gone"
 )
+
+// Reminder is something an agent wanted to be woken for, at the time it chose.
+// Only that agent is told, and the event happened when it was due.
+type Reminder struct {
+	// Number is what the agent calls it by.
+	Number int32 `json:"number"`
+	// Preset means that it is the one every agent has from the core.
+	Preset bool      `json:"preset,omitempty"`
+	Text   string    `json:"text"`
+	SetAt  time.Time `json:"set_at"`
+	// Repeat is one of internal/reminders', and Until the last day it may come,
+	// as 2027-01-31; both may be empty.
+	Repeat string `json:"repeat,omitempty"`
+	Until  string `json:"until,omitempty"`
+	// Next is when it comes again. One that repeats and has none came for the
+	// last time.
+	Next time.Time `json:"next,omitzero"`
+	// Zone is the one it stays with; empty when it goes by the user's.
+	Zone string `json:"zone,omitempty"`
+	// LateMS is how long after its time it comes, where the core was away then.
+	LateMS int64 `json:"late_ms,omitempty"`
+	// Room is what the room was called that it was set in, when the agent is
+	// told elsewhere: it is not there any more, or the room is archived.
+	Room string `json:"room,omitempty"`
+}
+
+// Daily says that an agent wakes by itself once a day from now on.
+type Daily struct {
+	// First is when it does for the first time.
+	First time.Time `json:"first"`
+}
 
 // Nap tells an agent that nobody has said anything for a while, so that it may
 // look back. It belongs to no conversation, and no page is told of it.
@@ -275,7 +310,7 @@ func Hold(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID) error {
 // Resume wakes those in a conversation that Hold kept something for. The user
 // has just said something there, and whoever that is for goes first.
 func Resume(ctx context.Context, tx pgx.Tx, conversation uuid.UUID, now time.Time) error {
-	if err := dbq.New(tx).WakeForCommands(ctx, dbq.WakeForCommandsParams{ConversationID: conversation, DueAt: now.Add(maxWait), Now: now}); err != nil {
+	if err := dbq.New(tx).WakeForHeld(ctx, dbq.WakeForHeldParams{ConversationID: conversation, DueAt: now.Add(maxWait), Now: now}); err != nil {
 		return fmt.Errorf("schedule the wakes of a room that goes on: %w", err)
 	}
 	return nil
@@ -319,7 +354,8 @@ func WakeWhenQuiet(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID
 }
 
 // After lists the first events behind one, of all conversations, in order. Like
-// Before it is for the user, who is not told of an agent's commands.
+// Before it is for the user, who is not told of an agent's commands and
+// reminders.
 func After(ctx context.Context, db dbq.DBTX, id int64, most int) ([]Event, error) {
 	rows, err := dbq.New(db).EventsAfter(ctx, dbq.EventsAfterParams{After: id, Most: int32(most)}) //nolint:gosec // a page
 	if err != nil {

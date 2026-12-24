@@ -132,6 +132,8 @@ export async function openCoding(request: {
   vendor: CodingVendor
   settings: Settings
   text: string
+  /** Who comes with it, if somebody does. */
+  agentId?: string
 }) {
   // The core wants a whole path, and says what is not there.
   const { path } = await queries.fetchQuery(listing(request.spaceId, request.directory))

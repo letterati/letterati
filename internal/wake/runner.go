@@ -106,8 +106,15 @@ const longestSleep = 30 * time.Second
 // stop.
 func (r *Runner) Run(ctx context.Context) {
 	defer r.wg.Wait()
+	settled := false
 	for ctx.Err() == nil {
 		ring := r.Bell.Next()
+		if !settled {
+			err := r.givePresets(ctx)
+			if settled = err == nil; !settled && ctx.Err() == nil {
+				r.Log.Error("give the agents their daily reminder", "err", err)
+			}
+		}
 		if err := r.haltAwake(ctx); err != nil && ctx.Err() == nil {
 			r.Log.Error("look for agents whose work is over", "err", err)
 		}
@@ -131,8 +138,10 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 	r.mu.Lock()
 	awake := maps.Clone(r.awake)
 	r.mu.Unlock()
-	// Before the wakes, since a nap is a reason for one.
+	// Before the wakes, since each of these is a reason for one.
 	sleep, napErr := r.callNaps(ctx)
+	next, remindErr := r.callReminders(ctx)
+	sleep = min(sleep, next)
 	rows, err := dbq.New(r.Pool).ListWakes(ctx)
 	now := r.Clock.Now()
 	r.mu.Lock()
@@ -164,7 +173,7 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 			r.Bell.Ring()
 		})
 	}
-	return sleep, errors.Join(napErr, err)
+	return sleep, errors.Join(napErr, remindErr, err)
 }
 
 // How long after a wake that failed the next one comes: it doubles.

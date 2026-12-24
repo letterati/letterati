@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ReminderService shows what the agents want to be woken for, and when. They
+// set and cancel their reminders themselves, so there is no call that does.
+service ReminderService {
+  rpc ListReminders(ListRemindersRequest) returns (ListRemindersResponse);
+}
+
+message ListRemindersRequest {
+  string agent_id = 1;
+}
+
+message ListRemindersResponse {
+  // Those that are still to come, the next one first.
+  repeated Reminder pending = 1;
+  // The latest fifty of those that are over, the last one first.
+  repeated Reminder ended = 2;
+}
+
+message Reminder {
+  // Each agent counts its own from 1.
+  int32 number = 1;
+  // It is the one every agent has from the start. It has no text.
+  bool preset = 2;
+  string text = 3;
+  // When it comes next, or when it came last.
+  google.protobuf.Timestamp due_at = 4;
+  Repeat repeat = 5;
+  // The last day it may come, as 2027-03-31; empty when there is none.
+  string until = 6;
+  // The IANA name of the zone it stays with; empty when it goes by the one the
+  // user is in.
+  string time_zone = 7;
+  // Its time is over, and the agent has not been told.
+  bool overdue = 8;
+  // The room it was set in, and what that is about; empty for the agent's main
+  // conversation.
+  string room_id = 9;
+  string room_topic = 10;
+  // When it came for the last time or was cancelled; none when it is still to
+  // come.
+  google.protobuf.Timestamp ended_at = 11;
+  bool cancelled = 12;
+}
+
+enum Repeat {
+  // It comes only once.
+  REPEAT_UNSPECIFIED = 0;
+  REPEAT_DAILY = 1;
+  // Monday to Friday.
+  REPEAT_WEEKDAYS = 2;
+  REPEAT_WEEKLY = 3;
+  REPEAT_MONTHLY = 4;
+}
