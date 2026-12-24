@@ -234,7 +234,7 @@ TurnEnded {"Turn":"#5","State":"done","Say":"Done.","Problem":null}
 # the next
 > {"id":"#6","jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"text":"More.","type":"text"}],"sessionId":"s1"}}
 > {"id":"#7","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
-TurnBegan {"Turn":"#8","Alone":true}
+TurnBegan {"Turn":"#8","Alone":false}
 Taken {"Input":"b","Turn":"#8"}
 TurnEnded {"Turn":"#8","State":"done","Say":"Here it is.","Problem":null}
 `},
