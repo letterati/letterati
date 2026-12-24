@@ -263,7 +263,15 @@ func TestWaitingForAnAdministrator(t *testing.T) {
 		}
 		return of[0].Account.Problem
 	}
-	h.passes("it is known", func() bool { return problem() == im.ProblemUnapproved })
+	// Allowed just between being refused and asking why, it would not know that the
+	// refusal was no more than that.
+	h.passes("it is known, and what was said waits", func() bool {
+		var tried int
+		if err := h.pool.QueryRow(t.Context(), "SELECT count(*) FROM im_outgoing WHERE state = 'waiting' AND tries > 0").Scan(&tried); err != nil {
+			t.Fatal(err)
+		}
+		return tried == 1 && problem() == im.ProblemUnapproved
+	})
 	h.clock.Advance(time.Hour)
 	a.Status(2)
 	until(t, "it goes on", func() bool {
