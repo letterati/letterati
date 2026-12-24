@@ -118,8 +118,10 @@ func (w *world) leaves() {
 	w.Presence.Report(w.page)
 }
 
-func (w *world) run() {
-	ctx, cancel := context.WithCancel(context.Background())
+func (w *world) run() { w.runs(context.Background()) }
+
+func (w *world) runs(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
 	var running sync.WaitGroup
 	running.Go(func() { w.Run(ctx) })
 	w.stop = sync.OnceFunc(func() { cancel(); running.Wait() })
@@ -977,9 +979,15 @@ func TestACursorThatComesWithAnAnswer(t *testing.T) {
 func TestWaitingToBeAllowed(t *testing.T) {
 	w := newWorld(t)
 	w.connect(w.ada, "pigeon", "p1", &kim)
+	w.stop()
+	// Time stands still during a try. Were it to go on, one that takes long on a busy
+	// machine would count as having received for a while, and the waits begin anew.
+	ctx, done := clock.BeginWork(context.Background(), w.clock)
+	defer done()
+	w.runs(ctx)
 	w.pigeon.Fail(&im.Trouble{Problem: im.ProblemUnapproved})
 	w.until("it is known", func() bool { return w.of(w.ada, "pigeon").Problem == im.ProblemUnapproved })
-	w.passes(10*time.Second, "many tries", func() bool { return len(w.pigeon.Used("p1")) >= 14 })
+	w.until("many tries", func() bool { w.clock.Pass(10 * time.Second); return len(w.pigeon.Used("p1")) >= 14 })
 	if got := w.clock.Now().Sub(start); got < 30*time.Minute || got > 2*time.Hour {
 		t.Errorf("it took %s", got)
 	}
