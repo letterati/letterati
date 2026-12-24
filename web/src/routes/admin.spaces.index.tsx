@@ -128,7 +128,7 @@ function AddContainer({ close }: { close(): void }) {
       container
       change={add}
       yes={m.space_container_new()}
-      no={m.provider_not_now()}
+      no={m.space_container_not_now()}
       close={close}
     />
   )

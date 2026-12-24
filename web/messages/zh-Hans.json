@@ -423,6 +423,7 @@
   "space_connection_text": "断开后，机器上的程序会继续运行。",
   "space_container": "容器",
   "space_container_new": "新建",
+  "space_container_not_now": "暂不新建",
   "space_container_new_text": "Letterati旁边一台独立的小Linux电脑，常用的工具都装好了。需要等一会儿，第一次要几分钟。",
   "space_start": "启动",
   "space_stop": "停止",
