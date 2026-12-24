@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { buffer } from "node:stream/consumers"
 
 /** Where the core is told to find Telegram. */
-export const port = 57881
+export const port = 27881
 
 interface Bot {
   id: number

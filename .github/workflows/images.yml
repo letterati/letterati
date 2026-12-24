@@ -1,0 +1,52 @@
+name: images
+
+# Builds every image for both architectures. ci.yml calls it to see that they
+# can be built, and release.yml with a tag, to push them as its version. It asks
+# for no rights of its own: it has those the caller gives it.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Push the images as the version of this tag, v1.2.3; without one they are only built.
+        type: string
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        # All there is to say about an image: ghcr.io/letterati/<name>, the
+        # directory with its Dockerfile, and whether programs of the other
+        # architecture run while it is built, such as apt.
+        include:
+          - name: letterati
+            context: .
+            emulate: false
+    name: build (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.emulate
+        run: docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
+      # The builder that Docker has from the start makes one architecture at a time.
+      - run: docker buildx create --use --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - if: inputs.tag == ''
+        run: docker buildx build --platform linux/amd64,linux/arm64 "$CONTEXT"
+        env:
+          CONTEXT: ${{ matrix.context }}
+      - if: inputs.tag != ''
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          version=${TAG#v}
+          tags=(--tag "$IMAGE:$version")
+          # A version with a hyphen, such as 1.2.3-rc.1, comes before a release.
+          if [[ $version != *-* ]]; then tags+=(--tag "$IMAGE:latest"); fi
+          docker buildx build --push --platform linux/amd64,linux/arm64 --build-arg "VERSION=$version" "${tags[@]}" "$CONTEXT"
+        env:
+          TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/letterati/${{ matrix.name }}
+          TAG: ${{ inputs.tag }}
+          CONTEXT: ${{ matrix.context }}

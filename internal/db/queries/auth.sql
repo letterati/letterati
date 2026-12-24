@@ -1,7 +1,8 @@
--- name: PutLoginCode :exec
+-- name: PutLoginCode :execrows
 INSERT INTO login_code (code_hash, expires_at)
 VALUES (@code_hash, @expires_at)
-ON CONFLICT (singleton) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at;
+ON CONFLICT (singleton) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at
+WHERE excluded.expires_at IS NOT NULL OR login_code.expires_at IS NULL OR login_code.expires_at <= @now::timestamptz;
 
 -- name: UseLoginCode :execrows
 DELETE FROM login_code
