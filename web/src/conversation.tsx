@@ -323,7 +323,6 @@ function Said({
                 line={above ? { ...line, follows: false } : line}
                 who={who}
                 room={room || !!work}
-                article={line.by === work?.by.id}
                 live={i === lit ? live : undefined}
                 undelivered={line.event && undelivered?.get(line.event.id)}
               />
@@ -415,15 +414,12 @@ function Row({
   line,
   who,
   room,
-  article,
   live,
   undelivered,
 }: {
   line: Line
   who(id: string): Person
   room: boolean
-  /** It is by one that writes in Markdown. */
-  article: boolean
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
   undelivered?: Undelivered
@@ -444,10 +440,11 @@ function Row({
       >
         {event?.body.case === "letter" ? (
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
-        ) : article ? (
-          line.text && <Article>{line.text}</Article>
-        ) : (
+        ) : own ? (
+          // What the user typed is what they see. All others write Markdown.
           line.text && <p className="whitespace-pre-wrap">{line.text}</p>
+        ) : (
+          line.text && <Article>{line.text}</Article>
         )}
         <Files files={line.files} />
       </Message>
