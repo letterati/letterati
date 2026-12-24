@@ -84,7 +84,7 @@ Agent 会在那里重新得到容器，里面是空的；容器里的东西和�
 
 Agent 会随第一封信得到一台自己的机器，不想给可以关掉：它是这台电脑上的一个容器，常用的工具都装好了，Agent 在里面想做什么都行。到“设置 → 管理后台 → Space”里可以再新建，也可以通过 SSH 连接 Linux 机器。容器会一直用创建时的镜像，直到你在那里重建它。想用新的镜像，先在 [`letterati.toml`](letterati.toml) 的 `[machines]` 下写上新的版本号，再执行 `docker compose restart keeper`。
 
-- 拿到 Docker 的 socket 就等于拿到这台电脑的 root。只有一个很小的服务 `keeper` 有它，核心没有。不想要容器，就从 [`compose.yaml`](compose.yaml) 里去掉这个服务，其他功能不受影响。
+- 拿到 Docker 的 socket 就等于拿到这台电脑的 root。只有一个很小的服务 `keeper` 有它，核心没有。不想要容器，就从 [`compose.yaml`](compose.yaml) 里去掉这个服务，再执行 `docker compose up -d --remove-orphans` 和 `docker compose restart core`，其他功能不受影响。
 - 容器和这台电脑共用内核，隔离不如虚拟机。它连不到核心和数据库，但能上网，也可能连到你的局域网。想隔得更远，就连接一台放在别处的机器。
 - `docker compose down` 不会停掉这些容器，免得里面正在做的事丢掉。在那之后，下面的命令会停止并删除它们，连同里面的一切：
 
