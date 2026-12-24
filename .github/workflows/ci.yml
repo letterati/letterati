@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml runs all of it before it makes a version.
+  workflow_call:
 
 permissions:
   contents: read
@@ -67,11 +69,15 @@ jobs:
       - run: pnpm --dir web install --frozen-lockfile && pnpm --dir web exec playwright install --with-deps --only-shell chromium
       - run: mise run test-e2e
 
-  image:
+  # The image, started from nothing and tried with the commands of the README.
+  deployment:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build .
+      - run: bash deploy/check.sh
+
+  images:
+    uses: ./.github/workflows/images.yml

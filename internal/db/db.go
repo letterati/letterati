@@ -59,7 +59,8 @@ func NewMigrator(pool *pgxpool.Pool) (*goose.Provider, func() error, error) {
 }
 
 // Migrate applies every pending migration, and tells the number of the last one
-// the database has.
+// the database has. It changes nothing in a database that a newer version has
+// migrated further than this one knows, and fails.
 func Migrate(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) (int64, error) {
 	p, closeDB, err := NewMigrator(pool)
 	if err != nil {
@@ -76,6 +77,12 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) (int64, 
 	at, err := p.GetDBVersion(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("read the last migration: %w", err)
+	}
+	// goose finds nothing to apply there and is content. Asked only now, a newer
+	// core that migrated while this one waited for the lock is seen as well.
+	files := p.ListSources()
+	if last := files[len(files)-1].Version; at > last {
+		return 0, fmt.Errorf("a newer version of Letterati has upgraded this database (it is at migration %d, and this version knows %d): run that version again, or restore a backup from before the upgrade; nothing was changed", at, last)
 	}
 	return at, nil
 }

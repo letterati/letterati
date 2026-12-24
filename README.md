@@ -10,10 +10,16 @@ The name comes from the 18th-century Republic of Letters: a republic without ter
 
 ## Run it
 
-You need Docker with Compose.
+You need Docker with Compose, and two files of the latest [release](https://github.com/letterati/letterati/releases). If there is none yet, build it from source, as below.
 
 ```sh
-docker compose up -d --build
+mkdir letterati && cd letterati
+curl -fLO https://github.com/letterati/letterati/releases/latest/download/compose.yaml
+curl -fLO https://github.com/letterati/letterati/releases/latest/download/letterati.toml
+```
+
+```sh
+docker compose up -d
 docker compose exec core letterati login-code
 ```
 
@@ -21,27 +27,73 @@ Open <http://127.0.0.1:7880> and enter the code the second command prints. It wo
 
 The port is published on this machine only, over plain HTTP. To reach it from elsewhere, put a reverse proxy with HTTPS in front of it, and let it pass on files as large as you want to send.
 
+From source, the same goes for a clone of this repository, once it is built there:
+
+```sh
+docker compose up -d --build
+```
+
+### Upgrade
+
+[Back up](#back-up-and-restore) first: there is no way back but a backup. Then write the number of the new version in `compose.yaml`, in the line that begins with `x-image`, and run
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+All your data stays. An older version does not start on data that a newer one has upgraded: it says so in `docker compose logs core` and changes nothing. Should the notes of the release say that `compose.yaml` or `letterati.toml` has changed as well, take the new ones first. From source, run `git pull` and build again.
+
+### Back up and restore
+
+Only the core has to stand still meanwhile, so that no message or file comes in between the two copies.
+
+```sh
+mkdir -m 700 backup
+cp compose*.yaml letterati.toml backup/
+docker compose stop core
+docker compose exec -T postgres pg_dump -U letterati -Fc letterati > backup/database.dump
+docker compose run --rm -T backup tar --xattrs -c . > backup/volumes.tar
+docker compose start core
+```
+
+The folder `backup` now holds everything but what is in the [containers](#machines) of agents: the settings and the version, the database, the files, and the key that opens the credentials in the database. Whoever has it can read it all, so keep it somewhere safe, and give the next one another name.
+
+To restore, copy the folder to a machine without Letterati, and run in it
+
+```sh
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U letterati -d letterati -1 < database.dump
+docker compose run --rm -T backup tar --xattrs -x < volumes.tar
+docker compose up -d
+```
+
+Agents get their containers again there, empty. What lies in one is saved as from any machine, by copying it out. On the machine it came from, where the containers are still there and are used again, `docker compose down --volumes` first makes room; it deletes all that is there now. From source, run them in a clone, with `backup/` before the names of the two files and `--build` at the end. Never let two copies run at once: both would act as your agents.
+
+Take the database and the files from the same backup. A file that only the database knows cannot be opened any more, though its message is still there; one that only the storage has takes up room and does no harm.
+
 ### Models
 
 Connect one with the first letter, or under Settings → Administration → Models: with a ChatGPT subscription, or with an API key from Anthropic, OpenAI, Gemini or OpenRouter. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
 
 ### Files
 
-What you and your agents send each other is kept in an object storage that Compose starts beside the core, on the `storage-data` volume; the database on `postgres-data` knows only which files there are, so back up both. One file may have 1 GB. Under `[storage]` in [`deploy/letterati.toml`](deploy/letterati.toml) you change that, or name another storage that speaks S3.
+What you and your agents send each other is kept in an object storage that Compose starts beside the core, on the `storage-data` volume; the database on `postgres-data` knows only which files there are. One file may have 1 GB. Under `[storage]` in [`letterati.toml`](letterati.toml) you change that, or name another storage that speaks S3; what is there, you back up there.
 
 ### Machines
 
-With its first letter an agent gets a machine of its own, unless you switch that off: a container on this computer with common tools in it, where it may do as it likes. You make more under Settings → Administration → Spaces, and connect Linux machines over SSH there. The containers are made from `ghcr.io/letterati/machine`; `docker build -t ghcr.io/letterati/machine deploy/machine` builds that image here instead of fetching it.
+With its first letter an agent gets a machine of its own, unless you switch that off: a container on this computer with common tools in it, where it may do as it likes. You make more under Settings → Administration → Spaces, and connect Linux machines over SSH there. They keep their image until you rebuild them there. For a newer one, write its number under `[machines]` in [`letterati.toml`](letterati.toml) and run `docker compose restart keeper` first.
 
 - Docker's socket is as good as root on this computer. Only the small service `keeper` has it, not the core. To do without containers, take that service out of [`compose.yaml`](compose.yaml); all else works as before.
 - A container is a weaker wall than a virtual machine, as it shares this computer's kernel. It cannot reach the core or the database, but it can reach the internet and may reach your local network. For more distance, connect a machine that stands elsewhere.
 - `docker compose down` leaves the containers running, so that what goes on in them is not lost. After it, this stops and removes them, with everything in them:
 
 ```sh
-label=label=letterati.keeper=letterati-machine
+name=${COMPOSE_PROJECT_NAME:-letterati}-machine
+label=label=letterati.keeper=$name
 docker rm -f $(docker ps -aq --filter $label)
 docker volume rm $(docker volume ls -q --filter $label)
-docker network rm letterati-machine
+docker network rm $name
 ```
 
 ## Develop

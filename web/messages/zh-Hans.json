@@ -428,7 +428,7 @@
   "space_stop_text": "停止后，里面的程序会结束，文件会留下。",
   "space_rebuild": "重建",
   "space_rebuild_title": "重建容器",
-  "space_rebuild_text": "用最新的镜像重新创建，主目录会留下。",
+  "space_rebuild_text": "用现在的镜像重新创建，主目录会留下。",
   "space_rebuild_ask": "只有主目录会留下。装在别处的、改过的都会消失，正在运行的命令会被结束。有它的Agent会知道这件事。",
   "space_rebuild_yes": "重建{name}",
   "space_key": "密钥",

@@ -29,8 +29,8 @@ key_file = "/var/lib/letterati/letterati.key"
 # the core asks it here; without this line, or without the keeper, there are
 # none.
 keeper = "/run/letterati/keeper.sock"
-# What they are made from. One that is there keeps its image until it is made
-# anew in the Web UI.
-image = "ghcr.io/letterati/machine:latest"
+# What they are made from; "dev" is what you build from source. One that is
+# there keeps its image until it is rebuilt in the Web UI.
+image = "ghcr.io/letterati/machine:dev"
 # How much memory one may use.
 memory_gb = 4

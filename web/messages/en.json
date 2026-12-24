@@ -428,7 +428,7 @@
   "space_stop_text": "Stopping it ends the programs in it. Files stay.",
   "space_rebuild": "Rebuild",
   "space_rebuild_title": "Rebuild the container",
-  "space_rebuild_text": "It is made anew from the newest image. The home directory stays.",
+  "space_rebuild_text": "It is made anew from its image as it is now. The home directory stays.",
   "space_rebuild_ask": "Only the home directory stays. What was installed or changed outside of it is gone, and what runs there is ended. The agents that have it are told.",
   "space_rebuild_yes": "Rebuild {name}",
   "space_key": "Key pair",

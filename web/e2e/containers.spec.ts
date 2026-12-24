@@ -69,6 +69,11 @@ test("one is made with a name alone, stopped, rebuilt and deleted", async ({ pag
   await button(page, "Make it").click()
   await expect(page.getByLabel("Name")).toHaveAttribute("aria-invalid", "true")
   await page.getByLabel("Name").fill("Workshop")
+  // The computer's networks change as it is made, and a browser may drop what
+  // the page is asking for then. The page has to get there all the same.
+  const drop = { times: 1 }
+  await page.route("**/ListSpaces", (route) => route.abort(), drop)
+  await page.route(/admin\.spaces\._spaceId.*\.js$/, (route) => route.abort(), drop)
   await button(page, "Make it").click()
   await expect(page.getByRole("heading", { name: "Workshop", level: 1 })).toBeVisible()
   await connectedThere(page)

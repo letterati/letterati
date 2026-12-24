@@ -54,8 +54,12 @@ test("the letter waits for a model, comes back when it was not read, and is answ
     storageState: { cookies: (await page.context().storageState()).cookies, origins: [] },
   })
   const other = await elsewhere.newPage()
-  await other.goto("/")
-  await expect(other.getByLabel("Its name")).toHaveValue("Ferney")
+  // Its machine is made meanwhile. That changes the computer's networks, and a
+  // browser that opens a page just then gives up and has to be asked again.
+  await expect(async () => {
+    await other.goto("/")
+    await expect(other.getByLabel("Its name")).toHaveValue("Ferney", { timeout: 2_000 })
+  }).toPass()
   await expect(other.getByRole("textbox", { name: "Letter" })).toHaveValue(words)
   await expect(other.getByLabel("Who Ferney is")).toHaveValue("Keeps the lighthouse.")
   await expect(other.getByRole("switch")).toBeChecked()

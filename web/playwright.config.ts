@@ -4,7 +4,9 @@ import { port as lark } from "./e2e/lark"
 import { session } from "./e2e/session"
 import { port as telegram } from "./e2e/telegram"
 
-const port = 57880
+// Below the range Linux takes the ports of outgoing connections from (32768 and
+// up): any program on the machine could hold one there. So are the other two.
+const port = 27880
 const keeper = "test-results/keeper.sock"
 const models = "models.spec.ts"
 const first = "first-letter.spec.ts"
