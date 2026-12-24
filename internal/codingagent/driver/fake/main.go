@@ -353,7 +353,7 @@ func standingOf(vendor string) standing {
 
 // load reads a session into v, and says whether there is one.
 func load(name string, v any) bool {
-	b, err := os.ReadFile(keepAt("sessions", name+".json"))
+	b, err := os.ReadFile(keepAt("sessions", name+".json")) //nolint:gosec // it is told to
 	return err == nil && json.Unmarshal(b, v) == nil
 }
 

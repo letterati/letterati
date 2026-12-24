@@ -27,9 +27,7 @@ export function installCodingAgents(
 
 /** Takes them away again. */
 export function removeCodingAgents(user: string) {
-  root(
-    `cd /home/${user}/.local/bin && rm -f codex claude agy pi`,
-  )
+  root(`cd /home/${user}/.local/bin && rm -f codex claude agy pi`)
 }
 
 /** What the vendors would say of the account and of the machine; what is left

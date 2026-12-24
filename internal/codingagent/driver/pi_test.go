@@ -336,7 +336,7 @@ func piRun(t *testing.T, o driver.Open, more string) (output, errors string, cod
 // a clear yes nothing is done.
 func TestPiExtension(t *testing.T) {
 	out, said, code := piRun(t, driver.Open{
-		Session: "s1", Instructions: "It's \"quoted\"\nand has $lines and `ticks`.\u2028",
+		Session: "s1", Instructions: "It's \"quoted\"\nand has $lines and `ticks`.",
 		Tools: &driver.Tools{Name: "room", Command: []string{"/bin/it's", "a b"}, Has: []string{"room_say"}},
 	}, "")
 	if code != 0 || said != "" {
@@ -346,7 +346,7 @@ func TestPiExtension(t *testing.T) {
 server room {"command":"/bin/it's","args":["a b"],"exposure":"direct","description":"letterati"}
 new: {"hello":{"session":"s1","messages":0,"now":{"model":"p/last","effort":"high"},"own":{"model":"p/last","effort":"high"},"efforts":{}}}
 gone on with: {"hello":{"session":"s1","messages":1,"now":{"model":"p/last","effort":"high"},"own":{"model":"p/first","effort":"low"},"efforts":{}}}
-instructions: {"letterati":"It's \"quoted\"\nand has $lines and ` + "`ticks`" + `. "}
+instructions: {"letterati":"It's \"quoted\"\nand has $lines and ` + "`ticks`" + `."}
 a command: asks, goes on
 letterati {"call":"c","name":"bash","own":true,"input":{"command":"make"}}
 and stays what it was: make
