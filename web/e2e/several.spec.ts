@@ -28,6 +28,10 @@ test("a second letter is written, comes back, is taken back, and wakes one agent
   await model(page, "Model").fill("2")
   await page.getByRole("option", { name: "swift-2" }).click()
 
+  const machine = page.getByRole("switch", { name: "Give it a machine of its own" })
+  await expect(machine).toBeChecked()
+  await page.getByText("Give it a machine of its own").click()
+
   // Going elsewhere loses nothing, on either page.
   await row(page, "Ferney").click()
   await expect(page).toHaveURL(ferney)
@@ -39,6 +43,7 @@ test("a second letter is written, comes back, is taken back, and wakes one agent
   await expect(page).toHaveURL(written)
   await expect(letter).toHaveValue("Is it you?")
   await expect(model(page, "Model")).toHaveValue("swift-2")
+  await expect(machine).not.toBeChecked()
   await expect(page.getByRole("button", { name: "Take the letter back" })).toBeHidden()
 
   provider.willAs("birds/swift-2", { status: 402, message: "Insufficient credits" })

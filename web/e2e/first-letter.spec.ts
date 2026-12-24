@@ -24,6 +24,10 @@ test("the letter waits for a model, comes back when it was not read, and is answ
   const about = page.getByLabel("Who Ferney is")
   await about.fill("Keeps the lighthouse.")
 
+  // It gets one unless told otherwise: containers.spec.ts goes on with it.
+  const machine = page.getByRole("switch", { name: "Give it a machine of its own" })
+  await expect(machine).toBeChecked()
+
   // Nobody can read it yet.
   await page.getByRole("button", { name: "Send" }).click()
   await expect(page.getByText("Connect a model first")).toBeVisible()
@@ -54,6 +58,7 @@ test("the letter waits for a model, comes back when it was not read, and is answ
   await expect(other.getByLabel("Its name")).toHaveValue("Ferney")
   await expect(other.getByRole("textbox", { name: "Letter" })).toHaveValue(words)
   await expect(other.getByLabel("Who Ferney is")).toHaveValue("Keeps the lighthouse.")
+  await expect(other.getByRole("switch")).toBeChecked()
 
   const both = (look: (p: Page) => Promise<void>) => Promise.all([look(page), look(other)])
   const read = Promise.withResolvers<void>()

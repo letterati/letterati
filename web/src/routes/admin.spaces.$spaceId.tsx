@@ -8,7 +8,7 @@ import { locale } from "@/lib/look"
 import { Missing } from "@/missing"
 import { Card, Line, Page, Part } from "@/page"
 import { m } from "@/paraglide/messages"
-import type { Machine } from "@rpc/letterati/v1/spaces_pb"
+import type { Container, Machine } from "@rpc/letterati/v1/spaces_pb"
 import { HoldersPart } from "@/space-holders"
 import { LogPart } from "@/space-log"
 import { deleting, SettingsPart } from "@/space-settings"
@@ -36,7 +36,7 @@ function One() {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
           <StatePart space={space} />
           {agents && <HoldersPart space={space} agents={agents} />}
-          {space.machine && <MachinePart machine={space.machine} />}
+          {space.machine && <MachinePart machine={space.machine} container={space.container} />}
           <SettingsPart space={space} />
           {agents && <LogPart space={space} agents={agents} />}
         </div>
@@ -45,7 +45,7 @@ function One() {
   )
 }
 
-const MachinePart = ({ machine }: { machine: Machine }) => (
+const MachinePart = ({ machine, container }: { machine: Machine; container?: Container }) => (
   <Part title={m.space_machine()}>
     <Card>
       <Line label={m.space_system()}>
@@ -54,9 +54,15 @@ const MachinePart = ({ machine }: { machine: Machine }) => (
       <Line label={m.space_arch()}>
         <span>{machine.arch}</span>
       </Line>
-      <Line label={m.space_hostname()}>
-        <span className="wrap-anywhere">{machine.hostname}</span>
-      </Line>
+      {container ? (
+        <Line label={m.space_container()}>
+          <span className="wrap-anywhere">{container.name}</span>
+        </Line>
+      ) : (
+        <Line label={m.space_hostname()}>
+          <span className="wrap-anywhere">{machine.hostname}</span>
+        </Line>
+      )}
       <Line label={m.space_user()}>
         <span className="wrap-anywhere">
           {machine.user} · {machine.administrator ? m.space_admin() : m.space_admin_not()}

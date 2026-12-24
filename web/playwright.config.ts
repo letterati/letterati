@@ -5,6 +5,7 @@ import { session } from "./e2e/session"
 import { port as telegram } from "./e2e/telegram"
 
 const port = 57880
+const keeper = "test-results/keeper.sock"
 const models = "models.spec.ts"
 const first = "first-letter.spec.ts"
 const chat = "chat.spec.ts"
@@ -16,6 +17,7 @@ const onLark = "lark.spec.ts"
 const presence = "presence.spec.ts"
 const rooms = "rooms.spec.ts"
 const spaces = "spaces.spec.ts"
+const containers = "containers.spec.ts"
 const coding = "coding.spec.ts"
 const files = "files.spec.ts"
 
@@ -54,6 +56,7 @@ export default defineConfig({
         presence,
         rooms,
         spaces,
+        containers,
         coding,
         files,
       ],
@@ -124,11 +127,18 @@ export default defineConfig({
       dependencies: ["presence"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
+    // It takes away the machine that came with the first letter.
+    {
+      name: "containers",
+      testMatch: containers,
+      dependencies: ["rooms"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
     // It begins and ends without a Space.
     {
       name: "coding",
       testMatch: coding,
-      dependencies: ["rooms"],
+      dependencies: ["containers"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
@@ -144,8 +154,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
   ],
-  webServer: {
-    command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram} -lark-api http://127.0.0.1:${lark}`,
-    url: `http://127.0.0.1:${port}/healthz`,
-  },
+  webServer: [
+    // What it makes, `mise run test-e2e` takes away by its name.
+    {
+      command: `../bin/letterati keeper -keeper ${keeper} -machine-name letterati-test-machine-e2e -machine-image "$LETTERATI_TEST_MACHINE_IMAGE" -machine-memory-gb 1`,
+      wait: { stderr: /starting the keeper/ },
+    },
+    {
+      command: `../bin/letterati serve -keeper ${keeper} -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram} -lark-api http://127.0.0.1:${lark}`,
+      url: `http://127.0.0.1:${port}/healthz`,
+    },
+  ],
 })

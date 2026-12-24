@@ -13,12 +13,21 @@ test("drafts from another version, or broken ones, are read as far as they go", 
     readDrafts(
       JSON.stringify({
         next: "b",
-        letters: { a: { name: "Ferney", text: 7, face: "x" }, b: { model }, c: { model: 1 }, d: 1 },
+        letters: {
+          a: { name: "Ferney", text: 7, face: "x" },
+          b: { model, machine: false },
+          c: { model: 1, machine: "no" },
+          d: 1,
+        },
       }),
     ),
   ).toEqual({
     next: "b",
-    letters: { a: ferney, b: { ...words, name: "", model }, c: { ...words, name: "" } },
+    letters: {
+      a: ferney,
+      b: { ...words, name: "", model, machine: false },
+      c: { ...words, name: "" },
+    },
   })
   for (const kept of [null, "null", "{", "[]", '"x"', '{"next":1,"letters":2}']) {
     const { next, letters } = readDrafts(kept)

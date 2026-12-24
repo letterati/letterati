@@ -21,14 +21,18 @@ export const Route = createFileRoute("/admin/spaces/")({ component: Spaces })
 function Spaces() {
   const { data, error } = useSpaces()
   const left = useLocation({ select: (l) => l.state.left })
-  const [adding, setAdding] = useState(false)
+  const leftContainer = useLocation({ select: (l) => l.state.leftContainer })
+  const [adding, setAdding] = useState<"machine" | "container">()
+  const close = () => setAdding(undefined)
   return (
     <Page title={m.spaces_title()} back="/admin">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
         {left && (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-            <p className="ui text-pretty text-caution">{m.spaces_left({ name: left })}</p>
-            <Command>{forget}</Command>
+            <p className="ui text-pretty text-caution">
+              {(leftContainer ? m.spaces_left_container : m.spaces_left)({ name: left })}
+            </p>
+            {!leftContainer && <Command>{forget}</Command>}
           </div>
         )}
         {error && !data && <p className="ui text-stuck">{m.spaces_failed()}</p>}
@@ -40,18 +44,29 @@ function Spaces() {
           </Card>
         )}
         {data?.spaces.length === 0 && (
-          <p className="ui text-pretty text-muted-foreground">{m.spaces_none()}</p>
+          <p className="ui text-pretty text-muted-foreground">
+            {data.containers ? m.spaces_none_container() : m.spaces_none()}
+          </p>
         )}
         {data &&
           (adding ? (
             <Card>
               <div className="px-4.5 py-3.5">
-                <Add close={() => setAdding(false)} />
+                {adding === "container" ? <AddContainer close={close} /> : <Add close={close} />}
               </div>
             </Card>
           ) : (
             <Actions>
-              <Button className="max-md:h-11" onClick={() => setAdding(true)}>
+              {data.containers && (
+                <Button className="max-md:h-11" onClick={() => setAdding("container")}>
+                  {m.spaces_new()}
+                </Button>
+              )}
+              <Button
+                variant={data.containers ? "outline" : "default"}
+                className="max-md:h-11"
+                onClick={() => setAdding("machine")}
+              >
                 {m.spaces_add()}
               </Button>
             </Actions>
@@ -63,7 +78,7 @@ function Spaces() {
 
 function Row({ space }: { space: Space }) {
   const agents = useAgents()
-  const { id, place, grants } = space
+  const { id, place, grants, container } = space
   const holders = agents?.filter((a) => grants.some((g) => g.agentId === a.id))
   return (
     <Link
@@ -73,7 +88,9 @@ function Row({ space }: { space: Space }) {
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate">{place!.name}</span>
-        <span className="caption block truncate text-muted-foreground">{address(place!)}</span>
+        <span className="caption block truncate text-muted-foreground">
+          {container ? m.space_container() : address(place!)}
+        </span>
       </span>
       <span className="flex max-w-1/2 flex-wrap items-center justify-end gap-x-3 gap-y-1">
         {!!holders?.length && (
@@ -93,14 +110,32 @@ function Row({ space }: { space: Space }) {
   )
 }
 
-function Add({ close }: { close(): void }) {
+/** Adds one and goes to its page. */
+function useAdd(make: (place: Place) => Promise<{ spaceId: string }>) {
   const navigate = useNavigate()
-  const add = useAct(async (place: Place) => {
-    const { spaceId } = await api.createSpace({ place })
+  return useAct(async (place: Place) => {
+    const { spaceId } = await make(place)
     // That page would not know it yet.
     await refresh()
     await navigate({ to: "/admin/spaces/$spaceId", params: { spaceId } })
   })
+}
+
+function AddContainer({ close }: { close(): void }) {
+  const add = useAdd(({ name }) => api.createContainer({ name }))
+  return (
+    <PlaceForm
+      container
+      change={add}
+      yes={m.space_container_new()}
+      no={m.provider_not_now()}
+      close={close}
+    />
+  )
+}
+
+function Add({ close }: { close(): void }) {
+  const add = useAdd((place) => api.createSpace({ place }))
   return (
     <PlaceForm change={add} yes={m.provider_connect()} no={m.provider_not_now()} close={close} />
   )

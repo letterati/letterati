@@ -11,8 +11,8 @@ import { type Place, PlaceForm } from "@/space-place"
 import { Button } from "@/ui/button"
 
 export function SettingsPart({ space }: { space: Space }) {
-  const { id: spaceId, enabled, publicKey, hostKeyFingerprint, state } = space
-  const [open, setOpen] = useState<"place" | "key" | "delete">()
+  const { id: spaceId, enabled, publicKey, hostKeyFingerprint, state, container } = space
+  const [open, setOpen] = useState<"place" | "key" | "rebuild" | "delete">()
   const close = () => setOpen(undefined)
   const place = space.place!
   const move = useAct((to: Place) => api.updateSpace({ spaceId, place: to }).then(close))
@@ -24,6 +24,7 @@ export function SettingsPart({ space }: { space: Space }) {
           <div className="px-4.5 py-3.5">
             <PlaceForm
               place={place}
+              container={!!container}
               change={move}
               yes={m.space_save()}
               no={m.space_leave()}
@@ -34,24 +35,49 @@ export function SettingsPart({ space }: { space: Space }) {
             />
           </div>
         ) : (
-          <Setting label={place.name} text={address(place)}>
+          <Setting label={place.name} text={container ? m.space_container() : address(place)}>
             <Button variant="outline" className="max-md:h-11" onClick={() => setOpen("place")}>
               {m.space_change()}
             </Button>
           </Setting>
         )}
-        <Setting label={m.space_connection()} text={m.space_connection_text()}>
+        <Setting
+          label={container ? m.space_state() : m.space_connection()}
+          text={container ? m.space_stop_text() : m.space_connection_text()}
+        >
           <Button
             variant="outline"
             className="max-md:h-11"
             disabled={toggle.isPending}
             onClick={() => toggle.mutate()}
           >
-            {enabled ? m.provider_disconnect() : m.provider_connect()}
+            {container
+              ? enabled
+                ? m.space_stop()
+                : m.space_start()
+              : enabled
+                ? m.provider_disconnect()
+                : m.provider_connect()}
           </Button>
           {toggle.error && <Why reason={refusal(toggle.error)} />}
         </Setting>
-        {open === "key" ? (
+        {container &&
+          (open === "rebuild" ? (
+            <Ask
+              text={m.space_rebuild_ask()}
+              act={() => api.rebuildSpace({ spaceId }).then(close)}
+              yes={m.space_rebuild_yes({ name: place.name })}
+              no={m.space_leave()}
+              close={close}
+            />
+          ) : (
+            <Setting label={m.space_rebuild_title()} text={m.space_rebuild_text()}>
+              <Button variant="outline" className="max-md:h-11" onClick={() => setOpen("rebuild")}>
+                {m.space_rebuild()}
+              </Button>
+            </Setting>
+          ))}
+        {container ? null : open === "key" ? (
           <Ask
             text={m.space_key_new_text()}
             act={() => api.renewSpaceKey({ spaceId }).then(close)}
@@ -145,23 +171,25 @@ function Ask({
 export const deleting = (spaceId: string) => ["delete-space", spaceId]
 
 function Delete({ space, close }: { space: Space; close(): void }) {
-  const { id: spaceId, state } = space
+  const { id: spaceId, state, container } = space
   const name = space.place!.name
   const navigate = useNavigate()
   async function act() {
     const { cleaned } = await api.deleteSpace({ spaceId })
     // On a machine that never let the core in, nothing was left.
     const left = cleaned || isNew(space) ? undefined : name
-    await navigate({ to: "/admin/spaces", state: { left } })
+    await navigate({ to: "/admin/spaces", state: { left, leftContainer: !!container } })
   }
   return (
     <Ask
       text={
-        state === SpaceState.CONNECTED
-          ? m.space_delete_text()
-          : isNew(space)
-            ? m.space_delete_new()
-            : m.space_delete_away()
+        container
+          ? m.space_delete_container()
+          : state === SpaceState.CONNECTED
+            ? m.space_delete_text()
+            : isNew(space)
+              ? m.space_delete_new()
+              : m.space_delete_away()
       }
       act={act}
       actKey={deleting(spaceId)}
@@ -175,7 +203,9 @@ function Delete({ space, close }: { space: Space; close(): void }) {
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    /** The Space just deleted whose machine still has to be freed by hand. */
+    /** The Space just deleted whose machine could not be reached. */
     left?: string
+    /** It was a container, which goes by itself later. */
+    leftContainer?: boolean
   }
 }

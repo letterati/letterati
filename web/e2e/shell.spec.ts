@@ -99,7 +99,7 @@ test("the settings lead to the administration, and that leads back", async ({ pa
   await expect(page.getByText("There are no agents yet.")).toBeVisible()
   await back()
   await open("Spaces")
-  await expect(page.getByText("A Space is a Linux machine")).toBeVisible()
+  await expect(page.getByText("A Space is a place for your agents")).toBeVisible()
   await back()
   await open("Core")
   await expect(page.getByText("Connected", { exact: true })).toBeVisible()

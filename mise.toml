@@ -147,7 +147,18 @@ run = [
   "docker exec letterati-test-postgres psql -q -U postgres -c 'DROP DATABASE IF EXISTS letterati_e2e WITH (FORCE)' -c 'CREATE DATABASE letterati_e2e'",
   "docker exec letterati-test-s3 rm -rf /data/letterati-e2e",
   "pnpm --dir web exec playwright install --only-shell chromium",
-  "pnpm --dir web test:e2e",
+  '''
+# The containers too: a run that was cut off may have left some.
+clean() {
+  of=label=letterati.keeper=letterati-test-machine-e2e
+  docker ps -aq --filter $of | xargs -r docker rm -f >/dev/null
+  docker volume ls -q --filter $of | xargs -r docker volume rm >/dev/null
+  docker network ls -q --filter $of | xargs -r docker network rm >/dev/null
+}
+clean
+trap clean EXIT
+pnpm --dir web test:e2e
+''',
 ]
 
 [tasks.test-e2e.env]

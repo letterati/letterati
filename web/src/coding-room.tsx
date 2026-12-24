@@ -310,6 +310,7 @@ function Trouble({
   const { kind } = problem
   const toRun = !over && !!spaceId && (kind === Problem.SIGNED_OUT || kind === Problem.MISSING)
   const { data } = useStandings(spaceId, toRun)
+  const container = !!useSpaces().data?.spaces.find((s) => s.id === spaceId)?.container
   const standing = standingOf(data?.standings, vendor)
   const command = kind === Problem.MISSING ? standing?.installCommand : standing?.signInCommand
   const { text, todo } = trouble(problem, { name, space, directory })
@@ -326,6 +327,7 @@ function Trouble({
           {detail}
         </p>
       )}
+      {toRun && command && container && <p className="ui">{m.coding_run_host()}</p>}
       {toRun && command && <Command>{command}</Command>}
       {!over && kind === Problem.EXCLUSIVE && (
         <div>
