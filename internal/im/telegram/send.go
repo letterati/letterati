@@ -5,12 +5,12 @@ import (
 	"errors"
 	"html"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/wire"
 )
 
 // Send sends what an agent says as a rich message, which takes the Markdown that
@@ -26,7 +26,7 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 		plain["link_preview_options"] = map[string]any{"is_disabled": true}
 		return t.send(ctx, c, "sendMessage", plain)
 	}
-	answer := t.send(ctx, c, "sendRichMessage", map[string]any{"chat_id": m.To, "rich_message": map[string]any{"markdown": rich(m.Text)}})
+	answer := t.send(ctx, c, "sendRichMessage", map[string]any{"chat_id": m.To, "rich_message": map[string]any{"markdown": im.Paragraphs(m.Text)}})
 	if answer.Outcome == im.Refused && answer.Reason == im.ReasonRejected {
 		answer = t.send(ctx, c, "sendMessage", plain)
 	}
@@ -43,7 +43,7 @@ func (t *Telegram) send(ctx context.Context, c im.Connection, method string, par
 	}
 	r, ok := errors.AsType[*refusal](err)
 	if !ok {
-		if _, never := errors.AsType[unheard](err); never {
+		if _, never := errors.AsType[wire.Unheard](err); never {
 			return im.Answer{Outcome: im.NotNow}
 		}
 		return im.Answer{Outcome: im.Unknown}
@@ -60,48 +60,4 @@ func (t *Telegram) send(ctx context.Context, c im.Connection, method string, par
 		return im.Answer{Outcome: im.NotNow}
 	}
 	return no
-}
-
-var (
-	// special begins a line that Markdown does not take for more of the one
-	// before it: a list, a quotation, a heading, a table or a block of code.
-	special = regexp.MustCompile("^\\s*([-*+] |[0-9]+[.)] |>|#{1,6} |\\||```|~~~)")
-	// under is the line below the head of a table.
-	under = regexp.MustCompile(`^[\s|:-]*-[\s|:-]*$`)
-)
-
-// rich is Markdown as a rich message wants it. There a single line break is no
-// more than a space, but whoever writes in a chat means it, so it becomes a new
-// paragraph. A picture would be fetched and sent, and is only words here.
-func rich(text string) string {
-	lines := strings.Split(text, "\n")
-	var out strings.Builder
-	fence, table := "", false
-	for i, l := range lines {
-		if i > 0 {
-			out.WriteByte('\n')
-			before := lines[i-1]
-			switch {
-			case fence != "", l == "", strings.TrimSpace(before) == "", table && strings.Contains(l, "|"):
-			case strings.Contains(l, "|") && under.MatchString(l):
-			case special.MatchString(before) && (special.MatchString(l) || strings.HasPrefix(l, "  ")):
-			default:
-				out.WriteByte('\n')
-			}
-		}
-		if mark := strings.TrimSpace(l); fence != "" {
-			if strings.HasPrefix(mark, fence) && strings.Trim(mark, fence[:1]) == "" {
-				fence = ""
-			}
-		} else if strings.HasPrefix(mark, "```") || strings.HasPrefix(mark, "~~~") {
-			if n := len(mark) - len(strings.TrimLeft(mark, mark[:1])); !strings.Contains(mark[n:], "`") {
-				fence = mark[:n]
-			}
-		} else {
-			l = strings.ReplaceAll(l, "![", `!\[`)
-		}
-		table = strings.Contains(l, "|") && (table || under.MatchString(l))
-		out.WriteString(l)
-	}
-	return out.String()
 }

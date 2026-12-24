@@ -1,8 +1,8 @@
 // Package telegram is the adapter of internal/im for Telegram: a bot, over the
 // Bot API (https://core.telegram.org/bots/api).
 //
-// The API has a bot's token in its addresses, and Go's HTTP client puts the
-// address into its errors. No error leaves this package with either in it.
+// The API has a bot's token in its addresses. No error leaves this package with
+// it, or with the address, in it (internal/im/wire).
 package telegram
 
 import (
@@ -11,9 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/http/httptrace"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -22,6 +20,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/wire"
 )
 
 // Platform is what Telegram is called in the database.
@@ -49,12 +48,7 @@ type Telegram struct {
 // New returns an adapter that finds the API at an address. The proxy settings of
 // the environment apply.
 func New(api string) *Telegram {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	return &Telegram{strings.TrimRight(api, "/"), &http.Client{
-		Transport: transport,
-		// Another address would be told the first one, and the token with it.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	return &Telegram{strings.TrimRight(api, "/"), wire.Client()}
 }
 
 // Name is what users call it.
@@ -114,13 +108,8 @@ type refusal struct {
 
 func (r *refusal) Error() string { return fmt.Sprintf("telegram: %d %s", r.Code, r.Description) }
 
-// unheard is an error before Telegram could be asked at all.
-type unheard struct{ error }
-
-func (u unheard) Unwrap() error { return u.error }
-
 // call asks the API one thing. It returns a *refusal when Telegram says no, and
-// unheard when it was not asked; after any other error it may have been.
+// wire.Unheard when it was not asked; after any other error it may have been.
 func (t *Telegram) call(ctx context.Context, token, method string, params, result any) error {
 	if !tokens.MatchString(token) {
 		return &refusal{Code: http.StatusUnauthorized, Description: "this is not a token"}
@@ -138,30 +127,14 @@ func (t *Telegram) call(ctx context.Context, token, method string, params, resul
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	// The client asks for a second connection only when it knows that nothing was
-	// taken over the first, such as an old one that Telegram had closed.
-	connected := false
-	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		GetConn: func(string) { connected = false },
-		GotConn: func(httptrace.GotConnInfo) { connected = true },
-	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.api+"/bot"+token+"/"+method, bytes.NewReader(body))
 	if err != nil {
-		return unheard{errors.New("telegram: " + method + ": the address of the API is not valid")}
+		return wire.Never(errors.New("telegram: " + method + ": the address of the API is not valid"))
 	}
 	req.Header.Set("Content-Type", "application/json")
-	res, err := t.http.Do(req)
+	res, raw, err := wire.Ask(t.http, req, maxAnswer, token)
 	if err != nil {
-		err = fmt.Errorf("telegram: %s: %w", method, bare(err, token))
-		if !connected {
-			return unheard{err}
-		}
-		return err
-	}
-	defer func() { _ = res.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
-	if err != nil {
-		return fmt.Errorf("telegram: %s: %w", method, bare(err, token))
+		return fmt.Errorf("telegram: %s: %w", method, err)
 	}
 	var answer struct {
 		OK     bool            `json:"ok"`
@@ -176,32 +149,13 @@ func (t *Telegram) call(ctx context.Context, token, method string, params, resul
 		return fmt.Errorf("telegram: %s: no answer of the Bot API's: %s", method, res.Status)
 	}
 	if !answer.OK {
-		answer.Description = strings.ReplaceAll(answer.Description, token, "…")
+		answer.Description = wire.Hide(answer.Description, token)
 		return &answer.refusal
 	}
 	if err := json.Unmarshal(answer.Result, result); err != nil {
 		return fmt.Errorf("telegram: %s: read the answer: %w", method, err)
 	}
 	return nil
-}
-
-// bare is an error of the HTTP client's without the address it asked. What is
-// within may still tell of it, so it is only text from here on, but for whether
-// the caller gave up.
-func bare(err error, token string) error {
-	if e, ok := errors.AsType[*url.Error](err); ok {
-		err = e.Err
-	}
-	for _, known := range []error{context.Canceled, context.DeadlineExceeded} {
-		if errors.Is(err, known) {
-			return known
-		}
-	}
-	text := err.Error()
-	for _, secret := range []string{token, url.PathEscape(token), url.QueryEscape(token)} {
-		text = strings.ReplaceAll(text, secret, "…")
-	}
-	return errors.New(text)
 }
 
 // trouble is what an error says about the bot, where it does.
