@@ -40,7 +40,7 @@ type Route struct {
 	// Stuck says that the platform does not let the account in now.
 	Stuck bool
 
-	account uuid.UUID
+	account, agent uuid.UUID
 }
 
 const (
@@ -87,26 +87,44 @@ func (s *Service) Route(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID)
 		if r.PeerID == nil {
 			return Route{Why: WhyUnpaired, Platform: via.Name}, nil
 		}
-		return Route{Via: &via, Platform: via.Name, Stuck: r.Problem != "", account: r.ID}, nil
+		return Route{Via: &via, Platform: via.Name, Stuck: r.Problem != "", account: r.ID, agent: agent}, nil
 	}
 	return Route{Why: WhyDisconnected, Platform: from.Name}, nil
 }
 
 // Queue writes down what is to be sent of something an agent said, in the
-// transaction that says it.
-func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, event int64, text string) error {
+// transaction that says it: its words, and then a line of the core's that names
+// the files, since those themselves are only on the web.
+func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, event int64, text string, files []events.File) error {
 	if to.Via == nil {
 		return nil
 	}
-	for i, part := range Split(text, s.Adapters[to.Via.Platform].Limits()) {
-		if err := dbq.New(tx).AddOutgoing(ctx, dbq.AddOutgoingParams{
-			AccountID: to.account, EventID: &event, Key: fmt.Sprintf("event:%d:%d", event, i), Text: part, Now: s.Clock.Now(),
-		}); err != nil {
+	q, limits := dbq.New(tx), s.Adapters[to.Via.Platform].Limits()
+	add := func(key, text string) error {
+		if err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: to.account, EventID: &event, Key: key, Text: text, Now: s.Clock.Now()}); err != nil {
 			return fmt.Errorf("write down what is to be sent: %w", err)
 		}
+		return nil
 	}
-	return nil
+	if text != "" {
+		for i, part := range Split(text, limits) {
+			if err := add(fmt.Sprintf("event:%d:%d", event, i), part); err != nil {
+				return err
+			}
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	a, err := q.AgentOnIM(ctx, to.agent)
+	if err != nil {
+		return fmt.Errorf("whose files these are: %w", err)
+	}
+	return add(filesKey(event), filesLine(a.Language, a.Name, files, limits))
 }
+
+// filesKey is that of the line which names the files of something an agent said.
+func filesKey(event int64) string { return fmt.Sprintf("event:%d:files", event) }
 
 // tell writes down something the core says, once for a key; to nobody in
 // particular for whoever is paired. It is no event, and no agent knows of it.
@@ -195,7 +213,7 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	ctx = context.WithoutCancel(ctx)
 	answer := Answer{Outcome: Refused, Reason: ReasonUnpaired}
 	if to != "" {
-		answer = adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, Text: o.Text, System: o.EventID == nil})
+		answer = adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, Text: o.Text, System: o.EventID == nil || o.Key == filesKey(*o.EventID)})
 	}
 	o.Tries++
 	maybe := o.AskedAt != nil

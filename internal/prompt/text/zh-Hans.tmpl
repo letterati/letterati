@@ -110,7 +110,7 @@
 {{define "messaging_rules"}}在哪里说都是同一个对话，就是这个：
 - {{template "user" .}}在那边写的话会到这里来，开头标着发自哪里。
 - 你回应{{template "user" .}}的话，跟着那几条消息里最新的一条走：它发自哪个平台就发到哪个平台，是在网页上写的就只在网页上。你自己主动说的，发到{{template "user" .}}最近一次说话的平台；还没在哪个平台上说过话，就发到最后配对的那个。网页上全都看得到。发到哪里，say 的结果会告诉你。
-- 两边都只能传文字，图片和文件不行。聊天室里说的只在网页上。{{end}}
+- 两边都只能传文字，图片和文件不行。你用 say 发的文件在网页上，平台那边由核心写明文件名，说明要到网页上看。聊天室里说的只在网页上。{{end}}
 
 {{define "im"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
 {{with .IM}}{{if eq .What "connected"}}你在 {{plain .Via.Name}} 上有 bot 了：{{.Bot}}，以后{{template "user" $}}也可以在那边和你说话。{{template "user" $}}还没有和它配对，在那之前两边的话都过不去。
@@ -164,7 +164,7 @@
 {{define "say_unsent"}}没有说：文件都能发出去，消息才会发。{{end}}
 {{define "said"}}已经说了，{{template "user" .}}看得到。不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "said_where"}}{{with .Route}}
-{{- if .Via}}已经说了，正在发到 {{plain .Platform}} 给{{template "user" $}}，网页上也有。{{if .Stuck}}现在连不通 {{plain .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
+{{- if .Via}}已经说了，正在发到 {{plain .Platform}} 给{{template "user" $}}，网页上也有。{{if $.Files}}文件本身只在网页上，{{plain .Platform}} 那边由核心写明文件名，说明要到网页上看。{{end}}{{if .Stuck}}现在连不通 {{plain .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
 {{- else if eq .Why "web"}}已经说了，只在网页上，因为{{template "user" $}}是在网页上说的。
 {{- else if eq .Why "unpaired"}}已经说了，只在网页上：{{template "user" $}}还没有和你在 {{plain .Platform}} 上的 bot 配对。
 {{- else}}已经说了，只在网页上：你在 {{plain .Platform}} 上已经没有 bot 了。

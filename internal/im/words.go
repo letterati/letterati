@@ -1,6 +1,10 @@
 package im
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/letterati/letterati/internal/events"
+)
 
 // What the core itself says on a platform. No model reads these, so they are not
 // in internal/prompt; they are in the language an agent is spoken to in, which is
@@ -9,6 +13,9 @@ const (
 	sayPaired    = "paired"
 	sayLinkOver  = "link_over"
 	sayOnlyWords = "only_words"
+	// sayFiles is followed by the names of the files, with sayAnd between them.
+	sayFiles = "files"
+	sayAnd   = "and"
 	// sayTrouble is followed by the kind of a model's error.
 	sayTrouble = "trouble_"
 )
@@ -18,6 +25,8 @@ var said = map[string]map[string]string{
 		sayPaired:    "Paired with {agent}. What you write here is part of your main conversation with {agent}, the same one as in Letterati on the web. Only text gets across.",
 		sayLinkOver:  "This link has been used already, or is too old. A new one can be made in Letterati, under Administration → Messaging.",
 		sayOnlyWords: "This was not passed on to {agent}. Only text you write yourself gets across for now, no pictures, files, voice messages or forwarded messages.",
+		sayFiles:     "Sent by {agent}, to be seen in Letterati on the web: ",
+		sayAnd:       ", ",
 
 		sayTrouble:                   "{agent} cannot answer: something went wrong. It tries again by itself. Letterati on the web shows more.",
 		sayTrouble + "not_connected": "{agent} cannot answer: no model is chosen. One can be chosen in Letterati, under Administration → Models. {agent} answers after that.",
@@ -30,6 +39,8 @@ var said = map[string]map[string]string{
 		sayPaired:    "已与 {agent} 配对。在这里写的话，和网页上你们的主对话是同一个对话。只能传文字。",
 		sayLinkOver:  "这个链接已经用过，或者过期了。可以在 Letterati 的「管理后台 → IM」里重新生成。",
 		sayOnlyWords: "这条没有传给 {agent}。目前只能传你自己写的文字，图片、文件、语音和转发的消息都不行。",
+		sayFiles:     "{agent} 发了文件，在 Letterati 的网页上看：",
+		sayAnd:       "、",
 
 		sayTrouble:                   "{agent} 现在回答不了：出了问题。它会自己再试，网页上有详细情况。",
 		sayTrouble + "not_connected": "{agent} 现在回答不了：还没有选模型。在 Letterati 的「管理后台 → 模型」里选好以后，它就会回答。",
@@ -50,4 +61,34 @@ func words(language, what, agent string) string {
 		text = in[sayTrouble]
 	}
 	return strings.ReplaceAll(text, "{agent}", agent)
+}
+
+// maxFileName is how many characters of a file's name are shown on a platform.
+const maxFileName = 60
+
+// filesLine names files that are only on the web. All of them are named, so the
+// names become shorter when the platform would not take the line otherwise. At
+// their shortest it is little more than a hundred characters long, which every
+// platform takes.
+func filesLine(language, agent string, files []events.File, l Limits) string {
+	for most := maxFileName; ; most /= 2 {
+		names := make([]string, len(files))
+		for i, f := range files {
+			names[i] = shorter(f.Name, most)
+		}
+		line := words(language, sayFiles, agent) + strings.Join(names, words(language, sayAnd, agent))
+		if most <= 4 || l.Size(line) <= l.Text {
+			return line
+		}
+	}
+}
+
+// shorter takes characters out of the middle of a name, since its ending says
+// what it is.
+func shorter(name string, most int) string {
+	r := []rune(name)
+	if len(r) <= most {
+		return name
+	}
+	return string(r[:most/2]) + "…" + string(r[len(r)-(most-most/2-1):])
 }

@@ -110,7 +110,7 @@ To {{.To}}
 {{define "messaging_rules"}}It is all one conversation, this one:
 - What {{template "user" .}} writes there comes here, and is marked with where it was written.
 - What you say in answer to {{template "user" .}} goes to where the latest of those messages came from: to that platform, or, if it was written on the web, nowhere else. What you say of your own accord goes to the platform {{template "user" .}} last wrote on, or else was paired on last. All of it stands on the web as well. The result of say tells where it goes.
-- Only text gets across, in both directions: no pictures and no files. What is said in rooms stays on the web.{{end}}
+- Only text gets across, in both directions: no pictures and no files. Files you send with say are on the web; on the platform the core just names them and says where to see them. What is said in rooms stays on the web.{{end}}
 
 {{define "im"}}[{{.When}}, a note from the core, not something {{template "user" .}} said]
 {{with .IM}}{{if eq .What "connected"}}You have a bot on {{plain .Via.Name}} now, {{.Bot}}, so that {{template "user" $}} can talk with you there too. {{template "user" $}} is not paired with it yet; until then nothing gets across.
@@ -164,7 +164,7 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "say_unsent"}}Not said, since a message goes only with all of its files.{{end}}
 {{define "said"}}Said; {{template "user" .}} can see it. Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "said_where"}}{{with .Route}}
-{{- if .Via}}Said. It is being sent to {{template "user" $}} on {{plain .Platform}}, and stands on the web as well.{{if .Stuck}} Nothing gets through to {{plain .Platform}} at the moment. It is tried again for a day, and you are told if it does not arrive.{{end}}
+{{- if .Via}}Said. It is being sent to {{template "user" $}} on {{plain .Platform}}, and stands on the web as well.{{if $.Files}} The files themselves are on the web only: on {{plain .Platform}} the core just names them and says where to see them.{{end}}{{if .Stuck}} Nothing gets through to {{plain .Platform}} at the moment. It is tried again for a day, and you are told if it does not arrive.{{end}}
 {{- else if eq .Why "web"}}Said, on the web only, since that is where {{template "user" $}} wrote.
 {{- else if eq .Why "unpaired"}}Said, on the web only: {{template "user" $}} is not paired with your bot on {{plain .Platform}}.
 {{- else}}Said, on the web only: you have no bot on {{plain .Platform}} any more.

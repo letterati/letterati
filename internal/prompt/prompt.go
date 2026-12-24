@@ -248,8 +248,11 @@ func (v Voice) Messaging(on []im.Platform) string {
 	return v.write("messaging", words{Platforms: on})
 }
 
-// Sent tells the agent where something goes that it said.
-func (v Voice) Sent(r im.Route) string { return v.write("said_where", words{Route: r}) }
+// Sent tells the agent where something goes that it said, and what becomes of the
+// files that went with it.
+func (v Voice) Sent(r im.Route, files []events.File) string {
+	return v.write("said_where", words{Route: r, Files: files})
+}
 
 // Nap tells the agent that it may look back, and how many characters its list
 // has.

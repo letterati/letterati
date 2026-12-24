@@ -287,7 +287,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return "", false, err
 		}
 		if route != (im.Route{}) {
-			return w.voice.Sent(route), true, w.r.IM.Queue(w.ctx, tx, route, res.Event, text)
+			return w.voice.Sent(route, with), true, w.r.IM.Queue(w.ctx, tx, route, res.Event, text, with)
 		}
 		return told(res, nil)
 	case toolOpenRoom:
