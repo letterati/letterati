@@ -39,4 +39,8 @@ message WatchResponse {
   repeated Room rooms = 7;
   // The number of the last migration the database has.
   int64 migration = 8;
+  // Another number than before means that something about the agents' messaging
+  // accounts, or about what was sent there, is not as it was: a page that shows
+  // them asks IMService again.
+  int64 im = 9;
 }

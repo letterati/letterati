@@ -15,6 +15,8 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
@@ -41,6 +43,9 @@ type Options struct {
 	Coding *codingagent.Host
 	Runner *wake.Runner
 	Spaces *space.Manager
+	IM     *im.Service
+	// Telegram checks the bots that are to be connected.
+	Telegram *telegram.Telegram
 	// Bell rings when there is something new for the pages that watch.
 	Bell *bell.Bell
 	// CookieName is the session cookie's. Cookies ignore ports, so two
@@ -63,6 +68,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewConversationServiceHandler(&conversationService{o}, with))
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
 	mux.Handle(letterativ1connect.NewCodingAgentServiceHandler(&codingAgentService{o}, with))
+	mux.Handle(letterativ1connect.NewIMServiceHandler(&imService{o}, with))
 	mux.Handle(letterativ1connect.NewMemoryServiceHandler(&memoryService{o}, with))
 	mux.Handle(letterativ1connect.NewReminderServiceHandler(&reminderService{o}, with))
 	mux.Handle(letterativ1connect.NewModelServiceHandler(&modelService{o}, with))
