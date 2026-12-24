@@ -274,7 +274,6 @@ type piLine struct {
 
 	// The answer to a command.
 	ID      json.RawMessage `json:"id"`
-	Command string          `json:"command"`
 	Success bool            `json:"success"`
 	Error   string          `json:"error"`
 	Data    struct {

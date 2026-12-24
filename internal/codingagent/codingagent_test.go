@@ -675,7 +675,7 @@ func TestMuchOutput(t *testing.T) {
 func TestLookAround(t *testing.T) {
 	d := newDesk(t)
 	found, recent, err := d.host.LookAround(t.Context(), d.ID, false)
-	if err != nil || len(found) != 3 || found[0].Vendor != "codex" || found[0].Failure == "" || !found[1].Installed || found[1].Version != "toy 1" || len(recent) != 0 {
+	if err != nil || len(found) != 4 || found[0].Vendor != "codex" || found[0].Failure == "" || !found[1].Installed || found[1].Version != "toy 1" || len(recent) != 0 {
 		t.Errorf("found %+v %v %v", found, recent, err)
 	}
 	// What was found is remembered for a while, unless something failed.
@@ -687,7 +687,7 @@ func TestLookAround(t *testing.T) {
 		}
 		return found[0].Version
 	}
-	d.drivers["codex"], d.drivers["antigravity"] = toy{}, toy{}
+	d.drivers["codex"], d.drivers["antigravity"], d.drivers["pi"] = toy{}, toy{}, toy{}
 	if got := look(false); got != "toy 1" {
 		t.Errorf("then there is %q", got)
 	}
