@@ -219,6 +219,10 @@ const (
 	// Nobody was paired any more, or the account was gone, before it was sent.
 	Undelivered_REASON_UNPAIRED     Undelivered_Reason = 5
 	Undelivered_REASON_DISCONNECTED Undelivered_Reason = 6
+	// The account may not send files. Another one of the user's may.
+	Undelivered_REASON_UNALLOWED Undelivered_Reason = 7
+	// The file is not in the storage any more.
+	Undelivered_REASON_GONE Undelivered_Reason = 8
 )
 
 // Enum value maps for Undelivered_Reason.
@@ -231,6 +235,8 @@ var (
 		4: "REASON_LATE",
 		5: "REASON_UNPAIRED",
 		6: "REASON_DISCONNECTED",
+		7: "REASON_UNALLOWED",
+		8: "REASON_GONE",
 	}
 	Undelivered_Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":  0,
@@ -240,6 +246,8 @@ var (
 		"REASON_LATE":         4,
 		"REASON_UNPAIRED":     5,
 		"REASON_DISCONNECTED": 6,
+		"REASON_UNALLOWED":    7,
+		"REASON_GONE":         8,
 	}
 )
 
@@ -1330,7 +1338,9 @@ type Undelivered struct {
 	EventId int64                  `protobuf:"varint,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	Reason  Undelivered_Reason     `protobuf:"varint,2,opt,name=reason,proto3,enum=letterati.v1.Undelivered_Reason" json:"reason,omitempty"`
 	// What the platform said.
-	Detail        string `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	Detail string `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	// The name of the file that this is about; empty for the words of the message.
+	File          string `protobuf:"bytes,4,opt,name=file,proto3" json:"file,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1382,6 +1392,13 @@ func (x *Undelivered) GetReason() Undelivered_Reason {
 func (x *Undelivered) GetDetail() string {
 	if x != nil {
 		return x.Detail
+	}
+	return ""
+}
+
+func (x *Undelivered) GetFile() string {
+	if x != nil {
+		return x.File
 	}
 	return ""
 }
@@ -1461,11 +1478,12 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x16ListUndeliveredRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\"P\n" +
 	"\x17ListUndeliveredResponse\x125\n" +
-	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\x99\x02\n" +
+	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\xd4\x02\n" +
 	"\vUndelivered\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\x03R\aeventId\x128\n" +
 	"\x06reason\x18\x02 \x01(\x0e2 .letterati.v1.Undelivered.ReasonR\x06reason\x12\x16\n" +
-	"\x06detail\x18\x03 \x01(\tR\x06detail\"\x9c\x01\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\x12\x12\n" +
+	"\x04file\x18\x04 \x01(\tR\x04file\"\xc3\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_BLOCKED\x10\x01\x12\x13\n" +
@@ -1473,7 +1491,9 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x0eREASON_UNKNOWN\x10\x03\x12\x0f\n" +
 	"\vREASON_LATE\x10\x04\x12\x13\n" +
 	"\x0fREASON_UNPAIRED\x10\x05\x12\x17\n" +
-	"\x13REASON_DISCONNECTED\x10\x06*\xbb\x01\n" +
+	"\x13REASON_DISCONNECTED\x10\x06\x12\x14\n" +
+	"\x10REASON_UNALLOWED\x10\a\x12\x0f\n" +
+	"\vREASON_GONE\x10\b*\xbb\x01\n" +
 	"\tIMProblem\x12\x1a\n" +
 	"\x16IM_PROBLEM_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12IM_PROBLEM_REFUSED\x10\x01\x12\x18\n" +

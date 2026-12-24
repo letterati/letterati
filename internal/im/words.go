@@ -10,9 +10,15 @@ import (
 // in internal/prompt; they are in the language an agent is spoken to in, which is
 // that of the Web UI.
 const (
-	sayPaired    = "paired"
-	sayLinkOver  = "link_over"
-	sayOnlyWords = "only_words"
+	sayPaired   = "paired"
+	sayLinkOver = "link_over"
+	// What did not get to the agent: something that is neither words nor a file, or
+	// a file that is too big for the platform, too big for the core, or could not be
+	// fetched.
+	sayOther      = "other"
+	sayTooBig     = "too_big"
+	sayTooBigHere = "too_big_here"
+	sayLost       = "lost"
 	// sayFiles is followed by the names of the files, with sayAnd between them.
 	sayFiles = "files"
 	sayAnd   = "and"
@@ -22,11 +28,14 @@ const (
 
 var said = map[string]map[string]string{
 	"en": {
-		sayPaired:    "Paired with {agent}. What you write here is part of your main conversation with {agent}, the same one as in Letterati on the web. Only text gets across.",
-		sayLinkOver:  "This link has been used already, or is too old. A new one can be made in Letterati, under Administration → Messaging.",
-		sayOnlyWords: "This was not passed on to {agent}. Only text you write yourself gets across for now, no pictures, files, voice messages or forwarded messages.",
-		sayFiles:     "Sent by {agent}, to be seen in Letterati on the web: ",
-		sayAnd:       ", ",
+		sayPaired:     "Paired with {agent}. What you write here is part of your main conversation with {agent}, the same one as in Letterati on the web.",
+		sayLinkOver:   "This link has been used already, or is too old. A new one can be made in Letterati, under Administration → Messaging.",
+		sayOther:      "This was not passed on to {agent}. Only text, pictures, files and voice messages of your own get across, no forwarded messages, stickers and the like.",
+		sayTooBig:     "This was not passed on to {agent}: it is too big to come from here. You can send it in Letterati on the web.",
+		sayTooBigHere: "This was not passed on to {agent}: the file is bigger than Letterati takes.",
+		sayLost:       "This was not passed on to {agent}: the file could not be fetched. Please send it again.",
+		sayFiles:      "Sent by {agent}, to be seen in Letterati on the web: ",
+		sayAnd:        ", ",
 
 		sayTrouble:                   "{agent} cannot answer: something went wrong. It tries again by itself. Letterati on the web shows more.",
 		sayTrouble + "not_connected": "{agent} cannot answer: no model is chosen. One can be chosen in Letterati, under Administration → Models. {agent} answers after that.",
@@ -36,11 +45,14 @@ var said = map[string]map[string]string{
 		sayTrouble + "unavailable":   "{agent} cannot answer yet: the model provider cannot be reached. It tries again by itself.",
 	},
 	"zh-Hans": {
-		sayPaired:    "已与 {agent} 配对。在这里写的话，和网页上你们的主对话是同一个对话。只能传文字。",
-		sayLinkOver:  "这个链接已经用过，或者过期了。可以在 Letterati 的「管理后台 → IM」里重新生成。",
-		sayOnlyWords: "这条没有传给 {agent}。目前只能传你自己写的文字，图片、文件、语音和转发的消息都不行。",
-		sayFiles:     "{agent} 发了文件，在 Letterati 的网页上看：",
-		sayAnd:       "、",
+		sayPaired:     "已与 {agent} 配对。在这里写的话，和网页上你们的主对话是同一个对话。",
+		sayLinkOver:   "这个链接已经用过，或者过期了。可以在 Letterati 的「管理后台 → IM」里重新生成。",
+		sayOther:      "这条没有传给 {agent}。只能传你自己发的文字、图片、文件和语音，转发的消息、贴纸这类不行。",
+		sayTooBig:     "这条没有传给 {agent}：太大了，从这里传不过去。请到 Letterati 的网页上发。",
+		sayTooBigHere: "这条没有传给 {agent}：文件超过了 Letterati 能收的大小。",
+		sayLost:       "这条没有传给 {agent}：文件没能取到，请再发一次。",
+		sayFiles:      "{agent} 发了文件，在 Letterati 的网页上看：",
+		sayAnd:        "、",
 
 		sayTrouble:                   "{agent} 现在回答不了：出了问题。它会自己再试，网页上有详细情况。",
 		sayTrouble + "not_connected": "{agent} 现在回答不了：还没有选模型。在 Letterati 的「管理后台 → 模型」里选好以后，它就会回答。",
@@ -66,10 +78,10 @@ func words(language, what, agent string) string {
 // maxFileName is how many characters of a file's name are shown on a platform.
 const maxFileName = 60
 
-// filesLine names files that are only on the web. All of them are named, so the
-// names become shorter when the platform would not take the line otherwise. At
-// their shortest it is little more than a hundred characters long, which every
-// platform takes.
+// filesLine names files that are only on the web, since the platform does not take
+// them. All of them are named, so the names become shorter when the platform would
+// not take the line otherwise. At their shortest it is little more than a hundred
+// characters long, which every platform takes.
 func filesLine(language, agent string, files []events.File, l Limits) string {
 	for most := maxFileName; ; most /= 2 {
 		names := make([]string, len(files))

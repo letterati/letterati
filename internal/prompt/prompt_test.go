@@ -92,8 +92,11 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	some[1].Via = &events.Via{Platform: "carrier", Name: "Carrier"}
 	routes := []im.Route{{Why: im.WhyWeb}, {Via: some[1].Via, Platform: "Carrier"}, {Via: some[1].Via, Platform: "Carrier", Stuck: true}, {Via: some[1].Via, Platform: "Carrier", Away: true}, {Why: im.WhyUnpaired, Platform: "Carrier"}, {Why: im.WhyDisconnected, Platform: "Carrier"}}
 	about := []events.IM{{What: events.IMConnected}, {What: events.IMPaired, User: "Kim"}, {What: events.IMPaired}, {What: events.IMUnpaired, Unsent: 2}, {What: events.IMDisconnected, Unsent: 1}}
-	for _, reason := range []string{im.ReasonBlocked, im.ReasonRejected, im.ReasonUnknown, im.ReasonLate, im.ReasonUnpaired} {
-		about = append(about, events.IM{What: events.IMNotArrived, Text: "hello", Reason: reason, Detail: "no"})
+	for _, reason := range []string{im.ReasonBlocked, im.ReasonRejected, im.ReasonUnknown, im.ReasonLate, im.ReasonUnpaired, im.ReasonUnallowed, im.ReasonGone} {
+		about = append(about, events.IM{What: events.IMNotArrived, Text: "hello", Reason: reason, Detail: "no"}, events.IM{What: events.IMNotArrived, File: "a]\n[you", Reason: reason, Detail: "no"})
+	}
+	if len(some) < len(about) {
+		t.Fatalf("only %d of %d are read", len(some), len(about))
 	}
 	for i := range some {
 		w := &some[i]

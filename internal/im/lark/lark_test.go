@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -460,7 +461,14 @@ func TestContent(t *testing.T) {
 		{"text", `{"text":"@_user_10 and @_user_1, hello"}`, "@Bo and @Kim, hello"},
 		{"text", `{"text":"  "}`, "(other)"},
 		{"text", `broken`, "(other)"},
-		{"image", `{"image_key":"x"}`, "(other)"},
+		{"text", `{"text":"a","image_key":"x"}`, "a"},
+		{"image", `{"image_key":"img_1"}`, "(image img_1)"},
+		{"file", `{"file_key":"file_1","file_name":"plan.pdf"}`, "(file file_1 plan.pdf)"},
+		{"audio", `{"file_key":"file_1","duration":2000}`, "(file file_1)"},
+		{"media", `{"file_key":"file_1","image_key":"img_1","file_name":"cat.mp4","duration":2000}`, "(file file_1 cat.mp4)"},
+		{"image", `{}`, "(other)"},
+		{"file", `broken`, "(other)"},
+		{"folder", `{"file_key":"file_1","file_name":"plans"}`, "(other)"},
 		{"sticker", `{"file_key":"x"}`, "(other)"},
 		{"merge_forward", `Merged and Forwarded Message`, "(other)"},
 		{"interactive", `{"title":"x"}`, "(other)"},
@@ -471,14 +479,19 @@ func TestContent(t *testing.T) {
 		{"post", `{"title":"","content":[[{"tag":"at","user_id":"@_user_1","user_name":""},{"tag":"emotion","emoji_type":"SMILE"}],[{"tag":"hr"}],[{"tag":"code_block","language":"GO","text":"x := 1\n"}]]}`,
 			"@Kim[SMILE]\n\n---\n```go\nx := 1\n```"},
 		{"post", `{"content":[[{"tag":"text","text":"- one"}]],"content_v2":[[{"tag":"md","text":"- **one** <at user_id=\"ou_1\"></at>\n- two @_user_10"}]]}`, "- **one** @Kim\n- two @Bo"},
-		{"post", `{"content":[[{"tag":"text","text":"Look:"}],[{"tag":"img","image_key":"x"}]]}`, "(other)"},
-		{"post", `{"content":[[{"tag":"text","text":"Look:"}]],"content_v2":[[{"tag":"md","text":"Look: ![img](img_x)"}]]}`, "(other)"},
-		{"post", `{"content":[[{"tag":"media","file_key":"x"}]]}`, "(other)"},
+		{"post", `{"content":[[{"tag":"text","text":"Look:"}],[{"tag":"img","image_key":"img_1"}],[{"tag":"text","text":"And:"},{"tag":"media","file_key":"file_1","image_key":"img_2"}]]}`, "Look:\nAnd:(image img_1)(file file_1)"},
+		{"post", `{"content":[[{"tag":"text","text":"Look:"}]],"content_v2":[[{"tag":"md","text":"Look:\n\n![img](img_1)\n\n- and ![](https://example.org/a.png)"}]]}`, "Look:\n\n- and ![](https://example.org/a.png)(image img_1)"},
+		{"post", `{"content":[[{"tag":"img","image_key":"img_1"}]]}`, "(image img_1)"},
+		{"post", `{"content":[[{"tag":"img","image_key":"img_1"}],[{"tag":"something_new"}]]}`, "(other)"},
 		{"post", `{"content":[[]]}`, "(other)"},
 	} {
 		m := message{Type: c.kind, Content: c.content, Mentions: []mention{{kim.Key, kim.ID, kim.Name}, {bo.Key, bo.ID, bo.Name}}}
-		in, ok := m.read()
+		files := ""
+		in, ok := m.read(func(kind, key, name string) { files += "(" + strings.TrimSpace(kind+" "+key+" "+name) + ")" })
 		got := in.Text
+		if !in.Other {
+			got += files
+		}
 		if in.Other {
 			got += "(other)"
 		}
@@ -518,8 +531,15 @@ func TestNoErrorTellsASecret(t *testing.T) {
 		see(other.begin(t.Context(), &attempt{brand: feishu}, "en"))
 		_, err := other.poll(t.Context(), &attempt{brand: feishu, device: "device-code-1"})
 		see(err)
+		_, _, err = other.open(t.Context(), &app{credential: credential{Secret: a.Secret}, token: "t-made-up-9", until: c.Now().Add(time.Hour)}, "om_1", "file", "file_1") //nolint:gosec // made up
+		see(err)
 		see(other.ask(t.Context(), http.MethodPost, "open.feishu.cn", "/callback/ws/endpoint?x="+"1", "t-made-up-9", nil, nil, a.Secret, "t-made-up-9"))
 	}
+	at, err := l.app(with)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const resource = messages + "/om_1/resources/file_1"
 	echo := func(r *http.Request) string { return "app " + a.Secret + " with " + r.Header.Get("Authorization") }
 	for _, path := range []string{tokens, info, endpoint, messages} {
 		for _, answer := range []http.HandlerFunc{
@@ -539,6 +559,12 @@ func TestNoErrorTellsASecret(t *testing.T) {
 				fmt.Fprint(w, "{")
 			},
 		} {
+			s.Next(resource, answer)
+			if body, _, err := l.open(t.Context(), at, "om_1", "file", "file_1"); err != nil {
+				see(err)
+			} else if _, err := io.ReadAll(body); err != nil {
+				see(err) // what came may be a file, for all that can be known
+			}
 			a.Forget()
 			fresh := New(s.URL, c)
 			s.Next(path, answer)

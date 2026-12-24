@@ -1,6 +1,6 @@
 import { once } from "node:events"
-import { createServer, type ServerResponse } from "node:http"
-import { json } from "node:stream/consumers"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import { buffer } from "node:stream/consumers"
 
 /** Where the core is told to find Telegram. */
 export const port = 57881
@@ -16,26 +16,45 @@ interface Asked {
   timeout?: number
   text?: string
   rich_message?: { markdown: string }
+  file_id?: string
+  photo?: File
+  document?: File
 }
 
 const no = (res: ServerResponse, error_code: number, description: string) =>
   res.writeHead(error_code).end(JSON.stringify({ ok: false, error_code, description }))
+
+/** What a method is asked with: JSON, or a form when a file comes along. */
+async function read(req: IncomingMessage): Promise<Asked> {
+  const [raw, type = ""] = [await buffer(req), req.headers["content-type"]]
+  if (!type.startsWith("multipart/")) return JSON.parse(raw.toString() || "{}") as Asked
+  const form = await new Response(new Uint8Array(raw), {
+    headers: { "content-type": type },
+  }).formData()
+  return Object.fromEntries(form) as Asked
+}
 
 /** Speaks as much of Telegram's Bot API as the core asks for, for one bot. */
 export async function telegram(token: string, bot: Bot) {
   const updates: { update_id: number; message: object }[] = []
   const sent: string[] = []
   const waiting = new Set<() => void>()
-  let refused: { code: number; description: string } | undefined
+  const files: Buffer[] = []
+  let refused: { code: number; description: string; method?: string } | undefined
   const wake = () => {
     for (const go of waiting) go()
     waiting.clear()
   }
   const server = createServer(async (req, res) => {
     const ok = (result: unknown) => void res.end(JSON.stringify({ ok: true, result }))
-    const { offset = 0, timeout = 0, text, rich_message } = (await json(req)) as Asked
+    const asked = await read(req)
+    const { offset = 0, timeout = 0, text, rich_message } = asked
+    if (req.url!.startsWith(`/file/bot${token}/`))
+      return void res.end(files[Number(req.url!.split("/").at(-1))])
     const [, whose, method] = req.url!.split("/")
     if (whose !== `bot${token}`) return void no(res, 401, "Unauthorized")
+    if (method!.startsWith("send") && refused && (refused.method ?? method) === method)
+      return void no(res, refused.code, refused.description)
     switch (method) {
       case "getMe":
         return ok({ id: bot.id, is_bot: true, first_name: bot.name, username: bot.user })
@@ -50,9 +69,16 @@ export async function telegram(token: string, bot: Bot) {
       }
       case "sendRichMessage":
       case "sendMessage":
-        if (refused) return void no(res, refused.code, refused.description)
         sent.push(rich_message?.markdown ?? text!)
         return ok({ message_id: 1000 + sent.length })
+      case "sendPhoto":
+      case "sendDocument": {
+        const file = (asked.photo ?? asked.document)!
+        sent.push(`${method} ${file.name}, ${file.size} bytes`)
+        return ok({ message_id: 1000 + sent.length })
+      }
+      case "getFile":
+        return ok({ file_id: asked.file_id, file_path: `photos/${asked.file_id}` })
       default:
         return void no(res, 404, "Not Found")
     }
@@ -62,16 +88,20 @@ export async function telegram(token: string, bot: Bot) {
   return {
     /** What the bot said. */
     sent,
-    /** Kim writes to the bot. */
-    write(text: string) {
+    /** Kim writes to the bot, or sends it a photo with a caption. */
+    write(text: string, photo?: Buffer) {
       const id = updates.length + 1
       const from = { id: 7, is_bot: false, first_name: "Kim", username: "kim_7" }
       const date = Math.floor(Date.now() / 1000)
       const chat = { id: from.id, type: "private" }
-      updates.push({ update_id: id, message: { message_id: id, date, from, chat, text } })
+      const said = photo
+        ? { caption: text, photo: [{ file_id: `${files.push(photo) - 1}`, width: 9, height: 9 }] }
+        : { text }
+      updates.push({ update_id: id, message: { message_id: id, date, from, chat, ...said } })
       wake()
     },
-    /** The bot's messages are refused from now on, or taken again. */
+    /** The bot's messages are refused from now on, all or those of one method, or
+     * taken again. */
     refuse(how?: typeof refused) {
       refused = how
     },

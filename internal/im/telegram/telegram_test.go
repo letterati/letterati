@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/telegram/telegramtest"
+	"github.com/letterati/letterati/internal/im/wire"
 )
 
 const token = "4242:made-up-for-tests_abc"
@@ -43,6 +46,7 @@ func TestCheck(t *testing.T) {
 // The token is in every address, and must not come out of here in any other way.
 func TestNoErrorHoldsTheToken(t *testing.T) {
 	s, tg, c := served(t)
+	tg.http.Transport.(*http.Transport).DisableKeepAlives = true // over an old connection it would be asked again
 	gone := httptest.NewServer(nil)
 	gone.Close()
 	var all []error
@@ -60,7 +64,12 @@ func TestNoErrorHoldsTheToken(t *testing.T) {
 		_, err := one.Check(t.Context(), token)
 		see(err)
 		see(one.Receive(t.Context(), c, nil))
+		_, _, err = one.open(t.Context(), token, attached{ID: "x"})
+		see(err)
+		_, _, err = wire.Load(one.http, &http.Request{Method: http.MethodGet, URL: &url.URL{Scheme: "http", Host: "127.0.0.1:1", Path: "/file/bot" + token + "/x"}}, 100, token)
+		see(err)
 	}
+	s.Put("x", "in it")
 	for _, answer := range []func(http.ResponseWriter){
 		telegramtest.HangUp,
 		telegramtest.Refuse(400, "Bad Request: /bot"+token+"/getMe", 0),
@@ -75,6 +84,17 @@ func TestNoErrorHoldsTheToken(t *testing.T) {
 		s.Next("getMe", answer)
 		_, err := tg.Check(t.Context(), token)
 		see(err)
+		for _, at := range []string{"getFile", "file"} {
+			s.Next(at, answer)
+			body, _, err := tg.open(t.Context(), token, attached{ID: "x"})
+			if err == nil {
+				_, err = io.ReadAll(body)
+				_ = body.Close()
+			}
+			if err != nil || at == "getFile" { // what comes with 200 may be a file
+				see(err)
+			}
+		}
 	}
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
@@ -93,7 +113,7 @@ func TestNoErrorHoldsTheToken(t *testing.T) {
 func TestReceive(t *testing.T) {
 	s, tg, c := served(t)
 	photo := map[string]any{"photo": []any{map[string]any{"file_id": "x"}}, "caption": "Look."}
-	album := map[string]any{"photo": []any{}, "media_group_id": "g"}
+	album := map[string]any{"photo": []any{map[string]any{"file_id": "x"}}, "media_group_id": "g"}
 	group := telegramtest.Private(9, 7, map[string]any{"text": "To all."})
 	group["chat"] = map[string]any{"id": -5, "type": "group"}
 	s.Write(token,
@@ -102,6 +122,8 @@ func TestReceive(t *testing.T) {
 		telegramtest.Private(3, 7, map[string]any{"text": "/start"}),
 		telegramtest.Private(4, 7, photo), telegramtest.Private(5, 7, album), telegramtest.Private(6, 7, album),
 		telegramtest.Private(7, 7, map[string]any{"text": "Somebody else’s.", "forward_origin": map[string]any{"type": "user"}}),
+		telegramtest.Private(8, 7, map[string]any{"photo": photo["photo"], "forward_origin": map[string]any{"type": "user"}}),
+		telegramtest.Private(8, 7, map[string]any{"sticker": map[string]any{"file_id": "x"}, "caption": "No."}),
 		telegramtest.Private(8, 7, map[string]any{"pinned_message": map[string]any{}}),
 		map[string]any{"message_id": "not a number"},
 		group,
@@ -114,7 +136,7 @@ func TestReceive(t *testing.T) {
 		t.Helper()
 		err := tg.Receive(t.Context(), c, func(_ context.Context, came []im.Incoming, cursor string) error {
 			for _, m := range came {
-				got = append(got, fmt.Sprintf("%s %s %s %q %q %v %s", m.ID, m.From.Name, m.From.Handle, m.Text, m.Secret, m.Other, m.Group))
+				got = append(got, fmt.Sprintf("%s %s %s %q %q %v %s%d", m.ID, m.From.Name, m.From.Handle, m.Text, m.Secret, m.Other, m.Group, len(m.Files)))
 			}
 			if cursors = append(cursors, cursor); len(cursors) == until {
 				return done
@@ -127,10 +149,10 @@ func TestReceive(t *testing.T) {
 	}
 	receive(c, 1)
 	want := []string{
-		`7:1 Kim kim_7 "Hello." "" false `, `7:2 Kim kim_7 "" "secret_1" false `, `7:4 Kim kim_7 "" "" true `, `7:5 Kim kim_7 "" "" true g`, `7:6 Kim kim_7 "" "" true g`,
-		`7:7 Kim kim_7 "" "" true `, `8:10 Kim kim_8 "Who am I?" "" false `,
+		`7:1 Kim kim_7 "Hello." "" false 0`, `7:2 Kim kim_7 "" "secret_1" false 0`, `7:4 Kim kim_7 "Look." "" false 1`, `7:5 Kim kim_7 "" "" false g1`, `7:6 Kim kim_7 "" "" false g1`,
+		`7:7 Kim kim_7 "" "" true 0`, `7:8 Kim kim_7 "" "" true 0`, `7:8 Kim kim_7 "" "" true 0`, `8:10 Kim kim_8 "Who am I?" "" false 0`,
 	}
-	if !reflect.DeepEqual(got, want) || cursors[0] != "12" {
+	if !reflect.DeepEqual(got, want) || cursors[0] != "14" {
 		t.Errorf("%s, up to %v", strings.Join(got, "\n"), cursors)
 	}
 	// It was not taken in, so it comes again; from the cursor on nothing does.
@@ -139,9 +161,9 @@ func TestReceive(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("again: %v", got)
 	}
-	c.Cursor, got, cursors = "12", nil, nil
+	c.Cursor, got, cursors = "14", nil, nil
 	receive(c, 2)
-	if len(got) != 0 || cursors[1] != "12" {
+	if len(got) != 0 || cursors[1] != "14" {
 		t.Errorf("then: %v, %v", got, cursors)
 	}
 }

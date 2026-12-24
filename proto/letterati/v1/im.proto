@@ -194,6 +194,8 @@ message Undelivered {
   Reason reason = 2;
   // What the platform said.
   string detail = 3;
+  // The name of the file that this is about; empty for the words of the message.
+  string file = 4;
 
   enum Reason {
     // It is still to be sent.
@@ -209,5 +211,9 @@ message Undelivered {
     // Nobody was paired any more, or the account was gone, before it was sent.
     REASON_UNPAIRED = 5;
     REASON_DISCONNECTED = 6;
+    // The account may not send files. Another one of the user's may.
+    REASON_UNALLOWED = 7;
+    // The file is not in the storage any more.
+    REASON_GONE = 8;
   }
 }

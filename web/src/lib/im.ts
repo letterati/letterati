@@ -20,12 +20,12 @@ export const usePlatforms = (agentId: string) =>
   })
 
 /** What agents said in a conversation that is not on the platform it was for,
- * by its event. */
+ * by its event: its words, and each of its files. */
 export const useUndelivered = (conversationId: string, enabled: boolean) =>
   useQuery({
     queryKey: [...queryKey, "undelivered", conversationId],
     queryFn: ({ signal }) => api.listUndelivered({ conversationId }, { signal }),
-    select: ({ messages }) => new Map(messages.map((one) => [one.eventId, one])),
+    select: ({ messages }) => Map.groupBy(messages, (one) => one.eventId),
     enabled,
   }).data
 

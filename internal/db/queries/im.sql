@@ -70,9 +70,13 @@ ORDER BY e.id DESC
 LIMIT 1;
 
 -- name: AddOutgoing :exec
-INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, created_at, due_at)
-VALUES (@account_id::uuid, sqlc.narg(event_id), @key, sqlc.narg(peer_id), @text, @now, @now)
+INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, file_id, created_at, due_at)
+VALUES (@account_id::uuid, sqlc.narg(event_id), @key, sqlc.narg(peer_id), @text, sqlc.narg(file_id), @now, @now)
 ON CONFLICT (key) DO NOTHING;
+
+-- name: HeardOnIM :one
+-- Whether a message was taken in before, or the user was told why it was not.
+SELECT (EXISTS (SELECT FROM events WHERE request_id = @key) OR EXISTS (SELECT FROM im_outgoing WHERE key = @key))::boolean AS heard;
 
 -- name: NextOutgoing :one
 -- What an account sends next. The ones behind it wait for it.
@@ -103,14 +107,15 @@ SELECT count(DISTINCT event_id)::integer FROM dropped;
 
 -- name: NotArrived :many
 -- What agents said in a conversation and is not, or not all, where it was sent
--- to: the first part that failed, or else one that is still to be sent.
+-- to: once for the words of each message, by the first part that failed or else
+-- one that is still to be sent, and once for each of its files.
 SELECT * FROM (
-    SELECT DISTINCT ON (o.event_id) o.event_id, o.state, o.reason, o.detail
-    FROM im_outgoing o JOIN events e ON e.id = o.event_id
+    SELECT DISTINCT ON (o.event_id, o.file_id) o.id, o.event_id, o.reason, o.detail, COALESCE(f.name, '')::text AS file
+    FROM im_outgoing o JOIN events e ON e.id = o.event_id LEFT JOIN files f ON f.id = o.file_id
     WHERE e.conversation_id = @conversation_id AND o.state <> 'sent'
-    ORDER BY o.event_id, (o.state = 'failed') DESC, o.id
+    ORDER BY o.event_id, o.file_id, (o.state = 'failed') DESC, o.id
 ) one
-ORDER BY one.event_id DESC
+ORDER BY one.event_id DESC, one.id
 LIMIT 1000;
 
 -- name: AgentOnIM :one

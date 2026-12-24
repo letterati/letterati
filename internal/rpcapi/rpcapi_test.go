@@ -85,7 +85,7 @@ func serve(t *testing.T) *core {
 	t.Cleanup(larks.Close)
 	lk := lark.New(larks.URL, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
-	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: tg, lark.Platform: lk}})
+	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Files: kept, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: tg, lark.Platform: lk}})
 	scans := lark.NewScans(lk, messaging, log)
 	o := rpcapi.Options{
 		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,

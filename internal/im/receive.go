@@ -195,8 +195,42 @@ func (s *Service) trouble(ctx context.Context, log *slog.Logger, r dbq.ImAccount
 	}
 }
 
-// take writes down what came to an account, and how far the adapter is.
+// taken is a message and what became of its files.
+type taken struct {
+	Incoming
+	files []uuid.UUID
+	// instead is what the user is told when they did not get here: then nothing of
+	// the message does.
+	instead string
+}
+
+// take takes in what came to an account, and how far the adapter is. Files are
+// fetched before the message that has them is written down. What came before
+// that does not wait for them: were it given again, it would count once.
 func (s *Service) take(ctx context.Context, log *slog.Logger, r dbq.ImAccount, came []Incoming, cursor string) error {
+	var ready []taken
+	for _, m := range came {
+		if len(m.Files) == 0 {
+			ready = append(ready, taken{Incoming: m})
+			continue
+		}
+		if err := s.record(ctx, log, r, ready, ""); err != nil {
+			return err
+		}
+		ready = nil
+		one, wanted, err := s.fetch(ctx, log, r, m)
+		if err != nil {
+			return err
+		}
+		if wanted {
+			ready = append(ready, one)
+		}
+	}
+	return s.record(ctx, log, r, ready, cursor)
+}
+
+// record writes down what was taken.
+func (s *Service) record(ctx context.Context, log *slog.Logger, r dbq.ImAccount, came []taken, cursor string) error {
 	if len(came) == 0 {
 		// Mostly there is nothing to write, and nobody to wake for that.
 		now, err := dbq.New(s.Pool).IMAccount(ctx, r.ID)
@@ -240,10 +274,13 @@ func (s *Service) take(ctx context.Context, log *slog.Logger, r dbq.ImAccount, c
 	})
 }
 
+// keyOf makes a message count once.
+func keyOf(r dbq.ImAccount, id string) string { return "im:" + r.Platform + ":" + r.Account + ":" + id }
+
 // hear takes in one message. Only the user is heard, and only whoever opens a
 // link that was made here is answered: anybody can write to a bot.
-func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m Incoming) error {
-	key, now := "im:"+r.Platform+":"+r.Account+":", s.Clock.Now()
+func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
+	key, now := keyOf(r, m.ID), s.Clock.Now()
 	if m.Secret != "" {
 		l, err := q.GetIMLink(ctx, dbq.GetIMLinkParams{SecretHash: hashed(m.Secret), AccountID: r.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -263,25 +300,26 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 				return err
 			}
 		}
-		return s.tell(ctx, q, r, key+m.ID, &m.From.ID, say)
+		return s.tell(ctx, q, r, key, &m.From.ID, say)
 	}
 	if r.PeerID == nil || *r.PeerID != m.From.ID {
 		return nil
 	}
 	if m.Other {
 		if m.Group != "" {
-			key += "group:" + m.Group
-		} else {
-			key += m.ID
+			key = keyOf(r, "group:"+m.Group)
 		}
-		return s.tell(ctx, q, r, key, &m.From.ID, sayOnlyWords)
+		return s.tell(ctx, q, r, key, &m.From.ID, sayOther)
+	}
+	if m.instead != "" {
+		return s.tell(ctx, q, r, key, &m.From.ID, m.instead)
 	}
 	agent, err := q.MainConversation(ctx, r.AgentID)
 	if err != nil {
 		return err
 	}
 	via := s.via(r.Platform)
-	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: agent, Text: m.Text, Via: &via, Request: key + m.ID, At: m.At}, now); err != nil {
+	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: agent, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At}, now); err != nil {
 		return err
 	}
 	// Not when it came: it may have waited for the core to run again, or have been

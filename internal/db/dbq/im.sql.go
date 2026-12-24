@@ -66,8 +66,8 @@ func (q *Queries) AddIMLink(ctx context.Context, arg AddIMLinkParams) error {
 }
 
 const addOutgoing = `-- name: AddOutgoing :exec
-INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, created_at, due_at)
-VALUES ($1::uuid, $2, $3, $4, $5, $6, $6)
+INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, file_id, created_at, due_at)
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $7)
 ON CONFLICT (key) DO NOTHING
 `
 
@@ -77,6 +77,7 @@ type AddOutgoingParams struct {
 	Key       string
 	PeerID    *string
 	Text      string
+	FileID    *uuid.UUID
 	Now       time.Time
 }
 
@@ -87,6 +88,7 @@ func (q *Queries) AddOutgoing(ctx context.Context, arg AddOutgoingParams) error 
 		arg.Key,
 		arg.PeerID,
 		arg.Text,
+		arg.FileID,
 		arg.Now,
 	)
 	return err
@@ -248,6 +250,18 @@ func (q *Queries) GetIMLink(ctx context.Context, arg GetIMLinkParams) (ImLink, e
 	return i, err
 }
 
+const heardOnIM = `-- name: HeardOnIM :one
+SELECT (EXISTS (SELECT FROM events WHERE request_id = $1) OR EXISTS (SELECT FROM im_outgoing WHERE key = $1))::boolean AS heard
+`
+
+// Whether a message was taken in before, or the user was told why it was not.
+func (q *Queries) HeardOnIM(ctx context.Context, key string) (bool, error) {
+	row := q.db.QueryRow(ctx, heardOnIM, key)
+	var heard bool
+	err := row.Scan(&heard)
+	return heard, err
+}
+
 const hurryOutgoing = `-- name: HurryOutgoing :exec
 UPDATE im_outgoing SET due_at = LEAST(due_at, $1) WHERE account_id = $2::uuid AND state = 'waiting'
 `
@@ -398,7 +412,7 @@ func (q *Queries) MainConversation(ctx context.Context, agentID uuid.UUID) (uuid
 }
 
 const nextOutgoing = `-- name: NextOutgoing :one
-SELECT id, account_id, event_id, key, peer_id, text, state, reason, detail, tries, created_at, due_at, asked_at, platform_id FROM im_outgoing WHERE account_id = $1::uuid AND state IN ('waiting', 'sending') ORDER BY id LIMIT 1
+SELECT id, account_id, event_id, key, peer_id, text, state, reason, detail, tries, created_at, due_at, asked_at, platform_id, file_id FROM im_outgoing WHERE account_id = $1::uuid AND state IN ('waiting', 'sending') ORDER BY id LIMIT 1
 `
 
 // What an account sends next. The ones behind it wait for it.
@@ -420,30 +434,33 @@ func (q *Queries) NextOutgoing(ctx context.Context, accountID uuid.UUID) (ImOutg
 		&i.DueAt,
 		&i.AskedAt,
 		&i.PlatformID,
+		&i.FileID,
 	)
 	return i, err
 }
 
 const notArrived = `-- name: NotArrived :many
-SELECT event_id, state, reason, detail FROM (
-    SELECT DISTINCT ON (o.event_id) o.event_id, o.state, o.reason, o.detail
-    FROM im_outgoing o JOIN events e ON e.id = o.event_id
+SELECT id, event_id, reason, detail, file FROM (
+    SELECT DISTINCT ON (o.event_id, o.file_id) o.id, o.event_id, o.reason, o.detail, COALESCE(f.name, '')::text AS file
+    FROM im_outgoing o JOIN events e ON e.id = o.event_id LEFT JOIN files f ON f.id = o.file_id
     WHERE e.conversation_id = $1 AND o.state <> 'sent'
-    ORDER BY o.event_id, (o.state = 'failed') DESC, o.id
+    ORDER BY o.event_id, o.file_id, (o.state = 'failed') DESC, o.id
 ) one
-ORDER BY one.event_id DESC
+ORDER BY one.event_id DESC, one.id
 LIMIT 1000
 `
 
 type NotArrivedRow struct {
+	ID      int64
 	EventID *int64
-	State   string
 	Reason  string
 	Detail  string
+	File    string
 }
 
 // What agents said in a conversation and is not, or not all, where it was sent
-// to: the first part that failed, or else one that is still to be sent.
+// to: once for the words of each message, by the first part that failed or else
+// one that is still to be sent, and once for each of its files.
 func (q *Queries) NotArrived(ctx context.Context, conversationID *uuid.UUID) ([]NotArrivedRow, error) {
 	rows, err := q.db.Query(ctx, notArrived, conversationID)
 	if err != nil {
@@ -454,10 +471,11 @@ func (q *Queries) NotArrived(ctx context.Context, conversationID *uuid.UUID) ([]
 	for rows.Next() {
 		var i NotArrivedRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.EventID,
-			&i.State,
 			&i.Reason,
 			&i.Detail,
+			&i.File,
 		); err != nil {
 			return nil, err
 		}

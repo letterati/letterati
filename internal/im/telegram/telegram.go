@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/wire"
 )
@@ -37,6 +38,14 @@ const (
 	// maxText is how long the text of a message may be, in UTF-16 units. A rich
 	// message may be longer, but one that is refused is sent as plain text.
 	maxText = 4096
+	// What a bot may fetch, send as a file and send as a photo, in bytes, and how
+	// many pixels both sides of a photo may have together, and by how much one may
+	// be the longer.
+	maxFetch = 20 << 20
+	maxFile  = 50 << 20
+	maxPhoto = 10 << 20
+	maxSides = 10_000
+	maxRatio = 20
 )
 
 // Telegram speaks with the Bot API.
@@ -55,7 +64,9 @@ func New(api string) *Telegram {
 func (t *Telegram) Name() string { return "Telegram" }
 
 // Limits of a message. Telegram has no key for one that is sent again.
-func (t *Telegram) Limits() im.Limits { return im.Limits{Text: maxText, Size: units} }
+func (t *Telegram) Limits() im.Limits {
+	return im.Limits{Text: maxText, Size: units, Takes: func(f events.File) bool { return f.Size > 0 && f.Size <= maxFile }}
+}
 
 // units is how long Telegram takes a text to be.
 func units(s string) int {
@@ -108,30 +119,18 @@ type refusal struct {
 
 func (r *refusal) Error() string { return fmt.Sprintf("telegram: %d %s", r.Code, r.Description) }
 
-// call asks the API one thing. It returns a *refusal when Telegram says no, and
+// call asks the API one thing; params may be a wire.Form, which takes the time it
+// needs. It returns a *refusal when Telegram says no, and
 // wire.Unheard when it was not asked; after any other error it may have been.
 func (t *Telegram) call(ctx context.Context, token, method string, params, result any) error {
 	if !tokens.MatchString(token) {
 		return &refusal{Code: http.StatusUnauthorized, Description: "this is not a token"}
 	}
-	if params == nil {
-		params = struct{}{}
-	}
-	body, err := json.Marshal(params)
+	req, stop, err := t.request(ctx, t.api+"/bot"+token+"/"+method, method, params)
+	defer stop()
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram: %s: %w", method, err)
 	}
-	limit := patience
-	if method == "getUpdates" {
-		limit += pollFor
-	}
-	ctx, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.api+"/bot"+token+"/"+method, bytes.NewReader(body))
-	if err != nil {
-		return wire.Never(errors.New("telegram: " + method + ": the address of the API is not valid"))
-	}
-	req.Header.Set("Content-Type", "application/json")
 	res, err := wire.Ask(t.http, req, maxAnswer, token)
 	if err != nil {
 		return fmt.Errorf("telegram: %s: %w", method, err)
@@ -143,7 +142,7 @@ func (t *Telegram) call(ctx context.Context, token, method string, params, resul
 	}
 	if err := json.Unmarshal(res.Body, &answer); err != nil || !answer.OK && answer.Code == 0 {
 		// Something on the way answered instead.
-		if res.Code == http.StatusServiceUnavailable || res.Code == http.StatusTooManyRequests {
+		if res.Code == http.StatusServiceUnavailable || res.Code == http.StatusTooManyRequests || res.Code == http.StatusRequestEntityTooLarge {
 			return &refusal{Code: res.Code, Description: res.Status}
 		}
 		return fmt.Errorf("telegram: %s: no answer of the Bot API's: %s", method, res.Status)
@@ -156,6 +155,31 @@ func (t *Telegram) call(ctx context.Context, token, method string, params, resul
 		return fmt.Errorf("telegram: %s: read the answer: %w", method, err)
 	}
 	return nil
+}
+
+func (t *Telegram) request(ctx context.Context, address, method string, params any) (*http.Request, func(), error) {
+	if form, ok := params.(wire.Form); ok {
+		req, err := form.Post(ctx, address)
+		return req, func() {}, err
+	}
+	if params == nil {
+		params = struct{}{}
+	}
+	limit := patience
+	if method == "getUpdates" {
+		limit += pollFor
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	body, err := json.Marshal(params)
+	if err != nil {
+		return nil, cancel, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(body))
+	if err != nil {
+		return nil, cancel, wire.Never(errors.New("the address of the API is not valid"))
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return req, cancel, nil
 }
 
 // trouble is what an error says about the bot, where it does.

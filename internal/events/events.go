@@ -292,9 +292,10 @@ type IM struct {
 	// Unsent is how much of what the agent said was still to be sent, and now
 	// is not.
 	Unsent int `json:"unsent,omitempty"`
-	// Text is the beginning of what did not arrive, and Reason why: one of those
-	// in internal/im. Detail is what the platform said.
+	// Text is the beginning of what did not arrive, or File the name of the file,
+	// and Reason why: one of those in internal/im. Detail is what the platform said.
 	Text   string `json:"text,omitempty"`
+	File   string `json:"file,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Detail string `json:"detail,omitempty"`
 }

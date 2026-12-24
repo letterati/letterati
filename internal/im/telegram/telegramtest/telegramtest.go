@@ -4,9 +4,12 @@ package telegramtest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +23,8 @@ type Server struct {
 	bots   map[string]*Bot
 	ring   chan struct{}
 	answer map[string][]func(http.ResponseWriter)
+	files  map[string]string
+	loads  int
 }
 
 // Bot is one of them.
@@ -42,6 +47,9 @@ type update struct {
 type Call struct {
 	Method string
 	Params map[string]any
+	// Name and File are what a file was called that was sent along, and what was in
+	// it.
+	Name, File string
 }
 
 // Text is what a call says, whichever way.
@@ -54,7 +62,7 @@ func (c Call) Text() string {
 
 // New starts a server.
 func New(t testing.TB) *Server {
-	s := &Server{bots: map[string]*Bot{}, ring: make(chan struct{}), answer: map[string][]func(http.ResponseWriter){}}
+	s := &Server{bots: map[string]*Bot{}, ring: make(chan struct{}), answer: map[string][]func(http.ResponseWriter){}, files: map[string]string{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(func() {
 		s.CloseClientConnections()
@@ -79,7 +87,19 @@ func (s *Server) Change(token string, fn func(*Bot)) {
 	})
 }
 
-// Next has a method answered otherwise, once.
+// Put has a file ready to be fetched, by its id.
+func (s *Server) Put(id, content string) { s.change(func() { s.files[id] = content }) }
+
+// Loads is how often a file was asked for.
+func (s *Server) Loads() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loads
+}
+
+// Next has a method answered otherwise, once. "file" stands for fetching one, and
+// with "before " in front of a method the answer comes before the question has
+// been read.
 func (s *Server) Next(method string, answer func(http.ResponseWriter)) {
 	s.change(func() { s.answer[method] = append(s.answer[method], answer) })
 }
@@ -139,16 +159,72 @@ func (s *Server) change(fn func()) {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
-	token, method, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/bot"), "/")
-	var params map[string]any
-	_ = json.NewDecoder(r.Body).Decode(&params)
+	path, file := strings.CutPrefix(r.URL.Path, "/file")
+	token, method, _ := strings.Cut(strings.TrimPrefix(path, "/bot"), "/")
+	next := func(method string) func(http.ResponseWriter) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		list := s.answer[method]
+		if len(list) == 0 {
+			return nil
+		}
+		s.answer[method] = list[1:]
+		return list[0]
+	}
+	if early := next("before " + method); early != nil {
+		early(w)
+		return
+	}
+	call := Call{Method: method, Params: map[string]any{}}
+	if parts, err := r.MultipartReader(); err == nil {
+		// Of a part of it nothing comes, however little is missing.
+		for {
+			part, err := parts.NextPart()
+			if errors.Is(err, io.EOF) {
+				if _, err := io.Copy(io.Discard, r.Body); err != nil {
+					return
+				}
+				break
+			}
+			content := []byte(nil)
+			if err == nil {
+				content, err = io.ReadAll(part)
+			}
+			if err != nil {
+				return
+			}
+			if part.FileName() == "" {
+				call.Params[part.FormName()] = string(content)
+			} else {
+				call.Params[part.FormName()], call.Name, call.File = true, part.FileName(), string(content)
+			}
+		}
+	} else {
+		_ = json.NewDecoder(r.Body).Decode(&call.Params)
+	}
+	params := call.Params
 	s.mu.Lock()
 	b := s.bots[token]
-	var other func(http.ResponseWriter)
-	if list := s.answer[method]; len(list) > 0 {
-		other, s.answer[method] = list[0], list[1:]
-	}
 	s.mu.Unlock()
+	if file {
+		id := strings.TrimPrefix(method, "documents/")
+		s.mu.Lock()
+		content, there := s.files[id]
+		s.loads++
+		s.mu.Unlock()
+		other := next("file")
+		switch {
+		case b == nil || !there:
+			http.NotFound(w, r)
+		case other != nil:
+			other(w)
+		default:
+			w.Header().Set("Content-Length", strconv.Itoa(len(content)))
+			_, _ = io.WriteString(w, content)
+		}
+		return
+	}
+	other := next(method)
 	switch {
 	case other != nil:
 		other(w)
@@ -192,9 +268,27 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			case <-ring:
 			}
 		}
-	case "sendMessage", "sendRichMessage":
+	case "getFile":
+		id, _ := params["file_id"].(string)
 		s.mu.Lock()
-		b.Sent = append(b.Sent, Call{method, params})
+		content, there := s.files[id]
+		s.mu.Unlock()
+		switch {
+		case !there:
+			Refuse(http.StatusBadRequest, "Bad Request: invalid file_id", 0)(w)
+		case len(content) > 20<<20:
+			Refuse(http.StatusBadRequest, "Bad Request: file is too big", 0)(w)
+		default:
+			ok(map[string]any{"file_id": id, "file_size": len(content), "file_path": "documents/" + id})
+		}
+	case "sendMessage", "sendRichMessage", "sendPhoto", "sendAnimation", "sendDocument":
+		field := map[string]string{"sendPhoto": "photo", "sendAnimation": "animation", "sendDocument": "document"}[method]
+		if field != "" && (params[field] == nil || call.File == "") {
+			Refuse(http.StatusBadRequest, "Bad Request: file must be non-empty", 0)(w)
+			return
+		}
+		s.mu.Lock()
+		b.Sent = append(b.Sent, call)
 		n := len(b.Sent)
 		s.mu.Unlock()
 		ok(map[string]any{"message_id": 1000 + n})

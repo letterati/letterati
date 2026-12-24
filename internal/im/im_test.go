@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
 	"github.com/letterati/letterati/internal/presence"
@@ -39,10 +41,13 @@ type world struct {
 	log             *written
 	carrier, pigeon *imtest.Platform
 	page            presence.Report
-	ada, bea        uuid.UUID
-	home            map[uuid.UUID]uuid.UUID // conversation
-	member          map[uuid.UUID]uuid.UUID
-	stop            func()
+	store           *files.Store
+	// away keeps the core from the storage.
+	away     atomic.Bool
+	ada, bea uuid.UUID
+	home     map[uuid.UUID]uuid.UUID // conversation
+	member   map[uuid.UUID]uuid.UUID
+	stop     func()
 }
 
 // written is a log that is read while it is written.
@@ -91,7 +96,8 @@ func newWorld(t *testing.T) *world {
 	}
 	ring := &bell.Bell{}
 	pages := presence.New(presence.Options{Pool: w.pool, Clock: w.clock, Log: log, Bell: ring})
-	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
+	w.stored(log)
+	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: ring, Files: w.store, Presence: pages, Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
 	w.run()
 	t.Cleanup(func() { w.stop() })
 	return w
@@ -185,14 +191,20 @@ func (w *world) of(agent uuid.UUID, platform string) *im.Account {
 	return all[i].Account
 }
 
-// say is an agent saying something.
+// say is an agent saying something, with files that no platform takes: they are too
+// big.
 func (w *world) say(agent uuid.UUID, text string, names ...string) im.Route {
 	w.t.Helper()
-	var files []events.File
+	var big []events.File
 	for i, name := range names {
-		files = append(files, events.File{ID: uuid.New(), Number: int64(i + 1), Name: name})
-		w.exec("INSERT INTO files (id, name, state, created_at) VALUES ($1, $2, 'ready', now())", files[i].ID, name)
+		big = append(big, events.File{ID: uuid.New(), Number: int64(i + 1), Name: name, Size: 101})
+		w.exec("INSERT INTO files (id, name, state, created_at) VALUES ($1, $2, 'ready', now())", big[i].ID, name)
 	}
+	return w.sends(agent, text, big...)
+}
+
+func (w *world) sends(agent uuid.UUID, text string, files ...events.File) im.Route {
+	w.t.Helper()
 	var r im.Route
 	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) (err error) {
 		if r, err = w.Route(w.t.Context(), tx, agent, w.member[agent]); err != nil {
@@ -202,7 +214,8 @@ func (w *world) say(agent uuid.UUID, text string, names ...string) im.Route {
 		if err != nil {
 			return err
 		}
-		return w.Queue(w.t.Context(), tx, r, res.Event, text, files)
+		_, err = w.Queue(w.t.Context(), tx, r, res.Event, text, files)
+		return err
 	}))
 	w.Bell.Ring()
 	return r
@@ -263,6 +276,9 @@ func (w *world) heard(agent uuid.UUID) string {
 		}
 		if m.Via != nil {
 			m.Text = m.Via.Name + ": " + m.Text
+		}
+		for _, f := range m.Files {
+			m.Text += " [" + f.Name + "]"
 		}
 		out = append(out, m.Text)
 	}
@@ -414,7 +430,7 @@ func TestWhatIsSaidThereIsSaidByTheUser(t *testing.T) {
 	}
 }
 
-func TestOnlyWords(t *testing.T) {
+func TestWhatIsNeitherWordsNorAFile(t *testing.T) {
 	w := newWorld(t)
 	w.connect(w.ada, "pigeon", "p1", &kim)
 	album := im.Incoming{From: kim, Other: true, Group: "g"}
@@ -527,7 +543,10 @@ func (w *world) undelivered(agent uuid.UUID) string {
 	w.must(err)
 	var out []string
 	for _, u := range list {
-		out = append(out, strings.TrimSpace(u.Reason+" "+u.Detail))
+		if u.File != "" {
+			u.File += ": "
+		}
+		out = append(out, strings.TrimSpace(u.File+u.Reason+" "+u.Detail))
 	}
 	return strings.Join(out, "|")
 }

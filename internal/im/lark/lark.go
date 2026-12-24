@@ -116,6 +116,11 @@ type app struct {
 	chat  string
 	knows sync.Once
 	found chan struct{}
+
+	// sending is the key of the latest file that was sent and uploaded what Lark
+	// calls it: when nobody knows whether it arrived, the same has to be sent with
+	// that key. Only Send uses them.
+	sending, uploaded string
 }
 
 func (a *app) know(chat string) {
@@ -162,20 +167,33 @@ var (
 	stale = []int{99991661, 99991663, 99991664, 99991665, 99991668, 99991671, 99991677}
 	// passing says that it may be otherwise soon: too many calls, for a second or a
 	// whole month, or trouble of Lark's own.
-	passing = []int{1, 5000, 10012, 10013, 55001, 90217, 230020, 1000004, 1000005, 99991400, 99991403, socketTrouble}
+	passing = []int{1, 5000, 10012, 10013, 55001, 90217, 230020, 232096, 234044, 1000004, 1000005, 99991400, 99991403, socketTrouble}
 	// disabled says that the app was switched off, or taken out of the user's
 	// organisation.
 	disabled = []int{10014, 20009, 99991662, 99991673}
 	// unready says that the app is no bot. It was made as one, so what makes it one
 	// has not been allowed yet.
-	unready = []int{11205, 230006}
+	unready = []int{11205, 230006, 234007}
 	// credentials says that the app or its secret is not known, or still not after a
 	// new token.
 	credentials = append([]int{10003, 10015}, stale...)
 )
 
+// These say that the app lacks a permission, and that a file has more than the
+// 100 MB that Lark gives out in one piece.
+const (
+	unallowed = 99991672
+	tooBig    = 234037
+)
+
 func (r *refusal) passes() bool {
 	return r.Status >= 500 || r.Status == http.StatusTooManyRequests || slices.Contains(passing, r.Code)
+}
+
+// ofApp says that the refusal is about the app, whatever it asked for. It may be
+// otherwise once somebody has done something about that.
+func (r *refusal) ofApp() bool {
+	return slices.Contains(credentials, r.Code) || slices.Contains(disabled, r.Code) || slices.Contains(unready, r.Code)
 }
 
 // trouble is what an error says about the app, where it does.
@@ -195,9 +213,18 @@ func trouble(err error) error {
 	return &im.Trouble{Problem: im.ProblemRefused, Detail: r.detail()}
 }
 
-// call asks the API one thing as an app. It returns a *refusal when Lark says no,
-// and wire.Unheard when it was not asked; after any other error it may have been.
+// call asks the API one thing as an app; body may be a wire.Form, which takes the
+// time it needs. It returns a *refusal when Lark says no, and wire.Unheard when it
+// was not asked; after any other error it may have been.
 func (l *Lark) call(ctx context.Context, a *app, method, path string, params url.Values, body, result any) error {
+	return l.as(ctx, a, func(token string) error {
+		return l.ask(ctx, method, a.Brand.open(), path+query(params), token, body, result, a.Secret, token)
+	})
+}
+
+// as does something with a token of an app, and once more with another when that
+// one is not good any more.
+func (l *Lark) as(ctx context.Context, a *app, do func(token string) error) error {
 	for again := false; ; again = true {
 		token, err := l.token(ctx, a)
 		if err != nil {
@@ -208,7 +235,7 @@ func (l *Lark) call(ctx context.Context, a *app, method, path string, params url
 			}
 			return wire.Never(err)
 		}
-		err = l.ask(ctx, method, a.Brand.open(), path+query(params), token, body, result, a.Secret, token)
+		err = do(token)
 		if r, ok := errors.AsType[*refusal](err); !ok || again || !slices.Contains(stale, r.Code) {
 			return err
 		}
@@ -255,27 +282,53 @@ func (l *Lark) token(ctx context.Context, a *app) (string, error) {
 func (l *Lark) ask(ctx context.Context, method, host, path, token string, body, result any, secrets ...string) error {
 	name, _, _ := strings.Cut(path, "?")
 	fail := func(err error) error { return fmt.Errorf("lark: %s %s: %w", method, name, err) }
-	ctx, cancel := context.WithTimeout(ctx, patience)
-	defer cancel()
-	raw := []byte(nil)
-	if body != nil {
-		var err error
-		if raw, err = encode(body); err != nil {
-			return wire.Never(fail(err))
-		}
-	}
-	req, err := http.NewRequestWithContext(ctx, method, l.at(host)+path, bytes.NewReader(raw))
+	req, stop, err := l.request(ctx, method, l.at(host)+path, token, body)
+	defer stop()
 	if err != nil {
-		return wire.Never(fail(errors.New("the address is not valid")))
-	}
-	req.Header.Set("Content-Type", "application/json; charset=utf-8")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+		return wire.Never(fail(err))
 	}
 	res, err := wire.Ask(l.http, req, maxAnswer, secrets...)
 	if err != nil {
 		return fail(err)
 	}
+	if err := refused(res, secrets...); err != nil {
+		if _, ok := errors.AsType[*refusal](err); ok {
+			return err
+		}
+		return fail(err)
+	}
+	if err := json.Unmarshal(res.Body, result); err != nil {
+		return fail(errors.New("the answer is not as expected"))
+	}
+	return nil
+}
+
+func (l *Lark) request(ctx context.Context, method, address, token string, body any) (req *http.Request, stop func(), err error) {
+	stop = func() {}
+	if form, ok := body.(wire.Form); ok {
+		req, err = form.Post(ctx, address)
+	} else {
+		ctx, stop = context.WithTimeout(ctx, patience)
+		raw := []byte(nil)
+		if body != nil {
+			if raw, err = encode(body); err != nil {
+				return nil, stop, err
+			}
+		}
+		if req, err = http.NewRequestWithContext(ctx, method, address, bytes.NewReader(raw)); err != nil {
+			return nil, stop, errors.New("the address is not valid")
+		}
+		req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	}
+	if err == nil && token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	return req, stop, err
+}
+
+// refused is a *refusal when an answer says no, and another error when it is none
+// of the API's.
+func refused(res *wire.Answer, secrets ...string) error {
 	var said struct {
 		Code *int   `json:"code"`
 		Msg  string `json:"msg"`
@@ -285,13 +338,10 @@ func (l *Lark) ask(ctx context.Context, method, host, path, token string, body, 
 		if res.Code == http.StatusServiceUnavailable || res.Code == http.StatusTooManyRequests {
 			return &refusal{Status: res.Code, Msg: res.Status, After: after(res)}
 		}
-		return fail(fmt.Errorf("no answer of the API's: %s", res.Status))
+		return fmt.Errorf("no answer of the API's: %s", res.Status)
 	}
 	if *said.Code != 0 {
 		return &refusal{Status: res.Code, Code: *said.Code, Msg: wire.Hide(said.Msg, secrets...), After: after(res)}
-	}
-	if err := json.Unmarshal(res.Body, result); err != nil {
-		return fail(errors.New("the answer is not as expected"))
 	}
 	return nil
 }

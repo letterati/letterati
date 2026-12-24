@@ -19,6 +19,7 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/vault"
 )
 
@@ -155,27 +156,33 @@ func TestATalkOnAPlatform(t *testing.T) {
 	}
 }
 
-// Files do not get to a platform yet. The user learns there that there are some,
-// and the agent that this is all.
-func TestFilesAreOnTheWebOnly(t *testing.T) {
+// Files get to a platform and from it. Of one that it does not take the user
+// learns there that it is on the web, and the agent that this is all.
+func TestFilesOnAPlatform(t *testing.T) {
 	w := newWorkshop(t, "Ada")
 	w.Attach()
 	w.gives("Ada", space.Authorized)
-	w.Machine.Root("echo one > " + w.Machine.Home + "/a.txt")
+	w.Machine.Root("echo one > " + w.Machine.Home + "/a.txt; head -c 101 /dev/zero > " + w.Machine.Home + "/b.txt")
 	m := w.messaging()
 	m.connect("Ada", "pigeon", &there)
 	home := m.home("Ada").Conversation
-	const line = "Sent by Ada, to be seen in Letterati on the web: a.txt"
-	const only = " The files themselves are on the web only: on Pigeon the core just names them and says where to see them."
-	hears := func(asked, text string, ask func(), wantSent, wantTold string) {
+	const line = "Sent by Ada, to be seen in Letterati on the web: b.txt"
+	const only = " Pigeon does not take “b.txt”: that is on the web only, and the core says so there."
+	hears := func(asked, text string, files []string, ask func(), wantSent, wantTold string) {
 		t.Helper()
 		before := len(m.pigeon.Sent("Ada"))
-		m.mind("Ada", "home: "+asked, sayWith(text, "a.txt"))
+		m.mind("Ada", "home: "+asked, sayWith(text, files...))
 		ask()
 		m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
 		m.passed()
 		m.until("it is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
-		if got := sent(m.pigeon.Sent("Ada")[before:]); got != wantSent {
+		got := ""
+		for _, one := range m.pigeon.Sent("Ada")[before:] {
+			if got += one.Text + "|"; one.File != nil {
+				got += one.File.Name + "=" + m.pigeon.Content("Ada", one)
+			}
+		}
+		if got != wantSent {
 			t.Errorf("%s: sent %s", asked, got)
 		}
 		if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, wantTold+" Do not say it again") {
@@ -184,13 +191,26 @@ func TestFilesAreOnTheWebOnly(t *testing.T) {
 	}
 	pigeon := func(asked string) func() { return func() { m.pigeon.Write("Ada", incoming(asked, asked)) } }
 	web := func(asked string) func() { return func() { m.tells(home, asked) } }
-	hears("Send it.", "Here it is.", pigeon("Send it."), "Here it is.|"+line, "Said. It is being sent to Kim on Pigeon, and stands on the web as well."+only)
-	hears("Without a word.", "", pigeon("Without a word."), line, "Said. It is being sent to Kim on Pigeon, and stands on the web as well."+only)
-	hears("I am off.", "", web("I am off."), line, "Said. Since Kim is not at the web now, it is being sent to Pigeon too."+only)
+	both := []string{"a.txt", "b.txt"}
+	hears("Send them.", "Here they are.", both, pigeon("Send them."), "Here they are.||a.txt=one\n"+line+"|", "Said. It is being sent to Kim on Pigeon, and stands on the web as well."+only)
+	hears("Without a word.", "", both[:1], pigeon("Without a word."), "|a.txt=one\n", "Said. It is being sent to Kim on Pigeon, and stands on the web as well.")
+	hears("I am off.", "", both[1:], web("I am off."), line+"|", "Said. Since Kim is not at the web now, it is being sent to Pigeon too."+only)
 	m.atTheWeb.Store(true)
-	hears("I am here.", "", web("I am here."), "", "Said, on the web only, since Kim is there now.")
-	if got := m.sent(home); got != "a.txt|a.txt|a.txt|a.txt" {
+	hears("I am here.", "", both, web("I am here."), "", "Said, on the web only, since Kim is there now.")
+	if got := m.sent(home); got != "a.txt,b.txt|a.txt|b.txt|a.txt,b.txt" {
 		t.Errorf("on the web %s", got)
+	}
+
+	// One of the user's comes with what they wrote, as one from the web does.
+	m.mind("Ada", "home: Look.", say("I see."))
+	one := incoming("picture", "Look.")
+	one.Files = []im.Attachment{imtest.File("", string(tests3.PNG(6, 4)))}
+	m.pigeon.Write("Ada", one)
+	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
+	m.passed()
+	n := len(m.asked("Ada")) - 2
+	if got := all(m.asked("Ada")[n]); !strings.Contains(got, "Kim, on Pigeon") || !strings.Contains(got, "picture.png") {
+		t.Errorf("she reads %s", got)
 	}
 }
 

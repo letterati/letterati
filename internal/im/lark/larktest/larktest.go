@@ -6,7 +6,9 @@ package larktest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -62,6 +64,10 @@ type App struct {
 	written []Message
 	sent    []Sent
 	keys    map[string]int
+	// files are those of its chat, by their keys, and uploads those it gave.
+	files   map[string]string
+	uploads map[string]Upload
+	bare    bool
 	lines   []*line
 	// opening is held while a socket is being accepted.
 	opening sync.RWMutex
@@ -83,6 +89,9 @@ type Mention struct{ Key, ID, Name string }
 
 // Sent is what an app has sent.
 type Sent struct{ To, Type, Content, Key string }
+
+// Upload is a file that an app gave. Kind is image or file.
+type Upload struct{ Kind, Name, Content string }
 
 // Text is the words of it.
 func (s Sent) Text() string {
@@ -189,7 +198,7 @@ func (s *Server) add(brand, name, user string) *App {
 	n := len(s.apps) + 1
 	a := &App{
 		ID: "cli_" + strconv.Itoa(n), Secret: fmt.Sprintf("made+up/secret=%d", n), Brand: brand, Name: name, User: user,
-		s: s, status: 2, ping: 120, tokens: map[string]time.Time{}, keys: map[string]int{},
+		s: s, status: 2, ping: 120, tokens: map[string]time.Time{}, keys: map[string]int{}, files: map[string]string{}, uploads: map[string]Upload{},
 	}
 	s.apps[a.ID] = a
 	return a
@@ -241,6 +250,23 @@ func (a *App) Mute(is bool) { a.change(func() { a.muted = is }) }
 
 // Ping is how often it wants to hear of a socket, in seconds.
 func (a *App) Ping(seconds int) { a.change(func() { a.ping = seconds }) }
+
+// Bare takes away the permission to upload files, as an app has none that was made
+// before that was asked for.
+func (a *App) Bare() { a.change(func() { a.bare = true }) }
+
+// Put has a file ready in the chat, by its key.
+func (a *App) Put(key, content string) { a.change(func() { a.files[key] = content }) }
+
+// Uploaded is what a message that was sent shows; nothing when it is no file, or
+// was not sent as what it was given as.
+func (a *App) Uploaded(m Sent) Upload {
+	var c map[string]string
+	_ = json.Unmarshal([]byte(m.Content), &c)
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	return a.uploads[c[m.Type+"_key"]]
+}
 
 // Forget makes every token there is worth nothing.
 func (a *App) Forget() { a.change(func() { a.tokens = map[string]time.Time{} }) }
@@ -467,7 +493,32 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request, brand string) 
 
 func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string) {
 	var body map[string]string
-	if r.Method == http.MethodPost {
+	var file Upload
+	if parts, err := r.MultipartReader(); err == nil {
+		// Of a part of it nothing comes, however little is missing.
+		body = map[string]string{}
+		for {
+			part, err := parts.NextPart()
+			if errors.Is(err, io.EOF) {
+				if _, err := io.Copy(io.Discard, r.Body); err != nil {
+					return
+				}
+				break
+			}
+			content := []byte(nil)
+			if err == nil {
+				content, err = io.ReadAll(part)
+			}
+			if err != nil {
+				return
+			}
+			if part.FileName() == "" {
+				body[part.FormName()] = string(content)
+			} else {
+				file = Upload{Kind: part.FormName(), Name: part.FileName(), Content: string(content)}
+			}
+		}
+	} else if r.Method == http.MethodPost {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 	}
 	s.mu.Lock()
@@ -528,12 +579,46 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 		yes(map[string]any{"bot": map[string]any{"activate_status": a.status, "app_name": a.Name, "open_id": "ou_bot"}})
 	case a.status != 2:
 		no(400, 230013, "Bot has NO availability to this user.")
+	case path == "/open-apis/im/v1/images", path == "/open-apis/im/v1/files":
+		a.take(yes, no, strings.TrimSuffix(strings.TrimPrefix(path, "/open-apis/im/v1/"), "s"), body, file)
+	case strings.HasPrefix(path, "/open-apis/im/v1/messages/"):
+		id, key, _ := strings.Cut(strings.TrimPrefix(path, "/open-apis/im/v1/messages/"), "/resources/")
+		at := slices.IndexFunc(a.written, func(m Message) bool { return m.ID == id })
+		content, there := a.files[key]
+		switch {
+		case at >= 0 && a.written[at].Deleted:
+			no(400, 230110, "Action unavailable as the message has been deleted.")
+		case at < 0 || !there || !strings.Contains(a.written[at].Content, key):
+			no(400, 234003, "File not in message.")
+		case r.URL.Query().Get("type") != "image" && r.URL.Query().Get("type") != "file":
+			no(400, 234001, "Invalid request param.")
+		default:
+			w.Header().Set("Content-Type", http.DetectContentType([]byte(content)))
+			_, _ = io.WriteString(w, content)
+		}
 	case path == "/open-apis/im/v1/messages" && r.Method == http.MethodPost:
 		a.receive(yes, no, r.URL.Query().Get("receive_id_type"), body)
 	case path == "/open-apis/im/v1/messages":
 		a.list(yes, no, r.URL.Query())
 	default:
 		no(404, 99991404, "not found")
+	}
+}
+
+// take is an upload.
+func (a *App) take(yes func(map[string]any), no func(int, int, string), kind string, body map[string]string, file Upload) {
+	switch {
+	case a.bare:
+		no(400, 99991672, "Access denied. One of the following scopes is required: [im:resource:upload, im:resource].")
+	case file.Kind != kind, kind == "image" && body["image_type"] != "message", kind == "file" && (body["file_type"] != "stream" || body["file_name"] != file.Name):
+		no(400, 234001, "Invalid request param.")
+	case file.Content == "":
+		no(400, 234010, "File's size can't be 0.")
+	default:
+		a.s.number++
+		key := fmt.Sprintf("%s_%d", kind, a.s.number)
+		a.uploads[key] = file
+		yes(map[string]any{"data": map[string]any{kind + "_key": key}})
 	}
 }
 
@@ -545,6 +630,14 @@ func (a *App) receive(yes func(map[string]any), no func(int, int, string), kind 
 	if len(body["uuid"]) > 50 || !json.Valid([]byte(body["content"])) {
 		no(400, 230001, "Your request contains an invalid request parameter.")
 		return
+	}
+	if kind := body["msg_type"]; kind == "image" || kind == "file" {
+		var c map[string]string
+		_ = json.Unmarshal([]byte(body["content"]), &c)
+		if a.uploads[c[kind+"_key"]].Kind != kind {
+			no(400, 230055, "The type of file upload does not match the type of message being sent.")
+			return
+		}
 	}
 	at, there := a.keys[body["uuid"]]
 	if !there {

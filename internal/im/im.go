@@ -9,6 +9,10 @@
 // adapter has functions of its own for that, and only what comes of it is given
 // to Service.Connect.
 //
+// Files go along both ways. None is in memory as a whole: what comes in goes to
+// the storage before the message that has it is written down, and what goes out
+// is a message of its own, read from there while it is sent.
+//
 // What comes in is written down together with how far the adapter has received,
 // and what goes out before a platform is asked. So a core killed at any moment
 // takes nothing twice, and sends nothing twice where that cannot be undone.
@@ -17,6 +21,7 @@ package im
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"sync"
 	"time"
@@ -27,6 +32,8 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/vault"
 )
@@ -40,9 +47,12 @@ type Adapter interface {
 	// in the way, and returns that; Service calls it again after a while. It
 	// calls take each time something came, and with nothing as soon as it knows
 	// that the account can receive. What take was given counts once it returns
-	// nil; after an error Receive returns that.
+	// nil; after an error Receive returns that. While files are fetched take may
+	// be at it for long.
 	Receive(ctx context.Context, c Connection, take Take) error
-	// Send sends one message. It is not called again before it has returned.
+	// Send sends one message. It is not called again before it has returned. How
+	// long words may take is the adapter's to say; with a file ctx ends when
+	// nothing of that moves any more.
 	Send(ctx context.Context, c Connection, m Outgoing) Answer
 }
 
@@ -60,6 +70,8 @@ type Limits struct {
 	// the same one within that time, it does not send a second message. 0 when it
 	// knows none.
 	Repeat time.Duration
+	// Takes says whether the platform takes a file, by its size.
+	Takes func(events.File) bool
 }
 
 // Connection is an account as its adapter uses it.
@@ -95,12 +107,37 @@ type Incoming struct {
 	From Person
 	At   time.Time
 	Text string
+	// Files are what came along, in order.
+	Files []Attachment
 	// Secret is what a link carried that the person came by (Service.Link).
 	Secret string
-	// Other means that it is something besides words of the person's own, and
-	// Group what several of these have in common that were sent as one.
+	// Other means that it is something besides words and files of the person's own,
+	// and Group what several of these have in common that were sent as one.
 	Other bool
 	Group string
+}
+
+// Attachment is a file as a platform has it.
+type Attachment struct {
+	// Name is what it is called; empty when it has no name there.
+	Name string
+	// Open begins to fetch it, and tells its size, or -1. An error is ErrTooBig or
+	// ErrNoFile where that is certain. The reader ends with ctx.
+	Open func(ctx context.Context) (io.ReadCloser, int64, error)
+}
+
+var (
+	// ErrTooBig means that a platform does not give out a file since it is too big.
+	ErrTooBig = errors.New("the platform gives out no file as big as this")
+	// ErrNoFile means that it does not for another reason, and never will.
+	ErrNoFile = errors.New("the platform does not give out this file")
+)
+
+// Upload is a file to be sent.
+type Upload struct {
+	events.File
+	// Open reads it from the beginning, as often as it is called.
+	Open func(ctx context.Context) (io.ReadCloser, error)
 }
 
 // Outgoing is a message to a person.
@@ -113,6 +150,8 @@ type Outgoing struct {
 	// System means that the core says this and not the agent, in plain words. It
 	// has to look other than what the agent says.
 	System bool
+	// File is all there is to the message, when it is not nil.
+	File *Upload
 }
 
 // Answer is what came of sending a message.
@@ -158,6 +197,10 @@ const (
 	// before it was sent.
 	ReasonUnpaired     = "unpaired"
 	ReasonDisconnected = "disconnected"
+	// ReasonUnallowed means that the account may not send files.
+	ReasonUnallowed = "unallowed"
+	// ReasonGone means that the file is not in the storage any more.
+	ReasonGone = "gone"
 )
 
 // Trouble is what keeps an account from receiving. Any other error means that
@@ -204,6 +247,7 @@ type Options struct {
 	Clock clock.Clock
 	Log   *slog.Logger
 	Bell  *bell.Bell
+	Files *files.Store
 	// Presence knows whether the user is at the web.
 	Presence *presence.Service
 	// Adapters are those there are, by the platform's name in the database.
