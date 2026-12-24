@@ -38,9 +38,9 @@ message SayRequest {
   string text = 3;
   // The IANA name of the zone it is written in.
   string time_zone = 4;
-  // The agents it is for, by their ids: only they wake for it. None when it is
-  // for everybody. Those that are not there are left out; it fails when none
-  // of them is.
+  // The agents and coding agents it is for, by their ids: only they hear it
+  // now. When it names none, it is for whom Room.hears says. Those that are not
+  // there are left out; it fails when none of them is.
   repeated string to = 5;
 }
 
@@ -55,7 +55,7 @@ message MarkReadResponse {}
 
 message Message {
   string text = 1;
-  // The agents it names, by their ids.
+  // The agents and coding agents it names, by their ids.
   repeated string to = 2;
   // Whether it names the user.
   bool to_user = 3;

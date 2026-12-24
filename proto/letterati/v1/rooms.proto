@@ -15,7 +15,9 @@ service RoomService {
   // it opens one. It fails with InvalidArgument for a message that is empty or
   // too long.
   rpc Open(OpenRequest) returns (OpenResponse);
-  // Invite brings an agent in, and wakes it. One that is there stays.
+  // Invite brings an agent in, and wakes it. One that is there stays. It
+  // fails with FailedPrecondition where a coding agent and an agent are
+  // already.
   rpc Invite(InviteRequest) returns (InviteResponse);
   // Remove takes an agent out. Whatever it is doing there ends.
   rpc Remove(RemoveRequest) returns (RemoveResponse);
@@ -47,9 +49,13 @@ message Room {
   // When an agent wakes there next, or since when one is to; not set when
   // none is.
   google.protobuf.Timestamp next_at = 7;
-  // The one coding agent there, if any. In such a room there is no agent yet,
-  // and none can be invited.
+  // The one coding agent there, if any. In such a room there is one agent at
+  // most.
   CodingAgent coding_agent = 8;
+  // Whom the user's words are for when they name nobody, by the id of the agent
+  // or the coding agent. Empty when they are for everybody there, as in every
+  // room without a coding agent.
+  string hears = 9;
 }
 
 message RoomMember {

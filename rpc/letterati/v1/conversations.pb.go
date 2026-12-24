@@ -136,9 +136,9 @@ type SayRequest struct {
 	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
 	// The IANA name of the zone it is written in.
 	TimeZone string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
-	// The agents it is for, by their ids: only they wake for it. None when it is
-	// for everybody. Those that are not there are left out; it fails when none
-	// of them is.
+	// The agents and coding agents it is for, by their ids: only they hear it
+	// now. When it names none, it is for whom Room.hears says. Those that are not
+	// there are left out; it fails when none of them is.
 	To            []string `protobuf:"bytes,5,rep,name=to,proto3" json:"to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -336,7 +336,7 @@ func (*MarkReadResponse) Descriptor() ([]byte, []int) {
 type Message struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	// The agents it names, by their ids.
+	// The agents and coding agents it names, by their ids.
 	To []string `protobuf:"bytes,2,rep,name=to,proto3" json:"to,omitempty"`
 	// Whether it names the user.
 	ToUser bool `protobuf:"varint,3,opt,name=to_user,json=toUser,proto3" json:"to_user,omitempty"`

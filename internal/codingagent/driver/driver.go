@@ -46,6 +46,19 @@ type Open struct {
 	Instructions string
 	// Phrases are what the driver itself has to say.
 	Phrases Phrases
+	// Tools is a program that gives it the tools of the room, for as long as
+	// the process lives; nil for none. They need nobody's approval.
+	Tools *Tools
+}
+
+// Tools is an MCP server that speaks over its standard input and output.
+type Tools struct {
+	// Name is what the server is called, and Command its program and arguments,
+	// each as it is and quoted for no shell.
+	Name    string
+	Command []string
+	// Has are the names of its tools.
+	Has []string
 }
 
 // Phrases are what a driver says on its own account, in the language of the
