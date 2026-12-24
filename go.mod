@@ -7,6 +7,7 @@ ignore ./web/node_modules
 require (
 	connectrpc.com/connect v1.21.0
 	github.com/BurntSushi/toml v1.6.0
+	github.com/coder/websocket v1.8.16
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/minio/minio-go/v7 v7.4.1
