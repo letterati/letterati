@@ -35,6 +35,9 @@ const (
 const (
 	// SystemServiceWatchProcedure is the fully-qualified name of the SystemService's Watch RPC.
 	SystemServiceWatchProcedure = "/letterati.v1.SystemService/Watch"
+	// SystemServiceReportPageProcedure is the fully-qualified name of the SystemService's ReportPage
+	// RPC.
+	SystemServiceReportPageProcedure = "/letterati.v1.SystemService/ReportPage"
 )
 
 // SystemServiceClient is a client for the letterati.v1.SystemService service.
@@ -44,6 +47,10 @@ type SystemServiceClient interface {
 	// that it is connected. It is the only stream there is: over plain HTTP a
 	// browser opens six connections to one address, for all its tabs together.
 	Watch(context.Context, *connect.Request[v1.WatchRequest]) (*connect.ServerStreamForClient[v1.WatchResponse], error)
+	// ReportPage says whether the user is at a page, every few seconds while the
+	// page can be seen and at once when that changes. What agents say goes to a
+	// messaging platform only while the user is at none.
+	ReportPage(context.Context, *connect.Request[v1.ReportPageRequest]) (*connect.Response[v1.ReportPageResponse], error)
 }
 
 // NewSystemServiceClient constructs a client for the letterati.v1.SystemService service. By
@@ -63,17 +70,29 @@ func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(systemServiceMethods.ByName("Watch")),
 			connect.WithClientOptions(opts...),
 		),
+		reportPage: connect.NewClient[v1.ReportPageRequest, v1.ReportPageResponse](
+			httpClient,
+			baseURL+SystemServiceReportPageProcedure,
+			connect.WithSchema(systemServiceMethods.ByName("ReportPage")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // systemServiceClient implements SystemServiceClient.
 type systemServiceClient struct {
-	watch *connect.Client[v1.WatchRequest, v1.WatchResponse]
+	watch      *connect.Client[v1.WatchRequest, v1.WatchResponse]
+	reportPage *connect.Client[v1.ReportPageRequest, v1.ReportPageResponse]
 }
 
 // Watch calls letterati.v1.SystemService.Watch.
 func (c *systemServiceClient) Watch(ctx context.Context, req *connect.Request[v1.WatchRequest]) (*connect.ServerStreamForClient[v1.WatchResponse], error) {
 	return c.watch.CallServerStream(ctx, req)
+}
+
+// ReportPage calls letterati.v1.SystemService.ReportPage.
+func (c *systemServiceClient) ReportPage(ctx context.Context, req *connect.Request[v1.ReportPageRequest]) (*connect.Response[v1.ReportPageResponse], error) {
+	return c.reportPage.CallUnary(ctx, req)
 }
 
 // SystemServiceHandler is an implementation of the letterati.v1.SystemService service.
@@ -83,6 +102,10 @@ type SystemServiceHandler interface {
 	// that it is connected. It is the only stream there is: over plain HTTP a
 	// browser opens six connections to one address, for all its tabs together.
 	Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.WatchResponse]) error
+	// ReportPage says whether the user is at a page, every few seconds while the
+	// page can be seen and at once when that changes. What agents say goes to a
+	// messaging platform only while the user is at none.
+	ReportPage(context.Context, *connect.Request[v1.ReportPageRequest]) (*connect.Response[v1.ReportPageResponse], error)
 }
 
 // NewSystemServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -98,10 +121,18 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(systemServiceMethods.ByName("Watch")),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemServiceReportPageHandler := connect.NewUnaryHandler(
+		SystemServiceReportPageProcedure,
+		svc.ReportPage,
+		connect.WithSchema(systemServiceMethods.ByName("ReportPage")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.SystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemServiceWatchProcedure:
 			systemServiceWatchHandler.ServeHTTP(w, r)
+		case SystemServiceReportPageProcedure:
+			systemServiceReportPageHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -113,4 +144,8 @@ type UnimplementedSystemServiceHandler struct{}
 
 func (UnimplementedSystemServiceHandler) Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.WatchResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SystemService.Watch is not implemented"))
+}
+
+func (UnimplementedSystemServiceHandler) ReportPage(context.Context, *connect.Request[v1.ReportPageRequest]) (*connect.Response[v1.ReportPageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SystemService.ReportPage is not implemented"))
 }

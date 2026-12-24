@@ -19,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/system.proto.
  */
 export const file_letterati_v1_system: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiLAoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQFCCAoGX2FmdGVyIoACCg1XYXRjaFJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSLgoKc3RhcnRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIwoGYWdlbnRzGAMgAygLMhMubGV0dGVyYXRpLnYxLkFnZW50EiMKBmV2ZW50cxgEIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBISCgpsYXN0X2V2ZW50GAUgASgDEg4KBnNwYWNlcxgGIAEoAxIhCgVyb29tcxgHIAMoCzISLmxldHRlcmF0aS52MS5Sb29tEhEKCW1pZ3JhdGlvbhgIIAEoAxIKCgJpbRgJIAEoAzJTCg1TeXN0ZW1TZXJ2aWNlEkIKBVdhdGNoEhoubGV0dGVyYXRpLnYxLldhdGNoUmVxdWVzdBobLmxldHRlcmF0aS52MS5XYXRjaFJlc3BvbnNlMAFCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC1N5c3RlbVByb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_rooms]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiPQoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQESDwoHcGFnZV9pZBgCIAEoCUIICgZfYWZ0ZXIijwIKDVdhdGNoUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoCRIuCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIjCgZhZ2VudHMYAyADKAsyEy5sZXR0ZXJhdGkudjEuQWdlbnQSIwoGZXZlbnRzGAQgAygLMhMubGV0dGVyYXRpLnYxLkV2ZW50EhIKCmxhc3RfZXZlbnQYBSABKAMSDgoGc3BhY2VzGAYgASgDEiEKBXJvb21zGAcgAygLMhIubGV0dGVyYXRpLnYxLlJvb20SEQoJbWlncmF0aW9uGAggASgDEgoKAmltGAkgASgDEg0KBXNvdW5kGAogASgIIogBChFSZXBvcnRQYWdlUmVxdWVzdBIPCgdwYWdlX2lkGAEgASgJEg4KBm51bWJlchgCIAEoAxIPCgd2aXNpYmxlGAMgASgIEgwKBHVzZXMYBCABKAMSDwoHaWRsZV9tcxgFIAEoAxISCgpyZWFkaW5nX2lkGAYgASgJEg4KBnNvdW5kcxgHIAEoCCIUChJSZXBvcnRQYWdlUmVzcG9uc2UypAEKDVN5c3RlbVNlcnZpY2USQgoFV2F0Y2gSGi5sZXR0ZXJhdGkudjEuV2F0Y2hSZXF1ZXN0GhsubGV0dGVyYXRpLnYxLldhdGNoUmVzcG9uc2UwARJPCgpSZXBvcnRQYWdlEh8ubGV0dGVyYXRpLnYxLlJlcG9ydFBhZ2VSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLlJlcG9ydFBhZ2VSZXNwb25zZUKtAQoQY29tLmxldHRlcmF0aS52MUILU3lzdGVtUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_rooms]);
 
 /**
  * @generated from message letterati.v1.WatchRequest
@@ -32,6 +32,13 @@ export type WatchRequest = Message<"letterati.v1.WatchRequest"> & {
    * @generated from field: optional int64 after = 1;
    */
   after?: bigint | undefined;
+
+  /**
+   * The page's own id, as in ReportPageRequest.
+   *
+   * @generated from field: string page_id = 2;
+   */
+  pageId: string;
 };
 
 /**
@@ -107,6 +114,13 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
    * @generated from field: int64 im = 9;
    */
   im: bigint;
+
+  /**
+   * This page is to make a sound now, and no other.
+   *
+   * @generated from field: bool sound = 10;
+   */
+  sound: boolean;
 };
 
 /**
@@ -115,6 +129,83 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
  */
 export const WatchResponseSchema: GenMessage<WatchResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_system, 1);
+
+/**
+ * @generated from message letterati.v1.ReportPageRequest
+ */
+export type ReportPageRequest = Message<"letterati.v1.ReportPageRequest"> & {
+  /**
+   * A UUID the page makes for itself.
+   *
+   * @generated from field: string page_id = 1;
+   */
+  pageId: string;
+
+  /**
+   * How many reports the page has made, with this one: of two, only the later
+   * one counts, in whichever order they arrive.
+   *
+   * @generated from field: int64 number = 2;
+   */
+  number: bigint;
+
+  /**
+   * Whether the page can be seen on the screen. One that is about to go says no.
+   *
+   * @generated from field: bool visible = 3;
+   */
+  visible: boolean;
+
+  /**
+   * How often the user did something at the page: a key, a pointer, or giving its
+   * window the focus. Nothing says what it was.
+   *
+   * @generated from field: int64 uses = 4;
+   */
+  uses: bigint;
+
+  /**
+   * How long ago the last time was.
+   *
+   * @generated from field: int64 idle_ms = 5;
+   */
+  idleMs: bigint;
+
+  /**
+   * The conversation the user has the end of before them, in the window that has
+   * the focus; empty when there is none.
+   *
+   * @generated from field: string reading_id = 6;
+   */
+  readingId: string;
+
+  /**
+   * Whether the page may make a sound, and the browser lets it.
+   *
+   * @generated from field: bool sounds = 7;
+   */
+  sounds: boolean;
+};
+
+/**
+ * Describes the message letterati.v1.ReportPageRequest.
+ * Use `create(ReportPageRequestSchema)` to create a new message.
+ */
+export const ReportPageRequestSchema: GenMessage<ReportPageRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_system, 2);
+
+/**
+ * @generated from message letterati.v1.ReportPageResponse
+ */
+export type ReportPageResponse = Message<"letterati.v1.ReportPageResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.ReportPageResponse.
+ * Use `create(ReportPageResponseSchema)` to create a new message.
+ */
+export const ReportPageResponseSchema: GenMessage<ReportPageResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_system, 3);
 
 /**
  * SystemService reports on the running core.
@@ -134,6 +225,18 @@ export const SystemService: GenService<{
     methodKind: "server_streaming";
     input: typeof WatchRequestSchema;
     output: typeof WatchResponseSchema;
+  },
+  /**
+   * ReportPage says whether the user is at a page, every few seconds while the
+   * page can be seen and at once when that changes. What agents say goes to a
+   * messaging platform only while the user is at none.
+   *
+   * @generated from rpc letterati.v1.SystemService.ReportPage
+   */
+  reportPage: {
+    methodKind: "unary";
+    input: typeof ReportPageRequestSchema;
+    output: typeof ReportPageResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_letterati_v1_system, 0);

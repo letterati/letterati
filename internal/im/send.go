@@ -37,6 +37,9 @@ type Route struct {
 	Why string
 	// Platform is what the platform is called that this is about.
 	Platform string
+	// Away says that it is sent since the user is not at the web, and not because
+	// they spoke there.
+	Away bool
 	// Stuck says that the platform does not let the account in now.
 	Stuck bool
 
@@ -44,7 +47,7 @@ type Route struct {
 }
 
 const (
-	// WhyWeb means that the user spoke on the web last.
+	// WhyWeb means that the user is at the web now.
 	WhyWeb = "web"
 	// WhyUnpaired means that the user has not shown who they are there, and
 	// WhyDisconnected that the agent has no account there any more.
@@ -52,44 +55,65 @@ const (
 	WhyDisconnected = "disconnected"
 )
 
-// Route decides where something goes that a member says now. It goes where the
-// latest came from that the user said and this wake is about, and, when it is
-// about something else, to the platform the user spoke on last, or was paired on
-// last. It is decided from what is written down, so a core that starts again in
-// the middle of a wake decides the same.
+// Route decides where something goes that a member says now, in the transaction
+// that says it: so it is decided once, and what is said goes there whatever
+// happens after that. It goes where the latest came from that the user said and
+// this wake is about, if that was a platform. Anything else goes there only while
+// the user is not at the web: to the platform they spoke on last, or were paired
+// on last.
 func (s *Service) Route(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID) (Route, error) {
 	q := dbq.New(tx)
 	// Nobody disconnects it until the words are written.
 	if err := q.LockInstallation(ctx); err != nil {
 		return Route{}, err
 	}
+	r, _, err := s.route(ctx, q, agent, member)
+	return r, err
+}
+
+// Settle waits, right after a start of the core, until Route can tell whether the
+// user is at the web, if it has to. It is not to be called in a transaction.
+func (s *Service) Settle(ctx context.Context, agent, member uuid.UUID) error {
+	if s.Presence.Known() {
+		return nil
+	}
+	if _, asks, err := s.route(ctx, dbq.New(s.Pool), agent, member); err != nil || !asks {
+		return err
+	}
+	return s.Presence.Wait(ctx)
+}
+
+// route also returns whether that depends on where the user is.
+func (s *Service) route(ctx context.Context, q *dbq.Queries, agent, member uuid.UUID) (r Route, asks bool, err error) {
 	from, err := q.UserSpokeFrom(ctx, member)
-	spoke := !errors.Is(err, pgx.ErrNoRows)
-	if err != nil && spoke {
-		return Route{}, fmt.Errorf("where the user spoke: %w", err)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return Route{}, false, fmt.Errorf("where the user spoke: %w", err)
 	}
 	rows, err := s.accounts(ctx, q, agent)
-	switch {
-	case err != nil:
-		return Route{}, err
-	case spoke && from.Platform == "" && len(rows) > 0:
-		return Route{Why: WhyWeb}, nil
-	case !spoke && len(rows) > 0:
-		from.Platform = rows[0].Platform
-	case from.Platform == "":
-		return Route{}, nil
+	if err != nil {
+		return Route{}, false, err
 	}
-	for _, r := range rows {
-		if r.Platform != from.Platform {
+	if from.Platform == "" {
+		switch {
+		case len(rows) == 0:
+			return Route{}, false, nil
+		case s.Presence.Present():
+			return Route{Why: WhyWeb}, true, nil
+		}
+		// The one they spoke on last comes first.
+		from.Platform, asks = rows[0].Platform, rows[0].PeerID != nil
+	}
+	for _, a := range rows {
+		if a.Platform != from.Platform {
 			continue
 		}
-		via := s.via(r.Platform)
-		if r.PeerID == nil {
-			return Route{Why: WhyUnpaired, Platform: via.Name}, nil
+		via := s.via(a.Platform)
+		if a.PeerID == nil {
+			return Route{Why: WhyUnpaired, Platform: via.Name}, false, nil
 		}
-		return Route{Via: &via, Platform: via.Name, Stuck: r.Problem != "", account: r.ID}, nil
+		return Route{Via: &via, Platform: via.Name, Away: asks, Stuck: a.Problem != "", account: a.ID}, asks, nil
 	}
-	return Route{Why: WhyDisconnected, Platform: from.Name}, nil
+	return Route{Why: WhyDisconnected, Platform: from.Name}, false, nil
 }
 
 // Queue writes down what is to be sent of something an agent said, in the

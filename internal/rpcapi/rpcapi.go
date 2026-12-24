@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/wake"
@@ -46,6 +47,8 @@ type Options struct {
 	IM     *im.Service
 	// Telegram checks the bots that are to be connected.
 	Telegram *telegram.Telegram
+	// Presence is told by the pages whether the user is there.
+	Presence *presence.Service
 	// Bell rings when there is something new for the pages that watch.
 	Bell *bell.Bell
 	// CookieName is the session cookie's. Cookies ignore ports, so two

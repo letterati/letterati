@@ -5,10 +5,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/presence"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
@@ -26,11 +28,15 @@ func (s *system) Watch(ctx context.Context, req *connect.Request[letterativ1.Wat
 			return err
 		}
 	}
+	page, _ := uuid.Parse(req.Msg.GetPageId()) // one without an id is asked for no sound
+	sounded := s.Presence.Sound()
 	for {
 		ring := s.Bell.Next()
 		found, err := events.After(ctx, s.Pool, last, pageSize)
 		if err == nil {
-			err = s.tell(ctx, stream, found, &last)
+			sound := s.Presence.Sound()
+			err = s.tell(ctx, stream, found, &last, sound != sounded && sound.Page == page)
+			sounded = sound
 		}
 		if ctx.Err() != nil {
 			return nil // the page left, or the core is stopping
@@ -50,7 +56,7 @@ func (s *system) Watch(ctx context.Context, req *connect.Request[letterativ1.Wat
 	}
 }
 
-func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterativ1.WatchResponse], found []events.Event, last *int64) error {
+func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterativ1.WatchResponse], found []events.Event, last *int64, sound bool) error {
 	list, err := s.Agents.List(ctx)
 	if err != nil {
 		return err
@@ -58,7 +64,7 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	if len(found) > 0 {
 		*last = found[len(found)-1].ID
 	}
-	res := &letterativ1.WatchResponse{Version: s.Version, Migration: s.Migration, StartedAt: timestamppb.New(s.StartedAt), LastEvent: *last, Spaces: s.Spaces.Revision(), Im: s.IM.Revision()}
+	res := &letterativ1.WatchResponse{Version: s.Version, Migration: s.Migration, StartedAt: timestamppb.New(s.StartedAt), LastEvent: *last, Spaces: s.Spaces.Revision(), Im: s.IM.Revision(), Sound: sound}
 	for _, a := range list {
 		res.Agents = append(res.Agents, s.agent(a))
 	}
@@ -69,4 +75,25 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 		return err
 	}
 	return stream.Send(res)
+}
+
+func (s *system) ReportPage(_ context.Context, req *connect.Request[letterativ1.ReportPageRequest]) (*connect.Response[letterativ1.ReportPageResponse], error) {
+	r := presence.Report{
+		Number: req.Msg.GetNumber(), Visible: req.Msg.GetVisible(), Uses: req.Msg.GetUses(), Sounds: req.Msg.GetSounds(),
+		// Longer than a day is as good as a day, and does not overflow.
+		Idle: time.Duration(min(req.Msg.GetIdleMs(), (24*time.Hour).Milliseconds())) * time.Millisecond,
+	}
+	ids, err := parse(req.Msg.GetPageId())
+	if err != nil {
+		return nil, err
+	}
+	r.Page = ids[0]
+	if reading := req.Msg.GetReadingId(); reading != "" {
+		if ids, err = parse(reading); err != nil {
+			return nil, err
+		}
+		r.Reading = ids[0]
+	}
+	s.Presence.Report(r)
+	return connect.NewResponse(&letterativ1.ReportPageResponse{}), nil
 }

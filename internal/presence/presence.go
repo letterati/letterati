@@ -1,0 +1,150 @@
+// Package presence knows whether the user is at a page of the Web UI, and has
+// one page make a sound when there is something new for them.
+//
+// A page tells of itself every few seconds while it can be seen. All of it is
+// kept in memory: it is only true for some seconds anyway, and after a start of
+// the core the pages tell it anew.
+package presence
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
+)
+
+const (
+	// inUse is how long after the user last did something at a page they still
+	// count as being there.
+	inUse = 15 * time.Minute
+	// lease is how long a report holds. A page reports every five seconds, so one
+	// report may get lost.
+	lease = 15 * time.Second
+	// first is how long after a start of the core it takes until every page that
+	// is open has reported.
+	first = 10 * time.Second
+)
+
+// Report is what a page says of itself.
+type Report struct {
+	Page uuid.UUID
+	// Number counts the page's reports. One that arrives behind a later one says
+	// nothing any more.
+	Number int64
+	// Visible says that the page can be seen on the screen.
+	Visible bool
+	// Uses counts how often the user did something at the page, and Idle is how
+	// long ago the last time was. With 0 uses it means nothing.
+	Uses int64
+	Idle time.Duration
+	// Reading is the conversation that the user has the end of before them, in the
+	// window they are at; Nil when there is none.
+	Reading uuid.UUID
+	// Sounds says that the page may make a sound, and can.
+	Sounds bool
+}
+
+type page struct {
+	Report
+	at, used time.Time
+}
+
+// Options configures a Service.
+type Options struct {
+	Pool  *pgxpool.Pool
+	Clock clock.Clock
+	Log   *slog.Logger
+	Bell  *bell.Bell
+}
+
+// Service knows the pages.
+type Service struct {
+	Options
+	// since is when it began to listen, and came rings with each report.
+	since time.Time
+	came  bell.Bell
+
+	mu    sync.Mutex
+	pages map[uuid.UUID]page
+	sound Sound
+	// sounded is when the last sound was made.
+	sounded time.Time
+}
+
+// New returns a service that knows of no page yet.
+func New(o Options) *Service {
+	return &Service{Options: o, since: o.Clock.Now(), pages: map[uuid.UUID]page{}}
+}
+
+// Report takes in what a page says of itself.
+func (s *Service) Report(r Report) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.Clock.Now()
+	for id, p := range s.pages {
+		// By then its last use is too long ago, whatever it still says.
+		if now.Sub(p.at) >= inUse {
+			delete(s.pages, id)
+		}
+	}
+	old, known := s.pages[r.Page]
+	if known && r.Number <= old.Number {
+		return
+	}
+	p := page{Report: r, at: now}
+	if r.Uses > 0 {
+		p.used = now.Add(-max(0, r.Idle))
+		// The same use, told again by a report that took longer to get here, was
+		// no later for that.
+		if known && r.Uses == old.Uses && old.used.Before(p.used) {
+			p.used = old.used
+		}
+	}
+	s.pages[r.Page] = p
+	s.came.Ring()
+}
+
+// Present reports whether the user is at any page now: they can see it, and did
+// something there not long ago.
+func (s *Service) Present() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.present()) > 0
+}
+
+func (s *Service) present() []page {
+	now := s.Clock.Now()
+	var out []page
+	for _, p := range s.pages {
+		if p.Visible && now.Sub(p.at) < lease && !p.used.IsZero() && now.Sub(p.used) < inUse {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Known reports whether it can be told that the user is at no page. Right after
+// a start of the core the pages have not reported yet.
+func (s *Service) Known() bool { return s.Clock.Now().Sub(s.since) >= first || s.Present() }
+
+// Wait waits until it is Known.
+func (s *Service) Wait(ctx context.Context) error {
+	for {
+		came := s.came.Next()
+		if s.Known() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-came:
+		case <-s.Clock.After(first - s.Clock.Now().Sub(s.since)):
+		}
+	}
+}

@@ -61,9 +61,20 @@ export const lineOf =
 export const pressable =
   "outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 
-export const Line = ({ label, children }: { label: string; children: ReactNode }) => (
+export const Line = ({
+  label,
+  note,
+  children,
+}: {
+  label: string
+  note?: string
+  children: ReactNode
+}) => (
   <div className={lineOf}>
-    <span>{label}</span>
+    <span className="grid gap-0.5">
+      {label}
+      {note && <span className="caption text-pretty text-muted-foreground">{note}</span>}
+    </span>
     {children}
   </div>
 )
