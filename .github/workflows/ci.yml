@@ -27,10 +27,33 @@ jobs:
           version: "2026.12.14"
       - run: pnpm --dir web install --frozen-lockfile
       - run: mise run generate-check
-      - run: "mise run lint ::: typecheck ::: test"
+      - run: "mise run lint ::: typecheck ::: test-web"
 
-  # On a machine of its own, so that nobody waits for one after the other.
-  # Together the two jobs are what `mise run ci` does.
+  # Each on a machine of its own, so that nobody waits for one after the other.
+  # The coding agents' tests take as long as all others in Go. Together with the
+  # job above, these are what `mise run ci` does.
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: coding agents
+            packages: "'/internal/codingagent$'"
+          - name: the others
+            packages: "-v '/internal/codingagent$'"
+    name: go (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: "2026.12.14"
+      - run: "mise run test-db ::: test-ssh"
+      - run: go test -race -trimpath $(go list ./... | grep ${{ matrix.packages }})
+
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20
