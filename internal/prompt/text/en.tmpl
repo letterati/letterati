@@ -103,18 +103,18 @@ To {{.To}}
 
 {{template "user" .}} set up a bot for you, so that the two of you can also talk on a messaging platform. This is how it was when this context began; what changes after that is told in the conversation.
 {{- range .Platforms}}
-- {{plain .Name}}: your bot is {{.Account.Bot}}{{if .Account.Peer}}, paired with {{template "user" $}} by the account {{.Account.User}}{{else}}. {{template "user" $}} is not paired with it yet, so nothing gets across{{end}}.
+- {{plain .Name}}: your bot is {{.Account.Bot}}{{if .Account.Peer}}, paired with {{template "user" $}}{{with .Account.User}} by the account {{.}}{{end}}{{else}}. {{template "user" $}} is not paired with it yet, so nothing gets across{{end}}.
 {{- end}}
 
 {{template "messaging_rules" .}}{{end}}
 {{define "messaging_rules"}}It is all one conversation, this one:
 - What {{template "user" .}} writes there comes here, and is marked with where it was written.
-- All you say stands on the web. The core decides where else it goes, and the result of say tells you. If the latest message you are answering was written on a platform, it goes there. Anything else, also what you say of your own accord, is on the web only while {{template "user" .}} is there; otherwise it goes to the platform {{template "user" .}} last wrote on too, or else was paired on last.
+- All you say stands on the web. The core decides where else it goes, and the result of say tells you. If the latest message you are answering was written on a platform, it goes there. Anything else, also what you say of your own accord, is on the web only while {{template "user" .}} is there; otherwise it goes to one platform too: the one {{template "user" .}} chose for that, or else wrote on last, or was paired on last.
 - Only text gets across, in both directions: no pictures and no files. Files you send with say are on the web; on the platform the core just names them and says where to see them. What is said in rooms stays on the web.{{end}}
 
 {{define "im"}}[{{.When}}, a note from the core, not something {{template "user" .}} said]
 {{with .IM}}{{if eq .What "connected"}}You have a bot on {{plain .Via.Name}} now, {{.Bot}}, so that {{template "user" $}} can talk with you there too. {{template "user" $}} is not paired with it yet; until then nothing gets across.
-{{- else if eq .What "paired"}}{{template "user" $}} is now paired with your bot {{.Bot}} on {{plain .Via.Name}}, by the account {{.User}}, and can talk with you there too. {{template "messaging_rules" $}}
+{{- else if eq .What "paired"}}{{template "user" $}} is now paired with your bot {{.Bot}} on {{plain .Via.Name}}{{with .User}}, by the account {{.}},{{end}} and can talk with you there too. {{template "messaging_rules" $}}
 {{- else if eq .What "unpaired"}}{{template "user" $}} is no longer paired with your bot {{.Bot}} on {{plain .Via.Name}}. Nothing gets across there any more.
 {{- else if eq .What "disconnected"}}Your bot {{.Bot}} on {{plain .Via.Name}} was disconnected. Nothing gets across there any more.
 {{- else}}{{if eq .Reason "unknown"}}It is not certain that something you said got to {{plain .Via.Name}}, or all of it{{else}}Something you said did not get to {{plain .Via.Name}}, or not all of it{{end}}: “{{.Text}}”. {{template "im_reason" .}} It does stand on the web, but {{template "user" $}} may not have seen it. If it still matters, bring it up when you next talk.

@@ -21,9 +21,12 @@ const (
 	// with the database.
 	longestSleep = 30 * time.Second
 	// An account that does not receive tries again after firstTry, and then after
-	// twice as long each time.
-	firstTry = time.Second
-	lastTry  = time.Minute
+	// twice as long each time, until it has received for longer than lastTry. What
+	// waits for somebody to decide elsewhere is asked about less often: some
+	// platforms count each question.
+	firstTry    = time.Second
+	lastTry     = time.Minute
+	lastDecided = 10 * time.Minute
 	// awayAfter is for how long a platform has to be out of reach before that is
 	// worth a word.
 	awayAfter = 30 * time.Second
@@ -137,11 +140,12 @@ func (s *Service) receive(ctx context.Context, log *slog.Logger, adapter Adapter
 	take := func(ctx context.Context, came []Incoming, cursor string) error {
 		err := s.take(ctx, log, r, came, cursor)
 		if err == nil {
-			wait, since = firstTry, time.Time{}
+			since = time.Time{}
 		}
 		return err
 	}
 	for ctx.Err() == nil {
+		began := s.Clock.Now()
 		now, err := dbq.New(s.Pool).IMAccount(ctx, r.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return
@@ -152,6 +156,9 @@ func (s *Service) receive(ctx context.Context, log *slog.Logger, adapter Adapter
 		}
 		if ctx.Err() != nil || errors.Is(err, errGone) {
 			return
+		}
+		if s.Clock.Now().Sub(began) > lastTry {
+			wait = firstTry
 		}
 		if since.IsZero() {
 			since = s.Clock.Now()
@@ -164,10 +171,14 @@ func (s *Service) receive(ctx context.Context, log *slog.Logger, adapter Adapter
 		if t != nil {
 			s.trouble(ctx, log, r, t)
 		}
-		if clock.Sleep(ctx, s.Clock, wait) != nil {
+		longest := lastTry
+		if t != nil && (t.Problem == ProblemUnapproved || t.Problem == ProblemDisabled) {
+			longest = lastDecided
+		}
+		if clock.Sleep(ctx, s.Clock, min(wait, longest)) != nil {
 			return
 		}
-		wait = min(2*wait, lastTry)
+		wait = min(2*wait, longest)
 	}
 }
 
@@ -180,7 +191,7 @@ func (s *Service) trouble(ctx context.Context, log *slog.Logger, r dbq.ImAccount
 		log.Error("write down what is in the way of a messaging account", "err", err)
 	}
 	if n > 0 {
-		s.changed()
+		s.Changed()
 	}
 }
 
@@ -189,7 +200,7 @@ func (s *Service) take(ctx context.Context, log *slog.Logger, r dbq.ImAccount, c
 	if len(came) == 0 {
 		// Mostly there is nothing to write, and nobody to wake for that.
 		now, err := dbq.New(s.Pool).IMAccount(ctx, r.ID)
-		if err == nil && bytes.Equal(now.Credential, r.Credential) && now.Cursor == cursor && now.Problem == "" {
+		if err == nil && bytes.Equal(now.Credential, r.Credential) && (cursor == "" || now.Cursor == cursor) && now.Problem == "" {
 			return nil
 		}
 	}
@@ -222,7 +233,7 @@ func (s *Service) take(ctx context.Context, log *slog.Logger, r dbq.ImAccount, c
 				return err
 			}
 		}
-		if now.Cursor == cursor {
+		if cursor == "" || now.Cursor == cursor {
 			return nil
 		}
 		return q.SetIMCursor(ctx, dbq.SetIMCursorParams{ID: r.ID, Cursor: cursor})
@@ -273,8 +284,8 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: agent, Text: m.Text, Via: &via, Request: key + m.ID, At: m.At}, now); err != nil {
 		return err
 	}
-	// Not when it came: it may have waited for the core to run again, and the user
-	// may be at the web by now.
+	// Not when it came: it may have waited for the core to run again, or have been
+	// heard before, and the user may be at the web by now.
 	if m.At.Before(now) {
 		now = m.At
 	}

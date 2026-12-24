@@ -47,7 +47,8 @@ type Adapter interface {
 }
 
 // Take is given what came, in order, and what Connection.Cursor is to be from
-// then on.
+// then on; empty leaves it as it is. A message may be given again, however long
+// after: it counts once.
 type Take func(ctx context.Context, came []Incoming, cursor string) error
 
 // Limits are what a platform can take.
@@ -66,12 +67,13 @@ type Connection struct {
 	// Account is the platform's own id for it.
 	Account    string
 	Credential []byte
-	// Cursor is what the adapter last gave to Take; empty at first, and always for
-	// an adapter that needs none.
+	// Cursor is what the adapter last gave to Take, or else Answer.Cursor; empty
+	// at first, and always for an adapter that needs none.
 	Cursor string
 }
 
 // Person is an account of somebody's on a platform. It is written to by its id.
+// Not every platform tells what somebody is called.
 type Person struct {
 	ID, Name, Handle string
 }
@@ -122,6 +124,9 @@ type Answer struct {
 	Reason, Detail string
 	// After is how long to wait at least before it is tried again.
 	After time.Duration
+	// Cursor is what Connection.Cursor is to be while there is none: on some
+	// platforms a chat has an id that is only known once something was sent.
+	Cursor string
 }
 
 // Outcome is how sending a message ended.
@@ -174,6 +179,11 @@ const (
 	// address.
 	ProblemElsewhere = "elsewhere"
 	ProblemDiverted  = "diverted"
+	// ProblemDisabled means that the account was switched off on the platform, and
+	// ProblemUnapproved that somebody there, such as the administrator of the
+	// user's organisation, has yet to allow it.
+	ProblemDisabled   = "disabled"
+	ProblemUnapproved = "unapproved"
 	// ProblemAway means that the platform cannot be reached.
 	ProblemAway = "away"
 )
@@ -218,7 +228,9 @@ func (s *Service) Revision() int64 {
 	return s.revision
 }
 
-func (s *Service) changed() {
+// Changed has the pages ask again what there is about accounts. An adapter calls it
+// when something changed in how one is being connected.
+func (s *Service) Changed() {
 	s.mu.Lock()
 	s.revision++
 	s.mu.Unlock()
@@ -236,7 +248,7 @@ func (s *Service) write(ctx context.Context, fn func(tx pgx.Tx, q *dbq.Queries) 
 		return fn(tx, q)
 	})
 	if err == nil {
-		s.changed()
+		s.Changed()
 	}
 	return err
 }

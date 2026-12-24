@@ -167,7 +167,14 @@ func bot(platform, account, secret string) im.Bot {
 
 func (w *world) connect(agent uuid.UUID, platform, account string, peer *im.Person) {
 	w.t.Helper()
+	before := w.of(agent, platform)
 	w.must(w.Connect(w.t.Context(), agent, bot(platform, account, "secret of "+account), peer))
+	if peer != nil && (before == nil || before.Peer == nil) {
+		there := map[string]*imtest.Platform{"carrier": w.carrier, "pigeon": w.pigeon}[platform]
+		w.until("they are told", func() bool { return there.Greeted(account) })
+		w.until("it is written down", func() bool { return w.count("im_outgoing WHERE key LIKE 'im:paired:%' AND state <> 'sent'") == 0 })
+		w.exec("DELETE FROM im_outgoing WHERE key LIKE 'im:paired:%'")
+	}
 }
 
 func (w *world) of(agent uuid.UUID, platform string) *im.Account {
@@ -334,7 +341,7 @@ func TestConnecting(t *testing.T) {
 	// On some platforms it is known at once who the user is.
 	w.connect(w.ada, "pigeon", "p1", &kim)
 	w.connect(w.ada, "carrier", "c1", &kim)
-	if got := w.whats(w.ada); got != "connected paired connected paired" {
+	if got := w.whats(w.ada); got != "paired paired" {
 		t.Errorf("told %s", got)
 	}
 	err := w.Connect(ctx, w.bea, bot("carrier", "c1", "x"), nil)
@@ -350,7 +357,7 @@ func TestConnecting(t *testing.T) {
 	if n := w.count("im_accounts WHERE position('another'::bytea IN credential) > 0"); n != 0 {
 		t.Error("the credential is not sealed")
 	}
-	if got := w.whats(w.ada); got != "connected paired connected paired" {
+	if got := w.whats(w.ada); got != "paired paired" {
 		t.Errorf("told %s", got)
 	}
 	// Another bot takes its place, and has to be paired.
@@ -366,7 +373,7 @@ func TestConnecting(t *testing.T) {
 	if err := w.Disconnect(ctx, w.ada, "pigeon"); !errors.Is(err, im.ErrNone) {
 		t.Errorf("twice: %v", err)
 	}
-	if got := w.whats(w.ada); got != "connected paired connected paired disconnected connected unpaired disconnected" {
+	if got := w.whats(w.ada); got != "paired paired disconnected connected unpaired disconnected" {
 		t.Errorf("told %s", got)
 	}
 	if strings.Contains(w.log.String(), "secret of") {
@@ -419,7 +426,7 @@ func TestOnlyWords(t *testing.T) {
 	if got := w.pigeon.Sent("p1"); len(got) != 2 || !got[0].System || !strings.Contains(got[0].Text, "not passed on to Ada") {
 		t.Errorf("%+v", got)
 	}
-	if got := w.whats(w.ada); got != "connected paired" {
+	if got := w.whats(w.ada); got != "paired" {
 		t.Errorf("told %s", got)
 	}
 }
@@ -541,7 +548,7 @@ func TestLongWordsGoInParts(t *testing.T) {
 	}
 	// It arrived only when all of it did.
 	w.until("it is written down", func() bool { return w.undelivered(w.ada) == "rejected Not that." && w.undelivered(w.bea) == "" })
-	if got := w.told(w.ada); len(got) != 3 || got[2].What != events.IMNotArrived || got[2].Reason != im.ReasonRejected || got[2].Text != strings.TrimSpace(strings.Repeat("more ", 7)) {
+	if got := w.told(w.ada); len(got) != 2 || got[1].What != events.IMNotArrived || got[1].Reason != im.ReasonRejected || got[1].Text != strings.TrimSpace(strings.Repeat("more ", 7)) {
 		t.Errorf("%+v", got)
 	}
 }
@@ -669,7 +676,7 @@ func TestOneAfterAnother(t *testing.T) {
 	}
 	w.passes(10*time.Minute, "the end of a day", func() bool { return w.undelivered(w.ada) == "|late" })
 	w.passes(10*time.Minute, "the end of another", func() bool { return w.undelivered(w.ada) == "late|late" })
-	if got := w.told(w.ada); len(got) != 4 || got[3].Text != "four" || got[3].Reason != im.ReasonLate {
+	if got := w.told(w.ada); len(got) != 3 || got[2].Text != "four" || got[2].Reason != im.ReasonLate {
 		t.Errorf("told %+v", got)
 	}
 }
@@ -738,15 +745,16 @@ func TestWhatWasNotSentBeforeTheEnd(t *testing.T) {
 	w.say(w.ada, "one")
 	w.until("a try", func() bool { return w.carrier.Tried() == 1 && w.count("im_outgoing WHERE state = 'waiting'") == 1 })
 	w.must(w.Unpair(t.Context(), w.ada, "carrier"))
-	w.connect(w.ada, "carrier", "c1", &kim)
+	// That they are paired again cannot be sent either, and what follows waits.
+	w.must(w.Connect(t.Context(), w.ada, bot("carrier", "c1", "secret of c1"), &kim))
 	w.say(w.ada, "two")
 	w.say(w.ada, "three")
-	w.until("a try", func() bool { return w.carrier.Tried() == 2 && w.count("im_outgoing WHERE state = 'waiting'") == 2 })
+	w.until("a try", func() bool { return w.carrier.Tried() == 2 && w.count("im_outgoing WHERE state = 'waiting'") == 3 })
 	w.must(w.Disconnect(t.Context(), w.ada, "carrier"))
 	if got := w.undelivered(w.ada); got != "disconnected|disconnected|unpaired" {
 		t.Error(got)
 	}
-	if got := w.told(w.ada); len(got) != 5 || got[2].Unsent != 1 || got[4].Unsent != 2 || got[4].Bot != "c1’s (@c1_bot)" {
+	if got := w.told(w.ada); len(got) != 4 || got[1].Unsent != 1 || got[3].Unsent != 2 || got[3].Bot != "c1’s (@c1_bot)" {
 		t.Errorf("%+v", got)
 	}
 }
@@ -786,5 +794,146 @@ func TestTheAgentCannotGoOn(t *testing.T) {
 	}
 	if n := w.count("events WHERE payload::text LIKE '%used up%'"); n != 0 {
 		t.Error("it is in the conversation")
+	}
+}
+
+// Where an agent writes of its own accord is the user's choice, while they are
+// paired with it there. It never changes where they are answered.
+func TestTheUserChoosesWhereItWrites(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	route := func(want string) {
+		t.Helper()
+		r := w.say(w.ada, "Well.")
+		if got := r.Why + r.Platform; got != want {
+			t.Errorf("it goes to %q, not %q", got, want)
+		}
+	}
+	chosen := func(want string) {
+		t.Helper()
+		if got, err := w.Chosen(ctx, w.ada); got != want || err != nil {
+			t.Errorf("%q is chosen, %v", got, err)
+		}
+	}
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.connect(w.ada, "pigeon", "p1", nil)
+	for _, unpaired := range []string{"pigeon", "nowhere"} {
+		if err := w.Choose(ctx, w.ada, unpaired); !errors.Is(err, im.ErrNone) {
+			t.Errorf("%s: %v", unpaired, err)
+		}
+	}
+	w.clock.Advance(time.Minute)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	chosen("")
+	route("Pigeon")
+	w.must(w.Choose(ctx, w.ada, "carrier"))
+	chosen("carrier")
+	route("Carrier")
+	w.comes()
+	route("web")
+	w.leaves()
+	w.pigeon.Write("p1", from(kim, "Here."))
+	w.until("heard", func() bool { return w.heard(w.ada) == "Pigeon: Here." })
+	w.wakes(w.ada)
+	if r := w.say(w.ada, "Yes?"); r.Platform != "Pigeon" || r.Away {
+		t.Errorf("answered at %+v", r)
+	}
+	w.rests(w.ada)
+	route("Carrier")
+	// Without anybody there it follows them again, until somebody is: so another
+	// account in the place of the one before changes nothing.
+	w.must(w.Unpair(ctx, w.ada, "carrier"))
+	route("Pigeon")
+	w.must(w.Disconnect(ctx, w.ada, "carrier"))
+	route("Pigeon")
+	chosen("carrier")
+	w.connect(w.ada, "carrier", "c2", nil)
+	route("Pigeon")
+	w.connect(w.ada, "carrier", "c2", &kim)
+	route("Carrier")
+	w.must(w.Choose(ctx, w.ada, ""))
+	chosen("")
+	w.must(w.Choose(ctx, w.ada, "pigeon"))
+	route("Pigeon")
+	if got, err := w.Chosen(ctx, w.bea); got != "" || err != nil {
+		t.Errorf("Bea writes to %q, %v", got, err)
+	}
+}
+
+// What was said long ago and comes only now, or comes again, does not make a
+// platform the one that was spoken on last.
+func TestSpokenOnLast(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	w.clock.Advance(time.Hour)
+	w.carrier.Write("c1", im.Incoming{From: kim, Text: "Now.", At: w.clock.Now()})
+	w.until("heard", func() bool { return w.heard(w.ada) == "Carrier: Now." })
+	w.pigeon.Write("p1", im.Incoming{From: kim, Text: "Before.", At: w.clock.Now().Add(-time.Minute)})
+	w.until("heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Pigeon: Before.") })
+	w.rests(w.ada)
+	if r := w.say(w.ada, "Well."); r.Platform != "Carrier" {
+		t.Errorf("%+v", r)
+	}
+}
+
+// Some platforms tell where to receive from only when something is sent.
+func TestACursorThatComesWithAnAnswer(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	cursor := func() (c string) {
+		w.must(w.pool.QueryRow(t.Context(), "SELECT cursor FROM im_accounts").Scan(&c))
+		return c
+	}
+	w.pigeon.Answer(im.Answer{Outcome: im.Sent, Cursor: "first"}, im.Answer{Outcome: im.Sent, Cursor: "second"})
+	w.say(w.ada, "one")
+	w.until("it is kept", func() bool { return cursor() == "first" })
+	w.pigeon.Write("p1", from(kim, "Hello."))
+	w.until("heard", func() bool { return w.heard(w.ada) == "Pigeon: Hello." })
+	w.say(w.ada, "two")
+	w.until("both are sent", func() bool { return w.count("im_outgoing WHERE state = 'sent'") == 2 })
+	if got := cursor(); got != "first" {
+		t.Errorf("it is %q", got)
+	}
+}
+
+// What somebody has to allow is asked about less and less often: that may take
+// days.
+func TestWaitingToBeAllowed(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	w.pigeon.Fail(&im.Trouble{Problem: im.ProblemUnapproved})
+	w.until("it is known", func() bool { return w.of(w.ada, "pigeon").Problem == im.ProblemUnapproved })
+	w.passes(10*time.Second, "many tries", func() bool { return len(w.pigeon.Used("p1")) >= 14 })
+	if got := w.clock.Now().Sub(start); got < 30*time.Minute || got > 2*time.Hour {
+		t.Errorf("it took %s", got)
+	}
+	w.pigeon.Fail(nil)
+	w.passes(10*time.Second, "it is allowed", func() bool { return w.of(w.ada, "pigeon").Problem == "" })
+}
+
+// Not every platform tells what somebody is called.
+func TestAUserWithoutAName(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "pigeon", "p1", &im.Person{ID: "ou_1"})
+	if a := w.of(w.ada, "pigeon"); a.Peer == nil || a.User() != "" {
+		t.Errorf("%+v", a)
+	}
+	if got := w.told(w.ada); len(got) != 1 || got[0].What != events.IMPaired || got[0].User != "" {
+		t.Errorf("told %+v", got)
+	}
+}
+
+func TestWhatAnAgentIsCalled(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE agents SET language = 'zh-Hans' WHERE person_id = $1", w.ada)
+	if name, language, err := w.Called(t.Context(), w.ada); name != "Ada" || language != "zh-Hans" || err != nil {
+		t.Errorf("%s %s %v", name, language, err)
+	}
+	w.exec("UPDATE agents SET awake_at = NULL WHERE person_id = $1", w.bea)
+	for _, id := range []uuid.UUID{w.bea, uuid.New()} {
+		if _, _, err := w.Called(t.Context(), id); !errors.Is(err, im.ErrNone) {
+			t.Error(err)
+		}
 	}
 }

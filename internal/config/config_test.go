@@ -59,6 +59,7 @@ func TestRejects(t *testing.T) {
 		"bad listener": {both, []string{"-listen", "7880"}, "server.listen"},
 		"no storage":   {"", []string{"-database-url", "postgres://h/d"}, "storage.url is required"},
 		"no bucket":    {both, []string{"-storage-url", "http://k:s@h"}, "storage.url"},
+		"no Lark":      {both, []string{"-lark-api", "example.org"}, "lark.api"},
 		"no size":      {both, []string{"-max-file-mb", "0"}, "storage.max_file_mb"},
 	} {
 		t.Run(name, func(t *testing.T) {

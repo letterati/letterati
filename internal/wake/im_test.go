@@ -64,10 +64,22 @@ func (h *house) messaging() *messaging {
 	return m
 }
 
-// connect gives an agent a bot that is called as it is.
+// connect gives an agent a bot that is called as it is. Whoever it is paired with
+// from the start has been told so by then, and that is left out of what was sent.
 func (m *messaging) connect(name, platform string, peer *im.Person) {
 	m.t.Helper()
 	if err := m.im.Connect(m.t.Context(), m.ids[name], im.Bot{Platform: platform, Account: name, Name: name, Credential: []byte("secret")}, peer); err != nil {
+		m.t.Fatal(err)
+	}
+	if peer == nil {
+		return
+	}
+	p := map[string]*imtest.Platform{"carrier": m.carrier, "pigeon": m.pigeon}[platform]
+	m.until("they are told", func() bool { return p.Greeted(name) })
+	m.until("it is written down", func() bool {
+		return m.count("SELECT count(*) FROM im_outgoing WHERE key LIKE 'im:paired:%' AND state <> 'sent'") == 0
+	})
+	if _, err := m.pool.Exec(m.t.Context(), "DELETE FROM im_outgoing WHERE key LIKE 'im:paired:%'"); err != nil {
 		m.t.Fatal(err)
 	}
 }

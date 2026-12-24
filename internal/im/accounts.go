@@ -1,7 +1,6 @@
 package im
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -61,12 +60,13 @@ func called(name, handle string) string {
 // Bot and User are what the account and the user are called there.
 func (a Account) Bot() string { return called(a.Name, a.Handle) }
 
-// User is what the user is called there; empty when nobody is paired.
+// User is what the user is called there; empty when nobody is paired, or when the
+// platform does not tell.
 func (a Account) User() string {
 	if a.Peer == nil {
 		return ""
 	}
-	return cmp.Or(called(a.Peer.Name, a.Peer.Handle), "?")
+	return called(a.Peer.Name, a.Peer.Handle)
 }
 
 func account(r dbq.ImAccount) *Account {
@@ -120,6 +120,44 @@ func (s *Service) Standing(ctx context.Context, tx pgx.Tx, agent uuid.UUID) ([]P
 	return out, err
 }
 
+// Chosen is the platform on which the user wants an agent to write of its own
+// accord; empty for the one they spoke on last. While nobody is paired with the
+// agent there it does not count.
+func (s *Service) Chosen(ctx context.Context, agent uuid.UUID) (string, error) {
+	platform, err := dbq.New(s.Pool).IMPlatformOf(ctx, agent)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("where agent %s is to write: %w", agent, err)
+	}
+	return platform, nil
+}
+
+// Choose sets that. The platform has to be one where the user is paired.
+func (s *Service) Choose(ctx context.Context, agent uuid.UUID, platform string) error {
+	return s.write(ctx, func(_ pgx.Tx, q *dbq.Queries) error {
+		n, err := q.ChooseIMPlatform(ctx, dbq.ChooseIMPlatformParams{AgentID: agent, Platform: platform})
+		if err == nil && n == 0 {
+			return ErrNone
+		}
+		return err
+	})
+}
+
+// Called is what an agent is called, and the language it is spoken to in, for an
+// adapter that makes an account for it. ErrNone when it cannot have one: one
+// whose first letter nobody has read may still be taken back.
+func (s *Service) Called(ctx context.Context, agent uuid.UUID) (name, language string, err error) {
+	a, err := awake(ctx, dbq.New(s.Pool), agent)
+	return a.Name, a.Language, err
+}
+
+func awake(ctx context.Context, q *dbq.Queries, agent uuid.UUID) (dbq.AgentOnIMRow, error) {
+	a, err := q.AgentOnIM(ctx, agent)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !a.Awake {
+		return a, ErrNone
+	}
+	return a, err
+}
+
 func (s *Service) accounts(ctx context.Context, q *dbq.Queries, agent uuid.UUID) ([]dbq.ImAccount, error) {
 	rows, err := q.IMAccountsOf(ctx, agent)
 	if err != nil {
@@ -155,14 +193,11 @@ func sealedAs(platform, account string) string { return "im/" + platform + "/" +
 // Connect gives an agent an account that its adapter has checked. A new
 // credential for the one it has changes nothing else; another account on the same
 // platform takes the place of the one before. peer is the user there, where that
-// is known by now, and nil otherwise.
+// is known by now, and nil otherwise; whoever is paired so is told there.
 func (s *Service) Connect(ctx context.Context, agent uuid.UUID, b Bot, peer *Person) error {
 	sealed := s.Vault.Seal(sealedAs(b.Platform, b.Account), b.Credential)
 	return s.write(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
-		// An agent whose first letter nobody has read may still be taken back.
-		if a, err := q.AgentOnIM(ctx, agent); errors.Is(err, pgx.ErrNoRows) || err == nil && !a.Awake {
-			return ErrNone
-		} else if err != nil {
+		if _, err := awake(ctx, q, agent); err != nil {
 			return err
 		}
 		other, err := q.WhoseIMAccount(ctx, dbq.WhoseIMAccountParams{Platform: b.Platform, Account: b.Account, AgentID: agent})
@@ -181,7 +216,7 @@ func (s *Service) Connect(ctx context.Context, agent uuid.UUID, b Bot, peer *Per
 			if err := q.HurryOutgoing(ctx, dbq.HurryOutgoingParams{AccountID: have.ID, Now: s.Clock.Now()}); err != nil || peer == nil {
 				return err
 			}
-			return s.pair(ctx, tx, q, have, *peer)
+			return s.greet(ctx, tx, q, have, *peer)
 		case err == nil:
 			if err := s.disconnect(ctx, tx, q, have); err != nil {
 				return err
@@ -194,10 +229,11 @@ func (s *Service) Connect(ctx context.Context, agent uuid.UUID, b Bot, peer *Per
 			return err
 		}
 		added := dbq.ImAccount{ID: n.ID, AgentID: agent, Platform: b.Platform, Name: b.Name, Handle: b.Handle}
-		if err := s.about(ctx, tx, added, events.IMConnected, 0); err != nil || peer == nil {
-			return err
+		if peer != nil {
+			// That says that there is an account as well.
+			return s.greet(ctx, tx, q, added, *peer)
 		}
-		return s.pair(ctx, tx, q, added, *peer)
+		return s.about(ctx, tx, added, events.IMConnected, 0)
 	})
 }
 
@@ -209,6 +245,15 @@ func (s *Service) pair(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	}
 	r.PeerID, r.PeerName, r.PeerHandle, r.PairedAt = &p.ID, p.Name, p.Handle, &now
 	return s.about(ctx, tx, r, events.IMPaired, 0)
+}
+
+// greet pairs somebody who has not written there, and tells them so.
+func (s *Service) greet(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, p Person) error {
+	known := r.PeerID != nil && *r.PeerID == p.ID
+	if err := s.pair(ctx, tx, q, r, p); err != nil || known {
+		return err
+	}
+	return s.tell(ctx, q, r, "im:paired:"+uuid.NewString(), &p.ID, sayPaired)
 }
 
 // Link returns the secret of a link by which the user shows who they are, for the

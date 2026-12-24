@@ -13,8 +13,8 @@ import (
 )
 
 const addIMAccount = `-- name: AddIMAccount :exec
-INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credential, peer_id, peer_name, peer_handle, paired_at, connected_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credential, connected_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type AddIMAccountParams struct {
@@ -25,10 +25,6 @@ type AddIMAccountParams struct {
 	Name       string
 	Handle     string
 	Credential []byte
-	PeerID     *string
-	PeerName   string
-	PeerHandle string
-	PairedAt   *time.Time
 	Now        time.Time
 }
 
@@ -41,10 +37,6 @@ func (q *Queries) AddIMAccount(ctx context.Context, arg AddIMAccountParams) erro
 		arg.Name,
 		arg.Handle,
 		arg.Credential,
-		arg.PeerID,
-		arg.PeerName,
-		arg.PeerHandle,
-		arg.PairedAt,
 		arg.Now,
 	)
 	return err
@@ -117,6 +109,21 @@ func (q *Queries) AgentOnIM(ctx context.Context, agentID uuid.UUID) (AgentOnIMRo
 	return i, err
 }
 
+const beginIMCursor = `-- name: BeginIMCursor :exec
+UPDATE im_accounts SET cursor = $1 WHERE id = $2 AND cursor = ''
+`
+
+type BeginIMCursorParams struct {
+	Cursor string
+	ID     uuid.UUID
+}
+
+// What was received meanwhile knows better.
+func (q *Queries) BeginIMCursor(ctx context.Context, arg BeginIMCursorParams) error {
+	_, err := q.db.Exec(ctx, beginIMCursor, arg.Cursor, arg.ID)
+	return err
+}
+
 const beginOutgoing = `-- name: BeginOutgoing :one
 UPDATE im_outgoing o SET state = 'sending', tries = tries + 1, asked_at = COALESCE(asked_at, $1::timestamptz)
 FROM im_accounts a
@@ -135,6 +142,25 @@ func (q *Queries) BeginOutgoing(ctx context.Context, arg BeginOutgoingParams) (s
 	var peer string
 	err := row.Scan(&peer)
 	return peer, err
+}
+
+const chooseIMPlatform = `-- name: ChooseIMPlatform :execrows
+UPDATE agents SET im_platform = $1 WHERE person_id = $2
+  AND ($1::text = '' OR EXISTS (SELECT FROM im_accounts i WHERE i.agent_id = $2 AND i.platform = $1 AND i.peer_id IS NOT NULL))
+`
+
+type ChooseIMPlatformParams struct {
+	Platform string
+	AgentID  uuid.UUID
+}
+
+// One where nobody is paired cannot be chosen; empty chooses none.
+func (q *Queries) ChooseIMPlatform(ctx context.Context, arg ChooseIMPlatformParams) (int64, error) {
+	result, err := q.db.Exec(ctx, chooseIMPlatform, arg.Platform, arg.AgentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteIMAccount = `-- name: DeleteIMAccount :exec
@@ -306,6 +332,17 @@ func (q *Queries) IMAccountsOf(ctx context.Context, agentID uuid.UUID) ([]ImAcco
 		return nil, err
 	}
 	return items, nil
+}
+
+const iMPlatformOf = `-- name: IMPlatformOf :one
+SELECT im_platform FROM agents WHERE person_id = $1
+`
+
+func (q *Queries) IMPlatformOf(ctx context.Context, agentID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, iMPlatformOf, agentID)
+	var im_platform string
+	err := row.Scan(&im_platform)
+	return im_platform, err
 }
 
 const listIMAccounts = `-- name: ListIMAccounts :many
@@ -541,6 +578,7 @@ type SetIMSpokeParams struct {
 	ID uuid.UUID
 }
 
+// What was said earlier may come later, or once more.
 func (q *Queries) SetIMSpoke(ctx context.Context, arg SetIMSpokeParams) error {
 	_, err := q.db.Exec(ctx, setIMSpoke, arg.At, arg.ID)
 	return err

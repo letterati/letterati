@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import { useAgents } from "@/lib/agents"
 import { usePlatforms } from "@/lib/im"
-import { PlatformPart } from "@/messaging"
+import { PlatformPart, WherePart } from "@/messaging"
 import { Missing } from "@/missing"
 import { Page } from "@/page"
 import { m } from "@/paraglide/messages"
@@ -37,8 +37,14 @@ function One() {
           <p className="ui max-w-prose text-pretty">
             {agent.awake ? m.im_about({ name }) : m.im_asleep({ name })}
           </p>
-          {agent.awake &&
-            data.platforms.map((one) => <PlatformPart key={one.id} agent={agent} platform={one} />)}
+          {agent.awake && (
+            <>
+              {data.platforms.map((one) => (
+                <PlatformPart key={one.id} agent={agent} platform={one} />
+              ))}
+              <WherePart agent={agent} all={data} />
+            </>
+          )}
         </div>
       )}
     </Page>

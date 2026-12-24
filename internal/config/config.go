@@ -30,6 +30,7 @@ type Config struct {
 	Storage  Storage  `toml:"storage"`
 	Secrets  Secrets  `toml:"secrets"`
 	Telegram Telegram `toml:"telegram"`
+	Lark     Lark     `toml:"lark"`
 }
 
 // Server configures the HTTP listener for the Web UI and its API.
@@ -70,6 +71,14 @@ type Telegram struct {
 	API string `toml:"api"`
 }
 
+// Lark configures how bots reach Lark, which is Feishu in China.
+type Lark struct {
+	// API is something that stands in for all of their hosts, and is asked with the
+	// name of the host first in the path. It is told the bots' secrets. Empty asks
+	// the hosts themselves.
+	API string `toml:"api"`
+}
+
 // Default returns the configuration used when nothing overrides it.
 func Default() Config {
 	return Config{Server: Server{Listen: "127.0.0.1:7880"}, Storage: Storage{MaxFileMB: 1024}, Secrets: Secrets{KeyFile: "letterati.key"}, Telegram: Telegram{API: "https://api.telegram.org"}}
@@ -85,6 +94,7 @@ type Flags struct {
 	maxFileMB  int64
 	keyFile    string
 	telegram   string
+	lark       string
 }
 
 // Bind registers the shared flags on fs.
@@ -97,6 +107,7 @@ func Bind(fs *flag.FlagSet) *Flags {
 	fs.StringVar(&f.listen, "listen", "", "address to listen on (default 127.0.0.1:7880)")
 	fs.StringVar(&f.keyFile, "key-file", "", "file with the encryption key (default letterati.key)")
 	fs.StringVar(&f.telegram, "telegram-api", "", "address of the Telegram Bot API (default https://api.telegram.org)")
+	fs.StringVar(&f.lark, "lark-api", "", "address that stands in for the hosts of Lark and Feishu (default the hosts themselves)")
 	return f
 }
 
@@ -135,6 +146,8 @@ func (f *Flags) Load() (Config, error) {
 			cfg.Secrets.KeyFile = f.keyFile
 		case "telegram-api":
 			cfg.Telegram.API = f.telegram
+		case "lark-api":
+			cfg.Lark.API = f.lark
 		}
 	})
 	return cfg, cfg.Validate()
@@ -161,8 +174,16 @@ func (c Config) Validate() error {
 	if _, _, err := net.SplitHostPort(c.Server.Listen); err != nil {
 		errs = append(errs, fmt.Errorf("server.listen: %w", err))
 	}
-	if u, err := url.Parse(c.Telegram.API); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+	if !web(c.Telegram.API) {
 		errs = append(errs, errors.New("telegram.api must be an http:// or https:// URL"))
 	}
+	if c.Lark.API != "" && !web(c.Lark.API) {
+		errs = append(errs, errors.New("lark.api must be an http:// or https:// URL"))
+	}
 	return errors.Join(errs...)
+}
+
+func web(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }

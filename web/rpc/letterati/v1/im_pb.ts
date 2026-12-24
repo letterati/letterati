@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/im.proto.
  */
 export const file_letterati_v1_im: GenFile = /*@__PURE__*/
-  fileDesc("ChVsZXR0ZXJhdGkvdjEvaW0ucHJvdG8SDGxldHRlcmF0aS52MSIqChZMaXN0SU1QbGF0Zm9ybXNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIkYKF0xpc3RJTVBsYXRmb3Jtc1Jlc3BvbnNlEisKCXBsYXRmb3JtcxgBIAMoCzIYLmxldHRlcmF0aS52MS5JTVBsYXRmb3JtIlAKCklNUGxhdGZvcm0SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIoCgdhY2NvdW50GAMgASgLMhcubGV0dGVyYXRpLnYxLklNQWNjb3VudCK4AQoJSU1BY2NvdW50EgwKBG5hbWUYASABKAkSDgoGaGFuZGxlGAIgASgJEiQKBHBlZXIYAyABKAsyFi5sZXR0ZXJhdGkudjEuSU1QZXJzb24SKAoHcHJvYmxlbRgEIAEoDjIXLmxldHRlcmF0aS52MS5JTVByb2JsZW0SDgoGZGV0YWlsGAUgASgJEi0KCXBhaXJlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiKAoISU1QZXJzb24SDAoEbmFtZRgBIAEoCRIOCgZoYW5kbGUYAiABKAkimwEKB0lNRXJyb3ISKAoEa2luZBgBIAEoDjIaLmxldHRlcmF0aS52MS5JTUVycm9yLktpbmQSDQoFYWdlbnQYAiABKAkiVwoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASEwoPS0lORF9DUkVERU5USUFMEAESDgoKS0lORF9UQUtFThACEhQKEEtJTkRfVU5SRUFDSEFCTEUQAyI5ChZDb25uZWN0VGVsZWdyYW1SZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBXRva2VuGAIgASgJIhkKF0Nvbm5lY3RUZWxlZ3JhbVJlc3BvbnNlIjkKE0NyZWF0ZUlNTGlua1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSEAoIcGxhdGZvcm0YAiABKAkiUwoUQ3JlYXRlSU1MaW5rUmVzcG9uc2USCwoDdXJsGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjUKD1VucGFpcklNUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIQCghwbGF0Zm9ybRgCIAEoCSISChBVbnBhaXJJTVJlc3BvbnNlIjkKE0Rpc2Nvbm5lY3RJTVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSEAoIcGxhdGZvcm0YAiABKAkiFgoURGlzY29ubmVjdElNUmVzcG9uc2UiMQoWTGlzdFVuZGVsaXZlcmVkUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkiRgoXTGlzdFVuZGVsaXZlcmVkUmVzcG9uc2USKwoIbWVzc2FnZXMYASADKAsyGS5sZXR0ZXJhdGkudjEuVW5kZWxpdmVyZWQigAIKC1VuZGVsaXZlcmVkEhAKCGV2ZW50X2lkGAEgASgDEjAKBnJlYXNvbhgCIAEoDjIgLmxldHRlcmF0aS52MS5VbmRlbGl2ZXJlZC5SZWFzb24SDgoGZGV0YWlsGAMgASgJIpwBCgZSZWFzb24SFgoSUkVBU09OX1VOU1BFQ0lGSUVEEAASEgoOUkVBU09OX0JMT0NLRUQQARITCg9SRUFTT05fUkVKRUNURUQQAhISCg5SRUFTT05fVU5LTk9XThADEg8KC1JFQVNPTl9MQVRFEAQSEwoPUkVBU09OX1VOUEFJUkVEEAUSFwoTUkVBU09OX0RJU0NPTk5FQ1RFRBAGKocBCglJTVByb2JsZW0SGgoWSU1fUFJPQkxFTV9VTlNQRUNJRklFRBAAEhYKEklNX1BST0JMRU1fUkVGVVNFRBABEhgKFElNX1BST0JMRU1fRUxTRVdIRVJFEAISFwoTSU1fUFJPQkxFTV9ESVZFUlRFRBADEhMKD0lNX1BST0JMRU1fQVdBWRAEMqQECglJTVNlcnZpY2USXgoPTGlzdElNUGxhdGZvcm1zEiQubGV0dGVyYXRpLnYxLkxpc3RJTVBsYXRmb3Jtc1JlcXVlc3QaJS5sZXR0ZXJhdGkudjEuTGlzdElNUGxhdGZvcm1zUmVzcG9uc2USXgoPQ29ubmVjdFRlbGVncmFtEiQubGV0dGVyYXRpLnYxLkNvbm5lY3RUZWxlZ3JhbVJlcXVlc3QaJS5sZXR0ZXJhdGkudjEuQ29ubmVjdFRlbGVncmFtUmVzcG9uc2USVQoMQ3JlYXRlSU1MaW5rEiEubGV0dGVyYXRpLnYxLkNyZWF0ZUlNTGlua1JlcXVlc3QaIi5sZXR0ZXJhdGkudjEuQ3JlYXRlSU1MaW5rUmVzcG9uc2USSQoIVW5wYWlySU0SHS5sZXR0ZXJhdGkudjEuVW5wYWlySU1SZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLlVucGFpcklNUmVzcG9uc2USVQoMRGlzY29ubmVjdElNEiEubGV0dGVyYXRpLnYxLkRpc2Nvbm5lY3RJTVJlcXVlc3QaIi5sZXR0ZXJhdGkudjEuRGlzY29ubmVjdElNUmVzcG9uc2USXgoPTGlzdFVuZGVsaXZlcmVkEiQubGV0dGVyYXRpLnYxLkxpc3RVbmRlbGl2ZXJlZFJlcXVlc3QaJS5sZXR0ZXJhdGkudjEuTGlzdFVuZGVsaXZlcmVkUmVzcG9uc2VCqQEKEGNvbS5sZXR0ZXJhdGkudjFCB0ltUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChVsZXR0ZXJhdGkvdjEvaW0ucHJvdG8SDGxldHRlcmF0aS52MSIqChZMaXN0SU1QbGF0Zm9ybXNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIlYKF0xpc3RJTVBsYXRmb3Jtc1Jlc3BvbnNlEisKCXBsYXRmb3JtcxgBIAMoCzIYLmxldHRlcmF0aS52MS5JTVBsYXRmb3JtEg4KBmNob3NlbhgCIAEoCSJ0CgpJTVBsYXRmb3JtEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSKAoHYWNjb3VudBgDIAEoCzIXLmxldHRlcmF0aS52MS5JTUFjY291bnQSIgoEc2NhbhgEIAEoCzIULmxldHRlcmF0aS52MS5JTVNjYW4i3AEKBklNU2NhbhILCgN1cmwYASABKAkSLgoKZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFc3RhdGUYAyABKA4yGi5sZXR0ZXJhdGkudjEuSU1TY2FuLlN0YXRlImoKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASEQoNU1RBVEVfV0FJVElORxABEhEKDVNUQVRFX0VYUElSRUQQAhISCg5TVEFURV9ERUNMSU5FRBADEhAKDFNUQVRFX0ZBSUxFRBAEIrgBCglJTUFjY291bnQSDAoEbmFtZRgBIAEoCRIOCgZoYW5kbGUYAiABKAkSJAoEcGVlchgDIAEoCzIWLmxldHRlcmF0aS52MS5JTVBlcnNvbhIoCgdwcm9ibGVtGAQgASgOMhcubGV0dGVyYXRpLnYxLklNUHJvYmxlbRIOCgZkZXRhaWwYBSABKAkSLQoJcGFpcmVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIoCghJTVBlcnNvbhIMCgRuYW1lGAEgASgJEg4KBmhhbmRsZRgCIAEoCSKbAQoHSU1FcnJvchIoCgRraW5kGAEgASgOMhoubGV0dGVyYXRpLnYxLklNRXJyb3IuS2luZBINCgVhZ2VudBgCIAEoCSJXCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABITCg9LSU5EX0NSRURFTlRJQUwQARIOCgpLSU5EX1RBS0VOEAISFAoQS0lORF9VTlJFQUNIQUJMRRADIjkKFkNvbm5lY3RUZWxlZ3JhbVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFdG9rZW4YAiABKAkiGQoXQ29ubmVjdFRlbGVncmFtUmVzcG9uc2UiKAoUQmVnaW5MYXJrU2NhblJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiFwoVQmVnaW5MYXJrU2NhblJlc3BvbnNlIj0KF0Nob29zZUlNUGxhdGZvcm1SZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhAKCHBsYXRmb3JtGAIgASgJIhoKGENob29zZUlNUGxhdGZvcm1SZXNwb25zZSI5ChNDcmVhdGVJTUxpbmtSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhAKCHBsYXRmb3JtGAIgASgJIlMKFENyZWF0ZUlNTGlua1Jlc3BvbnNlEgsKA3VybBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI1Cg9VbnBhaXJJTVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSEAoIcGxhdGZvcm0YAiABKAkiEgoQVW5wYWlySU1SZXNwb25zZSI5ChNEaXNjb25uZWN0SU1SZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhAKCHBsYXRmb3JtGAIgASgJIhYKFERpc2Nvbm5lY3RJTVJlc3BvbnNlIjEKFkxpc3RVbmRlbGl2ZXJlZFJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJIkYKF0xpc3RVbmRlbGl2ZXJlZFJlc3BvbnNlEisKCG1lc3NhZ2VzGAEgAygLMhkubGV0dGVyYXRpLnYxLlVuZGVsaXZlcmVkIoACCgtVbmRlbGl2ZXJlZBIQCghldmVudF9pZBgBIAEoAxIwCgZyZWFzb24YAiABKA4yIC5sZXR0ZXJhdGkudjEuVW5kZWxpdmVyZWQuUmVhc29uEg4KBmRldGFpbBgDIAEoCSKcAQoGUmVhc29uEhYKElJFQVNPTl9VTlNQRUNJRklFRBAAEhIKDlJFQVNPTl9CTE9DS0VEEAESEwoPUkVBU09OX1JFSkVDVEVEEAISEgoOUkVBU09OX1VOS05PV04QAxIPCgtSRUFTT05fTEFURRAEEhMKD1JFQVNPTl9VTlBBSVJFRBAFEhcKE1JFQVNPTl9ESVNDT05ORUNURUQQBiq7AQoJSU1Qcm9ibGVtEhoKFklNX1BST0JMRU1fVU5TUEVDSUZJRUQQABIWChJJTV9QUk9CTEVNX1JFRlVTRUQQARIYChRJTV9QUk9CTEVNX0VMU0VXSEVSRRACEhcKE0lNX1BST0JMRU1fRElWRVJURUQQAxITCg9JTV9QUk9CTEVNX0FXQVkQBBIXChNJTV9QUk9CTEVNX0RJU0FCTEVEEAUSGQoVSU1fUFJPQkxFTV9VTkFQUFJPVkVEEAYy4QUKCUlNU2VydmljZRJeCg9MaXN0SU1QbGF0Zm9ybXMSJC5sZXR0ZXJhdGkudjEuTGlzdElNUGxhdGZvcm1zUmVxdWVzdBolLmxldHRlcmF0aS52MS5MaXN0SU1QbGF0Zm9ybXNSZXNwb25zZRJeCg9Db25uZWN0VGVsZWdyYW0SJC5sZXR0ZXJhdGkudjEuQ29ubmVjdFRlbGVncmFtUmVxdWVzdBolLmxldHRlcmF0aS52MS5Db25uZWN0VGVsZWdyYW1SZXNwb25zZRJYCg1CZWdpbkxhcmtTY2FuEiIubGV0dGVyYXRpLnYxLkJlZ2luTGFya1NjYW5SZXF1ZXN0GiMubGV0dGVyYXRpLnYxLkJlZ2luTGFya1NjYW5SZXNwb25zZRJhChBDaG9vc2VJTVBsYXRmb3JtEiUubGV0dGVyYXRpLnYxLkNob29zZUlNUGxhdGZvcm1SZXF1ZXN0GiYubGV0dGVyYXRpLnYxLkNob29zZUlNUGxhdGZvcm1SZXNwb25zZRJVCgxDcmVhdGVJTUxpbmsSIS5sZXR0ZXJhdGkudjEuQ3JlYXRlSU1MaW5rUmVxdWVzdBoiLmxldHRlcmF0aS52MS5DcmVhdGVJTUxpbmtSZXNwb25zZRJJCghVbnBhaXJJTRIdLmxldHRlcmF0aS52MS5VbnBhaXJJTVJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuVW5wYWlySU1SZXNwb25zZRJVCgxEaXNjb25uZWN0SU0SIS5sZXR0ZXJhdGkudjEuRGlzY29ubmVjdElNUmVxdWVzdBoiLmxldHRlcmF0aS52MS5EaXNjb25uZWN0SU1SZXNwb25zZRJeCg9MaXN0VW5kZWxpdmVyZWQSJC5sZXR0ZXJhdGkudjEuTGlzdFVuZGVsaXZlcmVkUmVxdWVzdBolLmxldHRlcmF0aS52MS5MaXN0VW5kZWxpdmVyZWRSZXNwb25zZUKpAQoQY29tLmxldHRlcmF0aS52MUIHSW1Qcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message letterati.v1.ListIMPlatformsRequest
@@ -40,6 +40,15 @@ export type ListIMPlatformsResponse = Message<"letterati.v1.ListIMPlatformsRespo
    * @generated from field: repeated letterati.v1.IMPlatform platforms = 1;
    */
   platforms: IMPlatform[];
+
+  /**
+   * Where the user wants the agent to write of its own accord, by id; empty for the
+   * platform they spoke on last. While nobody is paired there it does not count,
+   * and is as if it were empty.
+   *
+   * @generated from field: string chosen = 2;
+   */
+  chosen: string;
 };
 
 /**
@@ -71,6 +80,13 @@ export type IMPlatform = Message<"letterati.v1.IMPlatform"> & {
    * @generated from field: letterati.v1.IMAccount account = 3;
    */
   account?: IMAccount | undefined;
+
+  /**
+   * The attempt to give it one that is under way, or was over not long ago.
+   *
+   * @generated from field: letterati.v1.IMScan scan = 4;
+   */
+  scan?: IMScan | undefined;
 };
 
 /**
@@ -79,6 +95,79 @@ export type IMPlatform = Message<"letterati.v1.IMPlatform"> & {
  */
 export const IMPlatformSchema: GenMessage<IMPlatform> = /*@__PURE__*/
   messageDesc(file_letterati_v1_im, 2);
+
+/**
+ * IMScan is a code to scan with the app of a platform.
+ *
+ * @generated from message letterati.v1.IMScan
+ */
+export type IMScan = Message<"letterati.v1.IMScan"> & {
+  /**
+   * What the code says. Opening it on a phone does the same.
+   *
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: letterati.v1.IMScan.State state = 3;
+   */
+  state: IMScan_State;
+};
+
+/**
+ * Describes the message letterati.v1.IMScan.
+ * Use `create(IMScanSchema)` to create a new message.
+ */
+export const IMScanSchema: GenMessage<IMScan> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_im, 3);
+
+/**
+ * @generated from enum letterati.v1.IMScan.State
+ */
+export enum IMScan_State {
+  /**
+   * @generated from enum value: STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: STATE_WAITING = 1;
+   */
+  WAITING = 1,
+
+  /**
+   * Nobody scanned it in time.
+   *
+   * @generated from enum value: STATE_EXPIRED = 2;
+   */
+  EXPIRED = 2,
+
+  /**
+   * The user did not agree.
+   *
+   * @generated from enum value: STATE_DECLINED = 3;
+   */
+  DECLINED = 3,
+
+  /**
+   * No account came of it for another reason.
+   *
+   * @generated from enum value: STATE_FAILED = 4;
+   */
+  FAILED = 4,
+}
+
+/**
+ * Describes the enum letterati.v1.IMScan.State.
+ */
+export const IMScan_StateSchema: GenEnum<IMScan_State> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_im, 3, 0);
 
 /**
  * @generated from message letterati.v1.IMAccount
@@ -97,7 +186,8 @@ export type IMAccount = Message<"letterati.v1.IMAccount"> & {
   handle: string;
 
   /**
-   * The user there; not set until they are paired.
+   * The user there; not set until they are paired. Not every platform tells what
+   * they are called: then all of it is empty.
    *
    * @generated from field: letterati.v1.IMPerson peer = 3;
    */
@@ -132,7 +222,7 @@ export type IMAccount = Message<"letterati.v1.IMAccount"> & {
  * Use `create(IMAccountSchema)` to create a new message.
  */
 export const IMAccountSchema: GenMessage<IMAccount> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 3);
+  messageDesc(file_letterati_v1_im, 4);
 
 /**
  * @generated from message letterati.v1.IMPerson
@@ -154,7 +244,7 @@ export type IMPerson = Message<"letterati.v1.IMPerson"> & {
  * Use `create(IMPersonSchema)` to create a new message.
  */
 export const IMPersonSchema: GenMessage<IMPerson> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 4);
+  messageDesc(file_letterati_v1_im, 5);
 
 /**
  * IMError is why a call failed.
@@ -180,7 +270,7 @@ export type IMError = Message<"letterati.v1.IMError"> & {
  * Use `create(IMErrorSchema)` to create a new message.
  */
 export const IMErrorSchema: GenMessage<IMError> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 5);
+  messageDesc(file_letterati_v1_im, 6);
 
 /**
  * @generated from enum letterati.v1.IMError.Kind
@@ -217,7 +307,7 @@ export enum IMError_Kind {
  * Describes the enum letterati.v1.IMError.Kind.
  */
 export const IMError_KindSchema: GenEnum<IMError_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_im, 5, 0);
+  enumDesc(file_letterati_v1_im, 6, 0);
 
 /**
  * @generated from message letterati.v1.ConnectTelegramRequest
@@ -239,7 +329,7 @@ export type ConnectTelegramRequest = Message<"letterati.v1.ConnectTelegramReques
  * Use `create(ConnectTelegramRequestSchema)` to create a new message.
  */
 export const ConnectTelegramRequestSchema: GenMessage<ConnectTelegramRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 6);
+  messageDesc(file_letterati_v1_im, 7);
 
 /**
  * @generated from message letterati.v1.ConnectTelegramResponse
@@ -252,7 +342,74 @@ export type ConnectTelegramResponse = Message<"letterati.v1.ConnectTelegramRespo
  * Use `create(ConnectTelegramResponseSchema)` to create a new message.
  */
 export const ConnectTelegramResponseSchema: GenMessage<ConnectTelegramResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 7);
+  messageDesc(file_letterati_v1_im, 8);
+
+/**
+ * @generated from message letterati.v1.BeginLarkScanRequest
+ */
+export type BeginLarkScanRequest = Message<"letterati.v1.BeginLarkScanRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+};
+
+/**
+ * Describes the message letterati.v1.BeginLarkScanRequest.
+ * Use `create(BeginLarkScanRequestSchema)` to create a new message.
+ */
+export const BeginLarkScanRequestSchema: GenMessage<BeginLarkScanRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_im, 9);
+
+/**
+ * @generated from message letterati.v1.BeginLarkScanResponse
+ */
+export type BeginLarkScanResponse = Message<"letterati.v1.BeginLarkScanResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.BeginLarkScanResponse.
+ * Use `create(BeginLarkScanResponseSchema)` to create a new message.
+ */
+export const BeginLarkScanResponseSchema: GenMessage<BeginLarkScanResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_im, 10);
+
+/**
+ * @generated from message letterati.v1.ChooseIMPlatformRequest
+ */
+export type ChooseIMPlatformRequest = Message<"letterati.v1.ChooseIMPlatformRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * Empty for the platform the user spoke on last.
+   *
+   * @generated from field: string platform = 2;
+   */
+  platform: string;
+};
+
+/**
+ * Describes the message letterati.v1.ChooseIMPlatformRequest.
+ * Use `create(ChooseIMPlatformRequestSchema)` to create a new message.
+ */
+export const ChooseIMPlatformRequestSchema: GenMessage<ChooseIMPlatformRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_im, 11);
+
+/**
+ * @generated from message letterati.v1.ChooseIMPlatformResponse
+ */
+export type ChooseIMPlatformResponse = Message<"letterati.v1.ChooseIMPlatformResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.ChooseIMPlatformResponse.
+ * Use `create(ChooseIMPlatformResponseSchema)` to create a new message.
+ */
+export const ChooseIMPlatformResponseSchema: GenMessage<ChooseIMPlatformResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_im, 12);
 
 /**
  * @generated from message letterati.v1.CreateIMLinkRequest
@@ -274,7 +431,7 @@ export type CreateIMLinkRequest = Message<"letterati.v1.CreateIMLinkRequest"> & 
  * Use `create(CreateIMLinkRequestSchema)` to create a new message.
  */
 export const CreateIMLinkRequestSchema: GenMessage<CreateIMLinkRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 8);
+  messageDesc(file_letterati_v1_im, 13);
 
 /**
  * @generated from message letterati.v1.CreateIMLinkResponse
@@ -296,7 +453,7 @@ export type CreateIMLinkResponse = Message<"letterati.v1.CreateIMLinkResponse"> 
  * Use `create(CreateIMLinkResponseSchema)` to create a new message.
  */
 export const CreateIMLinkResponseSchema: GenMessage<CreateIMLinkResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 9);
+  messageDesc(file_letterati_v1_im, 14);
 
 /**
  * @generated from message letterati.v1.UnpairIMRequest
@@ -318,7 +475,7 @@ export type UnpairIMRequest = Message<"letterati.v1.UnpairIMRequest"> & {
  * Use `create(UnpairIMRequestSchema)` to create a new message.
  */
 export const UnpairIMRequestSchema: GenMessage<UnpairIMRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 10);
+  messageDesc(file_letterati_v1_im, 15);
 
 /**
  * @generated from message letterati.v1.UnpairIMResponse
@@ -331,7 +488,7 @@ export type UnpairIMResponse = Message<"letterati.v1.UnpairIMResponse"> & {
  * Use `create(UnpairIMResponseSchema)` to create a new message.
  */
 export const UnpairIMResponseSchema: GenMessage<UnpairIMResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 11);
+  messageDesc(file_letterati_v1_im, 16);
 
 /**
  * @generated from message letterati.v1.DisconnectIMRequest
@@ -353,7 +510,7 @@ export type DisconnectIMRequest = Message<"letterati.v1.DisconnectIMRequest"> & 
  * Use `create(DisconnectIMRequestSchema)` to create a new message.
  */
 export const DisconnectIMRequestSchema: GenMessage<DisconnectIMRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 12);
+  messageDesc(file_letterati_v1_im, 17);
 
 /**
  * @generated from message letterati.v1.DisconnectIMResponse
@@ -366,7 +523,7 @@ export type DisconnectIMResponse = Message<"letterati.v1.DisconnectIMResponse"> 
  * Use `create(DisconnectIMResponseSchema)` to create a new message.
  */
 export const DisconnectIMResponseSchema: GenMessage<DisconnectIMResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 13);
+  messageDesc(file_letterati_v1_im, 18);
 
 /**
  * @generated from message letterati.v1.ListUndeliveredRequest
@@ -383,7 +540,7 @@ export type ListUndeliveredRequest = Message<"letterati.v1.ListUndeliveredReques
  * Use `create(ListUndeliveredRequestSchema)` to create a new message.
  */
 export const ListUndeliveredRequestSchema: GenMessage<ListUndeliveredRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 14);
+  messageDesc(file_letterati_v1_im, 19);
 
 /**
  * @generated from message letterati.v1.ListUndeliveredResponse
@@ -400,7 +557,7 @@ export type ListUndeliveredResponse = Message<"letterati.v1.ListUndeliveredRespo
  * Use `create(ListUndeliveredResponseSchema)` to create a new message.
  */
 export const ListUndeliveredResponseSchema: GenMessage<ListUndeliveredResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 15);
+  messageDesc(file_letterati_v1_im, 20);
 
 /**
  * @generated from message letterati.v1.Undelivered
@@ -429,7 +586,7 @@ export type Undelivered = Message<"letterati.v1.Undelivered"> & {
  * Use `create(UndeliveredSchema)` to create a new message.
  */
 export const UndeliveredSchema: GenMessage<Undelivered> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_im, 16);
+  messageDesc(file_letterati_v1_im, 21);
 
 /**
  * @generated from enum letterati.v1.Undelivered.Reason
@@ -487,7 +644,7 @@ export enum Undelivered_Reason {
  * Describes the enum letterati.v1.Undelivered.Reason.
  */
 export const Undelivered_ReasonSchema: GenEnum<Undelivered_Reason> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_im, 16, 0);
+  enumDesc(file_letterati_v1_im, 21, 0);
 
 /**
  * @generated from enum letterati.v1.IMProblem
@@ -525,6 +682,21 @@ export enum IMProblem {
    * @generated from enum value: IM_PROBLEM_AWAY = 4;
    */
   IM_PROBLEM_AWAY = 4,
+
+  /**
+   * The account was switched off on the platform.
+   *
+   * @generated from enum value: IM_PROBLEM_DISABLED = 5;
+   */
+  IM_PROBLEM_DISABLED = 5,
+
+  /**
+   * Somebody there, such as the administrator of the user's organisation, has yet
+   * to allow it.
+   *
+   * @generated from enum value: IM_PROBLEM_UNAPPROVED = 6;
+   */
+  IM_PROBLEM_UNAPPROVED = 6,
 }
 
 /**
@@ -566,6 +738,30 @@ export const IMService: GenService<{
     methodKind: "unary";
     input: typeof ConnectTelegramRequestSchema;
     output: typeof ConnectTelegramResponseSchema;
+  },
+  /**
+   * BeginLarkScan begins an attempt to give an agent an account on Lark, unless one
+   * is waiting: the user scans a code, and a bot is made for them there. It goes on
+   * without any page. IMPlatform.scan tells how it stands, and once it is over the
+   * account is there, with the user paired, in the place of any before it.
+   *
+   * @generated from rpc letterati.v1.IMService.BeginLarkScan
+   */
+  beginLarkScan: {
+    methodKind: "unary";
+    input: typeof BeginLarkScanRequestSchema;
+    output: typeof BeginLarkScanResponseSchema;
+  },
+  /**
+   * ChooseIMPlatform sets where an agent writes of its own accord. The user has to
+   * be paired with it there.
+   *
+   * @generated from rpc letterati.v1.IMService.ChooseIMPlatform
+   */
+  chooseIMPlatform: {
+    methodKind: "unary";
+    input: typeof ChooseIMPlatformRequestSchema;
+    output: typeof ChooseIMPlatformResponseSchema;
   },
   /**
    * CreateIMLink makes a link by which the user shows who they are on a platform:

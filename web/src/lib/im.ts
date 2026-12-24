@@ -58,4 +58,4 @@ export function refusal(error: unknown, platform: string): string {
 
 /** What a person or an account is called there. */
 export const called = ({ name, handle }: { name: string; handle: string }) =>
-  name && handle ? `${name} (@${handle})` : name || (handle && `@${handle}`) || "?"
+  name && handle ? `${name} (@${handle})` : name || (handle && `@${handle}`)

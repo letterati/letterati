@@ -114,7 +114,7 @@ func (q *Queries) ForgetTimeline(ctx context.Context, agentID uuid.UUID) error {
 }
 
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, m.conversation_id, m.problem
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, m.conversation_id, m.problem
 FROM members m
 JOIN agents a ON a.person_id = m.person_id
 JOIN persons p ON p.id = m.person_id
@@ -143,6 +143,7 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Agent.Language,
 		&i.Agent.Hue,
 		&i.Agent.AwakeAt,
+		&i.Agent.ImPlatform,
 		&i.ConversationID,
 		&i.Problem,
 	)
@@ -150,7 +151,7 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, m.id AS member_id, m.problem, own.provider AS own_provider, own.model AS own_model,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, m.id AS member_id, m.problem, own.provider AS own_provider, own.model AS own_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -196,6 +197,7 @@ func (q *Queries) ListAgents(ctx context.Context, usage string) ([]ListAgentsRow
 			&i.Agent.Language,
 			&i.Agent.Hue,
 			&i.Agent.AwakeAt,
+			&i.Agent.ImPlatform,
 			&i.MemberID,
 			&i.Problem,
 			&i.OwnProvider,

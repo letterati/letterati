@@ -15,8 +15,8 @@ SELECT p.name FROM im_accounts i JOIN persons p ON p.id = i.agent_id
 WHERE i.platform = @platform AND i.account = @account AND i.agent_id <> @agent_id;
 
 -- name: AddIMAccount :exec
-INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credential, peer_id, peer_name, peer_handle, paired_at, connected_at)
-VALUES (@id, @agent_id, @platform, @account, @name, @handle, @credential, sqlc.narg(peer_id), @peer_name, @peer_handle, sqlc.narg(paired_at), @now);
+INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credential, connected_at)
+VALUES (@id, @agent_id, @platform, @account, @name, @handle, @credential, @now);
 
 -- name: RenewIMAccount :exec
 UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '' WHERE id = @id;
@@ -33,7 +33,12 @@ UPDATE im_accounts SET peer_id = NULL, peer_name = '', peer_handle = '', paired_
 -- name: SetIMCursor :exec
 UPDATE im_accounts SET cursor = @cursor WHERE id = @id;
 
+-- name: BeginIMCursor :exec
+-- What was received meanwhile knows better.
+UPDATE im_accounts SET cursor = @cursor WHERE id = @id AND cursor = '';
+
 -- name: SetIMSpoke :exec
+-- What was said earlier may come later, or once more.
 UPDATE im_accounts SET spoke_at = GREATEST(spoke_at, @at::timestamptz) WHERE id = @id;
 
 -- name: SetIMProblem :execrows
@@ -118,6 +123,14 @@ UPDATE im_outgoing SET due_at = LEAST(due_at, @now) WHERE account_id = @account_
 -- name: ForsakenOutgoing :exec
 -- What a core was sending when it was killed, for an account that is gone.
 UPDATE im_outgoing SET state = 'failed', reason = @reason WHERE state = 'sending' AND account_id IS NULL;
+
+-- name: IMPlatformOf :one
+SELECT im_platform FROM agents WHERE person_id = @agent_id;
+
+-- name: ChooseIMPlatform :execrows
+-- One where nobody is paired cannot be chosen; empty chooses none.
+UPDATE agents SET im_platform = @platform WHERE person_id = @agent_id
+  AND (@platform::text = '' OR EXISTS (SELECT FROM im_accounts i WHERE i.agent_id = @agent_id AND i.platform = @platform AND i.peer_id IS NOT NULL));
 
 -- name: MainConversation :one
 SELECT main_conversation_id FROM agents WHERE person_id = @agent_id;

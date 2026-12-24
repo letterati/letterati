@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
@@ -18,6 +19,12 @@ type imService struct{ Options }
 var imProblems = map[string]letterativ1.IMProblem{
 	im.ProblemRefused: letterativ1.IMProblem_IM_PROBLEM_REFUSED, im.ProblemElsewhere: letterativ1.IMProblem_IM_PROBLEM_ELSEWHERE,
 	im.ProblemDiverted: letterativ1.IMProblem_IM_PROBLEM_DIVERTED, im.ProblemAway: letterativ1.IMProblem_IM_PROBLEM_AWAY,
+	im.ProblemDisabled: letterativ1.IMProblem_IM_PROBLEM_DISABLED, im.ProblemUnapproved: letterativ1.IMProblem_IM_PROBLEM_UNAPPROVED,
+}
+
+var scanStates = map[lark.State]letterativ1.IMScan_State{
+	lark.Waiting: letterativ1.IMScan_STATE_WAITING, lark.Expired: letterativ1.IMScan_STATE_EXPIRED,
+	lark.Declined: letterativ1.IMScan_STATE_DECLINED, lark.Failed: letterativ1.IMScan_STATE_FAILED,
 }
 
 var imReasons = map[string]letterativ1.Undelivered_Reason{
@@ -35,7 +42,11 @@ func (s *imService) ListIMPlatforms(ctx context.Context, req *connect.Request[le
 	if err != nil {
 		return nil, err
 	}
-	res := &letterativ1.ListIMPlatformsResponse{}
+	chosen, err := s.IM.Chosen(ctx, ids[0])
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.ListIMPlatformsResponse{Chosen: chosen}
 	for _, p := range all {
 		out := &letterativ1.IMPlatform{Id: p.ID, Name: p.Name}
 		if a := p.Account; a != nil {
@@ -45,9 +56,32 @@ func (s *imService) ListIMPlatforms(ctx context.Context, req *connect.Request[le
 				out.Account.Peer = &letterativ1.IMPerson{Name: a.Peer.Name, Handle: a.Peer.Handle}
 			}
 		}
+		if scan, ok := s.Lark.Of(ids[0]); ok && p.ID == lark.Platform {
+			out.Scan = &letterativ1.IMScan{Url: scan.URL, ExpiresAt: timestamppb.New(scan.Expires), State: scanStates[scan.State]}
+		}
 		res.Platforms = append(res.Platforms, out)
 	}
 	return connect.NewResponse(res), nil
+}
+
+func (s *imService) BeginLarkScan(ctx context.Context, req *connect.Request[letterativ1.BeginLarkScanRequest]) (*connect.Response[letterativ1.BeginLarkScanResponse], error) {
+	ids, err := parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, err
+	}
+	if err = s.Lark.Begin(ctx, ids[0]); err != nil && !errors.Is(err, im.ErrNone) {
+		s.Log.Warn("no code to scan could be had", "err", err)
+		return nil, imProblem(connect.CodeUnavailable, err, letterativ1.IMError_KIND_UNREACHABLE, "")
+	}
+	return imAnswer(&letterativ1.BeginLarkScanResponse{}, err)
+}
+
+func (s *imService) ChooseIMPlatform(ctx context.Context, req *connect.Request[letterativ1.ChooseIMPlatformRequest]) (*connect.Response[letterativ1.ChooseIMPlatformResponse], error) {
+	ids, err := parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, err
+	}
+	return imAnswer(&letterativ1.ChooseIMPlatformResponse{}, s.IM.Choose(ctx, ids[0], req.Msg.GetPlatform()))
 }
 
 func (s *imService) ConnectTelegram(ctx context.Context, req *connect.Request[letterativ1.ConnectTelegramRequest]) (*connect.Response[letterativ1.ConnectTelegramResponse], error) {
