@@ -186,6 +186,11 @@ func (w *wake) look() error {
 		if err != nil {
 			return err
 		}
+		// What the user has changed about it since this wake began counts from the
+		// next one, and is told then.
+		if inbox, err = w.known(inbox); err != nil {
+			return err
+		}
 		if len(inbox) == 0 || !unanswered(w.items) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes }) {
 			return nil
 		}

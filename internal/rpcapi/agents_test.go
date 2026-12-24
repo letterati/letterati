@@ -272,6 +272,36 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	}
 	see("all read", func(a, _ *letterativ1.Agent) bool { return a.GetUnread() == 0 })
 
+	// A page changes an agent as it knows it. The words may be the same again,
+	// but nothing is written over what it does not know.
+	if _, err := c.pool.Exec(ctx, "UPDATE agents SET awake_at = now() WHERE person_id = $1", first); err != nil {
+		t.Fatal(err)
+	}
+	change := func(id, name string, version int32) connect.Code {
+		_, err := people.Change(ctx, connect.NewRequest(&letterativ1.ChangeRequest{AgentId: id, Name: name, About: "Dry wit.", UserName: "Wren", Version: version}))
+		if err == nil {
+			return 0
+		}
+		return connect.CodeOf(err)
+	}
+	if a, b, c := change(first, "Voltaire", 1), change(first, "Voltaire", 1), change(first, "Candide", 1); a != 0 || b != 0 || c != connect.CodeAborted {
+		t.Errorf("a change %v, once more %v, and one from before %v", a, b, c)
+	}
+	if a, b, c := change("nobody", "Ada", 1), change(first, "", 2), change(second, "Ada", 1); a != connect.CodeInvalidArgument || b != connect.CodeInvalidArgument || c != connect.CodeFailedPrecondition {
+		t.Errorf("nobody %v, no name %v, asleep %v", a, b, c)
+	}
+	see("another name", func(a, _ *letterativ1.Agent) bool {
+		return a.GetName() == "Voltaire" && a.GetUserName() == "Wren" && a.GetVersion() == 2
+	})
+	if all, err := people.ListVersions(ctx, connect.NewRequest(&letterativ1.ListVersionsRequest{AgentId: first})); err != nil || len(all.Msg.GetVersions()) != 2 || all.Msg.GetVersions()[1].GetName() != "Ferney" {
+		t.Errorf("versions %v, %v", all, err)
+	}
+	if said, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room})); err != nil {
+		t.Error(err)
+	} else if last := said.Msg.GetEvents()[len(said.Msg.GetEvents())-1]; last.GetNamed().GetFrom() != "Ferney" || last.GetNamed().GetTo() != "Voltaire" || last.GetAgentId() != "" {
+		t.Errorf("the page hears %v", last)
+	}
+
 	withdraw := func() connect.Code {
 		_, err := people.WithdrawLetter(ctx, connect.NewRequest(&letterativ1.WithdrawLetterRequest{AgentId: second}))
 		if err == nil {

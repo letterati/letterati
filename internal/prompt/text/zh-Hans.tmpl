@@ -130,6 +130,13 @@
 {{- end}}{{if .Unsent}}你说过的话里还有 {{.Unsent}} 条没来得及发到那边，只在网页上。{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
 Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子，别的都没有了：装在家目录之外的、在那里改过的，还有当时在跑的程序。{{end}}
+{{define "changed"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
+{{template "user" .}}改了和你有关的这些：
+{{- with .Changed}}{{if .To}}
+- 你原来叫{{.From}}，现在叫{{.To}}。{{end}}{{if eq .About "anew"}}
+- 「你是谁」重新写过了，在最开头。{{else if eq .About "none"}}
+- 「你是谁」的那段话拿掉了。{{end}}{{if .UserName}}
+- {{with .Calls}}你现在叫用户{{.}}。{{else}}你对用户不再有称呼。{{end}}{{end}}{{end}}{{end}}
 {{define "im_reason"}}{{if eq .Reason "blocked"}}那边屏蔽了你的 bot，或者账号已经不在了。
 {{- else if eq .Reason "late"}}试了一整天都没能发出去。
 {{- else if eq .Reason "unpaired"}}那时已经没有人和你的 bot 配对。
@@ -156,7 +163,7 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 
 {{define "nap"}}你和{{template "user" .}}安静了一阵，可以歇一会儿了。这不是{{template "user" .}}在跟你说话，不用回应，做什么由你定。
 写下小结以后，上面这些原文大多会离开你眼前。歇之前，可以先回头看看这一段：
-- 有什么是以后的你该知道的？关于{{template "user" .}}，关于你们，也关于你自己；{{template "user" .}}说过以后都要照办的，一件也别漏。没有明说、但几次都看得出来的也算，和以前的小结放在一起看。清单里没有的补上，变了的改掉，用不上的删掉。
+- 有什么是以后的你该知道的？关于{{template "user" .}}，关于你们，也关于你自己（对自己是谁有了不同的看法，也可以用 change_self 直接改）；{{template "user" .}}说过以后都要照办的，一件也别漏。没有明说、但几次都看得出来的也算，和以前的小结放在一起看。清单里没有的补上，变了的改掉，用不上的删掉。
 - 有什么还没做完？记在「正在进行」。
 都没有，就不用改。清单用 edit_memory 改，现在 {{.Memory.Size}} 字，最多 {{maxList}} 字。
 小结写在最后一步：不调用工具，也不用 say，直接写几句，这一段聊了什么、做了什么。以前的小结还会在，只写最近一份小结之后的。还没做完的事在清单里，小结里不用提。
@@ -197,6 +204,17 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 {{define "color_reserved"}}没有选：10 到 45 是红色，留给等人处理的事。换一个。{{end}}
 {{define "color_invalid"}}没有选：hue 要是 0 到 359 的整数。{{end}}
 
+{{define "change_self"}}改你是谁：你的名字、你怎样称呼{{template "user" .}}，或者「你是谁」那段话。它在你读到的一切之前，在聊天室里也是。你对自己有了不同的看法，就可以改。想换名字，最好先和{{template "user" .}}商量。每次改动{{template "user" .}}都看得到，以前的也都留着。从你下次醒来起算数。
+「你是谁」的改法和记忆一样：把 old_text 这段原文换成 new_text，原文要逐字一样，而且只出现一次；old_text 留空，是在末尾另起一行加上 new_text。{{end}}
+{{define "change_self_name"}}你想叫什么，一行；不改写 null。{{end}}
+{{define "change_self_user_name"}}以后怎样称呼用户，一行；不要称呼就留空，不改写 null。{{end}}
+{{define "change_self_old_text"}}「你是谁」里要换掉的原文；往末尾加时留空或写 null。{{end}}
+{{define "change_self_new_text"}}换成的内容，或者要加的内容；要删掉原文就留空，不改这段话写 null。{{end}}
+{{define "self_changed"}}改好了，从你下次醒来起算数。歇下来之前，你在上面看到的还是原来的样子。{{end}}
+{{define "self_same"}}没有改动：现在就是这样。{{end}}
+{{define "self_invalid"}}没有改动：名字和称呼只能有一行，最多 {{maxName}} 字。{{end}}
+{{define "self_moved"}}没有改动：{{template "user" .}}刚刚改了和你有关的事。你下次醒来会看到，到时候再决定。{{end}}
+
 {{define "edit_memory"}}改你的记忆：把 old_text 这段原文换成 new_text。原文要逐字一样，包括空格和换行，而且只出现一次；new_text 只写这一处，别的行原样都在，不用再抄一遍。old_text 留空，是在末尾另起一行加上 new_text。name 写 null 是记忆清单，写名字是一份文档，没有就新建；内容全删掉，这份文档就没有了。
 清单是写给以后的你的，一直在眼前：一行一件事，看见就能用，有缘由就带上。比如：
 - 不吃香菜，说到点菜时避开
@@ -211,7 +229,7 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 {{define "edit_memory_old_text"}}要换掉的原文；往末尾加时留空。{{end}}
 {{define "edit_memory_new_text"}}换成的内容，或者要加的内容；要删掉原文就留空。{{end}}
 
-{{define "memory_what"}}{{if .Memory.Name}}文档「{{.Memory.Name}}」{{else}}清单{{end}}{{end}}
+{{define "memory_what"}}{{if .Memory.Self}}「你是谁」{{else if .Memory.Name}}文档「{{.Memory.Name}}」{{else}}清单{{end}}{{end}}
 {{define "memory_saved"}}存好了。{{template "memory_what" .}}现在 {{.Memory.Size}} 字，最多 {{.Memory.Max}} 字。{{end}}
 {{define "memory_created"}}存好了，新建了{{template "memory_what" .}}，现在 {{.Memory.Size}} 字，最多 {{.Memory.Max}} 字。{{end}}
 {{define "memory_deleted"}}存好了。{{template "memory_what" .}}没有内容了，已经删掉。{{end}}
@@ -220,7 +238,7 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 {{define "memory_nothing"}}没有改动：old_text 和 new_text 都是空的。{{end}}
 {{define "memory_same"}}没有改动：改完和原来一样。{{end}}
 {{define "memory_empty"}}没有改动：{{template "memory_what" .}}现在没有内容。要加内容就把 old_text 留空。{{end}}
-{{define "memory_not_found"}}没有改动：{{template "memory_what" .}}里没有 old_text 这段原文。先用 read_memory 看一遍现在的内容，要逐字一样，包括空格和换行。{{end}}
+{{define "memory_not_found"}}没有改动：{{template "memory_what" .}}里没有 old_text 这段原文。{{if not .Memory.Self}}先用 read_memory 看一遍现在的内容，{{end}}要逐字一样，包括空格和换行。{{end}}
 {{define "memory_ambiguous"}}没有改动：old_text 在{{template "memory_what" .}}里出现了 {{.Memory.Times}} 次，不知道换哪一处。多带上前后几个字，让它只出现一次。{{end}}
 {{define "memory_name_lines"}}什么都没有做：文档的名字只能有一行。{{end}}
 {{define "memory_name_long"}}什么都没有做：文档的名字有 {{.Memory.Size}} 字，最多 {{.Memory.Max}} 字。{{end}}
@@ -439,7 +457,7 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 {{.Text}}{{end}}
 
 {{define "happened"}}[{{.When}}：{{template "change" .Line}}]{{end}}
-{{define "change"}}{{if eq .Kind "joined"}}{{.By}}把{{.Whom}}拉进了聊天室{{else if eq .Kind "removed"}}{{.By}}把{{.Whom}}移出了聊天室{{else if eq .Kind "renamed"}}{{.By}}把聊天室改名为「{{.Text}}」{{else}}{{.By}}让聊天室停下了{{end}}{{end}}
+{{define "change"}}{{if eq .Kind "joined"}}{{.By}}把{{.Whom}}拉进了聊天室{{else if eq .Kind "removed"}}{{.By}}把{{.Whom}}移出了聊天室{{else if eq .Kind "renamed"}}{{.By}}把聊天室改名为「{{.Text}}」{{else if eq .Kind "named"}}{{.Whom}}现在叫{{.Text}}了{{else}}{{.By}}让聊天室停下了{{end}}{{end}}
 
 {{define "room/message"}}[{{.When}}，{{.Line.By}}{{if .Line.To}} → {{join .Line.To "、"}}{{end}}]{{if .Line.Turn}}
 [{{template "turn_brief" .Line.Turn}}]{{end}}{{template "files" .}}{{if .Line.Text}}

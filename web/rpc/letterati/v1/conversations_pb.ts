@@ -15,7 +15,7 @@ import type { Message as Message$1 } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/conversations.proto.
  */
 export const file_letterati_v1_conversations: GenFile = /*@__PURE__*/
-  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIjwKEUxpc3RFdmVudHNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAMiRwoSTGlzdEV2ZW50c1Jlc3BvbnNlEiMKBmV2ZW50cxgBIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBIMCgRtb3JlGAIgASgIInAKClNheVJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEgoKAmlkGAIgASgJEgwKBHRleHQYAyABKAkSEQoJdGltZV96b25lGAQgASgJEgoKAnRvGAUgAygJEhAKCGZpbGVfaWRzGAYgAygJIg0KC1NheVJlc3BvbnNlIjwKD01hcmtSZWFkUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEAoIZXZlbnRfaWQYAiABKAMiEgoQTWFya1JlYWRSZXNwb25zZSJqCgRGaWxlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEdHlwZRgDIAEoCRIMCgRzaXplGAQgASgDEg0KBXdpZHRoGAUgASgFEg4KBmhlaWdodBgGIAEoBRINCgVzbWFsbBgHIAEoCCJ1CgdNZXNzYWdlEgwKBHRleHQYASABKAkSCgoCdG8YAiADKAkSDwoHdG9fdXNlchgDIAEoCBIPCgd0dXJuX2lkGAQgASgJEgsKA3ZpYRgFIAEoCRIhCgVmaWxlcxgGIAMoCzISLmxldHRlcmF0aS52MS5GaWxlIiUKBFBhc3MSDAoEdGV4dBgBIAEoCRIPCgd0b19tYWluGAIgASgIIoADCgVFdmVudBIKCgJpZBgBIAEoAxIQCghhZ2VudF9pZBgCIAEoCRImCgJhdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJdGltZV96b25lGAQgASgJEiYKBmxldHRlchgFIAEoCzIULmxldHRlcmF0aS52MS5MZXR0ZXJIABIoCgdtZXNzYWdlGAYgASgLMhUubGV0dGVyYXRpLnYxLk1lc3NhZ2VIABIrCgVkYWlseRgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIABIQCgZqb2luZWQYCSABKAlIABIRCgdyZW1vdmVkGAogASgJSAASEQoHcmVuYW1lZBgLIAEoCUgAEhEKB3N0b3BwZWQYDCABKAhIABIiCgRwYXNzGA0gASgLMhIubGV0dGVyYXRpLnYxLlBhc3NIABIPCgdzZW50X2lkGAcgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgIIAEoCUIGCgRib2R5Mu0BChNDb252ZXJzYXRpb25TZXJ2aWNlEk8KCkxpc3RFdmVudHMSHy5sZXR0ZXJhdGkudjEuTGlzdEV2ZW50c1JlcXVlc3QaIC5sZXR0ZXJhdGkudjEuTGlzdEV2ZW50c1Jlc3BvbnNlEjoKA1NheRIYLmxldHRlcmF0aS52MS5TYXlSZXF1ZXN0GhkubGV0dGVyYXRpLnYxLlNheVJlc3BvbnNlEkkKCE1hcmtSZWFkEh0ubGV0dGVyYXRpLnYxLk1hcmtSZWFkUmVxdWVzdBoeLmxldHRlcmF0aS52MS5NYXJrUmVhZFJlc3BvbnNlQrQBChBjb20ubGV0dGVyYXRpLnYxQhJDb252ZXJzYXRpb25zUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
+  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIjwKEUxpc3RFdmVudHNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAMiRwoSTGlzdEV2ZW50c1Jlc3BvbnNlEiMKBmV2ZW50cxgBIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBIMCgRtb3JlGAIgASgIInAKClNheVJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEgoKAmlkGAIgASgJEgwKBHRleHQYAyABKAkSEQoJdGltZV96b25lGAQgASgJEgoKAnRvGAUgAygJEhAKCGZpbGVfaWRzGAYgAygJIg0KC1NheVJlc3BvbnNlIjwKD01hcmtSZWFkUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEAoIZXZlbnRfaWQYAiABKAMiEgoQTWFya1JlYWRSZXNwb25zZSJqCgRGaWxlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEdHlwZRgDIAEoCRIMCgRzaXplGAQgASgDEg0KBXdpZHRoGAUgASgFEg4KBmhlaWdodBgGIAEoBRINCgVzbWFsbBgHIAEoCCJ1CgdNZXNzYWdlEgwKBHRleHQYASABKAkSCgoCdG8YAiADKAkSDwoHdG9fdXNlchgDIAEoCBIPCgd0dXJuX2lkGAQgASgJEgsKA3ZpYRgFIAEoCRIhCgVmaWxlcxgGIAMoCzISLmxldHRlcmF0aS52MS5GaWxlIiUKBFBhc3MSDAoEdGV4dBgBIAEoCRIPCgd0b19tYWluGAIgASgIIjMKBU5hbWVkEhAKCGFnZW50X2lkGAEgASgJEgwKBGZyb20YAiABKAkSCgoCdG8YAyABKAkipgMKBUV2ZW50EgoKAmlkGAEgASgDEhAKCGFnZW50X2lkGAIgASgJEiYKAmF0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgl0aW1lX3pvbmUYBCABKAkSJgoGbGV0dGVyGAUgASgLMhQubGV0dGVyYXRpLnYxLkxldHRlckgAEigKB21lc3NhZ2UYBiABKAsyFS5sZXR0ZXJhdGkudjEuTWVzc2FnZUgAEisKBWRhaWx5GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAEiQKBW5hbWVkGA8gASgLMhMubGV0dGVyYXRpLnYxLk5hbWVkSAASEAoGam9pbmVkGAkgASgJSAASEQoHcmVtb3ZlZBgKIAEoCUgAEhEKB3JlbmFtZWQYCyABKAlIABIRCgdzdG9wcGVkGAwgASgISAASIgoEcGFzcxgNIAEoCzISLmxldHRlcmF0aS52MS5QYXNzSAASDwoHc2VudF9pZBgHIAEoCRIXCg9jb252ZXJzYXRpb25faWQYCCABKAlCBgoEYm9keTLtAQoTQ29udmVyc2F0aW9uU2VydmljZRJPCgpMaXN0RXZlbnRzEh8ubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXNwb25zZRI6CgNTYXkSGC5sZXR0ZXJhdGkudjEuU2F5UmVxdWVzdBoZLmxldHRlcmF0aS52MS5TYXlSZXNwb25zZRJJCghNYXJrUmVhZBIdLmxldHRlcmF0aS52MS5NYXJrUmVhZFJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuTWFya1JlYWRSZXNwb25zZUK0AQoQY29tLmxldHRlcmF0aS52MUISQ29udmVyc2F0aW9uc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
 
 /**
  * @generated from message letterati.v1.ListEventsRequest
@@ -301,6 +301,36 @@ export const PassSchema: GenMessage<Pass> = /*@__PURE__*/
   messageDesc(file_letterati_v1_conversations, 8);
 
 /**
+ * Named is what an agent is called from then on. It was done by whoever the
+ * event is by.
+ *
+ * @generated from message letterati.v1.Named
+ */
+export type Named = Message$1<"letterati.v1.Named"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: string from = 2;
+   */
+  from: string;
+
+  /**
+   * @generated from field: string to = 3;
+   */
+  to: string;
+};
+
+/**
+ * Describes the message letterati.v1.Named.
+ * Use `create(NamedSchema)` to create a new message.
+ */
+export const NamedSchema: GenMessage<Named> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_conversations, 9);
+
+/**
  * @generated from message letterati.v1.Event
  */
 export type Event = Message$1<"letterati.v1.Event"> & {
@@ -352,6 +382,14 @@ export type Event = Message$1<"letterati.v1.Event"> & {
      */
     value: Timestamp;
     case: "daily";
+  } | {
+    /**
+     * In the agent's main conversation, and in the rooms it is in.
+     *
+     * @generated from field: letterati.v1.Named named = 15;
+     */
+    value: Named;
+    case: "named";
   } | {
     /**
      * The rest happens in rooms only. These two are the agent that was
@@ -410,7 +448,7 @@ export type Event = Message$1<"letterati.v1.Event"> & {
  * Use `create(EventSchema)` to create a new message.
  */
 export const EventSchema: GenMessage<Event> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 9);
+  messageDesc(file_letterati_v1_conversations, 10);
 
 /**
  * ConversationService is about what is said.

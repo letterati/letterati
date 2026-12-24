@@ -12,6 +12,39 @@ import (
 	"github.com/google/uuid"
 )
 
+const agentVersions = `-- name: AgentVersions :many
+SELECT agent_id, version, name, about, user_name, by_self, created_at FROM agent_versions WHERE agent_id = $1 ORDER BY version DESC
+`
+
+// The newest first.
+func (q *Queries) AgentVersions(ctx context.Context, agentID uuid.UUID) ([]AgentVersion, error) {
+	rows, err := q.db.Query(ctx, agentVersions, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentVersion
+	for rows.Next() {
+		var i AgentVersion
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Version,
+			&i.Name,
+			&i.About,
+			&i.UserName,
+			&i.BySelf,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearProblem = `-- name: ClearProblem :execrows
 UPDATE members SET problem = NULL WHERE id = $1 AND problem IS NOT NULL
 `
@@ -114,7 +147,8 @@ func (q *Queries) ForgetTimeline(ctx context.Context, agentID uuid.UUID) error {
 }
 
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, m.conversation_id, m.problem
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, m.conversation_id, m.problem,
+    (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
 JOIN agents a ON a.person_id = m.person_id
 JOIN persons p ON p.id = m.person_id
@@ -126,6 +160,7 @@ type GetAgentOfMemberRow struct {
 	Agent          Agent
 	ConversationID uuid.UUID
 	Problem        []byte
+	Version        int32
 }
 
 func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (GetAgentOfMemberRow, error) {
@@ -146,12 +181,14 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Agent.ImPlatform,
 		&i.ConversationID,
 		&i.Problem,
+		&i.Version,
 	)
 	return i, err
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, m.id AS member_id, m.problem, own.provider AS own_provider, own.model AS own_model,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, m.id AS member_id, m.problem,
+    (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version, own.provider AS own_provider, own.model AS own_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -169,6 +206,7 @@ type ListAgentsRow struct {
 	Agent       Agent
 	MemberID    uuid.UUID
 	Problem     []byte
+	Version     int32
 	OwnProvider *string
 	OwnModel    *string
 	Unread      int32
@@ -200,6 +238,7 @@ func (q *Queries) ListAgents(ctx context.Context, usage string) ([]ListAgentsRow
 			&i.Agent.ImPlatform,
 			&i.MemberID,
 			&i.Problem,
+			&i.Version,
 			&i.OwnProvider,
 			&i.OwnModel,
 			&i.Unread,
@@ -340,6 +379,33 @@ func (q *Queries) PutAgent(ctx context.Context, arg PutAgentParams) error {
 	return err
 }
 
+const putFirstVersion = `-- name: PutFirstVersion :exec
+INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at)
+VALUES ($1, 1, $2, $3, $4, false, $5)
+ON CONFLICT (agent_id, version) DO UPDATE
+SET name = excluded.name, about = excluded.about, user_name = excluded.user_name, created_at = excluded.created_at
+`
+
+type PutFirstVersionParams struct {
+	AgentID  uuid.UUID
+	Name     string
+	About    string
+	UserName string
+	Now      time.Time
+}
+
+// What the first letter brought. One nobody has read may be written again.
+func (q *Queries) PutFirstVersion(ctx context.Context, arg PutFirstVersionParams) error {
+	_, err := q.db.Exec(ctx, putFirstVersion,
+		arg.AgentID,
+		arg.Name,
+		arg.About,
+		arg.UserName,
+		arg.Now,
+	)
+	return err
+}
+
 const putPerson = `-- name: PutPerson :exec
 INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'agent', $2, $3)
 ON CONFLICT (id) DO UPDATE SET name = excluded.name
@@ -383,6 +449,34 @@ func (q *Queries) PutUser(ctx context.Context, arg PutUserParams) (uuid.UUID, er
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const putVersion = `-- name: PutVersion :exec
+INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type PutVersionParams struct {
+	AgentID  uuid.UUID
+	Version  int32
+	Name     string
+	About    string
+	UserName string
+	BySelf   bool
+	Now      time.Time
+}
+
+func (q *Queries) PutVersion(ctx context.Context, arg PutVersionParams) error {
+	_, err := q.db.Exec(ctx, putVersion,
+		arg.AgentID,
+		arg.Version,
+		arg.Name,
+		arg.About,
+		arg.UserName,
+		arg.BySelf,
+		arg.Now,
+	)
+	return err
 }
 
 const setAwake = `-- name: SetAwake :execrows

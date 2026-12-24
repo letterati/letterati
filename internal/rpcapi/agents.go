@@ -25,6 +25,7 @@ type agentService struct{ Options }
 func (o Options) agent(a agents.Agent) *letterativ1.Agent {
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
+		UserName: a.UserName, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
 		Unread: int32(a.Unread), //nolint:gosec // counted in 32 bits
 	}
 	if a.Model != nil {
@@ -100,6 +101,36 @@ func (s *agentService) SetModel(ctx context.Context, req *connect.Request[letter
 	return connect.NewResponse(&letterativ1.SetModelResponse{}), nil
 }
 
+func (s *agentService) Change(ctx context.Context, req *connect.Request[letterativ1.ChangeRequest]) (*connect.Response[letterativ1.ChangeResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	to := agents.Self{Name: req.Msg.GetName(), About: req.Msg.GetAbout(), UserName: req.Msg.GetUserName()}
+	if err := s.Agents.Change(ctx, id, to, int(req.Msg.GetVersion())); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.ChangeResponse{}), nil
+}
+
+func (s *agentService) ListVersions(ctx context.Context, req *connect.Request[letterativ1.ListVersionsRequest]) (*connect.Response[letterativ1.ListVersionsResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	all, err := s.Agents.Versions(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.ListVersionsResponse{}
+	for _, v := range all {
+		res.Versions = append(res.Versions, &letterativ1.AgentVersion{
+			Version: int32(v.Version), Name: v.Name, About: v.About, UserName: v.UserName, BySelf: v.BySelf, At: timestamppb.New(v.At), //nolint:gosec // stored in 32 bits
+		})
+	}
+	return connect.NewResponse(res), nil
+}
+
 func target(m *letterativ1.ChatModel) *llm.Target {
 	if m == nil {
 		return nil
@@ -123,7 +154,7 @@ func (s *agentService) TryAgain(ctx context.Context, _ *connect.Request[letterat
 
 func agentError(err error) error {
 	switch {
-	case errors.Is(err, rooms.ErrFiles):
+	case errors.Is(err, rooms.ErrFiles), errors.Is(err, agents.ErrMoved):
 		return connect.NewError(connect.CodeAborted, err)
 	case errors.Is(err, agents.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
@@ -290,6 +321,10 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		var r events.Renamed
 		err = e.Decode(&r)
 		out.Body = &letterativ1.Event_Renamed{Renamed: r.Topic}
+	case events.KindNamed:
+		var n events.Named
+		err = e.Decode(&n)
+		out.Body = &letterativ1.Event_Named{Named: &letterativ1.Named{AgentId: n.Agent.String(), From: n.From, To: n.To}}
 	case events.KindStopped:
 		out.Body = &letterativ1.Event_Stopped{Stopped: true}
 	}

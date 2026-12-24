@@ -93,10 +93,10 @@ type Line struct {
 	By   string
 	// To are those a message names.
 	To []string
-	// Whom is who came in, or was taken out.
+	// Whom is who came in or was taken out, or what an agent was called before.
 	Whom string
-	// Text is what was said, what the room is called now, or what the agent
-	// reminded itself of.
+	// Text is what was said, what the room or that agent is called now, or what
+	// the agent reminded itself of.
 	Text string
 	// ToMain says that the agent told itself this in its main conversation,
 	// and Topic what the room was called.
@@ -711,6 +711,10 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var r events.Renamed
 		err = e.Decode(&r)
 		l.Text = r.Topic
+	case events.KindNamed:
+		var n events.Named
+		err = e.Decode(&n)
+		l.Whom, l.Text = Plain(n.From, maxShown), Plain(n.To, maxShown)
 	case events.KindCommand:
 		err = e.Decode(&l.Command)
 	case events.KindReminder:

@@ -44,10 +44,26 @@ VALUES (@person_id, @main_conversation_id, @about, @user_name, @language)
 ON CONFLICT (person_id) DO UPDATE
 SET about = excluded.about, user_name = excluded.user_name, language = excluded.language;
 
+-- name: PutFirstVersion :exec
+-- What the first letter brought. One nobody has read may be written again.
+INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at)
+VALUES (@agent_id, 1, @name, @about, @user_name, false, @now)
+ON CONFLICT (agent_id, version) DO UPDATE
+SET name = excluded.name, about = excluded.about, user_name = excluded.user_name, created_at = excluded.created_at;
+
+-- name: PutVersion :exec
+INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at)
+VALUES (@agent_id, @version, @name, @about, @user_name, @by_self, @now);
+
+-- name: AgentVersions :many
+-- The newest first.
+SELECT * FROM agent_versions WHERE agent_id = @agent_id ORDER BY version DESC;
+
 -- name: ListAgents :many
 -- With the model each has of its own for a use, and how much of what was said
 -- in its main conversation the user has not read.
-SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem, own.provider AS own_provider, own.model AS own_model,
+SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem,
+    (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version, own.provider AS own_provider, own.model AS own_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -60,7 +76,8 @@ LEFT JOIN agent_usages own ON own.agent_id = a.person_id AND own.usage = @usage
 ORDER BY p.created_at, p.id;
 
 -- name: GetAgentOfMember :one
-SELECT sqlc.embed(p), sqlc.embed(a), m.conversation_id, m.problem
+SELECT sqlc.embed(p), sqlc.embed(a), m.conversation_id, m.problem,
+    (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
 JOIN agents a ON a.person_id = m.person_id
 JOIN persons p ON p.id = m.person_id

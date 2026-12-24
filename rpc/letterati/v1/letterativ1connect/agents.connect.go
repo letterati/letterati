@@ -41,6 +41,11 @@ const (
 	AgentServiceWithdrawLetterProcedure = "/letterati.v1.AgentService/WithdrawLetter"
 	// AgentServiceSetModelProcedure is the fully-qualified name of the AgentService's SetModel RPC.
 	AgentServiceSetModelProcedure = "/letterati.v1.AgentService/SetModel"
+	// AgentServiceChangeProcedure is the fully-qualified name of the AgentService's Change RPC.
+	AgentServiceChangeProcedure = "/letterati.v1.AgentService/Change"
+	// AgentServiceListVersionsProcedure is the fully-qualified name of the AgentService's ListVersions
+	// RPC.
+	AgentServiceListVersionsProcedure = "/letterati.v1.AgentService/ListVersions"
 	// AgentServiceSetLanguageProcedure is the fully-qualified name of the AgentService's SetLanguage
 	// RPC.
 	AgentServiceSetLanguageProcedure = "/letterati.v1.AgentService/SetLanguage"
@@ -67,6 +72,15 @@ type AgentServiceClient interface {
 	// SetModel gives an agent a model of its own to talk with, or the default
 	// again. It fails as ModelService.SetUsage does.
 	SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error)
+	// Change makes an agent another: its name, who it is and what it calls the
+	// user, all as given. It counts from the agent's next wake. It fails with
+	// InvalidArgument as WriteFirstLetter does, with FailedPrecondition when the
+	// agent has not woken yet, and with Aborted when it has changed since the
+	// version the page knows.
+	Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error)
+	// ListVersions returns all an agent has been, the newest first. The last one
+	// is what its first letter brought.
+	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
@@ -104,6 +118,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("SetModel")),
 			connect.WithClientOptions(opts...),
 		),
+		change: connect.NewClient[v1.ChangeRequest, v1.ChangeResponse](
+			httpClient,
+			baseURL+AgentServiceChangeProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("Change")),
+			connect.WithClientOptions(opts...),
+		),
+		listVersions: connect.NewClient[v1.ListVersionsRequest, v1.ListVersionsResponse](
+			httpClient,
+			baseURL+AgentServiceListVersionsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("ListVersions")),
+			connect.WithClientOptions(opts...),
+		),
 		setLanguage: connect.NewClient[v1.SetLanguageRequest, v1.SetLanguageResponse](
 			httpClient,
 			baseURL+AgentServiceSetLanguageProcedure,
@@ -124,6 +150,8 @@ type agentServiceClient struct {
 	writeFirstLetter *connect.Client[v1.WriteFirstLetterRequest, v1.WriteFirstLetterResponse]
 	withdrawLetter   *connect.Client[v1.WithdrawLetterRequest, v1.WithdrawLetterResponse]
 	setModel         *connect.Client[v1.SetModelRequest, v1.SetModelResponse]
+	change           *connect.Client[v1.ChangeRequest, v1.ChangeResponse]
+	listVersions     *connect.Client[v1.ListVersionsRequest, v1.ListVersionsResponse]
 	setLanguage      *connect.Client[v1.SetLanguageRequest, v1.SetLanguageResponse]
 	tryAgain         *connect.Client[v1.TryAgainRequest, v1.TryAgainResponse]
 }
@@ -141,6 +169,16 @@ func (c *agentServiceClient) WithdrawLetter(ctx context.Context, req *connect.Re
 // SetModel calls letterati.v1.AgentService.SetModel.
 func (c *agentServiceClient) SetModel(ctx context.Context, req *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error) {
 	return c.setModel.CallUnary(ctx, req)
+}
+
+// Change calls letterati.v1.AgentService.Change.
+func (c *agentServiceClient) Change(ctx context.Context, req *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error) {
+	return c.change.CallUnary(ctx, req)
+}
+
+// ListVersions calls letterati.v1.AgentService.ListVersions.
+func (c *agentServiceClient) ListVersions(ctx context.Context, req *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error) {
+	return c.listVersions.CallUnary(ctx, req)
 }
 
 // SetLanguage calls letterati.v1.AgentService.SetLanguage.
@@ -172,6 +210,15 @@ type AgentServiceHandler interface {
 	// SetModel gives an agent a model of its own to talk with, or the default
 	// again. It fails as ModelService.SetUsage does.
 	SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error)
+	// Change makes an agent another: its name, who it is and what it calls the
+	// user, all as given. It counts from the agent's next wake. It fails with
+	// InvalidArgument as WriteFirstLetter does, with FailedPrecondition when the
+	// agent has not woken yet, and with Aborted when it has changed since the
+	// version the page knows.
+	Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error)
+	// ListVersions returns all an agent has been, the newest first. The last one
+	// is what its first letter brought.
+	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
@@ -205,6 +252,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("SetModel")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceChangeHandler := connect.NewUnaryHandler(
+		AgentServiceChangeProcedure,
+		svc.Change,
+		connect.WithSchema(agentServiceMethods.ByName("Change")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceListVersionsHandler := connect.NewUnaryHandler(
+		AgentServiceListVersionsProcedure,
+		svc.ListVersions,
+		connect.WithSchema(agentServiceMethods.ByName("ListVersions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceSetLanguageHandler := connect.NewUnaryHandler(
 		AgentServiceSetLanguageProcedure,
 		svc.SetLanguage,
@@ -225,6 +284,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceWithdrawLetterHandler.ServeHTTP(w, r)
 		case AgentServiceSetModelProcedure:
 			agentServiceSetModelHandler.ServeHTTP(w, r)
+		case AgentServiceChangeProcedure:
+			agentServiceChangeHandler.ServeHTTP(w, r)
+		case AgentServiceListVersionsProcedure:
+			agentServiceListVersionsHandler.ServeHTTP(w, r)
 		case AgentServiceSetLanguageProcedure:
 			agentServiceSetLanguageHandler.ServeHTTP(w, r)
 		case AgentServiceTryAgainProcedure:
@@ -248,6 +311,14 @@ func (UnimplementedAgentServiceHandler) WithdrawLetter(context.Context, *connect
 
 func (UnimplementedAgentServiceHandler) SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.SetModel is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.Change is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.ListVersions is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error) {

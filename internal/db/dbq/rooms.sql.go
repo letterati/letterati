@@ -383,6 +383,34 @@ func (q *Queries) OpenRoom(ctx context.Context, arg OpenRoomParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const placesOf = `-- name: PlacesOf :many
+SELECT m.conversation_id FROM members m JOIN conversations c ON c.id = m.conversation_id
+WHERE m.person_id = $1::uuid AND m.left_at IS NULL AND c.archived_at IS NULL
+ORDER BY c.created_at, c.id
+`
+
+// Where an agent is and the user may look: its main conversation and the rooms
+// it is in that are not archived.
+func (q *Queries) PlacesOf(ctx context.Context, personID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, placesOf, personID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var conversation_id uuid.UUID
+		if err := rows.Scan(&conversation_id); err != nil {
+			return nil, err
+		}
+		items = append(items, conversation_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reopen = `-- name: Reopen :exec
 UPDATE conversations SET stopped_at = NULL, archived_at = NULL
 WHERE id = $1 AND (stopped_at IS NOT NULL OR archived_at IS NOT NULL)

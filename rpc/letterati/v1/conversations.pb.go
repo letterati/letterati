@@ -584,6 +584,68 @@ func (x *Pass) GetToMain() bool {
 	return false
 }
 
+// Named is what an agent is called from then on. It was done by whoever the
+// event is by.
+type Named struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	From          string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	To            string                 `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Named) Reset() {
+	*x = Named{}
+	mi := &file_letterati_v1_conversations_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Named) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Named) ProtoMessage() {}
+
+func (x *Named) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_conversations_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Named.ProtoReflect.Descriptor instead.
+func (*Named) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Named) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *Named) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *Named) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
 type Event struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -597,6 +659,7 @@ type Event struct {
 	//	*Event_Letter
 	//	*Event_Message
 	//	*Event_Daily
+	//	*Event_Named
 	//	*Event_Joined
 	//	*Event_Removed
 	//	*Event_Renamed
@@ -613,7 +676,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_letterati_v1_conversations_proto_msgTypes[9]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -625,7 +688,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_conversations_proto_msgTypes[9]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -638,7 +701,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{9}
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Event) GetId() int64 {
@@ -698,6 +761,15 @@ func (x *Event) GetDaily() *timestamppb.Timestamp {
 	if x != nil {
 		if x, ok := x.Body.(*Event_Daily); ok {
 			return x.Daily
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetNamed() *Named {
+	if x != nil {
+		if x, ok := x.Body.(*Event_Named); ok {
+			return x.Named
 		}
 	}
 	return nil
@@ -780,6 +852,11 @@ type Event_Daily struct {
 	Daily *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=daily,proto3,oneof"`
 }
 
+type Event_Named struct {
+	// In the agent's main conversation, and in the rooms it is in.
+	Named *Named `protobuf:"bytes,15,opt,name=named,proto3,oneof"`
+}
+
 type Event_Joined struct {
 	// The rest happens in rooms only. These two are the agent that was
 	// brought in, or that the user took out.
@@ -809,6 +886,8 @@ func (*Event_Letter) isEvent_Body() {}
 func (*Event_Message) isEvent_Body() {}
 
 func (*Event_Daily) isEvent_Body() {}
+
+func (*Event_Named) isEvent_Body() {}
 
 func (*Event_Joined) isEvent_Body() {}
 
@@ -861,7 +940,11 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x05files\x18\x06 \x03(\v2\x12.letterati.v1.FileR\x05files\"3\n" +
 	"\x04Pass\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x17\n" +
-	"\ato_main\x18\x02 \x01(\bR\x06toMain\"\xf4\x03\n" +
+	"\ato_main\x18\x02 \x01(\bR\x06toMain\"F\n" +
+	"\x05Named\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\"\xa1\x04\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12*\n" +
@@ -869,7 +952,8 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\x12.\n" +
 	"\x06letter\x18\x05 \x01(\v2\x14.letterati.v1.LetterH\x00R\x06letter\x121\n" +
 	"\amessage\x18\x06 \x01(\v2\x15.letterati.v1.MessageH\x00R\amessage\x122\n" +
-	"\x05daily\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x05daily\x12\x18\n" +
+	"\x05daily\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x05daily\x12+\n" +
+	"\x05named\x18\x0f \x01(\v2\x13.letterati.v1.NamedH\x00R\x05named\x12\x18\n" +
 	"\x06joined\x18\t \x01(\tH\x00R\x06joined\x12\x1a\n" +
 	"\aremoved\x18\n" +
 	" \x01(\tH\x00R\aremoved\x12\x1a\n" +
@@ -898,7 +982,7 @@ func file_letterati_v1_conversations_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_conversations_proto_rawDescData
 }
 
-var file_letterati_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_letterati_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_letterati_v1_conversations_proto_goTypes = []any{
 	(*ListEventsRequest)(nil),     // 0: letterati.v1.ListEventsRequest
 	(*ListEventsResponse)(nil),    // 1: letterati.v1.ListEventsResponse
@@ -909,29 +993,31 @@ var file_letterati_v1_conversations_proto_goTypes = []any{
 	(*File)(nil),                  // 6: letterati.v1.File
 	(*Message)(nil),               // 7: letterati.v1.Message
 	(*Pass)(nil),                  // 8: letterati.v1.Pass
-	(*Event)(nil),                 // 9: letterati.v1.Event
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
-	(*Letter)(nil),                // 11: letterati.v1.Letter
+	(*Named)(nil),                 // 9: letterati.v1.Named
+	(*Event)(nil),                 // 10: letterati.v1.Event
+	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
+	(*Letter)(nil),                // 12: letterati.v1.Letter
 }
 var file_letterati_v1_conversations_proto_depIdxs = []int32{
-	9,  // 0: letterati.v1.ListEventsResponse.events:type_name -> letterati.v1.Event
+	10, // 0: letterati.v1.ListEventsResponse.events:type_name -> letterati.v1.Event
 	6,  // 1: letterati.v1.Message.files:type_name -> letterati.v1.File
-	10, // 2: letterati.v1.Event.at:type_name -> google.protobuf.Timestamp
-	11, // 3: letterati.v1.Event.letter:type_name -> letterati.v1.Letter
+	11, // 2: letterati.v1.Event.at:type_name -> google.protobuf.Timestamp
+	12, // 3: letterati.v1.Event.letter:type_name -> letterati.v1.Letter
 	7,  // 4: letterati.v1.Event.message:type_name -> letterati.v1.Message
-	10, // 5: letterati.v1.Event.daily:type_name -> google.protobuf.Timestamp
-	8,  // 6: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
-	0,  // 7: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
-	2,  // 8: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
-	4,  // 9: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
-	1,  // 10: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
-	3,  // 11: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
-	5,  // 12: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
-	10, // [10:13] is the sub-list for method output_type
-	7,  // [7:10] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	11, // 5: letterati.v1.Event.daily:type_name -> google.protobuf.Timestamp
+	9,  // 6: letterati.v1.Event.named:type_name -> letterati.v1.Named
+	8,  // 7: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
+	0,  // 8: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
+	2,  // 9: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
+	4,  // 10: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
+	1,  // 11: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
+	3,  // 12: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
+	5,  // 13: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
+	11, // [11:14] is the sub-list for method output_type
+	8,  // [8:11] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_conversations_proto_init() }
@@ -940,10 +1026,11 @@ func file_letterati_v1_conversations_proto_init() {
 		return
 	}
 	file_letterati_v1_agents_proto_init()
-	file_letterati_v1_conversations_proto_msgTypes[9].OneofWrappers = []any{
+	file_letterati_v1_conversations_proto_msgTypes[10].OneofWrappers = []any{
 		(*Event_Letter)(nil),
 		(*Event_Message)(nil),
 		(*Event_Daily)(nil),
+		(*Event_Named)(nil),
 		(*Event_Joined)(nil),
 		(*Event_Removed)(nil),
 		(*Event_Renamed)(nil),
@@ -956,7 +1043,7 @@ func file_letterati_v1_conversations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_conversations_proto_rawDesc), len(file_letterati_v1_conversations_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

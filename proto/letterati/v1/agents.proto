@@ -24,6 +24,15 @@ service AgentService {
   // SetModel gives an agent a model of its own to talk with, or the default
   // again. It fails as ModelService.SetUsage does.
   rpc SetModel(SetModelRequest) returns (SetModelResponse);
+  // Change makes an agent another: its name, who it is and what it calls the
+  // user, all as given. It counts from the agent's next wake. It fails with
+  // InvalidArgument as WriteFirstLetter does, with FailedPrecondition when the
+  // agent has not woken yet, and with Aborted when it has changed since the
+  // version the page knows.
+  rpc Change(ChangeRequest) returns (ChangeResponse);
+  // ListVersions returns all an agent has been, the newest first. The last one
+  // is what its first letter brought.
+  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
   // SetLanguage makes the agents' instructions follow the page's language.
   rpc SetLanguage(SetLanguageRequest) returns (SetLanguageResponse);
   // TryAgain wakes the agents that have a problem now. They would try again
@@ -56,6 +65,20 @@ message Agent {
   string working_in = 11;
   // Whether it is searching the web at the moment.
   bool searching = 12;
+  // What it calls the user; may be empty.
+  string user_name = 13;
+  // Which of its versions this is: name, about and user_name.
+  int32 version = 14;
+}
+
+message AgentVersion {
+  int32 version = 1;
+  string name = 2;
+  string about = 3;
+  string user_name = 4;
+  // The agent wrote it itself, and not the user.
+  bool by_self = 5;
+  google.protobuf.Timestamp at = 6;
 }
 
 message ChatModel {
@@ -101,6 +124,25 @@ message SetModelRequest {
 }
 
 message SetModelResponse {}
+
+message ChangeRequest {
+  string agent_id = 1;
+  string name = 2;
+  string about = 3;
+  string user_name = 4;
+  // The one the page began from.
+  int32 version = 5;
+}
+
+message ChangeResponse {}
+
+message ListVersionsRequest {
+  string agent_id = 1;
+}
+
+message ListVersionsResponse {
+  repeated AgentVersion versions = 1;
+}
 
 message SetLanguageRequest {
   string language = 1;

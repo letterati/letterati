@@ -28,6 +28,16 @@ type AgentUsage struct {
 	Model    string
 }
 
+type AgentVersion struct {
+	AgentID   uuid.UUID
+	Version   int32
+	Name      string
+	About     string
+	UserName  string
+	BySelf    bool
+	CreatedAt time.Time
+}
+
 type BackgroundCommand struct {
 	ProcessID string
 	SpaceID   uuid.UUID

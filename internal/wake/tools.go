@@ -27,6 +27,7 @@ import (
 const (
 	toolSay         = "say"
 	toolChooseColor = "choose_color"
+	toolChangeSelf  = "change_self"
 	toolEditMemory  = "edit_memory"
 	toolReadMemory  = "read_memory"
 	toolSearchPast  = "search_past"
@@ -120,6 +121,7 @@ func (w *wake) definitions() []llm.Tool {
 	tools := []llm.Tool{
 		tool(toolSay, say...),
 		tool(toolChooseColor, param{"hue", typeNumber}),
+		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"old_text", typeTextOrNull}, param{"new_text", typeTextOrNull}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
 		read, search, view, remind,
 	}
@@ -351,6 +353,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		small := int16(hue)
 		return w.voice.Say("color_chosen"), true, dbq.New(tx).SetHue(w.ctx, dbq.SetHueParams{PersonID: w.agent.ID, Hue: &small})
+	case toolChangeSelf:
+		return w.changeSelf(tx, c.Args, call.Now)
 	case toolEditMemory:
 		return remembered(memory.Edit(w.ctx, tx, memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: args.Name, Old: args.Old, New: args.New}))
 	case toolReadMemory:

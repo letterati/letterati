@@ -48,6 +48,7 @@ var functions = template.FuncMap{
 	"maxReminder": func() int { return reminders.MaxText },
 	"maxYears":    func() int { return reminders.MaxYears },
 	"duration":    lengthOf,
+	"maxName":     func() int { return rooms.MaxName },
 	"maxTopic":    func() int { return rooms.MaxTopic },
 	"maxFiles":    func() int { return events.MaxFiles },
 	"kind":        kind,
@@ -205,6 +206,8 @@ type words struct {
 	Route     im.Route
 	// Rebuilt is the Space that is a new container.
 	Rebuilt events.Rebuilt
+	// Changed is what the user changed about the agent.
+	Changed events.Changed
 }
 
 // Of speaks of one among the reminders.
@@ -446,6 +449,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("rebuilt", w)}, nil
+	}
+	if e.Kind == events.KindChanged {
+		if err := e.Decode(&w.Changed); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
 	}
 	if v.InRoom || e.Kind == events.KindPass {
 		line, err := rooms.LineOf(*e, v.Names)

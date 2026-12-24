@@ -41,6 +41,8 @@ var (
 const (
 	// MaxTopic is how long a topic may be, in characters.
 	MaxTopic = 80
+	// MaxName is how long a name may be.
+	MaxName = 60
 	// maxText is how long one message of the user's may be.
 	maxText = 50_000
 	// fromText is how much of the first message a room the user opens is
@@ -304,29 +306,64 @@ func slowness(ctx context.Context, tx pgx.Tx, room uuid.UUID, event int64) (time
 	return pause(int(n.Count), free), nil
 }
 
-// announce records what became of a room and tells those who are there. It is
-// no reason to wake, but for the one that was brought in, if any.
-func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any, by, brought uuid.UUID, now time.Time) error {
+// spread records what happened in a conversation and tells the agents there, but
+// for some of them. It is no reason to wake.
+func (p place) spread(ctx context.Context, tx pgx.Tx, kind string, payload any, by uuid.UUID, now time.Time, but ...uuid.UUID) (int64, error) {
 	zone, err := dbq.New(tx).LastZone(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	id, _, err := events.Record(ctx, tx, events.New{
 		RequestID: kind + ":" + uuid.NewString(), Kind: kind, Conversation: p.ID, Author: by, Payload: payload, At: now, TZ: zone,
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, member := range p.agents() {
-		if member == by || member == brought {
+		if member == by || slices.Contains(but, member) {
 			continue
 		}
 		if err := events.Deliver(ctx, tx, id, member); err != nil {
+			return 0, err
+		}
+	}
+	return id, nil
+}
+
+// Wherever records what became of an agent wherever it is and the user may look,
+// for the user and for the other agents there. It wakes nobody, and the agent
+// itself is told apart from this. bySelf says that it did it, and not the user.
+func Wherever(ctx context.Context, tx pgx.Tx, agent uuid.UUID, bySelf bool, kind string, payload any, now time.Time) error {
+	q := dbq.New(tx)
+	if err := q.LockInstallation(ctx); err != nil {
+		return err
+	}
+	all, err := q.PlacesOf(ctx, agent)
+	if err != nil {
+		return fmt.Errorf("where agent %s is: %w", agent, err)
+	}
+	for _, id := range all {
+		p, err := enter(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		one, by := p.of(agent), p.user()
+		if bySelf {
+			by = one
+		}
+		if _, err := p.spread(ctx, tx, kind, payload, by, now, one); err != nil {
 			return err
 		}
 	}
-	if brought == uuid.Nil {
-		return nil
+	return nil
+}
+
+// announce records what became of a room and tells those who are there. It is
+// no reason to wake, but for the one that was brought in, if any.
+func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any, by, brought uuid.UUID, now time.Time) error {
+	id, err := p.spread(ctx, tx, kind, payload, by, now, brought)
+	if err != nil || brought == uuid.Nil {
+		return err
 	}
 	if p.StoppedAt != nil {
 		return events.Deliver(ctx, tx, id, brought)
@@ -372,6 +409,13 @@ func About(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, m ev
 func Rebuilt(ctx context.Context, tx pgx.Tx, agent uuid.UUID, container, space string, now time.Time) error {
 	return note(ctx, tx, agent, events.New{
 		RequestID: "rebuilt:" + agent.String() + ":" + container, Kind: events.KindRebuilt, Payload: events.Rebuilt{Space: space}, At: now,
+	})
+}
+
+// Changed tells an agent what the user has changed about it, as About does.
+func Changed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, c events.Changed, now time.Time) error {
+	return note(ctx, tx, agent, events.New{
+		RequestID: fmt.Sprintf("changed:%s:%d", agent, c.Version), Kind: events.KindChanged, Payload: c, At: now,
 	})
 }
 

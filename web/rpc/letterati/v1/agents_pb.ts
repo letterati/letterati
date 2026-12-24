@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/agents.proto.
  */
 export const file_letterati_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvYWdlbnRzLnByb3RvEgxsZXR0ZXJhdGkudjEitgIKBUFnZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFYWJvdXQYAyABKAkSEAoDaHVlGAQgASgFSACIAQESDQoFYXdha2UYBSABKAgSMQoNd29ya2luZ19zaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgHIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SHAoUbWFpbl9jb252ZXJzYXRpb25faWQYCCABKAkSJgoFbW9kZWwYCSABKAsyFy5sZXR0ZXJhdGkudjEuQ2hhdE1vZGVsEg4KBnVucmVhZBgKIAEoBRISCgp3b3JraW5nX2luGAsgASgJEhEKCXNlYXJjaGluZxgMIAEoCEIGCgRfaHVlIiwKCUNoYXRNb2RlbBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCSI/CgZMZXR0ZXISCgoCdG8YASABKAkSDAoEdGV4dBgCIAEoCRIMCgRzaWduGAMgASgJEg0KBXBsYWNlGAQgASgJIr4BChdXcml0ZUZpcnN0TGV0dGVyUmVxdWVzdBIkCgZsZXR0ZXIYASABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVyEg0KBWFib3V0GAIgASgJEhAKCGxhbmd1YWdlGAMgASgJEhEKCXRpbWVfem9uZRgEIAEoCRIQCghhZ2VudF9pZBgFIAEoCRImCgVtb2RlbBgGIAEoCzIXLmxldHRlcmF0aS52MS5DaGF0TW9kZWwSDwoHbWFjaGluZRgHIAEoCCIaChhXcml0ZUZpcnN0TGV0dGVyUmVzcG9uc2UiKQoVV2l0aGRyYXdMZXR0ZXJSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIhgKFldpdGhkcmF3TGV0dGVyUmVzcG9uc2UiSwoPU2V0TW9kZWxSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEiYKBW1vZGVsGAIgASgLMhcubGV0dGVyYXRpLnYxLkNoYXRNb2RlbCISChBTZXRNb2RlbFJlc3BvbnNlIiYKElNldExhbmd1YWdlUmVxdWVzdBIQCghsYW5ndWFnZRgBIAEoCSIVChNTZXRMYW5ndWFnZVJlc3BvbnNlIhEKD1RyeUFnYWluUmVxdWVzdCISChBUcnlBZ2FpblJlc3BvbnNlMrgDCgxBZ2VudFNlcnZpY2USYQoQV3JpdGVGaXJzdExldHRlchIlLmxldHRlcmF0aS52MS5Xcml0ZUZpcnN0TGV0dGVyUmVxdWVzdBomLmxldHRlcmF0aS52MS5Xcml0ZUZpcnN0TGV0dGVyUmVzcG9uc2USWwoOV2l0aGRyYXdMZXR0ZXISIy5sZXR0ZXJhdGkudjEuV2l0aGRyYXdMZXR0ZXJSZXF1ZXN0GiQubGV0dGVyYXRpLnYxLldpdGhkcmF3TGV0dGVyUmVzcG9uc2USSQoIU2V0TW9kZWwSHS5sZXR0ZXJhdGkudjEuU2V0TW9kZWxSZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLlNldE1vZGVsUmVzcG9uc2USUgoLU2V0TGFuZ3VhZ2USIC5sZXR0ZXJhdGkudjEuU2V0TGFuZ3VhZ2VSZXF1ZXN0GiEubGV0dGVyYXRpLnYxLlNldExhbmd1YWdlUmVzcG9uc2USSQoIVHJ5QWdhaW4SHS5sZXR0ZXJhdGkudjEuVHJ5QWdhaW5SZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLlRyeUFnYWluUmVzcG9uc2VCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC0FnZW50c1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_models]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvYWdlbnRzLnByb3RvEgxsZXR0ZXJhdGkudjEi2gIKBUFnZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFYWJvdXQYAyABKAkSEAoDaHVlGAQgASgFSACIAQESDQoFYXdha2UYBSABKAgSMQoNd29ya2luZ19zaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgHIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SHAoUbWFpbl9jb252ZXJzYXRpb25faWQYCCABKAkSJgoFbW9kZWwYCSABKAsyFy5sZXR0ZXJhdGkudjEuQ2hhdE1vZGVsEg4KBnVucmVhZBgKIAEoBRISCgp3b3JraW5nX2luGAsgASgJEhEKCXNlYXJjaGluZxgMIAEoCBIRCgl1c2VyX25hbWUYDSABKAkSDwoHdmVyc2lvbhgOIAEoBUIGCgRfaHVlIogBCgxBZ2VudFZlcnNpb24SDwoHdmVyc2lvbhgBIAEoBRIMCgRuYW1lGAIgASgJEg0KBWFib3V0GAMgASgJEhEKCXVzZXJfbmFtZRgEIAEoCRIPCgdieV9zZWxmGAUgASgIEiYKAmF0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIsCglDaGF0TW9kZWwSEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkiPwoGTGV0dGVyEgoKAnRvGAEgASgJEgwKBHRleHQYAiABKAkSDAoEc2lnbhgDIAEoCRINCgVwbGFjZRgEIAEoCSK+AQoXV3JpdGVGaXJzdExldHRlclJlcXVlc3QSJAoGbGV0dGVyGAEgASgLMhQubGV0dGVyYXRpLnYxLkxldHRlchINCgVhYm91dBgCIAEoCRIQCghsYW5ndWFnZRgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkSEAoIYWdlbnRfaWQYBSABKAkSJgoFbW9kZWwYBiABKAsyFy5sZXR0ZXJhdGkudjEuQ2hhdE1vZGVsEg8KB21hY2hpbmUYByABKAgiGgoYV3JpdGVGaXJzdExldHRlclJlc3BvbnNlIikKFVdpdGhkcmF3TGV0dGVyUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSIYChZXaXRoZHJhd0xldHRlclJlc3BvbnNlIksKD1NldE1vZGVsUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRImCgVtb2RlbBgCIAEoCzIXLmxldHRlcmF0aS52MS5DaGF0TW9kZWwiEgoQU2V0TW9kZWxSZXNwb25zZSJiCg1DaGFuZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFYWJvdXQYAyABKAkSEQoJdXNlcl9uYW1lGAQgASgJEg8KB3ZlcnNpb24YBSABKAUiEAoOQ2hhbmdlUmVzcG9uc2UiJwoTTGlzdFZlcnNpb25zUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSJEChRMaXN0VmVyc2lvbnNSZXNwb25zZRIsCgh2ZXJzaW9ucxgBIAMoCzIaLmxldHRlcmF0aS52MS5BZ2VudFZlcnNpb24iJgoSU2V0TGFuZ3VhZ2VSZXF1ZXN0EhAKCGxhbmd1YWdlGAEgASgJIhUKE1NldExhbmd1YWdlUmVzcG9uc2UiEQoPVHJ5QWdhaW5SZXF1ZXN0IhIKEFRyeUFnYWluUmVzcG9uc2Uy1AQKDEFnZW50U2VydmljZRJhChBXcml0ZUZpcnN0TGV0dGVyEiUubGV0dGVyYXRpLnYxLldyaXRlRmlyc3RMZXR0ZXJSZXF1ZXN0GiYubGV0dGVyYXRpLnYxLldyaXRlRmlyc3RMZXR0ZXJSZXNwb25zZRJbCg5XaXRoZHJhd0xldHRlchIjLmxldHRlcmF0aS52MS5XaXRoZHJhd0xldHRlclJlcXVlc3QaJC5sZXR0ZXJhdGkudjEuV2l0aGRyYXdMZXR0ZXJSZXNwb25zZRJJCghTZXRNb2RlbBIdLmxldHRlcmF0aS52MS5TZXRNb2RlbFJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuU2V0TW9kZWxSZXNwb25zZRJDCgZDaGFuZ2USGy5sZXR0ZXJhdGkudjEuQ2hhbmdlUmVxdWVzdBocLmxldHRlcmF0aS52MS5DaGFuZ2VSZXNwb25zZRJVCgxMaXN0VmVyc2lvbnMSIS5sZXR0ZXJhdGkudjEuTGlzdFZlcnNpb25zUmVxdWVzdBoiLmxldHRlcmF0aS52MS5MaXN0VmVyc2lvbnNSZXNwb25zZRJSCgtTZXRMYW5ndWFnZRIgLmxldHRlcmF0aS52MS5TZXRMYW5ndWFnZVJlcXVlc3QaIS5sZXR0ZXJhdGkudjEuU2V0TGFuZ3VhZ2VSZXNwb25zZRJJCghUcnlBZ2FpbhIdLmxldHRlcmF0aS52MS5UcnlBZ2FpblJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuVHJ5QWdhaW5SZXNwb25zZUKtAQoQY29tLmxldHRlcmF0aS52MUILQWdlbnRzUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.Agent
@@ -101,6 +101,20 @@ export type Agent = Message<"letterati.v1.Agent"> & {
    * @generated from field: bool searching = 12;
    */
   searching: boolean;
+
+  /**
+   * What it calls the user; may be empty.
+   *
+   * @generated from field: string user_name = 13;
+   */
+  userName: string;
+
+  /**
+   * Which of its versions this is: name, about and user_name.
+   *
+   * @generated from field: int32 version = 14;
+   */
+  version: number;
 };
 
 /**
@@ -109,6 +123,50 @@ export type Agent = Message<"letterati.v1.Agent"> & {
  */
 export const AgentSchema: GenMessage<Agent> = /*@__PURE__*/
   messageDesc(file_letterati_v1_agents, 0);
+
+/**
+ * @generated from message letterati.v1.AgentVersion
+ */
+export type AgentVersion = Message<"letterati.v1.AgentVersion"> & {
+  /**
+   * @generated from field: int32 version = 1;
+   */
+  version: number;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string about = 3;
+   */
+  about: string;
+
+  /**
+   * @generated from field: string user_name = 4;
+   */
+  userName: string;
+
+  /**
+   * The agent wrote it itself, and not the user.
+   *
+   * @generated from field: bool by_self = 5;
+   */
+  bySelf: boolean;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp at = 6;
+   */
+  at?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.AgentVersion.
+ * Use `create(AgentVersionSchema)` to create a new message.
+ */
+export const AgentVersionSchema: GenMessage<AgentVersion> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 1);
 
 /**
  * @generated from message letterati.v1.ChatModel
@@ -130,7 +188,7 @@ export type ChatModel = Message<"letterati.v1.ChatModel"> & {
  * Use `create(ChatModelSchema)` to create a new message.
  */
 export const ChatModelSchema: GenMessage<ChatModel> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 1);
+  messageDesc(file_letterati_v1_agents, 2);
 
 /**
  * @generated from message letterati.v1.Letter
@@ -162,7 +220,7 @@ export type Letter = Message<"letterati.v1.Letter"> & {
  * Use `create(LetterSchema)` to create a new message.
  */
 export const LetterSchema: GenMessage<Letter> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 2);
+  messageDesc(file_letterati_v1_agents, 3);
 
 /**
  * @generated from message letterati.v1.WriteFirstLetterRequest
@@ -221,7 +279,7 @@ export type WriteFirstLetterRequest = Message<"letterati.v1.WriteFirstLetterRequ
  * Use `create(WriteFirstLetterRequestSchema)` to create a new message.
  */
 export const WriteFirstLetterRequestSchema: GenMessage<WriteFirstLetterRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 3);
+  messageDesc(file_letterati_v1_agents, 4);
 
 /**
  * @generated from message letterati.v1.WriteFirstLetterResponse
@@ -234,7 +292,7 @@ export type WriteFirstLetterResponse = Message<"letterati.v1.WriteFirstLetterRes
  * Use `create(WriteFirstLetterResponseSchema)` to create a new message.
  */
 export const WriteFirstLetterResponseSchema: GenMessage<WriteFirstLetterResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 4);
+  messageDesc(file_letterati_v1_agents, 5);
 
 /**
  * @generated from message letterati.v1.WithdrawLetterRequest
@@ -251,7 +309,7 @@ export type WithdrawLetterRequest = Message<"letterati.v1.WithdrawLetterRequest"
  * Use `create(WithdrawLetterRequestSchema)` to create a new message.
  */
 export const WithdrawLetterRequestSchema: GenMessage<WithdrawLetterRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 5);
+  messageDesc(file_letterati_v1_agents, 6);
 
 /**
  * @generated from message letterati.v1.WithdrawLetterResponse
@@ -264,7 +322,7 @@ export type WithdrawLetterResponse = Message<"letterati.v1.WithdrawLetterRespons
  * Use `create(WithdrawLetterResponseSchema)` to create a new message.
  */
 export const WithdrawLetterResponseSchema: GenMessage<WithdrawLetterResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 6);
+  messageDesc(file_letterati_v1_agents, 7);
 
 /**
  * @generated from message letterati.v1.SetModelRequest
@@ -286,7 +344,7 @@ export type SetModelRequest = Message<"letterati.v1.SetModelRequest"> & {
  * Use `create(SetModelRequestSchema)` to create a new message.
  */
 export const SetModelRequestSchema: GenMessage<SetModelRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 7);
+  messageDesc(file_letterati_v1_agents, 8);
 
 /**
  * @generated from message letterati.v1.SetModelResponse
@@ -299,7 +357,93 @@ export type SetModelResponse = Message<"letterati.v1.SetModelResponse"> & {
  * Use `create(SetModelResponseSchema)` to create a new message.
  */
 export const SetModelResponseSchema: GenMessage<SetModelResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 8);
+  messageDesc(file_letterati_v1_agents, 9);
+
+/**
+ * @generated from message letterati.v1.ChangeRequest
+ */
+export type ChangeRequest = Message<"letterati.v1.ChangeRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string about = 3;
+   */
+  about: string;
+
+  /**
+   * @generated from field: string user_name = 4;
+   */
+  userName: string;
+
+  /**
+   * The one the page began from.
+   *
+   * @generated from field: int32 version = 5;
+   */
+  version: number;
+};
+
+/**
+ * Describes the message letterati.v1.ChangeRequest.
+ * Use `create(ChangeRequestSchema)` to create a new message.
+ */
+export const ChangeRequestSchema: GenMessage<ChangeRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 10);
+
+/**
+ * @generated from message letterati.v1.ChangeResponse
+ */
+export type ChangeResponse = Message<"letterati.v1.ChangeResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.ChangeResponse.
+ * Use `create(ChangeResponseSchema)` to create a new message.
+ */
+export const ChangeResponseSchema: GenMessage<ChangeResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 11);
+
+/**
+ * @generated from message letterati.v1.ListVersionsRequest
+ */
+export type ListVersionsRequest = Message<"letterati.v1.ListVersionsRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+};
+
+/**
+ * Describes the message letterati.v1.ListVersionsRequest.
+ * Use `create(ListVersionsRequestSchema)` to create a new message.
+ */
+export const ListVersionsRequestSchema: GenMessage<ListVersionsRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 12);
+
+/**
+ * @generated from message letterati.v1.ListVersionsResponse
+ */
+export type ListVersionsResponse = Message<"letterati.v1.ListVersionsResponse"> & {
+  /**
+   * @generated from field: repeated letterati.v1.AgentVersion versions = 1;
+   */
+  versions: AgentVersion[];
+};
+
+/**
+ * Describes the message letterati.v1.ListVersionsResponse.
+ * Use `create(ListVersionsResponseSchema)` to create a new message.
+ */
+export const ListVersionsResponseSchema: GenMessage<ListVersionsResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 13);
 
 /**
  * @generated from message letterati.v1.SetLanguageRequest
@@ -316,7 +460,7 @@ export type SetLanguageRequest = Message<"letterati.v1.SetLanguageRequest"> & {
  * Use `create(SetLanguageRequestSchema)` to create a new message.
  */
 export const SetLanguageRequestSchema: GenMessage<SetLanguageRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 9);
+  messageDesc(file_letterati_v1_agents, 14);
 
 /**
  * @generated from message letterati.v1.SetLanguageResponse
@@ -329,7 +473,7 @@ export type SetLanguageResponse = Message<"letterati.v1.SetLanguageResponse"> & 
  * Use `create(SetLanguageResponseSchema)` to create a new message.
  */
 export const SetLanguageResponseSchema: GenMessage<SetLanguageResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 10);
+  messageDesc(file_letterati_v1_agents, 15);
 
 /**
  * @generated from message letterati.v1.TryAgainRequest
@@ -342,7 +486,7 @@ export type TryAgainRequest = Message<"letterati.v1.TryAgainRequest"> & {
  * Use `create(TryAgainRequestSchema)` to create a new message.
  */
 export const TryAgainRequestSchema: GenMessage<TryAgainRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 11);
+  messageDesc(file_letterati_v1_agents, 16);
 
 /**
  * @generated from message letterati.v1.TryAgainResponse
@@ -355,7 +499,7 @@ export type TryAgainResponse = Message<"letterati.v1.TryAgainResponse"> & {
  * Use `create(TryAgainResponseSchema)` to create a new message.
  */
 export const TryAgainResponseSchema: GenMessage<TryAgainResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 12);
+  messageDesc(file_letterati_v1_agents, 17);
 
 /**
  * AgentService is about who there is.
@@ -403,6 +547,31 @@ export const AgentService: GenService<{
     methodKind: "unary";
     input: typeof SetModelRequestSchema;
     output: typeof SetModelResponseSchema;
+  },
+  /**
+   * Change makes an agent another: its name, who it is and what it calls the
+   * user, all as given. It counts from the agent's next wake. It fails with
+   * InvalidArgument as WriteFirstLetter does, with FailedPrecondition when the
+   * agent has not woken yet, and with Aborted when it has changed since the
+   * version the page knows.
+   *
+   * @generated from rpc letterati.v1.AgentService.Change
+   */
+  change: {
+    methodKind: "unary";
+    input: typeof ChangeRequestSchema;
+    output: typeof ChangeResponseSchema;
+  },
+  /**
+   * ListVersions returns all an agent has been, the newest first. The last one
+   * is what its first letter brought.
+   *
+   * @generated from rpc letterati.v1.AgentService.ListVersions
+   */
+  listVersions: {
+    methodKind: "unary";
+    input: typeof ListVersionsRequestSchema;
+    output: typeof ListVersionsResponseSchema;
   },
   /**
    * SetLanguage makes the agents' instructions follow the page's language.

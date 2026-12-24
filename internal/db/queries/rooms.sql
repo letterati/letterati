@@ -137,6 +137,13 @@ LIMIT @most;
 -- As persons or coding agents.
 SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who, (coding_agent_id IS NOT NULL)::boolean AS coding FROM members WHERE id = ANY(@ids::uuid[]);
 
+-- name: PlacesOf :many
+-- Where an agent is and the user may look: its main conversation and the rooms
+-- it is in that are not archived.
+SELECT m.conversation_id FROM members m JOIN conversations c ON c.id = m.conversation_id
+WHERE m.person_id = @person_id::uuid AND m.left_at IS NULL AND c.archived_at IS NULL
+ORDER BY c.created_at, c.id;
+
 -- name: MainMember :one
 -- An agent in its main conversation.
 SELECT m.id FROM agents a JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
