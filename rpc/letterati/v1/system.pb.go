@@ -100,7 +100,9 @@ type WatchResponse struct {
 	// them asks IMService again.
 	Im int64 `protobuf:"varint,9,opt,name=im,proto3" json:"im,omitempty"`
 	// This page is to make a sound now, and no other.
-	Sound         bool `protobuf:"varint,10,opt,name=sound,proto3" json:"sound,omitempty"`
+	Sound bool `protobuf:"varint,10,opt,name=sound,proto3" json:"sound,omitempty"`
+	// The size of the biggest file that can be sent, in bytes.
+	MaxFileSize   int64 `protobuf:"varint,11,opt,name=max_file_size,json=maxFileSize,proto3" json:"max_file_size,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -203,6 +205,13 @@ func (x *WatchResponse) GetSound() bool {
 		return x.Sound
 	}
 	return false
+}
+
+func (x *WatchResponse) GetMaxFileSize() int64 {
+	if x != nil {
+		return x.MaxFileSize
+	}
+	return 0
 }
 
 type ReportPageRequest struct {
@@ -351,7 +360,7 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\fWatchRequest\x12\x19\n" +
 	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01\x12\x17\n" +
 	"\apage_id\x18\x02 \x01(\tR\x06pageIdB\b\n" +
-	"\x06_after\"\xe3\x02\n" +
+	"\x06_after\"\x87\x03\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -365,7 +374,8 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\tmigration\x18\b \x01(\x03R\tmigration\x12\x0e\n" +
 	"\x02im\x18\t \x01(\x03R\x02im\x12\x14\n" +
 	"\x05sound\x18\n" +
-	" \x01(\bR\x05sound\"\xc2\x01\n" +
+	" \x01(\bR\x05sound\x12\"\n" +
+	"\rmax_file_size\x18\v \x01(\x03R\vmaxFileSize\"\xc2\x01\n" +
 	"\x11ReportPageRequest\x12\x17\n" +
 	"\apage_id\x18\x01 \x01(\tR\x06pageId\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x03R\x06number\x12\x18\n" +

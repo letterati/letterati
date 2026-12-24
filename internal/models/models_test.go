@@ -94,6 +94,36 @@ func TestConnectingGivesTheUsesAModel(t *testing.T) {
 	}
 }
 
+// Only OpenRouter offers models of which it says that they take no pictures.
+func TestWhichModelsSee(t *testing.T) {
+	t.Parallel()
+	ctx, s := t.Context(), service(t, testpg.Pool(t))
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/models") {
+			asked++
+		}
+		_, _ = io.WriteString(w, `{"data":[{"id":"a/sees","supported_parameters":["tools"],"architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},{"id":"a/reads","supported_parameters":["tools"],"architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}`)
+	}))
+	defer srv.Close()
+	if err := s.Connect(ctx, llm.ProviderOpenRouter, "k", srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	asked = 0
+	for target, want := range map[llm.Target]bool{
+		{Provider: llm.ProviderAnthropic, Model: "any"}: true, {Provider: llm.ProviderOpenRouter, Model: "a/sees"}: true, {Provider: llm.ProviderOpenRouter, Model: "a/reads"}: false,
+	} {
+		for range 2 {
+			if got := s.Sees(ctx, target); got != want {
+				t.Errorf("%s sees: %v", target, got)
+			}
+		}
+	}
+	if asked != 1 {
+		t.Errorf("the list was asked for %d times", asked)
+	}
+}
+
 func TestWhatDoesNotWorkIsNotKept(t *testing.T) {
 	t.Parallel()
 	ctx, s, url := t.Context(), service(t, testpg.Pool(t)), provider(t)

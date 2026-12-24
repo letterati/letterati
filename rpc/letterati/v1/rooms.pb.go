@@ -220,7 +220,9 @@ type OpenRequest struct {
 	AgentIds []string `protobuf:"bytes,2,rep,name=agent_ids,json=agentIds,proto3" json:"agent_ids,omitempty"`
 	Text     string   `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
 	// The IANA name of the zone it is written in.
-	TimeZone      string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	TimeZone string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	// As in SayRequest.
+	FileIds       []string `protobuf:"bytes,5,rep,name=file_ids,json=fileIds,proto3" json:"file_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -281,6 +283,13 @@ func (x *OpenRequest) GetTimeZone() string {
 		return x.TimeZone
 	}
 	return ""
+}
+
+func (x *OpenRequest) GetFileIds() []string {
+	if x != nil {
+		return x.FileIds
+	}
+	return nil
 }
 
 type OpenResponse struct {
@@ -845,12 +854,13 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\rworking_since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fworkingSince\x124\n" +
 	"\aproblem\x18\x03 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x1d\n" +
 	"\n" +
-	"working_in\x18\x04 \x01(\tR\tworkingIn\"k\n" +
+	"working_in\x18\x04 \x01(\tR\tworkingIn\"\x86\x01\n" +
 	"\vOpenRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tagent_ids\x18\x02 \x03(\tR\bagentIds\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x1b\n" +
-	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\"\x0e\n" +
+	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\x12\x19\n" +
+	"\bfile_ids\x18\x05 \x03(\tR\afileIds\"\x0e\n" +
 	"\fOpenResponse\"C\n" +
 	"\rInviteRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x19\n" +

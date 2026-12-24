@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
+	"github.com/letterati/letterati/internal/space/daemon"
 	spacev1 "github.com/letterati/letterati/rpc/letterati/space/v1"
 )
 
@@ -73,12 +74,28 @@ func (a Agent) Stat(ctx context.Context, space uuid.UUID, path string) (File, er
 // of 0 reads to the end. The caller bounds how much it reads, whatever the
 // file's size is said to be, and closes the reader.
 func (a Agent) OpenFile(ctx context.Context, space uuid.UUID, path string, offset, limit int64) (File, io.ReadCloser, error) {
+	return a.open(ctx, space, &spacev1.ReadFileRequest{Path: path, Offset: offset, Limit: limit})
+}
+
+// OpenInProject opens a file for whoever is at work in a project directory and is
+// to get at no more than that: the file has to be there, in another worktree of
+// the same repository, or among the machine's temporary files (ErrOutside). Where
+// it really is counts, whatever links lead to it. A path is relative to the
+// directory.
+func (a Agent) OpenInProject(ctx context.Context, space uuid.UUID, project, path string) (File, io.ReadCloser, error) {
+	if project == "" {
+		return File{}, nil, errors.New("no project directory")
+	}
+	return a.open(ctx, space, &spacev1.ReadFileRequest{Path: path, Project: project})
+}
+
+func (a Agent) open(ctx context.Context, space uuid.UUID, req *spacev1.ReadFileRequest) (File, io.ReadCloser, error) {
 	c, err := a.connection(ctx, space, "")
 	if err != nil {
 		return File{}, nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	stream, err := c.client.ReadFile(ctx, connect.NewRequest(&spacev1.ReadFileRequest{Path: path, Offset: offset, Limit: limit}))
+	stream, err := c.client.ReadFile(ctx, connect.NewRequest(req))
 	if err != nil {
 		cancel()
 		return File{}, nil, c.failed(err)
@@ -91,6 +108,10 @@ func (a Agent) OpenFile(ctx context.Context, space uuid.UUID, path string, offse
 		}
 		_ = r.Close()
 		return File{}, nil, c.failed(err)
+	}
+	if req.GetProject() != "" && !stream.Msg().GetInProject() {
+		_ = r.Close()
+		return File{}, nil, &InvalidError{Reason: "the daemon there is of an earlier version"}
 	}
 	r.rest = stream.Msg().GetData()
 	return file(stream.Msg().GetFile()), r, nil
@@ -127,8 +148,9 @@ func (r *fileReader) Close() error {
 // WriteFile writes a file whole or not at all, making missing directories.
 // Mode 0 keeps the mode of one that is there, and gives a new one 0o644; any
 // other is given exactly, whatever the umask. With create it must not be
-// there yet (ErrFileExists).
-func (a Agent) WriteFile(ctx context.Context, space uuid.UUID, path string, data []byte, mode uint32, create bool) (File, error) {
+// there yet (ErrFileExists). When data cannot be read to its end, nothing is
+// written, and that error is returned.
+func (a Agent) WriteFile(ctx context.Context, space uuid.UUID, path string, data io.Reader, mode uint32, create bool) (File, error) {
 	c, err := a.connection(ctx, space, "")
 	if err != nil {
 		return File{}, err
@@ -137,10 +159,19 @@ func (a Agent) WriteFile(ctx context.Context, space uuid.UUID, path string, data
 	defer cancel()
 	stream := c.client.WriteFile(ctx)
 	err = stream.Send(&spacev1.WriteFileRequest{Path: path, Mode: mode & 0o777, Create: create})
-	for err == nil && len(data) > 0 {
-		n := min(len(data), 256<<10)
-		err = stream.Send(&spacev1.WriteFileRequest{Data: data[:n]})
-		data = data[n:]
+	for part := make([]byte, 256<<10); err == nil; {
+		n, broken := data.Read(part)
+		if n > 0 {
+			err = stream.Send(&spacev1.WriteFileRequest{Data: part[:n]})
+		}
+		if errors.Is(broken, io.EOF) {
+			break
+		}
+		if broken != nil {
+			cancel() // without the last word, the daemon throws away what it has
+			_, _ = stream.CloseAndReceive()
+			return File{}, broken
+		}
 	}
 	if err == nil {
 		err = stream.Send(&spacev1.WriteFileRequest{Done: true})
@@ -155,4 +186,41 @@ func (a Agent) WriteFile(ctx context.Context, space uuid.UUID, path string, data
 		return File{}, c.failed(err)
 	}
 	return file(res.Msg.GetFile()), nil
+}
+
+// ForCodingAgent is the absolute path under which a file lies in a Space that was
+// sent to a coding agent: in a directory of the daemon's, which nobody but the
+// user there can look into, and never in a project. of names whose it is and tells
+// it from others; the last is its name. The daemon removes it after
+// daemon.KeepGiven.
+func (a Agent) ForCodingAgent(space uuid.UUID, of ...string) (string, error) {
+	a.m.mu.Lock()
+	defer a.m.mu.Unlock()
+	if mc := a.m.machines[space]; mc != nil && mc.live.info != nil {
+		return daemon.Given(mc.live.info.Home, of...), nil
+	}
+	return "", ErrNotConnected
+}
+
+// Moving is for a file of any size on its way to or from a Space: it may take as
+// long as it takes, but not go without a byte for longer than within. Then the
+// context ends, with cause. Every reader that through returns counts as movement.
+func Moving(ctx context.Context, within time.Duration, cause error) (moving context.Context, through func(io.Reader) io.Reader, stop func()) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	late := time.AfterFunc(within, func() { cancel(cause) }) //nolint:forbidigo // a network timeout
+	return ctx, func(r io.Reader) io.Reader { return movingReader{r, late, within} }, func() { late.Stop(); cancel(nil) }
+}
+
+type movingReader struct {
+	io.Reader
+	late   *time.Timer
+	within time.Duration
+}
+
+func (m movingReader) Read(p []byte) (int, error) {
+	n, err := m.Reader.Read(p)
+	if n > 0 {
+		m.late.Reset(m.within)
+	}
+	return n, err
 }

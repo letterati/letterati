@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/space"
 )
 
@@ -103,7 +105,7 @@ func (h here) start(ctx context.Context, c Call, a args, cmd space.Command) erro
 }
 
 // write writes a file, with its entry.
-func (h here) write(ctx context.Context, c Call, path string, data []byte, create bool) (space.File, error) {
+func (h here) write(ctx context.Context, c Call, path string, data io.Reader, create bool) (space.File, error) {
 	kind := KindChange
 	if create {
 		kind = KindCreate
@@ -127,7 +129,7 @@ func (h here) write(ctx context.Context, c Call, path string, data []byte, creat
 	case ctx.Err() != nil:
 	case refused:
 		end.State, end.Reason = string(space.ProcessFailed), bad.Reason
-	case errors.Is(err, space.ErrNotFound): // taken back before anything was sent
+	case errors.Is(err, space.ErrNotFound), errors.Is(err, files.ErrStorage): // nothing was sent, or not all of it
 		end.State = string(space.ProcessFailed)
 	}
 	// The file may be written though the call was stopped.

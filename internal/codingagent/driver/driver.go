@@ -44,6 +44,9 @@ type Open struct {
 	Grants []json.RawMessage
 	// Instructions are what the core tells it, besides its own.
 	Instructions string
+	// Given is the directory in which files lie that were sent to it. It is
+	// outside its own, and reading there needs nobody's approval.
+	Given string
 	// Phrases are what the driver itself has to say.
 	Phrases Phrases
 	// Tools is a program that gives it the tools of the room, for as long as
@@ -135,6 +138,9 @@ type Input struct {
 	// ID is a UUID. The same input with the same id is never acted on twice.
 	ID   string `json:"id"`
 	Text string `json:"text"`
+	// Pictures are paths of some that the model is to see. The text names them
+	// too, for a program that can only open them by itself.
+	Pictures []string `json:"pictures,omitempty"`
 }
 
 // Result is what came of something: lines to write to the program, each with

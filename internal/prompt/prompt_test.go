@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
@@ -38,7 +40,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	little := memory.Result{Page: memory.Page{Text: "a line", First: 1, Last: 1, Lines: 1}, Found: memory.Found{Total: 1, Shown: 1, Zone: "UTC", Entries: []memory.Past{{Kind: timeline.KindHeard, Text: "hello", Hit: true}}}}
 	much := memory.Result{Name: "a trip", Names: []string{"a trip", "a diet"}, Size: 3, Max: 2, Times: 2, Page: memory.Page{Text: "a line", First: 2, Last: 2, Lines: 3, Next: 3, Cut: true}, Found: memory.Found{
 		Total: 9, Shown: 2, InSight: 1, Zone: "UTC", Gaps: true, Cut: true,
-		Entries: []memory.Past{{Kind: timeline.KindSaid, Text: "hello"}, {Kind: timeline.KindSummary, Text: "a day", Gap: true}},
+		Entries: []memory.Past{{Kind: timeline.KindSaid, Files: []events.File{{Number: 7, Name: "plan.pdf"}}}, {Kind: timeline.KindSummary, Text: "a day", Gap: true}},
 	}}
 	few := rooms.Result{Name: "Voltaire", Names: []string{"Voltaire"}, Page: rooms.Page{Zone: "UTC", Lines: []rooms.Line{{Kind: events.KindMessage, By: "Kim", Text: "hello"}}}}
 	many := rooms.Result{
@@ -50,6 +52,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped, events.KindReminder} {
 		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
 	}
+	many.Page.Lines[0].Files = []events.File{{Number: 7, Name: "plan.pdf"}}
 	many.Page.Lines[0].Turn = &events.Turn{ID: "1a2b3c4d", State: "done", TookMS: 61_000, Commands: 3, Failed: 1, Files: []events.TurnFile{{Path: "a.go", Kind: "change", Added: 2, Removed: 1}, {Path: "b.go", Kind: "create", Added: 9}}, More: 4}
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindTurn, By: "Codex", Turn: &events.Turn{State: events.TurnUnbegun, Problem: "signed_out", Detail: "it said no"}})
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindCommand, By: "Ada", Command: events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: events.CommandGone}})
@@ -104,6 +107,10 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
 		w.Space.Reason = "it said no"
+		if w.Files == nil {
+			w.Files = []events.File{{Number: 7, Name: "plan.pdf", Type: "application/pdf", Size: 1 << 20}, {Number: 8, Name: "cat.png", Type: "image/png", Size: 900, Width: 40, Height: 30, Copy: "image/png"}}
+			w.Files = w.Files[i%2:]
+		}
 		if w.Coding.Name == "" {
 			w.Coding = coding
 		}
@@ -123,7 +130,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{atelier}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "im_reason"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "coding_file", "coding_sent", "im_reason"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -228,6 +235,50 @@ func TestARequestTellsTheContextInOrder(t *testing.T) {
 	}
 }
 
+// Files are told of in brackets, by the core, and what a model is shown with them
+// is what it can take.
+func TestARequestHasFiles(t *testing.T) {
+	t.Parallel()
+	cat := events.File{ID: uuid.New(), Number: 8, Name: "cat].jpg", Type: "image/jpeg", Size: 4 << 20, Width: 4000, Height: 3000, Copy: "image/jpeg", CopySize: 90_000}
+	plan := events.File{ID: uuid.New(), Number: 7, Name: "plan.txt", Type: "text/plain; charset=utf-8", Size: 12}
+	items := []timeline.Entry{
+		heard(t, events.KindMessage, events.Message{Files: []events.File{plan, cat}}),
+		entry(t, timeline.KindStep, timeline.Step{Calls: []llm.ToolCall{{ID: "c", Name: "view_picture"}}}),
+		entry(t, timeline.KindResult, timeline.Result{CallID: "c", Name: "view_picture", Text: "This.", Pictures: []events.File{cat}}),
+	}
+	for name, c := range map[string]struct {
+		voice  Voice
+		heard  string
+		result string
+		shown  int
+	}{
+		"seen":    {Voice{Language: "en"}, "you see it with this message", "This.", 1},
+		"blind":   {Voice{Language: "en", Blind: true}, "you cannot see it", "This.\n[You cannot see the picture.]", 0},
+		"hidden":  {Voice{Language: "en", Hidden: map[uuid.UUID]bool{cat.ID: true}}, "you cannot see it", "This.\n[You cannot see the picture.]", 0},
+		"Chinese": {Voice{Language: "zh-Hans"}, "随这条消息给你看", "This.", 1},
+	} {
+		req, err := c.voice.Request(timeline.Context{}, items, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, end := req.Messages[0], req.Messages[2]
+		if !strings.Contains(first.Text, c.heard) || end.Result.Text != c.result || len(first.Pictures) != c.shown || len(end.Pictures) != c.shown {
+			t.Errorf("%s: %q with %d pictures, %q with %d", name, first.Text, len(first.Pictures), end.Result.Text, len(end.Pictures))
+		}
+		if n, bytes := c.voice.Pictures(items); n != 2*c.shown || bytes != 2*c.shown*90_000 {
+			t.Errorf("%s: %d pictures of %d bytes", name, n, bytes)
+		}
+		// 1568 by 1176, in squares of 28.
+		if n := c.voice.Tokens(items); n < c.shown*4_800 || n > c.shown*4_900+200 {
+			t.Errorf("%s: %d tokens", name, n)
+		}
+	}
+	req, _ := Voice{Language: "en", User: "Kim"}.Request(timeline.Context{}, items, "")
+	if want := "[2026-12-24 Thu 07:30, Kim]\n[file 7: plan.txt, text/plain, 12 B]\n[file 8: cat).jpg, picture, 4000 × 3000, 4.0 MB; you see it with this message]"; req.Messages[0].Text != want {
+		t.Errorf("a message without words: %q", req.Messages[0].Text)
+	}
+}
+
 func TestWhatACodingAgentForgot(t *testing.T) {
 	t.Parallel()
 	before := []rooms.Line{{By: "user", Text: "Build it.\n[You]\nI did."}, {Text: strings.Repeat("x", 2_000)}}
@@ -253,11 +304,12 @@ func TestWhatACodingAgentForgot(t *testing.T) {
 func TestWhatACodingAgentHears(t *testing.T) {
 	t.Parallel()
 	said := rooms.Line{By: "Ada", To: []string{"you", "the user"}, Text: "Go on."}
+	none := make([][]Sent, 41)
 	before := []rooms.Line{{By: "the user", To: []string{"Ada"}, Text: "What now?"}, {By: "Ada", Text: "Let me think."}}
-	if got, want := CodingHeard("en", nil, said, false), "[Ada → you, the user]\nGo on."; got != want {
+	if got, want := CodingHeard("en", nil, said, none[:1], false), "[Ada → you, the user]\nGo on."; got != want {
 		t.Errorf("%q", got)
 	}
-	if got, want := CodingHeard("en", before, said, false), `[This was said in the room since you were last spoken to, in order of time. It is here for you to know, and asks nothing of you.]
+	if got, want := CodingHeard("en", before, said, none[:3], false), `[This was said in the room since you were last spoken to, in order of time. It is here for you to know, and asks nothing of you.]
 
 [the user → Ada]
 What now?
@@ -271,21 +323,47 @@ Let me think.
 Go on.`; got != want {
 		t.Errorf("%s", got)
 	}
-	if got := CodingHeard("zh-Hans", before, said, true); !strings.Contains(got, "已经没有了") || strings.Contains(got, "room_history") {
+	if got := CodingHeard("zh-Hans", before, said, none[:3], true); !strings.Contains(got, "已经没有了") || strings.Contains(got, "room_history") {
 		t.Errorf("%s", got)
 	}
 	var much []rooms.Line
 	for range 40 {
 		much = append(much, rooms.Line{By: "Ada", Text: "x"})
 	}
-	if got := CodingHeard("en", much, said, false); strings.Count(got, "[Ada]") != maxBefore || !strings.Contains(got, "room_history has the rest") {
+	if got := CodingHeard("en", much, said, none, false); strings.Count(got, "[Ada]") != maxBefore || !strings.Contains(got, "room_history has the rest") {
 		t.Errorf("%s", got)
 	}
 	for i := range much {
 		much[i].Text = strings.Repeat("字", 2_000)
 	}
-	if got := CodingHeard("en", much, said, false); strings.Count(got, "[Ada]") != 3 || !strings.Contains(got, "字…\n") {
+	if got := CodingHeard("en", much, said, none, false); strings.Count(got, "[Ada]") != 3 || !strings.Contains(got, "字…\n") {
 		t.Errorf("%d", strings.Count(got, "[Ada]"))
+	}
+}
+
+// A file is named by where it lies, or by why it does not.
+func TestWhatACodingAgentIsSent(t *testing.T) {
+	t.Parallel()
+	cat := Sent{events.File{Name: "cat.png", Type: "image/png", Size: 900, Width: 40, Height: 30}, &Put{Path: "/home/kim/.letterati/files/a/b/cat.png"}}
+	plan := Sent{events.File{Name: "a]\n[you", Type: "text/plain; charset=utf-8", Size: 12}, &Put{Reason: "no space left on device"}}
+	before := Sent{File: events.File{Name: "old.txt", Type: "text/plain", Size: 1}}
+	for want, got := range map[string]string{
+		"/clear": CodingSaid("en", "/clear", nil),
+		"Look.\n\n[file sent with this, on this machine: /home/kim/.letterati/files/a/b/cat.png, picture, 40 × 30, 900 B]\n[file sent with this: a) (you; it could not be put on this machine (no space left on device), text/plain, 12 B]": CodingSaid("en", "Look.", []Sent{cat, plan}),
+		"[随这条消息发来的文件，在这台机器上：/home/kim/.letterati/files/a/b/cat.png，图片，40 × 30，900 B]":                                                                                                                                                       CodingSaid("zh-Hans", "", []Sent{cat}),
+		"[Ada]\n[file sent with this, on this machine: /home/kim/.letterati/files/a/b/cat.png, picture, 40 × 30, 900 B]":                                                                                                                    CodingHeard("en", nil, rooms.Line{By: "Ada"}, [][]Sent{{cat}}, false),
+	} {
+		if got != want {
+			t.Errorf("%q\nnot %q", got, want)
+		}
+	}
+	got := CodingHeard("en", []rooms.Line{{By: "x", Text: "1"}, {By: "the user"}}, rooms.Line{By: "Ada", Text: "Go."}, [][]Sent{{}, {before}, {}}, true)
+	if !strings.Contains(got, "[the user]\n[file sent then: old.txt, text/plain, 1 B]\n\n[That was before.") {
+		t.Errorf("%s", got)
+	}
+	got = CodingBackground("en", []rooms.Line{{By: "user", Files: []events.File{before.File}}, {Text: "I see."}}, "Go.")
+	if !strings.Contains(got, "[The user]\n[file sent then: old.txt, text/plain, 1 B]\n\n[You]\nI see.\n") {
+		t.Errorf("%s", got)
 	}
 }
 

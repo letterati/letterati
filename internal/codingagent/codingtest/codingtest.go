@@ -3,6 +3,7 @@
 package codingtest
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -45,7 +46,7 @@ func Install(t testing.TB, f *spacetest.Fixture) {
 		t.Fatal(err)
 	}
 	for _, name := range programs {
-		if _, err := f.ForUser().WriteFile(t.Context(), f.ID, "~/.local/bin/"+name, program, 0o755, true); err != nil {
+		if _, err := f.ForUser().WriteFile(t.Context(), f.ID, "~/.local/bin/"+name, bytes.NewReader(program), 0o755, true); err != nil {
 			t.Fatal(err)
 		}
 	}

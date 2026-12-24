@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/google/uuid"
@@ -354,11 +355,11 @@ func TestFiles(t *testing.T) {
 	f.Connect()
 	ctx, me := t.Context(), f.me()
 	big := bytes.Repeat([]byte("binary\xff\x00"), 100_000)
-	made, err := me.WriteFile(ctx, f.ID, "dir/f", big, 0, true)
+	made, err := me.WriteFile(ctx, f.ID, "dir/f", bytes.NewReader(big), 0, true)
 	if err != nil || made.Path != f.Machine.Home+"/dir/f" || made.Size != int64(len(big)) || made.Mode != 0o644 {
 		t.Fatalf("made %+v, %v", made, err)
 	}
-	if _, err := me.WriteFile(ctx, f.ID, "dir/f", big, 0, true); !errors.Is(err, space.ErrFileExists) {
+	if _, err := me.WriteFile(ctx, f.ID, "dir/f", bytes.NewReader(big), 0, true); !errors.Is(err, space.ErrFileExists) {
 		t.Errorf("made twice: %v", err)
 	}
 	for _, part := range []struct{ offset, limit, from, to int64 }{
@@ -382,20 +383,30 @@ func TestFiles(t *testing.T) {
 	if _, err := me.Stat(ctx, f.ID, "none"); !errors.Is(err, space.ErrMissing) {
 		t.Errorf("looking at a missing file: %v", err)
 	}
+	// What breaks off on its way leaves no file, whatever it is that breaks it off.
+	for _, broken := range []error{io.ErrUnexpectedEOF, errors.New("no more")} {
+		_, err := me.WriteFile(ctx, f.ID, "dir/half", io.MultiReader(strings.NewReader("half"), iotest.ErrReader(broken)), 0, true)
+		if !errors.Is(err, broken) {
+			t.Errorf("half a file: %v", err)
+		}
+		if _, err := me.Stat(ctx, f.ID, "dir/half"); !errors.Is(err, space.ErrMissing) {
+			t.Errorf("half a file is there: %v", err)
+		}
+	}
 	var bad *space.InvalidError
-	if _, err := me.WriteFile(ctx, f.ID, "/etc/hosts", nil, 0, false); !errors.As(err, &bad) || !strings.Contains(bad.Reason, "permission denied") {
+	if _, err := me.WriteFile(ctx, f.ID, "/etc/hosts", strings.NewReader(""), 0, false); !errors.As(err, &bad) || !strings.Contains(bad.Reason, "permission denied") {
 		t.Errorf("a file of root's: %v", err)
 	}
 
 	// A mode is given exactly, whatever the umask.
 	script := []byte("#!/bin/sh\necho ran\n")
-	if made, err := me.WriteFile(ctx, f.ID, "list/run", script, 0o755, true); err != nil || made.Mode != 0o755 {
+	if made, err := me.WriteFile(ctx, f.ID, "list/run", bytes.NewReader(script), 0o755, true); err != nil || made.Mode != 0o755 {
 		t.Fatalf("an executable: %+v, %v", made, err)
 	}
 	if out, p := f.follow(f.start("~/list/run").ID, 0); out != "ran\n" || p.ExitCode != 0 {
 		t.Errorf("running it: %q, %+v", out, p)
 	}
-	if made, err := me.WriteFile(ctx, f.ID, "list/open", nil, 0o777, false); err != nil || made.Mode != 0o777 {
+	if made, err := me.WriteFile(ctx, f.ID, "list/open", strings.NewReader(""), 0o777, false); err != nil || made.Mode != 0o777 {
 		t.Errorf("a mode the umask would change: %+v, %v", made, err)
 	}
 	if out, p := f.follow(f.start("cd ~/list && mkdir -m 700 sub && ln -s run link && ln -s sub dirlink").ID, 0); p.ExitCode != 0 {
@@ -655,6 +666,14 @@ func TestInstallInterrupted(t *testing.T) {
 		time.Sleep(time.Duration(60+20*i) * time.Millisecond)
 		f.Wire.Cut()
 		_ = f.Retry(t.Context(), f.ID)
+	}
+	// The last cut may be noticed only after the last retry, which then did
+	// nothing, and by now the core waits longer than Await does.
+	for range 100 {
+		if s, err := f.Get(f.ID); err == nil && s.State == space.StateFailed {
+			_ = f.Retry(t.Context(), f.ID)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	f.Await(space.StateConnected)
 	time.Sleep(500 * time.Millisecond) // what was cut off cleans up after itself

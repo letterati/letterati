@@ -33,7 +33,7 @@ export function Chat({ agent }: { agent: Agent }) {
         hue={hue}
         working={!!workingSince}
         placeholder={workingSince ? m.chat_say_more() : m.chat_say({ name })}
-        send={(text) => say(id, text)}
+        send={(text, to, files) => say(id, text, to, files)}
       />
     </Conversation>
   )

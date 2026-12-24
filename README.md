@@ -6,7 +6,7 @@ An open-source personal agent. It belongs to one person for the long run, has a 
 
 The name comes from the 18th-century Republic of Letters: a republic without territory, joined by letter, where nobody asked where you came from. People and agents enter this one on the same footing.
 
-> **Early days.** You can now log in, connect a model, wake agents, each with a first letter, and talk with them, one at a time or several in a room. Each keeps a memory of its own and can look up what the two of you said. They set reminders for themselves, so they can come back to something at a set time, and each has a time of its own once a day. Give an agent a Telegram bot, and your conversation with it goes on there, in text; what it says while you are away from the web reaches you there too. On a Linux machine you connect and give to them, they run commands and read and change files, and tell you when what takes long is done. They cannot look at pictures yet.
+> **Early days.** You can now log in, connect a model, wake agents, each with a first letter, and talk with them, one at a time or several in a room. Pictures and files go along with a message, yours and theirs. Each keeps a memory of its own and can look up what the two of you said. They set reminders for themselves, so they can come back to something at a set time, and each has a time of its own once a day. Give an agent a Telegram bot, and your conversation with it goes on there, in text; what it says while you are away from the web reaches you there too. Files stay on the web. On a Linux machine you connect and give to them, they run commands and read and change files, and tell you when what takes long is done.
 
 ## Run it
 
@@ -19,11 +19,15 @@ docker compose exec core letterati login-code
 
 Open <http://127.0.0.1:7880> and enter the code the second command prints. It works once; run it again whenever you need to log in.
 
-The port is published on this machine only, over plain HTTP. To reach it from elsewhere, put a reverse proxy with HTTPS in front of it.
+The port is published on this machine only, over plain HTTP. To reach it from elsewhere, put a reverse proxy with HTTPS in front of it, and let it pass on files as large as you want to send.
 
 ### Models
 
 Connect one with the first letter, or under Settings → Administration → Models: with a ChatGPT subscription, or with an API key from Anthropic, OpenAI, Gemini or OpenRouter. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
+
+### Files
+
+What you and your agents send each other is kept in an object storage that Compose starts beside the core, on the `storage-data` volume; the database on `postgres-data` knows only which files there are, so back up both. One file may have 1 GB. Under `[storage]` in [`deploy/letterati.toml`](deploy/letterati.toml) you change that, or name another storage that speaks S3.
 
 ## Develop
 

@@ -10,6 +10,15 @@ listen = "0.0.0.0:7880"
 # password only matters inside that network.
 url = "postgres://letterati:letterati@postgres:5432/letterati?sslmode=disable"
 
+[storage]
+# The files of the conversations. The storage beside the core is on the same
+# internal network; another that speaks S3 works as well:
+# https://key:secret@host/bucket?region=eu-west-1, with a / in a key written
+# as %2F.
+url = "http://letterati:letterati@storage:7070/letterati"
+# The biggest file that can be sent, in MB.
+max_file_mb = 1024
+
 [secrets]
 # On a volume of its own: a copy of the database alone gives no API key away.
 key_file = "/var/lib/letterati/letterati.key"

@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
@@ -29,7 +30,7 @@ import (
 var Languages = []string{"en", "zh-Hans"}
 
 //go:embed text/*.tmpl
-var files embed.FS
+var written embed.FS
 
 // functions are what the texts may call. Most are the numbers an agent is told
 // of beforehand.
@@ -46,6 +47,8 @@ var functions = template.FuncMap{
 	"maxYears":    func() int { return reminders.MaxYears },
 	"duration":    lengthOf,
 	"maxTopic":    func() int { return rooms.MaxTopic },
+	"maxFiles":    func() int { return events.MaxFiles },
+	"kind":        kind,
 	"defaultWait": func() int { return int(spacetools.DefaultWait / time.Second) },
 	"maxWait":     func() int { return int(spacetools.MaxWait / time.Second) },
 	"join":        strings.Join,
@@ -68,6 +71,12 @@ func size(n int64) string {
 		return fmt.Sprintf("%.0f %s", f, units[u])
 	}
 	return fmt.Sprintf("%.1f %s", f, units[u])
+}
+
+// kind is what a file is, without how its letters are written.
+func kind(mediaType string) string {
+	k, _, _ := strings.Cut(mediaType, ";")
+	return k
 }
 
 func span(ms int64) string {
@@ -96,7 +105,7 @@ func indent(s string) string {
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for _, l := range Languages {
-		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(files, "text/"+l+".tmpl"))
+		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(written, "text/"+l+".tmpl"))
 	}
 	return out
 }()
@@ -127,6 +136,28 @@ type Voice struct {
 	// Names are what everybody is called, by their id as a person and as a
 	// member of the conversation.
 	Names map[uuid.UUID]string
+
+	// MaxFile is how big a file may be that is sent, in bytes.
+	MaxFile int64
+	// Blind says that the model takes no pictures, and Hidden are those that
+	// cannot be had just now, or are too many: the agent is told that it does not
+	// see them.
+	Blind  bool
+	Hidden map[uuid.UUID]bool
+}
+
+// Shows reports whether the agent sees a picture.
+func (v Voice) Shows(f events.File) bool { return f.Copy != "" && !v.Blind && !v.Hidden[f.ID] }
+
+// pictures are those of some files that the agent sees.
+func (v Voice) pictures(files []events.File) []llm.Picture {
+	var out []llm.Picture
+	for _, f := range files {
+		if v.Shows(f) {
+			out = append(out, llm.Picture{ID: f.ID.String(), Type: f.Copy, Size: int(f.CopySize)})
+		}
+	}
+	return out
 }
 
 // Who is what somebody is called.
@@ -148,6 +179,9 @@ type words struct {
 	Command                     events.Command
 	Coding                      Coding
 	Reminder                    reminders.Result
+	Files                       []events.File
+	Sent                        []Sent
+	Lines                       []SentLine
 	// Due is a reminder that has come, Zone where the user was then, and There
 	// when that was in the zone the reminder stays with, if it has one.
 	Due         events.Reminder
@@ -198,7 +232,12 @@ func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r
 
 // Space tells what became of a call that works in a Space.
 func (v Voice) Space(r spacetools.Result) string {
-	return v.write(r.Say, words{Space: r, Command: r.Command})
+	return v.write(r.Say, words{Space: r, Command: r.Command, Files: r.Files})
+}
+
+// File tells of a file, by the text of that name.
+func (v Voice) File(name string, f events.File) string {
+	return v.write(name, words{Files: []events.File{f}})
 }
 
 // Reminder tells what became of a call about the agent's reminders.
@@ -209,8 +248,11 @@ func (v Voice) Messaging(on []im.Platform) string {
 	return v.write("messaging", words{Platforms: on})
 }
 
-// Sent tells the agent where something goes that it said.
-func (v Voice) Sent(r im.Route) string { return v.write("said_where", words{Route: r}) }
+// Sent tells the agent where something goes that it said, and what becomes of the
+// files that went with it.
+func (v Voice) Sent(r im.Route, files []events.File) string {
+	return v.write("said_where", words{Route: r, Files: files})
+}
 
 // Nap tells the agent that it may look back, and how many characters its list
 // has.
@@ -255,9 +297,10 @@ func (v Voice) Time(at time.Time, tz string) string {
 	return at.Format("2006-01-02 ") + day + at.Format(" 15:04")
 }
 
-// Request puts a context, what it shows and a last note, if any, together.
+// Request puts a context, what it shows and a last note, if any, together. What
+// is in the pictures is still to be filled in.
 func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) (llm.Request, error) {
-	req := llm.Request{System: c.System, Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead")}
+	req := llm.Request{System: c.System, Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead"), PicturesLead: v.Say("pictures_lead")}
 	if c.Room != "" {
 		req.System += "\n\n" + c.Room
 	}
@@ -298,7 +341,11 @@ func (v Voice) message(it timeline.Entry) (llm.Message, error) {
 		if err := it.Decode(&r); err != nil {
 			return llm.Message{}, err
 		}
-		return llm.Message{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: r.CallID, Name: r.Name, Text: r.Text, IsError: r.Error}}, nil
+		m := llm.Message{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: r.CallID, Name: r.Name, Text: r.Text, IsError: r.Error}, Pictures: v.pictures(r.Pictures)}
+		if len(m.Pictures) < len(r.Pictures) {
+			m.Result.Text += "\n" + v.Say("picture_unseen")
+		}
+		return m, nil
 	case timeline.KindNote:
 		var n timeline.Note
 		if err := it.Decode(&n); err != nil {
@@ -353,12 +400,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err != nil {
 			return llm.Message{}, err
 		}
-		w.Line, w.To = line, rooms.Short(e.Conversation)
+		w.Line, w.To, w.Files = line, rooms.Short(e.Conversation), line.Files
 		name := "happened"
 		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn {
 			name = e.Kind
 		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w)}, nil
+		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(w.Files)}, nil
 	}
 	switch e.Kind {
 	case events.KindLetter:
@@ -372,7 +419,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&m); err != nil {
 			return llm.Message{}, err
 		}
-		w.Text, w.Via = m.Text, m.Via
+		w.Text, w.Files, w.Via = m.Text, m.Files, m.Via
 	case events.KindNap:
 		var n events.Nap
 		if err := e.Decode(&n); err != nil {
@@ -382,7 +429,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	default:
 		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
 	}
-	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
+	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(w.Files)}, nil
 }
 
 // around is for what a provider puts around a message.
@@ -408,8 +455,51 @@ func (v Voice) Tokens(items []timeline.Entry) int {
 		if r := m.Result; r != nil {
 			total += tokens(r.CallID + r.Name + r.Text)
 		}
+		for _, f := range shown(it) {
+			if v.Shows(f) {
+				total += pictureTokens(f)
+			}
+		}
 	}
 	return total
+}
+
+// shown are the files of an entry that the agent may see.
+func shown(it timeline.Entry) []events.File {
+	switch {
+	case it.Kind == timeline.KindResult:
+		var r timeline.Result
+		_ = it.Decode(&r) // message says what is wrong with it
+		return r.Pictures
+	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindMessage:
+		var m events.Message
+		_ = it.Event.Decode(&m)
+		return m.Files
+	}
+	return nil
+}
+
+// Pictures counts the pictures the agent sees in some entries, and their bytes.
+func (v Voice) Pictures(items []timeline.Entry) (count, bytes int) {
+	for _, it := range items {
+		for _, f := range shown(it) {
+			if v.Shows(f) {
+				count, bytes = count+1, bytes+int(f.CopySize)
+			}
+		}
+	}
+	return count, bytes
+}
+
+// pictureTokens counts squares of 28 pixels, as Anthropic does. The others take
+// larger ones, and so fewer.
+func pictureTokens(f events.File) int {
+	const square = 28
+	w, h := int(f.Width), int(f.Height)
+	if long := max(w, h); long > files.CopySide {
+		w, h = w*files.CopySide/long, h*files.CopySide/long
+	}
+	return (w/square + 1) * (h/square + 1)
 }
 
 // tokens takes a Chinese character for one token and four letters for

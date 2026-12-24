@@ -10,6 +10,7 @@ vi.mock("@/lib/words", () => ({
   setChosen: () => {},
 }))
 vi.mock("@/lib/look", () => ({ touch: false }))
+vi.mock("@/lib/uploads", () => ({ useUploads: () => [] }))
 const { Composer } = await import("./composer")
 
 const people = [

@@ -49,8 +49,9 @@ type ConversationServiceClient interface {
 	// SystemService.Watch tells the ones that follow.
 	ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
 	// Say sends a message from the user. It counts once, however often it is
-	// sent. It fails with InvalidArgument for one that is empty or too long,
-	// and with FailedPrecondition when no agent there is awake.
+	// sent. It fails with InvalidArgument for one that is empty or too long, with
+	// FailedPrecondition when no agent there is awake, and with Aborted when a
+	// file is not there any more.
 	Say(context.Context, *connect.Request[v1.SayRequest]) (*connect.Response[v1.SayResponse], error)
 	// MarkRead says that the user has read a conversation up to an event of
 	// it. It only goes forward. To say something is to have read all before it.
@@ -117,8 +118,9 @@ type ConversationServiceHandler interface {
 	// SystemService.Watch tells the ones that follow.
 	ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
 	// Say sends a message from the user. It counts once, however often it is
-	// sent. It fails with InvalidArgument for one that is empty or too long,
-	// and with FailedPrecondition when no agent there is awake.
+	// sent. It fails with InvalidArgument for one that is empty or too long, with
+	// FailedPrecondition when no agent there is awake, and with Aborted when a
+	// file is not there any more.
 	Say(context.Context, *connect.Request[v1.SayRequest]) (*connect.Response[v1.SayResponse], error)
 	// MarkRead says that the user has read a conversation up to an event of
 	// it. It only goes forward. To say something is to have read all before it.

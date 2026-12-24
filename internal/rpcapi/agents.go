@@ -115,6 +115,8 @@ func (s *agentService) TryAgain(ctx context.Context, _ *connect.Request[letterat
 
 func agentError(err error) error {
 	switch {
+	case errors.Is(err, rooms.ErrFiles):
+		return connect.NewError(connect.CodeAborted, err)
 	case errors.Is(err, agents.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, agents.ErrExists), errors.Is(err, agents.ErrNobody):
@@ -154,7 +156,11 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Agents.Say(ctx, agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to}); err != nil {
+	files, err := parse(req.Msg.GetFileIds()...)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Agents.Say(ctx, agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to, Files: files}); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SayResponse{}), nil
@@ -239,6 +245,9 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		var m events.Message
 		err = e.Decode(&m)
 		said := &letterativ1.Message{Text: m.Text}
+		for _, f := range m.Files {
+			said.Files = append(said.Files, file(f))
+		}
 		if m.Via != nil {
 			said.Via = m.Via.Name
 		}

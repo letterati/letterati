@@ -141,7 +141,7 @@ func (w *world) as(name string, in uuid.UUID, do func(ctx context.Context, c roo
 func (w *world) says(name string, in uuid.UUID, text string, to ...string) rooms.Result {
 	w.t.Helper()
 	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
-		return c.Say(ctx, tx, text, to)
+		return c.Say(ctx, tx, text, to, nil)
 	})
 }
 
@@ -650,7 +650,7 @@ func (w *world) codexSays(text string, to ...string) rooms.Result {
 	w.t.Helper()
 	w.calls++
 	return w.tool(fmt.Sprint(w.calls), func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) {
-		return c.Say(ctx, tx, text, to)
+		return c.Say(ctx, tx, text, to, nil)
 	})
 }
 
@@ -809,7 +809,7 @@ func TestWhoHearsWhatBesideACodingAgent(t *testing.T) {
 	// A call that comes twice is said once.
 	for range 2 {
 		w.want("said twice", w.tool("same", func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) {
-			return c.Say(ctx, tx, "Done.", []string{"Ada"})
+			return c.Say(ctx, tx, "Done.", []string{"Ada"}, nil)
 		}).Say, "coding_said")
 	}
 	if n := w.count("SELECT count(*) FROM events WHERE payload->>'text' = 'Done.'"); n != 1 {

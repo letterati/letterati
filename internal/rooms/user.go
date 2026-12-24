@@ -47,6 +47,8 @@ type Said struct {
 	// To are the agents and coding agents it is for, by their own ids; none when
 	// it names nobody.
 	To []uuid.UUID
+	// Files are sent along, and may be all there is to it.
+	Files []uuid.UUID
 
 	// Via is the messaging platform it was said on; nil for the web. Request then
 	// stands for ID, and At is when it was said there, which may be long ago.
@@ -57,7 +59,7 @@ type Said struct {
 
 func (m *Said) clean() error {
 	m.Text, m.TZ = events.Clean(m.Text), events.Zone(m.TZ)
-	if m.Text == "" || utf8.RuneCountInString(m.Text) > maxText {
+	if m.Text == "" && len(m.Files) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText {
 		return ErrInvalid
 	}
 	return nil
@@ -74,6 +76,20 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	request := UserRequest + m.ID.String()
+	if m.Via != nil {
+		request = m.Request
+	}
+	if known, err := dbq.New(tx).HasEvent(ctx, request); err != nil || known {
+		return err // and its files are part of it
+	}
+	sent, ok, err := events.Take(ctx, tx, m.Files)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrFiles
+	}
 	w := words{by: p.user(), byUser: true, at: now}
 	// Only one hears what is said in a main conversation.
 	for _, one := range m.To {
@@ -82,12 +98,11 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 		}
 	}
 	n := events.New{
-		RequestID: UserRequest + m.ID.String(), Kind: events.KindMessage, Conversation: p.ID, Author: w.by,
-		Payload: events.Message{Text: m.Text, To: w.to, Via: m.Via}, At: now, TZ: m.TZ,
+		RequestID: request, Kind: events.KindMessage, Conversation: p.ID, Author: w.by,
+		Payload: events.Message{Text: m.Text, To: w.to, Files: sent, Via: m.Via}, At: now, TZ: m.TZ,
 	}
 	if m.Via != nil {
 		// No platform tells where the user is.
-		n.RequestID = m.Request
 		if n.TZ, err = dbq.New(tx).LastZone(ctx); err != nil {
 			return err
 		}
@@ -160,10 +175,13 @@ type Opening struct {
 	With []uuid.UUID
 	Text string
 	TZ   string
+	// Files are sent along with the first message.
+	Files []uuid.UUID
 }
 
 // Open opens a room with agents that are awake, and says the first message
-// there. The room is called by how that begins, until it is given a name.
+// there. The room is called by how that begins, or by its first file, until it is
+// given a name.
 func (s *Store) Open(ctx context.Context, o Opening) error {
 	return s.open(ctx, o, func(tx pgx.Tx) ([]Person, error) { return meeting(ctx, tx, o.With) })
 }
@@ -201,7 +219,7 @@ func meeting(ctx context.Context, tx pgx.Tx, with []uuid.UUID) ([]Person, error)
 }
 
 func (s *Store) open(ctx context.Context, o Opening, who func(pgx.Tx) ([]Person, error)) error {
-	first := Said{Conversation: o.ID, ID: o.ID, Text: o.Text, TZ: o.TZ}
+	first := Said{Conversation: o.ID, ID: o.ID, Text: o.Text, TZ: o.TZ, Files: o.Files}
 	if err := first.clean(); err != nil || o.ID == uuid.Nil {
 		return ErrInvalid
 	}
@@ -221,13 +239,23 @@ func (s *Store) open(ctx context.Context, o Opening, who func(pgx.Tx) ([]Person,
 		if err != nil {
 			return err
 		}
+		if topic == "" && len(o.Files) > 0 {
+			sent, ok, err := events.Take(ctx, tx, o.Files)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return ErrFiles
+			}
+			topic = Plain(sent[0].Name, fromText)
+		}
 		now := s.clock.Now()
 		if _, _, err := open(ctx, tx, o.ID, topic, there, now); err != nil {
 			return err
 		}
 		return Say(ctx, tx, first, now)
 	})
-	if errors.Is(err, ErrNobody) {
+	if errors.Is(err, ErrNobody) || errors.Is(err, ErrFiles) {
 		return err
 	}
 	if err != nil {

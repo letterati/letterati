@@ -1405,7 +1405,11 @@ type ReadFileRequest struct {
 	Path   string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
 	Offset int64                  `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
 	// 0 means to the end.
-	Limit         int64 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Limit int64 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	// The directory of a project. The path is then relative to that, and the file
+	// must really lie in it, in another worktree of its repository or in the
+	// system's directory for temporary files; anything else is OutOfRange.
+	Project       string `protobuf:"bytes,4,opt,name=project,proto3" json:"project,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1461,11 +1465,21 @@ func (x *ReadFileRequest) GetLimit() int64 {
 	return 0
 }
 
+func (x *ReadFileRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
 type ReadFileResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Only in the first message.
-	File          *File  `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
-	Data          []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	File *File  `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
+	Data []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// Only in the first message: the daemon has heeded project, which one from
+	// before it would pass over.
+	InProject     bool `protobuf:"varint,3,opt,name=in_project,json=inProject,proto3" json:"in_project,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1512,6 +1526,13 @@ func (x *ReadFileResponse) GetData() []byte {
 		return x.Data
 	}
 	return nil
+}
+
+func (x *ReadFileResponse) GetInProject() bool {
+	if x != nil {
+		return x.InProject
+	}
+	return false
 }
 
 type WriteFileRequest struct {
@@ -1937,14 +1958,17 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x04path\x18\x01 \x01(\tR\x04path\"e\n" +
 	"\x15ListDirectoryResponse\x12.\n" +
 	"\x05files\x18\x01 \x03(\v2\x18.letterati.space.v1.FileR\x05files\x12\x1c\n" +
-	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"S\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"m\n" +
 	"\x0fReadFileRequest\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x03R\x06offset\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\x03R\x05limit\"T\n" +
+	"\x05limit\x18\x03 \x01(\x03R\x05limit\x12\x18\n" +
+	"\aproject\x18\x04 \x01(\tR\aproject\"s\n" +
 	"\x10ReadFileResponse\x12,\n" +
 	"\x04file\x18\x01 \x01(\v2\x18.letterati.space.v1.FileR\x04file\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"z\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x1d\n" +
+	"\n" +
+	"in_project\x18\x03 \x01(\bR\tinProject\"z\n" +
 	"\x10WriteFileRequest\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\rR\x04mode\x12\x16\n" +

@@ -16,9 +16,12 @@ export type Step =
 export async function openRouter() {
   const steps: Step[] = []
   const own = new Map<string, Step[]>()
+  /** What the model was shown last, as it was sent. */
+  let shown = ""
   const server = createServer(async (req, res) => {
     if (req.url?.endsWith("/chat/completions")) {
-      const { model } = (await json(req)) as { model: string }
+      const { model, messages } = (await json(req)) as { model: string; messages: unknown }
+      shown = JSON.stringify(messages)
       return void answer(res, (own.get(model) ?? steps).shift())
     }
     req.resume()
@@ -27,6 +30,7 @@ export async function openRouter() {
       id: `birds/${id}`,
       name: id,
       supported_parameters: ["tools"],
+      architecture: { input_modalities: ["text", "image"] },
     }))
     res.end(JSON.stringify({ data: req.url?.endsWith("/models") ? models : {} }))
   })
@@ -34,6 +38,7 @@ export async function openRouter() {
   await once(server, "listening")
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    shown: () => shown,
     will: (...next: Step[]) => void steps.push(...next),
     willAs: (model: string, ...next: Step[]) =>
       void own.set(model, [...(own.get(model) ?? []), ...next]),

@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -75,25 +77,49 @@ func (s *service) ListDirectory(_ context.Context, req *connect.Request[spacev1.
 
 func notRegular(path string) error { return fmt.Errorf("%s is not a regular file", path) }
 
+// openRegular opens a file, and nothing that is none. What it says of the file is
+// of the very one it has opened.
+func openRegular(path string) (*os.File, fs.FileInfo, error) {
+	// Before it is opened, since that alone may have an effect with a device. A
+	// pipe that took its place since is opened without waiting for its writer.
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, notRegular(path)
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // any file the user can read
+	if err != nil {
+		return nil, nil, err
+	}
+	if info, err = f.Stat(); err == nil && !info.Mode().IsRegular() {
+		err = notRegular(path)
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
 func (s *service) ReadFile(_ context.Context, req *connect.Request[spacev1.ReadFileRequest], stream *connect.ServerStream[spacev1.ReadFileResponse]) error {
 	if req.Msg.GetOffset() < 0 || req.Msg.GetLimit() < 0 {
 		return invalid("offset and limit must not be negative")
 	}
-	path := s.path(req.Msg.GetPath())
-	// Checked before opening: opening a pipe would wait for its writer.
-	info, err := os.Stat(path)
-	if err != nil {
-		return fileError(err)
+	path, project := s.path(req.Msg.GetPath()), req.Msg.GetProject()
+	if named := req.Msg.GetPath(); project != "" && !filepath.IsAbs(named) && named != "~" && !strings.HasPrefix(named, "~/") {
+		path = filepath.Join(project, named)
 	}
-	if !info.Mode().IsRegular() {
-		return fileError(notRegular(path))
-	}
-	f, err := os.Open(path) //nolint:gosec // any file the user can read
+	f, info, err := openRegular(path)
 	if err != nil {
 		return fileError(err)
 	}
 	defer func() { _ = f.Close() }()
-	if err := stream.Send(&spacev1.ReadFileResponse{File: file(path, info)}); err != nil {
+	if project != "" && !s.inProject(f, project) {
+		return connect.NewError(connect.CodeOutOfRange, fmt.Errorf("%s is outside the project", path))
+	}
+	if err := stream.Send(&spacev1.ReadFileResponse{File: file(path, info), InProject: project != ""}); err != nil {
 		return err
 	}
 	if _, err := f.Seek(req.Msg.GetOffset(), io.SeekStart); err != nil {

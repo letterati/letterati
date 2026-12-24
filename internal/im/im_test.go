@@ -178,18 +178,23 @@ func (w *world) of(agent uuid.UUID, platform string) *im.Account {
 }
 
 // say is an agent saying something.
-func (w *world) say(agent uuid.UUID, text string) im.Route {
+func (w *world) say(agent uuid.UUID, text string, names ...string) im.Route {
 	w.t.Helper()
+	var files []events.File
+	for i, name := range names {
+		files = append(files, events.File{ID: uuid.New(), Number: int64(i + 1), Name: name})
+		w.exec("INSERT INTO files (id, name, state, created_at) VALUES ($1, $2, 'ready', now())", files[i].ID, name)
+	}
 	var r im.Route
 	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) (err error) {
 		if r, err = w.Route(w.t.Context(), tx, agent, w.member[agent]); err != nil {
 			return err
 		}
-		res, err := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.Say(w.t.Context(), tx, text, nil)
+		res, err := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.Say(w.t.Context(), tx, text, nil, files)
 		if err != nil {
 			return err
 		}
-		return w.Queue(w.t.Context(), tx, r, res.Event, text)
+		return w.Queue(w.t.Context(), tx, r, res.Event, text, files)
 	}))
 	w.Bell.Ring()
 	return r
@@ -512,6 +517,102 @@ func TestLongWordsGoInParts(t *testing.T) {
 	// It arrived only when all of it did.
 	w.until("it is written down", func() bool { return w.undelivered(w.ada) == "rejected Not that." && w.undelivered(w.bea) == "" })
 	if got := w.told(w.ada); len(got) != 3 || got[2].What != events.IMNotArrived || got[2].Reason != im.ReasonRejected || got[2].Text != strings.TrimSpace(strings.Repeat("more ", 7)) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// shape is what was sent, with a mark before what the core says itself.
+func shape(all []im.Outgoing) string {
+	var out []string
+	for _, m := range all {
+		if m.System {
+			m.Text = "core: " + m.Text
+		}
+		out = append(out, m.Text)
+	}
+	return strings.Join(out, "|")
+}
+
+func TestFilesAreNamed(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE agents SET language = 'zh-Hans' WHERE person_id = $1", w.bea)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	w.connect(w.bea, "pigeon", "p2", &kim)
+	long := strings.Repeat("a", 90) + ".tar.gz"
+	w.say(w.ada, "Here it is.", "plan.pdf")
+	w.say(w.ada, "", "*cat*.png")
+	w.say(w.ada, "Three.", "a.txt", "{agent}.md", long)
+	w.say(w.ada, "None.")
+	w.say(w.bea, "两个。", "计划.pdf", "猫.png")
+	const line = "core: Sent by Ada, to be seen in Letterati on the web: "
+	want := "Here it is.|" + line + "plan.pdf|" + line + "*cat*.png|Three.|" + line + "a.txt, {agent}.md, " + strings.Repeat("a", 30) + "…" + strings.Repeat("a", 22) + ".tar.gz|None."
+	w.until("all of it is sent", func() bool { return len(w.pigeon.Sent("p1")) == 6 && len(w.pigeon.Sent("p2")) == 2 })
+	if got := shape(w.pigeon.Sent("p1")); got != want {
+		t.Errorf("sent %s\nnot  %s", got, want)
+	}
+	if got := shape(w.pigeon.Sent("p2")); got != "两个。|core: Bea 发了文件，在 Letterati 的网页上看：计划.pdf、猫.png" {
+		t.Errorf("sent %s", got)
+	}
+	// What stays on the web is not named anywhere else.
+	w.comes()
+	w.say(w.ada, "", "web.pdf")
+	if n := w.count("im_outgoing WHERE text LIKE '%web.pdf%'"); n != 0 {
+		t.Error("it is sent")
+	}
+}
+
+// However much is said and however long the names are, the line comes once, last,
+// with every file in it, and is no longer than the platform takes.
+func TestTheLineOfFilesFits(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	var names []string
+	for i := range events.MaxFiles {
+		names = append(names, strings.Repeat("长", 60)+"."+string(rune('0'+i)))
+	}
+	w.say(w.ada, strings.Repeat("word ", 90), names...)
+	w.until("all of it is sent", func() bool { return w.count("im_outgoing WHERE state <> 'sent'") == 0 })
+	got := w.pigeon.Sent("p1")
+	if len(got) < 4 {
+		t.Fatalf("%+v", got)
+	}
+	for i, m := range got {
+		if len(m.Text) > 200 || m.System != (i == len(got)-1) {
+			t.Errorf("part %d has %d bytes: %+v", i, len(m.Text), m)
+		}
+	}
+	for i := range names {
+		if last := got[len(got)-1].Text; strings.Count(last, "长…"+string(rune('0'+i))) != 1 {
+			t.Errorf("file %d is not in %s", i, last)
+		}
+	}
+}
+
+// What was said while no core ran is sent by the next one, the line as well, and
+// neither twice.
+func TestFilesAreNamedAfterARestart(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	w.stop()
+	w.say(w.ada, "Here.", "a.txt")
+	if n := w.count("im_outgoing WHERE state = 'waiting'"); n != 2 || w.pigeon.Tried() != 0 {
+		t.Fatalf("%d wait", n)
+	}
+	const want = "Here.|core: Sent by Ada, to be seen in Letterati on the web: a.txt"
+	for range 2 {
+		w.run()
+		w.until("it is sent", func() bool { return w.count("im_outgoing WHERE state = 'sent'") == 2 })
+		w.stop()
+		if got := shape(w.pigeon.Sent("p1")); got != want || w.pigeon.Tried() != 2 {
+			t.Errorf("sent %s, in %d", got, w.pigeon.Tried())
+		}
+	}
+	// The line alone may be what does not arrive, and the agent is told.
+	w.pigeon.Answer(im.Answer{Outcome: im.Refused, Reason: im.ReasonBlocked})
+	w.say(w.ada, "", "b.txt")
+	w.run()
+	w.until("it is refused", func() bool { return w.undelivered(w.ada) == "blocked" })
+	if got := w.told(w.ada); !strings.HasSuffix(got[len(got)-1].Text, "on the web: b.txt") {
 		t.Errorf("%+v", got)
 	}
 }

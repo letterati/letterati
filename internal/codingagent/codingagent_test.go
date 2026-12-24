@@ -21,9 +21,11 @@ import (
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/spacetest"
+	"github.com/letterati/letterati/internal/tests3"
 )
 
 var start = time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
@@ -41,6 +43,9 @@ type desk struct {
 	// vendor is whose program it is, and drivers those there are.
 	vendor  string
 	drivers map[string]driver.Driver
+	// files are the test's own way to them, storage where the core looks.
+	files   *files.Store
+	storage string
 }
 
 func newDesk(t *testing.T) *desk {
@@ -52,6 +57,8 @@ func newDesk(t *testing.T) *desk {
 	}
 	d.Attach()
 	d.rooms = rooms.New(d.Pool, d.clock, d.Bell)
+	kept, bucket := tests3.Files(t, d.Pool, d.clock, 1<<20)
+	d.files, d.storage = kept, bucket.URL
 	d.run()
 	return d
 }
@@ -65,8 +72,12 @@ func (d *desk) run() {
 	if d.core != nil {
 		pool = d.core
 	}
+	kept, err := files.New(files.Options{Pool: pool, Clock: d.clock, Log: slog.New(slog.DiscardHandler), URL: d.storage, Max: d.files.Max})
+	if err != nil {
+		d.T.Fatal(err)
+	}
 	d.host = codingagent.New(codingagent.Options{
-		Pool: pool, Clock: d.clock, Log: slog.New(slog.NewTextHandler(d.Log, nil)), Bell: d.Bell, Spaces: d.Manager, Rooms: d.rooms,
+		Pool: pool, Clock: d.clock, Log: slog.New(slog.NewTextHandler(d.Log, nil)), Bell: d.Bell, Spaces: d.Manager, Rooms: d.rooms, Files: kept,
 		Drivers: d.drivers,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -98,9 +109,9 @@ func (d *desk) say(text string) {
 	}
 }
 
-func (d *desk) tryToSay(text string) error {
+func (d *desk) tryToSay(text string, sent ...uuid.UUID) error {
 	err := pgx.BeginFunc(d.T.Context(), d.Pool, func(tx pgx.Tx) error {
-		return rooms.Say(d.T.Context(), tx, rooms.Said{Conversation: d.room, ID: uuid.New(), Text: text, TZ: "Asia/Shanghai"}, d.clock.Now())
+		return rooms.Say(d.T.Context(), tx, rooms.Said{Conversation: d.room, ID: uuid.New(), Text: text, TZ: "Asia/Shanghai", Files: sent}, d.clock.Now())
 	})
 	d.Bell.Ring()
 	return err

@@ -1,0 +1,68 @@
+import type { File as Told } from "@rpc/letterati/v1/conversations_pb"
+
+/** A file of a message, or of one that is being written, as the core keeps it. */
+export interface Kept {
+  id: string
+  name: string
+  type: string
+  size: number
+  /** Of a picture that can be shown, as it is seen; 0 for everything else. */
+  width: number
+  height: number
+  /** There is a smaller copy of it, to stand among what is said. */
+  small: boolean
+}
+
+export const keptOf = ({ id, name, type, size, width, height, small }: Told): Kept => ({
+  id,
+  name,
+  type,
+  size: Number(size),
+  width,
+  height,
+  small,
+})
+
+/** What an earlier page kept, or another version of it. */
+export const isKept = (found: unknown): found is Kept => {
+  const f = found as Partial<Kept> | null
+  return (
+    typeof f?.id === "string" &&
+    typeof f.name === "string" &&
+    typeof f.type === "string" &&
+    [f.size, f.width, f.height].every((n) => typeof n === "number") &&
+    typeof f.small === "boolean"
+  )
+}
+
+/** The core serves it there, for whoever is logged in. */
+export const address = ({ id }: Kept, as: "" | "?small" | "?download" = "") => `/files/${id}${as}`
+
+/** A size as one reads it, in the units people compare them by. */
+export function sized(bytes: number, locale: string) {
+  const units = ["kilobyte", "megabyte", "gigabyte"]
+  let size = bytes / 1024
+  while (size >= 1024 && units.length > 1) {
+    size /= 1024
+    units.shift()
+  }
+  // Whatever there is of it, it is not nothing.
+  const shown = bytes > 0 ? Math.max(size, 0.1) : 0
+  return shown.toLocaleString(locale, {
+    style: "unit",
+    unit: units[0],
+    maximumFractionDigits: shown < 10 ? 1 : 0,
+  })
+}
+
+type Clipboard = Pick<DataTransfer, "getData"> & { files: ArrayLike<File> }
+
+/** What one means to paste, where it is files and no words. A program that
+ * copies words often adds a picture of them, and a file manager adds the names
+ * of the files. */
+export function pasted(from: Clipboard): File[] {
+  const files = Array.from(from.files)
+  const lines = from.getData("text/plain").split(/\r?\n/).filter(Boolean)
+  const names = lines.every((line) => files.some((f) => line.endsWith(f.name)))
+  return names ? files : []
+}

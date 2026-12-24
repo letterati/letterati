@@ -169,26 +169,34 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 const hasSaid = `-- name: HasSaid :one
 WITH here AS (
     SELECT t.seq, t.kind, t.event_id FROM timeline t JOIN contexts c ON c.id = t.context_id
-    WHERE t.agent_id = $2 AND c.member_id = $3 AND t.kind IN ('said', 'heard')
+    WHERE t.agent_id = $3 AND c.member_id = $4 AND t.kind IN ('said', 'heard')
 )
 SELECT EXISTS (
     SELECT 1 FROM here h JOIN events e ON e.id = h.event_id
     WHERE h.kind = 'said' AND e.payload->>'text' = $1::text
+      AND COALESCE((SELECT jsonb_agg(jsonb_build_array(f->'name', f->'size')) FROM jsonb_array_elements(e.payload->'files') f), '[]') = $2::jsonb
       AND h.seq > (SELECT COALESCE(max(o.seq), 0) FROM here o WHERE o.kind = 'heard')
 )
 `
 
 type HasSaidParams struct {
 	Text     string
+	Files    []byte
 	AgentID  uuid.UUID
 	MemberID uuid.UUID
 }
 
-// Whether a member has said exactly this in its conversation since it last
+// Whether a member has said exactly this, with files of the same names and
+// sizes, in its conversation since it last
 // heard something there. The same agent may be awake elsewhere, and what it
 // says and hears in that place counts there.
 func (q *Queries) HasSaid(ctx context.Context, arg HasSaidParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasSaid, arg.Text, arg.AgentID, arg.MemberID)
+	row := q.db.QueryRow(ctx, hasSaid,
+		arg.Text,
+		arg.Files,
+		arg.AgentID,
+		arg.MemberID,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

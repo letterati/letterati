@@ -8,9 +8,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/space"
 )
 
@@ -23,6 +28,8 @@ const (
 	maxScan = 64 << 20
 	// maxEdit is the largest file edit_file changes.
 	maxEdit = 4 << 20
+	// maxPicture is the largest picture read_file shows.
+	maxPicture = 50 << 20
 	// sniffed is how much of a file tells what is in it.
 	sniffed = 8 << 10
 )
@@ -77,6 +84,9 @@ func (t *Tools) read(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{Say: "file_empty", Space: h.name, File: file}, nil
 	case !isText(first):
 		file.Kind = http.DetectContentType(first)
+		if files.Picture(file.Kind) {
+			return t.look(reading, h, file, in)
+		}
 		return Result{}, no(Result{Say: "file_binary", Space: h.name, File: file})
 	}
 	res, err := page(in, file, max(a.StartLine, 1), a.Lines)
@@ -188,7 +198,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 	defer over()
 	file := File{Path: cut(space.Clean(a.Path), 300)}
 	if a.Old == "" {
-		f, err := h.write(moving, c, a.Path, []byte(a.New), true)
+		f, err := h.write(moving, c, a.Path, strings.NewReader(a.New), true)
 		if errors.Is(err, space.ErrFileExists) {
 			return Result{}, no(Result{Say: "edit_exists", Space: h.name, File: file})
 		}
@@ -228,7 +238,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{}, no(Result{Say: "edit_ambiguous", Space: h.name, File: file})
 	}
 	changed := bytes.Join([][]byte{data[:at], []byte(a.New), data[at+len(a.Old):]}, nil)
-	if _, err := h.write(moving, c, a.Path, changed, false); err != nil {
+	if _, err := h.write(moving, c, a.Path, bytes.NewReader(changed), false); err != nil {
 		return Result{}, h.refused(moving, err, "edit_uncertain")
 	}
 	file.First = bytes.Count(data[:at], []byte("\n")) + 1
@@ -257,4 +267,156 @@ func lines(s string) int {
 		return 0
 	}
 	return strings.Count(strings.TrimSuffix(s, "\n"), "\n") + 1
+}
+
+// look shows a picture. The core keeps it as it is now, until Settle writes down
+// that the agent was shown it.
+func (t *Tools) look(ctx context.Context, h here, f File, in io.Reader) (Result, error) {
+	shut := no(Result{Say: "file_picture_shut", Space: h.name, File: f})
+	if f.Size > maxPicture {
+		return Result{}, shut
+	}
+	kept, err := t.Files.Take(ctx, path.Base(f.Path), -1, io.LimitReader(in, maxPicture+1))
+	if errors.Is(err, files.ErrTooBig) || err == nil && (kept.Size > maxPicture || kept.Copy == "") {
+		return Result{}, shut
+	}
+	if errors.Is(err, files.ErrStorage) && ctx.Err() == nil {
+		return Result{}, t.storage(err, f.Path)
+	}
+	if err != nil {
+		return Result{}, h.refused(ctx, err, "space_away")
+	}
+	return Result{Say: "file_picture", Space: h.name, File: f, Files: []events.File{kept}}, nil
+}
+
+func (t *Tools) storage(err error, at string) error {
+	t.Log.Error("the file storage does not work", "err", err)
+	return no(Result{Say: "file_storage", File: File{Path: at}})
+}
+
+// Send keeps files out of a Space as they are now, for a message that is still to
+// be said, and returns their ids in the same order. When one of them cannot be
+// had, it returns none, and what to tell the agent. As with Do, the machine is
+// asked without a transaction; whatever comes of the message, files that end up
+// in none are cleared away.
+func (t *Tools) Send(ctx context.Context, c Call, in string, paths []string) ([]uuid.UUID, Result, error) {
+	ids, err := t.send(ctx, c, in, paths)
+	if r, ok := errors.AsType[refusal](err); ok {
+		r.Refused = true
+		return nil, r.Result, nil
+	}
+	return ids, Result{}, err
+}
+
+func (t *Tools) send(ctx context.Context, c Call, in string, paths []string) ([]uuid.UUID, error) {
+	if len(paths) > events.MaxFiles {
+		return nil, no(Result{Say: "files_many"})
+	}
+	h, err := t.at(ctx, c, in)
+	if err != nil {
+		return nil, err
+	}
+	var ids []uuid.UUID
+	for _, p := range paths {
+		f, err := t.sendOne(ctx, h, p)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, f.ID)
+	}
+	return ids, nil
+}
+
+func (t *Tools) sendOne(ctx context.Context, h here, asked string) (events.File, error) {
+	ctx, through, stop := space.Moving(ctx, moveWithin, errNoAnswer)
+	defer stop()
+	kept, res, err := Fetch(ctx, t.Files, asked, func(ctx context.Context) (space.File, io.ReadCloser, error) {
+		return h.OpenFile(ctx, h.id, asked, 0, 0)
+	}, through)
+	if err != nil {
+		return events.File{}, h.refused(ctx, err, "space_away")
+	}
+	if res.Refused {
+		return events.File{}, refusal{res}
+	}
+	return kept, nil
+}
+
+// Fetch keeps a file for a message, as it is now, out of a Space where open opens
+// it. When that file cannot be sent, the result is Refused and says why; an error
+// is anything else that went wrong. through is what is read through, as
+// space.Moving has it.
+func Fetch(ctx context.Context, store *files.Store, asked string, open func(context.Context) (space.File, io.ReadCloser, error), through func(io.Reader) io.Reader) (events.File, Result, error) {
+	refuse := func(say string, f File, reason string) (events.File, Result, error) {
+		return events.File{}, Result{Say: say, Refused: true, File: f, Reason: reason}, nil
+	}
+	if strings.TrimSpace(asked) == "" {
+		return refuse("file_no_path", File{}, "")
+	}
+	file := File{Path: cut(space.Clean(asked), 300)}
+	f, body, err := open(ctx)
+	var kept events.File
+	if err == nil {
+		defer func() { _ = body.Close() }()
+		file.Path = f.Path
+		// How long it is said to be need not be so: what comes counts.
+		kept, err = store.Take(ctx, path.Base(strings.TrimRight(asked, "/")), -1, through(body))
+	}
+	bad, refused := errors.AsType[*space.InvalidError](err)
+	switch {
+	case err == nil:
+		return kept, Result{}, nil
+	case errors.Is(err, space.ErrMissing):
+		return refuse("file_missing", file, "")
+	case errors.Is(err, space.ErrOutside):
+		return refuse("file_outside", file, "")
+	case errors.Is(err, files.ErrTooBig):
+		file.Size = store.Max
+		return refuse("file_too_big", file, "")
+	case errors.Is(err, files.ErrStorage) && ctx.Err() == nil:
+		store.Log.Error("the file storage does not work", "err", err)
+		return refuse("file_storage", file, "")
+	case refused:
+		return refuse("file_refused", file, bad.Reason)
+	}
+	return events.File{}, Result{}, err
+}
+
+// save puts a file that was sent to the agent into a Space.
+func (t *Tools) save(ctx context.Context, c Call, a args) (Result, error) {
+	f, err := t.Files.For(ctx, t.Pool, c.Agent, a.Number)
+	if errors.Is(err, files.ErrNone) {
+		return Result{}, no(Result{Say: "file_unknown", Files: []events.File{{Number: a.Number}}})
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	h, err := t.at(ctx, c, a.Space)
+	if err != nil {
+		return Result{}, err
+	}
+	to := a.Path
+	if strings.TrimSpace(to) == "" {
+		to = "./" + f.Name // whatever that begins with
+	}
+	ctx, through, stop := space.Moving(ctx, moveWithin, errNoAnswer)
+	defer stop()
+	body, err := t.Files.Open(ctx, f.ID)
+	if errors.Is(err, files.ErrNone) || errors.Is(err, files.ErrStorage) && ctx.Err() == nil {
+		return Result{}, t.storage(err, "")
+	}
+	if err != nil {
+		return Result{}, h.refused(ctx, err, "space_away")
+	}
+	defer func() { _ = body.Close() }()
+	made, err := h.write(ctx, c, to, through(body), !a.Replace)
+	switch {
+	case err == nil:
+		return Result{Say: "file_saved", Space: h.name, File: File{Path: made.Path}, Files: []events.File{f}}, nil
+	case errors.Is(err, space.ErrFileExists):
+		return Result{}, no(Result{Say: "file_there", Space: h.name, File: File{Path: cut(space.Clean(to), 300)}})
+	case errors.Is(err, files.ErrStorage) && ctx.Err() == nil:
+		return Result{}, t.storage(err, "")
+	}
+	return Result{}, h.refused(ctx, err, "edit_uncertain")
 }

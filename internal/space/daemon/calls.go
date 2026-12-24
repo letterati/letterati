@@ -32,8 +32,19 @@ type Tools struct {
 	Unreached string `json:"unreached"`
 	Unknown   string `json:"unknown"`
 	TooLong   string `json:"too_long"`
-	// WaitMS is how long a call may take.
-	WaitMS int64 `json:"wait_ms"`
+	// WaitMS is how long a call may take, and FilesWaitMS the same for one that
+	// sends files: they are fetched first. So long it only waits for a core that
+	// has the call.
+	WaitMS      int64 `json:"wait_ms"`
+	FilesWaitMS int64 `json:"files_wait_ms"`
+}
+
+// SendsFiles reports whether a call does, by its arguments.
+func SendsFiles(arguments []byte) bool {
+	var a struct {
+		Files []json.RawMessage `json:"files"`
+	}
+	return json.Unmarshal(arguments, &a) == nil && len(a.Files) > 0
 }
 
 const (
@@ -41,8 +52,10 @@ const (
 	maxCalls = 32
 	// MaxArguments is how much one may bring, in bytes.
 	MaxArguments = 512 << 10
-	// maxWait is the longest that one waits here.
-	maxWait = 30 * time.Second
+	// maxUnheard is the longest that one waits here for the core to take it, and
+	// maxWait for the answer.
+	maxUnheard = 30 * time.Second
+	maxWait    = 15 * time.Minute
 )
 
 // ToolsCommand is the program that has the tools of a process, for whatever
@@ -96,6 +109,12 @@ func (c *calls) remove(one *call) (taken bool) {
 	return one.taken != 0
 }
 
+func (c *calls) heard(one *call) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return one.taken != 0
+}
+
 // next is a call that the stream has not been sent, or nil. last says that
 // another stream has taken over.
 func (c *calls) next(taker int) (one *call, changed <-chan struct{}, last bool) {
@@ -131,12 +150,18 @@ func (s *service) Call(ctx context.Context, req *connect.Request[mcpv1.CallReque
 	answered := func(a *spacev1.AnswerCallRequest) (*connect.Response[mcpv1.CallResponse], error) {
 		return connect.NewResponse(&mcpv1.CallResponse{Text: a.GetText(), Failed: a.GetFailed()}), nil
 	}
-	select {
-	case a := <-one.answer:
-		return answered(a)
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-time.After(wait):
+	unheard := min(wait, maxUnheard)
+	for _, wait := range []time.Duration{unheard, wait - unheard} {
+		select {
+		case a := <-one.answer:
+			return answered(a)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+		if !s.calls.heard(one) {
+			break
+		}
 	}
 	if !s.calls.remove(one) {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the core does not listen"))

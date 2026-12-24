@@ -13,12 +13,14 @@ import { Composer } from "@/composer"
 import { useAgents } from "@/lib/agents"
 import { choose as chose } from "@/lib/choosing"
 import { vendors } from "@/lib/coding"
+import type { Kept } from "@/lib/files"
 import { locale, touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
 import { joined } from "@/lib/names"
 import { api, known } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
-import { zone } from "@/lib/talk"
+import { isGone, zone } from "@/lib/talk"
+import { clear } from "@/lib/uploads"
 import { uuid } from "@/lib/uuid"
 import { setChosen, setWords, useChosen, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
@@ -97,18 +99,20 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
     if (pointed && !touch) field.current?.focus({ preventScroll: true })
   }
 
-  async function talk(id: string, said: string): ReturnType<CodingOpening["open"]> {
+  const talk: CodingOpening["open"] = async (id, said, files) => {
     try {
       const agentIds = there.map((a) => a.id)
-      await known(id, () => api.open({ id, agentIds, text: said, timeZone: zone }))
+      const fileIds = files.map((f) => f.id)
+      await known(id, () => api.open({ id, agentIds, text: said, fileIds, timeZone: zone }))
       return { opened: true }
     } catch (error) {
+      if (isGone(error)) return { opened: false, failed: m.files_gone() }
       const long = ConnectError.from(error).code === Code.InvalidArgument
       return { opened: false, failed: long ? m.chat_too_long() : m.models_failed() }
     }
   }
 
-  async function begin(said: string) {
+  async function begin(said: string, files: Kept[]) {
     if (busy) return
     if (!first) return setRefused(m.room_choose_first())
     setBusy(true)
@@ -116,10 +120,11 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
     // Should only the core's answer be lost, the next try is for the same room.
     const id = kept || uuid()
     setWords(`${draft}/id`, id)
-    const { opened, failed: why } = await (coding ?? { open: talk }).open(id, said.trim())
+    const { opened, failed: why } = await (coding ?? { open: talk }).open(id, said.trim(), files)
     setBusy(false)
     if (!opened) return setFailed(why)
     for (const key of [draft, `${draft}/to`, `${draft}/id`]) setWords(key, "")
+    clear(draft)
     await navigate({ to: "/rooms/$roomId", params: { roomId: id }, replace: true })
   }
 
@@ -210,7 +215,7 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
                       : m.room_first()
               }
               tools={coding?.tools}
-              send={(said) => void begin(said)}
+              send={(said, _, files) => void begin(said, files)}
             />
           </div>
           {coding && <div className="mt-4 w-full max-w-165 border bg-card p-4">{coding.place}</div>}

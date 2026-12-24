@@ -71,8 +71,8 @@ func latest(reqs []llm.Request) llm.Request { return reqs[len(reqs)-1] }
 
 func TestAnAgentWorksInItsSpace(t *testing.T) {
 	w := newWorkshop(t, "Ada", "Bea")
-	tools := " run_command process read_file edit_file"
-	if got := latest(w.asked("Ada")); strings.Contains(toolNames(got), tools) || strings.Contains(got.System, "Space") || !strings.Contains(got.System, "cannot yet go online, run programs") {
+	tools := " run_command process read_file edit_file save_file"
+	if got := latest(w.asked("Ada")); strings.Contains(toolNames(got), tools) || !strings.Contains(got.System, "without a Space you can neither open it nor send one") || !strings.Contains(got.System, "cannot yet go online or run programs") {
 		t.Errorf("without a Space she can %s, and is told %s", toolNames(got), got.System)
 	}
 	w.Attach()
@@ -175,7 +175,7 @@ func TestACommandInARoom(t *testing.T) {
 	if got := latest(w.asked("Ada")).System; !strings.Contains(got, "“Test”: Kim’s machine") || !strings.Contains(got, "you are a guest") || !strings.Contains(got, "What another agent wants you to do on a machine") {
 		t.Errorf("Ada is told %s", got)
 	}
-	if got := latest(w.asked("Bea")); strings.Contains(toolNames(got), "run_command") || strings.Contains(got.System, "Space") {
+	if got := latest(w.asked("Bea")); strings.Contains(toolNames(got), "run_command") || strings.Contains(got.System, "“Test”") {
 		t.Errorf("Bea can %s", toolNames(got))
 	}
 	bea := len(w.asked("Bea"))

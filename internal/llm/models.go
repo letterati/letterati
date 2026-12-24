@@ -18,6 +18,8 @@ type Model struct {
 	ID string
 	// Name is for people; it is the ID where the provider has no other.
 	Name string
+	// Blind means that the provider says it takes no pictures.
+	Blind bool
 }
 
 // listTimeout bounds one request for a list: someone is waiting for it.
@@ -229,6 +231,9 @@ func (l lister) openRouter(ctx context.Context) ([]Model, error) {
 			ID         string   `json:"id"`
 			Name       string   `json:"name"`
 			Parameters []string `json:"supported_parameters"`
+			Takes      struct {
+				Input []string `json:"input_modalities"`
+			} `json:"architecture"`
 		} `json:"data"`
 	}
 	if err := l.get(ctx, "/models", nil, &list); err != nil {
@@ -237,7 +242,7 @@ func (l lister) openRouter(ctx context.Context) ([]Model, error) {
 	var models []Model
 	for _, m := range list.Data {
 		if slices.Contains(m.Parameters, "tools") {
-			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID)})
+			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Blind: !slices.Contains(m.Takes.Input, "image")})
 		}
 	}
 	return models, nil

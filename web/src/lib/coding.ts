@@ -132,6 +132,7 @@ export async function openCoding(request: {
   vendor: CodingVendor
   settings: Settings
   text: string
+  fileIds: string[]
   /** Who comes with it, if somebody does. */
   agentId?: string
 }) {

@@ -1,10 +1,12 @@
-import { createClient } from "@connectrpc/connect"
+import { Code, ConnectError, createClient } from "@connectrpc/connect"
 
+import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
 
 import { nameOf, showRead } from "./agents"
 import { listen, transport } from "./core"
+import type { Kept } from "./files"
 import { readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
 import { showRoomRead } from "./rooms"
@@ -52,7 +54,9 @@ export function saidAt(conversationId: string, id: bigint): Heard | undefined {
     ?.events.find((e) => e.id === id)
   const by = event?.agentId ? nameOf(event.agentId) : undefined
   if (event?.body.case !== "message" || (event.agentId && !by)) return undefined
-  return { text: event.body.value.text, by }
+  const { text, files } = event.body.value
+  // Files alone are known by their names.
+  return { text: text || files.map((f) => f.name).join(m.list_separator()), by }
 }
 
 /** What happened while the latest of a conversation was on its way. */
@@ -132,15 +136,19 @@ function put(next: Sent[]) {
 export const useOutbox = (conversationId: string | undefined) =>
   outbox.use().filter((s) => s.conversationId === conversationId)
 
+/** Whether a file of a message was cleared away, since nobody sent it for a
+ * day. */
+export const isGone = (error: unknown) => ConnectError.from(error).code === Code.Aborted
+
 /** As the core counts it. */
 const longest = 50_000
 
 /** Says something, to those it names or to everybody, and reports false when
  * it is too long for that. Until it has arrived it stands in the outbox. */
-export function say(conversationId: string, words: string, to: string[] = []) {
+export function say(conversationId: string, words: string, to: string[], files: Kept[]) {
   const text = words.trim()
   if ([...text].length > longest) return false
-  void send({ id: uuid(), conversationId, text, to, at: Date.now(), failed: false })
+  void send({ id: uuid(), conversationId, text, files, to, at: Date.now(), failed: false })
   return true
 }
 
@@ -151,9 +159,11 @@ export async function send(s: Sent) {
   put([...others, { ...s, failed: false }])
   try {
     const { conversationId, id, text, to } = s
-    await talk.say({ conversationId, id, text, to, timeZone: zone })
-  } catch {
-    put(outbox.get().map((o) => (o.id === s.id ? { ...o, failed: true } : o)))
+    const fileIds = s.files.map((f) => f.id)
+    await talk.say({ conversationId, id, text, to, fileIds, timeZone: zone })
+  } catch (error) {
+    const gone = isGone(error)
+    put(outbox.get().map((o) => (o.id === s.id ? { ...o, failed: true, gone } : o)))
   }
 }
 

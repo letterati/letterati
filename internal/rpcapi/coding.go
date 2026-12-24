@@ -21,6 +21,8 @@ type codingAgentService struct{ Options }
 func codingError(err error) error {
 	bad, refused := errors.AsType[*space.InvalidError](err)
 	switch {
+	case errors.Is(err, rooms.ErrFiles):
+		return connect.NewError(connect.CodeAborted, err)
 	case errors.Is(err, codingagent.ErrNone), errors.Is(err, codingagent.ErrNoDirectory), errors.Is(err, space.ErrMissing):
 		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, codingagent.ErrDecided), errors.Is(err, space.ErrNotConnected), errors.Is(err, rooms.ErrNobody):
@@ -98,8 +100,12 @@ func (s *codingAgentService) OpenCodingRoom(ctx context.Context, req *connect.Re
 	if err != nil {
 		return nil, err
 	}
+	files, err := parse(req.Msg.GetFileIds()...)
+	if err != nil {
+		return nil, err
+	}
 	o := codingagent.Opening{
-		ID: ids[0], Space: ids[1], Directory: req.Msg.GetDirectory(), Settings: settingsOf(req.Msg.GetSettings()),
+		ID: ids[0], Files: files, Space: ids[1], Directory: req.Msg.GetDirectory(), Settings: settingsOf(req.Msg.GetSettings()),
 		Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), Language: req.Msg.GetLanguage(),
 	}
 	if id := req.Msg.GetAgentId(); id != "" {

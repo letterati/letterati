@@ -51,6 +51,9 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 			return nil, err
 		}
 	}
+	give := func(m dbq.CodingInboxRow, text string, sent []prompt.Sent) driver.Input {
+		return driver.Input{ID: w.inputID(m), Text: text, Pictures: pictures(sent)}
+	}
 	var out []driver.Input
 	var along []dbq.CodingInboxRow
 	for _, m := range inbox {
@@ -75,7 +78,11 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 				lines = append(lines, l)
 			}
 			last := len(lines) - 1
-			out = append(out, driver.Input{ID: w.inputID(m), Text: prompt.CodingHeard(w.row.CodingAgent.Language, lines[:last], lines[last], len(before) > 0)})
+			sent := make([][]prompt.Sent, len(lines))
+			for i, l := range lines {
+				sent[i] = w.sent(l.Files)
+			}
+			out = append(out, give(m, prompt.CodingHeard(w.row.CodingAgent.Language, lines[:last], lines[last], sent, len(before) > 0), slices.Concat(sent...)))
 			before, remembered = nil, false
 		} else {
 			for _, a := range along {
@@ -83,14 +90,16 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 				if err := events.FromRow(a.Event, a.Author).Decode(&said); err != nil {
 					return nil, err
 				}
+				sent := w.sent(said.Files)
+				text := prompt.CodingSaid(w.row.CodingAgent.Language, said.Text, sent)
 				if len(before) > 0 {
 					var err error
-					if said.Text, err = w.reminded(before, said.Text); err != nil {
+					if text, err = w.reminded(before, text); err != nil {
 						return nil, err
 					}
 					before = nil
 				}
-				out = append(out, driver.Input{ID: w.inputID(a), Text: said.Text})
+				out = append(out, give(a, text, sent))
 			}
 		}
 		along = nil
@@ -107,7 +116,7 @@ func (w *worker) reminded(before []events.Event, text string) (string, error) {
 		if err := e.Decode(&m); err != nil {
 			return "", err
 		}
-		l := rooms.Line{Text: m.Text}
+		l := rooms.Line{Text: m.Text, Files: m.Files}
 		if e.ByUser {
 			l.By = "user"
 		}

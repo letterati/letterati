@@ -1,6 +1,7 @@
 package driver_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/letterati/letterati/internal/codingagent/driver"
@@ -16,6 +17,14 @@ func ready(more ...any) told {
 		`{"type":"user","uuid":"a","isReplay":true,"session_id":"s1","message":{"role":"user","content":"Do it."}}`,
 		"# from here",
 	}, more...)
+}
+
+// What was sent to it may be read without asking anybody.
+func TestClaudeReadsWhatItWasSent(t *testing.T) {
+	got := driver.Claude().Command(driver.Open{Directory: "/w", Given: "/home/kim/.letterati/files/a (b)"}, "'/e'")
+	if want := `{"permissions":{"allow":["Read(//home/kim/.letterati/files/a \\(b\\)/**)"]}}`; !strings.Contains(got, want) {
+		t.Errorf("no %s in %s", want, got)
+	}
 }
 
 func TestClaude(t *testing.T) {

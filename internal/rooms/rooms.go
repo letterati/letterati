@@ -27,11 +27,15 @@ import (
 )
 
 var (
-	// ErrInvalid means that something has no words, or far too many.
+	// ErrInvalid means that something has no words, or far too many, or too many
+	// files.
 	ErrInvalid = errors.New("it lacks what it needs, or is too long")
 	// ErrNobody means that there is no such conversation, or nobody awake
 	// in it, or none of those it was meant for.
 	ErrNobody = errors.New("nobody is there to hear it")
+	// ErrFiles means that a file that was to go along is not there: it was cleared
+	// away because nobody sent it for a day, or it is part of another message.
+	ErrFiles = errors.New("a file is not there to be sent")
 )
 
 const (

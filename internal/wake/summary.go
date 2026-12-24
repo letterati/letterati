@@ -105,8 +105,12 @@ func lasting(all []timeline.Entry) ([]timeline.Entry, error) {
 }
 
 // size estimates how long the next request is: what the provider counted for
-// the last step in this context, and an estimate of what came after it.
+// the last step in this context, and an estimate of what came after it. With too
+// many pictures it is too long in any case.
 func (w *wake) size() (int, error) {
+	if n, bytes := w.voice.Pictures(w.items); n > manyPictures || bytes > manyPictureBytes {
+		return w.r.MaxContext + 1, nil
+	}
 	for i, it := range slices.Backward(w.items) {
 		if it.Kind != timeline.KindStep || it.Context != w.now.ID {
 			continue
@@ -123,11 +127,16 @@ func (w *wake) size() (int, error) {
 }
 
 // recent is the index of the first entry to keep as it is: the latest that
-// fit in room, in tokens, and whatever the model has not seen yet.
+// fit in room, in tokens, with no more than half as many pictures as make a
+// context too long, and whatever the model has not seen yet.
 func (w *wake) recent(items []timeline.Entry, room int) int {
 	from := len(items)
+	pictures, bytes := 0, 0
 	for from > 0 {
-		if room -= w.voice.Tokens(items[from-1 : from]); room < 0 {
+		room -= w.voice.Tokens(items[from-1 : from])
+		n, size := w.voice.Pictures(items[from-1 : from])
+		pictures, bytes = pictures+n, bytes+size
+		if room < 0 || pictures > manyPictures/2 || bytes > manyPictureBytes/2 {
 			break
 		}
 		from--

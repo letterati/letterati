@@ -20,7 +20,16 @@ const sent = (id: number, text: string, via: string) =>
   })
 const happened = (id: number, agentId: string, body: Event["body"]) =>
   create(EventSchema, { id: BigInt(id), agentId, body } as Event)
-const waiting: Sent = { id: "x", conversationId: "c", text: "And?", to: [], at: 5, failed: false }
+const waiting: Sent = {
+  id: "x",
+  conversationId: "c",
+  text: "And?",
+  files: [],
+  to: [],
+  at: 5,
+  failed: false,
+}
+const picture = { id: "p", name: "p", type: "image/png", size: 9, width: 3, height: 2, small: true }
 
 test("an agent’s words in a row belong together, and the user’s stand alone", () => {
   const all = lines(
@@ -79,6 +88,18 @@ test("in a room each speaker begins anew, and so do words for somebody else", ()
   ])
 })
 
+test("files alone are something said", () => {
+  const arrived = create(EventSchema, {
+    id: 1n,
+    body: { case: "message", value: { files: [{ ...picture, size: 9n }] } },
+  })
+  const all = lines([arrived], [{ ...waiting, text: "", files: [picture] }])
+  expect(all.map((l) => [l.text, l.files])).toEqual([
+    ["", [picture]],
+    ["", [picture]],
+  ])
+})
+
 test("words that went to a messaging platform begin anew, so that it stands beside them", () => {
   const all = lines(
     [sent(1, "One.", "Telegram"), sent(2, "Two.", "Telegram"), sent(3, "Three.", "")],
@@ -93,10 +114,10 @@ test("words that went to a messaging platform begin anew, so that it stands besi
 
 test("what an earlier page sent counts as failed", () => {
   const old = { id: "x", conversationId: "c", text: "And?", at: 5, failed: false }
-  const kept = { ...old, to: ["v", 3] }
+  const kept = { ...old, to: ["v", 3], files: [picture, { id: "q" }] }
   expect(readOutbox(JSON.stringify([old, kept, { id: 3 }, null]))).toEqual([
-    { ...old, to: [], failed: true },
-    { ...old, to: ["v"], failed: true },
+    { ...old, to: [], files: [], failed: true },
+    { ...old, to: ["v"], files: [picture], failed: true },
   ])
   for (const bad of [null, "", "{", "{}", "null"]) expect(readOutbox(bad)).toEqual([])
 })

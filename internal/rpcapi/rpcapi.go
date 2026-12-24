@@ -15,6 +15,7 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/models"
@@ -44,6 +45,7 @@ type Options struct {
 	Coding *codingagent.Host
 	Runner *wake.Runner
 	Spaces *space.Manager
+	Files  *files.Store
 	IM     *im.Service
 	// Telegram checks the bots that are to be connected.
 	Telegram *telegram.Telegram

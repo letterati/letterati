@@ -34,6 +34,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 )
@@ -44,11 +45,12 @@ const (
 	Process    = "process"
 	ReadFile   = "read_file"
 	EditFile   = "edit_file"
+	SaveFile   = "save_file"
 )
 
 // Is reports whether a tool is one of these.
 func Is(tool string) bool {
-	return tool == RunCommand || tool == Process || tool == ReadFile || tool == EditFile
+	return tool == RunCommand || tool == Process || tool == ReadFile || tool == EditFile || tool == SaveFile
 }
 
 // Actions are what Process does.
@@ -83,6 +85,8 @@ type Options struct {
 	Log    *slog.Logger
 	Bell   *bell.Bell
 	Spaces *space.Manager
+	// Files keeps what is sent along with messages.
+	Files *files.Store
 }
 
 // Tools works in the Spaces for the agents that have them.
@@ -189,6 +193,8 @@ type Result struct {
 	End     string
 	Lists   []List
 	File    File
+	// Files are what was saved, or a picture that the agent is shown.
+	Files []events.File
 
 	// begun is a command that goes on in the background, and over one that the
 	// agent is told the end of here.
@@ -227,6 +233,8 @@ type args struct {
 	Lines     int    `json:"lines"`
 	Old       string `json:"old_text"`
 	New       string `json:"new_text"`
+	Number    int64  `json:"number"`
+	Replace   bool   `json:"replace"`
 }
 
 // Do does what a call asks for, without a transaction. An error means that
@@ -247,6 +255,8 @@ func (t *Tools) Do(ctx context.Context, c Call) (Result, error) {
 		res, err = t.read(ctx, c, a)
 	case EditFile:
 		res, err = t.edit(ctx, c, a)
+	case SaveFile:
+		res, err = t.save(ctx, c, a)
 	default:
 		return Result{}, fmt.Errorf("%s is no tool for a Space", c.Name)
 	}
@@ -257,9 +267,26 @@ func (t *Tools) Do(ctx context.Context, c Call) (Result, error) {
 	return res, err
 }
 
+// Pictures are those a result shows the agent.
+func (r Result) Pictures() []events.File {
+	if r.Say != "file_picture" {
+		return nil
+	}
+	return r.Files
+}
+
 // Settle writes what goes with a result, in the transaction that writes that,
 // and returns the result as it then is.
 func (t *Tools) Settle(ctx context.Context, tx pgx.Tx, r Result) (Result, error) {
+	for _, f := range r.Pictures() {
+		n, err := dbq.New(tx).KeepFiles(ctx, dbq.KeepFilesParams{Ids: []uuid.UUID{f.ID}})
+		if err == nil && n == 0 {
+			err = files.ErrNone
+		}
+		if err != nil {
+			return Result{}, fmt.Errorf("keep a picture: %w", err)
+		}
+	}
 	if r.begun == nil && r.over == nil {
 		return r, nil
 	}
@@ -307,7 +334,7 @@ func (t *Tools) Interrupted(ctx context.Context, tx pgx.Tx, c Call) (Result, err
 		_ = json.Unmarshal(c.Args, &a) // it ran, so they were read before
 		return Result{Say: "command_uncertain", Refused: true, Space: was.Name, Command: events.Command{ID: id}},
 			t.goesOn(ctx, q, command{id, was.SpaceID, was.Name, line(a.Command, maxCommand), c.Member})
-	case EditFile:
+	case EditFile, SaveFile:
 		return Result{Say: "edit_uncertain", Refused: true}, nil
 	case Process:
 		var a args

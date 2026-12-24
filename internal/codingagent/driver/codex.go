@@ -176,7 +176,7 @@ func (s *codexSession) join() {
 		// both, they are there from the start.
 		with["config"] = map[string]any{"mcp_servers": map[string]any{s.Tools.Name: map[string]any{
 			"command": s.Tools.Command[0], "args": s.Tools.Command[1:],
-			"default_tools_approval_mode": "approve", "omit_tools_from": []string{"code_mode", "deferred"},
+			"default_tools_approval_mode": "approve", "tool_timeout_sec": codexPatience, "omit_tools_from": []string{"code_mode", "deferred"},
 		}}}
 	}
 	if s.Name == "" {
@@ -210,7 +210,7 @@ func (s *codexSession) next() {
 		}
 		for _, in := range s.Waiting {
 			s.Written = append(s.Written, written{Input: in})
-			s.steer(in.ID, in.Text)
+			s.steer(in.ID, in.Text, in.Pictures)
 		}
 		s.Waiting = nil
 		return
@@ -261,19 +261,27 @@ func (s *codexSession) next() {
 		text = phrase(s.Phrases.Stopped, strings.Join(s.Stops, ", ")) + "\n\n" + text
 		s.Stops = nil
 	}
-	with["clientUserMessageId"], with["input"] = in.ID, codexText(text)
+	with["clientUserMessageId"], with["input"] = in.ID, codexInput(text, in.Pictures)
 	s.Written = append(s.Written, written{Input: in})
 	s.First = in.ID
 	s.call(codexCall{What: "turn"}, "turn/start", with)
 }
 
-func codexText(text string) []any {
-	return []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}}
+// codexPatience is how many seconds it waits for one of the tools: longer than
+// the core takes for one that sends big files.
+const codexPatience = 900
+
+func codexInput(text string, pictures []string) []any {
+	out := []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}}
+	for _, path := range pictures {
+		out = append(out, map[string]any{"type": "localImage", "path": path})
+	}
+	return out
 }
 
-func (s *codexSession) steer(id, text string) {
+func (s *codexSession) steer(id, text string, pictures []string) {
 	s.call(codexCall{"steer", id}, "turn/steer", map[string]any{
-		"threadId": s.Name, "expectedTurnId": s.Running, "clientUserMessageId": id, "input": codexText(text),
+		"threadId": s.Name, "expectedTurnId": s.Running, "clientUserMessageId": id, "input": codexInput(text, pictures),
 	})
 }
 
@@ -385,7 +393,7 @@ func (s *codexSession) Answer(request string, d Decision) Result {
 	if d.How == Deny && strings.TrimSpace(d.Reason) != "" && s.Turn != "" && !s.Stopping {
 		// The answer has no place for a reason. It has to be there before the
 		// model goes on.
-		s.steer(s.id(), s.refusal(d))
+		s.steer(s.id(), s.refusal(d), nil)
 	}
 	if d.How == ApproveRoom {
 		for _, g := range p.Grants {

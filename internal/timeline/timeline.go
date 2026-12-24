@@ -59,6 +59,8 @@ type Result struct {
 	Name   string `json:"name"`
 	Text   string `json:"text"`
 	Error  bool   `json:"error,omitempty"`
+	// Pictures are those it shows.
+	Pictures []events.File `json:"pictures,omitempty"`
 }
 
 // Note is something the core tells the agent.

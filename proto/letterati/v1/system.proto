@@ -52,6 +52,8 @@ message WatchResponse {
   int64 im = 9;
   // This page is to make a sound now, and no other.
   bool sound = 10;
+  // The size of the biggest file that can be sent, in bytes.
+  int64 max_file_size = 11;
 }
 
 message ReportPageRequest {

@@ -3,7 +3,8 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { keep, recall, shared } from "./preference"
 
 /** What is being written and not sent yet: to the agents, by conversation, and
- * in the rooms, by names that begin with `rooms/`. */
+ * in the rooms, by names that begin with `rooms/`. Behind another `/` stands
+ * what belongs to it. */
 export type Words = Record<string, string>
 
 const words = shared<Words>("letterati.unsent", readWords)
@@ -21,15 +22,17 @@ export function readWords(kept: string | null): Words {
   }
 }
 
-/** Forgets what was for agents that are gone. A room is never gone, only
- * archived. What was written while there was one agent is for the oldest. */
+/** Forgets what was for agents that are gone, and what was to go along with it.
+ * A room is never gone, only archived. What was written while there was one agent is for the oldest. */
 export function settle(
   now: Words,
   agents: Pick<Agent, "mainConversationId">[],
   old?: string | null,
 ): Words {
   const to = agents.map((a) => a.mainConversationId)
-  const kept = Object.entries(now).filter(([id]) => id.startsWith("rooms/") || to.includes(id))
+  const kept = Object.entries(now).filter(
+    ([id]) => id.startsWith("rooms/") || to.includes(id.split("/")[0]!),
+  )
   if (old && to[0] && !now[to[0]]) kept.push([to[0], old])
   else if (kept.length === Object.keys(now).length) return now
   return Object.fromEntries(kept)
@@ -42,9 +45,10 @@ export function settleWords(agents: Agent[]) {
 
 export const useWords = (draft: string) => words.use()[draft] ?? ""
 
-export const setWords = (draft: string, text: string) =>
+export const setWords = (draft: string, to: string | ((now: string) => string)) =>
   words.change((now) => {
     const { ...next } = now
+    const text = typeof to === "string" ? to : to(now[draft] ?? "")
     if (text) next[draft] = text
     else delete next[draft]
     return next

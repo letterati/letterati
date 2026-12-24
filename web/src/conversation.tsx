@@ -20,6 +20,7 @@ import { type Undelivered, Undelivered_Reason as Reason } from "@rpc/letterati/v
 import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
 import { Elapsed, Late } from "@/elapsed"
+import { Files } from "@/files"
 import { Written } from "@/letter"
 import { api } from "@/lib/agents"
 import { useUndelivered } from "@/lib/im"
@@ -444,11 +445,13 @@ function Row({
         {event?.body.case === "letter" ? (
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
         ) : article ? (
-          <Article>{line.text!}</Article>
+          line.text && <Article>{line.text}</Article>
         ) : (
-          <p className="whitespace-pre-wrap">{line.text}</p>
+          line.text && <p className="whitespace-pre-wrap">{line.text}</p>
         )}
+        <Files files={line.files} />
       </Message>
+      {sent?.gone && <p className="ui mt-1 text-right text-stuck">{m.files_gone()}</p>}
       {undelivered && <NotThere of={undelivered} platform={viaOf(line)} at={line.at} />}
       {sent?.failed && (
         <div className="mt-1 flex justify-end gap-1">
@@ -460,14 +463,16 @@ function Row({
           >
             {m.chat_discard()}
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="max-md:h-11"
-            onClick={() => void send(sent)}
-          >
-            {m.chat_send_again()}
-          </Button>
+          {!sent.gone && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="max-md:h-11"
+              onClick={() => void send(sent)}
+            >
+              {m.chat_send_again()}
+            </Button>
+          )}
         </div>
       )}
     </div>

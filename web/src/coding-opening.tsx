@@ -4,9 +4,11 @@ import { type ReactNode, useState } from "react"
 import { Place, usePlace } from "@/coding-place"
 import { SettingsLine } from "@/coding-settings"
 import { asConfigured, choices, isMissing, openCoding, type Settings, vendors } from "@/lib/coding"
+import type { Kept } from "@/lib/files"
 import type { Person } from "@/lib/mention"
 import { short, whole } from "@/lib/path"
 import { plain } from "@/lib/plain"
+import { isGone } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
 
 /** What the page that opens a room needs for a coding agent. */
@@ -20,7 +22,7 @@ export interface CodingOpening {
   tools: ReactNode
   /** Opens the room. What keeps it from that is said at the place where it can
    * be changed, or else returned. */
-  open(id: string, text: string): Promise<{ opened: boolean; failed?: string }>
+  open(id: string, text: string, files: Kept[]): Promise<{ opened: boolean; failed?: string }>
 }
 
 const no = (failed?: string) => ({ opened: false, failed })
@@ -79,7 +81,7 @@ export function useCodingOpening(
         user={space?.place?.user}
       />
     ),
-    async open(id, text) {
+    async open(id, text, files) {
       setWrong(undefined)
       if (!space) return no(m.coding_choose_space())
       if (!ready) return no(m.coding_not_ready({ name: who.name }))
@@ -94,11 +96,13 @@ export function useCodingOpening(
           // What was chosen for another machine may not be possible on this one.
           settings: { ...settings, free: settings.free && !standing?.notFree },
           text,
+          fileIds: files.map((f) => f.id),
           agentId: agent?.id,
         })
         return { opened: true }
       } catch (error) {
         if (isMissing(error)) return wrongly(m.coding_directory_missing())
+        if (isGone(error)) return no(m.files_gone())
         const { code } = ConnectError.from(error)
         if (code === Code.FailedPrecondition) return no(m.coding_not_opened())
         return no(code === Code.InvalidArgument ? m.chat_too_long() : m.models_failed())

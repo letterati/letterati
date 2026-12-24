@@ -22,10 +22,15 @@ func geminiBody(t Target, req Request, turns []turn) object {
 		system = append(system, object{"text": req.System})
 	}
 	var notes []string
+	var shown []object // by the results so far
 	for i, m := range turns {
 		switch m.Role {
 		case RoleUser:
-			contents = append(contents, object{"role": "user", "parts": []object{{"text": m.Text}}})
+			var parts []object
+			if m.Text != "" {
+				parts = append(parts, object{"text": m.Text})
+			}
+			contents = append(contents, object{"role": "user", "parts": append(parts, geminiPictures(m.Pictures)...)})
 		case RoleDeveloper:
 			// Gemini has no role for a note, and as a plain user message it
 			// would read as the owner's words: before the conversation it
@@ -51,9 +56,17 @@ func geminiBody(t Target, req Request, turns []turn) object {
 				// The answers to one step's calls belong in one content.
 				last := contents[len(contents)-1]
 				last["parts"] = append(last["parts"].([]object), part)
-				continue
+			} else {
+				contents = append(contents, object{"role": "user", "parts": []object{part}})
 			}
-			contents = append(contents, object{"role": "user", "parts": []object{part}})
+			// Only the newest models take pictures within an answer; behind all of
+			// them they are parts like any other.
+			shown = append(shown, geminiPictures(m.Pictures)...)
+			if len(shown) > 0 && (i+1 == len(turns) || turns[i+1].Role != RoleTool) {
+				last := contents[len(contents)-1]
+				last["parts"] = append(last["parts"].([]object), shown...)
+				shown = nil
+			}
 		}
 	}
 	if len(contents) == 0 && len(notes) > 0 {
@@ -84,6 +97,14 @@ func geminiBody(t Target, req Request, turns []turn) object {
 		}
 	}
 	return body
+}
+
+func geminiPictures(pictures []Picture) []object {
+	var out []object
+	for _, p := range pictures {
+		out = append(out, object{"inlineData": object{"mimeType": p.Type, "data": p.base64()}})
+	}
+	return out
 }
 
 // geminiTurn is one of the model's messages. Gemini signs the function call itself,

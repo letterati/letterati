@@ -93,7 +93,7 @@ func everything(ctx context.Context, a space.Agent, id uuid.UUID, process string
 	_, out["stat"] = a.Stat(ctx, id, "~")
 	_, _, out["list"] = a.List(ctx, id, "~")
 	_, _, out["open file"] = a.OpenFile(ctx, id, "~/.profile", 0, 0)
-	_, out["write file"] = a.WriteFile(ctx, id, "~/intruder", nil, 0, false)
+	_, out["write file"] = a.WriteFile(ctx, id, "~/intruder", strings.NewReader(""), 0, false)
 	return out
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rooms"
@@ -54,6 +55,10 @@ type Options struct {
 	// Spaces is what the agents work with in their Spaces; nil when there are
 	// none.
 	Spaces *spacetools.Tools
+	// Files keeps what is sent along with messages.
+	Files *files.Store
+	// Sees reports whether a model takes pictures; nil when all do.
+	Sees func(ctx context.Context, t llm.Target) bool
 	// Coding looks after the coding agents that agents give work to; nil when
 	// there are none.
 	Coding *codingagent.Host
@@ -82,7 +87,15 @@ type Runner struct {
 	// failed counts the wakes in a row that failed, for the members that try
 	// again.
 	failed map[uuid.UUID]int
-	wg     sync.WaitGroup
+	// blind are the models that refused a context with pictures and took it
+	// without them.
+	blind map[blindness]bool
+	wg    sync.WaitGroup
+}
+
+type blindness struct {
+	context uuid.UUID
+	model   string
 }
 
 type state struct {
@@ -99,7 +112,7 @@ type state struct {
 // New returns a runner.
 func New(o Options) *Runner {
 	o.MaxContext, o.Keep = cmp.Or(o.MaxContext, defaultMaxContext), cmp.Or(o.Keep, defaultKeep)
-	return &Runner{Options: o, awake: map[uuid.UUID]*state{}, failed: map[uuid.UUID]int{}}
+	return &Runner{Options: o, awake: map[uuid.UUID]*state{}, failed: map[uuid.UUID]int{}, blind: map[blindness]bool{}}
 }
 
 // longestSleep is how long the runner sleeps at most, in case a ring got

@@ -21,6 +21,9 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 	if m.System {
 		plain["text"] = "<b>⚙️ System</b>\n<blockquote>" + html.EscapeString(m.Text) + "</blockquote>"
 		plain["parse_mode"] = "HTML"
+		// Telegram makes links of file names such as notes.md, and would show
+		// whatever site there is.
+		plain["link_preview_options"] = map[string]any{"is_disabled": true}
 		return t.send(ctx, c, "sendMessage", plain)
 	}
 	answer := t.send(ctx, c, "sendRichMessage", map[string]any{"chat_id": m.To, "rich_message": map[string]any{"markdown": rich(m.Text)}})

@@ -20,8 +20,10 @@ const (
 	// callsAtOnce is how many calls from one Space are dealt with at a time.
 	// The daemon holds the others, up to a number of its own.
 	callsAtOnce = 8
-	// CallWait is how long a call may take, all in all.
-	CallWait = 30 * time.Second
+	// CallWait is how long a call may take, all in all, and FilesCallWait how
+	// long one that sends files.
+	CallWait      = 30 * time.Second
+	FilesCallWait = 10 * time.Minute
 	// maxCredential and maxCallID bound what comes with a call.
 	maxCredential = 200
 	maxCallID     = 64
@@ -62,7 +64,7 @@ func (a Agent) ToolsCommand(ctx context.Context, space uuid.UUID, process string
 
 // Tools describes them for Command.Tools.
 func Tools(t daemon.Tools) ([]byte, error) {
-	t.WaitMS = CallWait.Milliseconds()
+	t.WaitMS, t.FilesWaitMS = CallWait.Milliseconds(), FilesCallWait.Milliseconds()
 	return json.Marshal(t)
 }
 
@@ -118,7 +120,11 @@ func (m *Manager) listen(ctx context.Context, id uuid.UUID, c *connection) {
 // answer deals with one call. Whoever broke in there could ask anything, but
 // not have the core fail for others.
 func (m *Manager) answer(ctx context.Context, id uuid.UUID, c *connection, call *spacev1.TakeCallsResponse) {
-	ctx, cancel := context.WithTimeout(ctx, CallWait)
+	wait := CallWait
+	if len(call.GetArguments()) <= daemon.MaxArguments && daemon.SendsFiles(call.GetArguments()) {
+		wait = FilesCallWait
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	m.mu.Lock()
 	f := m.onCall

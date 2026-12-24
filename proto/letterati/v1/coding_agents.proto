@@ -127,6 +127,8 @@ message OpenCodingRoomRequest {
   // message is for it then, and it hands on what is to be done. It fails with
   // FailedPrecondition when there is no such agent awake.
   string agent_id = 9;
+  // As in SayRequest.
+  repeated string file_ids = 10;
 }
 
 message OpenCodingRoomResponse {}

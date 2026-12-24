@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/im/imtest"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/vault"
 )
 
@@ -38,23 +39,27 @@ var there = im.Person{ID: "kim", Name: "Kim", Handle: "kim_k"}
 
 func newMessaging(t *testing.T, names ...string) *messaging {
 	t.Helper()
-	w := newWorld(t)
-	w.stop()
-	m := &messaging{}
+	return newHouse(t, names...).messaging()
+}
+
+// messaging starts the core again with two platforms.
+func (h *house) messaging() *messaging {
+	h.t.Helper()
+	h.stop()
+	m := &messaging{house: h}
 	m.carrier, m.pigeon = imtest.Two()
-	w.adapters = map[string]im.Adapter{"carrier": m.carrier, "pigeon": m.pigeon}
+	h.adapters = map[string]im.Adapter{"carrier": m.carrier, "pigeon": m.pigeon}
 	var err error
-	if w.secrets, err = vault.Open(filepath.Join(t.TempDir(), "key"), slog.New(slog.DiscardHandler)); err != nil {
-		t.Fatal(err)
+	if h.secrets, err = vault.Open(filepath.Join(h.t.TempDir(), "key"), slog.New(slog.DiscardHandler)); err != nil {
+		h.t.Fatal(err)
 	}
-	w.run()
-	m.house = w.house(names...)
 	m.before = func(context.Context, string, llm.Request) error {
 		if m.atTheWeb.Load() {
 			m.present()
 		}
 		return nil
 	}
+	h.run()
 	m.undisturbed()
 	return m
 }
@@ -135,6 +140,45 @@ func TestATalkOnAPlatform(t *testing.T) {
 	}
 	if got := sent(m.carrier.Sent("Ada")); strings.Contains(got, "web as well") {
 		t.Errorf("sent %s", got)
+	}
+}
+
+// Files do not get to a platform yet. The user learns there that there are some,
+// and the agent that this is all.
+func TestFilesAreOnTheWebOnly(t *testing.T) {
+	w := newWorkshop(t, "Ada")
+	w.Attach()
+	w.gives("Ada", space.Authorized)
+	w.Machine.Root("echo one > " + w.Machine.Home + "/a.txt")
+	m := w.messaging()
+	m.connect("Ada", "pigeon", &there)
+	home := m.home("Ada").Conversation
+	const line = "Sent by Ada, to be seen in Letterati on the web: a.txt"
+	const only = " The files themselves are on the web only: on Pigeon the core just names them and says where to see them."
+	hears := func(asked, text string, ask func(), wantSent, wantTold string) {
+		t.Helper()
+		before := len(m.pigeon.Sent("Ada"))
+		m.mind("Ada", "home: "+asked, sayWith(text, "a.txt"))
+		ask()
+		m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
+		m.passed()
+		m.until("it is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
+		if got := sent(m.pigeon.Sent("Ada")[before:]); got != wantSent {
+			t.Errorf("%s: sent %s", asked, got)
+		}
+		if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, wantTold+" Do not say it again") {
+			t.Errorf("%s: told %q", asked, got)
+		}
+	}
+	pigeon := func(asked string) func() { return func() { m.pigeon.Write("Ada", incoming(asked, asked)) } }
+	web := func(asked string) func() { return func() { m.tells(home, asked) } }
+	hears("Send it.", "Here it is.", pigeon("Send it."), "Here it is.|"+line, "Said. It is being sent to Kim on Pigeon, and stands on the web as well."+only)
+	hears("Without a word.", "", pigeon("Without a word."), line, "Said. It is being sent to Kim on Pigeon, and stands on the web as well."+only)
+	hears("I am off.", "", web("I am off."), line, "Said. Since Kim is not at the web now, it is being sent to Pigeon too."+only)
+	m.atTheWeb.Store(true)
+	hears("I am here.", "", web("I am here."), "", "Said, on the web only, since Kim is there now.")
+	if got := m.sent(home); got != "a.txt|a.txt|a.txt|a.txt" {
+		t.Errorf("on the web %s", got)
 	}
 }
 
