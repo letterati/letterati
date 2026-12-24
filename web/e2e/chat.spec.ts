@@ -74,6 +74,38 @@ test("two pages talk with the agent, which may also say nothing", async ({ page,
   provider.close()
 })
 
+test("what an agent writes in Markdown is set, and what the user writes stays", async ({
+  page,
+}) => {
+  const provider = await connected(page)
+  provider.will({
+    calls: [
+      [
+        "say",
+        {
+          text: "Two **things** came.\nThe second is `late`.\n\n- a letter\n- a map\n\n| Post | Days |\n|---|--:|\n| Geneva | 3 |\n\n```sh\nls letters\n```\n\n![A map](https://example.org/map.png)",
+        },
+      ],
+    ],
+  })
+  await box(page).fill("What came with the **post**?")
+  await box(page).press("Enter")
+  await expect(log(page).getByText("What came with the **post**?")).toBeVisible()
+  const said = log(page).getByRole("article").filter({ hasText: "came." }).last()
+  await expect(said.locator("strong")).toHaveText("things")
+  await expect(said.getByRole("listitem")).toHaveText(["a letter", "a map"])
+  await expect(said.getByRole("cell", { name: "Geneva" })).toBeVisible()
+  await expect(said.getByText("ls letters")).toBeVisible()
+  // The line break is seen.
+  await expect(said.locator("p").first()).toHaveText("Two things came.\nThe second is late.", {
+    useInnerText: true,
+  })
+  // Loading it would tell its host who reads this.
+  await expect(said.getByRole("img", { name: "A map" })).toHaveCount(0)
+  await expect(said.getByRole("link", { name: "A map" })).toBeVisible()
+  provider.close()
+})
+
 test("what the core did not hear is kept, and sent again once", async ({ page }) => {
   const provider = await connected(page)
   await page.route(/ConversationService\/Say$/, (route) => route.abort())

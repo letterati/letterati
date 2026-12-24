@@ -118,12 +118,13 @@ const options: MarkdownToJSX.Options = {
   wrapper: null,
 }
 
-/** What a coding agent wrote, set as an article. It is the word of a stranger:
- * no HTML of its own, nothing loaded from anywhere, and links only to the
- * web. */
+/** What an agent or a coding agent wrote, set as an article. It is the word of a
+ * stranger: no HTML of its own, nothing loaded from anywhere, and links only to
+ * the web. A single line break stays one, as whoever writes in a chat means it;
+ * Markdown alone would make a space of it. */
 export const Article = memo(function Article({ children }: { children: string }) {
   return (
-    <div className="message grid grid-cols-[minmax(0,1fr)] gap-3 wrap-anywhere *:max-w-[46em]">
+    <div className="message grid grid-cols-[minmax(0,1fr)] gap-3 wrap-anywhere whitespace-pre-line *:max-w-[46em]">
       {astToJSX(whole(parser(eased(plain(children)), options)), options)}
     </div>
   )
