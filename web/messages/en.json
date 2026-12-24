@@ -737,7 +737,7 @@
   "compatible_checking": "Checking the address",
   "compatible_disconnect": "The address and the key are deleted. To use it again you will have to enter them again.",
   "compatible_lost": "Has to be connected again",
-  "compatible_name": "A name for this service",
+  "compatible_name": "Provider name",
   "compatible_name_example": "DeepSeek, for example",
   "compatible_name_missing": "Give it a name, to tell it from the others.",
   "compatible_url": "API address",
