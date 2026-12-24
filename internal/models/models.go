@@ -48,29 +48,18 @@ var ErrNoSearch = errors.New("this model cannot search the web")
 // ErrBaseURL means that a base URL cannot be one.
 var ErrBaseURL = errors.New("a base URL is a full http or https address, without a query")
 
-// ErrCompatible means that a compatible provider lacks a name, or that its models
-// take too little for an agent.
-var ErrCompatible = fmt.Errorf("a compatible provider has a name of at most %d characters, and models that take %d tokens or more", maxName, SmallestContext)
+// ErrCompatible means that a compatible provider lacks a name.
+var ErrCompatible = fmt.Errorf("a compatible provider has a name of at most %d characters", maxName)
 
-const (
-	maxName = 60
-	// SmallestContext is how many tokens a model has to take. The instructions
-	// and tools of an agent with Spaces and rooms have about 6,500 and its memory
-	// list up to 10,000. What is left has to hold a reply, the latest summaries,
-	// and enough of a conversation that it can go on for a while before it is
-	// summed up again; a test in internal/wake counts it. Models are mostly set to
-	// this or to half of it, and with half a full list would not fit.
-	SmallestContext = 32_000
-)
+const maxName = 60
 
 // Provider is one that is connected.
 type Provider struct {
 	ID      string
 	Account string
 	BaseURL string
-	// Name and Context are those of a compatible one; see Compatible.
-	Name    string
-	Context int
+	// Name is what the user calls a compatible one.
+	Name string
 	// Lost says that a compatible one's key no longer opens. Everything else
 	// about it is known, so it is still there to be connected again.
 	Lost bool
@@ -130,7 +119,7 @@ func (s *Service) Providers(ctx context.Context) ([]Provider, error) {
 				continue
 			}
 		}
-		out = append(out, Provider{ID: r.ID, Account: r.Account, BaseURL: r.BaseURL, Name: r.Name, Context: int(r.ContextLength), Lost: lost != nil})
+		out = append(out, Provider{ID: r.ID, Account: r.Account, BaseURL: r.BaseURL, Name: r.Name, Lost: lost != nil})
 	}
 	return out, nil
 }
@@ -221,7 +210,7 @@ func (s *Service) Target(ctx context.Context, agent uuid.UUID, usage string) (ll
 	if err != nil {
 		return llm.Target{}, fmt.Errorf("read the model of agent %s: %w", agent, err)
 	}
-	return llm.Target{Provider: r.Provider, Model: r.Model, Context: int(r.ContextLength)}, nil
+	return llm.Target{Provider: r.Provider, Model: r.Model, Context: Length{Listed: int(r.Listed), Said: int(r.Said)}.context()}, nil
 }
 
 // SearchTarget is the model that searches the web for an agent: the one chosen for
@@ -277,7 +266,8 @@ func (s *Service) SetOwn(ctx context.Context, agent uuid.UUID, usage string, t *
 	return SetOwn(ctx, s.pool, agent, usage, t)
 }
 
-// SetOwn is the Service's, within a transaction, and so without a try.
+// SetOwn is the Service's, within a transaction, and so without a try. Whoever
+// calls it has seen to that before (Tried).
 func SetOwn(ctx context.Context, db dbq.DBTX, agent uuid.UUID, usage string, t *llm.Target) error {
 	q := dbq.New(db)
 	if t == nil {

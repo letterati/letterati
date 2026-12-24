@@ -181,9 +181,7 @@ export function FirstModel({
       )}
       {way === "login" && <ChatGPT close={close} connected={useLogin} />}
       {way === "key" && <AnyKey close={close} connected={use} />}
-      {way === "compatible" && data && (
-        <Compatible least={data.smallestContext} close={close} connected={name} />
-      )}
+      {way === "compatible" && <Compatible close={close} connected={name} />}
     </section>
   )
 }

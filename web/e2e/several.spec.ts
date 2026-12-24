@@ -1,5 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test"
 
+import { computer } from "./computer"
 import { connected } from "./openrouter"
 import { session } from "./session"
 
@@ -153,6 +154,41 @@ test("there is a model for all, and one for each", async ({ page }) => {
   await model(page, "Ferney").click()
   await page.getByRole("option", { name: "Default (swift-2)" }).click()
   await expect(model(page, "Ferney")).toHaveValue("Default (swift-2)")
+  provider.close()
+})
+
+test("agents that share a model share how much it takes", async ({ page }) => {
+  const provider = await connected(page)
+  const rack = await computer([{ id: "goose", context_length: 131_072 }])
+  await page.goto("/admin/models")
+  const add = page.getByRole("group", { name: "OpenAI-compatible API" })
+  await add.getByRole("button", { name: "Connect" }).click()
+  await add.getByLabel("A name for this service").fill("The rack")
+  await add.getByLabel("API address").fill(rack.url)
+  await add.getByRole("button", { name: "Connect" }).click()
+  const length = page.getByLabel("Context length")
+  for (const [i, name] of ["Ferney", "Voltaire"].entries()) {
+    // oxlint-disable no-await-in-loop -- one after the other, as anybody would
+    await model(page, name).fill("goose")
+    await page.getByRole("option", { name: "goose" }).click()
+    await expect(length).toHaveCount(i + 1)
+    // oxlint-enable no-await-in-loop
+  }
+  await length.first().fill("64000")
+  await length.first().press("Enter")
+  await expect(length.last()).toHaveValue("64000")
+  await length.last().fill("")
+  await length.last().press("Enter")
+  await expect(length.first()).toHaveValue("")
+  await expect(length.first()).toHaveAttribute("placeholder", "131,072")
+
+  // The others are told by their provider, and nobody is asked.
+  const service = page.getByRole("group", { name: "The rack" })
+  await service.getByRole("button", { name: "Disconnect" }).click()
+  await service.getByRole("button", { name: "Disconnect The rack" }).click()
+  await expect(model(page, "Voltaire")).toHaveValue(/^Default/)
+  await expect(length).toHaveCount(0)
+  rack.close()
   provider.close()
 })
 

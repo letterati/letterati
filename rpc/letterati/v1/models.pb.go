@@ -38,6 +38,8 @@ const (
 	// A compatible provider has no such model, or the model calls no tools.
 	ModelProblem_KIND_NO_MODEL ModelProblem_Kind = 7
 	ModelProblem_KIND_NO_TOOLS ModelProblem_Kind = 8
+	// By the provider's list the model takes less than an agent needs.
+	ModelProblem_KIND_TOO_SMALL ModelProblem_Kind = 9
 )
 
 // Enum value maps for ModelProblem_Kind.
@@ -52,6 +54,7 @@ var (
 		6: "KIND_BAD_REQUEST",
 		7: "KIND_NO_MODEL",
 		8: "KIND_NO_TOOLS",
+		9: "KIND_TOO_SMALL",
 	}
 	ModelProblem_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED":   0,
@@ -63,6 +66,7 @@ var (
 		"KIND_BAD_REQUEST":   6,
 		"KIND_NO_MODEL":      7,
 		"KIND_NO_TOOLS":      8,
+		"KIND_TOO_SMALL":     9,
 	}
 )
 
@@ -90,7 +94,7 @@ func (x ModelProblem_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ModelProblem_Kind.Descriptor instead.
 func (ModelProblem_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{20, 0}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{23, 0}
 }
 
 type GetModelsRequest struct {
@@ -138,8 +142,10 @@ type GetModelsResponse struct {
 	Usages []*Usage `protobuf:"bytes,2,rep,name=usages,proto3" json:"usages,omitempty"`
 	// How many tokens a compatible provider's models have to take.
 	SmallestContext int32 `protobuf:"varint,3,opt,name=smallest_context,json=smallestContext,proto3" json:"smallest_context,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Those of compatible providers' models, as far as anything is known of them.
+	Lengths       []*ModelLength `protobuf:"bytes,4,rep,name=lengths,proto3" json:"lengths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetModelsResponse) Reset() {
@@ -193,6 +199,13 @@ func (x *GetModelsResponse) GetSmallestContext() int32 {
 	return 0
 }
 
+func (x *GetModelsResponse) GetLengths() []*ModelLength {
+	if x != nil {
+		return x.Lengths
+	}
+	return nil
+}
+
 type Provider struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// "chatgpt", "anthropic", "openai", "gemini" or "openrouter", or the id that
@@ -202,12 +215,10 @@ type Provider struct {
 	// Whose account it is, where the provider says.
 	Account string `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`
 	// In place of the provider's own address.
-	BaseUrl string `protobuf:"bytes,4,opt,name=base_url,json=baseUrl,proto3" json:"base_url,omitempty"`
-	// Only a compatible one has these: what the user calls it, and how many tokens
-	// its models take, or 0 when they did not say.
-	Compatible    bool   `protobuf:"varint,5,opt,name=compatible,proto3" json:"compatible,omitempty"`
+	BaseUrl    string `protobuf:"bytes,4,opt,name=base_url,json=baseUrl,proto3" json:"base_url,omitempty"`
+	Compatible bool   `protobuf:"varint,5,opt,name=compatible,proto3" json:"compatible,omitempty"`
+	// What the user calls it. Only a compatible one has this.
 	Name          string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
-	ContextLength int32  `protobuf:"varint,7,opt,name=context_length,json=contextLength,proto3" json:"context_length,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -284,9 +295,73 @@ func (x *Provider) GetName() string {
 	return ""
 }
 
-func (x *Provider) GetContextLength() int32 {
+// How many tokens a model takes; 0 where it is not known.
+type ModelLength struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Provider string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Model    string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	// What the provider's list said when the model was last chosen.
+	Listed int32 `protobuf:"varint,3,opt,name=listed,proto3" json:"listed,omitempty"`
+	// What the user says, which goes before that.
+	Said          int32 `protobuf:"varint,4,opt,name=said,proto3" json:"said,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModelLength) Reset() {
+	*x = ModelLength{}
+	mi := &file_letterati_v1_models_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelLength) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelLength) ProtoMessage() {}
+
+func (x *ModelLength) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_models_proto_msgTypes[3]
 	if x != nil {
-		return x.ContextLength
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelLength.ProtoReflect.Descriptor instead.
+func (*ModelLength) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ModelLength) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *ModelLength) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *ModelLength) GetListed() int32 {
+	if x != nil {
+		return x.Listed
+	}
+	return 0
+}
+
+func (x *ModelLength) GetSaid() int32 {
+	if x != nil {
+		return x.Said
 	}
 	return 0
 }
@@ -304,7 +379,7 @@ type Usage struct {
 
 func (x *Usage) Reset() {
 	*x = Usage{}
-	mi := &file_letterati_v1_models_proto_msgTypes[3]
+	mi := &file_letterati_v1_models_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -316,7 +391,7 @@ func (x *Usage) String() string {
 func (*Usage) ProtoMessage() {}
 
 func (x *Usage) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[3]
+	mi := &file_letterati_v1_models_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -329,7 +404,7 @@ func (x *Usage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Usage.ProtoReflect.Descriptor instead.
 func (*Usage) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{3}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Usage) GetId() string {
@@ -364,7 +439,7 @@ type ConnectRequest struct {
 
 func (x *ConnectRequest) Reset() {
 	*x = ConnectRequest{}
-	mi := &file_letterati_v1_models_proto_msgTypes[4]
+	mi := &file_letterati_v1_models_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -376,7 +451,7 @@ func (x *ConnectRequest) String() string {
 func (*ConnectRequest) ProtoMessage() {}
 
 func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[4]
+	mi := &file_letterati_v1_models_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -389,7 +464,7 @@ func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectRequest.ProtoReflect.Descriptor instead.
 func (*ConnectRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{4}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ConnectRequest) GetProvider() string {
@@ -421,7 +496,7 @@ type ConnectResponse struct {
 
 func (x *ConnectResponse) Reset() {
 	*x = ConnectResponse{}
-	mi := &file_letterati_v1_models_proto_msgTypes[5]
+	mi := &file_letterati_v1_models_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -433,7 +508,7 @@ func (x *ConnectResponse) String() string {
 func (*ConnectResponse) ProtoMessage() {}
 
 func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[5]
+	mi := &file_letterati_v1_models_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -446,7 +521,7 @@ func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectResponse.ProtoReflect.Descriptor instead.
 func (*ConnectResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{5}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{6}
 }
 
 type ConnectCompatibleRequest struct {
@@ -457,14 +532,13 @@ type ConnectCompatibleRequest struct {
 	BaseUrl string `protobuf:"bytes,3,opt,name=base_url,json=baseUrl,proto3" json:"base_url,omitempty"`
 	// Empty for a server that wants none; absent to keep the one there is.
 	Key           *string `protobuf:"bytes,4,opt,name=key,proto3,oneof" json:"key,omitempty"`
-	ContextLength int32   `protobuf:"varint,5,opt,name=context_length,json=contextLength,proto3" json:"context_length,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ConnectCompatibleRequest) Reset() {
 	*x = ConnectCompatibleRequest{}
-	mi := &file_letterati_v1_models_proto_msgTypes[6]
+	mi := &file_letterati_v1_models_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -476,7 +550,7 @@ func (x *ConnectCompatibleRequest) String() string {
 func (*ConnectCompatibleRequest) ProtoMessage() {}
 
 func (x *ConnectCompatibleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[6]
+	mi := &file_letterati_v1_models_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -489,7 +563,7 @@ func (x *ConnectCompatibleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectCompatibleRequest.ProtoReflect.Descriptor instead.
 func (*ConnectCompatibleRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{6}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ConnectCompatibleRequest) GetId() string {
@@ -520,13 +594,6 @@ func (x *ConnectCompatibleRequest) GetKey() string {
 	return ""
 }
 
-func (x *ConnectCompatibleRequest) GetContextLength() int32 {
-	if x != nil {
-		return x.ContextLength
-	}
-	return 0
-}
-
 type ConnectCompatibleResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -536,7 +603,7 @@ type ConnectCompatibleResponse struct {
 
 func (x *ConnectCompatibleResponse) Reset() {
 	*x = ConnectCompatibleResponse{}
-	mi := &file_letterati_v1_models_proto_msgTypes[7]
+	mi := &file_letterati_v1_models_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -548,7 +615,7 @@ func (x *ConnectCompatibleResponse) String() string {
 func (*ConnectCompatibleResponse) ProtoMessage() {}
 
 func (x *ConnectCompatibleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[7]
+	mi := &file_letterati_v1_models_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -561,7 +628,7 @@ func (x *ConnectCompatibleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectCompatibleResponse.ProtoReflect.Descriptor instead.
 func (*ConnectCompatibleResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{7}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ConnectCompatibleResponse) GetId() string {
@@ -579,7 +646,7 @@ type StartChatGPTLoginRequest struct {
 
 func (x *StartChatGPTLoginRequest) Reset() {
 	*x = StartChatGPTLoginRequest{}
-	mi := &file_letterati_v1_models_proto_msgTypes[8]
+	mi := &file_letterati_v1_models_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -591,7 +658,7 @@ func (x *StartChatGPTLoginRequest) String() string {
 func (*StartChatGPTLoginRequest) ProtoMessage() {}
 
 func (x *StartChatGPTLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[8]
+	mi := &file_letterati_v1_models_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -604,7 +671,7 @@ func (x *StartChatGPTLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartChatGPTLoginRequest.ProtoReflect.Descriptor instead.
 func (*StartChatGPTLoginRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{8}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{9}
 }
 
 type StartChatGPTLoginResponse struct {
@@ -616,7 +683,7 @@ type StartChatGPTLoginResponse struct {
 
 func (x *StartChatGPTLoginResponse) Reset() {
 	*x = StartChatGPTLoginResponse{}
-	mi := &file_letterati_v1_models_proto_msgTypes[9]
+	mi := &file_letterati_v1_models_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -628,7 +695,7 @@ func (x *StartChatGPTLoginResponse) String() string {
 func (*StartChatGPTLoginResponse) ProtoMessage() {}
 
 func (x *StartChatGPTLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[9]
+	mi := &file_letterati_v1_models_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -641,7 +708,7 @@ func (x *StartChatGPTLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartChatGPTLoginResponse.ProtoReflect.Descriptor instead.
 func (*StartChatGPTLoginResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{9}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *StartChatGPTLoginResponse) GetAuthorizeUrl() string {
@@ -661,7 +728,7 @@ type FinishChatGPTLoginRequest struct {
 
 func (x *FinishChatGPTLoginRequest) Reset() {
 	*x = FinishChatGPTLoginRequest{}
-	mi := &file_letterati_v1_models_proto_msgTypes[10]
+	mi := &file_letterati_v1_models_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -673,7 +740,7 @@ func (x *FinishChatGPTLoginRequest) String() string {
 func (*FinishChatGPTLoginRequest) ProtoMessage() {}
 
 func (x *FinishChatGPTLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[10]
+	mi := &file_letterati_v1_models_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -686,7 +753,7 @@ func (x *FinishChatGPTLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishChatGPTLoginRequest.ProtoReflect.Descriptor instead.
 func (*FinishChatGPTLoginRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{10}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *FinishChatGPTLoginRequest) GetCallbackUrl() string {
@@ -704,7 +771,7 @@ type FinishChatGPTLoginResponse struct {
 
 func (x *FinishChatGPTLoginResponse) Reset() {
 	*x = FinishChatGPTLoginResponse{}
-	mi := &file_letterati_v1_models_proto_msgTypes[11]
+	mi := &file_letterati_v1_models_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -716,7 +783,7 @@ func (x *FinishChatGPTLoginResponse) String() string {
 func (*FinishChatGPTLoginResponse) ProtoMessage() {}
 
 func (x *FinishChatGPTLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[11]
+	mi := &file_letterati_v1_models_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -729,7 +796,7 @@ func (x *FinishChatGPTLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishChatGPTLoginResponse.ProtoReflect.Descriptor instead.
 func (*FinishChatGPTLoginResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{11}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{12}
 }
 
 type DisconnectRequest struct {
@@ -741,7 +808,7 @@ type DisconnectRequest struct {
 
 func (x *DisconnectRequest) Reset() {
 	*x = DisconnectRequest{}
-	mi := &file_letterati_v1_models_proto_msgTypes[12]
+	mi := &file_letterati_v1_models_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -753,7 +820,7 @@ func (x *DisconnectRequest) String() string {
 func (*DisconnectRequest) ProtoMessage() {}
 
 func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[12]
+	mi := &file_letterati_v1_models_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -766,7 +833,7 @@ func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{12}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DisconnectRequest) GetProvider() string {
@@ -784,7 +851,7 @@ type DisconnectResponse struct {
 
 func (x *DisconnectResponse) Reset() {
 	*x = DisconnectResponse{}
-	mi := &file_letterati_v1_models_proto_msgTypes[13]
+	mi := &file_letterati_v1_models_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -796,7 +863,7 @@ func (x *DisconnectResponse) String() string {
 func (*DisconnectResponse) ProtoMessage() {}
 
 func (x *DisconnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[13]
+	mi := &file_letterati_v1_models_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -809,7 +876,7 @@ func (x *DisconnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectResponse.ProtoReflect.Descriptor instead.
 func (*DisconnectResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{13}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{14}
 }
 
 type ListProviderModelsRequest struct {
@@ -821,7 +888,7 @@ type ListProviderModelsRequest struct {
 
 func (x *ListProviderModelsRequest) Reset() {
 	*x = ListProviderModelsRequest{}
-	mi := &file_letterati_v1_models_proto_msgTypes[14]
+	mi := &file_letterati_v1_models_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -833,7 +900,7 @@ func (x *ListProviderModelsRequest) String() string {
 func (*ListProviderModelsRequest) ProtoMessage() {}
 
 func (x *ListProviderModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[14]
+	mi := &file_letterati_v1_models_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -846,7 +913,7 @@ func (x *ListProviderModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProviderModelsRequest.ProtoReflect.Descriptor instead.
 func (*ListProviderModelsRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{14}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListProviderModelsRequest) GetProvider() string {
@@ -866,7 +933,7 @@ type ListProviderModelsResponse struct {
 
 func (x *ListProviderModelsResponse) Reset() {
 	*x = ListProviderModelsResponse{}
-	mi := &file_letterati_v1_models_proto_msgTypes[15]
+	mi := &file_letterati_v1_models_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -878,7 +945,7 @@ func (x *ListProviderModelsResponse) String() string {
 func (*ListProviderModelsResponse) ProtoMessage() {}
 
 func (x *ListProviderModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[15]
+	mi := &file_letterati_v1_models_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -891,7 +958,7 @@ func (x *ListProviderModelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProviderModelsResponse.ProtoReflect.Descriptor instead.
 func (*ListProviderModelsResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{15}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListProviderModelsResponse) GetModels() []*ListProviderModelsResponse_Model {
@@ -910,7 +977,7 @@ type SetUsageRequest struct {
 
 func (x *SetUsageRequest) Reset() {
 	*x = SetUsageRequest{}
-	mi := &file_letterati_v1_models_proto_msgTypes[16]
+	mi := &file_letterati_v1_models_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -922,7 +989,7 @@ func (x *SetUsageRequest) String() string {
 func (*SetUsageRequest) ProtoMessage() {}
 
 func (x *SetUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[16]
+	mi := &file_letterati_v1_models_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -935,7 +1002,7 @@ func (x *SetUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUsageRequest.ProtoReflect.Descriptor instead.
 func (*SetUsageRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{16}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SetUsageRequest) GetUsage() *Usage {
@@ -953,7 +1020,7 @@ type SetUsageResponse struct {
 
 func (x *SetUsageResponse) Reset() {
 	*x = SetUsageResponse{}
-	mi := &file_letterati_v1_models_proto_msgTypes[17]
+	mi := &file_letterati_v1_models_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -965,7 +1032,7 @@ func (x *SetUsageResponse) String() string {
 func (*SetUsageResponse) ProtoMessage() {}
 
 func (x *SetUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[17]
+	mi := &file_letterati_v1_models_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -978,7 +1045,7 @@ func (x *SetUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUsageResponse.ProtoReflect.Descriptor instead.
 func (*SetUsageResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{17}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{18}
 }
 
 type TryModelRequest struct {
@@ -991,7 +1058,7 @@ type TryModelRequest struct {
 
 func (x *TryModelRequest) Reset() {
 	*x = TryModelRequest{}
-	mi := &file_letterati_v1_models_proto_msgTypes[18]
+	mi := &file_letterati_v1_models_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1003,7 +1070,7 @@ func (x *TryModelRequest) String() string {
 func (*TryModelRequest) ProtoMessage() {}
 
 func (x *TryModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[18]
+	mi := &file_letterati_v1_models_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1016,7 +1083,7 @@ func (x *TryModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryModelRequest.ProtoReflect.Descriptor instead.
 func (*TryModelRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{18}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *TryModelRequest) GetProvider() string {
@@ -1041,7 +1108,7 @@ type TryModelResponse struct {
 
 func (x *TryModelResponse) Reset() {
 	*x = TryModelResponse{}
-	mi := &file_letterati_v1_models_proto_msgTypes[19]
+	mi := &file_letterati_v1_models_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1053,7 +1120,7 @@ func (x *TryModelResponse) String() string {
 func (*TryModelResponse) ProtoMessage() {}
 
 func (x *TryModelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[19]
+	mi := &file_letterati_v1_models_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1066,7 +1133,104 @@ func (x *TryModelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryModelResponse.ProtoReflect.Descriptor instead.
 func (*TryModelResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{19}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{20}
+}
+
+type SetModelLengthRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Provider string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Model    string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	// In tokens; 0 goes back to what the provider's list says.
+	Said          int32 `protobuf:"varint,3,opt,name=said,proto3" json:"said,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetModelLengthRequest) Reset() {
+	*x = SetModelLengthRequest{}
+	mi := &file_letterati_v1_models_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetModelLengthRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetModelLengthRequest) ProtoMessage() {}
+
+func (x *SetModelLengthRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_models_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetModelLengthRequest.ProtoReflect.Descriptor instead.
+func (*SetModelLengthRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *SetModelLengthRequest) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *SetModelLengthRequest) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *SetModelLengthRequest) GetSaid() int32 {
+	if x != nil {
+		return x.Said
+	}
+	return 0
+}
+
+type SetModelLengthResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetModelLengthResponse) Reset() {
+	*x = SetModelLengthResponse{}
+	mi := &file_letterati_v1_models_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetModelLengthResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetModelLengthResponse) ProtoMessage() {}
+
+func (x *SetModelLengthResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_models_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetModelLengthResponse.ProtoReflect.Descriptor instead.
+func (*SetModelLengthResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{22}
 }
 
 // ModelProblem says why a provider did not do what it was asked to.
@@ -1084,7 +1248,7 @@ type ModelProblem struct {
 
 func (x *ModelProblem) Reset() {
 	*x = ModelProblem{}
-	mi := &file_letterati_v1_models_proto_msgTypes[20]
+	mi := &file_letterati_v1_models_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1260,7 @@ func (x *ModelProblem) String() string {
 func (*ModelProblem) ProtoMessage() {}
 
 func (x *ModelProblem) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[20]
+	mi := &file_letterati_v1_models_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1273,7 @@ func (x *ModelProblem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelProblem.ProtoReflect.Descriptor instead.
 func (*ModelProblem) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{20}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ModelProblem) GetKind() ModelProblem_Kind {
@@ -1152,7 +1316,7 @@ type ListProviderModelsResponse_Model struct {
 
 func (x *ListProviderModelsResponse_Model) Reset() {
 	*x = ListProviderModelsResponse_Model{}
-	mi := &file_letterati_v1_models_proto_msgTypes[21]
+	mi := &file_letterati_v1_models_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1164,7 +1328,7 @@ func (x *ListProviderModelsResponse_Model) String() string {
 func (*ListProviderModelsResponse_Model) ProtoMessage() {}
 
 func (x *ListProviderModelsResponse_Model) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_models_proto_msgTypes[21]
+	mi := &file_letterati_v1_models_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1177,7 +1341,7 @@ func (x *ListProviderModelsResponse_Model) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProviderModelsResponse_Model.ProtoReflect.Descriptor instead.
 func (*ListProviderModelsResponse_Model) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_models_proto_rawDescGZIP(), []int{15, 0}
+	return file_letterati_v1_models_proto_rawDescGZIP(), []int{16, 0}
 }
 
 func (x *ListProviderModelsResponse_Model) GetId() string {
@@ -1206,11 +1370,12 @@ var File_letterati_v1_models_proto protoreflect.FileDescriptor
 const file_letterati_v1_models_proto_rawDesc = "" +
 	"\n" +
 	"\x19letterati/v1/models.proto\x12\fletterati.v1\"\x12\n" +
-	"\x10GetModelsRequest\"\xa1\x01\n" +
+	"\x10GetModelsRequest\"\xd6\x01\n" +
 	"\x11GetModelsResponse\x124\n" +
 	"\tproviders\x18\x01 \x03(\v2\x16.letterati.v1.ProviderR\tproviders\x12+\n" +
 	"\x06usages\x18\x02 \x03(\v2\x13.letterati.v1.UsageR\x06usages\x12)\n" +
-	"\x10smallest_context\x18\x03 \x01(\x05R\x0fsmallestContext\"\xc8\x01\n" +
+	"\x10smallest_context\x18\x03 \x01(\x05R\x0fsmallestContext\x123\n" +
+	"\alengths\x18\x04 \x03(\v2\x19.letterati.v1.ModelLengthR\alengths\"\xb7\x01\n" +
 	"\bProvider\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tconnected\x18\x02 \x01(\bR\tconnected\x12\x18\n" +
@@ -1219,8 +1384,12 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\n" +
 	"compatible\x18\x05 \x01(\bR\n" +
 	"compatible\x12\x12\n" +
-	"\x04name\x18\x06 \x01(\tR\x04name\x12%\n" +
-	"\x0econtext_length\x18\a \x01(\x05R\rcontextLength\"I\n" +
+	"\x04name\x18\x06 \x01(\tR\x04nameJ\x04\b\a\x10\bR\x0econtext_length\"k\n" +
+	"\vModelLength\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
+	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +
+	"\x06listed\x18\x03 \x01(\x05R\x06listed\x12\x12\n" +
+	"\x04said\x18\x04 \x01(\x05R\x04said\"I\n" +
 	"\x05Usage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x14\n" +
@@ -1229,14 +1398,13 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x19\n" +
 	"\bbase_url\x18\x03 \x01(\tR\abaseUrl\"\x11\n" +
-	"\x0fConnectResponse\"\x9f\x01\n" +
+	"\x0fConnectResponse\"\x8e\x01\n" +
 	"\x18ConnectCompatibleRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x19\n" +
 	"\bbase_url\x18\x03 \x01(\tR\abaseUrl\x12\x15\n" +
-	"\x03key\x18\x04 \x01(\tH\x00R\x03key\x88\x01\x01\x12%\n" +
-	"\x0econtext_length\x18\x05 \x01(\x05R\rcontextLengthB\x06\n" +
-	"\x04_key\"+\n" +
+	"\x03key\x18\x04 \x01(\tH\x00R\x03key\x88\x01\x01B\x06\n" +
+	"\x04_keyJ\x04\b\x05\x10\x06R\x0econtext_length\"+\n" +
 	"\x19ConnectCompatibleResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x1a\n" +
 	"\x18StartChatGPTLoginRequest\"@\n" +
@@ -1262,12 +1430,17 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\x0fTryModelRequest\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\"\x12\n" +
-	"\x10TryModelResponse\"\xdb\x02\n" +
+	"\x10TryModelResponse\"]\n" +
+	"\x15SetModelLengthRequest\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
+	"\x05model\x18\x02 \x01(\tR\x05model\x12\x12\n" +
+	"\x04said\x18\x03 \x01(\x05R\x04said\"\x18\n" +
+	"\x16SetModelLengthResponse\"\xef\x02\n" +
 	"\fModelProblem\x123\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1f.letterati.v1.ModelProblem.KindR\x04kind\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12#\n" +
-	"\rprovider_name\x18\x04 \x01(\tR\fproviderName\"\xbc\x01\n" +
+	"\rprovider_name\x18\x04 \x01(\tR\fproviderName\"\xd0\x01\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12KIND_NOT_CONNECTED\x10\x01\x12\r\n" +
@@ -1278,7 +1451,8 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\x10KIND_UNAVAILABLE\x10\x05\x12\x14\n" +
 	"\x10KIND_BAD_REQUEST\x10\x06\x12\x11\n" +
 	"\rKIND_NO_MODEL\x10\a\x12\x11\n" +
-	"\rKIND_NO_TOOLS\x10\b2\xa9\x06\n" +
+	"\rKIND_NO_TOOLS\x10\b\x12\x12\n" +
+	"\x0eKIND_TOO_SMALL\x10\t2\x86\a\n" +
 	"\fModelService\x12L\n" +
 	"\tGetModels\x12\x1e.letterati.v1.GetModelsRequest\x1a\x1f.letterati.v1.GetModelsResponse\x12F\n" +
 	"\aConnect\x12\x1c.letterati.v1.ConnectRequest\x1a\x1d.letterati.v1.ConnectResponse\x12d\n" +
@@ -1289,7 +1463,8 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"Disconnect\x12\x1f.letterati.v1.DisconnectRequest\x1a .letterati.v1.DisconnectResponse\x12g\n" +
 	"\x12ListProviderModels\x12'.letterati.v1.ListProviderModelsRequest\x1a(.letterati.v1.ListProviderModelsResponse\x12I\n" +
 	"\bSetUsage\x12\x1d.letterati.v1.SetUsageRequest\x1a\x1e.letterati.v1.SetUsageResponse\x12I\n" +
-	"\bTryModel\x12\x1d.letterati.v1.TryModelRequest\x1a\x1e.letterati.v1.TryModelResponseB\xad\x01\n" +
+	"\bTryModel\x12\x1d.letterati.v1.TryModelRequest\x1a\x1e.letterati.v1.TryModelResponse\x12[\n" +
+	"\x0eSetModelLength\x12#.letterati.v1.SetModelLengthRequest\x1a$.letterati.v1.SetModelLengthResponseB\xad\x01\n" +
 	"\x10com.letterati.v1B\vModelsProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
 var (
@@ -1305,61 +1480,67 @@ func file_letterati_v1_models_proto_rawDescGZIP() []byte {
 }
 
 var file_letterati_v1_models_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_letterati_v1_models_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_letterati_v1_models_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_letterati_v1_models_proto_goTypes = []any{
 	(ModelProblem_Kind)(0),                   // 0: letterati.v1.ModelProblem.Kind
 	(*GetModelsRequest)(nil),                 // 1: letterati.v1.GetModelsRequest
 	(*GetModelsResponse)(nil),                // 2: letterati.v1.GetModelsResponse
 	(*Provider)(nil),                         // 3: letterati.v1.Provider
-	(*Usage)(nil),                            // 4: letterati.v1.Usage
-	(*ConnectRequest)(nil),                   // 5: letterati.v1.ConnectRequest
-	(*ConnectResponse)(nil),                  // 6: letterati.v1.ConnectResponse
-	(*ConnectCompatibleRequest)(nil),         // 7: letterati.v1.ConnectCompatibleRequest
-	(*ConnectCompatibleResponse)(nil),        // 8: letterati.v1.ConnectCompatibleResponse
-	(*StartChatGPTLoginRequest)(nil),         // 9: letterati.v1.StartChatGPTLoginRequest
-	(*StartChatGPTLoginResponse)(nil),        // 10: letterati.v1.StartChatGPTLoginResponse
-	(*FinishChatGPTLoginRequest)(nil),        // 11: letterati.v1.FinishChatGPTLoginRequest
-	(*FinishChatGPTLoginResponse)(nil),       // 12: letterati.v1.FinishChatGPTLoginResponse
-	(*DisconnectRequest)(nil),                // 13: letterati.v1.DisconnectRequest
-	(*DisconnectResponse)(nil),               // 14: letterati.v1.DisconnectResponse
-	(*ListProviderModelsRequest)(nil),        // 15: letterati.v1.ListProviderModelsRequest
-	(*ListProviderModelsResponse)(nil),       // 16: letterati.v1.ListProviderModelsResponse
-	(*SetUsageRequest)(nil),                  // 17: letterati.v1.SetUsageRequest
-	(*SetUsageResponse)(nil),                 // 18: letterati.v1.SetUsageResponse
-	(*TryModelRequest)(nil),                  // 19: letterati.v1.TryModelRequest
-	(*TryModelResponse)(nil),                 // 20: letterati.v1.TryModelResponse
-	(*ModelProblem)(nil),                     // 21: letterati.v1.ModelProblem
-	(*ListProviderModelsResponse_Model)(nil), // 22: letterati.v1.ListProviderModelsResponse.Model
+	(*ModelLength)(nil),                      // 4: letterati.v1.ModelLength
+	(*Usage)(nil),                            // 5: letterati.v1.Usage
+	(*ConnectRequest)(nil),                   // 6: letterati.v1.ConnectRequest
+	(*ConnectResponse)(nil),                  // 7: letterati.v1.ConnectResponse
+	(*ConnectCompatibleRequest)(nil),         // 8: letterati.v1.ConnectCompatibleRequest
+	(*ConnectCompatibleResponse)(nil),        // 9: letterati.v1.ConnectCompatibleResponse
+	(*StartChatGPTLoginRequest)(nil),         // 10: letterati.v1.StartChatGPTLoginRequest
+	(*StartChatGPTLoginResponse)(nil),        // 11: letterati.v1.StartChatGPTLoginResponse
+	(*FinishChatGPTLoginRequest)(nil),        // 12: letterati.v1.FinishChatGPTLoginRequest
+	(*FinishChatGPTLoginResponse)(nil),       // 13: letterati.v1.FinishChatGPTLoginResponse
+	(*DisconnectRequest)(nil),                // 14: letterati.v1.DisconnectRequest
+	(*DisconnectResponse)(nil),               // 15: letterati.v1.DisconnectResponse
+	(*ListProviderModelsRequest)(nil),        // 16: letterati.v1.ListProviderModelsRequest
+	(*ListProviderModelsResponse)(nil),       // 17: letterati.v1.ListProviderModelsResponse
+	(*SetUsageRequest)(nil),                  // 18: letterati.v1.SetUsageRequest
+	(*SetUsageResponse)(nil),                 // 19: letterati.v1.SetUsageResponse
+	(*TryModelRequest)(nil),                  // 20: letterati.v1.TryModelRequest
+	(*TryModelResponse)(nil),                 // 21: letterati.v1.TryModelResponse
+	(*SetModelLengthRequest)(nil),            // 22: letterati.v1.SetModelLengthRequest
+	(*SetModelLengthResponse)(nil),           // 23: letterati.v1.SetModelLengthResponse
+	(*ModelProblem)(nil),                     // 24: letterati.v1.ModelProblem
+	(*ListProviderModelsResponse_Model)(nil), // 25: letterati.v1.ListProviderModelsResponse.Model
 }
 var file_letterati_v1_models_proto_depIdxs = []int32{
 	3,  // 0: letterati.v1.GetModelsResponse.providers:type_name -> letterati.v1.Provider
-	4,  // 1: letterati.v1.GetModelsResponse.usages:type_name -> letterati.v1.Usage
-	22, // 2: letterati.v1.ListProviderModelsResponse.models:type_name -> letterati.v1.ListProviderModelsResponse.Model
-	4,  // 3: letterati.v1.SetUsageRequest.usage:type_name -> letterati.v1.Usage
-	0,  // 4: letterati.v1.ModelProblem.kind:type_name -> letterati.v1.ModelProblem.Kind
-	1,  // 5: letterati.v1.ModelService.GetModels:input_type -> letterati.v1.GetModelsRequest
-	5,  // 6: letterati.v1.ModelService.Connect:input_type -> letterati.v1.ConnectRequest
-	7,  // 7: letterati.v1.ModelService.ConnectCompatible:input_type -> letterati.v1.ConnectCompatibleRequest
-	9,  // 8: letterati.v1.ModelService.StartChatGPTLogin:input_type -> letterati.v1.StartChatGPTLoginRequest
-	11, // 9: letterati.v1.ModelService.FinishChatGPTLogin:input_type -> letterati.v1.FinishChatGPTLoginRequest
-	13, // 10: letterati.v1.ModelService.Disconnect:input_type -> letterati.v1.DisconnectRequest
-	15, // 11: letterati.v1.ModelService.ListProviderModels:input_type -> letterati.v1.ListProviderModelsRequest
-	17, // 12: letterati.v1.ModelService.SetUsage:input_type -> letterati.v1.SetUsageRequest
-	19, // 13: letterati.v1.ModelService.TryModel:input_type -> letterati.v1.TryModelRequest
-	2,  // 14: letterati.v1.ModelService.GetModels:output_type -> letterati.v1.GetModelsResponse
-	6,  // 15: letterati.v1.ModelService.Connect:output_type -> letterati.v1.ConnectResponse
-	8,  // 16: letterati.v1.ModelService.ConnectCompatible:output_type -> letterati.v1.ConnectCompatibleResponse
-	10, // 17: letterati.v1.ModelService.StartChatGPTLogin:output_type -> letterati.v1.StartChatGPTLoginResponse
-	12, // 18: letterati.v1.ModelService.FinishChatGPTLogin:output_type -> letterati.v1.FinishChatGPTLoginResponse
-	14, // 19: letterati.v1.ModelService.Disconnect:output_type -> letterati.v1.DisconnectResponse
-	16, // 20: letterati.v1.ModelService.ListProviderModels:output_type -> letterati.v1.ListProviderModelsResponse
-	18, // 21: letterati.v1.ModelService.SetUsage:output_type -> letterati.v1.SetUsageResponse
-	20, // 22: letterati.v1.ModelService.TryModel:output_type -> letterati.v1.TryModelResponse
-	14, // [14:23] is the sub-list for method output_type
-	5,  // [5:14] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	5,  // 1: letterati.v1.GetModelsResponse.usages:type_name -> letterati.v1.Usage
+	4,  // 2: letterati.v1.GetModelsResponse.lengths:type_name -> letterati.v1.ModelLength
+	25, // 3: letterati.v1.ListProviderModelsResponse.models:type_name -> letterati.v1.ListProviderModelsResponse.Model
+	5,  // 4: letterati.v1.SetUsageRequest.usage:type_name -> letterati.v1.Usage
+	0,  // 5: letterati.v1.ModelProblem.kind:type_name -> letterati.v1.ModelProblem.Kind
+	1,  // 6: letterati.v1.ModelService.GetModels:input_type -> letterati.v1.GetModelsRequest
+	6,  // 7: letterati.v1.ModelService.Connect:input_type -> letterati.v1.ConnectRequest
+	8,  // 8: letterati.v1.ModelService.ConnectCompatible:input_type -> letterati.v1.ConnectCompatibleRequest
+	10, // 9: letterati.v1.ModelService.StartChatGPTLogin:input_type -> letterati.v1.StartChatGPTLoginRequest
+	12, // 10: letterati.v1.ModelService.FinishChatGPTLogin:input_type -> letterati.v1.FinishChatGPTLoginRequest
+	14, // 11: letterati.v1.ModelService.Disconnect:input_type -> letterati.v1.DisconnectRequest
+	16, // 12: letterati.v1.ModelService.ListProviderModels:input_type -> letterati.v1.ListProviderModelsRequest
+	18, // 13: letterati.v1.ModelService.SetUsage:input_type -> letterati.v1.SetUsageRequest
+	20, // 14: letterati.v1.ModelService.TryModel:input_type -> letterati.v1.TryModelRequest
+	22, // 15: letterati.v1.ModelService.SetModelLength:input_type -> letterati.v1.SetModelLengthRequest
+	2,  // 16: letterati.v1.ModelService.GetModels:output_type -> letterati.v1.GetModelsResponse
+	7,  // 17: letterati.v1.ModelService.Connect:output_type -> letterati.v1.ConnectResponse
+	9,  // 18: letterati.v1.ModelService.ConnectCompatible:output_type -> letterati.v1.ConnectCompatibleResponse
+	11, // 19: letterati.v1.ModelService.StartChatGPTLogin:output_type -> letterati.v1.StartChatGPTLoginResponse
+	13, // 20: letterati.v1.ModelService.FinishChatGPTLogin:output_type -> letterati.v1.FinishChatGPTLoginResponse
+	15, // 21: letterati.v1.ModelService.Disconnect:output_type -> letterati.v1.DisconnectResponse
+	17, // 22: letterati.v1.ModelService.ListProviderModels:output_type -> letterati.v1.ListProviderModelsResponse
+	19, // 23: letterati.v1.ModelService.SetUsage:output_type -> letterati.v1.SetUsageResponse
+	21, // 24: letterati.v1.ModelService.TryModel:output_type -> letterati.v1.TryModelResponse
+	23, // 25: letterati.v1.ModelService.SetModelLength:output_type -> letterati.v1.SetModelLengthResponse
+	16, // [16:26] is the sub-list for method output_type
+	6,  // [6:16] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_models_proto_init() }
@@ -1367,14 +1548,14 @@ func file_letterati_v1_models_proto_init() {
 	if File_letterati_v1_models_proto != nil {
 		return
 	}
-	file_letterati_v1_models_proto_msgTypes[6].OneofWrappers = []any{}
+	file_letterati_v1_models_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_models_proto_rawDesc), len(file_letterati_v1_models_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   22,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

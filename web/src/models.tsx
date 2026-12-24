@@ -10,6 +10,7 @@ import {
   api,
   chooseChat,
   chooseSearch,
+  written,
   isCompatible,
   type Model,
   model,
@@ -21,7 +22,6 @@ import {
   useOffers,
 } from "@/lib/models"
 import { m } from "@/paraglide/messages"
-import { getLocale } from "@/paraglide/runtime"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Provider } from "@rpc/letterati/v1/models_pb"
 import { Button, buttonVariants } from "@/ui/button"
@@ -63,9 +63,9 @@ export function ModelSettings() {
             <Offers />
           </div>
           {data.providers.map((p) => (
-            <ProviderRow key={p.id} provider={p} least={data.smallestContext} />
+            <ProviderRow key={p.id} provider={p} />
           ))}
-          <NewCompatible least={data.smallestContext} />
+          <NewCompatible />
         </div>
       )}
     </>
@@ -74,6 +74,7 @@ export function ModelSettings() {
 
 function DefaultModel() {
   const id = useId()
+  const chosen = useModels().data?.usages.find((u) => u.id === "chat")
   return (
     <div className="grid gap-2">
       <ModelPicker
@@ -81,6 +82,7 @@ function DefaultModel() {
         label={<label htmlFor={id}>{m.models_default()}</label>}
         none={<span className="text-muted-foreground">{m.models_none()}</span>}
       />
+      <LengthOf model={chosen} />
     </div>
   )
 }
@@ -101,7 +103,89 @@ function AgentModel({ agent }: { agent: Agent }) {
           </span>
         }
       />
+      <LengthOf model={agent.model} />
     </div>
+  )
+}
+
+/** Asks how much the chosen model takes, where only the user can say: with a
+ * compatible provider. */
+function LengthOf({ model: of }: { model?: Draft["model"] }) {
+  return of && isCompatible(of.provider) ? (
+    <Length key={`${of.provider}/${of.model}`} provider={of.provider} model={of.model} />
+  ) : null
+}
+
+/** How much a model takes, for all that use it. It is kept as soon as one is done
+ * with the field. */
+function Length({ provider, model: of }: { provider: string; model: string }) {
+  const id = useId()
+  const { data } = useModels()
+  const { listed = 0, said = 0 } =
+    data?.lengths.find((l) => l.provider === provider && l.model === of) ?? {}
+  const kept = said ? `${said}` : ""
+  // What is typed and not kept yet.
+  const [typed, setTyped] = useState<string>()
+  const [small, setSmall] = useState(false)
+  const save = useChange((to: string) =>
+    api.setModelLength({ provider, model: of, said: Number(to) }),
+  )
+  const least = written(data?.smallestContext ?? 0)
+
+  function done() {
+    if (typed === undefined || (save.isPending && save.variables === typed)) return
+    if (typed === kept) return setTyped(undefined)
+    const little = !!typed && Number(typed) < (data?.smallestContext ?? 0)
+    setSmall(little)
+    if (!little)
+      save.mutate(typed, {
+        // One may have typed on meanwhile.
+        onSuccess: () => setTyped((now) => (now === typed ? undefined : now)),
+      })
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        done()
+      }}
+      className="grid gap-1"
+    >
+      <Field data-invalid={small || undefined} className="gap-1">
+        <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <label htmlFor={id} className="ui text-muted-foreground">
+            {m.compatible_context()}
+          </label>
+          <Input
+            id={id}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={listed ? written(listed) : undefined}
+            value={typed ?? kept}
+            onChange={(e) => {
+              setTyped(e.target.value.replace(/\D/g, "").slice(0, 8))
+              setSmall(false)
+              save.reset()
+            }}
+            onBlur={done}
+            aria-invalid={small || undefined}
+            aria-describedby={`${id}-note`}
+            className="code w-72 max-md:h-11 max-md:w-full"
+          />
+        </div>
+        {small && <FieldError>{m.compatible_context_small({ least })}</FieldError>}
+        <p id={`${id}-note`} className="caption text-muted-foreground">
+          {listed
+            ? m.compatible_context_listed({
+                provider: providerName(provider),
+                listed: written(listed),
+              })
+            : m.compatible_context_note({ least })}
+        </p>
+      </Field>
+      {save.error && <Why reason={reason(save.error) ?? { text: m.models_failed() }} />}
+    </form>
   )
 }
 
@@ -285,7 +369,7 @@ export function ModelPicker({
   )
 }
 
-function ProviderRow({ provider, least }: { provider: Provider; least: number }) {
+function ProviderRow({ provider }: { provider: Provider }) {
   const [open, setOpen] = useState<"connect" | "disconnect">()
   const { id, connected, account, baseUrl, compatible } = provider
   const name = providerName(id)
@@ -334,7 +418,7 @@ function ProviderRow({ provider, least }: { provider: Provider; least: number })
       {open === "disconnect" && <Disconnect id={id} close={close} />}
       {open === "connect" &&
         (compatible ? (
-          <Compatible provider={provider} least={least} close={close} />
+          <Compatible provider={provider} close={close} />
         ) : chatgpt ? (
           <ChatGPT close={close} />
         ) : (
@@ -345,7 +429,7 @@ function ProviderRow({ provider, least }: { provider: Provider; least: number })
 }
 
 /** Another server that speaks as OpenAI does. There may be any number. */
-function NewCompatible({ least }: { least: number }) {
+function NewCompatible() {
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
   return (
@@ -361,7 +445,7 @@ function NewCompatible({ least }: { least: number }) {
           </Button>
         )}
       </div>
-      {open && <Compatible least={least} close={close} />}
+      {open && <Compatible close={close} />}
     </fieldset>
   )
 }
@@ -369,13 +453,10 @@ function NewCompatible({ least }: { least: number }) {
 /** Asks where such a server is, or changes what was said about one. */
 export function Compatible({
   provider,
-  least,
   close,
   connected = close,
 }: {
   provider?: Provider
-  /** How many tokens its models have to take. */
-  least: number
   close(): void
   connected?(): void
 }) {
@@ -384,7 +465,6 @@ export function Compatible({
   const [name, setName] = useState(provider?.name ?? "")
   const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? "")
   const [key, setKey] = useState("")
-  const [length, setLength] = useState(provider?.contextLength ? `${provider.contextLength}` : "")
   const [sent, setSent] = useState(false)
   const change = useChange(
     () =>
@@ -393,7 +473,6 @@ export function Compatible({
         name,
         baseUrl,
         key: provider?.connected && !key.trim() ? undefined : key,
-        contextLength: Number(length),
       }),
     provider?.id,
   )
@@ -402,16 +481,13 @@ export function Compatible({
   const badUrl =
     !!change.error && !why && ConnectError.from(change.error).code === Code.InvalidArgument
   const unnamed = sent && !name.trim()
-  const little = !!length && Number(length) < least
-  const small = sent && little
-  const smallest = { least: least.toLocaleString(getLocale()) }
 
   useEffect(() => form.current?.querySelector("input")?.focus(), [])
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
     setSent(true)
-    if (name.trim() && !little) change.mutate(undefined, { onSuccess: connected })
+    if (name.trim()) change.mutate(undefined, { onSuccess: connected })
   }
 
   return (
@@ -422,6 +498,7 @@ export function Compatible({
           id={`${id}-name`}
           autoComplete="off"
           maxLength={60}
+          placeholder={m.compatible_name_example()}
           value={name}
           onChange={(e) => setName(e.target.value)}
           aria-invalid={unnamed || undefined}
@@ -459,23 +536,6 @@ export function Compatible({
         {provider?.connected && (
           <FieldDescription id={`${id}-key-note`}>{m.compatible_key_kept()}</FieldDescription>
         )}
-      </Field>
-      <Field data-invalid={small || undefined}>
-        <FieldLabel htmlFor={`${id}-context`}>{m.compatible_context()}</FieldLabel>
-        <Input
-          id={`${id}-context`}
-          inputMode="numeric"
-          autoComplete="off"
-          value={length}
-          onChange={(e) => setLength(e.target.value.replace(/\D/g, "").slice(0, 8))}
-          aria-invalid={small || undefined}
-          aria-describedby={`${id}-context-note`}
-          className="code max-md:h-11"
-        />
-        {small && <FieldError>{m.compatible_context_small(smallest)}</FieldError>}
-        <FieldDescription id={`${id}-context-note`}>
-          {m.compatible_context_note(smallest)}
-        </FieldDescription>
       </Field>
       {change.error && !badUrl && <Why reason={why ?? { text: m.models_failed() }} />}
       <Actions>

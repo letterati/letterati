@@ -1,8 +1,9 @@
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
-import { json } from "node:stream/consumers"
 
 import { expect, test } from "@playwright/test"
+
+import { computer } from "./computer"
 
 // There is one choice of model in the core.
 test.describe.configure({ mode: "serial" })
@@ -78,46 +79,22 @@ test("an API key is checked, gives a model to choose from, and can be removed", 
   await expect(page.getByText("Connect a provider first")).toBeVisible()
 })
 
-/** A program on somebody's own computer: it has no list of its models, wants no
- * key, and takes its time to load one. */
-function computer() {
-  const { promise: loaded, resolve: load } = Promise.withResolvers<void>()
-  const server = createServer(async (req, res) => {
-    if (req.url !== "/v1/chat/completions") {
-      res.writeHead(404, { "content-type": "text/plain" })
-      return void res.end("404 page not found")
-    }
-    const asked = (await json(req)) as { model: string; tools: { function: { name: string } }[] }
-    if (asked.model === "swift:7b") await loaded
-    const calls = { index: 0, id: "a", function: { name: asked.tools[0]!.function.name } }
-    const delta = asked.model === "mute:2b" ? { content: "I can." } : { tool_calls: [calls] }
-    res.writeHead(200, { "content-type": "text/event-stream" })
-    res.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: "stop" }] })}\n\n`)
-  })
-  return { server, load }
-}
-
 test("a compatible provider is given by its address, and its model by its name", async ({
   page,
 }) => {
-  const { server, load } = computer()
-  await new Promise<void>((done) => {
-    server.listen(0, "127.0.0.1", done)
-  })
+  const { url: at, load, close } = await computer()
   await page.goto("/admin/models")
   const add = page.getByRole("group", { name: "OpenAI-compatible API" })
   await add.getByRole("button", { name: "Connect" }).click()
-  await expect(add.getByLabel("Name")).toBeFocused()
+  const name = "A name for this service"
+  await expect(add.getByLabel(name)).toBeFocused()
   await add.getByLabel("API address").fill("localhost:11434")
-  await add.getByLabel("Context length").fill("8,192")
   await add.getByRole("button", { name: "Connect" }).click()
   await expect(add.getByText("Give it a name")).toBeVisible()
-  await expect(add.getByText("There has to be room for a conversation")).toBeVisible()
-  await add.getByLabel("Name").fill("My computer")
-  await add.getByLabel("Context length").fill("32768")
+  await expect(add.getByLabel("Context length")).toHaveCount(0)
+  await add.getByLabel(name).fill("My computer")
   await add.getByRole("button", { name: "Connect" }).click()
   await expect(add.getByText("This has to be a full address")).toBeVisible()
-  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
   await add.getByLabel("API address").fill(at)
   await add.getByRole("button", { name: "Connect" }).click()
   const row = page.getByRole("group", { name: "My computer" })
@@ -147,8 +124,7 @@ test("a compatible provider is given by its address, and its model by its name",
   await expect(chat).toHaveValue("swift:7b")
 
   await row.getByRole("button", { name: "Change" }).click()
-  await expect(row.getByLabel("Context length")).toHaveValue("32768")
-  await row.getByLabel("Name").fill("The rack")
+  await row.getByLabel(name).fill("The rack")
   await row.getByRole("button", { name: "Save" }).click()
   const renamed = page.getByRole("group", { name: "The rack" })
   await expect(renamed.getByText("Connected")).toBeVisible()
@@ -156,15 +132,82 @@ test("a compatible provider is given by its address, and its model by its name",
   await renamed.getByRole("button", { name: "Disconnect" }).click()
   await renamed.getByRole("button", { name: "Disconnect The rack" }).click()
   await expect(page.getByText("Connect a provider first")).toBeVisible()
-  server.close()
+  close()
+})
+
+test("how much a model takes is for the user to say where its provider does not", async ({
+  page,
+}) => {
+  const { url: at, close } = await computer([
+    { id: "plain" },
+    { id: "long", context_length: 1_000_000 },
+    { id: "tiny", max_model_len: 8_192 },
+  ])
+  await page.goto("/admin/models")
+  const add = page.getByRole("group", { name: "OpenAI-compatible API" })
+  await add.getByRole("button", { name: "Connect" }).click()
+  await add.getByLabel("A name for this service").fill("The rack")
+  await add.getByLabel("API address").fill(at)
+  await add.getByRole("button", { name: "Connect" }).click()
+  await expect(page.getByRole("group", { name: "The rack" })).toBeVisible()
+
+  const chat = page.getByRole("combobox", { name: "Default" })
+  const length = page.getByLabel("Context length")
+  const choose = async (model: string) => {
+    await chat.fill(model)
+    await page.getByRole("option", { name: model }).click()
+  }
+  /** Does something that has the length kept, and waits until it is. */
+  const keeps = async (act: () => Promise<void>) => {
+    const kept = page.waitForResponse("**/letterati.v1.ModelService/SetModelLength")
+    await act()
+    expect((await kept).ok()).toBe(true)
+  }
+  await expect(length).toHaveCount(0)
+  await choose("plain")
+  await expect(length).toHaveValue("")
+  await expect(length).not.toHaveAttribute("placeholder")
+  await expect(page.getByText("Left empty, agents write a summary at 100,000")).toBeVisible()
+  await length.fill("8,192")
+  await length.press("Enter")
+  await expect(page.getByText("There has to be room for a conversation")).toBeVisible()
+  await length.fill("65,536")
+  await expect(page.getByText("There has to be room for a conversation")).toBeHidden()
+  await keeps(() => length.press("Enter"))
+  await page.reload()
+  await expect(length).toHaveValue("65536")
+
+  // Each model has its own, and one that takes too little is not chosen.
+  await choose("long")
+  await expect(length).toHaveAttribute("placeholder", "1,000,000")
+  await expect(length).toHaveValue("")
+  await expect(page.getByText("The rack says this model takes 1,000,000 tokens")).toBeVisible()
+  await length.fill("200000")
+  await keeps(() => length.blur())
+  await choose("tiny")
+  await expect(page.getByText("The rack says the model you chose takes fewer than")).toBeVisible()
+  await page.reload()
+  await expect(chat).toHaveValue("long")
+  await expect(length).toHaveValue("200000")
+  await length.fill("")
+  await keeps(() => length.blur())
+  await page.reload()
+  await expect(length).toHaveAttribute("placeholder", "1,000,000")
+  await expect(length).toHaveValue("")
+  await choose("plain")
+  await expect(length).toHaveValue("65536")
+
+  const row = page.getByRole("group", { name: "The rack" })
+  await row.getByRole("button", { name: "Disconnect" }).click()
+  await row.getByRole("button", { name: "Disconnect The rack" }).click()
+  await expect(page.getByText("Connect a provider first")).toBeVisible()
+  await expect(length).toHaveCount(0)
+  close()
 })
 
 test("a letter waits while a compatible provider is connected beside it", async ({ page }) => {
-  const { server, load } = computer()
+  const { url: at, load, close } = await computer()
   load()
-  await new Promise<void>((done) => {
-    server.listen(0, "127.0.0.1", done)
-  })
   // It does not arrive: the tests after this one begin with nobody there.
   const letters: unknown[] = []
   await page.route("**/letterati.v1.AgentService/WriteFirstLetter", (route) => {
@@ -177,10 +220,9 @@ test("a letter waits while a compatible provider is connected beside it", async 
   await expect(page.getByText("Connect a model first")).toBeVisible()
 
   await page.getByRole("button", { name: "OpenAI-compatible API" }).click()
-  await expect(page.getByLabel("Name", { exact: true })).toBeFocused()
-  await page.getByLabel("Name", { exact: true }).fill("My computer")
-  const { port } = server.address() as AddressInfo
-  await page.getByLabel("API address").fill(`http://127.0.0.1:${port}/v1`)
+  await expect(page.getByLabel("A name for this service")).toBeFocused()
+  await page.getByLabel("A name for this service").fill("My computer")
+  await page.getByLabel("API address").fill(at)
   await page.getByRole("button", { name: "Connect", exact: true }).click()
 
   const model = page.getByRole("combobox", { name: "Model" })
@@ -199,7 +241,7 @@ test("a letter waits while a compatible provider is connected beside it", async 
   await row.getByRole("button", { name: "Disconnect My computer" }).click()
   await expect(page.getByText("Connect a provider first")).toBeVisible()
   await page.evaluate(() => localStorage.removeItem("letterati.letters"))
-  server.close()
+  close()
 })
 
 test("what searches the web is chosen among the models that can", async ({ page }) => {

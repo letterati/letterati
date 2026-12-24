@@ -25,8 +25,6 @@ type Compatible struct {
 	// Key is empty for a server that asks for none, and nil to keep the one
 	// there is.
 	Key *string
-	// Context is how many tokens its models take; 0 when the user does not say.
-	Context int
 }
 
 // ConnectCompatible connects one, or changes it, and returns its id. When it
@@ -34,8 +32,7 @@ type Compatible struct {
 // its models.
 func (s *Service) ConnectCompatible(ctx context.Context, c Compatible) (string, error) {
 	c.Name = strings.TrimSpace(c.Name)
-	if c.Name == "" || utf8.RuneCountInString(c.Name) > maxName || !utf8.ValidString(c.Name) || strings.ContainsFunc(c.Name, unicode.IsControl) ||
-		c.Context != 0 && c.Context < SmallestContext || c.Context > maxContext {
+	if c.Name == "" || utf8.RuneCountInString(c.Name) > maxName || !utf8.ValidString(c.Name) || strings.ContainsFunc(c.Name, unicode.IsControl) {
 		return "", ErrCompatible
 	}
 	url, err := cleanBaseURL(c.BaseURL)
@@ -65,7 +62,7 @@ func (s *Service) ConnectCompatible(ctx context.Context, c Compatible) (string, 
 	if c.Key != nil {
 		access.Key = strings.TrimSpace(*c.Key)
 	}
-	row := dbq.PutProviderParams{ID: c.ID, BaseURL: url, Name: c.Name, ContextLength: int32(c.Context)} //nolint:gosec // at most maxContext
+	row := dbq.PutProviderParams{ID: c.ID, BaseURL: url, Name: c.Name}
 	if err := s.connect(ctx, row, access, []byte(access.Key)); err != nil {
 		return "", err
 	}
@@ -79,12 +76,13 @@ func (s *Service) ConnectCompatible(ctx context.Context, c Compatible) (string, 
 	return c.ID, nil
 }
 
-// maxContext is more than any model takes.
-const maxContext = 100_000_000
-
 // Try finds out whether a model of a compatible provider is there and calls tools,
 // without which an agent could not even speak. Nobody else could say so before it
 // is chosen. It may take minutes, while a local model is loaded.
+//
+// It also writes down how much the model takes by the provider's list, and refuses
+// one that takes too little by that, unless the user has said that it takes more.
+// Whoever chooses a model tries it first, so this is there with every choice.
 func (s *Service) Try(ctx context.Context, t llm.Target) error {
 	if !llm.IsCompatible(t.Provider) {
 		return nil
@@ -93,11 +91,25 @@ func (s *Service) Try(ctx context.Context, t llm.Target) error {
 	if err != nil {
 		return err
 	}
+	listed, known := s.listedLength(ctx, t, access)
+	if tooSmall(listed) {
+		if l, err := s.length(ctx, t.Provider, t.Model); err != nil {
+			return err
+		} else if l.Said == 0 {
+			return &llm.Error{Kind: llm.KindTooSmall, Provider: t.Provider, Name: access.Name}
+		}
+	}
 	if err := s.client.Try(ctx, t, prompt.Trial()); err != nil {
 		if e, ok := errors.AsType[*llm.Error](err); ok {
 			e.Name = access.Name
 		}
 		return err
+	}
+	if known {
+		err := dbq.New(s.pool).PutListedLength(ctx, dbq.PutListedLengthParams{Provider: t.Provider, Model: t.Model, Listed: listed})
+		if err := chosen(t.Provider, err); err != nil {
+			return err
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -55,8 +55,29 @@ func (q *Queries) GetChatGPTClient(ctx context.Context) (string, error) {
 	return client_id, err
 }
 
+const getLength = `-- name: GetLength :one
+SELECT provider, model, listed, said FROM model_lengths WHERE provider = $1 AND model = $2
+`
+
+type GetLengthParams struct {
+	Provider string
+	Model    string
+}
+
+func (q *Queries) GetLength(ctx context.Context, arg GetLengthParams) (ModelLength, error) {
+	row := q.db.QueryRow(ctx, getLength, arg.Provider, arg.Model)
+	var i ModelLength
+	err := row.Scan(
+		&i.Provider,
+		&i.Model,
+		&i.Listed,
+		&i.Said,
+	)
+	return i, err
+}
+
 const getProvider = `-- name: GetProvider :one
-SELECT id, credential, account, base_url, connected_at, name, context_length FROM providers WHERE id = $1
+SELECT id, credential, account, base_url, connected_at, name FROM providers WHERE id = $1
 `
 
 func (q *Queries) GetProvider(ctx context.Context, id string) (Provider, error) {
@@ -69,17 +90,16 @@ func (q *Queries) GetProvider(ctx context.Context, id string) (Provider, error) 
 		&i.BaseURL,
 		&i.ConnectedAt,
 		&i.Name,
-		&i.ContextLength,
 	)
 	return i, err
 }
 
 const getTarget = `-- name: GetTarget :one
-SELECT provider, model, p.context_length FROM (
+SELECT either.provider, either.model, COALESCE(l.listed, 0)::integer AS listed, COALESCE(l.said, 0)::integer AS said FROM (
     SELECT 1 AS place, o.provider, o.model FROM agent_usages o WHERE o.agent_id = $1 AND o.usage = $2
     UNION ALL
     SELECT 2, d.provider, d.model FROM usages d WHERE d.usage = $2
-) AS either JOIN providers p ON p.id = provider ORDER BY place LIMIT 1
+) AS either LEFT JOIN model_lengths l ON l.provider = either.provider AND l.model = either.model ORDER BY place LIMIT 1
 `
 
 type GetTargetParams struct {
@@ -88,21 +108,56 @@ type GetTargetParams struct {
 }
 
 type GetTargetRow struct {
-	Provider      string
-	Model         string
-	ContextLength int32
+	Provider string
+	Model    string
+	Listed   int32
+	Said     int32
 }
 
 // What an agent has of its own comes before the default.
 func (q *Queries) GetTarget(ctx context.Context, arg GetTargetParams) (GetTargetRow, error) {
 	row := q.db.QueryRow(ctx, getTarget, arg.AgentID, arg.Usage)
 	var i GetTargetRow
-	err := row.Scan(&i.Provider, &i.Model, &i.ContextLength)
+	err := row.Scan(
+		&i.Provider,
+		&i.Model,
+		&i.Listed,
+		&i.Said,
+	)
 	return i, err
 }
 
+const listLengths = `-- name: ListLengths :many
+SELECT provider, model, listed, said FROM model_lengths ORDER BY provider, model
+`
+
+func (q *Queries) ListLengths(ctx context.Context) ([]ModelLength, error) {
+	rows, err := q.db.Query(ctx, listLengths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ModelLength
+	for rows.Next() {
+		var i ModelLength
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Model,
+			&i.Listed,
+			&i.Said,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProviders = `-- name: ListProviders :many
-SELECT id, credential, account, base_url, connected_at, name, context_length FROM providers ORDER BY connected_at, id
+SELECT id, credential, account, base_url, connected_at, name FROM providers ORDER BY connected_at, id
 `
 
 // In the order they were first connected, which changing one does not change.
@@ -122,7 +177,6 @@ func (q *Queries) ListProviders(ctx context.Context) ([]Provider, error) {
 			&i.BaseURL,
 			&i.ConnectedAt,
 			&i.Name,
-			&i.ContextLength,
 		); err != nil {
 			return nil, err
 		}
@@ -159,7 +213,7 @@ func (q *Queries) ListUsages(ctx context.Context) ([]Usage, error) {
 }
 
 const lockProvider = `-- name: LockProvider :one
-SELECT id, credential, account, base_url, connected_at, name, context_length FROM providers WHERE id = $1 FOR UPDATE
+SELECT id, credential, account, base_url, connected_at, name FROM providers WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockProvider(ctx context.Context, id string) (Provider, error) {
@@ -172,7 +226,6 @@ func (q *Queries) LockProvider(ctx context.Context, id string) (Provider, error)
 		&i.BaseURL,
 		&i.ConnectedAt,
 		&i.Name,
-		&i.ContextLength,
 	)
 	return i, err
 }
@@ -184,6 +237,22 @@ ON CONFLICT (singleton) DO UPDATE SET client_id = excluded.client_id
 
 func (q *Queries) PutChatGPTClient(ctx context.Context, clientID string) error {
 	_, err := q.db.Exec(ctx, putChatGPTClient, clientID)
+	return err
+}
+
+const putListedLength = `-- name: PutListedLength :exec
+INSERT INTO model_lengths (provider, model, listed) VALUES ($1, $2, $3)
+ON CONFLICT (provider, model) DO UPDATE SET listed = excluded.listed
+`
+
+type PutListedLengthParams struct {
+	Provider string
+	Model    string
+	Listed   int32
+}
+
+func (q *Queries) PutListedLength(ctx context.Context, arg PutListedLengthParams) error {
+	_, err := q.db.Exec(ctx, putListedLength, arg.Provider, arg.Model, arg.Listed)
 	return err
 }
 
@@ -210,20 +279,19 @@ func (q *Queries) PutOwnUsage(ctx context.Context, arg PutOwnUsageParams) error 
 }
 
 const putProvider = `-- name: PutProvider :exec
-INSERT INTO providers (id, credential, account, base_url, connected_at, name, context_length)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO providers (id, credential, account, base_url, connected_at, name)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (id) DO UPDATE SET credential = excluded.credential, account = excluded.account,
-    base_url = excluded.base_url, name = excluded.name, context_length = excluded.context_length
+    base_url = excluded.base_url, name = excluded.name
 `
 
 type PutProviderParams struct {
-	ID            string
-	Credential    []byte
-	Account       string
-	BaseURL       string
-	ConnectedAt   time.Time
-	Name          string
-	ContextLength int32
+	ID          string
+	Credential  []byte
+	Account     string
+	BaseURL     string
+	ConnectedAt time.Time
+	Name        string
 }
 
 func (q *Queries) PutProvider(ctx context.Context, arg PutProviderParams) error {
@@ -234,8 +302,23 @@ func (q *Queries) PutProvider(ctx context.Context, arg PutProviderParams) error 
 		arg.BaseURL,
 		arg.ConnectedAt,
 		arg.Name,
-		arg.ContextLength,
 	)
+	return err
+}
+
+const putSaidLength = `-- name: PutSaidLength :exec
+INSERT INTO model_lengths (provider, model, said) VALUES ($1, $2, $3)
+ON CONFLICT (provider, model) DO UPDATE SET said = excluded.said
+`
+
+type PutSaidLengthParams struct {
+	Provider string
+	Model    string
+	Said     int32
+}
+
+func (q *Queries) PutSaidLength(ctx context.Context, arg PutSaidLengthParams) error {
+	_, err := q.db.Exec(ctx, putSaidLength, arg.Provider, arg.Model, arg.Said)
 	return err
 }
 

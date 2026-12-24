@@ -256,6 +256,13 @@ type Memory struct {
 	CreatedAt time.Time
 }
 
+type ModelLength struct {
+	Provider string
+	Model    string
+	Listed   int32
+	Said     int32
+}
+
 type Person struct {
 	ID        uuid.UUID
 	Kind      string
@@ -264,13 +271,12 @@ type Person struct {
 }
 
 type Provider struct {
-	ID            string
-	Credential    []byte
-	Account       string
-	BaseURL       string
-	ConnectedAt   time.Time
-	Name          string
-	ContextLength int32
+	ID          string
+	Credential  []byte
+	Account     string
+	BaseURL     string
+	ConnectedAt time.Time
+	Name        string
 }
 
 type Reminder struct {

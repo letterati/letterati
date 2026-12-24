@@ -40,3 +40,16 @@ func TestTheSmallestContextHoldsAnAgent(t *testing.T) {
 		}
 	}
 }
+
+// Where only a list says that a model takes much, internal/models has as much of it
+// used as leaves the summary where it is without a list. That rests on the share
+// that is summed up at here.
+func TestALongListedModelIsSummedUpAsWithoutAList(t *testing.T) {
+	t.Parallel()
+	w := &wake{model: llm.Target{Context: llm.SumUpAt / 3 * 4}, r: New(Options{})}
+	listed, _ := w.limits()
+	w.model.Context = 0
+	if without, _ := w.limits(); listed > without || listed < without-10 {
+		t.Errorf("summed up at %d, and without a list at %d", listed, without)
+	}
+}

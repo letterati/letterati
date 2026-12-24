@@ -582,3 +582,46 @@ func TestChangedAgentsOnTheWayBack(t *testing.T) {
 		t.Errorf("and on again: %v", err)
 	}
 }
+
+// How much a provider's models take was said once for all of them, and goes to
+// those in use.
+func TestLengthsGoToTheModelsInUse(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.UpTo(ctx, 24); err != nil {
+		t.Fatal(err)
+	}
+	const agent, other = "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003"
+	for _, q := range []string{
+		"INSERT INTO providers (id, credential, connected_at, context_length) VALUES ('said', '', now(), 64000), ('unsaid', '', now(), 0), ('unused', '', now(), 32000)",
+		"INSERT INTO persons (id, kind, name, created_at) VALUES ('" + agent + "', 'agent', 'Ferney', now()), ('" + other + "', 'agent', 'Ada', now())",
+		"INSERT INTO conversations (id, created_at) SELECT id, now() FROM persons",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language) SELECT id, id, '', 'Kim', 'en' FROM persons",
+		"INSERT INTO usages (usage, provider, model) VALUES ('chat', 'said', 'a'), ('search', 'unsaid', 'c')",
+		"INSERT INTO agent_usages (agent_id, usage, provider, model) VALUES ('" + agent + "', 'chat', 'said', 'a'), ('" + other + "', 'chat', 'said', 'b')",
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := m.UpTo(ctx, 25); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := pool.QueryRow(ctx, "SELECT string_agg(concat_ws(' ', provider, model, listed, said), ', ' ORDER BY model) FROM model_lengths").Scan(&got); err != nil || got != "said a 0 64000, said b 0 64000" {
+		t.Errorf("lengths %q %v", got, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE model_lengths SET said = 48000 WHERE model = 'b'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DownTo(ctx, 24); err != nil {
+		t.Fatalf("and back: %v", err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT string_agg(concat_ws(' ', id, context_length), ', ' ORDER BY id) FROM providers").Scan(&got); err != nil || got != "said 48000, unsaid 0, unused 0" {
+		t.Errorf("providers %q %v", got, err)
+	}
+}
