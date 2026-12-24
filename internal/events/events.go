@@ -54,9 +54,8 @@ const (
 // Letter is the first thing an agent ever hears: what the user wrote to
 // wake it.
 type Letter struct {
-	To string `json:"to"`
-	// Text may be empty: one can be woken without a word.
-	Text  string `json:"text,omitempty"`
+	To    string `json:"to"`
+	Text  string `json:"text"`
 	Sign  string `json:"sign,omitempty"`
 	Place string `json:"place,omitempty"`
 }

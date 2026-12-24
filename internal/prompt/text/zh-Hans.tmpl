@@ -89,12 +89,12 @@
 
 {{.Text}}{{end}}
 
-{{define "letter"}}[{{.When}}，{{template "user" .}}{{if .Place}}在{{.Place}}{{end}}{{if .Text}}写给你的信]
+{{define "letter"}}[{{.When}}，{{template "user" .}}{{if .Place}}在{{.Place}}{{end}}写给你的信]
 致{{.To}}
 
 {{.Text}}{{if .Sign}}
 
-{{.Sign}}{{end}}{{else}}叫醒了你，没有写信]{{end}}{{end}}
+{{.Sign}}{{end}}{{end}}
 
 {{define "message"}}[{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{plain .Name}}{{end}}]{{template "files" .}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
@@ -147,7 +147,7 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 {{- else if eq .Reason "rejected"}}平台没有接受{{if .Detail}}（「{{.Detail}}」）{{end}}。
 {{- else}}发出去以后没有收到答复。不会再发一次，免得那边出现两条。{{end}}{{end}}
 
-{{define "first"}}这是你第一次醒来。先给自己选一个颜色（choose_color），这是你替自己决定的第一件事；不想选也可以。信里有以后都要照办的，用 edit_memory 记进清单。然后一定用 say 说一句话：这是{{template "user" .}}第一次听到你说话。说什么由你决定，一两句就好。{{end}}
+{{define "first"}}这是你和{{template "user" .}}初次相遇。先给自己选一个颜色（choose_color），这是你替自己决定的第一件事；不想选也可以。信里有以后都要照办的，用 edit_memory 记进清单。然后一定用 say 说一句话：这是{{template "user" .}}第一次听到你说话。说什么由你决定，一两句就好。{{end}}
 
 {{define "note"}}[核心的说明，不是{{template "user" .}}说的话]
 {{.Text}}{{end}}

@@ -218,7 +218,8 @@ test("a letter waits while a compatible provider is connected beside it", async 
   })
   await page.goto("/")
   await page.getByLabel("Its name").fill("Ferney")
-  await page.getByRole("button", { name: "Meet", exact: true }).click()
+  await page.getByRole("textbox", { name: "Letter" }).fill("Hello.")
+  await page.getByRole("button", { name: "Send" }).click()
   await expect(page.getByText("Connect a model first")).toBeVisible()
 
   await page.getByRole("button", { name: "OpenAI-compatible API" }).click()
@@ -235,7 +236,9 @@ test("a letter waits while a compatible provider is connected beside it", async 
   expect(letters).toEqual([])
   await model.fill("swift:7b")
   await model.press("Enter")
-  await expect.poll(() => letters).toEqual([expect.objectContaining({ letter: { to: "Ferney" } })])
+  await expect
+    .poll(() => letters)
+    .toEqual([expect.objectContaining({ letter: { to: "Ferney", text: "Hello." } })])
 
   await page.goto("/admin/models")
   const row = page.getByRole("group", { name: "My computer" })

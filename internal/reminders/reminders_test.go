@@ -39,7 +39,7 @@ func newCaller(t *testing.T, names ...string) *caller {
 	}
 	store := agents.New(c.pool, clock.NewFake(start), &bell.Bell{})
 	for _, name := range names {
-		if err := store.Write(t.Context(), agents.First{Agent: uuid.New(), Letter: events.Letter{To: name, Sign: "Kim"}, Language: "en"}); err != nil {
+		if err := store.Write(t.Context(), agents.First{Agent: uuid.New(), Letter: events.Letter{To: name, Text: "Hello.", Sign: "Kim"}, Language: "en"}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -47,7 +47,7 @@ func newWorld(t *testing.T, names ...string) *world {
 	w := &world{t: t, pool: pool, clock: clk, people: agents.New(pool, clk, &bell.Bell{}), rooms: rooms.New(pool, clk, &bell.Bell{}), ids: map[string]uuid.UUID{}}
 	for _, name := range names {
 		w.ids[name] = uuid.New()
-		w.must(w.people.Write(t.Context(), agents.First{Agent: w.ids[name], Letter: events.Letter{To: name, Sign: "Kim"}, About: "It is " + name + ".", Language: "en", TZ: "Asia/Shanghai"}))
+		w.must(w.people.Write(t.Context(), agents.First{Agent: w.ids[name], Letter: events.Letter{To: name, Text: "Hello.", Sign: "Kim"}, About: "It is " + name + ".", Language: "en", TZ: "Asia/Shanghai"}))
 		clk.Advance(time.Minute)
 		w.exec("UPDATE agents SET awake_at = $1 WHERE awake_at IS NULL", clk.Now())
 	}

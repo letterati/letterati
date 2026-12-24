@@ -31,7 +31,7 @@ func (w *world) find(id uuid.UUID) (agents.Agent, bool) {
 // One thinks for long, and another fails meanwhile and tries again.
 func TestTwoAgentsAreAwakeAtOnce(t *testing.T) {
 	w := newWorld(t, rests)
-	w.write(letter("Ferney", ""))
+	w.write(letter("Ferney", "Hello."))
 	w.until("awake", func() bool { return w.agent().Awake })
 	w.rested()
 
@@ -52,7 +52,7 @@ func TestTwoAgentsAreAwakeAtOnce(t *testing.T) {
 	}}
 	w.mu.Unlock()
 	ferney := w.agent()
-	voltaire := letter("Voltaire", "")
+	voltaire := letter("Voltaire", "Hello.")
 	voltaire.Agent = uuid.New()
 	w.write(voltaire)
 	w.until("the other awake", func() bool { a, _ := w.find(voltaire.Agent); return a.Awake })

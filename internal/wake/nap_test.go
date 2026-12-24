@@ -346,7 +346,7 @@ func TestOneNapsWhileAnotherIsSpokenWith(t *testing.T) {
 	w.others = map[string]reply{"Voltaire": awake}
 	w.mu.Unlock()
 	ferney := w.agent()
-	voltaire := letter("Voltaire", "")
+	voltaire := letter("Voltaire", "Hello.")
 	voltaire.Agent = uuid.New()
 	w.clock.Advance(time.Hour)
 	w.write(voltaire)

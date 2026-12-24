@@ -38,8 +38,9 @@ func TestPagesHearOfALetterAtOnce(t *testing.T) {
 	}
 	good := &letterativ1.Letter{To: "Ferney", Text: "Hello.\n\nAnd again.", Sign: "Kim", Place: "a train"}
 	for name, code := range map[string]connect.Code{
-		"no name":             write(&letterativ1.Letter{To: " \n"}, "en"),
-		"a name of two lines": write(&letterativ1.Letter{To: "a\nb"}, "en"),
+		"no name":             write(&letterativ1.Letter{To: " \n", Text: "Hello."}, "en"),
+		"a name of two lines": write(&letterativ1.Letter{To: "a\nb", Text: "Hello."}, "en"),
+		"no word":             write(&letterativ1.Letter{To: "a", Text: " \n"}, "en"),
 		"a book":              write(&letterativ1.Letter{To: "a", Text: strings.Repeat("x", 50_001)}, "en"),
 		"an unknown language": write(good, "xx"),
 	} {
@@ -79,7 +80,7 @@ func TestAPageReadsAndSpeaks(t *testing.T) {
 	c.login(t, h)
 	ctx := t.Context()
 	people, talks := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix), letterativ1connect.NewConversationServiceClient(h, c.URL+rpcapi.Prefix)
-	if _, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+	if _, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
 		t.Fatal(err)
 	}
 	var room string
@@ -149,7 +150,7 @@ func TestNothingSaidAtTheSameTimeIsMissed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second) // one that is missed never comes
 	defer cancel()
 	if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
 		t.Fatal(err)
 	}
 	var room string
@@ -204,7 +205,7 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	own := &letterativ1.ChatModel{Provider: "openai", Model: "m-1"}
 	first, second := uuid.NewString(), uuid.NewString()
 	write := func(id string, model *letterativ1.ChatModel) error {
-		_, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en", Model: model}))
+		_, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en", Model: model}))
 		return err
 	}
 	if err := write("nobody", nil); connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -351,7 +352,7 @@ func TestNoPageHearsOfANap(t *testing.T) {
 	c.login(t, h)
 	ctx := t.Context()
 	if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: uuid.NewString(), Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
 		t.Fatal(err)
 	}
 	var nap int64

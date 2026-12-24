@@ -25,7 +25,7 @@ func TestOnePageIsAskedForASound(t *testing.T) {
 	ctx, api := t.Context(), letterativ1connect.NewSystemServiceClient(h, c.URL+rpcapi.Prefix)
 	ferney := uuid.NewString()
 	if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: ferney, Letter: &letterativ1.Letter{To: "Ferney"}, Language: "en"})); err != nil {
+		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: ferney, Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
 		t.Fatal(err)
 	}
 

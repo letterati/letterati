@@ -84,7 +84,7 @@ function bare(event: Event): Bare | undefined {
   const { body, agentId: by } = event
   const said = body.case === "letter" || body.case === "message" ? body.value.text : undefined
   const files = body.case === "message" ? body.value.files.map(keptOf) : []
-  // Woken without a word: there is nothing to show of the letter.
+  // Without words or files there is nothing to show.
   if ((said === "" && files.length === 0) || !body.case) return undefined
   return {
     // What was sent keeps its place on the page when it arrives.
