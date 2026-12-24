@@ -35,6 +35,7 @@ var functions = template.FuncMap{
 	"maxList":     func() int { return memory.MaxList },
 	"maxDocument": func() int { return memory.MaxDocument },
 	"free":        func() int { return rooms.Free },
+	"freeCoding":  func() int { return rooms.FreeCoding },
 	"firstPause":  func() int { return int(rooms.FirstPause / time.Second) },
 	"lastPause":   func() int { return int(rooms.LastPause / time.Minute) },
 	"maxOpen":     func() int { return rooms.MaxOpen },
@@ -44,6 +45,7 @@ var functions = template.FuncMap{
 	"join":        strings.Join,
 	"plain":       func(s string) string { return rooms.Plain(s, len(s)+1) },
 	"quote":       rooms.Quote,
+	"indent":      indent,
 	"size":        size,
 	"span":        span,
 }
@@ -68,6 +70,12 @@ func span(ms int64) string {
 		return d.Round(100 * time.Millisecond).String()
 	}
 	return d.Round(time.Second).String()
+}
+
+// indent sets in the lines of a text after its first, so that none looks like an
+// entry of its own where it stands in a list.
+func indent(s string) string {
+	return strings.ReplaceAll(strings.TrimRight(rooms.Quote(s), "\n"), "\n", "\n  ")
 }
 
 var texts = func() map[string]*template.Template {
@@ -97,6 +105,10 @@ type Voice struct {
 	Rooms  bool
 	// Spaces are those the agent has.
 	Spaces []spacetools.Place
+	// Beside is what the coding agent in this room is called, if one is there, and
+	// Coders says that the agent can bring one into a room it opens.
+	Beside string
+	Coders bool
 	// Names are what everybody is called, by their id as a person and as a
 	// member of the conversation.
 	Names map[uuid.UUID]string
@@ -119,6 +131,7 @@ type words struct {
 	Line                        rooms.Line
 	Space                       spacetools.Result
 	Command                     events.Command
+	Coding                      Coding
 }
 
 // At speaks of how one Space stands.
@@ -278,7 +291,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		w.Line, w.To = line, rooms.Short(e.Conversation)
 		name := "happened"
-		if e.Kind == events.KindMessage || e.Kind == events.KindPass {
+		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn {
 			name = e.Kind
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w)}, nil

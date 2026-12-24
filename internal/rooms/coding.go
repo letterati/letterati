@@ -1,0 +1,151 @@
+package rooms
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+)
+
+// maxSaid is how long one message of a coding agent's may be that it says with
+// a tool.
+const maxSaid = 20_000
+
+// CodingCall is a coding agent at work in its room: what it does there with one
+// call of a tool. It is the counterpart of Call, which is an agent's.
+type CodingCall struct {
+	// Coding is the coding agent, as coding_agents has it.
+	Coding uuid.UUID
+	// ID makes what the call does count once, however often it arrives.
+	ID  string
+	Now time.Time
+	// User and Self are the words for the user and for the coding agent itself
+	// in what it reads, in its language.
+	User, Self string
+}
+
+// Say says something in the room while it works. It wakes the agent it names,
+// and nobody when it names none; what it says at the end of a turn is told by
+// itself (internal/codingagent). A Result that is Refused has no effect.
+//
+// It holds the installation, so that tx must not hold the coding agent's row
+// yet. The texts for what it returns are in internal/prompt, as an agent's
+// are: Voice.Room.
+func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string) (Result, error) {
+	if c.Now.IsZero() {
+		return Result{}, errors.New("a coding agent's call has no time")
+	}
+	p, self, err := c.enter(ctx, tx)
+	if err != nil {
+		return Result{}, err
+	}
+	// The answer to a call can get lost, and it comes again. Whatever has become of
+	// the room since, it was said.
+	request := fmt.Sprintf("say:%s:%s", c.Coding, c.ID)
+	if known, err := dbq.New(tx).HasEvent(ctx, request); err != nil || known {
+		return Result{Say: "coding_said"}, err
+	}
+	if p.StoppedAt != nil {
+		return Result{Say: "coding_say_stopped", Refused: true}, nil
+	}
+	if text = events.Clean(text); text == "" || utf8.RuneCountInString(text) > maxSaid {
+		return Result{Say: "say_empty", Refused: true}, nil
+	}
+	people, err := p.people(ctx, tx, c.User, c.Self)
+	if err != nil {
+		return Result{}, err
+	}
+	named, bad := p.named(pick(people, func(one Person) bool { return one.ID != c.Coding && p.of(one.ID) != uuid.Nil }), to)
+	if bad != nil {
+		return *bad, nil
+	}
+	return Result{Say: "coding_said"}, p.said(ctx, tx, self, request, events.Message{Text: text, To: named}, c.Now)
+}
+
+// History reads what happened in the room, the latest first and then
+// backwards, as Call.History does for an agent.
+func (c CodingCall) History(ctx context.Context, tx pgx.Tx, before int64) (Result, error) {
+	p, _, err := c.enter(ctx, tx)
+	if err != nil {
+		return Result{}, err
+	}
+	called, err := Names(ctx, tx, p.ID, c.Coding, c.User, c.Self)
+	if err != nil {
+		return Result{}, err
+	}
+	return history(ctx, tx, p.Conversation, c.Coding, called, before)
+}
+
+// enter is the coding agent's room, and which member of it that is.
+func (c CodingCall) enter(ctx context.Context, tx pgx.Tx) (place, uuid.UUID, error) {
+	row, err := dbq.New(tx).GetCodingAgent(ctx, c.Coding)
+	if err != nil {
+		return place{}, uuid.Nil, fmt.Errorf("the room of coding agent %s: %w", c.Coding, err)
+	}
+	p, err := enter(ctx, tx, row.ConversationID)
+	return p, row.MemberID, err
+}
+
+// TurnEnd is the end of a coding agent's turn, or that one could not begin.
+type TurnEnd struct {
+	Conversation, Member uuid.UUID
+	// Request makes it count once.
+	Request string
+	// Text is the last it said; empty when it had no last word.
+	Text string
+	Turn events.Turn
+	// For are the members whose words went into it, or were to; none when the
+	// user has stopped it, for then nobody waits any more.
+	For []uuid.UUID
+	Now time.Time
+}
+
+// EndTurn tells the room of the end of a turn. That answers whoever's words went
+// into it: an agent among them is named, and wakes, and the user is named beside
+// it when they asked too. Without a last word it is told only where an agent is.
+func EndTurn(ctx context.Context, tx pgx.Tx, e TurnEnd) error {
+	p, err := enter(ctx, tx, e.Conversation)
+	if err != nil {
+		return err
+	}
+	there := p.agents()
+	to := slices.DeleteFunc(slices.Clone(there), func(one uuid.UUID) bool { return !slices.Contains(e.For, one) || p.StoppedAt != nil })
+	if len(to) > 0 && slices.Contains(e.For, p.user()) {
+		to = append(to, p.user())
+	}
+	if e.Text != "" {
+		return p.said(ctx, tx, e.Member, e.Request, events.Message{Text: e.Text, To: to, Turn: &e.Turn}, e.Now)
+	}
+	if len(there) == 0 {
+		return nil
+	}
+	return p.record(ctx, tx, e.Request, events.KindTurn, e.Turn, words{by: e.Member, to: to, at: e.Now})
+}
+
+// said records what a coding agent said, once, and tells it.
+func (p place) said(ctx context.Context, tx pgx.Tx, by uuid.UUID, request string, m events.Message, now time.Time) error {
+	return p.record(ctx, tx, request, events.KindMessage, m, words{by: by, to: m.To, at: now})
+}
+
+func (p place) record(ctx context.Context, tx pgx.Tx, request, kind string, payload any, w words) error {
+	zone, err := dbq.New(tx).LastZone(ctx)
+	if err != nil {
+		return err
+	}
+	var fresh bool
+	w.event, fresh, err = events.Record(ctx, tx, events.New{
+		RequestID: request, Kind: kind, Conversation: p.ID, Author: w.by, Payload: payload, At: w.at, TZ: zone,
+	})
+	if err != nil || !fresh {
+		return err
+	}
+	return p.tell(ctx, tx, w)
+}

@@ -72,7 +72,7 @@ func (q *Queries) DropWake(ctx context.Context, memberID uuid.UUID) error {
 const eventsAfter = `-- name: EventsAfter :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > $1 AND e.kind <> 'command'
+WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn')
 ORDER BY e.id
 LIMIT $2
 `
@@ -89,7 +89,8 @@ type EventsAfterRow struct {
 }
 
 // With who wrote each, a person or a coding agent. This and the next are what
-// the user is shown, and how an agent's command ended is for that agent alone.
+// the user is shown: how an agent's command ended is for that agent alone, and a
+// coding agent's turn is shown by itself.
 func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]EventsAfterRow, error) {
 	rows, err := q.db.Query(ctx, eventsAfter, arg.After, arg.Most)
 	if err != nil {
@@ -124,7 +125,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 const eventsBefore = `-- name: EventsBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind <> 'command'
+WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn')
 ORDER BY e.id DESC
 LIMIT $3
 `
@@ -173,6 +174,17 @@ func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]E
 	return items, nil
 }
 
+const hasEvent = `-- name: HasEvent :one
+SELECT EXISTS (SELECT FROM events WHERE request_id = $1)
+`
+
+func (q *Queries) HasEvent(ctx context.Context, requestID string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasEvent, requestID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hurryWakes = `-- name: HurryWakes :execrows
 UPDATE wakes w SET due_at = $1, since = $1
 FROM members m
@@ -189,7 +201,7 @@ func (q *Queries) HurryWakes(ctx context.Context, now time.Time) (int64, error) 
 }
 
 const inbox = `-- name: Inbox :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, d.wakes, m.person_id AS author
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
@@ -471,6 +483,26 @@ func (q *Queries) ScheduleWake(ctx context.Context, arg ScheduleWakeParams) erro
 		arg.MaxWaitSecs,
 	)
 	return err
+}
+
+const shelveDeliveries = `-- name: ShelveDeliveries :execrows
+UPDATE deliveries SET wakes = false
+WHERE member_id = $1 AND state = 'pending' AND wakes AND ($2::bigint[] IS NULL OR event_id = ANY($2::bigint[]))
+`
+
+type ShelveDeliveriesParams struct {
+	MemberID uuid.UUID
+	EventIds []int64
+}
+
+// What a member has not seen is no reason any more to do anything: some of it, or
+// all when none is named.
+func (q *Queries) ShelveDeliveries(ctx context.Context, arg ShelveDeliveriesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, shelveDeliveries, arg.MemberID, arg.EventIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const wakeForCommands = `-- name: WakeForCommands :exec

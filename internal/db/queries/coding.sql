@@ -32,28 +32,37 @@ UPDATE coding_agents c SET model = @model, effort = @effort, permission = @permi
 FROM members m WHERE m.coding_agent_id = c.id AND m.conversation_id = @conversation_id;
 
 -- name: ListCodingDue :many
--- Those whose process has to be looked after, or that have something to hear
--- and could.
+-- Those whose process has to be looked after, or that something is said to and
+-- that could hear it. An agent that has said it is told when that cannot be.
 SELECT c.id FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
-WHERE c.process_id <> '' OR (c.space_id IS NOT NULL AND c.problem IS NULL AND v.stopped_at IS NULL
-    AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive')
-    AND EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending'));
+WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXISTS (
+    SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
+    WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes
+      AND (c.space_id IS NOT NULL AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive')
+        OR EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id WHERE a.id = e.author_id AND a.left_at IS NULL))));
 
 -- name: GetCodingAgent :one
--- With the room it is in, and whether an agent has its Space to itself.
+-- With the room it is in, whether an agent has its Space to itself, and the agent
+-- that is there with it, or the UUID that is all zeros.
 SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
-    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive
+    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive,
+    COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
+        WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
 WHERE c.id = @id;
 
 -- name: CodingInbox :many
--- What the user said that it has not taken.
-SELECT e.id, e.request_id, (e.payload->>'text')::text AS text
-FROM deliveries d JOIN events e ON e.id = d.event_id
+-- What was said that it has not taken, and by whom. Only what wakes is for it;
+-- the rest it is given along with that. shared means that an agent said it, or
+-- was told too: then the user and the coding agent were not alone.
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, d.wakes,
+    EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id
+        WHERE a.id = e.author_id OR a.id IN (SELECT o.member_id FROM deliveries o WHERE o.event_id = e.id)) AS shared
+FROM deliveries d JOIN events e ON e.id = d.event_id LEFT JOIN members m ON m.id = e.author_id
 WHERE d.member_id = @member_id AND d.state = 'pending'
 ORDER BY e.id;
 
@@ -68,16 +77,10 @@ UPDATE coding_agents SET session_id = @session_id, process_id = @process_id, rea
     revision = CASE WHEN @shown::boolean THEN nextval('coding_revision') ELSE revision END
 WHERE id = @id;
 
--- name: SetCodingProblem :exec
--- Unless the user has said something else meanwhile, with which it tries again.
+-- name: SetCodingProblem :execrows
+-- Unless something else has been said meanwhile, with which it tries again.
 UPDATE coding_agents SET problem = @problem
 WHERE id = @id AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = @member_id AND d.state = 'pending' AND d.event_id > @known);
-
--- name: TakeInput :one
--- No row comes back when it is known already.
-UPDATE deliveries d SET state = 'seen' FROM events e
-WHERE e.id = d.event_id AND e.request_id = @request_id AND d.member_id = @member_id AND d.state = 'pending'
-RETURNING e.id;
 
 -- name: BeginCodingTurn :exec
 -- After the one before, whatever the clock says.
@@ -91,6 +94,9 @@ UPDATE coding_turns t SET state = @state, problem = @problem, ended_at = @now::t
     after_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = @conversation_id)
 WHERE t.id = @id AND t.coding_agent_id = @coding_agent_id AND t.state = 'running';
 
+-- name: TurnBegan :one
+SELECT started_at FROM coding_turns WHERE id = @id;
+
 -- name: RunningTurns :many
 SELECT id FROM coding_turns WHERE coding_agent_id = @coding_agent_id AND state = 'running';
 
@@ -102,8 +108,19 @@ FROM coding_turns t WHERE t.id = @turn_id AND t.coding_agent_id = @coding_agent_
 ON CONFLICT (turn_id, key) DO UPDATE SET parent = excluded.parent, kind = excluded.kind, state = excluded.state, body = excluded.body, brief = excluded.brief,
     ended_at = CASE WHEN excluded.ended_at IS NULL THEN NULL ELSE COALESCE(coding_steps.ended_at, excluded.ended_at) END, revision = nextval('coding_revision');
 
--- name: ParentOfStep :one
-SELECT parent FROM coding_steps WHERE turn_id = @turn_id AND key = @key;
+-- name: CountCommands :one
+-- What a turn ran, its subagents too, and how many of these failed.
+SELECT count(*) AS commands, count(*) FILTER (WHERE s.state = 'failed' OR (s.body->>'exit_code')::integer <> 0) AS failed
+FROM coding_steps s WHERE s.turn_id = @turn_id AND s.kind = 'command';
+
+-- name: ChangedFiles :many
+-- What a turn changed with its tools, in the order it first did, and of how many
+-- files these are the first.
+SELECT (f.value->>'path')::text AS path, (array_agg(f.value->>'kind' ORDER BY s.id))[1]::text AS kind,
+    sum((f.value->>'added')::integer)::integer AS added, sum((f.value->>'removed')::integer)::integer AS removed, count(*) OVER () AS total
+FROM coding_steps s CROSS JOIN LATERAL jsonb_array_elements(s.brief->'files') f
+WHERE s.turn_id = @turn_id AND s.kind = 'edit' AND s.state = 'done'
+GROUP BY 1 ORDER BY min(s.id), 1 LIMIT @most;
 
 -- name: EndCodingSteps :execrows
 -- The process is gone, and nobody can say any more how these went.
@@ -191,3 +208,19 @@ WHERE s.id = @id;
 
 -- name: CodingRequests :many
 SELECT * FROM coding_requests WHERE id = ANY(@ids::uuid[]);
+
+-- name: FindCodingTurn :one
+-- By as much of its id as an agent is told.
+SELECT sqlc.embed(t), c.vendor, c.directory FROM coding_turns t
+JOIN coding_agents c ON c.id = t.coding_agent_id
+JOIN members m ON m.coding_agent_id = c.id
+WHERE m.conversation_id = @conversation_id AND starts_with(t.id::text, @id::text)
+ORDER BY t.started_at DESC LIMIT 1;
+
+-- name: CodingStepsBefore :many
+-- The latest first, with all there is of each, but without what the vendor shows
+-- of its thinking; before is 0 for the end of the turn.
+SELECT s.id, s.state, s.body, (s.parent <> '')::boolean AS inner_step, r.body AS request, COALESCE(r.state, '')::text AS answer, COALESCE(r.reason, '')::text AS reason
+FROM coding_steps s LEFT JOIN coding_requests r ON r.turn_id = s.turn_id AND s.key = 'asked:' || r.id
+WHERE s.turn_id = @turn_id AND s.kind <> 'thought' AND (@before::bigint = 0 OR s.id < @before)
+ORDER BY s.id DESC LIMIT @most;

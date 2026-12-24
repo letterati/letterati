@@ -56,7 +56,9 @@ type RoomServiceClient interface {
 	// it opens one. It fails with InvalidArgument for a message that is empty or
 	// too long.
 	Open(context.Context, *connect.Request[v1.OpenRequest]) (*connect.Response[v1.OpenResponse], error)
-	// Invite brings an agent in, and wakes it. One that is there stays.
+	// Invite brings an agent in, and wakes it. One that is there stays. It
+	// fails with FailedPrecondition where a coding agent and an agent are
+	// already.
 	Invite(context.Context, *connect.Request[v1.InviteRequest]) (*connect.Response[v1.InviteResponse], error)
 	// Remove takes an agent out. Whatever it is doing there ends.
 	Remove(context.Context, *connect.Request[v1.RemoveRequest]) (*connect.Response[v1.RemoveResponse], error)
@@ -181,7 +183,9 @@ type RoomServiceHandler interface {
 	// it opens one. It fails with InvalidArgument for a message that is empty or
 	// too long.
 	Open(context.Context, *connect.Request[v1.OpenRequest]) (*connect.Response[v1.OpenResponse], error)
-	// Invite brings an agent in, and wakes it. One that is there stays.
+	// Invite brings an agent in, and wakes it. One that is there stays. It
+	// fails with FailedPrecondition where a coding agent and an agent are
+	// already.
 	Invite(context.Context, *connect.Request[v1.InviteRequest]) (*connect.Response[v1.InviteResponse], error)
 	// Remove takes an agent out. Whatever it is doing there ends.
 	Remove(context.Context, *connect.Request[v1.RemoveRequest]) (*connect.Response[v1.RemoveResponse], error)

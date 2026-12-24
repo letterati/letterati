@@ -1,6 +1,7 @@
 // Package rooms is about who is in a conversation, and who wakes for what is
 // said there. A room is a conversation that is no agent's main one: the user
-// is in it with one agent or several, or with a coding agent.
+// is in it with one agent or several, or with a coding agent, and then with one
+// agent at most.
 //
 // Whatever changes a room, or is said anywhere, is one transaction that holds
 // the installation (dbq.LockInstallation), so that these happen one after
@@ -11,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -45,17 +47,21 @@ const (
 // Agents that wake each other go on without a pause for as many messages, and
 // then more and more slowly, until the user says something. They may well have
 // something to settle; but nobody may be there to read it, and it costs.
+//
+// Beside a coding agent there is more to say before anything is done: each turn
+// of its work takes two messages at least.
 const (
 	Free       = 6
+	FreeCoding = 20
 	FirstPause = 30 * time.Second
 	LastPause  = time.Hour
 )
 
 // pause is how long whoever is named waits, when agents have said as much
-// since the user last did.
-func pause(words int) time.Duration {
+// since the user last did, and as many of that are free.
+func pause(words, free int) time.Duration {
 	wait := LastPause
-	if n := words - Free - 1; n < 0 {
+	if n := words - free - 1; n < 0 {
 		wait = 0
 	} else if n < 7 { // 30 s doubled seven times is more than an hour
 		wait = min(wait, FirstPause<<n)
@@ -63,10 +69,9 @@ func pause(words int) time.Duration {
 	return wait
 }
 
-// mayOpen says who may be in a room together: the user, with one agent or
-// more, all of them awake, or with one coding agent. Everything else is written
-// for whoever is there.
-func mayOpen(people []Person) bool {
+// mayMeet says who may be in a room together: the user, with one agent or more,
+// all of them awake, or with one coding agent and at most one agent.
+func mayMeet(people []Person) bool {
 	users, agents, coding := 0, 0, 0
 	for _, p := range people {
 		switch {
@@ -78,7 +83,7 @@ func mayOpen(people []Person) bool {
 			agents++
 		}
 	}
-	return users == 1 && (agents > 0 && coding == 0 || agents == 0 && coding == 1)
+	return users == 1 && (coding == 0 && agents > 0 || coding == 1 && agents <= 1)
 }
 
 // place is a conversation with everybody who is or was in it.
@@ -103,10 +108,16 @@ func enter(ctx context.Context, tx pgx.Tx, id uuid.UUID) (place, error) {
 		return place{}, fmt.Errorf("read conversation %s: %w", id, err)
 	}
 	p := place{Conversation: c.Conversation, main: c.Main}
-	if p.members, err = q.MembersOf(ctx, id); err != nil {
-		return place{}, fmt.Errorf("the members of conversation %s: %w", id, err)
+	p.members, err = members(ctx, tx, id)
+	return p, err
+}
+
+func members(ctx context.Context, q dbq.DBTX, in ...uuid.UUID) ([]dbq.MembersOfRow, error) {
+	rows, err := dbq.New(q).MembersOf(ctx, in)
+	if err != nil {
+		return nil, fmt.Errorf("who is in %v: %w", in, err)
 	}
-	return p, nil
+	return rows, nil
 }
 
 func pick(people []Person, want func(Person) bool) []Person {
@@ -119,7 +130,7 @@ func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, topic string, people []P
 	if n, err := dbq.New(tx).OpenRoom(ctx, dbq.OpenRoomParams{ID: id, Topic: topic, Now: now}); err != nil || n == 0 {
 		return place{}, false, err
 	}
-	if !mayOpen(people) {
+	if !mayMeet(people) {
 		return place{}, false, ErrNobody
 	}
 	p := place{Conversation: dbq.Conversation{ID: id, Topic: topic, CreatedAt: now}}
@@ -131,9 +142,10 @@ func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, topic string, people []P
 	return p, true, nil
 }
 
-// The kinds of members who are no agents.
+// The kinds of members.
 const (
 	kindUser   = "user"
+	kindAgent  = "agent"
 	kindCoding = "coding"
 )
 
@@ -142,15 +154,15 @@ const (
 func (p place) agents() []uuid.UUID {
 	var out []uuid.UUID
 	for _, m := range p.members {
-		if m.Present && m.Awake && m.Kind != kindCoding {
+		if m.Present && m.Awake && m.Kind == kindAgent {
 			out = append(out, m.ID)
 		}
 	}
 	return out
 }
 
-// coding is the coding agent there, and whether it can hear something; nil when
-// there is none.
+// coding is the coding agent there, which may not hear anything any more; nil
+// when there is none.
 func (p place) coding() *dbq.MembersOfRow {
 	for i, m := range p.members {
 		if m.Present && m.Kind == kindCoding {
@@ -158,6 +170,23 @@ func (p place) coding() *dbq.MembersOfRow {
 		}
 	}
 	return nil
+}
+
+// hears is who hears what the user says to nobody in particular, beside a coding
+// agent: whoever of the two came first, which is the agent when they came
+// together. One that hears nothing any more leaves it to the other. It is nil
+// when they are all meant, as in every other room.
+func (p place) hears() *dbq.MembersOfRow {
+	coding := p.coding()
+	if coding == nil {
+		return nil
+	}
+	for i, m := range p.members {
+		if m.Present && m.Awake && m.Kind != kindUser {
+			return &p.members[i]
+		}
+	}
+	return coding
 }
 
 // of is a person or a coding agent as a member who is present; Nil when they
@@ -191,24 +220,38 @@ type words struct {
 }
 
 // tell brings what was said to everybody else who is there, in any
-// conversation, and says who wakes. What the user says wakes those it names,
-// or else everybody, one after another; each time another one begins. What an
-// agent says wakes only those it names, and the more agents have said without
-// the user, the later. A coding agent has no wakes: it is given what the user
-// says as soon as it can take it (internal/codingagent).
+// conversation, and says whom it is for. What the user says is for those it
+// names, or else for everybody, one after another, and each time another one
+// begins; beside a coding agent it is for one of the two (hears). What an agent
+// or a coding agent says is for those it names. The others see it with the next
+// thing that is for them.
+//
+// An agent wakes for it, and the later, the more was said without the user. A
+// coding agent has no wakes: it is given what is for it as soon as it can take
+// it, together with the rest (internal/codingagent).
 func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
-	if c := p.coding(); c != nil && c.ID != w.by {
-		return events.Hold(ctx, tx, w.event, c.ID)
-	}
 	there, wait := p.agents(), time.Duration(0)
 	var err error
 	if w.byUser {
+		if one := p.hears(); one != nil && len(w.to) == 0 {
+			w.to = []uuid.UUID{one.ID}
+		}
 		there, err = p.turned(ctx, tx, there, w.event)
 	} else if len(w.to) > 0 {
 		wait, err = slowness(ctx, tx, p.ID, w.event)
 	}
 	if err != nil {
 		return err
+	}
+	if c := p.coding(); c != nil && c.Awake && c.ID != w.by {
+		if !slices.Contains(w.to, c.ID) {
+			err = events.Deliver(ctx, tx, w.event, c.ID)
+		} else if err = events.Hold(ctx, tx, w.event, c.ID); err == nil {
+			err = dbq.New(tx).ClearCodingProblem(ctx, c.Who) // it tries again
+		}
+		if err != nil {
+			return err
+		}
 	}
 	for i, member := range there {
 		named := slices.Contains(w.to, member)
@@ -246,11 +289,15 @@ func (p place) turned(ctx context.Context, tx pgx.Tx, there []uuid.UUID, event i
 // slowness is how long after an event whoever it names wakes. It is counted
 // from the events themselves.
 func slowness(ctx context.Context, tx pgx.Tx, room uuid.UUID, event int64) (time.Duration, error) {
-	n, err := dbq.New(tx).CountAgentsWords(ctx, dbq.CountAgentsWordsParams{ConversationID: &room, Upto: event})
+	n, err := dbq.New(tx).CountAgentsWords(ctx, dbq.CountAgentsWordsParams{ConversationID: room, Upto: event})
 	if err != nil {
 		return 0, fmt.Errorf("count what agents said: %w", err)
 	}
-	return pause(int(n)), nil
+	free := Free
+	if n.Coding {
+		free = FreeCoding
+	}
+	return pause(int(n.Count), free), nil
 }
 
 // announce records what became of a room and tells those who are there. It is
@@ -340,10 +387,8 @@ func (p *place) bring(ctx context.Context, tx pgx.Tx, person Person, now time.Ti
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("bring %s into %s: %w", person.ID, p.ID, err)
 	}
-	if p.members, err = q.MembersOf(ctx, p.ID); err != nil {
-		return uuid.Nil, err
-	}
-	return id, nil
+	p.members, err = members(ctx, tx, p.ID)
+	return id, err
 }
 
 // part takes a member out. It wakes there no more, and what it has not seen
@@ -421,12 +466,14 @@ func Stand(ctx context.Context, q dbq.DBTX, members ...uuid.UUID) (map[uuid.UUID
 type Person struct {
 	ID   uuid.UUID
 	User bool
-	// Coding means a coding agent, which is no person: People does not have
-	// it, and it has no name.
+	// Coding means a coding agent, which is no person: People does not have it.
 	Coding bool
 	// Name is what an agent calls them. No two have the same.
 	Name  string
 	About string
+	// Directory is where a coding agent works, and Space where that is, if the
+	// one that asks has it too. Only Call.Here says so.
+	Directory, Space string
 }
 
 // maxShown is how much of a name is shown, and maxAbout how much of what the
@@ -436,16 +483,23 @@ const (
 	maxAbout = 200
 )
 
+// CodingNames are what coding agents are called, by their vendor, wherever an
+// agent or one of them reads of them. There is never more than one in a room, and
+// nobody else is called so.
+var CodingNames = map[string]string{"codex": "Codex", "claude": "Claude Code"}
+
 // People are the user, whom the one that asks calls by a name of its own, and
-// every agent that is awake. An agent that is called like somebody before it
-// has a number behind its name; it woke later, so that no name changes when
-// another comes. self is the word for the one that asks, which is nobody's
-// name.
+// every agent that is awake. An agent that is called like somebody before it, or
+// like a coding agent, has a number behind its name; it woke later, so that no
+// name changes when another comes. self is the word for the one that asks, which
+// is nobody's name.
 func People(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error) {
 	rows, err := dbq.New(q).ListPeople(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("who there is: %w", err)
 	}
+	taken := slices.Collect(maps.Values(CodingNames))
+	taken = append(taken, self)
 	var out []Person
 	for _, r := range rows {
 		p := Person{ID: r.ID, User: r.Kind == "user", Name: Plain(r.Name, maxShown), About: Plain(r.About, maxAbout)}
@@ -457,12 +511,22 @@ func People(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error
 		if p.Name == "" {
 			p.Name = "?"
 		}
-		for n, name := 2, p.Name; strings.EqualFold(p.Name, self) || Find(out, p.Name) != nil; n++ {
+		for n, name := 2, p.Name; slices.ContainsFunc(taken, func(t string) bool { return strings.EqualFold(t, p.Name) }); n++ {
 			p.Name = fmt.Sprintf("%s (%d)", name, n)
 		}
+		taken = append(taken, p.Name)
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// people are all of People, and the coding agent there.
+func (p place) people(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error) {
+	all, err := People(ctx, q, user, self)
+	if c := p.coding(); c != nil {
+		all = append(all, Person{ID: c.Who, Coding: true, Name: CodingNames[c.Vendor]})
+	}
+	return all, err
 }
 
 // Find returns who is called so; nil when nobody is.
@@ -476,10 +540,14 @@ func Find(people []Person, name string) *Person {
 	return nil
 }
 
-// Names are what everybody is called, by their id as a person and as a member
-// of a conversation. self is the word for the one that asks.
-func Names(ctx context.Context, q dbq.DBTX, conversation, agent uuid.UUID, user, self string) (map[uuid.UUID]string, error) {
-	people, err := People(ctx, q, user, self)
+// Names are what everybody is called, by their id as a person or a coding agent
+// and as a member of a conversation. self is the word for the one that asks.
+func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, self string) (map[uuid.UUID]string, error) {
+	there, err := members(ctx, q, conversation)
+	if err != nil {
+		return nil, err
+	}
+	people, err := place{members: there}.people(ctx, q, user, self)
 	if err != nil {
 		return nil, err
 	}
@@ -487,12 +555,8 @@ func Names(ctx context.Context, q dbq.DBTX, conversation, agent uuid.UUID, user,
 	for _, p := range people {
 		out[p.ID] = p.Name
 	}
-	out[agent] = self
-	members, err := dbq.New(q).MembersOf(ctx, conversation)
-	if err != nil {
-		return nil, fmt.Errorf("who is in %s: %w", conversation, err)
-	}
-	for _, m := range members {
+	out[one] = self
+	for _, m := range there {
 		out[m.ID] = out[m.Who]
 	}
 	return out, nil

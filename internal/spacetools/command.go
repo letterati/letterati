@@ -282,7 +282,7 @@ func (t *Tools) list(ctx context.Context, c Call) (Result, error) {
 			if r.Say == "space_gone" {
 				continue
 			}
-			l = List{Space: called(s), State: r.State}
+			l = List{Space: Called(s), State: r.State}
 		} else if err != nil {
 			return Result{}, err
 		}

@@ -94,9 +94,9 @@ export type SayRequest = Message$1<"letterati.v1.SayRequest"> & {
   timeZone: string;
 
   /**
-   * The agents it is for, by their ids: only they wake for it. None when it is
-   * for everybody. Those that are not there are left out; it fails when none
-   * of them is.
+   * The agents and coding agents it is for, by their ids: only they hear it
+   * now. When it names none, it is for whom Room.hears says. Those that are not
+   * there are left out; it fails when none of them is.
    *
    * @generated from field: repeated string to = 5;
    */
@@ -168,7 +168,7 @@ export type Message = Message$1<"letterati.v1.Message"> & {
   text: string;
 
   /**
-   * The agents it names, by their ids.
+   * The agents and coding agents it names, by their ids.
    *
    * @generated from field: repeated string to = 2;
    */

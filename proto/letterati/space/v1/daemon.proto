@@ -44,6 +44,14 @@ service DaemonService {
   // WriteFile replaces the file whole or not at all. Through a link, it
   // replaces the file that it points at.
   rpc WriteFile(stream WriteFileRequest) returns (WriteFileResponse);
+
+  // TakeCalls sends the calls of tools that programs make there through
+  // `letterati-spaced mcp`, as they come, for as long as the core listens. Only
+  // the latest stream gets any, and first those that an earlier one was sent
+  // and that have no answer yet.
+  rpc TakeCalls(TakeCallsRequest) returns (stream TakeCallsResponse);
+  // AnswerCall answers one. A call that nobody waits for any more is no error.
+  rpc AnswerCall(AnswerCallRequest) returns (AnswerCallResponse);
 }
 
 message GetStatusRequest {}
@@ -111,6 +119,9 @@ message StartProcessRequest {
   bool input = 5;
   // Not set means no limit.
   google.protobuf.Duration timeout = 6;
+  // Kept beside the command for `letterati-spaced mcp`, readable only to the
+  // user: internal/space/daemon.Tools as JSON.
+  bytes tools = 7;
 }
 
 message StartProcessResponse {
@@ -241,3 +252,25 @@ message WriteFileRequest {
 message WriteFileResponse {
   File file = 1;
 }
+
+message TakeCallsRequest {}
+
+message TakeCallsResponse {
+  // The daemon's own name for this call, for AnswerCall.
+  string ref = 1;
+  // Whoever makes the call shows this, and it is not checked by the daemon.
+  string credential = 2;
+  // The same call may come more than once, under the same id.
+  string id = 3;
+  string tool = 4;
+  // JSON, if the program kept to that.
+  bytes arguments = 5;
+}
+
+message AnswerCallRequest {
+  string ref = 1;
+  string text = 2;
+  bool failed = 3;
+}
+
+message AnswerCallResponse {}

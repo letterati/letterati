@@ -1,0 +1,190 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+
+	mcpv1 "github.com/letterati/letterati/rpc/letterati/space/mcp/v1"
+	spacev1 "github.com/letterati/letterati/rpc/letterati/space/v1"
+)
+
+// Tools is what `letterati-spaced mcp` knows of the tools it has, in the file
+// beside the command that starts it. It is all there from the start: a program
+// asks for the list once, right when it starts, and would do without the tools
+// if the core was away just then. A later build may read what an earlier one
+// was given, so it is only ever added to.
+type Tools struct {
+	// Credential shows the core whose calls these are.
+	Credential string `json:"credential"`
+	// List is the answer to tools/list: an array of tools as MCP has them.
+	List json.RawMessage `json:"list"`
+	// Unreached is what a call is answered with that the core never had,
+	// Unknown when nobody can say whether it was done, and TooLong when it was
+	// not even tried.
+	Unreached string `json:"unreached"`
+	Unknown   string `json:"unknown"`
+	TooLong   string `json:"too_long"`
+	// WaitMS is how long a call may take.
+	WaitMS int64 `json:"wait_ms"`
+}
+
+const (
+	// maxCalls is how many calls may wait at once.
+	maxCalls = 32
+	// MaxArguments is how much one may bring, in bytes.
+	MaxArguments = 512 << 10
+	// maxWait is the longest that one waits here.
+	maxWait = 30 * time.Second
+)
+
+// ToolsCommand is the program that has the tools of a process, for whatever
+// that starts, and its arguments. home is the home directory there. It stays
+// right when the daemon is replaced: the program's file is a link to the
+// latest.
+func ToolsCommand(home, id string) []string {
+	l := layout{home: home, root: filepath.Join(home, Directory)}
+	return []string{l.program(), "mcp", string(l.process(id))}
+}
+
+// calls are those that wait for the core.
+type calls struct {
+	mu      sync.Mutex
+	waiting []*call // as they came
+	taker   int     // the latest stream
+	changed chan struct{}
+}
+
+type call struct {
+	*spacev1.TakeCallsResponse
+	taken  int // by which stream it was sent last; 0 for none
+	answer chan *spacev1.AnswerCallRequest
+}
+
+func newCalls() *calls { return &calls{changed: make(chan struct{})} }
+
+// change is called with mu held.
+func (c *calls) change() {
+	close(c.changed)
+	c.changed = make(chan struct{})
+}
+
+func (c *calls) add(one *call) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.waiting) >= maxCalls {
+		return false
+	}
+	c.waiting = append(c.waiting, one)
+	c.change()
+	return true
+}
+
+// remove makes sure that a call is not sent from now on, and says whether it
+// has been.
+func (c *calls) remove(one *call) (taken bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waiting = slices.DeleteFunc(c.waiting, func(o *call) bool { return o == one })
+	return one.taken != 0
+}
+
+// next is a call that the stream has not been sent, or nil. last says that
+// another stream has taken over.
+func (c *calls) next(taker int) (one *call, changed <-chan struct{}, last bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.taker != taker {
+		return nil, nil, true
+	}
+	for _, o := range c.waiting {
+		if o.taken != taker {
+			o.taken = taker
+			return o, nil, false
+		}
+	}
+	return nil, c.changed, false
+}
+
+// Call implements CallService, for `letterati-spaced mcp`.
+func (s *service) Call(ctx context.Context, req *connect.Request[mcpv1.CallRequest]) (*connect.Response[mcpv1.CallResponse], error) {
+	m := req.Msg
+	wait := m.GetWait().AsDuration()
+	if wait <= 0 || wait > maxWait {
+		wait = maxWait
+	}
+	one := &call{
+		TakeCallsResponse: &spacev1.TakeCallsResponse{Ref: uuid.NewString(), Credential: m.GetCredential(), Id: m.GetId(), Tool: m.GetTool(), Arguments: m.GetArguments()},
+		answer:            make(chan *spacev1.AnswerCallRequest, 1),
+	}
+	if !s.calls.add(one) {
+		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("too many calls wait already"))
+	}
+	defer s.calls.remove(one)
+	answered := func(a *spacev1.AnswerCallRequest) (*connect.Response[mcpv1.CallResponse], error) {
+		return connect.NewResponse(&mcpv1.CallResponse{Text: a.GetText(), Failed: a.GetFailed()}), nil
+	}
+	select {
+	case a := <-one.answer:
+		return answered(a)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(wait):
+	}
+	if !s.calls.remove(one) {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the core does not listen"))
+	}
+	select {
+	case a := <-one.answer:
+		return answered(a)
+	default:
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, errors.New("the core did not answer"))
+	}
+}
+
+func (s *service) TakeCalls(ctx context.Context, _ *connect.Request[spacev1.TakeCallsRequest], stream *connect.ServerStream[spacev1.TakeCallsResponse]) error {
+	c := s.calls
+	c.mu.Lock()
+	c.taker++
+	me := c.taker
+	c.change()
+	c.mu.Unlock()
+	for {
+		one, changed, last := c.next(me)
+		switch {
+		case last:
+			return connect.NewError(connect.CodeAborted, errors.New("another stream takes the calls"))
+		case one != nil:
+			if err := stream.Send(one.TakeCallsResponse); err != nil {
+				return err
+			}
+		default:
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-changed:
+			}
+		}
+	}
+}
+
+func (s *service) AnswerCall(_ context.Context, req *connect.Request[spacev1.AnswerCallRequest]) (*connect.Response[spacev1.AnswerCallResponse], error) {
+	s.calls.mu.Lock()
+	defer s.calls.mu.Unlock()
+	for _, o := range s.calls.waiting {
+		if o.GetRef() == req.Msg.GetRef() {
+			select {
+			case o.answer <- req.Msg:
+			default: // it has one: the core was given it twice
+			}
+		}
+	}
+	return connect.NewResponse(&spacev1.AnswerCallResponse{}), nil
+}

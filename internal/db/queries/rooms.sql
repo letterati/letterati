@@ -6,9 +6,13 @@ SELECT sqlc.embed(c), EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_i
 FROM conversations c WHERE c.id = @id;
 
 -- name: Join :one
--- One that was there before is the same member again.
+-- One that was there before is the same member again. Beside a coding agent it
+-- comes anew all the same: whoever of the two came first hears what the user
+-- says to nobody in particular, and nobody takes that over by coming back.
 INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @conversation_id, @person_id::uuid, @now)
-ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL
+ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL, joined_at = CASE
+    WHEN EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = excluded.conversation_id AND c.coding_agent_id IS NOT NULL) THEN excluded.joined_at
+    ELSE members.joined_at END
 RETURNING id;
 
 -- name: JoinCoding :exec
@@ -57,10 +61,12 @@ WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'mess
 
 -- name: CountAgentsWords :one
 -- How much agents have said in a room since the user last did, up to an event:
--- messages, and what an agent told itself from its main conversation.
-SELECT count(*) FROM events e
+-- messages, what an agent told itself from its main conversation, and turns of
+-- a coding agent that ended without a word. And whether one is there.
+SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = @conversation_id AND c.coding_agent_id IS NOT NULL) AS coding
+FROM events e
 WHERE e.conversation_id = @conversation_id AND e.id <= @upto
-  AND (e.kind = 'message' OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
+  AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
     WHERE u.conversation_id = @conversation_id AND u.kind = 'message' AND p.kind = 'user'
@@ -101,13 +107,6 @@ WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
   AND (c.archived_at IS NOT NULL) = @archived::boolean
 ORDER BY last.id DESC NULLS LAST, c.id;
 
--- name: RoomMembers :many
--- The agents present in some conversations, in the order they first came.
-SELECT m.conversation_id, m.id, a.person_id, m.problem
-FROM members m JOIN agents a ON a.person_id = m.person_id JOIN persons p ON p.id = m.person_id
-WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NULL
-ORDER BY m.joined_at, p.created_at, p.id;
-
 -- name: RoomsOf :many
 -- The rooms an agent is in, those with the latest talk first.
 SELECT sqlc.embed(c), m.id AS member_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
@@ -125,18 +124,18 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 -- is 0 for the end. What another agent told itself, and how its commands ended,
 -- is not for this one. With missed_by it is only what was said without that
 -- member.
-SELECT sqlc.embed(e), m.person_id AS author
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
   AND (e.kind NOT IN ('pass', 'command') OR m.person_id = @agent_id::uuid)
-  AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind = 'message' AND e.author_id <> sqlc.narg(missed_by)
+  AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by)))
 ORDER BY e.id DESC
 LIMIT @most;
 
 -- name: WhoMembersAre :many
 -- As persons or coding agents.
-SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who FROM members WHERE id = ANY(@ids::uuid[]);
+SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who, (coding_agent_id IS NOT NULL)::boolean AS coding FROM members WHERE id = ANY(@ids::uuid[]);
 
 -- name: MainMember :one
 -- An agent in its main conversation.

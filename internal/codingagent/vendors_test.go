@@ -3,59 +3,29 @@ package codingagent_test
 import (
 	"context"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/codingagent/driver"
 )
 
-// fake is the program that speaks as the vendors' do
-// (internal/codingagent/driver/fake).
-var fake = sync.OnceValues(func() ([]byte, error) {
-	dir, err := os.MkdirTemp("", "fake")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	path := filepath.Join(dir, "fake")
-	cmd := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w", "-o", path, "github.com/letterati/letterati/internal/codingagent/driver/fake") //nolint:gosec,noctx // our own program
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if b, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("%w: %s", err, b)
-	}
-	return os.ReadFile(path) //nolint:gosec // just built
-})
-
-var vendors = map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude()}
-
-// withVendors is a desk on whose machine both programs are installed, where
-// their own installers put them.
+// withVendors is a desk on whose machine both programs are installed.
 func withVendors(t *testing.T, vendor string) *desk {
 	t.Helper()
 	d := newDesk(t)
-	d.vendor, d.drivers = vendor, vendors
+	d.vendor, d.drivers = vendor, codingtest.Vendors
 	d.run()
-	program, err := fake()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name := range vendors {
-		if _, err := d.ForUser().WriteFile(t.Context(), d.ID, "~/.local/bin/"+name, program, 0o755, true); err != nil {
-			t.Fatal(err)
-		}
-	}
+	codingtest.Install(t, d.Fixture)
 	return d
 }
 
 func each(t *testing.T, test func(t *testing.T, d *desk)) {
 	t.Helper()
-	for vendor := range vendors {
+	for vendor := range codingtest.Vendors {
 		t.Run(vendor, func(t *testing.T) { test(t, withVendors(t, vendor)) })
 	}
 }
@@ -261,7 +231,7 @@ func TestAVendorsProgramFails(t *testing.T) {
 // As TestACoreIsKilledAtAnyMoment, with what the vendors' programs say.
 func TestACoreIsKilledWhileAVendorsProgramWorks(t *testing.T) {
 	const kills = 28
-	for vendor := range vendors {
+	for vendor := range codingtest.Vendors {
 		var survived atomic.Int32
 		for n := range int32(kills) {
 			t.Run(fmt.Sprintf("%s after %d", vendor, n+1), func(t *testing.T) {

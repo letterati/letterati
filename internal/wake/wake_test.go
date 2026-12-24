@@ -17,9 +17,12 @@ import (
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/testpg"
@@ -62,6 +65,8 @@ type world struct {
 	stop   func()
 	// spaces are the core's; nil when it has none.
 	spaces func() *space.Manager
+	// coding looks after the coding agents there.
+	coding *codingagent.Host
 	// first is whom a letter is to that names nobody.
 	first uuid.UUID
 
@@ -124,11 +129,15 @@ func (w *world) run() {
 	}
 	log := slog.New(slog.DiscardHandler)
 	var tools *spacetools.Tools
+	w.coding = nil
 	if w.spaces != nil {
+		w.coding = codingagent.New(codingagent.Options{
+			Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces(), Rooms: rooms.New(pool, w.clock, w.bell), Drivers: codingtest.Vendors,
+		})
 		tools = spacetools.New(spacetools.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces()})
 	}
 	w.runner = wake.New(wake.Options{
-		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep,
+		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep,
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
@@ -145,6 +154,8 @@ func (w *world) run() {
 	running.Go(func() { w.runner.Run(ctx) })
 	if tools != nil {
 		running.Go(func() { tools.Run(ctx) })
+		coding := w.coding
+		running.Go(func() { coding.Run(ctx) })
 	}
 	w.stop = sync.OnceFunc(func() { cancel(); running.Wait() })
 	w.t.Cleanup(func() { w.stop() })
@@ -170,7 +181,7 @@ func letter(to, text string) agents.First {
 // until waits for what is to come true.
 func (w *world) until(what string, true func() bool) {
 	w.t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); !true(); time.Sleep(2 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); !true(); time.Sleep(2 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			w.t.Fatalf("never: %s", what)
 		}

@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+// What `letterati-spaced mcp` says to the daemon of the same machine. The two
+// need not have the same build: a program such as Codex keeps its MCP server
+// for as long as it runs itself, and the daemon is replaced meanwhile. So this
+// is only ever added to, and so is the file that says what the tools are
+// (internal/space/daemon, Tools).
+package letterati.space.mcp.v1;
+
+import "google/protobuf/duration.proto";
+
+service CallService {
+  // Call hands a call of a tool to the core and waits for its answer. It fails
+  // with Unavailable or ResourceExhausted when the core never had it and never
+  // will. After any other failure nobody can say whether it was done; the same
+  // id again does nothing twice.
+  rpc Call(CallRequest) returns (CallResponse);
+}
+
+message CallRequest {
+  // As it stands in the file.
+  string credential = 1;
+  // A random UUID, made for this call.
+  string id = 2;
+  string tool = 3;
+  // JSON, as the program gave it.
+  bytes arguments = 4;
+  // How long to wait for the core. The daemon has a limit of its own.
+  google.protobuf.Duration wait = 5;
+}
+
+message CallResponse {
+  string text = 1;
+  // It did not do what it was asked to; text says why.
+  bool failed = 2;
+}

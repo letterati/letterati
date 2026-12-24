@@ -16,8 +16,12 @@ import (
 )
 
 // ProblemExclusive is that an agent has the Space to itself now. It is said
-// for as long as that lasts, and kept nowhere.
-const ProblemExclusive = "exclusive"
+// for as long as that lasts, and kept nowhere. ProblemGone is that the Space was
+// deleted, of which pages are told otherwise.
+const (
+	ProblemExclusive = "exclusive"
+	ProblemGone      = "gone"
+)
 
 // maxTold is how big a request may be to be told whole wherever it waits. Of a
 // bigger one the beginning is told; its step has all of it.
@@ -124,10 +128,13 @@ func readRequest(r dbq.CodingRequest, short bool) (Request, error) {
 // again whenever anything changes anywhere, so it takes few and small queries,
 // and only one when there are none.
 func (h *Host) In(ctx context.Context, rooms []uuid.UUID) (map[uuid.UUID]*Agent, error) {
+	return h.in(ctx, dbq.New(h.Pool), rooms)
+}
+
+func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[uuid.UUID]*Agent, error) {
 	if len(rooms) == 0 {
 		return nil, nil
 	}
-	q := dbq.New(h.Pool)
 	rows, err := q.CodingAgentsIn(ctx, rooms)
 	if err != nil {
 		return nil, fmt.Errorf("the coding agents of some rooms: %w", err)

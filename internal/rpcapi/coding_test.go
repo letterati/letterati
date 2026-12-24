@@ -1,7 +1,9 @@
 package rpcapi_test
 
 import (
+	"slices"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -58,6 +60,9 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	if q := a.GetRequests(); len(q) != 1 || q[0].GetId() != asked || q[0].GetKind() != letterativ1.CodingStep_KIND_EDIT || q[0].GetWhy() != "To see." || q[0].GetFiles()[0].GetDiff() != "+x" || q[0].GetInput() != `{"grantRoot": "/srv"}` || !q[0].GetCut() || q[0].GetState() != letterativ1.CodingRequest_STATE_WAITING {
 		t.Errorf("requests %v", q)
 	}
+	if r.GetHears() != agent {
+		t.Errorf("the user's words are for %q", r.GetHears())
+	}
 	said, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room}))
 	if err != nil || said.Msg.GetEvents()[0].GetAgentId() != agent || said.Msg.GetEvents()[0].GetMessage().GetTurnId() != turn {
 		t.Errorf("it said %v %v", said, err)
@@ -80,6 +85,38 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	}
 	if one, err := coding.GetStep(ctx, connect.NewRequest(&letterativ1.GetStepRequest{Id: all[2].GetId()})); err != nil || one.Msg.GetStep().GetOutput() != "a" || one.Msg.GetStep().GetBrief() {
 		t.Errorf("a step %v %v", one, err)
+	}
+
+	// An agent comes in, and each is named by an id of its own.
+	ada, bob := uuid.NewString(), uuid.NewString()
+	for _, id := range []string{ada, bob} {
+		if _, err := letterativ1connect.NewAgentServiceClient(h, url).WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ada"}, Language: "en"})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("UPDATE agents SET awake_at = $1", start)
+	c.clock.Advance(time.Minute)
+	if _, err := places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: ada})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Both of you.", To: []string{ada, agent}})); err != nil {
+		t.Fatal(err)
+	}
+	said, err = talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if both := said.Msg.GetEvents()[2]; !slices.Equal(both.GetMessage().GetTo(), []string{ada, agent}) || both.GetMessage().GetToUser() || said.Msg.GetEvents()[1].GetJoined() != ada {
+		t.Errorf("events %v", said.Msg.GetEvents())
+	}
+	for watched.Receive() {
+		if r := watched.Msg().GetRooms()[0]; len(r.GetMembers()) > 0 {
+			if r.GetMembers()[0].GetAgentId() != ada || r.GetCodingAgent().GetId() != agent || r.GetHears() != agent {
+				t.Errorf("room %v", r)
+			}
+			break
+		}
+		c.clock.Advance(1 << 40)
 	}
 
 	if _, err := coding.ChangeCodingAgent(ctx, connect.NewRequest(&letterativ1.ChangeCodingAgentRequest{RoomId: room, Settings: &letterativ1.CodingSettings{Effort: "low"}})); err != nil {
@@ -107,6 +144,9 @@ func TestAPageHasCodingAgents(t *testing.T) {
 		"no such room":      {connect.CodeNotFound, second(coding.ListTurns(ctx, connect.NewRequest(&letterativ1.ListTurnsRequest{RoomId: uuid.NewString()})))},
 		"no such step":      {connect.CodeNotFound, second(coding.GetStep(ctx, connect.NewRequest(&letterativ1.GetStepRequest{Id: 1 << 40})))},
 		"an agent invited":  {connect.CodeFailedPrecondition, second(places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: uuid.NewString()})))},
+		"a second agent":    {connect.CodeFailedPrecondition, second(places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: bob})))},
+		"it is taken out":   {connect.CodeInvalidArgument, second(places.Remove(ctx, connect.NewRequest(&letterativ1.RemoveRequest{RoomId: room, AgentId: agent})))},
+		"said to nobody":    {connect.CodeFailedPrecondition, second(talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Bob?", To: []string{bob}})))},
 	}
 	for name, f := range failures {
 		if f.err == nil && f.want == 0 {
@@ -118,7 +158,7 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	}
 
 	exec("DELETE FROM spaces")
-	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Hello?"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Hello?", To: []string{agent}})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("said with the Space gone: %v", err)
 	}
 	for watched.Receive() {

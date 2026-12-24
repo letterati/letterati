@@ -157,17 +157,17 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	people := agents.New(pool, clk, ring)
 	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Daemon: daemonbin.Binary})
 	tools := spacetools.New(spacetools.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces})
+	chats := rooms.New(pool, clk, ring)
+	coding := codingagent.New(codingagent.Options{
+		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats,
+		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude()},
+	})
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			return providers.Target(ctx, agent, models.Chat)
 		},
-		Spaces: tools,
-	})
-	chats := rooms.New(pool, clk, ring)
-	coding := codingagent.New(codingagent.Options{
-		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats,
-		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude()},
+		Spaces: tools, Coding: coding,
 	})
 	var awake sync.WaitGroup
 	defer func() {

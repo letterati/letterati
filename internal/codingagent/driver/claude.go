@@ -39,6 +39,16 @@ func (claude) Command(o Open, errors string) string {
 			rules = append(rules, rule)
 		}
 	}
+	if o.Tools != nil {
+		// Besides the user's own servers. Without alwaysLoad the model would
+		// have to search for the tools before it knows of them.
+		run.WriteString(" --mcp-config " + quoted(string(mustJSON(map[string]any{"mcpServers": map[string]any{
+			o.Tools.Name: map[string]any{"type": "stdio", "command": o.Tools.Command[0], "args": o.Tools.Command[1:], "alwaysLoad": true},
+		}}))))
+		for _, name := range o.Tools.Has {
+			rules = append(rules, "mcp__"+o.Tools.Name+"__"+name)
+		}
+	}
 	if len(rules) > 0 {
 		settings := mustJSON(map[string]any{"permissions": map[string]any{"allow": rules}})
 		run.WriteString(" --settings " + quoted(string(settings)))
@@ -561,7 +571,7 @@ func (s *claudeSession) assistant(l *claudeLine) {
 			s.tell(Did{turn, Step{Key: key, Parent: l.Parent, Kind: Thought, State: Done, Text: b.Thinking}})
 		case b.Type == "tool_use" || b.Type == "server_tool_use":
 			s.words(l.Parent)
-			o := open{Turn: turn, Step: claudeStep(b.Name, b.Input)}
+			o := open{Turn: turn, Step: s.toolStep(b.Name, b.Input)}
 			o.Step.Key, o.Step.Parent, o.Step.State = b.ID, l.Parent, Running
 			o.Quiet = o.Step.Kind == Plan
 			if b.Type == "server_tool_use" {
@@ -628,8 +638,8 @@ type claudeInput struct {
 	} `json:"todos"`
 }
 
-// claudeStep is the use of a tool.
-func claudeStep(name string, raw json.RawMessage) Step {
+// toolStep is the use of a tool.
+func (s *claudeSession) toolStep(name string, raw json.RawMessage) Step {
 	var in claudeInput
 	_ = understood(raw, &in)
 	switch name {
@@ -658,7 +668,7 @@ func claudeStep(name string, raw json.RawMessage) Step {
 		return Step{Kind: Plan, Name: name, Input: raw}
 	}
 	if server, tool, ok := strings.Cut(strings.TrimPrefix(name, "mcp__"), "__"); ok && strings.HasPrefix(name, "mcp__") {
-		name = server + "." + tool
+		name = s.tool(server, tool)
 	}
 	return Step{Kind: Tool, Name: name, Input: raw}
 }
@@ -875,7 +885,7 @@ func (s *claudeSession) asked(l *claudeLine) {
 		s.begin(true)
 		turn = s.Turn
 	}
-	step := claudeStep(r.Tool, r.Input)
+	step := s.toolStep(r.Tool, r.Input)
 	out := Request{Step: r.ToolUse, Kind: step.Kind, Command: step.Command, Files: step.Files, Name: step.Name, Input: step.Input, Why: cmp.Or(r.Reason, r.Description)}
 	// A yes allows all of the input, so all of it is shown: a command may be
 	// let out of its sandbox, or an edit be made wherever the text is.

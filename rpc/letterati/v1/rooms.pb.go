@@ -38,9 +38,13 @@ type Room struct {
 	// When an agent wakes there next, or since when one is to; not set when
 	// none is.
 	NextAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=next_at,json=nextAt,proto3" json:"next_at,omitempty"`
-	// The one coding agent there, if any. In such a room there is no agent yet,
-	// and none can be invited.
-	CodingAgent   *CodingAgent `protobuf:"bytes,8,opt,name=coding_agent,json=codingAgent,proto3" json:"coding_agent,omitempty"`
+	// The one coding agent there, if any. In such a room there is one agent at
+	// most.
+	CodingAgent *CodingAgent `protobuf:"bytes,8,opt,name=coding_agent,json=codingAgent,proto3" json:"coding_agent,omitempty"`
+	// Whom the user's words are for when they name nobody, by the id of the agent
+	// or the coding agent. Empty when they are for everybody there, as in every
+	// room without a coding agent.
+	Hears         string `protobuf:"bytes,9,opt,name=hears,proto3" json:"hears,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -129,6 +133,13 @@ func (x *Room) GetCodingAgent() *CodingAgent {
 		return x.CodingAgent
 	}
 	return nil
+}
+
+func (x *Room) GetHears() string {
+	if x != nil {
+		return x.Hears
+	}
+	return ""
 }
 
 type RoomMember struct {
@@ -817,7 +828,7 @@ var File_letterati_v1_rooms_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\n" +
-	"\x18letterati/v1/rooms.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/coding_agents.proto\x1a\x19letterati/v1/models.proto\"\xc9\x02\n" +
+	"\x18letterati/v1/rooms.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/coding_agents.proto\x1a\x19letterati/v1/models.proto\"\xdf\x02\n" +
 	"\x04Room\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05topic\x18\x02 \x01(\tR\x05topic\x122\n" +
@@ -826,7 +837,8 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\x06unread\x18\x05 \x01(\x05R\x06unread\x12B\n" +
 	"\x0flast_message_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\rlastMessageAt\x123\n" +
 	"\anext_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06nextAt\x12<\n" +
-	"\fcoding_agent\x18\b \x01(\v2\x19.letterati.v1.CodingAgentR\vcodingAgent\"\xbd\x01\n" +
+	"\fcoding_agent\x18\b \x01(\v2\x19.letterati.v1.CodingAgentR\vcodingAgent\x12\x14\n" +
+	"\x05hears\x18\t \x01(\tR\x05hears\"\xbd\x01\n" +
 	"\n" +
 	"RoomMember\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12?\n" +

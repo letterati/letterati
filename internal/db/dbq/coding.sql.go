@@ -66,6 +66,55 @@ func (q *Queries) ChangeCodingAgent(ctx context.Context, arg ChangeCodingAgentPa
 	return result.RowsAffected(), nil
 }
 
+const changedFiles = `-- name: ChangedFiles :many
+SELECT (f.value->>'path')::text AS path, (array_agg(f.value->>'kind' ORDER BY s.id))[1]::text AS kind,
+    sum((f.value->>'added')::integer)::integer AS added, sum((f.value->>'removed')::integer)::integer AS removed, count(*) OVER () AS total
+FROM coding_steps s CROSS JOIN LATERAL jsonb_array_elements(s.brief->'files') f
+WHERE s.turn_id = $1 AND s.kind = 'edit' AND s.state = 'done'
+GROUP BY 1 ORDER BY min(s.id), 1 LIMIT $2
+`
+
+type ChangedFilesParams struct {
+	TurnID uuid.UUID
+	Most   int32
+}
+
+type ChangedFilesRow struct {
+	Path    string
+	Kind    string
+	Added   int32
+	Removed int32
+	Total   int64
+}
+
+// What a turn changed with its tools, in the order it first did, and of how many
+// files these are the first.
+func (q *Queries) ChangedFiles(ctx context.Context, arg ChangedFilesParams) ([]ChangedFilesRow, error) {
+	rows, err := q.db.Query(ctx, changedFiles, arg.TurnID, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChangedFilesRow
+	for rows.Next() {
+		var i ChangedFilesRow
+		if err := rows.Scan(
+			&i.Path,
+			&i.Kind,
+			&i.Added,
+			&i.Removed,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearCodingProblem = `-- name: ClearCodingProblem :exec
 UPDATE coding_agents SET problem = NULL WHERE id = $1 AND problem IS NOT NULL
 `
@@ -77,7 +126,7 @@ func (q *Queries) ClearCodingProblem(ctx context.Context, id uuid.UUID) error {
 }
 
 const codingAgentsIn = `-- name: CodingAgentsIn :many
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
     EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
 WHERE m.conversation_id = ANY($1::uuid[])
@@ -119,6 +168,7 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 			&i.CodingAgent.StoppingAt,
 			&i.CodingAgent.Revision,
 			&i.CodingAgent.CreatedAt,
+			&i.CodingAgent.Credential,
 			&i.ConversationID,
 			&i.Space,
 			&i.Exclusive,
@@ -134,19 +184,24 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 }
 
 const codingInbox = `-- name: CodingInbox :many
-SELECT e.id, e.request_id, (e.payload->>'text')::text AS text
-FROM deliveries d JOIN events e ON e.id = d.event_id
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, d.wakes,
+    EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id
+        WHERE a.id = e.author_id OR a.id IN (SELECT o.member_id FROM deliveries o WHERE o.event_id = e.id)) AS shared
+FROM deliveries d JOIN events e ON e.id = d.event_id LEFT JOIN members m ON m.id = e.author_id
 WHERE d.member_id = $1 AND d.state = 'pending'
 ORDER BY e.id
 `
 
 type CodingInboxRow struct {
-	ID        int64
-	RequestID string
-	Text      string
+	Event  Event
+	Author *uuid.UUID
+	Wakes  bool
+	Shared bool
 }
 
-// What the user said that it has not taken.
+// What was said that it has not taken, and by whom. Only what wakes is for it;
+// the rest it is given along with that. shared means that an agent said it, or
+// was told too: then the user and the coding agent were not alone.
 func (q *Queries) CodingInbox(ctx context.Context, memberID uuid.UUID) ([]CodingInboxRow, error) {
 	rows, err := q.db.Query(ctx, codingInbox, memberID)
 	if err != nil {
@@ -156,7 +211,19 @@ func (q *Queries) CodingInbox(ctx context.Context, memberID uuid.UUID) ([]Coding
 	var items []CodingInboxRow
 	for rows.Next() {
 		var i CodingInboxRow
-		if err := rows.Scan(&i.ID, &i.RequestID, &i.Text); err != nil {
+		if err := rows.Scan(
+			&i.Event.ID,
+			&i.Event.RequestID,
+			&i.Event.Kind,
+			&i.Event.ConversationID,
+			&i.Event.AuthorID,
+			&i.Event.Payload,
+			&i.Event.OccurredAt,
+			&i.Event.Tz,
+			&i.Author,
+			&i.Wakes,
+			&i.Shared,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -280,6 +347,59 @@ func (q *Queries) CodingSteps(ctx context.Context, arg CodingStepsParams) ([]Cod
 	return items, nil
 }
 
+const codingStepsBefore = `-- name: CodingStepsBefore :many
+SELECT s.id, s.state, s.body, (s.parent <> '')::boolean AS inner_step, r.body AS request, COALESCE(r.state, '')::text AS answer, COALESCE(r.reason, '')::text AS reason
+FROM coding_steps s LEFT JOIN coding_requests r ON r.turn_id = s.turn_id AND s.key = 'asked:' || r.id
+WHERE s.turn_id = $1 AND s.kind <> 'thought' AND ($2::bigint = 0 OR s.id < $2)
+ORDER BY s.id DESC LIMIT $3
+`
+
+type CodingStepsBeforeParams struct {
+	TurnID uuid.UUID
+	Before int64
+	Most   int32
+}
+
+type CodingStepsBeforeRow struct {
+	ID        int64
+	State     string
+	Body      []byte
+	InnerStep bool
+	Request   []byte
+	Answer    string
+	Reason    string
+}
+
+// The latest first, with all there is of each, but without what the vendor shows
+// of its thinking; before is 0 for the end of the turn.
+func (q *Queries) CodingStepsBefore(ctx context.Context, arg CodingStepsBeforeParams) ([]CodingStepsBeforeRow, error) {
+	rows, err := q.db.Query(ctx, codingStepsBefore, arg.TurnID, arg.Before, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingStepsBeforeRow
+	for rows.Next() {
+		var i CodingStepsBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.Body,
+			&i.InnerStep,
+			&i.Request,
+			&i.Answer,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codingTurns = `-- name: CodingTurns :many
 SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, n.steps, n.files, n.added, n.removed
 FROM coding_turns t
@@ -352,6 +472,24 @@ func (q *Queries) CodingTurns(ctx context.Context, arg CodingTurnsParams) ([]Cod
 		return nil, err
 	}
 	return items, nil
+}
+
+const countCommands = `-- name: CountCommands :one
+SELECT count(*) AS commands, count(*) FILTER (WHERE s.state = 'failed' OR (s.body->>'exit_code')::integer <> 0) AS failed
+FROM coding_steps s WHERE s.turn_id = $1 AND s.kind = 'command'
+`
+
+type CountCommandsRow struct {
+	Commands int64
+	Failed   int64
+}
+
+// What a turn ran, its subagents too, and how many of these failed.
+func (q *Queries) CountCommands(ctx context.Context, turnID uuid.UUID) (CountCommandsRow, error) {
+	row := q.db.QueryRow(ctx, countCommands, turnID)
+	var i CountCommandsRow
+	err := row.Scan(&i.Commands, &i.Failed)
+	return i, err
 }
 
 const decideCodingRequest = `-- name: DecideCodingRequest :one
@@ -438,9 +576,51 @@ func (q *Queries) EndCodingTurn(ctx context.Context, arg EndCodingTurnParams) (i
 	return result.RowsAffected(), nil
 }
 
+const findCodingTurn = `-- name: FindCodingTurn :one
+SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, c.vendor, c.directory FROM coding_turns t
+JOIN coding_agents c ON c.id = t.coding_agent_id
+JOIN members m ON m.coding_agent_id = c.id
+WHERE m.conversation_id = $1 AND starts_with(t.id::text, $2::text)
+ORDER BY t.started_at DESC LIMIT 1
+`
+
+type FindCodingTurnParams struct {
+	ConversationID uuid.UUID
+	ID             string
+}
+
+type FindCodingTurnRow struct {
+	CodingTurn CodingTurn
+	Vendor     string
+	Directory  string
+}
+
+// By as much of its id as an agent is told.
+func (q *Queries) FindCodingTurn(ctx context.Context, arg FindCodingTurnParams) (FindCodingTurnRow, error) {
+	row := q.db.QueryRow(ctx, findCodingTurn, arg.ConversationID, arg.ID)
+	var i FindCodingTurnRow
+	err := row.Scan(
+		&i.CodingTurn.ID,
+		&i.CodingTurn.CodingAgentID,
+		&i.CodingTurn.Model,
+		&i.CodingTurn.Effort,
+		&i.CodingTurn.Permission,
+		&i.CodingTurn.State,
+		&i.CodingTurn.Problem,
+		&i.CodingTurn.StartedAt,
+		&i.CodingTurn.EndedAt,
+		&i.CodingTurn.AfterEventID,
+		&i.Vendor,
+		&i.Directory,
+	)
+	return i, err
+}
+
 const getCodingAgent = `-- name: GetCodingAgent :one
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
-    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
+    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive,
+    COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
+        WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
@@ -454,9 +634,11 @@ type GetCodingAgentRow struct {
 	Stopped        bool
 	Archived       bool
 	Exclusive      bool
+	AgentID        uuid.UUID
 }
 
-// With the room it is in, and whether an agent has its Space to itself.
+// With the room it is in, whether an agent has its Space to itself, and the agent
+// that is there with it, or the UUID that is all zeros.
 func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAgentRow, error) {
 	row := q.db.QueryRow(ctx, getCodingAgent, id)
 	var i GetCodingAgentRow
@@ -479,11 +661,13 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.CodingAgent.StoppingAt,
 		&i.CodingAgent.Revision,
 		&i.CodingAgent.CreatedAt,
+		&i.CodingAgent.Credential,
 		&i.MemberID,
 		&i.ConversationID,
 		&i.Stopped,
 		&i.Archived,
 		&i.Exclusive,
+		&i.AgentID,
 	)
 	return i, err
 }
@@ -549,13 +733,15 @@ const listCodingDue = `-- name: ListCodingDue :many
 SELECT c.id FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
-WHERE c.process_id <> '' OR (c.space_id IS NOT NULL AND c.problem IS NULL AND v.stopped_at IS NULL
-    AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive')
-    AND EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending'))
+WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXISTS (
+    SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
+    WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes
+      AND (c.space_id IS NOT NULL AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive')
+        OR EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id WHERE a.id = e.author_id AND a.left_at IS NULL))))
 `
 
-// Those whose process has to be looked after, or that have something to hear
-// and could.
+// Those whose process has to be looked after, or that something is said to and
+// that could hear it. An agent that has said it is told when that cannot be.
 func (q *Queries) ListCodingDue(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listCodingDue)
 	if err != nil {
@@ -584,22 +770,6 @@ SELECT 1 FROM coding_agents WHERE id = $1 FOR NO KEY UPDATE
 func (q *Queries) LockCodingAgent(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockCodingAgent, id)
 	return err
-}
-
-const parentOfStep = `-- name: ParentOfStep :one
-SELECT parent FROM coding_steps WHERE turn_id = $1 AND key = $2
-`
-
-type ParentOfStepParams struct {
-	TurnID uuid.UUID
-	Key    string
-}
-
-func (q *Queries) ParentOfStep(ctx context.Context, arg ParentOfStepParams) (string, error) {
-	row := q.db.QueryRow(ctx, parentOfStep, arg.TurnID, arg.Key)
-	var parent string
-	err := row.Scan(&parent)
-	return parent, err
 }
 
 const putCodingRequest = `-- name: PutCodingRequest :exec
@@ -744,7 +914,7 @@ func (q *Queries) SaveCodingAgent(ctx context.Context, arg SaveCodingAgentParams
 	return err
 }
 
-const setCodingProblem = `-- name: SetCodingProblem :exec
+const setCodingProblem = `-- name: SetCodingProblem :execrows
 UPDATE coding_agents SET problem = $1
 WHERE id = $2 AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = $3 AND d.state = 'pending' AND d.event_id > $4)
 `
@@ -756,15 +926,18 @@ type SetCodingProblemParams struct {
 	Known    int64
 }
 
-// Unless the user has said something else meanwhile, with which it tries again.
-func (q *Queries) SetCodingProblem(ctx context.Context, arg SetCodingProblemParams) error {
-	_, err := q.db.Exec(ctx, setCodingProblem,
+// Unless something else has been said meanwhile, with which it tries again.
+func (q *Queries) SetCodingProblem(ctx context.Context, arg SetCodingProblemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setCodingProblem,
 		arg.Problem,
 		arg.ID,
 		arg.MemberID,
 		arg.Known,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const settledRequests = `-- name: SettledRequests :many
@@ -867,23 +1040,15 @@ func (q *Queries) StopCoding(ctx context.Context, arg StopCodingParams) (int64, 
 	return count, err
 }
 
-const takeInput = `-- name: TakeInput :one
-UPDATE deliveries d SET state = 'seen' FROM events e
-WHERE e.id = d.event_id AND e.request_id = $1 AND d.member_id = $2 AND d.state = 'pending'
-RETURNING e.id
+const turnBegan = `-- name: TurnBegan :one
+SELECT started_at FROM coding_turns WHERE id = $1
 `
 
-type TakeInputParams struct {
-	RequestID string
-	MemberID  uuid.UUID
-}
-
-// No row comes back when it is known already.
-func (q *Queries) TakeInput(ctx context.Context, arg TakeInputParams) (int64, error) {
-	row := q.db.QueryRow(ctx, takeInput, arg.RequestID, arg.MemberID)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) TurnBegan(ctx context.Context, id uuid.UUID) (time.Time, error) {
+	row := q.db.QueryRow(ctx, turnBegan, id)
+	var started_at time.Time
+	err := row.Scan(&started_at)
+	return started_at, err
 }
 
 const waitingRequests = `-- name: WaitingRequests :many

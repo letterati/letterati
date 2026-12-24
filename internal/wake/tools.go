@@ -83,10 +83,14 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	read := tool(toolReadMemory, param{"name", typeTextOrNull}, param{"start_line", typeNumberOrNull})
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
+	history := []param{{"before", typeNumberOrNull}}
+	if w.turns {
+		history = append(history, param{"turn", typeTextOrNull})
+	}
 	if w.agent.Room {
 		tools := []llm.Tool{
 			tool(toolSay, param{"text", typeText}, param{"to", typeTextsOrNull}), read, search,
-			tool(toolRoomHistory, param{"before", typeNumberOrNull}), tool(toolPassOn, param{"text", typeText}),
+			tool(toolRoomHistory, history...), tool(toolPassOn, param{"text", typeText}),
 		}
 		if len(w.voice.Others) > 0 {
 			tools = append(tools, tool(toolInvite, param{"name", typeText}))
@@ -99,11 +103,15 @@ func (w *wake) definitions() []llm.Tool {
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
 		read, search,
 	}
-	if len(w.voice.Others) > 0 {
-		tools = append(tools, tool(toolOpenRoom, param{"topic", typeText}, param{"with", typeTexts}, param{"text", typeText}))
+	if len(w.voice.Others) > 0 || w.voice.Coders {
+		open := []param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}
+		if w.voice.Coders {
+			open = append(open, param{"space", typeTextOrNull}, param{"directory", typeTextOrNull})
+		}
+		tools = append(tools, tool(toolOpenRoom, open...))
 	}
 	if w.voice.Rooms {
-		tools = append(tools, tool(toolListRooms), tool(toolRoomHistory, param{"room", typeText}, param{"before", typeNumberOrNull}),
+		tools = append(tools, tool(toolListRooms), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
 			tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
 	}
 	return append(tools, there...)
@@ -111,10 +119,15 @@ func (w *wake) definitions() []llm.Tool {
 
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
-// Space is different (space.go).
+// Space is different (space.go), and what has to be asked there (coding.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if spacetools.Is(c.Name) && w.offered(c.Name) && c.Raw == "" {
 		return w.actInSpace(step, i, c)
+	}
+	if c.Name == toolOpenRoom && w.voice.Coders && c.Raw == "" {
+		if done, err := w.openWithCoding(step, i, c); done || err != nil {
+			return err
+		}
 	}
 	return w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c) })
 }
@@ -165,6 +178,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		With   names           `json:"with"`
 		Room   string          `json:"room"`
 		Before int64           `json:"before"`
+		Turn   string          `json:"turn"`
 	}
 	no := func(why string) (string, bool, error) { return w.voice.Say(why), false, nil }
 	remembered := func(r memory.Result, err error) (string, bool, error) {
@@ -233,7 +247,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolListRooms:
 		return told(call.List(w.ctx, tx))
 	case toolRoomHistory:
-		return told(call.History(w.ctx, tx, args.Room, args.Before))
+		return w.history(tx, call, args.Room, args.Turn, args.Before)
 	case toolInvite:
 		return told(call.Invite(w.ctx, tx, args.Name))
 	case toolChooseColor:

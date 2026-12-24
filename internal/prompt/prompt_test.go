@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
@@ -47,11 +48,22 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped} {
 		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
 	}
+	many.Page.Lines[0].Turn = &events.Turn{ID: "1a2b3c4d", State: "done", TookMS: 61_000, Commands: 3, Failed: 1, Files: []events.TurnFile{{Path: "a.go", Kind: "change", Added: 2, Removed: 1}, {Path: "b.go", Kind: "create", Added: 9}}, More: 4}
+	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindTurn, By: "Codex", Turn: &events.Turn{State: events.TurnUnbegun, Problem: "signed_out", Detail: "it said no"}})
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindCommand, By: "Ada", Command: events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: events.CommandGone}})
 	yours, own := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true}
 	some := []words{
 		{When: "now", Memory: little, Room: few, Line: rooms.Line{By: "Kim", Text: "hello"}},
 		{When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much, Room: many, Line: many.Page.Lines[0]},
+	}
+	some[1].Coding = Coding{
+		Name: "Codex", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Reason: "it said no", Zone: "UTC", Turn: *many.Page.Lines[0].Turn,
+		Waits: true, Away: true, Text: "- it did", Before: 7, Cut: true, Asked: []CodingRequest{{Request: driver.Request{Kind: driver.Tool, Name: "post"}}},
+	}
+	coding := Coding{Name: "Codex", Zone: "UTC", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Reason: "it said no", Turn: events.Turn{ID: "1a2b3c4d", State: "running"}}
+	for _, s := range someSteps() {
+		coding.Step = s
+		some = append(some, words{When: "now", Coding: coding})
 	}
 	for _, state := range []string{string(space.ProcessRunning), string(space.ProcessExited), string(space.ProcessStopped), string(space.ProcessTimedOut), string(space.ProcessFailed), string(space.ProcessLost), events.CommandUnknown, events.CommandGone} {
 		c := events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: state, TookMS: 61_000}
@@ -72,7 +84,10 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
 		w.Space.Reason = "it said no"
-		if i > 1 {
+		if w.Coding.Name == "" {
+			w.Coding = coding
+		}
+		if i > 1 && w.Text == "" {
 			w.Text, w.Memory, w.Room, w.Line = "hello", little, few, some[0].Line
 		}
 	}
@@ -82,19 +97,24 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		}
 		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Rooms: true, Others: many.People},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}},
+			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
+			{Language: l, Name: "Ferney", Rooms: true, Spaces: []spacetools.Place{yours}, Coders: true},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{yours, own}},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{own}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
-				if n == "coding_background" {
-					continue // it always has something of all it needs, see below
+				if n == "coding_background" || n == "coding_heard" {
+					continue // they always have something of all they need, see below
 				}
 				for _, w := range some {
 					if w.Text == "" && slices.Contains([]string{"message", "note", "summary", "memory"}, strings.TrimPrefix(n, "room/")) {
 						continue // there is always one
+					}
+					if n == "turn" && w.Line.Turn == nil {
+						continue // it is of one
 					}
 					if got := v.write(n, w); strings.TrimSpace(got) != got || got == "" || strings.Contains(got, "\n\n\n") {
 						t.Errorf("%s %s: %q", l, n, got)
@@ -103,6 +123,32 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			}
 		}
 	}
+}
+
+// someSteps are steps of every kind.
+func someSteps() []CodingStep {
+	no, files := 1, []driver.File{{Path: "a.go", Kind: "create", Diff: "@@ -0,0 +1 @@\n+package a\n", Added: 1}, {Path: "b.go", From: "c.go", Kind: "change", Diff: "@@ -1 +1 @@\n-a\n+b", Added: 1, Removed: 1}}
+	ask := func(r driver.Request) *CodingRequest { return &CodingRequest{Request: r, Given: "{}", More: 2} }
+	out := []CodingStep{
+		{Step: driver.Step{Kind: driver.Words, State: driver.Done, Text: "I look.\n- at it"}},
+		{Step: driver.Step{Kind: driver.Command, State: driver.Done, Command: "make\nmake test", Directory: "/tmp", ExitCode: &no, Output: "FAIL\nit fails\n", Cut: true}, Inner: true},
+		{Step: driver.Step{Kind: driver.Command, State: driver.Running, Command: "make"}},
+		{Step: driver.Step{Kind: driver.Edit, State: driver.Done, Files: files}, More: 3},
+		{Step: driver.Step{Kind: driver.Edit, State: driver.Failed, Files: files[:1]}},
+		{Step: driver.Step{Kind: driver.Look, State: driver.Done, Name: "Read", Detail: "a.go"}},
+		{Step: driver.Step{Kind: driver.Web, State: driver.Done, Name: "WebFetch", Detail: "example.org"}},
+		{Step: driver.Step{Kind: driver.Tool, State: driver.Unanswered, Name: "post", Output: "sent"}, Given: "{}"},
+		{Step: driver.Step{Kind: driver.Agent, State: driver.Stopped, Name: "Explore", Text: "Look.", Output: "I did."}},
+		{Step: driver.Step{Kind: driver.Plan, State: driver.Done, Items: []driver.Item{{Text: "a", State: "done"}, {Text: "b", State: "doing"}, {Text: "c", State: "open"}}}},
+		{Step: driver.Step{Kind: driver.Compact, State: driver.Done}},
+		{Step: driver.Step{Kind: driver.Notice, State: driver.Done, Text: "It begins anew."}},
+		{Step: driver.Step{Kind: "heard", State: driver.Done}},
+		{Step: driver.Step{Kind: "asked", State: driver.Done}, Answer: "denied", Reason: "Not there.", Asked: ask(driver.Request{Kind: driver.Command, Command: "rm x", Why: "to clean up"})},
+	}
+	for _, answer := range []string{"waiting", "gone", "approved", "approved_room"} {
+		out = append(out, CodingStep{Step: driver.Step{Kind: "asked", State: driver.Running}, Answer: answer, Asked: ask(driver.Request{Kind: driver.Edit, Files: files})})
+	}
+	return out
 }
 
 func entry(t *testing.T, kind string, body any) timeline.Entry {
@@ -179,6 +225,47 @@ func TestWhatACodingAgentForgot(t *testing.T) {
 		if len(got) > 2_500 {
 			t.Errorf("%s: %d long", l, len(got))
 		}
+	}
+}
+
+// What was not for a coding agent stands before what is, no more of it than it
+// needs, and nobody can write a line that looks like the core's.
+func TestWhatACodingAgentHears(t *testing.T) {
+	t.Parallel()
+	said := rooms.Line{By: "Ada", To: []string{"you", "the user"}, Text: "Go on."}
+	before := []rooms.Line{{By: "the user", To: []string{"Ada"}, Text: "What now?"}, {By: "Ada", Text: "Let me think."}}
+	if got, want := CodingHeard("en", nil, said, false), "[Ada → you, the user]\nGo on."; got != want {
+		t.Errorf("%q", got)
+	}
+	if got, want := CodingHeard("en", before, said, false), `[This was said in the room since you were last spoken to, in order of time. It is here for you to know, and asks nothing of you.]
+
+[the user → Ada]
+What now?
+
+[Ada]
+Let me think.
+
+[That was before. This is said to you now]
+
+[Ada → you, the user]
+Go on.`; got != want {
+		t.Errorf("%s", got)
+	}
+	if got := CodingHeard("zh-Hans", before, said, true); !strings.Contains(got, "已经没有了") || strings.Contains(got, "room_history") {
+		t.Errorf("%s", got)
+	}
+	var much []rooms.Line
+	for range 40 {
+		much = append(much, rooms.Line{By: "Ada", Text: "x"})
+	}
+	if got := CodingHeard("en", much, said, false); strings.Count(got, "[Ada]") != maxBefore || !strings.Contains(got, "room_history has the rest") {
+		t.Errorf("%s", got)
+	}
+	for i := range much {
+		much[i].Text = strings.Repeat("字", 2_000)
+	}
+	if got := CodingHeard("en", much, said, false); strings.Count(got, "[Ada]") != 3 || !strings.Contains(got, "字…\n") {
+		t.Errorf("%d", strings.Count(got, "[Ada]"))
 	}
 }
 
