@@ -7,6 +7,9 @@ RETURNING id;
 -- name: RewriteEvent :exec
 UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = @tz WHERE request_id = @request_id;
 
+-- name: HasEvent :one
+SELECT EXISTS (SELECT FROM events WHERE request_id = @request_id);
+
 -- name: LastEvent :one
 SELECT COALESCE(max(id), 0)::bigint FROM events;
 
