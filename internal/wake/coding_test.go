@@ -7,10 +7,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/codingagent/codingtest"
@@ -241,5 +243,90 @@ func TestAnAgentLooksAtACodingAgent(t *testing.T) {
 	}
 	if got = reads("Did it?", map[string]any{"before": nil, "turn": id}); !strings.Contains(got, "It was refused: Never.") {
 		t.Errorf("at the end %s", got)
+	}
+}
+
+// A core may be killed after any of its transactions, with an agent and a coding
+// agent at work for each other. The next one goes on: one room, each word said
+// and each command run once, and the agent woken once for each turn.
+func TestACoreIsKilledWhileTheyWorkTogether(t *testing.T) {
+	const kills = 64
+	for vendor, name := range map[string]string{"codex": "Codex", "claude": "Claude Code"} {
+		t.Run(vendor, func(t *testing.T) {
+			w := newForge(t)
+			k := &killer{}
+			cfg := w.pool.Config()
+			cfg.ConnConfig.Tracer = k
+			core, err := pgxpool.NewWithConfig(context.Background(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(core.Close)
+			plain := w.Pool
+			w.core, w.Pool = core, core
+			restart := func() {
+				w.stop()
+				w.Core(0)
+				w.Await(space.StateConnected)
+				w.run()
+			}
+			home, survived := w.home("Ada").Conversation, 0
+			for n := 1 + len(vendor)%5; n <= kills; n += 5 {
+				round := fmt.Sprintf("r%d", n)
+				w.mind("Ada", "home: Do "+round+".", openWith(round, "run echo one >> "+round+"\nsay First "+round+".", nil, nil, name))
+				w.mind("Ada", "room: ]\nFirst "+round+".", sayTo("run echo two >> "+round+"\nsay Second "+round+".", name))
+				w.mind("Ada", "room: ]\nSecond "+round+".", call("pass_on", map[string]any{"text": "Done " + round + "."}))
+				w.mind("Ada", "home: Done "+round+".", say("It is "+round+"."))
+				killed := make(chan struct{})
+				k.kill = sync.OnceFunc(func() { close(killed) })
+				k.left.Store(int32(n)) //nolint:gosec // few
+				w.tells(home, "Do "+round+".")
+				over := func() bool {
+					w.clock.Advance(100 * time.Millisecond)
+					return strings.HasSuffix(w.talk(home), "Ada: It is "+round+".") && w.count("SELECT count(*) FROM wakes") == 0
+				}
+				w.until("the end, or a kill", func() bool {
+					select {
+					case <-killed:
+						return true
+					default:
+						return over()
+					}
+				})
+				select {
+				case <-killed:
+				default:
+					survived++
+				}
+				k.left.Store(0)
+				restart()
+				w.until("the end of "+round, over)
+
+				var room uuid.UUID
+				if err := plain.QueryRow(t.Context(), "SELECT id FROM conversations WHERE topic = $1", round).Scan(&room); err != nil {
+					t.Fatal(err)
+				}
+				if n := w.count("SELECT count(*) FROM conversations WHERE topic = '" + round + "'"); n != 1 {
+					t.Errorf("%s: %d rooms", round, n)
+				}
+				want := fmt.Sprintf("Ada: run echo one >> %[1]s\nsay First %[1]s.|Kim: First %[1]s.|Ada: run echo two >> %[1]s\nsay Second %[1]s.|Kim: Second %[1]s.|Ada pass", round)
+				if got := w.talk(room); got != want {
+					t.Errorf("%s: they said %s", round, got)
+				}
+				if got := strings.Join(strings.Fields(w.Machine.Root("cat "+w.Machine.Home+"/"+round)), " "); got != "one two" {
+					t.Errorf("%s: it ran %s", round, got)
+				}
+				if n := w.count(fmt.Sprintf(`SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id JOIN agents a ON a.person_id = m.person_id
+					WHERE m.conversation_id = '%s' AND d.wakes AND d.state = 'handled'`, room)); n != 2 {
+					t.Errorf("%s: she had %d reasons to wake there", round, n)
+				}
+				if n := w.count(fmt.Sprintf(`SELECT count(*) FROM coding_turns t JOIN members m ON m.coding_agent_id = t.coding_agent_id WHERE m.conversation_id = '%s' AND t.state = 'done'`, room)); n != 2 {
+					t.Errorf("%s: %d turns", round, n)
+				}
+			}
+			if survived == 0 {
+				t.Errorf("there are more than %d transactions", kills)
+			}
+		})
 	}
 }
