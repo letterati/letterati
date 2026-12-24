@@ -257,7 +257,8 @@ test("a room is opened with files alone, and has its name from them", async ({ p
   await expect(side(page).getByRole("link", { name: /beds\.png/ })).toBeVisible()
 
   await mine(page).getByRole("button", { name: "View beds.png" }).click()
-  await page.keyboard.press("ArrowRight")
+  // On the dialog, and so not before it is there.
+  await page.getByRole("dialog", { name: "beds.png" }).press("ArrowRight")
   await expect(page.getByRole("dialog", { name: "paths.png" })).toBeVisible()
   await expect(page.getByText("2 of 2")).toBeVisible()
   await button(page, "Next picture").click()

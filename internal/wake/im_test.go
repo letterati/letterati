@@ -354,7 +354,10 @@ func (m *messaging) dies() {
 func TestACoreIsKilledWhileItReceivesAndSends(t *testing.T) {
 	const kills = 40
 	var survived, lost atomic.Int32
-	for n := range int32(kills) {
+	// Which transaction is the first, the second and so on differs from run to run.
+	// So the last core is killed for certain while what an agent said is on its way,
+	// to the platform that cannot tell what is sent again.
+	for n := range int32(kills + 1) {
 		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
 			m := newMessaging(t, "Ada", "Bea")
 			platforms := map[string]*imtest.Platform{"Ada": m.carrier, "Bea": m.pigeon}
@@ -375,7 +378,15 @@ func TestACoreIsKilledWhileItReceivesAndSends(t *testing.T) {
 				p.Write(name, incoming("1", "one"), incoming("2", "two"), im.Incoming{ID: "3", From: there, Other: true})
 			}
 			c := &cutter{}
-			c.left.Store(n + 1)
+			if n < kills {
+				c.left.Store(n + 1)
+			} else {
+				m.carrier.Sending = func(o im.Outgoing) {
+					if strings.Contains(o.Text, "three") {
+						c.gone.Store(true)
+					}
+				}
+			}
 			cfg := m.pool.Config()
 			cfg.ConnConfig.Tracer = c
 			core, err := pgxpool.NewWithConfig(context.Background(), cfg)
