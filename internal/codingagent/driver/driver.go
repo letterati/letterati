@@ -1,7 +1,7 @@
 // Package driver knows how to speak to coding agents: programs such as Codex,
-// Claude Code and Antigravity. It only translates. What it is told and what it returns is
-// the same for all of them; it starts no process, reads no file, knows no
-// database and no clock, and never waits.
+// Claude Code, Antigravity and Pi. It only translates. What it is told and what
+// it returns is the same for all of them; it starts no process, reads no file,
+// knows no database and no clock, and never waits.
 //
 // The program runs in a Space for as long as its conversation is in use. Its
 // input stays open and its output, one JSON value on each line, is kept in a
@@ -365,6 +365,8 @@ type Standing struct {
 // Model is one the program offers.
 type Model struct {
 	ID, Name string
+	// Provider is who serves it, for a program that has models of several.
+	Provider string
 	Efforts  []string
 	Default  bool
 }

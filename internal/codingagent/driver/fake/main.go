@@ -1,12 +1,14 @@
-// Command fake speaks as Codex, Claude Code and Antigravity do, as far as
+// Command fake speaks as Codex, Claude Code, Antigravity and Pi do, as far as
 // package driver uses them, and asks no model. Under the name codex it is
 // `codex app-server`, under the name claude it is `claude -p` with stream-json,
-// under the name agy it is `agy acp`; tests build it and put it under these
-// names on the PATH of the machine they work with:
+// under the name agy it is `agy acp`, under the name pi it is `pi --mode rpc`;
+// tests build it and put it under these names on the PATH of the machine they
+// work with:
 //
 //	go build -o bin/codex ./internal/codingagent/driver/fake
 //	ln bin/codex bin/claude
 //	ln bin/codex bin/agy
+//	ln bin/codex bin/pi
 //
 // # What it does
 //
@@ -57,9 +59,14 @@
 // not say that it makes its context shorter nor whether it is free, and ends
 // what is in the background when it is stopped.
 //
+// As Pi it has no web, no plan, no subagents and nothing in the background, and
+// leaves those lines out. It does itself what Letterati's extension would do in
+// Pi, which it only reads the beginning of; but it asks before a command only
+// where it is told to ask, and the extension would before each.
+//
 // Commands run with `bash -c` in the directory it was started in. When a
-// request is refused, it says "refused" and goes on; Claude Code says it with
-// the reason it was told, Codex hears that as something said meanwhile. As
+// request is refused, it says "refused" and goes on; Claude Code and Pi say it
+// with the reason they were told, Codex hears that as something said meanwhile. As
 // Antigravity it ends the turn there without a word, and goes on after what it
 // is told next.
 //
@@ -76,10 +83,13 @@
 //	                             optional and read anew when it matters:
 //	    {"codex":  {"signed_out": true, "model": "…", "effort": "…"},
 //	     "claude": {"signed_out": true, "model": "…", "effort": "…", "not_free": true},
-//	     "antigravity": {"signed_out": true, "model": "…", "effort": "…"}}
+//	     "antigravity": {"signed_out": true, "model": "…", "effort": "…"},
+//	     "pi":     {"signed_out": true, "model": "…", "effort": "…"}}
 //
 // The models are fake-large and fake-small, with the efforts low and high; a
-// turn with any other fails.
+// turn with any other fails. As Pi, whose models have the name of who serves
+// them in front, they are fake/fake-large and fake/fake-small, and there are 300
+// others of fake-router.
 package main
 
 import (
@@ -109,8 +119,10 @@ func main() {
 		claudeMain(args)
 	case "agy":
 		agyMain(args)
+	case "pi":
+		piMain(args)
 	default:
-		fmt.Fprintln(os.Stderr, "fake: it has to be called codex, claude or agy")
+		fmt.Fprintln(os.Stderr, "fake: it has to be called codex, claude, agy or pi")
 		os.Exit(2)
 	}
 }
@@ -341,7 +353,7 @@ func standingOf(vendor string) standing {
 
 // load reads a session into v, and says whether there is one.
 func load(name string, v any) bool {
-	b, err := os.ReadFile(keepAt("sessions", name+".json"))
+	b, err := os.ReadFile(keepAt("sessions", name+".json")) //nolint:gosec // it is told to
 	return err == nil && json.Unmarshal(b, v) == nil
 }
 

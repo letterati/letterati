@@ -37,7 +37,7 @@ var (
 )
 
 // Vendors are the programs there can be, in the order they are offered in.
-var Vendors = []string{"codex", "claude", "antigravity"}
+var Vendors = []string{"codex", "claude", "antigravity", "pi"}
 
 // setup is what the user runs on a machine to have a program there and to sign
 // in, by the vendor. The vendors' documents say how it is installed. None has a
@@ -46,6 +46,8 @@ var setup = map[string]Setup{
 	"codex":       {Install: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", SignIn: "codex login --device-auth"},
 	"claude":      {Install: "curl -fsSL https://claude.ai/install.sh | bash", SignIn: "claude auth login"},
 	"antigravity": {Install: "curl -fsSL https://antigravity.google/cli/install.sh | bash", SignIn: "agy login --no-browser"},
+	// It signs in from within: with /login, which the page says.
+	"pi": {Install: "curl -fsSL https://pi.dev/install.sh | sh", SignIn: "pi"},
 }
 
 // Setup are the commands to install a program and to sign in with it. When

@@ -599,7 +599,7 @@ const (
 // CodingNames are what coding agents are called, by their vendor, wherever an
 // agent or one of them reads of them. There is never more than one in a room, and
 // nobody else is called so.
-var CodingNames = map[string]string{"codex": "Codex", "claude": "Claude Code", "antigravity": "Antigravity"}
+var CodingNames = map[string]string{"codex": "Codex", "claude": "Claude Code", "antigravity": "Antigravity", "pi": "Pi"}
 
 // People are the user, whom the one that asks calls by a name of its own, and
 // every agent that is awake. An agent that is called like somebody before it, or
