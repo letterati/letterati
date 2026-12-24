@@ -132,7 +132,7 @@ func (t *Telegram) call(ctx context.Context, token, method string, params, resul
 		return wire.Never(errors.New("telegram: " + method + ": the address of the API is not valid"))
 	}
 	req.Header.Set("Content-Type", "application/json")
-	res, raw, err := wire.Ask(t.http, req, maxAnswer, token)
+	res, err := wire.Ask(t.http, req, maxAnswer, token)
 	if err != nil {
 		return fmt.Errorf("telegram: %s: %w", method, err)
 	}
@@ -141,10 +141,10 @@ func (t *Telegram) call(ctx context.Context, token, method string, params, resul
 		Result json.RawMessage `json:"result"`
 		refusal
 	}
-	if err := json.Unmarshal(raw, &answer); err != nil || !answer.OK && answer.Code == 0 {
+	if err := json.Unmarshal(res.Body, &answer); err != nil || !answer.OK && answer.Code == 0 {
 		// Something on the way answered instead.
-		if res.StatusCode == http.StatusServiceUnavailable || res.StatusCode == http.StatusTooManyRequests {
-			return &refusal{Code: res.StatusCode, Description: res.Status}
+		if res.Code == http.StatusServiceUnavailable || res.Code == http.StatusTooManyRequests {
+			return &refusal{Code: res.Code, Description: res.Status}
 		}
 		return fmt.Errorf("telegram: %s: no answer of the Bot API's: %s", method, res.Status)
 	}

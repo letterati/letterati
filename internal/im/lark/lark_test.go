@@ -21,7 +21,7 @@ import (
 var start = time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
 
 const (
-	tokens   = "/open-apis/auth/v3/tenant_access_token/internal"
+	tokens   = "/open-apis/auth/v3/tenant_access_token/internal" //nolint:gosec // a path
 	info     = "/open-apis/bot/v3/info"
 	messages = "/open-apis/im/v1/messages"
 	endpoint = "/callback/ws/endpoint"
@@ -37,7 +37,7 @@ func served(t *testing.T) (*larktest.Server, *Lark, *clock.Fake) {
 }
 
 func connection(a *larktest.App) im.Connection {
-	raw, err := json.Marshal(credential{Secret: a.Secret, Brand: brand(a.Brand), User: a.User})
+	raw, err := json.Marshal(credential{Secret: a.Secret, Brand: brand(a.Brand), User: a.User}) //nolint:gosec // made up
 	if err != nil {
 		panic(err)
 	}
@@ -242,7 +242,6 @@ func TestASocketThatDiesSilently(t *testing.T) {
 	a.Ping(60)
 	e := listen(t, l, connection(a), nil)
 	ready(t, a, e)
-	began := c.Now()
 	step := func() bool {
 		c.Advance(time.Second)
 		time.Sleep(time.Millisecond)
@@ -262,7 +261,7 @@ func TestASocketThatDiesSilently(t *testing.T) {
 		}
 	}
 	a.Mute(true)
-	began = c.Now()
+	began := c.Now()
 	until(t, "it is noticed", step)
 	if took := c.Now().Sub(began); took < 50*time.Second || took > 3*time.Minute {
 		t.Errorf("after %s", took)

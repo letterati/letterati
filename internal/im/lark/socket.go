@@ -80,6 +80,7 @@ func (l *Lark) dial(ctx context.Context, a *app) (*socket, error) {
 	s.service, _ = strconv.ParseInt(at.Query().Get("service_id"), 10, 32)
 	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
+	//nolint:bodyclose // it has none any more
 	conn, res, err := websocket.Dial(ctx, got.Data.URL, &websocket.DialOptions{HTTPClient: l.http})
 	if err != nil {
 		if res != nil && res.Header.Get("Handshake-Status") != "" {

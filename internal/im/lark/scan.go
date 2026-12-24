@@ -223,7 +223,7 @@ func (s *Scans) keep(ctx context.Context, log *slog.Logger, a *attempt, got poll
 		return
 	}
 	with := credential{Secret: got.Secret, Brand: a.brand, User: got.User.ID}
-	raw, err := json.Marshal(with)
+	raw, err := json.Marshal(with) //nolint:gosec // im.Service seals it
 	if err != nil {
 		s.end(a, Failed)
 		return
@@ -347,11 +347,11 @@ func (l *Lark) register(ctx context.Context, b brand, form url.Values, result an
 		return fail(errors.New("the address is not valid"))
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	res, raw, err := wire.Ask(l.http, req, maxAnswer, secrets...)
+	res, err := wire.Ask(l.http, req, maxAnswer, secrets...)
 	if err != nil {
 		return fail(err)
 	}
-	if err := json.Unmarshal(raw, result); err != nil {
+	if err := json.Unmarshal(res.Body, result); err != nil {
 		return fail(fmt.Errorf("no answer as expected: %s", res.Status))
 	}
 	return nil

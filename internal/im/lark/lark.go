@@ -272,7 +272,7 @@ func (l *Lark) ask(ctx context.Context, method, host, path, token string, body, 
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	res, answer, err := wire.Ask(l.http, req, maxAnswer, secrets...)
+	res, err := wire.Ask(l.http, req, maxAnswer, secrets...)
 	if err != nil {
 		return fail(err)
 	}
@@ -280,24 +280,24 @@ func (l *Lark) ask(ctx context.Context, method, host, path, token string, body, 
 		Code *int   `json:"code"`
 		Msg  string `json:"msg"`
 	}
-	if err := json.Unmarshal(answer, &said); err != nil || said.Code == nil {
+	if err := json.Unmarshal(res.Body, &said); err != nil || said.Code == nil {
 		// Something on the way answered instead.
-		if res.StatusCode == http.StatusServiceUnavailable || res.StatusCode == http.StatusTooManyRequests {
-			return &refusal{Status: res.StatusCode, Msg: res.Status, After: after(res)}
+		if res.Code == http.StatusServiceUnavailable || res.Code == http.StatusTooManyRequests {
+			return &refusal{Status: res.Code, Msg: res.Status, After: after(res)}
 		}
 		return fail(fmt.Errorf("no answer of the API's: %s", res.Status))
 	}
 	if *said.Code != 0 {
-		return &refusal{Status: res.StatusCode, Code: *said.Code, Msg: wire.Hide(said.Msg, secrets...), After: after(res)}
+		return &refusal{Status: res.Code, Code: *said.Code, Msg: wire.Hide(said.Msg, secrets...), After: after(res)}
 	}
-	if err := json.Unmarshal(answer, result); err != nil {
+	if err := json.Unmarshal(res.Body, result); err != nil {
 		return fail(errors.New("the answer is not as expected"))
 	}
 	return nil
 }
 
 // after is how many seconds Lark wants to be left alone for.
-func after(res *http.Response) time.Duration {
+func after(res *wire.Answer) time.Duration {
 	n, err := strconv.Atoi(res.Header.Get("x-ogw-ratelimit-reset"))
 	if err != nil || n < 0 || n > 24*60*60 {
 		return 0
