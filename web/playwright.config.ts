@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test"
 
+import { port as lark } from "./e2e/lark"
 import { session } from "./e2e/session"
 import { port as telegram } from "./e2e/telegram"
 
@@ -11,6 +12,7 @@ const several = "several.spec.ts"
 const memory = "memory.spec.ts"
 const reminders = "reminders.spec.ts"
 const im = "im.spec.ts"
+const onLark = "lark.spec.ts"
 const presence = "presence.spec.ts"
 const rooms = "rooms.spec.ts"
 const spaces = "spaces.spec.ts"
@@ -48,6 +50,7 @@ export default defineConfig({
         memory,
         reminders,
         im,
+        onLark,
         presence,
         rooms,
         spaces,
@@ -104,9 +107,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
+      name: "lark",
+      testMatch: onLark,
+      dependencies: ["im"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
+    {
       name: "presence",
       testMatch: presence,
-      dependencies: ["im"],
+      dependencies: ["lark"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
@@ -136,7 +145,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram}`,
+    command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram} -lark-api http://127.0.0.1:${lark}`,
     url: `http://127.0.0.1:${port}/healthz`,
   },
 })

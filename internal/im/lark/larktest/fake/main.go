@@ -1,10 +1,12 @@
 // A Lark for the browser tests, with the phone in the user's hand: what they do
-// with it is told at /control.
+// with it is told at /control. It says a word once it can be asked.
 package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -19,7 +21,6 @@ func main() {
 	s := larktest.On("http://"+address, clock.Real{}.Now)
 	var latest *larktest.App
 	control := http.NewServeMux()
-	control.HandleFunc("GET /control/ready", func(http.ResponseWriter, *http.Request) {})
 	control.HandleFunc("POST /control/agree", func(_ http.ResponseWriter, r *http.Request) {
 		latest = s.Agree(larktest.Lark)
 		if n, err := strconv.Atoi(r.FormValue("status")); err == nil {
@@ -36,6 +37,11 @@ func main() {
 		_ = json.NewEncoder(w).Encode(texts)
 	})
 	control.Handle("/", s)
-	server := &http.Server{Addr: address, Handler: control, ReadHeaderTimeout: 10 * time.Second}
-	log.Fatal(server.ListenAndServe())
+	l, err := net.Listen("tcp", address)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("ready")
+	server := &http.Server{Handler: control, ReadHeaderTimeout: 10 * time.Second}
+	log.Fatal(server.Serve(l))
 }

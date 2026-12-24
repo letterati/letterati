@@ -127,9 +127,11 @@ run = "pnpm --dir web test"
 description = "Run the browser tests against the built core"
 depends = ["build", "test-db", "test-s3", "test-ssh"]
 # A fresh database and a fresh bucket each time, as after an installation, and a
-# program that passes for the coding agents on the machine (web/e2e/coding.ts).
+# program that passes for the coding agents on the machine (web/e2e/coding.ts) and
+# one that passes for Lark (web/e2e/lark.ts).
 run = [
   "CGO_ENABLED=0 go build -o bin/fake-coding ./internal/codingagent/driver/fake",
+  "go build -o bin/fake-lark ./internal/im/lark/larktest/fake",
   "docker exec letterati-test-postgres psql -q -U postgres -c 'DROP DATABASE IF EXISTS letterati_e2e WITH (FORCE)' -c 'CREATE DATABASE letterati_e2e'",
   "docker exec letterati-test-s3 rm -rf /data/letterati-e2e",
   "pnpm --dir web exec playwright install --only-shell chromium",
