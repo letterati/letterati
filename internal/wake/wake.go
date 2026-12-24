@@ -16,6 +16,7 @@ import (
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/reminders"
@@ -61,6 +62,8 @@ type wake struct {
 	reminded bool
 	// turns says that there may be turns of a coding agent for it to read.
 	turns bool
+	// pictures are those that the call being answered shows.
+	pictures []events.File
 }
 
 func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
@@ -73,7 +76,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		return err
 	}
 	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a), mark: -1}
-	w.voice.Taken = taken(all, a)
+	w.voice.Taken, w.voice.MaxFile = taken(all, a), r.Files.Max
 	if r.Spaces != nil {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
 			return err
@@ -84,6 +87,9 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	}
 	w.tools = w.definitions()
 
+	if _, err := w.target(); err != nil {
+		return err
+	}
 	if err := w.look(); err != nil {
 		return err
 	}
@@ -313,7 +319,7 @@ type answer struct {
 
 // ask makes one model call that shows items. It writes nothing down.
 func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
-	target, err := w.r.Target(w.ctx, w.agent.ID)
+	target, err := w.target()
 	if err != nil {
 		return answer{}, err
 	}
@@ -327,18 +333,108 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	if len(items) == 0 || items[len(items)-1].Kind != timeline.KindResult {
 		note = w.voice.Now(began, w.zone)
 	}
-	req, err := w.voice.Request(w.now, items, note)
-	if err != nil {
-		return answer{}, err
+	generate := func() (llm.Result, bool, error) {
+		req, shows, err := w.request(items, note)
+		if err != nil {
+			return llm.Result{}, shows, err
+		}
+		req.NoTools = noTools
+		res, err := w.r.Model.Generate(w.ctx, target, req)
+		if e, ok := errors.AsType[*llm.Error](err); ok && e.Kind == llm.KindUnavailable {
+			// Most of these are over the moment they happen.
+			w.r.Log.Warn("a model call failed; once more", "model", target.String(), "err", err)
+			res, err = w.r.Model.Generate(w.ctx, target, req)
+		}
+		return res, shows, err
 	}
-	req.NoTools = noTools
-	res, err := w.r.Model.Generate(w.ctx, target, req)
-	if e, ok := errors.AsType[*llm.Error](err); ok && e.Kind == llm.KindUnavailable {
-		// Most of these are over the moment they happen.
-		w.r.Log.Warn("a model call failed; once more", "model", target.String(), "err", err)
-		res, err = w.r.Model.Generate(w.ctx, target, req)
+	res, shows, err := generate()
+	if e, ok := errors.AsType[*llm.Error](err); ok && e.Kind == llm.KindBadRequest && shows {
+		// It may be the pictures that it does not take. Not every provider says
+		// so in a way that could be told from other reasons.
+		w.r.Log.Warn("a model refused a request with pictures; once more without them", "model", target.String(), "err", err)
+		w.voice.Blind = true
+		if again, _, e := generate(); e == nil {
+			w.r.blinded(w.now.ID, target)
+			res, err = again, nil
+		}
 	}
 	return answer{Result: res, target: target, note: note, took: w.r.Clock.Now().Sub(began)}, err
+}
+
+// target is the model the agent thinks with now. The voice learns whether that
+// sees pictures.
+func (w *wake) target() (llm.Target, error) {
+	t, err := w.r.Target(w.ctx, w.agent.ID)
+	if err != nil || t.Provider == "" {
+		return t, err
+	}
+	w.r.mu.Lock()
+	w.voice.Blind = w.r.blind[blindness{w.now.ID, t.String()}]
+	w.r.mu.Unlock()
+	if !w.voice.Blind && w.r.Sees != nil {
+		w.voice.Blind = !w.r.Sees(w.ctx, t)
+	}
+	return t, nil
+}
+
+func (r *Runner) blinded(context uuid.UUID, t llm.Target) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.blind[blindness{context, t.String()}] = true
+}
+
+// Every request holds all the pictures in sight. The providers take a hundred of
+// them, or 20 MB as they are written in a request, so nobody is sent more than
+// maxPictures or maxPictureBytes; beyond manyPictures or manyPictureBytes, the
+// agent sums the context up, as it does when that is too long.
+const (
+	manyPictures, manyPictureBytes = 60, 11 << 20
+	maxPictures, maxPictureBytes   = 90, 14 << 20
+)
+
+// request puts the next request together, with what is in its pictures, and
+// reports whether it has any. Those that cannot be had are left out, and the
+// agent is told that it does not see them.
+func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, error) {
+	v := w.voice
+	v.Hidden = map[uuid.UUID]bool{}
+	for {
+		req, err := v.Request(w.now, items, note)
+		if err != nil {
+			return llm.Request{}, false, err
+		}
+		var pictures []*llm.Picture
+		for _, m := range req.Messages {
+			for i := range m.Pictures {
+				pictures = append(pictures, &m.Pictures[i])
+			}
+		}
+		count, size, whole := 0, 0, true
+		for _, p := range slices.Backward(pictures) { // the latest matter most
+			id, err := uuid.Parse(p.ID)
+			if err != nil {
+				return llm.Request{}, false, err
+			}
+			count, size = count+1, size+p.Size
+			if whole && count <= maxPictures && size <= maxPictureBytes {
+				p.Data, err = w.r.Files.Copy(w.ctx, id)
+				if err == nil {
+					continue
+				}
+				if w.ctx.Err() != nil {
+					return llm.Request{}, false, w.ctx.Err()
+				}
+				w.r.Log.Error("a picture cannot be shown to an agent", "file", id, "err", err)
+				// What does not work now does not for the others either, and
+				// each would take its time to fail.
+				whole = errors.Is(err, files.ErrNone)
+			}
+			v.Hidden[id] = true
+		}
+		if !slices.ContainsFunc(pictures, func(p *llm.Picture) bool { return p.Data == nil }) {
+			return req, len(pictures) > 0, nil
+		}
+	}
 }
 
 // think makes one model call and writes down the step. The first one is the

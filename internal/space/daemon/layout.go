@@ -68,7 +68,7 @@ func (l layout) daemonRecord() string { return filepath.Join(l.run(), "daemon.js
 func (l layout) spaceIDFile() string { return filepath.Join(l.root, "space-id") }
 
 func (l layout) make() error {
-	for _, dir := range []string{l.root, l.bin(), l.run(), l.processes()} {
+	for _, dir := range []string{l.root, l.bin(), l.run(), l.processes(), l.given()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
@@ -106,6 +106,18 @@ func (d processDir) stop() string { return filepath.Join(string(d), "stop") }
 // keeps of it, under the home directory. The daemon only removes it, with all
 // the rest. The name must be none of the above.
 func Kept(id, name string) string { return filepath.Join(Directory, "processes", id, name) }
+
+// KeepGiven is how long a file stays that was sent to a coding agent there.
+const KeepGiven = 30 * 24 * time.Hour
+
+// given holds these files, a directory for each coding agent and in that one for
+// each file.
+func (l layout) given() string { return filepath.Join(l.root, "files") }
+
+// Given is where such a file lies, for a home directory there.
+func Given(home string, of ...string) string {
+	return filepath.Join(append([]string{layout{home: home, root: filepath.Join(home, Directory)}.given()}, of...)...)
+}
 
 // spaceID reads the Space's id, making it the first time. Whoever makes
 // it first wins: a file that is there is read, never replaced.

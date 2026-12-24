@@ -162,7 +162,9 @@ type codexParams struct {
 		Limit int `json:"limit"`
 	} `json:"initialTurnsPage"`
 	Input []struct {
+		Type string `json:"type"`
 		Text string `json:"text"`
+		Path string `json:"path"`
 	} `json:"input"`
 }
 
@@ -237,6 +239,14 @@ func (s *codexServer) call(method string, raw json.RawMessage) (any, func(), err
 	in := codexInput{id: p.InputID}
 	for _, part := range p.Input {
 		in.text += part.Text
+		if part.Type == "localImage" {
+			// Codex gives the model what is in the file, and fails without it.
+			b, err := os.ReadFile(part.Path) //nolint:gosec // as it does
+			if err != nil {
+				return nil, nil, err
+			}
+			in.text += fmt.Sprintf("\n(sees a picture of %d bytes)", len(b))
+		}
 	}
 	switch method {
 	case "turn/start":

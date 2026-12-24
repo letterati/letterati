@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -97,6 +98,10 @@ type worker struct {
 	loaded  string // the process it belongs to
 	out     *reader
 	offset  int64
+	// puts are the files that go to its machine or are there, by their id, and
+	// moving those who bring them.
+	puts   map[uuid.UUID]*put
+	moving sync.WaitGroup
 	// ending says that the process has been told to end.
 	ending bool
 	// These are when something is over; zero when nothing is waited for.
@@ -282,6 +287,14 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 		return time.Time{}, err
 	}
 
+	all := inbox
+	if inbox, err = w.brought(ctx, in, inbox); err != nil {
+		return time.Time{}, err
+	}
+	if !slices.ContainsFunc(inbox, isFor) {
+		return time.Time{}, nil // it rings when the files are there
+	}
+
 	var was memory
 	_ = json.Unmarshal(c.State, &was) // else nothing is known of the ones before
 	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Blank: was.Blank || c.SessionID == ""}
@@ -297,6 +310,9 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("read the grants: %w", err)
 	}
 	id := "coding-" + uuid.Must(uuid.NewV7()).String()
+	if open.Given, err = w.as.ForCodingAgent(in, w.id.String()); err != nil {
+		return w.Clock.Now().Add(time.Second), nil // as above
+	}
 	tools, err := w.tools(ctx, &open, id)
 	if errors.Is(err, space.ErrNotConnected) || errors.Is(err, space.ErrExclusive) || errors.Is(err, space.ErrNotFound) {
 		return w.Clock.Now().Add(time.Second), nil // as above
@@ -352,7 +368,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 		// Whether it runs is found out like after a restart of the core.
 		w.Log.Warn("start a coding agent", "coding_agent", w.id, "err", err)
 	case refused:
-		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: bad.Reason}, known, inbox)
+		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: bad.Reason}, known, all)
 	case !errors.Is(err, errMoved) && !errors.Is(err, space.ErrNotConnected) && !errors.Is(err, space.ErrExclusive) && !errors.Is(err, space.ErrNotFound):
 		return time.Time{}, fmt.Errorf("start a coding agent: %w", err)
 	}
@@ -633,6 +649,9 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 				inbox = slices.DeleteFunc(inbox, func(m dbq.CodingInboxRow) bool { return m.Event.ID == taken.Event.ID })
 			}
 		}
+	}
+	if inbox, err = w.brought(ctx, *w.row.CodingAgent.SpaceID, inbox); err != nil {
+		return err
 	}
 	return w.give(ctx, ch, inbox, nil)
 }

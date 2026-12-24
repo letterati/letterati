@@ -56,8 +56,9 @@ func toolList(v prompt.Voice) []tool {
 			Annotations: map[string]bool{"readOnlyHint": readOnly, "destructiveHint": false, "openWorldHint": false},
 			Meta:        map[string]bool{"antigravity/alwaysLoad": true}}
 	}
+	const texts = `"array","items":{"type":"string"}`
 	return []tool{
-		one(toolSay, `"text"`, false, [2]string{"text", `"string"`}, [2]string{"to", `"array","items":{"type":"string"}`}),
+		one(toolSay, `"text"`, false, [2]string{"text", `"string"`}, [2]string{"to", texts}, [2]string{"files", texts}),
 		one(toolHistory, "", true, [2]string{"before", `"integer"`}),
 	}
 }
@@ -70,7 +71,7 @@ func (w *worker) tools(ctx context.Context, open *driver.Open, process string) (
 	if err != nil {
 		return nil, err
 	}
-	list, err := json.Marshal(toolList(prompt.Voice{Language: c.Language}))
+	list, err := json.Marshal(toolList(prompt.Voice{Language: c.Language, MaxFile: w.Files.Max}))
 	if err != nil {
 		return nil, err
 	}
@@ -90,6 +91,27 @@ func credential(c dbq.CodingAgent) string { return c.ID.String() + "." + c.Crede
 func (h *Host) call(ctx context.Context, c space.Call) (space.Answer, error) {
 	var answer space.Answer
 	said := false
+	var args struct {
+		Text   string   `json:"text"`
+		To     []string `json:"to"`
+		Files  []string `json:"files"`
+		Before int64    `json:"before"`
+	}
+	id, wrong := uuid.Parse(c.ID)
+	if len(c.Arguments) > 0 && wrong == nil {
+		wrong = json.Unmarshal(c.Arguments, &args)
+	}
+	var sent []uuid.UUID
+	if c.Tool == toolSay && len(args.Files) > 0 && wrong == nil {
+		var why string
+		var err error
+		if sent, why, err = h.fetch(ctx, c, id.String(), args.Files); err != nil {
+			return space.Answer{}, fmt.Errorf("a coding agent's files: %w", err)
+		}
+		if why != "" {
+			return space.Answer{Text: why, Failed: true}, nil
+		}
+	}
 	err := db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		answer, said = space.Answer{Failed: true}, false
 		q := dbq.New(tx)
@@ -102,16 +124,7 @@ func (h *Host) call(ctx context.Context, c space.Call) (space.Answer, error) {
 			answer.Text = v.Say("coding_call_shut")
 			return nil
 		}
-		var args struct {
-			Text   string   `json:"text"`
-			To     []string `json:"to"`
-			Before int64    `json:"before"`
-		}
-		id, err := uuid.Parse(c.ID)
-		if len(c.Arguments) > 0 && err == nil {
-			err = json.Unmarshal(c.Arguments, &args)
-		}
-		if err != nil {
+		if wrong != nil {
 			answer.Text = v.Say("coding_call_wrong")
 			return nil
 		}
@@ -119,7 +132,7 @@ func (h *Host) call(ctx context.Context, c space.Call) (space.Answer, error) {
 		var res rooms.Result
 		switch c.Tool {
 		case toolSay:
-			res, err = in.Say(ctx, tx, args.Text, args.To)
+			res, err = in.Say(ctx, tx, args.Text, args.To, sent)
 			said = !res.Refused
 		case toolHistory:
 			res, err = in.History(ctx, tx, args.Before)

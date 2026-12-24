@@ -3,6 +3,7 @@ package prompt
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -22,6 +23,31 @@ func CodingAgent(language, agent string) string {
 	return v.Say("coding_agent")
 }
 
+// Sent is a file that was sent to a coding agent, or that was sent before.
+type Sent struct {
+	events.File
+	// Put is what became of it on the coding agent's machine; nil for one that
+	// was not brought there.
+	*Put
+}
+
+// Put is where a file lies on a machine. Without a Path it could not be put
+// there, and Reason is what the machine said, if anything.
+type Put struct{ Path, Reason string }
+
+// CodingSaid is what the user says to a coding agent alone with it: their very
+// words, and below them a line for each file.
+func CodingSaid(language, text string, sent []Sent) string {
+	return strings.TrimPrefix(text+Voice{Language: language}.write("coding_sent", words{Sent: sent}), "\n\n")
+}
+
+// SentLine is a line of a room with its files, as a coding agent is told of
+// them.
+type SentLine struct {
+	rooms.Line
+	Sent []Sent
+}
+
 const (
 	// maxSaid is how much of one message a coding agent is told along with what
 	// is for it, maxBefore how many of these, and maxAround about how much of
@@ -34,8 +60,9 @@ const (
 // CodingHeard is something said to a coding agent where it is not alone with the
 // user, with what was said in the room before and not to it. lost means that it
 // remembers nothing of the room: then that is all that was said there last. The
-// same lines always give the same text.
-func CodingHeard(language string, before []rooms.Line, said rooms.Line, lost bool) string {
+// same lines always give the same text. sent are the files of each line, those of
+// said last.
+func CodingHeard(language string, before []rooms.Line, said rooms.Line, sent [][]Sent, lost bool) string {
 	res := rooms.Result{}
 	if lost {
 		res.Say = "lost"
@@ -54,22 +81,29 @@ func CodingHeard(language string, before []rooms.Line, said rooms.Line, lost boo
 		res.Page.Lines = append(res.Page.Lines, l)
 	}
 	slices.Reverse(res.Page.Lines)
-	return Voice{Language: language}.write("coding_heard", words{Room: res, Line: said})
+	lines := make([]SentLine, len(res.Page.Lines))
+	for i, l := range res.Page.Lines {
+		lines[i] = SentLine{l, sent[len(before)-len(lines)+i]}
+	}
+	return Voice{Language: language}.write("coding_heard", words{Room: res, Line: said, Lines: lines, Sent: sent[len(sent)-1]})
 }
 
 // CodingBackground is what the user says to a coding agent that remembers
 // nothing of its room, with what was said there before. A line has By only when
 // it is the user's.
 func CodingBackground(language string, before []rooms.Line, text string) string {
-	lines := make([]rooms.Line, len(before))
+	lines := make([]SentLine, len(before))
 	for i, l := range before {
 		if r := []rune(l.Text); len(r) > maxSaid {
 			l.Text = string(r[:maxSaid]) + "…"
 		}
 		l.Text = rooms.Quote(l.Text)
-		lines[i] = l
+		lines[i].Line = l
+		for _, f := range l.Files {
+			lines[i].Sent = append(lines[i].Sent, Sent{File: f})
+		}
 	}
-	return Voice{Language: language}.write("coding_background", words{Text: text, Room: rooms.Result{Page: rooms.Page{Lines: lines}}})
+	return Voice{Language: language}.write("coding_background", words{Text: text, Lines: lines})
 }
 
 // CodingNames are the words for the user and for the coding agent itself in what

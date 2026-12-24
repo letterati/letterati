@@ -261,9 +261,10 @@ func (s *service) ListProcesses(_ context.Context, req *connect.Request[spacev1.
 	return connect.NewResponse(res), nil
 }
 
-// prune removes commands that ended long ago, with their output, and what
-// was left of starts that broke off.
+// prune removes what has been there for long: files that were sent, and commands
+// that ended, with their output and what was left of starts that broke off.
 func (s *service) prune() {
+	s.pruneGiven()
 	dirs, err := os.ReadDir(s.l.processes())
 	if err != nil {
 		s.log.Error("list processes", "err", err)
@@ -290,6 +291,29 @@ func (s *service) prune() {
 		if err := os.RemoveAll(string(s.l.process(p.GetId()))); err != nil {
 			s.log.Error("remove an old process", "id", p.GetId(), "err", err)
 		}
+	}
+}
+
+func (s *service) pruneGiven() {
+	dir, err := os.OpenRoot(s.l.given())
+	if err != nil {
+		s.log.Error("list the files that were sent", "err", err)
+		return
+	}
+	defer func() { _ = dir.Close() }()
+	err = fs.WalkDir(dir.FS(), ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if info, err := d.Info(); err == nil && !d.IsDir() && time.Since(info.ModTime()) > KeepGiven {
+			// Its directory goes with it, if that was all.
+			for ; path != "." && dir.Remove(path) == nil; path = filepath.Dir(path) {
+			}
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.log.Error("remove files that were sent long ago", "err", err)
 	}
 }
 

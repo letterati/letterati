@@ -227,12 +227,19 @@ message ReadFileRequest {
   int64 offset = 2;
   // 0 means to the end.
   int64 limit = 3;
+  // The directory of a project. The path is then relative to that, and the file
+  // must really lie in it, in another worktree of its repository or in the
+  // system's directory for temporary files; anything else is OutOfRange.
+  string project = 4;
 }
 
 message ReadFileResponse {
   // Only in the first message.
   File file = 1;
   bytes data = 2;
+  // Only in the first message: the daemon has heeded project, which one from
+  // before it would pass over.
+  bool in_project = 3;
 }
 
 message WriteFileRequest {

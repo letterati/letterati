@@ -31,12 +31,14 @@ var (
 	// come as an InvalidError.
 	ErrMissing    = errors.New("not found")
 	ErrFileExists = errors.New("the file is there already")
+	// ErrOutside means that a file is not in the project it was to be in.
+	ErrOutside = errors.New("the file is outside the project")
 )
 
 // InvalidError is a mistake in what the caller gave, in words for it.
 type InvalidError struct {
 	Reason string
-	is     error // ErrMissing, ErrFileExists or nil
+	is     error // ErrMissing, ErrFileExists, ErrOutside or nil
 }
 
 func (e *InvalidError) Error() string { return e.Reason }

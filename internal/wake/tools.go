@@ -2,16 +2,19 @@ package wake
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/reminders"
@@ -32,6 +35,7 @@ const (
 	toolPassOn      = "pass_on"
 	toolInvite      = "invite"
 	toolReminder    = "reminder"
+	toolViewPicture = "view_picture"
 
 	maxSay = 20_000
 )
@@ -72,8 +76,13 @@ func (w *wake) definitions() []llm.Tool {
 	inSpace := func(name string, params ...param) llm.Tool {
 		return tool(name, append(params, param{"space", typeTextOrNull})...)
 	}
+	say := []param{{"text", typeText}}
+	if w.agent.Room {
+		say = append(say, param{"to", typeTextsOrNull})
+	}
 	var there []llm.Tool
 	if len(w.voice.Spaces) > 0 {
+		say = append(say, param{"files", typeTextsOrNull}, param{"space", typeTextOrNull})
 		there = []llm.Tool{
 			inSpace(spacetools.RunCommand, param{"command", typeText}, param{"directory", typeTextOrNull}, param{"input", typeTextOrNull},
 				param{"keep_input", typeYesOrNull}, param{"timeout", typeNumberOrNull}, param{"wait", typeNumberOrNull}),
@@ -81,8 +90,10 @@ func (w *wake) definitions() []llm.Tool {
 				param{"text", typeTextOrNull}, param{"end_input", typeYesOrNull}),
 			inSpace(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
 			inSpace(spacetools.EditFile, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
+			inSpace(spacetools.SaveFile, param{"number", typeNumber}, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
 		}
 	}
+	view := tool(toolViewPicture, param{"number", typeNumber})
 	read := tool(toolReadMemory, param{"name", typeTextOrNull}, param{"start_line", typeNumberOrNull})
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
 	remind := tool(toolReminder, param{"action", `"string","enum":["set","list","cancel"]`}, param{"time", typeTextOrNull}, param{"text", typeTextOrNull},
@@ -93,7 +104,7 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	if w.agent.Room {
 		tools := []llm.Tool{
-			tool(toolSay, param{"text", typeText}, param{"to", typeTextsOrNull}), read, search, remind,
+			tool(toolSay, say...), read, search, view, remind,
 			tool(toolRoomHistory, history...), tool(toolPassOn, param{"text", typeText}),
 		}
 		if len(w.voice.Others) > 0 {
@@ -102,10 +113,10 @@ func (w *wake) definitions() []llm.Tool {
 		return append(tools, there...)
 	}
 	tools := []llm.Tool{
-		tool(toolSay, param{"text", typeText}),
+		tool(toolSay, say...),
 		tool(toolChooseColor, param{"hue", typeNumber}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
-		read, search, remind,
+		read, search, view, remind,
 	}
 	if len(w.voice.Others) > 0 || w.voice.Coders {
 		open := []param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}
@@ -123,7 +134,7 @@ func (w *wake) definitions() []llm.Tool {
 
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
-// Space is different (space.go), and what has to be asked there (coding.go).
+// Space, or fetched from one, is different (space.go), and what has to be asked there (coding.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if spacetools.Is(c.Name) && w.offered(c.Name) && c.Raw == "" {
 		return w.actInSpace(step, i, c)
@@ -133,7 +144,11 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 			return err
 		}
 	}
-	return w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c) })
+	ids, done, err := w.fetch(step, i, c)
+	if done || err != nil {
+		return err
+	}
+	return w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c, ids) })
 }
 
 func (w *wake) offered(tool string) bool {
@@ -154,19 +169,21 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 				return err
 			}
 		}
+		w.pictures = nil
 		answer, ok, err := work(tx, t)
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Name, err)
 		}
-		_, err = t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, timeline.Result{CallID: c.ID, Name: c.Name, Text: answer, Error: !ok})
+		_, err = t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, timeline.Result{CallID: c.ID, Name: c.Name, Text: answer, Error: !ok, Pictures: w.pictures})
 		return err
 	})
 }
 
 // run returns what the call is answered with, and whether it did what it was
 // asked to. An error is the core's own. What a call says goes by its step and
-// its place in that: the id the provider gave it may be anything.
-func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolCall) (string, bool, error) {
+// its place in that: the id the provider gave it may be anything. sent are the
+// files that go with what it says.
+func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolCall, sent []uuid.UUID) (string, bool, error) {
 	var args struct {
 		Text  string      `json:"text"`
 		Hue   json.Number `json:"hue"`
@@ -218,12 +235,27 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if w.agent.Room && args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
 		}
-		if wordless {
+		if wordless && (text != "" || len(sent) == 0) {
 			return no("say_empty")
+		}
+		with, there, err := events.Take(w.ctx, tx, sent)
+		if err == nil && !there {
+			err = files.ErrNone // they were kept a moment ago
+		}
+		if err != nil {
+			return "", false, err
+		}
+		marks := [][2]any{}
+		for _, f := range with {
+			marks = append(marks, [2]any{f.Name, f.Size})
+		}
+		same, err := json.Marshal(marks)
+		if err != nil {
+			return "", false, err
 		}
 		// Some models say a message once more after its result, whatever the
 		// result asks of them.
-		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: text})
+		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: text, Files: same})
 		if err != nil {
 			return "", false, err
 		}
@@ -239,7 +271,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 				return told(res, err)
 			}
 		}
-		res, err := call.Say(w.ctx, tx, text, to)
+		res, err := call.Say(w.ctx, tx, text, to, with)
 		if err == nil && !res.Refused {
 			_, err = t.Append(w.ctx, w.now.ID, timeline.KindSaid, res.Event, nil)
 		}
@@ -266,6 +298,19 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return "", false, err
 		}
 		return w.voice.Reminder(res), !res.Refused, nil
+	case toolViewPicture:
+		f, err := w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number))
+		if errors.Is(err, files.ErrNone) {
+			return w.voice.File("file_unknown", events.File{Number: int64(args.Number)}), false, nil
+		}
+		if err != nil {
+			return "", false, err
+		}
+		if f.Copy == "" {
+			return w.voice.File("picture_none", f), false, nil
+		}
+		w.pictures = []events.File{f}
+		return w.voice.File("picture_shown", f), true, nil
 	case toolChooseColor:
 		hue, err := args.Hue.Int64()
 		if err != nil || hue < 0 || hue > 359 {

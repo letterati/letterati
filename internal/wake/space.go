@@ -2,8 +2,10 @@ package wake
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/llm"
@@ -16,6 +18,30 @@ func (w *wake) spaceCall(step int64, i int, c llm.ToolCall) spacetools.Call {
 		Agent: w.agent.ID, Member: w.agent.Member, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args,
 		At: func(space string) { w.r.goesTo(w.agent.Member, space) },
 	}
+}
+
+// fetch takes the files of a message out of a Space, before the message is said
+// and without a transaction, as actInSpace does. When one of them cannot be had,
+// the call is answered with why, and done is true.
+func (w *wake) fetch(step int64, i int, c llm.ToolCall) (ids []uuid.UUID, done bool, err error) {
+	var args struct {
+		Files []string `json:"files"`
+		Space string   `json:"space"`
+	}
+	if c.Name != toolSay || len(w.voice.Spaces) == 0 || c.Raw != "" || json.Unmarshal(c.Args, &args) != nil || len(args.Files) == 0 {
+		return nil, false, nil
+	}
+	if err := w.stands(w.r.Pool); err != nil {
+		return nil, false, err
+	}
+	ids, res, err := w.r.Spaces.Send(w.ctx, w.spaceCall(step, i, c), args.Space, args.Files)
+	w.r.goesTo(w.agent.Member, "")
+	if err != nil || !res.Refused {
+		return ids, false, err
+	}
+	return nil, true, w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) {
+		return w.voice.Say("say_unsent") + " " + w.voice.Space(res), false, nil
+	})
 }
 
 // actInSpace runs one call that works in a Space. A machine takes its time, so
@@ -37,6 +63,7 @@ func (w *wake) actInSpace(step int64, i int, c llm.ToolCall) error {
 			if err != nil {
 				return "", false, err
 			}
+			w.pictures = res.Pictures()
 			return w.voice.Space(res), !res.Refused, nil
 		})
 	}

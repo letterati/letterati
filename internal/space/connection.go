@@ -369,6 +369,8 @@ func (c *connection) failed(err error) error {
 		said.is = ErrMissing
 	case connect.CodeAlreadyExists:
 		said.is = ErrFileExists
+	case connect.CodeOutOfRange:
+		said.is = ErrOutside
 	}
 	return said
 }

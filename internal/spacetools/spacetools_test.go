@@ -18,9 +18,11 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/spacetest"
 	"github.com/letterati/letterati/internal/spacetools"
+	"github.com/letterati/letterati/internal/tests3"
 )
 
 var start = time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
@@ -32,6 +34,8 @@ type bench struct {
 	clock *clock.Fake
 	tools *spacetools.Tools
 	agent agents.Agent
+	// files are kept in the storage, those of at most a megabyte.
+	files *files.Store
 }
 
 func newBench(t *testing.T) *bench {
@@ -43,7 +47,8 @@ func newBench(t *testing.T) *bench {
 	}
 	b.agent = b.somebody("Ada")
 	b.Agent = b.agent.ID
-	b.tools = spacetools.New(spacetools.Options{Pool: b.Pool, Clock: b.clock, Log: slog.New(slog.NewTextHandler(t.Output(), nil)), Bell: b.Bell, Spaces: b.Manager})
+	b.files, _ = tests3.Files(t, b.Pool, b.clock, 1<<20)
+	b.tools = spacetools.New(spacetools.Options{Pool: b.Pool, Clock: b.clock, Log: slog.New(slog.NewTextHandler(t.Output(), nil)), Bell: b.Bell, Spaces: b.Manager, Files: b.files})
 	return b
 }
 
@@ -332,9 +337,9 @@ func TestFiles(t *testing.T) {
 	want("file_no_path", read("", nil))
 	b.Machine.Root("cd " + b.Machine.Home + " && : > empty && printf '\\211PNG\\r\\n\\032\\n\\0\\0' > picture && seq 1 5000 > long && head -c 9000 /dev/zero | tr '\\0' 尾 > wide && head -c 5000000 /dev/zero | tr '\\0' x > large && mkdir dir")
 	want("file_empty", read("empty", nil))
-	for _, got := range []spacetools.Result{read("picture", nil), edit("picture", "PNG", "GIF")} {
-		if got.Say != "file_binary" || got.File.Kind != "image/png" {
-			t.Errorf("a picture: %+v", got)
+	for say, got := range map[string]spacetools.Result{"file_picture_shut": read("picture", nil), "file_binary": edit("picture", "PNG", "GIF")} {
+		if got.Say != say || got.File.Kind != "image/png" {
+			t.Errorf("a broken picture: %+v", got)
 		}
 	}
 	got := read("long", nil)

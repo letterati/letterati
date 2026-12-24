@@ -39,6 +39,10 @@ func (claude) Command(o Open, errors string) string {
 			rules = append(rules, rule)
 		}
 	}
+	if o.Given != "" {
+		// Two slashes begin a path from the root.
+		rules = append(rules, claudeRule{"Read", "/" + o.Given + "/**"}.written())
+	}
 	if o.Tools != nil {
 		// Besides the user's own servers. Without alwaysLoad the model would
 		// have to search for the tools before it knows of them.

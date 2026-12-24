@@ -21,11 +21,13 @@ import (
 	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/testpg"
+	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/wake"
 )
 
@@ -67,6 +69,12 @@ type world struct {
 	spaces func() *space.Manager
 	// coding looks after the coding agents there.
 	coding *codingagent.Host
+	// files is the test's own way to them, storage where the core looks, and
+	// blind what the model is said to be.
+	files   *files.Store
+	bucket  tests3.Bucket
+	storage string
+	blind   bool
 	// first is whom a letter is to that names nobody.
 	first uuid.UUID
 
@@ -116,6 +124,8 @@ func worldIn(t *testing.T, pool *pgxpool.Pool, ring *bell.Bell, spaces func() *s
 		t.Fatal(err)
 	}
 	w.agents = agents.New(w.pool, w.clock, w.bell)
+	w.files, w.bucket = tests3.Files(t, pool, w.clock, 1<<20)
+	w.storage = w.bucket.URL
 	w.run()
 	return w
 }
@@ -128,16 +138,21 @@ func (w *world) run() {
 		pool = w.core
 	}
 	log := slog.New(slog.DiscardHandler)
+	kept, err := files.New(files.Options{Pool: pool, Clock: w.clock, Log: log, URL: w.storage, Max: w.files.Max})
+	if err != nil {
+		w.t.Fatal(err)
+	}
 	var tools *spacetools.Tools
 	w.coding = nil
 	if w.spaces != nil {
 		w.coding = codingagent.New(codingagent.Options{
-			Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces(), Rooms: rooms.New(pool, w.clock, w.bell), Drivers: codingtest.Vendors,
+			Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces(), Rooms: rooms.New(pool, w.clock, w.bell), Files: kept, Drivers: codingtest.Vendors,
 		})
-		tools = spacetools.New(spacetools.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces()})
+		tools = spacetools.New(spacetools.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces(), Files: kept})
 	}
 	w.runner = wake.New(wake.Options{
-		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep,
+		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
+		Sees: func(context.Context, llm.Target) bool { return !w.blind },
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()

@@ -171,7 +171,12 @@ func (s *mcp) call(ctx context.Context, tool string, arguments json.RawMessage) 
 	if len(arguments) > MaxArguments {
 		return s.tools.TooLong, true
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(s.tools.WaitMS)*time.Millisecond)
+	wait := time.Duration(s.tools.WaitMS) * time.Millisecond
+	unheard := time.Now().Add(wait)
+	if SendsFiles(arguments) {
+		wait = max(wait, time.Duration(s.tools.FilesWaitMS)*time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	id, sent := uuid.NewString(), false
 	for {
@@ -195,7 +200,7 @@ func (s *mcp) call(ctx context.Context, tool string, arguments json.RawMessage) 
 		case <-ctx.Done():
 		case <-time.After(tryAgain):
 		}
-		over = over || ctx.Err() != nil
+		over = over || ctx.Err() != nil || !sent && time.Now().After(unheard)
 		if over && sent {
 			return s.tools.Unknown, true
 		}

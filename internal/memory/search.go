@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
 )
 
 const (
@@ -65,6 +67,8 @@ type Past struct {
 	Kind string
 	At   time.Time
 	Text string
+	// Files are what came along with it.
+	Files []events.File
 	// By is the person who said it; Nil for a summary.
 	By uuid.UUID
 	// Room is what the room is called it was said in, or that a summary is of;
@@ -144,6 +148,9 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain,
 			seq: r.Seq, member: r.MemberID, nth: r.Nth, near: []int64{r.Hit},
 		}
+		if err := json.Unmarshal(r.Files, &e.Files); err != nil {
+			return Result{}, fmt.Errorf("read what was found: %w", err)
+		}
 		if r.Author != nil {
 			e.By = *r.Author
 		}
@@ -186,7 +193,7 @@ func (f Found) show(all []Past, hits []int64, words []string, maxHit, maxAround 
 		e.Gap = size > 0 && e.nth > last[e.member]+1
 		f.Gaps, f.Cut = f.Gaps || e.Gap, f.Cut || cut
 		last[e.member] = e.nth
-		size += lead + utf8.RuneCountInString(e.Room) + utf8.RuneCountInString(e.Text)
+		size += lead*(1+len(e.Files)) + utf8.RuneCountInString(e.Room) + utf8.RuneCountInString(e.Text)
 		f.Entries = append(f.Entries, e)
 	}
 	return f, size

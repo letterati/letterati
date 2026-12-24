@@ -33,7 +33,7 @@ const toolsWait = 4 * time.Second
 func (s *space) tools(c spacev1connect.DaemonServiceClient, id string) *program {
 	s.t.Helper()
 	b, err := json.Marshal(daemon.Tools{
-		Credential: "secret", List: json.RawMessage(`[{"name":"say"}]`), Unreached: "UNREACHED", Unknown: "UNKNOWN", TooLong: "TOO LONG", WaitMS: toolsWait.Milliseconds(),
+		Credential: "secret", List: json.RawMessage(`[{"name":"say"}]`), Unreached: "UNREACHED", Unknown: "UNKNOWN", TooLong: "TOO LONG", WaitMS: toolsWait.Milliseconds(), FilesWaitMS: 3 * toolsWait.Milliseconds(),
 	})
 	if err != nil {
 		s.t.Fatal(err)
@@ -225,6 +225,34 @@ func TestCalls(t *testing.T) {
 	p.call(6, "six")
 	reply(t, c, take(t, calls), "Six.", false)
 	p.want(told(6, "Six.", false))
+}
+
+// A call that sends files may take longer, but not to find out that nobody hears
+// it.
+func TestCallsWithFiles(t *testing.T) {
+	t.Parallel()
+	s := newSpace(t)
+	c, _ := s.start(0)
+	p := s.tools(c, "a")
+	put := func(id int) {
+		p.put(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"say","arguments":{"files":["a.png"]}}}`, id))
+	}
+	calls, stop := core(t, c)
+	put(1)
+	one := take(t, calls)
+	time.Sleep(toolsWait + time.Second)
+	reply(t, c, one, "One.", false)
+	p.want(told(1, "One.", false))
+	stop()
+	for range calls { //nolint:revive // until it has ended
+	}
+	s.kill()
+	began := time.Now()
+	put(2)
+	p.want(told(2, "UNREACHED", true))
+	if took := time.Since(began); took > toolsWait+2*time.Second {
+		t.Errorf("it waited %s for nobody", took)
+	}
 }
 
 func TestCallsWithoutAnAnswer(t *testing.T) {
