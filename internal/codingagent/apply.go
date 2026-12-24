@@ -3,10 +3,11 @@ package codingagent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -22,6 +23,15 @@ import (
 // maxKey is how much of a step's name is kept. It is in an index, which takes
 // no long ones.
 const maxKey = 500
+
+// maxDetail is how much an agent is told of what the machine said to a turn that
+// failed, in bytes, maxFile how much of the path of a file it changed, in
+// characters, and maxFiles how many of these.
+const (
+	maxDetail = 1_000
+	maxFile   = 200
+	maxFiles  = 20
+)
 
 // finished is the end of a process, with why the next will not do better if it
 // ended without having done anything.
@@ -143,6 +153,9 @@ func (a *applying) began(ctx context.Context, h driver.TurnBegan, s driver.Setti
 		}
 	}
 	a.mem.Turn, a.mem.Begun = h.Turn, h.Alone
+	if !h.Alone {
+		a.mem.For = nil
+	}
 	if err := a.q.BeginCodingTurn(ctx, dbq.BeginCodingTurnParams{
 		ID: a.uid(h.Turn), CodingAgentID: a.id, Model: s.Model, Effort: s.Effort, Permission: permission(s.Free), Now: a.Clock.Now(),
 	}); err != nil {
@@ -159,18 +172,31 @@ func (a *applying) began(ctx context.Context, h driver.TurnBegan, s driver.Setti
 
 func (a *applying) taken(ctx context.Context, h driver.Taken) error {
 	a.mem.Given = slices.DeleteFunc(a.mem.Given, func(id string) bool { return id == h.Input })
-	a.mem.Lively, a.mem.Failed = true, 0
-	event, err := a.q.TakeInput(ctx, dbq.TakeInputParams{RequestID: rooms.UserRequest + h.Input, MemberID: a.row.MemberID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
+	a.mem.Lively, a.mem.Failed, a.mem.Blank = true, 0, false
+	inbox, err := a.q.CodingInbox(ctx, a.row.MemberID)
 	if err != nil {
+		return fmt.Errorf("read what it was told: %w", err)
+	}
+	taken := a.takenWith(inbox, h.Input, a.mem.Given)
+	if len(taken) == 0 {
+		return nil // it is known already
+	}
+	seen := make([]int64, len(taken))
+	for i, m := range taken {
+		seen[i] = m.Event.ID
+	}
+	if err := a.q.MarkSeen(ctx, dbq.MarkSeenParams{MemberID: a.row.MemberID, EventIds: seen}); err != nil {
 		return fmt.Errorf("write down what it heard: %w", err)
+	}
+	said := taken[len(taken)-1].Event
+	if by := said.AuthorID; by != nil && !slices.Contains(a.mem.For, *by) {
+		a.mem.For = append(a.mem.For, *by)
 	}
 	if !a.mem.Begun {
 		a.mem.Begun = true
 		return nil
 	}
+	event := said.ID
 	return a.did(ctx, h.Turn, Step{Step: driver.Step{Key: "heard:" + strconv.FormatInt(event, 10), Kind: Heard, State: driver.Done}, Event: event})
 }
 
@@ -225,19 +251,55 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 	if err := a.q.MarkHandled(ctx, a.row.MemberID); err != nil {
 		return fmt.Errorf("write down what was dealt with: %w", err)
 	}
-	text := events.Clean(kept(h.Say))
-	if text == "" {
-		return nil
-	}
-	tz, err := a.q.LastZone(ctx)
+	stands, err := a.q.GetCodingAgent(ctx, a.id)
 	if err != nil {
-		return fmt.Errorf("where the user is: %w", err)
+		return err
 	}
-	_, _, err = events.Record(ctx, a.tx, events.New{
-		RequestID: TurnRequest + id.String(), Kind: events.KindMessage, Conversation: a.row.ConversationID, Author: a.row.MemberID,
-		Payload: events.Message{Text: text}, At: now, TZ: tz,
-	})
-	return err
+	end := rooms.TurnEnd{Conversation: a.row.ConversationID, Member: a.row.MemberID, Request: TurnRequest + id.String(), Text: events.Clean(kept(h.Say)), For: a.mem.For, Now: now}
+	if stands.CodingAgent.StoppingAt != nil {
+		end.For = nil // the user stopped the room, though it may go on by now
+	}
+	if h.Problem == nil && h.State != driver.Done {
+		h.Problem = away(stands)
+	}
+	if end.Turn, err = a.brief(ctx, id, h, now); err != nil {
+		return err
+	}
+	return rooms.EndTurn(ctx, a.tx, end)
+}
+
+// brief is what an agent is told of a turn that has ended.
+func (a *applying) brief(ctx context.Context, id uuid.UUID, h driver.TurnEnded, now time.Time) (events.Turn, error) {
+	out := events.Turn{ID: rooms.Short(id), State: string(h.State)}
+	if h.Problem != nil {
+		out.Problem = h.Problem.Kind
+		out.Detail, _ = clip(h.Problem.Detail, maxDetail)
+	}
+	began, err := a.q.TurnBegan(ctx, id)
+	if err != nil {
+		return out, fmt.Errorf("since when a turn ran: %w", err)
+	}
+	out.TookMS = max(0, now.Sub(began).Milliseconds())
+	n, err := a.q.CountCommands(ctx, id)
+	if err != nil {
+		return out, fmt.Errorf("count the commands of a turn: %w", err)
+	}
+	out.Commands, out.Failed = int(n.Commands), int(n.Failed)
+	files, err := a.q.ChangedFiles(ctx, dbq.ChangedFilesParams{TurnID: id, Most: maxFiles})
+	if err != nil {
+		return out, fmt.Errorf("the files a turn changed: %w", err)
+	}
+	for _, f := range files {
+		out.Files = append(out.Files, events.TurnFile{Path: within(a.row.CodingAgent.Directory, f.Path), Kind: f.Kind, Added: int(f.Added), Removed: int(f.Removed)})
+		out.More = int(f.Total) - len(files)
+	}
+	return out, nil
+}
+
+// within is a path from a directory, if it is in that, and fit to stand in a
+// line.
+func within(directory, path string) string {
+	return rooms.Plain(strings.TrimPrefix(path, strings.TrimSuffix(directory, "/")+"/"), maxFile)
 }
 
 func encodeProblem(p driver.Problem) []byte {
@@ -275,16 +337,16 @@ func (a *applying) finish(ctx context.Context, f finished) error {
 			}
 			var known int64
 			for _, m := range inbox {
-				if slices.Contains(in, inputID(m)) {
-					known = m.ID
+				if slices.Contains(in, a.inputID(m)) {
+					known = m.Event.ID
 				}
 			}
-			if err := a.q.SetCodingProblem(ctx, dbq.SetCodingProblemParams{ID: a.id, MemberID: a.row.MemberID, Known: known, Problem: encodeProblem(f.problem)}); err != nil {
+			if err := a.unbegun(ctx, a.tx, f.problem, known, authors(inbox)); err != nil {
 				return err
 			}
 		}
 	}
-	a.mem = memory{Failed: failed, Lost: a.mem.Lost}
+	a.mem = memory{Failed: failed, Lost: a.mem.Lost, For: a.mem.For, Blank: a.mem.Blank}
 	a.offset = 0
 	return nil
 }

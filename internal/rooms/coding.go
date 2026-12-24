@@ -88,17 +88,58 @@ func (c CodingCall) enter(ctx context.Context, tx pgx.Tx) (place, uuid.UUID, err
 	return p, row.MemberID, err
 }
 
+// TurnEnd is the end of a coding agent's turn, or that one could not begin.
+type TurnEnd struct {
+	Conversation, Member uuid.UUID
+	// Request makes it count once.
+	Request string
+	// Text is the last it said; empty when it had no last word.
+	Text string
+	Turn events.Turn
+	// For are the members whose words went into it, or were to; none when the
+	// user has stopped it, for then nobody waits any more.
+	For []uuid.UUID
+	Now time.Time
+}
+
+// EndTurn tells the room of the end of a turn. That answers whoever's words went
+// into it: an agent among them is named, and wakes, and the user is named beside
+// it when they asked too. Without a last word it is told only where an agent is.
+func EndTurn(ctx context.Context, tx pgx.Tx, e TurnEnd) error {
+	p, err := enter(ctx, tx, e.Conversation)
+	if err != nil {
+		return err
+	}
+	there := p.agents()
+	to := slices.DeleteFunc(slices.Clone(there), func(one uuid.UUID) bool { return !slices.Contains(e.For, one) || p.StoppedAt != nil })
+	if len(to) > 0 && slices.Contains(e.For, p.user()) {
+		to = append(to, p.user())
+	}
+	if e.Text != "" {
+		return p.said(ctx, tx, e.Member, e.Request, events.Message{Text: e.Text, To: to, Turn: &e.Turn}, e.Now)
+	}
+	if len(there) == 0 {
+		return nil
+	}
+	return p.record(ctx, tx, e.Request, events.KindTurn, e.Turn, words{by: e.Member, to: to, at: e.Now})
+}
+
 // said records what a coding agent said, once, and tells it.
 func (p place) said(ctx context.Context, tx pgx.Tx, by uuid.UUID, request string, m events.Message, now time.Time) error {
+	return p.record(ctx, tx, request, events.KindMessage, m, words{by: by, to: m.To, at: now})
+}
+
+func (p place) record(ctx context.Context, tx pgx.Tx, request, kind string, payload any, w words) error {
 	zone, err := dbq.New(tx).LastZone(ctx)
 	if err != nil {
 		return err
 	}
-	id, fresh, err := events.Record(ctx, tx, events.New{
-		RequestID: request, Kind: events.KindMessage, Conversation: p.ID, Author: by, Payload: m, At: now, TZ: zone,
+	var fresh bool
+	w.event, fresh, err = events.Record(ctx, tx, events.New{
+		RequestID: request, Kind: kind, Conversation: p.ID, Author: w.by, Payload: payload, At: w.at, TZ: zone,
 	})
 	if err != nil || !fresh {
 		return err
 	}
-	return p.tell(ctx, tx, words{event: id, by: by, to: slices.Clone(m.To), at: now})
+	return p.tell(ctx, tx, w)
 }

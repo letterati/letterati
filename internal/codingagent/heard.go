@@ -1,0 +1,135 @@
+package codingagent
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/rooms"
+)
+
+// background is how many of the last events of a room are looked at for one
+// that has lost its session.
+const background = 30
+
+// isFor says that something was said to the coding agent, and not just where it
+// is.
+func isFor(m dbq.CodingInboxRow) bool { return m.Wakes }
+
+// inputID is what a message is called as an input: what the page called it that
+// the user wrote it on, which no other has, or else a name of its own.
+func (w *worker) inputID(m dbq.CodingInboxRow) string {
+	if id, ok := strings.CutPrefix(m.Event.RequestID, rooms.UserRequest); ok {
+		return id
+	}
+	return uuid.NewSHA1(w.id, []byte("heard:"+m.Event.RequestID)).String()
+}
+
+// inputs are what the program is told of what it has not taken. Whatever is for
+// it becomes one input, with what was said before that and was not: an agent was
+// there then, and so it is written who says what to whom. Alone with the user it
+// is told their very words, and all of them; some were for it until they stopped
+// the room.
+//
+// before is what was said earlier, for one that remembers nothing of it. The text
+// goes by what was said and nothing else, so that an input that is given again
+// is the same.
+func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before []events.Event) ([]driver.Input, error) {
+	shared := func(m dbq.CodingInboxRow) bool { return m.Shared }
+	remembered := slices.ContainsFunc(before, func(e events.Event) bool { return !e.ByUser && e.Author != w.id }) // by an agent
+	var called map[uuid.UUID]string
+	if remembered || slices.ContainsFunc(inbox, shared) {
+		var err error
+		user, self := prompt.CodingNames(w.row.CodingAgent.Language)
+		if called, err = rooms.Names(ctx, w.Pool, w.row.ConversationID, w.id, user, self); err != nil {
+			return nil, err
+		}
+	}
+	var out []driver.Input
+	var along []dbq.CodingInboxRow
+	for _, m := range inbox {
+		along = append(along, m)
+		if !isFor(m) {
+			continue
+		}
+		if remembered || slices.ContainsFunc(along, shared) {
+			var lines []rooms.Line
+			for _, e := range before {
+				l, err := rooms.LineOf(e, called)
+				if err != nil {
+					return nil, err
+				}
+				lines = append(lines, l)
+			}
+			for _, a := range along {
+				l, err := rooms.LineOf(events.FromRow(a.Event, a.Author), called)
+				if err != nil {
+					return nil, err
+				}
+				lines = append(lines, l)
+			}
+			last := len(lines) - 1
+			out = append(out, driver.Input{ID: w.inputID(m), Text: prompt.CodingHeard(w.row.CodingAgent.Language, lines[:last], lines[last], len(before) > 0)})
+			before, remembered = nil, false
+		} else {
+			for _, a := range along {
+				var said events.Message
+				if err := events.FromRow(a.Event, a.Author).Decode(&said); err != nil {
+					return nil, err
+				}
+				if len(before) > 0 {
+					var err error
+					if said.Text, err = w.reminded(before, said.Text); err != nil {
+						return nil, err
+					}
+					before = nil
+				}
+				out = append(out, driver.Input{ID: w.inputID(a), Text: said.Text})
+			}
+		}
+		along = nil
+	}
+	return out, nil
+}
+
+// reminded is what the user says to one that remembers nothing, with what was
+// said in the room before.
+func (w *worker) reminded(before []events.Event, text string) (string, error) {
+	var lines []rooms.Line
+	for _, e := range before {
+		var m events.Message
+		if err := e.Decode(&m); err != nil {
+			return "", err
+		}
+		l := rooms.Line{Text: m.Text}
+		if e.ByUser {
+			l.By = "user"
+		}
+		lines = append(lines, l)
+	}
+	return prompt.CodingBackground(w.row.CodingAgent.Language, lines, text), nil
+}
+
+// takenWith are the messages that an input told of, as far as they are pending
+// still: its own, and those that went along with it. given are the inputs the
+// program has not taken.
+func (w *worker) takenWith(inbox []dbq.CodingInboxRow, input string, given []string) []dbq.CodingInboxRow {
+	at := slices.IndexFunc(inbox, func(m dbq.CodingInboxRow) bool { return w.inputID(m) == input })
+	if at < 0 {
+		return nil
+	}
+	var out []dbq.CodingInboxRow
+	for _, m := range slices.Backward(inbox[:at]) {
+		if isFor(m) || slices.Contains(given, w.inputID(m)) {
+			break
+		}
+		out = append(out, m)
+	}
+	return append(out, inbox[at])
+}

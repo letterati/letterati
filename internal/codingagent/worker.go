@@ -39,10 +39,8 @@ const (
 	// tries is how many processes in a row may end without having taken what
 	// they were told.
 	tries = 3
-	// background is how many of the last events of a room are looked at for one
-	// that has lost its session, and errorsKept how much of the end of what a
-	// program printed as errors is read.
-	background = 30
+	// errorsKept is how much of the end of what a program printed as errors is
+	// read.
 	errorsKept = 4 << 10
 )
 
@@ -66,6 +64,13 @@ type memory struct {
 	// what is taken after that was said while it worked.
 	Turn  string `json:"turn,omitempty"`
 	Begun bool   `json:"begun,omitempty"`
+	// For are the members whose words went into the turn that runs, or into the
+	// last one: when the program begins one by itself, that answers the same.
+	For []uuid.UUID `json:"for,omitempty"`
+	// With is the agent that the process was told is in the room; Nil for none.
+	With uuid.UUID `json:"with,omitzero"`
+	// Blank says that the session has not taken anything yet.
+	Blank bool `json:"blank,omitempty"`
 	// Lively says that this process has taken something, and Failed counts the
 	// ones in a row that ended without.
 	Lively bool `json:"lively,omitempty"`
@@ -246,40 +251,47 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	unwanted := func(r dbq.GetCodingAgentRow) bool {
 		return r.Stopped || r.Archived || r.Exclusive || r.CodingAgent.SpaceID == nil || r.CodingAgent.Problem != nil
 	}
-	if unwanted(w.row) {
+	if w.row.Stopped || w.row.Archived || c.Problem != nil {
 		return time.Time{}, errRests
 	}
 	inbox, err := dbq.New(w.Pool).CodingInbox(ctx, w.row.MemberID)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("read what the user said: %w", err)
+		return time.Time{}, fmt.Errorf("read what was said: %w", err)
 	}
 	if !slices.ContainsFunc(inbox, isFor) {
 		return time.Time{}, errRests
+	}
+	if unwanted(w.row) {
+		return time.Time{}, w.turnDown(ctx, inbox)
 	}
 	in := *c.SpaceID
 	if !w.Spaces.Connected(in) {
 		return time.Time{}, nil // it rings when it is
 	}
-	known := inbox[len(inbox)-1].ID
+	known := inbox[len(inbox)-1].Event.ID
 	d, err := w.driver()
 	if err != nil {
-		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: err.Error()}, known)
+		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: err.Error()}, known, inbox)
 	}
 	switch at, err := w.stat(ctx, in, c.Directory); {
 	case errors.Is(err, space.ErrNotConnected), errors.Is(err, space.ErrExclusive), errors.Is(err, space.ErrNotFound):
 		return w.Clock.Now().Add(time.Second), nil // the next look says how it stands
 	case errors.Is(err, space.ErrMissing), err == nil && !at.Dir:
-		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemDirectory, Detail: c.Directory}, known)
+		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemDirectory, Detail: c.Directory}, known, inbox)
 	case err != nil:
 		return time.Time{}, err
 	}
 
 	var was memory
 	_ = json.Unmarshal(c.State, &was) // else nothing is known of the ones before
-	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost}
+	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Blank: was.Blank || c.SessionID == ""}
+	with, err := w.beside(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
 	open := driver.Open{
 		Session: c.SessionID, Directory: c.Directory, Settings: w.mem.Settings,
-		Instructions: prompt.CodingAgent(c.Language), Phrases: prompt.CodingPhrases(c.Language),
+		Instructions: prompt.CodingAgent(c.Language, with), Phrases: prompt.CodingPhrases(c.Language),
 	}
 	if err := json.Unmarshal(c.Grants, &open.Grants); err != nil {
 		return time.Time{}, fmt.Errorf("read the grants: %w", err)
@@ -288,12 +300,16 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	session, res := d.Begin(open)
 	w.session = session
 	ch.add(res, w.mem.Settings)
-	if c.SessionID == "" {
-		if inbox[0].Text, err = w.reminded(ctx, inbox[0]); err != nil {
+	var before []events.Event
+	if w.mem.Blank {
+		if before, _, err = events.Before(ctx, w.Pool, w.row.ConversationID, inbox[0].Event.ID, background); err != nil {
 			return time.Time{}, err
 		}
+		before = slices.DeleteFunc(before, func(e events.Event) bool { return e.Kind != events.KindMessage })
 	}
-	w.give(&ch, inbox)
+	if err := w.give(ctx, &ch, inbox, before); err != nil {
+		return time.Time{}, err
+	}
 
 	id := "coding-" + uuid.Must(uuid.NewV7()).String()
 	_, errorsFile := space.KeptWith(id, "errors")
@@ -329,7 +345,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 		// Whether it runs is found out like after a restart of the core.
 		w.Log.Warn("start a coding agent", "coding_agent", w.id, "err", err)
 	case refused:
-		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: bad.Reason}, known)
+		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: bad.Reason}, known, inbox)
 	case !errors.Is(err, errMoved) && !errors.Is(err, space.ErrNotConnected) && !errors.Is(err, space.ErrExclusive) && !errors.Is(err, space.ErrNotFound):
 		return time.Time{}, fmt.Errorf("start a coding agent: %w", err)
 	}
@@ -342,15 +358,35 @@ func (w *worker) stat(ctx context.Context, in uuid.UUID, path string) (space.Fil
 	return w.as.Stat(ctx, in, path)
 }
 
-// cannot writes down why it cannot even begin.
-func (w *worker) cannot(ctx context.Context, p driver.Problem, known int64) error {
+// beside is what the agent is called that is in the room too; empty when none is.
+func (w *worker) beside(ctx context.Context) (string, error) {
+	if w.row.AgentID == uuid.Nil {
+		return "", nil
+	}
+	user, self := prompt.CodingNames(w.row.CodingAgent.Language)
+	called, err := rooms.Names(ctx, w.Pool, w.row.ConversationID, w.id, user, self)
+	return called[w.row.AgentID], err
+}
+
+// authors are those who said what is for it.
+func authors(inbox []dbq.CodingInboxRow) []uuid.UUID {
+	var out []uuid.UUID
+	for _, m := range inbox {
+		if by := m.Event.AuthorID; isFor(m) && by != nil && !slices.Contains(out, *by) {
+			out = append(out, *by)
+		}
+	}
+	return out
+}
+
+// cannot writes down why it cannot even begin, and tells an agent that waits.
+func (w *worker) cannot(ctx context.Context, p driver.Problem, known int64, inbox []dbq.CodingInboxRow) error {
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
 		// Nobody says anything meanwhile.
-		if err := q.LockInstallation(ctx); err != nil {
+		if err := dbq.New(tx).LockInstallation(ctx); err != nil {
 			return err
 		}
-		return q.SetCodingProblem(ctx, dbq.SetCodingProblemParams{ID: w.id, Problem: encodeProblem(p), MemberID: w.row.MemberID, Known: known})
+		return w.unbegun(ctx, tx, p, known, authors(inbox))
 	})
 	if err != nil {
 		return fmt.Errorf("write down the problem of a coding agent: %w", err)
@@ -359,50 +395,79 @@ func (w *worker) cannot(ctx context.Context, p driver.Problem, known int64) erro
 	return nil
 }
 
-// isFor says that something was said to the coding agent, and not just where it
-// is.
-func isFor(m dbq.CodingInboxRow) bool { return m.Wakes }
-
-// inputID is what the user's message is called as an input: the page's own id
-// for it, which no other has.
-func inputID(m dbq.CodingInboxRow) string { return strings.TrimPrefix(m.RequestID, rooms.UserRequest) }
-
-// give tells the session what the user said that it was not told yet.
-func (w *worker) give(ch *change, inbox []dbq.CodingInboxRow) {
-	for _, m := range inbox {
-		if id := inputID(m); !slices.Contains(w.mem.Given, id) {
-			w.mem.Given = append(w.mem.Given, id)
-			ch.add(w.session.Say(driver.Input{ID: id, Text: m.Text}, w.mem.Settings), w.mem.Settings)
-		}
+func (w *worker) unbegun(ctx context.Context, tx pgx.Tx, p driver.Problem, known int64, by []uuid.UUID) error {
+	n, err := dbq.New(tx).SetCodingProblem(ctx, dbq.SetCodingProblemParams{ID: w.id, Problem: encodeProblem(p), MemberID: w.row.MemberID, Known: known})
+	if err != nil || n == 0 {
+		return err
 	}
+	return w.told(ctx, tx, p, by)
 }
 
-// reminded is what the user says to one without a session, with what was said
-// in the room before, if anything was.
-func (w *worker) reminded(ctx context.Context, first dbq.CodingInboxRow) (string, error) {
-	before, _, err := events.Before(ctx, w.Pool, w.row.ConversationID, first.ID, background)
+// told tells the room that a turn could not begin. That goes together with what
+// keeps it from being tried again, so that it is told once.
+func (w *worker) told(ctx context.Context, tx pgx.Tx, p driver.Problem, by []uuid.UUID) error {
+	turn := events.Turn{State: events.TurnUnbegun, Problem: p.Kind}
+	turn.Detail, _ = clip(p.Detail, maxDetail)
+	return rooms.EndTurn(ctx, tx, rooms.TurnEnd{
+		Conversation: w.row.ConversationID, Member: w.row.MemberID, Request: "unbegun:" + uuid.NewString(), Turn: turn, For: by, Now: w.Clock.Now(),
+	})
+}
+
+// away is why it cannot work in its Space for as long as that lasts, or for good.
+func away(r dbq.GetCodingAgentRow) *driver.Problem {
+	switch {
+	case r.CodingAgent.SpaceID == nil:
+		return &driver.Problem{Kind: ProblemGone}
+	case r.Exclusive:
+		return &driver.Problem{Kind: ProblemExclusive}
+	}
+	return nil
+}
+
+// turnDown tells an agent that its Space was taken away before it could begin.
+// What the agent said does not start it any more, should the Space come back;
+// what the user said does, and they see how it stands.
+func (w *worker) turnDown(ctx context.Context, inbox []dbq.CodingInboxRow) error {
+	var by []uuid.UUID
+	var ids []int64
+	for _, m := range inbox {
+		if isFor(m) && m.Author != nil && *m.Author == w.row.AgentID {
+			by, ids = []uuid.UUID{*m.Event.AuthorID}, append(ids, m.Event.ID)
+		}
+	}
+	if len(by) == 0 {
+		return errRests
+	}
+	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if err := q.LockInstallation(ctx); err != nil {
+			return err
+		}
+		if n, err := q.ShelveDeliveries(ctx, dbq.ShelveDeliveriesParams{MemberID: w.row.MemberID, EventIds: ids}); err != nil || n == 0 {
+			return err
+		}
+		return w.told(ctx, tx, *away(w.row), by)
+	})
 	if err != nil {
-		return "", err
+		return fmt.Errorf("tell that a coding agent has no Space: %w", err)
 	}
-	var lines []rooms.Line
-	for _, e := range before {
-		if e.Kind != events.KindMessage {
-			continue
-		}
-		var m events.Message
-		if err := e.Decode(&m); err != nil {
-			return "", err
-		}
-		l := rooms.Line{Text: m.Text}
-		if e.ByUser {
-			l.By = "user"
-		}
-		lines = append(lines, l)
+	w.Bell.Ring()
+	return errRests
+}
+
+// give tells the session what was said that it was not told yet.
+func (w *worker) give(ctx context.Context, ch *change, inbox []dbq.CodingInboxRow, before []events.Event) error {
+	inputs, err := w.inputs(ctx, inbox, before)
+	if err != nil {
+		return err
 	}
-	if len(lines) == 0 {
-		return first.Text, nil
+	for _, in := range inputs {
+		if !slices.Contains(w.mem.Given, in.ID) {
+			w.mem.Given = append(w.mem.Given, in.ID)
+			ch.add(w.session.Say(in, w.mem.Settings), w.mem.Settings)
+		}
 	}
-	return prompt.CodingBackground(w.row.CodingAgent.Language, lines, first.Text), nil
+	return nil
 }
 
 // attend reads what the program printed, tells it what there is to tell, and
@@ -535,19 +600,28 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 	if stopping || w.row.Stopped || w.row.Archived {
 		return nil // what the user said waits until that is over
 	}
+	if w.misled() {
+		return nil // the next process is told
+	}
 	inbox, err := q.CodingInbox(ctx, w.row.MemberID)
 	if err != nil {
-		return fmt.Errorf("read what the user said: %w", err)
-	}
-	if !slices.ContainsFunc(inbox, isFor) {
-		return nil
+		return fmt.Errorf("read what was said: %w", err)
 	}
 	// What was read just now may say that some of these are taken.
-	inbox = slices.DeleteFunc(inbox, func(m dbq.CodingInboxRow) bool {
-		return slices.ContainsFunc(ch.what, func(h happened) bool { t, ok := h.Happening.(driver.Taken); return ok && t.Input == inputID(m) })
-	})
-	w.give(ch, inbox)
-	return nil
+	for _, h := range ch.what {
+		if t, ok := h.Happening.(driver.Taken); ok {
+			for _, taken := range w.takenWith(inbox, t.Input, w.mem.Given) {
+				inbox = slices.DeleteFunc(inbox, func(m dbq.CodingInboxRow) bool { return m.Event.ID == taken.Event.ID })
+			}
+		}
+	}
+	return w.give(ctx, ch, inbox, nil)
+}
+
+// misled says that the process was told of somebody else in the room than there
+// is now, or of nobody, and rests: then another takes its place.
+func (w *worker) misled() bool {
+	return w.mem.With != w.row.AgentID && !w.session.Busy() && w.mem.Turn == "" && len(w.mem.Given) == 0 && len(w.mem.Asked) == 0
 }
 
 // due says whether the process has to end now, and else when to look again.
@@ -581,6 +655,7 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 	} else if !now.Before(w.idleAt) {
 		over = true
 	}
+	over = over || w.misled()
 	until = w.idleAt
 	if len(w.mem.Owed) > 0 {
 		until = now.Add(pause)
@@ -676,7 +751,7 @@ func (w *worker) write(ctx context.Context, ch change, process string, f *finish
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		// Whoever says something in a room holds this first and then the row.
-		if f != nil || has[driver.TurnEnded](ch) {
+		if f != nil || has[driver.TurnEnded](ch) || has[driver.TurnBegan](ch) {
 			if err := q.LockInstallation(ctx); err != nil {
 				return err
 			}

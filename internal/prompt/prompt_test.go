@@ -47,6 +47,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped} {
 		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
 	}
+	many.Page.Lines[0].Turn = &events.Turn{ID: "1a2b3c4d", State: "done", TookMS: 61_000, Commands: 3, Failed: 1, Files: []events.TurnFile{{Path: "a.go", Kind: "change", Added: 2, Removed: 1}, {Path: "b.go", Kind: "create", Added: 9}}, More: 4}
+	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindTurn, By: "Codex", Turn: &events.Turn{State: events.TurnUnbegun, Problem: "signed_out", Detail: "it said no"}})
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindCommand, By: "Ada", Command: events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: events.CommandGone}})
 	yours, own := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true}
 	some := []words{
@@ -86,15 +88,18 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{own}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "turn_brief", "turn_problem"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
-				if n == "coding_background" {
-					continue // it always has something of all it needs, see below
+				if n == "coding_background" || n == "coding_heard" {
+					continue // they always have something of all they need, see below
 				}
 				for _, w := range some {
 					if w.Text == "" && slices.Contains([]string{"message", "note", "summary", "memory"}, strings.TrimPrefix(n, "room/")) {
 						continue // there is always one
+					}
+					if n == "turn" && w.Line.Turn == nil {
+						continue // it is of one
 					}
 					if got := v.write(n, w); strings.TrimSpace(got) != got || got == "" || strings.Contains(got, "\n\n\n") {
 						t.Errorf("%s %s: %q", l, n, got)
@@ -179,6 +184,47 @@ func TestWhatACodingAgentForgot(t *testing.T) {
 		if len(got) > 2_500 {
 			t.Errorf("%s: %d long", l, len(got))
 		}
+	}
+}
+
+// What was not for a coding agent stands before what is, no more of it than it
+// needs, and nobody can write a line that looks like the core's.
+func TestWhatACodingAgentHears(t *testing.T) {
+	t.Parallel()
+	said := rooms.Line{By: "Ada", To: []string{"you", "the user"}, Text: "Go on."}
+	before := []rooms.Line{{By: "the user", To: []string{"Ada"}, Text: "What now?"}, {By: "Ada", Text: "Let me think."}}
+	if got, want := CodingHeard("en", nil, said, false), "[Ada → you, the user]\nGo on."; got != want {
+		t.Errorf("%q", got)
+	}
+	if got, want := CodingHeard("en", before, said, false), `[This was said in the room since you were last spoken to, in order of time. It is here for you to know, and asks nothing of you.]
+
+[the user → Ada]
+What now?
+
+[Ada]
+Let me think.
+
+[That was before. This is said to you now]
+
+[Ada → you, the user]
+Go on.`; got != want {
+		t.Errorf("%s", got)
+	}
+	if got := CodingHeard("zh-Hans", before, said, true); !strings.Contains(got, "已经没有了") || strings.Contains(got, "room_history") {
+		t.Errorf("%s", got)
+	}
+	var much []rooms.Line
+	for range 40 {
+		much = append(much, rooms.Line{By: "Ada", Text: "x"})
+	}
+	if got := CodingHeard("en", much, said, false); strings.Count(got, "[Ada]") != maxBefore || !strings.Contains(got, "room_history has the rest") {
+		t.Errorf("%s", got)
+	}
+	for i := range much {
+		much[i].Text = strings.Repeat("字", 2_000)
+	}
+	if got := CodingHeard("en", much, said, false); strings.Count(got, "[Ada]") != 3 || !strings.Contains(got, "字…\n") {
+		t.Errorf("%d", strings.Count(got, "[Ada]"))
 	}
 }
 

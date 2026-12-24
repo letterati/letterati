@@ -16,8 +16,12 @@ import (
 )
 
 // ProblemExclusive is that an agent has the Space to itself now. It is said
-// for as long as that lasts, and kept nowhere.
-const ProblemExclusive = "exclusive"
+// for as long as that lasts, and kept nowhere. ProblemGone is that the Space was
+// deleted, of which pages are told otherwise.
+const (
+	ProblemExclusive = "exclusive"
+	ProblemGone      = "gone"
+)
 
 // maxTold is how big a request may be to be told whole wherever it waits. Of a
 // bigger one the beginning is told; its step has all of it.

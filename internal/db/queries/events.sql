@@ -42,9 +42,11 @@ ORDER BY e.id;
 -- name: MarkSeen :exec
 UPDATE deliveries SET state = 'seen' WHERE member_id = @member_id AND event_id = ANY(@event_ids::bigint[]);
 
--- name: ShelveDeliveries :exec
--- What a member has not seen is no reason any more to do anything.
-UPDATE deliveries SET wakes = false WHERE member_id = @member_id AND state = 'pending' AND wakes;
+-- name: ShelveDeliveries :execrows
+-- What a member has not seen is no reason any more to do anything: some of it, or
+-- all when none is named.
+UPDATE deliveries SET wakes = false
+WHERE member_id = @member_id AND state = 'pending' AND wakes AND (sqlc.narg(event_ids)::bigint[] IS NULL OR event_id = ANY(sqlc.narg(event_ids)::bigint[]));
 
 -- name: MarkHandled :exec
 UPDATE deliveries SET state = 'handled' WHERE member_id = @member_id AND state = 'seen';

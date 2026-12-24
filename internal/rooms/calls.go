@@ -97,6 +97,21 @@ type Line struct {
 	Topic  string
 	// Command is how one of the agent's own commands ended.
 	Command events.Command
+	// Turn is what a coding agent did before it said this, or that it had no
+	// last word; nil for everything else.
+	Turn *events.Turn
+}
+
+// long is about how many characters a line has.
+func (l Line) long() int {
+	n := lead + utf8.RuneCountInString(l.Text)
+	if l.Turn != nil {
+		n += lead + utf8.RuneCountInString(l.Turn.Detail)
+		for _, f := range l.Turn.Files {
+			n += lead/2 + utf8.RuneCountInString(f.Path)
+		}
+	}
+	return n
 }
 
 // Call is an agent at work in a conversation: what it does there with one call
@@ -457,7 +472,7 @@ func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID,
 	}
 	n := 0
 	for size := 0; n < min(len(lines), page); n++ {
-		if size += lead + utf8.RuneCountInString(lines[n].Text); n > 0 && size > maxPage {
+		if size += lines[n].long(); n > 0 && size > maxPage {
 			break
 		}
 	}
@@ -570,7 +585,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		l.Text = Quote(m.Text)
+		l.Text, l.Turn = Quote(m.Text), m.Turn
 		for _, id := range m.To {
 			l.To = append(l.To, called[id])
 		}
@@ -588,6 +603,8 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		l.Text = r.Topic
 	case events.KindCommand:
 		err = e.Decode(&l.Command)
+	case events.KindTurn:
+		err = e.Decode(&l.Turn)
 	case events.KindStopped:
 	default:
 		err = errors.New("unknown kind " + e.Kind)

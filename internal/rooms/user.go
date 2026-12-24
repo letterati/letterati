@@ -322,7 +322,7 @@ func (p place) quiet(ctx context.Context, tx pgx.Tx, now time.Time) (int64, erro
 		}
 		// What it was to hear does not start it when the room goes on: it hears
 		// that with the next thing that is for it.
-		if err := q.ShelveDeliveries(ctx, c.ID); err != nil {
+		if _, err := q.ShelveDeliveries(ctx, dbq.ShelveDeliveriesParams{MemberID: c.ID}); err != nil {
 			return 0, err
 		}
 		going += n
