@@ -243,7 +243,7 @@ description = "Print a one-time code for the development Web UI"
 run = "go run ./cmd/letterati login-code -config deploy/letterati.dev.toml"
 
 [tasks.test-deployment]
-description = "Start the image from nothing, upgrade it, back it up and restore it, with the commands of the README"
+description = "Start the image from nothing, upgrade it, back it up and restore it, with the commands of the README and the guide"
 run = "bash deploy/check.sh"
 
 [tasks.ci]

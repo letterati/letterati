@@ -78,7 +78,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The image, started from nothing and tried with the commands of the README.
+  # The image, started from nothing and tried with the commands of the README and the guide.
   deployment:
     runs-on: ubuntu-latest
     timeout-minutes: 20
