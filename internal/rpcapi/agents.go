@@ -67,6 +67,7 @@ func (s *agentService) WriteFirstLetter(ctx context.Context, req *connect.Reques
 		Agent: id, Model: own,
 		Letter: events.Letter{To: l.GetTo(), Text: l.GetText(), Sign: l.GetSign(), Place: l.GetPlace()},
 		About:  req.Msg.GetAbout(), Language: req.Msg.GetLanguage(), TZ: req.Msg.GetTimeZone(),
+		Machine: req.Msg.GetMachine(),
 	})
 	if err != nil {
 		return nil, agentError(err)

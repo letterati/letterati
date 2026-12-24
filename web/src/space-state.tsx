@@ -4,6 +4,7 @@ import { Check } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { Command } from "@/command"
+import { Elapsed } from "@/elapsed"
 import { api, isNew, refusal, type Standing, standing, useAct, useSteady } from "@/lib/spaces"
 import { when } from "@/lib/when"
 import { Actions, Why } from "@/models"
@@ -36,7 +37,7 @@ export const forget = `rm ${registration}`
 /** How the connection stands, and what the user can do about it. */
 export function StatePart({ space: now }: { space: Space }) {
   const space = useSteady(now)
-  const { id: spaceId, state, problem, retryAt, connectedAt, ending } = space
+  const { id: spaceId, state, problem, retryAt, connectedAt, ending, container } = space
   const how = standing(space)
   const failed = state === SpaceState.FAILED
   const refused = failed && problem?.kind === Problem.KEY_REFUSED
@@ -53,6 +54,11 @@ export function StatePart({ space: now }: { space: Space }) {
             {connectedAt && (
               <span className="label text-muted-foreground">
                 {m.space_since({ time: when(timestampMs(connectedAt)) })}
+              </span>
+            )}
+            {container?.preparingSince && (
+              <span className="label text-muted-foreground">
+                <Elapsed from={timestampMs(container.preparingSince)} />
               </span>
             )}
             {failed && retryAt && <Next key={timestampMs(retryAt)} at={timestampMs(retryAt)} />}
@@ -73,7 +79,7 @@ export function StatePart({ space: now }: { space: Space }) {
           )}
           {state === SpaceState.DISABLED && (
             <Do act={() => api.setSpaceEnabled({ spaceId, enabled: true })}>
-              {m.provider_connect()}
+              {container ? m.space_start() : m.provider_connect()}
             </Do>
           )}
         </div>

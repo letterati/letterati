@@ -13,6 +13,9 @@ LETTERATI_TEST_SSH_URL = "{{ env.LETTERATI_TEST_SSH_URL | default(value='ssh://r
 # And for an object storage that speaks S3 (internal/tests3, `mise run
 # test-s3`); each test makes a bucket of its own there.
 LETTERATI_TEST_S3_URL = "{{ env.LETTERATI_TEST_S3_URL | default(value='http://letterati:letterati-test@127.0.0.1:56435') }}"
+# And the image of the containers that the keeper's tests make on this Docker
+# (internal/testdocker, `mise run test-machine`).
+LETTERATI_TEST_MACHINE_IMAGE = "{{ env.LETTERATI_TEST_MACHINE_IMAGE | default(value='localhost/letterati-test-machine') }}"
 
 [tools]
 go = "1.27.5"
@@ -100,6 +103,15 @@ docker start letterati-test-ssh >/dev/null 2>&1 || \
 until ssh-keyscan -p 56437 127.0.0.1 2>/dev/null | grep -q .; do sleep 0.5; done
 '''
 
+[tasks.test-machine]
+description = "Build the image of the test containers if it is not there"
+depends = ["test-ssh"]
+hide = true
+run = '''
+base=letterati-test-ssh:$(cksum < internal/testssh/Dockerfile | cut -d' ' -f1)
+docker build -q -t localhost/letterati-test-machine --build-arg BASE=$base internal/testdocker >/dev/null
+'''
+
 # The image compose.yaml runs. What the tests put there is small, and the limit
 # is for one that does not clear away after itself.
 [tasks.test-s3]
@@ -115,7 +127,7 @@ until curl -sf -o /dev/null http://127.0.0.1:56435/health; do sleep 0.5; done
 
 [tasks.test-go]
 description = "Run the Go tests with the race detector"
-depends = ["test-db", "test-s3", "test-ssh"]
+depends = ["test-db", "test-s3", "test-ssh", "test-machine"]
 run = "go test -race -trimpath ./..."
 
 [tasks.test-web]
@@ -125,7 +137,7 @@ run = "pnpm --dir web test"
 
 [tasks.test-e2e]
 description = "Run the browser tests against the built core"
-depends = ["build", "test-db", "test-s3", "test-ssh"]
+depends = ["build", "test-db", "test-s3", "test-ssh", "test-machine"]
 # A fresh database and a fresh bucket each time, as after an installation, and a
 # program that passes for the coding agents on the machine (web/e2e/coding.ts) and
 # one that passes for Lark (web/e2e/lark.ts).
@@ -135,7 +147,18 @@ run = [
   "docker exec letterati-test-postgres psql -q -U postgres -c 'DROP DATABASE IF EXISTS letterati_e2e WITH (FORCE)' -c 'CREATE DATABASE letterati_e2e'",
   "docker exec letterati-test-s3 rm -rf /data/letterati-e2e",
   "pnpm --dir web exec playwright install --only-shell chromium",
-  "pnpm --dir web test:e2e",
+  '''
+# The containers too: a run that was cut off may have left some.
+clean() {
+  of=label=letterati.keeper=letterati-test-machine-e2e
+  docker ps -aq --filter $of | xargs -r docker rm -f >/dev/null
+  docker volume ls -q --filter $of | xargs -r docker volume rm >/dev/null
+  docker network ls -q --filter $of | xargs -r docker network rm >/dev/null
+}
+clean
+trap clean EXIT
+pnpm --dir web test:e2e
+''',
 ]
 
 [tasks.test-e2e.env]
@@ -202,8 +225,18 @@ depends = ["web-install"]
 run = "pnpm --dir web dev"
 
 [tasks.dev]
-description = "Run the core and the Web UI with only Postgres and the object storage in Docker; open http://127.0.0.1:7882"
-depends = ["dev-core-watch", "dev-web"]
+description = "Run the core and the Web UI with only Postgres, the object storage and the agents' containers in Docker; open http://127.0.0.1:7882"
+depends = ["dev-core-watch", "dev-keeper", "dev-web"]
+
+[tasks.dev-keeper]
+description = "Run the keeper that makes containers for the core; without Docker's leave there are none"
+hide = true
+run = '''
+if docker build -q -t localhost/letterati-dev-machine deploy/machine >/dev/null; then
+  go build -o bin/letterati-dev-keeper ./cmd/letterati && exec bin/letterati-dev-keeper keeper -config deploy/letterati.dev.toml
+fi
+echo "No keeper: Docker does not build the image of the machines. The core runs without it." >&2
+'''
 
 [tasks.login-code]
 description = "Print a one-time code for the development Web UI"

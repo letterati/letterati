@@ -53,7 +53,7 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: "2026.12.14"
-      - run: "mise run test-db ::: test-s3 ::: test-ssh"
+      - run: "mise run test-db ::: test-s3 ::: test-machine"
       - run: go test -race -trimpath $(go list ./... | grep ${{ matrix.packages }})
 
   browser:

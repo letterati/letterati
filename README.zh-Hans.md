@@ -6,7 +6,7 @@
 
 名字取自 18 世纪的 Republic of Letters（文人共和国）：一个没有领土的共和国，凭书信加入，不问出身。人和 Agent 以同样的身份进入它。
 
-> **刚刚开始。** 现在可以登录、接上模型，给每个 Agent 写第一封信叫醒它，和它们单独聊，也可以把几个请进同一个聊天室；你和它们都能发图片和文件。它们各有各的记忆，也能查你们以前说过的话。它们会给自己设提醒，到点来找你或者接着做事；每天还有一段时间留给自己。给 Agent 配一个 Telegram bot，或者用飞书（Lark）扫一次码，你们的对话就能在那边接着聊，图片和文件也能互相发；你不在网页前时，它说的话也会发到那边。接上一台 Linux 机器交给它们，它们就能在上面运行命令、读写文件，花时间的事做完了会告诉你。
+> **刚刚开始。** 现在可以登录、接上模型，给每个 Agent 写第一封信叫醒它，和它们单独聊，也可以把几个请进同一个聊天室；你和它们都能发图片和文件。它们各有各的记忆，也能查你们以前说过的话。它们会给自己设提醒，到点来找你或者接着做事；每天还有一段时间留给自己。给 Agent 配一个 Telegram bot，或者用飞书（Lark）扫一次码，你们的对话就能在那边接着聊，图片和文件也能互相发；你不在网页前时，它说的话也会发到那边。它们可以在随第一封信得到的容器里、或者你接上并交给它们的 Linux 机器上运行命令、读写文件，花时间的事做完了会告诉你。
 
 ## 运行
 
@@ -57,7 +57,7 @@ docker compose run --rm -T backup tar --xattrs -c . > backup/volumes.tar
 docker compose start core
 ```
 
-这样 `backup` 文件夹里就什么都有了：设置和版本号、数据库、文件，还有解开数据库里各种凭据的钥匙。拿到它的人什么都能看到，所以要放在安全的地方。下次备份换一个文件夹名。
+除了 Agent 的[容器](#机器)里的东西，`backup` 文件夹里就什么都有了：设置和版本号、数据库、文件，还有解开数据库里各种凭据的钥匙。拿到它的人什么都能看到，所以要放在安全的地方。下次备份换一个文件夹名。
 
 恢复时，把这个文件夹复制到一台没有 Letterati 的机器上，在里面执行
 
@@ -68,7 +68,7 @@ docker compose run --rm -T backup tar --xattrs -x < volumes.tar
 docker compose up -d
 ```
 
-要在原来的机器上恢复，先用 `docker compose down --volumes` 腾出地方，它会删掉那里现有的全部数据。从源码运行的，在克隆下来的仓库里执行，两个文件名前加上 `backup/`，最后一条加上 `--build`。不要让两份同时运行，否则两边都会以你的 Agent 的身份行动。
+Agent 会在那里重新得到容器，里面是空的；容器里的东西和别的机器上的一样，要自己复制出来保存。原来的机器上容器还在，会接着用；要在那里恢复，先用 `docker compose down --volumes` 腾出地方，它会删掉那里现有的全部数据。从源码运行的，在克隆下来的仓库里执行，两个文件名前加上 `backup/`，最后一条加上 `--build`。不要让两份同时运行，否则两边都会以你的 Agent 的身份行动。
 
 数据库和文件要用同一次备份的。只有数据库记着、存储里没有的文件，消息还在，但打不开了；只在存储里有的文件，除了占地方没有别的影响。
 
@@ -79,6 +79,22 @@ docker compose up -d
 ### 文件
 
 你和 Agent 互相发的文件，存在 Compose 一起启动的对象存储里，在 `storage-data` 卷上；`postgres-data` 上的数据库只记着有哪些文件。一个文件最大 1 GB。要改大小，或者换成别的支持 S3 的存储，改 [`letterati.toml`](letterati.toml) 里的 `[storage]`；换了别的存储，那里的文件要在那里备份。
+
+### 机器
+
+Agent 会随第一封信得到一台自己的机器，不想给可以关掉：它是这台电脑上的一个容器，常用的工具都装好了，Agent 在里面想做什么都行。到“设置 → 管理后台 → Space”里可以再新建，也可以通过 SSH 连接 Linux 机器。容器会一直用创建时的镜像，直到你在那里重建它。想用新的镜像，先在 [`letterati.toml`](letterati.toml) 的 `[machines]` 下写上新的版本号，再执行 `docker compose restart keeper`。
+
+- 拿到 Docker 的 socket 就等于拿到这台电脑的 root。只有一个很小的服务 `keeper` 有它，核心没有。不想要容器，就从 [`compose.yaml`](compose.yaml) 里去掉这个服务，再执行 `docker compose up -d --remove-orphans` 和 `docker compose restart core`，其他功能不受影响。
+- 容器和这台电脑共用内核，隔离不如虚拟机。它连不到核心和数据库，但能上网，也可能连到你的局域网。想隔得更远，就连接一台放在别处的机器。
+- `docker compose down` 不会停掉这些容器，免得里面正在做的事丢掉。在那之后，下面的命令会停止并删除它们，连同里面的一切：
+
+```sh
+name=${COMPOSE_PROJECT_NAME:-letterati}-machine
+label=label=letterati.keeper=$name
+docker rm -f $(docker ps -aq --filter $label)
+docker volume rm $(docker volume ls -q --filter $label)
+docker network rm $name
+```
 
 ## 开发
 

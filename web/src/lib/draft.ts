@@ -8,6 +8,8 @@ const blank = { name: "", text: "", sign: "", place: "", about: "" }
 export type Draft = typeof blank & {
   /** A model for this agent alone. Without one it has the default. */
   model?: { provider: string; model: string }
+  /** Whether it gets a machine of its own, once that was said. */
+  machine?: boolean
 }
 
 export interface Drafts {
@@ -40,9 +42,11 @@ function toDraft(found: Record<string, unknown>): Draft {
   const words = Object.fromEntries(
     Object.keys(blank).map((k) => [k, typeof found[k] === "string" ? found[k] : ""]),
   ) as typeof blank
+  const draft: Draft = { ...words }
   const { provider, model } = (found.model ?? {}) as Record<string, unknown>
-  if (typeof provider !== "string" || typeof model !== "string") return words
-  return { ...words, model: { provider, model } }
+  if (typeof provider === "string" && typeof model === "string") draft.model = { provider, model }
+  if (typeof found.machine === "boolean") draft.machine = found.machine
+  return draft
 }
 
 export function readDrafts(kept: string | null): Drafts {

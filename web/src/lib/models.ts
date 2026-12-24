@@ -15,9 +15,18 @@ export const api = createClient(ModelService, transport)
 
 const settings = ["models"]
 
-/** Nothing is tried again on its own: whether a provider refused or is out of
+/** Whether the core never got it. A browser drops what it is about to ask when
+ * the networks of its computer change, as they do beside the core whenever it
+ * has a container made or taken away. */
+const dropped = (error: unknown) => ConnectError.from(error).cause instanceof TypeError
+
+/** Nothing else is tried again on its own: whether a provider refused or is out of
  * reach, the owner is told at once. Coming back to the page asks anew. */
-export const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+export const queries = new QueryClient({
+  defaultOptions: {
+    queries: { retry: (times, error) => times < 2 && dropped(error), retryDelay: 500 },
+  },
+})
 
 /** What the page knows of a provider, once it has asked. */
 const known = (id: string) =>

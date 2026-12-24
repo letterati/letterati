@@ -144,8 +144,10 @@ type Coding struct {
 	Name, Space, Directory string
 	Names                  []string
 	// Command is what the user has to run there, and Reason what the machine
-	// said.
+	// said. Outside says that it is run on the computer that has the Space as a
+	// container.
 	Command, Reason string
+	Outside         bool
 
 	// Turn is one of its turns, and Began when that did, in Zone.
 	Turn  events.Turn

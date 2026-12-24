@@ -61,12 +61,45 @@ func TestRejects(t *testing.T) {
 		"no bucket":    {both, []string{"-storage-url", "http://k:s@h"}, "storage.url"},
 		"no Lark":      {both, []string{"-lark-api", "example.org"}, "lark.api"},
 		"no size":      {both, []string{"-max-file-mb", "0"}, "storage.max_file_mb"},
+		"no image":     {both, []string{"-machine-image", ""}, "machines.image"},
+		"no memory":    {both + "[machines]\nmemory_gb = 0\n", nil, "machines.memory_gb"},
+		"bad name":     {both, []string{"-machine-name", "a/b"}, "machines.name"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := load(t, tc.file, tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("got %v, want it to mention %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// The keeper needs none of what the core cannot do without.
+func TestTheKeeperReadsItsPartAlone(t *testing.T) {
+	t.Setenv(EnvConfigPath, "")
+	for file, want := range map[string]string{
+		"": "machines.keeper is required",
+		"[machines]\nkeeper = \"s\"\nname = \"\"": "machines.name",
+		"[machines]\nkeeper = \"s\"":              "",
+	} {
+		path := filepath.Join(t.TempDir(), "letterati.toml")
+		if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		fs := flag.NewFlagSet("test", flag.ContinueOnError)
+		f := Bind(fs)
+		if err := fs.Parse([]string{"-config", path, "-machine-memory-gb", "2"}); err != nil {
+			t.Fatal(err)
+		}
+		m, err := f.LoadMachines()
+		if want != "" {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%q: %v", file, err)
+			}
+			continue
+		}
+		if d := Default().Machines; err != nil || m != (Machines{Keeper: "s", Docker: d.Docker, Image: d.Image, MemoryGB: 2, Name: d.Name}) {
+			t.Errorf("got %+v, %v", m, err)
+		}
 	}
 }
 

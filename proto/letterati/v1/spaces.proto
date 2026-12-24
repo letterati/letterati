@@ -4,8 +4,9 @@ package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
 
-// SpaceService is about the Spaces: machines on which agents run programs.
-// The user connects one, and gives it to an agent for its own or lets some
+// SpaceService is about the Spaces: machines on which agents run programs, and
+// containers beside the core that are as good as one. The user connects or
+// makes one, and gives it to an agent for its own or lets some
 // use it. WatchResponse.spaces tells when to ask again.
 //
 // Where a call fails for a reason the page can explain, the error carries a
@@ -15,14 +16,23 @@ service SpaceService {
   // CreateSpace adds a machine with a key pair of its own. The user puts the
   // public key on the machine and confirms the host's key.
   rpc CreateSpace(CreateSpaceRequest) returns (CreateSpaceResponse);
-  // UpdateSpace changes the name and the place. At another host or port the
+  // CreateContainer makes a container on the computer the core runs on, where
+  // ListSpacesResponse.containers says that it can. The call does not wait
+  // until it is there.
+  rpc CreateContainer(CreateContainerRequest) returns (CreateContainerResponse);
+  // RebuildSpace makes a container anew from the newest image. Its home
+  // directory stays, all else there is gone, and what runs there ends. The
+  // agents that have it are told when they next wake.
+  rpc RebuildSpace(RebuildSpaceRequest) returns (RebuildSpaceResponse);
+  // UpdateSpace changes the name and the place; of a container only the name. At another host or port the
   // host's key has to be confirmed again. A command that runs at the place
   // before goes on there.
   rpc UpdateSpace(UpdateSpaceRequest) returns (UpdateSpaceResponse);
   // ConfirmHostKey accepts the key the host answers with, by the fingerprint
   // the user saw.
   rpc ConfirmHostKey(ConfirmHostKeyRequest) returns (ConfirmHostKeyResponse);
-  // SetSpaceEnabled connects or disconnects. Programs on the machine go on.
+  // SetSpaceEnabled connects or disconnects. Programs on the machine go on, but
+  // a container is stopped.
   rpc SetSpaceEnabled(SetSpaceEnabledRequest) returns (SetSpaceEnabledResponse);
   // RetrySpace tries to connect now.
   rpc RetrySpace(RetrySpaceRequest) returns (RetrySpaceResponse);
@@ -32,7 +42,9 @@ service SpaceService {
   // DeleteSpace forgets a Space, after it ended the commands agents run
   // there. Files on the machine stay. When it is not connected, nothing on
   // the machine changes: the commands go on, and the user removes the file
-  // ~/.letterati/registration before the machine can be added again.
+  // ~/.letterati/registration before the machine can be added again. A
+  // container is taken away with everything in it; when the keeper is away, as
+  // soon as that is back.
   rpc DeleteSpace(DeleteSpaceRequest) returns (DeleteSpaceResponse);
 
   // GrantSpace gives a Space to an agent that does not have it yet. The
@@ -79,6 +91,16 @@ message Space {
   // How many commands of agents it was taken back from may still run there;
   // the core ends them as soon as it can.
   int32 ending = 13;
+  // Set for one that is a container. It has no host, port, user or keys.
+  Container container = 14;
+}
+
+// Container is one on the computer the core runs on.
+message Container {
+  // What Docker calls it; empty until it was there for the first time.
+  string name = 1;
+  // Only in SPACE_STATE_PREPARING.
+  google.protobuf.Timestamp preparing_since = 2;
 }
 
 message SpacePlace {
@@ -105,6 +127,8 @@ enum SpaceState {
   SPACE_STATE_CONNECTED = 6;
   // Waits for the next try.
   SPACE_STATE_FAILED = 7;
+  // A container is being made or started. Fetching its image may take minutes.
+  SPACE_STATE_PREPARING = 8;
 }
 
 message ConnectionProblem {
@@ -130,6 +154,15 @@ message ConnectionProblem {
     KIND_NO_DAEMON = 8;
     // The connection was there and broke.
     KIND_LOST = 9;
+    // The keeper, which makes the containers, does not answer. The core goes on
+    // as soon as it does.
+    KIND_KEEPER = 10;
+    // The image containers are made from cannot be had.
+    KIND_IMAGE = 11;
+    // A disk is full.
+    KIND_ROOM = 12;
+    // Docker does not do what it is asked to.
+    KIND_DOCKER = 13;
   }
   Kind kind = 1;
   // What the system or the machine said, in its own words.
@@ -238,6 +271,8 @@ message ListSpacesRequest {}
 message ListSpacesResponse {
   // The oldest first.
   repeated Space spaces = 1;
+  // Whether the core can make containers.
+  bool containers = 2;
 }
 
 message CreateSpaceRequest {
@@ -247,6 +282,20 @@ message CreateSpaceRequest {
 message CreateSpaceResponse {
   string space_id = 1;
 }
+
+message CreateContainerRequest {
+  string name = 1;
+}
+
+message CreateContainerResponse {
+  string space_id = 1;
+}
+
+message RebuildSpaceRequest {
+  string space_id = 1;
+}
+
+message RebuildSpaceResponse {}
 
 message UpdateSpaceRequest {
   string space_id = 1;
@@ -289,7 +338,7 @@ message DeleteSpaceRequest {
 
 message DeleteSpaceResponse {
   // Whether the machine was reached: its commands are ended, and it can be
-  // added again.
+  // added again. Of a container, whether it is gone already.
   bool cleaned = 1;
 }
 

@@ -74,7 +74,8 @@ message CodingStanding {
   // Why settings.free is not possible there, in the machine's words; empty
   // when it is possible.
   string not_free = 8;
-  // The commands the user runs on the machine to install it and to sign in.
+  // The commands the user runs on the machine to install it and to sign in. For
+  // a Space that is a container they are run on the computer the core runs on.
   string install_command = 9;
   string sign_in_command = 10;
   // It could not be found out; the rest is empty then.

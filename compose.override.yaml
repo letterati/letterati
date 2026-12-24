@@ -3,3 +3,10 @@
 services:
   core:
     build: .
+  keeper:
+    build: .
+  # Only here to be built: the keeper makes the containers of agents from it.
+  machine:
+    image: ghcr.io/letterati/machine:dev
+    build: deploy/machine
+    scale: 0

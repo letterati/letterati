@@ -100,6 +100,7 @@ export function Place({
           name={who.name}
           space={space.place!.name}
           spaceId={space.id}
+          container={!!space.container}
           standing={standing}
           error={looked.error}
           looking={looked.isPending}
@@ -139,6 +140,7 @@ function Standing({
   name,
   space,
   spaceId,
+  container,
   standing,
   error,
   looking,
@@ -146,6 +148,7 @@ function Standing({
   name: string
   space: string
   spaceId: string
+  container: boolean
   standing?: CodingStanding
   error: unknown
   looking: boolean
@@ -173,7 +176,7 @@ function Standing({
       ) : (
         <p className="ui text-pretty">
           {(standing.installed ? m.coding_signed_out : m.coding_missing)({ name, space })}{" "}
-          {command && m.coding_run_there()}
+          {command && (container ? m.coding_run_host() : m.coding_run_there())}
         </p>
       )}
       {!unclear && command && <Command>{command}</Command>}

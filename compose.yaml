@@ -1,4 +1,5 @@
-# Letterati: one core, one Postgres, and an object storage for files.
+# Letterati: one core, one Postgres, an object storage for files, and a keeper
+# that makes containers for agents to work in.
 #
 #   docker compose up -d
 #   docker compose exec core letterati login-code
@@ -59,12 +60,33 @@ services:
     volumes:
       - ./letterati.toml:/etc/letterati/letterati.toml:ro
       - core-data:/var/lib/letterati
+      - keeper:/run/letterati:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     networks: [internal, default]
     # For a model on this computer: "localhost" is the container itself.
     extra_hosts: ["host.docker.internal:host-gateway"]
+
+  # Makes a container of its own for an agent that is to have one. Docker's
+  # socket is as good as root on this computer, so only this has it, with no
+  # network: the core asks it over a socket on a volume that nobody else has, and
+  # cannot tell it what a container is made of. Without this service there are no
+  # such containers, and all else works as it does with it. What it has made is
+  # not of this file: `docker compose down` leaves it running.
+  keeper:
+    image: *image
+    restart: unless-stopped
+    command: ["keeper", "-machine-name", "${COMPOSE_PROJECT_NAME}-machine"]
+    user: "0:0"
+    volumes:
+      - ./letterati.toml:/etc/letterati/letterati.toml:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - keeper:/run/letterati
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
 
   # Never runs by itself. Backing up and restoring borrow it for its tar, as the
   # README has it: the storage keeps what it knows of a file in extended
@@ -86,3 +108,4 @@ volumes:
   postgres-data:
   storage-data:
   core-data:
+  keeper:

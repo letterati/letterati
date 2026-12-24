@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/spaces.proto.
  */
 export const file_letterati_v1_spaces: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3BhY2VzLnByb3RvEgxsZXR0ZXJhdGkudjEitgMKBVNwYWNlEgoKAmlkGAEgASgJEicKBXBsYWNlGAIgASgLMhgubGV0dGVyYXRpLnYxLlNwYWNlUGxhY2USDwoHZW5hYmxlZBgDIAEoCBInCgVzdGF0ZRgEIAEoDjIYLmxldHRlcmF0aS52MS5TcGFjZVN0YXRlEjAKB3Byb2JsZW0YBSABKAsyHy5sZXR0ZXJhdGkudjEuQ29ubmVjdGlvblByb2JsZW0SLAoIcmV0cnlfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnB1YmxpY19rZXkYByABKAkSHAoUaG9zdF9rZXlfZmluZ2VycHJpbnQYCCABKAkSGAoQaG9zdF9rZXlfY2hhbmdlZBgJIAEoCBImCgdtYWNoaW5lGAogASgLMhUubGV0dGVyYXRpLnYxLk1hY2hpbmUSMAoMY29ubmVjdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZncmFudHMYDCADKAsyGC5sZXR0ZXJhdGkudjEuU3BhY2VHcmFudBIOCgZlbmRpbmcYDSABKAUiRAoKU3BhY2VQbGFjZRIMCgRuYW1lGAEgASgJEgwKBGhvc3QYAiABKAkSDAoEcG9ydBgDIAEoBRIMCgR1c2VyGAQgASgJIqcCChFDb25uZWN0aW9uUHJvYmxlbRIyCgRraW5kGAEgASgOMiQubGV0dGVyYXRpLnYxLkNvbm5lY3Rpb25Qcm9ibGVtLktpbmQSDgoGZGV0YWlsGAIgASgJIs0BCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABIUChBLSU5EX1VOUkVBQ0hBQkxFEAESEgoOS0lORF9IQU5EU0hBS0UQAhIUChBLSU5EX0tFWV9SRUZVU0VEEAMSFAoQS0lORF9VTlNVUFBPUlRFRBAEEhAKDEtJTkRfSU5TVEFMTBAFEhMKD0tJTkRfRk9SV0FSRElORxAGEg8KC0tJTkRfREFFTU9OEAcSEgoOS0lORF9OT19EQUVNT04QCBINCglLSU5EX0xPU1QQCSKbAQoHTWFjaGluZRIKCgJvcxgBIAEoCRIMCgRhcmNoGAIgASgJEhAKCGhvc3RuYW1lGAMgASgJEgwKBHVzZXIYBCABKAkSDAoEaG9tZRgFIAEoCRIVCg1hZG1pbmlzdHJhdG9yGAYgASgIEhcKD2Rpc2tfZnJlZV9ieXRlcxgHIAEoBBIYChBkaXNrX3RvdGFsX2J5dGVzGAggASgEIpEBCgpTcGFjZUdyYW50EhAKCGFnZW50X2lkGAEgASgJEiUKBG1vZGUYAiABKA4yFy5sZXR0ZXJhdGkudjEuR3JhbnRNb2RlEgwKBG5vdGUYAyABKAkSDAoEbWFpbhgEIAEoCBIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCL9AwoLU3BhY2VBY3Rpb24SCgoCaWQYASABKAMSEAoIYWdlbnRfaWQYAiABKAkSLAoEa2luZBgDIAEoDjIeLmxldHRlcmF0aS52MS5TcGFjZUFjdGlvbi5LaW5kEgwKBHRleHQYBCABKAkSLgoFc3RhdGUYBSABKA4yHy5sZXR0ZXJhdGkudjEuU3BhY2VBY3Rpb24uU3RhdGUSEQoJZXhpdF9jb2RlGAYgASgFEi4KCnN0YXJ0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJQCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABIQCgxLSU5EX0NPTU1BTkQQARIPCgtLSU5EX0NSRUFURRACEg8KC0tJTkRfQ0hBTkdFEAMioAEKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASEQoNU1RBVEVfUlVOTklORxABEg4KClNUQVRFX0RPTkUQAhIQCgxTVEFURV9FWElURUQQAxIRCg1TVEFURV9TVE9QUEVEEAQSEwoPU1RBVEVfVElNRURfT1VUEAUSEAoMU1RBVEVfRkFJTEVEEAYSEQoNU1RBVEVfVU5LTk9XThAHIukCCgpTcGFjZUVycm9yEisKBGtpbmQYASABKA4yHS5sZXR0ZXJhdGkudjEuU3BhY2VFcnJvci5LaW5kIq0CCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABINCglLSU5EX05BTUUQARINCglLSU5EX0hPU1QQAhINCglLSU5EX1BPUlQQAxINCglLSU5EX1VTRVIQBBINCglLSU5EX05PVEUQBRITCg9LSU5EX05BTUVfVEFLRU4QBhIUChBLSU5EX0ZJTkdFUlBSSU5UEAcSEgoOS0lORF9OT1RfQUxPTkUQCBISCg5LSU5EX0VYQ0xVU0lWRRAJEhgKFEtJTkRfR1JBTlRFRF9BTFJFQURZEAoSFAoQS0lORF9OT1RfR1JBTlRFRBALEhYKEktJTkRfTk9UX0VYQ0xVU0lWRRAMEhYKEktJTkRfU1RJTExfUlVOTklORxANEhEKDUtJTkRfTk9fQUdFTlQQDiITChFMaXN0U3BhY2VzUmVxdWVzdCI5ChJMaXN0U3BhY2VzUmVzcG9uc2USIwoGc3BhY2VzGAEgAygLMhMubGV0dGVyYXRpLnYxLlNwYWNlIj0KEkNyZWF0ZVNwYWNlUmVxdWVzdBInCgVwbGFjZRgBIAEoCzIYLmxldHRlcmF0aS52MS5TcGFjZVBsYWNlIicKE0NyZWF0ZVNwYWNlUmVzcG9uc2USEAoIc3BhY2VfaWQYASABKAkiTwoSVXBkYXRlU3BhY2VSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJEicKBXBsYWNlGAIgASgLMhgubGV0dGVyYXRpLnYxLlNwYWNlUGxhY2UiFQoTVXBkYXRlU3BhY2VSZXNwb25zZSI+ChVDb25maXJtSG9zdEtleVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSEwoLZmluZ2VycHJpbnQYAiABKAkiGAoWQ29uZmlybUhvc3RLZXlSZXNwb25zZSI7ChZTZXRTcGFjZUVuYWJsZWRSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJEg8KB2VuYWJsZWQYAiABKAgiGQoXU2V0U3BhY2VFbmFibGVkUmVzcG9uc2UiJQoRUmV0cnlTcGFjZVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkiFAoSUmV0cnlTcGFjZVJlc3BvbnNlIigKFFJlbmV3U3BhY2VLZXlSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJIisKFVJlbmV3U3BhY2VLZXlSZXNwb25zZRISCgpwdWJsaWNfa2V5GAEgASgJIiYKEkRlbGV0ZVNwYWNlUmVxdWVzdBIQCghzcGFjZV9pZBgBIAEoCSImChNEZWxldGVTcGFjZVJlc3BvbnNlEg8KB2NsZWFuZWQYASABKAgibAoRR3JhbnRTcGFjZVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkSJQoEbW9kZRgDIAEoDjIXLmxldHRlcmF0aS52MS5HcmFudE1vZGUSDAoEbm90ZRgEIAEoCSIUChJHcmFudFNwYWNlUmVzcG9uc2UibQoSQ2hhbmdlR3JhbnRSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJEhAKCGFnZW50X2lkGAIgASgJEiUKBG1vZGUYAyABKA4yFy5sZXR0ZXJhdGkudjEuR3JhbnRNb2RlEgwKBG5vdGUYBCABKAkiFQoTQ2hhbmdlR3JhbnRSZXNwb25zZSI4ChJSZXZva2VTcGFjZVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkiFQoTUmV2b2tlU3BhY2VSZXNwb25zZSI5ChNTZXRNYWluU3BhY2VSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJEhAKCGFnZW50X2lkGAIgASgJIhYKFFNldE1haW5TcGFjZVJlc3BvbnNlIk0KF0xpc3RTcGFjZUFjdGlvbnNSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJEhAKCGFnZW50X2lkGAIgASgJEg4KBmJlZm9yZRgDIAEoAyJnChhMaXN0U3BhY2VBY3Rpb25zUmVzcG9uc2USKgoHYWN0aW9ucxgBIAMoCzIZLmxldHRlcmF0aS52MS5TcGFjZUFjdGlvbhIMCgRtb3JlGAIgASgIEhEKCWFnZW50X2lkcxgDIAMoCSIjChVHZXRTcGFjZUFjdGlvblJlcXVlc3QSCgoCaWQYASABKAMi0AEKFkdldFNwYWNlQWN0aW9uUmVzcG9uc2USKQoGYWN0aW9uGAEgASgLMhkubGV0dGVyYXRpLnYxLlNwYWNlQWN0aW9uEhAKCHRleHRfY3V0GAIgASgIEhEKCWRpcmVjdG9yeRgDIAEoCRINCgVpbnB1dBgEIAEoCBIOCgZyZWFzb24YBSABKAkSDgoGb3V0cHV0GAYgASgJEhIKCm91dHB1dF9jdXQYByABKAgSDwoHcm9vbV9pZBgIIAEoCRISCgpyb29tX3RvcGljGAkgASgJKuUBCgpTcGFjZVN0YXRlEhsKF1NQQUNFX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUU1BBQ0VfU1RBVEVfRElTQUJMRUQQARIaChZTUEFDRV9TVEFURV9DT05ORUNUSU5HEAISIAocU1BBQ0VfU1RBVEVfQ09ORklSTV9IT1NUX0tFWRADEhUKEVNQQUNFX1NUQVRFX1RBS0VOEAQSGAoUU1BBQ0VfU1RBVEVfS0VZX0xPU1QQBRIZChVTUEFDRV9TVEFURV9DT05ORUNURUQQBhIWChJTUEFDRV9TVEFURV9GQUlMRUQQBypcCglHcmFudE1vZGUSGgoWR1JBTlRfTU9ERV9VTlNQRUNJRklFRBAAEhgKFEdSQU5UX01PREVfRVhDTFVTSVZFEAESGQoVR1JBTlRfTU9ERV9BVVRIT1JJWkVEEAIy0wkKDFNwYWNlU2VydmljZRJPCgpMaXN0U3BhY2VzEh8ubGV0dGVyYXRpLnYxLkxpc3RTcGFjZXNSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkxpc3RTcGFjZXNSZXNwb25zZRJSCgtDcmVhdGVTcGFjZRIgLmxldHRlcmF0aS52MS5DcmVhdGVTcGFjZVJlcXVlc3QaIS5sZXR0ZXJhdGkudjEuQ3JlYXRlU3BhY2VSZXNwb25zZRJSCgtVcGRhdGVTcGFjZRIgLmxldHRlcmF0aS52MS5VcGRhdGVTcGFjZVJlcXVlc3QaIS5sZXR0ZXJhdGkudjEuVXBkYXRlU3BhY2VSZXNwb25zZRJbCg5Db25maXJtSG9zdEtleRIjLmxldHRlcmF0aS52MS5Db25maXJtSG9zdEtleVJlcXVlc3QaJC5sZXR0ZXJhdGkudjEuQ29uZmlybUhvc3RLZXlSZXNwb25zZRJeCg9TZXRTcGFjZUVuYWJsZWQSJC5sZXR0ZXJhdGkudjEuU2V0U3BhY2VFbmFibGVkUmVxdWVzdBolLmxldHRlcmF0aS52MS5TZXRTcGFjZUVuYWJsZWRSZXNwb25zZRJPCgpSZXRyeVNwYWNlEh8ubGV0dGVyYXRpLnYxLlJldHJ5U3BhY2VSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLlJldHJ5U3BhY2VSZXNwb25zZRJYCg1SZW5ld1NwYWNlS2V5EiIubGV0dGVyYXRpLnYxLlJlbmV3U3BhY2VLZXlSZXF1ZXN0GiMubGV0dGVyYXRpLnYxLlJlbmV3U3BhY2VLZXlSZXNwb25zZRJSCgtEZWxldGVTcGFjZRIgLmxldHRlcmF0aS52MS5EZWxldGVTcGFjZVJlcXVlc3QaIS5sZXR0ZXJhdGkudjEuRGVsZXRlU3BhY2VSZXNwb25zZRJPCgpHcmFudFNwYWNlEh8ubGV0dGVyYXRpLnYxLkdyYW50U3BhY2VSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkdyYW50U3BhY2VSZXNwb25zZRJSCgtDaGFuZ2VHcmFudBIgLmxldHRlcmF0aS52MS5DaGFuZ2VHcmFudFJlcXVlc3QaIS5sZXR0ZXJhdGkudjEuQ2hhbmdlR3JhbnRSZXNwb25zZRJSCgtSZXZva2VTcGFjZRIgLmxldHRlcmF0aS52MS5SZXZva2VTcGFjZVJlcXVlc3QaIS5sZXR0ZXJhdGkudjEuUmV2b2tlU3BhY2VSZXNwb25zZRJVCgxTZXRNYWluU3BhY2USIS5sZXR0ZXJhdGkudjEuU2V0TWFpblNwYWNlUmVxdWVzdBoiLmxldHRlcmF0aS52MS5TZXRNYWluU3BhY2VSZXNwb25zZRJhChBMaXN0U3BhY2VBY3Rpb25zEiUubGV0dGVyYXRpLnYxLkxpc3RTcGFjZUFjdGlvbnNSZXF1ZXN0GiYubGV0dGVyYXRpLnYxLkxpc3RTcGFjZUFjdGlvbnNSZXNwb25zZRJbCg5HZXRTcGFjZUFjdGlvbhIjLmxldHRlcmF0aS52MS5HZXRTcGFjZUFjdGlvblJlcXVlc3QaJC5sZXR0ZXJhdGkudjEuR2V0U3BhY2VBY3Rpb25SZXNwb25zZUKtAQoQY29tLmxldHRlcmF0aS52MUILU3BhY2VzUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3BhY2VzLnByb3RvEgxsZXR0ZXJhdGkudjEi4gMKBVNwYWNlEgoKAmlkGAEgASgJEicKBXBsYWNlGAIgASgLMhgubGV0dGVyYXRpLnYxLlNwYWNlUGxhY2USDwoHZW5hYmxlZBgDIAEoCBInCgVzdGF0ZRgEIAEoDjIYLmxldHRlcmF0aS52MS5TcGFjZVN0YXRlEjAKB3Byb2JsZW0YBSABKAsyHy5sZXR0ZXJhdGkudjEuQ29ubmVjdGlvblByb2JsZW0SLAoIcmV0cnlfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnB1YmxpY19rZXkYByABKAkSHAoUaG9zdF9rZXlfZmluZ2VycHJpbnQYCCABKAkSGAoQaG9zdF9rZXlfY2hhbmdlZBgJIAEoCBImCgdtYWNoaW5lGAogASgLMhUubGV0dGVyYXRpLnYxLk1hY2hpbmUSMAoMY29ubmVjdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZncmFudHMYDCADKAsyGC5sZXR0ZXJhdGkudjEuU3BhY2VHcmFudBIOCgZlbmRpbmcYDSABKAUSKgoJY29udGFpbmVyGA4gASgLMhcubGV0dGVyYXRpLnYxLkNvbnRhaW5lciJOCglDb250YWluZXISDAoEbmFtZRgBIAEoCRIzCg9wcmVwYXJpbmdfc2luY2UYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkQKClNwYWNlUGxhY2USDAoEbmFtZRgBIAEoCRIMCgRob3N0GAIgASgJEgwKBHBvcnQYAyABKAUSDAoEdXNlchgEIAEoCSLoAgoRQ29ubmVjdGlvblByb2JsZW0SMgoEa2luZBgBIAEoDjIkLmxldHRlcmF0aS52MS5Db25uZWN0aW9uUHJvYmxlbS5LaW5kEg4KBmRldGFpbBgCIAEoCSKOAgoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASFAoQS0lORF9VTlJFQUNIQUJMRRABEhIKDktJTkRfSEFORFNIQUtFEAISFAoQS0lORF9LRVlfUkVGVVNFRBADEhQKEEtJTkRfVU5TVVBQT1JURUQQBBIQCgxLSU5EX0lOU1RBTEwQBRITCg9LSU5EX0ZPUldBUkRJTkcQBhIPCgtLSU5EX0RBRU1PThAHEhIKDktJTkRfTk9fREFFTU9OEAgSDQoJS0lORF9MT1NUEAkSDwoLS0lORF9LRUVQRVIQChIOCgpLSU5EX0lNQUdFEAsSDQoJS0lORF9ST09NEAwSDwoLS0lORF9ET0NLRVIQDSKbAQoHTWFjaGluZRIKCgJvcxgBIAEoCRIMCgRhcmNoGAIgASgJEhAKCGhvc3RuYW1lGAMgASgJEgwKBHVzZXIYBCABKAkSDAoEaG9tZRgFIAEoCRIVCg1hZG1pbmlzdHJhdG9yGAYgASgIEhcKD2Rpc2tfZnJlZV9ieXRlcxgHIAEoBBIYChBkaXNrX3RvdGFsX2J5dGVzGAggASgEIpEBCgpTcGFjZUdyYW50EhAKCGFnZW50X2lkGAEgASgJEiUKBG1vZGUYAiABKA4yFy5sZXR0ZXJhdGkudjEuR3JhbnRNb2RlEgwKBG5vdGUYAyABKAkSDAoEbWFpbhgEIAEoCBIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCL9AwoLU3BhY2VBY3Rpb24SCgoCaWQYASABKAMSEAoIYWdlbnRfaWQYAiABKAkSLAoEa2luZBgDIAEoDjIeLmxldHRlcmF0aS52MS5TcGFjZUFjdGlvbi5LaW5kEgwKBHRleHQYBCABKAkSLgoFc3RhdGUYBSABKA4yHy5sZXR0ZXJhdGkudjEuU3BhY2VBY3Rpb24uU3RhdGUSEQoJZXhpdF9jb2RlGAYgASgFEi4KCnN0YXJ0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJQCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABIQCgxLSU5EX0NPTU1BTkQQARIPCgtLSU5EX0NSRUFURRACEg8KC0tJTkRfQ0hBTkdFEAMioAEKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASEQoNU1RBVEVfUlVOTklORxABEg4KClNUQVRFX0RPTkUQAhIQCgxTVEFURV9FWElURUQQAxIRCg1TVEFURV9TVE9QUEVEEAQSEwoPU1RBVEVfVElNRURfT1VUEAUSEAoMU1RBVEVfRkFJTEVEEAYSEQoNU1RBVEVfVU5LTk9XThAHIukCCgpTcGFjZUVycm9yEisKBGtpbmQYASABKA4yHS5sZXR0ZXJhdGkudjEuU3BhY2VFcnJvci5LaW5kIq0CCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABINCglLSU5EX05BTUUQARINCglLSU5EX0hPU1QQAhINCglLSU5EX1BPUlQQAxINCglLSU5EX1VTRVIQBBINCglLSU5EX05PVEUQBRITCg9LSU5EX05BTUVfVEFLRU4QBhIUChBLSU5EX0ZJTkdFUlBSSU5UEAcSEgoOS0lORF9OT1RfQUxPTkUQCBISCg5LSU5EX0VYQ0xVU0lWRRAJEhgKFEtJTkRfR1JBTlRFRF9BTFJFQURZEAoSFAoQS0lORF9OT1RfR1JBTlRFRBALEhYKEktJTkRfTk9UX0VYQ0xVU0lWRRAMEhYKEktJTkRfU1RJTExfUlVOTklORxANEhEKDUtJTkRfTk9fQUdFTlQQDiITChFMaXN0U3BhY2VzUmVxdWVzdCJNChJMaXN0U3BhY2VzUmVzcG9uc2USIwoGc3BhY2VzGAEgAygLMhMubGV0dGVyYXRpLnYxLlNwYWNlEhIKCmNvbnRhaW5lcnMYAiABKAgiPQoSQ3JlYXRlU3BhY2VSZXF1ZXN0EicKBXBsYWNlGAEgASgLMhgubGV0dGVyYXRpLnYxLlNwYWNlUGxhY2UiJwoTQ3JlYXRlU3BhY2VSZXNwb25zZRIQCghzcGFjZV9pZBgBIAEoCSImChZDcmVhdGVDb250YWluZXJSZXF1ZXN0EgwKBG5hbWUYASABKAkiKwoXQ3JlYXRlQ29udGFpbmVyUmVzcG9uc2USEAoIc3BhY2VfaWQYASABKAkiJwoTUmVidWlsZFNwYWNlUmVxdWVzdBIQCghzcGFjZV9pZBgBIAEoCSIWChRSZWJ1aWxkU3BhY2VSZXNwb25zZSJPChJVcGRhdGVTcGFjZVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSJwoFcGxhY2UYAiABKAsyGC5sZXR0ZXJhdGkudjEuU3BhY2VQbGFjZSIVChNVcGRhdGVTcGFjZVJlc3BvbnNlIj4KFUNvbmZpcm1Ib3N0S2V5UmVxdWVzdBIQCghzcGFjZV9pZBgBIAEoCRITCgtmaW5nZXJwcmludBgCIAEoCSIYChZDb25maXJtSG9zdEtleVJlc3BvbnNlIjsKFlNldFNwYWNlRW5hYmxlZFJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSDwoHZW5hYmxlZBgCIAEoCCIZChdTZXRTcGFjZUVuYWJsZWRSZXNwb25zZSIlChFSZXRyeVNwYWNlUmVxdWVzdBIQCghzcGFjZV9pZBgBIAEoCSIUChJSZXRyeVNwYWNlUmVzcG9uc2UiKAoUUmVuZXdTcGFjZUtleVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkiKwoVUmVuZXdTcGFjZUtleVJlc3BvbnNlEhIKCnB1YmxpY19rZXkYASABKAkiJgoSRGVsZXRlU3BhY2VSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJIiYKE0RlbGV0ZVNwYWNlUmVzcG9uc2USDwoHY2xlYW5lZBgBIAEoCCJsChFHcmFudFNwYWNlUmVxdWVzdBIQCghzcGFjZV9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCRIlCgRtb2RlGAMgASgOMhcubGV0dGVyYXRpLnYxLkdyYW50TW9kZRIMCgRub3RlGAQgASgJIhQKEkdyYW50U3BhY2VSZXNwb25zZSJtChJDaGFuZ2VHcmFudFJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkSJQoEbW9kZRgDIAEoDjIXLmxldHRlcmF0aS52MS5HcmFudE1vZGUSDAoEbm90ZRgEIAEoCSIVChNDaGFuZ2VHcmFudFJlc3BvbnNlIjgKElJldm9rZVNwYWNlUmVxdWVzdBIQCghzcGFjZV9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCSIVChNSZXZva2VTcGFjZVJlc3BvbnNlIjkKE1NldE1haW5TcGFjZVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkiFgoUU2V0TWFpblNwYWNlUmVzcG9uc2UiTQoXTGlzdFNwYWNlQWN0aW9uc1JlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkSDgoGYmVmb3JlGAMgASgDImcKGExpc3RTcGFjZUFjdGlvbnNSZXNwb25zZRIqCgdhY3Rpb25zGAEgAygLMhkubGV0dGVyYXRpLnYxLlNwYWNlQWN0aW9uEgwKBG1vcmUYAiABKAgSEQoJYWdlbnRfaWRzGAMgAygJIiMKFUdldFNwYWNlQWN0aW9uUmVxdWVzdBIKCgJpZBgBIAEoAyLQAQoWR2V0U3BhY2VBY3Rpb25SZXNwb25zZRIpCgZhY3Rpb24YASABKAsyGS5sZXR0ZXJhdGkudjEuU3BhY2VBY3Rpb24SEAoIdGV4dF9jdXQYAiABKAgSEQoJZGlyZWN0b3J5GAMgASgJEg0KBWlucHV0GAQgASgIEg4KBnJlYXNvbhgFIAEoCRIOCgZvdXRwdXQYBiABKAkSEgoKb3V0cHV0X2N1dBgHIAEoCBIPCgdyb29tX2lkGAggASgJEhIKCnJvb21fdG9waWMYCSABKAkqgAIKClNwYWNlU3RhdGUSGwoXU1BBQ0VfU1RBVEVfVU5TUEVDSUZJRUQQABIYChRTUEFDRV9TVEFURV9ESVNBQkxFRBABEhoKFlNQQUNFX1NUQVRFX0NPTk5FQ1RJTkcQAhIgChxTUEFDRV9TVEFURV9DT05GSVJNX0hPU1RfS0VZEAMSFQoRU1BBQ0VfU1RBVEVfVEFLRU4QBBIYChRTUEFDRV9TVEFURV9LRVlfTE9TVBAFEhkKFVNQQUNFX1NUQVRFX0NPTk5FQ1RFRBAGEhYKElNQQUNFX1NUQVRFX0ZBSUxFRBAHEhkKFVNQQUNFX1NUQVRFX1BSRVBBUklORxAIKlwKCUdyYW50TW9kZRIaChZHUkFOVF9NT0RFX1VOU1BFQ0lGSUVEEAASGAoUR1JBTlRfTU9ERV9FWENMVVNJVkUQARIZChVHUkFOVF9NT0RFX0FVVEhPUklaRUQQAjKKCwoMU3BhY2VTZXJ2aWNlEk8KCkxpc3RTcGFjZXMSHy5sZXR0ZXJhdGkudjEuTGlzdFNwYWNlc1JlcXVlc3QaIC5sZXR0ZXJhdGkudjEuTGlzdFNwYWNlc1Jlc3BvbnNlElIKC0NyZWF0ZVNwYWNlEiAubGV0dGVyYXRpLnYxLkNyZWF0ZVNwYWNlUmVxdWVzdBohLmxldHRlcmF0aS52MS5DcmVhdGVTcGFjZVJlc3BvbnNlEl4KD0NyZWF0ZUNvbnRhaW5lchIkLmxldHRlcmF0aS52MS5DcmVhdGVDb250YWluZXJSZXF1ZXN0GiUubGV0dGVyYXRpLnYxLkNyZWF0ZUNvbnRhaW5lclJlc3BvbnNlElUKDFJlYnVpbGRTcGFjZRIhLmxldHRlcmF0aS52MS5SZWJ1aWxkU3BhY2VSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLlJlYnVpbGRTcGFjZVJlc3BvbnNlElIKC1VwZGF0ZVNwYWNlEiAubGV0dGVyYXRpLnYxLlVwZGF0ZVNwYWNlUmVxdWVzdBohLmxldHRlcmF0aS52MS5VcGRhdGVTcGFjZVJlc3BvbnNlElsKDkNvbmZpcm1Ib3N0S2V5EiMubGV0dGVyYXRpLnYxLkNvbmZpcm1Ib3N0S2V5UmVxdWVzdBokLmxldHRlcmF0aS52MS5Db25maXJtSG9zdEtleVJlc3BvbnNlEl4KD1NldFNwYWNlRW5hYmxlZBIkLmxldHRlcmF0aS52MS5TZXRTcGFjZUVuYWJsZWRSZXF1ZXN0GiUubGV0dGVyYXRpLnYxLlNldFNwYWNlRW5hYmxlZFJlc3BvbnNlEk8KClJldHJ5U3BhY2USHy5sZXR0ZXJhdGkudjEuUmV0cnlTcGFjZVJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuUmV0cnlTcGFjZVJlc3BvbnNlElgKDVJlbmV3U3BhY2VLZXkSIi5sZXR0ZXJhdGkudjEuUmVuZXdTcGFjZUtleVJlcXVlc3QaIy5sZXR0ZXJhdGkudjEuUmVuZXdTcGFjZUtleVJlc3BvbnNlElIKC0RlbGV0ZVNwYWNlEiAubGV0dGVyYXRpLnYxLkRlbGV0ZVNwYWNlUmVxdWVzdBohLmxldHRlcmF0aS52MS5EZWxldGVTcGFjZVJlc3BvbnNlEk8KCkdyYW50U3BhY2USHy5sZXR0ZXJhdGkudjEuR3JhbnRTcGFjZVJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuR3JhbnRTcGFjZVJlc3BvbnNlElIKC0NoYW5nZUdyYW50EiAubGV0dGVyYXRpLnYxLkNoYW5nZUdyYW50UmVxdWVzdBohLmxldHRlcmF0aS52MS5DaGFuZ2VHcmFudFJlc3BvbnNlElIKC1Jldm9rZVNwYWNlEiAubGV0dGVyYXRpLnYxLlJldm9rZVNwYWNlUmVxdWVzdBohLmxldHRlcmF0aS52MS5SZXZva2VTcGFjZVJlc3BvbnNlElUKDFNldE1haW5TcGFjZRIhLmxldHRlcmF0aS52MS5TZXRNYWluU3BhY2VSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLlNldE1haW5TcGFjZVJlc3BvbnNlEmEKEExpc3RTcGFjZUFjdGlvbnMSJS5sZXR0ZXJhdGkudjEuTGlzdFNwYWNlQWN0aW9uc1JlcXVlc3QaJi5sZXR0ZXJhdGkudjEuTGlzdFNwYWNlQWN0aW9uc1Jlc3BvbnNlElsKDkdldFNwYWNlQWN0aW9uEiMubGV0dGVyYXRpLnYxLkdldFNwYWNlQWN0aW9uUmVxdWVzdBokLmxldHRlcmF0aS52MS5HZXRTcGFjZUFjdGlvblJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtTcGFjZXNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message letterati.v1.Space
@@ -101,6 +101,13 @@ export type Space = Message<"letterati.v1.Space"> & {
    * @generated from field: int32 ending = 13;
    */
   ending: number;
+
+  /**
+   * Set for one that is a container. It has no host, port, user or keys.
+   *
+   * @generated from field: letterati.v1.Container container = 14;
+   */
+  container?: Container | undefined;
 };
 
 /**
@@ -109,6 +116,34 @@ export type Space = Message<"letterati.v1.Space"> & {
  */
 export const SpaceSchema: GenMessage<Space> = /*@__PURE__*/
   messageDesc(file_letterati_v1_spaces, 0);
+
+/**
+ * Container is one on the computer the core runs on.
+ *
+ * @generated from message letterati.v1.Container
+ */
+export type Container = Message<"letterati.v1.Container"> & {
+  /**
+   * What Docker calls it; empty until it was there for the first time.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Only in SPACE_STATE_PREPARING.
+   *
+   * @generated from field: google.protobuf.Timestamp preparing_since = 2;
+   */
+  preparingSince?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.Container.
+ * Use `create(ContainerSchema)` to create a new message.
+ */
+export const ContainerSchema: GenMessage<Container> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_spaces, 1);
 
 /**
  * @generated from message letterati.v1.SpacePlace
@@ -142,7 +177,7 @@ export type SpacePlace = Message<"letterati.v1.SpacePlace"> & {
  * Use `create(SpacePlaceSchema)` to create a new message.
  */
 export const SpacePlaceSchema: GenMessage<SpacePlace> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 1);
+  messageDesc(file_letterati_v1_spaces, 2);
 
 /**
  * @generated from message letterati.v1.ConnectionProblem
@@ -166,7 +201,7 @@ export type ConnectionProblem = Message<"letterati.v1.ConnectionProblem"> & {
  * Use `create(ConnectionProblemSchema)` to create a new message.
  */
 export const ConnectionProblemSchema: GenMessage<ConnectionProblem> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 2);
+  messageDesc(file_letterati_v1_spaces, 3);
 
 /**
  * @generated from enum letterati.v1.ConnectionProblem.Kind
@@ -241,13 +276,42 @@ export enum ConnectionProblem_Kind {
    * @generated from enum value: KIND_LOST = 9;
    */
   LOST = 9,
+
+  /**
+   * The keeper, which makes the containers, does not answer. The core goes on
+   * as soon as it does.
+   *
+   * @generated from enum value: KIND_KEEPER = 10;
+   */
+  KEEPER = 10,
+
+  /**
+   * The image containers are made from cannot be had.
+   *
+   * @generated from enum value: KIND_IMAGE = 11;
+   */
+  IMAGE = 11,
+
+  /**
+   * A disk is full.
+   *
+   * @generated from enum value: KIND_ROOM = 12;
+   */
+  ROOM = 12,
+
+  /**
+   * Docker does not do what it is asked to.
+   *
+   * @generated from enum value: KIND_DOCKER = 13;
+   */
+  DOCKER = 13,
 }
 
 /**
  * Describes the enum letterati.v1.ConnectionProblem.Kind.
  */
 export const ConnectionProblem_KindSchema: GenEnum<ConnectionProblem_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_spaces, 2, 0);
+  enumDesc(file_letterati_v1_spaces, 3, 0);
 
 /**
  * @generated from message letterati.v1.Machine
@@ -301,7 +365,7 @@ export type Machine = Message<"letterati.v1.Machine"> & {
  * Use `create(MachineSchema)` to create a new message.
  */
 export const MachineSchema: GenMessage<Machine> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 3);
+  messageDesc(file_letterati_v1_spaces, 4);
 
 /**
  * @generated from message letterati.v1.SpaceGrant
@@ -342,7 +406,7 @@ export type SpaceGrant = Message<"letterati.v1.SpaceGrant"> & {
  * Use `create(SpaceGrantSchema)` to create a new message.
  */
 export const SpaceGrantSchema: GenMessage<SpaceGrant> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 4);
+  messageDesc(file_letterati_v1_spaces, 5);
 
 /**
  * SpaceAction is something an agent did in a Space.
@@ -401,7 +465,7 @@ export type SpaceAction = Message<"letterati.v1.SpaceAction"> & {
  * Use `create(SpaceActionSchema)` to create a new message.
  */
 export const SpaceActionSchema: GenMessage<SpaceAction> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 5);
+  messageDesc(file_letterati_v1_spaces, 6);
 
 /**
  * @generated from enum letterati.v1.SpaceAction.Kind
@@ -434,7 +498,7 @@ export enum SpaceAction_Kind {
  * Describes the enum letterati.v1.SpaceAction.Kind.
  */
 export const SpaceAction_KindSchema: GenEnum<SpaceAction_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_spaces, 5, 0);
+  enumDesc(file_letterati_v1_spaces, 6, 0);
 
 /**
  * @generated from enum letterati.v1.SpaceAction.State
@@ -496,7 +560,7 @@ export enum SpaceAction_State {
  * Describes the enum letterati.v1.SpaceAction.State.
  */
 export const SpaceAction_StateSchema: GenEnum<SpaceAction_State> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_spaces, 5, 1);
+  enumDesc(file_letterati_v1_spaces, 6, 1);
 
 /**
  * SpaceError is why a call failed.
@@ -515,7 +579,7 @@ export type SpaceError = Message<"letterati.v1.SpaceError"> & {
  * Use `create(SpaceErrorSchema)` to create a new message.
  */
 export const SpaceErrorSchema: GenMessage<SpaceError> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 6);
+  messageDesc(file_letterati_v1_spaces, 7);
 
 /**
  * @generated from enum letterati.v1.SpaceError.Kind
@@ -614,7 +678,7 @@ export enum SpaceError_Kind {
  * Describes the enum letterati.v1.SpaceError.Kind.
  */
 export const SpaceError_KindSchema: GenEnum<SpaceError_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_spaces, 6, 0);
+  enumDesc(file_letterati_v1_spaces, 7, 0);
 
 /**
  * @generated from message letterati.v1.ListSpacesRequest
@@ -627,7 +691,7 @@ export type ListSpacesRequest = Message<"letterati.v1.ListSpacesRequest"> & {
  * Use `create(ListSpacesRequestSchema)` to create a new message.
  */
 export const ListSpacesRequestSchema: GenMessage<ListSpacesRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 7);
+  messageDesc(file_letterati_v1_spaces, 8);
 
 /**
  * @generated from message letterati.v1.ListSpacesResponse
@@ -639,6 +703,13 @@ export type ListSpacesResponse = Message<"letterati.v1.ListSpacesResponse"> & {
    * @generated from field: repeated letterati.v1.Space spaces = 1;
    */
   spaces: Space[];
+
+  /**
+   * Whether the core can make containers.
+   *
+   * @generated from field: bool containers = 2;
+   */
+  containers: boolean;
 };
 
 /**
@@ -646,7 +717,7 @@ export type ListSpacesResponse = Message<"letterati.v1.ListSpacesResponse"> & {
  * Use `create(ListSpacesResponseSchema)` to create a new message.
  */
 export const ListSpacesResponseSchema: GenMessage<ListSpacesResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 8);
+  messageDesc(file_letterati_v1_spaces, 9);
 
 /**
  * @generated from message letterati.v1.CreateSpaceRequest
@@ -663,7 +734,7 @@ export type CreateSpaceRequest = Message<"letterati.v1.CreateSpaceRequest"> & {
  * Use `create(CreateSpaceRequestSchema)` to create a new message.
  */
 export const CreateSpaceRequestSchema: GenMessage<CreateSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 9);
+  messageDesc(file_letterati_v1_spaces, 10);
 
 /**
  * @generated from message letterati.v1.CreateSpaceResponse
@@ -680,7 +751,71 @@ export type CreateSpaceResponse = Message<"letterati.v1.CreateSpaceResponse"> & 
  * Use `create(CreateSpaceResponseSchema)` to create a new message.
  */
 export const CreateSpaceResponseSchema: GenMessage<CreateSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 10);
+  messageDesc(file_letterati_v1_spaces, 11);
+
+/**
+ * @generated from message letterati.v1.CreateContainerRequest
+ */
+export type CreateContainerRequest = Message<"letterati.v1.CreateContainerRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message letterati.v1.CreateContainerRequest.
+ * Use `create(CreateContainerRequestSchema)` to create a new message.
+ */
+export const CreateContainerRequestSchema: GenMessage<CreateContainerRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_spaces, 12);
+
+/**
+ * @generated from message letterati.v1.CreateContainerResponse
+ */
+export type CreateContainerResponse = Message<"letterati.v1.CreateContainerResponse"> & {
+  /**
+   * @generated from field: string space_id = 1;
+   */
+  spaceId: string;
+};
+
+/**
+ * Describes the message letterati.v1.CreateContainerResponse.
+ * Use `create(CreateContainerResponseSchema)` to create a new message.
+ */
+export const CreateContainerResponseSchema: GenMessage<CreateContainerResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_spaces, 13);
+
+/**
+ * @generated from message letterati.v1.RebuildSpaceRequest
+ */
+export type RebuildSpaceRequest = Message<"letterati.v1.RebuildSpaceRequest"> & {
+  /**
+   * @generated from field: string space_id = 1;
+   */
+  spaceId: string;
+};
+
+/**
+ * Describes the message letterati.v1.RebuildSpaceRequest.
+ * Use `create(RebuildSpaceRequestSchema)` to create a new message.
+ */
+export const RebuildSpaceRequestSchema: GenMessage<RebuildSpaceRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_spaces, 14);
+
+/**
+ * @generated from message letterati.v1.RebuildSpaceResponse
+ */
+export type RebuildSpaceResponse = Message<"letterati.v1.RebuildSpaceResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.RebuildSpaceResponse.
+ * Use `create(RebuildSpaceResponseSchema)` to create a new message.
+ */
+export const RebuildSpaceResponseSchema: GenMessage<RebuildSpaceResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_spaces, 15);
 
 /**
  * @generated from message letterati.v1.UpdateSpaceRequest
@@ -702,7 +837,7 @@ export type UpdateSpaceRequest = Message<"letterati.v1.UpdateSpaceRequest"> & {
  * Use `create(UpdateSpaceRequestSchema)` to create a new message.
  */
 export const UpdateSpaceRequestSchema: GenMessage<UpdateSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 11);
+  messageDesc(file_letterati_v1_spaces, 16);
 
 /**
  * @generated from message letterati.v1.UpdateSpaceResponse
@@ -715,7 +850,7 @@ export type UpdateSpaceResponse = Message<"letterati.v1.UpdateSpaceResponse"> & 
  * Use `create(UpdateSpaceResponseSchema)` to create a new message.
  */
 export const UpdateSpaceResponseSchema: GenMessage<UpdateSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 12);
+  messageDesc(file_letterati_v1_spaces, 17);
 
 /**
  * @generated from message letterati.v1.ConfirmHostKeyRequest
@@ -737,7 +872,7 @@ export type ConfirmHostKeyRequest = Message<"letterati.v1.ConfirmHostKeyRequest"
  * Use `create(ConfirmHostKeyRequestSchema)` to create a new message.
  */
 export const ConfirmHostKeyRequestSchema: GenMessage<ConfirmHostKeyRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 13);
+  messageDesc(file_letterati_v1_spaces, 18);
 
 /**
  * @generated from message letterati.v1.ConfirmHostKeyResponse
@@ -750,7 +885,7 @@ export type ConfirmHostKeyResponse = Message<"letterati.v1.ConfirmHostKeyRespons
  * Use `create(ConfirmHostKeyResponseSchema)` to create a new message.
  */
 export const ConfirmHostKeyResponseSchema: GenMessage<ConfirmHostKeyResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 14);
+  messageDesc(file_letterati_v1_spaces, 19);
 
 /**
  * @generated from message letterati.v1.SetSpaceEnabledRequest
@@ -772,7 +907,7 @@ export type SetSpaceEnabledRequest = Message<"letterati.v1.SetSpaceEnabledReques
  * Use `create(SetSpaceEnabledRequestSchema)` to create a new message.
  */
 export const SetSpaceEnabledRequestSchema: GenMessage<SetSpaceEnabledRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 15);
+  messageDesc(file_letterati_v1_spaces, 20);
 
 /**
  * @generated from message letterati.v1.SetSpaceEnabledResponse
@@ -785,7 +920,7 @@ export type SetSpaceEnabledResponse = Message<"letterati.v1.SetSpaceEnabledRespo
  * Use `create(SetSpaceEnabledResponseSchema)` to create a new message.
  */
 export const SetSpaceEnabledResponseSchema: GenMessage<SetSpaceEnabledResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 16);
+  messageDesc(file_letterati_v1_spaces, 21);
 
 /**
  * @generated from message letterati.v1.RetrySpaceRequest
@@ -802,7 +937,7 @@ export type RetrySpaceRequest = Message<"letterati.v1.RetrySpaceRequest"> & {
  * Use `create(RetrySpaceRequestSchema)` to create a new message.
  */
 export const RetrySpaceRequestSchema: GenMessage<RetrySpaceRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 17);
+  messageDesc(file_letterati_v1_spaces, 22);
 
 /**
  * @generated from message letterati.v1.RetrySpaceResponse
@@ -815,7 +950,7 @@ export type RetrySpaceResponse = Message<"letterati.v1.RetrySpaceResponse"> & {
  * Use `create(RetrySpaceResponseSchema)` to create a new message.
  */
 export const RetrySpaceResponseSchema: GenMessage<RetrySpaceResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 18);
+  messageDesc(file_letterati_v1_spaces, 23);
 
 /**
  * @generated from message letterati.v1.RenewSpaceKeyRequest
@@ -832,7 +967,7 @@ export type RenewSpaceKeyRequest = Message<"letterati.v1.RenewSpaceKeyRequest"> 
  * Use `create(RenewSpaceKeyRequestSchema)` to create a new message.
  */
 export const RenewSpaceKeyRequestSchema: GenMessage<RenewSpaceKeyRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 19);
+  messageDesc(file_letterati_v1_spaces, 24);
 
 /**
  * @generated from message letterati.v1.RenewSpaceKeyResponse
@@ -849,7 +984,7 @@ export type RenewSpaceKeyResponse = Message<"letterati.v1.RenewSpaceKeyResponse"
  * Use `create(RenewSpaceKeyResponseSchema)` to create a new message.
  */
 export const RenewSpaceKeyResponseSchema: GenMessage<RenewSpaceKeyResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 20);
+  messageDesc(file_letterati_v1_spaces, 25);
 
 /**
  * @generated from message letterati.v1.DeleteSpaceRequest
@@ -866,7 +1001,7 @@ export type DeleteSpaceRequest = Message<"letterati.v1.DeleteSpaceRequest"> & {
  * Use `create(DeleteSpaceRequestSchema)` to create a new message.
  */
 export const DeleteSpaceRequestSchema: GenMessage<DeleteSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 21);
+  messageDesc(file_letterati_v1_spaces, 26);
 
 /**
  * @generated from message letterati.v1.DeleteSpaceResponse
@@ -874,7 +1009,7 @@ export const DeleteSpaceRequestSchema: GenMessage<DeleteSpaceRequest> = /*@__PUR
 export type DeleteSpaceResponse = Message<"letterati.v1.DeleteSpaceResponse"> & {
   /**
    * Whether the machine was reached: its commands are ended, and it can be
-   * added again.
+   * added again. Of a container, whether it is gone already.
    *
    * @generated from field: bool cleaned = 1;
    */
@@ -886,7 +1021,7 @@ export type DeleteSpaceResponse = Message<"letterati.v1.DeleteSpaceResponse"> & 
  * Use `create(DeleteSpaceResponseSchema)` to create a new message.
  */
 export const DeleteSpaceResponseSchema: GenMessage<DeleteSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 22);
+  messageDesc(file_letterati_v1_spaces, 27);
 
 /**
  * @generated from message letterati.v1.GrantSpaceRequest
@@ -918,7 +1053,7 @@ export type GrantSpaceRequest = Message<"letterati.v1.GrantSpaceRequest"> & {
  * Use `create(GrantSpaceRequestSchema)` to create a new message.
  */
 export const GrantSpaceRequestSchema: GenMessage<GrantSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 23);
+  messageDesc(file_letterati_v1_spaces, 28);
 
 /**
  * @generated from message letterati.v1.GrantSpaceResponse
@@ -931,7 +1066,7 @@ export type GrantSpaceResponse = Message<"letterati.v1.GrantSpaceResponse"> & {
  * Use `create(GrantSpaceResponseSchema)` to create a new message.
  */
 export const GrantSpaceResponseSchema: GenMessage<GrantSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 24);
+  messageDesc(file_letterati_v1_spaces, 29);
 
 /**
  * @generated from message letterati.v1.ChangeGrantRequest
@@ -963,7 +1098,7 @@ export type ChangeGrantRequest = Message<"letterati.v1.ChangeGrantRequest"> & {
  * Use `create(ChangeGrantRequestSchema)` to create a new message.
  */
 export const ChangeGrantRequestSchema: GenMessage<ChangeGrantRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 25);
+  messageDesc(file_letterati_v1_spaces, 30);
 
 /**
  * @generated from message letterati.v1.ChangeGrantResponse
@@ -976,7 +1111,7 @@ export type ChangeGrantResponse = Message<"letterati.v1.ChangeGrantResponse"> & 
  * Use `create(ChangeGrantResponseSchema)` to create a new message.
  */
 export const ChangeGrantResponseSchema: GenMessage<ChangeGrantResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 26);
+  messageDesc(file_letterati_v1_spaces, 31);
 
 /**
  * @generated from message letterati.v1.RevokeSpaceRequest
@@ -998,7 +1133,7 @@ export type RevokeSpaceRequest = Message<"letterati.v1.RevokeSpaceRequest"> & {
  * Use `create(RevokeSpaceRequestSchema)` to create a new message.
  */
 export const RevokeSpaceRequestSchema: GenMessage<RevokeSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 27);
+  messageDesc(file_letterati_v1_spaces, 32);
 
 /**
  * @generated from message letterati.v1.RevokeSpaceResponse
@@ -1011,7 +1146,7 @@ export type RevokeSpaceResponse = Message<"letterati.v1.RevokeSpaceResponse"> & 
  * Use `create(RevokeSpaceResponseSchema)` to create a new message.
  */
 export const RevokeSpaceResponseSchema: GenMessage<RevokeSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 28);
+  messageDesc(file_letterati_v1_spaces, 33);
 
 /**
  * @generated from message letterati.v1.SetMainSpaceRequest
@@ -1033,7 +1168,7 @@ export type SetMainSpaceRequest = Message<"letterati.v1.SetMainSpaceRequest"> & 
  * Use `create(SetMainSpaceRequestSchema)` to create a new message.
  */
 export const SetMainSpaceRequestSchema: GenMessage<SetMainSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 29);
+  messageDesc(file_letterati_v1_spaces, 34);
 
 /**
  * @generated from message letterati.v1.SetMainSpaceResponse
@@ -1046,7 +1181,7 @@ export type SetMainSpaceResponse = Message<"letterati.v1.SetMainSpaceResponse"> 
  * Use `create(SetMainSpaceResponseSchema)` to create a new message.
  */
 export const SetMainSpaceResponseSchema: GenMessage<SetMainSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 30);
+  messageDesc(file_letterati_v1_spaces, 35);
 
 /**
  * @generated from message letterati.v1.ListSpaceActionsRequest
@@ -1077,7 +1212,7 @@ export type ListSpaceActionsRequest = Message<"letterati.v1.ListSpaceActionsRequ
  * Use `create(ListSpaceActionsRequestSchema)` to create a new message.
  */
 export const ListSpaceActionsRequestSchema: GenMessage<ListSpaceActionsRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 31);
+  messageDesc(file_letterati_v1_spaces, 36);
 
 /**
  * @generated from message letterati.v1.ListSpaceActionsResponse
@@ -1110,7 +1245,7 @@ export type ListSpaceActionsResponse = Message<"letterati.v1.ListSpaceActionsRes
  * Use `create(ListSpaceActionsResponseSchema)` to create a new message.
  */
 export const ListSpaceActionsResponseSchema: GenMessage<ListSpaceActionsResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 32);
+  messageDesc(file_letterati_v1_spaces, 37);
 
 /**
  * @generated from message letterati.v1.GetSpaceActionRequest
@@ -1127,7 +1262,7 @@ export type GetSpaceActionRequest = Message<"letterati.v1.GetSpaceActionRequest"
  * Use `create(GetSpaceActionRequestSchema)` to create a new message.
  */
 export const GetSpaceActionRequestSchema: GenMessage<GetSpaceActionRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 33);
+  messageDesc(file_letterati_v1_spaces, 38);
 
 /**
  * @generated from message letterati.v1.GetSpaceActionResponse
@@ -1202,7 +1337,7 @@ export type GetSpaceActionResponse = Message<"letterati.v1.GetSpaceActionRespons
  * Use `create(GetSpaceActionResponseSchema)` to create a new message.
  */
 export const GetSpaceActionResponseSchema: GenMessage<GetSpaceActionResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_spaces, 34);
+  messageDesc(file_letterati_v1_spaces, 39);
 
 /**
  * @generated from enum letterati.v1.SpaceState
@@ -1258,6 +1393,13 @@ export enum SpaceState {
    * @generated from enum value: SPACE_STATE_FAILED = 7;
    */
   FAILED = 7,
+
+  /**
+   * A container is being made or started. Fetching its image may take minutes.
+   *
+   * @generated from enum value: SPACE_STATE_PREPARING = 8;
+   */
+  PREPARING = 8,
 }
 
 /**
@@ -1297,8 +1439,9 @@ export const GrantModeSchema: GenEnum<GrantMode> = /*@__PURE__*/
   enumDesc(file_letterati_v1_spaces, 1);
 
 /**
- * SpaceService is about the Spaces: machines on which agents run programs.
- * The user connects one, and gives it to an agent for its own or lets some
+ * SpaceService is about the Spaces: machines on which agents run programs, and
+ * containers beside the core that are as good as one. The user connects or
+ * makes one, and gives it to an agent for its own or lets some
  * use it. WatchResponse.spaces tells when to ask again.
  *
  * Where a call fails for a reason the page can explain, the error carries a
@@ -1327,7 +1470,31 @@ export const SpaceService: GenService<{
     output: typeof CreateSpaceResponseSchema;
   },
   /**
-   * UpdateSpace changes the name and the place. At another host or port the
+   * CreateContainer makes a container on the computer the core runs on, where
+   * ListSpacesResponse.containers says that it can. The call does not wait
+   * until it is there.
+   *
+   * @generated from rpc letterati.v1.SpaceService.CreateContainer
+   */
+  createContainer: {
+    methodKind: "unary";
+    input: typeof CreateContainerRequestSchema;
+    output: typeof CreateContainerResponseSchema;
+  },
+  /**
+   * RebuildSpace makes a container anew from the newest image. Its home
+   * directory stays, all else there is gone, and what runs there ends. The
+   * agents that have it are told when they next wake.
+   *
+   * @generated from rpc letterati.v1.SpaceService.RebuildSpace
+   */
+  rebuildSpace: {
+    methodKind: "unary";
+    input: typeof RebuildSpaceRequestSchema;
+    output: typeof RebuildSpaceResponseSchema;
+  },
+  /**
+   * UpdateSpace changes the name and the place; of a container only the name. At another host or port the
    * host's key has to be confirmed again. A command that runs at the place
    * before goes on there.
    *
@@ -1350,7 +1517,8 @@ export const SpaceService: GenService<{
     output: typeof ConfirmHostKeyResponseSchema;
   },
   /**
-   * SetSpaceEnabled connects or disconnects. Programs on the machine go on.
+   * SetSpaceEnabled connects or disconnects. Programs on the machine go on, but
+   * a container is stopped.
    *
    * @generated from rpc letterati.v1.SpaceService.SetSpaceEnabled
    */
@@ -1384,7 +1552,9 @@ export const SpaceService: GenService<{
    * DeleteSpace forgets a Space, after it ended the commands agents run
    * there. Files on the machine stay. When it is not connected, nothing on
    * the machine changes: the commands go on, and the user removes the file
-   * ~/.letterati/registration before the machine can be added again.
+   * ~/.letterati/registration before the machine can be added again. A
+   * container is taken away with everything in it; when the keeper is away, as
+   * soon as that is back.
    *
    * @generated from rpc letterati.v1.SpaceService.DeleteSpace
    */

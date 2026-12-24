@@ -103,8 +103,8 @@ type Tools struct {
 func New(o Options) *Tools { return &Tools{Options: o, starting: map[string]bool{}} }
 
 // Place is a Space as its agent is told of it. Nothing in it changes by
-// itself, such as the connection: it stands in the agent's instructions, and
-// each change of those begins a new context.
+// itself over and over, such as the connection: it stands in the agent's
+// instructions, and each change of those begins a new context.
 type Place struct {
 	Name string
 	// Own says that the agent has it to itself; else it is the user's, and
@@ -112,6 +112,8 @@ type Place struct {
 	Own bool
 	// Default is the one a call means that names none.
 	Default bool
+	// Preparing says that it was never there yet. That ends once.
+	Preparing bool
 	// Note is what the user said when giving it, on one line.
 	Note string
 }
@@ -127,7 +129,7 @@ func (t *Tools) Places(ctx context.Context, agent uuid.UUID) ([]Place, error) {
 	}
 	out := make([]Place, len(all))
 	for i, s := range all {
-		out[i] = Place{Name: Called(s), Own: s.Mode == space.Exclusive, Default: i == byDefault(all), Note: rooms.Plain(s.Note, maxShown)}
+		out[i] = Place{Name: Called(s), Own: s.Mode == space.Exclusive, Default: i == byDefault(all), Preparing: s.Preparing, Note: rooms.Plain(s.Note, maxShown)}
 	}
 	return out, nil
 }

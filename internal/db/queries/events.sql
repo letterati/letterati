@@ -16,11 +16,11 @@ SELECT COALESCE(max(id), 0)::bigint FROM events;
 -- name: EventsAfter :many
 -- With who wrote each, a person or a coding agent. This and the next are what
 -- the user is shown: how an agent's command ended, and what it reminded itself
--- of or was told of its messaging accounts, is for that agent alone, and a coding
--- agent's turn is shown by itself.
+-- of or was told of its messaging accounts and Spaces, is for that agent alone,
+-- and a coding agent's turn is shown by itself.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'im')
+WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt')
 ORDER BY e.id
 LIMIT @most;
 
@@ -28,7 +28,7 @@ LIMIT @most;
 -- The latest first; before is 0 for the end of the conversation.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im')
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -116,7 +116,7 @@ SELECT m.id AS member_id, heard.id AS heard_id, last.occurred_at AS since
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im', 'rebuilt') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id ORDER BY e.id DESC LIMIT 1

@@ -24,6 +24,10 @@ test("the letter waits for a model, comes back when it was not read, and is answ
   const about = page.getByLabel("Who Ferney is")
   await about.fill("Keeps the lighthouse.")
 
+  // It gets one unless told otherwise: containers.spec.ts goes on with it.
+  const machine = page.getByRole("switch", { name: "Give it a machine of its own" })
+  await expect(machine).toBeChecked()
+
   // Nobody can read it yet.
   await page.getByRole("button", { name: "Send" }).click()
   await expect(page.getByText("Connect a model first")).toBeVisible()
@@ -50,10 +54,15 @@ test("the letter waits for a model, comes back when it was not read, and is answ
     storageState: { cookies: (await page.context().storageState()).cookies, origins: [] },
   })
   const other = await elsewhere.newPage()
-  await other.goto("/")
-  await expect(other.getByLabel("Its name")).toHaveValue("Ferney")
+  // Its machine is made meanwhile. That changes the computer's networks, and a
+  // browser that opens a page just then gives up and has to be asked again.
+  await expect(async () => {
+    await other.goto("/")
+    await expect(other.getByLabel("Its name")).toHaveValue("Ferney", { timeout: 2_000 })
+  }).toPass()
   await expect(other.getByRole("textbox", { name: "Letter" })).toHaveValue(words)
   await expect(other.getByLabel("Who Ferney is")).toHaveValue("Keeps the lighthouse.")
+  await expect(other.getByRole("switch")).toBeChecked()
 
   const both = (look: (p: Page) => Promise<void>) => Promise.all([look(page), look(other)])
   const read = Promise.withResolvers<void>()

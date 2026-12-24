@@ -239,9 +239,18 @@ func (m *Manager) Revoke(ctx context.Context, space, agent uuid.UUID) error {
 // Delete forgets a Space, after it ended what agents run there, as Revoke
 // does. It reports whether the machine is free for another Space: when it is
 // not connected, its commands go on and it stays registered, since nobody is
-// left to change that.
+// left to change that. A container is taken away with all that is in it: not
+// cleaned means then that this is still to come.
 func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, err error) {
+	_, c, err := m.load(ctx, space)
+	if err != nil {
+		return false, fmt.Errorf("delete Space %s: %w", space, err)
+	}
 	list := func(ctx context.Context, q *dbq.Queries) ([]string, error) { return q.ListProcessesIn(ctx, space) }
+	if c.Container != nil {
+		// They end with it.
+		list = func(context.Context, *dbq.Queries) ([]string, error) { return nil, nil }
+	}
 	err = m.withdraw(ctx, hold{space: space}, list, func(ctx context.Context, q *dbq.Queries) error {
 		return q.DeleteGrants(ctx, space)
 	}, func(ctx context.Context, q *dbq.Queries, conn *connection, _ []string) error {
@@ -250,6 +259,9 @@ func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, er
 		}
 		if err := q.DeleteSpace(ctx, space); err != nil {
 			return err
+		}
+		if c.Container != nil {
+			return q.LeaveContainer(ctx, dbq.LeaveContainerParams{SpaceID: space, Now: m.o.Clock.Now()})
 		}
 		cleaned = m.release(ctx, space, conn)
 		return nil
@@ -260,6 +272,14 @@ func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, er
 	}
 	if err != nil {
 		return false, fmt.Errorf("delete Space %s: %w", space, err)
+	}
+	if c.Container != nil {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), takeAwayWithin)
+		defer cancel()
+		// What fails here is tried again by Run.
+		if cleaned = m.takeAway(ctx, space) == nil; !cleaned {
+			m.Look()
+		}
 	}
 	m.o.Log.Info("space deleted", "space", space, "cleaned", cleaned)
 	return cleaned, nil

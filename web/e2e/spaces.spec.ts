@@ -72,7 +72,7 @@ test("a machine is connected in the steps the page shows", async ({ page, contex
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
   await page.goto("/admin/models")
   await page.getByRole("link", { name: "Spaces" }).click()
-  await expect(page.getByText("A Space is a Linux machine")).toBeVisible()
+  await expect(page.getByText("A Space is a place for your agents")).toBeVisible()
 
   await button(page, "Connect a machine").click()
   await expect(page.getByLabel("Host")).toBeFocused()
@@ -193,7 +193,7 @@ test("a deleted Space leaves the machine free, if it could be reached", async ({
   await settings.getByRole("button", { name: "Delete this Space" }).click()
   await settings.getByRole("button", { name: `Delete ${long}` }).click()
   await expect(page).toHaveURL("/admin/spaces")
-  await expect(page.getByText("A Space is a Linux machine")).toBeVisible()
+  await expect(page.getByText("A Space is a place for your agents")).toBeVisible()
   expect(root(`ls -A /home/${user}/.letterati`)).not.toContain("registration")
 
   await add(page, "Again")
@@ -216,7 +216,7 @@ test("a deleted Space leaves the machine free, if it could be reached", async ({
   await expect(part(page, "State").getByText("Connected")).toBeVisible()
   await settings.getByRole("button", { name: "Delete this Space" }).click()
   await settings.getByRole("button", { name: "Delete Once more" }).click()
-  await expect(page.getByText("A Space is a Linux machine")).toBeVisible()
+  await expect(page.getByText("A Space is a place for your agents")).toBeVisible()
 })
 
 const command = (line: string, wait: number | null): [string, object] => [

@@ -203,6 +203,8 @@ type words struct {
 	IM        events.IM
 	Platforms []im.Platform
 	Route     im.Route
+	// Rebuilt is the Space that is a new container.
+	Rebuilt events.Rebuilt
 }
 
 // Of speaks of one among the reminders.
@@ -438,6 +440,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("im", w)}, nil
+	}
+	if e.Kind == events.KindRebuilt {
+		if err := e.Decode(&w.Rebuilt); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("rebuilt", w)}, nil
 	}
 	if v.InRoom || e.Kind == events.KindPass {
 		line, err := rooms.LineOf(*e, v.Names)

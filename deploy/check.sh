@@ -3,7 +3,8 @@
 # upgrades it, backs it up, throws it away and restores it. What has to be found
 # again each time is a file, which lies in the storage, and the key of a Space,
 # which is in the database and sealed with the core's own key: together they need
-# all three volumes, and no model.
+# all three volumes, and no model. A container for agents is made as well, from the
+# image built from this source, and taken away as the README has it.
 #
 # The commands are not here. They are read out of README.md and run as they are,
 # so that nobody is told to do what was never tried.
@@ -15,6 +16,7 @@ cd "$(dirname "$0")/.."
 repository=$PWD
 export COMPOSE_PROJECT_NAME=letterati-test-release-$$
 image=ghcr.io/letterati/letterati
+machine=ghcr.io/letterati/machine
 version=0.0.0-test-release.$$
 work=$(mktemp -d)
 
@@ -28,7 +30,11 @@ cleanup() {
     echo "FAILED: $step" >&2
   fi
   docker compose down --volumes --remove-orphans >/dev/null 2>&1
-  docker image rm $image:$version $image:$version.next >/dev/null 2>&1
+  of=label=letterati.keeper=$COMPOSE_PROJECT_NAME-machine
+  docker ps -aq --filter $of | xargs -r docker rm -f >/dev/null
+  docker volume ls -q --filter $of | xargs -r docker volume rm >/dev/null
+  docker network ls -q --filter $of | xargs -r docker network rm >/dev/null
+  docker image rm $image:$version $image:$version.next $machine:$version >/dev/null 2>&1
   rm -rf "$work"
   exit $status
 }
@@ -77,31 +83,38 @@ same_file() { web -o "$work/got" "$(address)/files/$file" && cmp "$work/sent" "$
 # open the Space's private key.
 same_space() {
   call SpaceService/ListSpaces '{}' > "$work/spaces.json"
-  [ "$(field publicKey < "$work/spaces.json")" = "$key" ] && [ "$(field state < "$work/spaces.json")" = SPACE_STATE_FAILED ]
+  [ "$(field publicKey < "$work/spaces.json")" = "$key" ] && grep -q SPACE_STATE_FAILED "$work/spaces.json"
 }
+# The only one that can be connected.
+container_there() { call SpaceService/ListSpaces '{}' | grep -q SPACE_STATE_CONNECTED; }
+in_container() { docker exec "$(docker ps -q --filter label=letterati.keeper=$COMPOSE_PROJECT_NAME-machine)" "$@"; }
 all_there() {
   eventually healthy
   eventually same_file
   eventually same_space
+  eventually container_there
 }
 
 step the READMEs have the same commands
 diff <(blocks README.md | sed 's/ *#.*//') <(blocks README.zh-Hans.md | sed 's/ *#.*//')
 
-step build the image
+step build the images
 docker build --tag $image:$version --build-arg VERSION=$version .
+docker build --tag $machine:$version deploy/machine
 
 step start from nothing, with the files of a release
 mkdir "$work/letterati"
 sh deploy/release-files.sh $version "$work/letterati"
 cd "$work/letterati"
-# Docker chooses the port. The core's image is only here, and there is no need to
+# Docker chooses the port. Our own images are only here, and there is no need to
 # ask for the others again.
 cat > compose.override.yaml <<'YAML'
 services:
   core:
     pull_policy: never
     ports: !override ["127.0.0.1::7880"]
+  keeper:
+    pull_policy: never
   postgres:
     pull_policy: missing
   storage:
@@ -119,7 +132,9 @@ file=$(field id < "$work/file.json")
 call SpaceService/CreateSpace '{"place": {"name": "Attic", "host": "127.0.0.1", "port": 1, "user": "nobody"}}' >/dev/null
 key=$(call SpaceService/ListSpaces '{}' | field publicKey)
 [ -n "$file" ] && [ -n "$key" ]
+call SpaceService/CreateContainer '{"name": "Workshop"}' >/dev/null
 all_there
+in_container sh -c 'echo stays > ~/kept'
 
 step upgrade
 docker tag $image:$version $image:$version.next
@@ -136,6 +151,9 @@ all_there
 step throw everything away
 cp -R backup "$work/restored"
 docker compose down --volumes
+[ "$(in_container sh -c 'cat ~/kept')" = stays ]
+readme Machines 1
+[ -z "$(docker ps -aq --filter label=letterati.keeper=$COMPOSE_PROJECT_NAME-machine)" ]
 cd "$work/restored"
 rm -r "$work/letterati"
 

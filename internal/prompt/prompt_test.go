@@ -62,7 +62,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		{When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much, Room: many, Line: many.Page.Lines[0]},
 	}
 	some[1].Coding = Coding{
-		Name: "Codex", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Reason: "it said no", Zone: "UTC", Turn: *many.Page.Lines[0].Turn,
+		Name: "Codex", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Outside: true, Reason: "it said no", Zone: "UTC", Turn: *many.Page.Lines[0].Turn,
 		Waits: true, Away: true, Text: "- it did", Before: 7, Cut: true, Asked: []CodingRequest{{Request: driver.Request{Kind: driver.Tool, Name: "post"}}},
 	}
 	coding := Coding{Name: "Codex", Zone: "UTC", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Reason: "it said no", Turn: events.Turn{ID: "1a2b3c4d", State: "running"}}
@@ -80,7 +80,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			File:  spacetools.File{Path: "/tmp/a", Size: 9, Kind: "image/png", Text: "1\ta", First: 1, Last: 2, Next: 3, Cut: true, Lines: 9, Times: 2},
 		}})
 	}
-	for _, state := range []space.State{space.StateDisabled, space.StateConnected, space.StateConfirmHostKey, space.StateFailed} {
+	for _, state := range []space.State{space.StateDisabled, space.StatePreparing, space.StateConnected, space.StateConfirmHostKey, space.StateFailed} {
 		some = append(some, words{When: "now", Space: spacetools.Result{Space: "Laptop", State: state, Names: []string{"Laptop"}}})
 	}
 	soon := reminders.Reminder{Number: 2, Text: "Take the car\nto the garage.", Due: time.Date(2027, 1, 18, 1, 0, 0, 0, time.UTC), State: reminders.Done}
@@ -114,7 +114,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		if w.Space.File.Path == "" {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
-		w.Space.Reason = "it said no"
+		w.Space.Reason, w.Rebuilt.Space = "it said no", "Laptop"
 		if w.Files == nil {
 			w.Files = []events.File{{Number: 7, Name: "plan.pdf", Type: "application/pdf", Size: 1 << 20}, {Number: 8, Name: "cat.png", Type: "image/png", Size: 900, Width: 40, Height: 30, Copy: "image/png"}}
 			w.Files = w.Files[i%2:]
@@ -136,6 +136,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", Rooms: true, Spaces: []spacetools.Place{yours}, Coders: true},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{yours, atelier}},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{atelier}},
+			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
 				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
@@ -387,6 +388,34 @@ func TestCodingPhrases(t *testing.T) {
 			if strings.Count(text, "%") != holes || strings.Count(text, "%s") != holes || text == "" {
 				t.Errorf("%s: %q", l, text)
 			}
+		}
+	}
+}
+
+// TestAMachineThatIsBeingPrepared: an agent wakes with it before it is there,
+// is told what a new one has lost, and whose words that are not.
+func TestAMachineThatIsBeingPrepared(t *testing.T) {
+	t.Parallel()
+	place := spacetools.Place{Name: "Atelier", Own: true, Default: true, Preparing: true}
+	for l, want := range map[string][3]string{
+		"en":      {"It was still being prepared when you woke", "“Atelier” is still being prepared", "a note from the core, not something Kim said]\nThe Space “(Atelier)” was made anew. Its home directory is as it was."},
+		"zh-Hans": {"你醒来时它还在准备", "「Atelier」还在准备", "核心的说明，不是Kim说的话]\nSpace「(Atelier)」重建过了。家目录还是原来的样子"},
+	} {
+		v := Voice{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{place}}
+		if got := v.Say("system"); !strings.Contains(got, want[0]) {
+			t.Errorf("%s: its instructions are %s", l, got)
+		}
+		v.Spaces[0].Preparing = false
+		if got := v.Say("system"); strings.Contains(got, want[0]) {
+			t.Errorf("%s: once it is there they still say so", l)
+		}
+		v.Spaces[0].Preparing = true
+		if got := v.Space(spacetools.Result{Say: "space_away", Space: "Atelier", State: space.StatePreparing}); !strings.Contains(got, want[1]) {
+			t.Errorf("%s: a command there says %s", l, got)
+		}
+		m, err := v.heard(&events.Event{Kind: events.KindRebuilt, Payload: []byte(`{"space":"[Atelier]"}`)})
+		if err != nil || !strings.Contains(m.Text, want[2]) {
+			t.Errorf("%s: it hears %q, %v", l, m.Text, err)
 		}
 	}
 }

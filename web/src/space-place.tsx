@@ -13,9 +13,10 @@ const longestName = 40
 
 export type Place = Omit<SpacePlace, "$typeName">
 
-/** Where a machine is and what it is called. */
+/** Where a machine is and what it is called. A container only has a name. */
 export function PlaceForm({
   place,
+  container = false,
   change: { mutate, reset, error, isPending },
   yes,
   no,
@@ -23,6 +24,7 @@ export function PlaceForm({
 }: {
   /** As it is now; nothing for a new one. */
   place?: Place
+  container?: boolean
   change: { mutate(place: Place): void; reset(): void; error: unknown; isPending: boolean }
   yes: string
   no: string
@@ -37,7 +39,7 @@ export function PlaceForm({
   const byHost = host.trim().slice(0, longestName)
   // The core says that this is none.
   const number = /^\d{1,5}$/.test(port.trim()) ? Number(port) : 0
-  const moved = place && (host.trim() !== place.host || number !== place.port)
+  const moved = !container && place && (host.trim() !== place.host || number !== place.port)
 
   useEffect(() => first.current?.focus(), [])
 
@@ -57,31 +59,48 @@ export function PlaceForm({
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
-    mutate({ host, port: number, user, name: name?.trim() || byHost })
+    mutate(
+      container
+        ? { host: "", port: 0, user: "", name: name?.trim() ?? "" }
+        : { host, port: number, user, name: name?.trim() || byHost },
+    )
   }
 
   return (
     <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-start gap-4">
-        <Text
-          ref={first}
-          label={m.space_host()}
-          value={host}
-          set={typed(setHost)}
-          wrong={wrong.host}
-          inputMode="url"
-        />
-        <Text
-          label={m.space_port()}
-          value={port}
-          set={typed(setPort)}
-          wrong={wrong.port}
-          inputMode="numeric"
-        />
-      </div>
-      <Text label={m.space_user()} value={user} set={typed(setUser)} wrong={wrong.user} />
-      <Text label={m.space_name()} value={name ?? byHost} set={typed(setName)} wrong={wrong.name} />
+      {!container && (
+        <>
+          <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-start gap-4">
+            <Text
+              ref={first}
+              label={m.space_host()}
+              value={host}
+              set={typed(setHost)}
+              wrong={wrong.host}
+              inputMode="url"
+            />
+            <Text
+              label={m.space_port()}
+              value={port}
+              set={typed(setPort)}
+              wrong={wrong.port}
+              inputMode="numeric"
+            />
+          </div>
+          <Text label={m.space_user()} value={user} set={typed(setUser)} wrong={wrong.user} />
+        </>
+      )}
+      <Text
+        ref={container ? first : undefined}
+        label={m.space_name()}
+        value={name ?? byHost}
+        set={typed(setName)}
+        wrong={wrong.name}
+      />
       {moved && <p className="ui text-caution">{m.space_moved()}</p>}
+      {container && !place && (
+        <p className="ui text-pretty text-muted-foreground">{m.space_container_new_text()}</p>
+      )}
       {why && !Object.values(wrong).some(Boolean) && <Why reason={why} />}
       <Actions>
         <Button type="submit" className="max-md:h-11" disabled={isPending}>

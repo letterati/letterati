@@ -1,6 +1,6 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Code, ConnectError } from "@connectrpc/connect"
-import { Light, Logo, Seal } from "@letterati/react"
+import { Light, Logo, Seal, Switch } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowLeft, Settings, Undo2, UserRound } from "lucide-react"
@@ -27,6 +27,7 @@ import { type Draft, isBlank, pen, useDraft } from "@/lib/draft"
 import { keptOf } from "@/lib/files"
 import { locale, touch } from "@/lib/look"
 import { explain, type Reason, reason } from "@/lib/models"
+import { useSpaces } from "@/lib/spaces"
 import { say, useTalk, zone } from "@/lib/talk"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
@@ -190,6 +191,11 @@ function Writing({
   // The only agent has the default, which is chosen here. Another's model is
   // its own affair, and nobody else's changes.
   const own = useOwnModel(draft.model, !alone || !!agent?.model)
+  const { data: spaces, isPending: looking } = useSpaces()
+  // One that came with a letter that came back is still there.
+  const has = !!spaces?.spaces.some((s) => s.container && s.grants.some((g) => g.agentId === id))
+  const machine = spaces?.containers ? (draft.machine ?? (!agent || has)) : has
+  const ready = own.ready && !looking
   const [held, setHeld] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<Reason>()
@@ -204,7 +210,7 @@ function Writing({
       top.current?.focus()
       return
     }
-    if (!own.ready) return setHeld(true)
+    if (!ready) return setHeld(true)
     setHeld(false)
     setBusy(true)
     setFailed(undefined)
@@ -214,6 +220,7 @@ function Writing({
         letter: { to: name, text: draft.text, sign: draft.sign, place: draft.place },
         about: draft.about,
         model: own.model,
+        machine,
         language: locale.get(),
         timeZone: zone,
       })
@@ -242,14 +249,15 @@ function Writing({
     }
   }
 
-  // The letter lay ready, so it goes as soon as there is a model.
+  // The letter lay ready, so it goes as soon as there is a model, and as it is
+  // known what the switch below stands at.
   const now = useRef(send)
   useEffect(() => {
     now.current = send
   })
   useEffect(() => {
-    if (held && own.ready) void now.current()
-  }, [held, own.ready])
+    if (held && ready) void now.current()
+  }, [held, ready])
 
   return (
     <div className="mt-7 w-full max-w-150">
@@ -265,11 +273,21 @@ function Writing({
       <FirstModel
         own={own}
         choose={(model) => pen(id, { model })}
-        held={held}
+        held={held && !own.ready}
         trouble={trouble}
         again={() => void send()}
         busy={busy}
       />
+      {spaces?.containers && (
+        <div className="mt-3">
+          <Switch
+            label={m.first_machine()}
+            checked={machine}
+            disabled={busy}
+            onChange={(on) => pen(id, { machine: on })}
+          />
+        </div>
+      )}
       {agent && !alone && (
         <Button
           variant="ghost"

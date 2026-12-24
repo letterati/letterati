@@ -146,6 +146,15 @@ func (q *Queries) EndUserProcesses(ctx context.Context, spaceID uuid.UUID) error
 	return err
 }
 
+const forgetLeavingContainer = `-- name: ForgetLeavingContainer :exec
+DELETE FROM leaving_containers WHERE space_id = $1
+`
+
+func (q *Queries) ForgetLeavingContainer(ctx context.Context, spaceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetLeavingContainer, spaceID)
+	return err
+}
+
 const forgetProcesses = `-- name: ForgetProcesses :exec
 DELETE FROM space_processes WHERE space_id = $1 AND process_id = ANY ($2::text[])
 `
@@ -287,6 +296,32 @@ func (q *Queries) HoldSpace(ctx context.Context, id uuid.UUID) (uuid.UUID, error
 	return id_2, err
 }
 
+const insertContainer = `-- name: InsertContainer :execrows
+INSERT INTO spaces (id, name, kind, config, created_at) VALUES ($1, $2, 'container', $3, $4)
+ON CONFLICT (lower(name)) DO NOTHING
+`
+
+type InsertContainerParams struct {
+	ID     uuid.UUID
+	Name   string
+	Config []byte
+	Now    time.Time
+}
+
+// Nothing when the name is taken.
+func (q *Queries) InsertContainer(ctx context.Context, arg InsertContainerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertContainer,
+		arg.ID,
+		arg.Name,
+		arg.Config,
+		arg.Now,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertSpace = `-- name: InsertSpace :exec
 INSERT INTO spaces (id, name, kind, config, private_key, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -349,6 +384,21 @@ UPDATE coding_agents c SET space_name = s.name FROM spaces s WHERE s.id = $1 AND
 // Before a Space is deleted, for the rooms that stay.
 func (q *Queries) KeepSpaceName(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, keepSpaceName, id)
+	return err
+}
+
+const leaveContainer = `-- name: LeaveContainer :exec
+INSERT INTO leaving_containers (space_id, since) VALUES ($1, $2)
+`
+
+type LeaveContainerParams struct {
+	SpaceID uuid.UUID
+	Now     time.Time
+}
+
+// What a deleted Space has left, until ForgetLeavingContainer.
+func (q *Queries) LeaveContainer(ctx context.Context, arg LeaveContainerParams) error {
+	_, err := q.db.Exec(ctx, leaveContainer, arg.SpaceID, arg.Now)
 	return err
 }
 
@@ -481,6 +531,39 @@ func (q *Queries) ListBackground(ctx context.Context) ([]ListBackgroundRow, erro
 	return items, nil
 }
 
+const listContainersOfLetter = `-- name: ListContainersOfLetter :many
+SELECT s.id FROM spaces s
+WHERE s.config -> 'container' ->> 'letter' = ($1::uuid)::text
+  AND EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id = $1)
+  AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id <> $1)
+  AND NOT EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id)
+  AND NOT EXISTS (SELECT FROM coding_agents c WHERE c.space_id = s.id)
+ORDER BY s.created_at
+FOR NO KEY UPDATE
+`
+
+// Those that came with an agent's first letter, as long as it alone has them
+// and nothing was run there.
+func (q *Queries) ListContainersOfLetter(ctx context.Context, agentID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listContainersOfLetter, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEndingProcesses = `-- name: ListEndingProcesses :many
 SELECT process_id FROM space_processes WHERE space_id = $1 AND (ending OR agent_id IS NULL AND NOT by_user)
 `
@@ -560,6 +643,30 @@ func (q *Queries) ListGrantsOf(ctx context.Context, spaceID uuid.UUID) ([]SpaceG
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLeavingContainers = `-- name: ListLeavingContainers :many
+SELECT space_id FROM leaving_containers ORDER BY since, space_id
+`
+
+func (q *Queries) ListLeavingContainers(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listLeavingContainers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var space_id uuid.UUID
+		if err := rows.Scan(&space_id); err != nil {
+			return nil, err
+		}
+		items = append(items, space_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -991,6 +1098,24 @@ type RecordUserProcessParams struct {
 func (q *Queries) RecordUserProcess(ctx context.Context, arg RecordUserProcessParams) error {
 	_, err := q.db.Exec(ctx, recordUserProcess, arg.SpaceID, arg.ProcessID, arg.Now)
 	return err
+}
+
+const renameSpaceIfFree = `-- name: RenameSpaceIfFree :execrows
+UPDATE spaces s SET name = $1
+WHERE s.id = $2 AND NOT EXISTS (SELECT FROM spaces o WHERE o.id <> s.id AND lower(o.name) = lower($1))
+`
+
+type RenameSpaceIfFreeParams struct {
+	Name string
+	ID   uuid.UUID
+}
+
+func (q *Queries) RenameSpaceIfFree(ctx context.Context, arg RenameSpaceIfFreeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameSpaceIfFree, arg.Name, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setMain = `-- name: SetMain :exec

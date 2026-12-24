@@ -1,6 +1,7 @@
 // Command letterati is the Letterati core.
 //
 //	letterati serve        run the core and its Web UI
+//	letterati keeper       make containers for the core, on this machine's Docker
 //	letterati login-code   print a one-time code for the Web UI
 //	letterati version      print the version
 package main
@@ -39,6 +40,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
+	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/presence"
@@ -60,10 +62,11 @@ const usage = `usage: letterati <command> [flags]
 
 commands:
   serve        run the core and its Web UI
+  keeper       make containers for the core, on this machine's Docker
   login-code   print a one-time code for the Web UI
   version      print the version
 
-Run "letterati serve -h" for the flags; login-code takes the same.
+Run "letterati serve -h" for the flags; the others take the same.
 `
 
 func main() {
@@ -76,11 +79,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch args[0] {
-	case "serve", "login-code":
+	case "serve", "keeper", "login-code":
 		var err error
-		if args[0] == "serve" {
+		switch args[0] {
+		case "serve":
 			err = serve(ctx, args[1:], stderr)
-		} else {
+		case "keeper":
+			err = keep(ctx, args[1:], stderr)
+		default:
 			err = loginCode(ctx, args[1:], stdout, stderr)
 		}
 		if err == nil || errors.Is(err, flag.ErrHelp) {
@@ -102,16 +108,42 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 // load reads the configuration a command was given.
 func load(command string, args []string, stderr io.Writer) (config.Config, error) {
+	f, err := flags(command, args, stderr)
+	if err != nil {
+		return config.Config{}, err
+	}
+	return f.Load()
+}
+
+func flags(command string, args []string, stderr io.Writer) (*config.Flags, error) {
 	fs := flag.NewFlagSet("letterati "+command, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	f := config.Bind(fs)
 	if err := fs.Parse(args); err != nil {
-		return config.Config{}, err
+		return nil, err
 	}
 	if fs.NArg() > 0 {
-		return config.Config{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
+		return nil, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
-	return f.Load()
+	return f, nil
+}
+
+// keep runs the one process that has Docker. The core asks it for containers,
+// and never gets to Docker itself.
+func keep(ctx context.Context, args []string, stderr io.Writer) error {
+	f, err := flags("keeper", args, stderr)
+	if err != nil {
+		return err
+	}
+	cfg, err := f.LoadMachines()
+	if err != nil {
+		return err
+	}
+	log := slog.New(slog.NewTextHandler(stderr, nil))
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	log.Info("starting the keeper", "version", version, "name", cfg.Name, "image", cfg.Image)
+	return keeper.New(keeper.Options{Docker: cfg.Docker, Name: cfg.Name, Image: cfg.Image, Memory: cfg.MemoryGB << 30, Log: log}).Serve(ctx, cfg.Keeper)
 }
 
 func serve(ctx context.Context, args []string, stderr io.Writer) error {
@@ -166,8 +198,13 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	_, port, _ := net.SplitHostPort(cfg.Server.Listen) // config has checked it
 	portNumber, _ := strconv.Atoi(port)
 	providers, ring := models.New(pool, secrets, clk, log), &bell.Bell{}
+	var containers *keeper.Client
+	if cfg.Machines.Keeper != "" {
+		containers = keeper.NewClient(cfg.Machines.Keeper)
+	}
+	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Daemon: daemonbin.Binary, Keeper: containers})
 	people := agents.New(pool, clk, ring)
-	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Daemon: daemonbin.Binary})
+	people.Machines = spaces
 	tools := spacetools.New(spacetools.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Files: attached})
 	chats := rooms.New(pool, clk, ring)
 	coding := codingagent.New(codingagent.Options{

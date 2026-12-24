@@ -46,7 +46,8 @@ export const useAct = <T = void>(act: (value: T) => Promise<unknown>, mutationKe
  * shows what was wrong until a new try takes longer than that. */
 export function useSteady(space: Space): Space {
   const [shown, setShown] = useState(space)
-  const brief = space.state === SpaceState.CONNECTING && shown.state === SpaceState.FAILED
+  const trying = space.state === SpaceState.CONNECTING || space.state === SpaceState.PREPARING
+  const brief = trying && shown.state === SpaceState.FAILED
   useEffect(() => {
     const timer = setTimeout(() => setShown(space), brief ? 1000 : 0)
     return () => clearTimeout(timer)
@@ -56,9 +57,9 @@ export function useSteady(space: Space): Space {
 }
 
 /** Whether the machine has never let the core in: its host key is not
- * confirmed. */
-export const isNew = ({ state, hostKeyFingerprint, hostKeyChanged }: Space) =>
-  state === SpaceState.CONFIRM_HOST_KEY ? !hostKeyChanged : !hostKeyFingerprint
+ * confirmed. A container has none, and nobody has to let the core in. */
+export const isNew = ({ state, hostKeyFingerprint, hostKeyChanged, container }: Space) =>
+  !container && (state === SpaceState.CONFIRM_HOST_KEY ? !hostKeyChanged : !hostKeyFingerprint)
 
 /** Why the core did not do what it was asked to. */
 export function refusal(error: unknown): { kind?: Refusal; text: string } {
@@ -91,11 +92,12 @@ export interface Standing {
   text?: string
 }
 
-export function standing({ state, problem, place, hostKeyChanged }: Space): Standing {
+export function standing({ state, problem, place, hostKeyChanged, container }: Space): Standing {
   switch (state) {
     case SpaceState.CONNECTED:
       return { word: m.core_connected(), tone: "done" }
     case SpaceState.DISABLED:
+      if (container) return { word: m.space_stopped(), tone: "plain", text: m.space_stopped_text() }
       return { word: m.space_disabled(), tone: "plain", text: m.space_disabled_text() }
     case SpaceState.CONFIRM_HOST_KEY:
       return {
@@ -111,8 +113,10 @@ export function standing({ state, problem, place, hostKeyChanged }: Space): Stan
       }
     case SpaceState.KEY_LOST:
       return { word: m.space_key_lost(), tone: "stuck", text: m.space_key_lost_text() }
+    case SpaceState.PREPARING:
+      return { word: m.space_preparing(), tone: "working", text: m.space_preparing_text() }
     case SpaceState.FAILED:
-      return failure(problem?.kind, place?.user ?? "")
+      return failure(problem?.kind, place?.user ?? "", !!container)
     default:
       return { word: m.core_connecting(), tone: "working", text: m.space_connecting_text() }
   }
@@ -120,7 +124,7 @@ export function standing({ state, problem, place, hostKeyChanged }: Space): Stan
 
 /** Stuck is what waits for the user. The rest may well mend itself, and the
  * core tries again. */
-function failure(kind: Problem | undefined, user: string): Standing {
+function failure(kind: Problem | undefined, user: string, container: boolean): Standing {
   switch (kind) {
     case Problem.UNREACHABLE:
       return { word: m.space_unreachable(), tone: "fault", text: m.space_unreachable_text() }
@@ -131,7 +135,11 @@ function failure(kind: Problem | undefined, user: string): Standing {
     case Problem.UNSUPPORTED:
       return { word: m.space_unsupported(), tone: "stuck", text: m.space_unsupported_text() }
     case Problem.INSTALL:
-      return { word: m.space_install(), tone: "stuck", text: m.space_install_text({ user }) }
+      return {
+        word: m.space_install(),
+        tone: "stuck",
+        text: container ? m.space_install_container_text() : m.space_install_text({ user }),
+      }
     case Problem.FORWARDING:
       return { word: m.space_forwarding(), tone: "stuck", text: m.space_forwarding_text() }
     case Problem.DAEMON:
@@ -140,6 +148,14 @@ function failure(kind: Problem | undefined, user: string): Standing {
       return { word: m.space_no_daemon(), tone: "stuck", text: m.space_no_daemon_text() }
     case Problem.LOST:
       return { word: m.space_lost(), tone: "fault", text: m.space_lost_text() }
+    case Problem.KEEPER:
+      return { word: m.space_keeper(), tone: "fault", text: m.space_keeper_text() }
+    case Problem.IMAGE:
+      return { word: m.space_image(), tone: "fault", text: m.space_image_text() }
+    case Problem.ROOM:
+      return { word: m.space_room(), tone: "stuck", text: m.space_room_text() }
+    case Problem.DOCKER:
+      return { word: m.space_docker(), tone: "stuck", text: m.space_docker_text() }
     default:
       return { word: m.space_failed(), tone: "fault", text: m.problem_core() }
   }

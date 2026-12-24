@@ -143,7 +143,11 @@ func (w *wake) workplace(vendor, name, directory string) (workplace, error) {
 		}
 		return workplace{}, err
 	}
-	setup := codingagent.Setup[vendor]
+	setup, err := w.r.Coding.Setup(w.ctx, in.ID, vendor)
+	if err != nil {
+		return workplace{}, err
+	}
+	told.Outside = setup.Container != ""
 	switch {
 	case stands.Failure != "":
 		told.Reason = rooms.Plain(stands.Failure, 300)
