@@ -153,6 +153,38 @@ func TestFilesThatDoNotGetHere(t *testing.T) {
 	}
 }
 
+// A core that is killed when it has a file and has not said so fetches it again,
+// and says it once.
+func TestKilledBetweenFetchingAndSaying(t *testing.T) {
+	for _, platform := range []string{"carrier", "pigeon"} {
+		t.Run(platform, func(t *testing.T) {
+			w := newWorld(t)
+			w.connect(w.ada, platform, "b", &kim)
+			var n atomic.Int32
+			begun := make(chan struct{}, 10)
+			second := im.Attachment{Name: "b.txt", Open: func(ctx context.Context) (io.ReadCloser, int64, error) {
+				if begun <- struct{}{}; n.Load() == 1 {
+					<-ctx.Done()
+					return nil, 0, ctx.Err()
+				}
+				return io.NopCloser(strings.NewReader("b")), 1, nil
+			}}
+			p := map[string]*imtest.Platform{"carrier": w.carrier, "pigeon": w.pigeon}[platform]
+			p.Write("b", with("Both.", opened(imtest.File("a.txt", "a"), &n), second), from(kim, "Last."))
+			<-begun
+			w.stop()
+			if got := w.heard(w.ada); got != "" {
+				t.Errorf("heard %s", got)
+			}
+			w.run()
+			w.until("all is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Last.") })
+			if got := w.heard(w.ada); got != p.Called+": Both. [a.txt] [b.txt]|"+p.Called+": Last." || n.Load() != 2 {
+				t.Errorf("heard %s after %d", got, n.Load())
+			}
+		})
+	}
+}
+
 type readers func([]byte) (int, error)
 
 func (r readers) Read(p []byte) (int, error) { return r(p) }

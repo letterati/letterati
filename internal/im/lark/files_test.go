@@ -81,7 +81,7 @@ func TestFilesOfMessages(t *testing.T) {
 	} {
 		s.Next(at, c.answer)
 		_, _, err := m.Files[1].Open(t.Context())
-		if err == nil || errors.Is(err, im.ErrTooBig) != (c.want == im.ErrTooBig) || errors.Is(err, im.ErrNoFile) != (c.want == im.ErrNoFile) {
+		if err == nil || !errors.Is(told(err), c.want) {
 			t.Errorf("%v, not %v", err, c.want)
 		}
 	}
@@ -133,7 +133,19 @@ func TestPingsWhileAFileIsFetched(t *testing.T) {
 		t.Errorf("heard %v at %d sockets", got, s.Asked(endpoint))
 	}
 	stop()
-	<-done
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Error(err)
+	}
+}
+
+// told is what an error says about the file; nil when it may still come.
+func told(err error) error {
+	for _, one := range []error{im.ErrTooBig, im.ErrNoFile} {
+		if errors.Is(err, one) {
+			return one
+		}
+	}
+	return nil
 }
 
 func upload(f events.File, content string) *im.Upload {

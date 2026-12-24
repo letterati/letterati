@@ -90,7 +90,7 @@ func TestFilesOfMessages(t *testing.T) {
 	} {
 		s.Next(c.at, c.answer)
 		_, _, err := d.Open(t.Context())
-		if err == nil || errors.Is(err, im.ErrTooBig) != (c.want == im.ErrTooBig) || errors.Is(err, im.ErrNoFile) != (c.want == im.ErrNoFile) {
+		if err == nil || !errors.Is(told(err), c.want) {
 			t.Errorf("%v, not %v", err, c.want)
 		}
 	}
@@ -188,6 +188,16 @@ func TestSendFiles(t *testing.T) {
 	if !takes(events.File{Size: 50_000_000}) || takes(events.File{Size: 50<<20 + 1}) || takes(events.File{}) {
 		t.Error("the limits are not Telegram's")
 	}
+}
+
+// told is what an error says about the file; nil when it may still come.
+func told(err error) error {
+	for _, one := range []error{im.ErrTooBig, im.ErrNoFile} {
+		if errors.Is(err, one) {
+			return one
+		}
+	}
+	return nil
 }
 
 type zeros struct{}

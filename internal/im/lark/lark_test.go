@@ -531,7 +531,7 @@ func TestNoErrorTellsASecret(t *testing.T) {
 		see(other.begin(t.Context(), &attempt{brand: feishu}, "en"))
 		_, err := other.poll(t.Context(), &attempt{brand: feishu, device: "device-code-1"})
 		see(err)
-		_, _, err = other.open(t.Context(), &app{credential: credential{Secret: a.Secret}, token: "t-made-up-9", until: c.Now().Add(time.Hour)}, "om_1", "file", "file_1")
+		_, _, err = other.open(t.Context(), &app{credential: credential{Secret: a.Secret}, token: "t-made-up-9", until: c.Now().Add(time.Hour)}, "om_1", "file", "file_1") //nolint:gosec // made up
 		see(err)
 		see(other.ask(t.Context(), http.MethodPost, "open.feishu.cn", "/callback/ws/endpoint?x="+"1", "t-made-up-9", nil, nil, a.Secret, "t-made-up-9"))
 	}

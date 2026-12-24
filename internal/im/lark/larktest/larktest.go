@@ -6,6 +6,7 @@ package larktest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -498,7 +499,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 		body = map[string]string{}
 		for {
 			part, err := parts.NextPart()
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				if _, err := io.Copy(io.Discard, r.Body); err != nil {
 					return
 				}

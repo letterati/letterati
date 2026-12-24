@@ -108,7 +108,7 @@ func (l *Lark) Receive(ctx context.Context, c im.Connection, take im.Take) error
 	defer func() {
 		cancel()
 		if busy != nil {
-			<-busy
+			<-busy //nolint:errcheck // what ended all this is known already
 		}
 	}()
 	heard, next := l.clock.Now(), l.clock.After(s.every)

@@ -47,7 +47,7 @@ type Answer struct {
 
 // Ask sends a request and reads the answer, at most so many bytes of it.
 func Ask(client *http.Client, req *http.Request, most int64, secrets ...string) (*Answer, error) {
-	res, err := do(client, req, secrets...)
+	res, err := do(client, req, secrets...) //nolint:bodyclose // whoever reads it closes it
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func Ask(client *http.Client, req *http.Request, most int64, secrets ...string) 
 // from the reader as it comes, and Body is empty; the reader is nil after any
 // other answer. No error of the reader's has a secret in it either.
 func Load(client *http.Client, req *http.Request, most int64, secrets ...string) (*Answer, io.ReadCloser, error) {
-	res, err := do(client, req, secrets...)
+	res, err := do(client, req, secrets...) //nolint:bodyclose // whoever reads it closes it
 	if err != nil {
 		return nil, nil, err
 	}

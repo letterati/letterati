@@ -4,6 +4,7 @@ package telegramtest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -179,7 +180,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		// Of a part of it nothing comes, however little is missing.
 		for {
 			part, err := parts.NextPart()
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				if _, err := io.Copy(io.Discard, r.Body); err != nil {
 					return
 				}
