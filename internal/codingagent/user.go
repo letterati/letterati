@@ -240,6 +240,9 @@ type Opening struct {
 	Directory string
 	Vendor    string
 	driver.Settings
+	// Agent is there from the start, and the first message is for it; Nil for
+	// none.
+	Agent              uuid.UUID
 	Text, TZ, Language string
 }
 
@@ -272,7 +275,11 @@ func (h *Host) Open(ctx context.Context, o Opening) error {
 	if err != nil {
 		return err
 	}
-	return h.Rooms.OpenCoding(ctx, rooms.Opening{ID: o.ID, Text: o.Text, TZ: o.TZ}, func(tx pgx.Tx) (uuid.UUID, error) {
+	first := rooms.Opening{ID: o.ID, Text: o.Text, TZ: o.TZ}
+	if o.Agent != uuid.Nil {
+		first.With = []uuid.UUID{o.Agent}
+	}
+	return h.Rooms.OpenCoding(ctx, first, func(tx pgx.Tx) (uuid.UUID, error) {
 		id := uuid.New()
 		n, err := dbq.New(tx).InsertCodingAgent(ctx, dbq.InsertCodingAgentParams{
 			ID: id, Vendor: o.Vendor, SpaceID: o.Space, Directory: at.Path, Model: o.Model, Effort: o.Effort,

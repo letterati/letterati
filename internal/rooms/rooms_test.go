@@ -649,7 +649,9 @@ func (w *world) tool(id string, do func(ctx context.Context, c rooms.CodingCall,
 func (w *world) codexSays(text string, to ...string) rooms.Result {
 	w.t.Helper()
 	w.calls++
-	return w.tool(fmt.Sprint(w.calls), func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) { return c.Say(ctx, tx, text, to) })
+	return w.tool(fmt.Sprint(w.calls), func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) {
+		return c.Say(ctx, tx, text, to)
+	})
 }
 
 func (w *world) listed() rooms.Room {
@@ -750,7 +752,9 @@ func TestAnAgentJoinsACodingAgent(t *testing.T) {
 	w.must(w.rooms.Remove(ctx, room, w.ids["Ada"]))
 	w.must(w.rooms.Invite(ctx, room, w.ids["Bob"]))
 	hears("when another is there", "Codex")
-	w.want("an agent invites", w.as("Bob", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Invite(ctx, tx, "Ada") }).Say, "unknown_tool")
+	w.want("an agent invites", w.as("Bob", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Invite(ctx, tx, "Ada")
+	}).Say, "unknown_tool")
 	if others := w.as("Bob", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (r rooms.Result, err error) {
 		r.People, err = c.Others(ctx, tx)
 		return r, err
@@ -801,7 +805,9 @@ func TestWhoHearsWhatBesideACodingAgent(t *testing.T) {
 
 	// A call that comes twice is said once.
 	for range 2 {
-		w.want("said twice", w.tool("same", func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) { return c.Say(ctx, tx, "Done.", []string{"Ada"}) }).Say, "coding_said")
+		w.want("said twice", w.tool("same", func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) {
+			return c.Say(ctx, tx, "Done.", []string{"Ada"})
+		}).Say, "coding_said")
 	}
 	if n := w.count("SELECT count(*) FROM events WHERE payload->>'text' = 'Done.'"); n != 1 {
 		t.Errorf("said %d times", n)
@@ -817,9 +823,13 @@ Codex: Two of three are rusty.
 Codex → you, Kim: Shall I replace them?
 Codex → you: Done.`
 	w.want("the agent reads", talk(w.history("Ada", room, "", 0)), want)
-	w.want("the coding agent reads", talk(w.tool("", func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) { return c.History(ctx, tx, 0) })),
+	w.want("the coding agent reads", talk(w.tool("", func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) {
+		return c.History(ctx, tx, 0)
+	})),
 		strings.NewReplacer("Kim", "the user", "you", "Ada", "Codex", "you").Replace(want))
-	here := w.as("Ada", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Here(ctx, tx, "Ada") })
+	here := w.as("Ada", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Here(ctx, tx, "Ada")
+	})
 	if len(here.People) != 2 || here.People[1].Name != "Codex" || !here.People[1].Coding {
 		t.Errorf("there are %+v", here.People)
 	}
@@ -827,7 +837,9 @@ Codex → you: Done.`
 	w.want("in the list", strings.Join(listed.Listed[0].Names, ", "), "Codex")
 	w.must(w.rooms.Remove(ctx, room, w.ids["Ada"]))
 	w.must(w.rooms.Invite(ctx, room, w.ids["codex"]))
-	w.want("one with its name", w.as("codex", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Here(ctx, tx, "codex") }).Name, "codex (2)")
+	w.want("one with its name", w.as("codex", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Here(ctx, tx, "codex")
+	}).Name, "codex (2)")
 }
 
 // talk is a history, a line for each message.

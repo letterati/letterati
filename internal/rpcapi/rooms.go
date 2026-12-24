@@ -36,6 +36,9 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 		if c := coding[r.ID]; c != nil {
 			out[i].CodingAgent = codingAgent(c)
 		}
+		if r.Hears != uuid.Nil {
+			out[i].Hears = r.Hears.String()
+		}
 		if !r.NextAt.IsZero() {
 			out[i].NextAt = timestamppb.New(r.NextAt)
 		}

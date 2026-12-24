@@ -183,7 +183,7 @@ func (s *conversationService) events(ctx context.Context, found []events.Event) 
 // conversation is not for it.
 func (o Options) told(ctx context.Context, found []events.Event, list []agents.Agent) ([]*letterativ1.Event, error) {
 	var out []*letterativ1.Event
-	// Events name members; a page knows agents.
+	// Events name members; a page knows agents and coding agents.
 	var members []uuid.UUID
 	for _, e := range found {
 		named, err := e.Members()
@@ -199,7 +199,7 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 			return nil, err
 		}
 		for _, r := range rows {
-			if isAgent(list, r.Who) {
+			if r.Coding || isAgent(list, r.Who) {
 				agentOf[r.ID] = r.Who.String()
 			}
 		}

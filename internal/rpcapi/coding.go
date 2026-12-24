@@ -11,6 +11,7 @@ import (
 
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
@@ -22,7 +23,7 @@ func codingError(err error) error {
 	switch {
 	case errors.Is(err, codingagent.ErrNone), errors.Is(err, codingagent.ErrNoDirectory), errors.Is(err, space.ErrMissing):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, codingagent.ErrDecided), errors.Is(err, space.ErrNotConnected):
+	case errors.Is(err, codingagent.ErrDecided), errors.Is(err, space.ErrNotConnected), errors.Is(err, rooms.ErrNobody):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, codingagent.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
@@ -104,6 +105,13 @@ func (s *codingAgentService) OpenCodingRoom(ctx context.Context, req *connect.Re
 	o := codingagent.Opening{
 		ID: ids[0], Space: ids[1], Directory: req.Msg.GetDirectory(), Settings: settingsOf(req.Msg.GetSettings()),
 		Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), Language: req.Msg.GetLanguage(),
+	}
+	if id := req.Msg.GetAgentId(); id != "" {
+		agent, err := parse(id)
+		if err != nil {
+			return nil, err
+		}
+		o.Agent = agent[0]
 	}
 	for name, v := range vendors {
 		if v.vendor == req.Msg.GetVendor() {
