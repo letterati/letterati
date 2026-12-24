@@ -20,7 +20,7 @@ import (
 
 // phrases are told apart easily.
 var phrases = driver.Phrases{
-	Denied: "DENIED", DeniedBecause: "DENIED BECAUSE %s", Stopped: "STOPPED %s", HeardBefore: "HEARD BEFORE", CannotAsk: "CANNOT ASK %s",
+	Denied: "DENIED", DeniedBecause: "DENIED BECAUSE %s", Stopped: "STOPPED %s", HeardBefore: "HEARD BEFORE", CannotAsk: "CANNOT ASK %s", Unasked: "UNASKED",
 }
 
 // host runs a program as the core does: it reads what it prints, line by line,

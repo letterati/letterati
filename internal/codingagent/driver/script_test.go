@@ -12,7 +12,8 @@ import (
 
 // told is a conversation written by hand: lines the program prints, and what
 // is done to the session between them. In a line, <name> is the id of the last
-// request of that name that was written to the program.
+// request of that name that was written to the program, and <name/2> of the
+// second.
 type told []any
 
 type act func(s driver.Session) driver.Result
@@ -36,8 +37,9 @@ func (c told) play(t *testing.T, d driver.Driver, o driver.Open, each func(drive
 	t.Helper()
 	o.Phrases = phrases
 	var (
-		out strings.Builder
-		ids = map[string]string{}
+		out   strings.Builder
+		ids   = map[string]string{}
+		count = map[string]int{}
 		asked,
 		last = map[string]string{}, ""
 	)
@@ -50,7 +52,9 @@ func (c told) play(t *testing.T, d driver.Driver, o driver.Open, each func(drive
 			}
 			_ = json.Unmarshal([]byte(line), &w)
 			if w.ID+w.RequestID != "" && w.Method+w.Request.Subtype != "" {
-				asked["<"+w.Method+w.Request.Subtype+">"] = w.ID + w.RequestID
+				id, method := w.ID+w.RequestID, w.Method+w.Request.Subtype
+				count[method]++
+				asked["<"+method+">"], asked[fmt.Sprintf("<%s/%d>", method, count[method])] = id, id
 			}
 			out.WriteString("> " + line)
 		}
@@ -128,6 +132,10 @@ func TestLong(t *testing.T) {
 		"claude": {driver.Claude(), ready(), []string{
 			`{"type":"assistant","uuid":"u1","message":{"id":"m1","content":[{"type":"tool_use","id":"A","name":"Bash","input":{"command":"make"}}]}}`,
 			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"A","content":"` + long + `"}]},"tool_use_result":{"stdout":"` + long + `","stderr":""}}`,
+		}},
+		"antigravity": {driver.Antigravity(), agyReady(), []string{
+			agyUses(agyRuns("A", "make", "")),
+			agyUsed("completed", agyRuns("A", "make", ""), agyExit(0, "Command exited with code 0.\\n\\nCommand output:\\n"+long)),
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {

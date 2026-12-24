@@ -1,5 +1,5 @@
-// Package driver knows how to speak to coding agents: programs such as Codex
-// and Claude Code. It only translates. What it is told and what it returns is
+// Package driver knows how to speak to coding agents: programs such as Codex,
+// Claude Code and Antigravity. It only translates. What it is told and what it returns is
 // the same for all of them; it starts no process, reads no file, knows no
 // database and no clock, and never waits.
 //
@@ -64,11 +64,14 @@ type Tools struct {
 // Phrases are what a driver says on its own account, in the language of the
 // room. It has no words of its own: what a model reads, and what people read,
 // is written in one place for all languages. Where there is a %s, something
-// goes in. The first three are for the model, the others for the user.
+// goes in. The first four are for the model, the others for the user.
 type Phrases struct {
 	// Denied is that the user refused what it asked for, and DeniedBecause the
 	// same with what they said to it.
 	Denied, DeniedBecause string
+	// Unasked is that something was not allowed because the user could not be
+	// asked: what they would have allowed could not be shown.
+	Unasked string
 	// Stopped is that the user ended what is listed, and that it is not to be
 	// begun again by itself. It comes with the next thing the user says.
 	Stopped string

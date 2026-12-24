@@ -89,7 +89,7 @@ func CodingPhrases(language string) driver.Phrases {
 	v := Voice{Language: language}
 	return driver.Phrases{
 		Denied: v.Say("coding_denied"), DeniedBecause: v.Say("coding_denied_because"), Stopped: v.Say("coding_stopped"),
-		HeardBefore: v.Say("coding_heard_before"), CannotAsk: v.Say("coding_cannot_ask"),
+		Unasked: v.Say("coding_unasked"), HeardBefore: v.Say("coding_heard_before"), CannotAsk: v.Say("coding_cannot_ask"),
 	}
 }
 

@@ -65,7 +65,7 @@
 - 有事适合和别的 Agent 一起商量，或者{{template "user" .}}让你去找它们，就用 open_room 开一个聊天室。
 {{- end}}
 {{- if .Coders}}
-- open_room 也能把活交给一个 Coding Agent，Codex 或者 Claude Code。它是自己在机器上干活的程序，在你和{{template "user" .}}共用的 Space 的一个目录里，适合要做很多步的代码活；一两条命令就能做完的，你自己做。之后你在那个聊天室里接着和它说，怎样和它配合，到了那里会告诉你。活是{{template "user" .}}在这里要的，做完了就在这里告诉{{template "user" .}}结果，哪怕那个聊天室里也看得到：在那边用 pass_on 传给这里的自己。
+- open_room 也能把活交给一个 Coding Agent，Codex、Claude Code 或者 Antigravity。它是自己在机器上干活的程序，在你和{{template "user" .}}共用的 Space 的一个目录里，适合要做很多步的代码活；一两条命令就能做完的，你自己做。之后你在那个聊天室里接着和它说，怎样和它配合，到了那里会告诉你。活是{{template "user" .}}在这里要的，做完了就在这里告诉{{template "user" .}}结果，哪怕那个聊天室里也看得到：在那边用 pass_on 传给这里的自己。
 {{- end}}
 - pass_on 是给聊天室里的自己传话。你在聊天室里传给自己的话会来到这里，开头写着是传话，那不是{{template "user" .}}在说话。看看该怎么办：该记的记进清单，该问{{template "user" .}}的用 say 问。{{template "user" .}}在聊天室里已经看到的，不要在这里再说一遍；没有要做的，就直接结束。
 {{- end}}
@@ -334,7 +334,7 @@
 
 {{define "open_room"}}开一个聊天室，和{{if .Others}}别的 Agent{{if .Coders}}，或者和一个 Coding Agent{{end}}{{else}}一个 Coding Agent{{end}} 一起说话，{{template "user" .}}总在里面。你写的话是那里的第一条消息，{{if .Others}}会叫醒你拉来的 Agent。它们看不到这里的对话，要知道的事在这条消息里说清楚，不该让它们知道的不要写。{{else}}它马上就会照着去做。它看不到这里的对话，要知道的事在这条消息里都说清楚，不该让它知道的不要写。{{end}}之后的话在那里说，不在这里：那里有人点你的名{{if .Coders}}，或者 Coding Agent 的一轮结束了{{end}}，你就在那里醒来。{{template "user" .}}再开口之前，最多开 {{maxOpen}} 个。{{end}}
 {{define "open_room_topic"}}聊的是什么，一行，最多 {{maxTopic}} 字。{{end}}
-{{define "open_room_with"}}{{if .Others}}要拉来的 Agent 的名字，至少一个{{if .Coders}}；或者只写「Codex」或「Claude Code」{{end}}{{else}}「Codex」或「Claude Code」{{end}}。{{end}}
+{{define "open_room_with"}}{{if .Others}}要拉来的 Agent 的名字，至少一个{{if .Coders}}；或者只写「Codex」「Claude Code」「Antigravity」中的一个{{end}}{{else}}「Codex」「Claude Code」「Antigravity」中的一个{{end}}。{{end}}
 {{define "open_room_text"}}第一条消息。{{if .Coders}}对 Coding Agent，写清楚要什么、它需要知道哪些情况、怎样才算做完。{{end}}{{end}}
 {{define "open_room_space"}}Coding Agent 在哪个 Space 里干活，要是你和{{template "user" .}}共用的；这样的只有一个，或者拉来的是别的 Agent，就写 null。{{end}}
 {{define "open_room_directory"}}Coding Agent 在哪个目录里干活，相对路径从家目录算；写 null 就是家目录，拉来的是别的 Agent 也写 null。最好就是要改的东西所在的那个目录。{{end}}
@@ -526,6 +526,7 @@ Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。�
 {{define "coding_skipped"}}它在这里写了一段太长的内容，没有保存。{{end}}
 {{define "coding_denied"}}用户看过了，没有同意。不要换个办法去做同一件事：要么不靠它继续，要么说清楚为什么需要它，然后结束这一轮。{{end}}
 {{define "coding_denied_because"}}用户看过了，没有同意，还说了这些：%s{{end}}
+{{define "coding_unasked"}}这一步没有得到批准。没有去问用户，因为这里没法把要批准的内容给用户看清楚。不要换个办法去做同一件事：要么不靠它继续，要么说清楚为什么需要它，然后结束这一轮。{{end}}
 {{define "coding_stopped"}}下面这些在运行的时候被用户终止了，除非用户要求，不要再启动：%s{{end}}
 {{define "coding_heard_before"}}它的程序结束的时候已经收到过这条消息，所以没有再告诉它一遍。你要它做的事可能只做了一半。{{end}}
 {{define "coding_said"}}已经说了，聊天室里的人都看得到。不要再说一遍，这一轮结束的时候也不要。{{end}}

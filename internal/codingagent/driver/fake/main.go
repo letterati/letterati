@@ -1,10 +1,12 @@
-// Command fake speaks as Codex and Claude Code do, as far as package driver
-// uses them, and asks no model. Under the name codex it is `codex app-server`,
-// under the name claude it is `claude -p` with stream-json; tests build it and
-// put it under both names on the PATH of the machine they work with:
+// Command fake speaks as Codex, Claude Code and Antigravity do, as far as
+// package driver uses them, and asks no model. Under the name codex it is
+// `codex app-server`, under the name claude it is `claude -p` with stream-json,
+// under the name agy it is `agy acp`; tests build it and put it under these
+// names on the PATH of the machine they work with:
 //
 //	go build -o bin/codex ./internal/codingagent/driver/fake
 //	ln bin/codex bin/claude
+//	ln bin/codex bin/agy
 //
 // # What it does
 //
@@ -29,8 +31,8 @@
 //	plan <a>; <b>; <c>     it plans that: the first is done, the second under
 //	                       way, the others are open
 //	background <command>   it runs the command and goes on without waiting. As
-//	                       Claude Code, it begins a turn when the command ends,
-//	                       and answers "<command> ended"
+//	                       Claude Code and Antigravity, it begins a turn when
+//	                       the command ends, and answers "<command> ended"
 //	subagent <a>; <b>      it starts a subagent, which does these instructions,
 //	                       and waits for it. The last thing it says is its
 //	                       report
@@ -50,9 +52,16 @@
 // the text. What is said while a turn runs is taken in after the instruction
 // that is being done, and its instructions come after those that are left.
 //
+// As Antigravity, it says nothing of what a subagent does and of its end unless
+// that asks for approval, waits for all of them at the end of the turn, does
+// not say that it makes its context shorter nor whether it is free, and ends
+// what is in the background when it is stopped.
+//
 // Commands run with `bash -c` in the directory it was started in. When a
 // request is refused, it says "refused" and goes on; Claude Code says it with
-// the reason it was told, Codex hears that as something said meanwhile.
+// the reason it was told, Codex hears that as something said meanwhile. As
+// Antigravity it ends the turn there without a word, and goes on after what it
+// is told next.
 //
 // An MCP server that it is given, it starts for as long as it runs itself, and
 // the first time it asks for its tools it waits no longer than the programs do.
@@ -66,7 +75,8 @@
 //	settings.json                how it stands on the machine, all of it
 //	                             optional and read anew when it matters:
 //	    {"codex":  {"signed_out": true, "model": "…", "effort": "…"},
-//	     "claude": {"signed_out": true, "model": "…", "effort": "…", "not_free": true}}
+//	     "claude": {"signed_out": true, "model": "…", "effort": "…", "not_free": true},
+//	     "antigravity": {"signed_out": true, "model": "…", "effort": "…"}}
 //
 // The models are fake-large and fake-small, with the efforts low and high; a
 // turn with any other fails.
@@ -97,8 +107,10 @@ func main() {
 		codexMain(args)
 	case "claude":
 		claudeMain(args)
+	case "agy":
+		agyMain(args)
 	default:
-		fmt.Fprintln(os.Stderr, "fake: it has to be called codex or claude")
+		fmt.Fprintln(os.Stderr, "fake: it has to be called codex, claude or agy")
 		os.Exit(2)
 	}
 }
@@ -135,6 +147,9 @@ type agent struct {
 	turn string
 	// last says that it has nothing to do after this.
 	last bool
+	// quit says that it stops here, and rest is what it had still to do.
+	quit bool
+	rest []string
 }
 
 type item struct{ text, state string }
@@ -226,6 +241,10 @@ func play(v vendor, a *agent, steps []string, more func() []string) *failure {
 			return &failure{rest, rest}
 		case "die":
 			os.Exit(3)
+		}
+		if a.quit {
+			a.rest = steps
+			return nil
 		}
 	}
 }
