@@ -577,9 +577,7 @@ func TestTroubleAndItsEnd(t *testing.T) {
 	was := w.Revision()
 	w.carrier.Fail(&im.Trouble{Problem: im.ProblemElsewhere, Detail: "so it says"})
 	w.until("trouble", problem(im.ProblemElsewhere))
-	if w.Revision() == was {
-		t.Error("no page learns of it")
-	}
+	w.until("a page learns of it", func() bool { return w.Revision() != was })
 	if a := w.of(w.ada, "carrier"); a.Detail != "so it says" {
 		t.Errorf("%+v", a)
 	}
