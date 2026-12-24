@@ -135,7 +135,7 @@ LIMIT @most;
 
 -- name: WhoMembersAre :many
 -- As persons or coding agents.
-SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who FROM members WHERE id = ANY(@ids::uuid[]);
+SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who, (coding_agent_id IS NOT NULL)::boolean AS coding FROM members WHERE id = ANY(@ids::uuid[]);
 
 -- name: MainMember :one
 -- An agent in its main conversation.

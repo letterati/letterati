@@ -563,12 +563,13 @@ func (q *Queries) Unanswered(ctx context.Context, arg UnansweredParams) ([]uuid.
 }
 
 const whoMembersAre = `-- name: WhoMembersAre :many
-SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who FROM members WHERE id = ANY($1::uuid[])
+SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who, (coding_agent_id IS NOT NULL)::boolean AS coding FROM members WHERE id = ANY($1::uuid[])
 `
 
 type WhoMembersAreRow struct {
-	ID  uuid.UUID
-	Who uuid.UUID
+	ID     uuid.UUID
+	Who    uuid.UUID
+	Coding bool
 }
 
 // As persons or coding agents.
@@ -581,7 +582,7 @@ func (q *Queries) WhoMembersAre(ctx context.Context, ids []uuid.UUID) ([]WhoMemb
 	var items []WhoMembersAreRow
 	for rows.Next() {
 		var i WhoMembersAreRow
-		if err := rows.Scan(&i.ID, &i.Who); err != nil {
+		if err := rows.Scan(&i.ID, &i.Who, &i.Coding); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
