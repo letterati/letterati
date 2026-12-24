@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test"
 
 import { session } from "./e2e/session"
+import { port as telegram } from "./e2e/telegram"
 
 const port = 57880
 const models = "models.spec.ts"
@@ -9,6 +10,7 @@ const chat = "chat.spec.ts"
 const several = "several.spec.ts"
 const memory = "memory.spec.ts"
 const reminders = "reminders.spec.ts"
+const im = "im.spec.ts"
 const rooms = "rooms.spec.ts"
 const spaces = "spaces.spec.ts"
 const coding = "coding.spec.ts"
@@ -36,7 +38,7 @@ export default defineConfig({
       { name: "phone", device: devices["Pixel 7"] },
     ].map(({ name, device }) => ({
       name,
-      testIgnore: [models, first, chat, several, memory, reminders, rooms, spaces, coding],
+      testIgnore: [models, first, chat, several, memory, reminders, im, rooms, spaces, coding],
       dependencies: ["login"],
       use: { ...device, storageState: session },
     })),
@@ -81,9 +83,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
+      name: "im",
+      testMatch: im,
+      dependencies: ["reminders"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
+    {
       name: "rooms",
       testMatch: rooms,
-      dependencies: ["reminders"],
+      dependencies: ["im"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     // It begins and ends without a Space.
@@ -101,7 +109,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -key-file test-results/letterati.key`,
+    command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram}`,
     url: `http://127.0.0.1:${port}/healthz`,
   },
 })

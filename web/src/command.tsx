@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 
-/** A command to run on another machine. */
+/** Something to take elsewhere as it is: a command for another machine, or a
+ * link for another device. */
 export function Command({ children: command }: { children: string }) {
   const text = useRef<HTMLElement>(null)
   const [copied, setCopied] = useState(false)

@@ -13,7 +13,7 @@ export function AdminAgents({
   to,
 }: {
   title: string
-  to: "/admin/memory/$agentId" | "/admin/reminders/$agentId"
+  to: "/admin/memory/$agentId" | "/admin/reminders/$agentId" | "/admin/im/$agentId"
 }) {
   const agents = useAgents()
   return (
