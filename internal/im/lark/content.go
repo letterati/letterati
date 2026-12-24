@@ -26,25 +26,39 @@ type mention struct {
 	Name string `json:"name"`
 }
 
-// read returns what a message says. It reports false for what tells of something
-// that happened in the chat.
-func (m message) read() (im.Incoming, bool) {
-	var text string
-	words := false
-	switch m.Type {
-	case "system":
+// add makes a file of a message one to fetch. kind is image or file.
+type add func(kind, key, name string)
+
+// read returns what a message says, and has its files added. It reports false for
+// what tells of something that happened in the chat.
+func (m message) read(add add) (im.Incoming, bool) {
+	if m.Type == "system" {
 		return im.Incoming{}, false
-	case "text":
-		var c struct {
-			Text string `json:"text"`
-		}
-		if json.Unmarshal([]byte(m.Content), &c) == nil {
-			text, words = m.names().Replace(c.Text), true
-		}
-	case "post":
-		text, words = m.post()
 	}
-	if text = strings.TrimSpace(text); !words || text == "" {
+	var c struct {
+		Text  string `json:"text"`
+		Image string `json:"image_key"`
+		File  string `json:"file_key"`
+		Name  string `json:"file_name"`
+	}
+	text, files, whole := "", false, m.Type == "post" || json.Unmarshal([]byte(m.Content), &c) == nil
+	with := func(kind, key, name string) {
+		if key != "" {
+			files = true
+			add(kind, key, name)
+		}
+	}
+	switch m.Type {
+	case "text":
+		text = m.names().Replace(c.Text)
+	case "image":
+		with("image", c.Image, "")
+	case "file", "audio", "media":
+		with("file", c.File, c.Name)
+	case "post":
+		text, whole = m.post(with)
+	}
+	if text = strings.TrimSpace(text); !whole || text == "" && !files {
 		return im.Incoming{Other: true}, true
 	}
 	return im.Incoming{Text: text}, true
@@ -75,18 +89,23 @@ type node struct {
 	UserName string   `json:"user_name"`
 	Emoji    string   `json:"emoji_type"`
 	Language string   `json:"language"`
+	Image    string   `json:"image_key"`
+	File     string   `json:"file_key"`
 }
 
 var (
 	// called is somebody named in Markdown, by placeholder or id.
 	called = regexp.MustCompile(`<at user_id="([^"]*)">([^<]*)</at>`)
-	// picture is one in Markdown.
-	picture = regexp.MustCompile(`!\[[^\]]*\]\(`)
+	// picture is one in Markdown, by what Lark calls it. One with an address is only
+	// what somebody wrote.
+	picture = regexp.MustCompile(`!\[[^\]]*\]\(([^)\s:]+)\)`)
+	// gap is what is left where a picture stood between two paragraphs.
+	gap = regexp.MustCompile(`\n{3,}`)
 )
 
-// post is a post as Markdown. It reports false when there is more in it than
-// words.
-func (m message) post() (string, bool) {
+// post is a post as Markdown, without the pictures and videos in it, which are
+// added. It reports false when there is anything else in it.
+func (m message) post(add add) (string, bool) {
 	var c struct {
 		Title   string   `json:"title"`
 		Content [][]node `json:"content"`
@@ -106,6 +125,7 @@ func (m message) post() (string, bool) {
 	}
 	for _, line := range c.Whole {
 		var b strings.Builder
+		seen := false // it has something that is no words
 		for _, n := range line {
 			switch n.Tag {
 			case "text":
@@ -126,18 +146,31 @@ func (m message) post() (string, bool) {
 			case "code_block":
 				b.WriteString("```" + strings.ToLower(n.Language) + "\n" + strings.TrimSuffix(n.Text, "\n") + "\n```")
 			case "md":
-				if picture.MatchString(n.Text) {
-					return "", false
+				words := picture.ReplaceAllStringFunc(n.Text, func(found string) string {
+					seen = true
+					add("image", picture.FindStringSubmatch(found)[1], "")
+					return ""
+				})
+				if seen {
+					words = strings.TrimSpace(gap.ReplaceAllString(words, "\n\n"))
 				}
-				b.WriteString(called.ReplaceAllStringFunc(names.Replace(n.Text), func(tag string) string {
+				b.WriteString(called.ReplaceAllStringFunc(names.Replace(words), func(tag string) string {
 					found := called.FindStringSubmatch(tag)
 					return m.name(found[1], found[2])
 				}))
+			case "img":
+				seen = true
+				add("image", n.Image, "")
+			case "media":
+				seen = true
+				add("file", n.File, "")
 			default:
 				return "", false
 			}
 		}
-		lines = append(lines, b.String())
+		if !seen || b.Len() > 0 {
+			lines = append(lines, b.String())
+		}
 	}
 	return strings.Join(lines, "\n"), true
 }

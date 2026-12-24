@@ -126,37 +126,46 @@ func (s *Service) route(ctx context.Context, q *dbq.Queries, agent, member uuid.
 }
 
 // Queue writes down what is to be sent of something an agent said, in the
-// transaction that says it: its words, and then a line of the core's that names
-// the files, since those themselves are only on the web.
-func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, event int64, text string, files []events.File) error {
+// transaction that says it: its words, then its files, each by itself, and then a
+// line of the core's that names those which the platform does not take. It
+// returns these: they are on the web only.
+func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, event int64, text string, all []events.File) ([]events.File, error) {
 	if to.Via == nil {
-		return nil
+		return nil, nil
 	}
 	q, limits := dbq.New(tx), s.Adapters[to.Via.Platform].Limits()
-	add := func(key, text string) error {
-		if err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: to.account, EventID: &event, Key: key, Text: text, Now: s.Clock.Now()}); err != nil {
+	add := func(key, text string, file *uuid.UUID) error {
+		if err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: to.account, EventID: &event, Key: key, Text: text, FileID: file, Now: s.Clock.Now()}); err != nil {
 			return fmt.Errorf("write down what is to be sent: %w", err)
 		}
 		return nil
 	}
 	if text != "" {
 		for i, part := range Split(text, limits) {
-			if err := add(fmt.Sprintf("event:%d:%d", event, i), part); err != nil {
-				return err
+			if err := add(fmt.Sprintf("event:%d:%d", event, i), part, nil); err != nil {
+				return nil, err
 			}
 		}
 	}
-	if len(files) == 0 {
-		return nil
+	var left []events.File
+	for i, f := range all {
+		if !limits.Takes(f) {
+			left = append(left, f)
+		} else if err := add(fmt.Sprintf("event:%d:file:%d", event, i), "", &f.ID); err != nil {
+			return nil, err
+		}
+	}
+	if len(left) == 0 {
+		return nil, nil
 	}
 	a, err := q.AgentOnIM(ctx, to.agent)
 	if err != nil {
-		return fmt.Errorf("whose files these are: %w", err)
+		return nil, fmt.Errorf("whose files these are: %w", err)
 	}
-	return add(filesKey(event), filesLine(a.Language, a.Name, files, limits))
+	return left, add(filesKey(event), filesLine(a.Language, a.Name, left, limits), nil)
 }
 
-// filesKey is that of the line which names the files of something an agent said.
+// filesKey is that of the line which names files of something an agent said.
 func filesKey(event int64) string { return fmt.Sprintf("event:%d:files", event) }
 
 // tell writes down something the core says, once for a key; to nobody in
@@ -239,7 +248,8 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	}
 	// Once it is said to be on its way, whether it arrives is worth waiting for,
 	// even when the core stops or the account gets another credential. The adapter
-	// does not take for ever.
+	// does not take for ever, and sendFile knows what to do about a file.
+	stopping := ctx.Done()
 	ctx = context.WithoutCancel(ctx)
 	to, err := q.BeginOutgoing(ctx, dbq.BeginOutgoingParams{ID: o.ID, Now: now})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -249,7 +259,10 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 		return 0, err
 	}
 	answer := Answer{Outcome: Refused, Reason: ReasonUnpaired}
-	if to != "" {
+	switch {
+	case to != "" && o.FileID != nil:
+		answer = s.sendFile(ctx, stopping, adapter, c, to, o)
+	case to != "":
 		answer = adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, Text: o.Text, System: o.EventID == nil || o.Key == filesKey(*o.EventID)})
 	}
 	o.Tries++
@@ -296,17 +309,27 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 		if err := q.EndOutgoing(ctx, e); err != nil || a.Outcome == Sent || o.EventID == nil {
 			return err
 		}
-		// Once for each thing it said, however many parts that has.
-		return rooms.About(ctx, tx, r.AgentID, fmt.Sprintf("im:%s:%d", events.IMNotArrived, *o.EventID), events.IM{
-			What: events.IMNotArrived, Via: s.via(r.Platform), Text: rooms.Plain(o.Text, maxStart), Reason: e.Reason, Detail: e.Detail,
-		}, now)
+		about, key := events.IM{What: events.IMNotArrived, Via: s.via(r.Platform), Reason: e.Reason, Detail: e.Detail}, fmt.Sprint(*o.EventID)
+		if o.FileID == nil {
+			// Once for each thing it said, however many parts that has.
+			about.Text = rooms.Plain(o.Text, maxStart)
+		} else {
+			f, err := q.GetFile(ctx, *o.FileID)
+			if err != nil {
+				return err
+			}
+			about.File, key = f.Name, o.Key
+		}
+		return rooms.About(ctx, tx, r.AgentID, "im:"+events.IMNotArrived+":"+key, about, now)
 	})
 }
 
-// Undelivered is something an agent said that is not, or not all, where it was
-// sent to.
+// Undelivered is something an agent said, words or a file, that is not, or not
+// all, where it was sent to.
 type Undelivered struct {
 	Event int64
+	// File is the name of the file that this is about; empty for the words.
+	File string
 	// Reason is why; empty while it is still to be sent. Detail is what the
 	// platform said.
 	Reason, Detail string
@@ -320,7 +343,7 @@ func (s *Service) Undelivered(ctx context.Context, conversation uuid.UUID) ([]Un
 	}
 	out := make([]Undelivered, len(rows))
 	for i, r := range rows {
-		out[i] = Undelivered{Event: *r.EventID, Reason: r.Reason, Detail: r.Detail}
+		out[i] = Undelivered{Event: *r.EventID, File: r.File, Reason: r.Reason, Detail: r.Detail}
 	}
 	return out, nil
 }

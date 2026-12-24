@@ -18,11 +18,14 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark/larktest"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/testpg"
+	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/vault"
 )
 
@@ -35,6 +38,7 @@ type house struct {
 	vault  *vault.Vault
 	im     *im.Service
 	scans  *Scans
+	files  *files.Store
 	home   map[uuid.UUID]uuid.UUID
 	member map[uuid.UUID]uuid.UUID
 	ada    uuid.UUID
@@ -64,6 +68,7 @@ func newHouse(t *testing.T) *house {
 	if h.vault, err = vault.Open(filepath.Join(t.TempDir(), "key"), slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
+	h.files, _ = tests3.Files(t, h.pool, c, 1<<20)
 	h.run()
 	t.Cleanup(func() { h.stop() })
 	return h
@@ -74,7 +79,7 @@ func (h *house) run() {
 	log, ring := slog.New(slog.DiscardHandler), &bell.Bell{}
 	l := New(h.server.URL, h.clock)
 	pages := presence.New(presence.Options{Pool: h.pool, Clock: h.clock, Log: log, Bell: ring})
-	h.im = im.New(im.Options{Pool: h.pool, Vault: h.vault, Clock: h.clock, Log: log, Bell: ring, Presence: pages, Adapters: map[string]im.Adapter{Platform: l}})
+	h.im = im.New(im.Options{Pool: h.pool, Vault: h.vault, Clock: h.clock, Log: log, Bell: ring, Files: h.files, Presence: pages, Adapters: map[string]im.Adapter{Platform: l}})
 	h.scans = NewScans(l, h.im, log)
 	ctx, cancel := context.WithCancel(context.Background())
 	var running sync.WaitGroup
@@ -135,18 +140,19 @@ func (h *house) heard(agent uuid.UUID) string {
 	return strings.Join(all, "|")
 }
 
-func (h *house) say(agent uuid.UUID, text string) {
+func (h *house) say(agent uuid.UUID, text string, with ...events.File) {
 	h.t.Helper()
 	err := pgx.BeginFunc(h.t.Context(), h.pool, func(tx pgx.Tx) error {
 		r, err := h.im.Route(h.t.Context(), tx, agent, h.member[agent])
 		if err != nil {
 			return err
 		}
-		res, err := rooms.Call{Agent: agent, Member: h.member[agent], Conversation: h.home[agent], ID: uuid.NewString(), Now: h.clock.Now(), Via: r.Via}.Say(h.t.Context(), tx, text, nil, nil)
+		res, err := rooms.Call{Agent: agent, Member: h.member[agent], Conversation: h.home[agent], ID: uuid.NewString(), Now: h.clock.Now(), Via: r.Via}.Say(h.t.Context(), tx, text, nil, with)
 		if err != nil {
 			return err
 		}
-		return h.im.Queue(h.t.Context(), tx, r, res.Event, text, nil)
+		_, err = h.im.Queue(h.t.Context(), tx, r, res.Event, text, with)
+		return err
 	})
 	if err != nil {
 		h.t.Fatal(err)

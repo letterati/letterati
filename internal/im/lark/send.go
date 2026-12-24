@@ -1,6 +1,7 @@
 package lark
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/wire"
 )
@@ -24,10 +26,18 @@ const (
 	// an answer that took its time is no matter.
 	repeat = 59 * time.Minute
 	system = "⚙️ System"
+	// How big a file and a picture may be, in bytes, and how long the sides of a
+	// picture, and of one that moves.
+	maxFile    = 30 << 20
+	maxPicture = 10 << 20
+	maxSide    = 12_000
+	maxMoving  = 2_000
 )
 
 // Limits of a message.
-func (l *Lark) Limits() im.Limits { return im.Limits{Text: maxText, Size: size, Repeat: repeat} }
+func (l *Lark) Limits() im.Limits {
+	return im.Limits{Text: maxText, Size: size, Repeat: repeat, Takes: func(f events.File) bool { return f.Size > 0 && f.Size <= maxFile }}
+}
 
 // size is how many bytes a text is at most in the request: as JSON within JSON,
 // after im.Paragraphs.
@@ -62,20 +72,11 @@ func (l *Lark) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.Answ
 	if err != nil {
 		return im.Answer{Outcome: im.NotNow}
 	}
-	title, piece, plain := "", map[string]string{"tag": "md", "text": im.Paragraphs(m.Text)}, m.Text
-	if m.System {
-		title, piece, plain = system, map[string]string{"tag": "text", "text": m.Text}, system+"\n"+m.Text
+	send := l.words
+	if m.File != nil {
+		send = l.file
 	}
-	post := map[string]any{"content": [][]any{{piece}}}
-	if title != "" {
-		post["title"] = title
-	}
-	// The language is only a name here: there is one version, which everybody sees.
-	answer := l.send(ctx, a, m, "post", map[string]any{"zh_cn": post})
-	if answer.Outcome == im.Refused && answer.Reason == im.ReasonRejected {
-		// A text may call people as well.
-		answer = l.send(ctx, a, m, "text", map[string]string{"text": strings.ReplaceAll(plain, "<at ", "< at ")})
-	}
+	answer := send(ctx, a, m)
 	if answer.Outcome == im.Refused {
 		// An app that waits to be allowed, or is switched off, is refused in one way
 		// or another. That is not the end of it.
@@ -86,6 +87,74 @@ func (l *Lark) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.Answ
 		}
 	}
 	return answer
+}
+
+func rejected(a im.Answer) bool { return a.Outcome == im.Refused && a.Reason == im.ReasonRejected }
+
+func (l *Lark) words(ctx context.Context, a *app, m im.Outgoing) im.Answer {
+	title, piece, plain := "", map[string]string{"tag": "md", "text": im.Paragraphs(m.Text)}, m.Text
+	if m.System {
+		title, piece, plain = system, map[string]string{"tag": "text", "text": m.Text}, system+"\n"+m.Text
+	}
+	post := map[string]any{"content": [][]any{{piece}}}
+	if title != "" {
+		post["title"] = title
+	}
+	// The language is only a name here: there is one version, which everybody sees.
+	answer := l.send(ctx, a, m, "post", map[string]any{"zh_cn": post})
+	if rejected(answer) {
+		// A text may call people as well.
+		answer = l.send(ctx, a, m, "text", map[string]string{"text": strings.ReplaceAll(plain, "<at ", "< at ")})
+	}
+	return answer
+}
+
+// file sends a picture as one that is seen in the chat, and anything else as a
+// file; so too a picture that Lark does not want so.
+func (l *Lark) file(ctx context.Context, a *app, m im.Outgoing) im.Answer {
+	side := maxSide
+	if m.File.Type == "image/gif" {
+		side = maxMoving
+	}
+	if f := m.File; f.Width > 0 && int(max(f.Width, f.Height)) <= side && f.Size <= maxPicture {
+		if answer := l.upload(ctx, a, m, "image"); !rejected(answer) {
+			return answer
+		}
+	}
+	return l.upload(ctx, a, m, "file")
+}
+
+// upload gives Lark a file, and sends what it is called there then.
+func (l *Lark) upload(ctx context.Context, a *app, m im.Outgoing, kind string) im.Answer {
+	form := wire.Form{File: kind, Name: m.File.Name, Size: m.File.Size, Open: m.File.Open}
+	path := "/open-apis/im/v1/" + kind + "s"
+	if kind == "image" {
+		form.Fields = map[string]string{"image_type": "message"}
+	} else {
+		// Any other type would have to be sent as another kind of message.
+		form.Fields = map[string]string{"file_type": "stream", "file_name": m.File.Name}
+	}
+	if key := kind + " " + m.Key; a.sending != key {
+		var got struct {
+			Data struct {
+				Image string `json:"image_key"`
+				File  string `json:"file_key"`
+			} `json:"data"`
+		}
+		if err := l.call(ctx, a, http.MethodPost, path, nil, form, &got); err != nil {
+			if r, ok := errors.AsType[*refusal](err); ok && r.Code == unallowed {
+				return im.Answer{Outcome: im.Refused, Reason: im.ReasonUnallowed}
+			}
+			answer := failed(err)
+			if answer.Outcome == im.Unknown {
+				// Lark may have the file, but the user does not.
+				answer.Outcome = im.NotNow
+			}
+			return answer
+		}
+		a.sending, a.uploaded = key, cmp.Or(got.Data.Image, got.Data.File)
+	}
+	return l.send(ctx, a, m, kind, map[string]string{kind + "_key": a.uploaded})
 }
 
 func (l *Lark) send(ctx context.Context, a *app, m im.Outgoing, kind string, content any) im.Answer {
@@ -108,6 +177,11 @@ func (l *Lark) send(ctx context.Context, a *app, m im.Outgoing, kind string, con
 		a.know(sent.Data.Chat)
 		return im.Answer{Outcome: im.Sent, ID: sent.Data.ID, Cursor: place{chat: sent.Data.Chat}.String()}
 	}
+	return failed(err)
+}
+
+// failed is what an error says about something that was to be sent.
+func failed(err error) im.Answer {
 	r, ok := errors.AsType[*refusal](err)
 	_, never := errors.AsType[wire.Unheard](err)
 	switch {
@@ -116,7 +190,7 @@ func (l *Lark) send(ctx context.Context, a *app, m im.Outgoing, kind string, con
 		return im.Answer{Outcome: im.Unknown}
 	case ok && slices.Contains(blocked, r.Code):
 		return im.Answer{Outcome: im.Refused, Reason: im.ReasonBlocked, Detail: r.detail()}
-	case never, ok && (r.passes() || slices.Contains(credentials, r.Code) || slices.Contains(disabled, r.Code) || slices.Contains(unready, r.Code)):
+	case never, ok && (r.passes() || r.ofApp()):
 		answer := im.Answer{Outcome: im.NotNow}
 		if ok {
 			answer.After = r.After

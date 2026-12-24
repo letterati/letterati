@@ -204,6 +204,7 @@ type ImOutgoing struct {
 	DueAt      time.Time
 	AskedAt    *time.Time
 	PlatformID string
+	FileID     *uuid.UUID
 }
 
 type Installation struct {

@@ -1,17 +1,21 @@
 package telegram
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/wire"
 )
 
 // Receive asks Telegram again and again for what came. The cursor is the first
@@ -50,7 +54,7 @@ func (t *Telegram) Receive(ctx context.Context, c im.Connection, take im.Take) e
 				return fmt.Errorf("telegram: read an update: %w", err)
 			}
 			next = max(next, u.ID+1)
-			if m, ok := incoming(u.Message); ok {
+			if m, ok := t.incoming(token, u.Message); ok {
 				came = append(came, m)
 			}
 		}
@@ -87,9 +91,78 @@ var contents = []string{
 	"rich_message", "sticker", "story", "venue", "video", "video_note", "voice",
 }
 
+// attached is a file in a message. Which one it is says the field that has it.
+type attached struct {
+	ID     string `json:"file_id"`
+	Name   string `json:"file_name"`
+	Size   int64  `json:"file_size"`
+	Width  int64  `json:"width"`
+	Height int64  `json:"height"`
+}
+
+// of is the file of a message, or nil. A photo comes in several sizes, of which
+// this is the biggest.
+func (t *Telegram) of(token string, has map[string]json.RawMessage) []im.Attachment {
+	var sizes []attached
+	if json.Unmarshal(has["photo"], &sizes) != nil || len(sizes) == 0 {
+		// One that moves is a document as well.
+		for _, field := range []string{"animation", "document", "video", "audio", "voice", "video_note"} {
+			var f attached
+			if json.Unmarshal(has[field], &f) == nil {
+				sizes = []attached{f}
+				break
+			}
+		}
+	}
+	if len(sizes) == 0 {
+		return nil
+	}
+	f := slices.MaxFunc(sizes, func(a, b attached) int { return cmp.Compare(a.Width*a.Height, b.Width*b.Height) })
+	if f.ID == "" {
+		return nil
+	}
+	return []im.Attachment{{Name: f.Name, Open: func(ctx context.Context) (io.ReadCloser, int64, error) { return t.open(ctx, token, f) }}}
+}
+
+// open begins to fetch a file. Telegram first has to be asked where it is, and
+// the token is in that address as well.
+func (t *Telegram) open(ctx context.Context, token string, f attached) (io.ReadCloser, int64, error) {
+	if f.Size > maxFetch {
+		return nil, 0, im.ErrTooBig
+	}
+	var at struct {
+		Path string `json:"file_path"`
+	}
+	err := t.call(ctx, token, "getFile", map[string]string{"file_id": f.ID}, &at)
+	if r, ok := errors.AsType[*refusal](err); ok && r.Code == http.StatusBadRequest {
+		switch {
+		case strings.Contains(r.Description, "too big"):
+			return nil, 0, im.ErrTooBig
+		case !strings.Contains(r.Description, "temporarily unavailable"):
+			return nil, 0, fmt.Errorf("%w: %w", im.ErrNoFile, r)
+		}
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	address := t.api + "/file/bot" + token + "/" + (&url.URL{Path: at.Path}).EscapedPath()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, 0, errors.New("telegram: the address of a file is not valid")
+	}
+	res, body, err := wire.Load(t.http, req, maxAnswer, token)
+	if err != nil {
+		return nil, 0, fmt.Errorf("telegram: fetch a file: %w", err)
+	}
+	if body == nil {
+		return nil, 0, fmt.Errorf("telegram: fetch a file: %s", res.Status)
+	}
+	return body, res.Size, nil
+}
+
 // incoming reads a message that somebody wrote to the bot alone. It reports false
 // for everything else.
-func incoming(raw json.RawMessage) (im.Incoming, bool) {
+func (t *Telegram) incoming(token string, raw json.RawMessage) (im.Incoming, bool) {
 	var m struct {
 		ID   int64 `json:"message_id"`
 		Date int64 `json:"date"`
@@ -99,6 +172,7 @@ func incoming(raw json.RawMessage) (im.Incoming, bool) {
 			Type string `json:"type"`
 		} `json:"chat"`
 		Text    string          `json:"text"`
+		Caption string          `json:"caption"`
 		Group   string          `json:"media_group_id"`
 		Forward json.RawMessage `json:"forward_origin"`
 	}
@@ -110,6 +184,12 @@ func incoming(raw json.RawMessage) (im.Incoming, bool) {
 	in := im.Incoming{
 		ID: fmt.Sprintf("%d:%d", m.Chat.ID, m.ID), At: time.Unix(m.Date, 0), Text: m.Text, Group: m.Group,
 		From: im.Person{ID: strconv.FormatInt(m.From.ID, 10), Name: m.From.name(), Handle: m.From.Username},
+	}
+	if m.Forward == nil && m.Text == "" {
+		if in.Files = t.of(token, has); in.Files != nil {
+			in.Text = m.Caption
+			return in, true
+		}
 	}
 	if m.Forward != nil || m.Text == "" {
 		in.Text, in.Other = "", true

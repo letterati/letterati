@@ -248,8 +248,8 @@ func (v Voice) Messaging(on []im.Platform) string {
 	return v.write("messaging", words{Platforms: on})
 }
 
-// Sent tells the agent where something goes that it said, and what becomes of the
-// files that went with it.
+// Sent tells the agent where something goes that it said, and which files do not,
+// since the platform does not take them.
 func (v Voice) Sent(r im.Route, files []events.File) string {
 	return v.write("said_where", words{Route: r, Files: files})
 }

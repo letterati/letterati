@@ -4,12 +4,14 @@ package imtest
 
 import (
 	"context"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 )
 
@@ -21,6 +23,8 @@ type Platform struct {
 	// Pushes says that it hands on what nobody has taken yet, and once more after
 	// Again; otherwise it is asked for what follows a cursor.
 	Pushes bool
+	// Hold is called before a file is read that is sent, and may take its time.
+	Hold func(ctx context.Context)
 
 	mu      sync.Mutex
 	bots    map[string]*bot
@@ -34,7 +38,8 @@ type bot struct {
 	came  []im.Incoming
 	taken int
 	sent  []im.Outgoing
-	used  []string // the credentials it received with
+	files map[string]string // what was in those sent, by key
+	used  []string          // the credentials it received with
 }
 
 // Name is what it is called.
@@ -109,8 +114,36 @@ func (p *Platform) Receive(ctx context.Context, c im.Connection, take im.Take) e
 	}
 }
 
-// Send takes a message, unless it was told to answer otherwise.
-func (p *Platform) Send(_ context.Context, c im.Connection, m im.Outgoing) im.Answer {
+// File is one that somebody sends along, with what is in it. Its size is only
+// known once all of it has come.
+func File(name, content string) im.Attachment {
+	return im.Attachment{Name: name, Open: func(context.Context) (io.ReadCloser, int64, error) {
+		return io.NopCloser(strings.NewReader(content)), -1, nil
+	}}
+}
+
+// Send takes a message, unless it was told to answer otherwise. A file that cannot
+// be read has not arrived.
+func (p *Platform) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.Answer {
+	content := ""
+	if m.File != nil {
+		if p.Hold != nil {
+			p.Hold(ctx)
+		}
+		body, err := m.File.Open(ctx)
+		if err == nil {
+			var raw []byte
+			raw, err = io.ReadAll(body)
+			_ = body.Close()
+			content = string(raw)
+		}
+		if err != nil || ctx.Err() != nil {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			p.tried++
+			return im.Answer{Outcome: im.NotNow}
+		}
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.tried++
@@ -131,6 +164,12 @@ func (p *Platform) Send(_ context.Context, c im.Connection, m im.Outgoing) im.An
 		}
 	}
 	b.sent = append(b.sent, m)
+	if m.File != nil {
+		if b.files == nil {
+			b.files = map[string]string{}
+		}
+		b.files[m.Key] = content
+	}
 	a.ID = strconv.Itoa(len(b.sent) - 1)
 	return a
 }
@@ -176,6 +215,13 @@ func (p *Platform) Sent(account string) []im.Outgoing {
 	return append([]im.Outgoing(nil), p.of(account).sent...)
 }
 
+// Content is what was in a file that a bot has sent.
+func (p *Platform) Content(account string, m im.Outgoing) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.of(account).files[m.Key]
+}
+
 // Greeted reports whether somebody whom it was known to be from the start was
 // told that they are paired, and forgets that it was sent: most tests are about
 // what comes after.
@@ -200,8 +246,10 @@ func (p *Platform) Used(account string) []string {
 }
 
 // Two are platforms that differ in all they may: one that is asked and cannot
-// tell a message that is sent again, and one that pushes and can.
+// tell a message that is sent again, and one that pushes and can. Neither takes a
+// file of more than a hundred bytes.
 func Two() (carrier, pigeon *Platform) {
-	return &Platform{Called: "Carrier", Limit: im.Limits{Text: 40, Size: func(s string) int { return len([]rune(s)) }}},
-		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Repeat: time.Hour}}
+	small := func(f events.File) bool { return f.Size <= 100 }
+	return &Platform{Called: "Carrier", Limit: im.Limits{Text: 40, Size: func(s string) int { return len([]rune(s)) }, Takes: small}},
+		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Takes: small, Repeat: time.Hour}}
 }

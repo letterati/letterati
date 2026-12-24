@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/wire"
 )
 
 const (
@@ -22,7 +24,7 @@ const (
 	// Lark says in what order messages came, but not that they can be read in it
 	// at once.
 	again = 10 * time.Minute
-	// ahead is how many frames may come while earlier ones are taken in.
+	// ahead is how many frames may wait while earlier ones are taken in.
 	ahead = 256
 )
 
@@ -95,22 +97,52 @@ func (l *Lark) Receive(ctx context.Context, c im.Connection, take im.Take) error
 	if err := s.ping(ctx); err != nil {
 		return err
 	}
+	// Only one thing is taken in at a time, beside this loop: with a file it may be
+	// long, and Lark has to hear of us meanwhile.
+	var busy chan error
+	begin := func(what func(context.Context) error) {
+		done := make(chan error, 1)
+		busy = done
+		go func() { done <- what(ctx) }()
+	}
+	defer func() {
+		cancel()
+		if busy != nil {
+			<-busy
+		}
+	}()
 	heard, next := l.clock.Now(), l.clock.After(s.every)
 	found := a.found
 	if at.chat != "" {
 		found = nil
-		if err := r.catchUp(ctx); err != nil {
-			return err
-		}
-	} else if err := take(ctx, nil, ""); err != nil {
-		return err
+		begin(r.catchUp)
+	} else {
+		begin(func(ctx context.Context) error { return take(ctx, nil, "") })
 	}
+	var waiting []frame
 	for {
+		if busy == nil && len(waiting) > 0 {
+			f := waiting[0]
+			waiting = waiting[1:]
+			begin(func(ctx context.Context) error { return r.frame(ctx, f) })
+		}
+		// No more come in than can wait, and the chat is looked for in between.
+		from, known := came, found
+		if len(waiting) == ahead {
+			from = nil
+		}
+		if busy != nil {
+			known = nil
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case err := <-broken:
 			return err
+		case err := <-busy:
+			if busy = nil; err != nil {
+				return err
+			}
 		case <-next:
 			// Frames that wait here have come.
 			if len(came) == 0 && l.clock.Now().Sub(heard) >= s.every+grace {
@@ -120,16 +152,14 @@ func (l *Lark) Receive(ctx context.Context, c im.Connection, take im.Take) error
 				return err
 			}
 			next = l.clock.After(s.every)
-		case <-found:
+		case <-known:
 			// The first message was sent there, which is how its id became known.
 			found = nil
 			if r.place.chat == "" {
 				r.place.chat = a.chat
-				if err := r.catchUp(ctx); err != nil {
-					return err
-				}
+				begin(r.catchUp)
 			}
-		case f := <-came:
+		case f := <-from:
 			heard = l.clock.Now()
 			if f.method == control {
 				if every, ok := tuned(f.payload); ok && f.headers["type"] == "pong" {
@@ -137,9 +167,7 @@ func (l *Lark) Receive(ctx context.Context, c im.Connection, take im.Take) error
 				}
 				continue
 			}
-			if err := r.frame(ctx, f); err != nil {
-				return err
-			}
+			waiting = append(waiting, f)
 		}
 	}
 }
@@ -224,9 +252,17 @@ func (r *receiver) hear(ctx context.Context, all []message) error {
 	for _, m := range all {
 		at, _ := strconv.ParseInt(m.Created, 10, 64)
 		r.place.time = max(r.place.time, at)
-		in, ok := m.read()
+		var files []im.Attachment
+		in, ok := m.read(func(kind, key, name string) {
+			files = append(files, im.Attachment{Name: name, Open: func(ctx context.Context) (io.ReadCloser, int64, error) {
+				return r.l.open(ctx, r.app, m.ID, kind, key)
+			}})
+		})
 		if !ok || m.ID == "" {
 			continue
+		}
+		if !in.Other {
+			in.Files = files
 		}
 		in.ID, in.At, in.From = m.ID, r.l.clock.Now(), im.Person{ID: r.app.User}
 		if at > 0 {
@@ -235,6 +271,41 @@ func (r *receiver) hear(ctx context.Context, all []message) error {
 		came = append(came, in)
 	}
 	return r.take(ctx, came, r.place.String())
+}
+
+// open begins to fetch a file of a message.
+func (l *Lark) open(ctx context.Context, a *app, message, kind, key string) (body io.ReadCloser, size int64, err error) {
+	address := l.at(a.Brand.open()) + "/open-apis/im/v1/messages/" + url.PathEscape(message) + "/resources/" + url.PathEscape(key) + "?type=" + kind
+	err = l.as(ctx, a, func(token string) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+		if err != nil {
+			return errors.New("the address is not valid")
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, file, err := wire.Load(l.http, req, maxAnswer, a.Secret, token)
+		switch {
+		case err != nil:
+			return err
+		case file == nil:
+			if err := refused(res, a.Secret, token); err != nil {
+				return err
+			}
+			return errors.New("it came with " + res.Status)
+		}
+		body, size = file, res.Size
+		return nil
+	})
+	if err == nil {
+		return body, size, nil
+	}
+	r, ok := errors.AsType[*refusal](err)
+	switch {
+	case ok && r.Code == tooBig:
+		return nil, 0, im.ErrTooBig
+	case ok && !r.passes() && !r.ofApp():
+		return nil, 0, fmt.Errorf("%w: %w", im.ErrNoFile, r)
+	}
+	return nil, 0, fmt.Errorf("lark: fetch a file: %w", err)
 }
 
 // catchUp takes in what the chat has since a little before the place.

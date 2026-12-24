@@ -110,18 +110,21 @@
 {{define "messaging_rules"}}在哪里说都是同一个对话，就是这个：
 - {{template "user" .}}在那边写的话会到这里来，开头标着发自哪里。
 - 你说的话，网页上全都看得到。还发到哪里由核心决定，say 的结果会告诉你。你回应的那几条消息里，最新的一条发自哪个平台，就也发到哪个平台。其他的话，包括你自己主动说的，{{template "user" .}}在网页前时只在网页上，不在时也发到一个平台：{{template "user" .}}为这种时候选定的那个；没有选定，就是{{template "user" .}}最近一次说话的那个；还没在哪个平台上说过话，就是最后配对的那个。
-- 两边都只能传文字，图片和文件不行。你用 say 发的文件在网页上，平台那边由核心写明文件名，说明要到网页上看。聊天室里说的只在网页上。{{end}}
+- 图片和文件两边也都能传。对平台来说太大的文件只在网页上，核心会在那边写明。你说的有哪些没有送到，会告诉你。聊天室里说的只在网页上。{{end}}
 
 {{define "im"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
 {{with .IM}}{{if eq .What "connected"}}你在 {{plain .Via.Name}} 上有 bot 了：{{.Bot}}，以后{{template "user" $}}也可以在那边和你说话。{{template "user" $}}还没有和它配对，在那之前两边的话都过不去。
 {{- else if eq .What "paired"}}{{template "user" $}}在 {{plain .Via.Name}} 上和你的 bot {{.Bot}} 配对了{{with .User}}，用的账号是 {{.}}{{end}}，以后也可以在那边和你说话。{{template "messaging_rules" $}}
 {{- else if eq .What "unpaired"}}{{template "user" $}}在 {{plain .Via.Name}} 上和你的 bot {{.Bot}} 解除了配对，那边的话过不来，也发不过去了。
 {{- else if eq .What "disconnected"}}你在 {{plain .Via.Name}} 上的 bot {{.Bot}} 断开了，那边的话过不来，也发不过去了。
-{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{plain .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{plain .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」。{{template "im_reason" .}}网页上有这条，但{{template "user" $}}可能还没看到。要是现在还要紧，下次说话时再提。
+{{- else}}{{if .File}}{{if eq .Reason "unknown"}}你发的一个文件，不确定有没有发到 {{plain .Via.Name}}{{else}}你发的一个文件没有发到 {{plain .Via.Name}}{{end}}：「{{plain .File}}」
+{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{plain .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{plain .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{template "im_reason" .}}{{if ne .Reason "gone"}}网页上有，但{{template "user" $}}可能还没看到。{{end}}要是现在还要紧，下次说话时再提。
 {{- end}}{{if .Unsent}}你说过的话里还有 {{.Unsent}} 条没来得及发到那边，只在网页上。{{end}}{{end}}{{end}}
 {{define "im_reason"}}{{if eq .Reason "blocked"}}那边屏蔽了你的 bot，或者账号已经不在了。
 {{- else if eq .Reason "late"}}试了一整天都没能发出去。
 {{- else if eq .Reason "unpaired"}}那时已经没有人和你的 bot 配对。
+{{- else if eq .Reason "unallowed"}}你在那边的 bot 没有发文件的权限，网页上写着怎么改。
+{{- else if eq .Reason "gone"}}核心的存储里已经没有它了，网页上也没有。
 {{- else if eq .Reason "rejected"}}平台没有接受{{if .Detail}}（「{{.Detail}}」）{{end}}。
 {{- else}}发出去以后没有收到答复。不会再发一次，免得那边出现两条。{{end}}{{end}}
 
@@ -164,7 +167,7 @@
 {{define "say_unsent"}}没有说：文件都能发出去，消息才会发。{{end}}
 {{define "said"}}已经说了，{{template "user" .}}看得到。不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "said_where"}}{{with .Route}}
-{{- if .Via}}已经说了，{{if .Away}}{{template "user" $}}现在不在网页前，所以也正在发到 {{plain .Platform}}。{{else}}正在发到 {{plain .Platform}} 给{{template "user" $}}，网页上也有。{{end}}{{if $.Files}}文件本身只在网页上，{{plain .Platform}} 那边由核心写明文件名，说明要到网页上看。{{end}}{{if .Stuck}}现在连不通 {{plain .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
+{{- if .Via}}已经说了，{{if .Away}}{{template "user" $}}现在不在网页前，所以也正在发到 {{plain .Platform}}。{{else}}正在发到 {{plain .Platform}} 给{{template "user" $}}，网页上也有。{{end}}{{if $.Files}}{{plain .Platform}} 收不了{{range $f := $.Files}}「{{plain $f.Name}}」{{end}}，只在网页上，核心会在那边写明。{{end}}{{if .Stuck}}现在连不通 {{plain .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
 {{- else if eq .Why "web"}}已经说了，只在网页上，{{template "user" $}}现在就在网页前。
 {{- else if eq .Why "unpaired"}}已经说了，只在网页上：{{template "user" $}}还没有和你在 {{plain .Platform}} 上的 bot 配对。
 {{- else}}已经说了，只在网页上：你在 {{plain .Platform}} 上已经没有 bot 了。

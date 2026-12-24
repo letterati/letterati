@@ -160,7 +160,7 @@ func (w *world) run() {
 	}
 	w.im, w.pages = nil, presence.New(presence.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell})
 	if w.adapters != nil {
-		w.im = im.New(im.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Presence: w.pages, Adapters: w.adapters})
+		w.im = im.New(im.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Files: kept, Presence: w.pages, Adapters: w.adapters})
 	}
 	w.runner = wake.New(wake.Options{
 		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
