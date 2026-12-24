@@ -26,6 +26,7 @@ type Config struct {
 	Server   Server   `toml:"server"`
 	Database Database `toml:"database"`
 	Secrets  Secrets  `toml:"secrets"`
+	Telegram Telegram `toml:"telegram"`
 }
 
 // Server configures the HTTP listener for the Web UI and its API.
@@ -46,9 +47,16 @@ type Secrets struct {
 	KeyFile string `toml:"key_file"`
 }
 
+// Telegram configures how bots reach Telegram.
+type Telegram struct {
+	// API is where the Bot API answers. Another address than Telegram's own is a
+	// Bot API server that somebody runs themselves; it is told the bots' tokens.
+	API string `toml:"api"`
+}
+
 // Default returns the configuration used when nothing overrides it.
 func Default() Config {
-	return Config{Server: Server{Listen: "127.0.0.1:7880"}, Secrets: Secrets{KeyFile: "letterati.key"}}
+	return Config{Server: Server{Listen: "127.0.0.1:7880"}, Secrets: Secrets{KeyFile: "letterati.key"}, Telegram: Telegram{API: "https://api.telegram.org"}}
 }
 
 // Flags binds the config flags to a flag set. Call Load after parsing.
@@ -58,6 +66,7 @@ type Flags struct {
 	listen     string
 	dbURL      string
 	keyFile    string
+	telegram   string
 }
 
 // Bind registers the shared flags on fs.
@@ -67,6 +76,7 @@ func Bind(fs *flag.FlagSet) *Flags {
 	fs.StringVar(&f.dbURL, "database-url", "", "Postgres connection URL")
 	fs.StringVar(&f.listen, "listen", "", "address to listen on (default 127.0.0.1:7880)")
 	fs.StringVar(&f.keyFile, "key-file", "", "file with the encryption key (default letterati.key)")
+	fs.StringVar(&f.telegram, "telegram-api", "", "address of the Telegram Bot API (default https://api.telegram.org)")
 	return f
 }
 
@@ -99,6 +109,8 @@ func (f *Flags) Load() (Config, error) {
 			cfg.Database.URL = f.dbURL
 		case "key-file":
 			cfg.Secrets.KeyFile = f.keyFile
+		case "telegram-api":
+			cfg.Telegram.API = f.telegram
 		}
 	})
 	return cfg, cfg.Validate()
@@ -115,6 +127,9 @@ func (c Config) Validate() error {
 	}
 	if _, _, err := net.SplitHostPort(c.Server.Listen); err != nil {
 		errs = append(errs, fmt.Errorf("server.listen: %w", err))
+	}
+	if u, err := url.Parse(c.Telegram.API); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		errs = append(errs, errors.New("telegram.api must be an http:// or https:// URL"))
 	}
 	return errors.Join(errs...)
 }
