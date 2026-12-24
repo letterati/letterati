@@ -159,6 +159,49 @@ test("a compatible provider is given by its address, and its model by its name",
   server.close()
 })
 
+test("a letter waits while a compatible provider is connected beside it", async ({ page }) => {
+  const { server, load } = computer()
+  load()
+  await new Promise<void>((done) => {
+    server.listen(0, "127.0.0.1", done)
+  })
+  // It does not arrive: the tests after this one begin with nobody there.
+  const letters: unknown[] = []
+  await page.route("**/letterati.v1.AgentService/WriteFirstLetter", (route) => {
+    letters.push(route.request().postDataJSON())
+    return route.abort()
+  })
+  await page.goto("/")
+  await page.getByLabel("Its name").fill("Ferney")
+  await page.getByRole("button", { name: "Wake it" }).click()
+  await expect(page.getByText("Connect a model first")).toBeVisible()
+
+  await page.getByRole("button", { name: "OpenAI-compatible API" }).click()
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused()
+  await page.getByLabel("Name", { exact: true }).fill("My computer")
+  const { port } = server.address() as AddressInfo
+  await page.getByLabel("API address").fill(`http://127.0.0.1:${port}/v1`)
+  await page.getByRole("button", { name: "Connect", exact: true }).click()
+
+  const model = page.getByRole("combobox", { name: "Model" })
+  await expect(model).toBeFocused()
+  await model.fill("mute:2b")
+  await model.press("Enter")
+  await expect(page.getByText("This model did not call a tool")).toBeVisible()
+  expect(letters).toEqual([])
+  await model.fill("swift:7b")
+  await model.press("Enter")
+  await expect.poll(() => letters).toEqual([expect.objectContaining({ letter: { to: "Ferney" } })])
+
+  await page.goto("/admin/models")
+  const row = page.getByRole("group", { name: "My computer" })
+  await row.getByRole("button", { name: "Disconnect" }).click()
+  await row.getByRole("button", { name: "Disconnect My computer" }).click()
+  await expect(page.getByText("Connect a provider first")).toBeVisible()
+  await page.evaluate(() => localStorage.removeItem("letterati.letters"))
+  server.close()
+})
+
 test("what searches the web is chosen among the models that can", async ({ page }) => {
   await page.goto("/admin/models")
   const connect = async (name: string) => {

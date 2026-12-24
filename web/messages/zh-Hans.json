@@ -108,7 +108,7 @@
   "first_again": "重试",
   "first_other_model": "连接其他服务商",
   "first_chatgpt": "使用 ChatGPT 订阅",
-  "first_key_note": "API 密钥支持 Anthropic、OpenAI、Gemini 和 OpenRouter，按用量计费。",
+  "first_key_note": "API 密钥支持 Anthropic、OpenAI、Gemini 和 OpenRouter，按用量计费。DeepSeek、自己电脑上的模型等，用 OpenAI 兼容接口。",
   "first_answer": "回它一句……",
   "first_speak": "你先说一句……",
   "chat_say": "想和{name}说什么……",

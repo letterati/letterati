@@ -10,7 +10,7 @@ import {
   tryModel,
   useModels,
 } from "@/lib/models"
-import { ChatGPT, Key, ModelPicker, Offers, Why } from "@/models"
+import { ChatGPT, Compatible, Key, ModelPicker, Offers, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 import { FieldLabel } from "@/ui/field"
@@ -58,8 +58,9 @@ export function FirstModel({
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const { data, error } = useModels()
-  const [way, setWay] = useState<"login" | "key">()
+  const [way, setWay] = useState<"login" | "key" | "compatible">()
   const [other, setOther] = useState(false)
+  const [naming, setNaming] = useState(false)
   const { allowed, ready } = own
   const wants = !!trouble || (held && !ready)
   const connected = data?.providers.filter((p) => p.connected).map((p) => p.id) ?? []
@@ -92,6 +93,16 @@ export function FirstModel({
     [allowed],
   )
   const useLogin = useCallback(() => use("chatgpt"), [use])
+  // Such a server suggests nothing, and may not even say what it has: the
+  // model is for the user to name, in the field that is there from then on.
+  const name = () => {
+    setWay(undefined)
+    setOther(false)
+    setNaming(true)
+  }
+  useEffect(() => {
+    if (naming) box.current?.querySelector("input")?.focus()
+  }, [naming])
 
   return (
     <section
@@ -116,7 +127,7 @@ export function FirstModel({
         }
         label={
           connected.length > 0 ? (
-            <label htmlFor={id} className="text-muted-foreground">
+            <label htmlFor={id} className={wants ? "text-waiting" : "text-muted-foreground"}>
               {m.models_model()}
             </label>
           ) : (
@@ -154,12 +165,25 @@ export function FirstModel({
               <KeyRound />
               {m.key_label()}
             </Button>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              onClick={() => {
+                setWay("compatible")
+                setNaming(false)
+              }}
+            >
+              {m.compatible_new()}
+            </Button>
           </div>
           <p className="label text-pretty text-muted-foreground">{m.first_key_note()}</p>
         </div>
       )}
       {way === "login" && <ChatGPT close={close} connected={useLogin} />}
       {way === "key" && <AnyKey close={close} connected={use} />}
+      {way === "compatible" && data && (
+        <Compatible least={data.smallestContext} close={close} connected={name} />
+      )}
     </section>
   )
 }
