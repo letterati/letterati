@@ -63,6 +63,8 @@ type App struct {
 	sent    []Sent
 	keys    map[string]int
 	lines   []*line
+	// opening is held while a socket is being accepted.
+	opening sync.RWMutex
 	acked   []string
 }
 
@@ -164,7 +166,8 @@ func HangUp(w http.ResponseWriter, _ *http.Request) {
 
 // Lose does what is asked, and ends the connection without an answer.
 func (s *Server) Lose(w http.ResponseWriter, r *http.Request) {
-	s.ServeHTTP(httptest.NewRecorder(), r)
+	// Not by ServeHTTP: what Next has is for the questions after this one.
+	s.answer(httptest.NewRecorder(), r)
 	HangUp(w, r)
 }
 
@@ -270,13 +273,22 @@ func (a *App) Acked() []string {
 
 // Lines is how many sockets it has.
 func (a *App) Lines() int {
+	a.opened()
 	a.s.mu.Lock()
 	defer a.s.mu.Unlock()
 	return len(a.lines)
 }
 
+// opened waits for the sockets that the adapter may know of already, while they
+// are not among the lines yet.
+func (a *App) opened() {
+	a.opening.Lock()
+	defer a.opening.Unlock()
+}
+
 // Drop closes its sockets.
 func (a *App) Drop() {
+	a.opened()
 	a.s.mu.Lock()
 	all := a.lines
 	a.lines = nil
@@ -335,6 +347,7 @@ func (a *App) Push(m Message, chat string, frames int) {
 
 // Raw sends an event as it is given.
 func (a *App) Raw(id string, raw []byte, frames int) {
+	a.opened()
 	a.s.mu.Lock()
 	defer a.s.mu.Unlock()
 	if len(a.lines) == 0 || a.muted {
@@ -369,8 +382,7 @@ func (l *line) send(method uint64, headers map[string]string, payload []byte) {
 
 // ServeHTTP answers for all hosts.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	host, path, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	path = "/" + path
+	_, path := where(r)
 	s.mu.Lock()
 	s.asked[path]++
 	for _, of := range []string{r.Method + " " + path, path} {
@@ -382,6 +394,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.mu.Unlock()
+	s.answer(w, r)
+}
+
+// where is which host is asked, and for what.
+func where(r *http.Request) (host, path string) {
+	host, path, _ = strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	return host, "/" + path
+}
+
+func (s *Server) answer(w http.ResponseWriter, r *http.Request) {
+	host, path := where(r)
 	_ = r.ParseForm()
 	switch host {
 	case "accounts.feishu.cn", "accounts.larksuite.com":
@@ -581,12 +604,15 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	a.opening.RLock()
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
+		a.opening.RUnlock()
 		return
 	}
 	l := &line{conn: conn}
 	a.change(func() { a.lines = append(a.lines, l) })
+	a.opening.RUnlock()
 	defer a.change(func() { a.lines = slices.DeleteFunc(a.lines, func(o *line) bool { return o == l }) })
 	for {
 		_, raw, err := conn.Read(context.Background())
