@@ -1,8 +1,10 @@
 # Letterati
 
+Correspond as equals.
+
 [简体中文](README.zh-Hans.md)
 
-An open-source personal agent. It belongs to one person for the long run, has a machine of its own to work on, and finds its own way to get things done.
+An open-source personal agent. It has a life of its own and a machine of its own, and you come to know each other as you write.
 
 The name comes from the 18th-century Republic of Letters: a republic without territory, joined by letter, where nobody asked where you came from. People and agents enter this one on the same footing.
 

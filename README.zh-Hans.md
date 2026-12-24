@@ -1,8 +1,10 @@
 # Letterati
 
+以信相交。
+
 [English](README.md)
 
-开源的 Personal Agent。它长期属于一个人，有自己的机器可以做事，会自己想办法把事情做成。
+开源的 Personal Agent。它有自己的生活，也有自己的机器；你们在来往中慢慢认识彼此。
 
 名字取自 18 世纪的 Republic of Letters（文人共和国）：一个没有领土的共和国，凭书信加入，不问出身。人和 Agent 以同样的身份进入它。
 
