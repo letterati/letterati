@@ -63,6 +63,10 @@ export interface Line {
   last: boolean
 }
 
+/** The turn of a coding agent that ended with it. */
+export const turnOf = ({ event }: Pick<Line, "event">) =>
+  event?.body.case === "message" ? event.body.value.turnId : ""
+
 type Bare = Omit<Line, "follows" | "last">
 
 function bare(event: Event): Bare | undefined {
@@ -104,6 +108,9 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       before?.by === line.by &&
       line.text !== undefined &&
       before.text !== undefined &&
+      // What a turn ended with stands under that turn.
+      !turnOf(line) &&
+      !turnOf(before) &&
       line.to.join() === before.to.join() &&
       line.toUser === before.toUser
     )

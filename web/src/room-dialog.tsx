@@ -8,6 +8,7 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { CodingAgent } from "@rpc/letterati/v1/coding_agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
+import { personOf } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
 import { api, refreshArchived } from "@/lib/rooms"
 import { Why } from "@/models"
@@ -80,11 +81,8 @@ export function RoomDialog({
           <X />
         </DialogClose>
         <Topic key={room.topic} room={room} />
-        {room.codingAgent ? (
-          <Where coding={room.codingAgent} name={people[0]!.name} />
-        ) : (
-          <People room={room} people={people} agents={agents} />
-        )}
+        <People room={room} people={people} agents={agents} />
+        {room.codingAgent && <Where coding={room.codingAgent} />}
         {!archived && <PutAway room={room} />}
       </DialogContent>
     </Dialog>
@@ -135,10 +133,9 @@ function Topic({ room }: { room: Room }) {
   )
 }
 
-/** Who works there and where, which stays as it is for good. */
-const Where = ({ coding, name }: { coding: CodingAgent; name: string }) => (
+/** Where a coding agent works, which stays as it is for good. */
+const Where = ({ coding }: { coding: CodingAgent }) => (
   <section aria-label={m.coding_where()} className="border bg-card">
-    <Line label={m.room_who()}>{name}</Line>
     <Line label={m.coding_space()}>
       {coding.spaceId ? (
         <Link
@@ -162,7 +159,12 @@ function People({ room, people, agents }: { room: Room; people: Person[]; agents
   const [asked, setAsked] = useState<string>()
   const remove = useChange((agentId: string) => api.remove({ roomId: room.id, agentId }))
   const invite = useChange((agentId: string) => api.invite({ roomId: room.id, agentId }))
-  const others = agents.filter((a) => a.awake && !people.some((p) => p.id === a.id))
+  const { codingAgent: coding, members } = room
+  // Without its Space the room is only there to be read.
+  const over = !!coding && !coding.spaceId
+  const others = agents.filter((a) => a.awake && !over && !people.some((p) => p.id === a.id))
+  // A coding agent has room for one, and stays as long as the room does.
+  const full = !!coding && members.length > 0
   const busy = remove.isPending || invite.isPending
   return (
     <>
@@ -171,7 +173,7 @@ function People({ room, people, agents }: { room: Room; people: Person[]; agents
         {people.map((p) => (
           <li key={p.id} className="border-t first:border-t-0">
             <Someone person={p}>
-              {asked !== p.id && (
+              {asked !== p.id && p.id !== coding?.id && (
                 <Button
                   variant="ghost"
                   className="max-md:h-11"
@@ -208,7 +210,12 @@ function People({ room, people, agents }: { room: Room; people: Person[]; agents
           </li>
         ))}
       </List>
-      {others.length > 0 && (
+      {full && others.length > 0 && (
+        <p className="caption -mt-2 text-muted-foreground">
+          {m.coding_one_agent({ name: personOf(coding).name })}
+        </p>
+      )}
+      {!full && others.length > 0 && (
         <List title={m.room_others()}>
           {others.map((a) => (
             <li key={a.id} className="border-t first:border-t-0">
@@ -249,7 +256,7 @@ const List = ({ title, children }: { title: string; children: ReactNode }) => {
 const Someone = ({ person, children }: { person: Person; children: ReactNode }) => (
   <div className={`${lineOf} flex-nowrap px-3`}>
     <span className="flex min-w-0 items-center gap-2.5">
-      <Seal name={person.name} hue={person.hue} size={24} />
+      <Seal name={person.name} hue={person.hue} mark={person.mark} size={24} />
       <span className="truncate">{person.name}</span>
     </span>
     {children}

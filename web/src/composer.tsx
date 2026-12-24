@@ -30,6 +30,7 @@ export function Composer({
   hue,
   working = false,
   people = nobody,
+  shown = false,
   placeholder,
   from,
   fieldRef,
@@ -45,6 +46,9 @@ export function Composer({
   working?: boolean
   /** Those who can be named, where there are several. */
   people?: Person[]
+  /** Whether it says whom they go to when nobody is named, where that is not
+   * plain. */
+  shown?: boolean
   /** While nobody is named. */
   placeholder: string
   /** The portrait whose light runs down to the box, or those of several. */
@@ -53,7 +57,7 @@ export function Composer({
   fieldRef?: RefObject<HTMLTextAreaElement | null>
   /** Stands over the words, in the same frame. */
   above?: ReactNode
-  /** Stands at the foot of the box, where nobody can be named. */
+  /** Stands at the foot of the box. */
   tools?: ReactNode
   /** Says whether the words are on their way. False means that they are too
    * long, and nothing that they stay where they are. */
@@ -147,7 +151,8 @@ export function Composer({
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the keys are those of the field within
     <div
       ref={around}
-      className="w-full [&_textarea]:min-h-7!"
+      // Whom it goes to stands right over the words, below what else is there.
+      className="w-full [&_.lt-composer-above]:order-first [&_textarea]:min-h-7!"
       onKeyDownCapture={keys}
       onSelect={() => setCursor(field.current!.selectionStart)}
       onCompositionStart={() => {
@@ -204,7 +209,7 @@ export function Composer({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => choose(who)}
                 >
-                  <Seal name={who.name} hue={who.hue} size={22} />
+                  <Seal name={who.name} hue={who.hue} mark={who.mark} size={22} />
                   <span className="truncate">{who.name}</span>
                 </div>
               ))}
@@ -218,7 +223,7 @@ export function Composer({
         list={open && { id: list, active: `${list}-${at}` }}
         from={from}
         to={to.length > 0 ? to.map((p) => p.name) : name}
-        hideTo={to.length === 0}
+        hideTo={!shown && to.length === 0}
         hue={hue}
         working={working}
         value={text}
@@ -252,7 +257,7 @@ export function Composer({
               >
                 <AtSign />
               </Button>
-              {to.length > 0 && (
+              {to.length > 0 && to.map((p) => p.name).join() !== name && (
                 <Button
                   variant="ghost"
                   className="max-md:h-11 pointer-coarse:h-11"
@@ -262,9 +267,10 @@ export function Composer({
                   }}
                 >
                   <X />
-                  {m.room_name_nobody()}
+                  {m.room_name_nobody({ name })}
                 </Button>
               )}
+              {tools && <div className="flex min-w-32 flex-1">{tools}</div>}
             </>
           ) : (
             tools

@@ -82,3 +82,16 @@ test("what an earlier page sent counts as failed", () => {
   ])
   for (const bad of [null, "", "{", "{}", "null"]) expect(readOutbox(bad)).toEqual([])
 })
+
+test("what a turn ended with stands under the turn, and nothing goes on from it", () => {
+  const over = create(EventSchema, {
+    id: 2n,
+    agentId: "codex",
+    body: { case: "message", value: { text: "Done.", turnId: "t" } },
+  })
+  const all = lines(
+    [said(1, "One thing first.", "codex"), over, said(3, "And another.", "codex")],
+    [],
+  )
+  expect(all.map((l) => l.follows)).toEqual([false, false, false])
+})

@@ -22,8 +22,10 @@ const { Besides, Files, Sentence, Turn, Wanted } = await import("./turn")
 const who = { id: "codex", name: "Codex", hue: 160 }
 const room = { directory: "/srv/site", said: () => undefined }
 const text = (page: string) => page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")
-const turn = (init: object) =>
-  html(<Turn turn={create(CodingTurnSchema, init)} who={who} revision={1n} room={room} />)
+const turn = (init: object, props?: object) =>
+  html(
+    <Turn turn={create(CodingTurnSchema, init)} who={who} revision={1n} room={room} {...props} />,
+  )
 
 test("a turn that is over is one line, closed", () => {
   const over = {
@@ -41,6 +43,15 @@ test("a turn that is over is one line, closed", () => {
   expect(page).not.toContain("−")
   expect(text(turn({ ...over, state: State.STOPPED }))).toContain("Stopped 12 steps")
   expect(text(turn({ ...over, state: State.FAILED }))).toContain("Failed 12 steps")
+})
+
+test("among others its name stands there, and whom it answered", () => {
+  const over = { state: State.DONE, steps: 2 }
+  expect(text(turn(over, { named: true, to: ["Ferney", "you"] }))).toMatch(
+    /Codex To Ferney.*you 2 steps/,
+  )
+  expect(text(turn(over, { named: true, to: [] }))).toMatch(/Codex 2 steps/)
+  expect(text(turn(over))).not.toContain("To ")
 })
 
 test("where nothing was done there is nothing to open", () => {
