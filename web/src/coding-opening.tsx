@@ -3,7 +3,15 @@ import { type ReactNode, useState } from "react"
 
 import { Place, usePlace } from "@/coding-place"
 import { SettingsLine } from "@/coding-settings"
-import { asConfigured, choices, isMissing, openCoding, type Settings, vendors } from "@/lib/coding"
+import {
+  asConfigured,
+  choices,
+  isMissing,
+  lacks,
+  openCoding,
+  type Settings,
+  vendors,
+} from "@/lib/coding"
 import type { Kept } from "@/lib/files"
 import type { Person } from "@/lib/mention"
 import { short, whole } from "@/lib/path"
@@ -15,10 +23,8 @@ import { m } from "@/paraglide/messages"
 export interface CodingOpening {
   /** Where it is going to work, or who gives it the work; or else what is to be
    * chosen first. */
-  where: string
-  /** Asks for that. */
-  place: ReactNode
-  /** What it works with, for the foot of the box. */
+  where: ReactNode
+  /** Where it works and what it works with, for the foot of the box. */
   tools: ReactNode
   /** Opens the room. What keeps it from that is said at the place where it can
    * be changed, or else returned. */
@@ -36,6 +42,7 @@ export function useCodingOpening(
   changed: () => void,
 ): CodingOpening | undefined {
   const [wrong, setWrong] = useState<string>()
+  const [placing, setPlacing] = useState(false)
   const place = usePlace(vendor)
   if (!vendor) return undefined
   const who = vendors[vendor]!
@@ -46,40 +53,63 @@ export function useCodingOpening(
 
   const wrongly = (why: string) => {
     setWrong(why)
+    // There it can be put right.
+    setPlacing(true)
     return no()
   }
 
-  let where: string = m.coding_directory_none()
+  let where: ReactNode = m.coding_directory_none()
   if (wrong) where = wrong
   else if (!space) where = m.coding_choose_space()
-  else if (agent && (directory || !ready))
-    where = m.coding_hands_on({ agent: agent.name, name: who.name })
-  else if (!ready) where = m.coding_works_on({ space: space.place!.name })
+  else if (standing && !standing.failure && !ready)
+    where = (
+      <>
+        {lacks(standing)({ name: who.name, space: space.place!.name })}{" "}
+        <button
+          type="button"
+          className="text-primary underline underline-offset-3 outline-offset-2 outline-ring focus-visible:outline-2"
+          onClick={() => setPlacing(true)}
+        >
+          {m.coding_how()}
+        </button>
+      </>
+    )
+  else if (standing?.failure || place.looked.error)
+    where = m.coding_unclear({ name: who.name, space: space.place!.name })
+  else if (agent && directory) where = m.coding_hands_on({ agent: agent.name, name: who.name })
+  else if (!ready) where = m.coding_looking({ name: who.name, space: space.place!.name })
   else if (directory)
     where = m.coding_works_in({ space: space.place!.name, directory: plain(short(directory)) })
 
   return {
     where,
-    place: (
-      <Place
-        who={who}
-        place={place}
-        wrong={wrong}
-        changed={() => {
-          setWrong(undefined)
-          changed()
-        }}
-      />
-    ),
     tools: (
-      <SettingsLine
-        settings={settings}
-        choose={(to: Settings) =>
-          choices.change((now) => ({ ...now, settings: { ...now.settings, [vendor]: to } }))
-        }
-        standing={standing}
-        user={space?.place?.user}
-      />
+      <>
+        <Place
+          who={who}
+          place={place}
+          wrong={wrong}
+          changed={() => {
+            setWrong(undefined)
+            changed()
+          }}
+          open={placing}
+          setOpen={setPlacing}
+        />
+        {/* Where it cannot work yet there is nothing to choose. */}
+        {ready && (
+          <SettingsLine
+            vendor={who.vendor}
+            below
+            settings={settings}
+            choose={(to: Settings) =>
+              choices.change((now) => ({ ...now, settings: { ...now.settings, [vendor]: to } }))
+            }
+            standing={standing}
+            user={space?.place?.user}
+          />
+        )}
+      </>
     ),
     async open(id, text, files) {
       setWrong(undefined)

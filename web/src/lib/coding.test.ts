@@ -20,16 +20,22 @@ const { offered, readChoices, trouble } = await import("./coding")
 const { merge } = await import("./turns")
 
 test("what was chosen last is only taken as far as it makes sense", () => {
-  const none = { spaceId: "", directories: {}, settings: {} }
+  const none = { spaceId: "", directories: {}, settings: {}, models: {} }
   for (const kept of [null, "", "{", "null", "3", '{"directories":[],"settings":3}'])
     expect(readChoices(kept)).toEqual(none)
   const settings = { model: "m", effort: "", free: true }
-  const good = { spaceId: "s", directories: { s: "/srv" }, settings: { codex: settings } }
+  const good = {
+    spaceId: "s",
+    directories: { s: "/srv" },
+    settings: { codex: settings },
+    models: { pi: ["m"] },
+  }
   expect(readChoices(JSON.stringify(good))).toEqual(good)
   const odd = {
     ...good,
     directories: { s: "/srv", t: 3 },
     settings: { codex: settings, claude: null, other: { model: 1 } },
+    models: { pi: ["m", 3], codex: "m" },
   }
   expect(readChoices(JSON.stringify(odd))).toEqual(good)
 })

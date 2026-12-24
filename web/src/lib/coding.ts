@@ -41,6 +41,7 @@ export const vendors: Record<string, Person & { vendor: CodingVendor }> = {
     mark: marks.ring,
     hue: 285,
   },
+  pi: { id: "pi", vendor: CodingVendor.PI, name: "Pi", mark: marks.pi, hue: 225 },
 }
 
 /** The one in a room, by the id its words have. */
@@ -60,6 +61,8 @@ interface Choices {
   directories: Record<string, string>
   /** By the coding agent. */
   settings: Record<string, Settings>
+  /** The models chosen lately, by the coding agent, the latest first. */
+  models: Record<string, string[]>
 }
 
 const entries = (of: unknown) => Object.entries(of && typeof of === "object" ? of : {})
@@ -84,10 +87,48 @@ export function readChoices(kept: string | null): Choices {
           : [],
       ),
     ),
+    models: Object.fromEntries(
+      entries(found.models).flatMap(([id, used]) =>
+        Array.isArray(used) ? [[id, used.filter((u) => typeof u === "string")]] : [],
+      ),
+    ),
   }
 }
 
 export const choices = shared("letterati.coding", readChoices)
+
+/** Notes that a model was chosen. */
+export const chose = (vendor: string, model: string) =>
+  choices.change((now) => {
+    const others = (now.models[vendor] ?? []).filter((id) => id !== model)
+    return { ...now, models: { ...now.models, [vendor]: [model, ...others].slice(0, 5) } }
+  })
+
+/** Those through whom a coding agent reaches models, which it knows by an id.
+ * One that is not here is shown by that. */
+const providers: Record<string, string> = {
+  anthropic: "Anthropic",
+  cerebras: "Cerebras",
+  deepseek: "DeepSeek",
+  google: "Google",
+  groq: "Groq",
+  minimax: "MiniMax",
+  mistral: "Mistral",
+  moonshotai: "Moonshot AI",
+  openai: "OpenAI",
+  openrouter: "OpenRouter",
+  xai: "xAI",
+  zai: "Z.ai",
+}
+export const providerName = (id: string) => providers[id] ?? id
+
+/** What a coding agent lacks on a machine, in words. */
+export const lacks = ({ installed, vendor }: Pick<CodingStanding, "installed" | "vendor">) =>
+  !installed
+    ? m.coding_missing
+    : vendor === CodingVendor.PI
+      ? m.coding_no_models
+      : m.coding_signed_out
 
 /** Those one can work in: an agent's own are its private place. */
 export const offered = (spaces: Space[]) =>
@@ -152,10 +193,17 @@ export async function openCoding(request: {
 export function trouble(
   { kind }: CodingProblem,
   { name, space, directory }: { name: string; space: string; directory: string },
+  vendor?: CodingVendor,
 ): { text: string; todo: string } {
   switch (kind) {
     case Problem.SIGNED_OUT:
-      return { text: m.coding_signed_out({ name, space }), todo: m.coding_signed_out_do() }
+      return {
+        text: (vendor === CodingVendor.PI ? m.coding_no_models : m.coding_signed_out)({
+          name,
+          space,
+        }),
+        todo: m.coding_signed_out_do(),
+      }
     case Problem.MISSING:
       return { text: m.coding_missing({ name, space }), todo: m.coding_missing_do() }
     case Problem.LIMIT:

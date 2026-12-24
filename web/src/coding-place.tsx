@@ -1,11 +1,14 @@
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
+import { Folder } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
-import { Command } from "@/command"
+import { Menu } from "@/coding-menu"
+import { Steps } from "@/coding-steps"
 import { Directory } from "@/directory"
-import { choices, lookAgain, offered, standingOf, useStandings, vendors } from "@/lib/coding"
+import { choices, lacks, lookAgain, offered, standingOf, useStandings, vendors } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
+import { last } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import { useSpaces } from "@/lib/spaces"
 import { Why } from "@/models"
@@ -40,12 +43,15 @@ export function usePlace(vendor: string | undefined) {
 
 export type CodingPlace = ReturnType<typeof usePlace>
 
-/** Asks for the machine, then for the directory on it. */
+/** Where it works, at the foot of the box one writes in. It opens to choose the
+ * machine and the directory on it, or to say what is still to be done there. */
 export function Place({
   who,
   place: { spaces, failed, space, looked, standing, ready, directory },
   wrong,
   changed,
+  open,
+  setOpen,
 }: {
   who: Person
   place: CodingPlace
@@ -53,76 +59,126 @@ export function Place({
   wrong?: string
   /** Something else was chosen. */
   changed(): void
+  open: boolean
+  setOpen(open: boolean): void
 }) {
-  if (failed) return <Why reason={{ text: m.spaces_failed() }} />
-  if (!spaces) return null
-  if (spaces.length === 0)
-    return <Nowhere text={m.coding_no_space()}>{m.coding_connect_space()}</Nowhere>
-  const none = !spaces.some((s) => s.state === SpaceState.CONNECTED)
+  if (!spaces && !failed) return null
+  const none = !spaces?.some((s) => s.state === SpaceState.CONNECTED)
+  const others = (looked.data?.recent ?? []).filter((path) => path !== directory)
+  const go = (path: string) => {
+    changed()
+    choices.change((now) => ({
+      ...now,
+      directories: { ...now.directories, [space!.id]: path },
+    }))
+  }
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-        <span id="space" className="label">
-          {m.coding_space()}
-        </span>
-        <ToggleGroup
-          aria-labelledby="space"
-          variant="outline"
-          className="w-full flex-wrap"
-          value={space ? [space.id] : []}
-          // Pressing the chosen one again would leave none.
-          onValueChange={([next]) => {
-            if (!next) return
-            changed()
-            choices.change((now) => ({ ...now, spaceId: next }))
-          }}
-        >
-          {spaces.map(({ id, place, state }) => {
-            const there = state === SpaceState.CONNECTED
-            return (
-              <ToggleGroupItem
-                key={id}
-                value={id}
-                disabled={!there}
-                className="max-w-full max-md:h-11"
-              >
-                <span className="truncate">{place!.name}</span>
-                {!there && <span className="label">· {m.coding_not_connected()}</span>}
-              </ToggleGroupItem>
-            )
-          })}
-        </ToggleGroup>
+    <Menu
+      below={230}
+      gives
+      open={open}
+      onOpenChange={setOpen}
+      label={m.coding_place()}
+      // The steps are to stand in few lines.
+      className={cn("overflow-y-auto", !space || ready ? "w-100" : "w-130")}
+      shows={
+        <>
+          <Folder className="size-4 text-muted-foreground" />
+          <span className="truncate">
+            {!space
+              ? m.coding_space()
+              : !ready
+                ? space.place!.name
+                : directory.trim()
+                  ? plain(last(directory.trim()))
+                  : m.coding_directory()}
+          </span>
+          {space && ready && (
+            <span className="shrink-0 text-muted-foreground max-md:hidden">
+              {space.place!.name}
+            </span>
+          )}
+        </>
+      }
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-3">
+        {failed && <Why reason={{ text: m.spaces_failed() }} />}
+        {spaces?.length === 0 && (
+          <Nowhere text={m.coding_no_space()}>{m.coding_connect_space()}</Nowhere>
+        )}
+        {/* Where there is only one, there is nothing to choose. */}
+        {spaces && (spaces.length > 1 || (spaces.length === 1 && !space)) && (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+            <span id="space" className="label">
+              {m.coding_space()}
+            </span>
+            <ToggleGroup
+              aria-labelledby="space"
+              variant="outline"
+              className="w-full flex-wrap"
+              value={space ? [space.id] : []}
+              // Pressing the chosen one again would leave none.
+              onValueChange={([next]) => {
+                if (!next) return
+                changed()
+                choices.change((now) => ({ ...now, spaceId: next }))
+              }}
+            >
+              {spaces.map(({ id, place, state }) => {
+                const there = state === SpaceState.CONNECTED
+                return (
+                  <ToggleGroupItem
+                    key={id}
+                    value={id}
+                    disabled={!there}
+                    className="max-w-full max-md:h-11"
+                  >
+                    <span className="truncate">{place!.name}</span>
+                    {!there && <span className="label">· {m.coding_not_connected()}</span>}
+                  </ToggleGroupItem>
+                )
+              })}
+            </ToggleGroup>
+          </div>
+        )}
+        {!!spaces?.length && none && (
+          <Nowhere text={m.coding_none_connected()}>{m.coding_see_spaces()}</Nowhere>
+        )}
+        {space && !ready && (
+          <Standing
+            key={`${space.id} ${who.id}`}
+            name={who.name}
+            space={space.place!.name}
+            spaceId={space.id}
+            container={!!space.container}
+            standing={standing}
+            error={looked.error}
+            looking={looked.isPending}
+          />
+        )}
+        {space && ready && (
+          <Directory key={space.id} spaceId={space.id} path={directory} wrong={wrong} set={go} />
+        )}
       </div>
-      {none && <Nowhere text={m.coding_none_connected()}>{m.coding_see_spaces()}</Nowhere>}
-      {space && !ready && (
-        <Standing
-          key={`${space.id} ${who.id}`}
-          name={who.name}
-          space={space.place!.name}
-          spaceId={space.id}
-          container={!!space.container}
-          standing={standing}
-          error={looked.error}
-          looking={looked.isPending}
-        />
+      {space && ready && others.length > 0 && (
+        <div className="grid grid-cols-[minmax(0,1fr)] border-t py-1">
+          <p className="label px-3 pt-1.5 pb-1 text-muted-foreground">{m.coding_recent()}</p>
+          {others.map((path) => (
+            <button
+              key={path}
+              type="button"
+              className="code min-h-8 px-3 py-1 text-left wrap-anywhere outline-none hover:bg-accent focus-visible:bg-accent max-md:min-h-11"
+              onClick={() => {
+                go(path)
+                setOpen(false)
+              }}
+            >
+              {plain(path)}
+            </button>
+          ))}
+        </div>
       )}
-      {space && ready && (
-        <Directory
-          key={space.id}
-          spaceId={space.id}
-          path={directory}
-          recent={looked.data?.recent ?? []}
-          wrong={wrong}
-          set={(path) => {
-            changed()
-            choices.change((now) => ({
-              ...now,
-              directories: { ...now.directories, [space.id]: path },
-            }))
-          }}
-        />
-      )}
-    </div>
+    </Menu>
   )
 }
 
@@ -135,7 +191,7 @@ const Nowhere = ({ text, children }: { text: string; children: ReactNode }) => (
   </div>
 )
 
-/** Why one cannot work on a machine yet, and what to run there about it. */
+/** Why one cannot work on a machine yet, and what to do about it. */
 function Standing({
   name,
   space,
@@ -163,28 +219,29 @@ function Standing({
     setAgain(false)
   }
   const unclear = !!error || !standing || !!standing.failure
-  const command = !standing?.installed ? standing?.installCommand : standing.signInCommand
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-      {unclear ? (
+  const button = (
+    <Button variant="outline" className="max-md:h-11" onClick={() => void look()}>
+      {m.coding_look_again()}
+    </Button>
+  )
+  if (unclear)
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-3">
         <Why
           reason={{
             text: m.coding_unclear({ name, space }),
             detail: standing?.failure && plain(standing.failure),
           }}
         />
-      ) : (
-        <p className="ui text-pretty">
-          {(standing.installed ? m.coding_signed_out : m.coding_missing)({ name, space })}{" "}
-          {command && (container ? m.coding_run_host() : m.coding_run_there())}
-        </p>
-      )}
-      {!unclear && command && <Command>{command}</Command>}
-      <div>
-        <Button variant="outline" className="max-md:h-11" onClick={() => void look()}>
-          {m.coding_look_again()}
-        </Button>
+        {button}
       </div>
+    )
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <p className="ui-strong text-pretty">{lacks(standing)({ name, space })}</p>
+      <Steps standing={standing} space={space} container={container}>
+        {button}
+      </Steps>
     </div>
   )
 }

@@ -17,26 +17,22 @@ function useRested(value: string) {
   return rested
 }
 
-/** Where on a machine to work: one of the directories used lately, or a path,
- * with what is there offered while one types. */
+/** Where on a machine to work, with what is there offered while one types. */
 export function Directory({
   spaceId,
   path,
-  recent,
   wrong,
   set,
 }: {
   spaceId: string
   path: string
-  recent: string[]
   /** Why it cannot be this. */
   wrong?: string
   set(path: string): void
 }) {
   const id = useId()
   const [open, setOpen] = useState(false)
-  /** Until one types, the field has what was chosen before, and the others are
-   * offered. */
+  /** Until one types, the field has what was chosen before. */
   const [typed, setTyped] = useState(false)
   const asked = useRested(path)
   const can = whole(asked)
@@ -47,7 +43,7 @@ export function Directory({
   const names = (typed && can && beside.data?.names) || []
   const items = typed
     ? names.filter((n) => n.toLowerCase().startsWith(rest.toLowerCase())).map((n) => parent + n)
-    : recent.filter((p) => p !== path)
+    : []
   const missing = isMissing(there.error)
   const problem =
     wrong ??
@@ -78,13 +74,9 @@ export function Directory({
         onValueChange={(next, { reason }) => {
           // It closes the list, and is not to take away what was typed.
           if (reason === "escape-key") return
-          const chosen = reason === "item-press"
-          if (chosen && !typed) setOpen(false)
-          else {
-            setTyped(true)
-            setOpen(true)
-          }
-          set(chosen && typed ? `${next}/` : next)
+          setTyped(true)
+          setOpen(true)
+          set(reason === "item-press" ? `${next}/` : next)
         }}
       >
         <Autocomplete.Input
@@ -100,9 +92,6 @@ export function Directory({
         <Autocomplete.Portal>
           <Autocomplete.Positioner align="start" sideOffset={4} className="z-50">
             <Autocomplete.Popup className="max-h-[min(var(--available-height),18rem)] w-(--anchor-width) overflow-y-auto bg-popover p-1 text-popover-foreground shadow-md outline-none">
-              {!typed && (
-                <p className="label px-2 py-1 text-muted-foreground">{m.coding_recent()}</p>
-              )}
               <Autocomplete.List>
                 {(item: string) => (
                   <Autocomplete.Item
@@ -110,7 +99,7 @@ export function Directory({
                     value={item}
                     className="code flex min-h-8 cursor-default items-center px-2 wrap-anywhere outline-none data-highlighted:bg-accent pointer-coarse:min-h-11"
                   >
-                    {typed ? split(item).rest : item}
+                    {split(item).rest}
                   </Autocomplete.Item>
                 )}
               </Autocomplete.List>

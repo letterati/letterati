@@ -49,7 +49,7 @@ export function Choice({
             aria-disabled={dim || undefined}
             aria-label={name}
             onClick={(e) => choose(id, e.detail > 0)}
-            className="group relative flex h-27 w-24 items-center justify-center outline-none max-md:h-26 max-md:w-21.5"
+            className="group relative flex h-27 w-22 items-center justify-center outline-none max-md:h-26 max-md:w-21.5"
           >
             {/* The largest is wider than its place, and still in the middle of it. */}
             <span className="flex shrink-0 rounded-full outline-offset-4 outline-ring group-focus-visible:outline-2">

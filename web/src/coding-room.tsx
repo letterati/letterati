@@ -7,7 +7,7 @@ import { useMemo, useState } from "react"
 
 import { Asks } from "@/coding-asks"
 import { SettingsLine } from "@/coding-settings"
-import { Command } from "@/command"
+import { Steps } from "@/coding-steps"
 import { Composer } from "@/composer"
 import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
 import { Elapsed } from "@/elapsed"
@@ -79,13 +79,15 @@ export function CodingRoom({
       room={place}
       live={live}
       trouble={
-        of.problem && (
+        of.problem &&
+        // While it lasts, it is told at the box one writes in.
+        (of.id !== latest || !problem) && (
           <Trouble
             {...facts}
             problem={of.problem}
             coding={coding}
             // What there is to do about an older one is long done.
-            over={of.id !== latest || !!problem}
+            over={of.id !== latest}
           />
         )
       }
@@ -278,6 +280,7 @@ function Works({ room, coding }: { room: string; coding: CodingAgent }) {
     : (settings ?? { model: "", effort: "", free: false })
   return (
     <SettingsLine
+      vendor={vendor}
       settings={shown}
       choose={(to) => change.mutate(to)}
       standing={standingOf(data?.standings, vendor)}
@@ -313,23 +316,27 @@ function Trouble({
   const { data } = useStandings(spaceId, toRun)
   const container = !!useSpaces().data?.spaces.find((s) => s.id === spaceId)?.container
   const standing = standingOf(data?.standings, vendor)
-  const command = kind === Problem.MISSING ? standing?.installCommand : standing?.signInCommand
-  const { text, todo } = trouble(problem, { name, space, directory })
+  const { text, todo } = trouble(problem, { name, space, directory }, vendor)
+  // What was found on the machine may be older than what went wrong.
+  const steps = toRun && standing && { ...standing, installed: kind !== Problem.MISSING }
   const detail = plain(problem.detail)
   return (
     <div
       className={cn("grid grid-cols-[minmax(0,1fr)] gap-1.5", !over && "bg-stuck/8 px-3.5 py-2.5")}
     >
       <p className={cn("ui wrap-anywhere", over ? "text-muted-foreground" : "text-stuck")}>
-        {text} {!over && <span className="text-foreground">{todo}</span>}
+        {text} {!over && !steps && <span className="text-foreground">{todo}</span>}
       </p>
       {detail && (
         <p className="caption max-h-32 overflow-y-auto wrap-anywhere whitespace-pre-wrap text-muted-foreground">
           {detail}
         </p>
       )}
-      {toRun && command && container && <p className="ui">{m.coding_run_host()}</p>}
-      {toRun && command && <Command>{command}</Command>}
+      {steps && (
+        <Steps standing={steps} space={space} container={container}>
+          {m.coding_step_say()}
+        </Steps>
+      )}
       {!over && kind === Problem.EXCLUSIVE && (
         <div>
           <SpaceLink id={spaceId} />

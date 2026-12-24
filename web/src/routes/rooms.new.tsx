@@ -165,7 +165,7 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
         <div
           className={cn(
             "grid grid-cols-[minmax(0,1fr)] justify-items-center px-6 pb-14 max-md:px-3.5",
-            rows.length > 1 ? "pt-[14vh] max-md:pt-[7vh]" : "pt-[24vh] max-md:pt-[14vh]",
+            rows.length > 1 ? "pt-[18vh] max-md:pt-[10vh]" : "pt-[24vh] max-md:pt-[14vh]",
           )}
         >
           {rows.map(({ label, people }) => (
@@ -197,7 +197,7 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
               {failed}
             </p>
           )}
-          <div ref={box} className="w-full max-w-165">
+          <div ref={box} className="w-full max-w-165 [&_textarea]:min-h-19.5!">
             <Composer
               draft={draft}
               // With a coding agent there, the agent has the first word.
@@ -218,7 +218,6 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
               send={(said, _, files) => void begin(said, files)}
             />
           </div>
-          {coding && <div className="mt-4 w-full max-w-165 border bg-card p-4">{coding.place}</div>}
         </div>
       </div>
     </div>
