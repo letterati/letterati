@@ -86,7 +86,7 @@ test("a compatible provider is given by its address, and its model by its name",
   await page.goto("/admin/models")
   const add = page.getByRole("group", { name: "OpenAI-compatible API" })
   await add.getByRole("button", { name: "Connect" }).click()
-  const name = "A name for this service"
+  const name = "Provider name"
   await expect(add.getByLabel(name)).toBeFocused()
   await add.getByLabel("API address").fill("localhost:11434")
   await add.getByRole("button", { name: "Connect" }).click()
@@ -146,7 +146,7 @@ test("how much a model takes is for the user to say where its provider does not"
   await page.goto("/admin/models")
   const add = page.getByRole("group", { name: "OpenAI-compatible API" })
   await add.getByRole("button", { name: "Connect" }).click()
-  await add.getByLabel("A name for this service").fill("The rack")
+  await add.getByLabel("Provider name").fill("The rack")
   await add.getByLabel("API address").fill(at)
   await add.getByRole("button", { name: "Connect" }).click()
   await expect(page.getByRole("group", { name: "The rack" })).toBeVisible()
@@ -223,8 +223,8 @@ test("a letter waits while a compatible provider is connected beside it", async 
   await expect(page.getByText("Connect a model first")).toBeVisible()
 
   await page.getByRole("button", { name: "OpenAI-compatible API" }).click()
-  await expect(page.getByLabel("A name for this service")).toBeFocused()
-  await page.getByLabel("A name for this service").fill("My computer")
+  await expect(page.getByLabel("Provider name")).toBeFocused()
+  await page.getByLabel("Provider name").fill("My computer")
   await page.getByLabel("API address").fill(at)
   await page.getByRole("button", { name: "Connect", exact: true }).click()
 

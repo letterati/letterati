@@ -163,7 +163,7 @@ test("agents that share a model share how much it takes", async ({ page }) => {
   await page.goto("/admin/models")
   const add = page.getByRole("group", { name: "OpenAI-compatible API" })
   await add.getByRole("button", { name: "Connect" }).click()
-  await add.getByLabel("A name for this service").fill("The rack")
+  await add.getByLabel("Provider name").fill("The rack")
   await add.getByLabel("API address").fill(rack.url)
   await add.getByRole("button", { name: "Connect" }).click()
   const service = page.getByRole("group", { name: "The rack" })

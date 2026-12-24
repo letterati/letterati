@@ -647,7 +647,7 @@
   "compatible_checking": "正在检查地址",
   "compatible_disconnect": "地址和密钥会被删除，再用时要重新填写。",
   "compatible_lost": "需要重新连接",
-  "compatible_name": "给这个服务起个名字",
+  "compatible_name": "服务商名称",
   "compatible_name_example": "比如 DeepSeek",
   "compatible_name_missing": "起个名字，好和别的区分开。",
   "compatible_url": "接口地址",
