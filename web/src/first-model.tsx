@@ -60,6 +60,7 @@ export function FirstModel({
   const { data, error } = useModels()
   const [way, setWay] = useState<"login" | "key" | "compatible">()
   const [other, setOther] = useState(false)
+  const [naming, setNaming] = useState(false)
   const { allowed, ready } = own
   const wants = !!trouble || (held && !ready)
   const connected = data?.providers.filter((p) => p.connected).map((p) => p.id) ?? []
@@ -93,12 +94,15 @@ export function FirstModel({
   )
   const useLogin = useCallback(() => use("chatgpt"), [use])
   // Such a server suggests nothing, and may not even say what it has: the
-  // model is for the user to name.
+  // model is for the user to name, in the field that is there from then on.
   const name = () => {
     setWay(undefined)
     setOther(false)
-    box.current?.querySelector("input")?.focus()
+    setNaming(true)
   }
+  useEffect(() => {
+    if (naming) box.current?.querySelector("input")?.focus()
+  }, [naming])
 
   return (
     <section
@@ -161,7 +165,14 @@ export function FirstModel({
               <KeyRound />
               {m.key_label()}
             </Button>
-            <Button variant="outline" className="max-md:h-11" onClick={() => setWay("compatible")}>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              onClick={() => {
+                setWay("compatible")
+                setNaming(false)
+              }}
+            >
               {m.compatible_new()}
             </Button>
           </div>
