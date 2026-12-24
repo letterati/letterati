@@ -67,7 +67,7 @@ func (w *world) house(names ...string) *house {
 }
 
 // think answers what was heard last, once: it calls again only what did not
-// run, and nothing it does not have or was told not to. So it answers the same whenever it is asked.
+// run, and nothing it does not have, was told not to or wrote down wrongly. So it answers the same whenever it is asked.
 func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Result, error) {
 	h.mu.Lock()
 	h.requests[name] = append(h.requests[name], req)
@@ -90,7 +90,7 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 	var plan []llm.ToolCall
 	done := map[string]bool{}
 	for _, m := range req.Messages[:req.History] {
-		if m.Result != nil && (!m.Result.IsError || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "Do not just run it again") ||
+		if m.Result != nil && (!m.Result.IsError || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "the arguments are not") || strings.Contains(m.Result.Text, "Do not just run it again") ||
 			(m.Result.Name == "open_room" || m.Result.Name == "room_history" || m.Result.Name == "view_picture" || m.Result.Name == "change_self") && !strings.Contains(m.Result.Text, "Not run")) {
 			done[m.Result.Name] = true
 		}
