@@ -206,6 +206,11 @@ type Target struct {
 	Context int
 }
 
+// SumUpAt is how many tokens a conversation has when an agent sums it up, unless
+// the user said how much its model takes. Most models take more, but each wake
+// costs as much as the conversation is long.
+const SumUpAt = 100_000
+
 // maxReply caps a reply, reasoning included: some hosts' reasoning never ends.
 const maxReply = 16384
 
@@ -296,6 +301,9 @@ const (
 	// that the model calls no tools. Only Client.Try tells these.
 	KindNoModel ErrorKind = "no_model"
 	KindNoTools ErrorKind = "no_tools"
+	// KindTooSmall means that the model takes less than an agent needs, by the
+	// provider's list. Only internal/models tells it.
+	KindTooSmall ErrorKind = "too_small"
 	// KindUnknown is anything else.
 	KindUnknown ErrorKind = "unknown"
 )

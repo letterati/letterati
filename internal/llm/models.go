@@ -20,6 +20,9 @@ type Model struct {
 	Name string
 	// Blind means that the provider says it takes no pictures.
 	Blind bool
+	// Context is how many tokens it takes, as a compatible provider's list says;
+	// 0 where that does not, and with every other provider.
+	Context int
 }
 
 // listTimeout bounds one request for a list: someone is waiting for it.

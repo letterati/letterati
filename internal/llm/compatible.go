@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -136,7 +137,19 @@ func (e endpoint) compatible(ctx context.Context, t Target, req Request, turns [
 	}
 }
 
-// compatible lists all a server has. It says nothing about what they are good
+// length is a number of tokens in a server's list. What is no such number counts
+// as not said: nobody shall be without the whole list because of it.
+type length int
+
+func (l *length) UnmarshalJSON(b []byte) error {
+	var n float64
+	if json.Unmarshal(b, &n) == nil && n >= 1 && n <= math.MaxInt32 {
+		*l = length(n)
+	}
+	return nil
+}
+
+// compatible lists all a server has. It says little about what they are good
 // for, and one without a list is told by hand which model to use.
 func (l lister) compatible(ctx context.Context) ([]Model, error) {
 	var raw json.RawMessage
@@ -150,6 +163,13 @@ func (l lister) compatible(ctx context.Context) ([]Model, error) {
 	type entry struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
+		// How much a model takes has no common name. These are OpenRouter's and
+		// Together's, vLLM's, Groq's, and Mistral's. What llama.cpp lists is what the
+		// model was trained with, and not what the server gives it.
+		ContextLength    length `json:"context_length"`
+		MaxModelLen      length `json:"max_model_len"`
+		ContextWindow    length `json:"context_window"`
+		MaxContextLength length `json:"max_context_length"`
 	}
 	var list struct {
 		Data []entry `json:"data"`
@@ -165,7 +185,10 @@ func (l lister) compatible(ctx context.Context) ([]Model, error) {
 	var models []Model
 	for _, m := range list.Data {
 		if m.ID != "" {
-			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID)})
+			models = append(models, Model{
+				ID: m.ID, Name: cmp.Or(m.Name, m.ID),
+				Context: int(cmp.Or(m.ContextLength, m.MaxModelLen, m.ContextWindow, m.MaxContextLength)),
+			})
 		}
 	}
 	return models, nil

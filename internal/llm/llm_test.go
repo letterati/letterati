@@ -479,11 +479,11 @@ func TestModels(t *testing.T) {
 	}
 	for provider, wanted := range map[string]string{
 		// With another address in place, OpenAI's names say nothing.
-		llm.ProviderOpenAI:     `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false},{"ID":"gpt-7","Name":"gpt-7","Blind":false},{"ID":"gpt-5","Name":"gpt-5","Blind":false}]`,
-		llm.ProviderChatGPT:    `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false},{"ID":"gpt-7","Name":"gpt-7","Blind":false}]`,
-		llm.ProviderAnthropic:  `[{"ID":"claude-opus-5-6-20261101","Name":"Claude Opus 5.6","Blind":false},{"ID":"claude-fable-6","Name":"Claude Fable 6","Blind":false}]`,
-		llm.ProviderGemini:     `[{"ID":"gemini-3.8-flash","Name":"gemini-3.8-flash","Blind":false},{"ID":"gemini-4","Name":"Gemini 4","Blind":false}]`,
-		llm.ProviderOpenRouter: `[{"ID":"a/new","Name":"A: New","Blind":true},{"ID":"a/eye","Name":"a/eye","Blind":false}]`,
+		llm.ProviderOpenAI:     `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false,"Context":0},{"ID":"gpt-7","Name":"gpt-7","Blind":false,"Context":0},{"ID":"gpt-5","Name":"gpt-5","Blind":false,"Context":0}]`,
+		llm.ProviderChatGPT:    `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false,"Context":0},{"ID":"gpt-7","Name":"gpt-7","Blind":false,"Context":0}]`,
+		llm.ProviderAnthropic:  `[{"ID":"claude-opus-5-6-20261101","Name":"Claude Opus 5.6","Blind":false,"Context":0},{"ID":"claude-fable-6","Name":"Claude Fable 6","Blind":false,"Context":0}]`,
+		llm.ProviderGemini:     `[{"ID":"gemini-3.8-flash","Name":"gemini-3.8-flash","Blind":false,"Context":0},{"ID":"gemini-4","Name":"Gemini 4","Blind":false,"Context":0}]`,
+		llm.ProviderOpenRouter: `[{"ID":"a/new","Name":"A: New","Blind":true,"Context":0},{"ID":"a/eye","Name":"a/eye","Blind":false,"Context":0}]`,
 	} {
 		t.Run(provider, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
