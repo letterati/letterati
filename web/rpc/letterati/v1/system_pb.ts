@@ -19,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/system.proto.
  */
 export const file_letterati_v1_system: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiLAoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQFCCAoGX2FmdGVyIosCCg1XYXRjaFJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSLgoKc3RhcnRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIwoGYWdlbnRzGAMgAygLMhMubGV0dGVyYXRpLnYxLkFnZW50EiMKBmV2ZW50cxgEIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBISCgpsYXN0X2V2ZW50GAUgASgDEg4KBnNwYWNlcxgGIAEoAxIhCgVyb29tcxgHIAMoCzISLmxldHRlcmF0aS52MS5Sb29tEhEKCW1pZ3JhdGlvbhgIIAEoAxIVCg1tYXhfZmlsZV9zaXplGAkgASgDMlMKDVN5c3RlbVNlcnZpY2USQgoFV2F0Y2gSGi5sZXR0ZXJhdGkudjEuV2F0Y2hSZXF1ZXN0GhsubGV0dGVyYXRpLnYxLldhdGNoUmVzcG9uc2UwAUKtAQoQY29tLmxldHRlcmF0aS52MUILU3lzdGVtUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_rooms]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiLAoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQFCCAoGX2FmdGVyIpcCCg1XYXRjaFJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSLgoKc3RhcnRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIwoGYWdlbnRzGAMgAygLMhMubGV0dGVyYXRpLnYxLkFnZW50EiMKBmV2ZW50cxgEIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBISCgpsYXN0X2V2ZW50GAUgASgDEg4KBnNwYWNlcxgGIAEoAxIhCgVyb29tcxgHIAMoCzISLmxldHRlcmF0aS52MS5Sb29tEhEKCW1pZ3JhdGlvbhgIIAEoAxIKCgJpbRgJIAEoAxIVCg1tYXhfZmlsZV9zaXplGAogASgDMlMKDVN5c3RlbVNlcnZpY2USQgoFV2F0Y2gSGi5sZXR0ZXJhdGkudjEuV2F0Y2hSZXF1ZXN0GhsubGV0dGVyYXRpLnYxLldhdGNoUmVzcG9uc2UwAUKtAQoQY29tLmxldHRlcmF0aS52MUILU3lzdGVtUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_rooms]);
 
 /**
  * @generated from message letterati.v1.WatchRequest
@@ -100,9 +100,18 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
   migration: bigint;
 
   /**
+   * Another number than before means that something about the agents' messaging
+   * accounts, or about what was sent there, is not as it was: a page that shows
+   * them asks IMService again.
+   *
+   * @generated from field: int64 im = 9;
+   */
+  im: bigint;
+
+  /**
    * The size of the biggest file that can be sent, in bytes.
    *
-   * @generated from field: int64 max_file_size = 9;
+   * @generated from field: int64 max_file_size = 10;
    */
   maxFileSize: bigint;
 };

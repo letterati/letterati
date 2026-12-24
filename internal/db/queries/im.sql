@@ -1,0 +1,123 @@
+-- name: ListIMAccounts :many
+SELECT * FROM im_accounts ORDER BY connected_at, id;
+
+-- name: IMAccountsOf :many
+-- An agent's, the one the user spoke on last first, or else was paired last.
+SELECT * FROM im_accounts WHERE agent_id = @agent_id
+ORDER BY (peer_id IS NOT NULL) DESC, spoke_at DESC NULLS LAST, paired_at DESC NULLS LAST, id;
+
+-- name: IMAccount :one
+SELECT * FROM im_accounts WHERE id = @id;
+
+-- name: WhoseIMAccount :one
+-- Another agent's that has this account already.
+SELECT p.name FROM im_accounts i JOIN persons p ON p.id = i.agent_id
+WHERE i.platform = @platform AND i.account = @account AND i.agent_id <> @agent_id;
+
+-- name: AddIMAccount :exec
+INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credential, peer_id, peer_name, peer_handle, paired_at, connected_at)
+VALUES (@id, @agent_id, @platform, @account, @name, @handle, @credential, sqlc.narg(peer_id), @peer_name, @peer_handle, sqlc.narg(paired_at), @now);
+
+-- name: RenewIMAccount :exec
+UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '' WHERE id = @id;
+
+-- name: DeleteIMAccount :exec
+DELETE FROM im_accounts WHERE id = @id;
+
+-- name: PairIMAccount :exec
+UPDATE im_accounts SET peer_id = @peer_id, peer_name = @peer_name, peer_handle = @peer_handle, paired_at = @paired_at::timestamptz WHERE id = @id;
+
+-- name: UnpairIMAccount :exec
+UPDATE im_accounts SET peer_id = NULL, peer_name = '', peer_handle = '', paired_at = NULL, spoke_at = NULL WHERE id = @id;
+
+-- name: SetIMCursor :exec
+UPDATE im_accounts SET cursor = @cursor WHERE id = @id;
+
+-- name: SetIMSpoke :exec
+UPDATE im_accounts SET spoke_at = @now::timestamptz WHERE id = @id;
+
+-- name: SetIMProblem :execrows
+-- Of a credential that has been replaced meanwhile nobody wants to know.
+UPDATE im_accounts SET problem = @problem, problem_detail = @detail
+WHERE id = @id AND credential = @credential AND (problem, problem_detail) IS DISTINCT FROM (@problem::text, @detail::text);
+
+-- name: AddIMLink :exec
+-- The ones before it do not work any more.
+WITH old AS (UPDATE im_links SET expires_at = @now WHERE account_id = @account_id AND used_at IS NULL AND expires_at > @now)
+INSERT INTO im_links (secret_hash, account_id, expires_at) VALUES (@secret_hash, @account_id, @expires_at);
+
+-- name: GetIMLink :one
+SELECT * FROM im_links WHERE secret_hash = @secret_hash AND account_id = @account_id;
+
+-- name: UseIMLink :exec
+UPDATE im_links SET used_at = @now::timestamptz WHERE secret_hash = @secret_hash;
+
+-- name: UserSpokeFrom :one
+-- Where the latest came from that the user said, among what an agent has seen in
+-- this wake and not finished with.
+SELECT COALESCE(e.payload #>> '{via,platform}', '')::text AS platform, COALESCE(e.payload #>> '{via,name}', '')::text AS name
+FROM deliveries d
+JOIN events e ON e.id = d.event_id
+JOIN members m ON m.id = e.author_id
+JOIN persons p ON p.id = m.person_id
+WHERE d.member_id = @member_id AND d.state = 'seen' AND e.kind IN ('letter', 'message') AND p.kind = 'user'
+ORDER BY e.id DESC
+LIMIT 1;
+
+-- name: AddOutgoing :exec
+INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, created_at, due_at)
+VALUES (@account_id::uuid, sqlc.narg(event_id), @key, sqlc.narg(peer_id), @text, @now, @now)
+ON CONFLICT (key) DO NOTHING;
+
+-- name: NextOutgoing :one
+-- What an account sends next. The ones behind it wait for it.
+SELECT * FROM im_outgoing WHERE account_id = @account_id::uuid AND state IN ('waiting', 'sending') ORDER BY id LIMIT 1;
+
+-- name: BeginOutgoing :one
+-- It returns whom it is to; nothing when it is not to be sent any more.
+UPDATE im_outgoing o SET state = 'sending', tries = tries + 1, asked_at = COALESCE(asked_at, @now::timestamptz)
+FROM im_accounts a
+WHERE o.id = @id AND o.state = 'waiting' AND a.id = o.account_id
+RETURNING COALESCE(o.peer_id, a.peer_id, '')::text AS peer;
+
+-- name: PutOffOutgoing :exec
+-- asked_at stays only when the platform may have taken it.
+UPDATE im_outgoing SET state = 'waiting', due_at = @due_at, asked_at = CASE WHEN @maybe::boolean THEN asked_at END WHERE id = @id;
+
+-- name: EndOutgoing :exec
+UPDATE im_outgoing SET state = @state, reason = @reason, detail = @detail, platform_id = @platform_id WHERE id = @id;
+
+-- name: DropOutgoing :one
+-- What an agent said and an account has not sent yet stays unsent. It returns
+-- how many messages that are.
+WITH dropped AS (
+    UPDATE im_outgoing SET state = 'failed', reason = @reason WHERE account_id = @account_id::uuid AND state = 'waiting' AND event_id IS NOT NULL
+    RETURNING event_id
+)
+SELECT count(DISTINCT event_id)::integer FROM dropped;
+
+-- name: NotArrived :many
+-- What agents said in a conversation and is not, or not all, where it was sent
+-- to: the first part that failed, or else one that is still to be sent.
+SELECT * FROM (
+    SELECT DISTINCT ON (o.event_id) o.event_id, o.state, o.reason, o.detail
+    FROM im_outgoing o JOIN events e ON e.id = o.event_id
+    WHERE e.conversation_id = @conversation_id AND o.state <> 'sent'
+    ORDER BY o.event_id, (o.state = 'failed') DESC, o.id
+) one
+ORDER BY one.event_id DESC
+LIMIT 1000;
+
+-- name: AgentOnIM :one
+SELECT p.name, a.language, (a.awake_at IS NOT NULL)::boolean AS awake FROM agents a JOIN persons p ON p.id = a.person_id WHERE a.person_id = @agent_id;
+
+-- name: HurryOutgoing :exec
+-- What an account could not send it can again.
+UPDATE im_outgoing SET due_at = LEAST(due_at, @now) WHERE account_id = @account_id::uuid AND state = 'waiting';
+
+-- name: ForsakenOutgoing :exec
+-- What a core was sending when it was killed, for an account that is gone.
+UPDATE im_outgoing SET state = 'failed', reason = @reason WHERE state = 'sending' AND account_id IS NULL;
+
+-- name: MainConversation :one
+SELECT main_conversation_id FROM agents WHERE person_id = @agent_id;

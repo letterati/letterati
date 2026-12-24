@@ -35,6 +35,8 @@ const (
 	KindReminder = "reminder"
 	// KindDaily is a Daily, of the agent. Only the user is told.
 	KindDaily = "daily"
+	// KindIM is an IM, of the agent. Only that agent is told.
+	KindIM = "im"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -58,6 +60,16 @@ type Message struct {
 	To []uuid.UUID `json:"to,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
+	// Via is where the user wrote it, or where it is sent as well when an agent
+	// said it; nil for the web alone.
+	Via *Via `json:"via,omitempty"`
+}
+
+// Via is a messaging platform. Its name is kept along with what was said, since
+// nobody there may know it any more.
+type Via struct {
+	Platform string `json:"platform"`
+	Name     string `json:"name"`
 }
 
 // MaxFiles is how many files one message may have.
@@ -268,6 +280,33 @@ type Daily struct {
 	First time.Time `json:"first"`
 }
 
+// IM tells an agent what became of its account on a messaging platform, or of
+// something it said that was sent there.
+type IM struct {
+	// What is one of the constants below.
+	What string `json:"what"`
+	Via  Via    `json:"via"`
+	// Bot is what the agent's account is called there, and User the user's.
+	Bot  string `json:"bot,omitempty"`
+	User string `json:"user,omitempty"`
+	// Unsent is how much of what the agent said was still to be sent, and now
+	// is not.
+	Unsent int `json:"unsent,omitempty"`
+	// Text is the beginning of what did not arrive, and Reason why: one of those
+	// in internal/im. Detail is what the platform said.
+	Text   string `json:"text,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+const (
+	IMConnected    = "connected"
+	IMPaired       = "paired"
+	IMUnpaired     = "unpaired"
+	IMDisconnected = "disconnected"
+	IMNotArrived   = "not_arrived"
+)
+
 // Nap tells an agent that nobody has said anything for a while, so that it may
 // look back. It belongs to no conversation, and no page is told of it.
 type Nap struct {
@@ -454,8 +493,8 @@ func WakeWhenQuiet(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID
 }
 
 // After lists the first events behind one, of all conversations, in order. Like
-// Before it is for the user, who is not told of an agent's commands and
-// reminders.
+// Before it is for the user, who is not told of an agent's commands,
+// reminders and messaging accounts.
 func After(ctx context.Context, db dbq.DBTX, id int64, most int) ([]Event, error) {
 	rows, err := dbq.New(db).EventsAfter(ctx, dbq.EventsAfterParams{After: id, Most: int32(most)}) //nolint:gosec // a page
 	if err != nil {

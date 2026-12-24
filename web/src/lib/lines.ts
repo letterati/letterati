@@ -64,7 +64,7 @@ export interface Line {
   to: string[]
   toUser: boolean
   /** The one before it is by the same and for the same, which stands above it,
-   * and nobody spoke in between. */
+   * went to the same place, and nobody spoke in between. */
   follows: boolean
   /** The next one is by somebody else, or there is none yet. */
   last: boolean
@@ -73,6 +73,10 @@ export interface Line {
 /** The turn of a coding agent that ended with it. */
 export const turnOf = ({ event }: Pick<Line, "event">) =>
   event?.body.case === "message" ? event.body.value.turnId : ""
+
+/** The messaging platform it was written on, or sent to as well. */
+export const viaOf = ({ event }: Pick<Line, "event">) =>
+  event?.body.case === "message" ? event.body.value.via : ""
 
 type Bare = Omit<Line, "follows" | "last">
 
@@ -122,7 +126,9 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       !turnOf(line) &&
       !turnOf(before) &&
       line.to.join() === before.to.join() &&
-      line.toUser === before.toUser
+      line.toUser === before.toUser &&
+      // Where it went stands beside the time, once for all that follow.
+      viaOf(line) === viaOf(before)
     )
   })
   return all.map((line, i) => ({ ...line, follows: follows[i]!, last: !follows[i + 1] }))

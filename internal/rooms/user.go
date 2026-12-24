@@ -32,6 +32,11 @@ func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store { return &Store
 // UserRequest is the request id of what the user said, before the page's own.
 const UserRequest = "user:"
 
+// late is how old something said elsewhere has to be for its own time to count.
+// Before that it is said now: other clocks are not this one, and some only know
+// seconds.
+const late = time.Minute
+
 // Said is something the user says in a conversation.
 type Said struct {
 	Conversation uuid.UUID
@@ -44,6 +49,12 @@ type Said struct {
 	To []uuid.UUID
 	// Files are sent along, and may be all there is to it.
 	Files []uuid.UUID
+
+	// Via is the messaging platform it was said on; nil for the web. Request then
+	// stands for ID, and At is when it was said there, which may be long ago.
+	Via     *events.Via
+	Request string
+	At      time.Time
 }
 
 func (m *Said) clean() error {
@@ -66,6 +77,9 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 		return err
 	}
 	request := UserRequest + m.ID.String()
+	if m.Via != nil {
+		request = m.Request
+	}
 	if known, err := dbq.New(tx).HasEvent(ctx, request); err != nil || known {
 		return err // and its files are part of it
 	}
@@ -83,11 +97,21 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = append(w.to, member)
 		}
 	}
-	var fresh bool
-	w.event, fresh, err = events.Record(ctx, tx, events.New{
+	n := events.New{
 		RequestID: request, Kind: events.KindMessage, Conversation: p.ID, Author: w.by,
-		Payload: events.Message{Text: m.Text, To: w.to, Files: sent}, At: now, TZ: m.TZ,
-	})
+		Payload: events.Message{Text: m.Text, To: w.to, Files: sent, Via: m.Via}, At: now, TZ: m.TZ,
+	}
+	if m.Via != nil {
+		// No platform tells where the user is.
+		if n.TZ, err = dbq.New(tx).LastZone(ctx); err != nil {
+			return err
+		}
+		if now.Sub(m.At) > late {
+			n.At = m.At
+		}
+	}
+	var fresh bool
+	w.event, fresh, err = events.Record(ctx, tx, n)
 	if err != nil || !fresh {
 		return err
 	}

@@ -35,6 +35,8 @@ import (
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
@@ -167,12 +169,14 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: attached,
 		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity()},
 	})
+	bots := telegram.New(cfg.Telegram.API)
+	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Adapters: map[string]im.Adapter{telegram.Platform: bots}})
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			return providers.Target(ctx, agent, models.Chat)
 		},
-		Spaces: tools, Coding: coding, Files: attached, Sees: providers.Sees,
+		Spaces: tools, Coding: coding, IM: messaging, Files: attached, Sees: providers.Sees,
 	})
 	var awake sync.WaitGroup
 	defer func() {
@@ -184,8 +188,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { tools.Run(ctx) })
 	awake.Go(func() { coding.Run(ctx) })
 	awake.Go(func() { attached.Run(ctx) })
+	awake.Go(func() { messaging.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Files: attached, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Files: attached, Telegram: bots, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}

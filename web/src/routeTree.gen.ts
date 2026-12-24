@@ -19,6 +19,8 @@ import { Route as AgentsAgentIdRouteImport } from './routes/agents.$agentId'
 import { Route as RoomsRoomIdRouteImport } from './routes/rooms.$roomId'
 import { Route as RoomsArchivedRouteImport } from './routes/rooms.archived'
 import { Route as RoomsNewRouteImport } from './routes/rooms.new'
+import { Route as AdminImIndexRouteImport } from './routes/admin.im.index'
+import { Route as AdminImAgentIdRouteImport } from './routes/admin.im.$agentId'
 import { Route as AdminMemoryIndexRouteImport } from './routes/admin.memory.index'
 import { Route as AdminMemoryAgentIdRouteImport } from './routes/admin.memory.$agentId'
 import { Route as AdminRemindersIndexRouteImport } from './routes/admin.reminders.index'
@@ -76,6 +78,16 @@ const RoomsNewRoute = RoomsNewRouteImport.update({
   path: '/rooms/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminImIndexRoute = AdminImIndexRouteImport.update({
+  id: '/im/',
+  path: '/im/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminImAgentIdRoute = AdminImAgentIdRouteImport.update({
+  id: '/im/$agentId',
+  path: '/im/$agentId',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminMemoryIndexRoute = AdminMemoryIndexRouteImport.update({
   id: '/memory/',
   path: '/memory/',
@@ -118,9 +130,11 @@ export interface FileRoutesByFullPath {
   '/rooms/archived': typeof RoomsArchivedRoute
   '/rooms/new': typeof RoomsNewRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/im/$agentId': typeof AdminImAgentIdRoute
   '/admin/memory/$agentId': typeof AdminMemoryAgentIdRoute
   '/admin/reminders/$agentId': typeof AdminRemindersAgentIdRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/admin/im/': typeof AdminImIndexRoute
   '/admin/memory/': typeof AdminMemoryIndexRoute
   '/admin/reminders/': typeof AdminRemindersIndexRoute
   '/admin/spaces/': typeof AdminSpacesIndexRoute
@@ -135,9 +149,11 @@ export interface FileRoutesByTo {
   '/rooms/archived': typeof RoomsArchivedRoute
   '/rooms/new': typeof RoomsNewRoute
   '/admin': typeof AdminIndexRoute
+  '/admin/im/$agentId': typeof AdminImAgentIdRoute
   '/admin/memory/$agentId': typeof AdminMemoryAgentIdRoute
   '/admin/reminders/$agentId': typeof AdminRemindersAgentIdRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/admin/im': typeof AdminImIndexRoute
   '/admin/memory': typeof AdminMemoryIndexRoute
   '/admin/reminders': typeof AdminRemindersIndexRoute
   '/admin/spaces': typeof AdminSpacesIndexRoute
@@ -154,9 +170,11 @@ export interface FileRoutesById {
   '/rooms/archived': typeof RoomsArchivedRoute
   '/rooms/new': typeof RoomsNewRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/im/$agentId': typeof AdminImAgentIdRoute
   '/admin/memory/$agentId': typeof AdminMemoryAgentIdRoute
   '/admin/reminders/$agentId': typeof AdminRemindersAgentIdRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/admin/im/': typeof AdminImIndexRoute
   '/admin/memory/': typeof AdminMemoryIndexRoute
   '/admin/reminders/': typeof AdminRemindersIndexRoute
   '/admin/spaces/': typeof AdminSpacesIndexRoute
@@ -174,9 +192,11 @@ export interface FileRouteTypes {
     | '/rooms/archived'
     | '/rooms/new'
     | '/admin/'
+    | '/admin/im/$agentId'
     | '/admin/memory/$agentId'
     | '/admin/reminders/$agentId'
     | '/admin/spaces/$spaceId'
+    | '/admin/im/'
     | '/admin/memory/'
     | '/admin/reminders/'
     | '/admin/spaces/'
@@ -191,9 +211,11 @@ export interface FileRouteTypes {
     | '/rooms/archived'
     | '/rooms/new'
     | '/admin'
+    | '/admin/im/$agentId'
     | '/admin/memory/$agentId'
     | '/admin/reminders/$agentId'
     | '/admin/spaces/$spaceId'
+    | '/admin/im'
     | '/admin/memory'
     | '/admin/reminders'
     | '/admin/spaces'
@@ -209,9 +231,11 @@ export interface FileRouteTypes {
     | '/rooms/archived'
     | '/rooms/new'
     | '/admin/'
+    | '/admin/im/$agentId'
     | '/admin/memory/$agentId'
     | '/admin/reminders/$agentId'
     | '/admin/spaces/$spaceId'
+    | '/admin/im/'
     | '/admin/memory/'
     | '/admin/reminders/'
     | '/admin/spaces/'
@@ -299,6 +323,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RoomsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/im/': {
+      id: '/admin/im/'
+      path: '/im'
+      fullPath: '/admin/im/'
+      preLoaderRoute: typeof AdminImIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/im/$agentId': {
+      id: '/admin/im/$agentId'
+      path: '/im/$agentId'
+      fullPath: '/admin/im/$agentId'
+      preLoaderRoute: typeof AdminImAgentIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/memory/': {
       id: '/admin/memory/'
       path: '/memory'
@@ -348,9 +386,11 @@ interface AdminRouteChildren {
   AdminCoreRoute: typeof AdminCoreRoute
   AdminModelsRoute: typeof AdminModelsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminImAgentIdRoute: typeof AdminImAgentIdRoute
   AdminMemoryAgentIdRoute: typeof AdminMemoryAgentIdRoute
   AdminRemindersAgentIdRoute: typeof AdminRemindersAgentIdRoute
   AdminSpacesSpaceIdRoute: typeof AdminSpacesSpaceIdRoute
+  AdminImIndexRoute: typeof AdminImIndexRoute
   AdminMemoryIndexRoute: typeof AdminMemoryIndexRoute
   AdminRemindersIndexRoute: typeof AdminRemindersIndexRoute
   AdminSpacesIndexRoute: typeof AdminSpacesIndexRoute
@@ -360,9 +400,11 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCoreRoute: AdminCoreRoute,
   AdminModelsRoute: AdminModelsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminImAgentIdRoute: AdminImAgentIdRoute,
   AdminMemoryAgentIdRoute: AdminMemoryAgentIdRoute,
   AdminRemindersAgentIdRoute: AdminRemindersAgentIdRoute,
   AdminSpacesSpaceIdRoute: AdminSpacesSpaceIdRoute,
+  AdminImIndexRoute: AdminImIndexRoute,
   AdminMemoryIndexRoute: AdminMemoryIndexRoute,
   AdminRemindersIndexRoute: AdminRemindersIndexRoute,
   AdminSpacesIndexRoute: AdminSpacesIndexRoute,

@@ -23,6 +23,9 @@ import (
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/telegram"
+	"github.com/letterati/letterati/internal/im/telegram/telegramtest"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
@@ -47,6 +50,8 @@ type core struct {
 	// files takes those of at most 10 MB. Under /broken they are served without
 	// their storage.
 	files *files.Store
+	bots  *telegramtest.Server
+	im    *im.Service
 }
 
 func serve(t *testing.T) *core {
@@ -67,8 +72,11 @@ func serve(t *testing.T) *core {
 	chats := rooms.New(pool, clk, ring)
 	kept, _ := tests3.Files(t, pool, clk, 10<<20)
 	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: kept})
+	bots := telegramtest.New(t)
+	tg := telegram.New(bots.URL)
+	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Adapters: map[string]im.Adapter{telegram.Platform: tg}})
 	o := rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
+		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", rpcapi.Handler(o))
@@ -79,7 +87,7 @@ func serve(t *testing.T) *core {
 	mux.Handle("/broken"+rpcapi.FilesPath, http.StripPrefix("/broken", rpcapi.Files(o)))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk, pool, kept}
+	return &core{srv, a, clk, pool, kept, bots, messaging}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.

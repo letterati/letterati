@@ -11,6 +11,7 @@ import (
 
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/reminders"
@@ -88,8 +89,17 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	some[0].Reminder = reminders.Result{Now: soon.Due.Add(-26 * time.Hour), Zone: "Asia/Shanghai", One: soon, Listed: []reminders.Reminder{soon}}
 	some[1].Reminder = reminders.Result{Now: soon.Due.Add(-time.Second), Zone: "UTC", One: own, Listed: []reminders.Reminder{own, {Number: 1, Preset: true, Repeat: reminders.Daily}}, Others: 2, Cut: true, Given: "so", Size: 1_001}
 	some[0].Due, some[1].Due = events.Reminder{Number: 2, Text: "Go."}, events.Reminder{Number: 2, Text: "Go.", Repeat: reminders.Monthly, Until: "2027-03-31", Zone: "Asia/Tokyo", Room: "Paint", LateMS: 7_200_000}
+	some[1].Via = &events.Via{Platform: "carrier", Name: "Carrier"}
+	routes := []im.Route{{Why: im.WhyWeb}, {Via: some[1].Via, Platform: "Carrier"}, {Via: some[1].Via, Platform: "Carrier", Stuck: true}, {Why: im.WhyUnpaired, Platform: "Carrier"}, {Why: im.WhyDisconnected, Platform: "Carrier"}}
+	about := []events.IM{{What: events.IMConnected}, {What: events.IMPaired, User: "Kim"}, {What: events.IMUnpaired, Unsent: 2}, {What: events.IMDisconnected, Unsent: 1}}
+	for _, reason := range []string{im.ReasonBlocked, im.ReasonRejected, im.ReasonUnknown, im.ReasonLate, im.ReasonUnpaired} {
+		about = append(about, events.IM{What: events.IMNotArrived, Text: "hello", Reason: reason, Detail: "no"})
+	}
 	for i := range some {
 		w := &some[i]
+		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
+		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
+		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}}
 		if i > 1 {
 			w.Reminder, w.Due = some[0].Reminder, some[0].Due
 		}
@@ -120,7 +130,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{atelier}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "coding_file", "coding_sent"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "coding_file", "coding_sent", "im_reason"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

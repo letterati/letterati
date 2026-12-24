@@ -3,7 +3,7 @@ import { expect, test } from "vitest"
 
 import { type Event, EventSchema } from "@rpc/letterati/v1/conversations_pb"
 
-import { lines, readOutbox, type Sent } from "./lines"
+import { lines, readOutbox, type Sent, viaOf } from "./lines"
 
 const said = (id: number, text: string, agentId = "", to: string[] = []) =>
   create(EventSchema, {
@@ -11,6 +11,12 @@ const said = (id: number, text: string, agentId = "", to: string[] = []) =>
     agentId,
     sentId: agentId ? "" : `sent-${id}`,
     body: { case: "message", value: { text, to } },
+  })
+const sent = (id: number, text: string, via: string) =>
+  create(EventSchema, {
+    id: BigInt(id),
+    agentId: "f",
+    body: { case: "message", value: { text, via } },
   })
 const happened = (id: number, agentId: string, body: Event["body"]) =>
   create(EventSchema, { id: BigInt(id), agentId, body } as Event)
@@ -83,14 +89,26 @@ test("in a room each speaker begins anew, and so do words for somebody else", ()
 })
 
 test("files alone are something said", () => {
-  const sent = create(EventSchema, {
+  const arrived = create(EventSchema, {
     id: 1n,
     body: { case: "message", value: { files: [{ ...picture, size: 9n }] } },
   })
-  const all = lines([sent], [{ ...waiting, text: "", files: [picture] }])
+  const all = lines([arrived], [{ ...waiting, text: "", files: [picture] }])
   expect(all.map((l) => [l.text, l.files])).toEqual([
     ["", [picture]],
     ["", [picture]],
+  ])
+})
+
+test("words that went to a messaging platform begin anew, so that it stands beside them", () => {
+  const all = lines(
+    [sent(1, "One.", "Telegram"), sent(2, "Two.", "Telegram"), sent(3, "Three.", "")],
+    [],
+  )
+  expect(all.map((l) => [viaOf(l), l.follows, l.last])).toEqual([
+    ["Telegram", false, false],
+    ["Telegram", true, true],
+    ["", false, true],
   ])
 })
 

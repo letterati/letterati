@@ -156,7 +156,8 @@ function Steps({ space, refused }: { space: Space; refused: boolean }) {
   )
 }
 
-const Step = ({
+/** One of the things to do in turn. */
+export const Step = ({
   n,
   title,
   mark,

@@ -1,0 +1,266 @@
+package im
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/rooms"
+)
+
+const (
+	// What cannot be sent now is tried again after firstWait, and then after twice
+	// as long each time, until giveUp after it was said.
+	firstWait = 2 * time.Second
+	lastWait  = 10 * time.Minute
+	giveUp    = 24 * time.Hour
+	// maxStart is how much of what did not arrive an agent is told.
+	maxStart = 80
+)
+
+// Route is where something goes that an agent says in its main conversation,
+// besides the web.
+type Route struct {
+	// Via is the platform it is sent to; nil when it stays on the web.
+	Via *events.Via
+	// Why says why it stays there: one of the constants below, or empty when the
+	// agent has no account anywhere and there is nothing to tell.
+	Why string
+	// Platform is what the platform is called that this is about.
+	Platform string
+	// Stuck says that the platform does not let the account in now.
+	Stuck bool
+
+	account uuid.UUID
+}
+
+const (
+	// WhyWeb means that the user spoke on the web last.
+	WhyWeb = "web"
+	// WhyUnpaired means that the user has not shown who they are there, and
+	// WhyDisconnected that the agent has no account there any more.
+	WhyUnpaired     = "unpaired"
+	WhyDisconnected = "disconnected"
+)
+
+// Route decides where something goes that a member says now. It goes where the
+// latest came from that the user said and this wake is about, and, when it is
+// about something else, to the platform the user spoke on last, or was paired on
+// last. It is decided from what is written down, so a core that starts again in
+// the middle of a wake decides the same.
+func (s *Service) Route(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID) (Route, error) {
+	q := dbq.New(tx)
+	// Nobody disconnects it until the words are written.
+	if err := q.LockInstallation(ctx); err != nil {
+		return Route{}, err
+	}
+	from, err := q.UserSpokeFrom(ctx, member)
+	spoke := !errors.Is(err, pgx.ErrNoRows)
+	if err != nil && spoke {
+		return Route{}, fmt.Errorf("where the user spoke: %w", err)
+	}
+	rows, err := s.accounts(ctx, q, agent)
+	switch {
+	case err != nil:
+		return Route{}, err
+	case spoke && from.Platform == "" && len(rows) > 0:
+		return Route{Why: WhyWeb}, nil
+	case !spoke && len(rows) > 0:
+		from.Platform = rows[0].Platform
+	case from.Platform == "":
+		return Route{}, nil
+	}
+	for _, r := range rows {
+		if r.Platform != from.Platform {
+			continue
+		}
+		via := s.via(r.Platform)
+		if r.PeerID == nil {
+			return Route{Why: WhyUnpaired, Platform: via.Name}, nil
+		}
+		return Route{Via: &via, Platform: via.Name, Stuck: r.Problem != "", account: r.ID}, nil
+	}
+	return Route{Why: WhyDisconnected, Platform: from.Name}, nil
+}
+
+// Queue writes down what is to be sent of something an agent said, in the
+// transaction that says it.
+func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, event int64, text string) error {
+	if to.Via == nil {
+		return nil
+	}
+	for i, part := range Split(text, s.Adapters[to.Via.Platform].Limits()) {
+		if err := dbq.New(tx).AddOutgoing(ctx, dbq.AddOutgoingParams{
+			AccountID: to.account, EventID: &event, Key: fmt.Sprintf("event:%d:%d", event, i), Text: part, Now: s.Clock.Now(),
+		}); err != nil {
+			return fmt.Errorf("write down what is to be sent: %w", err)
+		}
+	}
+	return nil
+}
+
+// tell writes down something the core says, once for a key; to nobody in
+// particular for whoever is paired. It is no event, and no agent knows of it.
+func (s *Service) tell(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key string, to *string, what string) error {
+	a, err := q.AgentOnIM(ctx, r.AgentID)
+	if err != nil {
+		return err
+	}
+	return q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: r.ID, Key: key, PeerID: to, Text: words(a.Language, what, a.Name), Now: s.Clock.Now()})
+}
+
+// Trouble tells the user on the platform they spoke on that an agent cannot go
+// on: on the web that is shown, and there they would wait in vain. kind is one
+// of internal/llm's. It reports whether there was anybody to tell.
+func (s *Service) Trouble(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID, kind string) (bool, error) {
+	q := dbq.New(tx)
+	from, err := q.UserSpokeFrom(ctx, member)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && from.Platform == "" {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	r, err := s.find(ctx, q, agent, from.Platform)
+	if errors.Is(err, ErrNone) || err == nil && r.PeerID == nil {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, s.tell(ctx, q, r, "im:trouble:"+uuid.NewString(), nil, sayTrouble+kind)
+}
+
+// send sends what waits for an account, one after another.
+func (s *Service) send(ctx context.Context, log *slog.Logger, adapter Adapter, r dbq.ImAccount, c Connection) {
+	for ctx.Err() == nil {
+		ring := s.Bell.Next()
+		wait, err := s.next(ctx, adapter, r, c)
+		if err != nil && ctx.Err() == nil {
+			log.Error("send what waits for a messaging account", "err", err)
+			wait = longestSleep
+		}
+		if wait <= 0 {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-ring:
+		case <-s.Clock.After(min(wait, longestSleep)):
+		}
+	}
+}
+
+// next sends one message, and returns how long there is nothing more to do.
+func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c Connection) (time.Duration, error) {
+	q := dbq.New(s.Pool)
+	o, err := q.NextOutgoing(ctx, r.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return longestSleep, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	now, repeat := s.Clock.Now(), adapter.Limits().Repeat
+	switch {
+	case o.State == "sending":
+		// Only this line sends for the account, so a core was killed meanwhile.
+		return 0, s.end(ctx, r, o, Answer{}, repeat)
+	case o.AskedAt != nil && now.Sub(*o.AskedAt) >= repeat:
+		// It may have arrived, and the platform has forgotten by now.
+		return 0, s.end(ctx, r, o, Answer{}, 0)
+	case now.Sub(o.CreatedAt) >= giveUp:
+		return 0, s.end(ctx, r, o, Answer{Outcome: Refused, Reason: ReasonLate}, 0)
+	case o.DueAt.After(now):
+		return o.DueAt.Sub(now), nil
+	}
+	to, err := q.BeginOutgoing(ctx, dbq.BeginOutgoingParams{ID: o.ID, Now: now})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	// Once it is on its way, whether it arrives is worth waiting for, even when
+	// the core stops. The adapter does not take for ever.
+	ctx = context.WithoutCancel(ctx)
+	answer := Answer{Outcome: Refused, Reason: ReasonUnpaired}
+	if to != "" {
+		answer = adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, Text: o.Text, System: o.EventID == nil})
+	}
+	o.Tries++
+	maybe := o.AskedAt != nil
+	if o.AskedAt = cmp.Or(o.AskedAt, &now); answer.Outcome == NotNow && !maybe {
+		o.AskedAt = nil
+	}
+	err = s.end(ctx, r, o, answer, repeat)
+	for range 5 {
+		if err == nil {
+			break
+		}
+		// Forgotten, it would count as unknown.
+		_ = clock.Sleep(ctx, s.Clock, firstTry)
+		err = s.end(ctx, r, o, answer, repeat)
+	}
+	return 0, err
+}
+
+// end writes down what came of sending something. o.AskedAt says since when the
+// platform may have it.
+func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a Answer, repeat time.Duration) error {
+	return s.write(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
+		now := s.Clock.Now()
+		if a.Outcome == NotNow || a.Outcome == Unknown && now.Sub(*o.AskedAt) < repeat {
+			wait := lastWait
+			if o.Tries < 10 { // 2 s doubled nine times is more than ten minutes
+				wait = min(wait, firstWait<<max(o.Tries-1, 0))
+			}
+			return q.PutOffOutgoing(ctx, dbq.PutOffOutgoingParams{ID: o.ID, DueAt: now.Add(max(wait, a.After)), Maybe: o.AskedAt != nil})
+		}
+		e := dbq.EndOutgoingParams{ID: o.ID, State: "sent", PlatformID: a.ID}
+		if a.Outcome != Sent {
+			e.State, e.Reason, e.Detail = "failed", ReasonUnknown, rooms.Plain(a.Detail, maxDetail)
+			if a.Outcome == Refused {
+				e.Reason = cmp.Or(a.Reason, ReasonRejected)
+			}
+		}
+		if err := q.EndOutgoing(ctx, e); err != nil || a.Outcome == Sent || o.EventID == nil {
+			return err
+		}
+		// Once for each thing it said, however many parts that has.
+		return rooms.About(ctx, tx, r.AgentID, fmt.Sprintf("im:%s:%d", events.IMNotArrived, *o.EventID), events.IM{
+			What: events.IMNotArrived, Via: s.via(r.Platform), Text: rooms.Plain(o.Text, maxStart), Reason: e.Reason, Detail: e.Detail,
+		}, now)
+	})
+}
+
+// Undelivered is something an agent said that is not, or not all, where it was
+// sent to.
+type Undelivered struct {
+	Event int64
+	// Reason is why; empty while it is still to be sent. Detail is what the
+	// platform said.
+	Reason, Detail string
+}
+
+// Undelivered are those in a conversation, the latest first.
+func (s *Service) Undelivered(ctx context.Context, conversation uuid.UUID) ([]Undelivered, error) {
+	rows, err := dbq.New(s.Pool).NotArrived(ctx, &conversation)
+	if err != nil {
+		return nil, fmt.Errorf("what did not arrive: %w", err)
+	}
+	out := make([]Undelivered, len(rows))
+	for i, r := range rows {
+		out[i] = Undelivered{Event: *r.EventID, Reason: r.Reason, Detail: r.Detail}
+	}
+	return out, nil
+}

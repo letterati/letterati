@@ -135,6 +135,8 @@ type Call struct {
 	User, Self string
 	// Coding says that it can bring a coding agent into a room it opens.
 	Coding bool
+	// Via is where what it says is sent as well; nil for the web alone.
+	Via *events.Via
 }
 
 func (c Call) say(ctx context.Context, tx pgx.Tx, p place, prefix, text string, to []uuid.UUID, files []events.File) (words, error) {
@@ -145,7 +147,7 @@ func (c Call) say(ctx context.Context, tx pgx.Tx, p place, prefix, text string, 
 	}
 	w.event, _, err = events.Record(ctx, tx, events.New{
 		RequestID: prefix + ":" + c.ID, Kind: events.KindMessage, Conversation: p.ID, Author: c.Member,
-		Payload: events.Message{Text: text, To: to, Files: files}, At: c.Now, TZ: zone,
+		Payload: events.Message{Text: text, To: to, Files: files, Via: c.Via}, At: c.Now, TZ: zone,
 	})
 	return w, err
 }

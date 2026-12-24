@@ -22,12 +22,14 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/tests3"
+	"github.com/letterati/letterati/internal/vault"
 	"github.com/letterati/letterati/internal/wake"
 )
 
@@ -75,6 +77,10 @@ type world struct {
 	bucket  tests3.Bucket
 	storage string
 	blind   bool
+	// im carries what is said to messaging platforms; nil without any.
+	im       *im.Service
+	adapters map[string]im.Adapter
+	secrets  *vault.Vault
 	// first is whom a letter is to that names nobody.
 	first uuid.UUID
 
@@ -150,8 +156,12 @@ func (w *world) run() {
 		})
 		tools = spacetools.New(spacetools.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces(), Files: kept})
 	}
+	w.im = nil
+	if w.adapters != nil {
+		w.im = im.New(im.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Adapters: w.adapters})
+	}
 	w.runner = wake.New(wake.Options{
-		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
+		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
 		Sees: func(context.Context, llm.Target) bool { return !w.blind },
 		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
 			w.mu.Lock()
@@ -167,6 +177,9 @@ func (w *world) run() {
 	})
 	var running sync.WaitGroup
 	running.Go(func() { w.runner.Run(ctx) })
+	if service := w.im; service != nil {
+		running.Go(func() { service.Run(ctx) })
+	}
 	if tools != nil {
 		running.Go(func() { tools.Run(ctx) })
 		coding := w.coding

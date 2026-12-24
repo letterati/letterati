@@ -1,0 +1,238 @@
+// Package im lets an agent talk with the user on messaging platforms. What is
+// said there is said in the agent's main conversation: it comes in as anything
+// the user says, and what the agent answers is sent there.
+//
+// This package knows no platform. Each has an adapter in a package below, which
+// receives, sends and writes as that platform wants it, and says what that can
+// take. How an account is connected differs too much to be the same for all: an
+// adapter has functions of its own for that, and only what comes of it is given
+// to Service.Connect.
+//
+// What comes in is written down together with how far the adapter has received,
+// and what goes out before a platform is asked. So a core killed at any moment
+// takes nothing twice, and sends nothing twice where that cannot be undone.
+package im
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/vault"
+)
+
+// Adapter speaks with one platform.
+type Adapter interface {
+	// Name is what the platform is called, in every language.
+	Name() string
+	Limits() Limits
+	// Receive takes in what is said to an account until ctx ends or something is
+	// in the way, and returns that; Service calls it again after a while. It
+	// calls take each time something came, and with nothing as soon as it knows
+	// that the account can receive. What take was given counts once it returns
+	// nil; after an error Receive returns that.
+	Receive(ctx context.Context, c Connection, take Take) error
+	// Send sends one message. It is not called again before it has returned.
+	Send(ctx context.Context, c Connection, m Outgoing) Answer
+}
+
+// Take is given what came, in order, and what Connection.Cursor is to be from
+// then on.
+type Take func(ctx context.Context, came []Incoming, cursor string) error
+
+// Limits are what a platform can take.
+type Limits struct {
+	// Text is how long a message may be, as Size counts it.
+	Text int
+	Size func(string) int
+	// Repeat is for how long the platform knows Outgoing.Key: asked again with
+	// the same one within that time, it does not send a second message. 0 when it
+	// knows none.
+	Repeat time.Duration
+}
+
+// Connection is an account as its adapter uses it.
+type Connection struct {
+	// Account is the platform's own id for it.
+	Account    string
+	Credential []byte
+	// Cursor is what the adapter last gave to Take; empty at first, and always for
+	// an adapter that needs none.
+	Cursor string
+}
+
+// Person is an account of somebody's on a platform. It is written to by its id.
+type Person struct {
+	ID, Name, Handle string
+}
+
+// Bot is an account an agent has on a platform.
+type Bot struct {
+	Platform string
+	// Account is the platform's own id for it, Name what it is called, and Handle
+	// the name that finds it there, if it has one.
+	Account, Name, Handle string
+	Credential            []byte
+}
+
+// Incoming is a message to an account, from one person to it alone: what is said
+// in a group is not for an adapter to hand on.
+type Incoming struct {
+	// ID is the platform's own, and the same whenever it brings this message.
+	ID   string
+	From Person
+	At   time.Time
+	Text string
+	// Secret is what a link carried that the person came by (Service.Link).
+	Secret string
+	// Other means that it is something besides words of the person's own, and
+	// Group what several of these have in common that were sent as one.
+	Other bool
+	Group string
+}
+
+// Outgoing is a message to a person.
+type Outgoing struct {
+	To string
+	// Key is the same each time this message is sent.
+	Key string
+	// Text is Markdown, and no longer than the platform takes.
+	Text string
+	// System means that the core says this and not the agent, in plain words. It
+	// has to look other than what the agent says.
+	System bool
+}
+
+// Answer is what came of sending a message.
+type Answer struct {
+	Outcome Outcome
+	// ID is the platform's own for a message that was sent.
+	ID string
+	// Reason is why it was refused, and Detail what the platform said.
+	Reason, Detail string
+	// After is how long to wait at least before it is tried again.
+	After time.Duration
+}
+
+// Outcome is how sending a message ended.
+type Outcome int
+
+const (
+	// Unknown means that it may have arrived or not.
+	Unknown Outcome = iota
+	Sent
+	// Refused means that it did not arrive and never will.
+	Refused
+	// NotNow means that it did not arrive, but may later.
+	NotNow
+)
+
+// Why something an agent said did not arrive.
+const (
+	// ReasonBlocked means that the user does not let the account write to them,
+	// or is not there any more.
+	ReasonBlocked = "blocked"
+	// ReasonRejected means that the platform did not want it, for what Detail
+	// says.
+	ReasonRejected = "rejected"
+	// ReasonUnknown means that it was sent, but nobody knows whether it arrived.
+	ReasonUnknown = "unknown"
+	// ReasonLate means that it could not be sent for as long as is tried.
+	ReasonLate = "late"
+	// These mean that nobody was paired any more, or that the account was gone,
+	// before it was sent.
+	ReasonUnpaired     = "unpaired"
+	ReasonDisconnected = "disconnected"
+)
+
+// Trouble is what keeps an account from receiving. Any other error means that
+// the platform cannot be reached.
+type Trouble struct {
+	// Problem is one of the constants below.
+	Problem string
+	// Detail is what the platform said, without anything that is secret.
+	Detail string
+}
+
+func (t *Trouble) Error() string { return "messaging: " + t.Problem + ": " + t.Detail }
+
+const (
+	// ProblemRefused means that the credential is not valid, or not any more.
+	ProblemRefused = "refused"
+	// ProblemElsewhere means that another program receives with the same
+	// credential, and ProblemDiverted that the platform hands all to another
+	// address.
+	ProblemElsewhere = "elsewhere"
+	ProblemDiverted  = "diverted"
+	// ProblemAway means that the platform cannot be reached.
+	ProblemAway = "away"
+)
+
+// ErrNone means that there is no such agent, or that it has no account on the
+// platform.
+var ErrNone = errors.New("there is no such account")
+
+// TakenError means that another agent has the account already.
+type TakenError struct{ Agent string }
+
+func (e *TakenError) Error() string { return "agent " + e.Agent + " has this account already" }
+
+// Options configures a Service.
+type Options struct {
+	Pool  *pgxpool.Pool
+	Vault *vault.Vault
+	Clock clock.Clock
+	Log   *slog.Logger
+	Bell  *bell.Bell
+	// Adapters are those there are, by the platform's name in the database.
+	Adapters map[string]Adapter
+}
+
+// Service keeps the agents' accounts and carries what is said.
+type Service struct {
+	Options
+	mu       sync.Mutex
+	revision int64
+}
+
+// New returns a service.
+func New(o Options) *Service { return &Service{Options: o, revision: o.Clock.Now().UnixMilli()} }
+
+// Revision is another number whenever something about the accounts changed, or
+// about what was sent.
+func (s *Service) Revision() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.revision
+}
+
+func (s *Service) changed() {
+	s.mu.Lock()
+	s.revision++
+	s.mu.Unlock()
+	s.Bell.Ring()
+}
+
+// write runs fn in a transaction that holds the installation: what is said, and
+// who can hear it where, changes one after another.
+func (s *Service) write(ctx context.Context, fn func(tx pgx.Tx, q *dbq.Queries) error) error {
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if err := q.LockInstallation(ctx); err != nil {
+			return err
+		}
+		return fn(tx, q)
+	})
+	if err == nil {
+		s.changed()
+	}
+	return err
+}

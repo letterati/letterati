@@ -240,6 +240,9 @@ func play(v vendor, a *agent, steps []string, more func() []string) *failure {
 		case "fail":
 			return &failure{rest, rest}
 		case "die":
+			// Not before it has shown that it had these words: without that they
+			// are given again.
+			time.Sleep(100 * time.Millisecond)
 			os.Exit(3)
 		}
 		if a.quit {

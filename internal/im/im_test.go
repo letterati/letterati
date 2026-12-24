@@ -1,0 +1,638 @@
+package im_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/imtest"
+	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/testpg"
+	"github.com/letterati/letterati/internal/vault"
+)
+
+var start = time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+
+// world has two agents that are awake, and nobody that thinks for them.
+type world struct {
+	*im.Service
+	t               *testing.T
+	pool            *pgxpool.Pool
+	clock           *clock.Fake
+	log             *written
+	carrier, pigeon *imtest.Platform
+	ada, bea        uuid.UUID
+	home            map[uuid.UUID]uuid.UUID // conversation
+	member          map[uuid.UUID]uuid.UUID
+	stop            func()
+}
+
+// written is a log that is read while it is written.
+type written struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *written) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(b)
+}
+
+func (l *written) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
+}
+
+var kim = im.Person{ID: "kim", Name: "Kim", Handle: "kim_k"}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	t.Parallel()
+	w := &world{t: t, pool: testpg.Pool(t), clock: clock.NewFake(start), log: &written{}, ada: uuid.New(), bea: uuid.New(), home: map[uuid.UUID]uuid.UUID{}, member: map[uuid.UUID]uuid.UUID{}}
+	if _, err := dbq.New(w.pool).EnsureInstallation(t.Context(), start); err != nil {
+		t.Fatal(err)
+	}
+	user := uuid.New()
+	w.exec("INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'user', 'Kim', now())", user)
+	for name, id := range map[string]uuid.UUID{"Ada": w.ada, "Bea": w.bea} {
+		home, member := uuid.New(), uuid.New()
+		w.home[id], w.member[id] = home, member
+		w.exec("INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'agent', $2, now())", id, name)
+		w.exec("INSERT INTO conversations (id, created_at) VALUES ($1, now())", home)
+		w.exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3, now())", uuid.New(), home, user)
+		w.exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3, now())", member, home, id)
+		w.exec("INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) VALUES ($1, $2, '', 'Kim', 'en', now())", id, home)
+	}
+	w.carrier, w.pigeon = imtest.Two()
+	log := slog.New(slog.NewTextHandler(w.log, nil))
+	v, err := vault.Open(filepath.Join(t.TempDir(), "key"), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: &bell.Bell{}, Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
+	w.run()
+	t.Cleanup(func() { w.stop() })
+	return w
+}
+
+func (w *world) run() {
+	ctx, cancel := context.WithCancel(context.Background())
+	var running sync.WaitGroup
+	running.Go(func() { w.Run(ctx) })
+	w.stop = sync.OnceFunc(func() { cancel(); running.Wait() })
+}
+
+func (w *world) exec(q string, args ...any) {
+	w.t.Helper()
+	if _, err := w.pool.Exec(w.t.Context(), q, args...); err != nil {
+		w.t.Fatalf("%s: %v", q, err)
+	}
+}
+
+func (w *world) count(q string, args ...any) (n int) {
+	w.t.Helper()
+	if err := w.pool.QueryRow(w.t.Context(), "SELECT count(*) FROM "+q, args...).Scan(&n); err != nil {
+		w.t.Fatalf("%s: %v", q, err)
+	}
+	return n
+}
+
+func (w *world) must(err error) {
+	w.t.Helper()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) until(what string, true func() bool) {
+	w.t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); !true(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			w.t.Fatalf("never: %s", what)
+		}
+	}
+}
+
+// passes lets time go by in steps until something is so.
+func (w *world) passes(step time.Duration, what string, so func() bool) {
+	w.t.Helper()
+	w.until(what, func() bool {
+		if so() {
+			return true
+		}
+		w.clock.Advance(step)
+		time.Sleep(3 * time.Millisecond)
+		return so()
+	})
+}
+
+func bot(platform, account, secret string) im.Bot {
+	return im.Bot{Platform: platform, Account: account, Name: account + "’s", Handle: account + "_bot", Credential: []byte(secret)}
+}
+
+func (w *world) connect(agent uuid.UUID, platform, account string, peer *im.Person) {
+	w.t.Helper()
+	w.must(w.Connect(w.t.Context(), agent, bot(platform, account, "secret of "+account), peer))
+}
+
+func (w *world) of(agent uuid.UUID, platform string) *im.Account {
+	w.t.Helper()
+	all, err := w.Of(w.t.Context(), agent)
+	w.must(err)
+	i := slices.IndexFunc(all, func(p im.Platform) bool { return p.ID == platform })
+	return all[i].Account
+}
+
+// say is an agent saying something.
+func (w *world) say(agent uuid.UUID, text string) im.Route {
+	w.t.Helper()
+	var r im.Route
+	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) (err error) {
+		if r, err = w.Route(w.t.Context(), tx, agent, w.member[agent]); err != nil {
+			return err
+		}
+		res, err := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.Say(w.t.Context(), tx, text, nil, nil)
+		if err != nil {
+			return err
+		}
+		return w.Queue(w.t.Context(), tx, r, res.Event, text)
+	}))
+	w.Bell.Ring()
+	return r
+}
+
+// types is the user on the web.
+func (w *world) types(agent uuid.UUID, text string) {
+	w.t.Helper()
+	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) error {
+		return rooms.Say(w.t.Context(), tx, rooms.Said{Conversation: w.home[agent], ID: uuid.New(), Text: text, TZ: "Asia/Shanghai"}, w.clock.Now())
+	}))
+}
+
+// wakes has an agent see all there is; rests has it done with that.
+func (w *world) wakes(agent uuid.UUID) {
+	w.exec("UPDATE deliveries SET state = 'seen' WHERE member_id = $1 AND state = 'pending'", w.member[agent])
+}
+
+func (w *world) rests(agent uuid.UUID) {
+	w.exec("UPDATE deliveries SET state = 'handled' WHERE member_id = $1", w.member[agent])
+}
+
+// told is what an agent was told of its accounts.
+func (w *world) told(agent uuid.UUID) []events.IM {
+	w.t.Helper()
+	rows, err := w.pool.Query(w.t.Context(), "SELECT e.payload FROM events e JOIN deliveries d ON d.event_id = e.id AND NOT d.wakes WHERE e.kind = 'im' AND d.member_id = $1 ORDER BY e.id", w.member[agent])
+	w.must(err)
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (m events.IM, err error) {
+		var raw json.RawMessage
+		if err := r.Scan(&raw); err != nil {
+			return m, err
+		}
+		return m, json.Unmarshal(raw, &m)
+	})
+	w.must(err)
+	return list
+}
+
+func (w *world) whats(agent uuid.UUID) string {
+	var out []string
+	for _, m := range w.told(agent) {
+		out = append(out, m.What)
+	}
+	return strings.Join(out, " ")
+}
+
+// heard is what an agent's user said, and where.
+func (w *world) heard(agent uuid.UUID) string {
+	w.t.Helper()
+	list, _, err := events.Before(w.t.Context(), w.pool, w.home[agent], 0, 100)
+	w.must(err)
+	var out []string
+	for _, e := range list {
+		var m events.Message
+		w.must(e.Decode(&m))
+		if !e.ByUser {
+			continue
+		}
+		if m.Via != nil {
+			m.Text = m.Via.Name + ": " + m.Text
+		}
+		out = append(out, m.Text)
+	}
+	return strings.Join(out, "|")
+}
+
+func texts(all []im.Outgoing) string {
+	var out []string
+	for _, m := range all {
+		out = append(out, m.Text)
+	}
+	return strings.Join(out, "|")
+}
+
+func from(p im.Person, text string) im.Incoming { return im.Incoming{From: p, Text: text, At: start} }
+
+func (w *world) link(agent uuid.UUID, platform string) string {
+	w.t.Helper()
+	secret, _, until, err := w.Link(w.t.Context(), agent, platform)
+	w.must(err)
+	if !until.Equal(w.clock.Now().Add(im.LinkTTL)) {
+		w.t.Errorf("it holds until %s", until)
+	}
+	return secret
+}
+
+func TestPairing(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "carrier", "c1", nil)
+	lee, secret := im.Person{ID: "lee", Name: "Lee"}, w.link(w.ada, "carrier")
+	if n := w.count("im_links WHERE position(convert_to($1, 'UTF8') IN secret_hash) > 0", secret); n != 0 {
+		t.Error("the link is kept as it is")
+	}
+	// Nobody is heard before, nor answered.
+	w.carrier.Write("c1", from(kim, "Who are you?"), im.Incoming{From: lee, Secret: "guessed"}, im.Incoming{From: lee, Other: true}, im.Incoming{From: kim, Secret: secret}, from(kim, "Hello."), from(lee, "Me too."))
+	w.until("Kim is heard", func() bool { return w.heard(w.ada) == "Carrier: Hello." })
+	if a := w.of(w.ada, "carrier"); a.Peer == nil || *a.Peer != kim || a.Bot() != "c1’s (@c1_bot)" || a.User() != "Kim (@kim_k)" {
+		t.Errorf("%+v", a)
+	}
+	// The same link once more, from anybody, does nothing but say so.
+	w.carrier.Write("c1", im.Incoming{From: lee, Secret: secret}, im.Incoming{From: kim, Secret: secret})
+	w.until("the answers", func() bool { return len(w.carrier.Sent("c1")) == 3 })
+	sent := w.carrier.Sent("c1")
+	if !sent[0].System || !strings.Contains(sent[0].Text, "Paired with Ada") || sent[0].To != "kim" || !strings.Contains(sent[1].Text, "too old") || sent[1].To != "lee" || sent[2].To != "kim" {
+		t.Errorf("%+v", sent)
+	}
+	// One that is too old, and one that another followed.
+	old := w.link(w.ada, "carrier")
+	w.clock.Advance(im.LinkTTL)
+	first := w.link(w.ada, "carrier")
+	second := w.link(w.ada, "carrier")
+	w.carrier.Write("c1", im.Incoming{From: lee, Secret: old}, im.Incoming{From: lee, Secret: first}, from(kim, "Still me."))
+	w.until("Kim is still heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Still me.") })
+	// Whoever opens the new one takes over.
+	w.carrier.Write("c1", im.Incoming{From: lee, Secret: second}, from(kim, "And now?"), from(lee, "Now me."))
+	w.until("Lee is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Still me.|Carrier: Now me.") })
+	if got := w.whats(w.ada); got != "connected paired paired" {
+		t.Errorf("told %s", got)
+	}
+	// A link is for its own bot.
+	w.connect(w.bea, "carrier", "c2", nil)
+	w.carrier.Write("c2", im.Incoming{From: kim, Secret: w.link(w.ada, "carrier")})
+	w.carrier.Write("c2", im.Incoming{From: kim, Secret: w.link(w.bea, "carrier")}, from(kim, "To Bea."))
+	w.until("Bea hears", func() bool { return w.heard(w.bea) == "Carrier: To Bea." })
+	if got := w.carrier.Sent("c2"); len(got) > 1 {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestConnecting(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	if err := w.Connect(ctx, uuid.New(), bot("carrier", "c1", "x"), nil); !errors.Is(err, im.ErrNone) {
+		t.Errorf("nobody's: %v", err)
+	}
+	// On some platforms it is known at once who the user is.
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	if got := w.whats(w.ada); got != "connected paired connected paired" {
+		t.Errorf("told %s", got)
+	}
+	err := w.Connect(ctx, w.bea, bot("carrier", "c1", "x"), nil)
+	if e, ok := errors.AsType[*im.TakenError](err); !ok || e.Agent != "Ada" {
+		t.Errorf("the same bot: %v", err)
+	}
+	// A new credential of the same bot changes nothing else, and is used at once.
+	w.must(w.Connect(ctx, w.ada, bot("carrier", "c1", "another"), nil))
+	w.until("it is used", func() bool { return slices.Equal(w.carrier.Used("c1"), []string{"secret of c1", "another"}) })
+	if a := w.of(w.ada, "carrier"); a.Peer == nil {
+		t.Error("nobody is paired any more")
+	}
+	if n := w.count("im_accounts WHERE position('another'::bytea IN credential) > 0"); n != 0 {
+		t.Error("the credential is not sealed")
+	}
+	if got := w.whats(w.ada); got != "connected paired connected paired" {
+		t.Errorf("told %s", got)
+	}
+	// Another bot takes its place, and has to be paired.
+	w.connect(w.ada, "carrier", "c3", nil)
+	w.carrier.Write("c1", from(kim, "Is anybody there?"))
+	if a := w.of(w.ada, "carrier"); a.Name != "c3’s" || a.Peer != nil {
+		t.Errorf("%+v", a)
+	}
+	w.connect(w.bea, "carrier", "c1", &kim)
+	w.must(w.Unpair(ctx, w.ada, "pigeon"))
+	w.must(w.Unpair(ctx, w.ada, "pigeon"))
+	w.must(w.Disconnect(ctx, w.ada, "pigeon"))
+	if err := w.Disconnect(ctx, w.ada, "pigeon"); !errors.Is(err, im.ErrNone) {
+		t.Errorf("twice: %v", err)
+	}
+	if got := w.whats(w.ada); got != "connected paired connected paired disconnected connected unpaired disconnected" {
+		t.Errorf("told %s", got)
+	}
+	if strings.Contains(w.log.String(), "secret of") {
+		t.Error("the log has a credential")
+	}
+}
+
+func TestWhatIsSaidThereIsSaidByTheUser(t *testing.T) {
+	w := newWorld(t)
+	w.types(w.ada, "From the web.")
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	w.clock.Advance(3 * time.Hour)
+	hello := im.Incoming{ID: "7", From: kim, Text: "Hello.", At: start.Add(time.Hour)}
+	for account, p := range map[string]*imtest.Platform{"c1": w.carrier, "p1": w.pigeon} {
+		p.Write(account, hello, hello, im.Incoming{From: kim, Text: " \x00", At: start}, im.Incoming{ID: "8", From: kim, Text: "Now.", At: w.clock.Now().Add(-time.Second)})
+	}
+	w.until("all is heard", func() bool { return strings.Count(w.heard(w.ada), "Now.") == 2 })
+	w.pigeon.Again("p1")
+	w.pigeon.Write("p1", from(kim, "Later."))
+	w.until("more", func() bool { return strings.HasSuffix(w.heard(w.ada), "Later.") })
+	if got := w.heard(w.ada); strings.Count(got, "Carrier: Hello.") != 1 || strings.Count(got, "Pigeon: Hello.") != 1 || strings.Count(got, "Now.") != 2 {
+		t.Errorf("heard %s", got)
+	}
+	// It has the time it was said at when that is long ago, the zone the user is
+	// in as far as anybody knows, and wakes as anything the user says does.
+	if n := w.count("events WHERE payload->>'text' = 'Hello.' AND occurred_at = $1 AND tz = 'Asia/Shanghai'", hello.At); n != 2 {
+		t.Errorf("%d were said then", n)
+	}
+	if n := w.count("events WHERE payload->>'text' = 'Now.' AND occurred_at = $1", w.clock.Now()); n != 2 {
+		t.Errorf("%d were said now", n)
+	}
+	if n := w.count("wakes WHERE member_id = $1 AND due_at = $2", w.member[w.ada], w.clock.Now().Add(3*time.Second)); n != 1 {
+		t.Error("nobody wakes")
+	}
+	if n := w.count("members m JOIN events e ON e.id = m.read_event_id WHERE e.payload->>'text' = 'Later.'"); n != 1 {
+		t.Error("what was before it is not read")
+	}
+}
+
+func TestOnlyWords(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	album := im.Incoming{From: kim, Other: true, Group: "g"}
+	w.pigeon.Write("p1", album, album, im.Incoming{From: kim, Other: true})
+	w.until("two answers", func() bool { return len(w.pigeon.Sent("p1")) == 2 })
+	w.pigeon.Again("p1")
+	w.pigeon.Write("p1", from(kim, "Then words."))
+	w.until("words", func() bool { return w.heard(w.ada) == "Pigeon: Then words." })
+	if got := w.pigeon.Sent("p1"); len(got) != 2 || !got[0].System || !strings.Contains(got[0].Text, "not passed on to Ada") {
+		t.Errorf("%+v", got)
+	}
+	if got := w.whats(w.ada); got != "connected paired" {
+		t.Errorf("told %s", got)
+	}
+}
+
+func TestWhereWordsGo(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	route := func(want string) {
+		t.Helper()
+		r := w.say(w.ada, "Well.")
+		got := r.Why + " " + r.Platform
+		if r.Via != nil {
+			got = "to " + r.Via.Name
+		}
+		if got != want {
+			t.Errorf("%s, not %s", got, want)
+		}
+	}
+	w.types(w.ada, "Hello.")
+	w.wakes(w.ada)
+	route(" ") // there is nothing to tell
+	w.rests(w.ada)
+	w.connect(w.ada, "carrier", "c1", nil)
+	route("unpaired Carrier")
+	w.connect(w.ada, "carrier", "c1", &kim)
+	route("to Carrier")
+	w.clock.Advance(time.Minute)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	route("to Pigeon") // paired last
+	w.carrier.Write("c1", from(kim, "Here."))
+	w.until("heard", func() bool { return w.heard(w.ada) == "Hello.|Carrier: Here." })
+	route("to Carrier") // spoken on last, though it has not been seen
+	w.types(w.ada, "And there.")
+	w.wakes(w.ada)
+	route("web ")
+	w.rests(w.ada)
+	route("to Carrier")
+	w.pigeon.Write("p1", from(kim, "Now here."))
+	w.until("heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Now here.") })
+	w.wakes(w.ada)
+	route("to Pigeon")
+	w.must(w.Unpair(ctx, w.ada, "pigeon"))
+	route("unpaired Pigeon")
+	w.must(w.Disconnect(ctx, w.ada, "pigeon"))
+	route("disconnected Pigeon")
+	w.rests(w.ada)
+	route("to Carrier")
+	w.must(w.Disconnect(ctx, w.ada, "carrier"))
+	route(" ")
+	// Every message says where it went, also when that is not there any more.
+	if n := w.count("events WHERE kind = 'message' AND payload #>> '{via,platform}' = 'carrier' AND author_id = $1", w.member[w.ada]); n != 4 {
+		t.Errorf("%d went to the first", n)
+	}
+	if got := w.carrier.Sent("c2"); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+func (w *world) undelivered(agent uuid.UUID) string {
+	w.t.Helper()
+	list, err := w.Undelivered(w.t.Context(), w.home[agent])
+	w.must(err)
+	var out []string
+	for _, u := range list {
+		out = append(out, strings.TrimSpace(u.Reason+" "+u.Detail))
+	}
+	return strings.Join(out, "|")
+}
+
+func TestLongWordsGoInParts(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.connect(w.bea, "pigeon", "p1", &kim)
+	text := strings.Repeat("word ", 7) + "\n\n" + strings.Repeat("more ", 7)
+	w.carrier.Answer(im.Answer{Outcome: im.Sent}, im.Answer{Outcome: im.Refused, Detail: "Not that."})
+	w.say(w.ada, text)
+	w.say(w.bea, text)
+	w.until("it is sent", func() bool {
+		return len(w.pigeon.Sent("p1")) == 1 && w.carrier.Tried() == 2 && w.undelivered(w.ada) != ""
+	})
+	if got := w.carrier.Sent("c1"); len(got) != 1 || got[0].Text != strings.TrimSpace(strings.Repeat("word ", 7)) {
+		t.Errorf("%+v", got)
+	}
+	// It arrived only when all of it did.
+	w.until("it is written down", func() bool { return w.undelivered(w.ada) == "rejected Not that." && w.undelivered(w.bea) == "" })
+	if got := w.told(w.ada); len(got) != 3 || got[2].What != events.IMNotArrived || got[2].Reason != im.ReasonRejected || got[2].Text != strings.TrimSpace(strings.Repeat("more ", 7)) {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestOneAfterAnother(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	no := im.Answer{Outcome: im.NotNow}
+	w.carrier.Answer(no, im.Answer{Outcome: im.NotNow, After: time.Minute}, no)
+	w.say(w.ada, "one")
+	w.say(w.ada, "two")
+	var at []time.Duration
+	for n := 1; n <= 4; n++ {
+		w.passes(500*time.Millisecond, "another try", func() bool { return w.carrier.Tried() >= n })
+		at = append(at, w.clock.Now().Sub(start))
+	}
+	if at[1] < 2*time.Second || at[2]-at[1] < time.Minute || at[3]-at[2] < 8*time.Second || at[3]-at[2] > 12*time.Second {
+		t.Errorf("tried at %v", at)
+	}
+	w.until("both are there", func() bool { return texts(w.carrier.Sent("c1")) == "one|two" && w.undelivered(w.ada) == "" })
+
+	// After a day it is given up, and each has its own day.
+	w.carrier.Answer(slices.Repeat([]im.Answer{no}, 1000)...)
+	w.say(w.ada, "three")
+	w.clock.Advance(time.Hour)
+	w.say(w.ada, "four")
+	if got := w.undelivered(w.ada); got != "|" {
+		t.Errorf("still to be sent: %q", got)
+	}
+	w.passes(10*time.Minute, "the end of a day", func() bool { return w.undelivered(w.ada) == "|late" })
+	w.passes(10*time.Minute, "the end of another", func() bool { return w.undelivered(w.ada) == "late|late" })
+	if got := w.told(w.ada); len(got) != 4 || got[3].Text != "four" || got[3].Reason != im.ReasonLate {
+		t.Errorf("told %+v", got)
+	}
+}
+
+func TestNobodyKnowsWhetherItArrived(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.connect(w.bea, "pigeon", "p1", &kim)
+	w.carrier.Answer(im.Answer{})
+	w.say(w.ada, "one")
+	w.say(w.ada, "two")
+	w.until("the rest goes on", func() bool { return texts(w.carrier.Sent("c1")) == "one|two" && w.undelivered(w.ada) == "unknown" })
+	// Where it can be asked again it is, for as long as the platform knows.
+	w.pigeon.Answer(im.Answer{}, im.Answer{})
+	w.say(w.bea, "one")
+	w.passes(time.Second, "it is known", func() bool { return w.pigeon.Tried() == 3 && w.undelivered(w.bea) == "" })
+	w.pigeon.Answer(slices.Repeat([]im.Answer{{}, {Outcome: im.NotNow}}, 100)...)
+	w.say(w.bea, "two")
+	w.passes(time.Minute, "it has forgotten", func() bool { return w.undelivered(w.bea) == "unknown" })
+	if got := texts(w.pigeon.Sent("p1")); got != "one|two" {
+		t.Errorf("sent %s", got)
+	}
+}
+
+func TestTroubleAndItsEnd(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	problem := func(want string) func() bool {
+		return func() bool { a := w.of(w.ada, "carrier"); return a.Problem == want }
+	}
+	was := w.Revision()
+	w.carrier.Fail(&im.Trouble{Problem: im.ProblemElsewhere, Detail: "so it says"})
+	w.until("trouble", problem(im.ProblemElsewhere))
+	if w.Revision() == was {
+		t.Error("no page learns of it")
+	}
+	if a := w.of(w.ada, "carrier"); a.Detail != "so it says" {
+		t.Errorf("%+v", a)
+	}
+	if r := w.say(w.ada, "Hello?"); !r.Stuck {
+		t.Errorf("%+v", r)
+	}
+	w.carrier.Fail(nil)
+	w.passes(time.Second, "its end", problem(""))
+	// Not every short failure is worth a word.
+	w.carrier.Fail(errors.New("no way there"))
+	w.until("it is known", func() bool { return strings.Contains(w.log.String(), "no way there") })
+	if !problem("")() {
+		t.Error("told at once")
+	}
+	w.passes(time.Second, "it is away", problem(im.ProblemAway))
+	// What came meanwhile comes in order.
+	w.carrier.Write("c1", from(kim, "one"), from(kim, "two"))
+	w.carrier.Fail(nil)
+	w.passes(time.Second, "it is back", func() bool { return w.heard(w.ada) == "Carrier: one|Carrier: two" && problem("")() })
+	// Without the key a credential is worth nothing.
+	w.exec("UPDATE im_accounts SET credential = 'x'")
+	w.Bell.Ring()
+	w.until("it has to be entered again", problem(im.ProblemRefused))
+	w.connect(w.ada, "carrier", "c1", nil)
+	w.until("it is", problem(""))
+}
+
+func TestWhatWasNotSentBeforeTheEnd(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.carrier.Answer(slices.Repeat([]im.Answer{{Outcome: im.NotNow}}, 100)...)
+	w.say(w.ada, "one")
+	w.until("a try", func() bool { return w.carrier.Tried() == 1 && w.count("im_outgoing WHERE state = 'waiting'") == 1 })
+	w.must(w.Unpair(t.Context(), w.ada, "carrier"))
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.say(w.ada, "two")
+	w.say(w.ada, "three")
+	w.until("a try", func() bool { return w.carrier.Tried() == 2 && w.count("im_outgoing WHERE state = 'waiting'") == 2 })
+	w.must(w.Disconnect(t.Context(), w.ada, "carrier"))
+	if got := w.undelivered(w.ada); got != "disconnected|disconnected|unpaired" {
+		t.Error(got)
+	}
+	if got := w.told(w.ada); len(got) != 5 || got[2].Unsent != 1 || got[4].Unsent != 2 || got[4].Bot != "c1’s (@c1_bot)" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestTheAgentCannotGoOn(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	trouble := func() (told bool) {
+		t.Helper()
+		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) (err error) {
+			told, err = w.Trouble(t.Context(), tx, w.ada, w.member[w.ada], "limit")
+			return err
+		}))
+		w.Bell.Ring()
+		return told
+	}
+	w.types(w.ada, "Hello?")
+	w.wakes(w.ada)
+	if trouble() {
+		t.Error("told of what was said on the web")
+	}
+	w.carrier.Write("c1", from(kim, "Hello?"))
+	w.until("heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Carrier: Hello?") })
+	w.wakes(w.ada)
+	if !trouble() {
+		t.Error("not told")
+	}
+	w.until("told", func() bool { return len(w.carrier.Sent("c1")) == 1 })
+	if m := w.carrier.Sent("c1")[0]; !m.System || m.To != "kim" || !strings.Contains(m.Text, "used up") {
+		t.Errorf("%+v", m)
+	}
+	w.exec("UPDATE agents SET language = 'zh-Hans'")
+	trouble()
+	w.until("told", func() bool { return len(w.carrier.Sent("c1")) == 2 })
+	if m := w.carrier.Sent("c1")[1]; !strings.Contains(m.Text, "额度用完了") {
+		t.Errorf("%+v", m)
+	}
+	if n := w.count("events WHERE payload::text LIKE '%used up%'"); n != 0 {
+		t.Error("it is in the conversation")
+	}
+}

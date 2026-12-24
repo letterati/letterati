@@ -248,6 +248,9 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		for _, f := range m.Files {
 			said.Files = append(said.Files, file(f))
 		}
+		if m.Via != nil {
+			said.Via = m.Via.Name
+		}
 		if turn, ok := strings.CutPrefix(e.RequestID, codingagent.TurnRequest); ok {
 			said.TurnId = turn
 		}

@@ -447,8 +447,12 @@ type Message struct {
 	// Whether it names the user.
 	ToUser bool `protobuf:"varint,3,opt,name=to_user,json=toUser,proto3" json:"to_user,omitempty"`
 	// The turn of a coding agent that ended with it.
-	TurnId        string  `protobuf:"bytes,4,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
-	Files         []*File `protobuf:"bytes,5,rep,name=files,proto3" json:"files,omitempty"`
+	TurnId string `protobuf:"bytes,4,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	// The messaging platform the user wrote it on, or that it is sent to as well
+	// when an agent said it, by its name; empty for the web alone. Whether it
+	// arrived there IMService.ListUndelivered tells.
+	Via           string  `protobuf:"bytes,5,opt,name=via,proto3" json:"via,omitempty"`
+	Files         []*File `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -507,6 +511,13 @@ func (x *Message) GetToUser() bool {
 func (x *Message) GetTurnId() string {
 	if x != nil {
 		return x.TurnId
+	}
+	return ""
+}
+
+func (x *Message) GetVia() string {
+	if x != nil {
+		return x.Via
 	}
 	return ""
 }
@@ -840,13 +851,14 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x04size\x18\x04 \x01(\x03R\x04size\x12\x14\n" +
 	"\x05width\x18\x05 \x01(\x05R\x05width\x12\x16\n" +
 	"\x06height\x18\x06 \x01(\x05R\x06height\x12\x14\n" +
-	"\x05small\x18\a \x01(\bR\x05small\"\x89\x01\n" +
+	"\x05small\x18\a \x01(\bR\x05small\"\x9b\x01\n" +
 	"\aMessage\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x0e\n" +
 	"\x02to\x18\x02 \x03(\tR\x02to\x12\x17\n" +
 	"\ato_user\x18\x03 \x01(\bR\x06toUser\x12\x17\n" +
-	"\aturn_id\x18\x04 \x01(\tR\x06turnId\x12(\n" +
-	"\x05files\x18\x05 \x03(\v2\x12.letterati.v1.FileR\x05files\"3\n" +
+	"\aturn_id\x18\x04 \x01(\tR\x06turnId\x12\x10\n" +
+	"\x03via\x18\x05 \x01(\tR\x03via\x12(\n" +
+	"\x05files\x18\x06 \x03(\v2\x12.letterati.v1.FileR\x05files\"3\n" +
 	"\x04Pass\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x17\n" +
 	"\ato_main\x18\x02 \x01(\bR\x06toMain\"\xf4\x03\n" +

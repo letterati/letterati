@@ -361,6 +361,18 @@ func Reminded(ctx context.Context, tx pgx.Tx, member uuid.UUID, r events.Reminde
 	})
 }
 
+// About tells an agent of its messaging accounts, in its main conversation. It
+// is no reason to wake.
+func About(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, m events.IM, now time.Time) error {
+	member, err := dbq.New(tx).MainMember(ctx, agent)
+	if err != nil {
+		return fmt.Errorf("the main conversation of agent %s: %w", agent, err)
+	}
+	return alone(ctx, tx, member, false, true, now, func(uuid.UUID, string) events.New {
+		return events.New{RequestID: request, Kind: events.KindIM, Payload: m, At: now}
+	})
+}
+
 // alone tells one agent alone of something that came of what it did as a
 // member. what is given the agent and, when it is told in its main conversation
 // instead, what the room is called.

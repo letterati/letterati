@@ -1,0 +1,189 @@
+// Package imtest is a messaging platform for tests: it keeps what is written to
+// its bots, hands it on as often as a real one might, and takes what they send.
+package imtest
+
+import (
+	"context"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/letterati/letterati/internal/im"
+)
+
+// Platform is an adapter with the platform behind it. Its fields are set before
+// it is used.
+type Platform struct {
+	Called string
+	Limit  im.Limits
+	// Pushes says that it hands on what nobody has taken yet, and once more after
+	// Again; otherwise it is asked for what follows a cursor.
+	Pushes bool
+
+	mu      sync.Mutex
+	bots    map[string]*bot
+	trouble error
+	answers []im.Answer
+	tried   int
+	ring    chan struct{}
+}
+
+type bot struct {
+	came  []im.Incoming
+	taken int
+	sent  []im.Outgoing
+	used  []string // the credentials it received with
+}
+
+// Name is what it is called.
+func (p *Platform) Name() string { return p.Called }
+
+// Limits are those it was given.
+func (p *Platform) Limits() im.Limits { return p.Limit }
+
+// of needs the lock.
+func (p *Platform) of(account string) *bot {
+	if p.bots == nil {
+		p.bots = map[string]*bot{}
+	}
+	if p.bots[account] == nil {
+		p.bots[account] = &bot{}
+	}
+	return p.bots[account]
+}
+
+// rings needs the lock.
+func (p *Platform) rings() <-chan struct{} {
+	if p.ring == nil {
+		p.ring = make(chan struct{})
+	}
+	return p.ring
+}
+
+func (p *Platform) change(fn func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	fn()
+	if p.ring != nil {
+		close(p.ring)
+		p.ring = nil
+	}
+}
+
+// Receive hands on what came.
+func (p *Platform) Receive(ctx context.Context, c im.Connection, take im.Take) error {
+	p.change(func() { b := p.of(c.Account); b.used = append(b.used, string(c.Credential)) })
+	at, _ := strconv.Atoi(c.Cursor)
+	for {
+		p.mu.Lock()
+		b, err, ring := p.of(c.Account), p.trouble, p.rings()
+		if p.Pushes {
+			at = b.taken
+		}
+		came := append([]im.Incoming(nil), b.came[at:]...)
+		p.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		at += len(came)
+		cursor := ""
+		if !p.Pushes && at > 0 {
+			cursor = strconv.Itoa(at)
+		}
+		if err := take(ctx, came, cursor); err != nil {
+			return err
+		}
+		if len(came) > 0 {
+			p.mu.Lock()
+			b.taken = at
+			p.mu.Unlock()
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ring:
+		}
+	}
+}
+
+// Send takes a message, unless it was told to answer otherwise.
+func (p *Platform) Send(_ context.Context, c im.Connection, m im.Outgoing) im.Answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.tried++
+	a := im.Answer{Outcome: im.Sent}
+	if len(p.answers) > 0 {
+		a, p.answers = p.answers[0], p.answers[1:]
+	}
+	b := p.of(c.Account)
+	if a.Outcome != im.Sent && a.Outcome != im.Unknown {
+		return a
+	}
+	if p.Limit.Repeat > 0 {
+		for i, before := range b.sent {
+			if before.Key == m.Key {
+				a.ID = strconv.Itoa(i)
+				return a
+			}
+		}
+	}
+	b.sent = append(b.sent, m)
+	a.ID = strconv.Itoa(len(b.sent) - 1)
+	return a
+}
+
+// Write has somebody write to a bot. An id is made where there is none.
+func (p *Platform) Write(account string, m ...im.Incoming) {
+	p.change(func() {
+		b := p.of(account)
+		for _, one := range m {
+			if one.ID == "" {
+				one.ID = "m" + strconv.Itoa(len(b.came))
+			}
+			b.came = append(b.came, one)
+		}
+	})
+}
+
+// Again has it hand on once more all that was written to a bot.
+func (p *Platform) Again(account string) { p.change(func() { p.of(account).taken = 0 }) }
+
+// Fail keeps every bot from receiving, until it is given nil.
+func (p *Platform) Fail(err error) { p.change(func() { p.trouble = err }) }
+
+// Answer is what it says to the next messages it is sent. It takes one that it
+// answers with Unknown.
+func (p *Platform) Answer(a ...im.Answer) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.answers = append(p.answers, a...)
+}
+
+// Tried is how often a message was sent.
+func (p *Platform) Tried() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.tried
+}
+
+// Sent is what a bot has sent.
+func (p *Platform) Sent(account string) []im.Outgoing {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]im.Outgoing(nil), p.of(account).sent...)
+}
+
+// Used are the credentials a bot received with, in order.
+func (p *Platform) Used(account string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.of(account).used...)
+}
+
+// Two are platforms that differ in all they may: one that is asked and cannot
+// tell a message that is sent again, and one that pushes and can.
+func Two() (carrier, pigeon *Platform) {
+	return &Platform{Called: "Carrier", Limit: im.Limits{Text: 40, Size: func(s string) int { return len([]rune(s)) }}},
+		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Repeat: time.Hour}}
+}

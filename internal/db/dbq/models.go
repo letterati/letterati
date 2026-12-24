@@ -162,6 +162,49 @@ type File struct {
 	CreatedAt time.Time
 }
 
+type ImAccount struct {
+	ID            uuid.UUID
+	AgentID       uuid.UUID
+	Platform      string
+	Account       string
+	Name          string
+	Handle        string
+	Credential    []byte
+	Cursor        string
+	Problem       string
+	ProblemDetail string
+	PeerID        *string
+	PeerName      string
+	PeerHandle    string
+	PairedAt      *time.Time
+	SpokeAt       *time.Time
+	ConnectedAt   time.Time
+}
+
+type ImLink struct {
+	SecretHash []byte
+	AccountID  uuid.UUID
+	ExpiresAt  time.Time
+	UsedAt     *time.Time
+}
+
+type ImOutgoing struct {
+	ID         int64
+	AccountID  *uuid.UUID
+	EventID    *int64
+	Key        string
+	PeerID     *string
+	Text       string
+	State      string
+	Reason     string
+	Detail     string
+	Tries      int32
+	CreatedAt  time.Time
+	DueAt      time.Time
+	AskedAt    *time.Time
+	PlatformID string
+}
+
 type Installation struct {
 	Singleton bool
 	InstallID uuid.UUID

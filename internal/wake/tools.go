@@ -15,6 +15,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/reminders"
@@ -271,11 +272,24 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 				return told(res, err)
 			}
 		}
-		res, err := call.Say(w.ctx, tx, text, to, with)
-		if err == nil && !res.Refused {
-			_, err = t.Append(w.ctx, w.now.ID, timeline.KindSaid, res.Event, nil)
+		var route im.Route
+		if w.r.IM != nil && !w.agent.Room {
+			if route, err = w.r.IM.Route(w.ctx, tx, w.agent.ID, w.agent.Member); err != nil {
+				return "", false, err
+			}
+			call.Via = route.Via
 		}
-		return told(res, err)
+		res, err := call.Say(w.ctx, tx, text, to, with)
+		if err != nil || res.Refused {
+			return told(res, err)
+		}
+		if _, err = t.Append(w.ctx, w.now.ID, timeline.KindSaid, res.Event, nil); err != nil {
+			return "", false, err
+		}
+		if route != (im.Route{}) {
+			return w.voice.Sent(route), true, w.r.IM.Queue(w.ctx, tx, route, res.Event, text)
+		}
+		return told(res, nil)
 	case toolOpenRoom:
 		if wordless {
 			return no("room_empty")
