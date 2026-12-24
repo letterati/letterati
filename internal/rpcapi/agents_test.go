@@ -265,7 +265,7 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 		RETURNING id, conversation_id`, first).Scan(&event, &room); err != nil {
 		t.Fatal(err)
 	}
-	c.beat()
+	c.ring.Ring()
 	see("something unread", func(a, b *letterativ1.Agent) bool { return a.GetUnread() == 1 && b.GetUnread() == 0 })
 	if _, err := talks.MarkRead(ctx, connect.NewRequest(&letterativ1.MarkReadRequest{ConversationId: room, EventId: event})); err != nil {
 		t.Fatal(err)
