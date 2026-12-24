@@ -1,0 +1,202 @@
+import { cn } from "cn"
+import { ChevronLeft, ChevronRight, Download, File as Icon, X } from "lucide-react"
+import { useState } from "react"
+
+import { address, type Kept, sized } from "@/lib/files"
+import { locale } from "@/lib/look"
+import { m } from "@/paraglide/messages"
+import { Button, buttonVariants } from "@/ui/button"
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/ui/dialog"
+
+/** The files of a message, whoever sent it: the pictures as they are, and
+ * whatever else there is as something to save. */
+export function Files({ files }: { files: Kept[] }) {
+  const [open, setOpen] = useState<number>()
+  const pictures = files.filter((f) => f.width > 0)
+  const others = files.filter((f) => f.width === 0)
+  if (files.length === 0) return null
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 py-1">
+      {pictures.length > 0 && (
+        <div
+          className={cn(
+            "grid gap-1",
+            pictures.length > 1 && "w-96 max-w-full",
+            // Four are two and two, and any others stand three to a row.
+            pictures.length === 2 || pictures.length === 4 ? "grid-cols-2" : "grid-cols-3",
+            pictures.length === 1 && "grid-cols-[minmax(0,1fr)]",
+          )}
+        >
+          {pictures.map((file, i) => (
+            <Picture
+              key={file.id}
+              file={file}
+              alone={pictures.length === 1}
+              open={() => setOpen(i)}
+            />
+          ))}
+        </div>
+      )}
+      {others.map((file) => (
+        <a
+          key={file.id}
+          href={address(file, "?download")}
+          download
+          aria-label={m.files_download({ name: file.name })}
+          className="flex min-h-11 w-72 max-w-full items-center gap-3 border px-3 py-1.5 text-foreground! no-underline hover:bg-accent"
+        >
+          <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">
+            <span title={file.name} className="ui block truncate">
+              {file.name}
+            </span>
+            <span className="caption block text-muted-foreground">
+              {sized(file.size, locale.get())}
+            </span>
+          </span>
+          <Download aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        </a>
+      ))}
+      <Large pictures={pictures} at={open} show={setOpen} />
+    </div>
+  )
+}
+
+/** As large as one alone gets, in either direction. */
+const longest = 320
+
+/** It has its place before it is there, so that nothing moves when it comes. */
+function Picture({ file, alone, open }: { file: Kept; alone: boolean; open(): void }) {
+  const [lost, setLost] = useState(false)
+  const { name, width, height } = file
+  const scale = Math.min(1, longest / width, longest / height)
+  return (
+    <button
+      type="button"
+      aria-label={m.files_open({ name })}
+      onClick={open}
+      className={cn(
+        "relative block max-w-full cursor-zoom-in overflow-hidden bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring",
+        // Whatever its shape, one can see it and hit it.
+        alone ? "min-h-11 min-w-11" : "aspect-square",
+      )}
+      style={alone ? { width: width * scale, aspectRatio: `${width} / ${height}` } : undefined}
+    >
+      {lost ? (
+        <span className="caption absolute inset-0 grid place-items-center p-2 text-muted-foreground">
+          {m.files_unseen()}
+        </span>
+      ) : (
+        <img
+          src={address(file, file.small ? "?small" : "")}
+          alt=""
+          decoding="async"
+          className="absolute inset-0 size-full object-cover"
+          onError={() => setLost(true)}
+        />
+      )}
+    </button>
+  )
+}
+
+const corner = "max-md:size-11 pointer-coarse:size-11"
+
+/** One of them as large as the window lets it be, and the way to the others. */
+function Large({
+  pictures,
+  at,
+  show,
+}: {
+  pictures: Kept[]
+  at?: number
+  show(at: number | undefined): void
+}) {
+  const file = at === undefined ? undefined : pictures[at]
+  const count = pictures.length
+  const step = (by: number) => show((at! + by + count) % count)
+  return (
+    <Dialog open={!!file} onOpenChange={(opened) => !opened && show(undefined)}>
+      {file && (
+        <DialogContent
+          showCloseButton={false}
+          className="h-dvh max-w-none! grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 bg-background p-0 ring-0"
+          onKeyDown={({ key }) => {
+            if (count < 2) return
+            if (key === "ArrowLeft") step(-1)
+            else if (key === "ArrowRight") step(1)
+          }}
+        >
+          <div className="flex h-14 min-w-0 items-center gap-1 border-b pr-2 pl-5 max-md:pl-3.5">
+            <DialogTitle title={file.name} className="ui-strong min-w-0 flex-1 truncate">
+              {file.name}
+            </DialogTitle>
+            {count > 1 && (
+              <>
+                <output className="label px-1.5 whitespace-nowrap text-muted-foreground tabular-nums">
+                  {m.files_of({ at: at! + 1, count })}
+                </output>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={m.files_before()}
+                  className={corner}
+                  onClick={() => step(-1)}
+                >
+                  <ChevronLeft />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={m.files_after()}
+                  className={corner}
+                  onClick={() => step(1)}
+                >
+                  <ChevronRight />
+                </Button>
+              </>
+            )}
+            <a
+              href={address(file, "?download")}
+              download
+              aria-label={m.files_download({ name: file.name })}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), corner)}
+            >
+              <Download />
+            </a>
+            <DialogClose
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={m.dialog_close()}
+                  className={corner}
+                />
+              }
+            >
+              <X />
+            </DialogClose>
+          </div>
+          {/* Beside the picture one closes it, as under any dialog. */}
+          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- with keys Escape does it, and the button */}
+          <div
+            className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center p-4 max-md:p-0"
+            onClick={({ target, currentTarget }) => target === currentTarget && show(undefined)}
+          >
+            <img
+              key={file.id}
+              src={address(file)}
+              alt={file.name}
+              width={file.width}
+              height={file.height}
+              className="size-auto max-h-full max-w-full bg-contain bg-center object-contain"
+              // Until all of it is there, the smaller one that is there already.
+              style={
+                file.small ? { backgroundImage: `url("${address(file, "?small")}")` } : undefined
+              }
+            />
+          </div>
+        </DialogContent>
+      )}
+    </Dialog>
+  )
+}

@@ -12,6 +12,7 @@ const reminders = "reminders.spec.ts"
 const rooms = "rooms.spec.ts"
 const spaces = "spaces.spec.ts"
 const coding = "coding.spec.ts"
+const files = "files.spec.ts"
 
 // The real core with the built Web UI in it, so its security policy applies.
 export default defineConfig({
@@ -36,7 +37,7 @@ export default defineConfig({
       { name: "phone", device: devices["Pixel 7"] },
     ].map(({ name, device }) => ({
       name,
-      testIgnore: [models, first, chat, several, memory, reminders, rooms, spaces, coding],
+      testIgnore: [models, first, chat, several, memory, reminders, rooms, spaces, coding, files],
       dependencies: ["login"],
       use: { ...device, storageState: session },
     })),
@@ -99,9 +100,15 @@ export default defineConfig({
       dependencies: ["coding"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
+    {
+      name: "files",
+      testMatch: files,
+      dependencies: ["spaces"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
   ],
   webServer: {
-    command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -key-file test-results/letterati.key`,
+    command: `../bin/letterati serve -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key`,
     url: `http://127.0.0.1:${port}/healthz`,
   },
 })

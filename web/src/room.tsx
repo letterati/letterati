@@ -89,7 +89,7 @@ export function RoomTalk({
         working={!!working}
         people={people}
         placeholder={working ? m.chat_say_more() : m.room_say()}
-        send={(text, to) => say(id, text, to)}
+        send={(text, to, files) => say(id, text, to, files)}
       />
     </Conversation>
   )

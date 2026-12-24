@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowLeft, Settings, Undo2, UserRound } from "lucide-react"
 import {
+  Fragment,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -19,9 +20,11 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { FirstModel, useOwnModel } from "@/first-model"
 import { Composer } from "@/composer"
 import { Slow } from "@/elapsed"
+import { Files } from "@/files"
 import { date, type Sheet, Written } from "@/letter"
 import { api, write } from "@/lib/agents"
 import { type Draft, isBlank, pen, useDraft } from "@/lib/draft"
+import { keptOf } from "@/lib/files"
 import { locale, touch } from "@/lib/look"
 import { explain, type Reason, reason } from "@/lib/models"
 import { say, useTalk, zone } from "@/lib/talk"
@@ -79,7 +82,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
 
   const said = (events ?? []).flatMap((e) =>
     e.body.case === "message" && e.agentId === agent.id
-      ? [{ key: String(e.id), text: e.body.value.text }]
+      ? [{ key: String(e.id), text: e.body.value.text, files: e.body.value.files.map(keptOf) }]
       : [],
   )
   const since = agent.workingSince ?? first?.at
@@ -127,8 +130,15 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
             >
               {said.length > 0 && (
                 <div className="message relative grid gap-4 text-[1em]! leading-[1.7]! text-balance break-words whitespace-pre-line">
-                  {said.map(({ key, text }) => (
-                    <p key={key}>{text}</p>
+                  {said.map(({ key, text, files }) => (
+                    <Fragment key={key}>
+                      {text && <p>{text}</p>}
+                      {files.length > 0 && (
+                        <div className="justify-self-center text-left">
+                          <Files files={files} />
+                        </div>
+                      )}
+                    </Fragment>
                   ))}
                   <ReadToHere id={agent.mainConversationId} unread={agent.unread} />
                 </div>
@@ -149,7 +159,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
               working={!!agent.workingSince}
               from={portrait}
               placeholder={said.length > 0 ? m.first_answer() : m.first_speak()}
-              send={(text) => say(agent.mainConversationId, text)}
+              send={(text, to, files) => say(agent.mainConversationId, text, to, files)}
             />
           </div>
         </>

@@ -2,15 +2,20 @@ import { timestampMs } from "@bufbuild/protobuf/wkt"
 
 import type { Event } from "@rpc/letterati/v1/conversations_pb"
 
+import { isKept, type Kept, keptOf } from "./files"
+
 /** Something the user said that the core has not shown yet. */
 export interface Sent {
   id: string
   conversationId: string
   text: string
+  files: Kept[]
   /** The agents it names, by their ids; none when it is for everybody. */
   to: string[]
   at: number
   failed: boolean
+  /** It never will be sent: the core has a file of it no more. */
+  gone?: boolean
 }
 
 /** Nobody waits any more for what an earlier page sent. If it did arrive, the
@@ -29,6 +34,7 @@ export function readOutbox(kept: string | null): Sent[] {
               id: s.id,
               conversationId: s.conversationId,
               text: s.text,
+              files: Array.isArray(s.files) ? s.files.filter(isKept) : [],
               to: Array.isArray(s.to) ? s.to.filter((id) => typeof id === "string") : [],
               at: s.at,
               failed: true,
@@ -50,9 +56,10 @@ export interface Line {
   at: number
   event?: Event
   sent?: Sent
-  /** What was said. Without it, it is something else that happened: nobody
-   * said it, and it is only noted. */
+  /** What was said, or nothing but files if it is empty. Without it, it is
+   * something else that happened: nobody said it, and it is only noted. */
   text?: string
+  files: Kept[]
   /** The agents it names, by their ids. */
   to: string[]
   toUser: boolean
@@ -72,8 +79,9 @@ type Bare = Omit<Line, "follows" | "last">
 function bare(event: Event): Bare | undefined {
   const { body, agentId: by } = event
   const said = body.case === "letter" || body.case === "message" ? body.value.text : undefined
+  const files = body.case === "message" ? body.value.files.map(keptOf) : []
   // Woken without a word: there is nothing to show of the letter.
-  if (said === "" || !body.case) return undefined
+  if ((said === "" && files.length === 0) || !body.case) return undefined
   return {
     // What was sent keeps its place on the page when it arrives.
     key: event.sentId || String(event.id),
@@ -82,6 +90,7 @@ function bare(event: Event): Bare | undefined {
     at: event.at ? timestampMs(event.at) : 0,
     event,
     text: said,
+    files,
     to: body.case === "message" ? body.value.to : [],
     toUser: body.case === "message" && body.value.toUser,
   }
@@ -97,6 +106,7 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       at: s.at,
       sent: s,
       text: s.text,
+      files: s.files,
       to: s.to,
       toUser: false,
     })),

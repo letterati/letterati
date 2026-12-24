@@ -19,7 +19,15 @@ const said = (id: number, turnId = "") =>
     sentId: turnId ? "" : `sent-${id}`,
     body: { case: "message", value: { text: String(id), turnId } },
   })
-const waiting: Sent = { id: "x", conversationId: "c", text: "new", to: [], at: 5, failed: false }
+const waiting: Sent = {
+  id: "x",
+  conversationId: "c",
+  text: "new",
+  files: [],
+  to: [],
+  at: 5,
+  failed: false,
+}
 
 const shown = (events: ReturnType<typeof said>[], known: Turns, more = false, sent: Sent[] = []) =>
   weave(lines(events, sent), more, known).map((r) =>

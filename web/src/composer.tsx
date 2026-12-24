@@ -14,16 +14,24 @@ import {
   useState,
 } from "react"
 
+import { Attach, Attached, useDrop } from "@/attach"
+import { type Kept, pasted } from "@/lib/files"
 import { touch } from "@/lib/look"
 import { mention, named, type Person } from "@/lib/mention"
+import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
 import { setChosen, setWords, useChosen, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 
 const nobody: Person[] = []
 
-/** Where one writes to an agent, or to a room. The words stay in this browser
- * until they are sent, whichever page they were begun on. */
+/** What was just tried cannot be: the words are too long, there are too many
+ * files, or not all of them are there. */
+type Hitch = "long" | "many" | "wait" | "failed"
+
+/** Where one writes to an agent, or to a room. The words and the files that go
+ * along stay in this browser until they are sent, whichever page they were
+ * begun on. */
 export function Composer({
   draft,
   name,
@@ -61,7 +69,7 @@ export function Composer({
   tools?: ReactNode
   /** Says whether the words are on their way. False means that they are too
    * long, and nothing that they stay where they are. */
-  send(text: string, to: string[]): boolean | undefined
+  send(text: string, to: string[], files: Kept[]): boolean | undefined
 }) {
   const own = useRef<HTMLTextAreaElement>(null)
   const field = fieldRef ?? own
@@ -69,7 +77,13 @@ export function Composer({
   const text = useWords(draft)
   const chosen = useChosen(draft)
   const to = people.filter((p) => chosen.includes(p.id))
-  const [long, setLong] = useState(false)
+  const uploads = useUploads(draft)
+  const [tried, setTried] = useState<Hitch>()
+  const waits = uploads.some((u) => !u.kept && !u.failed)
+  const failed = uploads.some((u) => u.failed)
+  // It is said until it is so no more.
+  const over = (tried === "wait" && !waits) || (tried === "failed" && !failed)
+  const hitch = over ? undefined : tried
   const several = people.length > 1
 
   const list = useId()
@@ -95,7 +109,7 @@ export function Composer({
 
   function put(value: string, place?: number) {
     setWords(draft, value)
-    setLong(false)
+    setTried(undefined)
     if (place === undefined) return
     next.current = place
     setCursor(place)
@@ -117,6 +131,12 @@ export function Composer({
     setMarked(0)
     put(value)
   }
+  function attach(files: File[], folders?: File[]) {
+    if (files.length + (folders?.length ?? 0) === 0) return
+    setTried(add(draft, uploads.length, files, folders) ? undefined : "many")
+    if (!touch) field.current?.focus({ preventScroll: true })
+  }
+  const dropping = useDrop(attach)
   const choose = (who: Person) => open && take(text, open.from, cursor, cursor, who)
 
   function keys(event: KeyboardEvent) {
@@ -152,8 +172,14 @@ export function Composer({
     <div
       ref={around}
       // Whom it goes to stands right over the words, below what else is there.
-      className="w-full [&_.lt-composer-above]:order-first [&_textarea]:min-h-7!"
+      className="relative w-full [&_.lt-composer-above]:order-first [&_textarea]:min-h-7!"
       onKeyDownCapture={keys}
+      onPaste={(event) => {
+        const files = pasted(event.clipboardData)
+        if (files.length === 0) return
+        event.preventDefault()
+        attach(files)
+      }}
       onSelect={() => setCursor(field.current!.selectionStart)}
       onCompositionStart={() => {
         composing.current = true
@@ -163,9 +189,14 @@ export function Composer({
         wrote(field.current!.value)
       }}
     >
-      {long && (
-        <p role="alert" className="ui pb-2 text-stuck">
-          {m.chat_too_long()}
+      {hitch && (
+        <p role="alert" className={cn("ui pb-2", hitch !== "wait" && "text-stuck")}>
+          {hitches[hitch]()}
+        </p>
+      )}
+      {dropping && (
+        <p className="ui pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-(--lt-radius-light) border-2 border-dashed border-ring bg-card">
+          {m.files_drop()}
         </p>
       )}
       <Popover.Root
@@ -228,26 +259,40 @@ export function Composer({
         working={working}
         value={text}
         onChange={wrote}
+        ready={uploads.length > 0}
         onSend={(words) => {
+          if (failed || waits) return setTried(failed ? "failed" : "wait")
           const gone = send(
             words,
             to.map((p) => p.id),
+            uploads.flatMap((u) => u.kept ?? []),
           )
-          setLong(gone === false)
+          setTried(gone === false ? "long" : undefined)
           if (!gone) return
           setWords(draft, "")
           setChosen(draft, [])
+          clear(draft)
         }}
         enterSends
-        above={above}
+        above={
+          uploads.length > 0 ? (
+            <>
+              {above}
+              <Attached draft={draft} uploads={uploads} />
+            </>
+          ) : (
+            above
+          )
+        }
         placeholder={
           to.length > 0
             ? m.chat_say({ name: to.map((p) => p.name).join(m.list_separator()) })
             : placeholder
         }
         tools={
-          several ? (
-            <>
+          <>
+            <Attach chosen={attach} />
+            {several && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -257,26 +302,31 @@ export function Composer({
               >
                 <AtSign />
               </Button>
-              {to.length > 0 && to.map((p) => p.name).join() !== name && (
-                <Button
-                  variant="ghost"
-                  className="max-md:h-11 pointer-coarse:h-11"
-                  onClick={() => {
-                    setChosen(draft, [])
-                    field.current?.focus()
-                  }}
-                >
-                  <X />
-                  {m.room_name_nobody({ name })}
-                </Button>
-              )}
-              {tools && <div className="flex min-w-32 flex-1">{tools}</div>}
-            </>
-          ) : (
-            tools
-          )
+            )}
+            {to.length > 0 && to.map((p) => p.name).join() !== name && (
+              <Button
+                variant="ghost"
+                className="max-md:h-11 pointer-coarse:h-11"
+                onClick={() => {
+                  setChosen(draft, [])
+                  field.current?.focus()
+                }}
+              >
+                <X />
+                {m.room_name_nobody({ name })}
+              </Button>
+            )}
+            {tools && <div className="flex min-w-32 flex-1">{tools}</div>}
+          </>
         }
       />
     </div>
   )
+}
+
+const hitches: Record<Hitch, () => string> = {
+  long: m.chat_too_long,
+  many: () => m.files_many({ count: mostFiles }),
+  wait: m.files_wait,
+  failed: m.files_failed,
 }

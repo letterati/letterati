@@ -172,7 +172,7 @@ export function CodingRoom({
             )
           }
           tools={<Works room={id} coding={coding} />}
-          send={(text, to) => say(id, text, to)}
+          send={(text, to, files) => say(id, text, to, files)}
         />
       ) : (
         <Note text={m.coding_space_gone({ space: spaceName })}>

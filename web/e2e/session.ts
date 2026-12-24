@@ -7,6 +7,12 @@ export const session = "test-results/session.json"
 export const loginCode = () =>
   execFileSync(
     "../bin/letterati",
-    ["login-code", "-database-url", process.env.LETTERATI_E2E_DATABASE_URL!],
+    [
+      "login-code",
+      "-database-url",
+      process.env.LETTERATI_E2E_DATABASE_URL!,
+      "-storage-url",
+      process.env.LETTERATI_E2E_STORAGE_URL!,
+    ],
     { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
   ).trim()
