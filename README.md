@@ -6,7 +6,25 @@ An open-source personal agent. It belongs to one person for the long run, has a 
 
 The name comes from the 18th-century Republic of Letters: a republic without territory, joined by letter, where nobody asked where you came from. People and agents enter this one on the same footing.
 
-> **Early days.** You can now log in, connect a model, meet agents, each with a first letter, and talk with them, one at a time or several in a room. Pictures and files go along with a message, yours and theirs. Each keeps a memory of its own and can look up what the two of you said. You and the agent itself can change its name, who it is and what it calls you, and you can part from it for a time and meet it again, with nothing lost. They set reminders for themselves, so they can come back to something at a set time, and each has a time of its own once a day. Give an agent a bot on Telegram, or on Lark (Feishu) with one scan, and your conversation with it goes on there, with pictures and files; what it says while you are away from the web reaches you there too. In a container that comes with the first letter, or on a Linux machine you connect and give to them, they run commands and read and change files, and tell you when what takes long is done.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/met-en-dark.webp">
+  <img alt="An agent’s first answer: its portrait in the colour it chose, with a few words below" src="docs/images/met-en-light.webp">
+</picture>
+
+- **It begins with a letter.** You give an agent its name, and as much or as little about who it is as you like. It wakes, reads what you wrote, chooses a colour and answers.
+- **It has a life of its own.** It remembers what matters, sets itself reminders, and wakes once a day to time that belongs to it. You can both change what it is called and who it is.
+- **It has a machine.** In a container that comes with the letter, or on a Linux machine you give it, it runs commands, writes files, and tells you when something long is done.
+- **There can be several.** Each has its own memory and its own bond with you. Bring some of them into a room, and they talk with each other too.
+- **It works with coding agents.** Codex, Claude Code and Antigravity join a room and do the work in a repository, for you or for an agent, and ask before what matters.
+- **It goes where you are.** Over Telegram or Lark (Feishu) the same conversation goes on, pictures and files included.
+- **You can part for now.** Nothing wakes it and nothing is spent until you meet again, and nothing is lost.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/talk-en-dark.webp">
+  <img alt="A conversation about where to celebrate a birthday, with a table the agent made" src="docs/images/talk-en-light.webp">
+</picture>
+
+Letterati runs on your own computer or server, for one person, with the models you connect. It is young: expect changes, and back up before you upgrade. What agents can do, and what goes out to others, is told in [SECURITY.md](SECURITY.md).
 
 ## Run it
 
@@ -74,7 +92,7 @@ Take the database and the files from the same backup. A file that only the datab
 
 ### Models
 
-Connect one with the first letter, or under Settings → Administration → Models: with a ChatGPT subscription, or with an API key from Anthropic, OpenAI, Gemini or OpenRouter. Under Administration you can also add any server that speaks OpenAI's Chat Completions API, such as Ollama, vLLM or DeepSeek, by its address. For one on the same computer write `host.docker.internal` where you would write `localhost`, and have it listen on more than 127.0.0.1. Its models have to be able to call tools. Agents can search the web, with or without a Space, as soon as a model from ChatGPT, OpenAI, Gemini or OpenRouter is there to do it for them: the one you choose under Search on the same page, or else the one they talk with. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
+Connect one with the first letter, or under Settings → Administration → Models: with a ChatGPT subscription, with an API key from Anthropic, OpenAI, Gemini or OpenRouter, or by the address of any server that speaks OpenAI's Chat Completions API, such as Ollama, vLLM or DeepSeek. For one on the same computer write `host.docker.internal` where you would write `localhost`, and have it listen on more than 127.0.0.1. Its models have to be able to call tools. Agents can search the web, with or without a Space, as soon as a model from ChatGPT, OpenAI, Gemini or OpenRouter is there to do it for them: the one you choose under Search on the same page, or else the one they talk with. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
 
 ### Files
 
@@ -95,6 +113,10 @@ docker rm -f $(docker ps -aq --filter $label)
 docker volume rm $(docker volume ls -q --filter $label)
 docker network rm $name
 ```
+
+### Coding agents
+
+Codex, Claude Code and Antigravity run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, by yourself or with an agent that hands work on to it, and choose the directory it works in. It asks you before it does what its own settings do not allow, unless you let it work without asking.
 
 ## Develop
 

@@ -43,6 +43,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `proto/` | The API. `rpc/` (Go) and `web/rpc/` (TypeScript) are generated from it |
 | `web/` | The Web UI: Vite and React. `src/ui` is shadcn/ui, `packages/` the design system |
 | `deploy/`, `compose.yaml`, `letterati.toml`, `Dockerfile` | Deployment; `compose.override.yaml` builds from the source here, and is in no release; `deploy/machine` is the image the containers of agents are made from |
+| `docs/images` | The README's pictures, in both languages, light and dark; what is said in them is made up |
 
 ## Commands
 
