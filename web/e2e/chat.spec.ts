@@ -106,6 +106,25 @@ test("what an agent writes in Markdown is set, and what the user writes stays", 
   provider.close()
 })
 
+test("while the agent searches the web, the page says so", async ({ page }) => {
+  const provider = await connected(page)
+  const found = Promise.withResolvers<void>()
+  provider.will(
+    { calls: [["web_search", { question: "Does the ferry run on 24 December?" }]] },
+    { found: "It runs until noon.", at: "https://example.org/ferry", after: found.promise },
+    { calls: [["say", { text: "Until noon." }]] },
+  )
+  await box(page).fill("Does the ferry run?")
+  await box(page).press("Enter")
+  await expect(page.getByText("Ferney is searching the web")).toBeVisible()
+  found.resolve()
+  await expect(log(page).getByText("Until noon.")).toBeVisible()
+  await expect(page.getByText("Ferney is searching the web")).toBeHidden()
+  await expect.poll(provider.shown).toContain("It runs until noon.")
+  expect(provider.shown()).toContain("1. A page https://example.org/ferry")
+  provider.close()
+})
+
 test("what the core did not hear is kept, and sent again once", async ({ page }) => {
   const provider = await connected(page)
   await page.route(/ConversationService\/Say$/, (route) => route.abort())

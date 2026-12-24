@@ -52,17 +52,25 @@ export interface Model {
   label: string
   provider: string
   id: string
+  /** Whether it can search the web. */
+  searches: boolean
 }
 
-export const model = (provider: string, id: string, name = id): Model => ({
+export const model = (provider: string, id: string, name = id, searches = false): Model => ({
   value: `${provider}/${id}`,
   label: name || id,
   provider,
   id,
+  searches,
 })
 
 export const chooseChat = (to: Model) =>
   api.setUsage({ usage: { id: "chat", provider: to.provider, model: to.id } })
+
+/** Chooses what searches the web for agents; without a model, each one's own does,
+ * if it can. */
+export const chooseSearch = (to?: { provider: string; model: string }) =>
+  api.setUsage({ usage: { id: "search", ...to } })
 
 /** Makes sure of a model that is chosen later on, as the core does when one is
  * chosen: it says why when a compatible provider's does not call tools. */
@@ -72,7 +80,7 @@ export const tryModel = async (to: { provider: string; model: string }) => {
 
 const offered = async (provider: string, signal?: AbortSignal) => {
   const { models } = await api.listProviderModels({ provider }, { signal })
-  return models.map((o) => model(provider, o.id, o.name))
+  return models.map((o) => model(provider, o.id, o.name, o.searches))
 }
 
 /** Chooses what a provider suggests. */

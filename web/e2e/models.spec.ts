@@ -159,6 +159,50 @@ test("a compatible provider is given by its address, and its model by its name",
   server.close()
 })
 
+test("what searches the web is chosen among the models that can", async ({ page }) => {
+  await page.goto("/admin/models")
+  const connect = async (name: string) => {
+    const row = page.getByRole("group", { name, exact: true })
+    await row.getByRole("button", { name: "Connect" }).click()
+    await row.getByLabel("API key").fill("good")
+    await row.getByLabel("API address").fill(url)
+    await row.getByRole("button", { name: "Connect" }).click()
+    await expect(row.getByText("Connected")).toBeVisible()
+  }
+  await connect("Anthropic")
+  await expect(page.getByText("No connected provider can search the web")).toBeVisible()
+  await connect("OpenAI")
+  const search = page.getByRole("combobox", { name: "Search" })
+  await expect(search).toHaveValue("Each agent’s own model")
+  await expect(page.getByText("Each search is one more call to a model")).toBeVisible()
+  await search.click()
+  // Those of the other provider cannot, and are not there to choose.
+  await expect(page.getByRole("option")).toHaveText([
+    "Each agent’s own model",
+    "swift-1",
+    "swift-2",
+  ])
+  await page.getByRole("option", { name: "swift-2" }).click()
+  await expect(search).toHaveValue("swift-2")
+  await page.reload()
+  await expect(search).toHaveValue("swift-2")
+  await search.click()
+  await page.getByRole("option", { name: "Each agent’s own model" }).click()
+  await expect(search).toHaveValue("Each agent’s own model")
+  await page.reload()
+  await expect(search).toHaveValue("Each agent’s own model")
+
+  const disconnect = async (name: string) => {
+    const row = page.getByRole("group", { name, exact: true })
+    await row.getByRole("button", { name: "Disconnect" }).click()
+    await row.getByRole("button", { name: `Disconnect ${name}` }).click()
+    await expect(row.getByRole("button", { name: "Connect" })).toBeVisible()
+  }
+  await disconnect("Anthropic")
+  await disconnect("OpenAI")
+  await expect(page.getByText("Connect a provider first")).toBeVisible()
+})
+
 test("ChatGPT is authorized on its own page, or with the address pasted", async ({
   page,
   context,

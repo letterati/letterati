@@ -9,6 +9,7 @@ import type { Draft } from "@/lib/draft"
 import {
   api,
   chooseChat,
+  chooseSearch,
   isCompatible,
   type Model,
   model,
@@ -58,6 +59,7 @@ export function ModelSettings() {
           <div className="grid gap-3 border-b px-4.5 py-3">
             <DefaultModel />
             {connected && agents?.map((agent) => <AgentModel key={agent.id} agent={agent} />)}
+            {connected && <SearchModel />}
             <Offers />
           </div>
           {data.providers.map((p) => (
@@ -103,6 +105,36 @@ function AgentModel({ agent }: { agent: Agent }) {
   )
 }
 
+/** Chooses what searches the web for all agents. */
+function SearchModel() {
+  const id = useId()
+  const { data } = useModels()
+  const offers = useOffers(useConnected())
+  const chosen = data?.usages.find((u) => u.id === "search")
+  const nobody = offers.every((o) => o.data && !o.data.some((i) => i.searches))
+  if (nobody)
+    return (
+      <div className="ui flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        {m.models_search()}
+        <span className="caption text-muted-foreground">{m.models_search_nobody()}</span>
+      </div>
+    )
+  return (
+    <div className="grid gap-2">
+      <ModelPicker
+        id={id}
+        own={{ model: chosen, choose: chooseSearch }}
+        unset={m.models_search_own()}
+        only={(to) => to.searches}
+        label={<label htmlFor={id}>{m.models_search()}</label>}
+      />
+      <p className="caption text-muted-foreground">
+        {m.models_search_note()} {!chosen && m.models_search_which()}
+      </p>
+    </div>
+  )
+}
+
 const useConnected = () =>
   useModels()
     .data?.providers.filter((p) => p.connected)
@@ -122,18 +154,25 @@ export function Offers() {
   })
 }
 
-/** Chooses the model that agents talk with, from all that is connected. */
+/** Chooses a model from all that is connected: the default to talk with, or what
+ * `own` is about. */
 export function ModelPicker({
   id,
   own,
+  unset: without,
+  only,
   label,
   none,
   children,
 }: {
   id: string
-  /** Chooses one agent's instead. The first there is to choose is then the
-   * default, which it has without a model of its own. */
+  /** Chooses one agent's instead, or the one that searches. The first there is to
+   * choose is then to have none of its own, and so the default. */
   own?: { model?: Draft["model"]; choose(model: Draft["model"]): unknown }
+  /** What that first one is called, where it is not the default. */
+  unset?: string
+  /** Which there are to choose. */
+  only?(model: Model): boolean
   label: ReactNode
   /** In its place while nothing is connected. */
   none?: ReactNode
@@ -159,16 +198,20 @@ export function ModelPicker({
   const unset = model(
     "",
     "",
-    byDefault ? m.models_default_is({ model: byDefault.label }) : m.models_default_none(),
+    without ??
+      (byDefault ? m.models_default_is({ model: byDefault.label }) : m.models_default_none()),
   )
   // A compatible provider may have more than it lists, and need not list any: what
   // is typed can be chosen as it stands.
-  const anyName = providers.some(isCompatible)
+  const anyName = !only && providers.some(isCompatible)
   const groups = offers
     .map((o) => {
-      const items = o.data ?? []
+      const items = (o.data ?? []).filter((i) => !only || only(i))
       const unlisted =
-        typed && isCompatible(o.provider) && !items.some((i) => i.id === typed || i.label === typed)
+        anyName &&
+        typed &&
+        isCompatible(o.provider) &&
+        !items.some((i) => i.id === typed || i.label === typed)
       return {
         value: o.provider,
         items: unlisted ? [...items, model(o.provider, typed)] : items,
