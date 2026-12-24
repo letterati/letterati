@@ -2,7 +2,10 @@
 
 # The Go and Node versions match mise.toml; change them together.
 
-FROM node:24.24.0-alpine AS web
+# Everything is built on the architecture of the machine that builds, for the one
+# asked for. No step runs in the last stage, so none has to be emulated.
+
+FROM --platform=$BUILDPLATFORM node:24.24.0-alpine AS web
 WORKDIR /src/web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
@@ -12,15 +15,17 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
-FROM golang:1.27.5-alpine AS core
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS core
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
+RUN --mount=type=cache,target=/root/.cache/go-build sh internal/space/daemonbin/build.sh
+ARG TARGETARCH
 ARG VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    sh internal/space/daemonbin/build.sh && CGO_ENABLED=0 go build -tags webui,spaced -trimpath \
+    CGO_ENABLED=0 GOARCH=$TARGETARCH go build -tags webui,spaced -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" -o /out/letterati ./cmd/letterati && mkdir /out/data
 
 FROM gcr.io/distroless/static-debian13:nonroot

@@ -10,10 +10,16 @@
 
 ## 运行
 
-需要 Docker（带 Compose）。
+需要 Docker（带 Compose），以及最新[版本](https://github.com/letterati/letterati/releases)里的两个文件。如果还没有发布过版本，就按下面说的从源码构建。
 
 ```sh
-docker compose up -d --build
+mkdir letterati && cd letterati
+curl -fLO https://github.com/letterati/letterati/releases/latest/download/compose.yaml
+curl -fLO https://github.com/letterati/letterati/releases/latest/download/letterati.toml
+```
+
+```sh
+docker compose up -d
 docker compose exec core letterati login-code
 ```
 
@@ -21,13 +27,58 @@ docker compose exec core letterati login-code
 
 端口只在本机开放，用的是 HTTP。要从别处访问，请在前面放一个支持 HTTPS 的反向代理，并让它放行你要发的大文件。
 
+从源码运行也一样，只是要在克隆下来的仓库里先构建：
+
+```sh
+docker compose up -d --build
+```
+
+### 升级
+
+先[备份](#备份和恢复)：升级以后，只能靠备份退回去。然后在 `compose.yaml` 里 `x-image` 开头的那一行写上新的版本号，再执行
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+数据都在。旧版本打不开新版本升级过的数据：它不会启动，会在 `docker compose logs core` 里说明原因，什么也不改。如果版本说明里提到 `compose.yaml` 或 `letterati.toml` 也变了，先换成新的。从源码运行的，`git pull` 以后重新构建。
+
+### 备份和恢复
+
+备份时只需要停下 core，免得两份数据之间又进来消息或文件。
+
+```sh
+mkdir -m 700 backup
+cp compose*.yaml letterati.toml backup/
+docker compose stop core
+docker compose exec -T postgres pg_dump -U letterati -Fc letterati > backup/database.dump
+docker compose run --rm -T backup tar --xattrs -c . > backup/volumes.tar
+docker compose start core
+```
+
+这样 `backup` 文件夹里就什么都有了：设置和版本号、数据库、文件，还有解开数据库里各种凭据的钥匙。拿到它的人什么都能看到，所以要放在安全的地方。下次备份换一个文件夹名。
+
+恢复时，把这个文件夹复制到一台没有 Letterati 的机器上，在里面执行
+
+```sh
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U letterati -d letterati -1 < database.dump
+docker compose run --rm -T backup tar --xattrs -x < volumes.tar
+docker compose up -d
+```
+
+要在原来的机器上恢复，先用 `docker compose down --volumes` 腾出地方，它会删掉那里现有的全部数据。从源码运行的，在克隆下来的仓库里执行，两个文件名前加上 `backup/`，最后一条加上 `--build`。不要让两份同时运行，否则两边都会以你的 Agent 的身份行动。
+
+数据库和文件要用同一次备份的。只有数据库记着、存储里没有的文件，消息还在，但打不开了；只在存储里有的文件，除了占地方没有别的影响。
+
 ### 模型
 
 写第一封信时就能连接，也可以到“设置 → 管理后台 → 模型”里连接：可以用 ChatGPT 订阅，也可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
 
 ### 文件
 
-你和 Agent 互相发的文件，存在 Compose 一起启动的对象存储里，在 `storage-data` 卷上；`postgres-data` 上的数据库只记着有哪些文件，所以备份时两个都要。一个文件最大 1 GB。要改大小，或者换成别的支持 S3 的存储，改 [`deploy/letterati.toml`](deploy/letterati.toml) 里的 `[storage]`。
+你和 Agent 互相发的文件，存在 Compose 一起启动的对象存储里，在 `storage-data` 卷上；`postgres-data` 上的数据库只记着有哪些文件。一个文件最大 1 GB。要改大小，或者换成别的支持 S3 的存储，改 [`letterati.toml`](letterati.toml) 里的 `[storage]`；换了别的存储，那里的文件要在那里备份。
 
 ## 开发
 

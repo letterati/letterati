@@ -1,15 +1,21 @@
 # Letterati: one core, one Postgres, and an object storage for files.
 #
-#   docker compose up -d --build
+#   docker compose up -d
 #   docker compose exec core letterati login-code
 #
-# Then open http://127.0.0.1:7880 and enter the code.
+# Then open http://127.0.0.1:7880 and enter the code. It needs letterati.toml
+# beside it. What you want otherwise goes into a compose.override.yaml.
 
 name: letterati
 
+# The version that runs, and the only place that names it. The file of a release
+# has its number here. "dev" is not published: it is what you build from source
+# (compose.override.yaml in the repository).
+x-image: &image ghcr.io/letterati/letterati:dev
+
 services:
   postgres:
-    image: postgres:18.6-trixie
+    image: &postgres postgres:18.6-trixie
     restart: unless-stopped
     environment:
       POSTGRES_USER: letterati
@@ -40,8 +46,7 @@ services:
     networks: [internal]
 
   core:
-    build: .
-    image: letterati:dev
+    image: *image
     restart: unless-stopped
     depends_on:
       postgres:
@@ -52,12 +57,24 @@ services:
     ports:
       - "127.0.0.1:7880:7880"
     volumes:
-      - ./deploy/letterati.toml:/etc/letterati/letterati.toml:ro
+      - ./letterati.toml:/etc/letterati/letterati.toml:ro
       - core-data:/var/lib/letterati
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     networks: [internal, default]
+
+  # Never runs by itself. Backing up and restoring borrow it for its tar, as the
+  # README has it: the storage keeps what it knows of a file in extended
+  # attributes, which many a tar leaves out, and `docker cp` as well.
+  backup:
+    image: *postgres
+    profiles: [backup]
+    volumes:
+      - storage-data:/volumes/storage
+      - core-data:/volumes/core
+    working_dir: /volumes
+    network_mode: none
 
 networks:
   internal:
