@@ -735,7 +735,18 @@ func TestOneAfterAnother(t *testing.T) {
 	w.say(w.ada, "two")
 	var at []time.Duration
 	for n := 1; n <= 4; n++ {
-		w.passes(500*time.Millisecond, "another try", func() bool { return w.carrier.Tried() >= n })
+		w.until("another try", func() bool {
+			// Time stands still while the first of them is due. On a busy machine it
+			// would otherwise run on before that is tried.
+			due := w.count("(SELECT due_at FROM im_outgoing WHERE state IN ('waiting', 'sending') ORDER BY id LIMIT 1) WHERE due_at <= $1", w.clock.Now())
+			if w.carrier.Tried() >= n {
+				return true
+			}
+			if due == 0 {
+				w.clock.Advance(500 * time.Millisecond)
+			}
+			return false
+		})
 		at = append(at, w.clock.Now().Sub(start))
 	}
 	if at[1] < 2*time.Second || at[2]-at[1] < time.Minute || at[3]-at[2] < 8*time.Second || at[3]-at[2] > 12*time.Second {
