@@ -71,16 +71,23 @@ func New(pool *pgxpool.Pool, c clock.Clock, log *slog.Logger) *Service {
 }
 
 // IssueCode returns a new login code, which takes the place of any other. A
-// ttl of 0 means it works until it is used or replaced.
+// ttl of 0 is for the code that a new installation tells by itself: it works
+// until it is used or replaced, and there is none, "", while one that was asked
+// for still works. Whoever starts a new core and asks for a code at once would
+// otherwise get one that the core replaces a moment later.
 func (s *Service) IssueCode(ctx context.Context, ttl time.Duration) (string, error) {
-	code := newCode()
+	code, now := newCode(), s.clock.Now()
 	var expires *time.Time
 	if ttl > 0 {
-		at := s.clock.Now().Add(ttl)
+		at := now.Add(ttl)
 		expires = &at
 	}
-	if err := dbq.New(s.pool).PutLoginCode(ctx, dbq.PutLoginCodeParams{CodeHash: hash(code), ExpiresAt: expires}); err != nil {
+	n, err := dbq.New(s.pool).PutLoginCode(ctx, dbq.PutLoginCodeParams{CodeHash: hash(code), ExpiresAt: expires, Now: now})
+	if err != nil {
 		return "", fmt.Errorf("store the login code: %w", err)
+	}
+	if n == 0 {
+		return "", nil
 	}
 	return code[:4] + "-" + code[4:8] + "-" + code[8:], nil
 }

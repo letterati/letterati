@@ -40,7 +40,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/wake` | Runs the agents: one wakes, thinks, acts and rests |
 | `proto/` | The API. `rpc/` (Go) and `web/rpc/` (TypeScript) are generated from it |
 | `web/` | The Web UI: Vite and React. `src/ui` is shadcn/ui, `packages/` the design system |
-| `deploy/`, `compose.yaml`, `Dockerfile` | Deployment |
+| `deploy/`, `compose.yaml`, `letterati.toml`, `Dockerfile` | Deployment; `compose.override.yaml` builds from the source here, and is in no release |
 
 ## Commands
 
@@ -53,6 +53,7 @@ mise run generate   # after changing proto/, migrations, queries, routes or mess
 mise run fmt
 mise run test       # unit tests; starts a Postgres on 56433, an object storage on 56435 and a machine with SSH on 56437
 mise run test-e2e   # browser tests against the built core
+mise run test-deployment # after changing the Dockerfile, compose.yaml or commands in the READMEs
 mise run ci         # everything, before every commit
 ```
 
@@ -94,6 +95,13 @@ mise run ci         # everything, before every commit
 - The core serves the pages under a strict policy (`internal/server`): no inline scripts, nothing from other origins. `mise run dev` does not apply it; the browser tests do.
 - The design system is source in `web/packages`, and a change to it shows in the dev server at once. The fonts are files, not source: Latin in `web/vendor`, Simplified Chinese in `web/packages/fonts-sc`, 13 MB that every new version adds to the history again.
 - New dependencies wait two weeks after their release (`minimumReleaseAge`).
+
+## Releases
+
+- `deploy/check.sh` runs the commands out of `README.md`, by their headings and in their order, and both READMEs have the same ones. Change them there, and nowhere else.
+- `compose.yaml` names no published version here but `dev`, which `compose.override.yaml` builds: a number would be wrong before the first release, and while one is being made. `deploy/release-files.sh` writes it into the files of a release.
+- A tag `v1.2.3` or `v1.2.3-rc.1` runs all checks, pushes the images and leaves a draft of the release. A person reads and publishes it, and says in it when more than the number changed in the two files.
+- An image is one entry in `.github/workflows/images.yml`.
 
 ## Writing
 

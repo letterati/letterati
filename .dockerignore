@@ -9,4 +9,5 @@ web/dist
 web/src/paraglide
 web/test-results
 Dockerfile
-compose.yaml
+compose*.yaml
+/backup

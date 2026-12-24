@@ -3,6 +3,7 @@
 /letterati-spaced
 /internal/space/daemonbin/dist/
 /.dev/
+/backup/
 *.key
 node_modules/
 /web/dist/

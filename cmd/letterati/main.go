@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
+	"time"
 	_ "time/tzdata" // the image has no zone data of its own
 
 	"github.com/google/uuid"
@@ -148,7 +149,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		log.Info("nobody has logged in yet: enter this code in the Web UI; it works once", "login_code", code)
+		if code != "" {
+			log.Info("nobody has logged in yet: enter this code in the Web UI; it works once", "login_code", code)
+		}
 	}
 	if !web.Built() {
 		log.Warn("this binary has no Web UI; build it with `mise run build`, or use the container image")
@@ -219,9 +222,25 @@ func loginCode(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		return err
 	}
 	defer pool.Close()
-	code, err := auth.New(pool, clock.Real{}, slog.New(slog.DiscardHandler)).IssueCode(ctx, auth.CodeTTL)
-	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "42P01" { // undefined_table
-		return errors.New("the core has not set up this database yet; start it, or wait a moment")
+	clk := clock.Real{}
+	owner := auth.New(pool, clk, slog.New(slog.DiscardHandler))
+	missing := func(err error) bool {
+		e, ok := errors.AsType[*pgconn.PgError](err)
+		return ok && e.Code == "42P01" // undefined_table
+	}
+	code, err := owner.IssueCode(ctx, auth.CodeTTL)
+	// Asked right after the first start, the core is at it still.
+	for range 20 {
+		if !missing(err) {
+			break
+		}
+		if err := clock.Sleep(ctx, clk, 500*time.Millisecond); err != nil {
+			return err
+		}
+		code, err = owner.IssueCode(ctx, auth.CodeTTL)
+	}
+	if missing(err) {
+		return errors.New("the core has not set up this database yet: is it running?")
 	}
 	if err != nil {
 		return err

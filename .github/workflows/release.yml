@@ -1,0 +1,45 @@
+name: release
+
+# A tag such as v1.2.3 or v1.2.3-rc.1 makes a version: first every check, then
+# the images, and at last a draft of the release with the files a user needs.
+# Publishing the draft is left to a person, and so is whether anybody may see
+# the images: nothing here makes a package public.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: ci
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      tag: ${{ github.ref_name }}
+
+  draft:
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          version=${GITHUB_REF_NAME#v}
+          mkdir release
+          sh deploy/release-files.sh "$version" release
+          kind=()
+          if [[ $version == *-* ]]; then kind=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes "${kind[@]}" release/*
+        env:
+          GH_TOKEN: ${{ github.token }}

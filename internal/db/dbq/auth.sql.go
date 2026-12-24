@@ -53,20 +53,25 @@ func (q *Queries) InsertWebSession(ctx context.Context, arg InsertWebSessionPara
 	return err
 }
 
-const putLoginCode = `-- name: PutLoginCode :exec
+const putLoginCode = `-- name: PutLoginCode :execrows
 INSERT INTO login_code (code_hash, expires_at)
 VALUES ($1, $2)
 ON CONFLICT (singleton) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at
+WHERE excluded.expires_at IS NOT NULL OR login_code.expires_at IS NULL OR login_code.expires_at <= $3::timestamptz
 `
 
 type PutLoginCodeParams struct {
 	CodeHash  []byte
 	ExpiresAt *time.Time
+	Now       time.Time
 }
 
-func (q *Queries) PutLoginCode(ctx context.Context, arg PutLoginCodeParams) error {
-	_, err := q.db.Exec(ctx, putLoginCode, arg.CodeHash, arg.ExpiresAt)
-	return err
+func (q *Queries) PutLoginCode(ctx context.Context, arg PutLoginCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, putLoginCode, arg.CodeHash, arg.ExpiresAt, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const renewWebSession = `-- name: RenewWebSession :exec

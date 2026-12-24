@@ -1,0 +1,5 @@
+# Compose reads this beside compose.yaml by itself. It makes a copy of the
+# repository run what is in it: docker compose up -d --build
+services:
+  core:
+    build: .

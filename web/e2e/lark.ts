@@ -2,7 +2,7 @@ import { spawn } from "node:child_process"
 import { once } from "node:events"
 
 /** Where the core is told to find Lark. */
-export const port = 57882
+export const port = 27882
 
 const address = `127.0.0.1:${port}`
 
