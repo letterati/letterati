@@ -181,7 +181,7 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 
 {{define "say"}}Say one message to {{template "user" .}}. Only what you say this way is seen by {{template "user" .}}.{{end}}
 {{define "say_text"}}What to say.{{if .Spaces}} May be empty when files go along.{{end}}{{end}}
-{{define "say_files"}}Files to send along from a Space, by their paths, relative to the home directory; at most {{maxFiles}}, each of at most {{size .MaxFile}}. They go as they are at this moment. null for none.{{end}}
+{{define "say_files"}}Files to send along from a Space, by their paths, relative to the home directory; at most {{maxFiles}}, each of at most {{size .MaxFile}}. They go as they are at this moment. Only PNG, JPEG, GIF and WebP are shown as pictures. Anything else, an SVG too, arrives as a file to be opened, so make a PNG of what is to be looked at. null for none.{{end}}
 {{define "say_space"}}The Space the files are in; null for the one you work in unless you name another, and when there are none.{{end}}
 {{define "say_unsent"}}Not said, since a message goes only with all of its files.{{end}}
 {{define "said"}}Said; {{template "user" .}} can see it. Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
@@ -731,7 +731,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 
 {{define "coding_room_say"}}Say one message in the room you are in, right now, while you go on working. Everyone there can read it. Use it to ask or tell the agent there something, or to tell the user what cannot wait until your turn ends. What you say last in your turn is told by itself; do not say that with this too.{{end}}
 {{define "coding_room_say_text"}}What to say. May be empty when files go along.{{end}}
-{{define "coding_room_say_files"}}Files to send along, by their paths, absolute or relative to your working directory; at most {{maxFiles}}, each of at most {{size .MaxFile}}. They can lie in your working directory, in another worktree of the same repository, or in the system’s directory for temporary files. They go as they are at this moment. Leave it out for none.{{end}}
+{{define "coding_room_say_files"}}Files to send along, by their paths, absolute or relative to your working directory; at most {{maxFiles}}, each of at most {{size .MaxFile}}. They can lie in your working directory, in another worktree of the same repository, or in the system’s directory for temporary files. They go as they are at this moment. Only PNG, JPEG, GIF and WebP are shown as pictures. Anything else, an SVG too, arrives as a file to be opened, so make a PNG of what is to be looked at. Leave it out for none.{{end}}
 {{define "coding_room_say_to"}}Whom you speak to, by the names they have in the room. Whoever is named hears it and can act on it. Leave it out to speak to everyone; an agent does nothing about it then.{{end}}
 {{define "coding_room_history"}}Read what was said in the room you are in, word for word, the latest part first. It has everything from the beginning, also what you were not told or have forgotten.{{end}}
 {{define "coding_room_history_before"}}To read further back, the number the last answer gave. Leave it out for the latest.{{end}}

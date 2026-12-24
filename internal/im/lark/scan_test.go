@@ -145,7 +145,7 @@ func TestTheCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := io.ReadAll(z)
-	if string(raw) != `{"events":{"items":{"tenant":["im.message.receive_v1"]}},"preset":false,"scopes":{"tenant":["im:message:send_as_bot","im:resource:upload","im:message.p2p_msg:readonly","im:message:readonly"]}}` || err != nil {
+	if string(raw) != `{"events":{"items":{"tenant":["im.message.receive_v1"]}},"preset":false,"scopes":{"tenant":["im:message:send_as_bot","im:resource","im:message.p2p_msg:readonly","im:message:readonly"]}}` || err != nil {
 		t.Errorf("%s, %v", raw, err)
 	}
 	// A second press of the button is the same attempt.
