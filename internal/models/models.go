@@ -59,6 +59,11 @@ type Service struct {
 
 	mu          sync.Mutex
 	pausedUntil time.Time // see chatGPTAccess
+	// sees are the models of OpenRouter's that take pictures, as its list said
+	// at listed.
+	listing sync.Mutex
+	sees    map[string]bool
+	listed  time.Time
 }
 
 // New returns the service.
@@ -178,6 +183,32 @@ func (s *Service) Target(ctx context.Context, agent uuid.UUID, usage string) (ll
 		return llm.Target{}, fmt.Errorf("read the model of agent %s: %w", agent, err)
 	}
 	return llm.Target{Provider: r.Provider, Model: r.Model}, nil
+}
+
+// keepList is how long the word of OpenRouter's list counts.
+const keepList = 24 * time.Hour
+
+// Sees reports whether a model takes pictures, as far as anybody knows. All that
+// the vendors themselves offer to talk with do, and one that does not refuses the
+// request. OpenRouter has many that do not, and says so.
+func (s *Service) Sees(ctx context.Context, t llm.Target) bool {
+	if t.Provider != llm.ProviderOpenRouter {
+		return true
+	}
+	s.listing.Lock()
+	defer s.listing.Unlock()
+	if _, known := s.sees[t.Model]; !known || s.clock.Now().Sub(s.listed) > keepList {
+		list, err := s.Models(ctx, t.Provider)
+		if err != nil {
+			s.log.Warn("no list of the models that take pictures", "provider", t.Provider, "err", err)
+			return s.sees[t.Model]
+		}
+		s.sees, s.listed = map[string]bool{t.Model: false}, s.clock.Now()
+		for _, m := range list {
+			s.sees[m.ID] = !m.Blind
+		}
+	}
+	return s.sees[t.Model]
 }
 
 // SetOwn gives an agent a model of its own for a use, or with nil the default

@@ -25,10 +25,11 @@ func chatBody(t Target, req Request, turns []turn) object {
 	if req.System != "" {
 		msgs = append(msgs, object{"role": "system", "content": req.System})
 	}
-	for _, m := range turns {
+	var shown []Picture // by the results so far
+	for i, m := range turns {
 		switch m.Role {
 		case RoleUser:
-			msgs = append(msgs, object{"role": "user", "content": m.Text})
+			msgs = append(msgs, object{"role": "user", "content": chatContent(m.Text, m.Pictures)})
 		case RoleDeveloper:
 			msgs = append(msgs, object{"role": "developer", "content": m.Text})
 		case RoleAssistant:
@@ -59,6 +60,12 @@ func chatBody(t Target, req Request, turns []turn) object {
 			msgs = append(msgs, msg)
 		case RoleTool:
 			msgs = append(msgs, object{"role": "tool", "tool_call_id": m.Result.CallID, "content": m.Result.Text})
+			// A result is text only, and nothing comes between those of one step.
+			shown = append(shown, m.Pictures...)
+			if len(shown) > 0 && (i+1 == len(turns) || turns[i+1].Role != RoleTool) {
+				msgs = append(msgs, object{"role": "user", "content": chatContent(req.PicturesLead, shown)})
+				shown = nil
+			}
 		}
 	}
 	body := object{
@@ -87,6 +94,22 @@ func chatBody(t Target, req Request, turns []turn) object {
 		body["session_id"] = req.CacheKey
 	}
 	return body
+}
+
+// chatContent is only text where there is nothing else: not every host takes
+// parts.
+func chatContent(text string, pictures []Picture) any {
+	if len(pictures) == 0 {
+		return text
+	}
+	var out []object
+	if text != "" {
+		out = append(out, object{"type": "text", "text": text})
+	}
+	for _, p := range pictures {
+		out = append(out, object{"type": "image_url", "image_url": object{"url": p.url()}})
+	}
+	return out
 }
 
 func (e endpoint) chat(ctx context.Context, t Target, req Request, turns []turn) (Result, error) {

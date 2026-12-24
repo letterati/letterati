@@ -76,7 +76,7 @@ func messagesBody(t Target, req Request, turns []turn) object {
 			if len(c.msgs) == 0 {
 				c.flush()
 			}
-			c.add("user", object{"type": "text", "text": m.Text})
+			c.add("user", messagesContent(m.Text, m.Pictures)...)
 		case RoleDeveloper:
 			// The API has no developer role.
 			c.pending = append(c.pending, m.Text)
@@ -100,6 +100,9 @@ func messagesBody(t Target, req Request, turns []turn) object {
 				c.flush()
 			}
 			block := object{"type": "tool_result", "tool_use_id": m.Result.CallID, "content": m.Result.Text}
+			if len(m.Pictures) > 0 {
+				block["content"] = messagesContent(m.Result.Text, m.Pictures)
+			}
 			if m.Result.IsError {
 				block["is_error"] = true
 			}
@@ -147,6 +150,17 @@ func messagesBody(t Target, req Request, turns []turn) object {
 		}
 	}
 	return body
+}
+
+func messagesContent(text string, pictures []Picture) []object {
+	var out []object
+	if text != "" {
+		out = append(out, object{"type": "text", "text": text})
+	}
+	for _, p := range pictures {
+		out = append(out, object{"type": "image", "source": object{"type": "base64", "media_type": p.Type, "data": p.base64()}})
+	}
+	return out
 }
 
 func (e endpoint) messages(ctx context.Context, t Target, req Request, turns []turn) (Result, error) {

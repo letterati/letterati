@@ -1,6 +1,7 @@
 package llm_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -227,6 +228,45 @@ func TestRequestsInEachFormat(t *testing.T) {
 	}
 }
 
+// A user's pictures are in the message. Those of a tool are in its result where a
+// result can have some, and right behind the results of the step where it cannot.
+func TestPicturesInEachFormat(t *testing.T) {
+	picture := func(id string) []llm.Picture { return []llm.Picture{{ID: id, Type: "image/png", Data: []byte(id)}} }
+	req := llm.Request{PicturesLead: "(pictures)", Messages: []llm.Message{
+		{Role: llm.RoleUser, Text: "U", Pictures: picture("one")},
+		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "c1", Name: "t"}, {ID: "c2", Name: "t"}}},
+		{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: "c1", Name: "t", Text: "R1"}, Pictures: picture("two")},
+		{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: "c2", Name: "t", Text: "R2"}},
+	}}
+	for name, wanted := range map[string]string{
+		llm.ProviderOpenAI: `[{"content":[{"text":"U","type":"input_text"},{"image_url":"data:image/png;base64,b25l","type":"input_image"}],"role":"user"},` +
+			`{"arguments":"{}","call_id":"c1","name":"t","type":"function_call"},{"arguments":"{}","call_id":"c2","name":"t","type":"function_call"},` +
+			`{"call_id":"c1","output":[{"text":"R1","type":"input_text"},{"image_url":"data:image/png;base64,dHdv","type":"input_image"}],"type":"function_call_output"},` +
+			`{"call_id":"c2","output":"R2","type":"function_call_output"}]`,
+		llm.ProviderOpenRouter: `[{"content":[{"text":"U","type":"text"},{"image_url":{"url":"data:image/png;base64,b25l"},"type":"image_url"}],"role":"user"},` +
+			`{"content":null,"role":"assistant","tool_calls":[{"function":{"arguments":"{}","name":"t"},"id":"c1","type":"function"},{"function":{"arguments":"{}","name":"t"},"id":"c2","type":"function"}]},` +
+			`{"content":"R1","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
+			`{"content":[{"text":"(pictures)","type":"text"},{"image_url":{"url":"data:image/png;base64,dHdv"},"type":"image_url"}],"role":"user"}]`,
+		llm.ProviderAnthropic: `[{"content":[{"text":"U","type":"text"},{"source":{"data":"b25l","media_type":"image/png","type":"base64"},"type":"image"}],"role":"user"},` +
+			`{"content":[{"id":"c1","input":{},"name":"t","type":"tool_use"},{"id":"c2","input":{},"name":"t","type":"tool_use"}],"role":"assistant"},` +
+			`{"content":[{"content":[{"text":"R1","type":"text"},{"source":{"data":"dHdv","media_type":"image/png","type":"base64"},"type":"image"}],"tool_use_id":"c1","type":"tool_result"},` +
+			`{"content":"R2","tool_use_id":"c2","type":"tool_result"}],"role":"user"}]`,
+		llm.ProviderGemini: `[{"parts":[{"text":"U"},{"inlineData":{"data":"b25l","mimeType":"image/png"}}],"role":"user"},` +
+			`{"parts":[{"functionCall":{"args":{},"id":"c1","name":"t"},"thoughtSignature":"skip_thought_signature_validator"},{"functionCall":{"args":{},"id":"c2","name":"t"}}],"role":"model"},` +
+			`{"parts":[{"functionResponse":{"id":"c1","name":"t","response":{"output":"R1"}}},{"functionResponse":{"id":"c2","name":"t","response":{"output":"R2"}}},` +
+			`{"inlineData":{"data":"dHdv","mimeType":"image/png"}}],"role":"user"}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := answering(t, http.StatusOK, answers[name]...)
+			if _, err := p.generate(t, name, req); err != nil {
+				t.Fatal(err)
+			}
+			part := map[string]string{llm.ProviderOpenAI: "input", llm.ProviderGemini: "contents"}[name]
+			want(t, name, p.body[cmp.Or(part, "messages")], wanted)
+		})
+	}
+}
+
 func TestReasoningOfAnotherModelStaysHere(t *testing.T) {
 	p := answering(t, http.StatusOK, answers[llm.ProviderOpenAI]...)
 	req := conversation(llm.ProviderOpenAI)
@@ -344,15 +384,15 @@ func TestModels(t *testing.T) {
 		"gemini /models?pageSize=1000":             `{"models":[{"name":"models/gemini-4","displayName":"Gemini 4","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"p"}`,
 		"gemini /models?pageSize=1000&pageToken=p": `{"models":[{"name":"models/gemini-3.8-flash","supportedGenerationMethods":["generateContent"]},{"name":"models/e","supportedGenerationMethods":["embedContent"]}]}`,
 		"openrouter /key":                          `{"data":{}}`,
-		"openrouter /models":                       `{"data":[{"id":"a/new","name":"A: New","supported_parameters":["tools"]},{"id":"a/paint","supported_parameters":[]}]}`,
+		"openrouter /models":                       `{"data":[{"id":"a/new","name":"A: New","supported_parameters":["tools"]},{"id":"a/eye","supported_parameters":["tools"],"architecture":{"input_modalities":["text","image"]}},{"id":"a/paint","supported_parameters":[]}]}`,
 	}
 	for provider, wanted := range map[string]string{
 		// With another address in place, OpenAI's names say nothing.
-		llm.ProviderOpenAI:     `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol"},{"ID":"gpt-7","Name":"gpt-7"},{"ID":"gpt-5","Name":"gpt-5"}]`,
-		llm.ProviderChatGPT:    `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol"},{"ID":"gpt-7","Name":"gpt-7"}]`,
-		llm.ProviderAnthropic:  `[{"ID":"claude-opus-5-6-20261101","Name":"Claude Opus 5.6"},{"ID":"claude-fable-6","Name":"Claude Fable 6"}]`,
-		llm.ProviderGemini:     `[{"ID":"gemini-3.8-flash","Name":"gemini-3.8-flash"},{"ID":"gemini-4","Name":"Gemini 4"}]`,
-		llm.ProviderOpenRouter: `[{"ID":"a/new","Name":"A: New"}]`,
+		llm.ProviderOpenAI:     `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false},{"ID":"gpt-7","Name":"gpt-7","Blind":false},{"ID":"gpt-5","Name":"gpt-5","Blind":false}]`,
+		llm.ProviderChatGPT:    `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false},{"ID":"gpt-7","Name":"gpt-7","Blind":false}]`,
+		llm.ProviderAnthropic:  `[{"ID":"claude-opus-5-6-20261101","Name":"Claude Opus 5.6","Blind":false},{"ID":"claude-fable-6","Name":"Claude Fable 6","Blind":false}]`,
+		llm.ProviderGemini:     `[{"ID":"gemini-3.8-flash","Name":"gemini-3.8-flash","Blind":false},{"ID":"gemini-4","Name":"Gemini 4","Blind":false}]`,
+		llm.ProviderOpenRouter: `[{"ID":"a/new","Name":"A: New","Blind":true},{"ID":"a/eye","Name":"a/eye","Blind":false}]`,
 	} {
 		t.Run(provider, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

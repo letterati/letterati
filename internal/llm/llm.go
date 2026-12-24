@@ -7,6 +7,7 @@ package llm
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,7 +89,25 @@ type Message struct {
 	ToolCalls []ToolCall
 	// Result is a tool message's result.
 	Result *ToolResult
+	// Pictures go with a user message, behind its text, or with a tool's result.
+	Pictures []Picture
 }
+
+// Picture is one that a model is shown. The caller sees to it that it is of a type
+// and a size every provider takes.
+type Picture struct {
+	// ID is the caller's own for it.
+	ID string
+	// Type is image/jpeg, image/png or image/webp.
+	Type string
+	// Size is how many bytes Data has, or will have: it is filled in last.
+	Size int
+	Data []byte
+}
+
+func (p Picture) base64() string { return base64.StdEncoding.EncodeToString(p.Data) }
+
+func (p Picture) url() string { return "data:" + p.Type + ";base64," + p.base64() }
 
 // Tool describes a tool to the model.
 type Tool struct {
@@ -140,6 +159,9 @@ type Request struct {
 	// transcript ends with the model's own message, and Gemini when the
 	// request holds nothing but notes.
 	NoteLead string
+	// PicturesLead opens a user message with the pictures of the tool results
+	// before it, for the providers whose results are nothing but text.
+	PicturesLead string
 	// Tools are offered to the model. NoTools keeps them in the request,
 	// which the calls already in the history need, but lets the model call
 	// none.

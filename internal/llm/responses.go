@@ -24,7 +24,7 @@ func responsesBody(t Target, req Request, turns []turn) object {
 	for _, m := range turns {
 		switch m.Role {
 		case RoleUser:
-			input = append(input, object{"role": "user", "content": []object{{"type": "input_text", "text": m.Text}}})
+			input = append(input, object{"role": "user", "content": responsesContent(m.Text, m.Pictures)})
 		case RoleDeveloper:
 			input = append(input, object{"role": "developer", "content": m.Text})
 		case RoleAssistant:
@@ -51,7 +51,11 @@ func responsesBody(t Target, req Request, turns []turn) object {
 				})
 			}
 		case RoleTool:
-			input = append(input, object{"type": "function_call_output", "call_id": m.Result.CallID, "output": m.Result.Text})
+			var output any = m.Result.Text
+			if len(m.Pictures) > 0 {
+				output = responsesContent(m.Result.Text, m.Pictures)
+			}
+			input = append(input, object{"type": "function_call_output", "call_id": m.Result.CallID, "output": output})
 		}
 	}
 	body := object{
@@ -74,6 +78,17 @@ func responsesBody(t Target, req Request, turns []turn) object {
 		}
 	}
 	return body
+}
+
+func responsesContent(text string, pictures []Picture) []object {
+	var out []object
+	if text != "" {
+		out = append(out, object{"type": "input_text", "text": text})
+	}
+	for _, p := range pictures {
+		out = append(out, object{"type": "input_image", "image_url": p.url()})
+	}
+	return out
 }
 
 func (e endpoint) responses(ctx context.Context, t Target, req Request, turns []turn) (Result, error) {
