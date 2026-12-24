@@ -29,6 +29,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -56,6 +57,9 @@ type Options struct {
 	// Coding looks after the coding agents that agents give work to; nil when
 	// there are none.
 	Coding *codingagent.Host
+	// IM carries what is said in main conversations to messaging platforms; nil
+	// when there are none.
+	IM *im.Service
 	// MaxContext is how many tokens a context may take before the agent
 	// sums it up, and Keep how many of the latest it then still sees in
 	// full. Zero means the defaults.
@@ -278,7 +282,12 @@ func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, wait time.
 			problem.Detail = e.Err.Error()
 		}
 	}
-	return r.Agents.Fail(ctx, row.MemberID, problem, wait)
+	return r.Agents.Fail(ctx, row.MemberID, problem, wait, func(tx pgx.Tx, a agents.Agent) (bool, error) {
+		if r.IM == nil || a.Room {
+			return false, nil
+		}
+		return r.IM.Trouble(ctx, tx, a.ID, a.Member, string(problem.Kind))
+	})
 }
 
 // WorkingSince returns since when an agent has been thinking or acting; zero

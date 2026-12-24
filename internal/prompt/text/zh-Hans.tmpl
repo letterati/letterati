@@ -86,8 +86,35 @@
 
 {{.Sign}}{{end}}{{else}}叫醒了你，没有写信]{{end}}{{end}}
 
-{{define "message"}}[{{.When}}，{{template "user" .}}]
+{{define "message"}}[{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{plain .Name}}{{end}}]
 {{.Text}}{{end}}
+
+{{/* Where else than on the web the user can speak in the main conversation. */}}
+{{define "messaging"}}# 网页以外
+
+{{template "user" .}}给你接了 bot，你们也可以在 IM 上说话。下面是这段上下文开始时的情形，后来的变化会在对话里告诉你。
+{{- range .Platforms}}
+- {{plain .Name}}：你的 bot 是 {{.Account.Bot}}，{{if .Account.Peer}}已经和{{template "user" $}}配对，用的账号是 {{.Account.User}}{{else}}{{template "user" $}}还没有和它配对，两边的话都过不去{{end}}。
+{{- end}}
+
+{{template "messaging_rules" .}}{{end}}
+{{define "messaging_rules"}}在哪里说都是同一个对话，就是这个：
+- {{template "user" .}}在那边写的话会到这里来，开头标着发自哪里。
+- 你回应{{template "user" .}}的话，跟着那几条消息里最新的一条走：它发自哪个平台就发到哪个平台，是在网页上写的就只在网页上。你自己主动说的，发到{{template "user" .}}最近一次说话的平台；还没在哪个平台上说过话，就发到最后配对的那个。网页上全都看得到。发到哪里，say 的结果会告诉你。
+- 两边都只能传文字，图片和文件不行。聊天室里说的只在网页上。{{end}}
+
+{{define "im"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
+{{with .IM}}{{if eq .What "connected"}}你在 {{plain .Via.Name}} 上有 bot 了：{{.Bot}}，以后{{template "user" $}}也可以在那边和你说话。{{template "user" $}}还没有和它配对，在那之前两边的话都过不去。
+{{- else if eq .What "paired"}}{{template "user" $}}在 {{plain .Via.Name}} 上和你的 bot {{.Bot}} 配对了，用的账号是 {{.User}}，以后也可以在那边和你说话。{{template "messaging_rules" $}}
+{{- else if eq .What "unpaired"}}{{template "user" $}}在 {{plain .Via.Name}} 上和你的 bot {{.Bot}} 解除了配对，那边的话过不来，也发不过去了。
+{{- else if eq .What "disconnected"}}你在 {{plain .Via.Name}} 上的 bot {{.Bot}} 断开了，那边的话过不来，也发不过去了。
+{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{plain .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{plain .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」。{{template "im_reason" .}}网页上有这条，但{{template "user" $}}可能还没看到。要是现在还要紧，下次说话时再提。
+{{- end}}{{if .Unsent}}你说过的话里还有 {{.Unsent}} 条没来得及发到那边，只在网页上。{{end}}{{end}}{{end}}
+{{define "im_reason"}}{{if eq .Reason "blocked"}}那边屏蔽了你的 bot，或者账号已经不在了。
+{{- else if eq .Reason "late"}}试了一整天都没能发出去。
+{{- else if eq .Reason "unpaired"}}那时已经没有人和你的 bot 配对。
+{{- else if eq .Reason "rejected"}}平台没有接受{{if .Detail}}（「{{.Detail}}」）{{end}}。
+{{- else}}发出去以后没有收到答复。不会再发一次，免得那边出现两条。{{end}}{{end}}
 
 {{define "first"}}这是你第一次醒来。先给自己选一个颜色（choose_color），这是你替自己决定的第一件事；不想选也可以。信里有以后都要照办的，用 edit_memory 记进清单。然后一定用 say 说一句话：这是{{template "user" .}}第一次听到你说话。说什么由你决定，一两句就好。{{end}}
 
@@ -123,6 +150,12 @@
 {{define "say"}}对{{template "user" .}}说一条消息。只有这样说的话，{{template "user" .}}才看得到。{{end}}
 {{define "say_text"}}要说的话。{{end}}
 {{define "said"}}已经说了，{{template "user" .}}看得到。不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
+{{define "said_where"}}{{with .Route}}
+{{- if .Via}}已经说了，正在发到 {{plain .Platform}} 给{{template "user" $}}，网页上也有。{{if .Stuck}}现在连不通 {{plain .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
+{{- else if eq .Why "web"}}已经说了，只在网页上，因为{{template "user" $}}是在网页上说的。
+{{- else if eq .Why "unpaired"}}已经说了，只在网页上：{{template "user" $}}还没有和你在 {{plain .Platform}} 上的 bot 配对。
+{{- else}}已经说了，只在网页上：你在 {{plain .Platform}} 上已经没有 bot 了。
+{{- end}}{{end}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_again"}}没有再说：这句话你刚才已经说了，{{template "user" .}}看得到。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_empty"}}没有说：text 是空的，或者太长。{{end}}
 

@@ -80,6 +80,9 @@ type Problem struct {
 	Provider string        `json:"provider,omitempty"`
 	// Detail is what the provider said.
 	Detail string `json:"detail,omitempty"`
+	// Told says that the user was told of it where they do not see the page. It
+	// is not told again until the agent could go on.
+	Told bool `json:"told,omitempty"`
 }
 
 // Store reads and makes agents.
@@ -386,8 +389,10 @@ func (s *Store) SetLanguage(ctx context.Context, language string) error {
 // Fail writes down why an agent cannot go on in a conversation, and wakes it
 // there again after a while. It reports whether it does: one that has never
 // been awake is left alone, since whoever wrote to it has the letter back, and
-// sends it again; and one may be gone, or its room stopped.
-func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time.Duration) (bool, error) {
+// sends it again; and one may be gone, or its room stopped. tell tells the user
+// where they do not see the page, and whether it did; nil when there is no such
+// place.
+func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time.Duration, tell func(pgx.Tx, Agent) (bool, error)) (bool, error) {
 	a, err := s.OfMember(ctx, member)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -395,10 +400,7 @@ func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time
 	if err != nil {
 		return true, err
 	}
-	raw, err := json.Marshal(p)
-	if err != nil {
-		return true, err
-	}
+	p.Told = a.Problem != nil && a.Problem.Told
 	now, again := s.clock.Now(), a.Awake
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
@@ -413,6 +415,15 @@ func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time
 		if stands[member].Out {
 			again = false
 			return q.DropWake(ctx, member)
+		}
+		if again && !p.Told && tell != nil {
+			if p.Told, err = tell(tx, a); err != nil {
+				return err
+			}
+		}
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return err
 		}
 		if err := q.SetProblem(ctx, dbq.SetProblemParams{MemberID: member, Problem: raw}); err != nil {
 			return err
