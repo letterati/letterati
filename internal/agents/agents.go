@@ -25,6 +25,7 @@ import (
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/space"
 )
 
 var (
@@ -90,10 +91,15 @@ type Store struct {
 	pool  *pgxpool.Pool
 	clock clock.Clock
 	bell  *bell.Bell
+	// Machines can give an agent one of its own with its first letter; nil when
+	// there is nobody to.
+	Machines *space.Manager
 }
 
 // New returns a store. It rings b when something changed.
-func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store { return &Store{pool, c, b} }
+func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store {
+	return &Store{pool: pool, clock: c, bell: b}
+}
 
 // First is a first letter, with what goes along with it.
 type First struct {
@@ -107,6 +113,9 @@ type First struct {
 	About    string
 	Language string
 	TZ       string
+	// Machine says that the agent gets a machine of its own, where that can be
+	// had. The letter does not wait for it.
+	Machine bool
 }
 
 func (f *First) clean() error {
@@ -162,12 +171,20 @@ func (s *Store) Write(ctx context.Context, f First) error {
 		if err != nil {
 			return err
 		}
+		if s.Machines != nil && f.Machine {
+			err = s.Machines.GiveOwn(ctx, tx, f.Agent, f.To)
+		} else if s.Machines != nil {
+			err = s.Machines.TakeOwn(ctx, tx, f.Agent)
+		}
+		if err != nil {
+			return err
+		}
 		return models.SetOwn(ctx, tx, f.Agent, models.Chat, f.Model)
 	})
 	if err != nil {
 		return fmt.Errorf("write a first letter: %w", err)
 	}
-	s.bell.Ring()
+	s.changed()
 	return nil
 }
 
@@ -190,6 +207,12 @@ func (s *Store) Withdraw(ctx context.Context, agent uuid.UUID) error {
 		if !have[i].asleep() {
 			return ErrExists
 		}
+		// The Space comes before the agent, as when the user gives one.
+		if s.Machines != nil {
+			if err := s.Machines.TakeOwn(ctx, tx, agent); err != nil {
+				return err
+			}
+		}
 		if err := q.LockAgent(ctx, agent); err != nil {
 			return err
 		}
@@ -201,8 +224,16 @@ func (s *Store) Withdraw(ctx context.Context, agent uuid.UUID) error {
 	if err != nil {
 		return fmt.Errorf("take back a first letter: %w", err)
 	}
-	s.bell.Ring()
+	s.changed()
 	return nil
+}
+
+// changed tells of an agent that has come or gone, and maybe its machine.
+func (s *Store) changed() {
+	s.bell.Ring()
+	if s.Machines != nil {
+		s.Machines.Look()
+	}
 }
 
 // forget takes back what the core did to show a letter to a model. Nobody

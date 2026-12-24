@@ -12,11 +12,11 @@
 // itself is closed to it, and what it runs there ends before the agent gets
 // it.
 //
-// The kind of a Space, SSH for now, only decides how to get in (access);
-// everything done there goes through the daemon the core installs
-// (internal/space/daemon). Nothing the daemon says is trusted: an agent can
-// change it. No secret of the core's goes there, but for the credentials made
-// for programs there to call the core with (Call).
+// The kind of a Space, a machine reached over SSH or a container beside the
+// core, only decides how to get in (access); everything done there goes through
+// the daemon the core installs (internal/space/daemon). Nothing the daemon says
+// is trusted: an agent can change it. No secret of the core's goes there, but
+// for the credentials made for programs there to call the core with (Call).
 package space
 
 import (
@@ -39,6 +39,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/vault"
 )
 
@@ -62,7 +63,8 @@ const (
 	maxName = 40
 )
 
-// Place is what the user fills in: the Space's name and where it is.
+// Place is what the user fills in: the Space's name and where it is. A
+// container has only the name.
 type Place struct {
 	Name string
 	Host string
@@ -70,11 +72,21 @@ type Place struct {
 	User string
 }
 
+func checkName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || Clean(name) != name || utf8.RuneCountInString(name) > maxName || strings.ContainsAny(name, "\t\r\n") {
+		return name, ErrName
+	}
+	return name, nil
+}
+
 func (p Place) check() (Place, error) {
-	p.Name, p.Host, p.User = strings.TrimSpace(p.Name), strings.TrimSpace(p.Host), strings.TrimSpace(p.User)
+	name, err := checkName(p.Name)
+	if err != nil {
+		return p, err
+	}
+	p.Name, p.Host, p.User = name, strings.TrimSpace(p.Host), strings.TrimSpace(p.User)
 	switch {
-	case p.Name == "" || Clean(p.Name) != p.Name || utf8.RuneCountInString(p.Name) > maxName || strings.ContainsAny(p.Name, "\t\r\n"):
-		return p, ErrName
 	case !validHost(p.Host):
 		return p, ErrHost
 	case p.Port < 1 || p.Port > 65535:
@@ -85,14 +97,16 @@ func (p Place) check() (Place, error) {
 	return p, nil
 }
 
-// config is the spaces.config column.
+// config is the spaces.config column. A container has nothing but Container.
 type config struct {
-	Host string `json:"host"`
-	Port int    `json:"port"`
-	User string `json:"user"`
+	Container *container `json:"container,omitempty"`
+
+	Host string `json:"host,omitempty"`
+	Port int    `json:"port,omitempty"`
+	User string `json:"user,omitempty"`
 	// PublicKey and HostKey are authorized_keys lines. HostKey is empty
 	// until the user confirms it.
-	PublicKey string `json:"public_key"`
+	PublicKey string `json:"public_key,omitempty"`
 	HostKey   string `json:"host_key,omitempty"`
 }
 
@@ -100,7 +114,10 @@ type config struct {
 type State string
 
 const (
-	StateDisabled   State = "disabled"
+	StateDisabled State = "disabled"
+	// StatePreparing is a container that is being made or started. Its image may
+	// have to be fetched first.
+	StatePreparing  State = "preparing"
 	StateConnecting State = "connecting"
 	// StateConfirmHostKey waits for the user.
 	StateConfirmHostKey State = "confirm_host_key"
@@ -143,6 +160,8 @@ type Info struct {
 type Space struct {
 	ID uuid.UUID
 	Place
+	// Container is set for one, and nil for a machine reached over SSH.
+	Container *Container
 	Enabled   bool
 	PublicKey string
 	CreatedAt time.Time
@@ -175,6 +194,8 @@ type Options struct {
 	Bell *bell.Bell
 	// Daemon returns the daemon the core carries, for a GOARCH.
 	Daemon func(arch string) ([]byte, error)
+	// Keeper makes the Spaces that are containers; nil when there is none.
+	Keeper *keeper.Client
 }
 
 // Manager keeps a connection to each Space.
@@ -182,8 +203,11 @@ type Manager struct {
 	o Options
 	// reload asks Run to look at which Spaces there are.
 	reload chan struct{}
+	// leaving asks it to look at what deleted Spaces have left.
+	leaving chan struct{}
 
 	mu       sync.Mutex
+	kept     bool // a keeper has answered
 	machines map[uuid.UUID]*machine
 	holds    map[hold]chan struct{} // closed when let go
 	// changed is closed and replaced at every change.
@@ -210,13 +234,14 @@ type live struct {
 	pending     *hostKeyError
 	info        *Info
 	connectedAt time.Time
+	preparing   time.Time // since when
 	conn        *connection
 }
 
 // New returns a Manager; Run connects.
 func New(o Options) *Manager {
 	return &Manager{
-		o: o, reload: make(chan struct{}, 1), machines: map[uuid.UUID]*machine{}, holds: map[hold]chan struct{}{}, changed: make(chan struct{}),
+		o: o, reload: make(chan struct{}, 1), leaving: make(chan struct{}, 1), machines: map[uuid.UUID]*machine{}, holds: map[hold]chan struct{}{}, changed: make(chan struct{}),
 		// Another number than any from before a restart.
 		revision: o.Clock.Now().UnixMilli(),
 	}
@@ -259,6 +284,16 @@ func (m *Manager) kick(id uuid.UUID) {
 		mc.interrupt()
 	}
 	m.notifyLocked()
+}
+
+// ContainerOf is what Docker calls a Space that is a container. It is empty for
+// any other.
+func (m *Manager) ContainerOf(ctx context.Context, id uuid.UUID) (string, error) {
+	_, c, err := m.load(ctx, id)
+	if err != nil || c.Container == nil {
+		return "", err
+	}
+	return c.Container.Name, nil
 }
 
 // Spaces returns all there are, the oldest first.
@@ -306,6 +341,9 @@ func (m *Manager) space(row dbq.Space) (Space, error) {
 	s := Space{
 		ID: row.ID, Place: Place{Name: row.Name, Host: c.Host, Port: c.Port, User: c.User}, Enabled: row.Enabled, PublicKey: c.PublicKey, CreatedAt: row.CreatedAt,
 		State: l.state, Problem: l.problem, RetryAt: l.retryAt, HostKeyFingerprint: fingerprint(c.HostKey), Info: l.info, ConnectedAt: l.connectedAt,
+	}
+	if c.Container != nil {
+		s.Container = &Container{Name: c.Container.Name, PreparingSince: l.preparing}
 	}
 	if l.pending != nil {
 		s.HostKeyFingerprint, s.HostKeyChanged = l.pending.fingerprint, l.pending.changed
@@ -443,13 +481,16 @@ func (m *Manager) release(ctx context.Context, id uuid.UUID, conn *connection) b
 // machine: its key has to be confirmed again. The user there before is given
 // up when it is connected; what runs there goes on.
 func (m *Manager) Update(ctx context.Context, id uuid.UUID, p Place) error {
-	p, err := p.check()
-	if err != nil {
-		return err
-	}
 	ctx = context.WithoutCancel(ctx)
 	moved := false
-	err = m.modify(ctx, id, func(row *dbq.Space, c *config) error {
+	err := m.modify(ctx, id, func(row *dbq.Space, c *config) (err error) {
+		if c.Container != nil {
+			row.Name, err = checkName(p.Name)
+			return err
+		}
+		if p, err = p.check(); err != nil {
+			return err
+		}
 		if p.Host != c.Host || p.Port != c.Port {
 			c.HostKey = ""
 		}
@@ -471,7 +512,8 @@ func (m *Manager) Update(ctx context.Context, id uuid.UUID, p Place) error {
 	return err
 }
 
-// SetEnabled connects or disconnects. Programs in the Space go on.
+// SetEnabled connects or disconnects. Programs on a machine go on, but a
+// container is stopped, and starts again when it is enabled.
 func (m *Manager) SetEnabled(ctx context.Context, id uuid.UUID, enabled bool) error {
 	err := m.modify(ctx, id, func(row *dbq.Space, _ *config) error {
 		row.Enabled = enabled
@@ -493,6 +535,9 @@ func (m *Manager) RenewKey(ctx context.Context, id uuid.UUID) (string, error) {
 		return "", err
 	}
 	err = m.modify(ctx, id, func(row *dbq.Space, c *config) error {
+		if c.Container != nil {
+			return ErrKind
+		}
 		row.PrivateKey, c.PublicKey = m.o.Vault.Seal(sealName(id), private), public
 		return nil
 	}, nil)
@@ -515,6 +560,9 @@ func (m *Manager) ConfirmHostKey(ctx context.Context, id uuid.UUID, fingerprint 
 	}
 	m.mu.Unlock()
 	err := m.modify(ctx, id, func(_ *dbq.Space, c *config) error {
+		if c.Container != nil {
+			return ErrKind
+		}
 		// The place may have changed since the host answered.
 		if pending == nil || pending.fingerprint != fingerprint || c.Host != pending.host || c.Port != pending.port {
 			return ErrFingerprint

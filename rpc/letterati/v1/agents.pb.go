@@ -287,7 +287,11 @@ type WriteFirstLetterRequest struct {
 	// A UUID the page makes: the id the agent has from then on.
 	AgentId string `protobuf:"bytes,5,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	// The model it has of its own. Without one it has the default.
-	Model         *ChatModel `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
+	Model *ChatModel `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
+	// Whether it gets a container of its own to work in, named after it. Without
+	// anybody to make one it gets none. The letter does not wait for it, and one
+	// that comes with a letter that is taken back goes with it.
+	Machine       bool `protobuf:"varint,7,opt,name=machine,proto3" json:"machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -362,6 +366,13 @@ func (x *WriteFirstLetterRequest) GetModel() *ChatModel {
 		return x.Model
 	}
 	return nil
+}
+
+func (x *WriteFirstLetterRequest) GetMachine() bool {
+	if x != nil {
+		return x.Machine
+	}
+	return false
 }
 
 type WriteFirstLetterResponse struct {
@@ -747,14 +758,15 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x02to\x18\x01 \x01(\tR\x02to\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x12\n" +
 	"\x04sign\x18\x03 \x01(\tR\x04sign\x12\x14\n" +
-	"\x05place\x18\x04 \x01(\tR\x05place\"\xe0\x01\n" +
+	"\x05place\x18\x04 \x01(\tR\x05place\"\xfa\x01\n" +
 	"\x17WriteFirstLetterRequest\x12,\n" +
 	"\x06letter\x18\x01 \x01(\v2\x14.letterati.v1.LetterR\x06letter\x12\x14\n" +
 	"\x05about\x18\x02 \x01(\tR\x05about\x12\x1a\n" +
 	"\blanguage\x18\x03 \x01(\tR\blanguage\x12\x1b\n" +
 	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\x12\x19\n" +
 	"\bagent_id\x18\x05 \x01(\tR\aagentId\x12-\n" +
-	"\x05model\x18\x06 \x01(\v2\x17.letterati.v1.ChatModelR\x05model\"\x1a\n" +
+	"\x05model\x18\x06 \x01(\v2\x17.letterati.v1.ChatModelR\x05model\x12\x18\n" +
+	"\amachine\x18\a \x01(\bR\amachine\"\x1a\n" +
 	"\x18WriteFirstLetterResponse\"2\n" +
 	"\x15WithdrawLetterRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\x18\n" +

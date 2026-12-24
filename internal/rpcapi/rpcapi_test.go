@@ -64,7 +64,13 @@ type core struct {
 func serve(t *testing.T) *core {
 	t.Helper()
 	t.Parallel()
-	pool, clk := testpg.Pool(t), clock.NewFake(start)
+	return serveWith(t, testpg.Pool(t), nil)
+}
+
+// serveWith has the Spaces of a core that runs; nil for one that connects none.
+func serveWith(t *testing.T, pool *pgxpool.Pool, spaces *space.Manager) *core {
+	t.Helper()
+	clk := clock.NewFake(start)
 	if _, err := dbq.New(pool).EnsureInstallation(t.Context(), start); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +81,11 @@ func serve(t *testing.T) *core {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spaces := space.New(space.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring})
+	if spaces == nil {
+		spaces = space.New(space.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring})
+	}
+	people := agents.New(pool, clk, ring)
+	people.Machines = spaces
 	chats := rooms.New(pool, clk, ring)
 	kept, _ := tests3.Files(t, pool, clk, 10<<20)
 	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: kept})
@@ -88,7 +98,7 @@ func serve(t *testing.T) *core {
 	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Files: kept, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: tg, lark.Platform: lk}})
 	scans := lark.NewScans(lk, messaging, log)
 	o := rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
+		Auth: a, Models: models.New(pool, v, clk, log), Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", rpcapi.Handler(o))

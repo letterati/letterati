@@ -38,6 +38,12 @@ const (
 	// SpaceServiceCreateSpaceProcedure is the fully-qualified name of the SpaceService's CreateSpace
 	// RPC.
 	SpaceServiceCreateSpaceProcedure = "/letterati.v1.SpaceService/CreateSpace"
+	// SpaceServiceCreateContainerProcedure is the fully-qualified name of the SpaceService's
+	// CreateContainer RPC.
+	SpaceServiceCreateContainerProcedure = "/letterati.v1.SpaceService/CreateContainer"
+	// SpaceServiceRebuildSpaceProcedure is the fully-qualified name of the SpaceService's RebuildSpace
+	// RPC.
+	SpaceServiceRebuildSpaceProcedure = "/letterati.v1.SpaceService/RebuildSpace"
 	// SpaceServiceUpdateSpaceProcedure is the fully-qualified name of the SpaceService's UpdateSpace
 	// RPC.
 	SpaceServiceUpdateSpaceProcedure = "/letterati.v1.SpaceService/UpdateSpace"
@@ -80,14 +86,23 @@ type SpaceServiceClient interface {
 	// CreateSpace adds a machine with a key pair of its own. The user puts the
 	// public key on the machine and confirms the host's key.
 	CreateSpace(context.Context, *connect.Request[v1.CreateSpaceRequest]) (*connect.Response[v1.CreateSpaceResponse], error)
-	// UpdateSpace changes the name and the place. At another host or port the
+	// CreateContainer makes a container on the computer the core runs on, where
+	// ListSpacesResponse.containers says that it can. The call does not wait
+	// until it is there.
+	CreateContainer(context.Context, *connect.Request[v1.CreateContainerRequest]) (*connect.Response[v1.CreateContainerResponse], error)
+	// RebuildSpace makes a container anew from the newest image. Its home
+	// directory stays, all else there is gone, and what runs there ends. The
+	// agents that have it are told when they next wake.
+	RebuildSpace(context.Context, *connect.Request[v1.RebuildSpaceRequest]) (*connect.Response[v1.RebuildSpaceResponse], error)
+	// UpdateSpace changes the name and the place; of a container only the name. At another host or port the
 	// host's key has to be confirmed again. A command that runs at the place
 	// before goes on there.
 	UpdateSpace(context.Context, *connect.Request[v1.UpdateSpaceRequest]) (*connect.Response[v1.UpdateSpaceResponse], error)
 	// ConfirmHostKey accepts the key the host answers with, by the fingerprint
 	// the user saw.
 	ConfirmHostKey(context.Context, *connect.Request[v1.ConfirmHostKeyRequest]) (*connect.Response[v1.ConfirmHostKeyResponse], error)
-	// SetSpaceEnabled connects or disconnects. Programs on the machine go on.
+	// SetSpaceEnabled connects or disconnects. Programs on the machine go on, but
+	// a container is stopped.
 	SetSpaceEnabled(context.Context, *connect.Request[v1.SetSpaceEnabledRequest]) (*connect.Response[v1.SetSpaceEnabledResponse], error)
 	// RetrySpace tries to connect now.
 	RetrySpace(context.Context, *connect.Request[v1.RetrySpaceRequest]) (*connect.Response[v1.RetrySpaceResponse], error)
@@ -97,7 +112,9 @@ type SpaceServiceClient interface {
 	// DeleteSpace forgets a Space, after it ended the commands agents run
 	// there. Files on the machine stay. When it is not connected, nothing on
 	// the machine changes: the commands go on, and the user removes the file
-	// ~/.letterati/registration before the machine can be added again.
+	// ~/.letterati/registration before the machine can be added again. A
+	// container is taken away with everything in it; when the keeper is away, as
+	// soon as that is back.
 	DeleteSpace(context.Context, *connect.Request[v1.DeleteSpaceRequest]) (*connect.Response[v1.DeleteSpaceResponse], error)
 	// GrantSpace gives a Space to an agent that does not have it yet. The
 	// first one an agent has to itself becomes its main one.
@@ -139,6 +156,18 @@ func NewSpaceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+SpaceServiceCreateSpaceProcedure,
 			connect.WithSchema(spaceServiceMethods.ByName("CreateSpace")),
+			connect.WithClientOptions(opts...),
+		),
+		createContainer: connect.NewClient[v1.CreateContainerRequest, v1.CreateContainerResponse](
+			httpClient,
+			baseURL+SpaceServiceCreateContainerProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("CreateContainer")),
+			connect.WithClientOptions(opts...),
+		),
+		rebuildSpace: connect.NewClient[v1.RebuildSpaceRequest, v1.RebuildSpaceResponse](
+			httpClient,
+			baseURL+SpaceServiceRebuildSpaceProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("RebuildSpace")),
 			connect.WithClientOptions(opts...),
 		),
 		updateSpace: connect.NewClient[v1.UpdateSpaceRequest, v1.UpdateSpaceResponse](
@@ -220,6 +249,8 @@ func NewSpaceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 type spaceServiceClient struct {
 	listSpaces       *connect.Client[v1.ListSpacesRequest, v1.ListSpacesResponse]
 	createSpace      *connect.Client[v1.CreateSpaceRequest, v1.CreateSpaceResponse]
+	createContainer  *connect.Client[v1.CreateContainerRequest, v1.CreateContainerResponse]
+	rebuildSpace     *connect.Client[v1.RebuildSpaceRequest, v1.RebuildSpaceResponse]
 	updateSpace      *connect.Client[v1.UpdateSpaceRequest, v1.UpdateSpaceResponse]
 	confirmHostKey   *connect.Client[v1.ConfirmHostKeyRequest, v1.ConfirmHostKeyResponse]
 	setSpaceEnabled  *connect.Client[v1.SetSpaceEnabledRequest, v1.SetSpaceEnabledResponse]
@@ -242,6 +273,16 @@ func (c *spaceServiceClient) ListSpaces(ctx context.Context, req *connect.Reques
 // CreateSpace calls letterati.v1.SpaceService.CreateSpace.
 func (c *spaceServiceClient) CreateSpace(ctx context.Context, req *connect.Request[v1.CreateSpaceRequest]) (*connect.Response[v1.CreateSpaceResponse], error) {
 	return c.createSpace.CallUnary(ctx, req)
+}
+
+// CreateContainer calls letterati.v1.SpaceService.CreateContainer.
+func (c *spaceServiceClient) CreateContainer(ctx context.Context, req *connect.Request[v1.CreateContainerRequest]) (*connect.Response[v1.CreateContainerResponse], error) {
+	return c.createContainer.CallUnary(ctx, req)
+}
+
+// RebuildSpace calls letterati.v1.SpaceService.RebuildSpace.
+func (c *spaceServiceClient) RebuildSpace(ctx context.Context, req *connect.Request[v1.RebuildSpaceRequest]) (*connect.Response[v1.RebuildSpaceResponse], error) {
+	return c.rebuildSpace.CallUnary(ctx, req)
 }
 
 // UpdateSpace calls letterati.v1.SpaceService.UpdateSpace.
@@ -310,14 +351,23 @@ type SpaceServiceHandler interface {
 	// CreateSpace adds a machine with a key pair of its own. The user puts the
 	// public key on the machine and confirms the host's key.
 	CreateSpace(context.Context, *connect.Request[v1.CreateSpaceRequest]) (*connect.Response[v1.CreateSpaceResponse], error)
-	// UpdateSpace changes the name and the place. At another host or port the
+	// CreateContainer makes a container on the computer the core runs on, where
+	// ListSpacesResponse.containers says that it can. The call does not wait
+	// until it is there.
+	CreateContainer(context.Context, *connect.Request[v1.CreateContainerRequest]) (*connect.Response[v1.CreateContainerResponse], error)
+	// RebuildSpace makes a container anew from the newest image. Its home
+	// directory stays, all else there is gone, and what runs there ends. The
+	// agents that have it are told when they next wake.
+	RebuildSpace(context.Context, *connect.Request[v1.RebuildSpaceRequest]) (*connect.Response[v1.RebuildSpaceResponse], error)
+	// UpdateSpace changes the name and the place; of a container only the name. At another host or port the
 	// host's key has to be confirmed again. A command that runs at the place
 	// before goes on there.
 	UpdateSpace(context.Context, *connect.Request[v1.UpdateSpaceRequest]) (*connect.Response[v1.UpdateSpaceResponse], error)
 	// ConfirmHostKey accepts the key the host answers with, by the fingerprint
 	// the user saw.
 	ConfirmHostKey(context.Context, *connect.Request[v1.ConfirmHostKeyRequest]) (*connect.Response[v1.ConfirmHostKeyResponse], error)
-	// SetSpaceEnabled connects or disconnects. Programs on the machine go on.
+	// SetSpaceEnabled connects or disconnects. Programs on the machine go on, but
+	// a container is stopped.
 	SetSpaceEnabled(context.Context, *connect.Request[v1.SetSpaceEnabledRequest]) (*connect.Response[v1.SetSpaceEnabledResponse], error)
 	// RetrySpace tries to connect now.
 	RetrySpace(context.Context, *connect.Request[v1.RetrySpaceRequest]) (*connect.Response[v1.RetrySpaceResponse], error)
@@ -327,7 +377,9 @@ type SpaceServiceHandler interface {
 	// DeleteSpace forgets a Space, after it ended the commands agents run
 	// there. Files on the machine stay. When it is not connected, nothing on
 	// the machine changes: the commands go on, and the user removes the file
-	// ~/.letterati/registration before the machine can be added again.
+	// ~/.letterati/registration before the machine can be added again. A
+	// container is taken away with everything in it; when the keeper is away, as
+	// soon as that is back.
 	DeleteSpace(context.Context, *connect.Request[v1.DeleteSpaceRequest]) (*connect.Response[v1.DeleteSpaceResponse], error)
 	// GrantSpace gives a Space to an agent that does not have it yet. The
 	// first one an agent has to itself becomes its main one.
@@ -365,6 +417,18 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 		SpaceServiceCreateSpaceProcedure,
 		svc.CreateSpace,
 		connect.WithSchema(spaceServiceMethods.ByName("CreateSpace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceCreateContainerHandler := connect.NewUnaryHandler(
+		SpaceServiceCreateContainerProcedure,
+		svc.CreateContainer,
+		connect.WithSchema(spaceServiceMethods.ByName("CreateContainer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceRebuildSpaceHandler := connect.NewUnaryHandler(
+		SpaceServiceRebuildSpaceProcedure,
+		svc.RebuildSpace,
+		connect.WithSchema(spaceServiceMethods.ByName("RebuildSpace")),
 		connect.WithHandlerOptions(opts...),
 	)
 	spaceServiceUpdateSpaceHandler := connect.NewUnaryHandler(
@@ -445,6 +509,10 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 			spaceServiceListSpacesHandler.ServeHTTP(w, r)
 		case SpaceServiceCreateSpaceProcedure:
 			spaceServiceCreateSpaceHandler.ServeHTTP(w, r)
+		case SpaceServiceCreateContainerProcedure:
+			spaceServiceCreateContainerHandler.ServeHTTP(w, r)
+		case SpaceServiceRebuildSpaceProcedure:
+			spaceServiceRebuildSpaceHandler.ServeHTTP(w, r)
 		case SpaceServiceUpdateSpaceProcedure:
 			spaceServiceUpdateSpaceHandler.ServeHTTP(w, r)
 		case SpaceServiceConfirmHostKeyProcedure:
@@ -484,6 +552,14 @@ func (UnimplementedSpaceServiceHandler) ListSpaces(context.Context, *connect.Req
 
 func (UnimplementedSpaceServiceHandler) CreateSpace(context.Context, *connect.Request[v1.CreateSpaceRequest]) (*connect.Response[v1.CreateSpaceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.CreateSpace is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) CreateContainer(context.Context, *connect.Request[v1.CreateContainerRequest]) (*connect.Response[v1.CreateContainerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.CreateContainer is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) RebuildSpace(context.Context, *connect.Request[v1.RebuildSpaceRequest]) (*connect.Response[v1.RebuildSpaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.RebuildSpace is not implemented"))
 }
 
 func (UnimplementedSpaceServiceHandler) UpdateSpace(context.Context, *connect.Request[v1.UpdateSpaceRequest]) (*connect.Response[v1.UpdateSpaceResponse], error) {

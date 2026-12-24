@@ -21,7 +21,7 @@ func (s *spaceService) ListSpaces(ctx context.Context, _ *connect.Request[letter
 	if err != nil {
 		return nil, err
 	}
-	res := &letterativ1.ListSpacesResponse{}
+	res := &letterativ1.ListSpacesResponse{Containers: s.Spaces.MakesContainers()}
 	for _, one := range all {
 		res.Spaces = append(res.Spaces, spaceOut(one))
 	}
@@ -31,6 +31,19 @@ func (s *spaceService) ListSpaces(ctx context.Context, _ *connect.Request[letter
 func (s *spaceService) CreateSpace(ctx context.Context, req *connect.Request[letterativ1.CreateSpaceRequest]) (*connect.Response[letterativ1.CreateSpaceResponse], error) {
 	id, err := s.Spaces.Create(ctx, place(req.Msg.GetPlace()))
 	return answer(&letterativ1.CreateSpaceResponse{SpaceId: id.String()}, err)
+}
+
+func (s *spaceService) CreateContainer(ctx context.Context, req *connect.Request[letterativ1.CreateContainerRequest]) (*connect.Response[letterativ1.CreateContainerResponse], error) {
+	id, err := s.Spaces.CreateContainer(ctx, req.Msg.GetName())
+	return answer(&letterativ1.CreateContainerResponse{SpaceId: id.String()}, err)
+}
+
+func (s *spaceService) RebuildSpace(ctx context.Context, req *connect.Request[letterativ1.RebuildSpaceRequest]) (*connect.Response[letterativ1.RebuildSpaceResponse], error) {
+	ids, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	return answer(&letterativ1.RebuildSpaceResponse{}, s.Spaces.Rebuild(ctx, ids[0]))
 }
 
 func (s *spaceService) UpdateSpace(ctx context.Context, req *connect.Request[letterativ1.UpdateSpaceRequest]) (*connect.Response[letterativ1.UpdateSpaceResponse], error) {
@@ -230,6 +243,7 @@ var grantModes = map[space.Mode]letterativ1.GrantMode{
 
 var spaceStates = map[space.State]letterativ1.SpaceState{
 	space.StateDisabled:       letterativ1.SpaceState_SPACE_STATE_DISABLED,
+	space.StatePreparing:      letterativ1.SpaceState_SPACE_STATE_PREPARING,
 	space.StateConnecting:     letterativ1.SpaceState_SPACE_STATE_CONNECTING,
 	space.StateConfirmHostKey: letterativ1.SpaceState_SPACE_STATE_CONFIRM_HOST_KEY,
 	space.StateTaken:          letterativ1.SpaceState_SPACE_STATE_TAKEN,
@@ -249,6 +263,10 @@ var problems = map[space.ProblemKind]letterativ1.ConnectionProblem_Kind{
 	space.ProblemDaemon:      letterativ1.ConnectionProblem_KIND_DAEMON,
 	space.ProblemNoDaemon:    letterativ1.ConnectionProblem_KIND_NO_DAEMON,
 	space.ProblemLost:        letterativ1.ConnectionProblem_KIND_LOST,
+	space.ProblemKeeper:      letterativ1.ConnectionProblem_KIND_KEEPER,
+	space.ProblemImage:       letterativ1.ConnectionProblem_KIND_IMAGE,
+	space.ProblemRoom:        letterativ1.ConnectionProblem_KIND_ROOM,
+	space.ProblemDocker:      letterativ1.ConnectionProblem_KIND_DOCKER,
 }
 
 func spaceOut(s space.Space) *letterativ1.Space {
@@ -258,6 +276,9 @@ func spaceOut(s space.Space) *letterativ1.Space {
 		Enabled: s.Enabled, State: spaceStates[s.State], RetryAt: at(s.RetryAt), PublicKey: s.PublicKey,
 		HostKeyFingerprint: s.HostKeyFingerprint, HostKeyChanged: s.HostKeyChanged, ConnectedAt: at(s.ConnectedAt),
 		Ending: int32(s.Ending), //nolint:gosec // counted in 32 bits
+	}
+	if c := s.Container; c != nil {
+		out.Container = &letterativ1.Container{Name: c.Name, PreparingSince: at(c.PreparingSince)}
 	}
 	if s.Problem != nil {
 		out.Problem = &letterativ1.ConnectionProblem{Kind: problems[s.Problem.Kind], Detail: s.Problem.Detail}
@@ -310,6 +331,10 @@ var spaceErrors = []struct {
 func spaceError(err error) error {
 	if errors.Is(err, space.ErrNotFound) {
 		return connect.NewError(connect.CodeNotFound, err)
+	}
+	// No page asks for such a thing.
+	if errors.Is(err, space.ErrKind) || errors.Is(err, space.ErrNoContainers) {
+		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	for _, e := range spaceErrors {
 		if !errors.Is(err, e.err) {

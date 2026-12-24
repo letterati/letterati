@@ -1,4 +1,5 @@
-# The core of the Compose deployment; mounted at /etc/letterati/letterati.toml.
+# The core and the keeper of the Compose deployment; mounted in both at
+# /etc/letterati/letterati.toml.
 
 [server]
 # Inside the container. compose.yaml publishes the port on the host's loopback
@@ -22,3 +23,14 @@ max_file_mb = 1024
 [secrets]
 # On a volume of its own: a copy of the database alone gives no API key away.
 key_file = "/var/lib/letterati/letterati.key"
+
+[machines]
+# Containers on this computer for agents to work in. The keeper makes them, and
+# the core asks it here; without this line, or without the keeper, there are
+# none.
+keeper = "/run/letterati/keeper.sock"
+# What they are made from. One that is there keeps its image until it is made
+# anew in the Web UI.
+image = "ghcr.io/letterati/machine:latest"
+# How much memory one may use.
+memory_gb = 4

@@ -92,6 +92,8 @@ type Granted struct {
 	Name string
 	Grant
 	State State
+	// Preparing says that it is a container that was never there yet.
+	Preparing bool
 	// Info is set while connected.
 	Info *Info
 }
@@ -105,7 +107,16 @@ func (a Agent) Spaces(ctx context.Context) ([]Granted, error) {
 	out := make([]Granted, len(rows))
 	for i, r := range rows {
 		l := a.m.now(r.Space)
-		out[i] = Granted{ID: r.Space.ID, Name: r.Space.Name, Grant: grant(r.SpaceGrant), State: l.state, Info: l.info}
+		c, err := decode(r.Space)
+		if err != nil {
+			return nil, err
+		}
+		// Why it takes so long is the user's to see.
+		preparing := c.Container != nil && c.Container.ID == ""
+		if preparing && l.state != StateDisabled {
+			l.state = StatePreparing
+		}
+		out[i] = Granted{ID: r.Space.ID, Name: r.Space.Name, Grant: grant(r.SpaceGrant), State: l.state, Preparing: preparing, Info: l.info}
 	}
 	return out, nil
 }

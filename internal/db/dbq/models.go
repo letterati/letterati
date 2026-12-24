@@ -214,6 +214,11 @@ type Installation struct {
 	ClaimedAt *time.Time
 }
 
+type LeavingContainer struct {
+	SpaceID uuid.UUID
+	Since   time.Time
+}
+
 type LoginCode struct {
 	Singleton bool
 	CodeHash  []byte

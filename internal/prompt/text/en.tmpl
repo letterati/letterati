@@ -120,6 +120,8 @@ To {{.To}}
 {{- else}}{{if .File}}{{if eq .Reason "unknown"}}It is not certain that a file you sent got to {{plain .Via.Name}}{{else}}A file you sent did not get to {{plain .Via.Name}}{{end}}: “{{plain .File}}”
 {{- else}}{{if eq .Reason "unknown"}}It is not certain that something you said got to {{plain .Via.Name}}, or all of it{{else}}Something you said did not get to {{plain .Via.Name}}, or not all of it{{end}}: “{{.Text}}”{{end}}. {{template "im_reason" .}}{{if ne .Reason "gone"}} It does stand on the web, but {{template "user" $}} may not have seen it.{{end}} If it still matters, bring it up when you next talk.
 {{- end}}{{if .Unsent}} Of what you said, {{.Unsent}} {{if eq .Unsent 1}}message was{{else}}messages were{{end}} still to be sent there, and {{if eq .Unsent 1}}stands{{else}}stand{{end}} on the web only.{{end}}{{end}}{{end}}
+{{define "rebuilt"}}[{{.When}}, a note from the core, not something {{template "user" .}} said]
+The Space “{{plain .Rebuilt.Space}}” was made anew. Its home directory is as it was. All else is gone: what was installed or changed outside of it, and whatever was running there.{{end}}
 {{define "im_reason"}}{{if eq .Reason "blocked"}}The bot is blocked there, or the account it was for is gone.
 {{- else if eq .Reason "late"}}For a whole day it could not be sent.
 {{- else if eq .Reason "unpaired"}}Nobody was paired with your bot any more.
@@ -489,7 +491,7 @@ Do not write anything that did not happen.{{end}}
 
 A Space is a Linux machine on which you can run commands and read and change files. You have these:
 {{- range .Spaces}}
-- “{{.Name}}”: {{if .Own}}your own{{else}}{{template "user" $}}’s machine{{end}}{{if .Default}}, and the one you work in unless you name another{{end}}.{{if .Note}} {{template "user" $}} says: {{.Note}}{{end}}
+- “{{.Name}}”: {{if .Own}}your own{{else}}{{template "user" $}}’s machine{{end}}{{if .Default}}, and the one you work in unless you name another{{end}}.{{if .Preparing}} It was still being prepared when you woke, and may not be there yet: a command there tells you.{{end}}{{if .Note}} {{template "user" $}} says: {{.Note}}{{end}}
 {{- end}}
 {{if .Own}}
 - A Space of your own is your place. No other agent uses it, and you may set it up as you like.
@@ -605,7 +607,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "space_away"}}Not done: {{template "space_state" .}}.{{end}}
 {{define "space_gone"}}Not done: {{template "user" .}} took “{{.Space.Space}}” back or deleted it, and you cannot use it any more.{{end}}
 {{define "space_refused"}}Not done. “{{.Space.Space}}” says: {{.Space.Reason}}{{end}}
-{{define "space_state"}}{{if eq .Space.State "disabled"}}{{template "user" .}} has disconnected “{{.Space.Space}}”{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}“{{.Space.Space}}” does not connect until {{template "user" .}} has seen to it in the Web UI{{else if eq .Space.State "connected"}}“{{.Space.Space}}” did not answer just now{{else}}the connection to “{{.Space.Space}}” is lost; the core is connecting again, so try again in a while{{end}}{{end}}
+{{define "space_state"}}{{if eq .Space.State "disabled"}}{{template "user" .}} has disconnected “{{.Space.Space}}”{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}“{{.Space.Space}}” does not connect until {{template "user" .}} has seen to it in the Web UI{{else if eq .Space.State "preparing"}}“{{.Space.Space}}” is still being prepared, so try again in a while; {{template "user" .}} sees in the Web UI how it stands{{else if eq .Space.State "connected"}}“{{.Space.Space}}” did not answer just now{{else}}the connection to “{{.Space.Space}}” is lost; the core is connecting again, so try again in a while{{end}}{{end}}
 {{define "broken_off"}}{{if .Space.State}}{{template "space_state" .}}{{else}}the core stopped in between{{if .InRoom}}, or your work in this room was ended{{end}}{{end}}{{end}}
 
 {{define "coding_agent"}}{{range .Others}}You are in a chat room with the user and {{.Name}}, the user’s personal agent: an AI like you, but not a program for work on code. The user reads the room in Letterati, a web page that need not be on this machine.
@@ -677,8 +679,8 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "coding_nowhere"}}Not opened: a coding agent works only in a Space you share with {{template "user" .}}, and you have none now.{{end}}
 {{define "coding_own"}}Not opened: “{{.Coding.Space}}” is yours alone, and a coding agent works only where {{template "user" .}} works too: {{join .Coding.Names ", "}}.{{end}}
 {{define "coding_no_directory"}}Not opened: there is no directory {{.Coding.Directory}} in “{{.Coding.Space}}”.{{end}}
-{{define "coding_missing"}}Not opened: {{.Coding.Name}} is not installed in “{{.Coding.Space}}”. {{template "user" .}} can install it there with this command: {{.Coding.Command}}{{end}}
-{{define "coding_signed_out"}}Not opened: in “{{.Coding.Space}}”, {{.Coding.Name}} is not signed in. Only {{template "user" .}} can do that, by running this command there: {{.Coding.Command}}{{end}}
+{{define "coding_missing"}}Not opened: {{.Coding.Name}} is not installed in “{{.Coding.Space}}”. {{template "user" .}} can install it {{if .Coding.Outside}}by running this command on the computer Letterati runs on{{else}}there with this command{{end}}: {{.Coding.Command}}{{end}}
+{{define "coding_signed_out"}}Not opened: in “{{.Coding.Space}}”, {{.Coding.Name}} is not signed in. Only {{template "user" .}} can do that, by running this command {{if .Coding.Outside}}on the computer Letterati runs on{{else}}there{{end}}: {{.Coding.Command}}{{end}}
 {{define "coding_unclear"}}Not opened: it could not be found out whether {{.Coding.Name}} can work in “{{.Coding.Space}}”: {{.Coding.Reason}}{{end}}
 {{define "coding_with_others"}}Not opened: beside a coding agent there can be no other agent in a room, nor a second coding agent. Name one coding agent alone, or only other agents.{{end}}
 

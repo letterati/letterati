@@ -6,7 +6,7 @@ For everyone who changes this repository, people and coding agents alike.
 
 | Path | What |
 | --- | --- |
-| `cmd/letterati` | The core's entry point: `serve`, `login-code`, `version` |
+| `cmd/letterati` | The entry point of the core and the keeper: `serve`, `keeper`, `login-code`, `version` |
 | `cmd/letterati-spaced` | The daemon on an agent's machine; the core carries it and puts it there |
 | `internal/config` | Configuration from a TOML file and flags |
 | `internal/agents` | Who there is: the user, the agents, and the first letter that makes one |
@@ -20,6 +20,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/events` | What happens, once each, and its delivery to an agent |
 | `internal/files` | The files of messages: takes them in and gives them out as streams, kept in an object storage with a row for each in the database, and makes the smaller copies of pictures |
 | `internal/im` | The agents' accounts on messaging platforms, pairing with the user, and what is said there and sent there, with no platform's name in it; `telegram` and `lark` are the adapters, which ask over `wire`, and `imtest`, `telegramtest` and `larktest` are platforms for tests |
+| `internal/keeper` | The keeper, a process of its own that alone has Docker and makes the containers that are Spaces, and the core's client for it |
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
 | `internal/memory` | What an agent keeps for itself, a list and documents, and the search of what was said |
 | `internal/models` | Which providers are connected, and which model serves which use, by default and for an agent |
@@ -29,9 +30,10 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room |
 | `internal/rpcapi` | The Web UI's Connect API; the only package that knows its generated types |
 | `internal/server` | HTTP: the API, a health check, the Web UI's files and their security policy |
-| `internal/space` | The Spaces: machines on which agents run programs, the connection to each, and which agent has which |
+| `internal/space` | The Spaces: machines and containers in which agents run programs, the connection to each, and which agent has which |
 | `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space |
 | `internal/spacetools` | What an agent works with in its Spaces, the watch over its commands, and the log of what was done there |
+| `internal/testdocker` | A keeper on the real Docker for each test |
 | `internal/testpg` | A Postgres database of its own for each test |
 | `internal/tests3` | A bucket of its own on an object storage for each test |
 | `internal/testssh` | A user of its own on a machine with SSH for each test |
@@ -40,18 +42,18 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/wake` | Runs the agents: one wakes, thinks, acts and rests |
 | `proto/` | The API. `rpc/` (Go) and `web/rpc/` (TypeScript) are generated from it |
 | `web/` | The Web UI: Vite and React. `src/ui` is shadcn/ui, `packages/` the design system |
-| `deploy/`, `compose.yaml`, `Dockerfile` | Deployment |
+| `deploy/`, `compose.yaml`, `Dockerfile` | Deployment; `deploy/machine` is the image the containers of agents are made from |
 
 ## Commands
 
 `mise tasks` lists them all.
 
 ```sh
-mise run dev        # core on 7881, Web UI on 7882, Postgres and an object storage in Docker
+mise run dev        # core on 7881, Web UI on 7882, Postgres, an object storage and the agents' containers in Docker
 mise run login-code # a code to log in to the development Web UI
 mise run generate   # after changing proto/, migrations, queries, routes or messages
 mise run fmt
-mise run test       # unit tests; starts a Postgres on 56433, an object storage on 56435 and a machine with SSH on 56437
+mise run test       # unit tests; starts a Postgres on 56433, an object storage on 56435 and a machine with SSH on 56437, and makes containers
 mise run test-e2e   # browser tests against the built core
 mise run ci         # everything, before every commit
 ```
@@ -61,7 +63,7 @@ mise run ci         # everything, before every commit
 ## Go
 
 - Time comes from `clock.Clock`, never from `time.Now`; the linter checks. Network timeouts are the exception.
-- Tests run against a real Postgres, a real object storage and a real machine over SSH, and fail without them. `go test -short` skips them on purpose.
+- Tests run against a real Postgres, a real object storage, a real machine over SSH and the real Docker, and fail without them. `go test -short` skips them on purpose.
 - A migration that has been released is never edited: add the next number. Until the first release the baseline may change.
 - Secrets that belong to the product are entered in the Web UI and sealed by `internal/vault`. Never log one, print one or put one in the config.
 - Every call but `Login` needs a session: `internal/rpcapi/guard.go` stands before all services. Return a `*connect.Error` for what the page can act on; any other error is logged and only its id is sent.
@@ -77,6 +79,8 @@ mise run ci         # everything, before every commit
 - An old and a new daemon meet on one machine, with commands of the old one still running. What they share, the protocol and the files in `~/.letterati`, is only ever added to. So is what `letterati-spaced mcp`, which a coding agent's program keeps running, says to the daemon: `proto/letterati/space/mcp/`.
 - The daemon is not trusted: agents have the run of its machine. Bound and clean what it says, and send it no secret of the core's. A coding agent's credential is made to be there, and gives no more than its one room.
 - What is the user's own there, such as a coding agent, goes through `space.Manager.ForUser`. It is in no agent's log and in no Space that an agent has to itself.
+- The core has no way to Docker, which would be one to all of the host. It asks the keeper, by a Space's id and nothing else: what a container is made of, the keeper alone decides, and it touches only what has its labels. Add no parameter there that says more.
+- A container follows from its row: whoever is killed, the next round begins from there. The keeper deletes nothing it was not told to, and what is still to be deleted has a row in `leaving_containers`.
 - No call to a machine is made within a transaction. The work comes first and its result after it; a core killed in between tells the agent what is known, and never does the work again on its own.
 - A command that goes on in the background has a row in `background_commands` until the agent has been told how it ended. Whoever deletes the row tells it, in the same transaction.
 - Never log a private key, a command, its output or a file's contents, nor anything a coding agent says.

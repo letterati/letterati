@@ -39,12 +39,30 @@ var (
 // Vendors are the programs there can be, in the order they are offered in.
 var Vendors = []string{"codex", "claude", "antigravity"}
 
-// Setup is what the user runs on a machine to have a program there and to sign
-// in, by the vendor. The vendors' documents say how it is installed.
-var Setup = map[string]struct{ Install, SignIn string }{
-	"codex":       {"curl -fsSL https://chatgpt.com/codex/install.sh | sh", "codex login --device-auth"},
-	"claude":      {"curl -fsSL https://claude.ai/install.sh | bash", "claude auth login"},
-	"antigravity": {"curl -fsSL https://antigravity.google/cli/install.sh | bash", "agy login --no-browser"},
+// setup is what the user runs on a machine to have a program there and to sign
+// in, by the vendor. The vendors' documents say how it is installed. None has a
+// single quote in it.
+var setup = map[string]Setup{
+	"codex":       {Install: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", SignIn: "codex login --device-auth"},
+	"claude":      {Install: "curl -fsSL https://claude.ai/install.sh | bash", SignIn: "claude auth login"},
+	"antigravity": {Install: "curl -fsSL https://antigravity.google/cli/install.sh | bash", SignIn: "agy login --no-browser"},
+}
+
+// Setup are the commands to install a program and to sign in with it. When
+// Container is set, they are for a shell on the computer that Letterati runs on,
+// since nobody logs in to a container.
+type Setup struct{ Install, SignIn, Container string }
+
+// Setup returns the commands for a program in a Space.
+func (h *Host) Setup(ctx context.Context, in uuid.UUID, vendor string) (Setup, error) {
+	s := setup[vendor]
+	name, err := h.Spaces.ContainerOf(ctx, in)
+	if err != nil || name == "" {
+		return s, err
+	}
+	// As at a login, so that what was installed is found.
+	enter := func(command string) string { return "docker exec -it " + name + " bash -lc '" + command + "'" }
+	return Setup{enter(s.Install), enter(s.SignIn), name}, nil
 }
 
 const (

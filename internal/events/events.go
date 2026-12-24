@@ -37,6 +37,8 @@ const (
 	KindDaily = "daily"
 	// KindIM is an IM, of the agent. Only that agent is told.
 	KindIM = "im"
+	// KindRebuilt is a Rebuilt, of the agent. Only that agent is told.
+	KindRebuilt = "rebuilt"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -307,6 +309,13 @@ const (
 	IMDisconnected = "disconnected"
 	IMNotArrived   = "not_arrived"
 )
+
+// Rebuilt tells an agent that a Space it has is a new container: only the home
+// directory is what it was.
+type Rebuilt struct {
+	// Space is what the Space was called.
+	Space string `json:"space"`
+}
 
 // Nap tells an agent that nobody has said anything for a while, so that it may
 // look back. It belongs to no conversation, and no page is told of it.

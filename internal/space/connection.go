@@ -62,6 +62,13 @@ const (
 	ProblemNoDaemon ProblemKind = "no_daemon"
 	// ProblemLost means that the connection was there and broke.
 	ProblemLost ProblemKind = "lost"
+	// ProblemKeeper means that the keeper of the containers does not answer.
+	// The rest are what it says: that the image cannot be had, that a disk is
+	// full, and that Docker does not do what it is asked to.
+	ProblemKeeper ProblemKind = "keeper"
+	ProblemImage  ProblemKind = "image"
+	ProblemRoom   ProblemKind = "room"
+	ProblemDocker ProblemKind = "docker"
 )
 
 // Problem is why a Space did not connect.
@@ -73,7 +80,11 @@ type Problem struct {
 
 func (p *Problem) Error() string { return string(p.Kind) + ": " + p.Detail }
 
+// problem says what kind of failure an error is, unless it does itself.
 func problem(kind ProblemKind, err error) error {
+	if p, ok := errors.AsType[*Problem](err); ok {
+		return p
+	}
 	return &Problem{Kind: kind, Detail: say(err.Error(), maxReason)}
 }
 
@@ -124,6 +135,7 @@ func (c *connection) status(ctx context.Context) (*Info, error) {
 func (m *Manager) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	wg.Go(func() { m.runKeeper(ctx) })
 	for {
 		rows, err := dbq.New(m.o.Pool).ListSpaces(ctx)
 		if err == nil {
@@ -190,9 +202,14 @@ func (m *Manager) keep(ctx context.Context, id uuid.UUID, mc *machine) {
 			if !ok {
 				why = &Problem{Kind: ProblemOther}
 			}
-			m.setIn(round, mc, live{state: StateFailed, problem: why, retryAt: m.o.Clock.Now().Add(retry)})
-			_ = clock.Sleep(round, m.o.Clock, retry)
-			retry = min(retry*2, lastRetry)
+			if why.Kind == ProblemKeeper && m.o.Keeper != nil {
+				m.setIn(round, mc, live{state: StateFailed, problem: why})
+				m.awaitKeeper(round)
+			} else {
+				m.setIn(round, mc, live{state: StateFailed, problem: why, retryAt: m.o.Clock.Now().Add(retry)})
+				_ = clock.Sleep(round, m.o.Clock, retry)
+				retry = min(retry*2, lastRetry)
+			}
 		}
 		cancel()
 	}
@@ -240,12 +257,27 @@ func (m *Manager) round(ctx context.Context, id uuid.UUID, mc *machine) error {
 	}
 	row, c, err := m.load(ctx, id)
 	if errors.Is(err, ErrNotFound) || (err == nil && !row.Enabled) {
-		return stand(live{state: StateDisabled})
+		m.setIn(ctx, mc, live{state: StateDisabled})
+		if c.Container != nil {
+			m.stopContainer(ctx, id)
+		}
+		<-ctx.Done()
+		return nil
 	}
 	if err != nil {
 		return err
 	}
 	m.setIn(ctx, mc, live{state: StateConnecting})
+	if c.Container != nil {
+		a, err := m.openContainer(ctx, id, *c.Container, mc)
+		if errors.Is(err, ErrNotFound) {
+			return stand(live{state: StateDisabled})
+		}
+		if err != nil {
+			return err
+		}
+		return m.stay(ctx, id, mc, a, stand)
+	}
 	key, err := m.o.Vault.Open(sealName(id), row.PrivateKey)
 	if err != nil {
 		m.o.Log.Warn("the space's private key does not open; it needs a new one", "space", id)
@@ -259,6 +291,12 @@ func (m *Manager) round(ctx context.Context, id uuid.UUID, mc *machine) error {
 	if err != nil {
 		return err
 	}
+	return m.stay(ctx, id, mc, a, stand)
+}
+
+// stay has the daemon run where a leads, and stays connected to it as long as
+// that lasts.
+func (m *Manager) stay(ctx context.Context, id uuid.UUID, mc *machine, a access, stand func(live) error) error {
 	defer a.close()
 	taken := func() error {
 		a.close()

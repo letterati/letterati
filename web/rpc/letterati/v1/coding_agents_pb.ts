@@ -128,7 +128,8 @@ export type CodingStanding = Message<"letterati.v1.CodingStanding"> & {
   notFree: string;
 
   /**
-   * The commands the user runs on the machine to install it and to sign in.
+   * The commands the user runs on the machine to install it and to sign in. For
+   * a Space that is a container they are run on the computer the core runs on.
    *
    * @generated from field: string install_command = 9;
    */

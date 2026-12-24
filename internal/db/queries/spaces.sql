@@ -13,6 +13,37 @@ SELECT * FROM spaces WHERE id = @id FOR NO KEY UPDATE;
 INSERT INTO spaces (id, name, kind, config, private_key, created_at)
 VALUES (@id, @name, @kind, @config, @private_key, @now);
 
+-- name: InsertContainer :execrows
+-- Nothing when the name is taken.
+INSERT INTO spaces (id, name, kind, config, created_at) VALUES (@id, @name, 'container', @config, @now)
+ON CONFLICT (lower(name)) DO NOTHING;
+
+-- name: RenameSpaceIfFree :execrows
+UPDATE spaces s SET name = @name
+WHERE s.id = @id AND NOT EXISTS (SELECT FROM spaces o WHERE o.id <> s.id AND lower(o.name) = lower(@name));
+
+-- name: ListContainersOfLetter :many
+-- Those that came with an agent's first letter, as long as it alone has them
+-- and nothing was run there.
+SELECT s.id FROM spaces s
+WHERE s.config -> 'container' ->> 'letter' = (@agent_id::uuid)::text
+  AND EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id = @agent_id)
+  AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id <> @agent_id)
+  AND NOT EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id)
+  AND NOT EXISTS (SELECT FROM coding_agents c WHERE c.space_id = s.id)
+ORDER BY s.created_at
+FOR NO KEY UPDATE;
+
+-- name: LeaveContainer :exec
+-- What a deleted Space has left, until ForgetLeavingContainer.
+INSERT INTO leaving_containers (space_id, since) VALUES (@space_id, @now);
+
+-- name: ListLeavingContainers :many
+SELECT space_id FROM leaving_containers ORDER BY since, space_id;
+
+-- name: ForgetLeavingContainer :exec
+DELETE FROM leaving_containers WHERE space_id = @space_id;
+
 -- name: UpdateSpace :exec
 UPDATE spaces SET name = @name, enabled = @enabled, config = @config, private_key = @private_key WHERE id = @id;
 

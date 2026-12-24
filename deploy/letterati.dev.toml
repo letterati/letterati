@@ -12,3 +12,9 @@ url = "http://letterati:letterati@127.0.0.1:56436/letterati"
 
 [secrets]
 key_file = ".dev/letterati.key"
+
+[machines]
+# `mise run dev` builds this image, and runs a keeper beside the core.
+keeper = ".dev/keeper.sock"
+image = "localhost/letterati-dev-machine"
+name = "letterati-dev-machine"

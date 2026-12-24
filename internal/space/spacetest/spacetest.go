@@ -1,5 +1,5 @@
 // Package spacetest gives a test a connected Space: a user on the
-// SSH test machine and the daemon, built from this source.
+// SSH test machine, or a container, and the daemon, built from this source.
 package spacetest
 
 import (
@@ -23,7 +23,9 @@ import (
 
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/testdocker"
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/testssh"
 	"github.com/letterati/letterati/internal/vault"
@@ -130,9 +132,11 @@ func (w *Wire) Silence(on bool) {
 // Fixture is a core's Manager with a database of its own and a machine to
 // connect to.
 type Fixture struct {
-	T       *testing.T
+	T *testing.T
+	// Machine and Wire are New's, and Keeper is WithKeeper's.
 	Machine *testssh.Machine
 	Wire    *Wire
+	Keeper  *testdocker.Keeper
 	Pool    *pgxpool.Pool
 	Bell    *bell.Bell
 	// KeyFile is the vault's, which the next core Core starts opens.
@@ -159,12 +163,34 @@ func New(t *testing.T) *Fixture {
 	return f
 }
 
+// WithKeeper starts a Manager that can make containers, and has no machine to
+// connect to.
+func WithKeeper(t *testing.T) *Fixture {
+	t.Helper()
+	f := &Fixture{T: t, Keeper: testdocker.New(t, testdocker.Name), Pool: testpg.Pool(t), Bell: &bell.Bell{}, Log: t.Output(), KeyFile: filepath.Join(t.TempDir(), "key")}
+	f.Agent = f.NewAgent()
+	f.Core(0)
+	return f
+}
+
+// Contain makes a Space that is a container. It need not be there yet.
+func (f *Fixture) Contain(name string) uuid.UUID {
+	f.T.Helper()
+	id, err := f.CreateContainer(f.T.Context(), name)
+	if err != nil {
+		f.T.Fatal(err)
+	}
+	f.Keeper.Mine(id)
+	return id
+}
+
 // NewAgent makes an agent that has no Space.
 func (f *Fixture) NewAgent() uuid.UUID {
 	f.T.Helper()
 	id := uuid.New()
 	_, err := f.Pool.Exec(f.T.Context(), `WITH p AS (INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'agent', 'Test', now()) RETURNING id),
-			c AS (INSERT INTO conversations (id, created_at) VALUES ($1, now()) RETURNING id)
+			c AS (INSERT INTO conversations (id, created_at) VALUES ($1, now()) RETURNING id),
+			m AS (INSERT INTO members (id, conversation_id, person_id, joined_at) SELECT $1, c.id, p.id, now() FROM p, c)
 		INSERT INTO agents (person_id, main_conversation_id, about, user_name, language) SELECT p.id, c.id, '', '', 'en' FROM p, c`, id)
 	if err != nil {
 		f.T.Fatal(err)
@@ -187,8 +213,12 @@ func (f *Fixture) Core(build int) {
 	if err != nil {
 		f.T.Fatal(err)
 	}
+	var kept *keeper.Client
+	if f.Keeper != nil {
+		kept = f.Keeper.Client
+	}
 	f.Manager = space.New(space.Options{
-		Pool: f.Pool, Vault: v, Clock: clock.Real{}, Log: log, Bell: f.Bell,
+		Keeper: kept, Pool: f.Pool, Vault: v, Clock: clock.Real{}, Log: log, Bell: f.Bell,
 		Daemon: func(arch string) ([]byte, error) {
 			if arch != runtime.GOARCH {
 				return nil, errors.New("another architecture")

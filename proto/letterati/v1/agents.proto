@@ -79,6 +79,10 @@ message WriteFirstLetterRequest {
   string agent_id = 5;
   // The model it has of its own. Without one it has the default.
   ChatModel model = 6;
+  // Whether it gets a container of its own to work in, named after it. Without
+  // anybody to make one it gets none. The letter does not wait for it, and one
+  // that comes with a letter that is taken back goes with it.
+  bool machine = 7;
 }
 
 message WriteFirstLetterResponse {}

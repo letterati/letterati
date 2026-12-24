@@ -63,7 +63,10 @@ func (s *codingAgentService) LookAround(ctx context.Context, req *connect.Reques
 	}
 	res := &letterativ1.LookAroundResponse{Recent: recent}
 	for _, f := range found {
-		setup := codingagent.Setup[f.Vendor]
+		setup, err := s.Coding.Setup(ctx, id[0], f.Vendor)
+		if err != nil {
+			return nil, codingError(err)
+		}
 		one := &letterativ1.CodingStanding{
 			Vendor: vendors[f.Vendor], Installed: f.Installed, Version: space.Clean(f.Version), SignedIn: f.SignedIn, Model: space.Clean(f.Model), Effort: space.Clean(f.Effort),
 			NotFree: space.Clean(f.NotFree), InstallCommand: setup.Install, SignInCommand: setup.SignIn, Failure: f.Failure,
