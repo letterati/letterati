@@ -367,15 +367,17 @@ function NewCompatible({ least }: { least: number }) {
 }
 
 /** Asks where such a server is, or changes what was said about one. */
-function Compatible({
+export function Compatible({
   provider,
   least,
   close,
+  connected = close,
 }: {
   provider?: Provider
   /** How many tokens its models have to take. */
   least: number
   close(): void
+  connected?(): void
 }) {
   const id = useId()
   const form = useRef<HTMLFormElement>(null)
@@ -409,7 +411,7 @@ function Compatible({
   function submit(event: SubmitEvent) {
     event.preventDefault()
     setSent(true)
-    if (name.trim() && !little) change.mutate(undefined, { onSuccess: close })
+    if (name.trim() && !little) change.mutate(undefined, { onSuccess: connected })
   }
 
   return (
