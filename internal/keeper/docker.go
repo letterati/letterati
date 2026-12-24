@@ -46,6 +46,15 @@ func over(socket string) *http.Transport {
 	}}
 }
 
+// bare is an error of HTTP's without the address that was asked for, which says
+// nothing to whoever reads it.
+func bare(err error) error {
+	if e, ok := errors.AsType[*url.Error](err); ok {
+		return e.Err
+	}
+	return err
+}
+
 // engineError is a refusal of the engine's, in its own words.
 type engineError struct {
 	status  int
@@ -118,7 +127,7 @@ func (d *docker) send(ctx context.Context, method, path string, in any) (*http.R
 	}
 	res, err := d.http.Do(req) //nolint:gosec // only ever to the engine's socket
 	if err != nil {
-		return nil, err
+		return nil, bare(err)
 	}
 	if res.StatusCode >= http.StatusBadRequest {
 		defer func() { _ = res.Body.Close() }()

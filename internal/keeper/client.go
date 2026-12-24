@@ -127,5 +127,5 @@ func away(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return &Error{Kind: Away, Detail: err.Error()}
+	return &Error{Kind: Away, Detail: bare(err).Error()}
 }
