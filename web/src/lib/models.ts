@@ -4,6 +4,7 @@ import { QueryClient, useMutation, useQueries, useQuery } from "@tanstack/react-
 import { transport } from "@/lib/core"
 import { m } from "@/paraglide/messages"
 import {
+  type GetModelsResponse,
   type ModelProblem,
   ModelProblem_Kind,
   ModelProblemSchema,
@@ -12,12 +13,22 @@ import {
 
 export const api = createClient(ModelService, transport)
 
+const settings = ["models"]
+
 /** Nothing is tried again on its own: whether a provider refused or is out of
  * reach, the owner is told at once. Coming back to the page asks anew. */
 export const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
+/** What the page knows of a provider, once it has asked. */
+const known = (id: string) =>
+  queries.getQueryData<GetModelsResponse>(settings)?.providers.find((p) => p.id === id)
+
+/** Whether it is a server of the user's choice, which nobody else can say
+ * anything about. */
+export const isCompatible = (id: string) => !!known(id)?.compatible
+
 /** The providers' names are the same in every language; ChatGPT's says which
- * of the two ways to OpenAI it is. */
+ * of the two ways to OpenAI it is. A compatible one has the name it was given. */
 export const providerName = (id: string) =>
   ({
     chatgpt: m.provider_chatgpt(),
@@ -25,9 +36,8 @@ export const providerName = (id: string) =>
     openai: "OpenAI",
     gemini: "Gemini",
     openrouter: "OpenRouter",
-  })[id] ?? id
-
-const settings = ["models"]
+  })[id] ??
+  (known(id)?.name || m.problem_no_provider())
 
 export const useModels = (options?: { poll: boolean }) =>
   useQuery({
@@ -53,6 +63,12 @@ export const model = (provider: string, id: string, name = id): Model => ({
 
 export const chooseChat = (to: Model) =>
   api.setUsage({ usage: { id: "chat", provider: to.provider, model: to.id } })
+
+/** Makes sure of a model that is chosen later on, as the core does when one is
+ * chosen: it says why when a compatible provider's does not call tools. */
+export const tryModel = async (to: { provider: string; model: string }) => {
+  if (isCompatible(to.provider)) await api.tryModel(to)
+}
 
 const offered = async (provider: string, signal?: AbortSignal) => {
   const { models } = await api.listProviderModels({ provider }, { signal })
@@ -102,7 +118,12 @@ export function reason(error: unknown): Reason | undefined {
   return problem && explain(problem)
 }
 
-export function explain({ kind, provider: id, detail }: ModelProblem): Reason {
+export function explain({
+  kind,
+  provider: id,
+  providerName: called,
+  detail,
+}: ModelProblem): Reason {
   if (!id) {
     // Then it was not a provider's doing.
     const none = kind === ModelProblem_Kind.NOT_CONNECTED
@@ -116,6 +137,8 @@ export function explain({ kind, provider: id, detail }: ModelProblem): Reason {
     [ModelProblem_Kind.RATE_LIMITED]: m.problem_rate_limited,
     [ModelProblem_Kind.UNAVAILABLE]: m.problem_unavailable,
     [ModelProblem_Kind.BAD_REQUEST]: m.problem_unknown,
+    [ModelProblem_Kind.NO_MODEL]: m.problem_no_model_there,
+    [ModelProblem_Kind.NO_TOOLS]: m.problem_no_tools,
   }[kind]
-  return { text: (text ?? m.problem_unknown)({ provider: providerName(id) }), detail }
+  return { text: (text ?? m.problem_unknown)({ provider: called || providerName(id) }), detail }
 }
