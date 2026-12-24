@@ -86,7 +86,7 @@ export default function (pi) {
       return { action: "handled" }
     }
     const had = (e) => e.type === "custom" && e.customType === mark && e.data?.input === head.input
-    if (ctx.sessionManager.getEntries().some(had) || waiting.some((w) => w.id === head.input)) {
+    if (ctx.sessionManager.getEntries().some(had)) {
       tell(ctx, { had: head.input })
       return { action: "handled" }
     }

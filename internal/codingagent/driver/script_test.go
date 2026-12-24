@@ -46,13 +46,16 @@ func (c told) play(t *testing.T, d driver.Driver, o driver.Open, each func(drive
 	take := func(r driver.Result) {
 		for line := range strings.Lines(string(r.Write)) {
 			var w struct {
-				ID, Method string
-				RequestID  string `json:"request_id"`
-				Request    struct{ Subtype string }
+				ID, Method, Type string
+				RequestID        string `json:"request_id"`
+				Request          struct{ Subtype string }
 			}
 			_ = json.Unmarshal([]byte(line), &w)
-			if w.ID+w.RequestID != "" && w.Method+w.Request.Subtype != "" {
-				id, method := w.ID+w.RequestID, w.Method+w.Request.Subtype
+			if w.Request.Subtype != "" || w.Type == "extension_ui_response" { // of Claude Code's, and an answer to Pi's
+				w.Type = ""
+			}
+			if w.ID+w.RequestID != "" && w.Method+w.Request.Subtype+w.Type != "" {
+				id, method := w.ID+w.RequestID, w.Method+w.Request.Subtype+w.Type
 				count[method]++
 				asked["<"+method+">"], asked[fmt.Sprintf("<%s/%d>", method, count[method])] = id, id
 			}
@@ -136,6 +139,10 @@ func TestLong(t *testing.T) {
 		"antigravity": {driver.Antigravity(), agyReady(), []string{
 			agyUses(agyRuns("A", "make", "")),
 			agyUsed("completed", agyRuns("A", "make", ""), agyExit(0, "Command exited with code 0.\\n\\nCommand output:\\n"+long)),
+		}},
+		"pi": {driver.Pi(), piReady(), []string{
+			piUses("A", "bash", `{"command":"make"}`),
+			piUsed("A", `"content":[{"type":"text","text":"`+long+`"}],"structuredContent":{"output":"`+long+`","exit_code":0}`, false),
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {

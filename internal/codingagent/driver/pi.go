@@ -398,12 +398,17 @@ func (s *piSession) finish(stopped bool) {
 	default:
 		s.ended(Done, nil)
 	}
-	// What it had and did not begin with has left its queue.
+	// What it had and did not begin with is given again, and not twice.
+	again := false
 	for i := len(s.Written) - 1; i >= 0; i-- {
 		if s.Written[i].Arrived {
 			s.Waiting = slices.Insert(s.Waiting, 0, s.Written[i].Input)
 			s.Written = slices.Delete(s.Written, i, i+1)
+			again = true
 		}
+	}
+	if again {
+		s.call(piCall{What: "sign"}, "clear_queue", nil)
 	}
 }
 
