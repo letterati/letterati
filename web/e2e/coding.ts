@@ -14,7 +14,7 @@ const root = (script: string, input?: Buffer) =>
  */
 export function installCodingAgents(
   user: string,
-  names: ("codex" | "claude")[] = ["codex", "claude"],
+  names: ("codex" | "claude" | "agy")[] = ["codex", "claude", "agy"],
 ) {
   const bin = `/home/${user}/.local/bin`
   root(`install -d -o ${user} -g ${user} /home/${user}/.local ${bin}`)
@@ -27,7 +27,9 @@ export function installCodingAgents(
 
 /** Takes them away again. */
 export function removeCodingAgents(user: string) {
-  root(`rm -f /home/${user}/.local/bin/codex /home/${user}/.local/bin/claude`)
+  root(
+    `rm -f /home/${user}/.local/bin/codex /home/${user}/.local/bin/claude /home/${user}/.local/bin/agy`,
+  )
 }
 
 /** What the vendors would say of the account and of the machine; what is left
@@ -36,7 +38,7 @@ export function setCodingAgents(
   user: string,
   settings: Partial<
     Record<
-      "codex" | "claude",
+      "codex" | "claude" | "antigravity",
       { signed_out?: boolean; model?: string; effort?: string; not_free?: boolean }
     >
   >,

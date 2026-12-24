@@ -160,7 +160,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	chats := rooms.New(pool, clk, ring)
 	coding := codingagent.New(codingagent.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats,
-		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude()},
+		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity()},
 	})
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),

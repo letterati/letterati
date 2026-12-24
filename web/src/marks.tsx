@@ -19,7 +19,8 @@ const mark = (d: string, width: number, turns = 1) => (
 
 /** What the coding agents have in the place of a letter, which is how one
  * tells a program from somebody. They are stand-ins, not the vendors' logos. */
-export const marks: Record<"burst" | "box", ReactNode> = {
+export const marks: Record<"burst" | "box" | "ring", ReactNode> = {
   burst: mark("M0-3.4V-10.6", 2.3, 10),
   box: mark("M-9-5.5 0-11 9-5.5v11L0 11-9 5.5ZM-9-5.5 0 0 9-5.5M0 0v11", 2),
+  ring: mark("M6.5 0A6.5 6.5 0 1 1-6.5 0 6.5 6.5 0 0 1 6.5 0ZM-6.9.6A11.5 2.2-20 1 0 5.7-4", 2),
 }

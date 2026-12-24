@@ -34,6 +34,13 @@ export const vendors: Record<string, Person & { vendor: CodingVendor }> = {
     mark: marks.burst,
     hue: 62,
   },
+  antigravity: {
+    id: "antigravity",
+    vendor: CodingVendor.ANTIGRAVITY,
+    name: "Antigravity",
+    mark: marks.ring,
+    hue: 285,
+  },
 }
 
 /** The one in a room, by the id its words have. */

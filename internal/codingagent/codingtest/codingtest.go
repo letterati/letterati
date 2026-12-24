@@ -29,10 +29,14 @@ var fake = sync.OnceValues(func() ([]byte, error) {
 	return os.ReadFile(path) //nolint:gosec // just built
 })
 
-// Vendors are the drivers of the programs that Install puts there.
-var Vendors = map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude()}
+// Vendors are the drivers of the programs that Install puts there, and
+// programs what those are called.
+var (
+	Vendors  = map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity()}
+	programs = []string{"codex", "claude", "agy"}
+)
 
-// Install puts both programs into the fixture's Space, where their own
+// Install puts all the programs into the fixture's Space, where their own
 // installers put them.
 func Install(t testing.TB, f *spacetest.Fixture) {
 	t.Helper()
@@ -40,7 +44,7 @@ func Install(t testing.TB, f *spacetest.Fixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name := range Vendors {
+	for _, name := range programs {
 		if _, err := f.ForUser().WriteFile(t.Context(), f.ID, "~/.local/bin/"+name, program, 0o755, true); err != nil {
 			t.Fatal(err)
 		}

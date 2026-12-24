@@ -37,13 +37,14 @@ var (
 )
 
 // Vendors are the programs there can be, in the order they are offered in.
-var Vendors = []string{"codex", "claude"}
+var Vendors = []string{"codex", "claude", "antigravity"}
 
 // Setup is what the user runs on a machine to have a program there and to sign
 // in, by the vendor. The vendors' documents say how it is installed.
 var Setup = map[string]struct{ Install, SignIn string }{
-	"codex":  {"curl -fsSL https://chatgpt.com/codex/install.sh | sh", "codex login --device-auth"},
-	"claude": {"curl -fsSL https://claude.ai/install.sh | bash", "claude auth login"},
+	"codex":       {"curl -fsSL https://chatgpt.com/codex/install.sh | sh", "codex login --device-auth"},
+	"claude":      {"curl -fsSL https://claude.ai/install.sh | bash", "claude auth login"},
+	"antigravity": {"curl -fsSL https://antigravity.google/cli/install.sh | bash", "agy login --no-browser"},
 }
 
 const (

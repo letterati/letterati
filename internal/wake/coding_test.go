@@ -18,10 +18,11 @@ import (
 	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 )
 
-// newForge is a workshop with both vendors' programs, in a Space that Ada
+// newForge is a workshop with the vendors' programs, in a Space that Ada
 // shares with the user.
 func newForge(t *testing.T) *workshop {
 	t.Helper()
@@ -62,7 +63,7 @@ var turnID = regexp.MustCompile(`Turn ([0-9a-f]{8}), `)
 // From the wish at home to the result there: Ada hands over, wakes when it is
 // done, looks at what was done, is not content, hands over again and tells.
 func TestAnAgentGivesWorkToACodingAgent(t *testing.T) {
-	for vendor, name := range map[string]string{"codex": "Codex", "claude": "Claude Code"} {
+	for vendor, name := range rooms.CodingNames {
 		t.Run(vendor, func(t *testing.T) {
 			w := newForge(t)
 			w.Machine.Root("mkdir " + w.Machine.Home + "/work && chown " + w.Machine.User + " " + w.Machine.Home + "/work")
@@ -162,7 +163,7 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Claude Code")), "nor a second coding agent")
 	wants(tries(openWith("The door", " ", nil, nil, "Codex")), "text is empty")
 	wants(tries(openWith(" ", "Fix it.", nil, nil, "Claude Code")), "topic is empty")
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Cody")), "There are: Bea, Claude Code, Codex.")
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Cody")), "There are: Bea, Antigravity, Claude Code, Codex.")
 	w.Wire.Silence(true)
 	w.Wire.Cut()
 	w.until("the machine to be away", func() bool { return !w.Connected(w.ID) })
@@ -251,7 +252,7 @@ func TestAnAgentLooksAtACodingAgent(t *testing.T) {
 // and each command run once, and the agent woken once for each turn.
 func TestACoreIsKilledWhileTheyWorkTogether(t *testing.T) {
 	const kills = 64
-	for vendor, name := range map[string]string{"codex": "Codex", "claude": "Claude Code"} {
+	for vendor, name := range rooms.CodingNames {
 		t.Run(vendor, func(t *testing.T) {
 			w := newForge(t)
 			k := &killer{}
