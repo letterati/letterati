@@ -11,6 +11,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -45,13 +46,13 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		Listed: []rooms.Listed{{ID: "0123abcd", Topic: "Paint", Names: []string{"Kim"}, Archived: true}, {ID: "4567abcd", Topic: "Food", Stopped: true}},
 		Page:   rooms.Page{Zone: "UTC", Before: 7, Cut: true},
 	}
-	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped} {
+	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped, events.KindReminder} {
 		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
 	}
 	many.Page.Lines[0].Turn = &events.Turn{ID: "1a2b3c4d", State: "done", TookMS: 61_000, Commands: 3, Failed: 1, Files: []events.TurnFile{{Path: "a.go", Kind: "change", Added: 2, Removed: 1}, {Path: "b.go", Kind: "create", Added: 9}}, More: 4}
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindTurn, By: "Codex", Turn: &events.Turn{State: events.TurnUnbegun, Problem: "signed_out", Detail: "it said no"}})
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindCommand, By: "Ada", Command: events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: events.CommandGone}})
-	yours, own := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true}
+	yours, atelier := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true}
 	some := []words{
 		{When: "now", Memory: little, Room: few, Line: rooms.Line{By: "Kim", Text: "hello"}},
 		{When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much, Room: many, Line: many.Page.Lines[0]},
@@ -78,8 +79,17 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, state := range []space.State{space.StateDisabled, space.StateConnected, space.StateConfirmHostKey, space.StateFailed} {
 		some = append(some, words{When: "now", Space: spacetools.Result{Space: "Laptop", State: state, Names: []string{"Laptop"}}})
 	}
+	soon := reminders.Reminder{Number: 2, Text: "Take the car\nto the garage.", Due: time.Date(2027, 1, 18, 1, 0, 0, 0, time.UTC), State: reminders.Done}
+	own := soon
+	own.Repeat, own.Until, own.Zone, own.Room, own.State = reminders.Weekly, "2027-03-31", "Asia/Tokyo", "Paint", reminders.Cancelled
+	some[0].Reminder = reminders.Result{Now: soon.Due.Add(-26 * time.Hour), Zone: "Asia/Shanghai", One: soon, Listed: []reminders.Reminder{soon}}
+	some[1].Reminder = reminders.Result{Now: soon.Due.Add(-time.Second), Zone: "UTC", One: own, Listed: []reminders.Reminder{own, {Number: 1, Preset: true, Repeat: reminders.Daily}}, Others: 2, Cut: true, Given: "so", Size: 1_001}
+	some[0].Due, some[1].Due = events.Reminder{Number: 2, Text: "Go."}, events.Reminder{Number: 2, Text: "Go.", Repeat: reminders.Monthly, Until: "2027-03-31", Zone: "Asia/Tokyo", Room: "Paint", LateMS: 7_200_000}
 	for i := range some {
 		w := &some[i]
+		if i > 1 {
+			w.Reminder, w.Due = some[0].Reminder, some[0].Due
+		}
 		if w.Space.File.Path == "" {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
@@ -99,11 +109,11 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
 			{Language: l, Name: "Ferney", Rooms: true, Spaces: []spacetools.Place{yours}, Coders: true},
-			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{yours, own}},
-			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{own}},
+			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{yours, atelier}},
+			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{atelier}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

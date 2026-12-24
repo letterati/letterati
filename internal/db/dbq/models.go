@@ -194,6 +194,22 @@ type Provider struct {
 	ConnectedAt time.Time
 }
 
+type Reminder struct {
+	AgentID  uuid.UUID
+	Number   int32
+	MemberID uuid.UUID
+	Preset   bool
+	Text     string
+	Repeat   string
+	FirstAt  time.Time
+	Until    *time.Time
+	TimeZone string
+	DueAt    time.Time
+	State    string
+	SetAt    time.Time
+	EndedAt  *time.Time
+}
+
 type Space struct {
 	ID         uuid.UUID
 	Name       string
