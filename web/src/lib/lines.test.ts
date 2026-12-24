@@ -29,15 +29,7 @@ const waiting: Sent = {
   at: 5,
   failed: false,
 }
-const picture = {
-  id: "p",
-  name: "p",
-  type: "image/png",
-  size: 9,
-  width: 3,
-  height: 2,
-  small: true,
-}
+const picture = { id: "p", name: "p", type: "image/png", size: 9, width: 3, height: 2, small: true }
 
 test("an agent’s words in a row belong together, and the user’s stand alone", () => {
   const all = lines(

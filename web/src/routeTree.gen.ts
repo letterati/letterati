@@ -8,432 +8,432 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from "./routes/__root";
-import { Route as IndexRouteImport } from "./routes/index";
-import { Route as AdminRouteImport } from "./routes/admin";
-import { Route as SettingsRouteImport } from "./routes/settings";
-import { Route as AdminIndexRouteImport } from "./routes/admin.index";
-import { Route as AdminCoreRouteImport } from "./routes/admin.core";
-import { Route as AdminModelsRouteImport } from "./routes/admin.models";
-import { Route as AgentsAgentIdRouteImport } from "./routes/agents.$agentId";
-import { Route as RoomsRoomIdRouteImport } from "./routes/rooms.$roomId";
-import { Route as RoomsArchivedRouteImport } from "./routes/rooms.archived";
-import { Route as RoomsNewRouteImport } from "./routes/rooms.new";
-import { Route as AdminAgentsIndexRouteImport } from "./routes/admin.agents.index";
-import { Route as AdminAgentsAgentIdRouteImport } from "./routes/admin.agents.$agentId";
-import { Route as AdminImIndexRouteImport } from "./routes/admin.im.index";
-import { Route as AdminImAgentIdRouteImport } from "./routes/admin.im.$agentId";
-import { Route as AdminMemoryIndexRouteImport } from "./routes/admin.memory.index";
-import { Route as AdminMemoryAgentIdRouteImport } from "./routes/admin.memory.$agentId";
-import { Route as AdminRemindersIndexRouteImport } from "./routes/admin.reminders.index";
-import { Route as AdminRemindersAgentIdRouteImport } from "./routes/admin.reminders.$agentId";
-import { Route as AdminSpacesIndexRouteImport } from "./routes/admin.spaces.index";
-import { Route as AdminSpacesSpaceIdRouteImport } from "./routes/admin.spaces.$spaceId";
+import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminCoreRouteImport } from './routes/admin.core'
+import { Route as AdminModelsRouteImport } from './routes/admin.models'
+import { Route as AgentsAgentIdRouteImport } from './routes/agents.$agentId'
+import { Route as RoomsRoomIdRouteImport } from './routes/rooms.$roomId'
+import { Route as RoomsArchivedRouteImport } from './routes/rooms.archived'
+import { Route as RoomsNewRouteImport } from './routes/rooms.new'
+import { Route as AdminAgentsIndexRouteImport } from './routes/admin.agents.index'
+import { Route as AdminAgentsAgentIdRouteImport } from './routes/admin.agents.$agentId'
+import { Route as AdminImIndexRouteImport } from './routes/admin.im.index'
+import { Route as AdminImAgentIdRouteImport } from './routes/admin.im.$agentId'
+import { Route as AdminMemoryIndexRouteImport } from './routes/admin.memory.index'
+import { Route as AdminMemoryAgentIdRouteImport } from './routes/admin.memory.$agentId'
+import { Route as AdminRemindersIndexRouteImport } from './routes/admin.reminders.index'
+import { Route as AdminRemindersAgentIdRouteImport } from './routes/admin.reminders.$agentId'
+import { Route as AdminSpacesIndexRouteImport } from './routes/admin.spaces.index'
+import { Route as AdminSpacesSpaceIdRouteImport } from './routes/admin.spaces.$spaceId'
 
 const IndexRoute = IndexRouteImport.update({
-  id: "/",
-  path: "/",
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const AdminRoute = AdminRouteImport.update({
-  id: "/admin",
-  path: "/admin",
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
-  id: "/settings",
-  path: "/settings",
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
-  id: "/",
-  path: "/",
+  id: '/',
+  path: '/',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminCoreRoute = AdminCoreRouteImport.update({
-  id: "/core",
-  path: "/core",
+  id: '/core',
+  path: '/core',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminModelsRoute = AdminModelsRouteImport.update({
-  id: "/models",
-  path: "/models",
+  id: '/models',
+  path: '/models',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AgentsAgentIdRoute = AgentsAgentIdRouteImport.update({
-  id: "/agents/$agentId",
-  path: "/agents/$agentId",
+  id: '/agents/$agentId',
+  path: '/agents/$agentId',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const RoomsRoomIdRoute = RoomsRoomIdRouteImport.update({
-  id: "/rooms/$roomId",
-  path: "/rooms/$roomId",
+  id: '/rooms/$roomId',
+  path: '/rooms/$roomId',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const RoomsArchivedRoute = RoomsArchivedRouteImport.update({
-  id: "/rooms/archived",
-  path: "/rooms/archived",
+  id: '/rooms/archived',
+  path: '/rooms/archived',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const RoomsNewRoute = RoomsNewRouteImport.update({
-  id: "/rooms/new",
-  path: "/rooms/new",
+  id: '/rooms/new',
+  path: '/rooms/new',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const AdminAgentsIndexRoute = AdminAgentsIndexRouteImport.update({
-  id: "/agents/",
-  path: "/agents/",
+  id: '/agents/',
+  path: '/agents/',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminAgentsAgentIdRoute = AdminAgentsAgentIdRouteImport.update({
-  id: "/agents/$agentId",
-  path: "/agents/$agentId",
+  id: '/agents/$agentId',
+  path: '/agents/$agentId',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminImIndexRoute = AdminImIndexRouteImport.update({
-  id: "/im/",
-  path: "/im/",
+  id: '/im/',
+  path: '/im/',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminImAgentIdRoute = AdminImAgentIdRouteImport.update({
-  id: "/im/$agentId",
-  path: "/im/$agentId",
+  id: '/im/$agentId',
+  path: '/im/$agentId',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminMemoryIndexRoute = AdminMemoryIndexRouteImport.update({
-  id: "/memory/",
-  path: "/memory/",
+  id: '/memory/',
+  path: '/memory/',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminMemoryAgentIdRoute = AdminMemoryAgentIdRouteImport.update({
-  id: "/memory/$agentId",
-  path: "/memory/$agentId",
+  id: '/memory/$agentId',
+  path: '/memory/$agentId',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminRemindersIndexRoute = AdminRemindersIndexRouteImport.update({
-  id: "/reminders/",
-  path: "/reminders/",
+  id: '/reminders/',
+  path: '/reminders/',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminRemindersAgentIdRoute = AdminRemindersAgentIdRouteImport.update({
-  id: "/reminders/$agentId",
-  path: "/reminders/$agentId",
+  id: '/reminders/$agentId',
+  path: '/reminders/$agentId',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminSpacesIndexRoute = AdminSpacesIndexRouteImport.update({
-  id: "/spaces/",
-  path: "/spaces/",
+  id: '/spaces/',
+  path: '/spaces/',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 const AdminSpacesSpaceIdRoute = AdminSpacesSpaceIdRouteImport.update({
-  id: "/spaces/$spaceId",
-  path: "/spaces/$spaceId",
+  id: '/spaces/$spaceId',
+  path: '/spaces/$spaceId',
   getParentRoute: () => AdminRoute,
-} as any);
+} as any)
 
 export interface FileRoutesByFullPath {
-  "/": typeof IndexRoute;
-  "/admin": typeof AdminRouteWithChildren;
-  "/settings": typeof SettingsRoute;
-  "/admin/core": typeof AdminCoreRoute;
-  "/admin/models": typeof AdminModelsRoute;
-  "/agents/$agentId": typeof AgentsAgentIdRoute;
-  "/rooms/$roomId": typeof RoomsRoomIdRoute;
-  "/rooms/archived": typeof RoomsArchivedRoute;
-  "/rooms/new": typeof RoomsNewRoute;
-  "/admin/": typeof AdminIndexRoute;
-  "/admin/agents/$agentId": typeof AdminAgentsAgentIdRoute;
-  "/admin/im/$agentId": typeof AdminImAgentIdRoute;
-  "/admin/memory/$agentId": typeof AdminMemoryAgentIdRoute;
-  "/admin/reminders/$agentId": typeof AdminRemindersAgentIdRoute;
-  "/admin/spaces/$spaceId": typeof AdminSpacesSpaceIdRoute;
-  "/admin/agents/": typeof AdminAgentsIndexRoute;
-  "/admin/im/": typeof AdminImIndexRoute;
-  "/admin/memory/": typeof AdminMemoryIndexRoute;
-  "/admin/reminders/": typeof AdminRemindersIndexRoute;
-  "/admin/spaces/": typeof AdminSpacesIndexRoute;
+  '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/settings': typeof SettingsRoute
+  '/admin/core': typeof AdminCoreRoute
+  '/admin/models': typeof AdminModelsRoute
+  '/agents/$agentId': typeof AgentsAgentIdRoute
+  '/rooms/$roomId': typeof RoomsRoomIdRoute
+  '/rooms/archived': typeof RoomsArchivedRoute
+  '/rooms/new': typeof RoomsNewRoute
+  '/admin/': typeof AdminIndexRoute
+  '/admin/agents/$agentId': typeof AdminAgentsAgentIdRoute
+  '/admin/im/$agentId': typeof AdminImAgentIdRoute
+  '/admin/memory/$agentId': typeof AdminMemoryAgentIdRoute
+  '/admin/reminders/$agentId': typeof AdminRemindersAgentIdRoute
+  '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/admin/agents/': typeof AdminAgentsIndexRoute
+  '/admin/im/': typeof AdminImIndexRoute
+  '/admin/memory/': typeof AdminMemoryIndexRoute
+  '/admin/reminders/': typeof AdminRemindersIndexRoute
+  '/admin/spaces/': typeof AdminSpacesIndexRoute
 }
 export interface FileRoutesByTo {
-  "/": typeof IndexRoute;
-  "/settings": typeof SettingsRoute;
-  "/admin/core": typeof AdminCoreRoute;
-  "/admin/models": typeof AdminModelsRoute;
-  "/agents/$agentId": typeof AgentsAgentIdRoute;
-  "/rooms/$roomId": typeof RoomsRoomIdRoute;
-  "/rooms/archived": typeof RoomsArchivedRoute;
-  "/rooms/new": typeof RoomsNewRoute;
-  "/admin": typeof AdminIndexRoute;
-  "/admin/agents/$agentId": typeof AdminAgentsAgentIdRoute;
-  "/admin/im/$agentId": typeof AdminImAgentIdRoute;
-  "/admin/memory/$agentId": typeof AdminMemoryAgentIdRoute;
-  "/admin/reminders/$agentId": typeof AdminRemindersAgentIdRoute;
-  "/admin/spaces/$spaceId": typeof AdminSpacesSpaceIdRoute;
-  "/admin/agents": typeof AdminAgentsIndexRoute;
-  "/admin/im": typeof AdminImIndexRoute;
-  "/admin/memory": typeof AdminMemoryIndexRoute;
-  "/admin/reminders": typeof AdminRemindersIndexRoute;
-  "/admin/spaces": typeof AdminSpacesIndexRoute;
+  '/': typeof IndexRoute
+  '/settings': typeof SettingsRoute
+  '/admin/core': typeof AdminCoreRoute
+  '/admin/models': typeof AdminModelsRoute
+  '/agents/$agentId': typeof AgentsAgentIdRoute
+  '/rooms/$roomId': typeof RoomsRoomIdRoute
+  '/rooms/archived': typeof RoomsArchivedRoute
+  '/rooms/new': typeof RoomsNewRoute
+  '/admin': typeof AdminIndexRoute
+  '/admin/agents/$agentId': typeof AdminAgentsAgentIdRoute
+  '/admin/im/$agentId': typeof AdminImAgentIdRoute
+  '/admin/memory/$agentId': typeof AdminMemoryAgentIdRoute
+  '/admin/reminders/$agentId': typeof AdminRemindersAgentIdRoute
+  '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/admin/agents': typeof AdminAgentsIndexRoute
+  '/admin/im': typeof AdminImIndexRoute
+  '/admin/memory': typeof AdminMemoryIndexRoute
+  '/admin/reminders': typeof AdminRemindersIndexRoute
+  '/admin/spaces': typeof AdminSpacesIndexRoute
 }
 export interface FileRoutesById {
-  __root__: typeof rootRouteImport;
-  "/": typeof IndexRoute;
-  "/admin": typeof AdminRouteWithChildren;
-  "/settings": typeof SettingsRoute;
-  "/admin/core": typeof AdminCoreRoute;
-  "/admin/models": typeof AdminModelsRoute;
-  "/agents/$agentId": typeof AgentsAgentIdRoute;
-  "/rooms/$roomId": typeof RoomsRoomIdRoute;
-  "/rooms/archived": typeof RoomsArchivedRoute;
-  "/rooms/new": typeof RoomsNewRoute;
-  "/admin/": typeof AdminIndexRoute;
-  "/admin/agents/$agentId": typeof AdminAgentsAgentIdRoute;
-  "/admin/im/$agentId": typeof AdminImAgentIdRoute;
-  "/admin/memory/$agentId": typeof AdminMemoryAgentIdRoute;
-  "/admin/reminders/$agentId": typeof AdminRemindersAgentIdRoute;
-  "/admin/spaces/$spaceId": typeof AdminSpacesSpaceIdRoute;
-  "/admin/agents/": typeof AdminAgentsIndexRoute;
-  "/admin/im/": typeof AdminImIndexRoute;
-  "/admin/memory/": typeof AdminMemoryIndexRoute;
-  "/admin/reminders/": typeof AdminRemindersIndexRoute;
-  "/admin/spaces/": typeof AdminSpacesIndexRoute;
+  __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/settings': typeof SettingsRoute
+  '/admin/core': typeof AdminCoreRoute
+  '/admin/models': typeof AdminModelsRoute
+  '/agents/$agentId': typeof AgentsAgentIdRoute
+  '/rooms/$roomId': typeof RoomsRoomIdRoute
+  '/rooms/archived': typeof RoomsArchivedRoute
+  '/rooms/new': typeof RoomsNewRoute
+  '/admin/': typeof AdminIndexRoute
+  '/admin/agents/$agentId': typeof AdminAgentsAgentIdRoute
+  '/admin/im/$agentId': typeof AdminImAgentIdRoute
+  '/admin/memory/$agentId': typeof AdminMemoryAgentIdRoute
+  '/admin/reminders/$agentId': typeof AdminRemindersAgentIdRoute
+  '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/admin/agents/': typeof AdminAgentsIndexRoute
+  '/admin/im/': typeof AdminImIndexRoute
+  '/admin/memory/': typeof AdminMemoryIndexRoute
+  '/admin/reminders/': typeof AdminRemindersIndexRoute
+  '/admin/spaces/': typeof AdminSpacesIndexRoute
 }
 export interface FileRouteTypes {
-  fileRoutesByFullPath: FileRoutesByFullPath;
+  fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | "/"
-    | "/admin"
-    | "/settings"
-    | "/admin/core"
-    | "/admin/models"
-    | "/agents/$agentId"
-    | "/rooms/$roomId"
-    | "/rooms/archived"
-    | "/rooms/new"
-    | "/admin/"
-    | "/admin/agents/$agentId"
-    | "/admin/im/$agentId"
-    | "/admin/memory/$agentId"
-    | "/admin/reminders/$agentId"
-    | "/admin/spaces/$spaceId"
-    | "/admin/agents/"
-    | "/admin/im/"
-    | "/admin/memory/"
-    | "/admin/reminders/"
-    | "/admin/spaces/";
-  fileRoutesByTo: FileRoutesByTo;
+    | '/'
+    | '/admin'
+    | '/settings'
+    | '/admin/core'
+    | '/admin/models'
+    | '/agents/$agentId'
+    | '/rooms/$roomId'
+    | '/rooms/archived'
+    | '/rooms/new'
+    | '/admin/'
+    | '/admin/agents/$agentId'
+    | '/admin/im/$agentId'
+    | '/admin/memory/$agentId'
+    | '/admin/reminders/$agentId'
+    | '/admin/spaces/$spaceId'
+    | '/admin/agents/'
+    | '/admin/im/'
+    | '/admin/memory/'
+    | '/admin/reminders/'
+    | '/admin/spaces/'
+  fileRoutesByTo: FileRoutesByTo
   to:
-    | "/"
-    | "/settings"
-    | "/admin/core"
-    | "/admin/models"
-    | "/agents/$agentId"
-    | "/rooms/$roomId"
-    | "/rooms/archived"
-    | "/rooms/new"
-    | "/admin"
-    | "/admin/agents/$agentId"
-    | "/admin/im/$agentId"
-    | "/admin/memory/$agentId"
-    | "/admin/reminders/$agentId"
-    | "/admin/spaces/$spaceId"
-    | "/admin/agents"
-    | "/admin/im"
-    | "/admin/memory"
-    | "/admin/reminders"
-    | "/admin/spaces";
+    | '/'
+    | '/settings'
+    | '/admin/core'
+    | '/admin/models'
+    | '/agents/$agentId'
+    | '/rooms/$roomId'
+    | '/rooms/archived'
+    | '/rooms/new'
+    | '/admin'
+    | '/admin/agents/$agentId'
+    | '/admin/im/$agentId'
+    | '/admin/memory/$agentId'
+    | '/admin/reminders/$agentId'
+    | '/admin/spaces/$spaceId'
+    | '/admin/agents'
+    | '/admin/im'
+    | '/admin/memory'
+    | '/admin/reminders'
+    | '/admin/spaces'
   id:
-    | "__root__"
-    | "/"
-    | "/admin"
-    | "/settings"
-    | "/admin/core"
-    | "/admin/models"
-    | "/agents/$agentId"
-    | "/rooms/$roomId"
-    | "/rooms/archived"
-    | "/rooms/new"
-    | "/admin/"
-    | "/admin/agents/$agentId"
-    | "/admin/im/$agentId"
-    | "/admin/memory/$agentId"
-    | "/admin/reminders/$agentId"
-    | "/admin/spaces/$spaceId"
-    | "/admin/agents/"
-    | "/admin/im/"
-    | "/admin/memory/"
-    | "/admin/reminders/"
-    | "/admin/spaces/";
-  fileRoutesById: FileRoutesById;
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/settings'
+    | '/admin/core'
+    | '/admin/models'
+    | '/agents/$agentId'
+    | '/rooms/$roomId'
+    | '/rooms/archived'
+    | '/rooms/new'
+    | '/admin/'
+    | '/admin/agents/$agentId'
+    | '/admin/im/$agentId'
+    | '/admin/memory/$agentId'
+    | '/admin/reminders/$agentId'
+    | '/admin/spaces/$spaceId'
+    | '/admin/agents/'
+    | '/admin/im/'
+    | '/admin/memory/'
+    | '/admin/reminders/'
+    | '/admin/spaces/'
+  fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute;
-  AdminRoute: typeof AdminRouteWithChildren;
-  SettingsRoute: typeof SettingsRoute;
-  AgentsAgentIdRoute: typeof AgentsAgentIdRoute;
-  RoomsRoomIdRoute: typeof RoomsRoomIdRoute;
-  RoomsArchivedRoute: typeof RoomsArchivedRoute;
-  RoomsNewRoute: typeof RoomsNewRoute;
+  IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
+  SettingsRoute: typeof SettingsRoute
+  AgentsAgentIdRoute: typeof AgentsAgentIdRoute
+  RoomsRoomIdRoute: typeof RoomsRoomIdRoute
+  RoomsArchivedRoute: typeof RoomsArchivedRoute
+  RoomsNewRoute: typeof RoomsNewRoute
 }
 
-declare module "@tanstack/react-router" {
+declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    "/": {
-      id: "/";
-      path: "/";
-      fullPath: "/";
-      preLoaderRoute: typeof IndexRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/admin": {
-      id: "/admin";
-      path: "/admin";
-      fullPath: "/admin";
-      preLoaderRoute: typeof AdminRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/settings": {
-      id: "/settings";
-      path: "/settings";
-      fullPath: "/settings";
-      preLoaderRoute: typeof SettingsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/admin/": {
-      id: "/admin/";
-      path: "/";
-      fullPath: "/admin/";
-      preLoaderRoute: typeof AdminIndexRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/core": {
-      id: "/admin/core";
-      path: "/core";
-      fullPath: "/admin/core";
-      preLoaderRoute: typeof AdminCoreRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/models": {
-      id: "/admin/models";
-      path: "/models";
-      fullPath: "/admin/models";
-      preLoaderRoute: typeof AdminModelsRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/agents/$agentId": {
-      id: "/agents/$agentId";
-      path: "/agents/$agentId";
-      fullPath: "/agents/$agentId";
-      preLoaderRoute: typeof AgentsAgentIdRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/rooms/$roomId": {
-      id: "/rooms/$roomId";
-      path: "/rooms/$roomId";
-      fullPath: "/rooms/$roomId";
-      preLoaderRoute: typeof RoomsRoomIdRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/rooms/archived": {
-      id: "/rooms/archived";
-      path: "/rooms/archived";
-      fullPath: "/rooms/archived";
-      preLoaderRoute: typeof RoomsArchivedRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/rooms/new": {
-      id: "/rooms/new";
-      path: "/rooms/new";
-      fullPath: "/rooms/new";
-      preLoaderRoute: typeof RoomsNewRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/admin/agents/": {
-      id: "/admin/agents/";
-      path: "/agents";
-      fullPath: "/admin/agents/";
-      preLoaderRoute: typeof AdminAgentsIndexRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/agents/$agentId": {
-      id: "/admin/agents/$agentId";
-      path: "/agents/$agentId";
-      fullPath: "/admin/agents/$agentId";
-      preLoaderRoute: typeof AdminAgentsAgentIdRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/im/": {
-      id: "/admin/im/";
-      path: "/im";
-      fullPath: "/admin/im/";
-      preLoaderRoute: typeof AdminImIndexRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/im/$agentId": {
-      id: "/admin/im/$agentId";
-      path: "/im/$agentId";
-      fullPath: "/admin/im/$agentId";
-      preLoaderRoute: typeof AdminImAgentIdRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/memory/": {
-      id: "/admin/memory/";
-      path: "/memory";
-      fullPath: "/admin/memory/";
-      preLoaderRoute: typeof AdminMemoryIndexRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/memory/$agentId": {
-      id: "/admin/memory/$agentId";
-      path: "/memory/$agentId";
-      fullPath: "/admin/memory/$agentId";
-      preLoaderRoute: typeof AdminMemoryAgentIdRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/reminders/": {
-      id: "/admin/reminders/";
-      path: "/reminders";
-      fullPath: "/admin/reminders/";
-      preLoaderRoute: typeof AdminRemindersIndexRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/reminders/$agentId": {
-      id: "/admin/reminders/$agentId";
-      path: "/reminders/$agentId";
-      fullPath: "/admin/reminders/$agentId";
-      preLoaderRoute: typeof AdminRemindersAgentIdRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/spaces/": {
-      id: "/admin/spaces/";
-      path: "/spaces";
-      fullPath: "/admin/spaces/";
-      preLoaderRoute: typeof AdminSpacesIndexRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/spaces/$spaceId": {
-      id: "/admin/spaces/$spaceId";
-      path: "/spaces/$spaceId";
-      fullPath: "/admin/spaces/$spaceId";
-      preLoaderRoute: typeof AdminSpacesSpaceIdRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/core': {
+      id: '/admin/core'
+      path: '/core'
+      fullPath: '/admin/core'
+      preLoaderRoute: typeof AdminCoreRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/models': {
+      id: '/admin/models'
+      path: '/models'
+      fullPath: '/admin/models'
+      preLoaderRoute: typeof AdminModelsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/agents/$agentId': {
+      id: '/agents/$agentId'
+      path: '/agents/$agentId'
+      fullPath: '/agents/$agentId'
+      preLoaderRoute: typeof AgentsAgentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rooms/$roomId': {
+      id: '/rooms/$roomId'
+      path: '/rooms/$roomId'
+      fullPath: '/rooms/$roomId'
+      preLoaderRoute: typeof RoomsRoomIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rooms/archived': {
+      id: '/rooms/archived'
+      path: '/rooms/archived'
+      fullPath: '/rooms/archived'
+      preLoaderRoute: typeof RoomsArchivedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rooms/new': {
+      id: '/rooms/new'
+      path: '/rooms/new'
+      fullPath: '/rooms/new'
+      preLoaderRoute: typeof RoomsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/agents/': {
+      id: '/admin/agents/'
+      path: '/agents'
+      fullPath: '/admin/agents/'
+      preLoaderRoute: typeof AdminAgentsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/agents/$agentId': {
+      id: '/admin/agents/$agentId'
+      path: '/agents/$agentId'
+      fullPath: '/admin/agents/$agentId'
+      preLoaderRoute: typeof AdminAgentsAgentIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/im/': {
+      id: '/admin/im/'
+      path: '/im'
+      fullPath: '/admin/im/'
+      preLoaderRoute: typeof AdminImIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/im/$agentId': {
+      id: '/admin/im/$agentId'
+      path: '/im/$agentId'
+      fullPath: '/admin/im/$agentId'
+      preLoaderRoute: typeof AdminImAgentIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/memory/': {
+      id: '/admin/memory/'
+      path: '/memory'
+      fullPath: '/admin/memory/'
+      preLoaderRoute: typeof AdminMemoryIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/memory/$agentId': {
+      id: '/admin/memory/$agentId'
+      path: '/memory/$agentId'
+      fullPath: '/admin/memory/$agentId'
+      preLoaderRoute: typeof AdminMemoryAgentIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/reminders/': {
+      id: '/admin/reminders/'
+      path: '/reminders'
+      fullPath: '/admin/reminders/'
+      preLoaderRoute: typeof AdminRemindersIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/reminders/$agentId': {
+      id: '/admin/reminders/$agentId'
+      path: '/reminders/$agentId'
+      fullPath: '/admin/reminders/$agentId'
+      preLoaderRoute: typeof AdminRemindersAgentIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/spaces/': {
+      id: '/admin/spaces/'
+      path: '/spaces'
+      fullPath: '/admin/spaces/'
+      preLoaderRoute: typeof AdminSpacesIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/spaces/$spaceId': {
+      id: '/admin/spaces/$spaceId'
+      path: '/spaces/$spaceId'
+      fullPath: '/admin/spaces/$spaceId'
+      preLoaderRoute: typeof AdminSpacesSpaceIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
   }
 }
 
 interface AdminRouteChildren {
-  AdminCoreRoute: typeof AdminCoreRoute;
-  AdminModelsRoute: typeof AdminModelsRoute;
-  AdminIndexRoute: typeof AdminIndexRoute;
-  AdminAgentsAgentIdRoute: typeof AdminAgentsAgentIdRoute;
-  AdminImAgentIdRoute: typeof AdminImAgentIdRoute;
-  AdminMemoryAgentIdRoute: typeof AdminMemoryAgentIdRoute;
-  AdminRemindersAgentIdRoute: typeof AdminRemindersAgentIdRoute;
-  AdminSpacesSpaceIdRoute: typeof AdminSpacesSpaceIdRoute;
-  AdminAgentsIndexRoute: typeof AdminAgentsIndexRoute;
-  AdminImIndexRoute: typeof AdminImIndexRoute;
-  AdminMemoryIndexRoute: typeof AdminMemoryIndexRoute;
-  AdminRemindersIndexRoute: typeof AdminRemindersIndexRoute;
-  AdminSpacesIndexRoute: typeof AdminSpacesIndexRoute;
+  AdminCoreRoute: typeof AdminCoreRoute
+  AdminModelsRoute: typeof AdminModelsRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+  AdminAgentsAgentIdRoute: typeof AdminAgentsAgentIdRoute
+  AdminImAgentIdRoute: typeof AdminImAgentIdRoute
+  AdminMemoryAgentIdRoute: typeof AdminMemoryAgentIdRoute
+  AdminRemindersAgentIdRoute: typeof AdminRemindersAgentIdRoute
+  AdminSpacesSpaceIdRoute: typeof AdminSpacesSpaceIdRoute
+  AdminAgentsIndexRoute: typeof AdminAgentsIndexRoute
+  AdminImIndexRoute: typeof AdminImIndexRoute
+  AdminMemoryIndexRoute: typeof AdminMemoryIndexRoute
+  AdminRemindersIndexRoute: typeof AdminRemindersIndexRoute
+  AdminSpacesIndexRoute: typeof AdminSpacesIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
@@ -450,9 +450,9 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminMemoryIndexRoute: AdminMemoryIndexRoute,
   AdminRemindersIndexRoute: AdminRemindersIndexRoute,
   AdminSpacesIndexRoute: AdminSpacesIndexRoute,
-};
+}
 
-const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren);
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -462,7 +462,7 @@ const rootRouteChildren: RootRouteChildren = {
   RoomsRoomIdRoute: RoomsRoomIdRoute,
   RoomsArchivedRoute: RoomsArchivedRoute,
   RoomsNewRoute: RoomsNewRoute,
-};
+}
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
-  ._addFileTypes<FileRouteTypes>();
+  ._addFileTypes<FileRouteTypes>()
