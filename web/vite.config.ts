@@ -66,7 +66,7 @@ export default defineConfig({
     allowedHosts: LETTERATI_DEV_HOST ? [LETTERATI_DEV_HOST] : [],
     strictPort: true,
     // Only calls: the generated code under rpc/ is served at /rpc/ too.
-    proxy: { "^/rpc/[^/]+Service/": { target: core } },
+    proxy: { "^/rpc/[^/]+Service/": { target: core }, "/files/": { target: core } },
   },
   test: { include: ["src/**/*.test.{ts,tsx}", "packages/*/test/**/*.test.{ts,tsx}"] },
 })

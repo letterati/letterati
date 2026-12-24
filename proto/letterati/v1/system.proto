@@ -39,4 +39,6 @@ message WatchResponse {
   repeated Room rooms = 7;
   // The number of the last migration the database has.
   int64 migration = 8;
+  // The size of the biggest file that can be sent, in bytes.
+  int64 max_file_size = 9;
 }

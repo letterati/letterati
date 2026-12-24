@@ -36,10 +36,12 @@ type CodingCall struct {
 // and nobody when it names none; what it says at the end of a turn is told by
 // itself (internal/codingagent). A Result that is Refused has no effect.
 //
+// files are those that go along, which are there and in no message yet.
+//
 // It holds the installation, so that tx must not hold the coding agent's row
 // yet. The texts for what it returns are in internal/prompt, as an agent's
 // are: Voice.Room.
-func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string) (Result, error) {
+func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string, files []uuid.UUID) (Result, error) {
 	if c.Now.IsZero() {
 		return Result{}, errors.New("a coding agent's call has no time")
 	}
@@ -49,14 +51,13 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	}
 	// The answer to a call can get lost, and it comes again. Whatever has become of
 	// the room since, it was said.
-	request := fmt.Sprintf("say:%s:%s", c.Coding, c.ID)
-	if known, err := dbq.New(tx).HasEvent(ctx, request); err != nil || known {
+	if known, err := c.Known(ctx, tx); err != nil || known {
 		return Result{Say: "coding_said"}, err
 	}
 	if p.StoppedAt != nil {
 		return Result{Say: "coding_say_stopped", Refused: true}, nil
 	}
-	if text = events.Clean(text); text == "" || utf8.RuneCountInString(text) > maxSaid {
+	if text = events.Clean(text); text == "" && len(files) == 0 || utf8.RuneCountInString(text) > maxSaid {
 		return Result{Say: "say_empty", Refused: true}, nil
 	}
 	people, err := p.people(ctx, tx, c.User, c.Self)
@@ -67,7 +68,22 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if bad != nil {
 		return *bad, nil
 	}
-	return Result{Say: "coding_said"}, p.said(ctx, tx, self, request, events.Message{Text: text, To: named}, c.Now)
+	sent, ok, err := events.Take(ctx, tx, files)
+	if err == nil && !ok {
+		err = ErrFiles
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Say: "coding_said"}, p.said(ctx, tx, self, c.request(), events.Message{Text: text, To: named, Files: sent}, c.Now)
+}
+
+// request is what names what the call says among all events.
+func (c CodingCall) request() string { return fmt.Sprintf("say:%s:%s", c.Coding, c.ID) }
+
+// Known reports whether the call has said something already.
+func (c CodingCall) Known(ctx context.Context, tx pgx.Tx) (bool, error) {
+	return dbq.New(tx).HasEvent(ctx, c.request())
 }
 
 // History reads what happened in the room, the latest first and then

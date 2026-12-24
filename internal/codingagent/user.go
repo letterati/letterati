@@ -252,6 +252,8 @@ type Opening struct {
 	// none.
 	Agent              uuid.UUID
 	Text, TZ, Language string
+	// Files are sent along with the first message.
+	Files []uuid.UUID
 }
 
 // checked are settings that can be handed to a program as they are.
@@ -283,7 +285,7 @@ func (h *Host) Open(ctx context.Context, o Opening) error {
 	if err != nil {
 		return err
 	}
-	first := rooms.Opening{ID: o.ID, Text: o.Text, TZ: o.TZ}
+	first := rooms.Opening{ID: o.ID, Text: o.Text, TZ: o.TZ, Files: o.Files}
 	if o.Agent != uuid.Nil {
 		first.With = []uuid.UUID{o.Agent}
 	}

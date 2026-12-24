@@ -70,7 +70,11 @@ func (s *roomService) Open(ctx context.Context, req *connect.Request[letterativ1
 	if err != nil {
 		return nil, err
 	}
-	return changed(&letterativ1.OpenResponse{}, s.Rooms.Open(ctx, rooms.Opening{ID: all[0], With: all[1:], Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone()}))
+	files, err := parse(req.Msg.GetFileIds()...)
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.OpenResponse{}, s.Rooms.Open(ctx, rooms.Opening{ID: all[0], With: all[1:], Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), Files: files}))
 }
 
 func (s *roomService) Invite(ctx context.Context, req *connect.Request[letterativ1.InviteRequest]) (*connect.Response[letterativ1.InviteResponse], error) {

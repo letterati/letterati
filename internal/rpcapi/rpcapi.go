@@ -15,6 +15,7 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
@@ -41,6 +42,7 @@ type Options struct {
 	Coding *codingagent.Host
 	Runner *wake.Runner
 	Spaces *space.Manager
+	Files  *files.Store
 	// Bell rings when there is something new for the pages that watch.
 	Bell *bell.Bell
 	// CookieName is the session cookie's. Cookies ignore ports, so two

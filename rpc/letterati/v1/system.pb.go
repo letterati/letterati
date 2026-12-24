@@ -85,7 +85,9 @@ type WatchResponse struct {
 	// All that are not archived, the latest talk first.
 	Rooms []*Room `protobuf:"bytes,7,rep,name=rooms,proto3" json:"rooms,omitempty"`
 	// The number of the last migration the database has.
-	Migration     int64 `protobuf:"varint,8,opt,name=migration,proto3" json:"migration,omitempty"`
+	Migration int64 `protobuf:"varint,8,opt,name=migration,proto3" json:"migration,omitempty"`
+	// The size of the biggest file that can be sent, in bytes.
+	MaxFileSize   int64 `protobuf:"varint,9,opt,name=max_file_size,json=maxFileSize,proto3" json:"max_file_size,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -176,6 +178,13 @@ func (x *WatchResponse) GetMigration() int64 {
 	return 0
 }
 
+func (x *WatchResponse) GetMaxFileSize() int64 {
+	if x != nil {
+		return x.MaxFileSize
+	}
+	return 0
+}
+
 var File_letterati_v1_system_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_system_proto_rawDesc = "" +
@@ -183,7 +192,7 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/conversations.proto\x1a\x18letterati/v1/rooms.proto\"3\n" +
 	"\fWatchRequest\x12\x19\n" +
 	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01B\b\n" +
-	"\x06_after\"\xbd\x02\n" +
+	"\x06_after\"\xe1\x02\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -194,7 +203,8 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"last_event\x18\x05 \x01(\x03R\tlastEvent\x12\x16\n" +
 	"\x06spaces\x18\x06 \x01(\x03R\x06spaces\x12(\n" +
 	"\x05rooms\x18\a \x03(\v2\x12.letterati.v1.RoomR\x05rooms\x12\x1c\n" +
-	"\tmigration\x18\b \x01(\x03R\tmigration2S\n" +
+	"\tmigration\x18\b \x01(\x03R\tmigration\x12\"\n" +
+	"\rmax_file_size\x18\t \x01(\x03R\vmaxFileSize2S\n" +
 	"\rSystemService\x12B\n" +
 	"\x05Watch\x12\x1a.letterati.v1.WatchRequest\x1a\x1b.letterati.v1.WatchResponse0\x01B\xad\x01\n" +
 	"\x10com.letterati.v1B\vSystemProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"

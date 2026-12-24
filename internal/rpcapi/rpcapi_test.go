@@ -22,11 +22,13 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/testpg"
+	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/vault"
 	"github.com/letterati/letterati/internal/wake"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
@@ -42,6 +44,9 @@ type core struct {
 	auth  *auth.Service
 	clock *clock.Fake
 	pool  *pgxpool.Pool
+	// files takes those of at most 10 MB. Under /broken they are served without
+	// their storage.
+	files *files.Store
 }
 
 func serve(t *testing.T) *core {
@@ -60,12 +65,21 @@ func serve(t *testing.T) *core {
 	}
 	spaces := space.New(space.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring})
 	chats := rooms.New(pool, clk, ring)
-	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats})
-	srv := httptest.NewServer(rpcapi.Handler(rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
-	}))
+	kept, _ := tests3.Files(t, pool, clk, 10<<20)
+	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: kept})
+	o := rpcapi.Options{
+		Auth: a, Models: models.New(pool, v, clk, log), Agents: agents.New(pool, clk, ring), Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/", rpcapi.Handler(o))
+	mux.Handle(rpcapi.FilesPath, rpcapi.Files(o))
+	if o.Files, err = files.New(files.Options{Pool: pool, Clock: clk, Log: log, URL: "http://a:" + "b@127.0.0.1:1/none", Max: 1}); err != nil {
+		t.Fatal(err)
+	}
+	mux.Handle("/broken"+rpcapi.FilesPath, http.StripPrefix("/broken", rpcapi.Files(o)))
+	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk, pool}
+	return &core{srv, a, clk, pool, kept}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.

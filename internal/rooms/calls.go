@@ -104,6 +104,8 @@ type Line struct {
 	Topic  string
 	// Command is how one of the agent's own commands ended.
 	Command events.Command
+	// Files are what was sent along with a message.
+	Files []events.File
 	// Turn is what a coding agent did before it said this, or that it had no
 	// last word; nil for everything else.
 	Turn *events.Turn
@@ -111,7 +113,7 @@ type Line struct {
 
 // long is about how many characters a line has.
 func (l Line) long() int {
-	n := lead + utf8.RuneCountInString(l.Text)
+	n := lead + utf8.RuneCountInString(l.Text) + len(l.Files)*lead
 	if l.Turn != nil {
 		n += lead + utf8.RuneCountInString(l.Turn.Detail)
 		for _, f := range l.Turn.Files {
@@ -135,7 +137,7 @@ type Call struct {
 	Coding bool
 }
 
-func (c Call) say(ctx context.Context, tx pgx.Tx, p place, prefix, text string, to []uuid.UUID) (words, error) {
+func (c Call) say(ctx context.Context, tx pgx.Tx, p place, prefix, text string, to []uuid.UUID, files []events.File) (words, error) {
 	w := words{by: c.Member, to: to, at: c.Now}
 	zone, err := dbq.New(tx).LastZone(ctx)
 	if err != nil {
@@ -143,14 +145,14 @@ func (c Call) say(ctx context.Context, tx pgx.Tx, p place, prefix, text string, 
 	}
 	w.event, _, err = events.Record(ctx, tx, events.New{
 		RequestID: prefix + ":" + c.ID, Kind: events.KindMessage, Conversation: p.ID, Author: c.Member,
-		Payload: events.Message{Text: text, To: to}, At: c.Now, TZ: zone,
+		Payload: events.Message{Text: text, To: to, Files: files}, At: c.Now, TZ: zone,
 	})
 	return w, err
 }
 
 // Say says something in the conversation the agent is in: to those it names,
-// or to whoever is there.
-func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string) (Result, error) {
+// or to whoever is there. files have been taken (events.Take).
+func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string, files []events.File) (Result, error) {
 	p, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
 		return Result{}, err
@@ -179,7 +181,7 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string) (Res
 			}
 		}
 	}
-	w, err := c.say(ctx, tx, p, "say", text, named)
+	w, err := c.say(ctx, tx, p, "say", text, named, files)
 	if err != nil {
 		return Result{}, err
 	}
@@ -351,7 +353,7 @@ func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, who func(
 	if coding := p.coding(); coding != nil {
 		brought = append(brought, coding.ID)
 	}
-	w, err := c.say(ctx, tx, p, "open", text, brought)
+	w, err := c.say(ctx, tx, p, "open", text, brought, nil)
 	if err != nil {
 		return Result{}, nil, err
 	}
@@ -582,7 +584,7 @@ func (c Call) Before(ctx context.Context, tx pgx.Tx, event int64) (Result, error
 	for _, most := range []int{4_000, 1_200, 400, 200} {
 		size := 0
 		for _, l := range lines[:n] {
-			size += lead + min(most, utf8.RuneCountInString(l.Text))
+			size += lead*(1+len(l.Files)) + min(most, utf8.RuneCountInString(l.Text))
 		}
 		if size <= maxPage || most == 200 {
 			res.Page.show(lines[:n], most)
@@ -691,7 +693,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		l.Text, l.Turn = Quote(m.Text), m.Turn
+		l.Text, l.Files, l.Turn = Quote(m.Text), m.Files, m.Turn
 		for _, id := range m.To {
 			l.To = append(l.To, called[id])
 		}

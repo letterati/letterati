@@ -75,6 +75,8 @@ message OpenRequest {
   string text = 3;
   // The IANA name of the zone it is written in.
   string time_zone = 4;
+  // As in SayRequest.
+  repeated string file_ids = 5;
 }
 
 message OpenResponse {}

@@ -1027,7 +1027,9 @@ type OpenCodingRoomRequest struct {
 	// An agent to be there from the start, by its id; empty for none. The first
 	// message is for it then, and it hands on what is to be done. It fails with
 	// FailedPrecondition when there is no such agent awake.
-	AgentId       string `protobuf:"bytes,9,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	AgentId string `protobuf:"bytes,9,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	// As in SayRequest.
+	FileIds       []string `protobuf:"bytes,10,rep,name=file_ids,json=fileIds,proto3" json:"file_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1123,6 +1125,13 @@ func (x *OpenCodingRoomRequest) GetAgentId() string {
 		return x.AgentId
 	}
 	return ""
+}
+
+func (x *OpenCodingRoomRequest) GetFileIds() []string {
+	if x != nil {
+		return x.FileIds
+	}
+	return nil
 }
 
 type OpenCodingRoomResponse struct {
@@ -2520,7 +2529,7 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x04more\x18\x03 \x01(\bR\x04more\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x04 \x01(\bR\n" +
-	"repository\"\xb6\x02\n" +
+	"repository\"\xd1\x02\n" +
 	"\x15OpenCodingRoomRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bspace_id\x18\x02 \x01(\tR\aspaceId\x12\x1c\n" +
@@ -2530,7 +2539,9 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x04text\x18\x06 \x01(\tR\x04text\x12\x1b\n" +
 	"\ttime_zone\x18\a \x01(\tR\btimeZone\x12\x1a\n" +
 	"\blanguage\x18\b \x01(\tR\blanguage\x12\x19\n" +
-	"\bagent_id\x18\t \x01(\tR\aagentId\"\x18\n" +
+	"\bagent_id\x18\t \x01(\tR\aagentId\x12\x19\n" +
+	"\bfile_ids\x18\n" +
+	" \x03(\tR\afileIds\"\x18\n" +
 	"\x16OpenCodingRoomResponse\"m\n" +
 	"\x18ChangeCodingAgentRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x128\n" +
