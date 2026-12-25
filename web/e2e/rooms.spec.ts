@@ -418,7 +418,7 @@ test("agents are taken out and invited, and the topic changes", async ({ page, c
   await expect(log(other).getByText("You brought Voltaire in")).toHaveCount(2)
   await expect(said(other, "Voltaire").getByText("Back again.")).toBeVisible()
 
-  await details.getByLabel("Topic").fill("Sunday")
+  await details.getByRole("textbox", { name: "Topic" }).fill("Sunday")
   await details.getByRole("button", { name: "Rename" }).click()
   await expect(row(other, "Sunday")).toBeVisible()
   await expect(other.getByRole("heading", { name: "Sunday" })).toBeVisible()
@@ -534,7 +534,7 @@ test("on a phone a room is opened, named in and left by touch", async ({ browser
   await expect(page.getByRole("button", { name: "Remove Ferney" })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Archive", exact: true })).toBeInViewport()
   // It covers the conversation, and the way back is the browser's as well.
-  await expect(log(page)).toBeHidden()
+  expect((await pane(page).boundingBox())!.width).toBe(page.viewportSize()!.width)
   await page.getByRole("button", { name: "Back to the conversation" }).tap()
   await expect(pane(page)).toBeHidden()
   await page.goForward()
