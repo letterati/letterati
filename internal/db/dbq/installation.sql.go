@@ -14,7 +14,7 @@ const ensureInstallation = `-- name: EnsureInstallation :one
 INSERT INTO installation (created_at)
 VALUES ($1)
 ON CONFLICT (singleton) DO UPDATE SET singleton = true
-RETURNING singleton, install_id, created_at, claimed_at
+RETURNING singleton, install_id, created_at, claimed_at, first_machine
 `
 
 // Makes the row on the first start and returns the one there ever is. The
@@ -27,6 +27,7 @@ func (q *Queries) EnsureInstallation(ctx context.Context, now time.Time) (Instal
 		&i.InstallID,
 		&i.CreatedAt,
 		&i.ClaimedAt,
+		&i.FirstMachine,
 	)
 	return i, err
 }

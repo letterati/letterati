@@ -320,10 +320,11 @@ const (
 )
 
 // Rebuilt tells an agent that a Space it has is a new container: only the home
-// directory is what it was.
+// directory is what it was. With Empty it is a new machine, and nothing is.
 type Rebuilt struct {
 	// Space is what the Space was called.
 	Space string `json:"space"`
+	Empty bool   `json:"empty,omitempty"`
 }
 
 // Named is what an agent is called from then on, as it was written.

@@ -1,5 +1,5 @@
 // Package spacetest gives a test a connected Space: a user on the
-// SSH test machine, or a container, and the daemon, built from this source.
+// SSH test machine, a container, or a machine of a Kibotos Cloud for tests, and the daemon, built from this source.
 package spacetest
 
 import (
@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +26,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/space/kibotostest"
 	"github.com/letterati/letterati/internal/testdocker"
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/testssh"
@@ -133,12 +135,18 @@ func (w *Wire) Silence(on bool) {
 // connect to.
 type Fixture struct {
 	T *testing.T
+	// Clock is the cores'; the wall clock but with InCloud.
+	Clock clock.Clock
 	// Machine and Wire are New's, and Keeper is WithKeeper's.
 	Machine *testssh.Machine
 	Wire    *Wire
 	Keeper  *testdocker.Keeper
-	Pool    *pgxpool.Pool
-	Bell    *bell.Bell
+	// Cloud is InCloud's, and Key one of an organisation there. Moving is its clock.
+	Cloud  *kibotostest.Service
+	Key    string
+	Moving *clock.Fake
+	Pool   *pgxpool.Pool
+	Bell   *bell.Bell
 	// KeyFile is the vault's, which the next core Core starts opens.
 	KeyFile string
 	// Log is where the cores log to; the test's output unless it is changed
@@ -157,7 +165,7 @@ type Fixture struct {
 func New(t *testing.T) *Fixture {
 	t.Helper()
 	m := testssh.New(t)
-	f := &Fixture{T: t, Machine: m, Wire: newWire(t, net.JoinHostPort(m.Host, strconv.Itoa(m.Port))), Pool: testpg.Pool(t), Bell: &bell.Bell{}, Log: t.Output(), KeyFile: filepath.Join(t.TempDir(), "key")}
+	f := &Fixture{T: t, Clock: clock.Real{}, Machine: m, Wire: newWire(t, net.JoinHostPort(m.Host, strconv.Itoa(m.Port))), Pool: testpg.Pool(t), Bell: &bell.Bell{}, Log: t.Output(), KeyFile: filepath.Join(t.TempDir(), "key")}
 	f.Agent = f.NewAgent()
 	f.Core(0)
 	return f
@@ -167,10 +175,73 @@ func New(t *testing.T) *Fixture {
 // connect to.
 func WithKeeper(t *testing.T) *Fixture {
 	t.Helper()
-	f := &Fixture{T: t, Keeper: testdocker.New(t, testdocker.Name), Pool: testpg.Pool(t), Bell: &bell.Bell{}, Log: t.Output(), KeyFile: filepath.Join(t.TempDir(), "key")}
+	f := &Fixture{T: t, Clock: clock.Real{}, Keeper: testdocker.New(t, testdocker.Name), Pool: testpg.Pool(t), Bell: &bell.Bell{}, Log: t.Output(), KeyFile: filepath.Join(t.TempDir(), "key")}
 	f.Agent = f.NewAgent()
 	f.Core(0)
 	return f
+}
+
+// Organisation is that of InCloud's Key.
+const Organisation = "ours"
+
+// InCloud starts a Manager that has a Kibotos Cloud and its key. Its clock, and the
+// cloud's, runs as the wall clock does, but for Pass.
+func InCloud(t *testing.T) *Fixture {
+	t.Helper()
+	f := &Fixture{T: t, Pool: testpg.Pool(t), Bell: &bell.Bell{}, Log: t.Output(), KeyFile: filepath.Join(t.TempDir(), "key"), Moving: clock.NewFake(time.Now())}
+	f.Clock = f.Moving
+	life, over := context.WithCancel(context.Background())
+	machines := testdocker.New(t, testdocker.Name)
+	f.Cloud = kibotostest.New(life, machines.Client, machines.Mine, f.Clock, slog.New(slog.NewTextHandler(t.Output(), nil)))
+	server := httptest.NewUnstartedServer(f.Cloud)
+	server.Config.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, slog.LevelDebug)
+	server.Start()
+	f.Cloud.URL, f.Key = server.URL, f.Cloud.AddKey(Organisation)
+	t.Cleanup(func() {
+		over()
+		f.Cloud.Close()
+		server.CloseClientConnections()
+		server.Close()
+	})
+	go func() {
+		const step = 10 * time.Millisecond
+		for life.Err() == nil {
+			time.Sleep(step)
+			f.Moving.Advance(step)
+		}
+	}()
+	f.Agent = f.NewAgent()
+	f.Core(0)
+	if err := f.SetAccount(t.Context(), f.Key); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// Rent makes a Space that is a machine in the cloud, waits for it and gives it to
+// Agent alone.
+func (f *Fixture) Rent(name string) space.Space {
+	f.T.Helper()
+	id, err := f.CreateWorkspace(f.T.Context(), name, "", space.Size{})
+	if err != nil {
+		f.T.Fatal(err)
+	}
+	f.ID = id
+	s := f.Await(space.StateConnected)
+	f.Give(id, f.Agent, space.Exclusive)
+	return s
+}
+
+// Pass lets time pass, faster than it does, but not faster than the core puts off
+// that machines stop: it is given the time it needs for that.
+func (f *Fixture) Pass(d time.Duration) {
+	f.T.Helper()
+	for ; d > 0; d -= time.Minute {
+		f.Moving.Advance(min(d, time.Minute))
+		for deadline := time.Now().Add(20 * time.Second); f.Cloud.Late() && time.Now().Before(deadline); {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
 }
 
 // Contain makes a Space that is a container. It need not be there yet.
@@ -218,8 +289,12 @@ func (f *Fixture) Core(build int) {
 	if f.Keeper != nil {
 		kept = f.Keeper.Client
 	}
+	cloud := "http://127.0.0.1:1"
+	if f.Cloud != nil {
+		cloud = f.Cloud.URL
+	}
 	f.Manager = space.New(space.Options{
-		Keeper: kept, Pool: f.Pool, Vault: v, Clock: clock.Real{}, Log: log, Bell: f.Bell,
+		Keeper: kept, Pool: f.Pool, Vault: v, Clock: f.Clock, Kibotos: cloud, Log: log, Bell: f.Bell,
 		Daemon: func(arch string) ([]byte, error) {
 			if arch != runtime.GOARCH {
 				return nil, errors.New("another architecture")

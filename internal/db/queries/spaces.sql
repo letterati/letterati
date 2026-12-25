@@ -22,11 +22,11 @@ ON CONFLICT (lower(name)) DO NOTHING;
 UPDATE spaces s SET name = @name
 WHERE s.id = @id AND NOT EXISTS (SELECT FROM spaces o WHERE o.id <> s.id AND lower(o.name) = lower(@name));
 
--- name: ListContainersOfLetter :many
+-- name: ListMachinesOfLetter :many
 -- Those that came with an agent's first letter, as long as it alone has them
 -- and nothing was run there.
 SELECT s.id FROM spaces s
-WHERE s.config -> 'container' ->> 'letter' = (@agent_id::uuid)::text
+WHERE COALESCE(s.config -> 'container', s.config -> 'kibotos') ->> 'letter' = (@agent_id::uuid)::text
   AND EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id = @agent_id)
   AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id <> @agent_id)
   AND NOT EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id)
@@ -80,10 +80,11 @@ SELECT EXISTS (SELECT FROM space_grants WHERE agent_id = @agent_id AND mode = 'e
 SELECT dormant_since FROM agents WHERE person_id = @person_id FOR SHARE;
 
 -- name: IsResting :one
--- Whether a Space is a container that an agent has to itself which is dormant.
+-- Whether a Space is a machine of the core's own making that an agent has to itself
+-- which is dormant.
 SELECT EXISTS (
     SELECT FROM spaces s JOIN space_grants g ON g.space_id = s.id JOIN agents a ON a.person_id = g.agent_id
-    WHERE s.id = @id AND s.kind = 'container' AND g.mode = 'exclusive' AND a.dormant_since IS NOT NULL
+    WHERE s.id = @id AND s.kind IN ('container', 'kibotos') AND g.mode = 'exclusive' AND a.dormant_since IS NOT NULL
 );
 
 -- name: PutGrant :exec

@@ -24,6 +24,9 @@ import (
 var (
 	// ErrNotConnected means nothing can be done there right now.
 	ErrNotConnected = errors.New("the Space is not connected")
+	// ErrStarting is an ErrNotConnected: its machine starts, which takes longer
+	// than whoever wanted to do something there was let wait.
+	ErrStarting = fmt.Errorf("%w: its machine is still starting", ErrNotConnected)
 	// ErrUncertain means that nobody knows whether a command started.
 	ErrUncertain = errors.New("the command may have started or not")
 	// ErrMissing means that the agent has no such process, or that there is
@@ -57,6 +60,16 @@ type Agent struct {
 	// core in the Space that the agent id has to itself, or a coding agent.
 	user, own bool
 	coding    uuid.UUID
+	// quiet does nothing that counts as a use of the Space.
+	quiet bool
+}
+
+// Quietly is the same, but what it does is no use of a Space: it does not start a
+// machine that is stopped, nor keeps one from being. It is for what the core does of
+// its own accord, and for what a page shows.
+func (a Agent) Quietly() Agent {
+	a.quiet = true
+	return a
 }
 
 // As returns what an agent can do.
@@ -65,7 +78,7 @@ func (m *Manager) As(agent uuid.UUID) Agent { return Agent{m: m, id: agent} }
 // AsUser looks at the commands of all agents in every Space, also after a
 // Space was taken back. It is for what the user is shown; nothing an agent
 // asks for goes through it. It starts nothing.
-func (m *Manager) AsUser() Agent { return Agent{m: m, user: true} }
+func (m *Manager) AsUser() Agent { return Agent{m: m, user: true, quiet: true} }
 
 // ForUser is what is done on the user's own behalf, such as what coding agents
 // need: they work with the user, and no agent is told of it. It has the
@@ -116,8 +129,10 @@ type Granted struct {
 	Name string
 	Grant
 	State State
-	// Preparing says that it is a container that was never there yet.
+	// Preparing says that its machine was never there yet.
 	Preparing bool
+	// Stops says that its machine is stopped when nobody uses it.
+	Stops bool
 	// Info is set while connected.
 	Info *Info
 }
@@ -136,11 +151,11 @@ func (a Agent) Spaces(ctx context.Context) ([]Granted, error) {
 			return nil, err
 		}
 		// Why it takes so long is the user's to see.
-		preparing := c.Container != nil && c.Container.ID == ""
+		preparing := c.Container != nil && c.Container.ID == "" || c.Kibotos != nil && !c.Kibotos.Ready
 		if preparing && l.state != StateDisabled {
 			l.state = StatePreparing
 		}
-		out[i] = Granted{ID: r.Space.ID, Name: r.Space.Name, Grant: grant(r.SpaceGrant), State: l.state, Preparing: preparing, Info: l.info}
+		out[i] = Granted{ID: r.Space.ID, Name: r.Space.Name, Grant: grant(r.SpaceGrant), State: l.state, Preparing: preparing, Stops: c.Kibotos != nil && !c.Kibotos.Always, Info: l.info}
 	}
 	return out, nil
 }
@@ -230,12 +245,28 @@ func missing(process string) error {
 	return &InvalidError{Reason: "no process has the id " + say(process, 64), is: ErrMissing}
 }
 
-// connection returns the open connection to a Space, after check.
-func (a Agent) connection(ctx context.Context, space uuid.UUID, process string) (*connection, error) {
+// connection returns the open connection to a Space, after check. The Space is in
+// use until used is called, which starts its machine where that was stopped, and
+// waits for it. What the user only looks at is no use of it.
+func (a Agent) connection(ctx context.Context, space uuid.UUID, process string) (c *connection, used func(), err error) {
 	if err := a.check(ctx, space, process); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return a.m.connection(space)
+	used = func() {}
+	if !a.quiet {
+		used = a.m.use(space)
+		if a.m.Asleep(space) {
+			if err := a.Ready(ctx, space); err != nil {
+				used()
+				return nil, nil, err
+			}
+		}
+	}
+	if c, err = a.m.connection(space); err != nil {
+		used()
+		return nil, nil, err
+	}
+	return c, used, nil
 }
 
 // await is connection, but waits while one is being made.
@@ -387,9 +418,11 @@ func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, 
 	case strings.ContainsRune(c.Command, 0):
 		return Process{}, &InvalidError{Reason: "the command has a NUL in it"}
 	}
-	if _, err := a.connection(ctx, space, ""); err != nil {
+	_, used, err := a.connection(ctx, space, "")
+	if err != nil {
 		return Process{}, err
 	}
+	defer used()
 	if err := a.m.pass(ctx, hold{space, a.id}, hold{space: space}); err != nil {
 		return Process{}, err
 	}
@@ -403,7 +436,7 @@ func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, 
 	var p Process
 	// With one id for every try, an answer lost on the way does not start
 	// the command twice.
-	err := a.again(ctx, space, c.ID, func(c *connection) error {
+	err = a.again(ctx, space, c.ID, func(c *connection) error {
 		res, err := c.client.StartProcess(ctx, connect.NewRequest(req))
 		if err == nil {
 			p = process(res.Msg.GetProcess())
@@ -478,10 +511,11 @@ func (a Agent) recordOwn(ctx context.Context, tx pgx.Tx, q *dbq.Queries, space u
 
 // Process says how a command stands.
 func (a Agent) Process(ctx context.Context, space uuid.UUID, id string) (Process, error) {
-	c, err := a.connection(ctx, space, id)
+	c, used, err := a.connection(ctx, space, id)
 	if err != nil {
 		return Process{}, err
 	}
+	defer used()
 	res, err := c.client.GetProcess(ctx, connect.NewRequest(&spacev1.GetProcessRequest{Id: id}))
 	if err != nil {
 		return Process{}, c.failed(err)
@@ -492,10 +526,11 @@ func (a Agent) Process(ctx context.Context, space uuid.UUID, id string) (Process
 // Processes lists the running and the recently ended commands of the agent,
 // newest first.
 func (a Agent) Processes(ctx context.Context, space uuid.UUID) ([]Process, error) {
-	c, err := a.connection(ctx, space, "")
+	c, used, err := a.connection(ctx, space, "")
 	if err != nil {
 		return nil, err
 	}
+	defer used()
 	ids, err := dbq.New(a.m.o.Pool).ListProcessesOf(ctx, dbq.ListProcessesOfParams{SpaceID: space, AgentID: a.id})
 	if err != nil {
 		return nil, fmt.Errorf("list the processes: %w", err)
@@ -519,6 +554,10 @@ func (a Agent) Processes(ctx context.Context, space uuid.UUID) ([]Process, error
 // then there is no such Space (ErrNotFound).
 func (a Agent) Wait(ctx context.Context, space uuid.UUID, id string) (Process, error) {
 	var p Process
+	if err := a.check(ctx, space, id); err != nil {
+		return p, err
+	}
+	defer a.m.use(space)()
 	err := a.again(ctx, space, id, func(c *connection) error {
 		res, err := c.client.WaitProcess(ctx, connect.NewRequest(&spacev1.WaitProcessRequest{Id: id}))
 		if err != nil {
@@ -544,17 +583,19 @@ func (a Agent) Wait(ctx context.Context, space uuid.UUID, id string) (Process, e
 // WriteInput writes to a command started with KeepInput; end closes its
 // input afterwards.
 func (a Agent) WriteInput(ctx context.Context, space uuid.UUID, id string, data []byte, end bool) error {
-	c, err := a.connection(ctx, space, id)
+	c, used, err := a.connection(ctx, space, id)
 	if err != nil {
 		return err
 	}
+	defer used()
 	_, err = c.client.WriteInput(ctx, connect.NewRequest(&spacev1.WriteInputRequest{Id: id, Data: data, Close: end}))
 	return c.failed(err)
 }
 
 // Follow passes a command's output from offset on to fn until the command
 // has ended, and returns how it ended. It goes on where it was after the
-// connection breaks.
+// connection breaks. It is no use of the Space: whether a program that is only
+// listened to is a reason to have the machine run is for others to know.
 func (a Agent) Follow(ctx context.Context, space uuid.UUID, id string, offset int64, fn func([]byte) error) (Process, error) {
 	var end Process
 	var stopped error // fn's own error: not the connection's
@@ -590,10 +631,11 @@ func (a Agent) Follow(ctx context.Context, space uuid.UUID, id string, offset in
 // Output returns at most limit bytes of a command's output from offset on;
 // a negative offset counts from the end.
 func (a Agent) Output(ctx context.Context, space uuid.UUID, id string, offset int64, limit int) ([]byte, error) {
-	c, err := a.connection(ctx, space, id)
+	c, used, err := a.connection(ctx, space, id)
 	if err != nil {
 		return nil, err
 	}
+	defer used()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stream, err := c.client.FollowOutput(ctx, connect.NewRequest(&spacev1.FollowOutputRequest{Id: id, Offset: offset}))
@@ -614,10 +656,11 @@ func (a Agent) Output(ctx context.Context, space uuid.UUID, id string, offset in
 // Stop ends a command and what it started, but for what made a session of its
 // own. One that has not started yet never will.
 func (a Agent) Stop(ctx context.Context, space uuid.UUID, id string) (Process, error) {
-	c, err := a.connection(ctx, space, id)
+	c, used, err := a.connection(ctx, space, id)
 	if err != nil {
 		return Process{}, err
 	}
+	defer used()
 	res, err := c.client.StopProcess(ctx, connect.NewRequest(&spacev1.StopProcessRequest{Id: id}))
 	if err != nil {
 		return Process{}, c.failed(err)

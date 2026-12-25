@@ -12,8 +12,8 @@
 // itself is closed to it, and what it runs there ends before the agent gets
 // it.
 //
-// The kind of a Space, a machine reached over SSH or a container beside the
-// core, only decides how to get in (access); everything done there goes through
+// The kind of a Space, a machine reached over SSH, a container beside the core or a
+// machine of Kibotos Cloud, only decides how to get in (access); everything done there goes through
 // the daemon the core installs (internal/space/daemon). Nothing the daemon says
 // is trusted: an agent can change it. No secret of the core's goes there, but
 // for the credentials made for programs there to call the core with (Call).
@@ -64,8 +64,8 @@ const (
 	maxName       = 40
 )
 
-// Place is what the user fills in: the Space's name and where it is. A
-// container has only the name.
+// Place is what the user fills in: the Space's name and where it is. A machine
+// that the core has made has only the name.
 type Place struct {
 	Name string
 	Host string
@@ -98,9 +98,11 @@ func (p Place) check() (Place, error) {
 	return p, nil
 }
 
-// config is the spaces.config column. A container has nothing but Container.
+// config is the spaces.config column. A container has nothing but Container, and a
+// machine of Kibotos Cloud nothing but Kibotos.
 type config struct {
 	Container *container `json:"container,omitempty"`
+	Kibotos   *workspace `json:"kibotos,omitempty"`
 
 	Host string `json:"host,omitempty"`
 	Port int    `json:"port,omitempty"`
@@ -111,14 +113,22 @@ type config struct {
 	HostKey   string `json:"host_key,omitempty"`
 }
 
+// made says whether the core has the machine made, and nobody has to say where it is
+// and how to get in.
+func (c config) made() bool { return c.Container != nil || c.Kibotos != nil }
+
 // State is how the connection stands.
 type State string
 
 const (
 	StateDisabled State = "disabled"
-	// StatePreparing is a container that is being made or started. Its image may
-	// have to be fetched first.
-	StatePreparing  State = "preparing"
+	// StatePreparing is a container that is being made or started, whose image may
+	// have to be fetched first, or a machine of Kibotos Cloud that is being made.
+	StatePreparing State = "preparing"
+	// StateStopped is a machine of Kibotos Cloud that starts as soon as somebody
+	// uses it, and StateStarting one that does.
+	StateStopped    State = "stopped"
+	StateStarting   State = "starting"
 	StateConnecting State = "connecting"
 	// StateConfirmHostKey waits for the user.
 	StateConfirmHostKey State = "confirm_host_key"
@@ -136,7 +146,7 @@ const (
 // waits reports whether nobody tries to connect until the user did
 // something.
 func (s State) waits() bool {
-	return s == StateDisabled || s == StateConfirmHostKey || s == StateTaken || s == StateKeyLost
+	return s == StateDisabled || s == StateStopped || s == StateConfirmHostKey || s == StateTaken || s == StateKeyLost
 }
 
 // Info is what the daemon says about its machine.
@@ -161,13 +171,17 @@ type Info struct {
 type Space struct {
 	ID uuid.UUID
 	Place
-	// Container is set for one, and nil for a machine reached over SSH.
+	// Container is set for one, and Workspace for a machine of Kibotos Cloud. Both
+	// are nil for a machine reached over SSH.
 	Container *Container
+	Workspace *Workspace
 	Enabled   bool
 	PublicKey string
 	CreatedAt time.Time
 
 	State State
+	// Resting says that it is disabled for as long as its agent is dormant.
+	Resting bool
 	// Problem says why the last try failed, RetryAt when the next one is.
 	Problem *Problem
 	RetryAt time.Time
@@ -197,6 +211,8 @@ type Options struct {
 	Daemon func(arch string) ([]byte, error)
 	// Keeper makes the Spaces that are containers; nil when there is none.
 	Keeper *keeper.Client
+	// Kibotos is the address of the API of Kibotos Cloud.
+	Kibotos string
 }
 
 // Manager keeps a connection to each Space.
@@ -205,10 +221,11 @@ type Manager struct {
 	// reload asks Run to look at which Spaces there are.
 	reload chan struct{}
 	// leaving asks it to look at what deleted Spaces have left.
-	leaving chan struct{}
+	leaving, leavingCloud chan struct{}
 
 	mu       sync.Mutex
 	kept     bool // a keeper has answered
+	clouds   *cloud
 	machines map[uuid.UUID]*machine
 	holds    map[hold]chan struct{} // closed when let go
 	// changed is closed and replaced at every change.
@@ -225,6 +242,14 @@ type machine struct {
 	// quit ends the loop: the Space is gone.
 	quit context.CancelFunc
 	live live
+
+	// The rest is for a machine that is stopped when nobody uses it (sleeps):
+	// how many do something there, when the last one did, and until when the
+	// database knows of that. wake has the loop see whether it is to start.
+	sleeps          bool
+	using           int
+	usedAt, notedAt time.Time
+	wake            chan struct{}
 }
 
 // live is the part of a Space's state that is not stored.
@@ -237,13 +262,14 @@ type live struct {
 	connectedAt time.Time
 	preparing   time.Time // since when
 	resting     bool      // stopped for as long as its agent is dormant
+	asleep      bool      // stopped until somebody uses it
 	conn        *connection
 }
 
 // New returns a Manager; Run connects.
 func New(o Options) *Manager {
 	return &Manager{
-		o: o, reload: make(chan struct{}, 1), leaving: make(chan struct{}, 1), machines: map[uuid.UUID]*machine{}, holds: map[hold]chan struct{}{}, changed: make(chan struct{}),
+		o: o, reload: make(chan struct{}, 1), leaving: make(chan struct{}, 1), leavingCloud: make(chan struct{}, 1), machines: map[uuid.UUID]*machine{}, holds: map[hold]chan struct{}{}, changed: make(chan struct{}),
 		// Another number than any from before a restart.
 		revision: o.Clock.Now().UnixMilli(),
 	}
@@ -288,14 +314,22 @@ func (m *Manager) kick(id uuid.UUID) {
 	m.notifyLocked()
 }
 
-// ContainerOf is what Docker calls a Space that is a container. It is empty for
-// any other.
-func (m *Manager) ContainerOf(ctx context.Context, id uuid.UUID) (string, error) {
+// Enter is how the user gets into a machine that nobody logs in to, since the core
+// has made it: a command that runs there what follows it, with a terminal. For a
+// container that is run on the computer that Letterati runs on, and for a machine of
+// Kibotos Cloud (cloud) wherever its program kibo is signed in. It is empty for any
+// other, and for one that is not there yet.
+func (m *Manager) Enter(ctx context.Context, id uuid.UUID) (command string, cloud bool, err error) {
 	_, c, err := m.load(ctx, id)
-	if err != nil || c.Container == nil {
-		return "", err
+	switch {
+	case err != nil:
+		return "", false, err
+	case c.Container != nil && c.Container.Name != "":
+		return "docker exec -it " + c.Container.Name, false, nil
+	case c.Kibotos != nil && c.Kibotos.ID != "":
+		return "kibo exec -it " + c.Kibotos.ID + " --", true, nil
 	}
-	return c.Container.Name, nil
+	return "", false, nil
 }
 
 // Spaces returns all there are, the oldest first.
@@ -342,10 +376,13 @@ func (m *Manager) space(row dbq.Space) (Space, error) {
 	l := m.now(row)
 	s := Space{
 		ID: row.ID, Place: Place{Name: row.Name, Host: c.Host, Port: c.Port, User: c.User}, Enabled: row.Enabled, PublicKey: c.PublicKey, CreatedAt: row.CreatedAt,
-		State: l.state, Problem: l.problem, RetryAt: l.retryAt, HostKeyFingerprint: fingerprint(c.HostKey), Info: l.info, ConnectedAt: l.connectedAt,
+		State: l.state, Resting: l.resting, Problem: l.problem, RetryAt: l.retryAt, HostKeyFingerprint: fingerprint(c.HostKey), Info: l.info, ConnectedAt: l.connectedAt,
 	}
 	if c.Container != nil {
 		s.Container = &Container{Name: c.Container.Name, PreparingSince: l.preparing}
+	}
+	if w := c.Kibotos; w != nil {
+		s.Workspace = &Workspace{ID: w.ID, Zone: w.Zone, Size: w.Size, Always: w.Always, PreparingSince: l.preparing}
 	}
 	if l.pending != nil {
 		s.HostKeyFingerprint, s.HostKeyChanged = l.pending.fingerprint, l.pending.changed
@@ -486,7 +523,7 @@ func (m *Manager) Update(ctx context.Context, id uuid.UUID, p Place) error {
 	ctx = context.WithoutCancel(ctx)
 	moved := false
 	err := m.modify(ctx, id, func(row *dbq.Space, c *config) (err error) {
-		if c.Container != nil {
+		if c.made() {
 			row.Name, err = checkName(p.Name)
 			return err
 		}
@@ -514,8 +551,8 @@ func (m *Manager) Update(ctx context.Context, id uuid.UUID, p Place) error {
 	return err
 }
 
-// SetEnabled connects or disconnects. Programs on a machine go on, but a
-// container is stopped, and starts again when it is enabled.
+// SetEnabled connects or disconnects. Programs on a machine go on, but one that the
+// core has made is stopped, and may start again when it is enabled.
 func (m *Manager) SetEnabled(ctx context.Context, id uuid.UUID, enabled bool) error {
 	err := m.modify(ctx, id, func(row *dbq.Space, _ *config) error {
 		row.Enabled = enabled
@@ -537,7 +574,7 @@ func (m *Manager) RenewKey(ctx context.Context, id uuid.UUID) (string, error) {
 		return "", err
 	}
 	err = m.modify(ctx, id, func(row *dbq.Space, c *config) error {
-		if c.Container != nil {
+		if c.made() {
 			return ErrKind
 		}
 		row.PrivateKey, c.PublicKey = m.o.Vault.Seal(sealName(id), private), public
@@ -562,7 +599,7 @@ func (m *Manager) ConfirmHostKey(ctx context.Context, id uuid.UUID, fingerprint 
 	}
 	m.mu.Unlock()
 	err := m.modify(ctx, id, func(_ *dbq.Space, c *config) error {
-		if c.Container != nil {
+		if c.made() {
 			return ErrKind
 		}
 		// The place may have changed since the host answered.

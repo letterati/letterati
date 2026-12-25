@@ -173,7 +173,7 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 }
 
 // tidySoon has what is left to end in a Space ended now: it may have connected
-// while it was given or taken back. A container that rested for the sake of the
+// while it was given or taken back. A machine that rested for the sake of the
 // agent that had it is looked at anew.
 func (m *Manager) tidySoon(space uuid.UUID) {
 	if conn, err := m.connection(space); err == nil {
@@ -186,6 +186,8 @@ func (m *Manager) tidySoon(space uuid.UUID) {
 	m.mu.Unlock()
 	if resting {
 		m.kick(space)
+	} else {
+		m.look(space) // where the machine is stopped, all has ended
 	}
 }
 
@@ -256,15 +258,15 @@ func (m *Manager) Revoke(ctx context.Context, space, agent uuid.UUID) error {
 // Delete forgets a Space, after it ended what agents run there, as Revoke
 // does. It reports whether the machine is free for another Space: when it is
 // not connected, its commands go on and it stays registered, since nobody is
-// left to change that. A container is taken away with all that is in it: not
-// cleaned means then that this is still to come.
+// left to change that. A machine that the core had made is deleted with all that is
+// in it: not cleaned means then that this is still to come.
 func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, err error) {
 	_, c, err := m.load(ctx, space)
 	if err != nil {
 		return false, fmt.Errorf("delete Space %s: %w", space, err)
 	}
 	list := func(ctx context.Context, q *dbq.Queries) ([]string, error) { return q.ListProcessesIn(ctx, space) }
-	if c.Container != nil {
+	if c.made() {
 		// They end with it.
 		list = func(context.Context, *dbq.Queries) ([]string, error) { return nil, nil }
 	}
@@ -274,13 +276,15 @@ func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, er
 		if err := q.KeepSpaceName(ctx, space); err != nil {
 			return err
 		}
+		if err := m.leave(ctx, q, space); err != nil {
+			return err
+		}
 		if err := q.DeleteSpace(ctx, space); err != nil {
 			return err
 		}
-		if c.Container != nil {
-			return q.LeaveContainer(ctx, dbq.LeaveContainerParams{SpaceID: space, Now: m.o.Clock.Now()})
+		if !c.made() {
+			cleaned = m.release(ctx, space, conn)
 		}
-		cleaned = m.release(ctx, space, conn)
 		return nil
 	})
 	// Also when it failed: the registration may be gone, and is taken again.
@@ -290,11 +294,16 @@ func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, er
 	if err != nil {
 		return false, fmt.Errorf("delete Space %s: %w", space, err)
 	}
-	if c.Container != nil {
+	if c.made() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), takeAwayWithin)
 		defer cancel()
 		// What fails here is tried again by Run.
-		if cleaned = m.takeAway(ctx, space) == nil; !cleaned {
+		if c.Container != nil {
+			cleaned = m.takeAway(ctx, space) == nil
+		} else {
+			cleaned = m.takeWorkspaceOf(ctx, space) == nil
+		}
+		if !cleaned {
 			m.Look()
 		}
 	}

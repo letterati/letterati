@@ -44,6 +44,32 @@ const (
 	// SpaceServiceRebuildSpaceProcedure is the fully-qualified name of the SpaceService's RebuildSpace
 	// RPC.
 	SpaceServiceRebuildSpaceProcedure = "/letterati.v1.SpaceService/RebuildSpace"
+	// SpaceServiceGetKibotosAccountProcedure is the fully-qualified name of the SpaceService's
+	// GetKibotosAccount RPC.
+	SpaceServiceGetKibotosAccountProcedure = "/letterati.v1.SpaceService/GetKibotosAccount"
+	// SpaceServiceSetKibotosAccountProcedure is the fully-qualified name of the SpaceService's
+	// SetKibotosAccount RPC.
+	SpaceServiceSetKibotosAccountProcedure = "/letterati.v1.SpaceService/SetKibotosAccount"
+	// SpaceServiceRemoveKibotosAccountProcedure is the fully-qualified name of the SpaceService's
+	// RemoveKibotosAccount RPC.
+	SpaceServiceRemoveKibotosAccountProcedure = "/letterati.v1.SpaceService/RemoveKibotosAccount"
+	// SpaceServiceListKibotosZonesProcedure is the fully-qualified name of the SpaceService's
+	// ListKibotosZones RPC.
+	SpaceServiceListKibotosZonesProcedure = "/letterati.v1.SpaceService/ListKibotosZones"
+	// SpaceServiceCreateKibotosSpaceProcedure is the fully-qualified name of the SpaceService's
+	// CreateKibotosSpace RPC.
+	SpaceServiceCreateKibotosSpaceProcedure = "/letterati.v1.SpaceService/CreateKibotosSpace"
+	// SpaceServiceStartSpaceProcedure is the fully-qualified name of the SpaceService's StartSpace RPC.
+	SpaceServiceStartSpaceProcedure = "/letterati.v1.SpaceService/StartSpace"
+	// SpaceServiceSetSpaceAlwaysOnProcedure is the fully-qualified name of the SpaceService's
+	// SetSpaceAlwaysOn RPC.
+	SpaceServiceSetSpaceAlwaysOnProcedure = "/letterati.v1.SpaceService/SetSpaceAlwaysOn"
+	// SpaceServiceReplaceSpaceMachineProcedure is the fully-qualified name of the SpaceService's
+	// ReplaceSpaceMachine RPC.
+	SpaceServiceReplaceSpaceMachineProcedure = "/letterati.v1.SpaceService/ReplaceSpaceMachine"
+	// SpaceServiceSetFirstMachineProcedure is the fully-qualified name of the SpaceService's
+	// SetFirstMachine RPC.
+	SpaceServiceSetFirstMachineProcedure = "/letterati.v1.SpaceService/SetFirstMachine"
 	// SpaceServiceUpdateSpaceProcedure is the fully-qualified name of the SpaceService's UpdateSpace
 	// RPC.
 	SpaceServiceUpdateSpaceProcedure = "/letterati.v1.SpaceService/UpdateSpace"
@@ -94,7 +120,30 @@ type SpaceServiceClient interface {
 	// directory stays, all else there is gone, and what runs there ends. The
 	// agents that have it are told when they next wake.
 	RebuildSpace(context.Context, *connect.Request[v1.RebuildSpaceRequest]) (*connect.Response[v1.RebuildSpaceResponse], error)
-	// UpdateSpace changes the name and the place; of a container only the name. At another host or port the
+	// GetKibotosAccount is the account that the machines of Kibotos Cloud are made
+	// with. The key is never told.
+	GetKibotosAccount(context.Context, *connect.Request[v1.GetKibotosAccountRequest]) (*connect.Response[v1.GetKibotosAccountResponse], error)
+	// SetKibotosAccount takes an API key, in place of the one before, once it is
+	// found to do what is needed; nothing is changed there for that.
+	SetKibotosAccount(context.Context, *connect.Request[v1.SetKibotosAccountRequest]) (*connect.Response[v1.SetKibotosAccountResponse], error)
+	// RemoveKibotosAccount forgets the key, unless machines are left there.
+	RemoveKibotosAccount(context.Context, *connect.Request[v1.RemoveKibotosAccountRequest]) (*connect.Response[v1.RemoveKibotosAccountResponse], error)
+	// ListKibotosZones asks Kibotos Cloud where machines can be made.
+	ListKibotosZones(context.Context, *connect.Request[v1.ListKibotosZonesRequest]) (*connect.Response[v1.ListKibotosZonesResponse], error)
+	// CreateKibotosSpace makes a machine of Kibotos Cloud. The call does not wait
+	// until it is there.
+	CreateKibotosSpace(context.Context, *connect.Request[v1.CreateKibotosSpaceRequest]) (*connect.Response[v1.CreateKibotosSpaceResponse], error)
+	// StartSpace starts such a machine that is stopped, as if it had been used now.
+	StartSpace(context.Context, *connect.Request[v1.StartSpaceRequest]) (*connect.Response[v1.StartSpaceResponse], error)
+	// SetSpaceAlwaysOn has such a machine run also when nobody uses it, or not.
+	SetSpaceAlwaysOn(context.Context, *connect.Request[v1.SetSpaceAlwaysOnRequest]) (*connect.Response[v1.SetSpaceAlwaysOnResponse], error)
+	// ReplaceSpaceMachine has another machine made for a Space whose problem is
+	// KIND_GONE. The files are lost, and the agents that have it are told.
+	ReplaceSpaceMachine(context.Context, *connect.Request[v1.ReplaceSpaceMachineRequest]) (*connect.Response[v1.ReplaceSpaceMachineResponse], error)
+	// SetFirstMachine chooses what an agent's machine is that comes with its first
+	// letter.
+	SetFirstMachine(context.Context, *connect.Request[v1.SetFirstMachineRequest]) (*connect.Response[v1.SetFirstMachineResponse], error)
+	// UpdateSpace changes the name and the place; of a machine that the core has made only the name. At another host or port the
 	// host's key has to be confirmed again. A command that runs at the place
 	// before goes on there.
 	UpdateSpace(context.Context, *connect.Request[v1.UpdateSpaceRequest]) (*connect.Response[v1.UpdateSpaceResponse], error)
@@ -102,7 +151,7 @@ type SpaceServiceClient interface {
 	// the user saw.
 	ConfirmHostKey(context.Context, *connect.Request[v1.ConfirmHostKeyRequest]) (*connect.Response[v1.ConfirmHostKeyResponse], error)
 	// SetSpaceEnabled connects or disconnects. Programs on the machine go on, but
-	// a container is stopped.
+	// one that the core has made is stopped.
 	SetSpaceEnabled(context.Context, *connect.Request[v1.SetSpaceEnabledRequest]) (*connect.Response[v1.SetSpaceEnabledResponse], error)
 	// RetrySpace tries to connect now.
 	RetrySpace(context.Context, *connect.Request[v1.RetrySpaceRequest]) (*connect.Response[v1.RetrySpaceResponse], error)
@@ -113,8 +162,8 @@ type SpaceServiceClient interface {
 	// there. Files on the machine stay. When it is not connected, nothing on
 	// the machine changes: the commands go on, and the user removes the file
 	// ~/.letterati/registration before the machine can be added again. A
-	// container is taken away with everything in it; when the keeper is away, as
-	// soon as that is back.
+	// machine that the core has made is deleted with everything in it; when the keeper
+	// or Kibotos Cloud is away, as soon as that is back.
 	DeleteSpace(context.Context, *connect.Request[v1.DeleteSpaceRequest]) (*connect.Response[v1.DeleteSpaceResponse], error)
 	// GrantSpace gives a Space to an agent that does not have it yet. The
 	// first one an agent has to itself becomes its main one.
@@ -168,6 +217,60 @@ func NewSpaceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+SpaceServiceRebuildSpaceProcedure,
 			connect.WithSchema(spaceServiceMethods.ByName("RebuildSpace")),
+			connect.WithClientOptions(opts...),
+		),
+		getKibotosAccount: connect.NewClient[v1.GetKibotosAccountRequest, v1.GetKibotosAccountResponse](
+			httpClient,
+			baseURL+SpaceServiceGetKibotosAccountProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("GetKibotosAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		setKibotosAccount: connect.NewClient[v1.SetKibotosAccountRequest, v1.SetKibotosAccountResponse](
+			httpClient,
+			baseURL+SpaceServiceSetKibotosAccountProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("SetKibotosAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		removeKibotosAccount: connect.NewClient[v1.RemoveKibotosAccountRequest, v1.RemoveKibotosAccountResponse](
+			httpClient,
+			baseURL+SpaceServiceRemoveKibotosAccountProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("RemoveKibotosAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		listKibotosZones: connect.NewClient[v1.ListKibotosZonesRequest, v1.ListKibotosZonesResponse](
+			httpClient,
+			baseURL+SpaceServiceListKibotosZonesProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("ListKibotosZones")),
+			connect.WithClientOptions(opts...),
+		),
+		createKibotosSpace: connect.NewClient[v1.CreateKibotosSpaceRequest, v1.CreateKibotosSpaceResponse](
+			httpClient,
+			baseURL+SpaceServiceCreateKibotosSpaceProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("CreateKibotosSpace")),
+			connect.WithClientOptions(opts...),
+		),
+		startSpace: connect.NewClient[v1.StartSpaceRequest, v1.StartSpaceResponse](
+			httpClient,
+			baseURL+SpaceServiceStartSpaceProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("StartSpace")),
+			connect.WithClientOptions(opts...),
+		),
+		setSpaceAlwaysOn: connect.NewClient[v1.SetSpaceAlwaysOnRequest, v1.SetSpaceAlwaysOnResponse](
+			httpClient,
+			baseURL+SpaceServiceSetSpaceAlwaysOnProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("SetSpaceAlwaysOn")),
+			connect.WithClientOptions(opts...),
+		),
+		replaceSpaceMachine: connect.NewClient[v1.ReplaceSpaceMachineRequest, v1.ReplaceSpaceMachineResponse](
+			httpClient,
+			baseURL+SpaceServiceReplaceSpaceMachineProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("ReplaceSpaceMachine")),
+			connect.WithClientOptions(opts...),
+		),
+		setFirstMachine: connect.NewClient[v1.SetFirstMachineRequest, v1.SetFirstMachineResponse](
+			httpClient,
+			baseURL+SpaceServiceSetFirstMachineProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("SetFirstMachine")),
 			connect.WithClientOptions(opts...),
 		),
 		updateSpace: connect.NewClient[v1.UpdateSpaceRequest, v1.UpdateSpaceResponse](
@@ -247,22 +350,31 @@ func NewSpaceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // spaceServiceClient implements SpaceServiceClient.
 type spaceServiceClient struct {
-	listSpaces       *connect.Client[v1.ListSpacesRequest, v1.ListSpacesResponse]
-	createSpace      *connect.Client[v1.CreateSpaceRequest, v1.CreateSpaceResponse]
-	createContainer  *connect.Client[v1.CreateContainerRequest, v1.CreateContainerResponse]
-	rebuildSpace     *connect.Client[v1.RebuildSpaceRequest, v1.RebuildSpaceResponse]
-	updateSpace      *connect.Client[v1.UpdateSpaceRequest, v1.UpdateSpaceResponse]
-	confirmHostKey   *connect.Client[v1.ConfirmHostKeyRequest, v1.ConfirmHostKeyResponse]
-	setSpaceEnabled  *connect.Client[v1.SetSpaceEnabledRequest, v1.SetSpaceEnabledResponse]
-	retrySpace       *connect.Client[v1.RetrySpaceRequest, v1.RetrySpaceResponse]
-	renewSpaceKey    *connect.Client[v1.RenewSpaceKeyRequest, v1.RenewSpaceKeyResponse]
-	deleteSpace      *connect.Client[v1.DeleteSpaceRequest, v1.DeleteSpaceResponse]
-	grantSpace       *connect.Client[v1.GrantSpaceRequest, v1.GrantSpaceResponse]
-	changeGrant      *connect.Client[v1.ChangeGrantRequest, v1.ChangeGrantResponse]
-	revokeSpace      *connect.Client[v1.RevokeSpaceRequest, v1.RevokeSpaceResponse]
-	setMainSpace     *connect.Client[v1.SetMainSpaceRequest, v1.SetMainSpaceResponse]
-	listSpaceActions *connect.Client[v1.ListSpaceActionsRequest, v1.ListSpaceActionsResponse]
-	getSpaceAction   *connect.Client[v1.GetSpaceActionRequest, v1.GetSpaceActionResponse]
+	listSpaces           *connect.Client[v1.ListSpacesRequest, v1.ListSpacesResponse]
+	createSpace          *connect.Client[v1.CreateSpaceRequest, v1.CreateSpaceResponse]
+	createContainer      *connect.Client[v1.CreateContainerRequest, v1.CreateContainerResponse]
+	rebuildSpace         *connect.Client[v1.RebuildSpaceRequest, v1.RebuildSpaceResponse]
+	getKibotosAccount    *connect.Client[v1.GetKibotosAccountRequest, v1.GetKibotosAccountResponse]
+	setKibotosAccount    *connect.Client[v1.SetKibotosAccountRequest, v1.SetKibotosAccountResponse]
+	removeKibotosAccount *connect.Client[v1.RemoveKibotosAccountRequest, v1.RemoveKibotosAccountResponse]
+	listKibotosZones     *connect.Client[v1.ListKibotosZonesRequest, v1.ListKibotosZonesResponse]
+	createKibotosSpace   *connect.Client[v1.CreateKibotosSpaceRequest, v1.CreateKibotosSpaceResponse]
+	startSpace           *connect.Client[v1.StartSpaceRequest, v1.StartSpaceResponse]
+	setSpaceAlwaysOn     *connect.Client[v1.SetSpaceAlwaysOnRequest, v1.SetSpaceAlwaysOnResponse]
+	replaceSpaceMachine  *connect.Client[v1.ReplaceSpaceMachineRequest, v1.ReplaceSpaceMachineResponse]
+	setFirstMachine      *connect.Client[v1.SetFirstMachineRequest, v1.SetFirstMachineResponse]
+	updateSpace          *connect.Client[v1.UpdateSpaceRequest, v1.UpdateSpaceResponse]
+	confirmHostKey       *connect.Client[v1.ConfirmHostKeyRequest, v1.ConfirmHostKeyResponse]
+	setSpaceEnabled      *connect.Client[v1.SetSpaceEnabledRequest, v1.SetSpaceEnabledResponse]
+	retrySpace           *connect.Client[v1.RetrySpaceRequest, v1.RetrySpaceResponse]
+	renewSpaceKey        *connect.Client[v1.RenewSpaceKeyRequest, v1.RenewSpaceKeyResponse]
+	deleteSpace          *connect.Client[v1.DeleteSpaceRequest, v1.DeleteSpaceResponse]
+	grantSpace           *connect.Client[v1.GrantSpaceRequest, v1.GrantSpaceResponse]
+	changeGrant          *connect.Client[v1.ChangeGrantRequest, v1.ChangeGrantResponse]
+	revokeSpace          *connect.Client[v1.RevokeSpaceRequest, v1.RevokeSpaceResponse]
+	setMainSpace         *connect.Client[v1.SetMainSpaceRequest, v1.SetMainSpaceResponse]
+	listSpaceActions     *connect.Client[v1.ListSpaceActionsRequest, v1.ListSpaceActionsResponse]
+	getSpaceAction       *connect.Client[v1.GetSpaceActionRequest, v1.GetSpaceActionResponse]
 }
 
 // ListSpaces calls letterati.v1.SpaceService.ListSpaces.
@@ -283,6 +395,51 @@ func (c *spaceServiceClient) CreateContainer(ctx context.Context, req *connect.R
 // RebuildSpace calls letterati.v1.SpaceService.RebuildSpace.
 func (c *spaceServiceClient) RebuildSpace(ctx context.Context, req *connect.Request[v1.RebuildSpaceRequest]) (*connect.Response[v1.RebuildSpaceResponse], error) {
 	return c.rebuildSpace.CallUnary(ctx, req)
+}
+
+// GetKibotosAccount calls letterati.v1.SpaceService.GetKibotosAccount.
+func (c *spaceServiceClient) GetKibotosAccount(ctx context.Context, req *connect.Request[v1.GetKibotosAccountRequest]) (*connect.Response[v1.GetKibotosAccountResponse], error) {
+	return c.getKibotosAccount.CallUnary(ctx, req)
+}
+
+// SetKibotosAccount calls letterati.v1.SpaceService.SetKibotosAccount.
+func (c *spaceServiceClient) SetKibotosAccount(ctx context.Context, req *connect.Request[v1.SetKibotosAccountRequest]) (*connect.Response[v1.SetKibotosAccountResponse], error) {
+	return c.setKibotosAccount.CallUnary(ctx, req)
+}
+
+// RemoveKibotosAccount calls letterati.v1.SpaceService.RemoveKibotosAccount.
+func (c *spaceServiceClient) RemoveKibotosAccount(ctx context.Context, req *connect.Request[v1.RemoveKibotosAccountRequest]) (*connect.Response[v1.RemoveKibotosAccountResponse], error) {
+	return c.removeKibotosAccount.CallUnary(ctx, req)
+}
+
+// ListKibotosZones calls letterati.v1.SpaceService.ListKibotosZones.
+func (c *spaceServiceClient) ListKibotosZones(ctx context.Context, req *connect.Request[v1.ListKibotosZonesRequest]) (*connect.Response[v1.ListKibotosZonesResponse], error) {
+	return c.listKibotosZones.CallUnary(ctx, req)
+}
+
+// CreateKibotosSpace calls letterati.v1.SpaceService.CreateKibotosSpace.
+func (c *spaceServiceClient) CreateKibotosSpace(ctx context.Context, req *connect.Request[v1.CreateKibotosSpaceRequest]) (*connect.Response[v1.CreateKibotosSpaceResponse], error) {
+	return c.createKibotosSpace.CallUnary(ctx, req)
+}
+
+// StartSpace calls letterati.v1.SpaceService.StartSpace.
+func (c *spaceServiceClient) StartSpace(ctx context.Context, req *connect.Request[v1.StartSpaceRequest]) (*connect.Response[v1.StartSpaceResponse], error) {
+	return c.startSpace.CallUnary(ctx, req)
+}
+
+// SetSpaceAlwaysOn calls letterati.v1.SpaceService.SetSpaceAlwaysOn.
+func (c *spaceServiceClient) SetSpaceAlwaysOn(ctx context.Context, req *connect.Request[v1.SetSpaceAlwaysOnRequest]) (*connect.Response[v1.SetSpaceAlwaysOnResponse], error) {
+	return c.setSpaceAlwaysOn.CallUnary(ctx, req)
+}
+
+// ReplaceSpaceMachine calls letterati.v1.SpaceService.ReplaceSpaceMachine.
+func (c *spaceServiceClient) ReplaceSpaceMachine(ctx context.Context, req *connect.Request[v1.ReplaceSpaceMachineRequest]) (*connect.Response[v1.ReplaceSpaceMachineResponse], error) {
+	return c.replaceSpaceMachine.CallUnary(ctx, req)
+}
+
+// SetFirstMachine calls letterati.v1.SpaceService.SetFirstMachine.
+func (c *spaceServiceClient) SetFirstMachine(ctx context.Context, req *connect.Request[v1.SetFirstMachineRequest]) (*connect.Response[v1.SetFirstMachineResponse], error) {
+	return c.setFirstMachine.CallUnary(ctx, req)
 }
 
 // UpdateSpace calls letterati.v1.SpaceService.UpdateSpace.
@@ -359,7 +516,30 @@ type SpaceServiceHandler interface {
 	// directory stays, all else there is gone, and what runs there ends. The
 	// agents that have it are told when they next wake.
 	RebuildSpace(context.Context, *connect.Request[v1.RebuildSpaceRequest]) (*connect.Response[v1.RebuildSpaceResponse], error)
-	// UpdateSpace changes the name and the place; of a container only the name. At another host or port the
+	// GetKibotosAccount is the account that the machines of Kibotos Cloud are made
+	// with. The key is never told.
+	GetKibotosAccount(context.Context, *connect.Request[v1.GetKibotosAccountRequest]) (*connect.Response[v1.GetKibotosAccountResponse], error)
+	// SetKibotosAccount takes an API key, in place of the one before, once it is
+	// found to do what is needed; nothing is changed there for that.
+	SetKibotosAccount(context.Context, *connect.Request[v1.SetKibotosAccountRequest]) (*connect.Response[v1.SetKibotosAccountResponse], error)
+	// RemoveKibotosAccount forgets the key, unless machines are left there.
+	RemoveKibotosAccount(context.Context, *connect.Request[v1.RemoveKibotosAccountRequest]) (*connect.Response[v1.RemoveKibotosAccountResponse], error)
+	// ListKibotosZones asks Kibotos Cloud where machines can be made.
+	ListKibotosZones(context.Context, *connect.Request[v1.ListKibotosZonesRequest]) (*connect.Response[v1.ListKibotosZonesResponse], error)
+	// CreateKibotosSpace makes a machine of Kibotos Cloud. The call does not wait
+	// until it is there.
+	CreateKibotosSpace(context.Context, *connect.Request[v1.CreateKibotosSpaceRequest]) (*connect.Response[v1.CreateKibotosSpaceResponse], error)
+	// StartSpace starts such a machine that is stopped, as if it had been used now.
+	StartSpace(context.Context, *connect.Request[v1.StartSpaceRequest]) (*connect.Response[v1.StartSpaceResponse], error)
+	// SetSpaceAlwaysOn has such a machine run also when nobody uses it, or not.
+	SetSpaceAlwaysOn(context.Context, *connect.Request[v1.SetSpaceAlwaysOnRequest]) (*connect.Response[v1.SetSpaceAlwaysOnResponse], error)
+	// ReplaceSpaceMachine has another machine made for a Space whose problem is
+	// KIND_GONE. The files are lost, and the agents that have it are told.
+	ReplaceSpaceMachine(context.Context, *connect.Request[v1.ReplaceSpaceMachineRequest]) (*connect.Response[v1.ReplaceSpaceMachineResponse], error)
+	// SetFirstMachine chooses what an agent's machine is that comes with its first
+	// letter.
+	SetFirstMachine(context.Context, *connect.Request[v1.SetFirstMachineRequest]) (*connect.Response[v1.SetFirstMachineResponse], error)
+	// UpdateSpace changes the name and the place; of a machine that the core has made only the name. At another host or port the
 	// host's key has to be confirmed again. A command that runs at the place
 	// before goes on there.
 	UpdateSpace(context.Context, *connect.Request[v1.UpdateSpaceRequest]) (*connect.Response[v1.UpdateSpaceResponse], error)
@@ -367,7 +547,7 @@ type SpaceServiceHandler interface {
 	// the user saw.
 	ConfirmHostKey(context.Context, *connect.Request[v1.ConfirmHostKeyRequest]) (*connect.Response[v1.ConfirmHostKeyResponse], error)
 	// SetSpaceEnabled connects or disconnects. Programs on the machine go on, but
-	// a container is stopped.
+	// one that the core has made is stopped.
 	SetSpaceEnabled(context.Context, *connect.Request[v1.SetSpaceEnabledRequest]) (*connect.Response[v1.SetSpaceEnabledResponse], error)
 	// RetrySpace tries to connect now.
 	RetrySpace(context.Context, *connect.Request[v1.RetrySpaceRequest]) (*connect.Response[v1.RetrySpaceResponse], error)
@@ -378,8 +558,8 @@ type SpaceServiceHandler interface {
 	// there. Files on the machine stay. When it is not connected, nothing on
 	// the machine changes: the commands go on, and the user removes the file
 	// ~/.letterati/registration before the machine can be added again. A
-	// container is taken away with everything in it; when the keeper is away, as
-	// soon as that is back.
+	// machine that the core has made is deleted with everything in it; when the keeper
+	// or Kibotos Cloud is away, as soon as that is back.
 	DeleteSpace(context.Context, *connect.Request[v1.DeleteSpaceRequest]) (*connect.Response[v1.DeleteSpaceResponse], error)
 	// GrantSpace gives a Space to an agent that does not have it yet. The
 	// first one an agent has to itself becomes its main one.
@@ -429,6 +609,60 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 		SpaceServiceRebuildSpaceProcedure,
 		svc.RebuildSpace,
 		connect.WithSchema(spaceServiceMethods.ByName("RebuildSpace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceGetKibotosAccountHandler := connect.NewUnaryHandler(
+		SpaceServiceGetKibotosAccountProcedure,
+		svc.GetKibotosAccount,
+		connect.WithSchema(spaceServiceMethods.ByName("GetKibotosAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceSetKibotosAccountHandler := connect.NewUnaryHandler(
+		SpaceServiceSetKibotosAccountProcedure,
+		svc.SetKibotosAccount,
+		connect.WithSchema(spaceServiceMethods.ByName("SetKibotosAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceRemoveKibotosAccountHandler := connect.NewUnaryHandler(
+		SpaceServiceRemoveKibotosAccountProcedure,
+		svc.RemoveKibotosAccount,
+		connect.WithSchema(spaceServiceMethods.ByName("RemoveKibotosAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceListKibotosZonesHandler := connect.NewUnaryHandler(
+		SpaceServiceListKibotosZonesProcedure,
+		svc.ListKibotosZones,
+		connect.WithSchema(spaceServiceMethods.ByName("ListKibotosZones")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceCreateKibotosSpaceHandler := connect.NewUnaryHandler(
+		SpaceServiceCreateKibotosSpaceProcedure,
+		svc.CreateKibotosSpace,
+		connect.WithSchema(spaceServiceMethods.ByName("CreateKibotosSpace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceStartSpaceHandler := connect.NewUnaryHandler(
+		SpaceServiceStartSpaceProcedure,
+		svc.StartSpace,
+		connect.WithSchema(spaceServiceMethods.ByName("StartSpace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceSetSpaceAlwaysOnHandler := connect.NewUnaryHandler(
+		SpaceServiceSetSpaceAlwaysOnProcedure,
+		svc.SetSpaceAlwaysOn,
+		connect.WithSchema(spaceServiceMethods.ByName("SetSpaceAlwaysOn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceReplaceSpaceMachineHandler := connect.NewUnaryHandler(
+		SpaceServiceReplaceSpaceMachineProcedure,
+		svc.ReplaceSpaceMachine,
+		connect.WithSchema(spaceServiceMethods.ByName("ReplaceSpaceMachine")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceSetFirstMachineHandler := connect.NewUnaryHandler(
+		SpaceServiceSetFirstMachineProcedure,
+		svc.SetFirstMachine,
+		connect.WithSchema(spaceServiceMethods.ByName("SetFirstMachine")),
 		connect.WithHandlerOptions(opts...),
 	)
 	spaceServiceUpdateSpaceHandler := connect.NewUnaryHandler(
@@ -513,6 +747,24 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 			spaceServiceCreateContainerHandler.ServeHTTP(w, r)
 		case SpaceServiceRebuildSpaceProcedure:
 			spaceServiceRebuildSpaceHandler.ServeHTTP(w, r)
+		case SpaceServiceGetKibotosAccountProcedure:
+			spaceServiceGetKibotosAccountHandler.ServeHTTP(w, r)
+		case SpaceServiceSetKibotosAccountProcedure:
+			spaceServiceSetKibotosAccountHandler.ServeHTTP(w, r)
+		case SpaceServiceRemoveKibotosAccountProcedure:
+			spaceServiceRemoveKibotosAccountHandler.ServeHTTP(w, r)
+		case SpaceServiceListKibotosZonesProcedure:
+			spaceServiceListKibotosZonesHandler.ServeHTTP(w, r)
+		case SpaceServiceCreateKibotosSpaceProcedure:
+			spaceServiceCreateKibotosSpaceHandler.ServeHTTP(w, r)
+		case SpaceServiceStartSpaceProcedure:
+			spaceServiceStartSpaceHandler.ServeHTTP(w, r)
+		case SpaceServiceSetSpaceAlwaysOnProcedure:
+			spaceServiceSetSpaceAlwaysOnHandler.ServeHTTP(w, r)
+		case SpaceServiceReplaceSpaceMachineProcedure:
+			spaceServiceReplaceSpaceMachineHandler.ServeHTTP(w, r)
+		case SpaceServiceSetFirstMachineProcedure:
+			spaceServiceSetFirstMachineHandler.ServeHTTP(w, r)
 		case SpaceServiceUpdateSpaceProcedure:
 			spaceServiceUpdateSpaceHandler.ServeHTTP(w, r)
 		case SpaceServiceConfirmHostKeyProcedure:
@@ -560,6 +812,42 @@ func (UnimplementedSpaceServiceHandler) CreateContainer(context.Context, *connec
 
 func (UnimplementedSpaceServiceHandler) RebuildSpace(context.Context, *connect.Request[v1.RebuildSpaceRequest]) (*connect.Response[v1.RebuildSpaceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.RebuildSpace is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) GetKibotosAccount(context.Context, *connect.Request[v1.GetKibotosAccountRequest]) (*connect.Response[v1.GetKibotosAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.GetKibotosAccount is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) SetKibotosAccount(context.Context, *connect.Request[v1.SetKibotosAccountRequest]) (*connect.Response[v1.SetKibotosAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.SetKibotosAccount is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) RemoveKibotosAccount(context.Context, *connect.Request[v1.RemoveKibotosAccountRequest]) (*connect.Response[v1.RemoveKibotosAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.RemoveKibotosAccount is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) ListKibotosZones(context.Context, *connect.Request[v1.ListKibotosZonesRequest]) (*connect.Response[v1.ListKibotosZonesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.ListKibotosZones is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) CreateKibotosSpace(context.Context, *connect.Request[v1.CreateKibotosSpaceRequest]) (*connect.Response[v1.CreateKibotosSpaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.CreateKibotosSpace is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) StartSpace(context.Context, *connect.Request[v1.StartSpaceRequest]) (*connect.Response[v1.StartSpaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.StartSpace is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) SetSpaceAlwaysOn(context.Context, *connect.Request[v1.SetSpaceAlwaysOnRequest]) (*connect.Response[v1.SetSpaceAlwaysOnResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.SetSpaceAlwaysOn is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) ReplaceSpaceMachine(context.Context, *connect.Request[v1.ReplaceSpaceMachineRequest]) (*connect.Response[v1.ReplaceSpaceMachineResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.ReplaceSpaceMachine is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) SetFirstMachine(context.Context, *connect.Request[v1.SetFirstMachineRequest]) (*connect.Response[v1.SetFirstMachineResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.SetFirstMachine is not implemented"))
 }
 
 func (UnimplementedSpaceServiceHandler) UpdateSpace(context.Context, *connect.Request[v1.UpdateSpaceRequest]) (*connect.Response[v1.UpdateSpaceResponse], error) {

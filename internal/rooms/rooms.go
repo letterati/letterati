@@ -441,11 +441,11 @@ func About(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, m ev
 	return note(ctx, tx, agent, events.New{RequestID: request, Kind: events.KindIM, Payload: m, At: now})
 }
 
-// Rebuilt tells an agent that a Space it has is another container now, by that
-// one's id, as About does.
-func Rebuilt(ctx context.Context, tx pgx.Tx, agent uuid.UUID, container, space string, now time.Time) error {
+// Rebuilt tells an agent that a Space it has is another machine now, by that one's
+// id, as About does. empty says that its files are gone too.
+func Rebuilt(ctx context.Context, tx pgx.Tx, agent uuid.UUID, machine, space string, empty bool, now time.Time) error {
 	return note(ctx, tx, agent, events.New{
-		RequestID: "rebuilt:" + agent.String() + ":" + container, Kind: events.KindRebuilt, Payload: events.Rebuilt{Space: space}, At: now,
+		RequestID: "rebuilt:" + agent.String() + ":" + machine, Kind: events.KindRebuilt, Payload: events.Rebuilt{Space: space, Empty: empty}, At: now,
 	})
 }
 

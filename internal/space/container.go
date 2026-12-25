@@ -121,16 +121,22 @@ func (m *Manager) Rebuild(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// GiveOwn gives an agent a container of its own as its main Space, along with
-// its first letter and in the same transaction. One that came with that letter
-// before it was written anew stays, and is called what the agent now is. Without
-// a keeper it does nothing. Look comes after the transaction.
+// GiveOwn gives an agent a machine of its own as its main Space, along with its
+// first letter and in the same transaction: a container, or where the user chose
+// so, one of Kibotos Cloud. One that came with that letter before it was written
+// anew stays, and is called what the agent now is. Where none can be made it does
+// nothing. Look comes after the transaction.
 func (m *Manager) GiveOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID, name string) error {
-	if m.o.Keeper == nil {
+	q := dbq.New(tx)
+	// Without an account, a container is what is chosen.
+	first, err := q.GetFirstMachine(ctx)
+	if err != nil {
+		return fmt.Errorf("read what a new agent's machine is: %w", err)
+	}
+	if first == kindContainer && m.o.Keeper == nil {
 		return nil
 	}
-	q := dbq.New(tx)
-	have, err := q.ListContainersOfLetter(ctx, agent)
+	have, err := q.ListMachinesOfLetter(ctx, agent)
 	if err != nil {
 		return fmt.Errorf("look for the machine of agent %s: %w", agent, err)
 	}
@@ -142,9 +148,12 @@ func (m *Manager) GiveOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID, name 
 	for i := 1; ; i++ {
 		called := numbered(name, i)
 		var n int64
-		if len(have) > 0 {
+		switch {
+		case len(have) > 0:
 			n, err = q.RenameSpaceIfFree(ctx, dbq.RenameSpaceIfFreeParams{ID: id, Name: called})
-		} else {
+		case first == kindKibotos:
+			n, err = insertWorkspace(ctx, q, id, called, workspace{Size: UsualSize, Letter: agent}, m.o.Clock.Now())
+		default:
 			n, err = insertContainer(ctx, q, id, called, container{Letter: agent}, m.o.Clock.Now())
 		}
 		if err != nil {
@@ -176,15 +185,15 @@ func numbered(name string, n int) string {
 }
 
 // TakeOwn takes back what GiveOwn gave, with a letter that nobody has read. A
-// container the user has put to another use since stays theirs.
+// machine the user has put to another use since stays theirs.
 func (m *Manager) TakeOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID) error {
 	q := dbq.New(tx)
-	have, err := q.ListContainersOfLetter(ctx, agent)
+	have, err := q.ListMachinesOfLetter(ctx, agent)
 	if err != nil {
 		return fmt.Errorf("look for the machine of agent %s: %w", agent, err)
 	}
 	for _, id := range have {
-		if err := q.LeaveContainer(ctx, dbq.LeaveContainerParams{SpaceID: id, Now: m.o.Clock.Now()}); err != nil {
+		if err := m.leave(ctx, q, id); err != nil {
 			return err
 		}
 		if err := q.DeleteSpace(ctx, id); err != nil {
@@ -194,9 +203,31 @@ func (m *Manager) TakeOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID) error
 	return nil
 }
 
+// leave writes down what a Space that is being deleted leaves: a machine that the
+// core had made, which is to be deleted too. The Space must be locked, or nobody
+// else know of it.
+func (m *Manager) leave(ctx context.Context, q *dbq.Queries, id uuid.UUID) error {
+	row, err := lockSpace(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	c, err := decode(row)
+	if err != nil {
+		return err
+	}
+	now := m.o.Clock.Now()
+	switch w := c.Kibotos; {
+	case c.Container != nil:
+		return q.LeaveContainer(ctx, dbq.LeaveContainerParams{SpaceID: id, Now: now})
+	case w != nil && (w.Request != "" || w.ID != ""):
+		return q.LeaveWorkspace(ctx, dbq.LeaveWorkspaceParams{SpaceID: id, WorkspaceID: w.ID, AccountID: w.Account, Now: now})
+	}
+	return nil
+}
+
 // Look has the Manager see what has changed in the database.
 func (m *Manager) Look() {
-	for _, c := range []chan struct{}{m.reload, m.leaving} {
+	for _, c := range []chan struct{}{m.reload, m.leaving, m.leavingCloud} {
 		select {
 		case c <- struct{}{}:
 		default:
@@ -283,7 +314,7 @@ func (m *Manager) arrived(ctx context.Context, id uuid.UUID, now keeper.Machine)
 			return err
 		}
 		for _, g := range grants {
-			if err := rooms.Rebuilt(ctx, tx, g.AgentID, now.ID, row.Name, m.o.Clock.Now()); err != nil {
+			if err := rooms.Rebuilt(ctx, tx, g.AgentID, now.ID, row.Name, false, m.o.Clock.Now()); err != nil {
 				return err
 			}
 		}
@@ -339,15 +370,17 @@ func (a *containerAccess) close()                { a.once.Do(func() { close(a.go
 
 // Follow has the Spaces of an agent, as ListSpacesOf gives them, see at once that
 // the user has parted from it for a time, or has met it again. Meanwhile it runs no
-// command anywhere, and the containers it has to itself are stopped. That is found
+// command anywhere, and the machines it has to itself that the core has made are stopped. That is found
 // out from the grant and the agent in every round (IsResting), and is none of the
 // user's own doing: one they have disabled stays so.
 func (m *Manager) Follow(all []dbq.ListSpacesOfRow) {
 	for _, one := range all {
 		if conn, err := m.connection(one.Space.ID); err == nil {
 			conn.check()
-		} else if one.Space.Kind == kindContainer && Mode(one.SpaceGrant.Mode) == Exclusive {
+		} else if one.Space.Kind != kindSSH && Mode(one.SpaceGrant.Mode) == Exclusive {
 			m.kick(one.Space.ID)
+		} else {
+			m.look(one.Space.ID)
 		}
 	}
 }

@@ -69,6 +69,22 @@ const (
 	ProblemImage  ProblemKind = "image"
 	ProblemRoom   ProblemKind = "room"
 	ProblemDocker ProblemKind = "docker"
+	// The rest is about a machine of Kibotos Cloud. ProblemAPIKey means that the key
+	// is not accepted, ProblemPermission that it may not do what is needed, and
+	// ProblemLimit that the organisation has reached a limit or may not go on.
+	ProblemAPIKey     ProblemKind = "api_key"
+	ProblemPermission ProblemKind = "permission"
+	ProblemLimit      ProblemKind = "limit"
+	// ProblemCapacity means that there is no room in the zone, or that it is closed.
+	ProblemCapacity ProblemKind = "capacity"
+	// ProblemCloud means that Kibotos Cloud does not answer, or not now.
+	ProblemCloud ProblemKind = "cloud"
+	// ProblemGone means that there is no such machine any more, or that this key
+	// does not see it. Nothing is made in its place unless the user wants it.
+	ProblemGone ProblemKind = "gone"
+	// ProblemFailed means that the machine does not start or that Kibotos Cloud
+	// refuses, for another reason.
+	ProblemFailed ProblemKind = "failed"
 )
 
 // Problem is why a Space did not connect.
@@ -76,6 +92,15 @@ type Problem struct {
 	Kind ProblemKind
 	// Detail is what the system or the machine said.
 	Detail string
+}
+
+// lasts says that it does not pass quickly by itself.
+func (p *Problem) lasts() bool {
+	switch p.Kind {
+	case ProblemAPIKey, ProblemPermission, ProblemLimit, ProblemCapacity, ProblemGone, ProblemFailed:
+		return true
+	}
+	return false
 }
 
 func (p *Problem) Error() string { return string(p.Kind) + ": " + p.Detail }
@@ -136,6 +161,7 @@ func (m *Manager) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	wg.Go(func() { m.runKeeper(ctx) })
+	wg.Go(func() { m.runLeaving(ctx) })
 	for {
 		rows, err := dbq.New(m.o.Pool).ListSpaces(ctx)
 		if err == nil {
@@ -168,7 +194,7 @@ func (m *Manager) track(ctx context.Context, wg *sync.WaitGroup, rows []dbq.Spac
 			continue
 		}
 		own, quit := context.WithCancel(ctx)
-		mc := &machine{interrupt: func() {}, quit: quit, live: live{state: StateConnecting}}
+		mc := &machine{interrupt: func() {}, quit: quit, live: live{state: StateConnecting}, sleeps: row.Kind == kindKibotos, wake: make(chan struct{}, 1)}
 		m.machines[row.ID] = mc
 		wg.Go(func() { m.keep(own, row.ID, mc) })
 	}
@@ -197,11 +223,14 @@ func (m *Manager) keep(ctx context.Context, id uuid.UUID, mc *machine) {
 			retry = firstRetry
 		}
 		if err != nil && round.Err() == nil {
-			m.o.Log.Warn("space connection", "space", id, "err", err, "retry_in", retry)
 			why, ok := errors.AsType[*Problem](err)
 			if !ok {
 				why = &Problem{Kind: ProblemOther}
 			}
+			if why.lasts() {
+				retry = lastRetry
+			}
+			m.o.Log.Warn("space connection", "space", id, "err", err, "retry_in", retry)
 			if why.Kind == ProblemKeeper && m.o.Keeper != nil {
 				m.setIn(round, mc, live{state: StateFailed, problem: why})
 				m.awaitKeeper(round)
@@ -265,11 +294,17 @@ func (m *Manager) round(ctx context.Context, id uuid.UUID, mc *machine) error {
 		if c.Container != nil {
 			m.stopContainer(ctx, id)
 		}
+		if c.Kibotos != nil {
+			return m.roundWorkspace(ctx, id, mc, *c.Kibotos, true, stand)
+		}
 		<-ctx.Done()
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if c.Kibotos != nil {
+		return m.roundWorkspace(ctx, id, mc, *c.Kibotos, false, stand)
 	}
 	m.setIn(ctx, mc, live{state: StateConnecting})
 	if c.Container != nil {
@@ -379,6 +414,9 @@ func (m *Manager) stay(ctx context.Context, id uuid.UUID, mc *machine, a access,
 			// Only now, so that its commands were ended and did not get lost.
 			if resting, err := dbq.New(m.o.Pool).IsResting(ctx, id); err == nil && resting {
 				return nil // to the next round, which stops it
+			}
+			if w, ok := a.(*workspaceAccess); ok && !w.goesOn(ctx) {
+				return nil // likewise
 			}
 		}
 	}

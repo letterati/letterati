@@ -4,8 +4,9 @@ package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
 
-// SpaceService is about the Spaces: machines on which agents run programs, and
-// containers beside the core that are as good as one. The user connects or
+// SpaceService is about the Spaces: machines on which agents run programs,
+// containers beside the core that are as good as one, and machines of Kibotos Cloud.
+// The user connects or
 // makes one, and gives it to an agent for its own or lets some
 // use it. WatchResponse.spaces tells when to ask again.
 //
@@ -24,7 +25,32 @@ service SpaceService {
   // directory stays, all else there is gone, and what runs there ends. The
   // agents that have it are told when they next wake.
   rpc RebuildSpace(RebuildSpaceRequest) returns (RebuildSpaceResponse);
-  // UpdateSpace changes the name and the place; of a container only the name. At another host or port the
+
+  // GetKibotosAccount is the account that the machines of Kibotos Cloud are made
+  // with. The key is never told.
+  rpc GetKibotosAccount(GetKibotosAccountRequest) returns (GetKibotosAccountResponse);
+  // SetKibotosAccount takes an API key, in place of the one before, once it is
+  // found to do what is needed; nothing is changed there for that.
+  rpc SetKibotosAccount(SetKibotosAccountRequest) returns (SetKibotosAccountResponse);
+  // RemoveKibotosAccount forgets the key, unless machines are left there.
+  rpc RemoveKibotosAccount(RemoveKibotosAccountRequest) returns (RemoveKibotosAccountResponse);
+  // ListKibotosZones asks Kibotos Cloud where machines can be made.
+  rpc ListKibotosZones(ListKibotosZonesRequest) returns (ListKibotosZonesResponse);
+  // CreateKibotosSpace makes a machine of Kibotos Cloud. The call does not wait
+  // until it is there.
+  rpc CreateKibotosSpace(CreateKibotosSpaceRequest) returns (CreateKibotosSpaceResponse);
+  // StartSpace starts such a machine that is stopped, as if it had been used now.
+  rpc StartSpace(StartSpaceRequest) returns (StartSpaceResponse);
+  // SetSpaceAlwaysOn has such a machine run also when nobody uses it, or not.
+  rpc SetSpaceAlwaysOn(SetSpaceAlwaysOnRequest) returns (SetSpaceAlwaysOnResponse);
+  // ReplaceSpaceMachine has another machine made for a Space whose problem is
+  // KIND_GONE. The files are lost, and the agents that have it are told.
+  rpc ReplaceSpaceMachine(ReplaceSpaceMachineRequest) returns (ReplaceSpaceMachineResponse);
+  // SetFirstMachine chooses what an agent's machine is that comes with its first
+  // letter.
+  rpc SetFirstMachine(SetFirstMachineRequest) returns (SetFirstMachineResponse);
+
+  // UpdateSpace changes the name and the place; of a machine that the core has made only the name. At another host or port the
   // host's key has to be confirmed again. A command that runs at the place
   // before goes on there.
   rpc UpdateSpace(UpdateSpaceRequest) returns (UpdateSpaceResponse);
@@ -32,7 +58,7 @@ service SpaceService {
   // the user saw.
   rpc ConfirmHostKey(ConfirmHostKeyRequest) returns (ConfirmHostKeyResponse);
   // SetSpaceEnabled connects or disconnects. Programs on the machine go on, but
-  // a container is stopped.
+  // one that the core has made is stopped.
   rpc SetSpaceEnabled(SetSpaceEnabledRequest) returns (SetSpaceEnabledResponse);
   // RetrySpace tries to connect now.
   rpc RetrySpace(RetrySpaceRequest) returns (RetrySpaceResponse);
@@ -43,8 +69,8 @@ service SpaceService {
   // there. Files on the machine stay. When it is not connected, nothing on
   // the machine changes: the commands go on, and the user removes the file
   // ~/.letterati/registration before the machine can be added again. A
-  // container is taken away with everything in it; when the keeper is away, as
-  // soon as that is back.
+  // machine that the core has made is deleted with everything in it; when the keeper
+  // or Kibotos Cloud is away, as soon as that is back.
   rpc DeleteSpace(DeleteSpaceRequest) returns (DeleteSpaceResponse);
 
   // GrantSpace gives a Space to an agent that does not have it yet. The
@@ -93,6 +119,32 @@ message Space {
   int32 ending = 13;
   // Set for one that is a container. It has no host, port, user or keys.
   Container container = 14;
+  // Set for a machine of Kibotos Cloud, which has none of those either.
+  KibotosMachine kibotos = 15;
+  // It is SPACE_STATE_DISABLED only for as long as the agent that has it to itself
+  // is parted from the user.
+  bool resting = 16;
+}
+
+// KibotosMachine is a Workspace of Kibotos Cloud.
+message KibotosMachine {
+  // Kibotos' id of it; empty until it is there.
+  string workspace_id = 1;
+  // Empty until it is there, when none was chosen.
+  string zone = 2;
+  MachineSize size = 3;
+  // It runs also when nobody uses it.
+  bool always_on = 4;
+  // Only in SPACE_STATE_PREPARING.
+  google.protobuf.Timestamp preparing_since = 5;
+}
+
+// MachineSize is how big a machine is. What is 0 in a request is as usual: 2, 4096
+// and 20480.
+message MachineSize {
+  int32 cpus = 1;
+  int32 memory_mib = 2;
+  int32 disk_mib = 3;
 }
 
 // Container is one on the computer the core runs on.
@@ -127,8 +179,13 @@ enum SpaceState {
   SPACE_STATE_CONNECTED = 6;
   // Waits for the next try.
   SPACE_STATE_FAILED = 7;
-  // A container is being made or started. Fetching its image may take minutes.
+  // A container is being made or started, whose image may take minutes to fetch, or
+  // a machine of Kibotos Cloud is being made.
   SPACE_STATE_PREPARING = 8;
+  // The next two are of a machine of Kibotos Cloud. This one is stopped, or about to
+  // be, and starts by itself when somebody uses it.
+  SPACE_STATE_STOPPED = 9;
+  SPACE_STATE_STARTING = 10;
 }
 
 message ConnectionProblem {
@@ -163,6 +220,21 @@ message ConnectionProblem {
     KIND_ROOM = 12;
     // Docker does not do what it is asked to.
     KIND_DOCKER = 13;
+    // The rest is about a machine of Kibotos Cloud. The API key is not accepted.
+    KIND_API_KEY = 14;
+    // The API key may not do what is needed.
+    KIND_PERMISSION = 15;
+    // The organisation has reached a limit, or may not go on.
+    KIND_LIMIT = 16;
+    // There is no room in the zone, or it is closed.
+    KIND_CAPACITY = 17;
+    // Kibotos Cloud does not answer, or not now.
+    KIND_CLOUD = 18;
+    // The machine is not there, as far as this API key can see. Nothing was
+    // changed. ReplaceSpaceMachine makes another.
+    KIND_GONE = 19;
+    // The machine does not start, or Kibotos Cloud refuses.
+    KIND_FAILED = 20;
   }
   Kind kind = 1;
   // What the system or the machine said, in its own words.
@@ -262,6 +334,21 @@ message SpaceError {
     // A command there could not be ended, so nobody lost the Space.
     KIND_STILL_RUNNING = 13;
     KIND_NO_AGENT = 14;
+    // There is no account with Kibotos Cloud.
+    KIND_NO_ACCOUNT = 15;
+    // The API key is not valid any more, or never was: Kibotos Cloud does not say
+    // which.
+    KIND_API_KEY = 16;
+    // The API key lacks the permission workspaces:read, or workspaces:write.
+    KIND_API_KEY_READ = 17;
+    KIND_API_KEY_WRITE = 18;
+    // Kibotos Cloud does not answer.
+    KIND_CLOUD_AWAY = 19;
+    // Machines are left in the account.
+    KIND_ACCOUNT_IN_USE = 20;
+    KIND_SIZE = 21;
+    // The machine is there, or nobody knows, so that none is made in its place.
+    KIND_NOT_GONE = 22;
   }
   Kind kind = 1;
 }
@@ -273,7 +360,91 @@ message ListSpacesResponse {
   repeated Space spaces = 1;
   // Whether the core can make containers.
   bool containers = 2;
+  // Whether there is an account with Kibotos Cloud.
+  bool kibotos = 3;
+  FirstMachine first_machine = 4;
 }
+
+// FirstMachine is what an agent's machine is that comes with its first letter.
+enum FirstMachine {
+  FIRST_MACHINE_UNSPECIFIED = 0;
+  FIRST_MACHINE_CONTAINER = 1;
+  // Only while there is an account.
+  FIRST_MACHINE_KIBOTOS = 2;
+}
+
+message GetKibotosAccountRequest {}
+
+message GetKibotosAccountResponse {
+  // When the key was entered; unset without an account.
+  google.protobuf.Timestamp connected_at = 1;
+  // How many Spaces have a machine there, and how many machines of deleted Spaces
+  // are still to be deleted. The account stays until there are none.
+  int32 spaces = 2;
+  int32 leaving = 3;
+}
+
+message SetKibotosAccountRequest {
+  string api_key = 1;
+}
+
+message SetKibotosAccountResponse {}
+
+message RemoveKibotosAccountRequest {}
+
+message RemoveKibotosAccountResponse {}
+
+message ListKibotosZonesRequest {}
+
+message ListKibotosZonesResponse {
+  repeated KibotosZone zones = 1;
+}
+
+message KibotosZone {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  // Where a machine is made when no zone is chosen.
+  bool default = 4;
+  // No new machines are made there.
+  bool closed = 5;
+}
+
+message CreateKibotosSpaceRequest {
+  string name = 1;
+  // Empty for the default one.
+  string zone = 2;
+  MachineSize size = 3;
+}
+
+message CreateKibotosSpaceResponse {
+  string space_id = 1;
+}
+
+message StartSpaceRequest {
+  string space_id = 1;
+}
+
+message StartSpaceResponse {}
+
+message SetSpaceAlwaysOnRequest {
+  string space_id = 1;
+  bool always_on = 2;
+}
+
+message SetSpaceAlwaysOnResponse {}
+
+message ReplaceSpaceMachineRequest {
+  string space_id = 1;
+}
+
+message ReplaceSpaceMachineResponse {}
+
+message SetFirstMachineRequest {
+  FirstMachine first_machine = 1;
+}
+
+message SetFirstMachineResponse {}
 
 message CreateSpaceRequest {
   SpacePlace place = 1;
@@ -338,7 +509,7 @@ message DeleteSpaceRequest {
 
 message DeleteSpaceResponse {
   // Whether the machine was reached: its commands are ended, and it can be
-  // added again. Of a container, whether it is gone already.
+  // added again. Of a machine that the core has made, whether it is gone already.
   bool cleaned = 1;
 }
 
