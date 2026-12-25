@@ -8,7 +8,7 @@ import { connected } from "./openrouter"
 import { session } from "./session"
 import { telegram } from "./telegram"
 
-// Ferney is there. One service at a time turns recordings into words.
+// Ferney and Voltaire are there. One service at a time turns recordings into words.
 test.describe.configure({ mode: "serial" })
 
 test.beforeEach(({ page }) => {
@@ -22,11 +22,11 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const said = (page: Page, text: string) =>
   page.getByRole("log").getByRole("article").filter({ hasText: text })
 
-async function ferney(page: Page) {
+async function chat(page: Page, name: string) {
   await page.goto("/")
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: /^Ferney/ })
+    .getByRole("link", { name: new RegExp(`^${name}`) })
     .click()
   await expect(box(page)).toBeVisible()
 }
@@ -36,7 +36,7 @@ async function begun(page: Page) {
   const provider = await connected(page)
   const service = await ears()
   await ask(page, "Connect", { provider: "openai", key: "sk-test", baseUrl: service.url })
-  await ferney(page)
+  await chat(page, "Ferney")
   await expect(button(page, "Speak")).toBeVisible()
   return {
     provider,
@@ -58,7 +58,7 @@ async function speak(page: Page) {
 
 test("the user chooses who turns recordings into words", async ({ page }) => {
   const provider = await connected(page)
-  await ferney(page)
+  await chat(page, "Ferney")
   await expect(button(page, "Add files")).toBeVisible()
   await expect(button(page, "Speak")).toHaveCount(0)
   await page.goto("/admin/models")
@@ -74,7 +74,7 @@ test("the user chooses who turns recordings into words", async ({ page }) => {
   await expect(page.getByRole("option")).toHaveText(["None", /^gpt-transcribe/])
   await page.getByRole("option", { name: "None" }).click()
   await expect(page.getByText(/^Voice messages stay files/)).toBeVisible()
-  await ferney(page)
+  await chat(page, "Ferney")
   await expect(button(page, "Add files")).toBeVisible()
   await expect(button(page, "Speak")).toHaveCount(0)
 
@@ -169,7 +169,7 @@ test("a recording can be dropped, fail, and be tried again", async ({ page }) =>
   await expect(box(page)).toHaveValue("")
   await expect(button(page, "Speak")).toBeEnabled()
   release()
-  await ferney(page)
+  await chat(page, "Ferney")
   await expect(box(page)).toHaveValue("Kept. It rains.")
   await box(page).fill("")
   await close()
@@ -195,13 +195,13 @@ test("why the browser does not record", async ({ page, playwright, baseURL }) =>
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream=deny"],
   })
   const other = await strict.newPage({ baseURL, storageState: session, reducedMotion: "reduce" })
-  await ferney(other)
+  await chat(other, "Ferney")
   await button(other, "Speak").click()
   await expect(other.getByRole("alert")).toContainText("Allow it in the site settings")
   await strict.close()
 
   await page.addInitScript(() => Object.defineProperty(window, "isSecureContext", { value: false }))
-  await ferney(page)
+  await chat(page, "Ferney")
   await button(page, "Speak").click()
   await expect(page.getByRole("alert")).toContainText("an address that begins with https://")
   await close()
@@ -211,8 +211,12 @@ test("a voice message can be heard again, with its words below", async ({ page }
   const { provider, service, close } = await begun(page)
   // Not the bot of the other tests, whose messages are numbered as these are.
   const token = "234567:made-up-for-this-test"
-  const there = await telegram(token, { id: 234567, name: "Ferney’s bot", user: "ferney_test_bot" })
-  await administer(page, "Ferney")
+  const there = await telegram(token, {
+    id: 234567,
+    name: "Voltaire’s bot",
+    user: "voltaire_test_bot",
+  })
+  await administer(page, "Voltaire")
   await page.getByRole("link", { name: "Messaging" }).click()
   const part = page.getByRole("region", { name: "Telegram" })
   await part.getByLabel("Token").fill(token)
@@ -222,7 +226,7 @@ test("a voice message can be heard again, with its words below", async ({ page }
   const code = new URL((await link.getAttribute("href"))!).searchParams.get("start")
   there.write(`/start ${code}`)
   await expect(part.getByText("Kim (@kim_7)")).toBeVisible()
-  await ferney(page)
+  await chat(page, "Voltaire")
 
   const voice = readFileSync("e2e/voice.ogg")
   service.will({ words: "The lake is as smooth as glass." })
@@ -260,7 +264,7 @@ test("a voice message can be heard again, with its words below", async ({ page }
   await expect(said(page, "I could not hear that.")).toBeVisible({ timeout: 15_000 })
   expect(provider.shown()).toContain("not transcribed: the service refused the key")
 
-  await administer(page, "Ferney")
+  await administer(page, "Voltaire")
   await page.getByRole("link", { name: "Messaging" }).click()
   await part.getByRole("button", { name: "Disconnect" }).click()
   await part.getByRole("button", { name: "Disconnect Telegram" }).click()
@@ -286,7 +290,7 @@ test("on a phone", async ({ page: other, browser, baseURL }) => {
     reducedMotion: "reduce",
   })
   const page = await phone.newPage()
-  await ferney(page)
+  await chat(page, "Voltaire")
   expect(await small(page.locator("form"))).toEqual([])
   const player = page.getByRole("group", { name: "Voice message" }).last()
   expect(await small(player)).toEqual([])
