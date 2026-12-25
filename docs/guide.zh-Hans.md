@@ -47,6 +47,12 @@ Agent 会在那里重新得到容器，里面是空的；容器里的东西和�
 
 写第一封信时就能连接，也可以到“设置 → 管理后台 → 模型”里连接：可以用 ChatGPT 订阅，可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥，也可以填地址连接任何兼容 OpenAI Chat Completions API 的服务，比如 Ollama、vLLM 或 DeepSeek。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。只要有来自 ChatGPT、OpenAI、Gemini 或 OpenRouter 的模型，Agent 不需要 Space 也能搜索网页：用你在同一页“搜索”里选的模型，没有选就用它自己对话的那个。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
 
+## 说话
+
+对 Agent 可以说话，不只是打字：在 Telegram、飞书或 Lark 里发语音消息，或者按输入框旁的麦克风，看过转出来的文字再寄出。**录音会发给“模型”那一页的“语音转文字”里选用的服务**，不发给别人。一起发过去的还有在场的 Agent 的名字、它们对你的称呼，以及你或 Agent 给聊天室起的名字，好让这些字不写错。没有选过时，连着 Gemini 就用 Gemini，否则用 OpenAI。也可以选用兼容 OpenAI 音频转写 API 的服务，比如自己搭的 Whisper；或者不用，那样语音消息就只是一个文件。
+
+语音消息留在对话里，可以重听。在浏览器里录的音，Letterati 只留下文字。浏览器只在 HTTPS 页面上录音，在同一台电脑上用 `localhost` 打开也可以。
+
 ## 文件
 
 你和 Agent 互相发的文件，存在 Compose 一起启动的对象存储里，在 `storage-data` 卷上；`postgres-data` 上的数据库只记着有哪些文件。一个文件最大 1 GB。要改大小，或者换成别的支持 S3 的存储，改 [`letterati.toml`](../letterati.toml) 里的 `[storage]`；换了别的存储，那里的文件要在那里备份。

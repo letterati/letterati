@@ -47,6 +47,12 @@ Take the database and the files from the same backup. A file that only the datab
 
 Connect one with the first letter, or under Settings → Administration → Models: with a ChatGPT subscription, with an API key from Anthropic, OpenAI, Gemini or OpenRouter, or by the address of any server that speaks OpenAI's Chat Completions API, such as Ollama, vLLM or DeepSeek. For one on the same computer write `host.docker.internal` where you would write `localhost`, and have it listen on more than 127.0.0.1. Its models have to be able to call tools. Agents can search the web, with or without a Space, as soon as a model from ChatGPT, OpenAI, Gemini or OpenRouter is there to do it for them: the one you choose under Search on the same page, or else the one they talk with. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
 
+## Speaking
+
+You can speak to an agent instead of writing: with a voice message in Telegram, Feishu or Lark, or with the microphone beside the box you write in, where you look over the words before you send them. **What you record is sent to the service chosen under Voice to text on the page of the models**, and to nobody else. Along with it go the names of the agents there, what they call you and the name you or an agent gave the room, so that they are spelled right. Until you choose, the service is Gemini if that is connected, or else OpenAI. You can also have it done by a server that speaks OpenAI's audio transcription API, such as a Whisper of your own, or by none: then a voice message is only a file.
+
+A voice message stays in the conversation, to be heard again. Of what you record in the browser Letterati keeps only the words. Browsers record only over HTTPS, or at `localhost` on the same computer.
+
 ## Files
 
 What you and your agents send each other is kept in an object storage that Compose starts beside the core, on the `storage-data` volume; the database on `postgres-data` knows only which files there are. One file may have 1 GB. Under `[storage]` in [`letterati.toml`](../letterati.toml) you change that, or name another storage that speaks S3; what is there, you back up there.

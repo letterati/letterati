@@ -209,8 +209,9 @@ test("why the browser does not record", async ({ page, playwright, baseURL }) =>
 
 test("a voice message can be heard again, with its words below", async ({ page }) => {
   const { provider, service, close } = await begun(page)
-  const token = "123456:made-up-for-this-test"
-  const there = await telegram(token, { id: 123456, name: "Ferney’s bot", user: "ferney_test_bot" })
+  // Not the bot of the other tests, whose messages are numbered as these are.
+  const token = "234567:made-up-for-this-test"
+  const there = await telegram(token, { id: 234567, name: "Ferney’s bot", user: "ferney_test_bot" })
   await administer(page, "Ferney")
   await page.getByRole("link", { name: "Messaging" }).click()
   const part = page.getByRole("region", { name: "Telegram" })
@@ -294,7 +295,7 @@ test("on a phone", async ({ page: other, browser, baseURL }) => {
   expect(await small(page.locator("form"))).toEqual([])
   const wide = await page.evaluate(
     () =>
-      [...document.querySelectorAll("html, main, form")].filter(
+      [...document.querySelectorAll("html, main, form p, form fieldset, article")].filter(
         (e) => e.scrollWidth > e.clientWidth,
       ).length,
   )
