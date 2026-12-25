@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
 import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
+import { isHere } from "@/lib/agents"
 import { api, grantText, refusal, standing, useAct, useSpaces, useSteady } from "@/lib/spaces"
 import { Actions, Why } from "@/models"
 import { Card, Part } from "@/page"
@@ -47,9 +48,9 @@ export function SpacesPart({
           ))}
         </Card>
       )}
-      {/* While they have parted, the core gives it no other. */}
-      {data && !agent.dormantSince && <Another agent={agent} all={data.spaces} give={give} />}
-      {has?.length === 0 && agent.dormantSince && (
+      {/* While it is paused or away, the core gives it no other. */}
+      {data && isHere(agent) && <Another agent={agent} all={data.spaces} give={give} />}
+      {has?.length === 0 && !isHere(agent) && (
         <p className="ui text-muted-foreground">{m.agent_none()}</p>
       )}
     </Part>

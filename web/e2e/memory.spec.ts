@@ -28,7 +28,7 @@ test("what an agent keeps is shown to the owner, and nowhere in the front", asyn
   await expect(page.getByRole("log").getByText("I see.")).toBeVisible()
   await expect(page.getByText("peanuts")).toHaveCount(0)
   await page.getByRole("link", { name: "Ferney’s page" }).click()
-  await expect(page.getByRole("button", { name: "Part for now" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Memory" })).toHaveCount(0)
   await page.getByRole("link", { name: "Settings" }).click()
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()

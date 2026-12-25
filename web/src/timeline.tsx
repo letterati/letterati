@@ -497,6 +497,10 @@ function why(what: Occasion, by: string) {
       return m.timeline_why_stopped()
     case Occasion.ROOM:
       return m.timeline_why_room()
+    case Occasion.RESUMED:
+      return m.timeline_why_resumed()
+    case Occasion.GOODBYE:
+      return m.timeline_why_goodbye()
     case Occasion.MET:
       return m.timeline_why_met()
     case Occasion.SELF:

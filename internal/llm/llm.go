@@ -361,6 +361,11 @@ func (k ErrorKind) OfProvider() bool {
 	return k == KindNotConnected || k == KindAuth || k == KindLimit
 }
 
+// Passes reports whether it may be over in a while without anybody's doing.
+func (k ErrorKind) Passes() bool {
+	return k == KindUnknown || k == KindUnavailable || k == KindRateLimited
+}
+
 // NeedsUser reports whether it stays so until the user does something about it.
 func (k ErrorKind) NeedsUser() bool { return k.OfProvider() || k == KindNoModel }
 

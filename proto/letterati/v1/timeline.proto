@@ -96,10 +96,10 @@ enum WakeState {
   WAKE_STATE_UNSPECIFIED = 0;
   // It goes on now.
   WAKE_STATE_GOING = 1;
-  // It goes on later: a model failed and is asked again, or the user has parted
-  // from the agent.
+  // It goes on later: a model failed and is asked again, or the user has paused
+  // the agent.
   WAKE_STATE_WAITING = 2;
-  // The user stopped it.
+  // The user stopped it, or had said goodbye.
   WAKE_STATE_STOPPED = 3;
   WAKE_STATE_OVER = 4;
 }
@@ -153,6 +153,10 @@ enum Occasion {
   OCCASION_MET = 12;
   // Its account on a messaging platform, a Space of its, or itself.
   OCCASION_SELF = 13;
+  // The user had it go on after a pause.
+  OCCASION_RESUMED = 14;
+  // The user came to say goodbye.
+  OCCASION_GOODBYE = 15;
 }
 
 message TimelineHeard {

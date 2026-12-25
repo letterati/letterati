@@ -17,9 +17,9 @@ LIMIT @most;
 
 -- name: RemindersDue :many
 -- Of all agents, those that are due by some time. Those of one that is dormant
--- are when it is back.
+-- are when it is back, and nothing is due any more for one that is saying goodbye.
 SELECT r.agent_id, r.number, r.member_id, r.due_at FROM reminders r JOIN agents a ON a.person_id = r.agent_id
-WHERE r.state = 'pending' AND r.due_at <= @by::timestamptz AND a.dormant_since IS NULL
+WHERE r.state = 'pending' AND r.due_at <= @by::timestamptz AND a.dormant_since IS NULL AND a.goodbye_at IS NULL
 ORDER BY r.due_at, r.agent_id, r.number;
 
 -- name: HoldReminder :one
@@ -30,6 +30,14 @@ UPDATE reminders SET due_at = @due_at WHERE agent_id = @agent_id AND number = @n
 
 -- name: EndReminder :exec
 UPDATE reminders SET state = @state, ended_at = @now::timestamptz WHERE agent_id = @agent_id AND number = @number;
+
+-- name: CancelReminders :many
+-- All that an agent set for itself and that are still to come.
+UPDATE reminders SET state = 'cancelled', ended_at = @now::timestamptz WHERE agent_id = @agent_id AND state = 'pending' AND NOT preset
+RETURNING *;
+
+-- name: HoldPreset :one
+SELECT * FROM reminders WHERE agent_id = @agent_id AND preset AND state = 'pending' FOR UPDATE;
 
 -- name: AgentsWithoutPreset :many
 -- Those that woke for the first time before there were reminders, in their main

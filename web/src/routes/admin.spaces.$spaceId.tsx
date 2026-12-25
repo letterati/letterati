@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
 
-import { useAgents } from "@/lib/agents"
+import { isHere, useAgents } from "@/lib/agents"
 import { size } from "@/lib/place"
 import { grantText, useSpaces } from "@/lib/spaces"
 import { locale } from "@/lib/look"
@@ -59,7 +59,7 @@ function HoldersPart({ space: { id, grants }, agents }: { space: Space; agents: 
   })
   const others = grants.some((g) => g.mode === GrantMode.EXCLUSIVE)
     ? []
-    : agents.filter((a) => a.awake && !a.dormantSince && grants.every((g) => g.agentId !== a.id))
+    : agents.filter((a) => isHere(a) && grants.every((g) => g.agentId !== a.id))
   return (
     <Part title={m.space_holders()}>
       {holders.length > 0 ? (

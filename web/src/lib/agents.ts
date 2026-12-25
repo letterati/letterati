@@ -50,9 +50,33 @@ export const setOwnBackups = (agentId: string, list?: Target[]) =>
 /** Makes an agent somebody else, from a version of it on. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))
 
-/** Parts the user from an agent for a time, and has them meet again. */
-export const part = (agentId: string) => known(() => api.part({ agentId }))
+/** Pauses an agent, and has it go on. */
+export const pause = (agentId: string) => known(() => api.pause({ agentId }))
+export const resume = (agentId: string) => known(() => api.resume({ agentId }))
+
+/** Says goodbye to an agent, with some words or none, and meets it again. */
+export const sayGoodbye = (to: Parameters<typeof api.sayGoodbye>[0]) =>
+  known(() => api.sayGoodbye(to))
 export const meet = (agentId: string) => known(() => api.meet({ agentId }))
+
+/** How it stands between the user and an agent. One that is leaving still says
+ * goodbye. */
+export type Standing = "here" | "paused" | "leaving" | "parted"
+
+export function standingOf({ dormantSince, goodbyeAt }: Agent): Standing {
+  if (goodbyeAt) return dormantSince ? "parted" : "leaving"
+  return dormantSince ? "paused" : "here"
+}
+
+export const isParted = (agent: Agent) => standingOf(agent) === "parted"
+
+/** Whether an agent is shown where the user talks with them. One they have parted
+ * from is gone from there once its last words are read: the way back to it is on
+ * the admin side, and its addresses go on leading to it. */
+export const isShown = (agent: Agent) => !isParted(agent) || agent.unread > 0
+
+/** Whether something new can be begun with an agent. */
+export const isHere = (agent: Agent) => agent.awake && standingOf(agent) === "here"
 
 /** Shows an agent's words as read before the core has said so: they were never
  * news on this page. */
@@ -64,10 +88,10 @@ export const showRead = (conversationId: string) =>
 const lastKey = "letterati.last-agent"
 export const opened = (id: string) => keep(lastKey, id)
 
-/** Whom the home page opens: the one last opened in this browser, but nobody the
- * user has parted from while there are others. */
+/** Whom the home page opens: the one last opened in this browser, but nobody who
+ * is paused or gone while there are others. Nobody when none is shown. */
 export function lastOpened(all: Agent[]) {
   const here = all.filter((a) => !a.dormantSince)
-  const some = here.length > 0 ? here : all
+  const some = here.length > 0 ? here : all.filter(isShown)
   return some.find((a) => a.id === recall(lastKey)) ?? some[0]
 }

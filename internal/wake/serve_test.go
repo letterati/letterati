@@ -264,6 +264,56 @@ func TestNoneOfThemCanBeAsked(t *testing.T) {
 	}
 }
 
+// A goodbye ends when nothing is to be hoped for from any of the models, and goes on
+// as long as one of them may answer in a while.
+func TestAGoodbyeWithBackups(t *testing.T) {
+	farewell := []reply{calls(say("Farewell.")), rests}
+	for name, c := range map[string]struct {
+		main, backup []reply
+		// known is what the backup was in trouble with before.
+		known llm.ErrorKind
+		words string
+	}{
+		"a backup answers":             {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: farewell, words: "Farewell."},
+		"a backup comes back":          {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: append([]reply{breaks(one, llm.KindRateLimited)}, farewell...), words: "Farewell."},
+		"a backup in trouble does":     {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: farewell, known: llm.KindRateLimited, words: "Farewell."},
+		"the main one comes back":      {main: append([]reply{breaks(mainModel, llm.KindUnavailable), breaks(mainModel, llm.KindUnavailable)}, farewell...), backup: []reply{breaks(one, llm.KindAuth)}, words: "Farewell."},
+		"none of them can":             {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: []reply{breaks(one, llm.KindLimit)}},
+		"a backup refuses the request": {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: []reply{breaks(one, llm.KindBadRequest)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The main one is refused as often as it is asked, however long it takes.
+			main := func(ctx context.Context, req llm.Request) (llm.Result, error) { return c.main[0](ctx, req) }
+			if len(c.main) == 1 {
+				c.main = append(c.main, slices.Repeat([]reply{main}, 20)...)
+			} else {
+				c.backup = slices.Repeat(c.backup, 20)
+			}
+			l := inLine(t, map[string][]reply{"main": c.main, one.Model: c.backup}, mainModel, one)
+			if c.known != "" {
+				l.outages.Failed(one, &llm.Error{Kind: c.known, Provider: one.Provider})
+			}
+			began := l.clock.Now()
+			if err := l.agents.SayGoodbye(t.Context(), l.agent().ID, "", "Asia/Shanghai"); err != nil {
+				t.Fatal(err)
+			}
+			l.until("they have parted", func() bool {
+				l.clock.Advance(100 * time.Millisecond)
+				return !l.agent().DormantSince.IsZero()
+			})
+			if got := strings.TrimPrefix(strings.TrimPrefix(l.said(), "Hello."), "|"); got != c.words {
+				t.Errorf("said %q, not %q", got, c.words)
+			}
+			if a := l.agent(); a.Problem != nil {
+				t.Errorf("problem %+v", a.Problem)
+			}
+			if took := l.clock.Now().Sub(began); took > 10*time.Minute || c.words == "" && took > time.Minute {
+				t.Errorf("that took %s", took)
+			}
+		})
+	}
+}
+
 // What a backup says of the request is not why the agent has to do without its model.
 func TestABackupRefusesARequest(t *testing.T) {
 	l := inLine(t, map[string][]reply{"main": {breaks(mainModel, llm.KindUnavailable), breaks(mainModel, llm.KindUnavailable)}, one.Model: {breaks(one, llm.KindBadRequest)}}, mainModel, one, two)

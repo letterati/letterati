@@ -20,6 +20,7 @@ type Agent struct {
 	AwakeAt            *time.Time
 	ImPlatform         string
 	DormantSince       *time.Time
+	GoodbyeAt          *time.Time
 	OwnBackups         bool
 }
 

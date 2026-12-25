@@ -45,6 +45,12 @@ func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, 
 		return out, false, err
 	}
 	out.Incoming = m
+	if a, err := q.AgentOnIM(ctx, r.AgentID); err != nil {
+		return out, false, err
+	} else if a.GoodbyeAt != nil && len(m.Files) > 0 {
+		out.instead = sayLost // which is said only if they have met again by the time it is heard
+		return out, true, nil
+	}
 	if len(m.Files) > events.MaxFiles {
 		out.instead = sayTooBig
 		return out, true, nil

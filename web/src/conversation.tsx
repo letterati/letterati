@@ -64,6 +64,7 @@ export function Conversation({
   since,
   place,
   searching = false,
+  farewell = false,
   room = false,
   head,
   status,
@@ -85,6 +86,8 @@ export function Conversation({
   place?: string
   /** Whether they are searching the web just now. */
   searching?: boolean
+  /** Whether they are saying goodbye to the user, whatever they do for it. */
+  farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
   head: ReactNode
@@ -149,7 +152,9 @@ export function Conversation({
         <div className={cn("mx-auto", work ? wide : narrow)}>
           <div className="flex min-h-2 items-center gap-2.5 text-muted-foreground">
             <output className="label min-w-0 flex-1 truncate text-foreground">
-              {since && present ? (
+              {farewell ? (
+                <span className="block py-1.5">{m.agent_leaving()}</span>
+              ) : since && present ? (
                 place ? (
                   m.chat_working_in({ name: present.name, space: place })
                 ) : searching ? (
@@ -413,8 +418,9 @@ function Said({
 }
 
 /** Something nobody said: who came and went, what the room is about now or an
- * agent is called, whom the user has parted from or met again, when an agent wakes
- * by itself, and what one took from here to its own conversation or the other way. */
+ * agent is called, whom the user has paused or had go on, has parted from or met
+ * again, when an agent wakes by itself, and what one took from here to its own
+ * conversation or the other way. */
 function Happened({
   line: { event, by },
   who,
@@ -451,6 +457,10 @@ function Happened({
       }
       case "named":
         return m.agent_named(body.value)
+      case "paused":
+        return m.agent_has_paused({ name: who(body.value).name })
+      case "resumed":
+        return m.agent_has_resumed({ name: who(body.value).name })
       case "parted":
         return m.agent_has_parted({ name: who(body.value).name })
       case "met":

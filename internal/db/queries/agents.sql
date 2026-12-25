@@ -27,9 +27,10 @@ INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @co
 -- Everybody who is or was in some conversations, in the order they came; those
 -- who came together have the coding agent last. who is the person's id or the
 -- coding agent's, and awake says that they can hear something: a coding agent
--- cannot once its Space is deleted. What an agent that is dormant is told waits.
+-- cannot once its Space is deleted, nor an agent once the user has said goodbye to
+-- it. What one that is only dormant is told waits.
 SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
-    COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL OR c.space_id IS NOT NULL)::boolean AS awake,
+    COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL AND a.goodbye_at IS NULL OR c.space_id IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL)::boolean AS dormant,
     COALESCE(c.vendor, '')::text AS vendor, m.problem, m.stand_in
 FROM members m
@@ -103,6 +104,21 @@ UPDATE agents SET awake_at = @now WHERE person_id = @person_id AND awake_at IS N
 
 -- name: SetDormant :exec
 UPDATE agents SET dormant_since = sqlc.narg(since) WHERE person_id = @person_id;
+
+-- name: SetGoodbye :exec
+UPDATE agents SET goodbye_at = sqlc.narg(at) WHERE person_id = @person_id;
+
+-- name: ListGoodbyes :many
+-- Those that are saying goodbye, the first one first.
+SELECT person_id, goodbye_at::timestamptz AS at FROM agents WHERE goodbye_at IS NOT NULL AND dormant_since IS NULL ORDER BY goodbye_at;
+
+-- name: GoodbyeWords :one
+-- What the user said with the goodbye that an agent has not looked at. There is no
+-- row when it has, and no words when there were none.
+SELECT COALESCE((SELECT w.payload->>'text' FROM events w WHERE w.id = (e.payload->>'words')::bigint), '')::text
+FROM events e JOIN deliveries d ON d.event_id = e.id
+WHERE d.member_id = @member_id AND d.state = 'pending' AND e.kind = 'goodbye'
+ORDER BY e.id DESC LIMIT 1;
 
 -- name: SetProblem :exec
 UPDATE members SET problem = @problem WHERE id = @member_id;

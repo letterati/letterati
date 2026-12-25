@@ -37,32 +37,37 @@ var written embed.FS
 // functions are what the texts may call. Most are the numbers an agent is told
 // of beforehand.
 var functions = template.FuncMap{
-	"maxList":     func() int { return memory.MaxList },
-	"maxDocument": func() int { return memory.MaxDocument },
-	"free":        func() int { return rooms.Free },
-	"freeCoding":  func() int { return rooms.FreeCoding },
-	"firstPause":  func() int { return int(rooms.FirstPause / time.Second) },
-	"lastPause":   func() int { return int(rooms.LastPause / time.Minute) },
-	"maxOpen":     func() int { return rooms.MaxOpen },
-	"maxPending":  func() int { return reminders.MaxPending },
-	"maxReminder": func() int { return reminders.MaxText },
-	"maxYears":    func() int { return reminders.MaxYears },
-	"duration":    lengthOf,
-	"maxName":     func() int { return rooms.MaxName },
-	"maxTopic":    func() int { return rooms.MaxTopic },
-	"maxFiles":    func() int { return events.MaxFiles },
-	"kind":        kind,
-	"defaultWait": func() int { return int(spacetools.DefaultWait / time.Second) },
-	"maxWait":     func() int { return int(spacetools.MaxWait / time.Second) },
-	"join":        strings.Join,
-	"plain":       func(s string) string { return rooms.Plain(s, len(s)+1) },
-	"quote":       rooms.Quote,
-	"indent":      indent,
-	"size":        size,
-	"span":        span,
-	"maxQuestion": func() int { return MaxQuestion },
-	"add":         func(a, b int) int { return a + b },
+	"maxList":        func() int { return memory.MaxList },
+	"maxDocument":    func() int { return memory.MaxDocument },
+	"free":           func() int { return rooms.Free },
+	"freeCoding":     func() int { return rooms.FreeCoding },
+	"firstPause":     func() int { return int(rooms.FirstPause / time.Second) },
+	"lastPause":      func() int { return int(rooms.LastPause / time.Minute) },
+	"maxOpen":        func() int { return rooms.MaxOpen },
+	"maxPending":     func() int { return reminders.MaxPending },
+	"maxReminder":    func() int { return reminders.MaxText },
+	"maxYears":       func() int { return reminders.MaxYears },
+	"duration":       lengthOf,
+	"maxName":        func() int { return rooms.MaxName },
+	"maxTopic":       func() int { return rooms.MaxTopic },
+	"maxFiles":       func() int { return events.MaxFiles },
+	"kind":           kind,
+	"defaultWait":    func() int { return int(spacetools.DefaultWait / time.Second) },
+	"maxWait":        func() int { return int(spacetools.MaxWait / time.Second) },
+	"join":           strings.Join,
+	"plain":          func(s string) string { return rooms.Plain(s, len(s)+1) },
+	"short":          func(s string) string { return rooms.Plain(s, maxShort) },
+	"quote":          rooms.Quote,
+	"goodbyeMinutes": func() int { return int(events.GoodbyeWithin / time.Minute) },
+	"indent":         indent,
+	"size":           size,
+	"span":           span,
+	"maxQuestion":    func() int { return MaxQuestion },
+	"add":            func(a, b int) int { return a + b },
 }
+
+// maxShort is how much is shown of a reminder that is only named.
+const maxShort = 200
 
 // size writes a number of bytes, and span a length of time, the same in every
 // language.
@@ -195,9 +200,12 @@ type words struct {
 	Lines                       []SentLine
 	// Due is a reminder that has come, Zone where the user was then, and There
 	// when that was in the zone the reminder stays with, if it has one. There is
-	// also when the user and the agent had parted.
+	// also when the agent was paused or the user had said goodbye to it, and Away is
+	// how long ago that was. Met is what came to an end with a goodbye.
 	Due         events.Reminder
 	Zone, There string
+	Away        time.Duration
+	Met         events.Met
 	// Via is where the user wrote a message, if not on the web.
 	Via *events.Via
 	// IM is what became of the agent's messaging accounts, Platforms are those it
@@ -463,13 +471,15 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
 	}
-	if e.Kind == events.KindMet && !v.InRoom {
-		var m events.Met
-		if err := e.Decode(&m); err != nil {
+	if e.Kind == events.KindGoodbye {
+		return llm.Message{Role: llm.RoleUser, Text: v.write("goodbye", w)}, nil
+	}
+	if (e.Kind == events.KindResumed || e.Kind == events.KindMet) && !v.InRoom {
+		if err := e.Decode(&w.Met); err != nil { // the first says less
 			return llm.Message{}, err
 		}
-		w.There = v.Time(m.Since, e.TZ)
-		return llm.Message{Role: llm.RoleUser, Text: v.write("met", w)}, nil
+		w.There, w.Away = v.Time(w.Met.Since, e.TZ), e.At.Sub(w.Met.Since)
+		return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
 	}
 	if v.InRoom || e.Kind == events.KindPass {
 		line, err := rooms.LineOf(*e, v.Names)

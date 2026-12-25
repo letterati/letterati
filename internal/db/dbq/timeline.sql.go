@@ -202,10 +202,10 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 }
 
 const halts = `-- name: Halts :many
-SELECT e.occurred_at, (e.kind = 'parted')::boolean AS parted
+SELECT e.occurred_at, (e.kind = 'paused')::boolean AS paused
 FROM events e JOIN members m ON m.conversation_id = e.conversation_id
-WHERE m.id = $1 AND e.kind IN ('stopped', 'removed', 'parted') AND e.occurred_at >= $2
-  AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind = 'parted' AND e.payload->>'agent' = m.person_id::text)
+WHERE m.id = $1 AND e.kind IN ('stopped', 'removed', 'paused', 'parted') AND e.occurred_at >= $2
+  AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind IN ('paused', 'parted') AND e.payload->>'agent' = m.person_id::text)
 ORDER BY e.id
 `
 
@@ -216,11 +216,11 @@ type HaltsParams struct {
 
 type HaltsRow struct {
 	OccurredAt time.Time
-	Parted     bool
+	Paused     bool
 }
 
 // When the user ended whatever a member was doing, from a time on, and whether
-// that was by parting from it.
+// that was by pausing it.
 func (q *Queries) Halts(ctx context.Context, arg HaltsParams) ([]HaltsRow, error) {
 	rows, err := q.db.Query(ctx, halts, arg.MemberID, arg.Since)
 	if err != nil {
@@ -230,7 +230,7 @@ func (q *Queries) Halts(ctx context.Context, arg HaltsParams) ([]HaltsRow, error
 	var items []HaltsRow
 	for rows.Next() {
 		var i HaltsRow
-		if err := rows.Scan(&i.OccurredAt, &i.Parted); err != nil {
+		if err := rows.Scan(&i.OccurredAt, &i.Paused); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -632,7 +632,7 @@ func (q *Queries) TimelineSpan(ctx context.Context, arg TimelineSpanParams) (Tim
 }
 
 const wakeOf = `-- name: WakeOf :one
-SELECT (a.dormant_since IS NOT NULL OR m.problem IS NOT NULL AND w.due_at > $1)::boolean AS waits
+SELECT (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL AND m.conversation_id <> a.main_conversation_id OR m.problem IS NOT NULL AND w.due_at > $1)::boolean AS waits
 FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
 WHERE w.member_id = $2
 `
@@ -643,7 +643,7 @@ type WakeOfParams struct {
 }
 
 // Whether a member is still to rest, and whether it does so for now: it could not
-// go on and tries again, or the agent is dormant.
+// go on and tries again, or the agent is dormant, or is saying goodbye elsewhere.
 func (q *Queries) WakeOf(ctx context.Context, arg WakeOfParams) (bool, error) {
 	row := q.db.QueryRow(ctx, wakeOf, arg.Now, arg.MemberID)
 	var waits bool

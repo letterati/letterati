@@ -419,9 +419,9 @@ func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, 
 }
 
 // record writes down whose a command is before it can run. It holds the agent
-// and the grant meanwhile, or for the user the Space, so that whoever parts from
-// the agent or takes the Space back finds the command. An agent that is dormant
-// starts none: it is answered as if it did not have the Space.
+// and the grant meanwhile, or for the user the Space, so that whoever pauses the
+// agent, parts from it or takes the Space back finds the command. An agent that is
+// dormant starts none: it is answered as if it did not have the Space.
 func (a Agent) record(ctx context.Context, space uuid.UUID, c Command) error {
 	err := db.InTx(ctx, a.m.o.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)

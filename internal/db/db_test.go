@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -567,7 +568,7 @@ func TestChangedAgentsOnTheWayBack(t *testing.T) {
 		t.Errorf("one from before begins with %q, %v", first, err)
 	}
 	do(
-		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT k, k, '"+home+"', '"+member+"', '{}', now(), '' FROM unnest(ARRAY['message', 'named', 'changed', 'parted', 'met']) k",
+		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT k, k, '"+home+"', '"+member+"', '{}', now(), '' FROM unnest(ARRAY['message', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met']) k",
 		"INSERT INTO deliveries (event_id, member_id, wakes) SELECT id, '"+member+"', false FROM events",
 		"UPDATE members SET read_event_id = (SELECT id FROM events WHERE kind = 'met')",
 	)
@@ -624,4 +625,74 @@ func TestLengthsGoToTheModelsInUse(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT string_agg(concat_ws(' ', id, context_length), ', ' ORDER BY id) FROM providers").Scan(&got); err != nil || got != "said 48000, unsaid 0, unused 0" {
 		t.Errorf("providers %q %v", got, err)
 	}
+}
+
+// Whoever the user had parted from for a time is paused from then on, and on the
+// way back whoever is saying goodbye is as good as gone.
+func TestPausesAndGoodbyesOnBothWays(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.UpTo(ctx, 27); err != nil {
+		t.Fatal(err)
+	}
+	do := func(all ...string) {
+		t.Helper()
+		for _, q := range all {
+			if _, err := pool.Exec(ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	}
+	is := func(what, q, want string) {
+		t.Helper()
+		var got string
+		if err := pool.QueryRow(ctx, q).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: %s, not %s; %v", what, got, want, err)
+		}
+	}
+	const (
+		id     = "('00000000-0000-0000-0000-00000000000' || n)::uuid"
+		states = `SELECT string_agg(p.name || ' ' || COALESCE(EXTRACT(day FROM a.dormant_since AT TIME ZONE 'UTC')::text, '-') || ' ' || %s, ', ' ORDER BY p.name) FROM agents a JOIN persons p ON p.id = a.person_id`
+		kinds  = "SELECT string_agg(kind, ' ' ORDER BY id) FROM events"
+	)
+	goodbye := "COALESCE(EXTRACT(day FROM a.goodbye_at AT TIME ZONE 'UTC')::text, '-')"
+	do(
+		"INSERT INTO persons (id, kind, name, created_at) SELECT "+id+", 'agent', (ARRAY['Ada', 'Bea', 'Cy', 'Dora'])[n], now() FROM generate_series(1, 4) n",
+		"INSERT INTO conversations (id, created_at) SELECT id, now() FROM persons",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) SELECT id, id, id, now() FROM persons",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) SELECT id, id, '', 'Kim', 'en', CASE name WHEN 'Dora' THEN NULL ELSE now() END FROM persons",
+		"UPDATE agents a SET dormant_since = '2026-12-02T00:00:00Z' FROM persons p WHERE p.id = a.person_id AND p.name = 'Bea'",
+		`INSERT INTO events (request_id, kind, conversation_id, payload, occurred_at, tz) SELECT 'e' || i, k, p.id, jsonb_build_object('agent', p.id), now(), '' FROM persons p, unnest(ARRAY['parted', 'met', 'parted']) WITH ORDINALITY e (k, i) WHERE p.name = 'Bea' ORDER BY i`,
+	)
+	if _, err := m.UpTo(ctx, 28); err != nil {
+		t.Fatal(err)
+	}
+	is("then", fmt.Sprintf(states, goodbye), "Ada - -, Bea 2 -, Cy - -, Dora - -")
+	is("what happened", kinds, "paused resumed paused")
+	for _, column := range []string{"dormant_since", "goodbye_at"} {
+		if _, err := pool.Exec(ctx, "UPDATE agents SET "+column+" = now() WHERE awake_at IS NULL"); err == nil {
+			t.Errorf("one that never woke has %s", column)
+		}
+	}
+	do(
+		"UPDATE agents a SET goodbye_at = '2026-12-03T00:00:00Z' FROM persons p WHERE p.id = a.person_id AND p.name IN ('Bea', 'Cy')",
+		`INSERT INTO events (request_id, kind, conversation_id, payload, occurred_at, tz) SELECT 'f' || i, k, p.id, jsonb_build_object('agent', p.id), now(), '' FROM persons p, unnest(ARRAY['message', 'goodbye', 'parted']) WITH ORDINALITY e (k, i) WHERE p.name = 'Bea' ORDER BY i`,
+		"INSERT INTO deliveries (event_id, member_id, wakes, state) SELECT id, conversation_id, true, 'unheard' FROM events WHERE kind IN ('message', 'goodbye')",
+		"UPDATE members SET read_event_id = (SELECT id FROM events WHERE kind = 'goodbye') WHERE id = (SELECT id FROM persons WHERE name = 'Bea')",
+	)
+	if _, err := m.DownTo(ctx, 27); err != nil {
+		t.Fatalf("back: %v", err)
+	}
+	is("back", fmt.Sprintf(states, "''"), "Ada - , Bea 2 , Cy 3 , Dora - ")
+	is("what happened", kinds, "parted met parted message parted")
+	is("what was not heard", "SELECT string_agg(state, ' ') FROM deliveries", "handled")
+	is("what was read", "SELECT e.kind FROM members m JOIN events e ON e.id = m.read_event_id", "message")
+	if _, err := m.Up(ctx); err != nil {
+		t.Errorf("and on again: %v", err)
+	}
+	is("on again", fmt.Sprintf(states, goodbye), "Ada - -, Bea 2 -, Cy 3 -, Dora - -")
 }

@@ -33,10 +33,9 @@ const MaxSteps = 200
 // The states of a wake.
 const (
 	WakeGoing = "going"
-	// WakeWaiting goes on later: a model failed, or the user has parted from the
-	// agent.
+	// WakeWaiting goes on later: a model failed, or the user has paused the agent.
 	WakeWaiting = "waiting"
-	// WakeStopped was ended by the user.
+	// WakeStopped was ended by the user, who may also have said goodbye.
 	WakeStopped = "stopped"
 	WakeOver    = "over"
 )
@@ -332,7 +331,7 @@ func places(ctx context.Context, q *dbq.Queries, o Query, member uuid.UUID, firs
 		return of, nil
 	}
 	// Nothing came after it.
-	if halt := haltOf(open, halts, time.Time{}); halt != nil && !halt.Parted {
+	if halt := haltOf(open, halts, time.Time{}); halt != nil && !halt.Paused {
 		open.State = WakeStopped
 		return of, nil
 	}

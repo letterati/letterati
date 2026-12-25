@@ -46,8 +46,12 @@ const (
 	// AgentServiceListVersionsProcedure is the fully-qualified name of the AgentService's ListVersions
 	// RPC.
 	AgentServiceListVersionsProcedure = "/letterati.v1.AgentService/ListVersions"
-	// AgentServicePartProcedure is the fully-qualified name of the AgentService's Part RPC.
-	AgentServicePartProcedure = "/letterati.v1.AgentService/Part"
+	// AgentServicePauseProcedure is the fully-qualified name of the AgentService's Pause RPC.
+	AgentServicePauseProcedure = "/letterati.v1.AgentService/Pause"
+	// AgentServiceResumeProcedure is the fully-qualified name of the AgentService's Resume RPC.
+	AgentServiceResumeProcedure = "/letterati.v1.AgentService/Resume"
+	// AgentServiceSayGoodbyeProcedure is the fully-qualified name of the AgentService's SayGoodbye RPC.
+	AgentServiceSayGoodbyeProcedure = "/letterati.v1.AgentService/SayGoodbye"
 	// AgentServiceMeetProcedure is the fully-qualified name of the AgentService's Meet RPC.
 	AgentServiceMeetProcedure = "/letterati.v1.AgentService/Meet"
 	// AgentServiceSetLanguageProcedure is the fully-qualified name of the AgentService's SetLanguage
@@ -85,12 +89,20 @@ type AgentServiceClient interface {
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.
 	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
-	// Part parts the user from an agent for a time: what it does ends at once, and
-	// nothing wakes it until Meet. Each does nothing when it is so already, and
-	// fails with FailedPrecondition when the agent has not woken yet.
-	Part(context.Context, *connect.Request[v1.PartRequest]) (*connect.Response[v1.PartResponse], error)
-	// Meet has the user meet the agent again. It wakes, and what has waited for it
+	// Pause pauses an agent: what it does ends at once, and nothing wakes it until
+	// Resume. This and the next three do nothing when the agent is not as each needs
+	// it to be, and fail with FailedPrecondition when it has not woken yet.
+	Pause(context.Context, *connect.Request[v1.PauseRequest]) (*connect.Response[v1.PauseResponse], error)
+	// Resume has an agent that is paused go on. It wakes, and what has waited for it
 	// reaches it.
+	Resume(context.Context, *connect.Request[v1.ResumeRequest]) (*connect.Response[v1.ResumeResponse], error)
+	// SayGoodbye has the user say goodbye to an agent. It wakes for that, and nothing
+	// else reaches it any more. Once it rests they have parted, within 15 minutes, or
+	// at once when it is paused. It fails with InvalidArgument when the words are too
+	// long.
+	SayGoodbye(context.Context, *connect.Request[v1.SayGoodbyeRequest]) (*connect.Response[v1.SayGoodbyeResponse], error)
+	// Meet has the user meet an agent again that they have parted from. It wakes, and
+	// begins from now.
 	Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
@@ -141,10 +153,22 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("ListVersions")),
 			connect.WithClientOptions(opts...),
 		),
-		part: connect.NewClient[v1.PartRequest, v1.PartResponse](
+		pause: connect.NewClient[v1.PauseRequest, v1.PauseResponse](
 			httpClient,
-			baseURL+AgentServicePartProcedure,
-			connect.WithSchema(agentServiceMethods.ByName("Part")),
+			baseURL+AgentServicePauseProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("Pause")),
+			connect.WithClientOptions(opts...),
+		),
+		resume: connect.NewClient[v1.ResumeRequest, v1.ResumeResponse](
+			httpClient,
+			baseURL+AgentServiceResumeProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("Resume")),
+			connect.WithClientOptions(opts...),
+		),
+		sayGoodbye: connect.NewClient[v1.SayGoodbyeRequest, v1.SayGoodbyeResponse](
+			httpClient,
+			baseURL+AgentServiceSayGoodbyeProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SayGoodbye")),
 			connect.WithClientOptions(opts...),
 		),
 		meet: connect.NewClient[v1.MeetRequest, v1.MeetResponse](
@@ -175,7 +199,9 @@ type agentServiceClient struct {
 	setModel         *connect.Client[v1.SetModelRequest, v1.SetModelResponse]
 	change           *connect.Client[v1.ChangeRequest, v1.ChangeResponse]
 	listVersions     *connect.Client[v1.ListVersionsRequest, v1.ListVersionsResponse]
-	part             *connect.Client[v1.PartRequest, v1.PartResponse]
+	pause            *connect.Client[v1.PauseRequest, v1.PauseResponse]
+	resume           *connect.Client[v1.ResumeRequest, v1.ResumeResponse]
+	sayGoodbye       *connect.Client[v1.SayGoodbyeRequest, v1.SayGoodbyeResponse]
 	meet             *connect.Client[v1.MeetRequest, v1.MeetResponse]
 	setLanguage      *connect.Client[v1.SetLanguageRequest, v1.SetLanguageResponse]
 	tryAgain         *connect.Client[v1.TryAgainRequest, v1.TryAgainResponse]
@@ -206,9 +232,19 @@ func (c *agentServiceClient) ListVersions(ctx context.Context, req *connect.Requ
 	return c.listVersions.CallUnary(ctx, req)
 }
 
-// Part calls letterati.v1.AgentService.Part.
-func (c *agentServiceClient) Part(ctx context.Context, req *connect.Request[v1.PartRequest]) (*connect.Response[v1.PartResponse], error) {
-	return c.part.CallUnary(ctx, req)
+// Pause calls letterati.v1.AgentService.Pause.
+func (c *agentServiceClient) Pause(ctx context.Context, req *connect.Request[v1.PauseRequest]) (*connect.Response[v1.PauseResponse], error) {
+	return c.pause.CallUnary(ctx, req)
+}
+
+// Resume calls letterati.v1.AgentService.Resume.
+func (c *agentServiceClient) Resume(ctx context.Context, req *connect.Request[v1.ResumeRequest]) (*connect.Response[v1.ResumeResponse], error) {
+	return c.resume.CallUnary(ctx, req)
+}
+
+// SayGoodbye calls letterati.v1.AgentService.SayGoodbye.
+func (c *agentServiceClient) SayGoodbye(ctx context.Context, req *connect.Request[v1.SayGoodbyeRequest]) (*connect.Response[v1.SayGoodbyeResponse], error) {
+	return c.sayGoodbye.CallUnary(ctx, req)
 }
 
 // Meet calls letterati.v1.AgentService.Meet.
@@ -254,12 +290,20 @@ type AgentServiceHandler interface {
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.
 	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
-	// Part parts the user from an agent for a time: what it does ends at once, and
-	// nothing wakes it until Meet. Each does nothing when it is so already, and
-	// fails with FailedPrecondition when the agent has not woken yet.
-	Part(context.Context, *connect.Request[v1.PartRequest]) (*connect.Response[v1.PartResponse], error)
-	// Meet has the user meet the agent again. It wakes, and what has waited for it
+	// Pause pauses an agent: what it does ends at once, and nothing wakes it until
+	// Resume. This and the next three do nothing when the agent is not as each needs
+	// it to be, and fail with FailedPrecondition when it has not woken yet.
+	Pause(context.Context, *connect.Request[v1.PauseRequest]) (*connect.Response[v1.PauseResponse], error)
+	// Resume has an agent that is paused go on. It wakes, and what has waited for it
 	// reaches it.
+	Resume(context.Context, *connect.Request[v1.ResumeRequest]) (*connect.Response[v1.ResumeResponse], error)
+	// SayGoodbye has the user say goodbye to an agent. It wakes for that, and nothing
+	// else reaches it any more. Once it rests they have parted, within 15 minutes, or
+	// at once when it is paused. It fails with InvalidArgument when the words are too
+	// long.
+	SayGoodbye(context.Context, *connect.Request[v1.SayGoodbyeRequest]) (*connect.Response[v1.SayGoodbyeResponse], error)
+	// Meet has the user meet an agent again that they have parted from. It wakes, and
+	// begins from now.
 	Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error)
 	// SetLanguage makes the agents' instructions follow the page's language.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
@@ -306,10 +350,22 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("ListVersions")),
 		connect.WithHandlerOptions(opts...),
 	)
-	agentServicePartHandler := connect.NewUnaryHandler(
-		AgentServicePartProcedure,
-		svc.Part,
-		connect.WithSchema(agentServiceMethods.ByName("Part")),
+	agentServicePauseHandler := connect.NewUnaryHandler(
+		AgentServicePauseProcedure,
+		svc.Pause,
+		connect.WithSchema(agentServiceMethods.ByName("Pause")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceResumeHandler := connect.NewUnaryHandler(
+		AgentServiceResumeProcedure,
+		svc.Resume,
+		connect.WithSchema(agentServiceMethods.ByName("Resume")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceSayGoodbyeHandler := connect.NewUnaryHandler(
+		AgentServiceSayGoodbyeProcedure,
+		svc.SayGoodbye,
+		connect.WithSchema(agentServiceMethods.ByName("SayGoodbye")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceMeetHandler := connect.NewUnaryHandler(
@@ -342,8 +398,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceChangeHandler.ServeHTTP(w, r)
 		case AgentServiceListVersionsProcedure:
 			agentServiceListVersionsHandler.ServeHTTP(w, r)
-		case AgentServicePartProcedure:
-			agentServicePartHandler.ServeHTTP(w, r)
+		case AgentServicePauseProcedure:
+			agentServicePauseHandler.ServeHTTP(w, r)
+		case AgentServiceResumeProcedure:
+			agentServiceResumeHandler.ServeHTTP(w, r)
+		case AgentServiceSayGoodbyeProcedure:
+			agentServiceSayGoodbyeHandler.ServeHTTP(w, r)
 		case AgentServiceMeetProcedure:
 			agentServiceMeetHandler.ServeHTTP(w, r)
 		case AgentServiceSetLanguageProcedure:
@@ -379,8 +439,16 @@ func (UnimplementedAgentServiceHandler) ListVersions(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.ListVersions is not implemented"))
 }
 
-func (UnimplementedAgentServiceHandler) Part(context.Context, *connect.Request[v1.PartRequest]) (*connect.Response[v1.PartResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.Part is not implemented"))
+func (UnimplementedAgentServiceHandler) Pause(context.Context, *connect.Request[v1.PauseRequest]) (*connect.Response[v1.PauseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.Pause is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) Resume(context.Context, *connect.Request[v1.ResumeRequest]) (*connect.Response[v1.ResumeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.Resume is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SayGoodbye(context.Context, *connect.Request[v1.SayGoodbyeRequest]) (*connect.Response[v1.SayGoodbyeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.SayGoodbye is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error) {
