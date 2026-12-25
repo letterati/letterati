@@ -12,20 +12,22 @@ import (
 	"github.com/google/uuid"
 )
 
-const addBackup = `-- name: AddBackup :exec
-INSERT INTO backups (agent_id, place, provider, model) VALUES ($1, $2, $3, $4)
+const addModel = `-- name: AddModel :exec
+INSERT INTO model_lists (agent_id, usage, place, provider, model) VALUES ($1, $2, $3, $4, $5)
 `
 
-type AddBackupParams struct {
+type AddModelParams struct {
 	AgentID  *uuid.UUID
+	Usage    string
 	Place    int32
-	Provider string
-	Model    string
+	Provider *string
+	Model    *string
 }
 
-func (q *Queries) AddBackup(ctx context.Context, arg AddBackupParams) error {
-	_, err := q.db.Exec(ctx, addBackup,
+func (q *Queries) AddModel(ctx context.Context, arg AddModelParams) error {
+	_, err := q.db.Exec(ctx, addModel,
 		arg.AgentID,
+		arg.Usage,
 		arg.Place,
 		arg.Provider,
 		arg.Model,
@@ -33,66 +35,35 @@ func (q *Queries) AddBackup(ctx context.Context, arg AddBackupParams) error {
 	return err
 }
 
-const backupsOf = `-- name: BackupsOf :many
-SELECT b.provider, b.model, COALESCE(l.listed, 0)::integer AS listed, COALESCE(l.said, 0)::integer AS said
-FROM backups b LEFT JOIN model_lengths l ON l.provider = b.provider AND l.model = b.model
-WHERE b.agent_id IS NOT DISTINCT FROM (SELECT a.person_id FROM agents a WHERE a.person_id = $1 AND a.own_backups)
-ORDER BY b.place
+const addModelIfNone = `-- name: AddModelIfNone :exec
+INSERT INTO model_lists (usage, place, provider, model)
+SELECT $1::text, 1, $2::text, $3::text
+WHERE NOT EXISTS (SELECT 1 FROM model_lists l WHERE l.agent_id IS NULL AND l.usage = $1)
 `
 
-type BackupsOfRow struct {
+type AddModelIfNoneParams struct {
+	Usage    string
 	Provider string
 	Model    string
-	Listed   int32
-	Said     int32
 }
 
-// An agent's own, or those of all when it has no list of its own.
-func (q *Queries) BackupsOf(ctx context.Context, agentID uuid.UUID) ([]BackupsOfRow, error) {
-	rows, err := q.db.Query(ctx, backupsOf, agentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []BackupsOfRow
-	for rows.Next() {
-		var i BackupsOfRow
-		if err := rows.Scan(
-			&i.Provider,
-			&i.Model,
-			&i.Listed,
-			&i.Said,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const clearBackups = `-- name: ClearBackups :exec
-DELETE FROM backups WHERE agent_id IS NOT DISTINCT FROM $1::uuid
-`
-
-func (q *Queries) ClearBackups(ctx context.Context, agentID *uuid.UUID) error {
-	_, err := q.db.Exec(ctx, clearBackups, agentID)
+// The first one of a default list that is empty.
+func (q *Queries) AddModelIfNone(ctx context.Context, arg AddModelIfNoneParams) error {
+	_, err := q.db.Exec(ctx, addModelIfNone, arg.Usage, arg.Provider, arg.Model)
 	return err
 }
 
-const deleteOwnUsage = `-- name: DeleteOwnUsage :exec
-DELETE FROM agent_usages WHERE agent_id = $1 AND usage = $2
+const clearModels = `-- name: ClearModels :exec
+DELETE FROM model_lists WHERE agent_id IS NOT DISTINCT FROM $1::uuid AND usage = $2
 `
 
-type DeleteOwnUsageParams struct {
-	AgentID uuid.UUID
+type ClearModelsParams struct {
+	AgentID *uuid.UUID
 	Usage   string
 }
 
-func (q *Queries) DeleteOwnUsage(ctx context.Context, arg DeleteOwnUsageParams) error {
-	_, err := q.db.Exec(ctx, deleteOwnUsage, arg.AgentID, arg.Usage)
+func (q *Queries) ClearModels(ctx context.Context, arg ClearModelsParams) error {
+	_, err := q.db.Exec(ctx, clearModels, arg.AgentID, arg.Usage)
 	return err
 }
 
@@ -102,15 +73,6 @@ DELETE FROM providers WHERE id = $1
 
 func (q *Queries) DeleteProvider(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, deleteProvider, id)
-	return err
-}
-
-const deleteUsage = `-- name: DeleteUsage :exec
-DELETE FROM usages WHERE usage = $1
-`
-
-func (q *Queries) DeleteUsage(ctx context.Context, usage string) error {
-	_, err := q.db.Exec(ctx, deleteUsage, usage)
 	return err
 }
 
@@ -164,69 +126,6 @@ func (q *Queries) GetProvider(ctx context.Context, id string) (Provider, error) 
 	return i, err
 }
 
-const getTarget = `-- name: GetTarget :one
-SELECT either.provider, either.model, COALESCE(l.listed, 0)::integer AS listed, COALESCE(l.said, 0)::integer AS said FROM (
-    SELECT 1 AS place, o.provider, o.model FROM agent_usages o WHERE o.agent_id = $1 AND o.usage = $2
-    UNION ALL
-    SELECT 2, d.provider, d.model FROM usages d WHERE d.usage = $2
-) AS either LEFT JOIN model_lengths l ON l.provider = either.provider AND l.model = either.model ORDER BY place LIMIT 1
-`
-
-type GetTargetParams struct {
-	AgentID uuid.UUID
-	Usage   string
-}
-
-type GetTargetRow struct {
-	Provider string
-	Model    string
-	Listed   int32
-	Said     int32
-}
-
-// What an agent has of its own comes before the default.
-func (q *Queries) GetTarget(ctx context.Context, arg GetTargetParams) (GetTargetRow, error) {
-	row := q.db.QueryRow(ctx, getTarget, arg.AgentID, arg.Usage)
-	var i GetTargetRow
-	err := row.Scan(
-		&i.Provider,
-		&i.Model,
-		&i.Listed,
-		&i.Said,
-	)
-	return i, err
-}
-
-const listBackups = `-- name: ListBackups :many
-SELECT agent_id, place, provider, model FROM backups ORDER BY agent_id NULLS FIRST, place
-`
-
-// All lists, that of all agents first.
-func (q *Queries) ListBackups(ctx context.Context) ([]Backup, error) {
-	rows, err := q.db.Query(ctx, listBackups)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Backup
-	for rows.Next() {
-		var i Backup
-		if err := rows.Scan(
-			&i.AgentID,
-			&i.Place,
-			&i.Provider,
-			&i.Model,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listLengths = `-- name: ListLengths :many
 SELECT provider, model, listed, said FROM model_lengths ORDER BY provider, model
 `
@@ -245,6 +144,37 @@ func (q *Queries) ListLengths(ctx context.Context) ([]ModelLength, error) {
 			&i.Model,
 			&i.Listed,
 			&i.Said,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listModels = `-- name: ListModels :many
+SELECT agent_id, usage, place, provider, model FROM model_lists ORDER BY agent_id NULLS FIRST, usage, place
+`
+
+// Every list, the default ones first. A row without a model says that there is a list.
+func (q *Queries) ListModels(ctx context.Context) ([]ModelList, error) {
+	rows, err := q.db.Query(ctx, listModels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ModelList
+	for rows.Next() {
+		var i ModelList
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Usage,
+			&i.Place,
+			&i.Provider,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -288,30 +218,6 @@ func (q *Queries) ListProviders(ctx context.Context) ([]Provider, error) {
 	return items, nil
 }
 
-const listUsages = `-- name: ListUsages :many
-SELECT usage, provider, model FROM usages
-`
-
-func (q *Queries) ListUsages(ctx context.Context) ([]Usage, error) {
-	rows, err := q.db.Query(ctx, listUsages)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Usage
-	for rows.Next() {
-		var i Usage
-		if err := rows.Scan(&i.Usage, &i.Provider, &i.Model); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockProvider = `-- name: LockProvider :one
 SELECT id, credential, account, base_url, connected_at, name FROM providers WHERE id = $1 FOR UPDATE
 `
@@ -328,6 +234,51 @@ func (q *Queries) LockProvider(ctx context.Context, id string) (Provider, error)
 		&i.Name,
 	)
 	return i, err
+}
+
+const modelsOf = `-- name: ModelsOf :many
+SELECT l.provider, l.model, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
+FROM model_lists l LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
+WHERE l.usage = $1 AND l.agent_id IS NOT DISTINCT FROM (SELECT o.agent_id FROM model_lists o WHERE o.agent_id = $2 AND o.usage = $1 LIMIT 1)
+ORDER BY l.place
+`
+
+type ModelsOfParams struct {
+	Usage   string
+	AgentID *uuid.UUID
+}
+
+type ModelsOfRow struct {
+	Provider *string
+	Model    *string
+	Listed   int32
+	Said     int32
+}
+
+// An agent's own list for a use, or the default when it has none.
+func (q *Queries) ModelsOf(ctx context.Context, arg ModelsOfParams) ([]ModelsOfRow, error) {
+	rows, err := q.db.Query(ctx, modelsOf, arg.Usage, arg.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ModelsOfRow
+	for rows.Next() {
+		var i ModelsOfRow
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Model,
+			&i.Listed,
+			&i.Said,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const putChatGPTClient = `-- name: PutChatGPTClient :exec
@@ -353,28 +304,6 @@ type PutListedLengthParams struct {
 
 func (q *Queries) PutListedLength(ctx context.Context, arg PutListedLengthParams) error {
 	_, err := q.db.Exec(ctx, putListedLength, arg.Provider, arg.Model, arg.Listed)
-	return err
-}
-
-const putOwnUsage = `-- name: PutOwnUsage :exec
-INSERT INTO agent_usages (agent_id, usage, provider, model) VALUES ($1, $2, $3, $4)
-ON CONFLICT (agent_id, usage) DO UPDATE SET provider = excluded.provider, model = excluded.model
-`
-
-type PutOwnUsageParams struct {
-	AgentID  uuid.UUID
-	Usage    string
-	Provider string
-	Model    string
-}
-
-func (q *Queries) PutOwnUsage(ctx context.Context, arg PutOwnUsageParams) error {
-	_, err := q.db.Exec(ctx, putOwnUsage,
-		arg.AgentID,
-		arg.Usage,
-		arg.Provider,
-		arg.Model,
-	)
 	return err
 }
 
@@ -422,38 +351,6 @@ func (q *Queries) PutSaidLength(ctx context.Context, arg PutSaidLengthParams) er
 	return err
 }
 
-const putUsage = `-- name: PutUsage :exec
-INSERT INTO usages (usage, provider, model) VALUES ($1, $2, $3)
-ON CONFLICT (usage) DO UPDATE SET provider = excluded.provider, model = excluded.model
-`
-
-type PutUsageParams struct {
-	Usage    string
-	Provider string
-	Model    string
-}
-
-func (q *Queries) PutUsage(ctx context.Context, arg PutUsageParams) error {
-	_, err := q.db.Exec(ctx, putUsage, arg.Usage, arg.Provider, arg.Model)
-	return err
-}
-
-const putUsageIfNone = `-- name: PutUsageIfNone :exec
-INSERT INTO usages (usage, provider, model) VALUES ($1, $2, $3)
-ON CONFLICT (usage) DO NOTHING
-`
-
-type PutUsageIfNoneParams struct {
-	Usage    string
-	Provider string
-	Model    string
-}
-
-func (q *Queries) PutUsageIfNone(ctx context.Context, arg PutUsageIfNoneParams) error {
-	_, err := q.db.Exec(ctx, putUsageIfNone, arg.Usage, arg.Provider, arg.Model)
-	return err
-}
-
 const setCredential = `-- name: SetCredential :exec
 UPDATE providers SET credential = $1 WHERE id = $2
 `
@@ -466,21 +363,4 @@ type SetCredentialParams struct {
 func (q *Queries) SetCredential(ctx context.Context, arg SetCredentialParams) error {
 	_, err := q.db.Exec(ctx, setCredential, arg.Credential, arg.ID)
 	return err
-}
-
-const setOwnBackups = `-- name: SetOwnBackups :execrows
-UPDATE agents SET own_backups = $1 WHERE person_id = $2
-`
-
-type SetOwnBackupsParams struct {
-	Own      bool
-	PersonID uuid.UUID
-}
-
-func (q *Queries) SetOwnBackups(ctx context.Context, arg SetOwnBackupsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setOwnBackups, arg.Own, arg.PersonID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }

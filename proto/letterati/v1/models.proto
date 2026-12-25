@@ -4,7 +4,7 @@ package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
 
-// ModelService connects model providers and chooses which model serves which
+// ModelService connects model providers and chooses which models serve which
 // use. Credentials go in and never come out.
 //
 // Where a provider does not answer as hoped, the error carries a
@@ -30,18 +30,14 @@ service ModelService {
   rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
   // ListProviderModels asks the provider, so it takes a while and may fail.
   rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
-  // SetUsage first tries a compatible provider's model: whether it is there,
-  // takes enough and calls tools. That takes minutes where a local model has to
-  // be loaded. A usage "search" without a provider and a model chooses none for
-  // that. For "hearing" it tries a compatible provider's model with a second of
-  // silence, and without a provider and a model nothing transcribes.
-  rpc SetUsage(SetUsageRequest) returns (SetUsageResponse);
-  // SetBackups sets the models that are asked when the one an agent talks with
-  // cannot be, in their order. One that is new to the list is tried as in SetUsage.
-  // It fails with InvalidArgument and no ModelProblem for more than five, or for one
-  // that is there twice.
-  rpc SetBackups(SetBackupsRequest) returns (SetBackupsResponse);
-  // TryModel tries one as SetUsage does, for a model that is chosen later on.
+  // SetModels replaces the list of models for a use. A compatible provider's model
+  // that is new to it is tried first: whether it is there, takes enough and calls
+  // tools, or for "hearing" with a second of silence. That takes minutes where a local
+  // model has to be loaded. It fails with InvalidArgument and no ModelProblem for more
+  // than six, for one that is there twice or cannot do it, and for an empty list to
+  // talk with.
+  rpc SetModels(SetModelsRequest) returns (SetModelsResponse);
+  // TryModel tries one as SetModels does, for a model that is chosen later on.
   rpc TryModel(TryModelRequest) returns (TryModelResponse);
   // SetModelLength says how much a compatible provider's model takes, or takes
   // that back. It fails with InvalidArgument and no ModelProblem for a length that
@@ -55,25 +51,32 @@ message GetModelsResponse {
   // Every provider there is, connected or not, and then the compatible ones,
   // which are there as long as they are connected.
   repeated Provider providers = 1;
-  // The uses that have a model.
-  repeated Usage usages = 2;
+  reserved 2, 5;
+  reserved "usages", "backups";
   // How many tokens a compatible provider's models have to take.
   int32 smallest_context = 3;
   // Those of compatible providers' models, as far as anything is known of them.
   repeated ModelLength lengths = 4;
-  // The backups of all agents that have no list of their own.
-  Backups backups = 5;
   // The models that cannot be asked now, as far as anybody has found out.
   repeated ModelOutage outages = 6;
+  // The default lists for each use: those of every agent that has none of its own.
+  ModelList chat = 7;
+  // Without any, an agent searches the web with the first model it talks with, if that
+  // can.
+  ModelList search = 8;
+  // These turn what the user says into words, for all agents. Until the user has chosen
+  // it is one of Gemini's or OpenAI's, if either is connected. Without any nothing is
+  // transcribed.
+  ModelList hearing = 9;
 }
 
-// Backups are the models that are asked when the one an agent talks with cannot be,
-// in this order. That one is skipped where it stands among them.
-message Backups {
-  repeated Backup models = 1;
+// ModelList are models in the order in which they are taken: the next one when one of them
+// cannot be asked. For "search" the first is the default, and an agent may name another.
+message ModelList {
+  repeated ChosenModel models = 1;
 }
 
-message Backup {
+message ChosenModel {
   string provider = 1;
   string model = 2;
 }
@@ -85,16 +88,6 @@ message ModelOutage {
   string model = 2;
   // When it is asked again. Without it that time is over, and nobody has asked since.
   google.protobuf.Timestamp until = 3;
-}
-
-// StandIn is a backup that answers for a model that needs the user.
-message StandIn {
-  string provider = 1;
-  string model = 2;
-  // The model it answers for; empty when none is chosen.
-  string for = 3;
-  // Why that does not answer itself.
-  ModelProblem problem = 4;
 }
 
 message Provider {
@@ -121,16 +114,6 @@ message ModelLength {
   int32 listed = 3;
   // What the user says, which goes before that.
   int32 said = 4;
-}
-
-message Usage {
-  // "chat", or "search" for the web. Without a model of its own for search, an
-  // agent searches with the one it talks with, if that can. "hearing" turns what the
-  // user says into words, for all agents; it is there without being chosen when Gemini
-  // or OpenAI is connected.
-  string id = 1;
-  string provider = 2;
-  string model = 3;
 }
 
 message ConnectRequest {
@@ -190,21 +173,16 @@ message ListProviderModelsResponse {
   repeated Model models = 1;
 }
 
-message SetUsageRequest {
-  Usage usage = 1;
-}
-
-message SetUsageResponse {}
-
-message SetBackupsRequest {
-  // Whose own list it is; without it the one of all agents.
+message SetModelsRequest {
+  // Whose own list it is; without it the default one.
   optional string agent_id = 1;
-  // An agent has the list of all again without any; with an empty one it has no
-  // backups.
-  Backups backups = 2;
+  // "chat", "search" or "hearing". No agent has a list of its own for the last.
+  string usage = 2;
+  // Without it an agent has the default list again.
+  ModelList list = 3;
 }
 
-message SetBackupsResponse {}
+message SetModelsResponse {}
 
 message TryModelRequest {
   string provider = 1;

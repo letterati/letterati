@@ -25,11 +25,18 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	if err != nil {
 		return nil, err
 	}
-	targets, err := s.Models.Targets(ctx)
+	lists, err := s.Models.Lists(ctx)
 	if err != nil {
 		return nil, err
 	}
-	res := &letterativ1.GetModelsResponse{SmallestContext: models.SmallestContext}
+	hearing, err := s.Models.Transcribers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.GetModelsResponse{
+		SmallestContext: models.SmallestContext,
+		Chat:            modelList(lists.Default[models.Chat]), Search: modelList(lists.Default[models.Search]), Hearing: modelList(hearing),
+	}
 	for _, id := range llm.Providers {
 		if !slices.ContainsFunc(connected, func(p models.Provider) bool { return p.ID == id }) {
 			res.Providers = append(res.Providers, &letterativ1.Provider{Id: id})
@@ -50,23 +57,6 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 			Provider: l.Provider, Model: l.Model, Listed: int32(l.Listed), Said: int32(l.Said), //nolint:gosec // kept in 32 bits
 		})
 	}
-	hearing, err := s.Models.HearingTarget(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if hearing.Provider != "" {
-		res.Usages = append(res.Usages, &letterativ1.Usage{Id: models.Hearing, Provider: hearing.Provider, Model: hearing.Model})
-	}
-	for _, usage := range models.Usages {
-		if t, ok := targets[usage]; ok {
-			res.Usages = append(res.Usages, &letterativ1.Usage{Id: usage, Provider: t.Provider, Model: t.Model})
-		}
-	}
-	backups, err := s.Models.Backups(ctx)
-	if err != nil {
-		return nil, err
-	}
-	res.Backups = backupsOf(backups.Common)
 	for _, o := range s.Models.Outages.List() {
 		one := &letterativ1.ModelOutage{Problem: modelProblem(o.Err), Model: o.Model}
 		if o.Until.After(s.Clock.Now()) {
@@ -77,15 +67,15 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	return connect.NewResponse(res), nil
 }
 
-func backupsOf(list []llm.Target) *letterativ1.Backups {
-	out := &letterativ1.Backups{}
+func modelList(list []llm.Target) *letterativ1.ModelList {
+	out := &letterativ1.ModelList{}
 	for _, t := range list {
-		out.Models = append(out.Models, &letterativ1.Backup{Provider: t.Provider, Model: t.Model})
+		out.Models = append(out.Models, &letterativ1.ChosenModel{Provider: t.Provider, Model: t.Model})
 	}
 	return out
 }
 
-func (s *modelService) SetBackups(ctx context.Context, req *connect.Request[letterativ1.SetBackupsRequest]) (*connect.Response[letterativ1.SetBackupsResponse], error) {
+func (s *modelService) SetModels(ctx context.Context, req *connect.Request[letterativ1.SetModelsRequest]) (*connect.Response[letterativ1.SetModelsResponse], error) {
 	var agent *uuid.UUID
 	if req.Msg.AgentId != nil {
 		id, err := uuid.Parse(req.Msg.GetAgentId())
@@ -95,21 +85,21 @@ func (s *modelService) SetBackups(ctx context.Context, req *connect.Request[lett
 		agent = &id
 	}
 	var err error
-	if agent != nil && req.Msg.Backups == nil {
-		err = s.Models.ShareBackups(ctx, *agent)
+	if agent != nil && req.Msg.List == nil {
+		err = s.Models.Follow(ctx, *agent, req.Msg.GetUsage())
 	} else {
 		var list []llm.Target
-		for _, b := range req.Msg.GetBackups().GetModels() {
-			list = append(list, llm.Target{Provider: b.GetProvider(), Model: b.GetModel()})
+		for _, m := range req.Msg.GetList().GetModels() {
+			list = append(list, *target(m))
 		}
-		err = s.Models.SetBackups(ctx, agent, list)
+		err = s.Models.SetList(ctx, agent, req.Msg.GetUsage(), list)
 	}
 	if err != nil {
 		return nil, modelError(err)
 	}
-	s.Bell.Ring()
+	s.Bell.Ring() // a page shows the lists of its agents
 	s.tryAgain(ctx)
-	return connect.NewResponse(&letterativ1.SetBackupsResponse{}), nil
+	return connect.NewResponse(&letterativ1.SetModelsResponse{}), nil
 }
 
 func provider(p models.Provider) *letterativ1.Provider {
@@ -155,7 +145,7 @@ func (s *modelService) FinishChatGPTLogin(ctx context.Context, req *connect.Requ
 
 // tryAgain has the agents go on with the models as they are now.
 func (o Options) tryAgain(ctx context.Context) {
-	if err := o.Agents.ModelsChanged(ctx); err != nil {
+	if err := o.Agents.TryAgain(ctx); err != nil {
 		o.Log.Error("try again with the model as it is now", "err", err) // they will on their own
 	}
 }
@@ -187,7 +177,7 @@ func (s *modelService) Disconnect(ctx context.Context, req *connect.Request[lett
 	if err := s.Models.Disconnect(ctx, req.Msg.GetProvider()); err != nil {
 		return nil, err
 	}
-	// Agents that had one of its models for their own have the default now.
+	// Its models are in no agent's list any more.
 	s.Bell.Ring()
 	s.tryAgain(ctx)
 	return connect.NewResponse(&letterativ1.DisconnectResponse{}), nil
@@ -205,21 +195,6 @@ func (s *modelService) ListProviderModels(ctx context.Context, req *connect.Requ
 		})
 	}
 	return connect.NewResponse(res), nil
-}
-
-func (s *modelService) SetUsage(ctx context.Context, req *connect.Request[letterativ1.SetUsageRequest]) (*connect.Response[letterativ1.SetUsageResponse], error) {
-	u := req.Msg.GetUsage()
-	if u.GetId() == models.Hearing {
-		if err := s.Models.SetHearing(ctx, llm.Target{Provider: u.GetProvider(), Model: u.GetModel()}); err != nil {
-			return nil, modelError(err)
-		}
-		return connect.NewResponse(&letterativ1.SetUsageResponse{}), nil
-	}
-	if err := s.Models.SetTarget(ctx, u.GetId(), llm.Target{Provider: u.GetProvider(), Model: u.GetModel()}); err != nil {
-		return nil, modelError(err)
-	}
-	s.tryAgain(ctx)
-	return connect.NewResponse(&letterativ1.SetUsageResponse{}), nil
 }
 
 func (s *modelService) TryModel(ctx context.Context, req *connect.Request[letterativ1.TryModelRequest]) (*connect.Response[letterativ1.TryModelResponse], error) {
@@ -271,7 +246,7 @@ func modelError(err error) error {
 		}
 		return out
 	}
-	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrDeaf) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrBackups) {
+	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrDeaf) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrList) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, chatgpt.ErrNotCallback) {

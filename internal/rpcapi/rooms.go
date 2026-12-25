@@ -47,11 +47,7 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 			if err != nil {
 				return nil, err
 			}
-			in, err := agents.ReadStandIn(m.StandIn)
-			if err != nil {
-				return nil, err
-			}
-			one := &letterativ1.RoomMember{AgentId: m.Agent.String(), Problem: problem(p), StandIn: o.standIn(in)}
+			one := &letterativ1.RoomMember{AgentId: m.Agent.String(), Problem: problem(p)}
 			if since := o.Runner.WorkingSince(m.ID); !since.IsZero() {
 				one.WorkingSince, one.WorkingIn = timestamppb.New(since), o.Runner.WorkingIn(m.ID)
 				one.Searching = o.Runner.Searching(m.ID)

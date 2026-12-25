@@ -102,7 +102,11 @@ func (w *wake) definitions() []llm.Tool {
 	remind := tool(toolReminder, param{"action", `"string","enum":["set","list","cancel"]`}, param{"time", typeTextOrNull}, param{"text", typeTextOrNull},
 		param{"repeat", typeTextOrNull}, param{"until", typeTextOrNull}, param{"time_zone", typeTextOrNull}, param{"number", typeNumberOrNull})
 	if w.voice.Search {
-		there = append([]llm.Tool{tool(toolWebSearch, param{"question", typeText})}, there...)
+		of := []param{{"question", typeText}}
+		if len(w.voice.Searchers) > 0 {
+			of = append(of, param{"model", typeTextOrNull})
+		}
+		there = append([]llm.Tool{tool(toolWebSearch, of...)}, there...)
 	}
 	history := []param{{"before", typeNumberOrNull}}
 	if w.turns {

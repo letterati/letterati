@@ -1027,7 +1027,7 @@ type ModelCall struct {
 	InputTokens  *int64 `protobuf:"varint,4,opt,name=input_tokens,json=inputTokens,proto3,oneof" json:"input_tokens,omitempty"`
 	OutputTokens *int64 `protobuf:"varint,5,opt,name=output_tokens,json=outputTokens,proto3,oneof" json:"output_tokens,omitempty"`
 	CachedTokens *int64 `protobuf:"varint,6,opt,name=cached_tokens,json=cachedTokens,proto3,oneof" json:"cached_tokens,omitempty"`
-	// The model it answered for, if it was a backup.
+	// The first model of the list, if it answered in place of that.
 	For           *AbsentModel `protobuf:"bytes,7,opt,name=for,proto3" json:"for,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

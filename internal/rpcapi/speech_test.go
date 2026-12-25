@@ -59,12 +59,11 @@ func TestAPageHasTheUsersWords(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, u := range res.Msg.GetUsages() {
-			if u.GetId() == "hearing" {
-				return u.GetProvider() + " " + u.GetModel()
-			}
+		var all []string
+		for _, m := range res.Msg.GetHearing().GetModels() {
+			all = append(all, m.GetProvider()+" "+m.GetModel())
 		}
-		return ""
+		return strings.Join(all, ", ")
 	}
 	if got := usage(); got != "" {
 		t.Errorf("%s transcribes", got)
@@ -95,14 +94,14 @@ func TestAPageHasTheUsersWords(t *testing.T) {
 	if err := c.pool.QueryRow(context.Background(), "SELECT count(*) FROM files").Scan(&kept); err != nil || kept != 0 {
 		t.Errorf("%d files are kept, %v", kept, err)
 	}
-	set := func(provider, model string) error {
-		_, err := models.SetUsage(t.Context(), connect.NewRequest(&letterativ1.SetUsageRequest{Usage: &letterativ1.Usage{Id: "hearing", Provider: provider, Model: model}}))
+	set := func(list ...*letterativ1.ChosenModel) error {
+		_, err := models.SetModels(t.Context(), connect.NewRequest(&letterativ1.SetModelsRequest{Usage: "hearing", List: &letterativ1.ModelList{Models: list}}))
 		return err
 	}
-	if err := set("anthropic", "m-1"); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if err := set(&letterativ1.ChosenModel{Provider: "anthropic", Model: "m-1"}); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Error(err)
 	}
-	if err := set("", ""); err != nil || usage() != "" {
+	if err := set(); err != nil || usage() != "" {
 		t.Errorf("%v, %s transcribes", err, usage())
 	}
 }

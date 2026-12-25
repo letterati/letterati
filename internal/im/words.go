@@ -44,8 +44,8 @@ var said = map[string]map[string]string{
 		sayAnd:        ", ",
 
 		sayTrouble:                   "{agent} cannot answer: something went wrong. It tries again by itself. Letterati on the web shows more.",
-		sayTrouble + "not_connected": "{agent} cannot answer: no model is chosen. One can be chosen in Letterati, under Administration → Models. {agent} answers after that.",
-		sayTrouble + "auth":          "{agent} cannot answer: the model provider refuses the key or the login. It can be entered again in Letterati, under Administration → Models. {agent} answers after that.",
+		sayTrouble + "not_connected": "{agent} cannot answer: no model is chosen. One can be chosen in Letterati, under Administration → Models and uses. {agent} answers after that.",
+		sayTrouble + "auth":          "{agent} cannot answer: the model provider refuses the key or the login. It can be entered again in Letterati, under Administration → Providers. {agent} answers after that.",
 		sayTrouble + "limit":         "{agent} cannot answer: the allowance or the credit with the model provider is used up. It tries again by itself.",
 		sayTrouble + "rate_limited":  "{agent} cannot answer yet: the model provider takes no more requests at the moment. It tries again by itself.",
 		sayTrouble + "unavailable":   "{agent} cannot answer yet: the model provider cannot be reached. It tries again by itself.",
@@ -63,8 +63,8 @@ var said = map[string]map[string]string{
 		sayAnd:        "、",
 
 		sayTrouble:                   "{agent} 现在回答不了：出了问题。它会自己再试，网页上有详细情况。",
-		sayTrouble + "not_connected": "{agent} 现在回答不了：还没有选模型。在 Letterati 的「管理后台 → 模型」里选好以后，它就会回答。",
-		sayTrouble + "auth":          "{agent} 现在回答不了：模型服务不接受现在的密钥或登录。在 Letterati 的「管理后台 → 模型」里重新连接以后，它就会回答。",
+		sayTrouble + "not_connected": "{agent} 现在回答不了：还没有选模型。在 Letterati 的「管理后台 → 模型与用途」里选好以后，它就会回答。",
+		sayTrouble + "auth":          "{agent} 现在回答不了：模型服务不接受现在的密钥或登录。在 Letterati 的「管理后台 → 服务商」里重新连接以后，它就会回答。",
 		sayTrouble + "limit":         "{agent} 现在回答不了：模型服务的额度用完了。它会自己再试。",
 		sayTrouble + "rate_limited":  "{agent} 暂时回答不了：模型服务现在不接受更多请求。它会自己再试。",
 		sayTrouble + "unavailable":   "{agent} 暂时回答不了：连不上模型服务。它会自己再试。",

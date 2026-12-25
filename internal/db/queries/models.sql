@@ -14,36 +14,28 @@ ON CONFLICT (id) DO UPDATE SET credential = excluded.credential, account = exclu
 -- name: DeleteProvider :exec
 DELETE FROM providers WHERE id = @id;
 
--- name: ListUsages :many
-SELECT * FROM usages;
+-- name: ListModels :many
+-- Every list, the default ones first. A row without a model says that there is a list.
+SELECT * FROM model_lists ORDER BY agent_id NULLS FIRST, usage, place;
 
--- name: GetTarget :one
--- What an agent has of its own comes before the default.
-SELECT either.provider, either.model, COALESCE(l.listed, 0)::integer AS listed, COALESCE(l.said, 0)::integer AS said FROM (
-    SELECT 1 AS place, o.provider, o.model FROM agent_usages o WHERE o.agent_id = @agent_id AND o.usage = @usage
-    UNION ALL
-    SELECT 2, d.provider, d.model FROM usages d WHERE d.usage = @usage
-) AS either LEFT JOIN model_lengths l ON l.provider = either.provider AND l.model = either.model ORDER BY place LIMIT 1;
+-- name: ModelsOf :many
+-- An agent's own list for a use, or the default when it has none.
+SELECT l.provider, l.model, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
+FROM model_lists l LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
+WHERE l.usage = @usage AND l.agent_id IS NOT DISTINCT FROM (SELECT o.agent_id FROM model_lists o WHERE o.agent_id = @agent_id AND o.usage = @usage LIMIT 1)
+ORDER BY l.place;
 
--- name: BackupsOf :many
--- An agent's own, or those of all when it has no list of its own.
-SELECT b.provider, b.model, COALESCE(l.listed, 0)::integer AS listed, COALESCE(l.said, 0)::integer AS said
-FROM backups b LEFT JOIN model_lengths l ON l.provider = b.provider AND l.model = b.model
-WHERE b.agent_id IS NOT DISTINCT FROM (SELECT a.person_id FROM agents a WHERE a.person_id = @agent_id AND a.own_backups)
-ORDER BY b.place;
+-- name: ClearModels :exec
+DELETE FROM model_lists WHERE agent_id IS NOT DISTINCT FROM sqlc.narg(agent_id)::uuid AND usage = @usage;
 
--- name: ListBackups :many
--- All lists, that of all agents first.
-SELECT * FROM backups ORDER BY agent_id NULLS FIRST, place;
+-- name: AddModel :exec
+INSERT INTO model_lists (agent_id, usage, place, provider, model) VALUES (sqlc.narg(agent_id), @usage, @place, sqlc.narg(provider), sqlc.narg(model));
 
--- name: ClearBackups :exec
-DELETE FROM backups WHERE agent_id IS NOT DISTINCT FROM sqlc.narg(agent_id)::uuid;
-
--- name: AddBackup :exec
-INSERT INTO backups (agent_id, place, provider, model) VALUES (sqlc.narg(agent_id), @place, @provider, @model);
-
--- name: SetOwnBackups :execrows
-UPDATE agents SET own_backups = @own WHERE person_id = @person_id;
+-- name: AddModelIfNone :exec
+-- The first one of a default list that is empty.
+INSERT INTO model_lists (usage, place, provider, model)
+SELECT @usage::text, 1, @provider::text, @model::text
+WHERE NOT EXISTS (SELECT 1 FROM model_lists l WHERE l.agent_id IS NULL AND l.usage = @usage);
 
 -- name: ListLengths :many
 SELECT * FROM model_lengths ORDER BY provider, model;
@@ -58,24 +50,6 @@ ON CONFLICT (provider, model) DO UPDATE SET listed = excluded.listed;
 -- name: PutSaidLength :exec
 INSERT INTO model_lengths (provider, model, said) VALUES (@provider, @model, @said)
 ON CONFLICT (provider, model) DO UPDATE SET said = excluded.said;
-
--- name: PutOwnUsage :exec
-INSERT INTO agent_usages (agent_id, usage, provider, model) VALUES (@agent_id, @usage, @provider, @model)
-ON CONFLICT (agent_id, usage) DO UPDATE SET provider = excluded.provider, model = excluded.model;
-
--- name: DeleteOwnUsage :exec
-DELETE FROM agent_usages WHERE agent_id = @agent_id AND usage = @usage;
-
--- name: PutUsage :exec
-INSERT INTO usages (usage, provider, model) VALUES (@usage, @provider, @model)
-ON CONFLICT (usage) DO UPDATE SET provider = excluded.provider, model = excluded.model;
-
--- name: DeleteUsage :exec
-DELETE FROM usages WHERE usage = @usage;
-
--- name: PutUsageIfNone :exec
-INSERT INTO usages (usage, provider, model) VALUES (@usage, @provider, @model)
-ON CONFLICT (usage) DO NOTHING;
 
 -- name: LockProvider :one
 SELECT * FROM providers WHERE id = @id FOR UPDATE;

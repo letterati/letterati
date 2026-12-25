@@ -97,12 +97,12 @@ type world struct {
 	script []reply
 	asked  []llm.Request
 	target llm.Target
-	// backups are asked after target, and outages what is known of all of them; nil
+	// behind are asked after target, and outages what is known of all of them; nil
 	// for what the runner itself knows.
-	backups []llm.Target
+	behind  []llm.Target
 	outages *models.Outages
-	// searcher is the model that searches the web, if there is one.
-	searcher llm.Target
+	// searchers are the models that search the web, if there are any.
+	searchers []llm.Target
 	// others are what the model does as the agents that have a target of
 	// their own, by its model.
 	others map[string]reply
@@ -175,13 +175,13 @@ func (w *world) run() {
 	w.runner = wake.New(wake.Options{
 		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
 		Outages: w.outages,
-		Searcher: func(context.Context, uuid.UUID) (llm.Target, bool, error) {
+		Searchers: func(context.Context, uuid.UUID) ([]llm.Target, bool, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			if w.searcher.Provider == "" && w.target.Searches() && len(w.backups) > 0 {
-				return w.target, false, nil
+			if len(w.searchers) == 0 && w.target.Searches() && len(w.behind) > 0 {
+				return []llm.Target{w.target}, false, nil
 			}
-			return w.searcher, true, nil
+			return w.searchers, true, nil
 		},
 		Sees: func(context.Context, llm.Target) bool { return !w.blind },
 		Line: func(ctx context.Context, agent uuid.UUID) ([]llm.Target, error) {
@@ -193,7 +193,10 @@ func (w *world) run() {
 					return []llm.Target{{Provider: "openai", Model: a.Name}}, nil
 				}
 			}
-			return append([]llm.Target{w.target}, w.backups...), err
+			if w.target.Provider == "" {
+				return nil, err
+			}
+			return append([]llm.Target{w.target}, w.behind...), err
 		},
 	})
 	var running sync.WaitGroup

@@ -21,14 +21,6 @@ type Agent struct {
 	ImPlatform         string
 	DormantSince       *time.Time
 	GoodbyeAt          *time.Time
-	OwnBackups         bool
-}
-
-type AgentUsage struct {
-	AgentID  uuid.UUID
-	Usage    string
-	Provider string
-	Model    string
 }
 
 type AgentVersion struct {
@@ -48,13 +40,6 @@ type BackgroundCommand struct {
 	Command   string
 	MemberID  uuid.UUID
 	StartedAt time.Time
-}
-
-type Backup struct {
-	AgentID  *uuid.UUID
-	Place    int32
-	Provider string
-	Model    string
 }
 
 type ChatgptClient struct {
@@ -187,12 +172,6 @@ type File struct {
 	CreatedAt time.Time
 }
 
-type Hearing struct {
-	Singleton bool
-	Provider  string
-	Model     string
-}
-
 type ImAccount struct {
 	ID            uuid.UUID
 	AgentID       uuid.UUID
@@ -279,7 +258,7 @@ type Member struct {
 	ReadEventID    *int64
 	Problem        []byte
 	CodingAgentID  *uuid.UUID
-	StandIn        []byte
+	Replaced       []byte
 }
 
 type Memory struct {
@@ -296,6 +275,14 @@ type ModelLength struct {
 	Model    string
 	Listed   int32
 	Said     int32
+}
+
+type ModelList struct {
+	AgentID  *uuid.UUID
+	Usage    string
+	Place    int32
+	Provider *string
+	Model    *string
 }
 
 type Person struct {
@@ -416,12 +403,6 @@ type Timeline struct {
 	ContextID uuid.UUID
 	EventID   *int64
 	Body      []byte
-}
-
-type Usage struct {
-	Usage    string
-	Provider string
-	Model    string
 }
 
 type Wake struct {
