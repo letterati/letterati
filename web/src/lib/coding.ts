@@ -254,8 +254,6 @@ export async function openCoding(
     id: string
     text: string
     fileIds: string[]
-    /** Who comes with it, if somebody does. */
-    agentId?: string
   },
 ) {
   const request = await wholly(work)

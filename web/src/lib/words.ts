@@ -54,7 +54,7 @@ export const setWords = (draft: string, to: string | ((now: string) => string)) 
     return next
   })
 
-/** Whom those words are for: the agents chosen, by their ids. */
+/** Whom those words are for: those who were chosen, by their ids. */
 export const useChosen = (draft: string) => useWords(`${draft}/to`).split(",").filter(Boolean)
 
 export const setChosen = (draft: string, ids: string[]) => setWords(`${draft}/to`, ids.join(","))

@@ -15,7 +15,6 @@ import {
   vendors,
 } from "@/lib/coding"
 import type { Kept } from "@/lib/files"
-import type { Person } from "@/lib/mention"
 import { short, whole } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import { isGone } from "@/lib/talk"
@@ -30,8 +29,7 @@ interface Outcome {
 /** What it takes to bring a coding agent into a room, a new one or one that is
  * there. */
 export interface CodingOpening {
-  /** Where it is going to work, or who gives it the work; or else what is to be
-   * chosen first. */
+  /** Where it is going to work, or else what is to be chosen first. */
   where: ReactNode
   /** Where it works and what it works with, for the foot of the box. */
   tools: ReactNode
@@ -44,12 +42,10 @@ export interface CodingOpening {
 
 const no = (failed?: string): Outcome => ({ opened: false, failed })
 
-/** `vendor` is the one that was chosen, if one was, and `agent` who comes with
- * it; `changed` is called when what kept the room from being opened may be so
- * no more. */
+/** `vendor` is the one that was chosen, if one was; `changed` is called when
+ * what kept the room from being opened may be so no more. */
 export function useCodingOpening(
   vendor: string | undefined,
-  agent: Person | undefined,
   changed: () => void,
 ): CodingOpening | undefined {
   const [wrong, setWrong] = useState<string>()
@@ -119,7 +115,6 @@ export function useCodingOpening(
     )
   else if (standing?.failure || place.looked.error)
     where = m.coding_unclear({ name: who.name, space: space.place!.name })
-  else if (agent && directory) where = m.coding_hands_on({ agent: agent.name, name: who.name })
   else if (!ready) where = m.coding_looking({ name: who.name, space: space.place!.name })
   else if (directory)
     where = m.coding_works_in({ space: space.place!.name, directory: plain(short(directory)) })
@@ -160,9 +155,7 @@ export function useCodingOpening(
       </>
     ),
     open: (id, text, files) =>
-      bring((work) =>
-        openCoding({ ...work, id, text, fileIds: files.map((f) => f.id), agentId: agent?.id }),
-      ),
+      bring((work) => openCoding({ ...work, id, text, fileIds: files.map((f) => f.id) })),
     invite: (id, roomId) => bring((work) => inviteCoding({ ...work, id, roomId })),
   }
 }

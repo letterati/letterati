@@ -41,7 +41,6 @@ async function administer(page: Page, name: string) {
 test("an agent is called otherwise, by the user and by itself", async ({ page, context }) => {
   const provider = await begun(page)
   await row(page, "New room").click()
-  await button(page, "Ferney").click()
   await button(page, "Voltaire").click()
   await box(page).fill("Who is who?")
   provider.willAs("birds/swift-2", say("I am the second."))
@@ -50,6 +49,9 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   const said = (by: string) => log(page).getByRole("article", { name: `Message from ${by}` })
   await expect(said("Voltaire")).toHaveText(/I am the second/, { timeout: 15_000 })
   const room = page.url()
+  await page.getByRole("button", { name: /^Who is here/ }).click()
+  await button(page, "Invite Ferney").click()
+  await expect(button(page, "Remove Ferney")).toBeVisible()
 
   await administer(page, "Voltaire")
   const save = button(page, "Save")
