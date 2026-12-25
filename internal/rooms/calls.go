@@ -53,6 +53,8 @@ type Result struct {
 	// Name is whom the call was about, and Names are those it could have been.
 	Name  string
 	Names []string
+	// Problem is why a coding agent cannot work, by its kind.
+	Problem string
 	// Dormant are those a message names who see it only once the user has met them
 	// again.
 	Dormant []string
@@ -137,7 +139,7 @@ type Call struct {
 	// User is what the agent calls the user, and Self what it is called itself
 	// in what it reads.
 	User, Self string
-	// Coding says that it can bring a coding agent into a room it opens.
+	// Coding says that it can bring a coding agent into a room.
 	Coding bool
 	// Via is where what it says is sent as well; nil for the web alone.
 	Via *events.Via
@@ -183,8 +185,8 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string, file
 			if err != nil {
 				return Result{}, fmt.Errorf("how the coding agent in %s stands: %w", p.ID, err)
 			}
-			if slices.ContainsFunc(rows, func(r dbq.CodingAgentsInRow) bool { return r.CodingAgent.SpaceID == nil || r.Exclusive }) {
-				return Result{Say: "room_coding_shut", Refused: true, Name: CodingNames[coding.Vendor]}, nil
+			if i := slices.IndexFunc(rows, func(r dbq.CodingAgentsInRow) bool { return r.Shut != "" }); i >= 0 {
+				return Result{Say: "room_coding_shut", Refused: true, Name: CodingNames[coding.Vendor], Problem: rows[i].Shut}, nil
 			}
 		}
 	}
@@ -455,7 +457,7 @@ func (c Call) Invite(ctx context.Context, tx pgx.Tx, name string) (Result, error
 		return Result{}, err
 	}
 	if p.coding() != nil {
-		return Result{Say: "unknown_tool", Refused: true}, nil
+		return Result{Say: "room_coding_there", Refused: true}, nil
 	}
 	out, err := c.others(ctx, tx, p, false)
 	if err != nil {
@@ -471,10 +473,43 @@ func (c Call) Invite(ctx context.Context, tx pgx.Tx, name string) (Result, error
 		return Result{}, err
 	}
 	res := Result{Say: "room_unknown", Refused: true, Name: Plain(name, maxShown), Names: names(pick(out, func(p Person) bool { return !p.Dormant }))}
+	if c.Coding && p.noCoding() == "" {
+		res.Names = append(res.Names, slices.Sorted(maps.Values(CodingNames))...)
+	}
 	if one := Find(in, name); one != nil {
 		res.Say, res.Name = "room_there", one.Name
 	}
 	return res, nil
+}
+
+// InviteCoding brings a coding agent into the room the agent is in. bring makes it,
+// in the same transaction.
+func (c Call) InviteCoding(ctx context.Context, tx pgx.Tx, vendor string, bring func(pgx.Tx) (uuid.UUID, error)) (Result, error) {
+	p, err := enter(ctx, tx, c.Conversation)
+	if err != nil {
+		return Result{}, err
+	}
+	if no := p.noCoding(); no != "" {
+		return Result{Say: no, Refused: true}, nil
+	}
+	return Result{Say: "invited_coding", Name: CodingNames[vendor]}, p.inviteCoding(ctx, tx, bring, c.Member, c.Now)
+}
+
+// NoCoding is why no coding agent can come into the room the agent is in, as a
+// Result that is Refused, or nil when one can.
+func (c Call) NoCoding(ctx context.Context, q dbq.DBTX) (*Result, error) {
+	in, err := dbq.New(q).GetConversation(ctx, c.Conversation)
+	if err != nil {
+		return nil, fmt.Errorf("read conversation %s: %w", c.Conversation, err)
+	}
+	there, err := members(ctx, q, c.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	if no := (place{Conversation: in.Conversation, members: there}).noCoding(); no != "" {
+		return &Result{Say: no, Refused: true}, nil
+	}
+	return nil, nil
 }
 
 // List lists the rooms the agent is in.

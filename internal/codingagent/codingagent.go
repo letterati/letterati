@@ -140,7 +140,7 @@ func (h *Host) safely(ctx context.Context, id uuid.UUID) (err error) {
 			err = fmt.Errorf("panic: %T\n%s", p, debug.Stack())
 		}
 	}()
-	w := &worker{Host: h, id: id, as: h.Spaces.ForUser()}
+	w := &worker{Host: h, id: id, as: h.Spaces.ForCoding(id)}
 	defer w.detach()
 	ctx, over := context.WithCancel(ctx)
 	defer w.moving.Wait()

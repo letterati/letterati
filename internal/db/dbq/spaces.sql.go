@@ -12,6 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
+const abandonProcess = `-- name: AbandonProcess :exec
+UPDATE space_processes SET ending = true WHERE space_id = $1 AND process_id = $2 AND by_user
+`
+
+type AbandonProcessParams struct {
+	SpaceID   uuid.UUID
+	ProcessID string
+}
+
+func (q *Queries) AbandonProcess(ctx context.Context, arg AbandonProcessParams) error {
+	_, err := q.db.Exec(ctx, abandonProcess, arg.SpaceID, arg.ProcessID)
+	return err
+}
+
 const clearMain = `-- name: ClearMain :exec
 UPDATE space_grants SET main = false WHERE agent_id = $1 AND main
 `
@@ -262,6 +276,24 @@ SELECT EXISTS (SELECT FROM space_grants WHERE agent_id = $1 AND mode = 'exclusiv
 
 func (q *Queries) HasExclusiveSpace(ctx context.Context, agentID uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, hasExclusiveSpace, agentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const hasToItself = `-- name: HasToItself :one
+SELECT EXISTS (SELECT FROM space_grants g JOIN agents a ON a.person_id = g.agent_id
+    WHERE g.space_id = $1 AND g.agent_id = $2 AND g.mode = 'exclusive' AND a.dormant_since IS NULL)
+`
+
+type HasToItselfParams struct {
+	SpaceID uuid.UUID
+	AgentID uuid.UUID
+}
+
+// Whether an agent that is not dormant has a Space to itself.
+func (q *Queries) HasToItself(ctx context.Context, arg HasToItselfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasToItself, arg.SpaceID, arg.AgentID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

@@ -167,7 +167,7 @@ func (h *Host) fetch(ctx context.Context, c space.Call, id string, paths []strin
 		return nil, unsent(spacetools.Result{Say: "files_many"}), nil
 	}
 	for _, path := range paths {
-		f, res, err := h.fetchOne(ctx, c.Space, row.CodingAgent.Directory, path)
+		f, res, err := h.fetchOne(ctx, row.CodingAgent, c.Space, path)
 		if err != nil {
 			return nil, "", err
 		}
@@ -179,10 +179,10 @@ func (h *Host) fetch(ctx context.Context, c space.Call, id string, paths []strin
 	return ids, "", nil
 }
 
-func (h *Host) fetchOne(ctx context.Context, in uuid.UUID, project, path string) (events.File, spacetools.Result, error) {
+func (h *Host) fetchOne(ctx context.Context, c dbq.CodingAgent, in uuid.UUID, path string) (events.File, spacetools.Result, error) {
 	ctx, through, stop := space.Moving(ctx, movesWithin, errStalled)
 	defer stop()
 	return spacetools.Fetch(ctx, h.Files, path, func(ctx context.Context) (space.File, io.ReadCloser, error) {
-		return h.Spaces.ForUser().OpenInProject(ctx, in, project, path)
+		return h.Spaces.ForCoding(c.ID).OpenInProject(ctx, in, c.Directory, path)
 	}, through)
 }

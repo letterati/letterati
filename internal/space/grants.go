@@ -90,11 +90,14 @@ var errTried = errors.New("only tried")
 // putGrant is the only one that writes grants, but for main and for taking
 // them back: here is checked that who has a Space to itself is alone there.
 // What the user runs there is ended first then, as Revoke does with an agent's.
+// Where the agent had it to itself already, nothing of the user's is there, but
+// the coding agents may be that it brought itself.
 func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mode, note string, change bool) error {
 	note = strings.TrimSpace(Clean(note))
 	if utf8.RuneCountInString(note) > maxNote {
 		return ErrNote
 	}
+	turns := false // the Space becomes the agent's own
 	put := func(ctx context.Context, q *dbq.Queries) error {
 		// One Space after another, so that only one becomes the main one.
 		if err := q.LockAgent(ctx, agent); err != nil {
@@ -122,6 +125,7 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 		case mode == Exclusive:
 			return ErrNotAlone
 		}
+		turns = mode == Exclusive && (before == nil || Mode(before.Mode) != Exclusive)
 		main := false
 		switch {
 		case mode != Exclusive:
@@ -141,7 +145,7 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 		if _, err := lockSpace(ctx, q, space); err != nil {
 			return err
 		}
-		if err := put(ctx, q); err != nil || mode != Exclusive {
+		if err := put(ctx, q); err != nil || !turns {
 			return err
 		}
 		// Nothing is ended for a grant that cannot be.
@@ -222,7 +226,8 @@ func (m *Manager) SetMain(ctx context.Context, space, agent uuid.UUID) error {
 // though some of its commands may have ended. When the Space is not connected,
 // the agent loses it at once, and its commands are ended when it is back. No
 // file there is touched. When it was the main one, the agent has none until
-// the user picks another.
+// the user picks another. A coding agent that it brought there is not the
+// agent's: whoever runs that sees that it cannot go on, and ends it (Abandon).
 func (m *Manager) Revoke(ctx context.Context, space, agent uuid.UUID) error {
 	list := func(ctx context.Context, q *dbq.Queries) ([]string, error) {
 		return q.ListProcessesOf(ctx, dbq.ListProcessesOfParams{SpaceID: space, AgentID: agent})
@@ -465,7 +470,7 @@ func (c *connection) end(ctx context.Context, ids []string) ([]string, error) {
 }
 
 // tidy ends the commands of agents the Space was taken back from while it was
-// not connected, and those of agents that are gone. Those of agents the user has
+// not connected, those of agents that are gone, and what was abandoned. Those of agents the user has
 // parted from it stops, and forgets nothing: their agents are told of the end.
 func (m *Manager) tidy(ctx context.Context, space uuid.UUID, conn *connection) error {
 	q := dbq.New(m.o.Pool)
@@ -490,7 +495,7 @@ func (m *Manager) tidy(ctx context.Context, space uuid.UUID, conn *connection) e
 	if err := q.ForgetProcesses(ctx, dbq.ForgetProcessesParams{SpaceID: space, ProcessIds: ended}); err != nil {
 		return errors.Join(failure, err)
 	}
-	m.o.Log.Info("ended commands of agents that lost the space", "space", space, "commands", len(ended))
+	m.o.Log.Info("ended commands of those that lost the space", "space", space, "commands", len(ended))
 	m.Notify()
 	return failure
 }

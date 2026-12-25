@@ -57,16 +57,24 @@ const (
 	maxAround = 6_000
 )
 
+// Recalls is what a coding agent has in mind of what was said in its room before.
+type Recalls string
+
+const (
+	// RecallsAll is that it was there, and missed only what was not said to it.
+	RecallsAll Recalls = ""
+	// RecallsLost is that it was there and has lost all of it, RecallsCame that it
+	// has just come. Then it is told what was said there last.
+	RecallsLost Recalls = "lost"
+	RecallsCame Recalls = "came"
+)
+
 // CodingHeard is something said to a coding agent where it is not alone with the
-// user, with what was said in the room before and not to it. lost means that it
-// remembers nothing of the room: then that is all that was said there last. The
-// same lines always give the same text. sent are the files of each line, those of
-// said last.
-func CodingHeard(language string, before []rooms.Line, said rooms.Line, sent [][]Sent, lost bool) string {
-	res := rooms.Result{}
-	if lost {
-		res.Say = "lost"
-	}
+// user, with what was said in the room before: what was not said to it, or all that
+// was said last when it does not have that in mind. The same lines always give the
+// same text. sent are the files of each line, those of said last.
+func CodingHeard(language string, before []rooms.Line, said rooms.Line, sent [][]Sent, recalls Recalls) string {
+	res := rooms.Result{Say: string(recalls)}
 	size := 0
 	for _, l := range slices.Backward(before) {
 		r := []rune(l.Text)
@@ -88,10 +96,10 @@ func CodingHeard(language string, before []rooms.Line, said rooms.Line, sent [][
 	return Voice{Language: language}.write("coding_heard", words{Room: res, Line: said, Lines: lines, Sent: sent[len(sent)-1]})
 }
 
-// CodingBackground is what the user says to a coding agent that remembers
-// nothing of its room, with what was said there before. A line has By only when
-// it is the user's.
-func CodingBackground(language string, before []rooms.Line, text string) string {
+// CodingBackground is what the user says to a coding agent alone with it that does
+// not have in mind what was said in its room before, with that. A line has By only
+// when it is the user's.
+func CodingBackground(language string, before []rooms.Line, text string, recalls Recalls) string {
 	lines := make([]SentLine, len(before))
 	for i, l := range before {
 		if r := []rune(l.Text); len(r) > maxSaid {
@@ -103,7 +111,7 @@ func CodingBackground(language string, before []rooms.Line, text string) string 
 			lines[i].Sent = append(lines[i].Sent, Sent{File: f})
 		}
 	}
-	return Voice{Language: language}.write("coding_background", words{Text: text, Lines: lines})
+	return Voice{Language: language}.write("coding_background", words{Text: text, Lines: lines, Room: rooms.Result{Say: string(recalls)}})
 }
 
 // CodingNames are the words for the user and for the coding agent itself in what
@@ -148,6 +156,8 @@ type Coding struct {
 	// container.
 	Command, Reason string
 	Outside         bool
+	// Own says that the agent has the Space to itself.
+	Own bool
 
 	// Turn is one of its turns, and Began when that did, in Zone.
 	Turn  events.Turn
