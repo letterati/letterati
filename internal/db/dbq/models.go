@@ -300,17 +300,17 @@ type ModelLength struct {
 	Said     int32
 }
 
-type Other struct {
-	PersonID uuid.UUID
-	Platform string
-	Key      string
-}
-
 type Person struct {
 	ID        uuid.UUID
 	Kind      string
 	Name      string
 	CreatedAt time.Time
+}
+
+type PersonAccount struct {
+	PersonID uuid.UUID
+	Platform string
+	Account  string
 }
 
 type PrivateChat struct {
@@ -334,7 +334,7 @@ type PrivateNote struct {
 	CreatedAt time.Time
 }
 
-type PrivateTurn struct {
+type PrivateWake struct {
 	ConversationID uuid.UUID
 	At             time.Time
 }

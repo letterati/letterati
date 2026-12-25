@@ -19,10 +19,10 @@ import (
 // are not told anything by the core, whatever becomes of what they write: not that it
 // was refused, nor that a file did not get through, nor that the agent is paused.
 
-// fetchOther is fetch for them. Who may talk with the agent is asked before anything
+// fetchExternal is fetch for them. Who may talk with the agent is asked before anything
 // is: of those who may not, nothing but the names of files is taken in. Of the others it is
 // what is taken in of the user, and a file that does not get here is named.
-func (s *Service) fetchOther(ctx context.Context, log *slog.Logger, q *dbq.Queries, r dbq.ImAccount, m taken) (taken, bool, error) {
+func (s *Service) fetchExternal(ctx context.Context, log *slog.Logger, q *dbq.Queries, r dbq.ImAccount, m taken) (taken, bool, error) {
 	a, err := q.AgentOnIM(ctx, r.AgentID)
 	if err != nil || a.GoodbyeAt != nil {
 		return m, false, err
@@ -56,9 +56,9 @@ func (s *Service) fetchOther(ctx context.Context, log *slog.Logger, q *dbq.Queri
 
 func keyOfPerson(p Person) string { return cmp.Or(p.Key, p.ID) }
 
-// hearOther is hear for them. After a goodbye nothing is taken in, as from the user;
+// hearExternal is hear for them. After a goodbye nothing is taken in, as from the user;
 // an agent that is paused finds it later.
-func (s *Service) hearOther(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
+func (s *Service) hearExternal(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
 	a, err := q.AgentOnIM(ctx, r.AgentID)
 	if err != nil || a.GoodbyeAt != nil {
 		return err

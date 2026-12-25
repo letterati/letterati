@@ -72,8 +72,8 @@ type App struct {
 	// opening is held while a socket is being accepted.
 	opening sync.RWMutex
 	acked   []string
-	// others are the people who wrote to it besides the user, and what they are called.
-	others map[string]string
+	// external are the people who wrote to it besides the user, and what they are called.
+	external map[string]string
 	// knows says that the app may ask for names, which none may as it is made.
 	knows bool
 }
@@ -203,7 +203,7 @@ func (s *Server) add(brand, name, user string) *App {
 	n := len(s.apps) + 1
 	a := &App{
 		ID: "cli_" + strconv.Itoa(n), Secret: fmt.Sprintf("made+up/secret=%d", n), Brand: brand, Name: name, User: user,
-		s: s, status: 2, ping: 120, tokens: map[string]time.Time{}, keys: map[string]int{}, files: map[string]string{}, uploads: map[string]Upload{}, others: map[string]string{},
+		s: s, status: 2, ping: 120, tokens: map[string]time.Time{}, keys: map[string]int{}, files: map[string]string{}, uploads: map[string]Upload{}, external: map[string]string{},
 	}
 	s.apps[a.ID] = a
 	return a
@@ -300,7 +300,7 @@ func (a *App) Knows() { a.change(func() { a.knows = true }) }
 // KeepOf puts words of somebody who is not the user into their chat, and WriteAs has
 // them write these.
 func (a *App) KeepOf(user, name, text string) Message {
-	a.change(func() { a.others[user] = name })
+	a.change(func() { a.external[user] = name })
 	content, _ := json.Marshal(map[string]string{"text": text})
 	return a.Keep(Message{Type: "text", Content: string(content), From: user, Chat: a.ChatWith(user)})
 }
@@ -630,7 +630,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 	case path == "/open-apis/im/v1/messages" && r.Method == http.MethodPost:
 		a.receive(yes, no, r.URL.Query().Get("receive_id_type"), body)
 	case strings.HasPrefix(path, "/open-apis/contact/v3/users/"):
-		name, there := a.others[strings.TrimPrefix(path, "/open-apis/contact/v3/users/")]
+		name, there := a.external[strings.TrimPrefix(path, "/open-apis/contact/v3/users/")]
 		switch {
 		case !a.knows:
 			no(400, 99991672, "Access denied. One of the following scopes is required: [contact:contact.base:readonly].")
@@ -665,7 +665,7 @@ func (a *App) take(yes func(map[string]any), no func(int, int, string), kind str
 
 func (a *App) receive(yes func(map[string]any), no func(int, int, string), kind string, body map[string]string) {
 	chat := a.Chat()
-	if _, other := a.others[body["receive_id"]]; other {
+	if _, external := a.external[body["receive_id"]]; external {
 		chat = a.ChatWith(body["receive_id"])
 	} else if body["receive_id"] != a.User {
 		chat = ""

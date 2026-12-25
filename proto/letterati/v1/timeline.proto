@@ -74,7 +74,7 @@ enum TimelineKind {
 message TimelineRoom {
   string id = 1;
   string topic = 2;
-  // It is a private chat, and topic what the other is called.
+  // It is a private chat, and topic what the external person is called.
   bool private = 3;
 }
 

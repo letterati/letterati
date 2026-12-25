@@ -111,7 +111,7 @@ type credential struct {
 	Secret string `json:"secret"`
 	Brand  brand  `json:"brand"`
 	// User is who made the app, by the id they have for it. Whoever else writes to it is
-	// an other (internal/im).
+	// somebody from outside (internal/im).
 	User string `json:"user"`
 }
 

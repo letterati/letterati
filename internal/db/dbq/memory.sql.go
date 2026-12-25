@@ -149,7 +149,7 @@ WITH past AS (
     SELECT p.seq, p.kind, p.happened, p.words, p.files, p.named, p.whisper, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL OR p.named IS NOT NULL
 )
 SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files, COALESCE(n.named, '[]')::jsonb AS named, COALESCE(n.whisper, false)::boolean AS whisper,
-       COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM others o WHERE o.person_id = a.person_id) AS by_other, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
+       COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM person_accounts o WHERE o.person_id = a.person_id) AS by_external, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
        EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main,
        EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
 FROM placed h
@@ -167,23 +167,23 @@ type PastAroundParams struct {
 }
 
 type PastAroundRow struct {
-	Hit      int64
-	Seq      int64
-	Kind     string
-	Nth      int64
-	MemberID uuid.UUID
-	Happened time.Time
-	Words    string
-	Files    []byte
-	Named    []byte
-	Whisper  bool
-	Author   *uuid.UUID
-	ByOther  bool
-	Passed   bool
-	ToMain   bool
-	Topic    string
-	Main     bool
-	Private  bool
+	Hit        int64
+	Seq        int64
+	Kind       string
+	Nth        int64
+	MemberID   uuid.UUID
+	Happened   time.Time
+	Words      string
+	Files      []byte
+	Named      []byte
+	Whisper    bool
+	Author     *uuid.UUID
+	ByExternal bool
+	Passed     bool
+	ToMain     bool
+	Topic      string
+	Main       bool
+	Private    bool
 }
 
 // Some entries, and what was said right before and after each in the same
@@ -212,7 +212,7 @@ func (q *Queries) PastAround(ctx context.Context, arg PastAroundParams) ([]PastA
 			&i.Named,
 			&i.Whisper,
 			&i.Author,
-			&i.ByOther,
+			&i.ByExternal,
 			&i.Passed,
 			&i.ToMain,
 			&i.Topic,

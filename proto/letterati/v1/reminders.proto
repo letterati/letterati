@@ -45,7 +45,7 @@ message Reminder {
   // come.
   google.protobuf.Timestamp ended_at = 11;
   bool cancelled = 12;
-  // It is no room but a private chat, and room_topic what the other is called.
+  // It is no room but a private chat, and room_topic what the external person is called.
   bool private = 13;
 }
 

@@ -165,16 +165,16 @@ func (q *Queries) CreateContext(ctx context.Context, arg CreateContextParams) er
 }
 
 const eventsByID = `-- name: EventsByID :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id = ANY($1::bigint[])
 `
 
 type EventsByIDRow struct {
-	Event   Event
-	Author  *uuid.UUID
-	ByUser  bool
-	ByOther bool
+	Event      Event
+	Author     *uuid.UUID
+	ByUser     bool
+	ByExternal bool
 }
 
 func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow, error) {
@@ -197,7 +197,7 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 			&i.Event.Tz,
 			&i.Author,
 			&i.ByUser,
-			&i.ByOther,
+			&i.ByExternal,
 		); err != nil {
 			return nil, err
 		}

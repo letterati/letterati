@@ -71,7 +71,7 @@ func (m *Said) clean() error {
 // Say records what the user says, in a main conversation or in a room, and
 // delivers it. A room that was stopped or put away goes on with it, and one
 // that failed tries again. In a private chat it is a whisper to the agent, and
-// ErrNobody when the other may not talk with it.
+// ErrNobody when the external person may not talk with it.
 func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if err := m.clean(); err != nil {
 		return err

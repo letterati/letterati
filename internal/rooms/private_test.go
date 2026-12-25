@@ -33,10 +33,10 @@ func (w *world) writes(agent, key, name, text string) rooms.PrivateChat {
 	return all.Chats[i]
 }
 
-func (w *world) turn(chat uuid.UUID) (may bool, t rooms.Turns) {
+func (w *world) take(chat uuid.UUID) (may bool, t rooms.Wakes) {
 	w.t.Helper()
 	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) (err error) {
-		may, t, err = rooms.TakeTurn(w.t.Context(), tx, chat, w.clock.Now())
+		may, t, err = rooms.TakeWake(w.t.Context(), tx, chat, w.clock.Now())
 		return err
 	}))
 	return may, t
@@ -49,42 +49,42 @@ func TestTurns(t *testing.T) {
 	bea := w.writes("Bea", "mira", "Mira", "Hello.")
 	began := w.clock.Now()
 	for n := 1; n <= 48; n++ {
-		may, turns := w.turn(c.ID)
-		want := rooms.Turns{Used: n, Most: 48}
+		may, taken := w.take(c.ID)
+		want := rooms.Wakes{Used: n, Most: 48}
 		if n == 48 {
 			want.Next = began.Add(24 * time.Hour)
 		}
-		if !may || turns.Used != want.Used || turns.Most != want.Most || !turns.Next.Equal(want.Next) {
-			t.Fatalf("turn %d: %v %+v", n, may, turns)
+		if !may || taken.Used != want.Used || taken.Most != want.Most || !taken.Next.Equal(want.Next) {
+			t.Fatalf("wake %d: %v %+v", n, may, taken)
 		}
 		w.clock.Advance(time.Minute)
 	}
-	next := func(d time.Duration) (bool, rooms.Turns) {
+	next := func(d time.Duration) (bool, rooms.Wakes) {
 		w.clock.Advance(began.Add(d).Sub(w.clock.Now()))
-		return w.turn(c.ID)
+		return w.take(c.ID)
 	}
-	if may, turns := next(24*time.Hour - time.Microsecond); may || turns.Used != 48 {
-		t.Errorf("a moment too early: %+v", turns)
+	if may, taken := next(24*time.Hour - time.Microsecond); may || taken.Used != 48 {
+		t.Errorf("a moment too early: %+v", taken)
 	}
-	if may, _ := w.turn(bea.ID); !may {
+	if may, _ := w.take(bea.ID); !may {
 		t.Error("another agent goes by it")
 	}
-	if may, turns := next(24 * time.Hour); !may || turns.Used != 48 || !turns.Next.Equal(began.Add(24*time.Hour+time.Minute)) {
-		t.Errorf("a day later: %v %+v", may, turns)
+	if may, taken := next(24 * time.Hour); !may || taken.Used != 48 || !taken.Next.Equal(began.Add(24*time.Hour+time.Minute)) {
+		t.Errorf("a day later: %v %+v", may, taken)
 	}
-	if n := w.count("SELECT count(*) FROM private_turns WHERE conversation_id = $1", c.ID); n != 48 {
+	if n := w.count("SELECT count(*) FROM private_wakes WHERE conversation_id = $1", c.ID); n != 48 {
 		t.Errorf("%d are kept", n)
 	}
 	// With a lower limit it takes until enough of them are over, and with a higher none.
 	w.must(w.rooms.SetRules(t.Context(), w.ids["Ada"], false, 1))
-	if may, turns := w.turn(c.ID); may || !turns.Next.Equal(began.Add(48*time.Hour)) {
-		t.Errorf("with one: %v %+v", may, turns)
+	if may, taken := w.take(c.ID); may || !taken.Next.Equal(began.Add(48*time.Hour)) {
+		t.Errorf("with one: %v %+v", may, taken)
 	}
 	w.must(w.rooms.SetRules(t.Context(), w.ids["Ada"], false, 49))
-	if may, _ := w.turn(c.ID); !may {
+	if may, _ := w.take(c.ID); !may {
 		t.Error("with one more it may not")
 	}
-	for _, bad := range []int{0, -1, rooms.MaxTurns + 1} {
+	for _, bad := range []int{0, -1, rooms.MaxWakes + 1} {
 		if err := w.rooms.SetRules(t.Context(), w.ids["Ada"], false, bad); !errors.Is(err, rooms.ErrInvalid) {
 			t.Errorf("%d: %v", bad, err)
 		}

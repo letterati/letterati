@@ -28,11 +28,11 @@ const (
 	again = 10 * time.Minute
 	// ahead is how many frames may wait while earlier ones are taken in.
 	ahead = 256
-	// maxOthers is how many chats with people who are not the user are read after a
+	// maxExternal is how many chats with people who are not the user are read after a
 	// break, each with a question of its own, and lately how far back one is read that
 	// was not known.
-	maxOthers = 20
-	lately    = 24 * time.Hour
+	maxExternal = 20
+	lately      = 24 * time.Hour
 	// maxAsking is how long it may take to ask for somebody's name: Lark waits for the
 	// answer to their message meanwhile.
 	maxAsking = 2 * time.Second
@@ -57,19 +57,19 @@ type place struct {
 // of the user's is new when it becomes known.
 type places struct {
 	place
-	// others are those with somebody else, the latest last.
-	others []*place
+	// external are those with somebody else, the latest last.
+	external []*place
 }
 
 // none stands in a cursor for what is not known.
 const none = "-"
 
 func (p places) String() string {
-	if p.chat == "" && len(p.others) == 0 {
+	if p.chat == "" && len(p.external) == 0 {
 		return ""
 	}
 	out := cmp.Or(p.chat, none) + " " + strconv.FormatInt(p.time, 10)
-	for _, o := range p.others {
+	for _, o := range p.external {
 		out += "," + o.chat + " " + strconv.FormatInt(o.time, 10) + " " + o.open + " " + cmp.Or(o.union, none)
 	}
 	return out
@@ -98,7 +98,7 @@ func readPlaces(cursor string) (p places, err error) {
 			p.chat, p.time = known(f[0]), at
 			continue
 		}
-		p.others = append(p.others, &place{chat: f[0], time: at, open: f[2], union: known(f[3])})
+		p.external = append(p.external, &place{chat: f[0], time: at, open: f[2], union: known(f[3])})
 	}
 	return p, nil
 }
@@ -107,17 +107,17 @@ func readPlaces(cursor string) (p places, err error) {
 // where nobody wrote for longest is forgotten when there are too many: what is written
 // there while no socket is open is then not found until they write again.
 func (p *places) with(chat, open, union string) (at *place, known bool) {
-	i := slices.IndexFunc(p.others, func(o *place) bool { return o.chat == chat })
+	i := slices.IndexFunc(p.external, func(o *place) bool { return o.chat == chat })
 	if known = i >= 0; known {
-		at = p.others[i]
-		p.others = slices.Delete(p.others, i, i+1)
+		at = p.external[i]
+		p.external = slices.Delete(p.external, i, i+1)
 	} else {
 		at = &place{chat: chat, open: open}
 	}
 	at.union = cmp.Or(union, at.union)
-	p.others = append(p.others, at)
-	if len(p.others) > maxOthers {
-		p.others = slices.Delete(p.others, 0, len(p.others)-maxOthers)
+	p.external = append(p.external, at)
+	if len(p.external) > maxExternal {
+		p.external = slices.Delete(p.external, 0, len(p.external)-maxExternal)
 	}
 	return at, known
 }
@@ -421,7 +421,7 @@ func (r *receiver) catchUpAll(ctx context.Context) error {
 			return err
 		}
 	}
-	for _, p := range slices.Clone(r.at.others) {
+	for _, p := range slices.Clone(r.at.external) {
 		if err := r.catchUp(ctx, p); err != nil {
 			return err
 		}

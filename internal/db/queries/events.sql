@@ -18,7 +18,7 @@ SELECT COALESCE(max(id), 0)::bigint FROM events;
 -- the user is shown: how an agent's command ended, and what it reminded itself
 -- of or was told of its messaging accounts, its Spaces, itself, a goodbye and who
 -- may talk with it, is for that agent alone, and a coding agent's turn is shown by itself.
-SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id
@@ -26,7 +26,7 @@ LIMIT @most;
 
 -- name: EventsBefore :many
 -- The latest first; before is 0 for the end of the conversation.
-SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id DESC
@@ -36,7 +36,7 @@ LIMIT @most;
 INSERT INTO deliveries (event_id, member_id, wakes) VALUES (@event_id, @member_id, @wakes);
 
 -- name: Inbox :many
-SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'other', false)::boolean AS by_other
+SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
@@ -106,8 +106,8 @@ ORDER BY w.due_at, w.member_id;
 
 -- name: Reasons :many
 -- What a member has not seen and has to wake for, and whether the user did it, or
--- an other.
-SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
+-- somebody from outside.
+SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id

@@ -616,7 +616,7 @@ func TestHosts(t *testing.T) {
 // Whoever is not the user is heard as somebody else, each in a chat of their own. They
 // are told apart by an id that is the same for all apps, which the history of a chat
 // does not have.
-func TestOthersWrite(t *testing.T) {
+func TestPeopleFromOutsideWrite(t *testing.T) {
 	for _, brand := range []string{larktest.Feishu, larktest.Lark} {
 		t.Run(brand, func(t *testing.T) {
 			s, l, c := served(t)
@@ -673,25 +673,25 @@ func TestOthersWrite(t *testing.T) {
 
 // A chat with somebody else that cannot be read is not in the user's way, and however
 // many of them there are, the user's own is always read.
-func TestManyOthersWrite(t *testing.T) {
+func TestManyFromOutsideWrite(t *testing.T) {
 	s, l, c := served(t)
 	a := s.Add(larktest.Feishu, "Ferney")
 	at := connection(a)
 	e := listen(t, l, at, nil)
 	ready(t, a, e)
 	a.Write("Hello.")
-	for n := range maxOthers + 5 {
+	for n := range maxExternal + 5 {
 		c.Advance(time.Second)
 		a.WriteAs(fmt.Sprintf("ou_%d", n), "", fmt.Sprintf("From %d.", n))
 	}
-	until(t, "all are heard", func() bool { return strings.HasSuffix(e.heard(), fmt.Sprintf("|From %d.", maxOthers+4)) })
+	until(t, "all are heard", func() bool { return strings.HasSuffix(e.heard(), fmt.Sprintf("|From %d.", maxExternal+4)) })
 	e.stop()
 	if err := <-e.done; !errors.Is(err, context.Canceled) {
 		t.Errorf("it ended with %v", err)
 	}
 	at.Cursor = e.at()
 	p, err := readPlaces(at.Cursor)
-	if err != nil || p.String() != at.Cursor || p.chat != a.Chat() || len(p.others) != maxOthers || p.others[0].open != "ou_5" {
+	if err != nil || p.String() != at.Cursor || p.chat != a.Chat() || len(p.external) != maxExternal || p.external[0].open != "ou_5" {
 		t.Fatalf("%v, at %s", err, at.Cursor)
 	}
 	c.Advance(time.Minute)
@@ -706,7 +706,7 @@ func TestManyOthersWrite(t *testing.T) {
 	until(t, "the rest is heard", func() bool {
 		return strings.Contains(e.heard(), "Still me.|") && strings.Contains(e.heard(), "|Still here.")
 	})
-	until(t, "each is asked for once", func() bool { return s.Asked(messages) == asked+maxOthers+2 }) // one of them twice, by this test
+	until(t, "each is asked for once", func() bool { return s.Asked(messages) == asked+maxExternal+2 }) // one of them twice, by this test
 	for _, bad := range []string{"no place", "oc_1", "oc_1 1,oc_2 2", "oc_1 1,oc_2 x ou_1 on_1", "oc_1 1 ou_1 on_1"} {
 		if _, err := readPlaces(bad); err == nil {
 			t.Errorf("%q is a place", bad)

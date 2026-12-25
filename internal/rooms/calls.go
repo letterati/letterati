@@ -84,7 +84,7 @@ type Listed struct {
 	LastAt            time.Time
 	// Coding says that a coding agent is there.
 	Coding bool
-	// Of a private chat, Topic is the other's name. Handle is the one that finds them
+	// Of a private chat, Topic is the external person's name. Handle is the one that finds them
 	// on Platform, and Blocked says that the agent cannot write to them.
 	// Noted says that the agent keeps something about them.
 	Platform, Handle string
@@ -118,7 +118,7 @@ type Line struct {
 	// ToMain says that the agent told itself this in its main conversation,
 	// and Topic what the room was called, or with Private who the private chat is with.
 	// With Private, KindStopped was in a private chat, and with Blocked it is that the
-	// user blocked the other.
+	// user blocked the external person.
 	ToMain           bool
 	Topic            string
 	Private, Blocked bool
@@ -481,7 +481,7 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 			if there.shut {
 				return Result{Say: "private_shut", Refused: true, Name: there.Topic}, nil
 			}
-			// Unlike a room it goes on with that: what the agent wants of the other does
+			// Unlike a room it goes on with that: what the agent wants of the external person does
 			// not have to wait for the user.
 			if err := dbq.New(tx).Reopen(ctx, there.ID); err != nil {
 				return Result{}, err

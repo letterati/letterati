@@ -228,7 +228,7 @@ func (w *wake) look() error {
 		if inbox, err = w.known(inbox); err != nil {
 			return err
 		}
-		inbox, last, err := w.turn(tx, inbox)
+		inbox, last, err := w.admit(tx, inbox)
 		if err != nil {
 			return err
 		}
@@ -271,7 +271,7 @@ func (w *wake) look() error {
 			}
 		}
 		if !last.Next.IsZero() {
-			note := timeline.Note{Text: w.voice.LastTurn(last.Most, last.Next, w.zone), Once: true}
+			note := timeline.Note{Text: w.voice.LastWake(last.Most, last.Next, w.zone), Once: true}
 			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, note); err != nil {
 				return err
 			}

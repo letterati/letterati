@@ -325,9 +325,9 @@ func (v Voice) Watched(present bool) string {
 	return v.write("watched", words{Present: present})
 }
 
-// LastTurn tells the agent in a private chat that what the other says does not come to
+// LastWake tells the agent in a private chat that what the external person says does not come to
 // it before next, since that has woken it as often as it may.
-func (v Voice) LastTurn(most int, next time.Time, tz string) string {
+func (v Voice) LastWake(most int, next time.Time, tz string) string {
 	return v.write("private_last", words{Most: most, When: v.Time(next, tz)})
 }
 

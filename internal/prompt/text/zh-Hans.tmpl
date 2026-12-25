@@ -313,7 +313,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- if .Cut}}带「…」的太长，没有显示完，把时间范围缩小到那一条能看到更多。{{end}}
 {{range .Entries}}
 {{if .Gap}}……
-{{end}}{{if .Hit}}» {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}和{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}{{else if .ByOther}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（悄悄话）{{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
+{{end}}{{if .Hit}}» {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}和{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}{{else if .ByExternal}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（悄悄话）{{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
 
 {{define "reminder"}}给自己设提醒。到点会唤醒你，给你看当时写下的话；那时做什么、要不要说话，由你那时决定。答应了以后要做的事、你自己想到时候做的事，都要设：别的都不会为它唤醒你。在哪里设的，到点就回到哪里；要是那是聊天室，到时候已经归档，或者你已经不在里面，就回到主对话。set 要写 time 和 text；list 列出所有还没到的，不管在哪里设的；cancel 要写 number。想改，就取消了重新设。{{end}}
 {{define "reminder_action"}}要做什么。{{end}}

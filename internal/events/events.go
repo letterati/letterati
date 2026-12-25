@@ -87,7 +87,7 @@ type Message struct {
 	Via *Via `json:"via,omitempty"`
 
 	// The rest is only in private chats. Whisper means that the user said it to the
-	// agent, or the agent to the user, and that the other does not see it. It is left
+	// agent, or the agent to the user, and that the external person does not see it. It is left
 	// out when it is not so, and the queries ask whether it is there.
 	Whisper bool `json:"whisper,omitempty"`
 	// Named are files that came along and were not fetched, and Unshown means that it
@@ -257,7 +257,7 @@ type Renamed struct {
 
 // Stopped says that nobody wakes in a room until the user speaks there again. In a
 // private chat, which Private says, it goes on when either says something; with Blocked
-// the user blocked the other.
+// the user blocked the external person.
 type Stopped struct {
 	Private bool `json:"private,omitempty"`
 	Blocked bool `json:"blocked,omitempty"`
@@ -273,7 +273,7 @@ type Pass struct {
 	// Topic is what the room was called then, so that a request stays the same
 	// when it is renamed.
 	Topic string `json:"topic"`
-	// Private means that it is no room but a private chat, and Topic the other's name.
+	// Private means that it is no room but a private chat, and Topic the external person's name.
 	Private bool `json:"private,omitempty"`
 }
 
@@ -511,11 +511,11 @@ type Event struct {
 	// Author is the person or the coding agent who did it; Nil when nobody
 	// did.
 	Author uuid.UUID
-	// ByUser, and ByOther for somebody who is not the user (internal/rooms), are told
+	// ByUser, and ByExternal for somebody who is not the user (internal/rooms), are told
 	// by After, Before and internal/timeline only.
-	ByUser  bool
-	ByOther bool
-	Payload json.RawMessage
+	ByUser     bool
+	ByExternal bool
+	Payload    json.RawMessage
 	// RequestID is what whoever did it called it.
 	RequestID string
 	At        time.Time
@@ -679,7 +679,7 @@ func After(ctx context.Context, db dbq.DBTX, id int64, most int) ([]Event, error
 	out := make([]Event, len(rows))
 	for i, r := range rows {
 		out[i] = FromRow(r.Event, r.Author)
-		out[i].ByUser, out[i].ByOther = r.ByUser, r.ByOther
+		out[i].ByUser, out[i].ByExternal = r.ByUser, r.ByExternal
 	}
 	return out, nil
 }
@@ -697,7 +697,7 @@ func Before(ctx context.Context, db dbq.DBTX, conversation uuid.UUID, id int64, 
 	out := make([]Event, len(rows))
 	for i, r := range rows {
 		e := FromRow(r.Event, r.Author)
-		e.ByUser, e.ByOther = r.ByUser, r.ByOther
+		e.ByUser, e.ByExternal = r.ByUser, r.ByExternal
 		out[len(rows)-1-i] = e
 	}
 	return out, more, nil

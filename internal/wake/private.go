@@ -127,7 +127,7 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 	})
 }
 
-// sayPrivate says something to the other through the agent's account, or to the user
+// sayPrivate says something to the external person through the agent's account, or to the user
 // alone. Both the access and the account are asked in the transaction that writes it
 // down, so nothing is said to somebody it cannot get to.
 func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, text string, whisper, present bool) (string, bool, error) {
@@ -178,21 +178,21 @@ func (w *wake) watch() (err error) {
 	return err
 }
 
-// turn is what of an inbox the agent looks at in a private chat. It turns to what the
-// other said only as often as the user lets it, and what is left waits until it may
+// admit is what of an inbox the agent looks at in a private chat. It turns to what the
+// external person said only as often as the user lets it, and what is left waits until it may
 // again. Where something else wakes it, it sees what waits along with that, and it does
 // not count. last says how it stands when this was the last time for now.
-func (w *wake) turn(tx pgx.Tx, inbox []dbq.InboxRow) (_ []dbq.InboxRow, last rooms.Turns, _ error) {
-	if !w.agent.Private || !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.ByOther }) ||
-		slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes && !d.ByOther }) {
-		return inbox, rooms.Turns{}, nil
+func (w *wake) admit(tx pgx.Tx, inbox []dbq.InboxRow) (_ []dbq.InboxRow, last rooms.Wakes, _ error) {
+	if !w.agent.Private || !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.ByExternal }) ||
+		slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes && !d.ByExternal }) {
+		return inbox, rooms.Wakes{}, nil
 	}
-	may, turns, err := rooms.TakeTurn(w.ctx, tx, w.agent.Conversation, w.r.Clock.Now())
+	may, left, err := rooms.TakeWake(w.ctx, tx, w.agent.Conversation, w.r.Clock.Now())
 	if err != nil {
-		return nil, rooms.Turns{}, err
+		return nil, rooms.Wakes{}, err
 	}
 	if !may {
-		return slices.DeleteFunc(inbox, func(d dbq.InboxRow) bool { return d.ByOther }), rooms.Turns{}, nil
+		return slices.DeleteFunc(inbox, func(d dbq.InboxRow) bool { return d.ByExternal }), rooms.Wakes{}, nil
 	}
-	return inbox, turns, nil
+	return inbox, left, nil
 }

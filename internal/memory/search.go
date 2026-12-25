@@ -73,10 +73,10 @@ type Past struct {
 	// Files are what came along with it, and Named those that were not fetched.
 	Files []events.File
 	Named []events.NamedFile
-	// By is the person who said it; Nil for a summary. ByOther means that it is who the
+	// By is the person who said it; Nil for a summary. ByExternal means that it is who the
 	// private chat is with, and Whisper that they do not see it.
-	By               uuid.UUID
-	ByOther, Whisper bool
+	By                  uuid.UUID
+	ByExternal, Whisper bool
 	// Room is what the room is called it was said in, or that a summary is of;
 	// empty for the main conversation. With Private it is who a private chat is with.
 	Room    string
@@ -156,7 +156,7 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			continue
 		}
 		e := Past{
-			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain, ByOther: r.ByOther, Whisper: r.Whisper,
+			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain, ByExternal: r.ByExternal, Whisper: r.Whisper,
 			seq: r.Seq, member: r.MemberID, nth: r.Nth, near: []int64{r.Hit},
 		}
 		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Named, &e.Named)); err != nil {

@@ -55,7 +55,7 @@ export interface Work {
 /** An agent and somebody who is not the user. */
 export interface Between {
   agent: Person
-  other: Person
+  external: Person
 }
 
 const still = matchMedia("(prefers-reduced-motion: reduce)")
@@ -501,7 +501,7 @@ function Happened({
             ? m.contact_was_stopped({ name: between.agent.name })
             : m.room_was_stopped()
       case "blocked":
-        return m.contact_was_blocked({ name: between?.other.name ?? "" })
+        return m.contact_was_blocked({ name: between?.external.name ?? "" })
       default:
         return null
     }
@@ -550,7 +550,7 @@ function Row({
         {spoken && <Files files={line.files} />}
         {event?.body.case === "letter" ? (
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
-        ) : own || who(line.by).other ? (
+        ) : own || who(line.by).external ? (
           // What somebody typed is what one sees. Agents write Markdown.
           line.text && <p className="whitespace-pre-wrap">{line.text}</p>
         ) : (
@@ -571,7 +571,7 @@ function Row({
           agent={who(line.by).name}
           platform={platformName(viaOf(line))}
           at={line.at}
-          other={whispers}
+          external={whispers}
         />
       )}
       {sent?.failed && (
@@ -621,14 +621,14 @@ function NotThere({
   agent,
   platform,
   at,
-  other,
+  external,
 }: {
   all: Undelivered[]
   agent: string
   platform: string
   at: number
   /** It was for somebody else than the user. */
-  other: boolean
+  external: boolean
 }) {
   const waits = all.some((one) => !lost[one.reason])
   const failed = all.filter((one) => lost[one.reason])
@@ -639,8 +639,8 @@ function NotThere({
           <div key={key} className="caption mt-0.5 pl-8 wrap-anywhere">
             <p>{together.map((one) => one.file).join(m.list_separator())}</p>
             <p className="text-stuck">
-              {(other && together[0]!.reason === Reason.BLOCKED
-                ? m.im_lost_blocked_other
+              {(external && together[0]!.reason === Reason.BLOCKED
+                ? m.im_lost_blocked_external
                 : lost[together[0]!.reason])?.({ platform, agent })}
             </p>
             <p className="text-muted-foreground">{together[0]!.detail}</p>

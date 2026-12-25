@@ -316,7 +316,7 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 		return nil // it may be the user, who has yet to show it
 	}
 	if *r.PeerID != m.From.ID {
-		return s.hearOther(ctx, tx, q, r, m)
+		return s.hearExternal(ctx, tx, q, r, m)
 	}
 	a, err := q.AgentOnIM(ctx, r.AgentID)
 	if err != nil {

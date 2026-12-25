@@ -661,7 +661,7 @@ export enum Undelivered_Reason {
   GONE = 8,
 
   /**
-   * In a private chat, the user no longer lets the other talk with the agent.
+   * In a private chat, the user no longer lets the external person talk with the agent.
    *
    * @generated from enum value: REASON_SHUT = 9;
    */

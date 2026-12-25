@@ -49,7 +49,7 @@ func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, 
 	}
 	out.Incoming = m
 	if *now.PeerID != m.From.ID {
-		return s.fetchOther(ctx, log, q, r, out)
+		return s.fetchExternal(ctx, log, q, r, out)
 	}
 	if a, err := q.AgentOnIM(ctx, r.AgentID); err != nil {
 		return out, false, err

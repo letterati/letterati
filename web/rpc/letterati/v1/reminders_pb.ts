@@ -142,7 +142,7 @@ export type Reminder = Message<"letterati.v1.Reminder"> & {
   cancelled: boolean;
 
   /**
-   * It is no room but a private chat, and room_topic what the other is called.
+   * It is no room but a private chat, and room_topic what the external person is called.
    *
    * @generated from field: bool private = 13;
    */

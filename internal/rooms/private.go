@@ -17,9 +17,9 @@ import (
 )
 
 // Somebody who is not the user can write to an agent on a messaging platform: an
-// other. The two have one conversation, a private chat, which is always the same one.
+// external person. The two have one conversation, a private chat, which is always the same one.
 // The user is a member of it too: they read it, and what they say there is a whisper
-// to the agent, which the other does not see.
+// to the agent, which the external person does not see.
 //
 // Who may talk with an agent is the user's to decide, and nobody else's. What the
 // others write is written down all the same, for the agent and the user to look at;
@@ -34,10 +34,10 @@ const (
 )
 
 const (
-	// TurnsWithin is the time in which an agent turns to what somebody said no more
-	// often than the user lets it, and MaxTurns the most they can.
-	TurnsWithin = 24 * time.Hour
-	MaxTurns    = 500
+	// WakesWithin is the time in which an agent turns to what somebody said no more
+	// often than the user lets it, and MaxWakes the most they can.
+	WakesWithin = 24 * time.Hour
+	MaxWakes    = 500
 	// ReasonShut is why something was not sent to somebody: the user no longer lets
 	// them talk with the agent.
 	ReasonShut = "shut"
@@ -48,7 +48,7 @@ const (
 	maxContacts = 500
 )
 
-// Heard is something an other wrote to an agent.
+// Heard is something somebody from outside wrote to an agent.
 type Heard struct {
 	Agent uuid.UUID
 	Via   events.Via
@@ -72,7 +72,7 @@ type Heard struct {
 // OpenTo reports whether somebody may talk with an agent, by what their platform
 // knows them by, and in which conversation; Nil when they never wrote.
 func OpenTo(ctx context.Context, q dbq.DBTX, agent uuid.UUID, platform, key string) (bool, uuid.UUID, error) {
-	c, err := dbq.New(q).PrivateWith(ctx, dbq.PrivateWithParams{AgentID: agent, Platform: platform, Key: key})
+	c, err := dbq.New(q).PrivateWith(ctx, dbq.PrivateWithParams{AgentID: agent, Platform: platform, Account: key})
 	if errors.Is(err, pgx.ErrNoRows) {
 		a, err := dbq.New(q).GetAgent(ctx, agent)
 		return a.PrivateOpen, uuid.Nil, err
@@ -84,7 +84,7 @@ func isOpen(c dbq.PrivateChat, byDefault bool) bool {
 	return c.Access == Allowed || c.Access == Undecided && byDefault
 }
 
-// Hear writes down what an other said, and brings it to the agent if they may talk
+// Hear writes down what somebody from outside said, and brings it to the agent if they may talk
 // with it. That wakes it when they have been quiet for a moment, or, when it has
 // turned to them as often as the user lets it, once it may again.
 func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
@@ -102,7 +102,7 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if known, err := q.HasEvent(ctx, m.Request); err != nil || known {
 		return err
 	}
-	id, err := meetOther(ctx, tx, m, now)
+	id, err := meetExternal(ctx, tx, m, now)
 	if err != nil {
 		return fmt.Errorf("the private chat of agent %s: %w", m.Agent, err)
 	}
@@ -121,7 +121,7 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if payload.Files = sent; m.Voice != "" && len(sent) == 1 {
 		sent[0].Voice = m.Voice
 	}
-	n := events.New{RequestID: m.Request, Kind: events.KindMessage, Conversation: p.ID, Author: p.other(), Payload: payload, At: now}
+	n := events.New{RequestID: m.Request, Kind: events.KindMessage, Conversation: p.ID, Author: p.external(), Payload: payload, At: now}
 	if now.Sub(m.At) > late {
 		n.At = m.At
 	}
@@ -141,7 +141,7 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 			return err
 		}
 	}
-	free, err := TurnsOf(ctx, tx, p.ID, now)
+	free, err := WakesOf(ctx, tx, p.ID, now)
 	if err != nil {
 		return err
 	}
@@ -158,12 +158,12 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	return nil
 }
 
-// meetOther is the private chat of an agent with whoever said something, which is
+// meetExternal is the private chat of an agent with whoever said something, which is
 // made with the first thing they say, and what they are called now.
-func meetOther(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) (uuid.UUID, error) {
+func meetExternal(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) (uuid.UUID, error) {
 	q := dbq.New(tx)
 	name, handle := Plain(m.Name, MaxTopic), Plain(m.Handle, maxHandle)
-	c, err := q.PrivateWith(ctx, dbq.PrivateWithParams{AgentID: m.Agent, Platform: m.Via.Platform, Key: m.Key})
+	c, err := q.PrivateWith(ctx, dbq.PrivateWithParams{AgentID: m.Agent, Platform: m.Via.Platform, Account: m.Key})
 	if err == nil {
 		id := c.PrivateChat.ConversationID
 		// A platform that does not tell the name now may have done so before.
@@ -181,7 +181,7 @@ func meetOther(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) (uuid.UUI
 		end := []rune(m.Key)
 		name = Plain("#"+string(end[max(len(end)-6, 0):]), MaxTopic) // it is the same in every language
 	}
-	other, err := q.PutOther(ctx, dbq.PutOtherParams{ID: uuid.New(), Platform: m.Via.Platform, Key: m.Key, Now: now})
+	external, err := q.PutExternal(ctx, dbq.PutExternalParams{ID: uuid.New(), Platform: m.Via.Platform, Account: m.Key, Now: now})
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -193,67 +193,67 @@ func meetOther(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) (uuid.UUI
 	if _, err := q.OpenRoom(ctx, dbq.OpenRoomParams{ID: id, Topic: name, Now: now}); err != nil {
 		return uuid.Nil, err
 	}
-	for _, person := range []uuid.UUID{m.Agent, user, other} {
+	for _, person := range []uuid.UUID{m.Agent, user, external} {
 		if _, err := q.Join(ctx, dbq.JoinParams{ID: uuid.New(), ConversationID: id, PersonID: person, Now: now}); err != nil {
 			return uuid.Nil, err
 		}
 	}
 	return id, q.OpenPrivate(ctx, dbq.OpenPrivateParams{
-		ConversationID: id, AgentID: m.Agent, PersonID: other, Platform: m.Via.Platform, PlatformName: m.Via.Name, PeerID: m.Peer, Handle: handle, Now: now,
+		ConversationID: id, AgentID: m.Agent, PersonID: external, Platform: m.Via.Platform, PlatformName: m.Via.Name, PeerID: m.Peer, Handle: handle, Now: now,
 	})
 }
 
-// other is who is there besides the agent and the user; Nil when nobody is.
-func (p place) other() uuid.UUID {
+// external is who is there besides the agent and the user; Nil when nobody is.
+func (p place) external() uuid.UUID {
 	for _, m := range p.members {
-		if m.Kind == kindOther {
+		if m.Kind == kindExternal {
 			return m.ID
 		}
 	}
 	return uuid.Nil
 }
 
-// Turns is how often an agent turned to what somebody said within TurnsWithin, of
+// Wakes is how often an agent turned to what somebody said within WakesWithin, of
 // how often it may, and when it may again: zero when it may now.
-type Turns struct {
+type Wakes struct {
 	Used, Most int
 	Next       time.Time
 }
 
-// TurnsOf counts them for a private chat.
-func TurnsOf(ctx context.Context, q dbq.DBTX, chat uuid.UUID, now time.Time) (Turns, error) {
-	r, err := dbq.New(q).PrivateTurns(ctx, dbq.PrivateTurnsParams{ConversationID: chat, After: now.Add(-TurnsWithin)})
+// WakesOf counts them for a private chat.
+func WakesOf(ctx context.Context, q dbq.DBTX, chat uuid.UUID, now time.Time) (Wakes, error) {
+	r, err := dbq.New(q).PrivateWakes(ctx, dbq.PrivateWakesParams{ConversationID: chat, After: now.Add(-WakesWithin)})
 	if err != nil {
-		return Turns{}, fmt.Errorf("how often the agent turned to %s: %w", chat, err)
+		return Wakes{}, fmt.Errorf("how often the agent turned to %s: %w", chat, err)
 	}
-	t := Turns{Used: int(r.Used), Most: int(r.Most)}
+	t := Wakes{Used: int(r.Used), Most: int(r.Most)}
 	if t.Used >= t.Most {
-		t.Next = r.LastIn.Add(TurnsWithin)
+		t.Next = r.LastIn.Add(WakesWithin)
 	}
 	return t, nil
 }
 
-// TakeTurn has an agent turn to what somebody said, if it may now, and returns how
+// TakeWake has an agent turn to what somebody said, if it may now, and returns how
 // it stands after that. Whoever calls this holds the agent's timeline and marks what
 // was said as seen in the same transaction, so that it counts once.
-func TakeTurn(ctx context.Context, tx pgx.Tx, chat uuid.UUID, now time.Time) (bool, Turns, error) {
-	t, err := TurnsOf(ctx, tx, chat, now)
+func TakeWake(ctx context.Context, tx pgx.Tx, chat uuid.UUID, now time.Time) (bool, Wakes, error) {
+	t, err := WakesOf(ctx, tx, chat, now)
 	if err != nil || !t.Next.IsZero() {
 		return false, t, err
 	}
 	q := dbq.New(tx)
-	if err := q.ForgetPrivateTurns(ctx, dbq.ForgetPrivateTurnsParams{ConversationID: chat, Before: now.Add(-TurnsWithin)}); err != nil {
+	if err := q.ForgetPrivateWakes(ctx, dbq.ForgetPrivateWakesParams{ConversationID: chat, Before: now.Add(-WakesWithin)}); err != nil {
 		return false, t, err
 	}
-	if err := q.TakePrivateTurn(ctx, dbq.TakePrivateTurnParams{ConversationID: chat, At: now}); err != nil {
-		return false, t, fmt.Errorf("count a turn to %s: %w", chat, err)
+	if err := q.TakePrivateWake(ctx, dbq.TakePrivateWakeParams{ConversationID: chat, At: now}); err != nil {
+		return false, t, fmt.Errorf("count a wake for %s: %w", chat, err)
 	}
-	t, err = TurnsOf(ctx, tx, chat, now)
+	t, err = WakesOf(ctx, tx, chat, now)
 	return true, t, err
 }
 
 // NotArrived tells an agent in a private chat that something it said there did not
-// get to the other. It is no reason to wake.
+// get to the external person. It is no reason to wake.
 func NotArrived(ctx context.Context, tx pgx.Tx, member uuid.UUID, request string, m events.IM, now time.Time) error {
 	return alone(ctx, tx, member, false, true, now, func(uuid.UUID, string) events.New {
 		return events.New{RequestID: request, Kind: events.KindIM, Payload: m, At: now}
@@ -272,8 +272,8 @@ func PrivateHere(ctx context.Context, q dbq.DBTX, chat uuid.UUID) (PrivateChat, 
 	return privateChat(r.PrivateChat, r.Topic, r.PrivateOpen), nil
 }
 
-// SayPrivate says something in the private chat the agent is in: to the other, or as
-// a whisper to the user. Whether the other may be written to is asked again now, and
+// SayPrivate says something in the private chat the agent is in: to the external person, or as
+// a whisper to the user. Whether the external person may be written to is asked again now, and
 // nobody changes that until the transaction ends.
 func (c Call) SayPrivate(ctx context.Context, tx pgx.Tx, text string, whisper bool) (Result, error) {
 	p, err := enter(ctx, tx, c.Conversation)
@@ -320,7 +320,7 @@ func (c Call) private(ctx context.Context, q dbq.DBTX, shut bool, res *Result) e
 }
 
 // FindPrivate is an agent's private chat by as much of its id as the agent was given,
-// or by the name of the other when no two have it. What it returns besides is what
+// or by the name of the external person when no two have it. What it returns besides is what
 // to answer when there is none.
 func FindPrivate(ctx context.Context, q dbq.DBTX, agent uuid.UUID, which string) (dbq.FindPrivateRow, *Result, error) {
 	which = strings.TrimSpace(events.Clean(which))
@@ -346,7 +346,7 @@ func FindPrivate(ctx context.Context, q dbq.DBTX, agent uuid.UUID, which string)
 // sees it.
 type PrivateChat struct {
 	ID, Agent, Person uuid.UUID
-	// Name and Handle are those the other chose, and PlatformName is what the
+	// Name and Handle are those the external person chose, and PlatformName is what the
 	// platform is called where they write.
 	Name, Handle, Platform, PlatformName string
 	// Peer is their id there.
@@ -357,7 +357,7 @@ type PrivateChat struct {
 	Open   bool
 	// LastAt is when something was last said, NextAt when the agent wakes there next and
 	// Self the agent there, as in Room. Unread is how much the user has not read; what
-	// was said while the other might not talk with the agent is not among that. PrivateHere
+	// was said while the external person might not talk with the agent is not among that. PrivateHere
 	// tells none of these.
 	LastAt, NextAt time.Time
 	Self           Member
@@ -394,10 +394,10 @@ func (s *Store) Contact(ctx context.Context, chat uuid.UUID) (PrivateChat, error
 // Contacts are the people who ever wrote to an agent, and what the user decided on
 // those on whom nothing else is.
 type Contacts struct {
-	// Open is whether they may talk with it, and Turns how often each can wake it
-	// within TurnsWithin.
+	// Open is whether they may talk with it, and Wakes how often each can wake it
+	// within WakesWithin.
 	Open  bool
-	Turns int
+	Wakes int
 	// Chats are first those that are open and then the others, each with those where
 	// something was said last first, and no more than can be shown. These are how many
 	// there are.
@@ -419,7 +419,7 @@ func (s *Store) Contacts(ctx context.Context, agent uuid.UUID) (Contacts, error)
 	if err != nil {
 		return Contacts{}, fmt.Errorf("who writes to agent %s: %w", agent, err)
 	}
-	out := Contacts{Open: a.PrivateOpen, Turns: int(a.PrivateLimit), Allowed: int(n.Open), Refused: int(n.Shut)}
+	out := Contacts{Open: a.PrivateOpen, Wakes: int(a.PrivateLimit), Allowed: int(n.Open), Refused: int(n.Shut)}
 	for _, open := range []bool{true, false} {
 		rows, err := q.ListPrivate(ctx, dbq.ListPrivateParams{AgentID: &agent, Open: open, Most: maxContacts})
 		if err != nil {
@@ -480,13 +480,13 @@ func (s *Store) SetAccess(ctx context.Context, chat uuid.UUID, access string) er
 }
 
 // SetRules decides whether those may talk with an agent on whom nothing is decided,
-// and how often each person can wake it within TurnsWithin.
-func (s *Store) SetRules(ctx context.Context, agent uuid.UUID, open bool, turns int) error {
-	if turns < 1 || turns > MaxTurns {
+// and how often each person can wake it within WakesWithin.
+func (s *Store) SetRules(ctx context.Context, agent uuid.UUID, open bool, wakes int) error {
+	if wakes < 1 || wakes > MaxWakes {
 		return ErrInvalid
 	}
 	return s.decide(ctx, agent, func(tx pgx.Tx, a dbq.Agent, now time.Time) error {
-		if err := dbq.New(tx).SetPrivateRules(ctx, dbq.SetPrivateRulesParams{AgentID: agent, Open: open, Turns: int32(turns)}); err != nil { //nolint:gosec // see above
+		if err := dbq.New(tx).SetPrivateRules(ctx, dbq.SetPrivateRulesParams{AgentID: agent, Open: open, Wakes: int32(wakes)}); err != nil { //nolint:gosec // see above
 			return err
 		}
 		if a.PrivateOpen == open || a.AwakeAt == nil { // nobody has read its first letter yet

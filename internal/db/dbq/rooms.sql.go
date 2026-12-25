@@ -67,7 +67,7 @@ WHERE e.conversation_id = $1 AND e.id <= $2
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE u.conversation_id = $1 AND u.kind = 'message' AND p.kind IN ('user', 'other')
+    WHERE u.conversation_id = $1 AND u.kind = 'message' AND p.kind IN ('user', 'external')
   ), 0)
 `
 
@@ -81,7 +81,7 @@ type CountAgentsWordsRow struct {
 	Coding bool
 }
 
-// How much agents have said in a room since the user last did, or an other, up to
+// How much agents have said in a room since the user last did, or somebody from outside, up to
 // an event:
 // messages, what an agent told itself from its main conversation, and turns of
 // a coding agent that ended without a word. And whether one is there.
@@ -156,7 +156,7 @@ type GetConversationRow struct {
 	Shut         bool
 }
 
-// private is that of an agent with an other, and shut says that they are not to
+// private is that of an agent with somebody from outside, and shut says that they are not to
 // talk there now.
 func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (GetConversationRow, error) {
 	row := q.db.QueryRow(ctx, getConversation, id)
@@ -322,7 +322,7 @@ const listPeople = `-- name: ListPeople :many
 SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL)::boolean AS dormant, (a.goodbye_at IS NOT NULL)::boolean AS parted
 FROM persons p LEFT JOIN agents a ON a.person_id = p.id
-WHERE p.kind <> 'other'
+WHERE p.kind <> 'external'
 ORDER BY p.kind <> 'user', a.awake_at, p.created_at, p.id
 `
 
@@ -337,7 +337,7 @@ type ListPeopleRow struct {
 }
 
 // The user, and the agents in the order they woke for the first time. dormant are
-// also those the user has said goodbye to, which parted tells. An other is nobody
+// also those the user has said goodbye to, which parted tells. Somebody from outside is nobody
 // to meet outside of their own private chats.
 func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 	rows, err := q.db.Query(ctx, listPeople)

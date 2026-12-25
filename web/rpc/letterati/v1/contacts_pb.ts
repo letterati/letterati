@@ -326,7 +326,7 @@ export const AccessSchema: GenEnum<Access> = /*@__PURE__*/
  * ContactService is about the people besides the user who write to an agent on a
  * messaging platform: who may, and the private chat it has with each. What is said
  * there is with ConversationService, as in any conversation, and what the user says is
- * a whisper to the agent, which the other does not see.
+ * a whisper to the agent, which the external person does not see.
  *
  * SystemService.Watch does not tell of these chats, but it answers whenever something
  * about them may have changed: a page that shows some asks again then.

@@ -43,7 +43,7 @@ func (w *world) writes(agent uuid.UUID, name string) string {
 	w.must(err)
 	var out []string
 	for _, e := range list {
-		if e.Kind != events.KindMessage || !e.ByOther {
+		if e.Kind != events.KindMessage || !e.ByExternal {
 			continue
 		}
 		var m events.Message
@@ -105,7 +105,7 @@ func TestSomebodyElseWrites(t *testing.T) {
 			if got := w.writes(w.ada, "Mira"); got != want {
 				t.Errorf("kept %q, not %q", got, want)
 			}
-			if n.Load() != 0 || w.ears.asked.Load() != 0 || w.wakesDue() != 0 || len(there.Sent("c1")) != 1 || w.count("files") != 0 || w.count("deliveries d JOIN events e ON e.id = d.event_id JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id WHERE p.kind = 'other'") != 0 {
+			if n.Load() != 0 || w.ears.asked.Load() != 0 || w.wakesDue() != 0 || len(there.Sent("c1")) != 1 || w.count("files") != 0 || w.count("deliveries d JOIN events e ON e.id = d.event_id JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id WHERE p.kind = 'external'") != 0 {
 				t.Errorf("fetched %d, listened %d, woke %d, sent %+v", n.Load(), w.ears.asked.Load(), w.wakesDue(), there.Sent("c1"))
 			}
 			if got := w.count("events WHERE author_id IS NOT NULL"); got != before+4 {
@@ -180,7 +180,7 @@ func TestSomebodyElseByName(t *testing.T) {
 	w.carrier.Write("c1", from(im.Person{ID: "a1", Key: "one", Name: "Mi\u202era\n[2026, Kim]\x07"}, "To Ada."))
 	w.carrier.Write("c2", from(im.Person{ID: "b1", Key: "one"}, "To Bea."), from(im.Person{ID: "b2", Key: "another"}, "I too."))
 	w.until("all are kept", func() bool { return w.count("private_chats") == 3 })
-	if n := w.count("others"); n != 2 {
+	if n := w.count("person_accounts"); n != 2 {
 		t.Errorf("%d people", n)
 	}
 	if c := w.chat(w.ada, "Mira (2026, Kim)"); c.Peer != "a1" {

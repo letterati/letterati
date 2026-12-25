@@ -80,7 +80,7 @@ func TestAPageHasContacts(t *testing.T) {
 		t.Errorf("then she is %v", is)
 	}
 
-	// What the user says there is a whisper, and what the other says has their mark.
+	// What the user says there is a whisper, and what the external person says has their mark.
 	_, err = talk.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{ConversationId: mira.GetId(), Id: uuid.NewString(), Text: "Be kind.", TimeZone: "UTC"}))
 	must(err)
 	said, err := talk.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: mira.GetId()}))

@@ -189,7 +189,7 @@ export type TimelineRoom = Message<"letterati.v1.TimelineRoom"> & {
   topic: string;
 
   /**
-   * It is a private chat, and topic what the other is called.
+   * It is a private chat, and topic what the external person is called.
    *
    * @generated from field: bool private = 3;
    */

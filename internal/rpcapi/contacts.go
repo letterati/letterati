@@ -28,7 +28,7 @@ func (s *contactService) ListContacts(ctx context.Context, req *connect.Request[
 		return nil, contactError(err)
 	}
 	res := &letterativ1.ListContactsResponse{
-		Rules:   &letterativ1.ContactRules{Open: all.Open, Wakes: int32(all.Turns)}, //nolint:gosec // at most rooms.MaxTurns
+		Rules:   &letterativ1.ContactRules{Open: all.Open, Wakes: int32(all.Wakes)}, //nolint:gosec // at most rooms.MaxWakes
 		Allowed: int32(all.Allowed), Refused: int32(all.Refused),                    //nolint:gosec // nobody has that many
 	}
 	for _, c := range all.Chats {

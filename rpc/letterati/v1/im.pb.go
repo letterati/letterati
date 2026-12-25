@@ -223,7 +223,7 @@ const (
 	Undelivered_REASON_UNALLOWED Undelivered_Reason = 7
 	// The file is not in the storage any more.
 	Undelivered_REASON_GONE Undelivered_Reason = 8
-	// In a private chat, the user no longer lets the other talk with the agent.
+	// In a private chat, the user no longer lets the external person talk with the agent.
 	Undelivered_REASON_SHUT Undelivered_Reason = 9
 )
 

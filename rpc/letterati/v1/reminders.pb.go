@@ -202,7 +202,7 @@ type Reminder struct {
 	// come.
 	EndedAt   *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
 	Cancelled bool                   `protobuf:"varint,12,opt,name=cancelled,proto3" json:"cancelled,omitempty"`
-	// It is no room but a private chat, and room_topic what the other is called.
+	// It is no room but a private chat, and room_topic what the external person is called.
 	Private       bool `protobuf:"varint,13,opt,name=private,proto3" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

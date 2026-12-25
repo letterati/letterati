@@ -78,7 +78,7 @@ WITH past AS (
     SELECT p.*, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL OR p.named IS NOT NULL
 )
 SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files, COALESCE(n.named, '[]')::jsonb AS named, COALESCE(n.whisper, false)::boolean AS whisper,
-       COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM others o WHERE o.person_id = a.person_id) AS by_other, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
+       COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM person_accounts o WHERE o.person_id = a.person_id) AS by_external, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
        EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main,
        EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
 FROM placed h

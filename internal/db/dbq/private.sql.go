@@ -145,17 +145,17 @@ func (q *Queries) FindPrivate(ctx context.Context, arg FindPrivateParams) ([]Fin
 	return items, nil
 }
 
-const forgetPrivateTurns = `-- name: ForgetPrivateTurns :exec
-DELETE FROM private_turns WHERE conversation_id = $1 AND at <= $2
+const forgetPrivateWakes = `-- name: ForgetPrivateWakes :exec
+DELETE FROM private_wakes WHERE conversation_id = $1 AND at <= $2
 `
 
-type ForgetPrivateTurnsParams struct {
+type ForgetPrivateWakesParams struct {
 	ConversationID uuid.UUID
 	Before         time.Time
 }
 
-func (q *Queries) ForgetPrivateTurns(ctx context.Context, arg ForgetPrivateTurnsParams) error {
-	_, err := q.db.Exec(ctx, forgetPrivateTurns, arg.ConversationID, arg.Before)
+func (q *Queries) ForgetPrivateWakes(ctx context.Context, arg ForgetPrivateWakesParams) error {
+	_, err := q.db.Exec(ctx, forgetPrivateWakes, arg.ConversationID, arg.Before)
 	return err
 }
 
@@ -266,7 +266,7 @@ const listPrivate = `-- name: ListPrivate :many
 SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.last_heard_at, v.topic, v.stopped_at, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
     (SELECT count(*) FROM events e JOIN members b ON b.id = e.author_id JOIN persons p ON p.id = b.person_id
      WHERE e.conversation_id = c.conversation_id AND e.id > COALESCE(u.read_event_id, 0) AND e.kind = 'message' AND p.kind <> 'user'
-       AND (p.kind <> 'other' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,
+       AND (p.kind <> 'external' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,
     COALESCE((SELECT n.text <> '' FROM private_notes n WHERE n.agent_id = c.agent_id AND n.person_id = c.person_id ORDER BY n.version DESC LIMIT 1), false)::boolean AS noted,
     m.id AS member_id, m.problem, m.stand_in,
     COALESCE((SELECT w.due_at FROM wakes w WHERE w.member_id = m.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
@@ -309,7 +309,7 @@ type ListPrivateRow struct {
 // An agent's private chats that are open, or those that are not, or just one chat of
 // any agent: those where something was said last come first. next_at is as in
 // ListRooms, and so is unread, but that what the agent was not told counts for
-// nothing: it was refused. noted says that the agent keeps something about the other.
+// nothing: it was refused. noted says that the agent keeps something about the external person.
 func (q *Queries) ListPrivate(ctx context.Context, arg ListPrivateParams) ([]ListPrivateRow, error) {
 	rows, err := q.db.Query(ctx, listPrivate,
 		arg.ConversationID,
@@ -453,45 +453,45 @@ func (q *Queries) PrivateChat(ctx context.Context, conversationID uuid.UUID) (Pr
 	return i, err
 }
 
-const privateTurns = `-- name: PrivateTurns :one
-SELECT a.private_limit AS most, (SELECT count(*) FROM private_turns t WHERE t.conversation_id = c.conversation_id AND t.at > $1)::integer AS used,
-    COALESCE((SELECT t.at FROM private_turns t WHERE t.conversation_id = c.conversation_id AND t.at > $1
+const privateWakes = `-- name: PrivateWakes :one
+SELECT a.private_limit AS most, (SELECT count(*) FROM private_wakes t WHERE t.conversation_id = c.conversation_id AND t.at > $1)::integer AS used,
+    COALESCE((SELECT t.at FROM private_wakes t WHERE t.conversation_id = c.conversation_id AND t.at > $1
         ORDER BY t.at DESC OFFSET a.private_limit - 1 LIMIT 1), '0001-01-01 00:00:00+00')::timestamptz AS last_in
 FROM private_chats c JOIN agents a ON a.person_id = c.agent_id
 WHERE c.conversation_id = $2
 `
 
-type PrivateTurnsParams struct {
+type PrivateWakesParams struct {
 	After          time.Time
 	ConversationID uuid.UUID
 }
 
-type PrivateTurnsRow struct {
+type PrivateWakesRow struct {
 	Most   int32
 	Used   int32
 	LastIn time.Time
 }
 
-// How many turns there were after a time, how many may be, and when the one was
+// How many wakes there were after a time, how many may be, and when the one was
 // that has to be over before there can be another; that is the year 1 when there
 // can be one now.
-func (q *Queries) PrivateTurns(ctx context.Context, arg PrivateTurnsParams) (PrivateTurnsRow, error) {
-	row := q.db.QueryRow(ctx, privateTurns, arg.After, arg.ConversationID)
-	var i PrivateTurnsRow
+func (q *Queries) PrivateWakes(ctx context.Context, arg PrivateWakesParams) (PrivateWakesRow, error) {
+	row := q.db.QueryRow(ctx, privateWakes, arg.After, arg.ConversationID)
+	var i PrivateWakesRow
 	err := row.Scan(&i.Most, &i.Used, &i.LastIn)
 	return i, err
 }
 
 const privateWith = `-- name: PrivateWith :one
 SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.last_heard_at, v.topic, a.private_open FROM private_chats c
-JOIN others o ON o.person_id = c.person_id JOIN conversations v ON v.id = c.conversation_id JOIN agents a ON a.person_id = c.agent_id
-WHERE c.agent_id = $1 AND o.platform = $2 AND o.key = $3
+JOIN person_accounts o ON o.person_id = c.person_id JOIN conversations v ON v.id = c.conversation_id JOIN agents a ON a.person_id = c.agent_id
+WHERE c.agent_id = $1 AND o.platform = $2 AND o.account = $3
 `
 
 type PrivateWithParams struct {
 	AgentID  uuid.UUID
 	Platform string
-	Key      string
+	Account  string
 }
 
 type PrivateWithRow struct {
@@ -502,7 +502,7 @@ type PrivateWithRow struct {
 
 // What an agent has with somebody, by what their platform knows them by.
 func (q *Queries) PrivateWith(ctx context.Context, arg PrivateWithParams) (PrivateWithRow, error) {
-	row := q.db.QueryRow(ctx, privateWith, arg.AgentID, arg.Platform, arg.Key)
+	row := q.db.QueryRow(ctx, privateWith, arg.AgentID, arg.Platform, arg.Account)
 	var i PrivateWithRow
 	err := row.Scan(
 		&i.PrivateChat.ConversationID,
@@ -520,25 +520,25 @@ func (q *Queries) PrivateWith(ctx context.Context, arg PrivateWithParams) (Priva
 	return i, err
 }
 
-const putOther = `-- name: PutOther :one
-WITH known AS (SELECT o.person_id FROM others o WHERE o.platform = $1 AND o.key = $2),
-     made AS (INSERT INTO persons (id, kind, name, created_at) SELECT $3::uuid, 'other', '', $4 WHERE NOT EXISTS (SELECT 1 FROM known) RETURNING id),
-     named AS (INSERT INTO others (person_id, platform, key) SELECT made.id, $1, $2 FROM made RETURNING person_id)
+const putExternal = `-- name: PutExternal :one
+WITH known AS (SELECT o.person_id FROM person_accounts o WHERE o.platform = $1 AND o.account = $2),
+     made AS (INSERT INTO persons (id, kind, name, created_at) SELECT $3::uuid, 'external', '', $4 WHERE NOT EXISTS (SELECT 1 FROM known) RETURNING id),
+     named AS (INSERT INTO person_accounts (person_id, platform, account) SELECT made.id, $1, $2 FROM made RETURNING person_id)
 SELECT person_id FROM known UNION ALL SELECT person_id FROM named
 `
 
-type PutOtherParams struct {
+type PutExternalParams struct {
 	Platform string
-	Key      string
+	Account  string
 	ID       uuid.UUID
 	Now      time.Time
 }
 
 // Somebody who is not the user, by what their platform knows them by.
-func (q *Queries) PutOther(ctx context.Context, arg PutOtherParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, putOther,
+func (q *Queries) PutExternal(ctx context.Context, arg PutExternalParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, putExternal,
 		arg.Platform,
-		arg.Key,
+		arg.Account,
 		arg.ID,
 		arg.Now,
 	)
@@ -567,12 +567,12 @@ UPDATE agents SET private_open = $1, private_limit = $2 WHERE agents.person_id =
 
 type SetPrivateRulesParams struct {
 	Open    bool
-	Turns   int32
+	Wakes   int32
 	AgentID uuid.UUID
 }
 
 func (q *Queries) SetPrivateRules(ctx context.Context, arg SetPrivateRulesParams) error {
-	_, err := q.db.Exec(ctx, setPrivateRules, arg.Open, arg.Turns, arg.AgentID)
+	_, err := q.db.Exec(ctx, setPrivateRules, arg.Open, arg.Wakes, arg.AgentID)
 	return err
 }
 
@@ -584,7 +584,7 @@ WITH shut AS (
     UPDATE deliveries d SET state = 'unheard'
     FROM events e, members m, persons p
     WHERE e.id = d.event_id AND d.state = 'pending' AND e.conversation_id IN (SELECT conversation_id FROM shut)
-      AND m.id = e.author_id AND p.id = m.person_id AND p.kind = 'other'
+      AND m.id = e.author_id AND p.id = m.person_id AND p.kind = 'external'
 )
 UPDATE im_outgoing o SET state = 'failed', reason = $1
 FROM events e WHERE e.id = o.event_id AND o.state = 'waiting' AND e.conversation_id IN (SELECT conversation_id FROM shut)
@@ -602,17 +602,17 @@ func (q *Queries) ShutPrivate(ctx context.Context, arg ShutPrivateParams) error 
 	return err
 }
 
-const takePrivateTurn = `-- name: TakePrivateTurn :exec
-INSERT INTO private_turns (conversation_id, at) VALUES ($1, $2)
+const takePrivateWake = `-- name: TakePrivateWake :exec
+INSERT INTO private_wakes (conversation_id, at) VALUES ($1, $2)
 `
 
-type TakePrivateTurnParams struct {
+type TakePrivateWakeParams struct {
 	ConversationID uuid.UUID
 	At             time.Time
 }
 
-func (q *Queries) TakePrivateTurn(ctx context.Context, arg TakePrivateTurnParams) error {
-	_, err := q.db.Exec(ctx, takePrivateTurn, arg.ConversationID, arg.At)
+func (q *Queries) TakePrivateWake(ctx context.Context, arg TakePrivateWakeParams) error {
+	_, err := q.db.Exec(ctx, takePrivateWake, arg.ConversationID, arg.At)
 	return err
 }
 

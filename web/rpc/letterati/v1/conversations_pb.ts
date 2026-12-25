@@ -299,7 +299,7 @@ export type Message = Message$1<"letterati.v1.Message"> & {
 
   /**
    * The rest is only in private chats. A whisper is between the user and the agent, and
-   * the other does not see it.
+   * the external person does not see it.
    *
    * @generated from field: bool whisper = 7;
    */
@@ -417,7 +417,7 @@ export type Event = Message$1<"letterati.v1.Event"> & {
   id: bigint;
 
   /**
-   * The agent or the coding agent it is by, or in a private chat the other; empty
+   * The agent or the coding agent it is by, or in a private chat the external person; empty
    * when it is by the user.
    *
    * @generated from field: string agent_id = 2;
@@ -528,7 +528,7 @@ export type Event = Message$1<"letterati.v1.Event"> & {
     case: "stopped";
   } | {
     /**
-     * The user blocked the other in a private chat; always true.
+     * The user blocked the external person in a private chat; always true.
      *
      * @generated from field: bool blocked = 20;
      */

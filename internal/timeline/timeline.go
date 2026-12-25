@@ -129,7 +129,7 @@ type Context struct {
 	Skills string
 	Known  skills.Known
 	// Memory is the agent's list as it was when the context began, or in a private chat
-	// what it kept about the other.
+	// what it kept about the external person.
 	Memory string
 	Tools  []llm.Tool
 }
@@ -193,7 +193,7 @@ func (w *Writer) show(ctx context.Context, c uuid.UUID, seqs []int64) error {
 // Begin ends the context in use, if there is one, and opens another that
 // shows the entries in seqs. list are the agent's Skills in words, and standing how they
 // stand. remembered is what it knows by heart there: its list as it is now, or in a
-// private chat what it keeps about the other, and never the list.
+// private chat what it keeps about the external person, and never the list.
 func (w *Writer) Begin(ctx context.Context, system, room, list, remembered string, standing skills.Standing, tools []llm.Tool, seqs []int64) (Context, error) {
 	q := dbq.New(w.tx)
 	last, found, err := Open(ctx, w.tx, w.member)
@@ -273,7 +273,7 @@ func Items(ctx context.Context, q dbq.DBTX, c uuid.UUID) ([]Entry, error) {
 	byID := make(map[int64]*events.Event, len(found))
 	for _, r := range found {
 		e := events.FromRow(r.Event, r.Author)
-		e.ByUser, e.ByOther = r.ByUser, r.ByOther
+		e.ByUser, e.ByExternal = r.ByUser, r.ByExternal
 		byID[e.ID] = &e
 	}
 	out := make([]Entry, len(rows))

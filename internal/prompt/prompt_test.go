@@ -68,7 +68,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}
 	some = append(some, words{When: "now", Room: rooms.Result{Private: many.Private, Open: 1, Room: rooms.Listed{Topic: "Mira", Platform: "Feishu"}, Page: rooms.Page{Zone: "UTC", Lines: many.Page.Lines[:1]}}, Line: voice,
 		Memory: memory.Result{About: "Mira", Names: []string{"a"}, Page: little.Page, Found: memory.Found{Total: 1, Shown: 1, Zone: "UTC", Entries: []memory.Past{
-			{Kind: timeline.KindHeard, Text: "hello", Room: "Mira", Private: true, ByOther: true, Named: voice.Named}, {Kind: timeline.KindSaid, Text: "psst", Whisper: true},
+			{Kind: timeline.KindHeard, Text: "hello", Room: "Mira", Private: true, ByExternal: true, Named: voice.Named}, {Kind: timeline.KindSaid, Text: "psst", Whisper: true},
 		}}}})
 	some = append(some, words{When: "now", Room: rooms.Result{Shut: 3, Room: many.Room, Page: few.Page}, Memory: little, Line: rooms.Line{By: "Kim", Text: "psst", Whisper: true, Private: true, ToMain: true, Topic: "Mira"}})
 	some[1].Coding = Coding{

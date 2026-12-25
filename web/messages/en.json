@@ -1069,7 +1069,7 @@
   "contact_named_voice": "Voice message (not downloaded)",
   "contact_unshown": "Something that cannot be shown here",
   "im_lost_shut": "Not delivered on {platform}: by then they could not talk with {agent} in private any more.",
-  "im_lost_blocked_other": "Not delivered on {platform}: the bot may not write to them there. Perhaps they blocked it.",
+  "im_lost_blocked_external": "Not delivered on {platform}: the bot may not write to them there. Perhaps they blocked it.",
   "models_outside": "Private chats with others",
   "models_outside_note": "For the agents’ private chats with people other than you.",
   "models_outside_same": "Same as otherwise",

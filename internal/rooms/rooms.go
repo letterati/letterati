@@ -99,7 +99,7 @@ func mayMeet(people []Person) bool {
 type place struct {
 	dbq.Conversation
 	main bool
-	// private is a private chat, and shut one where the other may not talk with the
+	// private is a private chat, and shut one where the external person may not talk with the
 	// agent now.
 	private, shut bool
 	members       []dbq.MembersOfRow
@@ -159,8 +159,8 @@ const (
 	kindUser   = "user"
 	kindAgent  = "agent"
 	kindCoding = "coding"
-	// kindOther is somebody who is not the user, in a private chat.
-	kindOther = "other"
+	// kindExternal is somebody who is not the user, in a private chat.
+	kindExternal = "external"
 )
 
 // agents are those present that can hear something, in the order they first
@@ -632,7 +632,7 @@ func (p *place) part(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.
 
 // Rest ends a member's wake. When something came that it has not seen and has
 // to wake for, it wakes again: for the user as soon as they are quiet, and for
-// what agents said no earlier than for anything else they say. What an other said
+// what agents said no earlier than for anything else they say. What somebody from outside said
 // waits until the agent may turn to it.
 func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error {
 	q := dbq.New(tx)
@@ -651,8 +651,8 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error
 		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand || r.Kind == events.KindReminder {
 			return nil // it has a time of its own already
 		}
-		if r.ByOther {
-			free, err := TurnsOf(ctx, tx, *r.ConversationID, now)
+		if r.ByExternal {
+			free, err := WakesOf(ctx, tx, *r.ConversationID, now)
 			if err != nil || free.Next.IsZero() {
 				return err // the same
 			}
@@ -804,7 +804,7 @@ func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, s
 	}
 	out[one] = self
 	for _, m := range there {
-		if m.Kind == kindOther {
+		if m.Kind == kindExternal {
 			// They call themselves what they want, and may want to pass for the user.
 			out[m.Who] = unlike(Plain(m.Called, MaxTopic), slices.Collect(maps.Values(out)))
 		}

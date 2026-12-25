@@ -79,7 +79,7 @@ func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) erro
 }
 
 const eventsAfter = `-- name: EventsAfter :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id
@@ -92,10 +92,10 @@ type EventsAfterParams struct {
 }
 
 type EventsAfterRow struct {
-	Event   Event
-	Author  *uuid.UUID
-	ByUser  bool
-	ByOther bool
+	Event      Event
+	Author     *uuid.UUID
+	ByUser     bool
+	ByExternal bool
 }
 
 // With who wrote each, a person or a coding agent. This and the next are what
@@ -122,7 +122,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 			&i.Event.Tz,
 			&i.Author,
 			&i.ByUser,
-			&i.ByOther,
+			&i.ByExternal,
 		); err != nil {
 			return nil, err
 		}
@@ -135,7 +135,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 }
 
 const eventsBefore = `-- name: EventsBefore :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id DESC
@@ -149,10 +149,10 @@ type EventsBeforeParams struct {
 }
 
 type EventsBeforeRow struct {
-	Event   Event
-	Author  *uuid.UUID
-	ByUser  bool
-	ByOther bool
+	Event      Event
+	Author     *uuid.UUID
+	ByUser     bool
+	ByExternal bool
 }
 
 // The latest first; before is 0 for the end of the conversation.
@@ -176,7 +176,7 @@ func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]E
 			&i.Event.Tz,
 			&i.Author,
 			&i.ByUser,
-			&i.ByOther,
+			&i.ByExternal,
 		); err != nil {
 			return nil, err
 		}
@@ -232,7 +232,7 @@ func (q *Queries) HurryWakesOf(ctx context.Context, arg HurryWakesOfParams) erro
 }
 
 const inbox = `-- name: Inbox :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'other', false)::boolean AS by_other
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
@@ -242,10 +242,10 @@ ORDER BY e.id
 `
 
 type InboxRow struct {
-	Event   Event
-	Wakes   bool
-	Author  *uuid.UUID
-	ByOther bool
+	Event      Event
+	Wakes      bool
+	Author     *uuid.UUID
+	ByExternal bool
 }
 
 func (q *Queries) Inbox(ctx context.Context, memberID uuid.UUID) ([]InboxRow, error) {
@@ -268,7 +268,7 @@ func (q *Queries) Inbox(ctx context.Context, memberID uuid.UUID) ([]InboxRow, er
 			&i.Event.Tz,
 			&i.Wakes,
 			&i.Author,
-			&i.ByOther,
+			&i.ByExternal,
 		); err != nil {
 			return nil, err
 		}
@@ -448,7 +448,7 @@ func (q *Queries) MarkSeen(ctx context.Context, arg MarkSeenParams) error {
 }
 
 const reasons = `-- name: Reasons :many
-SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
+SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
@@ -463,11 +463,11 @@ type ReasonsRow struct {
 	ConversationID *uuid.UUID
 	OccurredAt     time.Time
 	ByUser         bool
-	ByOther        bool
+	ByExternal     bool
 }
 
 // What a member has not seen and has to wake for, and whether the user did it, or
-// an other.
+// somebody from outside.
 func (q *Queries) Reasons(ctx context.Context, memberID uuid.UUID) ([]ReasonsRow, error) {
 	rows, err := q.db.Query(ctx, reasons, memberID)
 	if err != nil {
@@ -483,7 +483,7 @@ func (q *Queries) Reasons(ctx context.Context, memberID uuid.UUID) ([]ReasonsRow
 			&i.ConversationID,
 			&i.OccurredAt,
 			&i.ByUser,
-			&i.ByOther,
+			&i.ByExternal,
 		); err != nil {
 			return nil, err
 		}

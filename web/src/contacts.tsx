@@ -350,7 +350,7 @@ const soon = 60_000
 function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
   const { id, name, personId, stopped, open } = contact
   const { workingSince, problem, standIn } = contact.agent!
-  const other = { id: personId, name, other: true }
+  const external = { id: personId, name, external: true }
   const next = contact.nextAt && timestampMs(contact.nextAt)
   const [asked, setAsked] = useState<Access>()
   // The agent there is told whether the user looks on.
@@ -367,11 +367,11 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
       id={id}
       name={name}
       unread={contact.unread}
-      who={(of) => (of === personId ? other : agent)}
+      who={(of) => (of === personId ? external : agent)}
       present={agent}
       since={workingSince}
       room
-      between={{ agent, other }}
+      between={{ agent, external }}
       back={{ to: "/agents/$agentId/contacts", params: { agentId: agent.id } }}
       head={
         <>
@@ -425,7 +425,7 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
   )
 }
 
-/** When it turns to what was said, if the other has used up how often they may wake
+/** When it turns to what was said, if the external person has used up how often they may wake
  * it. */
 function Waits({ at }: { at: number }) {
   const [now] = useState(Date.now)

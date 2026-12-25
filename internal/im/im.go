@@ -17,7 +17,7 @@
 // Others can write to an account too, once the user is known there. What they say
 // belongs to a private chat (internal/rooms), of which the user decides whether the
 // agent is told. Nobody is fetched a file from or listened to who may not talk with
-// it, and nothing but what the agent says ever goes to them (others.go).
+// it, and nothing but what the agent says ever goes to them (external.go).
 //
 // What comes in is written down together with how far the adapter has received,
 // and what goes out before a platform is asked. So a core killed at any moment

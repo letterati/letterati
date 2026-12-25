@@ -2,7 +2,7 @@
 INSERT INTO conversations (id, topic, created_at) VALUES (@id, @topic, @now) ON CONFLICT (id) DO NOTHING;
 
 -- name: GetConversation :one
--- private is that of an agent with an other, and shut says that they are not to
+-- private is that of an agent with somebody from outside, and shut says that they are not to
 -- talk there now.
 SELECT sqlc.embed(c), EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main, (o.conversation_id IS NOT NULL)::boolean AS private,
     COALESCE(NOT (o.access = 'allowed' OR o.access = '' AND a.private_open), false)::boolean AS shut
@@ -72,7 +72,7 @@ SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id JOIN persons 
 WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'message' AND p.kind = 'user' AND NOT e.payload ? 'to';
 
 -- name: CountAgentsWords :one
--- How much agents have said in a room since the user last did, or an other, up to
+-- How much agents have said in a room since the user last did, or somebody from outside, up to
 -- an event:
 -- messages, what an agent told itself from its main conversation, and turns of
 -- a coding agent that ended without a word. And whether one is there.
@@ -82,7 +82,7 @@ WHERE e.conversation_id = @conversation_id AND e.id <= @upto
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE u.conversation_id = @conversation_id AND u.kind = 'message' AND p.kind IN ('user', 'other')
+    WHERE u.conversation_id = @conversation_id AND u.kind = 'message' AND p.kind IN ('user', 'external')
   ), 0);
 
 -- name: CountOpened :one
@@ -97,12 +97,12 @@ WHERE e.request_id LIKE 'open:' || @agent_id::uuid || ':%'
 
 -- name: ListPeople :many
 -- The user, and the agents in the order they woke for the first time. dormant are
--- also those the user has said goodbye to, which parted tells. An other is nobody
+-- also those the user has said goodbye to, which parted tells. Somebody from outside is nobody
 -- to meet outside of their own private chats.
 SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL)::boolean AS dormant, (a.goodbye_at IS NOT NULL)::boolean AS parted
 FROM persons p LEFT JOIN agents a ON a.person_id = p.id
-WHERE p.kind <> 'other'
+WHERE p.kind <> 'external'
 ORDER BY p.kind <> 'user', a.awake_at, p.created_at, p.id;
 
 -- name: ListRooms :many

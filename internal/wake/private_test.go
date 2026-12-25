@@ -74,12 +74,12 @@ func (m *messaging) lets(name string, who im.Person, access string) {
 	m.must(m.rooms.SetAccess(m.t.Context(), m.chat(name, who).ID, access))
 }
 
-func (m *messaging) rules(name string, open bool, turns int) {
+func (m *messaging) rules(name string, open bool, wakes int) {
 	m.t.Helper()
-	m.must(m.rooms.SetRules(m.t.Context(), m.ids[name], open, turns))
+	m.must(m.rooms.SetRules(m.t.Context(), m.ids[name], open, wakes))
 }
 
-// settled lets time go by until nobody has to wake soon. Whoever waits until the other
+// settled lets time go by until nobody has to wake soon. Whoever waits until the external person
 // may wake them again still does.
 func (m *messaging) settled() {
 	m.t.Helper()
@@ -118,7 +118,7 @@ func (m *messaging) stands(name string, who im.Person) string {
 		var said events.Message
 		m.must(e.Decode(&said))
 		by := "Kim"
-		if e.ByOther {
+		if e.ByExternal {
 			by = who.Name
 		} else if e.Author == m.ids[name] {
 			by = name
@@ -326,11 +326,11 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	m.writes(mira, "Ada", "The first.")
 	m.settled()
 	c := m.chat("Ada", mira)
-	turns := func() int { return m.count("SELECT count(*) FROM private_turns") }
-	if turns() != 1 || strings.Contains(m.insight("Ada"), "this was the last") {
-		t.Fatalf("%d turns, and she reads %s", turns(), m.insight("Ada"))
+	taken := func() int { return m.count("SELECT count(*) FROM private_wakes") }
+	if taken() != 1 || strings.Contains(m.insight("Ada"), "this was the last") {
+		t.Fatalf("%d wakes, and she reads %s", taken(), m.insight("Ada"))
 	}
-	if _, err := m.pool.Exec(t.Context(), "INSERT INTO private_turns (conversation_id, at) SELECT $1, $2::timestamptz + n * interval '1 second' FROM generate_series(1, 46) n", c.ID, start.Add(time.Hour)); err != nil {
+	if _, err := m.pool.Exec(t.Context(), "INSERT INTO private_wakes (conversation_id, at) SELECT $1, $2::timestamptz + n * interval '1 second' FROM generate_series(1, 46) n", c.ID, start.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	m.clock.Advance(2 * time.Hour)
@@ -338,15 +338,15 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	// She takes in the 48th, is told that it is the last, and until when.
 	m.writes(mira, "Ada", "The last.")
 	m.settled()
-	if got := m.insight("Ada"); turns() != 48 || !strings.Contains(got, "The other can wake you 48 times within 24 hours at most, and this was the last. What they say after this comes to you at about 2026-12-24 Thu 17:0") {
-		t.Errorf("%d turns, and she reads %s", turns(), got)
+	if got := m.insight("Ada"); taken() != 48 || !strings.Contains(got, "The other can wake you 48 times within 24 hours at most, and this was the last. What they say after this comes to you at about 2026-12-24 Thu 17:0") {
+		t.Errorf("%d wakes, and she reads %s", taken(), got)
 	}
 	n := len(m.inside("Ada"))
 	m.writes(mira, "Ada", "One more.")
 	m.writes(mira, "Ada", "And one.")
 	m.settled()
 	var due, oldest time.Time
-	m.must(m.pool.QueryRow(t.Context(), "SELECT w.due_at, (SELECT min(at) FROM private_turns) FROM wakes w").Scan(&due, &oldest))
+	m.must(m.pool.QueryRow(t.Context(), "SELECT w.due_at, (SELECT min(at) FROM private_wakes) FROM wakes w").Scan(&due, &oldest))
 	if len(m.inside("Ada")) != n || !due.Equal(oldest.Add(24*time.Hour)) {
 		t.Errorf("asked %d times more, and next at %s, not a day after %s", len(m.inside("Ada"))-n, due, oldest)
 	}
@@ -354,11 +354,11 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	// What the user whispers shows all that waits, and does not count.
 	m.tells(c.ID, "Is she kind?")
 	m.settled()
-	if got := m.insight("Ada"); turns() != 48 || !strings.Contains(got, "One more.") || !strings.Contains(got, "And one.") || !strings.Contains(got, "Is she kind?") {
-		t.Errorf("%d turns, and she reads %s", turns(), got)
+	if got := m.insight("Ada"); taken() != 48 || !strings.Contains(got, "One more.") || !strings.Contains(got, "And one.") || !strings.Contains(got, "Is she kind?") {
+		t.Errorf("%d wakes, and she reads %s", taken(), got)
 	}
 
-	// While she is awake there for that, nothing of the other's comes to her.
+	// While she is awake there for that, nothing of the external person's comes to her.
 	n = len(m.inside("Ada"))
 	var once atomic.Bool
 	m.before = func(_ context.Context, _ string, req llm.Request) error {
@@ -371,8 +371,8 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	m.mind("Ada", "chat: And now?", whisper("I wait."))
 	m.tells(c.ID, "And now?")
 	m.settled()
-	if got := m.insight("Ada"); turns() != 48 || len(m.inside("Ada")) != n+2 || strings.Contains(got, "Meanwhile.") {
-		t.Errorf("%d turns, asked %d times, and she reads %s", turns(), len(m.inside("Ada"))-n, got)
+	if got := m.insight("Ada"); taken() != 48 || len(m.inside("Ada")) != n+2 || strings.Contains(got, "Meanwhile.") {
+		t.Errorf("%d wakes, asked %d times, and she reads %s", taken(), len(m.inside("Ada"))-n, got)
 	}
 
 	// A day after the first, both that wait are one wake.
@@ -385,8 +385,8 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	m.clock.Advance(oldest.Add(24 * time.Hour).Sub(m.clock.Now()))
 	m.until("she wakes", func() bool { m.clock.Advance(100 * time.Millisecond); return len(m.inside("Ada")) > n })
 	m.settled()
-	if got := m.insight("Ada"); len(m.inside("Ada")) != n+1 || !strings.Contains(got, "Meanwhile.") || !strings.Contains(got, "At the same time.") || turns() != 48 {
-		t.Errorf("%d turns, asked %d times, and she reads %s", turns(), len(m.inside("Ada"))-n, got)
+	if got := m.insight("Ada"); len(m.inside("Ada")) != n+1 || !strings.Contains(got, "Meanwhile.") || !strings.Contains(got, "At the same time.") || taken() != 48 {
+		t.Errorf("%d wakes, asked %d times, and she reads %s", taken(), len(m.inside("Ada"))-n, got)
 	}
 
 	// The user allows more, or less, and that holds for what waits already.
@@ -398,8 +398,8 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	}
 	m.rules("Ada", true, 49)
 	m.settled()
-	if len(m.inside("Ada")) != n+1 || turns() != 49 {
-		t.Errorf("with more, asked %d times, %d turns", len(m.inside("Ada"))-n, turns())
+	if len(m.inside("Ada")) != n+1 || taken() != 49 {
+		t.Errorf("with more, asked %d times, %d wakes", len(m.inside("Ada"))-n, taken())
 	}
 	m.rules("Ada", true, 500)
 	m.rules("Ada", true, 2)
@@ -418,7 +418,7 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	}
 }
 
-// What the other says while the agent is awake there is a turn of its own.
+// What the external person says while the agent is awake there is a wake of its own.
 func TestATurnWhileItIsAwake(t *testing.T) {
 	m := visited(t, "Ada")
 	m.rules("Ada", true, 2)
@@ -433,13 +433,13 @@ func TestATurnWhileItIsAwake(t *testing.T) {
 	m.mind("Ada", "chat: And something else.", say("Which?"))
 	m.writes(mira, "Ada", "Hello.")
 	m.settled()
-	if got := m.insight("Ada"); m.count("SELECT count(*) FROM private_turns") != 2 || strings.Count(got, "this was the last") != 1 {
+	if got := m.insight("Ada"); m.count("SELECT count(*) FROM private_wakes") != 2 || strings.Count(got, "this was the last") != 1 {
 		t.Errorf("she reads %s", got)
 	}
 	m.until("both are sent", func() bool { return sent(m.carrier.Sent("Ada")) == "Hello.|Which?" })
 }
 
-// Whatever happens to the core, a turn counts once.
+// Whatever happens to the core, a wake counts once.
 func TestACoreIsKilledInAPrivateChat(t *testing.T) {
 	const kills = 14
 	var survived atomic.Int32
@@ -474,8 +474,8 @@ func TestACoreIsKilledInAPrivateChat(t *testing.T) {
 			if got := m.stands("Ada", mira); got != "Mira: Hello.|Ada: Hello, Mira." {
 				t.Errorf("there stands %s", got)
 			}
-			if got := m.count("SELECT count(*) FROM private_turns"); got != 1 {
-				t.Errorf("%d turns", got)
+			if got := m.count("SELECT count(*) FROM private_wakes"); got != 1 {
+				t.Errorf("%d wakes", got)
 			}
 			if got := m.insight("Ada"); strings.Count(got, "this was the last") != 1 {
 				t.Errorf("she reads %s", got)
@@ -807,7 +807,7 @@ func TestTheUserLooksIntoAPrivateChat(t *testing.T) {
 	}
 }
 
-// Pictures of the other are before the agent as those of the user are, and it can look at
+// Pictures of the external person are before the agent as those of the user are, and it can look at
 // them again; at those of other conversations it cannot.
 func TestPicturesInAPrivateChat(t *testing.T) {
 	m := visited(t, "Ada")

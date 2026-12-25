@@ -513,7 +513,7 @@ type Message struct {
 	Via   string  `protobuf:"bytes,5,opt,name=via,proto3" json:"via,omitempty"`
 	Files []*File `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
 	// The rest is only in private chats. A whisper is between the user and the agent, and
-	// the other does not see it.
+	// the external person does not see it.
 	Whisper bool `protobuf:"varint,7,opt,name=whisper,proto3" json:"whisper,omitempty"`
 	// Files that came along and were not fetched, and whether it was something that is
 	// neither words nor a file.
@@ -789,7 +789,7 @@ func (x *Named) GetTo() string {
 type Event struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The agent or the coding agent it is by, or in a private chat the other; empty
+	// The agent or the coding agent it is by, or in a private chat the external person; empty
 	// when it is by the user.
 	AgentId string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	At      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
@@ -1087,7 +1087,7 @@ type Event_Stopped struct {
 }
 
 type Event_Blocked struct {
-	// The user blocked the other in a private chat; always true.
+	// The user blocked the external person in a private chat; always true.
 	Blocked bool `protobuf:"varint,20,opt,name=blocked,proto3,oneof"`
 }
 

@@ -416,7 +416,7 @@ SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid A
     COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL AND a.goodbye_at IS NULL OR c.space_id IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL)::boolean AS dormant,
     COALESCE(c.vendor, '')::text AS vendor, m.problem, m.stand_in,
-    CASE WHEN p.kind = 'other' THEN (SELECT v.topic FROM conversations v WHERE v.id = m.conversation_id) ELSE '' END::text AS called
+    CASE WHEN p.kind = 'external' THEN (SELECT v.topic FROM conversations v WHERE v.id = m.conversation_id) ELSE '' END::text AS called
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
@@ -443,7 +443,7 @@ type MembersOfRow struct {
 // who came together have the coding agent last. who is the person's id or the
 // coding agent's, and awake says that they can hear something: a coding agent
 // cannot once its Space is deleted, nor an agent once the user has said goodbye to
-// it. What one that is only dormant is told waits. called is the name of an other,
+// it. What one that is only dormant is told waits. called is the name of somebody from outside,
 // who has it only here.
 func (q *Queries) MembersOf(ctx context.Context, ids []uuid.UUID) ([]MembersOfRow, error) {
 	rows, err := q.db.Query(ctx, membersOf, ids)
