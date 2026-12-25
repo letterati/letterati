@@ -392,7 +392,7 @@ func TestAProgramWakesItsAgent(t *testing.T) {
 		t.Errorf("Bea hears of it: %d requests", n-before)
 	}
 
-	if err := w.agents.Pause(t.Context(), w.house.ids["Ada"]); err != nil {
+	if err := w.agents.Pause(t.Context(), w.ids["Ada"]); err != nil {
 		t.Fatal(err)
 	}
 	asked := len(w.asked("Ada"))
@@ -402,7 +402,7 @@ func TestAProgramWakesItsAgent(t *testing.T) {
 	if n := len(w.asked("Ada")); n != asked {
 		t.Errorf("%d requests while she is paused", n-asked)
 	}
-	if err := w.agents.Resume(t.Context(), w.house.ids["Ada"]); err != nil {
+	if err := w.agents.Resume(t.Context(), w.ids["Ada"]); err != nil {
 		t.Fatal(err)
 	}
 	w.passed()
