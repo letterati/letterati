@@ -368,7 +368,7 @@ test("where three are, one chooses whom one speaks to", async ({ page }) => {
   // Nor can it be nudged, and what it has not seen is not counted.
   const top = page.getByRole("list", { name: "Members" }).getByRole("button")
   await expect(top).toHaveCount(3)
-  await expect(button(page, "Rousseau, Paused")).toHaveText("")
+  await expect(button(page, "Rousseau, Paused")).toHaveText("R")
   await button(page, "Rousseau, Paused").dblclick()
   await expect(page.getByText("You nudged Rousseau")).toHaveCount(0)
 
