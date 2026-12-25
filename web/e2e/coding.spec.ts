@@ -93,6 +93,8 @@ test("the only one there is is chosen from the start", async ({ page }) => {
   provider.willAs("birds/swift-2", { calls: [["say", { text: "Here again.", to: null }]] })
   await page.goto(him)
   await button(page, "Meet again").click()
+  await expect(button(page, "Part for now")).toBeVisible()
+  await page.goto("/")
   await side(page).getByRole("link", { name: "Voltaire" }).click()
   await expect(log(page).getByText("Here again.")).toBeVisible()
   provider.close()
@@ -522,6 +524,8 @@ test("the coding agent is named directly, on a phone too", async ({ page, browse
   await say(page, 'call room_say {"text":"Halfway.","to":[]}', "say The rest too.")
   await expect(said(page, "Codex").getByText("Halfway.")).toBeVisible()
   await expect(log(page).getByText("The rest too.", { exact: true })).toBeVisible()
+  // Its line comes only after what it said.
+  await expect(turns(page)).toHaveCount(2)
   await turns(page).last().click()
   await expect(step(page, "Said something here")).toBeVisible()
 

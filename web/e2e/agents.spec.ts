@@ -76,7 +76,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await page.goto(room)
   await expect(line).toBeVisible()
   await expect(said("Candide")).toHaveText(/I am the second/)
-  await expect(button(page, "Who is here, and what about: Ferney, Candide")).toBeVisible()
+  await expect(button(page, "Who is here, and what about: Candide, Ferney")).toBeVisible()
   await expect(row(page, "Voltaire")).toBeHidden()
   await row(page, "Candide").click()
   await expect(line).toBeVisible()
