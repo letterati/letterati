@@ -14,6 +14,7 @@ const first = "first-letter.spec.ts"
 const chat = "chat.spec.ts"
 const several = "several.spec.ts"
 const memory = "memory.spec.ts"
+const skills = "skills.spec.ts"
 const reminders = "reminders.spec.ts"
 const im = "im.spec.ts"
 const onLark = "lark.spec.ts"
@@ -61,6 +62,7 @@ export default defineConfig({
         chat,
         several,
         memory,
+        skills,
         reminders,
         im,
         onLark,
@@ -114,9 +116,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
+      name: "skills",
+      testMatch: skills,
+      dependencies: ["memory"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
+    {
       name: "reminders",
       testMatch: reminders,
-      dependencies: ["memory"],
+      dependencies: ["skills"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {

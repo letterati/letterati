@@ -43,7 +43,7 @@ export const isKept = (found: unknown): found is Kept => {
 }
 
 /** The core serves it there, for whoever is logged in. */
-export const address = ({ id }: Kept, as: "" | "?small" | "?play" | "?download" = "") =>
+export const address = ({ id }: Pick<Kept, "id">, as: "" | "?small" | "?play" | "?download" = "") =>
   `/files/${id}${as}`
 
 /** A size as one reads it, in the units people compare them by. */

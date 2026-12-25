@@ -238,7 +238,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { scans.Run(ctx) })
 	awake.Go(func() { pages.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Speech: ears, Files: attached, Telegram: bots, Lark: scans, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Speech: ears, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}
