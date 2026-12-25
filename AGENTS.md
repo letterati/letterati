@@ -76,6 +76,7 @@ mise run ci         # everything, before every commit
 - Every call but `Login` needs a session: `internal/rpcapi/guard.go` stands before all services. Return a `*connect.Error` for what the page can act on; any other error is logged and only its id is sent.
 - A file goes through as a stream and is never held in memory as a whole, and none is moved within a transaction. An agent gets one through `files.Store.For`, which knows whether it is in a conversation the file was sent in. Its name and what is in it are never logged.
 - What a model reads is written in `internal/prompt/text/`, in every language at once, and never in Go code. It may only promise an agent what it can really do.
+- No two agents are called the same, by name or by handle. Whoever writes either asks `taken` in `internal/agents`, with the installation locked. Some from before that rule may still share a name, so nothing may rely on it.
 - Everything an agent does is written down before it counts, in transactions that never wait for a model, so that a core killed at any moment goes on where it was and does nothing twice.
 
 ## Spaces
@@ -85,6 +86,7 @@ mise run ci         # everything, before every commit
 - `internal/space` alone speaks the daemon's protocol, `proto/letterati/space/`. It is not the pages' API, and neither package uses the other's types.
 - An old and a new daemon meet on one machine, with commands of the old one still running. What they share, the protocol and the files in `~/.letterati`, is only ever added to. So is what `letterati-spaced mcp`, which a coding agent's program keeps running, and the command `letterati` say to the daemon: `proto/letterati/space/mcp/`.
 - A new subcommand of `letterati` is a row in `subcommands` and its words in `internal/prompt/help/text/`; what the core does for it is a `command.Handler`. Who calls is said by a handle or a name, which any program there can say of any agent: it tells agents apart and does not shut them off from each other, so whatever a handler gives one agent of a Space, the others there can get as well.
+- What `letterati event` is told is a file in `~/.letterati/events` until the core has written it down, or refuses it, and only then is it removed. Its id lets it count once, however often it comes.
 - The daemon is not trusted: agents have the run of its machine. Bound and clean what it says, and send it no secret of the core's. A coding agent's credential is made to be there, and gives no more than its one room.
 - What is the user's own there, such as a coding agent, goes through `space.Manager.ForUser`. It is in no agent's log and in no Space that an agent has to itself. The one exception is a coding agent that an agent brought into its own Space: the worker reaches it through `ForCoding`, which asks on every call whether it may still work there. That is decided in one place, the function `coding_shut` in the database, and no call of the pages gets there.
 - The core has no way to Docker, which would be one to all of the host. It asks the keeper, by a Space's id and nothing else: what a container is made of, the keeper alone decides, and it touches only what has its labels. Add no parameter there that says more.
@@ -93,7 +95,7 @@ mise run ci         # everything, before every commit
 - Only a machine whose labels name this Space is ever touched there, and one that was there and is not found is never made again without the user: to the key of another organisation it looks the same.
 - No call to a machine is made within a transaction. The work comes first and its result after it; a core killed in between tells the agent what is known, and never does the work again on its own.
 - A command that goes on in the background has a row in `background_commands` until the agent has been told how it ended. Whoever deletes the row tells it, in the same transaction.
-- Never log a private key, a command, its output or a file's contents, nor anything a coding agent says.
+- Never log a private key, a command, its output or a file's contents, nor anything a coding agent or a program says, such as the text of an event.
 - `go build` and `go run` make a core without the daemon, which connects to no Space; `mise run build` and `mise run dev` put it in.
 
 ## Web UI

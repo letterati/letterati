@@ -36,3 +36,15 @@ test("a name stays only where the sentence needs it", () => {
   expect(named("@bea what?", 0, 4, "Bea")).toBe("what?")
   expect(named("Ask @be about it", 4, 7, "Bea")).toBe("Ask Bea about it")
 })
+
+test("a handle names as well as the name does", () => {
+  const some = [{ id: "a", name: "小满", handle: "xiaoman" }, person("Xiaoman Li"), person("Bea")]
+  const of = (text: string) => {
+    const m = mention(text, text.length, some)
+    return m && ("found" in m ? m.found.map((p) => p.name) : [m.person.name, text.slice(m.end)])
+  }
+  expect(of("@Xiao")).toEqual(["小满", "Xiaoman Li"])
+  expect(of("@XIAOMAN，在吗")).toEqual(["小满", "，在吗"])
+  expect(of("@小满在吗")).toEqual(["小满", "在吗"])
+  expect(of("@xiaomange")).toBeUndefined()
+})

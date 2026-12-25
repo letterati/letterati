@@ -176,7 +176,7 @@ depends = ["test-go", "test-web"]
 [tasks.spaced]
 description = "Build the Space daemon for the core to carry"
 hide = true
-sources = ["go.mod", "go.sum", "cmd/letterati-spaced/**/*.go", "internal/space/daemonbin/build.sh", "internal/space/daemon/**/*.go", "rpc/letterati/space/**/*.go"]
+sources = ["go.mod", "go.sum", "cmd/letterati-spaced/**/*.go", "internal/space/daemonbin/build.sh", "internal/space/daemon/**/*.go", "internal/prompt/help/**/*", "rpc/letterati/space/**/*.go"]
 outputs = ["internal/space/daemonbin/dist/*.gz"]
 run = "sh internal/space/daemonbin/build.sh"
 

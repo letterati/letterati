@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/clock"
@@ -21,7 +20,6 @@ import (
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/spacetest"
 	"github.com/letterati/letterati/internal/spacetools"
-	mcpv1 "github.com/letterati/letterati/rpc/letterati/space/mcp/v1"
 )
 
 // bench is a machine, with agents that may use it and others.
@@ -122,11 +120,11 @@ local $/; my $r = <$s>; $r =~ s/.*?\r\n\r\n//s; print $r'`, body)
 // differs from one build to another.
 func answer(t *testing.T, printed string) string {
 	t.Helper()
-	var a mcpv1.AskResponse
-	if err := protojson.Unmarshal([]byte(printed), &a); err != nil {
+	var a struct{ Outcome, Text string }
+	if err := json.Unmarshal([]byte(printed), &a); err != nil {
 		t.Fatalf("%v: %s", err, printed)
 	}
-	return a.GetOutcome().String() + ": " + a.GetText()
+	return a.Outcome + ": " + a.Text
 }
 
 func TestWhoAsks(t *testing.T) {
@@ -170,7 +168,7 @@ func TestWhoAsks(t *testing.T) {
 			}
 		}
 	}
-	const done, unknown = "OUTCOME_DONE: Seen.", "OUTCOME_UNSPECIFIED: "
+	const done, unknown = "OUTCOME_DONE: Seen.", ": " // what is unspecified is left out
 	check(
 		row{"", "", "look", done, ada.ID, ada.Member},
 		row{"ada-1", "", "look", done, ada.ID, ada.Member},

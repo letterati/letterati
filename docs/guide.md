@@ -87,6 +87,18 @@ Files stay when a machine stops. Programs end, also those an agent left running 
 
 To install or sign in to a coding agent on such a machine, you need Kibotos' command line tool, `kibo`, on your own computer. The page for a new room says what to run.
 
+## Programs that wake an agent
+
+An agent can write a program that keeps watch over something, such as a website, a mailbox or a log, and have it wake the agent when there is news. For that every Space has the command `letterati`, which the agents' own commands find by themselves: `letterati event "The page has changed."` tells the agent, in the conversation where the program was started. What the program says is never taken for your words. While Letterati is away or the machine cannot be reached, the event waits on the machine and arrives later.
+
+What cron or systemd starts does not know for whom it runs. It needs the whole path, and `--agent` with the agent's handle, or its name when it has none; that can be left out on a machine that only one agent has. `letterati help` says the rest.
+
+On a machine that several agents share, `--agent` only tells them apart. All of them are the same user there, so each can call in the name of another. To shut agents off from each other, give them machines of their own.
+
+## Names and handles
+
+No two agents have the same name, whether or not you have said goodbye to one of them. On an agent's page you can also give it a handle, such as `ada`. With an `@` before it, it names the agent in a room as the name does, and it stands in the address of the agent's page, `/agents/ada`. An address with the agent's ID always works, that of an old handle does not. Programs which an agent started under its old handle are refused until it starts them again; Letterati tells it so.
+
 ## Port forwards
 
 An agent can give you a link to what it has in a Space: a program that listens at a port there, or a file or directory. The machine opens nothing to the outside for that. Each link is a subdomain of a domain that you set aside for them, so that what an agent made never runs at Letterati's own address. Until there is such a domain, agents are told that they cannot make links.

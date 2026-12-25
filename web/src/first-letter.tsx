@@ -233,7 +233,14 @@ function Writing({
       // Sent from another page, it is on its way, and this one will show it.
       if (why || code !== Code.FailedPrecondition)
         setFailed(
-          why ?? { text: code === Code.InvalidArgument ? m.first_too_long() : m.models_failed() },
+          why ?? {
+            text:
+              code === Code.InvalidArgument
+                ? m.first_too_long()
+                : code === Code.AlreadyExists
+                  ? m.agent_taken()
+                  : m.models_failed(),
+          },
         )
     }
     setBusy(false)
