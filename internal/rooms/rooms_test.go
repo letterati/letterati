@@ -100,6 +100,60 @@ func (w *world) user(room uuid.UUID, text string, to ...string) error {
 	return w.people.Say(w.t.Context(), rooms.Said{Conversation: room, ID: uuid.New(), Text: text, TZ: "Asia/Shanghai", To: w.of(to...)})
 }
 
+func (w *world) toAll(room uuid.UUID, text string) error {
+	return w.people.Say(w.t.Context(), rooms.Said{Conversation: room, ID: uuid.New(), Text: text, TZ: "Asia/Shanghai", All: true})
+}
+
+func (w *world) nudge(room uuid.UUID, who string) error {
+	return w.rooms.Nudge(w.t.Context(), room, uuid.New(), w.ids[who], "Asia/Shanghai")
+}
+
+// room is one as the user is shown it.
+func (w *world) room(id uuid.UUID) rooms.Room {
+	w.t.Helper()
+	for _, archived := range []bool{false, true} {
+		list, err := w.rooms.List(w.t.Context(), archived)
+		w.must(err)
+		if i := slices.IndexFunc(list, func(r rooms.Room) bool { return r.ID == id }); i >= 0 {
+			return list[i]
+		}
+	}
+	w.t.Fatalf("no room %s", id)
+	return rooms.Room{}
+}
+
+func (w *world) called(id uuid.UUID) string {
+	for name, one := range w.ids {
+		if one == id {
+			return name
+		}
+	}
+	return "nobody"
+}
+
+// recipient is whom the user speaks to in a room.
+func (w *world) recipient(room uuid.UUID) string {
+	w.t.Helper()
+	return w.called(w.room(room).Recipient)
+}
+
+// unseen is how much each has not seen.
+func (w *world) unseen(room uuid.UUID) string {
+	w.t.Helper()
+	var out []string
+	for who, n := range w.room(room).Unseen {
+		out = append(out, fmt.Sprintf("%s %d", w.called(who), n))
+	}
+	slices.Sort(out)
+	return strings.Join(out, ", ")
+}
+
+// lines are what an agent reads in a room.
+func (w *world) lines(name string, room uuid.UUID) []string {
+	w.t.Helper()
+	return strings.Split(talk(w.history(name, room, "", 0)), "\n")
+}
+
 // wakes are who wakes in a conversation, in order, and after how long.
 func (w *world) wakes(room uuid.UUID) string {
 	w.t.Helper()
@@ -173,29 +227,38 @@ func (w *world) want(what, got, want string) {
 	}
 }
 
-func TestWhoeverIsNamedWakesAndElseEverybodyInTurn(t *testing.T) {
+func TestWhatIsForAllWakesThemInTurn(t *testing.T) {
 	w := newWorld(t, "Ada", "Bea", "Cy")
-	room := w.open("Hello, all.", "Cy", "Bea", "Ada")
-	w.want("the first", w.wakes(room), "Ada 3s, Bea 3s, Cy 3s")
+	room := w.open("Hello.", "Cy", "Bea", "Ada")
+	w.want("the first is for the one chosen first", w.wakes(room), "Cy 3s")
 	w.rest()
-	for i, want := range []string{"Bea 3s, Cy 3s, Ada 3s", "Cy 3s, Ada 3s, Bea 3s", "Ada 3s, Bea 3s, Cy 3s"} {
-		w.must(w.user(room, "And?"))
+	for i, want := range []string{"Ada 3s, Bea 3s, Cy 3s", "Bea 3s, Cy 3s, Ada 3s", "Cy 3s, Ada 3s, Bea 3s", "Ada 3s, Bea 3s, Cy 3s"} {
+		w.must(w.toAll(room, "And?"))
 		w.want(fmt.Sprint("round ", i), w.wakes(room), want)
 		w.rest()
 	}
 	w.must(w.user(room, "You two?", "Cy", "Ada"))
-	w.want("the named", w.wakes(room), "Cy 3s, Ada 3s")
+	w.want("the named", w.wakes(room), "Ada 3s, Cy 3s")
 	w.want("the others get it", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending'")), "3")
 	w.rest()
-	w.must(w.user(room, "All?")) // a message with a name is no turn
+	w.must(w.toAll(room, "All?")) // a message with a name is no turn
 	w.want("after one with names", w.wakes(room), "Bea 3s, Cy 3s, Ada 3s")
 	if err := w.user(room, " "); !errors.Is(err, rooms.ErrInvalid) {
 		t.Errorf("nothing said: %v", err)
 	}
 	// The wake waits for quiet, for all of them alike.
 	w.clock.Advance(2 * time.Second)
-	w.must(w.user(room, "All of you?"))
+	w.must(w.toAll(room, "All of you?"))
 	w.want("one more", w.wakes(room), "Cy 3s, Ada 3s, Bea 3s")
+	w.want("they read", strings.Join(w.lines("Ada", room)[4:7], "|"), "Kim → all: And?|Kim → Cy, you: You two?|Kim → all: All?")
+	w.want("whom the user speaks to", w.recipient(room), "Cy")
+
+	// Alone with one, there is nobody else to mean.
+	alone := w.open("Hello.", "Bea")
+	w.must(w.toAll(alone, "Everybody?"))
+	w.want("alone", strings.Join(w.lines("Bea", alone), "|"), "Kim: Hello.|Kim: Everybody?")
+	w.must(w.toAll(w.main("Bea"), "Here too?"))
+	w.want("in the main conversation", w.wakes(w.main("Bea")), "Bea 3s")
 }
 
 func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
@@ -246,7 +309,7 @@ func TestAgentsAloneGetSlower(t *testing.T) {
 	w.must(w.user(room, "Ada?", "Ada"))
 	w.want("the other one is meant", w.wakes(room), "Ada 3s, Bea 1h0m0s")
 	w.must(w.user(room, "Bea!", "Bea"))
-	w.want("it is meant", w.wakes(room), "Bea 3s, Ada 3s")
+	w.want("it is meant", w.wakes(room), "Ada 3s, Bea 3s")
 	w.rest()
 	w.want("the pauses begin anew", strings.Join(talk(), " "), want)
 }
@@ -327,11 +390,11 @@ func TestComingAndGoing(t *testing.T) {
 	cy := member("Cy")
 	w.rest()
 
-	w.must(w.user(room, "Hello, Cy."))
+	w.must(w.user(room, "Hello, Cy.", "Ada", "Cy"))
 	for range 2 {
 		w.must(w.rooms.Remove(t.Context(), room, w.ids["Cy"]))
 	}
-	w.want("removed", w.wakes(room), "Bea 3s, Ada 3s")
+	w.want("removed", w.wakes(room), "Ada 3s")
 	stands, err := rooms.Stand(t.Context(), w.pool, cy, member("Ada"))
 	if err != nil || !stands[cy].Out || stands[cy].Halted == 0 || stands[member("Ada")] != (rooms.Standing{}) {
 		t.Errorf("they stand %+v %v", stands, err)
@@ -364,7 +427,7 @@ func TestComingAndGoing(t *testing.T) {
 	}
 	w.rest()
 	w.must(w.rooms.Remove(t.Context(), room, w.ids["Bea"]))
-	w.must(w.user(room, "Who is there?"))
+	w.must(w.toAll(room, "Who is there?"))
 	if got := w.wakes(room); strings.Contains(got, "Bea") || strings.Count(got, ",") != 1 {
 		t.Errorf("after Bea was removed: %s", got)
 	}
@@ -686,7 +749,7 @@ func TestARoomWithACodingAgent(t *testing.T) {
 	// What it says is news to the user, as an agent's is.
 	w.clock.Advance(time.Hour)
 	w.want("said", w.codexSays("Fixed.").Say, "coding_said")
-	if r := w.listed(); r.Unread != 1 || !r.LastAt.Equal(w.clock.Now()) || r.Topic != "Fix the door." || len(r.Agents) != 0 || r.Hears != w.ids["Codex"] {
+	if r := w.listed(); r.Unread != 1 || !r.LastAt.Equal(w.clock.Now()) || r.Topic != "Fix the door." || len(r.Agents) != 0 || r.Recipient != w.ids["Codex"] {
 		t.Errorf("room %+v", r)
 	}
 
@@ -723,7 +786,7 @@ func TestAnAgentJoinsACodingAgent(t *testing.T) {
 	room := w.coding("Fix the door.")
 	hears := func(what, who string) {
 		t.Helper()
-		w.want(what+" the user speaks to", w.listed().Hears.String(), w.ids[who].String())
+		w.want(what+" the user speaks to", w.listed().Recipient.String(), w.ids[who].String())
 	}
 	w.clock.Advance(time.Minute)
 	w.must(w.rooms.Invite(ctx, room, w.ids["Ada"]))
@@ -816,10 +879,10 @@ func TestWhoHearsWhatBesideACodingAgent(t *testing.T) {
 		t.Errorf("said %d times", n)
 	}
 
-	want := `Kim: Fix the door.
+	want := `Kim → you: Fix the door.
 Kim → Codex: Begin with the lock.
 Kim → you, Codex: Both, now.
-Kim: Well?
+Kim → you: Well?
 you: I wonder.
 you → Codex, Kim: Oil the hinges.
 Codex: Two of three are rusty.
@@ -850,7 +913,9 @@ func talk(r rooms.Result) string {
 	var out []string
 	for _, l := range r.Page.Lines {
 		who := l.By
-		if len(l.To) > 0 {
+		if l.All {
+			who += " → all"
+		} else if len(l.To) > 0 {
 			who += " → " + strings.Join(l.To, ", ")
 		}
 		out = append(out, who+": "+l.Text)
@@ -907,7 +972,7 @@ func TestADormantAgent(t *testing.T) {
 	if err := w.rooms.Invite(t.Context(), other, w.ids["Ada"]); !errors.Is(err, rooms.ErrNobody) {
 		t.Errorf("brought into another: %v", err)
 	}
-	w.must(w.user(room, "What do you both say?"))
+	w.must(w.toAll(room, "What do you both say?"))
 	w.want("both are to wake, which waits for one", fmt.Sprint(strings.Count(w.wakes(room), "3s")), "2")
 	if res := w.says("Bea", room, "Blue?", "Ada", "Kim"); res.Refused || !slices.Equal(res.Dormant, []string{"Ada"}) {
 		t.Errorf("Bea asks: %+v", res)
@@ -922,5 +987,198 @@ func TestADormantAgent(t *testing.T) {
 	w.must(err)
 	if i := slices.IndexFunc(all, func(r rooms.Room) bool { return r.ID == room }); len(all[i].Agents) != 2 {
 		t.Errorf("there are %+v", all[i].Agents)
+	}
+}
+
+// Whom the user speaks to without naming anybody is one of those who are there. It
+// changes when they choose another, or when that one is gone and somebody else is
+// there, and never back by itself.
+func TestWhomTheUserSpeaksTo(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy", "Dora")
+	ctx, room := t.Context(), w.open("Hello.", "Bea", "Ada", "Cy")
+	w.want("the first chosen", w.recipient(room), "Bea")
+	w.want("who wakes", w.wakes(room), "Bea 3s")
+	w.want("the others see it later", w.unseen(room), "Ada 1, Bea 1, Cy 1")
+	w.rest()
+	w.must(w.rooms.SpeakTo(ctx, room, w.ids["Cy"]))
+	w.want("chosen", w.recipient(room), "Cy")
+	w.must(w.user(room, "Ada, a word.", "Ada"))
+	w.must(w.user(room, "Go on."))
+	w.want("a name counts once", w.wakes(room), "Ada 3s, Cy 3s")
+	w.want("they read", strings.Join(w.lines("Ada", room), "|"), "Kim → Bea: Hello.|Kim → you: Ada, a word.|Kim → Cy: Go on.")
+	// Another device may have changed it: it goes where the box said.
+	w.rest()
+	w.must(w.user(room, "Still for Bea.", "Bea"))
+	w.want("as the page showed it", w.wakes(room)+" "+w.recipient(room), "Bea 3s Cy")
+
+	w.must(w.rooms.Remove(ctx, room, w.ids["Cy"]))
+	w.want("the first who came takes over", w.recipient(room), "Ada")
+	w.must(w.rooms.Invite(ctx, room, w.ids["Cy"]))
+	w.want("nothing changes back", w.recipient(room), "Ada")
+	if err := w.user(room, "Dora?", "Dora"); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("said to one who is not there: %v", err)
+	}
+	w.must(w.people.Pause(ctx, w.ids["Ada"]))
+	w.want("the first is paused", w.recipient(room), "Bea")
+	w.must(w.people.Pause(ctx, w.ids["Bea"]))
+	w.want("the second is paused", w.recipient(room), "Cy")
+	w.must(w.people.Pause(ctx, w.ids["Cy"]))
+	w.want("all are", w.recipient(room), "Cy")
+	w.rest()
+	w.must(w.user(room, "Anybody?"))
+	w.want("it waits for that one", w.wakes(room), "Cy 3s")
+	w.must(w.people.Resume(ctx, w.ids["Ada"]))
+	w.want("one of them is back", w.recipient(room), "Ada")
+	w.must(w.people.Resume(ctx, w.ids["Cy"]))
+	w.want("and another", w.recipient(room), "Ada")
+	w.must(w.rooms.Archive(ctx, room))
+	w.must(w.people.SayGoodbye(ctx, w.ids["Ada"], "", ""))
+	w.want("one says goodbye", w.recipient(room), "Cy")
+
+	for what, err := range map[string]error{
+		"one who is paused":      w.rooms.SpeakTo(ctx, room, w.ids["Bea"]),
+		"one who is gone":        w.rooms.SpeakTo(ctx, room, w.ids["Ada"]),
+		"one who is not there":   w.rooms.SpeakTo(ctx, room, w.ids["Dora"]),
+		"the user":               w.rooms.SpeakTo(ctx, room, w.count2("SELECT id FROM persons WHERE kind = 'user'")),
+		"in a main conversation": w.rooms.SpeakTo(ctx, w.main("Cy"), w.ids["Cy"]),
+	} {
+		if !errors.Is(err, rooms.ErrNobody) {
+			t.Errorf("chose %s: %v", what, err)
+		}
+	}
+
+	// Everybody else in a room that an agent opens is there for what it wants.
+	w.opens("Cy", "Hers", "Dora")
+	list, err := w.rooms.List(ctx, false)
+	w.must(err)
+	w.want("in a room an agent opened", w.called(list[0].Recipient), "Cy")
+}
+
+func TestWhomTheUserSpeaksToBesideACodingAgent(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	ctx, room := t.Context(), w.coding("Fix the door.", "Ada")
+	w.want("both came together", w.recipient(room), "Ada")
+	w.rest()
+	w.must(w.rooms.SpeakTo(ctx, room, w.ids["Codex"]))
+	w.must(w.user(room, "Begin."))
+	w.want("it hears", w.hears()+"; "+w.wakes(room), "Begin.; ")
+	w.must(w.toAll(room, "Both of you."))
+	w.want("both hear", w.hears()+"; "+w.wakes(room), "Begin. Both of you.; Ada 3s")
+	w.want("unseen", w.unseen(room), "Ada 2, Codex 2")
+	w.codexSays("Done.")
+	w.want("its own words are not among them", w.unseen(room), "Ada 3, Codex 2")
+	w.exec("DELETE FROM spaces")
+	w.want("its Space is gone", w.recipient(room), "Ada")
+	if err := w.rooms.SpeakTo(ctx, room, w.ids["Codex"]); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("chose one whose Space is gone: %v", err)
+	}
+}
+
+// A nudge wakes one at once for what it has not seen, and tells nobody else.
+func TestANudge(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	ctx, room := t.Context(), w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	w.must(w.user(room, "What do you think of blue?"))
+	w.want("not seen", w.unseen(room), "Ada 1, Bea 1")
+	id := uuid.New()
+	for range 2 { // the answer to it got lost
+		w.must(w.rooms.Nudge(ctx, room, id, w.ids["Bea"], "Asia/Shanghai"))
+	}
+	w.want("she wakes at once", w.wakes(room), "Bea 0s, Ada 3s")
+	w.must(w.nudge(room, "Bea"))
+	nudges := "SELECT count(*) FROM events WHERE kind = 'nudge'"
+	w.want("another adds nothing", fmt.Sprint(w.count(nudges)), "1")
+	w.want("nobody else is told", fmt.Sprint(w.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'nudge'")), "1")
+	w.want("nor reads of it", strings.Join(append(w.lines("Ada", room), w.lines("Bea", room)...), "|"),
+		"Kim → you: Hello.|Kim → you: What do you think of blue?|Kim → Ada: Hello.|Kim → Ada: What do you think of blue?")
+	w.want("it is no message to see", w.unseen(room), "Ada 1, Bea 1")
+	w.want("whom the user speaks to", w.recipient(room), "Ada")
+	w.rest()
+	w.want("all seen", w.unseen(room), "")
+	w.must(w.nudge(room, "Bea"))
+	w.want("with nothing to see", w.wakes(room), "Bea 0s")
+	w.want("a new one", fmt.Sprint(w.count(nudges)), "2")
+
+	// One that waits for something else, such as a model, tries again.
+	w.exec("UPDATE wakes SET due_at = due_at + interval '1 hour'")
+	w.must(w.nudge(room, "Bea"))
+	w.want("it tries again", w.wakes(room)+fmt.Sprint(w.count(nudges)), "Bea 0s2")
+
+	// Whoever comes later is not told either.
+	w.must(w.rooms.Invite(ctx, room, w.ids["Cy"]))
+	joined := int64(w.count("SELECT max(id) FROM events WHERE kind = 'joined'"))
+	w.want("what Cy missed", texts(w.as("Cy", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Before(ctx, tx, joined)
+	})),
+		"Hello.|What do you think of blue?")
+
+	w.must(w.people.Pause(ctx, w.ids["Cy"]))
+	for what, err := range map[string]error{
+		"one who is paused":    w.nudge(room, "Cy"),
+		"one who is not there": w.nudge(room, "Dora"),
+		"in main":              w.nudge(w.main("Ada"), "Ada"),
+	} {
+		if !errors.Is(err, rooms.ErrNobody) {
+			t.Errorf("nudged %s: %v", what, err)
+		}
+	}
+	w.rest()
+	w.must(w.rooms.Archive(ctx, room))
+	if err := w.nudge(room, "Ada"); !errors.Is(err, rooms.ErrNobody) || listed(w, true) != "Hello." {
+		t.Errorf("nudged in an archived room: %v", err)
+	}
+	w.want("nobody wakes", w.wakes(room), "")
+}
+
+// It is as good as a word of the user's.
+func TestANudgeCountsAsAWord(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	for i := range 8 {
+		w.says("Ada", room, fmt.Sprint(i), "Bea")
+	}
+	w.rest()
+	w.says("Ada", room, "Slow?", "Bea")
+	w.want("before", w.wakes(room), "Bea 2m0s")
+	w.must(w.nudge(room, "Bea"))
+	w.want("she does not wait", w.wakes(room), "Bea 0s")
+	w.rest()
+	w.says("Ada", room, "And now?", "Bea")
+	w.want("after", w.wakes(room), "Bea 0s")
+	for _, topic := range []string{"One", "Two", "Three"} {
+		w.opens("Ada", topic, "Bea")
+	}
+	w.want("one room more", w.opens("Ada", "Four", "Bea").Say, "room_too_many")
+	w.must(w.nudge(room, "Bea"))
+	w.want("after a nudge", w.opens("Ada", "Four", "Bea").Say, "room_opened")
+}
+
+func TestANudgeInAStoppedRoom(t *testing.T) {
+	w := newWorld(t, "Ada")
+	ctx, room := t.Context(), w.coding("Fix the door.", "Ada")
+	nudged := func() int { return w.count("SELECT count(*) FROM events WHERE kind = 'nudge'") }
+	w.must(w.nudge(room, "Codex"))
+	w.want("it hears what was not for it", fmt.Sprint(w.count("SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id JOIN events e ON e.id = d.event_id WHERE m.coding_agent_id IS NOT NULL AND d.wakes AND e.kind = 'nudge'")), "1")
+	w.must(w.rooms.Stop(ctx, room))
+	w.exec("UPDATE coding_agents SET problem = '{}'")
+	w.must(w.nudge(room, "Codex"))
+	w.want("a new one", fmt.Sprint(nudged()), "2")
+	if r := w.room(room); r.Stopped || w.wakes(room) != "" || w.count("SELECT count(*) FROM coding_agents WHERE problem IS NULL") != 1 {
+		t.Errorf("the room %+v, %s", r, w.wakes(room))
+	}
+	w.must(w.nudge(room, "Codex"))
+	w.want("no third", fmt.Sprint(nudged()), "2")
+
+	w.must(w.rooms.Stop(ctx, room))
+	w.must(w.nudge(room, "Ada"))
+	if w.room(room).Stopped {
+		t.Error("the room is still stopped")
+	}
+	w.want("she wakes", w.wakes(room), "Ada 0s")
+	w.exec("DELETE FROM spaces")
+	if err := w.nudge(room, "Codex"); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("nudged one whose Space is gone: %v", err)
 	}
 }

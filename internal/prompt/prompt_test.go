@@ -149,7 +149,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -458,6 +458,21 @@ Let me think.
 Go on.`; got != want {
 		t.Errorf("%s", got)
 	}
+	if got, want := CodingHeard("en", nil, rooms.Line{By: "the user", All: true, Text: "Hello."}, none[:1], RecallsAll), "[the user → everyone]\nHello."; got != want {
+		t.Errorf("%q", got)
+	}
+	// A nudge asks for something, about what was said before.
+	nudge := rooms.Line{Kind: events.KindNudge, By: "the user", Whom: "you"}
+	for l, want := range map[string]string{"en": "[The user nudged you now, ", "zh-Hans": "[用户现在拍了拍你，"} {
+		got := CodingHeard(l, nil, nudge, none[:1], RecallsAll)
+		if got != CodingNudge(l) || !strings.HasPrefix(got, want) || strings.Contains(got, "\n") {
+			t.Errorf("%s: %q", l, got)
+		}
+		got = CodingHeard(l, before, nudge, none[:3], RecallsAll)
+		if !strings.Contains(got, "Let me think.\n\n[") || !strings.HasSuffix(got, want[1:]+strings.TrimPrefix(CodingNudge(l), want)) || strings.Contains(got, "asks nothing") || strings.Contains(got, "不用你做") {
+			t.Errorf("%s: %s", l, got)
+		}
+	}
 	if got := CodingHeard("zh-Hans", before, said, none[:3], RecallsLost); !strings.Contains(got, "已经没有了") || strings.Contains(got, "room_history") {
 		t.Errorf("%s", got)
 	}
@@ -473,6 +488,30 @@ Go on.`; got != want {
 	}
 	if got := CodingHeard("en", much, said, none, RecallsAll); strings.Count(got, "[Ada]") != 3 || !strings.Contains(got, "字…\n") {
 		t.Errorf("%d", strings.Count(got, "[Ada]"))
+	}
+}
+
+// Whom something is for stands in its first line, and a nudge has only that line.
+func TestWhomTheUserSpeaksTo(t *testing.T) {
+	t.Parallel()
+	kim, ada, codex := uuid.New(), uuid.New(), uuid.New()
+	for l, want := range map[string][]string{
+		"en":      {"[2026-12-24 Thu 07:30, Kim → you, Codex]\nWell?", "[2026-12-24 Thu 07:30, Kim → everyone]\nWell?", "[2026-12-24 Thu 07:30: Kim nudged you, "},
+		"zh-Hans": {"[2026-12-24 周四 07:30，Kim → 你、Codex]\nWell?", "[2026-12-24 周四 07:30，Kim → 所有人]\nWell?", "[2026-12-24 周四 07:30：Kim拍了拍你，"},
+	} {
+		self := map[string]string{"en": "you", "zh-Hans": "你"}[l]
+		v := Voice{Language: l, InRoom: true, Names: map[uuid.UUID]string{kim: "Kim", ada: self, codex: "Codex"}}
+		for i, e := range []*events.Event{
+			heard(t, events.KindMessage, events.Message{Text: "Well?", To: []uuid.UUID{ada, codex}}).Event,
+			heard(t, events.KindMessage, events.Message{Text: "Well?", All: true}).Event,
+			heard(t, events.KindNudge, events.Member{Member: ada}).Event,
+		} {
+			e.Author = kim
+			got, err := v.Heard(e)
+			if err != nil || i < 2 && got != want[i] || i == 2 && (!strings.HasPrefix(got, want[i]) || strings.Contains(got, "\n")) {
+				t.Errorf("%s: %q %v", l, got, err)
+			}
+		}
 	}
 }
 

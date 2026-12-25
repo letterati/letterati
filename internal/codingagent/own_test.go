@@ -356,7 +356,7 @@ func TestItComesIntoARoom(t *testing.T) {
 	d.until("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: Fetch it.") })
 	heard := d.left("heard")
 	if want := "[You_have_just_come_into_this_room._This_was_said_here_last,_in_order_of_time,_and_room_history_has_what_was_said_before_that.]" +
-		"__[the_user]_The_key_is_under_the_mat.__[Ada]_I_shall_remember.__[the_user]_Is_it_dry?__[Ada]_Yes.__[That_was_before._This_is_said_to_you_now]__[the_user_→_you]_now;_Fetch_it."; heard[0] != want {
+		"__[the_user]_The_key_is_under_the_mat.__[Ada]_I_shall_remember.__[the_user_→_Ada]_Is_it_dry?__[Ada]_Yes.__[That_was_before._This_is_said_to_you_now]__[the_user_→_you]_now;_Fetch_it."; heard[0] != want {
 		t.Errorf("it heard %s", heard[0])
 	}
 	d.sayTo("now; And back.", "claude")

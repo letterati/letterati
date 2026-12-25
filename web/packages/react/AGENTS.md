@@ -107,7 +107,7 @@ Write as to an intelligent friend: direct, thoughtful, no flattery. No exclamati
 
 ## Motion
 
-Motion says that someone is at work. Only light, `Rule` and colour transitions of 160ms move. Nothing enters, bounces, sweeps or appears letter by letter. Every animation you write stops under `prefers-reduced-motion`.
+Motion says that someone is at work. Only light, `Rule` and colour transitions of 160ms move. Nothing enters, bounces, sweeps or appears letter by letter. The one exception is a portrait that the user nudges: it shakes once, in answer to their hand. Every animation you write stops under `prefers-reduced-motion`.
 
 ## Changing this package
 

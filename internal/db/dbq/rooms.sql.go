@@ -66,7 +66,7 @@ WHERE e.conversation_id = $1 AND e.id <= $2
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE u.conversation_id = $1 AND u.kind = 'message' AND p.kind = 'user'
+    WHERE u.conversation_id = $1 AND u.kind IN ('message', 'nudge') AND p.kind = 'user'
   ), 0)
 `
 
@@ -80,7 +80,8 @@ type CountAgentsWordsRow struct {
 	Coding bool
 }
 
-// How much agents have said in a room since the user last did, up to an event:
+// How much agents have said in a room since the user last did, or nudged one of
+// them, up to an event:
 // messages, what an agent told itself from its main conversation, and turns of
 // a coding agent that ended without a word. And whether one is there.
 func (q *Queries) CountAgentsWords(ctx context.Context, arg CountAgentsWordsParams) (CountAgentsWordsRow, error) {
@@ -95,12 +96,12 @@ SELECT count(*) FROM events e
 WHERE e.request_id LIKE 'open:' || $1::uuid || ':%'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE p.kind = 'user' AND u.kind IN ('letter', 'message')
+    WHERE p.kind = 'user' AND u.kind IN ('letter', 'message', 'nudge')
   ), 0)
 `
 
 // How many rooms an agent has opened since the user last said anything to
-// anybody. A room's first message is recorded as "open:" and who opened it.
+// anybody, or nudged one. A room's first message is recorded as "open:" and who opened it.
 func (q *Queries) CountOpened(ctx context.Context, agentID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countOpened, agentID)
 	var count int64
@@ -118,8 +119,8 @@ type CountUnnamedParams struct {
 	Before         int64
 }
 
-// How many messages before an event the user has said there to nobody in
-// particular.
+// How many messages before an event the user has said there that name nobody:
+// those that are for everybody, and all from when there was only one to hear them.
 func (q *Queries) CountUnnamed(ctx context.Context, arg CountUnnamedParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countUnnamed, arg.ConversationID, arg.Before)
 	var count int64
@@ -141,7 +142,7 @@ func (q *Queries) DropWakesOf(ctx context.Context, conversationID uuid.UUID) (in
 }
 
 const getConversation = `-- name: GetConversation :one
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.stopped_at, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.stopped_at, c.recipient_id, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main
 FROM conversations c WHERE c.id = $1
 `
 
@@ -159,6 +160,7 @@ func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (GetConvers
 		&i.Conversation.Topic,
 		&i.Conversation.ArchivedAt,
 		&i.Conversation.StoppedAt,
+		&i.Conversation.RecipientID,
 		&i.Main,
 	)
 	return i, err
@@ -168,7 +170,7 @@ const history = `-- name: History :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2)
-  AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = $3::uuid)
+  AND e.kind <> 'nudge' AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = $3::uuid)
   AND ($4::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> $4
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4 AND d.state <> 'unheard'))
 ORDER BY e.id DESC
@@ -190,7 +192,8 @@ type HistoryRow struct {
 
 // What happened in a conversation before an event, the latest first; before
 // is 0 for the end. What another agent told itself or was reminded of, and how
-// its commands ended, is not for this one. With missed_by it is only what was said
+// its commands ended, is not for this one, and whom the user nudged is for nobody
+// but that one, who was told then. With missed_by it is only what was said
 // without that member, or was not handed to it because the user had said goodbye.
 func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow, error) {
 	rows, err := q.db.Query(ctx, history,
@@ -228,11 +231,23 @@ func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow,
 	return items, nil
 }
 
+const isNudged = `-- name: IsNudged :one
+SELECT EXISTS (SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
+    WHERE d.member_id = $1 AND d.state = 'pending' AND d.wakes AND e.kind = 'nudge')
+`
+
+// Whether the user has nudged a member that has not seen it yet, and may still
+// wake for it.
+func (q *Queries) IsNudged(ctx context.Context, memberID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isNudged, memberID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const join = `-- name: Join :one
 INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3::uuid, $4)
-ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL, joined_at = CASE
-    WHEN EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = excluded.conversation_id AND c.coding_agent_id IS NOT NULL) THEN excluded.joined_at
-    ELSE members.joined_at END
+ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL
 RETURNING id
 `
 
@@ -243,9 +258,7 @@ type JoinParams struct {
 	Now            time.Time
 }
 
-// One that was there before is the same member again. Beside a coding agent it
-// comes anew all the same: whoever of the two came first hears what the user
-// says to nobody in particular, and nobody takes that over by coming back.
+// One that was there before is the same member again.
 func (q *Queries) Join(ctx context.Context, arg JoinParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, join,
 		arg.ID,
@@ -356,7 +369,7 @@ func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 }
 
 const listRooms = `-- name: ListRooms :many
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.stopped_at, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at,
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.stopped_at, c.recipient_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread,
@@ -398,6 +411,7 @@ func (q *Queries) ListRooms(ctx context.Context, archived bool) ([]ListRoomsRow,
 			&i.Conversation.Topic,
 			&i.Conversation.ArchivedAt,
 			&i.Conversation.StoppedAt,
+			&i.Conversation.RecipientID,
 			&i.LastAt,
 			&i.Unread,
 			&i.NextAt,
@@ -483,7 +497,7 @@ func (q *Queries) Reopen(ctx context.Context, id uuid.UUID) error {
 }
 
 const roomsOf = `-- name: RoomsOf :many
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.stopped_at, m.id AS member_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.stopped_at, c.recipient_id, m.id AS member_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
 FROM members m
 JOIN conversations c ON c.id = m.conversation_id
 LEFT JOIN LATERAL (
@@ -516,6 +530,7 @@ func (q *Queries) RoomsOf(ctx context.Context, personID uuid.UUID) ([]RoomsOfRow
 			&i.Conversation.Topic,
 			&i.Conversation.ArchivedAt,
 			&i.Conversation.StoppedAt,
+			&i.Conversation.RecipientID,
 			&i.MemberID,
 			&i.LastAt,
 		); err != nil {
@@ -540,6 +555,20 @@ type SetArchivedParams struct {
 
 func (q *Queries) SetArchived(ctx context.Context, arg SetArchivedParams) error {
 	_, err := q.db.Exec(ctx, setArchived, arg.Now, arg.ID)
+	return err
+}
+
+const setRecipient = `-- name: SetRecipient :exec
+UPDATE conversations SET recipient_id = $1::uuid WHERE id = $2
+`
+
+type SetRecipientParams struct {
+	RecipientID uuid.UUID
+	ID          uuid.UUID
+}
+
+func (q *Queries) SetRecipient(ctx context.Context, arg SetRecipientParams) error {
+	_, err := q.db.Exec(ctx, setRecipient, arg.RecipientID, arg.ID)
 	return err
 }
 
@@ -655,6 +684,41 @@ func (q *Queries) Unanswered(ctx context.Context, arg UnansweredParams) ([]uuid.
 			return nil, err
 		}
 		items = append(items, person_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unseen = `-- name: Unseen :many
+SELECT m.conversation_id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, count(*)::integer AS count
+FROM members m JOIN deliveries d ON d.member_id = m.id AND d.state = 'pending' JOIN events e ON e.id = d.event_id
+WHERE m.conversation_id = ANY($1::uuid[]) AND m.left_at IS NULL AND e.kind = 'message' AND e.author_id IS DISTINCT FROM m.id
+GROUP BY m.id
+`
+
+type UnseenRow struct {
+	ConversationID uuid.UUID
+	Who            uuid.UUID
+	Count          int32
+}
+
+// How many messages of others each member of some conversations has not seen. Those
+// that have seen everything are left out.
+func (q *Queries) Unseen(ctx context.Context, ids []uuid.UUID) ([]UnseenRow, error) {
+	rows, err := q.db.Query(ctx, unseen, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnseenRow
+	for rows.Next() {
+		var i UnseenRow
+		if err := rows.Scan(&i.ConversationID, &i.Who, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

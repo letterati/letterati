@@ -26,6 +26,7 @@ const waiting: Sent = {
   text: "And?",
   files: [],
   to: [],
+  toAll: false,
   at: 5,
   failed: false,
 }
@@ -114,10 +115,10 @@ test("words that went to a messaging platform begin anew, so that it stands besi
 
 test("what an earlier page sent counts as failed", () => {
   const old = { id: "x", conversationId: "c", text: "And?", at: 5, failed: false }
-  const kept = { ...old, to: ["v", 3], files: [picture, { id: "q" }] }
+  const kept = { ...old, to: ["v", 3], toAll: true, files: [picture, { id: "q" }] }
   expect(readOutbox(JSON.stringify([old, kept, { id: 3 }, null]))).toEqual([
-    { ...old, to: [], files: [], failed: true },
-    { ...old, to: ["v"], files: [picture], failed: true },
+    { ...old, to: [], toAll: false, files: [], failed: true },
+    { ...old, to: ["v"], toAll: true, files: [picture], failed: true },
   ])
   for (const bad of [null, "", "{", "{}", "null"]) expect(readOutbox(bad)).toEqual([])
 })

@@ -727,3 +727,77 @@ func TestPausesAndGoodbyesOnBothWays(t *testing.T) {
 	}
 	is("on again", fmt.Sprintf(states, goodbye), "Ada - -, Bea 2 -, Cy 3 -, Dora - -")
 }
+
+// Rooms of every kind learn whom the user speaks to, and lose it on the way back,
+// with every trace of a nudge.
+func TestWhomTheUserSpeaksToOnBothWays(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.UpTo(ctx, 33); err != nil {
+		t.Fatal(err)
+	}
+	do := func(all ...string) {
+		t.Helper()
+		for _, q := range all {
+			if _, err := pool.Exec(ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	}
+	is := func(what, q, want string) {
+		t.Helper()
+		var got string
+		if err := pool.QueryRow(ctx, q).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: %q, not %q; %v", what, got, want, err)
+		}
+	}
+	const who = `SELECT string_agg(c.topic || ': ' || COALESCE(p.name, a.vendor, '-'), ', ' ORDER BY c.topic) FROM conversations c
+		LEFT JOIN members m ON m.id = c.recipient_id LEFT JOIN persons p ON p.id = m.person_id LEFT JOIN coding_agents a ON a.id = m.coding_agent_id`
+	do(
+		"INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES (gen_random_uuid(), 'Laptop', 'ssh', '{}', '', now())",
+		"INSERT INTO persons (id, kind, name, created_at) SELECT gen_random_uuid(), CASE n WHEN 1 THEN 'user' ELSE 'agent' END, (ARRAY['Kim', 'Ada', 'Bea', 'Cy'])[n], timestamptz '2026-12-01' + n * interval '1 day' FROM generate_series(1, 4) n",
+		"INSERT INTO conversations (id, topic, created_at) SELECT gen_random_uuid(), t, now() FROM unnest(ARRAY['all came together', 'both came together', 'codex came first', 'codex has no Space', 'nobody', 'one went', 'only a paused one', 'the first is paused', 'zz Ada', 'zz Bea', 'zz Cy']) t",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at, dormant_since) SELECT p.id, c.id, '', 'Kim', 'en', now(), CASE p.name WHEN 'Cy' THEN now() END FROM persons p JOIN conversations c ON c.topic = 'zz ' || p.name",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) SELECT gen_random_uuid(), c.id, p.id, '2026-12-05' FROM conversations c, persons p WHERE p.name = 'Kim' OR c.topic = 'zz ' || p.name",
+	)
+	for _, one := range []struct{ room, name, joined, left string }{
+		{"all came together", "Bea", "2026-12-06", ""}, {"all came together", "Ada", "2026-12-06", ""},
+		{"both came together", "Ada", "2026-12-06", ""}, {"codex came first", "Ada", "2026-12-07", ""}, {"codex has no Space", "Ada", "2026-12-07", ""},
+		{"one went", "Ada", "2026-12-06", "2026-12-08"}, {"one went", "Bea", "2026-12-07", ""},
+		{"only a paused one", "Cy", "2026-12-06", ""}, {"the first is paused", "Cy", "2026-12-06", ""}, {"the first is paused", "Bea", "2026-12-07", ""},
+	} {
+		do(fmt.Sprintf("INSERT INTO members (id, conversation_id, person_id, joined_at, left_at) SELECT gen_random_uuid(), c.id, p.id, '%s', NULLIF('%s', '')::timestamptz FROM conversations c, persons p WHERE c.topic = '%s' AND p.name = '%s'",
+			one.joined, one.left, one.room, one.name))
+	}
+	do(
+		"INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at) SELECT c.id, 'codex', CASE c.topic WHEN 'codex has no Space' THEN NULL ELSE s.id END, 'Laptop', '/', '', '', 'config', 'en', now() FROM conversations c, spaces s WHERE c.topic IN ('both came together', 'codex came first', 'codex has no Space')",
+		"INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) SELECT gen_random_uuid(), id, id, '2026-12-06' FROM coding_agents",
+	)
+	if _, err := m.UpTo(ctx, 34); err != nil {
+		t.Fatal(err)
+	}
+	const then = "all came together: Ada, both came together: Ada, codex came first: codex, codex has no Space: Ada, nobody: -, one went: Bea, only a paused one: Cy, the first is paused: Bea, zz Ada: -, zz Bea: -, zz Cy: -"
+	is("then", who, then)
+
+	do(
+		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT k, k, c.id, m.id, '{}', now(), '' FROM conversations c JOIN members m ON m.conversation_id = c.id JOIN persons p ON p.id = m.person_id AND p.kind = 'user', unnest(ARRAY['message', 'nudge']) k WHERE c.topic = 'both came together'",
+		"INSERT INTO deliveries (event_id, member_id, wakes, state) SELECT e.id, m.id, true, 'handled' FROM events e JOIN members m ON m.conversation_id = e.conversation_id AND m.id <> e.author_id",
+		"INSERT INTO contexts (id, member_id, system, tools, created_at) SELECT gen_random_uuid(), m.id, '', '[]', now() FROM members m JOIN persons p ON p.id = m.person_id JOIN conversations c ON c.id = m.conversation_id WHERE p.name = 'Ada' AND c.topic = 'both came together'",
+		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id) SELECT m.person_id, e.id, 'heard', now(), x.id, e.id FROM events e, contexts x JOIN members m ON m.id = x.member_id",
+		"INSERT INTO context_items SELECT x.id, t.seq, t.agent_id, t.seq FROM timeline t, contexts x",
+		"UPDATE members m SET read_event_id = e.id FROM events e WHERE e.author_id = m.id AND e.kind = 'nudge'",
+		"INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at, ended_at, after_event_id) SELECT gen_random_uuid(), a.id, '', '', 'config', 'done', now(), now(), e.id FROM coding_agents a JOIN members m ON m.coding_agent_id = a.id JOIN events e ON e.conversation_id = m.conversation_id AND e.kind = 'nudge'",
+	)
+	if _, err := m.DownTo(ctx, 33); err != nil {
+		t.Fatalf("back: %v", err)
+	}
+	is("what is left", "SELECT concat_ws(' ', (SELECT string_agg(kind, ',') FROM events), (SELECT count(*) FROM deliveries), (SELECT count(*) FROM timeline), (SELECT count(*) FROM context_items), (SELECT e.kind FROM events e JOIN members m ON m.read_event_id = e.id), (SELECT e.kind FROM events e JOIN coding_turns c ON c.after_event_id = e.id))", "message 2 1 1 message message")
+	if _, err := m.Up(ctx); err != nil {
+		t.Errorf("and on again: %v", err)
+	}
+	is("on again", who, then)
+}
