@@ -82,7 +82,7 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
               </span>
             )}
             {kibotos?.alwaysOn && state === SpaceState.CONNECTED && (
-              <span className="label text-muted-foreground">{m.space_always()}</span>
+              <span className="label text-muted-foreground">{m.space_always_on()}</span>
             )}
             {preparing && (
               <span className="label text-muted-foreground">

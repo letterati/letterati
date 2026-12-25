@@ -108,7 +108,7 @@ test("a machine needs only a name, and goes on when it is told to", async ({ pag
   await expect(settings.getByText("key pair")).toHaveCount(0)
   await expect(button(page, "Rebuild")).toHaveCount(0)
   await settings.getByText("Keep running").click()
-  await expect(state(page).getByText("Keep running")).toBeVisible()
+  await expect(state(page).getByText("Always running")).toBeVisible()
   await page.reload()
   await expect(settings.getByRole("switch", { name: "Keep running" })).toBeChecked()
 

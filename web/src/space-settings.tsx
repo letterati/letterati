@@ -79,13 +79,15 @@ export function SettingsPart({ space }: { space: Space }) {
         </Setting>
         {kibotos && (
           <div className={lineOf}>
-            <Switch
-              label={m.space_always()}
-              detail={m.space_always_text()}
-              checked={keep.isPending ? keep.variables : kibotos.alwaysOn}
-              disabled={keep.isPending}
-              onChange={(on) => keep.mutate(on)}
-            />
+            <div className="grow">
+              <Switch
+                label={m.space_always()}
+                detail={m.space_always_text()}
+                checked={keep.isPending ? keep.variables : kibotos.alwaysOn}
+                disabled={keep.isPending}
+                onChange={(on) => keep.mutate(on)}
+              />
+            </div>
             {keep.error && <Why reason={refusal(keep.error)} />}
           </div>
         )}
