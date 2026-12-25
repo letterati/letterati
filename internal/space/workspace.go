@@ -491,7 +491,7 @@ func (m *Manager) bring(ctx context.Context, id uuid.UUID, mc *machine, c worksp
 	// lost: then it goes on from what it is now.
 	asked := func(err error) error {
 		if !kibotos.IsInvalidState(err) {
-			return cloudProblem(err)
+			return machineProblem(err)
 		}
 		was := w.Status
 		if e := w.Refresh(ctx); e != nil || w.Status == was {
@@ -539,10 +539,8 @@ func (m *Manager) bring(ctx context.Context, id uuid.UUID, mc *machine, c worksp
 				return nil, ctx.Err()
 			case <-mc.wake:
 			}
-			if err := w.Refresh(ctx); kibotos.IsNotFound(err) {
-				return nil, gone(err.Error())
-			} else if err != nil {
-				return nil, cloudProblem(err)
+			if err := w.Refresh(ctx); err != nil {
+				return nil, machineProblem(err)
 			}
 		case runs && need:
 			if err := m.arrive(ctx, id, c, w); err != nil {
@@ -558,16 +556,23 @@ func (m *Manager) bring(ctx context.Context, id uuid.UUID, mc *machine, c worksp
 				m.setIn(ctx, mc, begins)
 			}
 			err := w.Wait(ctx, kibotos.WorkspaceStatusAvailable, kibotos.WorkspaceStatusStopped, kibotos.WorkspaceStatusFailed)
-			if kibotos.IsNotFound(err) {
-				return nil, gone(err.Error())
-			} else if err != nil {
-				return nil, cloudProblem(err)
+			if err != nil {
+				return nil, machineProblem(err)
 			}
 		}
 	}
 }
 
 func gone(why string) error { return problem(ProblemGone, errors.New(why)) }
+
+// machineProblem is cloudProblem of what was asked of a machine that was there a
+// moment ago.
+func machineProblem(err error) error {
+	if kibotos.HasCode(err, "workspace_not_found") {
+		return gone(err.Error())
+	}
+	return cloudProblem(err)
+}
 
 // failure is why a machine did not start.
 func failure(w *kibotos.Workspace) error {
@@ -769,7 +774,7 @@ func (m *Manager) enter(ctx context.Context, id uuid.UUID, mc *machine, w *kibot
 	m.mu.Unlock()
 	session, err := w.OpenSession(ctx)
 	if err != nil {
-		return nil, cloudProblem(err)
+		return nil, machineProblem(err)
 	}
 	a := &workspaceAccess{m: m, id: id, mc: mc, w: w, session: session, longest: longestRun, gone: make(chan struct{})}
 	a.putOff(ctx) // it may have been about to stop
@@ -877,7 +882,7 @@ func (a *workspaceAccess) run(ctx context.Context, script string, input []byte) 
 		return "", fmt.Errorf("%w: %s", exit, strings.TrimSpace(bad.String()))
 	}
 	if err != nil {
-		return "", cloudProblem(err)
+		return "", machineProblem(err)
 	}
 	return out.String(), nil
 }
@@ -892,7 +897,7 @@ const joinDaemon = `exec "$HOME"/.letterati/bin/letterati-spaced join`
 func (a *workspaceAccess) dial(ctx context.Context) (net.Conn, error) {
 	p, err := a.session.Command("/bin/sh", "-c", joinDaemon).Spawn(ctx)
 	if err != nil {
-		return nil, cloudProblem(err)
+		return nil, machineProblem(err)
 	}
 	near, far := net.Pipe()
 	// Either end of it, or of the way in, ends all of it.

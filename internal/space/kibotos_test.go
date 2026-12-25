@@ -777,9 +777,11 @@ func TestAMachineThatIsGone(t *testing.T) {
 	f.do("enable it", f.SetEnabled(ctx, f.ID, true))
 	f.Await(space.StateConnected)
 
+	// While it is connected, that is found out on the way in.
 	f.do("lose it", f.Cloud.Lose(ctx, first))
-	f.Core(0)
-	f.failed(space.ProblemGone)
+	if s := f.Await(space.StateFailed); s.Problem.Kind != space.ProblemGone {
+		t.Errorf("the first that is said of it is %v", s.Problem)
+	}
 	if f.Cloud.Made() != 1 {
 		t.Fatal("another one was made by itself")
 	}

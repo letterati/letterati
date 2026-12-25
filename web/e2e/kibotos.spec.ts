@@ -129,14 +129,14 @@ test("no page starts a machine that is stopped, but a button does", async ({ pag
   await expect(button(page, "Start")).toBeVisible()
   expect(uses).toEqual([])
   await button(page, "Start").click()
-  await expect(page.getByText("Codex isn’t installed on Greenhouse.").first()).toBeVisible()
+  await expect(page.getByText("Codex is not installed on Greenhouse.").first()).toBeVisible()
   expect(uses[0]).toBe("StartSpace")
   // Nobody logs in there.
   await expect(page.getByText("kibo, the command line tool")).toBeVisible()
 })
 
 test("a new agent can get its machine there", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/rooms/new")
   const letter = page.getByRole("link", { name: "New agent" })
   await letter.click()
   const machine = page.getByRole("switch", { name: "Give it a machine of its own" })
@@ -151,7 +151,7 @@ test("a new agent can get its machine there", async ({ page }) => {
     "aria-pressed",
     "true",
   )
-  await page.goto("/")
+  await page.goto("/rooms/new")
   await letter.click()
   await expect(machine).toHaveAccessibleName(/In Kibotos Cloud, billed by Kibotos/)
 })
