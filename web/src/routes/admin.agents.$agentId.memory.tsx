@@ -28,7 +28,7 @@ function Kept({ agentId }: { agentId: string }) {
     queryKey: ["memory", agentId],
     queryFn: ({ signal }) => api.listMemories({ agentId }, { signal }),
   })
-  if (!data) return error && <p className="ui text-stuck">{m.memory_failed()}</p>
+  if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
   return (
     <>
       <Part title={m.memory_list()}>
@@ -79,7 +79,7 @@ const Text = ({ of, blank = m.memory_blank() }: { of: Memory; blank?: string }) 
 
 const Versions = (props: { agentId: string; latest: Memory }) => (
   // A document has its time in its own line already.
-  <Fold label={m.memory_versions()} at={props.latest.name ? undefined : props.latest.at}>
+  <Fold label={m.all_versions()} at={props.latest.name ? undefined : props.latest.at}>
     <AllVersions {...props} />
   </Fold>
 )
@@ -90,7 +90,7 @@ function AllVersions({ agentId, latest: { name, version } }: { agentId: string; 
     queryKey: ["memory", agentId, name, version],
     queryFn: ({ signal }) => api.listMemoryVersions({ agentId, name }, { signal }),
   })
-  if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.memory_failed()}</p>
+  if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
   return (
     <div className="pl-6">
       {data?.versions.map((v) => (
