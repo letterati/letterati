@@ -53,6 +53,7 @@ export function HandlePart({ agent }: { agent: Agent }) {
                 autoCapitalize="none"
                 spellCheck={false}
                 aria-invalid={!!save.error}
+                className="max-md:h-11"
                 onChange={(e) => {
                   setWritten(e.target.value.toLowerCase().replace(/^[@＠]/, ""))
                   save.reset()
