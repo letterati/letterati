@@ -98,6 +98,7 @@ mise run ci         # everything, before every commit
 - **Base UI, not Radix.** Add components with `pnpm dlx shadcn@latest add <name>` in `web/`, and do not edit `src/ui` by hand: what looks wrong is fixed in `web/packages`. Do not add `command`; it brings Radix in.
 - A link that looks like a button is a `Link` with `buttonVariants(...)`. Base UI's `Button` rendered as a link is announced as a button.
 - **No text in components.** Every word goes in `web/messages/`, in every language at once, and is used as `m.some_name()`.
+- The admin side is worded as a system is: neutral, exact and written, never as one talks. It says what something is called (“Workspace ID”, not “its number there”), what is wrong and what to do about it. The front speaks plainly, since agents and the user live there.
 - What the core has to tell goes through one stream, `SystemService.Watch`. Over plain HTTP a browser opens six connections to one address for all its tabs together, and a second stream for each page soon leaves none to send anything with.
 - What somebody sent is served at `/files/`, and nothing of it but a few kinds of pictures is ever shown there as what it is (`internal/rpcapi/files.go`): a page among it would otherwise run as one of Letterati's.
 - Whether the user is at a page is told by `web/src/lib/presence.ts` alone, and only what they do with their hands counts. A page that does something by itself must not pass for them: what agents say would no longer reach the messaging platform.
