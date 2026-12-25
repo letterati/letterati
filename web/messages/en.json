@@ -453,7 +453,7 @@
   "space_container_not_now": "Not now",
   "space_container_new_text": "A small Linux computer of its own beside Letterati, with common tools in it. It takes a moment, and minutes the first time.",
   "space_size": "Size",
-  "space_kibotos_id": "ID in Kibotos",
+  "space_kibotos_id": "Workspace ID",
   "space_start": "Start",
   "space_stop": "Stop",
   "space_stop_text": "Stopping it ends the programs in it. Files stay.",
