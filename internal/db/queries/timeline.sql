@@ -26,8 +26,8 @@ WHERE i.context_id = @context_id
 ORDER BY i.position;
 
 -- name: EventsByID :many
-SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
-FROM events e LEFT JOIN members m ON m.id = e.author_id
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id = ANY(@ids::bigint[]);
 
 -- name: HasSaid :one
@@ -52,3 +52,92 @@ SELECT COALESCE((
     SELECT e.tz FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
     WHERE p.kind = 'user' AND e.tz <> '' ORDER BY e.id DESC LIMIT 1
 ), '')::text;
+
+-- name: TimelineBefore :many
+-- The entries of an agent before one of them, the newest first, for the user to
+-- look at. show leaves only one kind: summaries count as notes, and of the steps
+-- only those count in which something was thought. The result of a call that said
+-- something is never among them: what was said is.
+SELECT sqlc.embed(t), m.id AS member_id, m.conversation_id
+FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
+WHERE t.agent_id = @agent_id AND t.seq < @before
+  AND (sqlc.narg(conversation_id)::uuid IS NULL OR m.conversation_id = sqlc.narg(conversation_id))
+  AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
+  AND (@show::text = '' OR @show = CASE t.kind
+    WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
+    WHEN 'summary' THEN 'note' ELSE t.kind END)
+ORDER BY t.seq DESC
+LIMIT @most;
+
+-- name: TimelineAfter :many
+-- The same behind one of them, the oldest first.
+SELECT sqlc.embed(t), m.id AS member_id, m.conversation_id
+FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
+WHERE t.agent_id = @agent_id AND t.seq > @after
+  AND (sqlc.narg(conversation_id)::uuid IS NULL OR m.conversation_id = sqlc.narg(conversation_id))
+  AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
+  AND (@show::text = '' OR @show = CASE t.kind
+    WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
+    WHEN 'summary' THEN 'note' ELSE t.kind END)
+ORDER BY t.seq
+LIMIT @most;
+
+-- name: TimelineEntries :many
+-- Some entries, whatever they are.
+SELECT sqlc.embed(t), m.id AS member_id, m.conversation_id
+FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
+WHERE t.agent_id = @agent_id AND t.seq = ANY(@seqs::bigint[])
+ORDER BY t.seq;
+
+-- name: TimelineAt :one
+-- The last entry an agent had at a time; 0 when it had none.
+SELECT COALESCE((SELECT seq FROM timeline WHERE agent_id = @agent_id AND known_at <= @at ORDER BY seq DESC LIMIT 1), 0)::bigint;
+
+-- name: TimelineSpan :one
+-- Where to read from and how far, to know the wakes of a member whole that some
+-- entries belong to. Each ends with a step that called nothing. What comes behind
+-- such a step may still belong to it, so it begins behind the last but one before
+-- first: 0 is the beginning. A step that was cut may have been taken again, so
+-- none of these counts here.
+SELECT COALESCE((
+    SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
+    WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.seq < @first::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
+    ORDER BY t.seq DESC LIMIT 1 OFFSET 1
+), 0)::bigint AS behind, COALESCE((
+    SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
+    WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.seq >= @last::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
+    ORDER BY t.seq LIMIT 1
+), 9223372036854775807)::bigint AS through;
+
+-- name: TimelineMarks :many
+-- What tells where the wakes of a member begin and end. wakes says that an event
+-- was a reason to wake.
+SELECT t.seq, t.kind, t.known_at, t.event_id, COALESCE(d.wakes, false)::boolean AS wakes,
+    (t.body ? 'calls')::boolean AS calls, (t.body ? 'cut')::boolean AS cut, COALESCE(t.body->>'call_id', '')::text AS call_id
+FROM timeline t JOIN contexts c ON c.id = t.context_id
+LEFT JOIN deliveries d ON d.event_id = t.event_id AND d.member_id = c.member_id
+WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.seq > @behind AND t.seq <= @through
+ORDER BY t.seq;
+
+-- name: Halts :many
+-- When the user ended whatever a member was doing, from a time on, and whether
+-- that was by parting from it.
+SELECT e.occurred_at, (e.kind = 'parted')::boolean AS parted
+FROM events e JOIN members m ON m.conversation_id = e.conversation_id
+WHERE m.id = @member_id AND e.kind IN ('stopped', 'removed', 'parted') AND e.occurred_at >= @since
+  AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind = 'parted' AND e.payload->>'agent' = m.person_id::text)
+ORDER BY e.id;
+
+-- name: WakeOf :one
+-- Whether a member is still to rest, and whether it does so for now: it could not
+-- go on and tries again, or the agent is dormant.
+SELECT (a.dormant_since IS NOT NULL OR m.problem IS NOT NULL AND w.due_at > @now)::boolean AS waits
+FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
+WHERE w.member_id = @member_id;
+
+-- name: AwakeIn :many
+-- The conversations an agent was ever awake in, the latest first.
+SELECT v.id, v.topic FROM members m JOIN conversations v ON v.id = m.conversation_id
+CROSS JOIN LATERAL (SELECT max(c.created_at) AS at FROM contexts c WHERE c.member_id = m.id) last
+WHERE m.person_id = @agent_id::uuid AND last.at IS NOT NULL
+ORDER BY last.at DESC, v.id;

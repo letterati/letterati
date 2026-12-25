@@ -1,0 +1,230 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/conversations.proto";
+
+// TimelineService shows what an agent went through: what it heard, thought, did
+// and said. Nobody changes that, and the agent is not told that somebody looks.
+service TimelineService {
+  // ListTimeline returns a page of what an agent went through, and every wake
+  // that some of it belongs to, as that stands now. Texts are cut.
+  rpc ListTimeline(ListTimelineRequest) returns (ListTimelineResponse);
+  // GetTimelineEntry returns one entry with all of its texts. It fails with
+  // NotFound when there is none.
+  rpc GetTimelineEntry(GetTimelineEntryRequest) returns (GetTimelineEntryResponse);
+}
+
+message ListTimelineRequest {
+  string agent_id = 1;
+  // Only what belongs to this conversation; empty for all of them.
+  string conversation_id = 2;
+  // Only entries of this kind.
+  TimelineKind kind = 3;
+  // Where the page is; without any of them it is the latest.
+  oneof from {
+    // Right before this entry.
+    int64 before = 4;
+    // Right after it.
+    int64 after = 5;
+    // The last the agent came to know at this time or before.
+    google.protobuf.Timestamp at = 6;
+  }
+  // Wakes to tell of as well, by their id: those that were not over when the
+  // page last heard of them.
+  repeated int64 wakes = 7;
+}
+
+message ListTimelineResponse {
+  // The newest first.
+  repeated TimelineEntry entries = 1;
+  // The newest first.
+  repeated Wake wakes = 2;
+  // Whether there are more before the last of the entries, and after the first.
+  bool older = 3;
+  bool newer = 4;
+  // The rooms the agent was ever awake in, the latest first, though it may not
+  // be there any more.
+  repeated TimelineRoom rooms = 5;
+}
+
+message GetTimelineEntryRequest {
+  string agent_id = 1;
+  int64 id = 2;
+}
+
+message GetTimelineEntryResponse {
+  TimelineEntry entry = 1;
+}
+
+enum TimelineKind {
+  // All of them.
+  TIMELINE_KIND_UNSPECIFIED = 0;
+  TIMELINE_KIND_HEARD = 1;
+  // Steps in which it wrote something down for itself, or reasoned.
+  TIMELINE_KIND_THOUGHT = 2;
+  TIMELINE_KIND_CALL = 3;
+  TIMELINE_KIND_SAID = 4;
+  // Notes from the core, and summaries.
+  TIMELINE_KIND_CORE = 5;
+}
+
+message TimelineRoom {
+  string id = 1;
+  string topic = 2;
+}
+
+// Wake is what an agent did in one conversation from something that woke it until
+// it had nothing more to do. None is written down as such: where one ends is read
+// from what the agent did.
+message Wake {
+  // Its first entry.
+  int64 id = 1;
+  string conversation_id = 2;
+  google.protobuf.Timestamp at = 3;
+  // What it woke for, and who did that, as in TimelineHeard.
+  Occasion why = 4;
+  string by = 5;
+  // How many there are, on whichever pages.
+  int32 steps = 6;
+  WakeState state = 7;
+}
+
+enum WakeState {
+  WAKE_STATE_UNSPECIFIED = 0;
+  // It goes on now.
+  WAKE_STATE_GOING = 1;
+  // It goes on later: a model failed and is asked again, or the user has parted
+  // from the agent.
+  WAKE_STATE_WAITING = 2;
+  // The user stopped it.
+  WAKE_STATE_STOPPED = 3;
+  WAKE_STATE_OVER = 4;
+}
+
+message TimelineEntry {
+  // An agent counts its own from 1, in the order it came to know them.
+  int64 id = 1;
+  // The wake it belongs to.
+  int64 wake = 2;
+  google.protobuf.Timestamp at = 3;
+  oneof body {
+    TimelineHeard heard = 4;
+    TimelineStep step = 5;
+    TimelineCall call = 6;
+    TimelineSaid said = 7;
+    // What the core told the agent.
+    Passage note = 8;
+    TimelineSummary summary = 9;
+  }
+}
+
+// Passage is a text of any length.
+message Passage {
+  string text = 1;
+  // How many characters all of it has, where text is only the beginning;
+  // otherwise 0.
+  int32 length = 2;
+}
+
+// Occasion is what kind of thing an agent heard.
+enum Occasion {
+  OCCASION_UNSPECIFIED = 0;
+  OCCASION_LETTER = 1;
+  OCCASION_MESSAGE = 2;
+  // Nobody has said anything for a while, and it may look back.
+  OCCASION_NAP = 3;
+  OCCASION_REMINDER = 4;
+  // The reminder that every agent has from the start.
+  OCCASION_DAILY = 5;
+  // What it told itself from another conversation.
+  OCCASION_PASS = 6;
+  // One of its commands ended.
+  OCCASION_COMMAND = 7;
+  // A coding agent ended a turn without a word.
+  OCCASION_TURN = 8;
+  OCCASION_JOINED = 9;
+  OCCASION_STOPPED = 10;
+  // Something else about the room or who is there.
+  OCCASION_ROOM = 11;
+  // The user met it again after they had parted.
+  OCCASION_MET = 12;
+  // Its account on a messaging platform, a Space of its, or itself.
+  OCCASION_SELF = 13;
+}
+
+message TimelineHeard {
+  Occasion what = 1;
+  // What the agent or the coding agent is called that said or did it; empty when
+  // it was the user, the agent itself or nobody.
+  string by = 2;
+  // What somebody said, or what the agent was told of anything else, in its own
+  // language.
+  Passage text = 3;
+  repeated File files = 4;
+  // The messaging platform it was written on; empty for the web.
+  string via = 5;
+}
+
+// ModelCall is what a call to a model cost. What the provider did not report is
+// not there.
+message ModelCall {
+  string provider = 1;
+  string model = 2;
+  int64 took_ms = 3;
+  // With what was read from the provider's cache.
+  optional int64 input_tokens = 4;
+  optional int64 output_tokens = 5;
+  optional int64 cached_tokens = 6;
+}
+
+// TimelineStep is one answer of a model.
+message TimelineStep {
+  ModelCall model = 1;
+  // It was too long and was cut off, so its calls did not run and are not kept.
+  bool cut = 2;
+  // What the model wrote. Nobody is told that.
+  Passage text = 3;
+  // The reasoning that can be read, and whether there was some that only the
+  // provider can.
+  Passage reasoning = 4;
+  bool sealed = 5;
+  // Those of its calls that nothing came back of yet, in the order they run.
+  repeated TimelineCall open = 6;
+}
+
+message TimelineCall {
+  // Tells the calls of a step apart.
+  string id = 1;
+  string name = 2;
+  repeated Argument arguments = 3;
+  // Not there while it is open.
+  Passage result = 4;
+  bool failed = 5;
+  // The pictures the agent was shown with the result.
+  repeated File pictures = 6;
+}
+
+message Argument {
+  // Empty when the arguments could not be read: then value is what the model
+  // wrote.
+  string name = 1;
+  Passage value = 2;
+}
+
+// TimelineSaid is a message of the agent's. The call it said it with is not told
+// again.
+message TimelineSaid {
+  Passage text = 1;
+  repeated File files = 2;
+  // The messaging platform it was sent to as well; empty for the web alone.
+  string via = 3;
+}
+
+message TimelineSummary {
+  Passage text = 1;
+  // It was the last step of a nap, which has what it cost.
+  bool nap = 2;
+  ModelCall model = 3;
+}

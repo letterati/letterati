@@ -70,6 +70,7 @@ function Rest({ agentId }: { agentId: string }) {
           (pending > 0 ? m.reminders_count({ count: pending }) : m.agent_none())}
       </Onward>
       <Onward to="/admin/agents/$agentId/memory" label={m.memory_title()} />
+      <Onward to="/admin/agents/$agentId/timeline" label={m.timeline_title()} />
     </Card>
   )
 }

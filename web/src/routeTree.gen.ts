@@ -25,6 +25,7 @@ import { Route as AdminAgentsAgentIdIndexRouteImport } from './routes/admin.agen
 import { Route as AdminAgentsAgentIdImRouteImport } from './routes/admin.agents.$agentId.im'
 import { Route as AdminAgentsAgentIdMemoryRouteImport } from './routes/admin.agents.$agentId.memory'
 import { Route as AdminAgentsAgentIdRemindersRouteImport } from './routes/admin.agents.$agentId.reminders'
+import { Route as AdminAgentsAgentIdTimelineRouteImport } from './routes/admin.agents.$agentId.timeline'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -108,6 +109,12 @@ const AdminAgentsAgentIdRemindersRoute =
     path: '/agents/$agentId/reminders',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminAgentsAgentIdTimelineRoute =
+  AdminAgentsAgentIdTimelineRouteImport.update({
+    id: '/agents/$agentId/timeline',
+    path: '/agents/$agentId/timeline',
+    getParentRoute: () => AdminRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -125,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/admin/agents/$agentId/im': typeof AdminAgentsAgentIdImRoute
   '/admin/agents/$agentId/memory': typeof AdminAgentsAgentIdMemoryRoute
   '/admin/agents/$agentId/reminders': typeof AdminAgentsAgentIdRemindersRoute
+  '/admin/agents/$agentId/timeline': typeof AdminAgentsAgentIdTimelineRoute
   '/admin/agents/$agentId/': typeof AdminAgentsAgentIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -142,6 +150,7 @@ export interface FileRoutesByTo {
   '/admin/agents/$agentId/im': typeof AdminAgentsAgentIdImRoute
   '/admin/agents/$agentId/memory': typeof AdminAgentsAgentIdMemoryRoute
   '/admin/agents/$agentId/reminders': typeof AdminAgentsAgentIdRemindersRoute
+  '/admin/agents/$agentId/timeline': typeof AdminAgentsAgentIdTimelineRoute
   '/admin/agents/$agentId': typeof AdminAgentsAgentIdIndexRoute
 }
 export interface FileRoutesById {
@@ -161,6 +170,7 @@ export interface FileRoutesById {
   '/admin/agents/$agentId/im': typeof AdminAgentsAgentIdImRoute
   '/admin/agents/$agentId/memory': typeof AdminAgentsAgentIdMemoryRoute
   '/admin/agents/$agentId/reminders': typeof AdminAgentsAgentIdRemindersRoute
+  '/admin/agents/$agentId/timeline': typeof AdminAgentsAgentIdTimelineRoute
   '/admin/agents/$agentId/': typeof AdminAgentsAgentIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -181,6 +191,7 @@ export interface FileRouteTypes {
     | '/admin/agents/$agentId/im'
     | '/admin/agents/$agentId/memory'
     | '/admin/agents/$agentId/reminders'
+    | '/admin/agents/$agentId/timeline'
     | '/admin/agents/$agentId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -198,6 +209,7 @@ export interface FileRouteTypes {
     | '/admin/agents/$agentId/im'
     | '/admin/agents/$agentId/memory'
     | '/admin/agents/$agentId/reminders'
+    | '/admin/agents/$agentId/timeline'
     | '/admin/agents/$agentId'
   id:
     | '__root__'
@@ -216,6 +228,7 @@ export interface FileRouteTypes {
     | '/admin/agents/$agentId/im'
     | '/admin/agents/$agentId/memory'
     | '/admin/agents/$agentId/reminders'
+    | '/admin/agents/$agentId/timeline'
     | '/admin/agents/$agentId/'
   fileRoutesById: FileRoutesById
 }
@@ -343,6 +356,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAgentsAgentIdRemindersRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/agents/$agentId/timeline': {
+      id: '/admin/agents/$agentId/timeline'
+      path: '/agents/$agentId/timeline'
+      fullPath: '/admin/agents/$agentId/timeline'
+      preLoaderRoute: typeof AdminAgentsAgentIdTimelineRouteImport
+      parentRoute: typeof AdminRoute
+    }
   }
 }
 
@@ -355,6 +375,7 @@ interface AdminRouteChildren {
   AdminAgentsAgentIdImRoute: typeof AdminAgentsAgentIdImRoute
   AdminAgentsAgentIdMemoryRoute: typeof AdminAgentsAgentIdMemoryRoute
   AdminAgentsAgentIdRemindersRoute: typeof AdminAgentsAgentIdRemindersRoute
+  AdminAgentsAgentIdTimelineRoute: typeof AdminAgentsAgentIdTimelineRoute
   AdminAgentsAgentIdIndexRoute: typeof AdminAgentsAgentIdIndexRoute
 }
 
@@ -367,6 +388,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAgentsAgentIdImRoute: AdminAgentsAgentIdImRoute,
   AdminAgentsAgentIdMemoryRoute: AdminAgentsAgentIdMemoryRoute,
   AdminAgentsAgentIdRemindersRoute: AdminAgentsAgentIdRemindersRoute,
+  AdminAgentsAgentIdTimelineRoute: AdminAgentsAgentIdTimelineRoute,
   AdminAgentsAgentIdIndexRoute: AdminAgentsAgentIdIndexRoute,
 }
 

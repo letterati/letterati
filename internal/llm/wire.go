@@ -406,6 +406,29 @@ func turnsOf(t Target, msgs []Message, log *slog.Logger) ([]turn, error) {
 // empty reports an assistant message with nothing to send.
 func (t turn) empty() bool { return t.Text == "" && len(t.ToolCalls) == 0 && len(t.reasoning) == 0 }
 
+// Read returns what people can read of the reasoning, and whether some of it only
+// its provider can: it came encrypted, or as no more than a signature.
+func (r Reasoning) Read() (text string, sealed bool) {
+	var parts []reasoningPart
+	if json.Unmarshal(r.Data, &parts) != nil {
+		return "", true
+	}
+	for _, p := range parts {
+		if p.Text != "" && text != "" {
+			text += "\n\n"
+		}
+		text += p.Text
+		anthropic, google := p.Metadata["anthropic"], p.Metadata["google"]
+		// Gemini signs its calls too, which is a thought of its own that has no text.
+		if p.Metadata["openai"]["reasoningEncryptedContent"] != "" || anthropic["redactedData"] != "" ||
+			p.Text == "" && (anthropic["signature"] != "" || google["thoughtSignature"] != "") ||
+			strings.Contains(p.Metadata["openai-chat"]["reasoning_details"], `"reasoning.encrypted"`) {
+			sealed = true
+		}
+	}
+	return text, sealed
+}
+
 // sealReasoning encodes a reply's reasoning for the transcript.
 func sealReasoning(t Target, parts []reasoningPart) ([]Reasoning, error) {
 	if len(parts) == 0 {
