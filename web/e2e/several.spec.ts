@@ -1,6 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test"
 
-import { administer } from "./admin"
+import { administer, giveModel } from "./admin"
 import { computer } from "./computer"
 import { connected } from "./openrouter"
 import { session } from "./session"
@@ -133,6 +133,40 @@ test("both work at once, and what one says is unread until a page shows it", asy
   await expect(log(other).getByText("I am.", { exact: true })).toBeVisible()
   await expect(row(other, "Ferney").getByText("unread")).toHaveCount(0)
   await expect(row(page, "Ferney").getByText("unread")).toHaveCount(0)
+  provider.close()
+})
+
+test("one whose model is gone gets another on its own page", async ({ page }) => {
+  const provider = await connected(page)
+  provider.willAs("birds/swift-2", { status: 404, message: "No such model" })
+  await row(page, "Voltaire").click()
+  await box(page).fill("Still there?")
+  await box(page).press("Enter")
+  await expect(page.getByText("No such model")).toBeVisible()
+  const main = page.getByRole("main")
+  await expect(main.getByRole("link", { name: "Models", exact: true })).toHaveCount(0)
+  await main.getByRole("link", { name: "Voltaire’s model" }).click()
+  await expect(model(page, "Model")).toHaveValue("swift-2")
+  provider.willAs("birds/swift-1", { calls: [["say", { text: "I am now." }]] })
+  await model(page, "Model").click()
+  await page.getByRole("option", { name: "Default (swift-1)" }).click()
+  await page.getByRole("link", { name: "Back to chat" }).click()
+  await row(page, "Voltaire").click()
+  await expect(log(page).getByText("I am now.")).toBeVisible()
+  await giveModel(page, "Voltaire", "swift-2")
+  await page.getByRole("link", { name: "Back to chat" }).click()
+
+  // The default is another matter: that is chosen for all.
+  provider.willAs("birds/swift-1", { status: 404, message: "No such model" })
+  await row(page, "Ferney").click()
+  await box(page).fill("And you?")
+  await box(page).press("Enter")
+  await expect(page.getByText("No such model")).toBeVisible()
+  await expect(main.getByRole("link", { name: "Ferney’s model" })).toHaveCount(0)
+  await expect(main.getByRole("link", { name: "Models", exact: true })).toBeVisible()
+  provider.willAs("birds/swift-1", { calls: [["say", { text: "Me too." }]] })
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(log(page).getByText("Me too.")).toBeVisible()
   provider.close()
 })
 
