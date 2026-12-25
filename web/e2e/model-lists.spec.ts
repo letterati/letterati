@@ -142,6 +142,7 @@ test("an agent has the default models, or its own", async ({ page }) => {
   await expect(search.rows).toHaveText([/swift-2OpenRouter/])
   await search.press("Default").click()
   await expect(search.rows).toHaveCount(0)
+  await giveModel(page, "Voltaire", "swift-2") // as the tests after these know it
   first.close()
 })
 

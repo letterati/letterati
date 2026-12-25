@@ -23,7 +23,8 @@ export function modelsFor(page: Page, use: "Conversations" | "Web search" | "Voi
     /** Adds one by its name, as the last. */
     async add(name: string) {
       await adder.fill(name)
-      await page.getByRole("option", { name, exact: true }).click()
+      // A compatible provider may have one of any name, and stands behind the others.
+      await page.getByRole("option", { name, exact: true }).first().click()
       await expect(rows.last()).toContainText(name)
     },
   }
