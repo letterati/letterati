@@ -21,6 +21,7 @@ export function SettingsLine({
   choose,
   offer,
   notFree,
+  own,
   user,
   below,
   onOpen,
@@ -33,6 +34,9 @@ export function SettingsLine({
   offer?: Offer
   /** Why it has to ask on that machine. */
   notFree?: string
+  /** It is in an agent's own Space, where nobody is asked and nobody chooses:
+   * it asks only where the machine does not let it do without. */
+  own?: boolean
   /** Whose permissions it has on the machine. */
   user?: string
   /** What opens is to leave free what stands above. */
@@ -124,21 +128,26 @@ export function SettingsLine({
         )}
         {children && <div className="grid shrink-0 gap-1.5 border-t px-3 py-2">{children}</div>}
       </Menu>
-      <Menu
-        below={below ? 230 : undefined}
-        onOpen={onOpen}
-        label={m.coding_asking()}
-        shows={<span>{free ? m.coding_free() : m.coding_asks_first()}</span>}
-      >
-        <Asking
-          vendor={vendor}
-          free={free}
-          notFree={notFree}
-          user={user}
-          choose={(to) => choose({ ...settings, free: to })}
-        />
-        {children && <div className="grid shrink-0 gap-1.5 border-t px-3 py-2">{children}</div>}
-      </Menu>
+      {!(own && free) && (
+        <Menu
+          below={below ? 230 : undefined}
+          onOpen={onOpen}
+          label={m.coding_asking()}
+          shows={<span>{free ? m.coding_free() : m.coding_asks_first()}</span>}
+        >
+          <Asking
+            vendor={vendor}
+            free={free}
+            fixed={own}
+            notFree={notFree}
+            user={user}
+            choose={(to) => choose({ ...settings, free: to })}
+          />
+          {children && !own && (
+            <div className="grid shrink-0 gap-1.5 border-t px-3 py-2">{children}</div>
+          )}
+        </Menu>
+      )}
     </div>
   )
 }
@@ -148,12 +157,15 @@ export function SettingsLine({
 function Asking({
   vendor,
   free,
+  fixed = false,
   notFree,
   user,
   choose,
 }: {
   vendor: CodingVendor
   free: boolean
+  /** It is only to be read. */
+  fixed?: boolean
   notFree?: string
   user?: string
   choose(free: boolean): void
@@ -171,9 +183,11 @@ function Asking({
       title: m.coding_free(),
       text: notFree
         ? m.coding_free_not({ why: plain(notFree) })
-        : user
-          ? m.coding_free_text({ user })
-          : m.coding_free_text_somebody(),
+        : fixed
+          ? m.coding_free_not_there()
+          : user
+            ? m.coding_free_text({ user })
+            : m.coding_free_text_somebody(),
     },
   ]
   return (
@@ -191,7 +205,7 @@ function Asking({
             aria-label={title}
             aria-describedby={`${id}-${value}`}
             // One can always take it back.
-            disabled={value && !!notFree && !free}
+            disabled={value && (fixed || !!notFree) && !free}
             className="group flex cursor-default items-start gap-2 px-3 py-2 text-left outline-none hover:bg-accent focus-visible:bg-accent data-disabled:hover:bg-transparent"
           >
             <span className="grid min-w-0 flex-1 gap-0.5">

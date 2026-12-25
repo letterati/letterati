@@ -108,13 +108,17 @@ func (w *wake) definitions() []llm.Tool {
 	if w.turns {
 		history = append(history, param{"turn", typeTextOrNull})
 	}
+	var coding []param // where one goes to work
+	if w.voice.Coders {
+		coding = []param{{"space", typeTextOrNull}, {"directory", typeTextOrNull}}
+	}
 	if w.agent.Room {
 		tools := []llm.Tool{
 			tool(toolSay, say...), read, search, view, remind,
 			tool(toolRoomHistory, history...), tool(toolPassOn, param{"text", typeText}),
 		}
-		if len(w.voice.Others) > 0 {
-			tools = append(tools, tool(toolInvite, param{"name", typeText}))
+		if len(w.voice.Others) > 0 || w.voice.Coders {
+			tools = append(tools, tool(toolInvite, append([]param{{"name", typeText}}, coding...)...))
 		}
 		return append(tools, there...)
 	}
@@ -126,11 +130,7 @@ func (w *wake) definitions() []llm.Tool {
 		read, search, view, remind,
 	}
 	if len(w.voice.Others) > 0 || w.voice.Coders {
-		open := []param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}
-		if w.voice.Coders {
-			open = append(open, param{"space", typeTextOrNull}, param{"directory", typeTextOrNull})
-		}
-		tools = append(tools, tool(toolOpenRoom, open...))
+		tools = append(tools, tool(toolOpenRoom, append([]param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}, coding...)...))
 	}
 	if w.voice.Rooms {
 		tools = append(tools, tool(toolListRooms), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
@@ -150,8 +150,8 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if c.Name == toolWebSearch && w.offered(c.Name) && c.Raw == "" {
 		return w.searchWeb(c)
 	}
-	if c.Name == toolOpenRoom && w.voice.Coders && c.Raw == "" {
-		if done, err := w.openWithCoding(step, i, c); done || err != nil {
+	if (c.Name == toolOpenRoom && w.voice.Coders || c.Name == toolInvite && w.r.Coding != nil && w.offered(c.Name)) && c.Raw == "" {
+		if done, err := w.bringCoding(step, i, c); done || err != nil {
 			return err
 		}
 	}

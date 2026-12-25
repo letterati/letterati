@@ -12,6 +12,16 @@ import (
 	"github.com/google/uuid"
 )
 
+const askInstead = `-- name: AskInstead :exec
+UPDATE coding_agents SET permission = 'config' WHERE id = $1 AND own
+`
+
+// One in an agent's own Space whose program cannot be let free there any more.
+func (q *Queries) AskInstead(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, askInstead, id)
+	return err
+}
+
 const beginCodingTurn = `-- name: BeginCodingTurn :exec
 INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at)
 SELECT $1, $2, $3, $4, $5, 'running', GREATEST($6::timestamptz, max(t.started_at) + interval '1 microsecond')
@@ -41,29 +51,34 @@ func (q *Queries) BeginCodingTurn(ctx context.Context, arg BeginCodingTurnParams
 	return err
 }
 
-const changeCodingAgent = `-- name: ChangeCodingAgent :execrows
-UPDATE coding_agents c SET model = $1, effort = $2, permission = $3
-FROM members m WHERE m.coding_agent_id = c.id AND m.conversation_id = $4
+const changeCodingAgent = `-- name: ChangeCodingAgent :one
+WITH changed AS (
+    UPDATE coding_agents c SET model = $2, effort = $3, permission = $4
+    FROM members m WHERE m.coding_agent_id = c.id AND m.conversation_id = $1 AND (NOT c.own OR c.permission = $4)
+    RETURNING c.id
+)
+SELECT EXISTS (SELECT FROM changed) FROM members m WHERE m.conversation_id = $1 AND m.coding_agent_id IS NOT NULL
 `
 
 type ChangeCodingAgentParams struct {
+	ConversationID uuid.UUID
 	Model          string
 	Effort         string
 	Permission     string
-	ConversationID uuid.UUID
 }
 
-func (q *Queries) ChangeCodingAgent(ctx context.Context, arg ChangeCodingAgentParams) (int64, error) {
-	result, err := q.db.Exec(ctx, changeCodingAgent,
+// Not when that would change whether one in an agent's own Space asks: nobody
+// decides that but the machine. No row comes back without one in the room.
+func (q *Queries) ChangeCodingAgent(ctx context.Context, arg ChangeCodingAgentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, changeCodingAgent,
+		arg.ConversationID,
 		arg.Model,
 		arg.Effort,
 		arg.Permission,
-		arg.ConversationID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const changedFiles = `-- name: ChangedFiles :many
@@ -126,8 +141,8 @@ func (q *Queries) ClearCodingProblem(ctx context.Context, id uuid.UUID) error {
 }
 
 const codingAgentsIn = `-- name: CodingAgentsIn :many
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
-    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
+    coding_shut(c.id) AS shut
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
 WHERE m.conversation_id = ANY($1::uuid[])
 `
@@ -136,7 +151,7 @@ type CodingAgentsInRow struct {
 	CodingAgent    CodingAgent
 	ConversationID uuid.UUID
 	Space          string
-	Exclusive      bool
+	Shut           string
 }
 
 // The coding agents in some conversations, for whoever watches those.
@@ -169,9 +184,11 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 			&i.CodingAgent.Revision,
 			&i.CodingAgent.CreatedAt,
 			&i.CodingAgent.Credential,
+			&i.CodingAgent.Own,
+			&i.CodingAgent.Standing,
 			&i.ConversationID,
 			&i.Space,
-			&i.Exclusive,
+			&i.Shut,
 		); err != nil {
 			return nil, err
 		}
@@ -616,9 +633,28 @@ func (q *Queries) FindCodingTurn(ctx context.Context, arg FindCodingTurnParams) 
 	return i, err
 }
 
+const foundStanding = `-- name: FoundStanding :one
+SELECT standing, space_id FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id
+WHERE m.conversation_id = $1 AND c.own
+`
+
+type FoundStandingRow struct {
+	Standing []byte
+	SpaceID  *uuid.UUID
+}
+
+// How the program of the one in a room stood in an agent's own Space when it came,
+// and that Space; none for every other.
+func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (FoundStandingRow, error) {
+	row := q.db.QueryRow(ctx, foundStanding, conversationID)
+	var i FoundStandingRow
+	err := row.Scan(&i.Standing, &i.SpaceID)
+	return i, err
+}
+
 const getCodingAgent = `-- name: GetCodingAgent :one
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
-    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
+    coding_shut(c.id) AS shut,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
@@ -633,11 +669,11 @@ type GetCodingAgentRow struct {
 	ConversationID uuid.UUID
 	Stopped        bool
 	Archived       bool
-	Exclusive      bool
+	Shut           string
 	AgentID        uuid.UUID
 }
 
-// With the room it is in, whether an agent has its Space to itself, and the agent
+// With the room it is in, why it cannot work there, if it cannot, and the agent
 // that is there with it, or the UUID that is all zeros.
 func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAgentRow, error) {
 	row := q.db.QueryRow(ctx, getCodingAgent, id)
@@ -662,11 +698,13 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.CodingAgent.Revision,
 		&i.CodingAgent.CreatedAt,
 		&i.CodingAgent.Credential,
+		&i.CodingAgent.Own,
+		&i.CodingAgent.Standing,
 		&i.MemberID,
 		&i.ConversationID,
 		&i.Stopped,
 		&i.Archived,
-		&i.Exclusive,
+		&i.Shut,
 		&i.AgentID,
 	)
 	return i, err
@@ -692,10 +730,34 @@ func (q *Queries) GetCodingRequest(ctx context.Context, id uuid.UUID) (CodingReq
 	return i, err
 }
 
+const hasCodingAgent = `-- name: HasCodingAgent :one
+SELECT EXISTS (SELECT FROM coding_agents WHERE id = $1)
+`
+
+func (q *Queries) HasCodingAgent(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasCodingAgent, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const hasCodingBegun = `-- name: HasCodingBegun :one
+SELECT EXISTS (SELECT FROM deliveries d JOIN members m ON m.id = d.member_id WHERE m.coding_agent_id = $1 AND d.state <> 'pending')
+`
+
+// Whether it was ever told anything. Without that there is nothing it could have
+// forgotten: it has just come.
+func (q *Queries) HasCodingBegun(ctx context.Context, id *uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasCodingBegun, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertCodingAgent = `-- name: InsertCodingAgent :execrows
-INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at)
-SELECT $1, $2, s.id, s.name, $3, $4, $5, $6, $7, $8
-FROM spaces s WHERE s.id = $9::uuid
+INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, own, standing, created_at)
+SELECT $1, $2, s.id, s.name, $3, $4, $5, $6, $7, $8, $9, $10
+FROM spaces s WHERE s.id = $11::uuid
 `
 
 type InsertCodingAgentParams struct {
@@ -706,6 +768,8 @@ type InsertCodingAgentParams struct {
 	Effort     string
 	Permission string
 	Language   string
+	Own        bool
+	Standing   []byte
 	Now        time.Time
 	SpaceID    uuid.UUID
 }
@@ -720,6 +784,8 @@ func (q *Queries) InsertCodingAgent(ctx context.Context, arg InsertCodingAgentPa
 		arg.Effort,
 		arg.Permission,
 		arg.Language,
+		arg.Own,
+		arg.Standing,
 		arg.Now,
 		arg.SpaceID,
 	)
@@ -736,7 +802,7 @@ JOIN conversations v ON v.id = m.conversation_id
 WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXISTS (
     SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
     WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes
-      AND (c.space_id IS NOT NULL AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive')
+      AND (coding_shut(c.id) = ''
         OR EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id WHERE a.id = e.author_id AND a.left_at IS NULL))))
 `
 
@@ -770,6 +836,24 @@ SELECT 1 FROM coding_agents WHERE id = $1 FOR NO KEY UPDATE
 func (q *Queries) LockCodingAgent(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockCodingAgent, id)
 	return err
+}
+
+const mayCodeIn = `-- name: MayCodeIn :one
+SELECT coding_shut(id) FROM coding_agents WHERE id = $1 AND space_id = $2::uuid
+`
+
+type MayCodeInParams struct {
+	ID      uuid.UUID
+	SpaceID uuid.UUID
+}
+
+// Why a coding agent cannot work in a Space, or nothing when it can. No row comes
+// back when it is in another.
+func (q *Queries) MayCodeIn(ctx context.Context, arg MayCodeInParams) (string, error) {
+	row := q.db.QueryRow(ctx, mayCodeIn, arg.ID, arg.SpaceID)
+	var coding_shut string
+	err := row.Scan(&coding_shut)
+	return coding_shut, err
 }
 
 const putCodingRequest = `-- name: PutCodingRequest :exec
@@ -834,9 +918,10 @@ func (q *Queries) PutCodingStep(ctx context.Context, arg PutCodingStepParams) er
 }
 
 const recentDirectories = `-- name: RecentDirectories :many
-SELECT directory FROM coding_agents WHERE space_id = $1::uuid GROUP BY directory ORDER BY max(created_at) DESC LIMIT 20
+SELECT directory FROM coding_agents WHERE space_id = $1::uuid AND NOT own GROUP BY directory ORDER BY max(created_at) DESC LIMIT 20
 `
 
+// Those an agent chose in its own Space are not for the user to see.
 func (q *Queries) RecentDirectories(ctx context.Context, spaceID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, recentDirectories, spaceID)
 	if err != nil {

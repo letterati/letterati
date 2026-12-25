@@ -285,6 +285,36 @@ func (s *Store) Invite(ctx context.Context, room, agent uuid.UUID) error {
 	})
 }
 
+// InviteCoding brings a coding agent into a room, which bring writes down under
+// that id in the same transaction. It has nothing to do yet, and nobody wakes. One
+// that is there already stays as it is. ErrNobody means that none can come: one is
+// there, or two agents are, or the room is archived.
+func (s *Store) InviteCoding(ctx context.Context, room, id uuid.UUID, bring func(pgx.Tx) (uuid.UUID, error)) error {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		if p.of(id) != uuid.Nil {
+			return nil
+		}
+		if p.noCoding() != "" {
+			return ErrNobody
+		}
+		return p.inviteCoding(ctx, tx, bring, p.user(), now)
+	})
+}
+
+// inviteCoding brings a coding agent into the room. That wakes nobody: it is given
+// what was said before with the first thing that is for it (internal/codingagent).
+func (p *place) inviteCoding(ctx context.Context, tx pgx.Tx, bring func(pgx.Tx) (uuid.UUID, error), by uuid.UUID, now time.Time) error {
+	id, err := bring(tx)
+	if err != nil {
+		return err
+	}
+	member, err := p.bring(ctx, tx, Person{ID: id, Coding: true}, now)
+	if err != nil {
+		return err
+	}
+	return p.announce(ctx, tx, events.KindJoined, events.Member{Member: member}, by, uuid.Nil, now)
+}
+
 func (p *place) invite(ctx context.Context, tx pgx.Tx, one Person, by uuid.UUID, now time.Time) error {
 	member, err := p.bring(ctx, tx, one, now)
 	if err != nil {
