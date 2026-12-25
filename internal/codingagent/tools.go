@@ -87,7 +87,7 @@ func credential(c dbq.CodingAgent) string { return c.ID.String() + "." + c.Crede
 
 // call does what a program in a Space asks for with a tool. Whoever calls may be
 // anybody who found the credential: it is worth no more than its one coding
-// agent in its room, from its own Space and while its program runs.
+// agent in its room, from the Space it works in and while its program runs.
 func (h *Host) call(ctx context.Context, c space.Call) (space.Answer, error) {
 	var answer space.Answer
 	said := false
@@ -178,7 +178,7 @@ func caller(ctx context.Context, q *dbq.Queries, c space.Call) (dbq.GetCodingAge
 	if row, err = q.GetCodingAgent(ctx, id); err != nil {
 		return nobody, err
 	}
-	if in := row.CodingAgent.SpaceID; in == nil || *in != c.Space || row.CodingAgent.ProcessID == "" || row.Exclusive || row.Archived {
+	if in := row.CodingAgent.SpaceID; in == nil || *in != c.Space || row.CodingAgent.ProcessID == "" || row.Shut != "" || row.Archived {
 		nobody.CodingAgent.Language = row.CodingAgent.Language
 		return nobody, nil
 	}

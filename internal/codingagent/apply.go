@@ -60,7 +60,7 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 	c := w.row.CodingAgent
 	a := &applying{
 		worker: w, q: dbq.New(tx), tx: tx, session: c.SessionID,
-		byUser: c.StoppingAt != nil || w.row.Archived || w.row.Exclusive || c.SpaceID == nil,
+		byUser: c.StoppingAt != nil || w.row.Archived || w.row.Shut != "",
 	}
 	if f != nil && f.taken {
 		a.byUser = true
@@ -116,7 +116,8 @@ func (a *applying) happened(ctx context.Context, one happened) error {
 	case driver.Opened:
 		a.session, _ = clip(h.Session, maxKey)
 	case driver.Lost:
-		a.session, a.mem.Lost, a.mem.Useless = "", true, true
+		// One that has taken nothing has nothing to forget.
+		a.session, a.mem.Lost, a.mem.Useless = "", a.mem.Lost || !a.mem.Blank, true
 	case driver.Taken:
 		return a.taken(ctx, h)
 	case driver.TurnBegan:
@@ -237,6 +238,12 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 	var problem []byte
 	if h.Problem != nil {
 		problem = encodeProblem(*h.Problem)
+	}
+	if h.Problem != nil && h.Problem.Kind == driver.ProblemNotFree {
+		// In an agent's own Space nobody else could change that.
+		if err := a.q.AskInstead(ctx, a.id); err != nil {
+			return fmt.Errorf("have a coding agent ask: %w", err)
+		}
 	}
 	now := a.Clock.Now()
 	n, err := a.q.EndCodingTurn(ctx, dbq.EndCodingTurnParams{

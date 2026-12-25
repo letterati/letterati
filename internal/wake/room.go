@@ -10,7 +10,6 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
-	"github.com/letterati/letterati/internal/spacetools"
 )
 
 // call is what the agent does with one call of a tool, by the step and its
@@ -24,7 +23,8 @@ func (w *wake) call(step int64, i int) rooms.Call {
 }
 
 // meet finds out whom the agent can bring together, and whether rooms concern
-// it at all. A coding agent it can bring only where the user works too.
+// it at all. A coding agent it can bring when it has a Space for it, and into the
+// room it is in when that takes one.
 func (w *wake) meet() error {
 	call := w.call(0, 0)
 	others, err := call.Others(w.ctx, w.r.Pool)
@@ -32,12 +32,20 @@ func (w *wake) meet() error {
 		return err
 	}
 	w.voice.Others = others
+	places := w.r.Coding != nil && len(w.voice.Spaces) > 0
 	if w.agent.Room {
-		w.voice.Beside, err = call.Beside(w.ctx, w.r.Pool)
+		if w.voice.Beside, err = call.Beside(w.ctx, w.r.Pool); err != nil {
+			return err
+		}
 		w.turns = w.voice.Beside != ""
-		return err
+		if places {
+			no, err := call.NoCoding(w.ctx, w.r.Pool)
+			w.voice.Coders = err == nil && no == nil
+			return err
+		}
+		return nil
 	}
-	w.voice.Coders = w.r.Coding != nil && slices.ContainsFunc(w.voice.Spaces, func(p spacetools.Place) bool { return !p.Own })
+	w.voice.Coders = places
 	listed, err := call.List(w.ctx, w.r.Pool)
 	w.voice.Rooms = len(others) > 0 || len(listed.Listed) > 0 || w.voice.Coders
 	w.turns = w.voice.Coders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })

@@ -73,6 +73,8 @@ type CodingAgent struct {
 	Revision   int64
 	CreatedAt  time.Time
 	Credential uuid.UUID
+	Own        bool
+	Standing   []byte
 }
 
 type CodingRequest struct {

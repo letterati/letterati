@@ -102,6 +102,8 @@ type worker struct {
 	// moving those who bring them.
 	puts   map[uuid.UUID]*put
 	moving sync.WaitGroup
+	// came says that the process begins with what one is told that has just come.
+	came bool
 	// ending says that the process has been told to end.
 	ending bool
 	// These are when something is over; zero when nothing is waited for.
@@ -166,10 +168,18 @@ func (w *worker) act(ctx context.Context) (time.Time, error) {
 		}
 		return w.Clock.Now(), w.finish(ctx, change{}, nil)
 	}
-	if c.SpaceID == nil || w.row.Exclusive {
-		// Whoever took the Space away has ended the process, or it is ended
-		// when the Space is back.
-		return w.Clock.Now(), w.finish(ctx, change{}, nil)
+	if w.row.Shut != "" {
+		// What it did until just now is told still, as far as it was read.
+		// Nothing else can be asked of the machine for it any more.
+		ch := change{}
+		if w.out != nil {
+			lines, _ := w.out.take()
+			w.heed(&ch, lines)
+		}
+		if err := w.surely(ctx); err != nil {
+			return time.Time{}, err
+		}
+		return w.Clock.Now(), w.finish(ctx, ch, nil)
 	}
 	return w.attend(ctx)
 }
@@ -254,7 +264,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	w.detach()
 	w.loaded = ""
 	unwanted := func(r dbq.GetCodingAgentRow) bool {
-		return r.Stopped || r.Archived || r.Exclusive || r.CodingAgent.SpaceID == nil || r.CodingAgent.Problem != nil
+		return r.Stopped || r.Archived || r.Shut != "" || r.CodingAgent.Problem != nil
 	}
 	if w.row.Stopped || w.row.Archived || c.Problem != nil {
 		return time.Time{}, errRests
@@ -295,9 +305,16 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 		return time.Time{}, nil // it rings when the files are there
 	}
 
+	begun, err := dbq.New(w.Pool).HasCodingBegun(ctx, &w.id)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("whether it was told anything before: %w", err)
+	}
+	// Goes by what the database says that it took, so that one that has taken
+	// nothing is always told the same, whatever became of its processes before.
+	w.came = !begun
 	var was memory
 	_ = json.Unmarshal(c.State, &was) // else nothing is known of the ones before
-	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Blank: was.Blank || c.SessionID == ""}
+	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Blank: was.Blank || c.SessionID == "" || w.came}
 	with, err := w.beside(ctx)
 	if err != nil {
 		return time.Time{}, err
@@ -438,13 +455,10 @@ func (w *worker) told(ctx context.Context, tx pgx.Tx, p driver.Problem, by []uui
 
 // away is why it cannot work in its Space for as long as that lasts, or for good.
 func away(r dbq.GetCodingAgentRow) *driver.Problem {
-	switch {
-	case r.CodingAgent.SpaceID == nil:
-		return &driver.Problem{Kind: ProblemGone}
-	case r.Exclusive:
-		return &driver.Problem{Kind: ProblemExclusive}
+	if r.Shut == "" {
+		return nil
 	}
-	return nil
+	return &driver.Problem{Kind: r.Shut}
 }
 
 // turnDown tells an agent that its Space was taken away before it could begin.
@@ -512,17 +526,7 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 	if w.out != nil {
 		lines, end = w.out.take()
 	}
-	for _, l := range lines {
-		if l.skipped {
-			// Of the turn that runs, whichever that is.
-			ch.add(driver.Result{What: []driver.Happening{driver.Did{Step: driver.Step{
-				Key: fmt.Sprintf("skipped:%d", l.end), Kind: driver.Notice, State: driver.Done, Text: prompt.CodingSkipped(w.row.CodingAgent.Language),
-			}}}}, w.mem.Settings)
-		} else {
-			ch.add(w.session.Line(l.text), w.mem.Settings)
-		}
-		w.offset = l.end
-	}
+	w.heed(&ch, lines)
 	if end != nil {
 		w.detach()
 		switch {
@@ -595,6 +599,21 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 		return time.Time{}, nil // the reader hears of it
 	}
 	return until, nil
+}
+
+// heed has the session make sense of what the program printed.
+func (w *worker) heed(ch *change, lines []printed) {
+	for _, l := range lines {
+		if l.skipped {
+			// Of the turn that runs, whichever that is.
+			ch.add(driver.Result{What: []driver.Happening{driver.Did{Step: driver.Step{
+				Key: fmt.Sprintf("skipped:%d", l.end), Kind: driver.Notice, State: driver.Done, Text: prompt.CodingSkipped(w.row.CodingAgent.Language),
+			}}}}, w.mem.Settings)
+		} else {
+			ch.add(w.session.Line(l.text), w.mem.Settings)
+		}
+		w.offset = l.end
+	}
 }
 
 // steer tells the session all that the user did.
@@ -715,8 +734,12 @@ func (w *worker) halt(ctx context.Context) (space.Process, error) {
 
 // surely makes certain that nothing of the process runs, nor ever will.
 func (w *worker) surely(ctx context.Context) error {
-	if w.row.CodingAgent.SpaceID == nil || w.row.Exclusive {
-		return nil
+	c := w.row.CodingAgent
+	if c.SpaceID == nil {
+		return nil // it ended with the Space
+	}
+	if w.row.Shut != "" {
+		return w.Spaces.Abandon(ctx, *c.SpaceID, c.ProcessID)
 	}
 	if _, err := w.halt(ctx); err != nil && !errors.Is(err, space.ErrMissing) {
 		return fmt.Errorf("end a coding agent's process: %w", err)

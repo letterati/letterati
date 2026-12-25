@@ -42,6 +42,9 @@ const (
 	// CodingAgentServiceOpenCodingRoomProcedure is the fully-qualified name of the CodingAgentService's
 	// OpenCodingRoom RPC.
 	CodingAgentServiceOpenCodingRoomProcedure = "/letterati.v1.CodingAgentService/OpenCodingRoom"
+	// CodingAgentServiceInviteCodingAgentProcedure is the fully-qualified name of the
+	// CodingAgentService's InviteCodingAgent RPC.
+	CodingAgentServiceInviteCodingAgentProcedure = "/letterati.v1.CodingAgentService/InviteCodingAgent"
 	// CodingAgentServiceChangeCodingAgentProcedure is the fully-qualified name of the
 	// CodingAgentService's ChangeCodingAgent RPC.
 	CodingAgentServiceChangeCodingAgentProcedure = "/letterati.v1.CodingAgentService/ChangeCodingAgent"
@@ -63,7 +66,8 @@ const (
 type CodingAgentServiceClient interface {
 	// LookAround says which of them can be opened in a Space, which takes some
 	// seconds the first time. It fails with FailedPrecondition when the Space is
-	// not connected or belongs to an agent alone.
+	// not connected or belongs to an agent alone. Of a coding agent in such a Space
+	// it says how that one stood when it came, and asks the machine nothing.
 	LookAround(context.Context, *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error)
 	// ListDirectories lists what is in a directory of a Space, for the user to
 	// choose where to work. NotFound when there is no such directory.
@@ -72,7 +76,14 @@ type CodingAgentServiceClient interface {
 	// Sent twice it opens one. It fails with NotFound when there is no such
 	// directory, and with FailedPrecondition as LookAround does.
 	OpenCodingRoom(context.Context, *connect.Request[v1.OpenCodingRoomRequest]) (*connect.Response[v1.OpenCodingRoomResponse], error)
-	// ChangeCodingAgent changes what applies from its next turn on.
+	// InviteCodingAgent brings one into a room that is there, for good. It does
+	// nothing until somebody says something to it. Sent twice it brings one. It
+	// fails as OpenCodingRoom does, and with FailedPrecondition too when the room
+	// cannot take one: it is archived, or has one already, or two agents or more.
+	InviteCodingAgent(context.Context, *connect.Request[v1.InviteCodingAgentRequest]) (*connect.Response[v1.InviteCodingAgentResponse], error)
+	// ChangeCodingAgent changes what applies from its next turn on. It fails with
+	// InvalidArgument when settings.free would change of one in an agent's own
+	// Space.
 	ChangeCodingAgent(context.Context, *connect.Request[v1.ChangeCodingAgentRequest]) (*connect.Response[v1.ChangeCodingAgentResponse], error)
 	// ListTurns returns what it did in a room: the latest turns, or those right
 	// before one of them, the oldest first.
@@ -116,6 +127,12 @@ func NewCodingAgentServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(codingAgentServiceMethods.ByName("OpenCodingRoom")),
 			connect.WithClientOptions(opts...),
 		),
+		inviteCodingAgent: connect.NewClient[v1.InviteCodingAgentRequest, v1.InviteCodingAgentResponse](
+			httpClient,
+			baseURL+CodingAgentServiceInviteCodingAgentProcedure,
+			connect.WithSchema(codingAgentServiceMethods.ByName("InviteCodingAgent")),
+			connect.WithClientOptions(opts...),
+		),
 		changeCodingAgent: connect.NewClient[v1.ChangeCodingAgentRequest, v1.ChangeCodingAgentResponse](
 			httpClient,
 			baseURL+CodingAgentServiceChangeCodingAgentProcedure,
@@ -154,6 +171,7 @@ type codingAgentServiceClient struct {
 	lookAround        *connect.Client[v1.LookAroundRequest, v1.LookAroundResponse]
 	listDirectories   *connect.Client[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse]
 	openCodingRoom    *connect.Client[v1.OpenCodingRoomRequest, v1.OpenCodingRoomResponse]
+	inviteCodingAgent *connect.Client[v1.InviteCodingAgentRequest, v1.InviteCodingAgentResponse]
 	changeCodingAgent *connect.Client[v1.ChangeCodingAgentRequest, v1.ChangeCodingAgentResponse]
 	listTurns         *connect.Client[v1.ListTurnsRequest, v1.ListTurnsResponse]
 	listSteps         *connect.Client[v1.ListStepsRequest, v1.ListStepsResponse]
@@ -174,6 +192,11 @@ func (c *codingAgentServiceClient) ListDirectories(ctx context.Context, req *con
 // OpenCodingRoom calls letterati.v1.CodingAgentService.OpenCodingRoom.
 func (c *codingAgentServiceClient) OpenCodingRoom(ctx context.Context, req *connect.Request[v1.OpenCodingRoomRequest]) (*connect.Response[v1.OpenCodingRoomResponse], error) {
 	return c.openCodingRoom.CallUnary(ctx, req)
+}
+
+// InviteCodingAgent calls letterati.v1.CodingAgentService.InviteCodingAgent.
+func (c *codingAgentServiceClient) InviteCodingAgent(ctx context.Context, req *connect.Request[v1.InviteCodingAgentRequest]) (*connect.Response[v1.InviteCodingAgentResponse], error) {
+	return c.inviteCodingAgent.CallUnary(ctx, req)
 }
 
 // ChangeCodingAgent calls letterati.v1.CodingAgentService.ChangeCodingAgent.
@@ -205,7 +228,8 @@ func (c *codingAgentServiceClient) Answer(ctx context.Context, req *connect.Requ
 type CodingAgentServiceHandler interface {
 	// LookAround says which of them can be opened in a Space, which takes some
 	// seconds the first time. It fails with FailedPrecondition when the Space is
-	// not connected or belongs to an agent alone.
+	// not connected or belongs to an agent alone. Of a coding agent in such a Space
+	// it says how that one stood when it came, and asks the machine nothing.
 	LookAround(context.Context, *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error)
 	// ListDirectories lists what is in a directory of a Space, for the user to
 	// choose where to work. NotFound when there is no such directory.
@@ -214,7 +238,14 @@ type CodingAgentServiceHandler interface {
 	// Sent twice it opens one. It fails with NotFound when there is no such
 	// directory, and with FailedPrecondition as LookAround does.
 	OpenCodingRoom(context.Context, *connect.Request[v1.OpenCodingRoomRequest]) (*connect.Response[v1.OpenCodingRoomResponse], error)
-	// ChangeCodingAgent changes what applies from its next turn on.
+	// InviteCodingAgent brings one into a room that is there, for good. It does
+	// nothing until somebody says something to it. Sent twice it brings one. It
+	// fails as OpenCodingRoom does, and with FailedPrecondition too when the room
+	// cannot take one: it is archived, or has one already, or two agents or more.
+	InviteCodingAgent(context.Context, *connect.Request[v1.InviteCodingAgentRequest]) (*connect.Response[v1.InviteCodingAgentResponse], error)
+	// ChangeCodingAgent changes what applies from its next turn on. It fails with
+	// InvalidArgument when settings.free would change of one in an agent's own
+	// Space.
 	ChangeCodingAgent(context.Context, *connect.Request[v1.ChangeCodingAgentRequest]) (*connect.Response[v1.ChangeCodingAgentResponse], error)
 	// ListTurns returns what it did in a room: the latest turns, or those right
 	// before one of them, the oldest first.
@@ -252,6 +283,12 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 		CodingAgentServiceOpenCodingRoomProcedure,
 		svc.OpenCodingRoom,
 		connect.WithSchema(codingAgentServiceMethods.ByName("OpenCodingRoom")),
+		connect.WithHandlerOptions(opts...),
+	)
+	codingAgentServiceInviteCodingAgentHandler := connect.NewUnaryHandler(
+		CodingAgentServiceInviteCodingAgentProcedure,
+		svc.InviteCodingAgent,
+		connect.WithSchema(codingAgentServiceMethods.ByName("InviteCodingAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
 	codingAgentServiceChangeCodingAgentHandler := connect.NewUnaryHandler(
@@ -292,6 +329,8 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 			codingAgentServiceListDirectoriesHandler.ServeHTTP(w, r)
 		case CodingAgentServiceOpenCodingRoomProcedure:
 			codingAgentServiceOpenCodingRoomHandler.ServeHTTP(w, r)
+		case CodingAgentServiceInviteCodingAgentProcedure:
+			codingAgentServiceInviteCodingAgentHandler.ServeHTTP(w, r)
 		case CodingAgentServiceChangeCodingAgentProcedure:
 			codingAgentServiceChangeCodingAgentHandler.ServeHTTP(w, r)
 		case CodingAgentServiceListTurnsProcedure:
@@ -321,6 +360,10 @@ func (UnimplementedCodingAgentServiceHandler) ListDirectories(context.Context, *
 
 func (UnimplementedCodingAgentServiceHandler) OpenCodingRoom(context.Context, *connect.Request[v1.OpenCodingRoomRequest]) (*connect.Response[v1.OpenCodingRoomResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.OpenCodingRoom is not implemented"))
+}
+
+func (UnimplementedCodingAgentServiceHandler) InviteCodingAgent(context.Context, *connect.Request[v1.InviteCodingAgentRequest]) (*connect.Response[v1.InviteCodingAgentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.InviteCodingAgent is not implemented"))
 }
 
 func (UnimplementedCodingAgentServiceHandler) ChangeCodingAgent(context.Context, *connect.Request[v1.ChangeCodingAgentRequest]) (*connect.Response[v1.ChangeCodingAgentResponse], error) {
