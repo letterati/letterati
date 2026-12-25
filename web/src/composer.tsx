@@ -39,6 +39,7 @@ export function Composer({
   working = false,
   people = nobody,
   shown = false,
+  tall = false,
   placeholder,
   from,
   fieldRef,
@@ -57,6 +58,8 @@ export function Composer({
   /** Whether it says whom they go to when nobody is named, where that is not
    * plain. */
   shown?: boolean
+  /** Whether there is room for some lines from the start. */
+  tall?: boolean
   /** While nobody is named. */
   placeholder: string
   /** The portrait whose light runs down to the box, or those of several. */
@@ -172,7 +175,10 @@ export function Composer({
     <div
       ref={around}
       // Whom it goes to stands right over the words, below what else is there.
-      className="relative w-full [&_.lt-composer-above]:order-first [&_textarea]:min-h-7!"
+      className={cn(
+        "relative w-full [&_.lt-composer-above]:order-first",
+        tall ? "[&_textarea]:min-h-19.5!" : "[&_textarea]:min-h-7!",
+      )}
       onKeyDownCapture={keys}
       onPaste={(event) => {
         const files = pasted(event.clipboardData)
@@ -316,7 +322,7 @@ export function Composer({
                 {m.room_name_nobody({ name })}
               </Button>
             )}
-            {tools && <div className="flex min-w-32 flex-1">{tools}</div>}
+            {tools}
           </>
         }
       />

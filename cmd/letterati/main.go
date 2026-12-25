@@ -209,7 +209,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	chats := rooms.New(pool, clk, ring)
 	coding := codingagent.New(codingagent.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: attached,
-		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity()},
+		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity(), "pi": driver.Pi()},
 	})
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})

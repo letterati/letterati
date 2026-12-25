@@ -163,7 +163,7 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Claude Code")), "nor a second coding agent")
 	wants(tries(openWith("The door", " ", nil, nil, "Codex")), "text is empty")
 	wants(tries(openWith(" ", "Fix it.", nil, nil, "Claude Code")), "topic is empty")
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Cody")), "There are: Bea, Antigravity, Claude Code, Codex.")
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Cody")), "There are: Bea, Antigravity, Claude Code, Codex, Pi.")
 	w.Wire.Silence(true)
 	w.Wire.Cut()
 	w.until("the machine to be away", func() bool { return !w.Connected(w.ID) })

@@ -69,4 +69,6 @@ docker network rm $name
 
 ## Coding agents
 
-Codex, Claude Code and Antigravity run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, by yourself or with an agent that hands work on to it, and choose the directory it works in. It asks you before it does what its own settings do not allow, unless you let it work without asking.
+Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, by yourself or with an agent that hands work on to it, and choose the directory it works in. It asks you before it does what its own settings do not allow, unless you let it work without asking.
+
+Pi never asks by itself, so Letterati asks for it: before each command, each change to a file and every other tool, but not before it reads files. That is a question and no sandbox. What you allow can do whatever your account on the machine can. Extensions you have put into Pi run there too, and what they do by themselves nobody asks about.

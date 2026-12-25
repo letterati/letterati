@@ -1,155 +1,219 @@
-import { Popover } from "@base-ui/react/popover"
-import { Switch } from "@letterati/react"
-import { SlidersHorizontal } from "lucide-react"
+import { Radio } from "@base-ui/react/radio"
+import { RadioGroup } from "@base-ui/react/radio-group"
+import { Check } from "lucide-react"
 import { type ReactNode, useId } from "react"
 
-import type { Settings } from "@/lib/coding"
+import { Menu } from "@/coding-menu"
+import { Models } from "@/coding-models"
+import { choices, chose, nameOf, type Settings } from "@/lib/coding"
+import { type Offer, providerName, unlisted } from "@/lib/coding-models"
 import { plain } from "@/lib/plain"
 import { m } from "@/paraglide/messages"
-import type { CodingStanding } from "@rpc/letterati/v1/coding_agents_pb"
-import { Button } from "@/ui/button"
+import { CodingVendor } from "@rpc/letterati/v1/coding_agents_pb"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
-/** Stands for what the machine's configuration says; no model is called so. */
-const configured = "\u0000"
-
-/** What a coding agent works with, in a line at the box one writes in, which
- * opens to change it. */
+/** What a coding agent works with, at the foot of the box one writes in: the
+ * model, and whether it asks first. Each says what applies now, and opens to
+ * change it. */
 export function SettingsLine({
+  vendor,
   settings,
   choose,
-  standing,
+  offer,
+  notFree,
   user,
+  below,
   onOpen,
   children,
 }: {
+  vendor: CodingVendor
   settings: Settings
   choose(settings: Settings): void
-  /** What there is to choose from, once that is known. */
-  standing?: CodingStanding
-  /** As whom it works on the machine, if that is known. */
+  /** What there is to choose from, as far as that is known. */
+  offer?: Offer
+  /** Why it has to ask on that machine. */
+  notFree?: string
+  /** Whose permissions it has on the machine. */
   user?: string
+  /** What opens is to leave free what stands above. */
+  below?: boolean
   onOpen?(): void
-  /** What else there is to say about it. */
+  /** What there is to say about changing any of it, below that. */
   children?: ReactNode
 }) {
-  const { model, effort, free } = settings
-  const models = standing?.models ?? []
-  const nameOf = (id: string) => models.find((o) => o.id === id)?.name || id
+  const { effort, free } = settings
+  const known = offer?.models ?? []
+  const name = nameOf(vendor)
+  const recent = choices.use().models[name] ?? []
+  const usual = offer?.model ?? ""
+  // Nobody has to know that a machine has a configuration: what is in it is
+  // simply what is chosen already.
+  const model = settings.model || usual
+  const now = known.find((o) => o.id === model)
   // What was chosen elsewhere may be gone here, and is still what applies.
-  const listed =
-    model && !models.some((o) => o.id === model) ? [{ id: model, name: model }, ...models] : models
-  const efforts = models.find((o) => o.id === (model || standing?.model))?.efforts ?? []
-  const shown = effort && !efforts.includes(effort) ? [effort, ...efforts] : efforts
-  const what =
-    [model && nameOf(model), effort, free && m.coding_free()].filter(Boolean).join(" · ") ||
-    m.coding_configured()
-  const notFree = standing?.notFree
+  const models = model && !now ? [unlisted(model), ...known] : known
+  // Who bills for it matters where the same one is reached through several.
+  const twice = now?.provider && known.some((o) => o !== now && o.name === now.name)
+  const efforts = now?.efforts ?? []
+  const usualEffort = offer?.effort ?? ""
+  const applies = effort || (!now || efforts.includes(usualEffort) ? usualEffort : "")
+  const title = useId()
+
   return (
-    <Popover.Root onOpenChange={(open) => open && onOpen?.()}>
-      <Popover.Trigger
-        render={
-          <Button
-            variant="ghost"
-            aria-label={m.coding_settings({ what })}
-            className="max-w-full min-w-0 shrink text-muted-foreground max-md:h-11 pointer-coarse:h-11"
-          />
+    // The name gives way before any of it goes to another line.
+    <div className="flex min-w-44 flex-1">
+      <Menu
+        below={below ? 225 : undefined}
+        className="w-96"
+        onOpen={onOpen}
+        label={m.coding_model()}
+        gives
+        shows={
+          <>
+            <span className="truncate">{plain(now?.name || model) || m.coding_model_usual()}</span>
+            {twice && (
+              <span className="truncate text-muted-foreground max-md:hidden">
+                {providerName(now.provider)}
+              </span>
+            )}
+            {applies && (
+              <span className="shrink-0 text-muted-foreground max-md:hidden">{plain(applies)}</span>
+            )}
+          </>
         }
       >
-        <SlidersHorizontal />
-        <span className="truncate">{what}</span>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side="top" align="start" sideOffset={6} className="z-50">
-          <Popover.Popup className="grid max-h-(--available-height) w-88 max-w-[calc(100vw-1.75rem)] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto bg-popover p-4 text-popover-foreground shadow-md outline-none">
-            <Choice title={m.coding_model()}>
-              {(label) => (
-                <ToggleGroup
-                  aria-labelledby={label}
-                  orientation="vertical"
-                  spacing={0}
-                  className="max-h-60 w-full overflow-y-auto border"
-                  value={[model || configured]}
-                  // Pressing the chosen one again would leave none.
-                  onValueChange={([next]) => {
-                    if (next === undefined) return
-                    const id = next === configured ? "" : next
-                    const can = models.find((o) => o.id === (id || standing?.model))?.efforts
-                    choose({ ...settings, model: id, effort: can?.includes(effort) ? effort : "" })
-                  }}
-                >
-                  {[{ id: configured, name: asOf(standing) }, ...listed].map(({ id, name }) => (
-                    <ToggleGroupItem
-                      key={id}
-                      value={id}
-                      className="h-auto min-h-8 justify-start px-2.5! py-1.5 text-left max-md:min-h-11"
-                    >
-                      <span className="min-w-0 wrap-anywhere whitespace-normal">
-                        {plain(name || id)}
-                      </span>
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-              )}
-            </Choice>
-            {shown.length > 0 && (
-              <Choice title={m.coding_effort()}>
-                {(label) => (
-                  <ToggleGroup
-                    aria-labelledby={label}
-                    variant="outline"
-                    className="w-full flex-wrap"
-                    value={[effort || configured]}
-                    onValueChange={([next]) =>
-                      next !== undefined &&
-                      choose({ ...settings, effort: next === configured ? "" : next })
-                    }
-                  >
-                    {[configured, ...shown].map((id) => (
-                      <ToggleGroupItem key={id} value={id} className="max-md:h-11">
-                        {id === configured ? m.coding_effort_configured() : id}
-                      </ToggleGroupItem>
-                    ))}
-                  </ToggleGroup>
-                )}
-              </Choice>
-            )}
-            <Switch
-              label={m.coding_free()}
-              detail={
-                notFree
-                  ? m.coding_free_not({ why: plain(notFree) })
-                  : user
-                    ? m.coding_free_text({ user })
-                    : m.coding_free_text_somebody()
+        <Models
+          models={models}
+          recent={recent.map((o) => o.id)}
+          chosen={model}
+          usual={usual}
+          choose={(next) => {
+            chose(name, next)
+            choose({
+              ...settings,
+              // What is configured goes on to apply when that is changed.
+              model: next.id === usual ? "" : next.id,
+              effort: next.efforts.includes(effort) ? effort : "",
+            })
+          }}
+        />
+        {efforts.length > 0 && (
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t px-3 py-2">
+            <span id={title} className="label shrink-0 text-muted-foreground">
+              {m.coding_effort()}
+            </span>
+            <ToggleGroup
+              aria-labelledby={title}
+              variant="outline"
+              size="sm"
+              spacing={0}
+              className="flex-auto"
+              value={[applies]}
+              // Pressing the chosen one again would leave none.
+              onValueChange={([next]) =>
+                next && choose({ ...settings, effort: next === usualEffort ? "" : next })
               }
-              checked={free}
-              // One can always take it back.
-              disabled={!!notFree && !free}
-              onChange={(on) => choose({ ...settings, free: on })}
-            />
-            {children}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+            >
+              {efforts.map((id) => (
+                <ToggleGroupItem key={id} value={id} className="min-w-0 flex-auto max-md:h-11">
+                  {plain(id)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+        )}
+        {children && <div className="grid shrink-0 gap-1.5 border-t px-3 py-2">{children}</div>}
+      </Menu>
+      <Menu
+        below={below ? 230 : undefined}
+        onOpen={onOpen}
+        label={m.coding_asking()}
+        shows={<span>{free ? m.coding_free() : m.coding_asks_first()}</span>}
+      >
+        <Asking
+          vendor={vendor}
+          free={free}
+          notFree={notFree}
+          user={user}
+          choose={(to) => choose({ ...settings, free: to })}
+        />
+        {children && <div className="grid shrink-0 gap-1.5 border-t px-3 py-2">{children}</div>}
+      </Menu>
+    </div>
   )
 }
 
-function asOf(standing?: CodingStanding) {
-  const named = standing?.models.find((o) => o.id === standing.model)?.name || standing?.model
-  const what = [named, standing?.effort].filter(Boolean).join(" · ")
-  return what ? m.coding_configured_as({ what }) : m.coding_configured()
-}
-
-function Choice({ title, children }: { title: string; children(label: string): ReactNode }) {
+/** Whether it asks first. Both say what they mean, so that nobody has to turn
+ * one on to find out what the other was. */
+function Asking({
+  vendor,
+  free,
+  notFree,
+  user,
+  choose,
+}: {
+  vendor: CodingVendor
+  free: boolean
+  notFree?: string
+  user?: string
+  choose(free: boolean): void
+}) {
   const id = useId()
+  const pi = vendor === CodingVendor.PI
+  const all = [
+    {
+      value: false,
+      title: m.coding_asks_first(),
+      text: pi ? m.coding_pi_asks() : m.coding_asks_first_text(),
+    },
+    {
+      value: true,
+      title: m.coding_free(),
+      text: notFree
+        ? m.coding_free_not({ why: plain(notFree) })
+        : user
+          ? m.coding_free_text({ user })
+          : m.coding_free_text_somebody(),
+    },
+  ]
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-      <span id={id} className="label text-muted-foreground">
-        {title}
-      </span>
-      {children(id)}
-    </div>
+    <>
+      <RadioGroup
+        aria-label={m.coding_asking()}
+        value={free}
+        onValueChange={(to) => choose(to)}
+        className="grid min-h-0 overflow-y-auto py-1"
+      >
+        {all.map(({ value, title, text }) => (
+          <Radio.Root
+            key={title}
+            value={value}
+            aria-label={title}
+            aria-describedby={`${id}-${value}`}
+            // One can always take it back.
+            disabled={value && !!notFree && !free}
+            className="group flex cursor-default items-start gap-2 px-3 py-2 text-left outline-none hover:bg-accent focus-visible:bg-accent data-disabled:hover:bg-transparent"
+          >
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="ui group-data-disabled:text-muted-foreground">{title}</span>
+              <span
+                id={`${id}-${value}`}
+                className="caption text-pretty wrap-anywhere text-muted-foreground"
+              >
+                {text}
+              </span>
+            </span>
+            <span className="mt-0.5 size-4 shrink-0">
+              {value === free && <Check className="size-4" />}
+            </span>
+          </Radio.Root>
+        ))}
+      </RadioGroup>
+      {pi && (
+        <p className="caption shrink-0 border-t px-3 py-2 text-pretty text-muted-foreground">
+          {m.coding_pi_no_sandbox()}
+        </p>
+      )}
+    </>
   )
 }

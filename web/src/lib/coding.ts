@@ -14,6 +14,7 @@ import {
 } from "@rpc/letterati/v1/coding_agents_pb"
 import { GrantMode, type Space } from "@rpc/letterati/v1/spaces_pb"
 
+import { type Model, type Offer, unlisted } from "./coding-models"
 import { transport } from "./core"
 import { locale } from "./look"
 import type { Person } from "./mention"
@@ -26,26 +27,31 @@ export const api = createClient(CodingAgentService, transport)
 
 /** Those there are, as everybody else has a name, a portrait and a colour. */
 export const vendors: Record<string, Person & { vendor: CodingVendor }> = {
-  codex: { id: "codex", vendor: CodingVendor.CODEX, name: "Codex", mark: marks.box, hue: 160 },
+  codex: { id: "codex", vendor: CodingVendor.CODEX, name: "Codex", mark: marks.codex, hue: 160 },
   claude: {
     id: "claude",
     vendor: CodingVendor.CLAUDE,
     name: "Claude Code",
-    mark: marks.burst,
+    mark: marks.claude,
     hue: 62,
   },
   antigravity: {
     id: "antigravity",
     vendor: CodingVendor.ANTIGRAVITY,
     name: "Antigravity",
-    mark: marks.ring,
+    mark: marks.antigravity,
     hue: 285,
   },
+  pi: { id: "pi", vendor: CodingVendor.PI, name: "Pi", mark: marks.pi, hue: 225 },
 }
+
+/** What one is called in this browser. */
+export const nameOf = (vendor: CodingVendor) =>
+  Object.values(vendors).find((v) => v.vendor === vendor)!.id
 
 /** The one in a room, by the id its words have. */
 export const personOf = ({ id, vendor }: CodingAgent): Person => ({
-  ...Object.values(vendors).find((v) => v.vendor === vendor)!,
+  ...vendors[nameOf(vendor)]!,
   id,
 })
 
@@ -60,6 +66,31 @@ interface Choices {
   directories: Record<string, string>
   /** By the coding agent. */
   settings: Record<string, Settings>
+  /** The models chosen lately, by the coding agent, the latest first. */
+  models: Record<string, Model[]>
+  /** What applied when nothing was chosen, by the Space and the coding agent,
+   * when it was looked at last. */
+  usual: Record<string, Usual>
+}
+
+interface Usual {
+  /** Not there when the coding agent does not tell. */
+  model?: Model
+  effort: string
+}
+
+/** Without what a message carries besides. */
+const model = ({ id, name, provider, efforts }: Model): Model => ({ id, name, provider, efforts })
+
+function readModel(of: unknown): Model[] {
+  const { id, name, provider, efforts } = (of ?? {}) as Partial<Model>
+  return typeof id === "string" &&
+    typeof name === "string" &&
+    typeof provider === "string" &&
+    Array.isArray(efforts) &&
+    efforts.every((e) => typeof e === "string")
+    ? [{ id, name, provider, efforts }]
+    : []
 }
 
 const entries = (of: unknown) => Object.entries(of && typeof of === "object" ? of : {})
@@ -84,10 +115,70 @@ export function readChoices(kept: string | null): Choices {
           : [],
       ),
     ),
+    models: Object.fromEntries(
+      entries(found.models).flatMap(([id, used]) =>
+        Array.isArray(used) ? [[id, used.flatMap(readModel)]] : [],
+      ),
+    ),
+    usual: Object.fromEntries(
+      entries(found.usual).flatMap(([id, u]: [string, Partial<Usual> | null]) =>
+        typeof u?.effort === "string"
+          ? [[id, { model: readModel(u.model)[0], effort: u.effort }]]
+          : [],
+      ),
+    ),
   }
 }
 
 export const choices = shared("letterati.coding", readChoices)
+
+/** Notes that a model was chosen. */
+export const chose = (vendor: string, chosen: Model) =>
+  choices.change((now) => {
+    const others = (now.models[vendor] ?? []).filter((o) => o.id !== chosen.id)
+    const models = [model(chosen), ...others].slice(0, 5)
+    return { ...now, models: { ...now.models, [vendor]: models } }
+  })
+
+/** Notes what was found on a machine. */
+export function noted(now: Choices, spaceId: string, standings: CodingStanding[]): Choices {
+  const found = standings
+    .filter((s) => s.installed && s.signedIn && !s.failure)
+    .map((s) => {
+      const of = s.models.find((o) => o.id === s.model) ?? (s.model && unlisted(s.model))
+      const usual: Usual = { model: of ? model(of) : undefined, effort: s.effort }
+      return [`${spaceId} ${nameOf(s.vendor)}`, usual]
+    })
+  return { ...now, usual: { ...now.usual, ...Object.fromEntries(found) } }
+}
+
+/** What a coding agent has on a machine as far as this browser knows without
+ * asking there, which takes a while. Nothing when it could not even name the
+ * model that is chosen. */
+export function remembered(
+  { models, usual }: Choices,
+  spaceId: string,
+  vendor: string,
+  chosen: string,
+): Offer | undefined {
+  const own = usual[`${spaceId} ${vendor}`]
+  if (!own) return undefined
+  const all = [...(own.model ? [own.model] : []), ...(models[vendor] ?? [])]
+  if (chosen && !all.some((o) => o.id === chosen)) return undefined
+  return {
+    model: own.model?.id ?? "",
+    effort: own.effort,
+    models: all.filter((o, i) => all.findIndex((k) => k.id === o.id) === i),
+  }
+}
+
+/** What a coding agent lacks on a machine, in words. */
+export const lacks = ({ installed, vendor }: Pick<CodingStanding, "installed" | "vendor">) =>
+  !installed
+    ? m.coding_missing
+    : vendor === CodingVendor.PI
+      ? m.coding_no_models
+      : m.coding_signed_out
 
 /** Those one can work in: an agent's own are its private place. */
 export const offered = (spaces: Space[]) =>
@@ -96,7 +187,11 @@ export const offered = (spaces: Space[]) =>
 const looked = (spaceId: string, again = false) =>
   queryOptions({
     queryKey: ["coding", "standings", spaceId],
-    queryFn: ({ signal }) => api.lookAround({ spaceId, again }, { signal }),
+    queryFn: async ({ signal }) => {
+      const found = await api.lookAround({ spaceId, again }, { signal })
+      choices.change((now) => noted(now, spaceId, found.standings))
+      return found
+    },
     // The core keeps it for as long.
     staleTime: 5 * 60_000,
   })
@@ -152,10 +247,17 @@ export async function openCoding(request: {
 export function trouble(
   { kind }: CodingProblem,
   { name, space, directory }: { name: string; space: string; directory: string },
+  vendor?: CodingVendor,
 ): { text: string; todo: string } {
   switch (kind) {
     case Problem.SIGNED_OUT:
-      return { text: m.coding_signed_out({ name, space }), todo: m.coding_signed_out_do() }
+      return {
+        text: (vendor === CodingVendor.PI ? m.coding_no_models : m.coding_signed_out)({
+          name,
+          space,
+        }),
+        todo: m.coding_signed_out_do(),
+      }
     case Problem.MISSING:
       return { text: m.coding_missing({ name, space }), todo: m.coding_missing_do() }
     case Problem.LIMIT:

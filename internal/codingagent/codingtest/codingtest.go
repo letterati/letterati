@@ -33,8 +33,8 @@ var fake = sync.OnceValues(func() ([]byte, error) {
 // Vendors are the drivers of the programs that Install puts there, and
 // programs what those are called.
 var (
-	Vendors  = map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity()}
-	programs = []string{"codex", "claude", "agy"}
+	Vendors  = map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity(), "pi": driver.Pi()}
+	programs = []string{"codex", "claude", "agy", "pi"}
 )
 
 // Install puts all the programs into the fixture's Space, where their own

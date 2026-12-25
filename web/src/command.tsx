@@ -17,7 +17,7 @@ export function Command({ children: command }: { children: string }) {
 
   return (
     <div className="flex items-start gap-2 bg-muted p-1.5 pl-3">
-      <code ref={text} className="code min-w-0 flex-1 py-1.5 wrap-anywhere">
+      <code ref={text} className="code min-w-0 flex-1 py-1.5 wrap-anywhere max-md:py-3">
         {command}
       </code>
       <Button

@@ -81,7 +81,11 @@ func TestAConversationWithAVendorsProgram(t *testing.T) {
 			t.Error("it was ended though it had only not listened yet")
 		}
 
-		if err := d.host.Change(t.Context(), d.room, driver.Settings{Model: "fake-small", Effort: "low", Free: true}); err != nil {
+		model := "fake-small"
+		if d.vendor == "pi" {
+			model = "fake/fake-small" // with who serves it
+		}
+		if err := d.host.Change(t.Context(), d.room, driver.Settings{Model: model, Effort: "low", Free: true}); err != nil {
 			t.Fatal(err)
 		}
 		d.say("settings")
@@ -98,6 +102,10 @@ func TestAConversationWithAVendorsProgram(t *testing.T) {
 		d.answered("5")
 		d.say("instructions")
 		d.until("what it was told", func() bool { return strings.Contains(d.talk(), "It: You are in a chat room with the user") })
+		if d.vendor == "pi" {
+			d.rests() // it has no background
+			return
+		}
 		d.say("background sleep 4\nsay Off it goes.")
 		d.answered("Off it goes.")
 		process = d.process()
@@ -185,7 +193,7 @@ func TestAVendorsProgramIsStoppedOrGone(t *testing.T) {
 
 		d.say("run echo x >> log\nrun sleep 600")
 		d.until("the second command", func() bool { a := d.agent(); return a.Turn != nil && a.Turn.At != nil && a.Turn.Steps == 2 })
-		d.Machine.Root("pkill -KILL -u " + d.Machine.User + " -x 'codex|claude|agy'")
+		d.Machine.Root("pkill -KILL -u " + d.Machine.User + " -x 'codex|claude|agy|pi'")
 		d.until("the turn to fail", func() bool { return strings.Contains(d.did(), "failed(ended)") })
 		d.say("say Here again.")
 		d.answered("Here again.")
