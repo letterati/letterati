@@ -91,7 +91,7 @@ test("one of two pages makes a sound, and none beside whoever reads along", asyn
   await write(page, "Do I need an umbrella?")
   await expect(page.getByText("Ferney is writing")).toBeVisible()
   await page.getByRole("link", { name: "Settings" }).click()
-  await other.getByRole("heading", { name: "Core" }).click()
+  await other.getByRole("heading", { name: "About Letterati" }).click()
   // Both can, and the core knows it.
   const able = () => new Set(told.filter((r) => r.sounds).map((r) => r.pageId)).size
   await expect.poll(able, { timeout: 8_000 }).toBe(2)

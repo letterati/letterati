@@ -646,7 +646,7 @@ func TestAConversationWithASmallModel(t *testing.T) {
 	// As long as a message may be: more than it takes at all.
 	says("开头。" + strings.Repeat("长", 49_990) + "结尾。")
 	long := all(w.asked[len(w.asked)-1])
-	if !strings.Contains(long, "开头。") || !strings.Contains(long, "结尾。") || !strings.Contains(long, "The core left something out here") {
+	if !strings.Contains(long, "开头。") || !strings.Contains(long, "结尾。") || !strings.Contains(long, "Letterati left something out here") {
 		t.Errorf("it sees %.3000s", long)
 	}
 	says("Thank you.")

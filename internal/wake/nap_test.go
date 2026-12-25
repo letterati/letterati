@@ -98,7 +98,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 	}
 	w.slept(1)
 	nap := w.asked[2]
-	if got := last(nap); !strings.HasPrefix(got, "[A note from the core, not something Kim said]") || !strings.Contains(got, "it has 0 characters now, and room for 10000") {
+	if got := last(nap); !strings.HasPrefix(got, "[A note from Letterati, not something Kim said]") || !strings.Contains(got, "it has 0 characters now, and room for 10000") {
 		t.Errorf("told %s", got)
 	}
 	if nap.CacheKey != w.asked[0].CacheKey || nap.NoTools {
