@@ -48,7 +48,7 @@ In one sentence: what is written is ink, who is present is light. The ink comes 
 - What is said uses `.message` (serif), what is done uses `.ui`, `.label`, `.caption` (sans serif), commands use `.code`.
 - The white ground `sheet` is only for what I wrote, what waits for me to write and what waits for me to decide. The words of others have no box.
 - Under the pointer and for code blocks use `wash`, for the selected row in the side `wash-deep`.
-- Portraits use `Seal` and are always circles. Whoever is chosen has `filled`, the others are 44px; on the page that opens a room one who is chosen is 100px, two are 84, three 72, more 60. `Medallion` is only for letters.
+- Portraits use `Seal` and are always circles. Whoever is chosen has `filled`, the others are 44px; on the page that opens a room the one who is chosen is 100px. `Medallion` is only for letters.
 - Controls are 32px high, in toolbars 28px, inside a line 24px. For a finger never less than 44px.
 - Whom something goes to is written with `to`, as "To so-and-so", not shown by a colour instead.
 - In a conversation Enter sends and Shift + Enter starts a new line: give `Composer` `enterSends`. Pages of letters do not.
@@ -63,7 +63,8 @@ In one sentence: what is written is ink, who is present is light. The ink comes 
 - `Light` comes first in its box, and the box has `position: relative; isolation: isolate`. `source` points at the portrait, `clear` at words that stand on the light.
 - Where a room is opened, use the default `open`; in a room use `near`, and pass `working` only while something is done; for print and covers use `print`. One on a screen.
 - On a page such as the one that opens a room, the light runs on to the box one writes in: `into` of `Light` points at the box around `Composer`, `from` of `Composer` at the portrait, and both have the same `hue`.
-- Where a room is opened with several, `source` of `Light` and `from` of `Composer` get the same set of `{ source, hue }`, and neither gets a `hue`. None of the agents leads, so the light must not follow only the first who was chosen; while nobody is chosen the set is empty, and there is no light.
+- A room is opened with one, so the page has one light and one colour. While nobody is chosen `source` and `from` are an empty set, and there is no light.
+- Where several are present in a room, `source` of `Light` gets a set of `{ source, hue }`, and no `hue` of its own. None of them leads, so the light must not follow only the first.
 - An agent is made with a letter, not with a form or a row of steps: the letter is paper, and `Light` has `asleep`. When the agent wakes, take `asleep` away; while it reads, `into` points at the letter; when it speaks, pass `hue`; if it chose no colour, pass none.
 - The box one writes in is light: `Composer` brings its own `Halo`. While someone is at work pass it `working`, and the `hue` of whoever that is; above the box, write what is being done and for how long.
 - For another place to write in, such as a recording: give the box the class `lt-lit`, put `Halo` first in it, and write no border, corner or ground. For a voice use `level` of `Rule`.

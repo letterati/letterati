@@ -8,11 +8,12 @@ const people = ["Ferney", "Cirey", "Voltaire", "Langres", "Potsdam"].map((name) 
   name,
   hue: name.length * 40,
 }))
-const row = (...chosen: string[]) =>
+const row = (chosen?: string) =>
   html(
     <Choice
-      label="Who should come?"
+      label="Who do you want to talk to?"
       people={people}
+      about="only-one"
       chosen={chosen}
       portrait={() => ({ current: null })}
       choose={() => {}}
@@ -30,48 +31,24 @@ const buttons = (out: string) =>
   }))
 
 test("while nobody is chosen all are alike, with their names under them", () => {
-  expect(row()).toContain('<fieldset aria-label="Who should come?"')
+  expect(row()).toContain(
+    '<fieldset aria-label="Who do you want to talk to?" aria-describedby="only-one"',
+  )
   expect(buttons(row())).toEqual(
     people.map(({ name }) => ({ name, on: false, size: 56, filled: false, under: name })),
   )
 })
 
-test.each([
-  [["cirey"], 100],
-  [["voltaire", "cirey"], 84],
-  [["voltaire", "cirey", "ferney"], 72],
-  [["langres", "voltaire", "cirey", "ferney"], 60],
-  [["potsdam", "langres", "voltaire", "cirey", "ferney"], 60],
-])("whoever is chosen lights up in their place: %j", (chosen, size) => {
-  expect(buttons(row(...chosen))).toEqual(
+test("whoever is chosen lights up in their place", () => {
+  expect(buttons(row("cirey"))).toEqual(
     people.map(({ id, name }) =>
-      chosen.includes(id)
-        ? { name, on: true, size, filled: true, under: undefined }
+      id === "cirey"
+        ? { name, on: true, size: 100, filled: true, under: undefined }
         : { name, on: false, size: 44, filled: false, under: name },
     ),
   )
 })
 
-test("those chosen in another row count as well", () => {
-  expect(buttons(row("cirey", "somebody else")).map((b) => b.size)).toEqual([44, 84, 44, 44, 44])
-})
-
-test("whoever cannot come is dimmed and can still be pressed", () => {
-  const page = html(
-    <Choice
-      label="Or a coding agent"
-      people={[{ id: "codex", name: "Codex", hue: 160, mark: <svg /> }, people[0]!]}
-      chosen={["ferney"]}
-      barred={(id) => id === "codex"}
-      portrait={() => ({ current: null })}
-      choose={() => {}}
-    />,
-  )
-  const [codex, ferney] = page.match(/<button.*?<\/button>/g)!
-  expect(codex).toContain('aria-disabled="true"')
-  expect(codex).not.toContain(" disabled")
-  expect(codex).toContain("opacity-45")
-  expect(codex).toContain("<svg")
-  expect(ferney).not.toContain("aria-disabled")
-  expect(ferney).not.toContain("opacity-45")
+test("one who is chosen in another row counts as well", () => {
+  expect(buttons(row("somebody else")).map((b) => b.size)).toEqual([44, 44, 44, 44, 44])
 })
