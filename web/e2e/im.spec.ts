@@ -176,7 +176,7 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   expect(there.sent.join()).not.toMatch(/brief|I will be/)
 
   // Blocked, she is not answered, and there is nowhere to whisper.
-  await page.getByRole("button", { name: "Permission: Allowed" }).click()
+  await page.getByRole("button", { name: "About Mira" }).click()
   await dialog.getByRole("button", { name: "Block", exact: true }).click()
   await expect(dialog.getByText(/^Mira is blocked/)).toBeVisible()
   await page.keyboard.press("Escape")
@@ -201,7 +201,8 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
     { calls: [["say", { text: "Hello, Omar." }]] },
   )
   there.write("Hello from Omar.", undefined, undefined, omar)
-  await expect(row(page, "Omar")).toContainText("Allowed by default")
+  await expect(row(page, "Omar")).toContainText("Telegram")
+  await expect(row(page, "Omar")).not.toContainText("llowed")
   await expect(row(page, "Omar")).toContainText("2 unread")
   await row(page, "Omar").click()
   await expect(said(page, "Hello, Omar.")).toBeVisible()

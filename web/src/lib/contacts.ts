@@ -71,12 +71,9 @@ export const useRules = (agentId: string) =>
     onSettled: refresh,
   })
 
-/** Whether somebody may talk with the agent, and who decided that, in a word. */
-export function accessText({ access, open }: Pick<Contact, "access" | "open">) {
-  if (access === Access.BLOCKED) return m.contact_blocked()
-  if (access === Access.ALLOWED) return m.contact_allowed()
-  return open ? m.contact_allowed_default() : m.contact_refused_default()
-}
+/** Why somebody may not talk with the agent, in a word. */
+export const refusedText = ({ access }: Pick<Contact, "access">) =>
+  access === Access.BLOCKED ? m.contact_blocked() : m.contact_refused_default()
 
 /** What an account is called, so that it is not taken for another. */
 export const accountOf = (contact: Contact) =>

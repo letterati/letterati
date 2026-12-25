@@ -16,7 +16,14 @@ import {
 import { Composer } from "@/composer"
 import { Conversation, Replaced, Trouble } from "@/conversation"
 import { standingOf } from "@/lib/agents"
-import { accessText, accountOf, useAccess, useContact, useContacts, useRules } from "@/lib/contacts"
+import {
+  accountOf,
+  refusedText,
+  useAccess,
+  useContact,
+  useContacts,
+  useRules,
+} from "@/lib/contacts"
 import { platformName, usePlatforms } from "@/lib/im"
 import { opens } from "@/lib/presence"
 import { say } from "@/lib/talk"
@@ -311,7 +318,7 @@ function People({
   )
 }
 
-/** Who it is, where they write, and what was decided on them. */
+/** Who it is, where they write, and of those who may not why they may not. */
 const Row = ({ contact, leave }: { contact: Contact; leave(): void }) => (
   <Link
     to="/agents/$agentId/contacts/$contactId"
@@ -323,7 +330,8 @@ const Row = ({ contact, leave }: { contact: Contact; leave(): void }) => (
     <span className="grid min-w-0 flex-1 gap-0.5">
       <span className="truncate">{contact.name}</span>
       <span className="caption truncate text-muted-foreground">
-        {platformName(contact.platform)} · {accessText(contact)}
+        {platformName(contact.platform)}
+        {!contact.open && ` · ${refusedText(contact)}`}
       </span>
     </span>
     <Unread count={contact.unread} />
@@ -375,13 +383,11 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
       back={{ to: "/agents/$agentId/contacts", params: { agentId: agent.id } }}
       head={
         <>
-          <Seal name={name} size={30} />
-          <h1 className="ui-strong min-w-0 truncate">{name}</h1>
+          <About agent={agent} contact={contact} asked={asked} ask={setAsked} />
           <span className="label min-w-0 flex-1 truncate text-muted-foreground">
             {platformName(contact.platform)}
           </span>
           {(workingSince || next) && <Stop id={id} />}
-          <AccessDialog agent={agent} contact={contact} asked={asked} ask={setAsked} />
         </>
       }
       status={status}
@@ -440,9 +446,10 @@ function standing({ name, open, access }: Contact, { name: agent }: Agent) {
     : m.contact_is_shut({ name, agent })
 }
 
-/** Whether somebody may talk with the agent, and the button that opens it. Letting
- * them in is asked once more, by their account; the other way it is not. */
-function AccessDialog({
+/** The portrait and the name of somebody, which open who it is and whether they may
+ * talk with the agent. Letting them in is asked once more, by their account; the other
+ * way it is not. */
+function About({
   agent,
   contact,
   asked,
@@ -457,7 +464,7 @@ function AccessDialog({
   const label = useId()
   const [shown, setShown] = useState(false)
   const set = useAccess(contact.id)
-  const { access, open } = contact
+  const { name, handle, access, open } = contact
   const byDefault = useContacts(contact.agentId).data?.rules?.open
   const change = (to: Access) => set.mutate(to, { onSuccess: () => ask(undefined) })
   const names = {
@@ -473,26 +480,27 @@ function AccessDialog({
         if (!to) ask(undefined)
       }}
     >
-      <DialogTrigger
-        render={
-          <Button
-            variant="ghost"
-            aria-label={m.contact_access_is({ access: accessText(contact) })}
-            className="-mr-2 px-2 max-md:h-11"
-          />
-        }
-      >
-        {accessText(contact)}
-      </DialogTrigger>
+      <h1 className="-ml-2 min-w-0">
+        <DialogTrigger
+          render={
+            <Button
+              variant="ghost"
+              aria-label={m.contact_about({ name })}
+              className="h-10 max-w-full justify-start gap-2.5 px-2 max-md:h-11"
+            />
+          }
+        >
+          <Seal name={name} size={30} />
+          <span className="ui-strong truncate">{name}</span>
+        </DialogTrigger>
+      </h1>
       <DialogContent
         showCloseButton={false}
         className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto sm:max-w-md"
       >
-        <DialogTitle id={label} className="ui-strong pr-10">
-          {m.contact_access()}
-        </DialogTitle>
-        <DialogDescription className="ui -mt-2 wrap-anywhere text-muted-foreground">
-          {accountOf(contact)}
+        <DialogTitle className="ui-strong pr-10 wrap-anywhere">{name}</DialogTitle>
+        <DialogDescription className="ui -mt-3 wrap-anywhere text-muted-foreground">
+          {[handle && `@${handle}`, platformName(contact.platform)].filter(Boolean).join(" · ")}
         </DialogDescription>
         <DialogClose
           render={
@@ -506,6 +514,9 @@ function AccessDialog({
         >
           <X />
         </DialogClose>
+        <p id={label} className="ui">
+          {m.contact_access()}
+        </p>
         <Choose
           label={label}
           value={String(asked ?? access)}
