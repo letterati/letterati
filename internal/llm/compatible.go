@@ -220,15 +220,12 @@ func tried(ctx context.Context, t Target, err error) error {
 		return &Error{Kind: KindUnavailable, Provider: t.Provider, Err: errors.New("no answer within " + tryTimeout.String())}
 	}
 	if e, ok := errors.AsType[*Error](err); ok && e.Status >= 400 && e.Kind != KindAuth && e.Kind != KindLimit && e.Kind != KindRateLimited {
-		// They have no common way to say either.
+		// Nothing else can be wrong with this request, so less will do to tell.
 		said := strings.ToLower(e.Error())
-		has := func(any ...string) bool {
-			return slices.ContainsFunc(any, func(s string) bool { return strings.Contains(said, s) })
-		}
 		switch {
-		case has("model") && has("not found", "not_found", "not exist", "no such model", "unknown model", "invalid model"):
+		case namesNoModel(said):
 			e.Kind = KindNoModel
-		case has("tool"):
+		case strings.Contains(said, "tool"):
 			e.Kind = KindNoTools
 		case e.Status == http.StatusNotFound:
 			e.Kind = KindNoModel

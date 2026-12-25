@@ -40,6 +40,7 @@ const (
 type Step struct {
 	Provider  string          `json:"provider"`
 	Model     string          `json:"model"`
+	For       *Absent         `json:"for,omitempty"`
 	Text      string          `json:"text,omitempty"`
 	Reasoning []llm.Reasoning `json:"reasoning,omitempty"`
 	Calls     []llm.ToolCall  `json:"calls,omitempty"`
@@ -51,6 +52,14 @@ type Step struct {
 	Now    string    `json:"now,omitempty"`
 	Usage  llm.Usage `json:"usage"`
 	TookMS int64     `json:"took_ms"`
+}
+
+// Absent is the model that another one answered for, and why it did not itself.
+type Absent struct {
+	// Provider and Model are empty when no model was chosen.
+	Provider string        `json:"provider,omitempty"`
+	Model    string        `json:"model,omitempty"`
+	Kind     llm.ErrorKind `json:"kind"`
 }
 
 // Result answers a call of the step before it.
@@ -82,6 +91,7 @@ type Summary struct {
 	TZ       string    `json:"tz,omitempty"`
 	Provider string    `json:"provider"`
 	Model    string    `json:"model"`
+	For      *Absent   `json:"for,omitempty"`
 	Usage    llm.Usage `json:"usage"`
 	TookMS   int64     `json:"took_ms"`
 }

@@ -22,7 +22,7 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 	}
 	plain := map[string]any{"chat_id": m.To, "text": m.Text}
 	if m.System {
-		plain["text"] = "<b>⚙️ System</b>\n<blockquote>" + html.EscapeString(m.Text) + "</blockquote>"
+		plain["text"] = "<b>Letterati</b>\n<blockquote>" + html.EscapeString(m.Text) + "</blockquote>"
 		plain["parse_mode"] = "HTML"
 		// Telegram makes links of file names such as notes.md, and would show
 		// whatever site there is.

@@ -102,7 +102,7 @@ func TestWhoSearches(t *testing.T) {
 	s, agent := service(t, pool), uuid.New()
 	searches := func(when string, want llm.Target) {
 		t.Helper()
-		if got, err := s.SearchTarget(ctx, agent); err != nil || got != want {
+		if got, _, err := s.SearchTarget(ctx, agent); err != nil || got != want {
 			t.Errorf("%s: %v searches, not %v (%v)", when, got, want, err)
 		}
 	}

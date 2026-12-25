@@ -100,7 +100,7 @@ test("the settings lead to the administration, and that leads back", async ({ pa
   await open("Spaces")
   await expect(page.getByText("A Space is a place for your agents")).toBeVisible()
   await back()
-  await open("Core")
+  await open("About Letterati")
   await expect(page.getByText("Connected", { exact: true })).toBeVisible()
   await expect(page.getByText("Running since")).toBeVisible()
   await expect(page.getByText("Database migration")).toBeVisible()

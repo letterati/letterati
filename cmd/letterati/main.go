@@ -23,7 +23,6 @@ import (
 	"time"
 	_ "time/tzdata" // the image has no zone data of its own
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/letterati/letterati/internal/agents"
@@ -219,11 +218,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	scans := lark.NewScans(larks, messaging, log)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
-		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
-			return providers.Target(ctx, agent, models.Chat)
-		},
-		Searcher: providers.SearchTarget,
-		Spaces:   tools, Coding: coding, IM: messaging, Files: attached, Sees: providers.Sees,
+		Line: providers.Line, Outages: providers.Outages, Searcher: providers.SearchTarget,
+		Spaces: tools, Coding: coding, IM: messaging, Files: attached, Sees: providers.Sees,
 	})
 	var awake sync.WaitGroup
 	defer func() {
@@ -280,7 +276,7 @@ func loginCode(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		code, err = owner.IssueCode(ctx, auth.CodeTTL)
 	}
 	if missing(err) {
-		return errors.New("the core has not set up this database yet: is it running?")
+		return errors.New("this database is not set up yet: is Letterati running?")
 	}
 	if err != nil {
 		return err

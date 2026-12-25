@@ -66,6 +66,18 @@ func (q *Queries) ClearProblemsOfAgent(ctx context.Context, personID uuid.UUID) 
 	return err
 }
 
+const clearStandIns = `-- name: ClearStandIns :execrows
+UPDATE members SET stand_in = NULL WHERE stand_in IS NOT NULL
+`
+
+func (q *Queries) ClearStandIns(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, clearStandIns)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createConversation = `-- name: CreateConversation :exec
 INSERT INTO conversations (id, created_at) VALUES ($1, $2)
 `
@@ -156,7 +168,7 @@ func (q *Queries) ForgetTimeline(ctx context.Context, agentID uuid.UUID) error {
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT person_id, main_conversation_id, about, user_name, language, hue, awake_at, im_platform, dormant_since, goodbye_at FROM agents WHERE person_id = $1
+SELECT person_id, main_conversation_id, about, user_name, language, hue, awake_at, im_platform, dormant_since, goodbye_at, own_backups FROM agents WHERE person_id = $1
 `
 
 func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, error) {
@@ -173,12 +185,13 @@ func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, erro
 		&i.ImPlatform,
 		&i.DormantSince,
 		&i.GoodbyeAt,
+		&i.OwnBackups,
 	)
 	return i, err
 }
 
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, m.conversation_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.own_backups, m.conversation_id, m.problem,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
 JOIN agents a ON a.person_id = m.person_id
@@ -212,6 +225,7 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Agent.ImPlatform,
 		&i.Agent.DormantSince,
 		&i.Agent.GoodbyeAt,
+		&i.Agent.OwnBackups,
 		&i.ConversationID,
 		&i.Problem,
 		&i.Version,
@@ -236,7 +250,7 @@ func (q *Queries) GoodbyeWords(ctx context.Context, memberID uuid.UUID) (string,
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, m.id AS member_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.own_backups, m.id AS member_id, m.problem, m.stand_in,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version, own.provider AS own_provider, own.model AS own_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
@@ -255,6 +269,7 @@ type ListAgentsRow struct {
 	Agent       Agent
 	MemberID    uuid.UUID
 	Problem     []byte
+	StandIn     []byte
 	Version     int32
 	OwnProvider *string
 	OwnModel    *string
@@ -287,8 +302,10 @@ func (q *Queries) ListAgents(ctx context.Context, usage string) ([]ListAgentsRow
 			&i.Agent.ImPlatform,
 			&i.Agent.DormantSince,
 			&i.Agent.GoodbyeAt,
+			&i.Agent.OwnBackups,
 			&i.MemberID,
 			&i.Problem,
+			&i.StandIn,
 			&i.Version,
 			&i.OwnProvider,
 			&i.OwnModel,
@@ -382,7 +399,7 @@ const membersOf = `-- name: MembersOf :many
 SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
     COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL AND a.goodbye_at IS NULL OR c.space_id IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL)::boolean AS dormant,
-    COALESCE(c.vendor, '')::text AS vendor, m.problem
+    COALESCE(c.vendor, '')::text AS vendor, m.problem, m.stand_in
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
@@ -401,6 +418,7 @@ type MembersOfRow struct {
 	Dormant        bool
 	Vendor         string
 	Problem        []byte
+	StandIn        []byte
 }
 
 // Everybody who is or was in some conversations, in the order they came; those
@@ -427,6 +445,7 @@ func (q *Queries) MembersOf(ctx context.Context, ids []uuid.UUID) ([]MembersOfRo
 			&i.Dormant,
 			&i.Vendor,
 			&i.Problem,
+			&i.StandIn,
 		); err != nil {
 			return nil, err
 		}
@@ -647,5 +666,19 @@ type SetProblemParams struct {
 
 func (q *Queries) SetProblem(ctx context.Context, arg SetProblemParams) error {
 	_, err := q.db.Exec(ctx, setProblem, arg.Problem, arg.MemberID)
+	return err
+}
+
+const setStandIn = `-- name: SetStandIn :exec
+UPDATE members SET stand_in = $1 WHERE id = $2 AND stand_in IS DISTINCT FROM $1::jsonb
+`
+
+type SetStandInParams struct {
+	StandIn  []byte
+	MemberID uuid.UUID
+}
+
+func (q *Queries) SetStandIn(ctx context.Context, arg SetStandInParams) error {
+	_, err := q.db.Exec(ctx, setStandIn, arg.StandIn, arg.MemberID)
 	return err
 }

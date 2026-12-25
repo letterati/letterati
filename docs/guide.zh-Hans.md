@@ -17,7 +17,7 @@ docker compose up -d
 
 ## 备份和恢复
 
-备份时只需要停下 core，免得两份数据之间又进来消息或文件。
+备份时只需要停下 `core` 这个服务，免得两份数据之间又进来消息或文件。
 
 ```sh
 mkdir -m 700 backup
@@ -45,7 +45,7 @@ Agent 会在那里重新得到容器，里面是空的；容器里的东西和�
 
 ## 模型
 
-写第一封信时就能连接，也可以到“设置 → 管理后台 → 模型”里连接：可以用 ChatGPT 订阅，可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥，也可以填地址连接任何兼容 OpenAI Chat Completions API 的服务，比如 Ollama、vLLM 或 DeepSeek。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。只要有来自 ChatGPT、OpenAI、Gemini 或 OpenRouter 的模型，Agent 不需要 Space 也能搜索网页：用你在同一页“搜索”里选的模型，没有选就用它自己对话的那个。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
+写第一封信时就能连接，也可以到“设置 → 管理后台 → 模型”里连接：可以用 ChatGPT 订阅，可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥，也可以填地址连接任何兼容 OpenAI Chat Completions API 的服务，比如 Ollama、vLLM 或 DeepSeek。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。只要有来自 ChatGPT、OpenAI、Gemini 或 OpenRouter 的模型，Agent 不需要 Space 也能搜索网页：用你在同一页“搜索”里选的模型，没有选就用它自己对话的那个。在“备用模型”里可以按顺序列出最多五个别的模型。Agent 的模型连不上、密钥失效或额度用完时，就由下一个接着对话，内容也会发给它的服务商；没有列出的，永远收不到。在管理后台 Agent 的页面上，可以给它单独列，也可以不用备用。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
 
 ## 说话
 
@@ -61,8 +61,8 @@ Agent 会在那里重新得到容器，里面是空的；容器里的东西和�
 
 Agent 会随第一封信得到一台自己的机器，不想给可以关掉：它是这台电脑上的一个容器，常用的工具都装好了，Agent 在里面想做什么都行。到“设置 → 管理后台 → Space”里可以再新建，也可以通过 SSH 连接 Linux 机器，或者在 [Kibotos Cloud](#kibotos-cloud) 里新建。把哪些交给一个 Agent，在它的页面上设置，点对话上方它的名字就能打开。容器会一直用创建时的镜像，直到你在“Space”里重建它。想用新的镜像，先在 [`letterati.toml`](../letterati.toml) 的 `[machines]` 下写上新的版本号，再执行 `docker compose restart keeper`。
 
-- 拿到 Docker 的 socket 就等于拿到这台电脑的 root。只有一个很小的服务 `keeper` 有它，核心没有。不想要容器，就从 [`compose.yaml`](../compose.yaml) 里去掉这个服务，再执行 `docker compose up -d --remove-orphans` 和 `docker compose restart core`，其他功能不受影响。
-- 容器和这台电脑共用内核，隔离不如虚拟机。它连不到核心和数据库，但能上网，也可能连到你的局域网。想隔得更远，就连接一台放在别处的机器。
+- 拿到 Docker 的 socket 就等于拿到这台电脑的 root。只有一个很小的服务 `keeper` 有它，Letterati 的其他部分没有。不想要容器，就从 [`compose.yaml`](../compose.yaml) 里去掉这个服务，再执行 `docker compose up -d --remove-orphans` 和 `docker compose restart core`，其他功能不受影响。
+- 容器和这台电脑共用内核，隔离不如虚拟机。它连不到 Letterati 和数据库，但能上网，也可能连到你的局域网。想隔得更远，就连接一台放在别处的机器。
 - `docker compose down` 不会停掉这些容器，免得里面正在做的事丢掉。在那之后，下面的命令会停止并删除它们，连同里面的一切：
 
 ```sh

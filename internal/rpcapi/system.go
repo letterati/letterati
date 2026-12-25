@@ -65,8 +65,12 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 		*last = found[len(found)-1].ID
 	}
 	res := &letterativ1.WatchResponse{Version: s.Version, Migration: s.Migration, StartedAt: timestamppb.New(s.StartedAt), LastEvent: *last, Spaces: s.Spaces.Revision(), Im: s.IM.Revision(), Sound: sound, MaxFileSize: s.Files.Max}
+	backups, err := s.Models.Backups(ctx)
+	if err != nil {
+		return err
+	}
 	for _, a := range list {
-		res.Agents = append(res.Agents, s.agent(a))
+		res.Agents = append(res.Agents, s.agent(a, backups.Own[a.ID]))
 	}
 	if res.Rooms, err = s.rooms(ctx, false); err != nil {
 		return err

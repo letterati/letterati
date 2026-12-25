@@ -1,7 +1,7 @@
 import { Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowLeft, Box, HardDrive, Server } from "lucide-react"
+import { ArrowLeft, Box, HardDrive, Info } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { isParted, useAgents } from "@/lib/agents"
@@ -12,7 +12,7 @@ import { row, SideOf } from "@/side"
 const shared = [
   { to: "/admin/models", icon: Box, name: m.models_title },
   { to: "/admin/spaces", icon: HardDrive, name: m.spaces_title },
-  { to: "/admin/core", icon: Server, name: m.core_title },
+  { to: "/admin/core", icon: Info, name: m.core_title },
 ] as const
 
 /** First each agent, with all that is its own, and then what is there for all of

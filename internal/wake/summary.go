@@ -30,10 +30,6 @@ func (w *wake) limits() (most, keep int) {
 // latest of what was said as it was. A core that stops before that is written
 // has changed nothing, and asks again.
 func (w *wake) fit() error {
-	// Another model may have been chosen since the last step.
-	if _, err := w.target(); err != nil {
-		return err
-	}
 	size, err := w.size()
 	most, latest := w.limits()
 	if err != nil || w.tried || size <= most {
@@ -64,7 +60,7 @@ func (w *wake) fit() error {
 		w.r.Log.Warn("the agent wrote no summary; its context goes on", "agent", w.agent.ID, "model", res.target.String(), "tokens", size)
 		return nil
 	}
-	s := timeline.Summary{Text: text, TZ: w.zone, Provider: res.target.Provider, Model: res.target.Model, Usage: res.Usage, TookMS: res.took.Milliseconds()}
+	s := timeline.Summary{Text: text, TZ: w.zone, Provider: res.target.Provider, Model: res.target.Model, For: w.insteadOf(), Usage: res.Usage, TookMS: res.took.Milliseconds()}
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
 		if err := w.replace(tx, t, s, kept); err != nil {
 			return err

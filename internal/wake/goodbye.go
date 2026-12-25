@@ -11,7 +11,6 @@ import (
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
-	"github.com/letterati/letterati/internal/llm"
 )
 
 // callGoodbyes ends the goodbyes that have had their time, and returns when to look
@@ -37,13 +36,13 @@ func (r *Runner) callGoodbyes(ctx context.Context) (time.Duration, error) {
 
 // saidGoodbye has an agent and the user part if the wake that has just ended was
 // its goodbye: when it rests, or when it failed for a reason that does not pass by
-// itself. With any other it is tried again, as long as there is time. It reports
+// itself with any of its models. With any other it is tried again, as long as there is
+// time. It reports
 // whether they have parted.
 func (r *Runner) saidGoodbye(ctx context.Context, member uuid.UUID, failed error) (bool, error) {
 	why := agents.Rested
 	if failed != nil {
-		e, ok := errors.AsType[*llm.Error](failed)
-		if !ok || e.Kind == llm.KindUnknown || e.Kind == llm.KindUnavailable || e.Kind == llm.KindRateLimited {
+		if passes(failed) {
 			return false, nil
 		}
 		why = agents.Unable

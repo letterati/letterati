@@ -12,6 +12,76 @@ import (
 	"github.com/google/uuid"
 )
 
+const addBackup = `-- name: AddBackup :exec
+INSERT INTO backups (agent_id, place, provider, model) VALUES ($1, $2, $3, $4)
+`
+
+type AddBackupParams struct {
+	AgentID  *uuid.UUID
+	Place    int32
+	Provider string
+	Model    string
+}
+
+func (q *Queries) AddBackup(ctx context.Context, arg AddBackupParams) error {
+	_, err := q.db.Exec(ctx, addBackup,
+		arg.AgentID,
+		arg.Place,
+		arg.Provider,
+		arg.Model,
+	)
+	return err
+}
+
+const backupsOf = `-- name: BackupsOf :many
+SELECT b.provider, b.model, COALESCE(l.listed, 0)::integer AS listed, COALESCE(l.said, 0)::integer AS said
+FROM backups b LEFT JOIN model_lengths l ON l.provider = b.provider AND l.model = b.model
+WHERE b.agent_id IS NOT DISTINCT FROM (SELECT a.person_id FROM agents a WHERE a.person_id = $1 AND a.own_backups)
+ORDER BY b.place
+`
+
+type BackupsOfRow struct {
+	Provider string
+	Model    string
+	Listed   int32
+	Said     int32
+}
+
+// An agent's own, or those of all when it has no list of its own.
+func (q *Queries) BackupsOf(ctx context.Context, agentID uuid.UUID) ([]BackupsOfRow, error) {
+	rows, err := q.db.Query(ctx, backupsOf, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BackupsOfRow
+	for rows.Next() {
+		var i BackupsOfRow
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Model,
+			&i.Listed,
+			&i.Said,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearBackups = `-- name: ClearBackups :exec
+DELETE FROM backups WHERE agent_id IS NOT DISTINCT FROM $1::uuid
+`
+
+func (q *Queries) ClearBackups(ctx context.Context, agentID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearBackups, agentID)
+	return err
+}
+
 const deleteOwnUsage = `-- name: DeleteOwnUsage :exec
 DELETE FROM agent_usages WHERE agent_id = $1 AND usage = $2
 `
@@ -125,6 +195,36 @@ func (q *Queries) GetTarget(ctx context.Context, arg GetTargetParams) (GetTarget
 		&i.Said,
 	)
 	return i, err
+}
+
+const listBackups = `-- name: ListBackups :many
+SELECT agent_id, place, provider, model FROM backups ORDER BY agent_id NULLS FIRST, place
+`
+
+// All lists, that of all agents first.
+func (q *Queries) ListBackups(ctx context.Context) ([]Backup, error) {
+	rows, err := q.db.Query(ctx, listBackups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Backup
+	for rows.Next() {
+		var i Backup
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Place,
+			&i.Provider,
+			&i.Model,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLengths = `-- name: ListLengths :many
@@ -366,4 +466,21 @@ type SetCredentialParams struct {
 func (q *Queries) SetCredential(ctx context.Context, arg SetCredentialParams) error {
 	_, err := q.db.Exec(ctx, setCredential, arg.Credential, arg.ID)
 	return err
+}
+
+const setOwnBackups = `-- name: SetOwnBackups :execrows
+UPDATE agents SET own_backups = $1 WHERE person_id = $2
+`
+
+type SetOwnBackupsParams struct {
+	Own      bool
+	PersonID uuid.UUID
+}
+
+func (q *Queries) SetOwnBackups(ctx context.Context, arg SetOwnBackupsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setOwnBackups, arg.Own, arg.PersonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

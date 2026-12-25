@@ -222,9 +222,9 @@ func TestWhatWasMissedComesOnce(t *testing.T) {
 	h.at("2026-12-27 18:00")
 	h.passed()
 	want := []string{
-		"[2026-12-23 Wed 18:00, reminder 2, which you set for yourself on 2026-12-23 Wed 17:00; not something Kim said]\n[It is 4 days late, since the core was not running when it was due, or you were paused.]\nKim wants tea now.",
+		"[2026-12-23 Wed 18:00, reminder 2, which you set for yourself on 2026-12-23 Wed 17:00; not something Kim said]\n[It is 4 days late, since Letterati was not running when it was due, or you were paused.]\nKim wants tea now.",
 		"[2026-12-24 Thu 08:00, reminder 3, which you set for yourself on 2026-12-23 Wed 17:00; not something Kim said]\n[It comes every day until 2026-12-29. Next: 2026-12-28 Mon 08:00. Once it is of no more use, cancel it.]\n" +
-			"[It is 3 days 10 h late, since the core was not running when it was due, or you were paused. What was missed does not come again.]\nWater the plants.",
+			"[It is 3 days 10 h late, since Letterati was not running when it was due, or you were paused. What was missed does not come again.]\nWater the plants.",
 	}
 	if got := h.heard("Ada"); !slices.Equal(got, want) {
 		t.Fatalf("Ada hears %q", got)

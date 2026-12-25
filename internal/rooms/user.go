@@ -459,6 +459,8 @@ type Member struct {
 	// Problem is why it cannot go on there, as internal/agents keeps it; nil
 	// when nothing is in its way.
 	Problem []byte
+	// StandIn is who answers there for a model that needs the user, kept there too.
+	StandIn []byte
 }
 
 // List returns the rooms, or those that are archived, with the latest talk
@@ -489,7 +491,7 @@ func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
 			}
 			p.members = append(p.members, m)
 			if m.Present && m.Kind == kindAgent {
-				out[i].Agents = append(out[i].Agents, Member{ID: m.ID, Agent: m.Who, Problem: m.Problem})
+				out[i].Agents = append(out[i].Agents, Member{ID: m.ID, Agent: m.Who, Problem: m.Problem, StandIn: m.StandIn})
 			}
 		}
 		if one := p.hears(); one != nil {

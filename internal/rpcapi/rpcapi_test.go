@@ -61,6 +61,8 @@ type core struct {
 	im    *im.Service
 	pages *presence.Service
 	ring  *bell.Bell
+	// models knows of outages, as a runner would tell it.
+	models *models.Service
 }
 
 func serve(t *testing.T) *core {
@@ -112,7 +114,7 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, spaces *space.Manager) *core {
 	mux.Handle("/broken"+rpcapi.FilesPath, http.StripPrefix("/broken", rpcapi.Files(o)))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk, pool, kept, bots, larks, scans, messaging, pages, ring}
+	return &core{srv, a, clk, pool, kept, bots, larks, scans, messaging, pages, ring, providers}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.

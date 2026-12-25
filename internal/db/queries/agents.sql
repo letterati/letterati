@@ -32,7 +32,7 @@ INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @co
 SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
     COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL AND a.goodbye_at IS NULL OR c.space_id IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL)::boolean AS dormant,
-    COALESCE(c.vendor, '')::text AS vendor, m.problem
+    COALESCE(c.vendor, '')::text AS vendor, m.problem, m.stand_in
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
@@ -64,7 +64,7 @@ SELECT * FROM agent_versions WHERE agent_id = @agent_id ORDER BY version DESC;
 -- name: ListAgents :many
 -- With the model each has of its own for a use, and how much of what was said
 -- in its main conversation the user has not read.
-SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem,
+SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem, m.stand_in,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version, own.provider AS own_provider, own.model AS own_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
@@ -122,6 +122,12 @@ ORDER BY e.id DESC LIMIT 1;
 
 -- name: SetProblem :exec
 UPDATE members SET problem = @problem WHERE id = @member_id;
+
+-- name: SetStandIn :exec
+UPDATE members SET stand_in = sqlc.narg(stand_in) WHERE id = @member_id AND stand_in IS DISTINCT FROM sqlc.narg(stand_in)::jsonb;
+
+-- name: ClearStandIns :execrows
+UPDATE members SET stand_in = NULL WHERE stand_in IS NOT NULL;
 
 -- name: ClearProblem :execrows
 UPDATE members SET problem = NULL WHERE id = @member_id AND problem IS NOT NULL;

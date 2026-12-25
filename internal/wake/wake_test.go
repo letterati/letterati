@@ -24,6 +24,7 @@ import (
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
@@ -95,6 +96,10 @@ type world struct {
 	script []reply
 	asked  []llm.Request
 	target llm.Target
+	// backups are asked after target, and outages what is known of all of them; nil
+	// for what the runner itself knows.
+	backups []llm.Target
+	outages *models.Outages
 	// searcher is the model that searches the web, if there is one.
 	searcher llm.Target
 	// others are what the model does as the agents that have a target of
@@ -166,22 +171,26 @@ func (w *world) run() {
 	}
 	w.runner = wake.New(wake.Options{
 		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
-		Searcher: func(context.Context, uuid.UUID) (llm.Target, error) {
+		Outages: w.outages,
+		Searcher: func(context.Context, uuid.UUID) (llm.Target, bool, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			return w.searcher, nil
+			if w.searcher.Provider == "" && w.target.Searches() && len(w.backups) > 0 {
+				return w.target, false, nil
+			}
+			return w.searcher, true, nil
 		},
 		Sees: func(context.Context, llm.Target) bool { return !w.blind },
-		Target: func(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
+		Line: func(ctx context.Context, agent uuid.UUID) ([]llm.Target, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			list, err := w.agents.List(ctx)
 			for _, a := range list {
 				if a.ID == agent && w.others[a.Name] != nil {
-					return llm.Target{Provider: "openai", Model: a.Name}, nil
+					return []llm.Target{{Provider: "openai", Model: a.Name}}, nil
 				}
 			}
-			return w.target, err
+			return append([]llm.Target{w.target}, w.backups...), err
 		},
 	})
 	var running sync.WaitGroup
@@ -646,7 +655,7 @@ func TestAConversationWithASmallModel(t *testing.T) {
 	// As long as a message may be: more than it takes at all.
 	says("开头。" + strings.Repeat("长", 49_990) + "结尾。")
 	long := all(w.asked[len(w.asked)-1])
-	if !strings.Contains(long, "开头。") || !strings.Contains(long, "结尾。") || !strings.Contains(long, "The core left something out here") {
+	if !strings.Contains(long, "开头。") || !strings.Contains(long, "结尾。") || !strings.Contains(long, "Letterati left something out here") {
 		t.Errorf("it sees %.3000s", long)
 	}
 	says("Thank you.")

@@ -174,7 +174,7 @@ func said(a *larktest.App) string {
 func TestFromACodeToAnAnswer(t *testing.T) {
 	h := newHouse(t)
 	ada, bea := h.scan(h.ada, larktest.Feishu), h.scan(h.bea, larktest.Lark)
-	if got := ada.Sent()[0].Text(); !strings.HasPrefix(got, "⚙️ System: Paired with Ada.") {
+	if got := ada.Sent()[0].Text(); !strings.HasPrefix(got, "Letterati: Paired with Ada.") {
 		t.Errorf("told %s", got)
 	}
 	ada.Write("Hello, Ada.")
