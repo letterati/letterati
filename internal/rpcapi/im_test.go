@@ -206,7 +206,7 @@ func TestABotOnLark(t *testing.T) {
 	app := c.larks.Agree(larktest.Lark)
 	ends(func(p *letterativ1.IMPlatform) bool { return p.GetAccount().GetPairedAt() != nil && p.GetScan() == nil })
 	p, _ := look()
-	if a := p.GetAccount(); a.GetName() != app.Name || a.GetPeer() == nil || a.GetPeer().GetName()+a.GetPeer().GetHandle() != "" {
+	if a := p.GetAccount(); p.GetName() != "Lark" || a.GetName() != app.Name || a.GetPeer() == nil || a.GetPeer().GetName()+a.GetPeer().GetHandle() != "" {
 		t.Errorf("%v", a)
 	}
 	if err := chooses("telegram"); connect.CodeOf(err) != connect.CodeNotFound {

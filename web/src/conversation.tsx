@@ -23,7 +23,7 @@ import { Elapsed, Late } from "@/elapsed"
 import { Files } from "@/files"
 import { Written } from "@/letter"
 import { api } from "@/lib/agents"
-import { useUndelivered } from "@/lib/im"
+import { platformName, useUndelivered } from "@/lib/im"
 import { type Line, lines, turnOf, viaOf } from "@/lib/lines"
 import type { Person } from "@/lib/mention"
 import { explain } from "@/lib/models"
@@ -446,7 +446,7 @@ function Row({
         {...(own ? {} : { from: who(line.by), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
         date={dated ? when(line.at) : undefined}
-        via={viaOf(line)}
+        via={platformName(viaOf(line))}
         state={state}
       >
         {event?.body.case === "letter" ? (
@@ -460,7 +460,9 @@ function Row({
         <Files files={line.files} />
       </Message>
       {sent?.gone && <p className="ui mt-1 text-right text-stuck">{m.files_gone()}</p>}
-      {undelivered && <NotThere all={undelivered} platform={viaOf(line)} at={line.at} />}
+      {undelivered && (
+        <NotThere all={undelivered} platform={platformName(viaOf(line))} at={line.at} />
+      )}
       {sent?.failed && (
         <div className="mt-1 flex justify-end gap-1">
           <Button

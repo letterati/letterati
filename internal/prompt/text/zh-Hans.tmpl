@@ -96,7 +96,8 @@
 
 {{.Sign}}{{end}}{{end}}
 
-{{define "message"}}[{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{plain .Name}}{{end}}]{{template "files" .}}{{if .Text}}
+{{define "platform"}}{{if eq . "Feishu"}}飞书{{else}}{{plain .}}{{end}}{{end}}
+{{define "message"}}[{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}]{{template "files" .}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
 {{define "file"}}文件 {{.Number}}：{{plain .Name}}，{{template "file_kind" .}}{{end}}
@@ -111,7 +112,7 @@
 
 {{template "user" .}}给你接了 bot，你们也可以在 IM 上说话。下面是这段上下文开始时的情形，后来的变化会在对话里告诉你。
 {{- range .Platforms}}
-- {{plain .Name}}：你的 bot 是 {{.Account.Bot}}，{{if .Account.Peer}}已经和{{template "user" $}}配对{{with .Account.User}}，用的账号是 {{.}}{{end}}{{else}}{{template "user" $}}还没有和它配对，两边的话都过不去{{end}}。
+- {{template "platform" .Name}}：你的 bot 是 {{.Account.Bot}}，{{if .Account.Peer}}已经和{{template "user" $}}配对{{with .Account.User}}，用的账号是 {{.}}{{end}}{{else}}{{template "user" $}}还没有和它配对，两边的话都过不去{{end}}。
 {{- end}}
 
 {{template "messaging_rules" .}}{{end}}
@@ -121,12 +122,12 @@
 - 图片和文件两边也都能传。对平台来说太大的文件只在网页上，核心会在那边写明。你说的有哪些没有送到，会告诉你。聊天室里说的只在网页上。{{end}}
 
 {{define "im"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
-{{with .IM}}{{if eq .What "connected"}}你在 {{plain .Via.Name}} 上有 bot 了：{{.Bot}}，以后{{template "user" $}}也可以在那边和你说话。{{template "user" $}}还没有和它配对，在那之前两边的话都过不去。
-{{- else if eq .What "paired"}}{{template "user" $}}在 {{plain .Via.Name}} 上和你的 bot {{.Bot}} 配对了{{with .User}}，用的账号是 {{.}}{{end}}，以后也可以在那边和你说话。{{template "messaging_rules" $}}
-{{- else if eq .What "unpaired"}}{{template "user" $}}在 {{plain .Via.Name}} 上和你的 bot {{.Bot}} 解除了配对，那边的话过不来，也发不过去了。
-{{- else if eq .What "disconnected"}}你在 {{plain .Via.Name}} 上的 bot {{.Bot}} 断开了，那边的话过不来，也发不过去了。
-{{- else}}{{if .File}}{{if eq .Reason "unknown"}}你发的一个文件，不确定有没有发到 {{plain .Via.Name}}{{else}}你发的一个文件没有发到 {{plain .Via.Name}}{{end}}：「{{plain .File}}」
-{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{plain .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{plain .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{template "im_reason" .}}{{if ne .Reason "gone"}}网页上有，但{{template "user" $}}可能还没看到。{{end}}要是现在还要紧，下次说话时再提。
+{{with .IM}}{{if eq .What "connected"}}你在 {{template "platform" .Via.Name}} 上有 bot 了：{{.Bot}}，以后{{template "user" $}}也可以在那边和你说话。{{template "user" $}}还没有和它配对，在那之前两边的话都过不去。
+{{- else if eq .What "paired"}}{{template "user" $}}在 {{template "platform" .Via.Name}} 上和你的 bot {{.Bot}} 配对了{{with .User}}，用的账号是 {{.}}{{end}}，以后也可以在那边和你说话。{{template "messaging_rules" $}}
+{{- else if eq .What "unpaired"}}{{template "user" $}}在 {{template "platform" .Via.Name}} 上和你的 bot {{.Bot}} 解除了配对，那边的话过不来，也发不过去了。
+{{- else if eq .What "disconnected"}}你在 {{template "platform" .Via.Name}} 上的 bot {{.Bot}} 断开了，那边的话过不来，也发不过去了。
+{{- else}}{{if .File}}{{if eq .Reason "unknown"}}你发的一个文件，不确定有没有发到 {{template "platform" .Via.Name}}{{else}}你发的一个文件没有发到 {{template "platform" .Via.Name}}{{end}}：「{{plain .File}}」
+{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{template "platform" .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{template "platform" .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{template "im_reason" .}}{{if ne .Reason "gone"}}网页上有，但{{template "user" $}}可能还没看到。{{end}}要是现在还要紧，下次说话时再提。
 {{- end}}{{if .Unsent}}你说过的话里还有 {{.Unsent}} 条没来得及发到那边，只在网页上。{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
 Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子，别的都没有了：装在家目录之外的、在那里改过的，还有当时在跑的程序。{{end}}
@@ -186,10 +187,10 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 {{define "say_unsent"}}没有说：文件都能发出去，消息才会发。{{end}}
 {{define "said"}}已经说了，{{template "user" .}}看得到。不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "said_where"}}{{with .Route}}
-{{- if .Via}}已经说了，{{if .Away}}{{template "user" $}}现在不在网页前，所以也正在发到 {{plain .Platform}}。{{else}}正在发到 {{plain .Platform}} 给{{template "user" $}}，网页上也有。{{end}}{{if $.Files}}{{plain .Platform}} 收不了{{range $f := $.Files}}「{{plain $f.Name}}」{{end}}，只在网页上，核心会在那边写明。{{end}}{{if .Stuck}}现在连不通 {{plain .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
+{{- if .Via}}已经说了，{{if .Away}}{{template "user" $}}现在不在网页前，所以也正在发到 {{template "platform" .Platform}}。{{else}}正在发到 {{template "platform" .Platform}} 给{{template "user" $}}，网页上也有。{{end}}{{if $.Files}}{{template "platform" .Platform}} 收不了{{range $f := $.Files}}「{{plain $f.Name}}」{{end}}，只在网页上，核心会在那边写明。{{end}}{{if .Stuck}}现在连不通 {{template "platform" .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
 {{- else if eq .Why "web"}}已经说了，只在网页上，{{template "user" $}}现在就在网页前。
-{{- else if eq .Why "unpaired"}}已经说了，只在网页上：{{template "user" $}}还没有和你在 {{plain .Platform}} 上的 bot 配对。
-{{- else}}已经说了，只在网页上：你在 {{plain .Platform}} 上已经没有 bot 了。
+{{- else if eq .Why "unpaired"}}已经说了，只在网页上：{{template "user" $}}还没有和你在 {{template "platform" .Platform}} 上的 bot 配对。
+{{- else}}已经说了，只在网页上：你在 {{template "platform" .Platform}} 上已经没有 bot 了。
 {{- end}}{{end}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_again"}}没有再说：这句话你刚才已经说了，{{template "user" .}}看得到。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_empty"}}没有说：text 是空的，或者太长。{{end}}
