@@ -167,7 +167,7 @@
   "skills_gone": "已删除的Skill",
   "skills_refused": "未收录的目录",
   "skills_since": "自{when}起",
-  "skills_files": "其他文件",
+  "skills_files": "文件",
   "skills_cut": "文件过大，仅显示开头部分。",
   "skills_deleted_here": "此版本为删除记录。",
   "skills_no_home": "此Agent没有独占的主Space，已保存的Skill不会同步，也不会提供给它。",

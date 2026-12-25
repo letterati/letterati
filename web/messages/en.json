@@ -167,7 +167,7 @@
   "skills_gone": "Deleted Skills",
   "skills_refused": "Directories not accepted",
   "skills_since": "Since {when}",
-  "skills_files": "Other files",
+  "skills_files": "Files",
   "skills_cut": "The file is too large. Only the beginning is shown.",
   "skills_deleted_here": "This version records the deletion.",
   "skills_no_home": "This agent has no main Space of its own. The Skills that are kept are not synchronized, and the agent is not given them.",

@@ -10,7 +10,9 @@ import { Fold } from "@/fold"
 import { transport } from "@/lib/core"
 import { address, sized } from "@/lib/files"
 import { locale } from "@/lib/look"
+import { body } from "@/lib/skill"
 import { when } from "@/lib/when"
+import { Article } from "@/markdown"
 import { Card, lineOf, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
 import {
@@ -166,8 +168,6 @@ function why({ reason, detail }: RefusedSkill, most: ListSkillsResponse) {
   }
 }
 
-const manifest = "SKILL.md"
-
 /** What is in a version. It never changes, so it is read once. */
 function Content({ agentId, of: { name, version } }: { agentId: string; of: Skill }) {
   const { data, error } = useQuery({
@@ -176,17 +176,21 @@ function Content({ agentId, of: { name, version } }: { agentId: string; of: Skil
     staleTime: Infinity,
   })
   if (!data) return error && <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
-  const others = data.files.filter((f) => f.path !== manifest || data.truncated)
+  const text = body(data.text)
   return (
     <>
-      <p className="ui px-4.5 py-3.5 wrap-anywhere whitespace-pre-wrap">{data.text}</p>
+      {text && (
+        <div className="px-4.5 py-3.5">
+          <Article>{text}</Article>
+        </div>
+      )}
       {data.truncated && (
         <p className="caption px-4.5 pb-3.5 text-muted-foreground">{m.skills_cut()}</p>
       )}
-      {others.length > 0 && (
+      {data.files.length > 0 && (
         <section aria-label={m.skills_files()} className="border-t">
           <h3 className="label px-4.5 pt-3 pb-1.5 text-muted-foreground">{m.skills_files()}</h3>
-          {others.map((f) => (
+          {data.files.map((f) => (
             <Saved key={f.path} file={f} />
           ))}
         </section>
@@ -220,7 +224,12 @@ function AllVersions({ agentId, latest: { name, version } }: { agentId: string; 
   return (
     <div className="pl-6">
       {data?.versions.map((v) => (
-        <Fold key={v.version} label={m.memory_version({ version: v.version })} at={v.at}>
+        <Fold
+          key={v.version}
+          label={m.memory_version({ version: v.version })}
+          note={v.deleted ? undefined : v.description}
+          at={v.at}
+        >
           {v.deleted ? (
             <p className="ui px-4.5 py-3.5 text-muted-foreground">{m.skills_deleted_here()}</p>
           ) : (
