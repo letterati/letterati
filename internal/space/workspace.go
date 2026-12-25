@@ -388,7 +388,7 @@ func (a Agent) Reach(ctx context.Context, space uuid.UUID) (State, error) {
 		state, starts := StateConnecting, true
 		if mc != nil {
 			state = mc.live.state
-			starts = mc.sleeps && (state == StateStopped || state == StateStarting || state == StatePreparing || state == StateConnecting)
+			starts = mc.starts()
 		}
 		a.m.mu.Unlock()
 		if !starts {

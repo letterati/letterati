@@ -331,7 +331,7 @@ func serve() error {
 	protocols := &http.Protocols{}
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
-	srv := &http.Server{Handler: mux, Protocols: protocols, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: forwarder(mux), Protocols: protocols, ReadHeaderTimeout: 10 * time.Second}
 
 	// Caught, not ignored: every command would inherit an ignored signal.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP)

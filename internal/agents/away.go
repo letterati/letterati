@@ -163,6 +163,14 @@ func part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, now time.Time) error 
 	if ended.Reminders, err = reminders.CancelAll(ctx, tx, agent, now); err != nil {
 		return err
 	}
+	// Also those in the Spaces that stay its own.
+	links, err := q.EndPortForwards(ctx, dbq.EndPortForwardsParams{AgentID: &agent})
+	if err != nil {
+		return fmt.Errorf("end the port forwards of agent %s: %w", agent, err)
+	}
+	for _, one := range links {
+		ended.Forwards = append(ended.Forwards, one.Name)
+	}
 	shared, err := q.DeleteSharedGrants(ctx, agent)
 	if err != nil {
 		return fmt.Errorf("take back what agent %s shares: %w", agent, err)

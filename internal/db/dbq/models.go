@@ -305,6 +305,24 @@ type Person struct {
 	CreatedAt time.Time
 }
 
+type PortForward struct {
+	ID        uuid.UUID
+	Name      string
+	SpaceID   uuid.UUID
+	AgentID   uuid.UUID
+	Port      *int32
+	Path      *string
+	Public    bool
+	CreatedAt time.Time
+}
+
+type PortForwardLogin struct {
+	TokenHash   []byte
+	ForwardID   uuid.UUID
+	SessionHash []byte
+	CreatedAt   time.Time
+}
+
 type Provider struct {
 	ID          string
 	Credential  []byte

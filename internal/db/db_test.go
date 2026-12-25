@@ -599,7 +599,7 @@ func TestChangedAgentsOnTheWayBack(t *testing.T) {
 		t.Errorf("one from before begins with %q, %v", first, err)
 	}
 	do(
-		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT k, k, '"+home+"', '"+member+"', '{}', now(), '' FROM unnest(ARRAY['message', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met']) k",
+		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT k, k, '"+home+"', '"+member+"', '{}', now(), '' FROM unnest(ARRAY['message', 'named', 'changed', 'forward', 'paused', 'resumed', 'goodbye', 'parted', 'met']) k",
 		"INSERT INTO deliveries (event_id, member_id, wakes) SELECT id, '"+member+"', false FROM events",
 		"UPDATE members SET read_event_id = (SELECT id FROM events WHERE kind = 'met')",
 	)

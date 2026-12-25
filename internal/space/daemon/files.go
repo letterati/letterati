@@ -80,23 +80,28 @@ func (s *service) ListDirectory(_ context.Context, req *connect.Request[spacev1.
 
 func notRegular(path string) error { return fmt.Errorf("%s is not a regular file", path) }
 
-// openRegular opens a file, and nothing that is none. What it says of the file is
-// of the very one it has opened.
+// openRegular opens a file, and nothing that is none.
 func openRegular(path string) (*os.File, fs.FileInfo, error) {
+	return openIf(path, fs.FileMode.IsRegular)
+}
+
+// openIf opens what is at a path if it is of the right kind. What it says of it is
+// of the very one it has opened.
+func openIf(path string, right func(fs.FileMode) bool) (*os.File, fs.FileInfo, error) {
 	// Before it is opened, since that alone may have an effect with a device. A
 	// pipe that took its place since is opened without waiting for its writer.
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	if !info.Mode().IsRegular() {
+	if !right(info.Mode()) {
 		return nil, nil, notRegular(path)
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // any file the user can read
 	if err != nil {
 		return nil, nil, err
 	}
-	if info, err = f.Stat(); err == nil && !info.Mode().IsRegular() {
+	if info, err = f.Stat(); err == nil && !right(info.Mode()) {
 		err = notRegular(path)
 	}
 	if err != nil {

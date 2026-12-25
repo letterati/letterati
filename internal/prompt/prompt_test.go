@@ -102,7 +102,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}
 	calls, none := "Kim", ""
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}}
-	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
+	forwards := []events.Forward{{About: events.ForwardClosed, Names: []string{"app"}}, {About: events.ForwardPublic, Names: []string{"app"}}, {About: events.ForwardPrivate, Names: []string{"app"}}, {About: events.ForwardsEnded, Names: []string{"app", "notes"}, Space: "Laptop"}}
+	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Forwards: []string{"app", "notes"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
 		{Ended: events.Ended{Unaware: true, Left: []string{"Doors"}}}}
 	ways := []skills.Skill{{Name: "bake-bread", Description: "How to bake bread.\nWhen Kim asks for some."}, {Name: "water-plants", Description: "Which plant wants how much."}}
 	news := []skills.News{{New: ways, Changed: ways[:1], Gone: []string{"mend-socks"}, PutBack: []string{"bake-bread", "water-plants"}, Blocked: []string{"mend-socks"}, Refused: []skills.Refused{{Name: "a", Why: skills.WhyNoManifest}}}, {Gone: []string{"mend-socks"}, Refused: []skills.Refused{{Name: "a", Why: skills.WhyBig}}}, {New: ways[:1], PutBack: []string{"bake-bread"}}, {Changed: ways, Blocked: []string{"bake-bread"}}}
@@ -114,6 +115,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found = found[i%len(found)]
 		w.Skills, w.News = ways, news[i%len(news)]
+		w.Forward = forwards[i%len(forwards)]
 		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
 		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}, {Name: "Heron", Account: &im.Account{Name: "Ferney", Peer: &im.Person{ID: "7"}}}}
@@ -584,6 +586,25 @@ func TestWhatAPlatformIsCalled(t *testing.T) {
 			got := Voice{Language: language}.Sent(im.Route{Why: im.WhyDisconnected, Platform: name}, nil)
 			if !strings.Contains(got, " "+want+" ") {
 				t.Errorf("%s in %s: %s", name, language, got)
+			}
+		}
+	}
+}
+
+// TestWhatBecameOfItsLinks: an agent hears what the user has done about its port
+// forwards, and as it may not change that itself, whose doing it is.
+func TestWhatBecameOfItsLinks(t *testing.T) {
+	t.Parallel()
+	for payload, want := range map[string][2]string{
+		`{"about":"closed","names":["app"]}`:                        {"Kim closed your port forward app.", "Kim关闭了你的端口转发 app，"},
+		`{"about":"public","names":["app"]}`:                        {"Kim made your port forward app public.", "Kim把你的端口转发 app 改成了公开"},
+		`{"about":"private","names":["app"]}`:                       {"only Kim can open it now", "只有Kim登录后能打开"},
+		`{"about":"ended","names":["app","b"],"space":"[Atelier]"}`: {"The Space “(Atelier)” was taken back, deleted or given to you in another way. With that your port forwards there were closed: app, b.", "Space「(Atelier)」被收回、删除，或者改了给你的方式。你在那里的这些端口转发随之关闭：app、b。"},
+	} {
+		for i, l := range []string{"en", "zh-Hans"} {
+			m, err := Voice{Language: l, Name: "Ferney", User: "Kim"}.heard(&events.Event{Kind: events.KindForward, Payload: []byte(payload)})
+			if err != nil || !strings.Contains(m.Text, want[i]) || strings.Count(m.Text, "\n") != 1 {
+				t.Errorf("%s: it hears %q, %v", l, m.Text, err)
 			}
 		}
 	}

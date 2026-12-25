@@ -133,6 +133,11 @@ To {{.To}}
 {{- end}}{{if .Unsent}} Of what you said, {{.Unsent}} {{if eq .Unsent 1}}message was{{else}}messages were{{end}} still to be sent there, and {{if eq .Unsent 1}}stands{{else}}stand{{end}} on the web only.{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
 The Space “{{plain .Rebuilt.Space}}” {{if .Rebuilt.Empty}}is a new machine now, since the one before was gone. Nothing of that is left: no files, nothing you installed, and nothing that was running there.{{else}}was made anew. Its home directory is as it was. All else is gone: what was installed or changed outside of it, and whatever was running there.{{end}}{{end}}
+{{define "forward"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
+{{with .Forward}}{{if eq .About "ended"}}The Space “{{plain .Space}}” was taken back, deleted or given to you in another way. With that your port forwards there were closed: {{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}}. Their links do not open any more.
+{{- else if eq .About "closed"}}{{template "user" $}} closed your port forward {{index .Names 0}}. Its link does not open any more.
+{{- else if eq .About "public"}}{{template "user" $}} made your port forward {{index .Names 0}} public. Its link is the same, and anybody can open it now without signing in.
+{{- else}}{{template "user" $}} made your port forward {{index .Names 0}} private again. Its link is the same, and only {{template "user" $}} can open it now, after signing in.{{end}}{{end}}{{end}}
 {{define "changed"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
 {{template "user" .}} has changed this about you:
 {{- with .Changed}}{{if .To}}
@@ -149,7 +154,7 @@ When you part:
 - Your memory and all conversations stay as they are, and are there when you meet again.
 - The reminders you set are cancelled. The daily one that is time of your own, if you still have it, goes on once you meet again.
 - Rooms with only you and {{template "user" .}} are archived. You leave the others, where a line says that you two said goodbye.
-- If you have Spaces: your own stays yours, with all that is in it, and those you share are taken back. Commands that are still running end.
+- If you have Spaces: your own stays yours, with all that is in it, and those you share are taken back. Commands that are still running end, and your port forwards are closed.
 
 Now is the time to finish what you have in hand, or to leave it in good order. What you want to keep for later, write down with edit_memory. {{template "user" .}} is waiting for your answer, which you give with say. How much you do, and what you say, is up to you.{{end}}
 {{define "met"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
@@ -159,13 +164,15 @@ You and {{template "user" .}} have met again. You said goodbye on {{.There}}, {{
 {{quote .Words}}{{end}}{{end}}
 
 Your memory and your earlier conversations are all there. What had not reached you by then does not come any more; to read it, look it up with search_past. Any commands you had running have ended. The daily reminder that is time of your own, if you still have it, goes on from its next time.
-{{- if or .Reminders .Spaces .Archived .Left}}
+{{- if or .Reminders .Spaces .Forwards .Archived .Left}}
 
 When you parted:
 {{- if .Reminders}}
 - These reminders of yours were cancelled: {{range $i, $r := .Reminders}}{{if $i}}, {{end}}“{{short $r}}”{{end}}
 {{- end}}{{if .Spaces}}
 - These Spaces that you shared were taken back: {{range $i, $s := .Spaces}}{{if $i}}, {{end}}“{{plain $s}}”{{end}}
+{{- end}}{{if .Forwards}}
+- These port forwards of yours were closed: {{range $i, $n := .Forwards}}{{if $i}}, {{end}}{{$n}}{{end}}
 {{- end}}{{if .Archived}}
 - These rooms with only you and {{template "user" $}} were archived: {{range $i, $r := .Archived}}{{if $i}}, {{end}}“{{plain $r}}”{{end}}
 {{- end}}{{if .Left}}

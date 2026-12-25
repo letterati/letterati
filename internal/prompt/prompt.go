@@ -232,6 +232,8 @@ type words struct {
 	Rebuilt events.Rebuilt
 	// Changed is what the user changed about the agent.
 	Changed events.Changed
+	// Forward is what the user did about the agent's port forwards.
+	Forward events.Forward
 	// Skills are those the agent has, and News is what has changed of them.
 	Skills []skills.Skill
 	News   skills.News
@@ -514,6 +516,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
+	}
+	if e.Kind == events.KindForward {
+		if err := e.Decode(&w.Forward); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("forward", w)}, nil
 	}
 	if e.Kind == events.KindGoodbye {
 		return llm.Message{Role: llm.RoleUser, Text: v.write("goodbye", w)}, nil
