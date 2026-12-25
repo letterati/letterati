@@ -158,6 +158,11 @@ SELECT id FROM spaces WHERE id = @id FOR SHARE;
 -- Whether an agent has a Space to itself. No row comes back without a Space.
 SELECT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.mode = 'exclusive') FROM spaces s WHERE s.id = @id;
 
+-- name: HasToItself :one
+-- Whether an agent that is not dormant has a Space to itself.
+SELECT EXISTS (SELECT FROM space_grants g JOIN agents a ON a.person_id = g.agent_id
+    WHERE g.space_id = @space_id AND g.agent_id = @agent_id AND g.mode = 'exclusive' AND a.dormant_since IS NULL);
+
 -- name: RecordUserProcess :exec
 INSERT INTO space_processes (space_id, process_id, by_user, started_at)
 VALUES (@space_id, @process_id, true, @now)
@@ -172,6 +177,9 @@ SELECT process_id FROM space_processes WHERE space_id = @space_id AND by_user AN
 
 -- name: EndUserProcesses :exec
 UPDATE space_processes SET ending = true WHERE space_id = @space_id AND by_user;
+
+-- name: AbandonProcess :exec
+UPDATE space_processes SET ending = true WHERE space_id = @space_id AND process_id = @process_id AND by_user;
 
 -- name: KeepSpaceName :exec
 -- Before a Space is deleted, for the rooms that stay.

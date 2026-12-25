@@ -53,8 +53,10 @@ func (e *InvalidError) Is(target error) bool { return e.is != nil && target == e
 type Agent struct {
 	m  *Manager
 	id uuid.UUID
-	// user looks at everything, and own is what the user runs.
+	// user looks at everything, and own is what no agent runs: the user, or the
+	// core in the Space that the agent id has to itself, or a coding agent.
 	user, own bool
+	coding    uuid.UUID
 }
 
 // As returns what an agent can do.
@@ -70,6 +72,28 @@ func (m *Manager) AsUser() Agent { return Agent{m: m, user: true} }
 // processes started through it, and every Space that no agent has to itself:
 // there the answer is ErrExclusive.
 func (m *Manager) ForUser() Agent { return Agent{m: m, own: true} }
+
+// ForCoding is what a coding agent does, and the core for it. It is as ForUser,
+// but in the one Space where it works, and only for as long as it may work there:
+// one that an agent put into its own Space may there, while that agent is in its
+// room. Otherwise there is no such Space (ErrNotFound).
+func (m *Manager) ForCoding(id uuid.UUID) Agent { return Agent{m: m, own: true, coding: id} }
+
+// ForOwn is what the core looks for in a Space that an agent has to itself, when
+// the agent wants a coding agent there. It is as ForUser, so that the agent does
+// not find commands among its own that it never ran, and there is no other Space
+// (ErrNotFound).
+func (m *Manager) ForOwn(agent uuid.UUID) Agent { return Agent{m: m, id: agent, own: true} }
+
+// Abandon ends a command of ForUser or ForCoding for whoever may do nothing there
+// any more. Where the Space is not connected, it ends as soon as it is again.
+func (m *Manager) Abandon(ctx context.Context, space uuid.UUID, process string) error {
+	if err := dbq.New(m.o.Pool).AbandonProcess(ctx, dbq.AbandonProcessParams{SpaceID: space, ProcessID: process}); err != nil {
+		return fmt.Errorf("end a command in Space %s: %w", space, err)
+	}
+	m.tidySoon(space)
+	return nil
+}
 
 // Connected says whether anything can be done in a Space right now.
 func (m *Manager) Connected(space uuid.UUID) bool {
@@ -130,7 +154,7 @@ func (a Agent) check(ctx context.Context, space uuid.UUID, process string) error
 	}
 	q := dbq.New(a.m.o.Pool)
 	if a.own {
-		if err := exclusive(ctx, q, space); err != nil || process == "" {
+		if err := a.mayOwn(ctx, q, space); err != nil || process == "" {
 			return err
 		}
 		owns, err := q.IsUserProcess(ctx, dbq.IsUserProcessParams{SpaceID: space, ProcessID: process})
@@ -158,6 +182,30 @@ func (a Agent) check(ctx context.Context, space uuid.UUID, process string) error
 	}
 	if !owns {
 		return missing(process)
+	}
+	return nil
+}
+
+// mayOwn fails unless what no agent runs may be done in a Space for the one this
+// is for.
+func (a Agent) mayOwn(ctx context.Context, q *dbq.Queries, space uuid.UUID) error {
+	var may bool
+	var err error
+	switch {
+	case a.coding != uuid.Nil:
+		var shut string
+		shut, err = q.MayCodeIn(ctx, dbq.MayCodeInParams{ID: a.coding, SpaceID: space})
+		may = shut == ""
+	case a.id != uuid.Nil:
+		may, err = q.HasToItself(ctx, dbq.HasToItselfParams{SpaceID: space, AgentID: a.id})
+	default:
+		return exclusive(ctx, q, space)
+	}
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !may {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("look up who may work in a Space: %w", err)
 	}
 	return nil
 }
@@ -412,7 +460,7 @@ func (a Agent) recordOwn(ctx context.Context, tx pgx.Tx, q *dbq.Queries, space u
 	if _, err := q.HoldSpace(ctx, space); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if err := exclusive(ctx, q, space); err != nil {
+	if err := a.mayOwn(ctx, q, space); err != nil {
 		return err
 	}
 	if err := q.RecordUserProcess(ctx, dbq.RecordUserProcessParams{SpaceID: space, ProcessID: c.ID, Now: a.m.o.Clock.Now()}); err != nil {

@@ -116,7 +116,7 @@ func (s *Service) route(ctx context.Context, q *dbq.Queries, agent, member uuid.
 		if a.Platform != from.Platform {
 			continue
 		}
-		via := s.via(a.Platform)
+		via := s.via(a)
 		if a.PeerID == nil {
 			return Route{Why: WhyUnpaired, Platform: via.Name}, false, nil
 		}
@@ -309,7 +309,7 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 		if err := q.EndOutgoing(ctx, e); err != nil || a.Outcome == Sent || o.EventID == nil {
 			return err
 		}
-		about, key := events.IM{What: events.IMNotArrived, Via: s.via(r.Platform), Reason: e.Reason, Detail: e.Detail}, fmt.Sprint(*o.EventID)
+		about, key := events.IM{What: events.IMNotArrived, Via: s.via(r), Reason: e.Reason, Detail: e.Detail}, fmt.Sprint(*o.EventID)
 		if o.FileID == nil {
 			// Once for each thing it said, however many parts that has.
 			about.Text = rooms.Plain(o.Text, maxStart)

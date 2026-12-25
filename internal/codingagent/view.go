@@ -15,12 +15,18 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 )
 
-// ProblemExclusive is that an agent has the Space to itself now. It is said
-// for as long as that lasts, and kept nowhere. ProblemGone is that the Space was
-// deleted, of which pages are told otherwise.
+// Why one cannot work where it is, as coding_shut in the database says. It is said
+// for as long as that lasts, and kept nowhere.
 const (
+	// ProblemExclusive is that an agent has the Space to itself now.
 	ProblemExclusive = "exclusive"
-	ProblemGone      = "gone"
+	// ProblemTaken and ProblemLeft are about one in an agent's own Space: that no
+	// agent has it to itself any more, and that the one that has is not in the
+	// room, or dormant.
+	ProblemTaken = "taken"
+	ProblemLeft  = "left"
+	// ProblemGone is that the Space was deleted, of which pages are told otherwise.
+	ProblemGone = "gone"
 )
 
 // maxTold is how big a request may be to be told whole wherever it waits. Of a
@@ -38,6 +44,8 @@ type Agent struct {
 	Space     uuid.UUID
 	SpaceName string
 	Directory string
+	// Own says that an agent put it into its own Space.
+	Own bool
 	driver.Settings
 	// Turn is the one that runs, if one does.
 	Turn     *Turn
@@ -145,15 +153,15 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 	out, byID, ids := map[uuid.UUID]*Agent{}, map[uuid.UUID]*Agent{}, make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		c := r.CodingAgent
-		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Stopping: c.StoppingAt != nil, Revision: c.Revision}
+		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Own: c.Own, Stopping: c.StoppingAt != nil, Revision: c.Revision}
 		if c.SpaceID != nil {
 			a.Space, a.Away = *c.SpaceID, !h.Spaces.Connected(*c.SpaceID)
 		}
 		if a.Problem, err = readProblem(c.Problem); err != nil {
 			return nil, err
 		}
-		if r.Exclusive {
-			a.Problem = &driver.Problem{Kind: ProblemExclusive}
+		if r.Shut != "" && r.Shut != ProblemGone {
+			a.Problem = &driver.Problem{Kind: r.Shut}
 		}
 		out[r.ConversationID], byID[c.ID] = a, a
 		ids = append(ids, c.ID)

@@ -18,9 +18,8 @@ import {
   personOf,
   remembered,
   type Settings,
-  standingOf,
   trouble,
-  useStandings,
+  useStanding,
 } from "@/lib/coding"
 import { last, short } from "@/lib/path"
 import { plain } from "@/lib/plain"
@@ -94,6 +93,7 @@ export function CodingRoom({
         (of.id !== latest || !problem) && (
           <Trouble
             {...facts}
+            room={id}
             problem={of.problem}
             coding={coding}
             // What there is to do about an older one is long done.
@@ -157,7 +157,7 @@ export function CodingRoom({
           ) : (
             problem && (
               <div className="mb-3">
-                <Trouble {...facts} problem={problem} coding={coding} />
+                <Trouble {...facts} room={id} problem={problem} coding={coding} />
               </div>
             )
           )}
@@ -276,11 +276,10 @@ function Doing({
 /** What it works with. The machine is asked what there is to choose from once
  * one wants to, or when this browser has not seen yet what applies there. */
 function Works({ room, coding }: { room: string; coding: CodingAgent }) {
-  const { vendor, spaceId, settings } = coding
+  const { vendor, spaceId, settings, own } = coding
   const [open, setOpen] = useState(false)
   const known = remembered(choices.use(), spaceId, nameOf(vendor), settings?.model ?? "")
-  const { data, error } = useStandings(spaceId, open || !known)
-  const standing = standingOf(data?.standings, vendor)
+  const { standing, error } = useStanding(room, coding, open || !known)
   const user = useSpaces().data?.spaces.find((s) => s.id === spaceId)?.place?.user
   const change = useMutation({
     mutationFn: ({ model, effort, free }: Settings) =>
@@ -298,6 +297,7 @@ function Works({ room, coding }: { room: string; coding: CodingAgent }) {
       // Where nothing was found out, what is known is all there is.
       offer={standing?.models.length ? standing : known}
       notFree={standing?.notFree}
+      own={own}
       user={user}
       onOpen={() => setOpen(true)}
     >
@@ -310,13 +310,15 @@ function Works({ room, coding }: { room: string; coding: CodingAgent }) {
 
 /** Why it does not go on, what it or the machine said, and what to do. */
 function Trouble({
+  room,
   problem,
-  coding: { spaceId, vendor },
+  coding,
   name,
   space,
   directory,
   over = false,
 }: {
+  room: string
   problem: CodingProblem
   coding: CodingAgent
   name: string
@@ -326,11 +328,11 @@ function Trouble({
   over?: boolean
 }) {
   const { kind } = problem
+  const { spaceId } = coding
   const toRun = !over && !!spaceId && (kind === Problem.SIGNED_OUT || kind === Problem.MISSING)
-  const { data } = useStandings(spaceId, toRun)
+  const { standing } = useStanding(room, coding, toRun)
   const container = !!useSpaces().data?.spaces.find((s) => s.id === spaceId)?.container
-  const standing = standingOf(data?.standings, vendor)
-  const { text, todo } = trouble(problem, { name, space, directory }, vendor)
+  const { text, todo } = trouble(problem, { name, space, directory }, coding)
   // What was found on the machine may be older than what went wrong.
   const steps = toRun && standing && { ...standing, installed: kind !== Problem.MISSING }
   const detail = plain(problem.detail)
@@ -351,7 +353,7 @@ function Trouble({
           {m.coding_step_say()}
         </Steps>
       )}
-      {!over && kind === Problem.EXCLUSIVE && (
+      {!over && (kind === Problem.EXCLUSIVE || kind === Problem.TAKEN) && (
         <div>
           <SpaceLink id={spaceId} />
         </div>

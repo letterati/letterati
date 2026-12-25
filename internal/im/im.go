@@ -40,8 +40,11 @@ import (
 
 // Adapter speaks with one platform.
 type Adapter interface {
-	// Name is what the platform is called, in every language.
-	Name() string
+	// Name is what the platform is called where the account of a credential is, for
+	// one that has more than one name, and without a credential what it is called
+	// in general. Feishu has another name in Chinese, which whoever tells of it
+	// has to know; the others have one in every language.
+	Name(credential []byte) string
 	Limits() Limits
 	// Receive takes in what is said to an account until ctx ends or something is
 	// in the way, and returns that; Service calls it again after a while. It

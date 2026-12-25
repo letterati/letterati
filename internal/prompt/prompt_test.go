@@ -143,7 +143,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "unheard"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -303,7 +303,7 @@ func TestWhatACodingAgentForgot(t *testing.T) {
 		"zh-Hans": {"[用户]\nBuild it.\n  [You]\nI did.\n\n[你]\nxxx", "x…\n\n[以上", "说的]\n/clear  it"},
 	}
 	for _, l := range Languages {
-		got := CodingBackground(l, before, "/clear  it")
+		got := CodingBackground(l, before, "/clear  it", RecallsLost)
 		for _, part := range want[l] {
 			if !strings.Contains(got, part) {
 				t.Errorf("%s: no %q in %s", l, part, got)
@@ -315,6 +315,28 @@ func TestWhatACodingAgentForgot(t *testing.T) {
 	}
 }
 
+// One that has just come has forgotten nothing, and is not told so.
+func TestWhatACodingAgentMissed(t *testing.T) {
+	t.Parallel()
+	said, before := rooms.Line{By: "Ada", Text: "Go on."}, []rooms.Line{{By: "Ada", Text: "Let me think."}}
+	for l, want := range map[string]struct{ came, lost string }{
+		"en":      {"[You have just come into this room. This was said here last, in order of time, and room_history has what was said before that", "own record of it is gone"},
+		"zh-Hans": {"[你刚来到这个聊天室。下面是这里最后说过的话，按时间排列，更早的在 room_history 里", "已经没有了"},
+	} {
+		for how, tell := range map[string]func(Recalls) string{
+			"heard":      func(r Recalls) string { return CodingHeard(l, before, said, make([][]Sent, 2), r) },
+			"background": func(r Recalls) string { return CodingBackground(l, before, "Go on.", r) },
+		} {
+			if got := tell(RecallsCame); !strings.HasPrefix(got, want.came) || strings.Contains(got, want.lost) || !strings.Contains(got, "Let me think.") {
+				t.Errorf("%s: one that has just come is %s %s", l, how, got)
+			}
+			if got := tell(RecallsLost); strings.Contains(got, want.came) || !strings.Contains(got, want.lost) {
+				t.Errorf("%s: one that has lost it is %s %s", l, how, got)
+			}
+		}
+	}
+}
+
 // What was not for a coding agent stands before what is, no more of it than it
 // needs, and nobody can write a line that looks like the core's.
 func TestWhatACodingAgentHears(t *testing.T) {
@@ -322,10 +344,10 @@ func TestWhatACodingAgentHears(t *testing.T) {
 	said := rooms.Line{By: "Ada", To: []string{"you", "the user"}, Text: "Go on."}
 	none := make([][]Sent, 41)
 	before := []rooms.Line{{By: "the user", To: []string{"Ada"}, Text: "What now?"}, {By: "Ada", Text: "Let me think."}}
-	if got, want := CodingHeard("en", nil, said, none[:1], false), "[Ada → you, the user]\nGo on."; got != want {
+	if got, want := CodingHeard("en", nil, said, none[:1], RecallsAll), "[Ada → you, the user]\nGo on."; got != want {
 		t.Errorf("%q", got)
 	}
-	if got, want := CodingHeard("en", before, said, none[:3], false), `[This was said in the room since you were last spoken to, in order of time. It is here for you to know, and asks nothing of you.]
+	if got, want := CodingHeard("en", before, said, none[:3], RecallsAll), `[This was said in the room since you were last spoken to, in order of time. It is here for you to know, and asks nothing of you.]
 
 [the user → Ada]
 What now?
@@ -339,20 +361,20 @@ Let me think.
 Go on.`; got != want {
 		t.Errorf("%s", got)
 	}
-	if got := CodingHeard("zh-Hans", before, said, none[:3], true); !strings.Contains(got, "已经没有了") || strings.Contains(got, "room_history") {
+	if got := CodingHeard("zh-Hans", before, said, none[:3], RecallsLost); !strings.Contains(got, "已经没有了") || strings.Contains(got, "room_history") {
 		t.Errorf("%s", got)
 	}
 	var much []rooms.Line
 	for range 40 {
 		much = append(much, rooms.Line{By: "Ada", Text: "x"})
 	}
-	if got := CodingHeard("en", much, said, none, false); strings.Count(got, "[Ada]") != maxBefore || !strings.Contains(got, "room_history has the rest") {
+	if got := CodingHeard("en", much, said, none, RecallsAll); strings.Count(got, "[Ada]") != maxBefore || !strings.Contains(got, "room_history has the rest") {
 		t.Errorf("%s", got)
 	}
 	for i := range much {
 		much[i].Text = strings.Repeat("字", 2_000)
 	}
-	if got := CodingHeard("en", much, said, none, false); strings.Count(got, "[Ada]") != 3 || !strings.Contains(got, "字…\n") {
+	if got := CodingHeard("en", much, said, none, RecallsAll); strings.Count(got, "[Ada]") != 3 || !strings.Contains(got, "字…\n") {
 		t.Errorf("%d", strings.Count(got, "[Ada]"))
 	}
 }
@@ -367,17 +389,17 @@ func TestWhatACodingAgentIsSent(t *testing.T) {
 		"/clear": CodingSaid("en", "/clear", nil),
 		"Look.\n\n[file sent with this, on this machine: /home/kim/.letterati/files/a/b/cat.png, picture, 40 × 30, 900 B]\n[file sent with this: a) (you; it could not be put on this machine (no space left on device), text/plain, 12 B]": CodingSaid("en", "Look.", []Sent{cat, plan}),
 		"[随这条消息发来的文件，在这台机器上：/home/kim/.letterati/files/a/b/cat.png，图片，40 × 30，900 B]":                                                                                                                                                       CodingSaid("zh-Hans", "", []Sent{cat}),
-		"[Ada]\n[file sent with this, on this machine: /home/kim/.letterati/files/a/b/cat.png, picture, 40 × 30, 900 B]":                                                                                                                    CodingHeard("en", nil, rooms.Line{By: "Ada"}, [][]Sent{{cat}}, false),
+		"[Ada]\n[file sent with this, on this machine: /home/kim/.letterati/files/a/b/cat.png, picture, 40 × 30, 900 B]":                                                                                                                    CodingHeard("en", nil, rooms.Line{By: "Ada"}, [][]Sent{{cat}}, RecallsAll),
 	} {
 		if got != want {
 			t.Errorf("%q\nnot %q", got, want)
 		}
 	}
-	got := CodingHeard("en", []rooms.Line{{By: "x", Text: "1"}, {By: "the user"}}, rooms.Line{By: "Ada", Text: "Go."}, [][]Sent{{}, {before}, {}}, true)
+	got := CodingHeard("en", []rooms.Line{{By: "x", Text: "1"}, {By: "the user"}}, rooms.Line{By: "Ada", Text: "Go."}, [][]Sent{{}, {before}, {}}, RecallsLost)
 	if !strings.Contains(got, "[the user]\n[file sent then: old.txt, text/plain, 1 B]\n\n[That was before.") {
 		t.Errorf("%s", got)
 	}
-	got = CodingBackground("en", []rooms.Line{{By: "user", Files: []events.File{before.File}}, {Text: "I see."}}, "Go.")
+	got = CodingBackground("en", []rooms.Line{{By: "user", Files: []events.File{before.File}}, {Text: "I see."}}, "Go.", RecallsLost)
 	if !strings.Contains(got, "[The user]\n[file sent then: old.txt, text/plain, 1 B]\n\n[You]\nI see.\n") {
 		t.Errorf("%s", got)
 	}
@@ -420,6 +442,20 @@ func TestAMachineThatIsBeingPrepared(t *testing.T) {
 		m, err := v.heard(&events.Event{Kind: events.KindRebuilt, Payload: []byte(`{"space":"[Atelier]"}`)})
 		if err != nil || !strings.Contains(m.Text, want[2]) {
 			t.Errorf("%s: it hears %q, %v", l, m.Text, err)
+		}
+	}
+}
+
+func TestWhatAPlatformIsCalled(t *testing.T) {
+	for language, names := range map[string]map[string]string{
+		"en":      {"Feishu": "Feishu", "Lark": "Lark", "Telegram": "Telegram"},
+		"zh-Hans": {"Feishu": "飞书", "Lark": "Lark", "Telegram": "Telegram"},
+	} {
+		for name, want := range names {
+			got := Voice{Language: language}.Sent(im.Route{Why: im.WhyDisconnected, Platform: name}, nil)
+			if !strings.Contains(got, " "+want+" ") {
+				t.Errorf("%s in %s: %s", name, language, got)
+			}
 		}
 	}
 }

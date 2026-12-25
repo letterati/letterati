@@ -200,6 +200,21 @@ const looked = (spaceId: string, again = false) =>
 export const useStandings = (spaceId: string, enabled: boolean) =>
   useQuery({ ...looked(spaceId), enabled })
 
+/** How the one in a room stands where it works. An agent's own Space is not
+ * looked into for a page: of one there, it is told how it stood when it came. */
+export function useStanding(roomId: string, coding: CodingAgent, enabled: boolean) {
+  const { own, spaceId, vendor } = coding
+  const inOwn = useQuery({
+    queryKey: ["coding", "standings", "room", roomId],
+    queryFn: ({ signal }) => api.lookAround({ roomId }, { signal }),
+    staleTime: Infinity,
+    enabled: enabled && own,
+  })
+  const elsewhere = useStandings(spaceId, enabled && !own)
+  const { data, error } = own ? inOwn : elsewhere
+  return { standing: standingOf(data?.standings, vendor), error }
+}
+
 export const lookAgain = (spaceId: string) =>
   queries.fetchQuery({ ...looked(spaceId, true), staleTime: 0 })
 
@@ -219,35 +234,45 @@ export const useDirectory = (spaceId: string, path: string, enabled: boolean) =>
 export const isMissing = (error: unknown) =>
   !!error && ConnectError.from(error).code === Code.NotFound
 
-/** Opens a room with one, and waits until the page knows it. */
-export async function openCoding(request: {
-  id: string
+/** Where one is to work, and with what. */
+export interface Work {
   spaceId: string
   directory: string
   vendor: CodingVendor
   settings: Settings
-  text: string
-  fileIds: string[]
-  /** Who comes with it, if somebody does. */
-  agentId?: string
-}) {
-  // The core wants a whole path, and says what is not there.
-  const { path } = await queries.fetchQuery(listing(request.spaceId, request.directory))
+}
+
+/** The core wants a whole path, and says what is not there. */
+const wholly = async <T extends Work>(work: T): Promise<T> => {
+  const { path } = await queries.fetchQuery(listing(work.spaceId, work.directory))
+  return { ...work, directory: path }
+}
+
+/** Opens a room with one, and waits until the page knows it. */
+export async function openCoding(
+  work: Work & {
+    id: string
+    text: string
+    fileIds: string[]
+    /** Who comes with it, if somebody does. */
+    agentId?: string
+  },
+) {
+  const request = await wholly(work)
   await known(request.id, () =>
-    api.openCodingRoom({
-      ...request,
-      directory: path,
-      timeZone: zone,
-      language: locale.get(),
-    }),
+    api.openCodingRoom({ ...request, timeZone: zone, language: locale.get() }),
   )
 }
+
+/** Brings one into a room that is there. */
+export const inviteCoding = async (work: Work & { id: string; roomId: string }) =>
+  api.inviteCodingAgent({ ...(await wholly(work)), language: locale.get() })
 
 /** Why it cannot go on, and what the user can do about it. */
 export function trouble(
   { kind }: CodingProblem,
   { name, space, directory }: { name: string; space: string; directory: string },
-  vendor?: CodingVendor,
+  { vendor, own }: Partial<Pick<CodingAgent, "vendor" | "own">> = {},
 ): { text: string; todo: string } {
   switch (kind) {
     case Problem.SIGNED_OUT:
@@ -269,11 +294,19 @@ export function trouble(
     case Problem.DIRECTORY:
       return { text: m.coding_no_directory({ directory }), todo: m.coding_no_directory_do() }
     case Problem.NOT_FREE:
-      return { text: m.coding_not_free_there({ name }), todo: m.coding_not_free_do() }
+      return {
+        text: m.coding_not_free_there({ name }),
+        // There nobody has to change it: the core has, and says so in the menu.
+        todo: own ? m.coding_not_free_own_do() : m.coding_not_free_do(),
+      }
     case Problem.ENDED:
       return { text: m.coding_ended({ name }), todo: m.coding_ended_do() }
     case Problem.EXCLUSIVE:
       return { text: m.coding_exclusive({ space }), todo: m.coding_exclusive_do() }
+    case Problem.LEFT:
+      return { text: m.coding_left({ space }), todo: m.coding_left_do() }
+    case Problem.TAKEN:
+      return { text: m.coding_taken({ space }), todo: m.coding_taken_do() }
     default:
       return { text: m.coding_other({ name }), todo: m.coding_again_do() }
   }

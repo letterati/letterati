@@ -1,16 +1,21 @@
 import { Seal } from "@letterati/react"
 import { useMutation } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { Archive, X } from "lucide-react"
+import { cn } from "cn"
+import { Archive, ChevronDown, X } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { CodingAgent } from "@rpc/letterati/v1/coding_agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
+import { GrantMode } from "@rpc/letterati/v1/spaces_pb"
 
-import { personOf } from "@/lib/coding"
+import { useCodingOpening } from "@/coding-opening"
+import { personOf, vendors } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
 import { api, refreshArchived } from "@/lib/rooms"
+import { useSpaces } from "@/lib/spaces"
+import { uuid } from "@/lib/uuid"
 import { Why } from "@/models"
 import { Line, lineOf } from "@/page"
 import { m } from "@/paraglide/messages"
@@ -81,8 +86,8 @@ export function RoomDialog({
           <X />
         </DialogClose>
         <Topic key={room.topic} room={room} />
-        <People room={room} people={people} agents={agents} />
-        {room.codingAgent && <Where coding={room.codingAgent} />}
+        <People room={room} archived={archived} people={people} agents={agents} />
+        {room.codingAgent && <Where coding={room.codingAgent} agents={agents} />}
         {!archived && <PutAway room={room} />}
       </DialogContent>
     </Dialog>
@@ -134,28 +139,55 @@ function Topic({ room }: { room: Room }) {
 }
 
 /** Where a coding agent works, which stays as it is for good. */
-const Where = ({ coding }: { coding: CodingAgent }) => (
-  <section aria-label={m.coding_where()} className="border bg-card">
-    <Line label={m.coding_space()}>
-      {coding.spaceId ? (
-        <Link
-          to="/admin/spaces/$spaceId"
-          params={{ spaceId: coding.spaceId }}
-          className="min-w-0 text-primary underline underline-offset-3 wrap-anywhere max-md:py-3"
-        >
-          {coding.spaceName}
-        </Link>
-      ) : (
-        <span className="min-w-0 wrap-anywhere">{coding.spaceName}</span>
+function Where({ coding, agents }: { coding: CodingAgent; agents: Agent[] }) {
+  const { own, settings, spaceId, spaceName, directory } = coding
+  const space = useSpaces().data?.spaces.find((s) => s.id === spaceId)
+  const has = space?.grants.find((g) => g.mode === GrantMode.EXCLUSIVE)?.agentId
+  // Of whom it was before there is nothing to say.
+  const owner = own ? agents.find((a) => a.id === has)?.name : undefined
+  return (
+    <div className="grid gap-1.5">
+      <section aria-label={m.coding_where()} className="border bg-card">
+        <Line label={m.coding_space()}>
+          {spaceId ? (
+            <Link
+              to="/admin/spaces/$spaceId"
+              params={{ spaceId }}
+              className="min-w-0 text-primary underline underline-offset-3 wrap-anywhere max-md:py-3"
+            >
+              {spaceName}
+            </Link>
+          ) : (
+            <span className="min-w-0 wrap-anywhere">{spaceName}</span>
+          )}
+        </Line>
+        <Line label={m.coding_directory()}>
+          <code className="code min-w-0 wrap-anywhere">{directory}</code>
+        </Line>
+      </section>
+      {owner && (
+        <p className="caption text-pretty text-muted-foreground">
+          {(settings?.free ? m.coding_own_free : m.coding_own)({
+            agent: owner,
+            name: personOf(coding).name,
+          })}
+        </p>
       )}
-    </Line>
-    <Line label={m.coding_directory()}>
-      <code className="code min-w-0 wrap-anywhere">{coding.directory}</code>
-    </Line>
-  </section>
-)
+    </div>
+  )
+}
 
-function People({ room, people, agents }: { room: Room; people: Person[]; agents: Agent[] }) {
+function People({
+  room,
+  archived,
+  people,
+  agents,
+}: {
+  room: Room
+  archived: boolean
+  people: Person[]
+  agents: Agent[]
+}) {
   const [asked, setAsked] = useState<string>()
   const remove = useChange((agentId: string) => api.remove({ roomId: room.id, agentId }))
   const invite = useChange((agentId: string) => api.invite({ roomId: room.id, agentId }))
@@ -212,11 +244,6 @@ function People({ room, people, agents }: { room: Room; people: Person[]; agents
           </li>
         ))}
       </List>
-      {full && others.length > 0 && (
-        <p className="caption -mt-2 text-muted-foreground">
-          {m.coding_one_agent({ name: personOf(coding).name })}
-        </p>
-      )}
       {!full && others.length > 0 && (
         <List title={m.room_others()}>
           {others.map((a) => (
@@ -237,7 +264,87 @@ function People({ room, people, agents }: { room: Room; people: Person[]; agents
         </List>
       )}
       {(remove.error || invite.error) && <Why reason={{ text: m.models_failed() }} />}
+      {!over && <Programs room={room} archived={archived} full={full && others.length > 0} />}
     </>
+  )
+}
+
+/** The coding agents that can be brought in, or why none can. */
+function Programs({
+  room: { id, codingAgent: coding, members },
+  archived,
+  full,
+}: {
+  room: Room
+  archived: boolean
+  /** There are agents who cannot come either. */
+  full: boolean
+}) {
+  const [chosen, setChosen] = useState<string>()
+  const machines = !!useSpaces().data?.spaces.length
+  // One works on a machine, and without any it is not spoken of.
+  if (!machines && !coding) return null
+  const why = coding
+    ? full
+      ? m.coding_full({ name: personOf(coding).name })
+      : m.coding_only_one()
+    : members.length > 1
+      ? m.coding_no_room()
+      : archived && m.coding_archived()
+  if (why) return <p className="caption -mt-2 text-pretty text-muted-foreground">{why}</p>
+  return (
+    <List title={m.coding_which()}>
+      {Object.values(vendors).map((who) => {
+        const open = chosen === who.id
+        return (
+          <li key={who.id} className="border-t first:border-t-0">
+            <button
+              type="button"
+              aria-expanded={open}
+              className="block w-full outline-none hover:bg-accent focus-visible:bg-accent"
+              onClick={() => setChosen(open ? undefined : who.id)}
+            >
+              <Someone person={who}>
+                <ChevronDown className={cn("size-4 text-muted-foreground", open && "rotate-180")} />
+              </Someone>
+            </button>
+            {open && <Bring vendor={who.id} room={id} />}
+          </li>
+        )
+      })}
+    </List>
+  )
+}
+
+/** Where one is going to work and with what, and the button that brings it in.
+ * The page is another one as soon as it is there. */
+function Bring({ vendor, room }: { vendor: string; room: string }) {
+  // Should only the core's answer be lost, the next try is for the same one.
+  const [id] = useState(uuid)
+  const [failed, setFailed] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const coding = useCodingOpening(vendor, undefined, () => setFailed(undefined))!
+  async function bring() {
+    setBusy(true)
+    setFailed(undefined)
+    const { opened, failed: why } = await coding.invite(id, room)
+    setFailed(why)
+    if (!opened) setBusy(false)
+  }
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4.5 pb-4">
+      <output className="ui text-pretty wrap-anywhere text-muted-foreground">{coding.where}</output>
+      {/* What stands at the edge is the words, not the buttons round them. */}
+      <div className="-mx-2 flex flex-wrap items-center">{coding.tools}</div>
+      {failed && <Why reason={{ text: failed }} />}
+      <Button
+        className="justify-self-start max-md:h-11"
+        disabled={busy}
+        onClick={() => void bring()}
+      >
+        {m.room_invite_name({ name: vendors[vendor]!.name })}
+      </Button>
+    </div>
   )
 }
 
