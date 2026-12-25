@@ -33,8 +33,8 @@ const (
 var errStalled = errors.New("nothing of the file moved any more")
 
 // fetch takes in the files of a message, unless nobody wants it: nobody is paired, or
-// it was heard before. Of somebody who is not the user nothing is fetched but a voice
-// message, and that only when they may talk with the agent.
+// it was heard before. Of somebody who is not the user nothing is fetched unless they may
+// talk with the agent.
 func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, m Incoming) (out taken, wanted bool, err error) {
 	q := dbq.New(s.Pool)
 	now, err := q.IMAccount(ctx, r.ID)

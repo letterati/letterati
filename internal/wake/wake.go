@@ -70,6 +70,12 @@ type wake struct {
 	reminded bool
 	// turns says that there may be turns of a coding agent for it to read.
 	turns bool
+	// looked says that the core has looked after the agent's Skills in this wake, or
+	// tried to on a machine that was there.
+	looked bool
+	// watched says that the user has the private chat open that this wake is in, as it was
+	// before the step that comes, and heard that the agent was told so in this wake.
+	watched, heard bool
 	// pictures are those that the call being answered shows.
 	pictures []events.File
 }
@@ -108,6 +114,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		return err
 	}
 	w.model = line[0]
+	w.syncSkills()
 	if err := w.look(); err != nil {
 		return err
 	}
@@ -144,6 +151,9 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 			return err
 		}
 	}
+	// Before the end is written down: a core that is killed meanwhile does it again,
+	// and what comes after a nap or a goodbye finds all of it kept.
+	w.syncSkills()
 	return w.rest()
 }
 
@@ -187,6 +197,10 @@ func (w *wake) write(fn func(tx pgx.Tx, t *timeline.Writer) error) error {
 // look takes up what waits in the inbox, and reads what the agent has before
 // it now.
 func (w *wake) look() error {
+	was := w.watched
+	if err := w.watch(); err != nil {
+		return err
+	}
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) (err error) {
 		// Whoever is stopped sees nothing any more: it waits for the next wake.
 		if err := w.stands(tx); err != nil {
@@ -218,7 +232,21 @@ func (w *wake) look() error {
 		if err != nil {
 			return err
 		}
-		if len(inbox) == 0 || !unanswered(w.items) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes }) {
+		if !unanswered(w.items) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes }) {
+			return nil
+		}
+		told, err := w.tellSkills(tx, t)
+		if err != nil {
+			return err
+		}
+		if w.agent.Private && len(inbox) == 0 && w.items[len(w.items)-1].Kind == timeline.KindResult && (!w.heard || w.watched != was) {
+			// With something new it stands beside the time (ask).
+			told, w.heard = true, true
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Watched(w.watched), Once: true}); err != nil {
+				return err
+			}
+		}
+		if len(inbox) == 0 && !told {
 			return nil
 		}
 		ids := make([]int64, len(inbox))
@@ -287,7 +315,7 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 // The agent's memory list stands in all of them but in a private chat, where it is what
 // the agent keeps about whom it talks with there.
 func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.Tool, seqs []int64) error {
-	var room, list string
+	var room, remembered string
 	var err error
 	switch {
 	case w.agent.Private:
@@ -312,15 +340,20 @@ func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.T
 			room = w.voice.Messaging(there)
 		}
 	}
+
 	if w.agent.Private {
-		list, err = memory.NotesOn(w.ctx, tx, w.agent.ID, w.voice.Private.Person)
+		remembered, err = memory.NotesOn(w.ctx, tx, w.agent.ID, w.voice.Private.Person)
 	} else {
-		list, err = memory.List(w.ctx, tx, w.agent.ID)
+		remembered, err = memory.List(w.ctx, tx, w.agent.ID)
 	}
 	if err != nil {
 		return err
 	}
-	w.now, err = t.Begin(w.ctx, system, room, list, tools, seqs)
+	standing, err := w.standing(tx)
+	if err != nil {
+		return err
+	}
+	w.now, err = t.Begin(w.ctx, system, room, w.voice.Skills(standing.Skills), remembered, standing, tools, seqs)
 	return err
 }
 
@@ -419,6 +452,9 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	var note string
 	if len(items) == 0 || items[len(items)-1].Kind != timeline.KindResult {
 		note = w.voice.Now(began, w.zone)
+		if w.agent.Private {
+			note, w.heard = note+" "+w.voice.Watched(w.watched), true
+		}
 	}
 	generate := func() (llm.Result, bool, error) {
 		req, shows, err := w.request(items, note)

@@ -86,8 +86,9 @@ type Listed struct {
 	Coding bool
 	// Of a private chat, Topic is the other's name. Handle is the one that finds them
 	// on Platform, and Blocked says that the agent cannot write to them.
+	// Noted says that the agent keeps something about them.
 	Platform, Handle string
-	Blocked          bool
+	Blocked, Noted   bool
 }
 
 // Page is a part of what happened in a room, in order.
@@ -116,10 +117,11 @@ type Line struct {
 	Text string
 	// ToMain says that the agent told itself this in its main conversation,
 	// and Topic what the room was called, or with Private who the private chat is with.
-	// With Private, KindStopped is that the user blocked the other.
-	ToMain  bool
-	Topic   string
-	Private bool
+	// With Private, KindStopped was in a private chat, and with Blocked it is that the
+	// user blocked the other.
+	ToMain           bool
+	Topic            string
+	Private, Blocked bool
 	// Whisper, Named and Unshown are as a message has them (events.Message).
 	Whisper bool
 	Named   []events.NamedFile
@@ -479,7 +481,17 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 			if there.shut {
 				return Result{Say: "private_shut", Refused: true, Name: there.Topic}, nil
 			}
-			res.Say = "passed_to_private"
+			// Unlike a room it goes on with that: what the agent wants of the other does
+			// not have to wait for the user.
+			if err := dbq.New(tx).Reopen(ctx, there.ID); err != nil {
+				return Result{}, err
+			}
+			if there.StoppedAt != nil {
+				if err := events.Resume(ctx, tx, there.ID, c.Now); err != nil {
+					return Result{}, err
+				}
+			}
+			res.Say, res.Room.Stopped, there.StoppedAt = "passed_to_private", false, nil
 		}
 		in, to, private, quiet = there.ID, there.member, there.private, there.StoppedAt != nil
 	} else if to, err = dbq.New(tx).MainMember(ctx, c.Agent); err != nil {
@@ -856,7 +868,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindStopped:
 		var s events.Stopped
 		err = e.Decode(&s)
-		l.Private = s.Blocked
+		l.Private, l.Blocked = s.Private, s.Blocked
 	default:
 		err = errors.New("unknown kind " + e.Kind)
 	}

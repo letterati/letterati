@@ -1,6 +1,8 @@
 package im_test
 
 import (
+	"context"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -110,8 +112,8 @@ func TestSomebodyElseWrites(t *testing.T) {
 				t.Errorf("%d events more", got-before)
 			}
 
-			// Allowed, they are heard from the next message on. A voice is listened to; any
-			// other file is still not fetched.
+			// Allowed, they are heard from the next message on, with their files. One that
+			// does not get here is named, and nobody is told so there.
 			c := w.chat(w.ada, "Mira")
 			if c.Open || c.Access != "" || c.Handle != "mira_m" || c.Peer != "mira" {
 				t.Errorf("%+v", c)
@@ -120,13 +122,13 @@ func TestSomebodyElseWrites(t *testing.T) {
 			if w.wakesDue() != 0 {
 				t.Error("what was refused wakes it")
 			}
-			write("", imtest.File("plan.txt", "the plan"))
+			write("", imtest.File("plan.txt", "the plan"), im.Attachment{Name: "film.mp4", Open: func(context.Context) (io.ReadCloser, int64, error) { return nil, 0, im.ErrTooBig }})
 			write("Listen.", spoke)
 			w.until("both are taken in", func() bool { return strings.Contains(w.writes(w.ada, "Mira"), "heard]") })
-			if got := w.writes(w.ada, "Mira"); got != want+"| (plan.txt)|It rains.\n\nListen. [audio.ogg heard]" {
+			if got := w.writes(w.ada, "Mira"); got != want+"| [plan.txt ] (film.mp4)|It rains.\n\nListen. [audio.ogg heard]" {
 				t.Errorf("then %q", got)
 			}
-			if n.Load() != 1 || w.ears.asked.Load() != 1 || w.wakesDue() != 1 || len(there.Sent("c1")) != 1 {
+			if n.Load() != 3 || w.ears.asked.Load() != 1 || w.wakesDue() != 1 || len(there.Sent("c1")) != 1 {
 				t.Errorf("fetched %d, listened %d, woke %d, sent %+v", n.Load(), w.ears.asked.Load(), w.wakesDue(), there.Sent("c1"))
 			}
 			if names := w.ears.names.Load(); names != nil && strings.Contains(names.(string), "Bea") {

@@ -23,6 +23,7 @@ import (
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
@@ -63,6 +64,10 @@ var functions = template.FuncMap{
 	"size":           size,
 	"span":           span,
 	"maxQuestion":    func() int { return MaxQuestion },
+	"maxSkill":       func() int64 { return skills.MaxBytes },
+	"maxEntries":     func() int { return skills.MaxEntries },
+	"maxSkills":      func() int { return skills.MaxSkills },
+	"maxDescription": func() int { return skills.MaxDescription },
 	"add":            func(a, b int) int { return a + b },
 }
 
@@ -168,6 +173,16 @@ type Voice struct {
 	Longest int
 }
 
+// Home is the Space an agent has to itself and works in unless it says otherwise. Its
+// Skills are there, and without one it hears nothing of them.
+func (v Voice) Home() (spacetools.Place, bool) {
+	i := slices.IndexFunc(v.Spaces, func(p spacetools.Place) bool { return p.Own && p.Default })
+	if i < 0 {
+		return spacetools.Place{}, false
+	}
+	return v.Spaces[i], true
+}
+
 // Shows reports whether the agent sees a picture.
 func (v Voice) Shows(f events.File) bool { return f.Copy != "" && !v.Blind && !v.Hidden[f.ID] }
 
@@ -225,10 +240,13 @@ type words struct {
 	// Changed is what the user changed about the agent.
 	Changed events.Changed
 	// Access is what the user decided on who may talk with it in private. Most is how
-	// often somebody can wake it there, and Present says that the user is at the web.
+	// often somebody can wake it there, and Present says that the user has the private chat open.
 	Access  events.Access
 	Most    int
 	Present bool
+	// Skills are those the agent has, and News is what has changed of them.
+	Skills []skills.Skill
+	News   skills.News
 }
 
 // Of speaks of one among the reminders.
@@ -251,6 +269,12 @@ func (w words) At(name string, state space.State) words {
 // is a guest in some.
 func (w words) Own() bool {
 	return slices.ContainsFunc(w.Spaces, func(p spacetools.Place) bool { return p.Own })
+}
+
+// Home is what the one is called that has the agent's Skills; empty when it has none.
+func (w words) Home() string {
+	p, _ := w.Voice.Home()
+	return p.Name
 }
 
 func (w words) Guest() bool {
@@ -291,15 +315,37 @@ func (v Voice) Sent(r im.Route, files []events.File) string {
 }
 
 // Whispered tells the agent in a private chat that only the user sees what it said, and
-// whether they are at the web to do so.
+// whether they have the chat open to do so.
 func (v Voice) Whispered(present bool) string {
 	return v.write("whispered", words{Present: present})
+}
+
+// Watched tells the agent in a private chat whether the user has it open.
+func (v Voice) Watched(present bool) string {
+	return v.write("watched", words{Present: present})
 }
 
 // LastTurn tells the agent in a private chat that what the other says does not come to
 // it before next, since that has woken it as often as it may.
 func (v Voice) LastTurn(most int, next time.Time, tz string) string {
 	return v.write("private_last", words{Most: most, When: v.Time(next, tz)})
+}
+
+// Skills lists what the agent has written down for itself, by name; empty without any.
+func (v Voice) Skills(all []skills.Skill) string {
+	if len(all) == 0 {
+		return ""
+	}
+	return v.write("skills_list", words{Skills: all})
+}
+
+// SkillsChanged tells what is new, different or gone in that list, and SkillsTrouble
+// what was not taken, and what became of the Skills on another machine.
+func (v Voice) SkillsChanged(n skills.News) string {
+	return v.write("skills_changed", words{News: n})
+}
+func (v Voice) SkillsTrouble(n skills.News) string {
+	return v.write("skills_trouble", words{News: n})
 }
 
 // Nap tells the agent that it may look back, and how many characters its list
@@ -353,6 +399,9 @@ func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) 
 	req := llm.Request{System: c.System, Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead"), PicturesLead: v.Say("pictures_lead")}
 	if c.Room != "" {
 		req.System += "\n\n" + c.Room
+	}
+	if c.Skills != "" {
+		req.System += "\n\n" + c.Skills
 	}
 	if c.Memory != "" {
 		req.System += "\n\n" + v.write("memory", words{Text: c.Memory})
@@ -552,7 +601,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 
 // Fixed estimates how long the part of a request is that comes before the entries.
 func (v Voice) Fixed(c timeline.Context) int {
-	total := around + tokens(c.System) + tokens(c.Room) + tokens(c.Memory)
+	total := around + tokens(c.System) + tokens(c.Room) + tokens(c.Skills) + tokens(c.Memory)
 	for _, t := range c.Tools {
 		total += around + tokens(t.Name+t.Description+string(t.Parameters))
 	}

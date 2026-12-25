@@ -354,18 +354,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		return w.voice.Reminder(res), !res.Refused, nil
 	case toolViewPicture:
-		f, err := w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number))
-		if errors.Is(err, files.ErrNone) {
-			return w.voice.File("file_unknown", events.File{Number: int64(args.Number)}), false, nil
-		}
-		if err != nil {
-			return "", false, err
-		}
-		if f.Copy == "" {
-			return w.voice.File("picture_none", f), false, nil
-		}
-		w.pictures = []events.File{f}
-		return w.voice.File("picture_shown", f), true, nil
+		return w.picture(w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number)))
 	case toolChooseColor:
 		hue, err := args.Hue.Int64()
 		if err != nil || hue < 0 || hue > 359 {
@@ -400,4 +389,19 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return remembered(memory.Search{Agent: w.agent.ID, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
 	}
 	return no("unknown_tool")
+}
+
+// picture shows the agent a file that it asked for by its number.
+func (w *wake) picture(f events.File, err error) (string, bool, error) {
+	if errors.Is(err, files.ErrNone) {
+		return w.voice.File("file_unknown", f), false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if f.Copy == "" {
+		return w.voice.File("picture_none", f), false, nil
+	}
+	w.pictures = []events.File{f}
+	return w.voice.File("picture_shown", f), true, nil
 }

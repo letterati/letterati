@@ -309,33 +309,44 @@ func (q *Queries) LatestNotes(ctx context.Context, arg LatestNotesParams) (Priva
 }
 
 const listOpenPrivate = `-- name: ListOpenPrivate :many
-SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.first_heard_at, c.last_heard_at, v.topic, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
+SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.first_heard_at, c.last_heard_at, v.topic, v.archived_at, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
+    (SELECT count(*) FROM events e JOIN members b ON b.id = e.author_id JOIN persons p ON p.id = b.person_id
+     WHERE e.conversation_id = c.conversation_id AND e.id > COALESCE(u.read_event_id, 0) AND e.kind = 'message' AND p.kind <> 'user'
+       AND (p.kind <> 'other' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,
+    COALESCE((SELECT n.text <> '' FROM private_notes n WHERE n.agent_id = c.agent_id AND n.person_id = c.person_id ORDER BY n.version DESC LIMIT 1), false)::boolean AS noted,
     m.id AS member_id, m.problem, m.stand_in,
     COALESCE((SELECT w.due_at FROM wakes w WHERE w.member_id = m.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
 FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id
 JOIN agents a ON a.person_id = c.agent_id
 JOIN members m ON m.conversation_id = c.conversation_id AND m.person_id = c.agent_id
+JOIN persons you ON you.kind = 'user'
+JOIN members u ON u.conversation_id = c.conversation_id AND u.person_id = you.id
 LEFT JOIN LATERAL (
     SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.conversation_id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
 ) last ON true
 WHERE ($1::uuid IS NULL OR c.agent_id = $1)
   AND (c.access = 'allowed' OR c.access = '' AND a.private_open) = $2::boolean
+  AND ($3::boolean IS NULL OR (v.archived_at IS NOT NULL) = $3)
 ORDER BY last.id DESC NULLS LAST, c.conversation_id
-LIMIT $3
+LIMIT $4
 `
 
 type ListOpenPrivateParams struct {
-	AgentID *uuid.UUID
-	Open    bool
-	Most    int32
+	AgentID  *uuid.UUID
+	Open     bool
+	Archived *bool
+	Most     int32
 }
 
 type ListOpenPrivateRow struct {
 	PrivateChat PrivateChat
 	Topic       string
+	ArchivedAt  *time.Time
 	PrivateOpen bool
 	LastAt      time.Time
+	Unread      int32
+	Noted       bool
 	MemberID    uuid.UUID
 	Problem     []byte
 	StandIn     []byte
@@ -343,9 +354,16 @@ type ListOpenPrivateRow struct {
 }
 
 // The private chats that are open, or those that are not, of one agent or of all:
-// those where somebody spoke last come first. next_at is as in ListRooms.
+// those where somebody spoke last come first. next_at is as in ListRooms, and so is
+// unread, but that what the agent was not told counts for nothing: it was refused.
+// noted says that the agent keeps something about the other.
 func (q *Queries) ListOpenPrivate(ctx context.Context, arg ListOpenPrivateParams) ([]ListOpenPrivateRow, error) {
-	rows, err := q.db.Query(ctx, listOpenPrivate, arg.AgentID, arg.Open, arg.Most)
+	rows, err := q.db.Query(ctx, listOpenPrivate,
+		arg.AgentID,
+		arg.Open,
+		arg.Archived,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -365,8 +383,11 @@ func (q *Queries) ListOpenPrivate(ctx context.Context, arg ListOpenPrivateParams
 			&i.PrivateChat.FirstHeardAt,
 			&i.PrivateChat.LastHeardAt,
 			&i.Topic,
+			&i.ArchivedAt,
 			&i.PrivateOpen,
 			&i.LastAt,
+			&i.Unread,
+			&i.Noted,
 			&i.MemberID,
 			&i.Problem,
 			&i.StandIn,

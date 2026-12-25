@@ -128,15 +128,17 @@ type CodingTurn struct {
 }
 
 type Context struct {
-	ID        uuid.UUID
-	MemberID  uuid.UUID
-	Follows   *uuid.UUID
-	System    string
-	Tools     []byte
-	CreatedAt time.Time
-	ClosedAt  *time.Time
-	Memory    string
-	Room      string
+	ID          uuid.UUID
+	MemberID    uuid.UUID
+	Follows     *uuid.UUID
+	System      string
+	Tools       []byte
+	CreatedAt   time.Time
+	ClosedAt    *time.Time
+	Memory      string
+	Room        string
+	Skills      string
+	SkillsKnown []byte
 }
 
 type ContextItem struct {
@@ -362,6 +364,34 @@ type Reminder struct {
 	State    string
 	SetAt    time.Time
 	EndedAt  *time.Time
+}
+
+type Skill struct {
+	AgentID     uuid.UUID
+	Name        string
+	Version     int32
+	Description string
+	Deleted     bool
+	CreatedAt   time.Time
+}
+
+type SkillFile struct {
+	AgentID  uuid.UUID
+	Name     string
+	Version  int32
+	Path     string
+	FileID   uuid.UUID
+	Mode     int32
+	Modified int64
+}
+
+type SkillState struct {
+	AgentID uuid.UUID
+	Machine []byte
+	Refused []byte
+	Problem string
+	TriedAt time.Time
+	DoneAt  *time.Time
 }
 
 type Space struct {

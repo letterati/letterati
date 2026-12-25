@@ -16,9 +16,12 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/imtest"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/tests3"
 )
 
 var (
@@ -128,6 +131,20 @@ func (m *messaging) stands(name string, who im.Person) string {
 	return strings.Join(out, "|")
 }
 
+// watches says whether the user has a conversation open, from now on whenever an agent
+// thinks there. They do nothing at that page.
+func (m *messaging) watches(chat uuid.UUID, open bool) {
+	m.before = nil
+	report := func() {
+		m.looks++
+		m.pages.Report(presence.Report{Page: m.page, Number: m.looks, Visible: open, Open: chat})
+	}
+	report()
+	if open {
+		m.before = func(context.Context, string, llm.Request) error { report(); return nil }
+	}
+}
+
 func whisper(text string) llm.ToolCall {
 	return call("say", map[string]any{"text": text, "whisper": true})
 }
@@ -163,7 +180,7 @@ func TestAPrivateChat(t *testing.T) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
 	}
-	if got := toolNames(first); got != "say read_memory edit_memory search_past reminder room_history pass_on" {
+	if got := toolNames(first); got != "say read_memory edit_memory search_past reminder view_picture room_history pass_on" {
 		t.Errorf("her tools: %s", got)
 	}
 	if got := last(first); !strings.HasPrefix(got, "[2026-12-23 Wed 17:00, Mira]\nHello, Ada.\n") || strings.Contains(all(first), "Is anybody there?") {
@@ -182,17 +199,17 @@ func TestAPrivateChat(t *testing.T) {
 	if got := all(inside[len(inside)-2]); !strings.Contains(got, "Kim whispers to you; the other does not see it]\nDo not tell her.") {
 		t.Errorf("she reads %s", got)
 	}
-	if got := last(latest(inside)); !strings.HasPrefix(got, "Whispered; the other does not see it. Kim is not at the web now.") {
+	if got := last(latest(inside)); !strings.HasPrefix(got, "Whispered; the other does not see it. Kim does not have this private chat open now.") {
 		t.Errorf("told %q", got)
 	}
-	m.atTheWeb.Store(true)
+	m.watches(c.ID, true)
 	m.mind("Ada", "chat: Thank you.", whisper("Of course."))
 	m.tells(c.ID, "Thank you.")
 	m.settled()
-	if got := last(latest(m.inside("Ada"))); !strings.HasPrefix(got, "Whispered; the other does not see it. Kim is at the web now.") {
+	if got := last(latest(m.inside("Ada"))); !strings.HasPrefix(got, "Whispered; the other does not see it. Kim has this private chat open now.") {
 		t.Errorf("told %q", got)
 	}
-	m.atTheWeb.Store(false)
+	m.watches(c.ID, false)
 	if n := m.count("SELECT count(*) FROM im_outgoing"); n != quiet+1 {
 		t.Errorf("%d messages were sent", n-quiet)
 	}
@@ -578,7 +595,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		}
 	}
 	for _, c := range plan {
-		got, own := results[c.ID], slices.Contains([]string{"say", "read_memory", "edit_memory", "search_past", "reminder", "room_history"}, c.Name)
+		got, own := results[c.ID], slices.Contains([]string{"say", "read_memory", "edit_memory", "search_past", "reminder", "view_picture", "room_history"}, c.Name)
 		if got.Text == "" || strings.Contains(got.Text, "there is no such tool") == own {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}
@@ -703,5 +720,117 @@ func TestAPrivateChatWithoutAnAccount(t *testing.T) {
 	}
 	if got := m.stands("Ada", mira); got != "Mira: Hello.|Kim: (Tell her goodbye.)|Ada: (I cannot.)" {
 		t.Errorf("there stands %s", got)
+	}
+}
+
+// The agent's Skills are nothing for others: they are not named there, neither as they
+// are nor as they change, and nobody looks after them because somebody else wrote.
+func TestNoSkillsInAPrivateChat(t *testing.T) {
+	w := newWorkshop(t, "Ada")
+	w.Attach()
+	w.gives("Ada", space.Exclusive)
+	m := w.messaging()
+	m.connect("Ada", "carrier", &there)
+	m.rules("Ada", true, 48)
+	home := m.home("Ada").Conversation
+	w.as(writesSkill("bake-bread", "How to bake bread.") + "; mkdir ~/skills/sketch")
+	m.tells(home, "Hello.")
+	m.settled()
+	if got := m.sees("Ada", ""); !strings.Contains(got, "bake-bread") || !strings.Contains(got, "- sketch: ") {
+		t.Fatalf("at home she sees %s", got)
+	}
+	m.writes(mira, "Ada", "Hello.")
+	m.settled()
+	w.as(writesSkill("make-tea", "How to make tea.") + "; rm -r ~/skills/bake-bread")
+	m.writes(mira, "Ada", "What can you do?")
+	m.settled()
+	if n := len(m.inside("Ada")); n != 2 {
+		t.Fatalf("asked %d times", n)
+	}
+	for _, req := range m.inside("Ada") {
+		if got := all(req); strings.Contains(got, "Skill") || strings.Contains(got, "skill") || strings.Contains(got, "bake-bread") || strings.Contains(got, "sketch") {
+			t.Errorf("there she sees %s", got)
+		}
+	}
+	if n := m.count("SELECT count(*) FROM skills WHERE name = 'make-tea'"); n != 0 {
+		t.Error("they were looked at for her")
+	}
+	m.tells(home, "And now?")
+	m.settled()
+	if got := m.sees("Ada", ""); !strings.Contains(got, "make-tea") {
+		t.Errorf("at home she sees %s", got)
+	}
+}
+
+// The user is there while they have the chat open, whatever they do. The agent is told so
+// when it wakes, and before its next step when that has changed; it does not wake for it.
+func TestTheUserLooksIntoAPrivateChat(t *testing.T) {
+	m := visited(t, "Ada")
+	m.rules("Ada", true, 48)
+	m.writes(mira, "Ada", "Hello.")
+	m.settled()
+	const is, isNot = "Kim has this private chat open now.", "Kim does not have this private chat open now."
+	ends := func(req llm.Request) string { return req.Messages[len(req.Messages)-1].Text }
+	if got := ends(m.inside("Ada")[0]); !strings.Contains(got, "It is now 2026-12-23 Wed 17:00. "+isNot) {
+		t.Errorf("she is told %q", got)
+	}
+	c := m.chat("Ada", mira).ID
+	m.watches(m.home("Ada").Conversation, true) // another page
+	m.writes(mira, "Ada", "Are you alone?")
+	m.settled()
+	if got := ends(latest(m.inside("Ada"))); !strings.Contains(got, isNot) {
+		t.Errorf("she is told %q", got)
+	}
+	n := len(m.inside("Ada"))
+	m.watches(c, true)
+	m.settled()
+	if got := len(m.inside("Ada")); got != n {
+		t.Error("she wakes because the user looks")
+	}
+	m.mind("Ada", "chat: Who is there?", call("room_history", map[string]any{"before": nil}), say("I am."))
+	m.writes(mira, "Ada", "Who is there?")
+	m.settled()
+	inside := m.inside("Ada")[n:]
+	if len(inside) != 2 || !strings.Contains(ends(inside[0]), is) || strings.Contains(all(inside[1])[len(all(inside[0])):], "private chat open") {
+		t.Fatalf("asked %d times, and she sees %s", len(inside), all(inside[len(inside)-1]))
+	}
+
+	// They leave while she thinks.
+	n = len(m.inside("Ada"))
+	m.before = func(context.Context, string, llm.Request) error { m.watches(c, false); return nil }
+	m.mind("Ada", "chat: Still there?", say("Yes."))
+	m.writes(mira, "Ada", "Still there?")
+	m.settled()
+	inside = m.inside("Ada")[n:]
+	if len(inside) != 2 || !strings.Contains(ends(inside[0]), is) || !strings.Contains(last(inside[1]), isNot) {
+		t.Errorf("asked %d times, and she sees %s", len(inside), all(inside[len(inside)-1]))
+	}
+}
+
+// Pictures of the other are before the agent as those of the user are, and it can look at
+// them again; at those of other conversations it cannot.
+func TestPicturesInAPrivateChat(t *testing.T) {
+	m := visited(t, "Ada")
+	m.rules("Ada", true, 48)
+	m.shows(m.home("Ada").Conversation, "Look.", m.stores("home.png", tests3.PNG(8, 8)))
+	m.settled()
+	m.carrier.Write("Ada", im.Incoming{From: mira, Text: "This is me.", At: start, Files: []im.Attachment{imtest.File("me.png", string(tests3.PNG(6, 4)))}})
+	m.until("it is taken in", func() bool { return m.count("SELECT count(*) FROM files WHERE state = 'kept'") == 2 })
+	m.settled()
+	req := m.inside("Ada")[0]
+	if got := pictures(t, req); len(got) != 1 || !strings.Contains(last(req), "file 2: me.png, picture, 6 × 4") {
+		t.Errorf("she sees %v, %s", got, last(req))
+	}
+	see := func(n int, id string) llm.ToolCall {
+		c := call("view_picture", map[string]any{"number": n})
+		c.ID = id
+		return c
+	}
+	m.mind("Ada", "chat: Do you remember?", see(1, "one"), see(2, "two"))
+	m.writes(mira, "Ada", "Do you remember?")
+	m.settled()
+	got := all(latest(m.inside("Ada")))
+	if !strings.Contains(got, "there is no file 1 in this private chat") || !strings.Contains(got, "This is file 2: me.png") || strings.Contains(got, "home.png") {
+		t.Errorf("she sees %s", got)
 	}
 }

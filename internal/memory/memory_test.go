@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/timeline"
 )
@@ -67,7 +68,7 @@ func (w *world) agent(name string) *agent {
 		w.t.Fatal(err)
 	}
 	w.write(a, func(_ pgx.Tx, t *timeline.Writer) error {
-		c, err := t.Begin(ctx, "", "", "", nil, nil)
+		c, err := t.Begin(ctx, "", "", "", "", skills.Standing{}, nil, nil)
 		if err != nil {
 			return err
 		}

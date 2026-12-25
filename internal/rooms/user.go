@@ -156,14 +156,24 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	return events.Resume(ctx, tx, p.ID, now)
 }
 
-// change does something about a room.
+// change does something about a room, which a private chat is not.
 func (s *Store) change(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
+	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		if p.private {
+			return ErrNobody
+		}
+		return fn(tx, p, now)
+	})
+}
+
+// within does something about a room or a private chat.
+func (s *Store) within(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		p, err := enter(ctx, tx, room)
 		if err != nil {
 			return err
 		}
-		if p.main || p.private || p.user() == uuid.Nil {
+		if p.main || p.user() == uuid.Nil {
 			return ErrNobody
 		}
 		return fn(tx, p, s.clock.Now())
@@ -370,14 +380,14 @@ func (s *Store) Rename(ctx context.Context, room uuid.UUID, topic string) error 
 // Stop ends whatever goes on in a room. Nobody wakes there until the user
 // says something again, and what they have not seen waits until then.
 func (s *Store) Stop(ctx context.Context, room uuid.UUID) error {
-	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
 		if p.StoppedAt != nil {
 			return nil
 		}
 		if _, err := p.quiet(ctx, tx, now); err != nil {
 			return err
 		}
-		return p.announce(ctx, tx, events.KindStopped, events.Stopped{}, p.user(), uuid.Nil, now)
+		return p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: p.private}, p.user(), uuid.Nil, now)
 	})
 }
 
@@ -423,7 +433,7 @@ func (p place) quiet(ctx context.Context, tx pgx.Tx, now time.Time) (int64, erro
 // Archive stops a room and takes it off the list. It is said that it was
 // stopped only when something went on there.
 func (s *Store) Archive(ctx context.Context, room uuid.UUID) error {
-	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
 		if p.ArchivedAt != nil {
 			return nil
 		}
@@ -432,7 +442,7 @@ func (s *Store) Archive(ctx context.Context, room uuid.UUID) error {
 			return err
 		}
 		if n > 0 {
-			if err := p.announce(ctx, tx, events.KindStopped, events.Stopped{}, p.user(), uuid.Nil, now); err != nil {
+			if err := p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: p.private}, p.user(), uuid.Nil, now); err != nil {
 				return err
 			}
 		}

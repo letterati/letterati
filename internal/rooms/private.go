@@ -136,6 +136,15 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if err != nil || p.shut {
 		return err
 	}
+	// Put away or stopped, it goes on with that.
+	if err := q.Reopen(ctx, p.ID); err != nil {
+		return err
+	}
+	if p.StoppedAt != nil {
+		if err := events.Resume(ctx, tx, p.ID, now); err != nil {
+			return err
+		}
+	}
 	free, err := TurnsOf(ctx, tx, p.ID, now)
 	if err != nil {
 		return err
@@ -308,6 +317,7 @@ func (c Call) private(ctx context.Context, q dbq.DBTX, shut bool, res *Result) e
 		res.Private = append(res.Private, Listed{
 			ID: Short(r.PrivateChat.ConversationID), Topic: r.Topic, LastAt: r.LastAt,
 			Platform: r.PrivateChat.PlatformName, Handle: r.PrivateChat.Handle, Blocked: r.PrivateChat.Access == Blocked,
+			Archived: r.ArchivedAt != nil, Noted: r.Noted,
 		})
 	}
 	return nil
@@ -351,10 +361,12 @@ type PrivateChat struct {
 	Open    bool
 	FirstAt time.Time
 	LastAt  time.Time
-	// Self is the agent there, and NextAt when it wakes there next, as in Room. Only
-	// Store.Beside and Store.Private tell these.
+	// Self is the agent there, NextAt when it wakes there next and Unread how much the
+	// user has not read, as in Room; what was said while the other might not talk with
+	// the agent is not among that. Only Store.Beside tells these.
 	Self   Member
 	NextAt time.Time
+	Unread int
 }
 
 func privateChat(c dbq.PrivateChat, name string, byDefault bool) PrivateChat {
@@ -364,18 +376,22 @@ func privateChat(c dbq.PrivateChat, name string, byDefault bool) PrivateChat {
 	}
 }
 
-// Beside are the open private chats of all agents, those where somebody spoke last
-// first, as they stand beside the rooms.
-func (s *Store) Beside(ctx context.Context) ([]PrivateChat, error) {
-	rows, err := dbq.New(s.pool).ListOpenPrivate(ctx, dbq.ListOpenPrivateParams{Open: true, Most: maxBeside})
-	if err != nil {
-		return nil, fmt.Errorf("list the private chats: %w", err)
-	}
-	out := make([]PrivateChat, len(rows))
-	for i, r := range rows {
-		out[i] = privateChat(r.PrivateChat, r.Topic, r.PrivateOpen)
-		out[i].LastAt, out[i].NextAt = r.LastAt, r.NextAt
-		out[i].Self = Member{ID: r.MemberID, Agent: r.PrivateChat.AgentID, Problem: r.Problem, StandIn: r.StandIn}
+// Beside are the private chats of all agents as they stand beside the rooms, or those
+// that are archived: first those that are open and then the others, each with those where
+// somebody spoke last first, and no more than can be shown.
+func (s *Store) Beside(ctx context.Context, archived bool) ([]PrivateChat, error) {
+	var out []PrivateChat
+	for _, open := range []bool{true, false} {
+		rows, err := dbq.New(s.pool).ListOpenPrivate(ctx, dbq.ListOpenPrivateParams{Open: open, Archived: &archived, Most: maxBeside})
+		if err != nil {
+			return nil, fmt.Errorf("list the private chats: %w", err)
+		}
+		for _, r := range rows {
+			c := privateChat(r.PrivateChat, r.Topic, r.PrivateOpen)
+			c.LastAt, c.NextAt, c.Unread = r.LastAt, r.NextAt, int(r.Unread)
+			c.Self = Member{ID: r.MemberID, Agent: r.PrivateChat.AgentID, Problem: r.Problem, StandIn: r.StandIn}
+			out = append(out, c)
+		}
 	}
 	return out, nil
 }
@@ -485,8 +501,8 @@ func (s *Store) SetAccess(ctx context.Context, chat uuid.UUID, access string) er
 			if _, err := p.quiet(ctx, tx, now); err != nil {
 				return err
 			}
-			err = p.announce(ctx, tx, events.KindStopped, events.Stopped{Blocked: true}, p.user(), uuid.Nil, now)
-		case was.Access == Blocked:
+			err = p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: true, Blocked: true}, p.user(), uuid.Nil, now)
+		case was.Access == Blocked && p.ArchivedAt == nil:
 			if err := q.Reopen(ctx, chat); err != nil {
 				return err
 			}

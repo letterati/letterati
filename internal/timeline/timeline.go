@@ -22,6 +22,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/skills"
 )
 
 // Kinds of entries. Heard and said point at an event and have no body.
@@ -123,6 +124,10 @@ type Context struct {
 	// main conversation it tells where else the user can speak there, and is
 	// empty when that is nowhere.
 	Room string
+	// Skills lists the ways of doing things that the agent wrote down, in words, as
+	// they were then. Known is what it was told of them, also since.
+	Skills string
+	Known  skills.Known
 	// Memory is the agent's list as it was when the context began, or in a private chat
 	// what it kept about the other.
 	Memory string
@@ -186,16 +191,21 @@ func (w *Writer) show(ctx context.Context, c uuid.UUID, seqs []int64) error {
 }
 
 // Begin ends the context in use, if there is one, and opens another that
-// shows the entries in seqs. list is what the agent knows by heart there: its list as
-// it is now, or in a private chat what it keeps about the other, and never the list.
-func (w *Writer) Begin(ctx context.Context, system, room, list string, tools []llm.Tool, seqs []int64) (Context, error) {
+// shows the entries in seqs. list are the agent's Skills in words, and standing how they
+// stand. remembered is what it knows by heart there: its list as it is now, or in a
+// private chat what it keeps about the other, and never the list.
+func (w *Writer) Begin(ctx context.Context, system, room, list, remembered string, standing skills.Standing, tools []llm.Tool, seqs []int64) (Context, error) {
 	q := dbq.New(w.tx)
 	last, found, err := Open(ctx, w.tx, w.member)
 	if err != nil {
 		return Context{}, err
 	}
-	next := dbq.CreateContextParams{ID: uuid.New(), MemberID: w.member, System: system, Room: room, Memory: list, Now: w.now}
+	next := dbq.CreateContextParams{ID: uuid.New(), MemberID: w.member, System: system, Room: room, Skills: list, Memory: remembered, Now: w.now}
+	known := standing.Fresh()
 	if found {
+		// The list is before the agent anew. Of the rest it hears once, wherever the
+		// context ends.
+		known.Refused, known.Machine = last.Known.Refused, last.Known.Machine
 		next.Follows = &last.ID
 		if err := q.CloseContext(ctx, dbq.CloseContextParams{MemberID: w.member, Now: w.now}); err != nil {
 			return Context{}, fmt.Errorf("close context %s: %w", last.ID, err)
@@ -204,10 +214,25 @@ func (w *Writer) Begin(ctx context.Context, system, room, list string, tools []l
 	if next.Tools, err = json.Marshal(tools); err != nil {
 		return Context{}, err
 	}
+	if next.SkillsKnown, err = json.Marshal(known); err != nil {
+		return Context{}, err
+	}
 	if err := q.CreateContext(ctx, next); err != nil {
 		return Context{}, fmt.Errorf("open a context: %w", err)
 	}
-	return Context{ID: next.ID, System: system, Room: room, Memory: list, Tools: tools}, w.show(ctx, next.ID, seqs)
+	return Context{ID: next.ID, System: system, Room: room, Skills: list, Known: known, Memory: remembered, Tools: tools}, w.show(ctx, next.ID, seqs)
+}
+
+// Know writes down what the agent was told of its Skills in a context.
+func (w *Writer) Know(ctx context.Context, c uuid.UUID, known skills.Known) error {
+	raw, err := json.Marshal(known)
+	if err != nil {
+		return err
+	}
+	if err := dbq.New(w.tx).SetSkillsKnown(ctx, dbq.SetSkillsKnownParams{ID: c, SkillsKnown: raw}); err != nil {
+		return fmt.Errorf("write down what context %s knows of the skills: %w", c, err)
+	}
+	return nil
 }
 
 // Open returns the context in use; false when there is none.
@@ -219,7 +244,10 @@ func Open(ctx context.Context, q dbq.DBTX, member uuid.UUID) (Context, bool, err
 	if err != nil {
 		return Context{}, false, fmt.Errorf("read the context in use: %w", err)
 	}
-	c := Context{ID: r.ID, System: r.System, Room: r.Room, Memory: r.Memory}
+	c := Context{ID: r.ID, System: r.System, Room: r.Room, Skills: r.Skills, Memory: r.Memory}
+	if err := json.Unmarshal(r.SkillsKnown, &c.Known); err != nil {
+		return Context{}, false, fmt.Errorf("what context %s knows of the skills: %w", r.ID, err)
+	}
 	if err := json.Unmarshal(r.Tools, &c.Tools); err != nil {
 		return Context{}, false, fmt.Errorf("the tools of context %s: %w", r.ID, err)
 	}

@@ -2,6 +2,7 @@ package wake
 
 import (
 	"encoding/json"
+	"math"
 	"slices"
 	"unicode/utf8"
 
@@ -30,6 +31,7 @@ func (w *wake) privateTools() []llm.Tool {
 		w.tool(toolEditMemory, param{"old_text", typeText}, param{"new_text", typeText}),
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
 		w.tool(toolReminder, reminderParams...),
+		w.tool(toolViewPicture, param{"number", typeNumber}),
 		w.tool(toolRoomHistory, param{"before", typeNumberOrNull}),
 		w.tool(toolPassOn, param{"text", typeText}),
 	}
@@ -53,7 +55,7 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 		Repeat  string `json:"repeat"`
 		Until   string `json:"until"`
 		Zone    string `json:"time_zone"`
-		Number  int32  `json:"number"`
+		Number  int64  `json:"number"`
 	}
 	refused := ""
 	if !w.offered(c.Name) {
@@ -63,10 +65,10 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 	}
 	text := events.Clean(args.Text)
 	wordless := text == "" || utf8.RuneCountInString(text) > maxSay
-	present := false
+	present := w.watched
 	if refused == "" && c.Name == toolSay && args.Whisper && w.r.IM != nil {
 		var err error
-		if present, err = w.r.IM.AtWeb(w.ctx); err != nil {
+		if present, err = w.r.IM.Watched(w.ctx, w.agent.Conversation); err != nil {
 			return err
 		}
 	}
@@ -105,11 +107,14 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 				Agent: w.agent.ID, Only: w.agent.Member, Context: w.now.ID, Words: args.Words, From: args.From, To: args.To, Zone: w.zone,
 			}.Past(w.ctx, tx))
 		case toolReminder:
-			res, err := w.remind(tx, args.Action, args.Number, reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until, Zone: args.Zone})
+			res, err := w.remind(tx, args.Action, int32(min(args.Number, math.MaxInt32)), //nolint:gosec // see there
+				reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until, Zone: args.Zone})
 			if err != nil {
 				return "", false, err
 			}
 			return w.voice.Reminder(res), !res.Refused, nil
+		case toolViewPicture:
+			return w.picture(w.r.Files.In(w.ctx, tx, w.agent.Conversation, args.Number))
 		case toolRoomHistory:
 			return told(call.History(w.ctx, tx, "", args.Before))
 		case toolPassOn:
@@ -162,6 +167,15 @@ func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, text s
 	}
 	_, err = w.r.IM.Queue(w.ctx, tx, route, res.Event, text, nil)
 	return w.voice.Sent(route, nil), true, err
+}
+
+// watch looks whether the user has the private chat open. Coming and going wakes nobody:
+// the agent is told how it is when it wakes, and before its next step when that is another.
+func (w *wake) watch() (err error) {
+	if w.agent.Private && w.r.IM != nil {
+		w.watched, err = w.r.IM.Watched(w.ctx, w.agent.Conversation)
+	}
+	return err
 }
 
 // turn is what of an inbox the agent looks at in a private chat. It turns to what the

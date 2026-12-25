@@ -256,8 +256,10 @@ type Renamed struct {
 }
 
 // Stopped says that nobody wakes in a room until the user speaks there again. In a
-// private chat it is with Blocked, and means that the user blocked the other.
+// private chat, which Private says, it goes on when either says something; with Blocked
+// the user blocked the other.
 type Stopped struct {
+	Private bool `json:"private,omitempty"`
 	Blocked bool `json:"blocked,omitempty"`
 }
 

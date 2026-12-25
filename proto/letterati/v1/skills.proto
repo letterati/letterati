@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// SkillService shows the ways of doing things that the agents wrote down for
+// themselves. Only they change them, so there is no call that does.
+service SkillService {
+  // ListSkills returns an agent's Skills as they were when they were last
+  // looked at. It asks nothing of the agent's machine.
+  rpc ListSkills(ListSkillsRequest) returns (ListSkillsResponse);
+  // ListSkillVersions returns all there were of a Skill, the newest first,
+  // though it is deleted.
+  rpc ListSkillVersions(ListSkillVersionsRequest) returns (ListSkillVersionsResponse);
+  // GetSkillVersion returns what is in one of them.
+  rpc GetSkillVersion(GetSkillVersionRequest) returns (GetSkillVersionResponse);
+}
+
+message Skill {
+  string name = 1;
+  int32 version = 2;
+  // In a version that deleted it, that of the one before.
+  string description = 3;
+  bool deleted = 4;
+  // When this version was kept.
+  google.protobuf.Timestamp at = 5;
+}
+
+// A directory beside the Skills that was not taken for one. What was kept of
+// it before stays.
+message RefusedSkill {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // Its name is none for a Skill.
+    REASON_NAME = 1;
+    // It is a link, or there is one in it: detail says where.
+    REASON_LINK = 2;
+    // There is no SKILL.md in it.
+    REASON_NO_MANIFEST = 3;
+    // SKILL.md does not begin with a name and a description that can be read.
+    // detail is what the reader of YAML says.
+    REASON_FRONT = 4;
+    // SKILL.md has another name, which is detail.
+    REASON_OTHER_NAME = 5;
+    REASON_UNDESCRIBED = 6;
+    // The description is too long.
+    REASON_LONG = 7;
+    // Too many files and directories.
+    REASON_MANY = 8;
+    // Its files are too big all together.
+    REASON_BIG = 9;
+    // Something in it, detail, cannot be read.
+    REASON_UNREADABLE = 10;
+    // The agent has as many Skills as there can be.
+    REASON_FULL = 11;
+    // It is kept, but could not be put on the machine that is the agent's now.
+    REASON_NOT_PUT_BACK = 12;
+  }
+  string name = 1;
+  Reason reason = 2;
+  string detail = 3;
+  google.protobuf.Timestamp since = 4;
+}
+
+message ListSkillsRequest {
+  string agent_id = 1;
+}
+
+message ListSkillsResponse {
+  // Why the last look at the machine came to nothing.
+  enum Problem {
+    // It did not.
+    PROBLEM_UNSPECIFIED = 0;
+    // The machine is not connected. One that is stopped is not.
+    PROBLEM_AWAY = 1;
+    // It did not answer in time.
+    PROBLEM_LATE = 2;
+    // The storage of files does not work.
+    PROBLEM_STORAGE = 3;
+    // The machine could not do what it was asked.
+    PROBLEM_MACHINE = 4;
+    // Something else, which is in the log.
+    PROBLEM_FAILED = 5;
+  }
+  // By name.
+  repeated Skill skills = 1;
+  // Those that were deleted.
+  repeated Skill gone = 2;
+  repeated RefusedSkill refused = 3;
+  Problem problem = 4;
+  // When the machine was last looked at, and when that last went through; not
+  // set when never.
+  google.protobuf.Timestamp tried_at = 5;
+  google.protobuf.Timestamp done_at = 6;
+  // Whether the agent has a Space that they can be in: one to itself, which is
+  // its main one.
+  bool has_home = 7;
+  // How many characters of a description, bytes, files and Skills there can be.
+  int32 max_description = 8;
+  int64 max_bytes = 9;
+  int32 max_entries = 10;
+  int32 max_skills = 11;
+}
+
+message ListSkillVersionsRequest {
+  string agent_id = 1;
+  string name = 2;
+}
+
+message ListSkillVersionsResponse {
+  repeated Skill versions = 1;
+}
+
+message GetSkillVersionRequest {
+  string agent_id = 1;
+  string name = 2;
+  int32 version = 3;
+}
+
+message SkillFile {
+  // Within the directory of the Skill.
+  string path = 1;
+  int64 size = 2;
+  // It can be had at /files/ under this.
+  string file_id = 3;
+}
+
+message GetSkillVersionResponse {
+  // What SKILL.md says, or the beginning of that.
+  string text = 1;
+  bool truncated = 2;
+  // All there are, SKILL.md among them.
+  repeated SkillFile files = 3;
+}

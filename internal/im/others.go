@@ -20,7 +20,8 @@ import (
 // was refused, nor that a file did not get through, nor that the agent is paused.
 
 // fetchOther is fetch for them. Who may talk with the agent is asked before anything
-// is.
+// is: of those who may not, nothing but the names of files is taken in. Of the others it is
+// what is taken in of the user, and a file that does not get here is named.
 func (s *Service) fetchOther(ctx context.Context, log *slog.Logger, q *dbq.Queries, r dbq.ImAccount, m taken) (taken, bool, error) {
 	a, err := q.AgentOnIM(ctx, r.AgentID)
 	if err != nil || a.GoodbyeAt != nil {
@@ -30,22 +31,25 @@ func (s *Service) fetchOther(ctx context.Context, log *slog.Logger, q *dbq.Queri
 	if err != nil {
 		return m, false, err
 	}
-	if open && len(m.Files) == 1 && m.Files[0].Voice {
-		id, instead, err := s.fetchOne(ctx, log, m.Files[0])
-		if err != nil {
-			return m, false, err
-		}
-		if instead == "" {
-			m.files = []uuid.UUID{id}
-			return s.listen(ctx, m, chat)
-		}
-	}
 	for _, f := range m.Files[:min(len(m.Files), events.MaxFiles)] {
+		if open {
+			id, instead, err := s.fetchOne(ctx, log, f)
+			if err != nil {
+				return m, false, err
+			}
+			if instead == "" {
+				m.files = append(m.files, id)
+				continue
+			}
+		}
 		one := events.NamedFile{Voice: f.Voice}
 		if f.Name != "" {
 			one.Name = events.FileName(f.Name)
 		}
 		m.named = append(m.named, one)
+	}
+	if len(m.Files) == 1 && m.Files[0].Voice && len(m.files) == 1 {
+		return s.listen(ctx, m, chat)
 	}
 	return m, true, nil
 }
@@ -86,13 +90,13 @@ func (s *Service) RoutePrivate(ctx context.Context, tx pgx.Tx, c rooms.PrivateCh
 	return Route{Via: &via, Platform: via.Name, Stuck: r.Problem != "", account: r.ID, agent: c.Agent, peer: &c.Peer}, nil
 }
 
-// AtWeb reports whether the user is at the web now. Right after a start of the core it
-// waits until that is known.
-func (s *Service) AtWeb(ctx context.Context) (bool, error) {
+// Watched reports whether the user has a private chat open now. Right after a start of
+// the core it waits until that is known.
+func (s *Service) Watched(ctx context.Context, chat uuid.UUID) (bool, error) {
 	if err := s.Presence.Wait(ctx); err != nil {
 		return false, err
 	}
-	return s.Presence.Present(), nil
+	return s.Presence.At(chat), nil
 }
 
 // notThere tells an agent that something it said to somebody did not get there, in the
