@@ -15,8 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 # Pull requests from forks run here too: only GitHub's own machines, and no
-# secrets.
+# secrets. A pull request runs what is quick and finds most: after it is merged,
+# and before a release, everything runs.
 jobs:
+  # Whether a pull request touches what an installation is made of.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deployment: ${{ steps.files.outputs.deployment }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge with main, and main: what differs between them is the change.
+          fetch-depth: 2
+      - id: files
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- Dockerfile .dockerignore 'compose*.yaml' letterati.toml deploy README.md README.zh-Hans.md docs/guide.md docs/guide.zh-Hans.md .github/workflows; then
+            echo deployment=false >>"$GITHUB_OUTPUT"
+          else
+            echo deployment=true >>"$GITHUB_OUTPUT"
+          fi
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -56,9 +78,11 @@ jobs:
       - run: "mise run test-db ::: test-s3 ::: test-machine"
       - run: go test -race -trimpath $(go list ./... | grep ${{ matrix.packages }})
 
+  # One core for all of them, each test after the other: it takes twelve minutes,
+  # and on a slow machine more than twenty.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,7 +91,9 @@ jobs:
         with:
           version: "2026.12.14"
       - run: pnpm --dir web install --frozen-lockfile && pnpm --dir web exec playwright install --with-deps --only-shell chromium
-      - run: mise run test-e2e
+      # Each project runs after those it depends on: up to the chat, these are the
+      # way from the first page to the first letter and its answer.
+      - run: mise run test-e2e ${{ github.event_name == 'pull_request' && '--project chat' || '' }}
       # What the page did in a test that failed. Nothing in it is anybody's: the
       # tests make up all of it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -80,6 +106,8 @@ jobs:
 
   # The image, started from nothing and tried with the commands of the README and the guide.
   deployment:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.deployment != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -89,4 +117,6 @@ jobs:
       - run: bash deploy/check.sh
 
   images:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.deployment != 'false') }}
     uses: ./.github/workflows/images.yml
