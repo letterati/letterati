@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 
 import { devices, expect, type Page, test } from "@playwright/test"
 
+import { administer } from "./admin"
 import { installCodingAgents, removeCodingAgents, setCodingAgents } from "./coding"
 import { connected, type Step } from "./openrouter"
 import { session } from "./session"
@@ -73,9 +74,7 @@ async function open(page: Page, who: string, where: string, ...lines: string[]) 
 
 test("the only one there is is chosen from the start", async ({ page }) => {
   const provider = await connected(page)
-  await page.goto("/admin/agents")
-  await page.getByRole("main").getByRole("link", { name: "Voltaire" }).click()
-  const him = page.url()
+  await administer(page, "Voltaire")
   await button(page, "Part for now").click()
   await button(page, "Part for now").click()
   await expect(button(page, "Meet again")).toBeVisible()
@@ -91,7 +90,7 @@ test("the only one there is is chosen from the start", async ({ page }) => {
   await expect(chosen).toBeVisible()
 
   provider.willAs("birds/swift-2", { calls: [["say", { text: "Here again.", to: null }]] })
-  await page.goto(him)
+  await administer(page, "Voltaire")
   await button(page, "Meet again").click()
   await expect(button(page, "Part for now")).toBeVisible()
   await page.goto("/")
