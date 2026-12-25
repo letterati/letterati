@@ -583,7 +583,7 @@
   "coding_pi_key": "仅写在 .bashrc 中的key可能无法读取，请使用 /login 保存。",
   "coding_step_run": "在{space}上执行：",
   "coding_step_install": "在{space}上安装：",
-  "coding_step_say": "回到这里，再说一句话。",
+  "coding_step_say": "返回此处，再发送一条消息。",
   "coding_model_search": "搜索模型",
   "coding_model_recent": "最近使用",
   "coding_model_none": "未找到“{what}”。",
