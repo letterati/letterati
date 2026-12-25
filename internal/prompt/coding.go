@@ -153,9 +153,9 @@ type Coding struct {
 	Names                  []string
 	// Command is what the user has to run there, and Reason what the machine
 	// said. Outside says that it is run on the computer that has the Space as a
-	// container.
+	// container, and Cloud that it is run where the program kibo is signed in.
 	Command, Reason string
-	Outside         bool
+	Outside, Cloud  bool
 	// Own says that the agent has the Space to itself.
 	Own bool
 

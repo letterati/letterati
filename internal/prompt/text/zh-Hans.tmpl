@@ -131,7 +131,7 @@
 {{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{template "platform" .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{template "platform" .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{template "im_reason" .}}{{if ne .Reason "gone"}}网页上有，但{{template "user" $}}可能还没看到。{{end}}要是现在还要紧，下次说话时再提。
 {{- end}}{{if .Unsent}}你说过的话里还有 {{.Unsent}} 条没来得及发到那边，只在网页上。{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
-Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子，别的都没有了：装在家目录之外的、在那里改过的，还有当时在跑的程序。{{end}}
+Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器，原来那台没有了。原来的东西都不在了：文件、装过的东西，还有当时在跑的程序。{{else}}重建过了。家目录还是原来的样子，别的都没有了：装在家目录之外的、在那里改过的，还有当时在跑的程序。{{end}}{{end}}
 {{define "changed"}}[{{.When}}，核心的说明，不是{{template "user" .}}说的话]
 {{template "user" .}}改了和你有关的这些：
 {{- with .Changed}}{{if .To}}
@@ -600,7 +600,7 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 
 Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。你有这些：
 {{- range .Spaces}}
-- 「{{.Name}}」：{{if .Own}}你自己的{{else}}{{template "user" $}}的机器{{end}}{{if .Default}}，不写明是哪一台就是它{{end}}。{{if .Preparing}}你醒来时它还在准备，可能还用不了，在里面运行一条命令就知道。{{end}}{{if .Note}}{{template "user" $}}说：{{.Note}}{{end}}
+- 「{{.Name}}」：{{if .Own}}你自己的{{else}}{{template "user" $}}的机器{{end}}{{if .Default}}，不写明是哪一台就是它{{end}}。{{if .Preparing}}你醒来时它还在准备，可能还用不了，在里面运行一条命令就知道。{{end}}{{if .Stops}}半小时没人用、也没有 run_command 的命令在跑时，它会停机，用到时自动启动，要等一小会儿。停机后文件都在；用 nohup 之类留下的程序会结束，不会通知你。{{end}}{{if .Note}}{{template "user" $}}说：{{.Note}}{{end}}
 {{- end}}
 {{if .Own}}
 - 你自己的 Space 是你的地方，只归你一个 Agent 用，想怎么布置都行。
@@ -716,7 +716,7 @@ Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。�
 {{define "space_away"}}没有做成：{{template "space_state" .}}。{{end}}
 {{define "space_gone"}}没有做成：{{template "user" .}}把「{{.Space.Space}}」收回或者删掉了，你不能再用它。{{end}}
 {{define "space_refused"}}没有做成，「{{.Space.Space}}」那边说：{{.Space.Reason}}{{end}}
-{{define "space_state"}}「{{.Space.Space}}」{{if eq .Space.State "disabled"}}的连接被{{template "user" .}}停用了{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}现在连不上，要等{{template "user" .}}在 Web UI 里处理{{else if eq .Space.State "preparing"}}还在准备，过一会儿再试，{{template "user" .}}在 Web UI 里看得到进展{{else if eq .Space.State "connected"}}刚才没有回应{{else}}断线了，核心正在重连，过一会儿再试{{end}}{{end}}
+{{define "space_state"}}「{{.Space.Space}}」{{if eq .Space.State "disabled"}}的连接被{{template "user" .}}停用了{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}现在连不上，要等{{template "user" .}}在 Web UI 里处理{{else if eq .Space.State "preparing"}}还在准备，过一会儿再试，{{template "user" .}}在 Web UI 里看得到进展{{else if eq .Space.State "stopped"}}已停止，用到时会自动启动{{else if eq .Space.State "starting"}}还在启动，过一会儿再试{{else if eq .Space.State "connected"}}刚才没有回应{{else}}断线了，核心正在重连，过一会儿再试{{end}}{{end}}
 {{define "broken_off"}}{{if .Space.State}}{{template "space_state" .}}{{else}}核心中途停过一次{{if .InRoom}}，或者你在这个聊天室里做的事中途被结束了{{else}}，或者你中途暂停过，或者你们道别过{{end}}{{end}}{{end}}
 
 {{define "coding_agent"}}{{range .Others}}你在一个聊天室里，和用户、{{.Name}}一起。{{.Name}}是用户的个人 Agent：和你一样是 AI，但不是专门写代码的程序。用户在 Letterati 的网页上看这个聊天室，不一定在这台机器前。
@@ -787,8 +787,8 @@ Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。�
 {{/* What an agent is told of a coding agent. */}}
 {{define "coding_nowhere"}}什么都没有做：Coding Agent 要在你的 Space 里干活，你现在一个都没有。{{end}}
 {{define "coding_no_directory"}}什么都没有做：「{{.Coding.Space}}」里没有 {{.Coding.Directory}} 这个目录。{{end}}
-{{define "coding_missing"}}什么都没有做：「{{.Coding.Space}}」里没有安装 {{.Coding.Name}}。{{if .Coding.Own}}这个 Space 是你自己的，你可以在那里运行这条命令来安装，然后再试一次{{else}}{{template "user" .}}可以在{{if .Coding.Outside}} Letterati 所在的电脑上{{else}}那里{{end}}运行这条命令来安装{{end}}：{{.Coding.Command}}{{end}}
-{{define "coding_signed_out"}}什么都没有做：{{.Coding.Name}} 在「{{.Coding.Space}}」里没有登录。只有{{template "user" .}}能登录，要在{{if .Coding.Outside}} Letterati 所在的电脑上{{else}}那里{{end}}运行这条命令{{if eq .Coding.Name "Pi"}}，再输入 /login{{end}}。把这告诉{{template "user" .}}，登录好了再试一次：{{.Coding.Command}}{{end}}
+{{define "coding_missing"}}什么都没有做：「{{.Coding.Space}}」里没有安装 {{.Coding.Name}}。{{if .Coding.Own}}这个 Space 是你自己的，你可以在那里运行这条命令来安装，然后再试一次{{else}}{{template "user" .}}可以在{{if .Coding.Outside}} Letterati 所在的电脑上{{else if .Coding.Cloud}}任何一台装好并登录了 Kibotos Cloud 的 kibo 的电脑上{{else}}那里{{end}}运行这条命令来安装{{end}}：{{.Coding.Command}}{{end}}
+{{define "coding_signed_out"}}什么都没有做：{{.Coding.Name}} 在「{{.Coding.Space}}」里没有登录。只有{{template "user" .}}能登录，要在{{if .Coding.Outside}} Letterati 所在的电脑上{{else if .Coding.Cloud}}任何一台装好并登录了 Kibotos Cloud 的 kibo 的电脑上{{else}}那里{{end}}运行这条命令{{if eq .Coding.Name "Pi"}}，再输入 /login{{end}}。把这告诉{{template "user" .}}，登录好了再试一次：{{.Coding.Command}}{{end}}
 {{define "coding_unclear"}}什么都没有做：没能弄清楚 {{.Coding.Name}} 能不能在「{{.Coding.Space}}」里干活：{{.Coding.Reason}}{{end}}
 {{define "coding_with_others"}}什么都没有做：有 Coding Agent 的聊天室里不能再有别的 Agent，也不能有第二个 Coding Agent。要么只写一个 Coding Agent，要么只写别的 Agent。{{end}}
 

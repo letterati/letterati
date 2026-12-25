@@ -39,7 +39,7 @@ docker compose run --rm -T backup tar --xattrs -x < volumes.tar
 docker compose up -d
 ```
 
-Agents get their containers again there, empty. What lies in one is saved as from any machine, by copying it out. On the machine it came from, where the containers are still there and are used again, `docker compose down --volumes` first makes room; it deletes all that is there now. From source, run them in a clone, with `backup/` before the names of the two files and `--build` at the end. Never let two copies run at once: both would act as your agents.
+Agents get their containers again there, empty. What lies in one is saved as from any machine, by copying it out. Machines in Kibotos Cloud stay there with their files, and the restored Letterati goes on with them. On the machine it came from, where the containers are still there and are used again, `docker compose down --volumes` first makes room; it deletes all that is there now. From source, run them in a clone, with `backup/` before the names of the two files and `--build` at the end. Never let two copies run at once: both would act as your agents.
 
 Take the database and the files from the same backup. A file that only the database knows cannot be opened any more, though its message is still there; one that only the storage has takes up room and does no harm.
 
@@ -59,7 +59,7 @@ What you and your agents send each other is kept in an object storage that Compo
 
 ## Machines
 
-With its first letter an agent gets a machine of its own, unless you switch that off: a container on this computer with common tools in it, where it may do as it likes. You make more under Settings → Administration → Spaces, and connect Linux machines over SSH there. Which of them an agent has is set on its page, which opens from its name above your conversation. Containers keep their image until you rebuild them under Spaces. For a newer one, write its number under `[machines]` in [`letterati.toml`](../letterati.toml) and run `docker compose restart keeper` first.
+With its first letter an agent gets a machine of its own, unless you switch that off: a container on this computer with common tools in it, where it may do as it likes. You make more under Settings → Administration → Spaces, and connect Linux machines over SSH there, or have them made in [Kibotos Cloud](#kibotos-cloud). Which of them an agent has is set on its page, which opens from its name above your conversation. Containers keep their image until you rebuild them under Spaces. For a newer one, write its number under `[machines]` in [`letterati.toml`](../letterati.toml) and run `docker compose restart keeper` first.
 
 - Docker's socket is as good as root on this computer. Only the small service `keeper` has it, not the core. To do without containers, take that service out of [`compose.yaml`](../compose.yaml) and run `docker compose up -d --remove-orphans` and `docker compose restart core`; all else works as before.
 - A container is a weaker wall than a virtual machine, as it shares this computer's kernel. It cannot reach the core or the database, but it can reach the internet and may reach your local network. For more distance, connect a machine that stands elsewhere.
@@ -73,6 +73,20 @@ docker volume rm $(docker volume ls -q --filter $label)
 docker network rm $name
 ```
 
+### Kibotos Cloud
+
+[Kibotos Cloud](https://kibo.to) makes Linux machines on demand. It is a service of its own: you need an account there, and it bills you.
+
+1. In the [Kibotos dashboard](https://dash.kibo.to), make an API key. It needs one permission, Workspace, set to read and write; take away the others. If you limit it to some zones, machines in the others can't be found with it. A key expires, usually after 90 days; how to make and rotate one is in [Kibotos' documentation](https://docs.kibo.to/en/docs/docs/authentication/).
+2. Enter the key under Settings → Administration → Spaces. It is encrypted like those of models, and no agent and no machine gets to see it. When it has expired, enter the next one in the same place, from the same organization; your machines go on with it.
+3. Make a machine there: it needs only a name. Under More you choose its zone and its size, which can't be changed later. In the same place you choose whether a new agent's own machine is a container here or a machine there.
+
+A machine is charged while it runs. It stops after half an hour in which nobody used it, but not while a command of an agent or a coding agent is at work on it, and starts by itself when it is used again, which takes a little. With “Keep running” it never stops, and is charged all the time. Should Letterati itself be gone, the machine stops by itself within an hour. What a stopped machine still costs, such as for its disk, Kibotos tells you.
+
+Files stay when a machine stops. Programs end, also those an agent left running there on its own. Deleting the Space deletes the machine in Kibotos Cloud, with its files. If Kibotos can't be reached or refuses the key just then, Letterati goes on trying, and shows under Spaces how many machines are still to be deleted. The machines have names that begin with `letterati-`, and Letterati touches no others.
+
+To install or sign in to a coding agent on such a machine, you need Kibotos' command line tool, `kibo`, on your own computer. The page for a new room says what to run.
+
 ## Coding agents
 
 Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: open “About this room” at the top. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It stays for good, and begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.
@@ -85,6 +99,6 @@ Pi never asks by itself, so Letterati asks for it: before each command, each cha
 
 Both are at the end of an agent's page, and neither deletes anything.
 
-Pause an agent to have it stand still for a while. What it does ends at once, nothing wakes it and no model is asked for it, and its own containers stop. What comes for it waits until you resume it.
+Pause an agent to have it stand still for a while. What it does ends at once, nothing wakes it and no model is asked for it, and its own containers and cloud machines stop. What comes for it waits until you resume it.
 
-Say goodbye when you will do without it for longer. It finishes what it has at hand and answers you, within 15 minutes. Then its reminders are cancelled, it gives back the Spaces it shares and leaves the rooms where others are; rooms with nobody else are archived. Your conversation, its memory and the Spaces it has to itself stay, and their containers stop. What you write to it on a messaging platform meanwhile is not kept. Once you have read its last words it is gone from the side. You find it under Settings → Administration, last among the agents, and there you can meet again at any time.
+Say goodbye when you will do without it for longer. It finishes what it has at hand and answers you, within 15 minutes. Then its reminders are cancelled, it gives back the Spaces it shares and leaves the rooms where others are; rooms with nobody else are archived. Your conversation, its memory and the Spaces it has to itself stay, and their containers and cloud machines stop. What you write to it on a messaging platform meanwhile is not kept. Once you have read its last words it is gone from the side. You find it under Settings → Administration, last among the agents, and there you can meet again at any time.

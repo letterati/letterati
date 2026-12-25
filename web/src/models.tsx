@@ -841,7 +841,7 @@ export const Actions = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-wrap gap-2">{children}</div>
 )
 
-const Outside = ({ href, children }: { href: string; children: ReactNode }) => (
+export const Outside = ({ href, children }: { href: string; children: ReactNode }) => (
   <a
     href={href}
     target="_blank"

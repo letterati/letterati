@@ -43,10 +43,11 @@ func file(f *spacev1.File) File {
 // List lists a directory by name, without following the links in it
 // (ErrMissing). Of a very long one it returns the beginning, and more.
 func (a Agent) List(ctx context.Context, space uuid.UUID, path string) (files []File, more bool, err error) {
-	c, err := a.connection(ctx, space, "")
+	c, used, err := a.connection(ctx, space, "")
 	if err != nil {
 		return nil, false, err
 	}
+	defer used()
 	res, err := c.client.ListDirectory(ctx, connect.NewRequest(&spacev1.ListDirectoryRequest{Path: path}))
 	if err != nil {
 		return nil, false, c.failed(err)
@@ -59,10 +60,11 @@ func (a Agent) List(ctx context.Context, space uuid.UUID, path string) (files []
 
 // Stat looks at what is at a path, through links (ErrMissing).
 func (a Agent) Stat(ctx context.Context, space uuid.UUID, path string) (File, error) {
-	c, err := a.connection(ctx, space, "")
+	c, used, err := a.connection(ctx, space, "")
 	if err != nil {
 		return File{}, err
 	}
+	defer used()
 	res, err := c.client.StatFile(ctx, connect.NewRequest(&spacev1.StatFileRequest{Path: path}))
 	if err != nil {
 		return File{}, c.failed(err)
@@ -90,7 +92,7 @@ func (a Agent) OpenInProject(ctx context.Context, space uuid.UUID, project, path
 }
 
 func (a Agent) open(ctx context.Context, space uuid.UUID, req *spacev1.ReadFileRequest) (File, io.ReadCloser, error) {
-	c, err := a.connection(ctx, space, "")
+	c, used, err := a.connection(ctx, space, "")
 	if err != nil {
 		return File{}, nil, err
 	}
@@ -98,9 +100,10 @@ func (a Agent) open(ctx context.Context, space uuid.UUID, req *spacev1.ReadFileR
 	stream, err := c.client.ReadFile(ctx, connect.NewRequest(req))
 	if err != nil {
 		cancel()
+		used()
 		return File{}, nil, c.failed(err)
 	}
-	r := &fileReader{c: c, stream: stream, cancel: cancel}
+	r := &fileReader{c: c, stream: stream, cancel: func() { cancel(); used() }}
 	if !stream.Receive() {
 		err := stream.Err()
 		if err == nil {
@@ -151,10 +154,11 @@ func (r *fileReader) Close() error {
 // there yet (ErrFileExists). When data cannot be read to its end, nothing is
 // written, and that error is returned.
 func (a Agent) WriteFile(ctx context.Context, space uuid.UUID, path string, data io.Reader, mode uint32, create bool) (File, error) {
-	c, err := a.connection(ctx, space, "")
+	c, used, err := a.connection(ctx, space, "")
 	if err != nil {
 		return File{}, err
 	}
+	defer used()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stream := c.client.WriteFile(ctx)

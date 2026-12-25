@@ -203,7 +203,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if cfg.Machines.Keeper != "" {
 		containers = keeper.NewClient(cfg.Machines.Keeper)
 	}
-	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Daemon: daemonbin.Binary, Keeper: containers})
+	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Daemon: daemonbin.Binary, Keeper: containers, Kibotos: cfg.Kibotos.API})
 	people := agents.New(pool, clk, ring)
 	people.Machines = spaces
 	tools := spacetools.New(spacetools.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Files: attached})

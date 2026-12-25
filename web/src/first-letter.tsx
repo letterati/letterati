@@ -16,6 +16,7 @@ import {
 } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
+import { FirstMachine } from "@rpc/letterati/v1/spaces_pb"
 
 import { FirstModel, useOwnModel } from "@/first-model"
 import { Composer } from "@/composer"
@@ -27,7 +28,7 @@ import { type Draft, isBlank, pen, useDraft } from "@/lib/draft"
 import { keptOf } from "@/lib/files"
 import { locale, touch } from "@/lib/look"
 import { explain, type Reason, reason } from "@/lib/models"
-import { useSpaces } from "@/lib/spaces"
+import { isMade, useSpaces } from "@/lib/spaces"
 import { say, useTalk, zone } from "@/lib/talk"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
@@ -190,8 +191,10 @@ function Writing({
   const own = useOwnModel(draft.model, !alone || !!agent?.model)
   const { data: spaces, isPending: looking } = useSpaces()
   // One that came with a letter that came back is still there.
-  const has = !!spaces?.spaces.some((s) => s.container && s.grants.some((g) => g.agentId === id))
-  const machine = spaces?.containers ? (draft.machine ?? (!agent || has)) : has
+  const has = !!spaces?.spaces.some((s) => isMade(s) && s.grants.some((g) => g.agentId === id))
+  const inCloud = spaces?.firstMachine === FirstMachine.KIBOTOS
+  const possible = spaces?.containers || inCloud
+  const machine = possible ? (draft.machine ?? (!agent || has)) : has
   const ready = own.ready && !looking
   const [held, setHeld] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -280,10 +283,11 @@ function Writing({
         again={() => void send()}
         busy={busy}
       />
-      {spaces?.containers && (
+      {possible && (
         <div className="mt-3">
           <Switch
             label={m.first_machine()}
+            detail={inCloud ? m.first_machine_kibotos() : m.first_machine_container()}
             checked={machine}
             disabled={busy}
             onChange={(on) => pen(id, { machine: on })}

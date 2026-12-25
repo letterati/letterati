@@ -281,6 +281,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	}
 	in := *c.SpaceID
 	if !w.Spaces.Connected(in) {
+		w.Spaces.Need(in)
 		return time.Time{}, nil // it rings when it is
 	}
 	known := inbox[len(inbox)-1].Event.ID
@@ -567,7 +568,7 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 	}
 	if !connected {
 		w.answerBy, w.stopBy = time.Time{}, time.Time{}
-		return time.Time{}, nil
+		return time.Time{}, w.rouse(ctx, in)
 	}
 	if w.ending {
 		return time.Time{}, nil
@@ -591,7 +592,8 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 	}
 	over, until := w.due(ctx, in, len(ch.write) > 0, len(ch.write) > 0 || len(lines) > 0)
 	if over || w.mem.Useless || w.row.Archived {
-		if _, err := w.halt(ctx); err != nil {
+		// That is no use of its machine, which is to stop when nobody uses it.
+		if _, err := w.halt(ctx, w.as.Quietly()); err != nil {
 			w.Log.Warn("end a coding agent's process", "coding_agent", w.id, "err", err)
 			return w.Clock.Now().Add(pause), nil
 		}
@@ -694,7 +696,7 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 		} else if !now.Before(w.answerBy) {
 			// Only once all is read that it printed.
 			asking, asked := context.WithTimeout(ctx, callWithin)
-			p, err := w.as.Process(asking, in, w.loaded)
+			p, err := w.as.Quietly().Process(asking, in, w.loaded)
 			asked()
 			if over = err == nil && p.OutputBytes <= w.offset; !over {
 				w.answerBy = w.Clock.Now().Add(patience)
@@ -725,11 +727,28 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 	return over, until
 }
 
-func (w *worker) halt(ctx context.Context) (space.Process, error) {
+// rouse has the machine started where it was stopped with the process on it, when
+// there is something to say. That process is gone then, and another goes on with the
+// session.
+func (w *worker) rouse(ctx context.Context, in uuid.UUID) error {
+	if w.row.Stopped || w.row.Archived || !w.Spaces.Asleep(in) {
+		return nil
+	}
+	inbox, err := dbq.New(w.Pool).CodingInbox(ctx, w.row.MemberID)
+	if err != nil {
+		return fmt.Errorf("read what was said: %w", err)
+	}
+	if slices.ContainsFunc(inbox, isFor) {
+		w.Spaces.Need(in)
+	}
+	return nil
+}
+
+func (w *worker) halt(ctx context.Context, as space.Agent) (space.Process, error) {
 	ctx, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
 	c := w.row.CodingAgent
-	return w.as.Stop(ctx, *c.SpaceID, c.ProcessID)
+	return as.Stop(ctx, *c.SpaceID, c.ProcessID)
 }
 
 // surely makes certain that nothing of the process runs, nor ever will.
@@ -741,7 +760,7 @@ func (w *worker) surely(ctx context.Context) error {
 	if w.row.Shut != "" {
 		return w.Spaces.Abandon(ctx, *c.SpaceID, c.ProcessID)
 	}
-	if _, err := w.halt(ctx); err != nil && !errors.Is(err, space.ErrMissing) {
+	if _, err := w.halt(ctx, w.as); err != nil && !errors.Is(err, space.ErrMissing) {
 		return fmt.Errorf("end a coding agent's process: %w", err)
 	}
 	return nil
@@ -757,11 +776,12 @@ func (w *worker) errors(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
 	path, _ := space.KeptWith(c.ProcessID, "errors")
-	f, err := w.as.Stat(ctx, *c.SpaceID, path)
+	as := w.as.Quietly() // no reason for its machine to go on
+	f, err := as.Stat(ctx, *c.SpaceID, path)
 	if err != nil {
 		return ""
 	}
-	_, r, err := w.as.OpenFile(ctx, *c.SpaceID, path, max(0, f.Size-errorsKept), errorsKept)
+	_, r, err := as.OpenFile(ctx, *c.SpaceID, path, max(0, f.Size-errorsKept), errorsKept)
 	if err != nil {
 		return ""
 	}

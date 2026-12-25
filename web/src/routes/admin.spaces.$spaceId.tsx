@@ -13,7 +13,7 @@ import { Actions } from "@/models"
 import { Card, Line, lineOf, Page, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import { type Container, GrantMode, type Machine, type Space } from "@rpc/letterati/v1/spaces_pb"
+import { GrantMode, type Space } from "@rpc/letterati/v1/spaces_pb"
 import { LogPart } from "@/space-log"
 import { deleting, SettingsPart } from "@/space-settings"
 import { StatePart } from "@/space-state"
@@ -41,7 +41,7 @@ function One() {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
           <StatePart space={space} agents={agents} />
           {agents && <HoldersPart space={space} agents={agents} />}
-          {space.machine && <MachinePart machine={space.machine} container={space.container} />}
+          {(space.machine || space.kibotos) && <MachinePart space={space} />}
           <SettingsPart space={space} />
           {agents && <LogPart space={space} agents={agents} />}
         </div>
@@ -106,37 +106,63 @@ function HoldersPart({ space: { id, grants }, agents }: { space: Space; agents: 
   )
 }
 
-const MachinePart = ({ machine, container }: { machine: Machine; container?: Container }) => (
+/** What is known of the machine: more while it is connected. */
+const MachinePart = ({ space: { machine, container, kibotos } }: { space: Space }) => (
   <Part title={m.space_machine()}>
     <Card>
-      <Line label={m.space_system()}>
-        <span>{machine.os}</span>
-      </Line>
-      <Line label={m.space_arch()}>
-        <span>{machine.arch}</span>
-      </Line>
-      {container ? (
-        <Line label={m.space_container()}>
-          <span className="wrap-anywhere">{container.name}</span>
-        </Line>
-      ) : (
-        <Line label={m.space_hostname()}>
-          <span className="wrap-anywhere">{machine.hostname}</span>
+      {kibotos?.size && (
+        <Line label={m.space_size()}>
+          <span className="tabular-nums">
+            {m.kibotos_size({
+              cpus: kibotos.size.cpus,
+              memory: kibotos.size.memoryMib / 1024,
+              disk: kibotos.size.diskMib / 1024,
+            })}
+          </span>
         </Line>
       )}
-      <Line label={m.space_user()}>
-        <span className="wrap-anywhere">
-          {machine.user} · {machine.administrator ? m.space_admin() : m.space_admin_not()}
-        </span>
-      </Line>
-      <Line label={m.space_disk()}>
-        <span className="tabular-nums">
-          {m.space_disk_free({
-            free: size(machine.diskFreeBytes, locale.get()),
-            total: size(machine.diskTotalBytes, locale.get()),
-          })}
-        </span>
-      </Line>
+      {kibotos?.zone && (
+        <Line label={m.kibotos_zone()}>
+          <span className="wrap-anywhere">{kibotos.zone}</span>
+        </Line>
+      )}
+      {kibotos?.workspaceId && (
+        <Line label={m.space_kibotos_id()}>
+          <span className="code wrap-anywhere">{kibotos.workspaceId}</span>
+        </Line>
+      )}
+      {machine && (
+        <>
+          <Line label={m.space_system()}>
+            <span>{machine.os}</span>
+          </Line>
+          <Line label={m.space_arch()}>
+            <span>{machine.arch}</span>
+          </Line>
+          {container ? (
+            <Line label={m.space_container()}>
+              <span className="wrap-anywhere">{container.name}</span>
+            </Line>
+          ) : (
+            <Line label={m.space_hostname()}>
+              <span className="wrap-anywhere">{machine.hostname}</span>
+            </Line>
+          )}
+          <Line label={m.space_user()}>
+            <span className="wrap-anywhere">
+              {machine.user} · {machine.administrator ? m.space_admin() : m.space_admin_not()}
+            </span>
+          </Line>
+          <Line label={m.space_disk()}>
+            <span className="tabular-nums">
+              {m.space_disk_free({
+                free: size(machine.diskFreeBytes, locale.get()),
+                total: size(machine.diskTotalBytes, locale.get()),
+              })}
+            </span>
+          </Line>
+        </>
+      )}
     </Card>
   </Part>
 )
