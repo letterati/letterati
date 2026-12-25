@@ -210,8 +210,8 @@ export function useStanding(roomId: string, coding: CodingAgent, enabled: boolea
     staleTime: Infinity,
     enabled: enabled && own,
   })
-  const shared = useStandings(spaceId, enabled && !own)
-  const { data, error } = own ? inOwn : shared
+  const elsewhere = useStandings(spaceId, enabled && !own)
+  const { data, error } = own ? inOwn : elsewhere
   return { standing: standingOf(data?.standings, vendor), error }
 }
 
