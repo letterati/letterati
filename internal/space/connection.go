@@ -291,6 +291,13 @@ func (m *Manager) round(ctx context.Context, id uuid.UUID, mc *machine) error {
 	}
 	if errors.Is(err, ErrNotFound) || err == nil && (!row.Enabled || resting) {
 		m.setIn(ctx, mc, live{state: StateDisabled, resting: resting})
+		if resting {
+			// Until now the connection could still be found, and Follow leaves it to
+			// that to notice when the agent is back. Nobody listens there any more.
+			if still, err := dbq.New(m.o.Pool).IsResting(ctx, id); err != nil || !still {
+				return err
+			}
+		}
 		if c.Container != nil {
 			m.stopContainer(ctx, id)
 		}

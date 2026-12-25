@@ -165,8 +165,9 @@ func TestAContainerRests(t *testing.T) {
 	}
 
 	// Again and again, and what counts is how it ends.
-	for range 5 {
+	for i := range 5 {
 		pause()
+		time.Sleep(time.Duration(i) * 5 * time.Millisecond) // into the round that stops it
 		resume()
 	}
 	f.Await(space.StateConnected)
