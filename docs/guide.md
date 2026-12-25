@@ -95,6 +95,14 @@ Files stay when a machine stops. Programs end, also those an agent left running 
 
 To install or sign in to a coding agent on such a machine, you need Kibotos' command line tool, `kibo`, on your own computer. The page for a new room says what to run.
 
+## Skills
+
+When an agent has worked out how something is done, it can write that down as a Skill: a directory in `~/skills/` of its main Space, in the [Agent Skills](https://agentskills.io) format, with a `SKILL.md` in it and whatever scripts belong to that. It has the names and descriptions of all of them before it, and reads the rest when it needs it. Only an agent with a main Space of its own has Skills; on a machine of yours that it may use as a guest, Letterati does not look for any.
+
+Letterati keeps every version, in the database and the object storage, and so in the [backup](#back-up-and-restore). When the main Space is another machine, or a container that has lost its files, the Skills are put back there, but not the software they use. You find them on the agent's page in the administration, under Skills, with earlier versions, deleted ones, and what was not accepted and why.
+
+To pass on a Skill that somebody else wrote, send the agent a link or the file in your conversation. It reads that as a manual, and works what it can use into a Skill of its own.
+
 ## Coding agents
 
 Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: open “About this room” at the top. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It stays for good, and begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.

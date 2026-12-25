@@ -16,6 +16,7 @@ import (
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
@@ -103,6 +104,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}}
 	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
 		{Ended: events.Ended{Unaware: true, Left: []string{"Doors"}}}}
+	ways := []skills.Skill{{Name: "bake-bread", Description: "How to bake bread.\nWhen Kim asks for some."}, {Name: "water-plants", Description: "Which plant wants how much."}}
+	news := []skills.News{{New: ways, Changed: ways[:1], Gone: []string{"mend-socks"}, PutBack: []string{"bake-bread", "water-plants"}, Blocked: []string{"mend-socks"}, Refused: []skills.Refused{{Name: "a", Why: skills.WhyNoManifest}}}, {Gone: []string{"mend-socks"}, Refused: []skills.Refused{{Name: "a", Why: skills.WhyBig}}}, {New: ways[:1], PutBack: []string{"bake-bread"}}, {Changed: ways, Blocked: []string{"bake-bread"}}}
 	if len(some) < len(about) || len(some) < len(found) {
 		t.Fatalf("only %d of %d are read", len(some), len(about))
 	}
@@ -110,6 +113,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w := &some[i]
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found = found[i%len(found)]
+		w.Skills, w.News = ways, news[i%len(news)]
 		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
 		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}, {Name: "Heron", Account: &im.Account{Name: "Ferney", Peer: &im.Person{ID: "7"}}}}
@@ -145,7 +149,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -166,6 +170,61 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// Only an agent with a main Space of its own hears of Skills, in its main conversation
+// and in the others, and when it looks back.
+func TestSkillsAreToldWhereThereAreSome(t *testing.T) {
+	t.Parallel()
+	own, guest := spacetools.Place{Name: "Atelier", Own: true, Default: true}, spacetools.Place{Name: "Laptop", Default: true}
+	for _, l := range Languages {
+		for _, room := range []bool{false, true} {
+			v := Voice{Language: l, Name: "Ferney", InRoom: room, Spaces: []spacetools.Place{own}}
+			if got := v.Say("system"); !strings.Contains(got, "~/skills/") || !strings.Contains(got, "Atelier") {
+				t.Errorf("%s: it hears nothing of its Skills: %q", l, got)
+			}
+			if got := v.Nap(0); !strings.Contains(got, "Skill") {
+				t.Errorf("%s: it hears nothing of them when it looks back: %q", l, got)
+			}
+			for _, places := range [][]spacetools.Place{nil, {guest}} {
+				v.Spaces = places
+				if got := v.Say("system") + v.Nap(0); strings.Contains(got, "Skill") {
+					t.Errorf("%s: it hears of Skills though it has nowhere to keep them: %q", l, got)
+				}
+			}
+		}
+	}
+}
+
+// Each reason has words of its own, and nothing that a machine or an agent says ends a
+// line.
+func TestEachReasonNotToTakeASkill(t *testing.T) {
+	t.Parallel()
+	whys := []string{skills.WhyName, skills.WhyLink, skills.WhyNoManifest, skills.WhyFront, skills.WhyOtherName, skills.WhyUndescribed, skills.WhyLong, skills.WhyMany, skills.WhyBig, skills.WhyUnreadable, skills.WhyFull, skills.WhyNotPutBack}
+	for _, l := range Languages {
+		seen := map[string]string{}
+		for _, why := range whys {
+			for _, detail := range []string{"", "a\nb"} {
+				got := Voice{Language: l}.SkillsTrouble(skills.News{Refused: []skills.Refused{{Name: "x\ny", Why: why, Detail: detail}}})
+				lines := strings.Split(got, "\n")
+				if len(lines) != 2 {
+					t.Errorf("%s %s: %q", l, why, got)
+					continue
+				}
+				if was, ok := seen[lines[1]]; ok && was != why {
+					t.Errorf("%s: %s and %s are told alike: %q", l, was, why, lines[1])
+				}
+				seen[lines[1]] = why
+			}
+		}
+		var many []skills.Refused
+		for range 25 {
+			many = append(many, skills.Refused{Name: "x", Why: skills.WhyBig})
+		}
+		if got := (Voice{Language: l}).SkillsTrouble(skills.News{Refused: many}); strings.Count(got, "\n") != 21 || !strings.Contains(got, "5") {
+			t.Errorf("%s: %q", l, got)
 		}
 	}
 }

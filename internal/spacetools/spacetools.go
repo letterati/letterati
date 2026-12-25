@@ -106,6 +106,8 @@ func New(o Options) *Tools { return &Tools{Options: o, starting: map[string]bool
 // itself over and over, such as the connection: it stands in the agent's
 // instructions, and each change of those begins a new context.
 type Place struct {
+	// ID is not for the agent.
+	ID   uuid.UUID
 	Name string
 	// Own says that the agent has it to itself; else it is the user's, and
 	// the agent a guest.
@@ -131,7 +133,7 @@ func (t *Tools) Places(ctx context.Context, agent uuid.UUID) ([]Place, error) {
 	}
 	out := make([]Place, len(all))
 	for i, s := range all {
-		out[i] = Place{Name: Called(s), Own: s.Mode == space.Exclusive, Default: i == byDefault(all), Preparing: s.Preparing, Stops: s.Stops, Note: rooms.Plain(s.Note, maxShown)}
+		out[i] = Place{ID: s.ID, Name: Called(s), Own: s.Mode == space.Exclusive, Default: i == byDefault(all), Preparing: s.Preparing, Stops: s.Stops, Note: rooms.Plain(s.Note, maxShown)}
 	}
 	return out, nil
 }
@@ -146,6 +148,13 @@ func byDefault(all []space.Granted) int {
 		return 0
 	}
 	return slices.IndexFunc(all, func(s space.Granted) bool { return s.Main })
+}
+
+// HasHome reports whether an agent has a Space to itself that it works in unless it
+// says otherwise: its Skills are there, and nowhere else.
+func HasHome(all []space.Granted) bool {
+	i := byDefault(all)
+	return i >= 0 && all[i].Mode == space.Exclusive
 }
 
 // Call is one call of a tool.

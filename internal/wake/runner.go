@@ -34,6 +34,7 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/spacetools"
 )
 
@@ -62,6 +63,9 @@ type Options struct {
 	// Spaces is what the agents work with in their Spaces; nil when there are
 	// none.
 	Spaces *spacetools.Tools
+	// Skills keeps what the agents write down for themselves in ~/skills/; nil when
+	// nobody does.
+	Skills *skills.Store
 	// Files keeps what is sent along with messages.
 	Files *files.Store
 	// Sees reports whether a model takes pictures; nil when all do.

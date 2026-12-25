@@ -22,6 +22,7 @@ import (
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/wake"
@@ -48,6 +49,7 @@ type Options struct {
 	Runner *wake.Runner
 	Spaces *space.Manager
 	Files  *files.Store
+	Skills *skills.Store
 	IM     *im.Service
 	Speech *speech.Service
 	// Telegram checks the bots that are to be connected.
@@ -80,6 +82,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewCodingAgentServiceHandler(&codingAgentService{o}, with))
 	mux.Handle(letterativ1connect.NewIMServiceHandler(&imService{o}, with))
 	mux.Handle(letterativ1connect.NewMemoryServiceHandler(&memoryService{o}, with))
+	mux.Handle(letterativ1connect.NewSkillServiceHandler(&skillService{o}, with))
 	mux.Handle(letterativ1connect.NewReminderServiceHandler(&reminderService{o}, with))
 	mux.Handle(letterativ1connect.NewModelServiceHandler(&modelService{o}, with))
 	mux.Handle(letterativ1connect.NewRoomServiceHandler(&roomService{o}, with))
