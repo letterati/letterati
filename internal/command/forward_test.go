@@ -47,9 +47,9 @@ func TestForward(t *testing.T) {
 		{"letterati forward open 70000", 1, "from 1 to 65535"},
 		{"letterati forward open 4000 --name p3000", 1, "has that name already"},
 		{"letterati --agent eve forward open 4000 --name p3000", 1, "has that name already"},
-		{"letterati --agent eve forward close p3000", 1, "you have no port forward “p3000”"},
-		{"letterati --agent eve forward list", 0, "You have no port forwards."},
-		{"letterati forward list", 0, "3 port forwards:\n- p3000: port 3000 in Space “"},
+		{"letterati --agent eve forward close p3000", 1, "you have no port forward “p3000” in this Space"},
+		{"letterati --agent eve forward list", 0, "You have no port forwards in this Space."},
+		{"letterati forward list", 0, "3 port forwards in this Space:\n- p3000: port 3000, only the user can open it"},
 		{"letterati forward close p3000", 0, "Closed p3000 (port 3000)"},
 		{"letterati forward close p3000", 1, "Not closed"},
 	} {
@@ -67,5 +67,14 @@ func TestForward(t *testing.T) {
 	}
 	if c := b.runs(ada, there[0], "letterati forward list"); !strings.Contains(c.Output, "public: anybody can open it, https://my-page") || !strings.Contains(c.Output, "only the user can open it, https://notes") {
 		t.Errorf("it lists %q", c.Output)
+	}
+	// Eve can say here that she is Ada, and learns nothing of a Space she does not have.
+	attic, _ := b.AttachAnother("Attic")
+	b.Give(attic.ID, ada.ID, space.Exclusive)
+	if _, err := ready.Open(t.Context(), ada.ID, attic.ID, space.ForwardTo{Port: 5000}, "secret"); err != nil {
+		t.Fatal(err)
+	}
+	if c := b.runs(eve, there[1], "letterati --agent ada forward list; letterati --agent ada forward close secret"); strings.Contains(c.Output, "5000") || !strings.Contains(c.Output, "Not closed") {
+		t.Errorf("from another Space: %q", c.Output)
 	}
 }

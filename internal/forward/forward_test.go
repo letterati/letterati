@@ -294,14 +294,14 @@ func TestOpen(t *testing.T) {
 	if all, err := f.List(ctx, other); err != nil || len(all) != 0 {
 		t.Errorf("the other has %+v, %v", all, err)
 	}
-	if _, err := f.Close(ctx, other, "my-page"); !errors.Is(err, forward.ErrNotFound) {
+	if _, err := f.Close(ctx, other, f.ID, "my-page"); !errors.Is(err, forward.ErrNotFound) {
 		t.Errorf("the other closes it: %v", err)
 	}
-	if l, err := f.Close(ctx, f.Agent, "my-page"); err != nil || l.ID != page.ID {
+	if l, err := f.Close(ctx, f.Agent, f.ID, "my-page"); err != nil || l.ID != page.ID {
 		t.Errorf("closed: %+v, %v", l, err)
 	}
 	all, err := f.List(ctx, f.Agent)
-	if err != nil || len(all) != 2 || all[0].Name != "p3000" || all[0].SpaceName != "Test" {
+	if err != nil || len(all) != 2 || all[0].Name != "p3000" {
 		t.Errorf("then it has %+v, %v", all, err)
 	}
 	if got := f.heard(f.Agent); len(got) != 0 {
@@ -757,7 +757,7 @@ func TestCutOff(t *testing.T) {
 	f.session = f.login()
 
 	own := f.user(link("own")).hangs(link("own"))
-	if _, err := f.Close(ctx, f.Agent, "own"); err != nil {
+	if _, err := f.Close(ctx, f.Agent, f.ID, "own"); err != nil {
 		t.Fatal(err)
 	}
 	isOver(t, "closed by the agent", own)

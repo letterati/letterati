@@ -104,8 +104,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	calls, none := "Kim", ""
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}}
 	forwards := []events.Forward{{About: events.ForwardClosed, Names: []string{"app"}}, {About: events.ForwardPublic, Names: []string{"app"}}, {About: events.ForwardPrivate, Names: []string{"app"}}, {About: events.ForwardsEnded, Names: []string{"app", "notes"}, Space: "Laptop"}}
-	app := forward.Forward{Name: "app", To: space.ForwardTo{Port: 3000}, SpaceName: "Laptop", Link: "https://app.links.example/"}
-	site := forward.Forward{Name: "site", To: space.ForwardTo{Path: "/home/a/site"}, SpaceName: "Laptop", Public: true}
+	app := forward.Forward{Name: "app", To: space.ForwardTo{Port: 3000}, Link: "https://app.links.example/"}
+	site := forward.Forward{Name: "site", To: space.ForwardTo{Path: "/home/a/site"}, Public: true}
 	links := []Links{{One: app, All: []forward.Forward{app}, Name: "A!", Path: "/a", Reason: "permission denied"}, {One: app, All: []forward.Forward{app, site}, Name: "-", Path: "/b\nc", Reason: "no"}, {One: app, Name: "x", Path: "/a", Reason: "no"}}
 	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Forwards: []string{"app", "notes"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
 		{Ended: events.Ended{Unaware: true, Left: []string{"Doors"}}}}

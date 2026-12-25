@@ -44,16 +44,17 @@ func (q *Queries) DeletePortForward(ctx context.Context, id uuid.UUID) (PortForw
 }
 
 const deletePortForwardOf = `-- name: DeletePortForwardOf :one
-DELETE FROM port_forwards WHERE name = $1 AND agent_id = $2 RETURNING id, name, space_id, agent_id, port, path, public, created_at
+DELETE FROM port_forwards WHERE name = $1 AND agent_id = $2 AND space_id = $3 RETURNING id, name, space_id, agent_id, port, path, public, created_at
 `
 
 type DeletePortForwardOfParams struct {
 	Name    string
 	AgentID uuid.UUID
+	SpaceID uuid.UUID
 }
 
 func (q *Queries) DeletePortForwardOf(ctx context.Context, arg DeletePortForwardOfParams) (PortForward, error) {
-	row := q.db.QueryRow(ctx, deletePortForwardOf, arg.Name, arg.AgentID)
+	row := q.db.QueryRow(ctx, deletePortForwardOf, arg.Name, arg.AgentID, arg.SpaceID)
 	var i PortForward
 	err := row.Scan(
 		&i.ID,
@@ -231,35 +232,28 @@ func (q *Queries) IsPortForwardLogin(ctx context.Context, arg IsPortForwardLogin
 }
 
 const listPortForwards = `-- name: ListPortForwards :many
-SELECT f.id, f.name, f.space_id, f.agent_id, f.port, f.path, f.public, f.created_at, s.name AS space FROM port_forwards f JOIN spaces s ON s.id = f.space_id
-WHERE f.agent_id = $1 ORDER BY f.created_at, f.name
+SELECT id, name, space_id, agent_id, port, path, public, created_at FROM port_forwards WHERE agent_id = $1 ORDER BY created_at, name
 `
 
-type ListPortForwardsRow struct {
-	PortForward PortForward
-	Space       string
-}
-
 // Those of an agent, the oldest first.
-func (q *Queries) ListPortForwards(ctx context.Context, agentID uuid.UUID) ([]ListPortForwardsRow, error) {
+func (q *Queries) ListPortForwards(ctx context.Context, agentID uuid.UUID) ([]PortForward, error) {
 	rows, err := q.db.Query(ctx, listPortForwards, agentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListPortForwardsRow
+	var items []PortForward
 	for rows.Next() {
-		var i ListPortForwardsRow
+		var i PortForward
 		if err := rows.Scan(
-			&i.PortForward.ID,
-			&i.PortForward.Name,
-			&i.PortForward.SpaceID,
-			&i.PortForward.AgentID,
-			&i.PortForward.Port,
-			&i.PortForward.Path,
-			&i.PortForward.Public,
-			&i.PortForward.CreatedAt,
-			&i.Space,
+			&i.ID,
+			&i.Name,
+			&i.SpaceID,
+			&i.AgentID,
+			&i.Port,
+			&i.Path,
+			&i.Public,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

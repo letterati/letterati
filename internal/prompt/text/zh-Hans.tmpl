@@ -722,8 +722,8 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "asked_what"}}没有做：Letterati 没有子命令「{{short .Text}}」。{{end}}
 {{define "forward_opened"}}{{.Link.One.Link}}{{end}}
 {{define "forward_to"}}{{if .To.Path}}{{plain .To.Path}}{{else}}端口 {{.To.Port}}{{end}}{{end}}
-{{define "forward_list"}}{{with .Link.All}}有 {{len .}} 个端口转发：{{range .}}
-- {{.Name}}：Space「{{plain .SpaceName}}」的 {{template "forward_to" .}}，{{if .Public}}公开，任何人都能打开{{else}}只有{{template "user" $}}能打开{{end}}，{{if .Link}}{{.Link}}{{else}}没有链接，端口转发的域名现在没有配置{{end}}{{end}}{{else}}你现在没有端口转发。{{end}}{{end}}
+{{define "forward_list"}}{{with .Link.All}}这台 Space 上有 {{len .}} 个你的端口转发：{{range .}}
+- {{.Name}}：{{template "forward_to" .}}，{{if .Public}}公开，任何人都能打开{{else}}只有{{template "user" $}}能打开{{end}}，{{if .Link}}{{.Link}}{{else}}没有链接，端口转发的域名现在没有配置{{end}}{{end}}{{else}}你在这台 Space 上没有端口转发。{{end}}{{end}}
 {{define "forward_closed"}}关闭了 {{.Link.One.Name}}（{{template "forward_to" .Link.One}}），它的链接打不开了。{{end}}
 {{define "forward_no_domain"}}没有打开：端口转发的域名还没有配置。只有{{template "user" .}}能配置：在 Letterati 的配置文件里设好 server.forward_url，做法写在使用说明里。{{end}}
 {{define "forward_bad_port"}}没有打开：端口要是 1 到 65535 的数。{{end}}
@@ -732,8 +732,8 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "forward_bad_name"}}没有打开：「{{short .Link.Name}}」不能当名字。{{template "forward_name_rule"}}。{{end}}
 {{define "forward_no_name"}}没有打开：从这个路径取不出名字，请用 --name 起一个。{{template "forward_name_rule"}}。{{end}}
 {{define "forward_taken"}}没有打开：这个名字已经有别的端口转发在用，请用 --name 换一个。{{end}}
-{{define "forward_many"}}没有打开：你的端口转发已经到上限了。请先关闭不用的，有哪些看 letterati forward list。{{end}}
-{{define "forward_none"}}没有关闭：你没有叫「{{short .Link.Name}}」的端口转发。有哪些看 letterati forward list{{end}}
+{{define "forward_many"}}没有打开：你的端口转发已经到上限了。请先关闭不用的；每台 Space 上有哪些，在那里用 letterati forward list 看。{{end}}
+{{define "forward_none"}}没有关闭：你在这台 Space 上没有叫「{{short .Link.Name}}」的端口转发。有哪些看 letterati forward list{{end}}
 {{define "forward_missing"}}没有打开：这台 Space 上没有 {{plain .Link.Path}}。{{end}}
 {{define "forward_unreadable"}}没有打开：{{plain .Link.Path}} 读不了：{{plain .Link.Reason}}{{end}}
 {{define "forward_away"}}没有打开：和这台 Space 的连接断了，Letterati 看不到 {{plain .Link.Path}}。过一会儿再试。{{end}}

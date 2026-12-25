@@ -74,9 +74,8 @@ type Forward struct {
 	CreatedAt time.Time
 	// Link is empty while no domain is set up.
 	Link string
-	// SpaceName is only set by List, and State by Look.
-	SpaceName string
-	State     State
+	// State is only set by Look.
+	State State
 }
 
 // State is what opening a link comes to now.
@@ -255,8 +254,7 @@ func (s *Service) List(ctx context.Context, agent uuid.UUID) ([]Forward, error) 
 	}
 	out := make([]Forward, len(rows))
 	for i, r := range rows {
-		out[i] = s.forward(r.PortForward)
-		out[i].SpaceName = r.Space
+		out[i] = s.forward(r)
 	}
 	return out, nil
 }
@@ -301,9 +299,9 @@ func (s *Service) state(ctx context.Context, f *Forward) State {
 	return StateAway
 }
 
-// Close closes a link of the agent's own, by its name.
-func (s *Service) Close(ctx context.Context, agent uuid.UUID, name string) (Forward, error) {
-	row, err := dbq.New(s.o.Pool).DeletePortForwardOf(ctx, dbq.DeletePortForwardOfParams{Name: name, AgentID: agent})
+// Close closes a link of the agent's own in a Space, by its name.
+func (s *Service) Close(ctx context.Context, agent, in uuid.UUID, name string) (Forward, error) {
+	row, err := dbq.New(s.o.Pool).DeletePortForwardOf(ctx, dbq.DeletePortForwardOfParams{Name: name, AgentID: agent, SpaceID: in})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Forward{}, ErrNotFound
 	}

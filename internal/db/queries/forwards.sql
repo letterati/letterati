@@ -15,14 +15,13 @@ SELECT * FROM port_forwards WHERE name = @name;
 
 -- name: ListPortForwards :many
 -- Those of an agent, the oldest first.
-SELECT sqlc.embed(f), s.name AS space FROM port_forwards f JOIN spaces s ON s.id = f.space_id
-WHERE f.agent_id = @agent_id ORDER BY f.created_at, f.name;
+SELECT * FROM port_forwards WHERE agent_id = @agent_id ORDER BY created_at, name;
 
 -- name: DeletePortForward :one
 DELETE FROM port_forwards WHERE id = @id RETURNING *;
 
 -- name: DeletePortForwardOf :one
-DELETE FROM port_forwards WHERE name = @name AND agent_id = @agent_id RETURNING *;
+DELETE FROM port_forwards WHERE name = @name AND agent_id = @agent_id AND space_id = @space_id RETURNING *;
 
 -- name: SetPortForwardPublic :one
 -- Nothing when it is so already.

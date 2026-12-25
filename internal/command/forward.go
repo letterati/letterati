@@ -13,8 +13,10 @@ import (
 )
 
 // Forward answers `letterati forward`: the agent opens, lists and closes its links. A
-// link leads to the Space that was called from, and all of the agent's are listed.
-// Whether anybody may open one is not to be asked for here; that is the user's alone.
+// link leads to the Space that was called from, and only those there are listed and
+// closed: another agent that shares it can say that it is this one, and shall learn
+// nothing of the Spaces that it does not have. Whether anybody may open a link is not
+// to be asked for here; that is the user's alone.
 func Forward(links *forward.Service) Handler {
 	return func(ctx context.Context, by Caller, arguments json.RawMessage) (space.Answer, error) {
 		var call daemon.ForwardCall
@@ -34,10 +36,16 @@ func Forward(links *forward.Service) Handler {
 			one, err = links.Open(ctx, by.Agent, by.Space, space.ForwardTo{Port: call.Port, Path: call.Path}, call.Name)
 		case daemon.ForwardList:
 			done = "forward_list"
-			told.All, err = links.List(ctx, by.Agent)
+			var all []forward.Forward
+			all, err = links.List(ctx, by.Agent)
+			for _, f := range all {
+				if f.Space == by.Space {
+					told.All = append(told.All, f)
+				}
+			}
 		case daemon.ForwardClose:
 			done = "forward_closed"
-			one, err = links.Close(ctx, by.Agent, call.Name)
+			one, err = links.Close(ctx, by.Agent, by.Space, call.Name)
 		default:
 			return not("forward_what")
 		}

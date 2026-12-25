@@ -722,8 +722,8 @@ Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq 
 {{define "asked_what"}}Not done: Letterati does not know the subcommand “{{short .Text}}”.{{end}}
 {{define "forward_opened"}}{{.Link.One.Link}}{{end}}
 {{define "forward_to"}}{{if .To.Path}}{{plain .To.Path}}{{else}}port {{.To.Port}}{{end}}{{end}}
-{{define "forward_list"}}{{with .Link.All}}{{len .}} port forward{{if gt (len .) 1}}s{{end}}:{{range .}}
-- {{.Name}}: {{template "forward_to" .}} in Space “{{plain .SpaceName}}”, {{if .Public}}public: anybody can open it{{else}}only {{template "user" $}} can open it{{end}}, {{if .Link}}{{.Link}}{{else}}no link, since no domain is set up for port forwards any more{{end}}{{end}}{{else}}You have no port forwards.{{end}}{{end}}
+{{define "forward_list"}}{{with .Link.All}}{{len .}} port forward{{if gt (len .) 1}}s{{end}} in this Space:{{range .}}
+- {{.Name}}: {{template "forward_to" .}}, {{if .Public}}public: anybody can open it{{else}}only {{template "user" $}} can open it{{end}}, {{if .Link}}{{.Link}}{{else}}no link, since no domain is set up for port forwards any more{{end}}{{end}}{{else}}You have no port forwards in this Space.{{end}}{{end}}
 {{define "forward_closed"}}Closed {{.Link.One.Name}} ({{template "forward_to" .Link.One}}). Its link does not open any more.{{end}}
 {{define "forward_no_domain"}}Not opened: no domain is set up for port forwards. Only {{template "user" .}} can do that, with server.forward_url in Letterati’s configuration; the guide tells how.{{end}}
 {{define "forward_bad_port"}}Not opened: a port is a number from 1 to 65535.{{end}}
@@ -732,8 +732,8 @@ Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq 
 {{define "forward_bad_name"}}Not opened: “{{short .Link.Name}}” cannot be a name; {{template "forward_name_rule"}}.{{end}}
 {{define "forward_no_name"}}Not opened: no name can be made of that path. Give it one with --name; {{template "forward_name_rule"}}.{{end}}
 {{define "forward_taken"}}Not opened: another port forward has that name already. Give this one another with --name.{{end}}
-{{define "forward_many"}}Not opened: you have as many port forwards as you can have. Close those you do not need any more; letterati forward list shows them.{{end}}
-{{define "forward_none"}}Not closed: you have no port forward “{{short .Link.Name}}”. See: letterati forward list{{end}}
+{{define "forward_many"}}Not opened: you have as many port forwards as you can have. Close those you do not need any more; in each Space, letterati forward list shows those there.{{end}}
+{{define "forward_none"}}Not closed: you have no port forward “{{short .Link.Name}}” in this Space. See: letterati forward list{{end}}
 {{define "forward_missing"}}Not opened: there is no {{plain .Link.Path}} in this Space.{{end}}
 {{define "forward_unreadable"}}Not opened: {{plain .Link.Path}} cannot be read: {{plain .Link.Reason}}{{end}}
 {{define "forward_away"}}Not opened: Letterati could not look for {{plain .Link.Path}}, since the connection to this Space broke off. Try again in a moment.{{end}}
