@@ -283,6 +283,10 @@ func (v Voice) Space(r spacetools.Result) string {
 	return v.write(r.Say, words{Space: r, Command: r.Command, Files: r.Files})
 }
 
+// Asked tells whoever called `letterati` in a Space why nothing was done. said is
+// the part of what they said that this is about.
+func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
+
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
 	return v.write(name, words{Files: []events.File{f}})

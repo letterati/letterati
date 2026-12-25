@@ -701,6 +701,14 @@ This is how they were when this context began; what changes after that is told i
 Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq .Command.State "unknown"))}}
 {{template "command_output" .}}{{end}}{{end}}
 
+{{/* What the command letterati prints in a Space when the core does not do what it asks for. Whoever reads it may be a program's log. */}}
+{{define "asked_nobody"}}Not done: this Space has not been given to any agent.{{end}}
+{{define "asked_which"}}Not done: this Space has been given to more than one agent, and nobody said which of them calls. Add who you are: letterati --agent <handle or name> …{{end}}
+{{define "asked_stranger"}}Not done: “{{short .Text}}” is no agent that may use this Space. If that is a handle or a name from before it was changed, say the new one with --agent, or start the program again.{{end}}
+{{define "asked_namesakes"}}Not done: more than one agent here is called “{{short .Text}}”. Ask {{template "user" .}} to give you a handle, and say that with --agent.{{end}}
+{{define "asked_outside"}}Not done: you are not in the conversation any more that this program was started in. If you still want what it does, start it from another one.{{end}}
+{{define "asked_what"}}Not done: Letterati does not know the subcommand “{{short .Text}}”.{{end}}
+
 {{define "process"}}Look after the commands you ran. list has those that run and those that ended lately, in each of your Spaces; output shows the output of one; input writes to one that was run with keep_input; stop ends one. The last three need its id.{{end}}
 {{define "process_action"}}What to do.{{end}}
 {{define "process_id"}}The command’s id; null for list.{{end}}

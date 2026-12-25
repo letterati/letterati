@@ -22,6 +22,7 @@ type Agent struct {
 	DormantSince       *time.Time
 	GoodbyeAt          *time.Time
 	OwnBackups         bool
+	Handle             *string
 }
 
 type AgentUsage struct {

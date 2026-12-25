@@ -2,11 +2,12 @@
 // logs in as, and does what the core asks over a unix socket. The core may be
 // away for days: what runs goes on, and the core finds it again by its id.
 //
-// Five commands share the binary. start replaces a daemon of another
+// Six commands share the binary. start replaces a daemon of another
 // version and returns once the new one answers; serve is the daemon itself;
 // join connects its input and output to the daemon's socket; supervise watches
 // one command; mcp gives a program that a command started the tools the core
-// has for it. Each command has its own supervisor, which
+// has for it; and under the name letterati it is what the agents' own programs
+// call (command.go). Each command has its own supervisor, which
 // writes what happens to files, so commands outlive the daemon: a new daemon
 // finds them by reading those files. Those files are therefore what two
 // versions share: an old supervisor writes what a new daemon reads, and an
@@ -54,6 +55,9 @@ func (l layout) bin() string { return filepath.Join(l.root, "bin") }
 // program is a link to the installed daemon, for whatever has to find it after
 // an upgrade too.
 func (l layout) program() string { return filepath.Join(l.bin(), programName) }
+
+// command is a link to it too, under the name by which agents call it.
+func (l layout) command() string { return filepath.Join(l.bin(), Command) }
 
 func (l layout) run() string          { return filepath.Join(l.root, "run") }
 func (l layout) processes() string    { return filepath.Join(l.root, "processes") }

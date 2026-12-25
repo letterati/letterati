@@ -47,6 +47,21 @@ type Answer struct {
 	Failed bool
 }
 
+// Asked is what an agent or a program of its asks for with the command
+// `letterati`. The Space is the one the connection leads to. All the rest is what
+// was said there, and nothing of it is to be trusted: whoever deals with it finds
+// out whether that agent may use the Space at all (internal/command).
+type Asked struct {
+	Space uuid.UUID
+	// ID is another one each time.
+	ID string
+	// Agent is a handle or a name, and Conversation an id; both may be empty.
+	Agent, Conversation string
+	// Command is the subcommand, and Arguments are JSON, if it kept to that.
+	Command   string
+	Arguments json.RawMessage
+}
+
 // ToolsCommand is a program that gives the tools described in Command.Tools to
 // whatever starts it, over MCP on its standard input and output, and its
 // arguments. It is for the command with this id, for as long as that runs.
@@ -75,6 +90,15 @@ func (m *Manager) OnCall(f func(context.Context, Call) (Answer, error)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.onCall = f
+}
+
+// OnAsked says who deals with what `letterati` asks for. It is given each of these
+// once at most. With an error, the command hears that nobody knows whether it was
+// done; the error is logged, and must hold nothing of what was said.
+func (m *Manager) OnAsked(f func(context.Context, Asked) (Answer, error)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onAsked = f
 }
 
 // listen takes the calls that come from a Space for as long as it is
@@ -120,16 +144,18 @@ func (m *Manager) listen(ctx context.Context, id uuid.UUID, c *connection) {
 // answer deals with one call. Whoever broke in there could ask anything, but
 // not have the core fail for others.
 func (m *Manager) answer(ctx context.Context, id uuid.UUID, c *connection, call *spacev1.TakeCallsResponse) {
+	asked := call.GetCommand() != ""
 	wait := CallWait
-	if len(call.GetArguments()) <= daemon.MaxArguments && daemon.SendsFiles(call.GetArguments()) {
+	if !asked && len(call.GetArguments()) <= daemon.MaxArguments && daemon.SendsFiles(call.GetArguments()) {
 		wait = FilesCallWait
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	m.mu.Lock()
-	f := m.onCall
+	onCall, onAsked := m.onCall, m.onAsked
 	m.mu.Unlock()
-	if f == nil || len(call.GetCredential()) > maxCredential || len(call.GetId()) > maxCallID || len(call.GetArguments()) > daemon.MaxArguments {
+	if len(call.GetCredential()) > maxCredential || len(call.GetId()) > maxCallID || len(call.GetArguments()) > daemon.MaxArguments ||
+		asked && onAsked == nil || !asked && onCall == nil {
 		return
 	}
 	a, err := func() (a Answer, err error) {
@@ -139,12 +165,25 @@ func (m *Manager) answer(ctx context.Context, id uuid.UUID, c *connection, call 
 				err = fmt.Errorf("panic: %T\n%s", p, debug.Stack())
 			}
 		}()
-		return f(ctx, Call{Space: id, Credential: call.GetCredential(), ID: call.GetId(), Tool: call.GetTool(), Arguments: call.GetArguments()})
+		if asked {
+			return onAsked(ctx, Asked{
+				Space: id, ID: call.GetId(), Agent: say(call.GetAgent(), maxWord), Conversation: say(call.GetConversation(), maxWord),
+				Command: say(call.GetCommand(), maxWord), Arguments: call.GetArguments(),
+			})
+		}
+		return onCall(ctx, Call{Space: id, Credential: call.GetCredential(), ID: call.GetId(), Tool: call.GetTool(), Arguments: call.GetArguments()})
 	}()
-	if err == nil {
-		_, err = c.client.AnswerCall(ctx, connect.NewRequest(&spacev1.AnswerCallRequest{Ref: call.GetRef(), Text: a.Text, Failed: a.Failed}))
+	answer := &spacev1.AnswerCallRequest{Ref: call.GetRef(), Text: a.Text, Failed: a.Failed}
+	if err != nil {
+		if ctx.Err() == nil {
+			m.o.Log.Warn("a call from a space was not answered", "space", id, "err", err)
+		}
+		if !asked {
+			return
+		}
+		answer.Text, answer.Failed, answer.Unknown = "", false, true
 	}
-	if err != nil && ctx.Err() == nil {
+	if _, err := c.client.AnswerCall(ctx, connect.NewRequest(answer)); err != nil && ctx.Err() == nil {
 		m.o.Log.Warn("a call from a space was not answered", "space", id, "err", err)
 	}
 }

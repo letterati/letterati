@@ -26,6 +26,64 @@ func (q *Queries) AbandonProcess(ctx context.Context, arg AbandonProcessParams) 
 	return err
 }
 
+const agentsIn = `-- name: AgentsIn :many
+SELECT p.id, p.name, COALESCE(a.handle, '')::text AS handle, a.language, a.main_conversation_id, (a.goodbye_at IS NOT NULL)::boolean AS parting
+FROM space_grants g
+JOIN agents a ON a.person_id = g.agent_id
+JOIN persons p ON p.id = g.agent_id
+WHERE g.space_id = $1
+ORDER BY p.created_at, p.id
+`
+
+type AgentsInRow struct {
+	ID                 uuid.UUID
+	Name               string
+	Handle             string
+	Language           string
+	MainConversationID uuid.UUID
+	Parting            bool
+}
+
+// Who may use a Space, with what they go by there.
+func (q *Queries) AgentsIn(ctx context.Context, spaceID uuid.UUID) ([]AgentsInRow, error) {
+	rows, err := q.db.Query(ctx, agentsIn, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentsInRow
+	for rows.Next() {
+		var i AgentsInRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Handle,
+			&i.Language,
+			&i.MainConversationID,
+			&i.Parting,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const anyLanguage = `-- name: AnyLanguage :one
+SELECT COALESCE((SELECT language FROM agents LIMIT 1), 'en')::text
+`
+
+// The one that agents read, for whoever is none of them; all have the same.
+func (q *Queries) AnyLanguage(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, anyLanguage)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const clearMain = `-- name: ClearMain :exec
 UPDATE space_grants SET main = false WHERE agent_id = $1 AND main
 `
@@ -1123,6 +1181,30 @@ func (q *Queries) OwnsProcess(ctx context.Context, arg OwnsProcessParams) (bool,
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const presentIn = `-- name: PresentIn :one
+SELECT m.id AS member_id, (c.archived_at IS NOT NULL)::boolean AS archived
+FROM members m JOIN conversations c ON c.id = m.conversation_id
+WHERE m.conversation_id = $1 AND m.person_id = $2::uuid AND m.left_at IS NULL
+`
+
+type PresentInParams struct {
+	ConversationID uuid.UUID
+	PersonID       uuid.UUID
+}
+
+type PresentInRow struct {
+	MemberID uuid.UUID
+	Archived bool
+}
+
+// An agent as a member of a conversation that it is in now.
+func (q *Queries) PresentIn(ctx context.Context, arg PresentInParams) (PresentInRow, error) {
+	row := q.db.QueryRow(ctx, presentIn, arg.ConversationID, arg.PersonID)
+	var i PresentInRow
+	err := row.Scan(&i.MemberID, &i.Archived)
+	return i, err
 }
 
 const processOf = `-- name: ProcessOf :one

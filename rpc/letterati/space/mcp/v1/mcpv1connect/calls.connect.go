@@ -2,11 +2,11 @@
 //
 // Source: letterati/space/mcp/v1/calls.proto
 
-// What `letterati-spaced mcp` says to the daemon of the same machine. The two
-// need not have the same build: a program such as Codex keeps its MCP server
-// for as long as it runs itself, and the daemon is replaced meanwhile. So this
-// is only ever added to, and so is the file that says what the tools are
-// (internal/space/daemon, Tools).
+// What `letterati-spaced mcp` and the command `letterati` say to the daemon of
+// the same machine. The two need not have the same build: a program such as Codex
+// keeps its MCP server for as long as it runs itself, and the daemon is replaced
+// meanwhile. So this is only ever added to, and so is the file that says what the
+// tools are (internal/space/daemon, Tools).
 package mcpv1connect
 
 import (
@@ -40,6 +40,8 @@ const (
 const (
 	// CallServiceCallProcedure is the fully-qualified name of the CallService's Call RPC.
 	CallServiceCallProcedure = "/letterati.space.mcp.v1.CallService/Call"
+	// CallServiceAskProcedure is the fully-qualified name of the CallService's Ask RPC.
+	CallServiceAskProcedure = "/letterati.space.mcp.v1.CallService/Ask"
 )
 
 // CallServiceClient is a client for the letterati.space.mcp.v1.CallService service.
@@ -49,6 +51,10 @@ type CallServiceClient interface {
 	// will. After any other failure nobody can say whether it was done; the same
 	// id again does nothing twice.
 	Call(context.Context, *connect.Request[v1.CallRequest]) (*connect.Response[v1.CallResponse], error)
+	// Ask hands to the core what a subcommand of `letterati` asks for, and waits for
+	// its answer. It fails as Call does, but Unavailable comes soon: nothing waits
+	// for a core that is away. The core is given it once at most.
+	Ask(context.Context, *connect.Request[v1.AskRequest]) (*connect.Response[v1.AskResponse], error)
 }
 
 // NewCallServiceClient constructs a client for the letterati.space.mcp.v1.CallService service. By
@@ -68,17 +74,29 @@ func NewCallServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(callServiceMethods.ByName("Call")),
 			connect.WithClientOptions(opts...),
 		),
+		ask: connect.NewClient[v1.AskRequest, v1.AskResponse](
+			httpClient,
+			baseURL+CallServiceAskProcedure,
+			connect.WithSchema(callServiceMethods.ByName("Ask")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // callServiceClient implements CallServiceClient.
 type callServiceClient struct {
 	call *connect.Client[v1.CallRequest, v1.CallResponse]
+	ask  *connect.Client[v1.AskRequest, v1.AskResponse]
 }
 
 // Call calls letterati.space.mcp.v1.CallService.Call.
 func (c *callServiceClient) Call(ctx context.Context, req *connect.Request[v1.CallRequest]) (*connect.Response[v1.CallResponse], error) {
 	return c.call.CallUnary(ctx, req)
+}
+
+// Ask calls letterati.space.mcp.v1.CallService.Ask.
+func (c *callServiceClient) Ask(ctx context.Context, req *connect.Request[v1.AskRequest]) (*connect.Response[v1.AskResponse], error) {
+	return c.ask.CallUnary(ctx, req)
 }
 
 // CallServiceHandler is an implementation of the letterati.space.mcp.v1.CallService service.
@@ -88,6 +106,10 @@ type CallServiceHandler interface {
 	// will. After any other failure nobody can say whether it was done; the same
 	// id again does nothing twice.
 	Call(context.Context, *connect.Request[v1.CallRequest]) (*connect.Response[v1.CallResponse], error)
+	// Ask hands to the core what a subcommand of `letterati` asks for, and waits for
+	// its answer. It fails as Call does, but Unavailable comes soon: nothing waits
+	// for a core that is away. The core is given it once at most.
+	Ask(context.Context, *connect.Request[v1.AskRequest]) (*connect.Response[v1.AskResponse], error)
 }
 
 // NewCallServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -103,10 +125,18 @@ func NewCallServiceHandler(svc CallServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(callServiceMethods.ByName("Call")),
 		connect.WithHandlerOptions(opts...),
 	)
+	callServiceAskHandler := connect.NewUnaryHandler(
+		CallServiceAskProcedure,
+		svc.Ask,
+		connect.WithSchema(callServiceMethods.ByName("Ask")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.space.mcp.v1.CallService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case CallServiceCallProcedure:
 			callServiceCallHandler.ServeHTTP(w, r)
+		case CallServiceAskProcedure:
+			callServiceAskHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -118,4 +148,8 @@ type UnimplementedCallServiceHandler struct{}
 
 func (UnimplementedCallServiceHandler) Call(context.Context, *connect.Request[v1.CallRequest]) (*connect.Response[v1.CallResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.mcp.v1.CallService.Call is not implemented"))
+}
+
+func (UnimplementedCallServiceHandler) Ask(context.Context, *connect.Request[v1.AskRequest]) (*connect.Response[v1.AskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.mcp.v1.CallService.Ask is not implemented"))
 }

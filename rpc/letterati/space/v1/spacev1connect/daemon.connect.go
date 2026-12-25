@@ -110,7 +110,9 @@ type DaemonServiceClient interface {
 	// TakeCalls sends the calls of tools that programs make there through
 	// `letterati-spaced mcp`, as they come, for as long as the core listens. Only
 	// the latest stream gets any, and first those that an earlier one was sent
-	// and that have no answer yet.
+	// and that have no answer yet. It also sends what the command `letterati`
+	// asks for, but each of that once at most: when the stream ends before there
+	// is an answer, nobody knows what came of it.
 	TakeCalls(context.Context, *connect.Request[v1.TakeCallsRequest]) (*connect.ServerStreamForClient[v1.TakeCallsResponse], error)
 	// AnswerCall answers one. A call that nobody waits for any more is no error.
 	AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error)
@@ -336,7 +338,9 @@ type DaemonServiceHandler interface {
 	// TakeCalls sends the calls of tools that programs make there through
 	// `letterati-spaced mcp`, as they come, for as long as the core listens. Only
 	// the latest stream gets any, and first those that an earlier one was sent
-	// and that have no answer yet.
+	// and that have no answer yet. It also sends what the command `letterati`
+	// asks for, but each of that once at most: when the stream ends before there
+	// is an answer, nobody knows what came of it.
 	TakeCalls(context.Context, *connect.Request[v1.TakeCallsRequest], *connect.ServerStream[v1.TakeCallsResponse]) error
 	// AnswerCall answers one. A call that nobody waits for any more is no error.
 	AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error)

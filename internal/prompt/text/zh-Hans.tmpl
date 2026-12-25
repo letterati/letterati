@@ -701,6 +701,14 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 命令：{{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq .Command.State "unknown"))}}
 {{template "command_output" .}}{{end}}{{end}}
 
+{{/* What the command letterati prints in a Space when the core does not do what it asks for. Whoever reads it may be a program's log. */}}
+{{define "asked_nobody"}}没有做：这台 Space 还没给任何 Agent。{{end}}
+{{define "asked_which"}}没有做：这台 Space 给了不止一个 Agent，又没有写明是哪一个在调用。请写明你是谁：letterati --agent <代号或名字> ……{{end}}
+{{define "asked_stranger"}}没有做：能用这台 Space 的 Agent 里没有「{{short .Text}}」。如果这是改名或改代号以前的，请用 --agent 写新的，或者重新启动这个程序。{{end}}
+{{define "asked_namesakes"}}没有做：这里不止一个 Agent 叫「{{short .Text}}」。请{{template "user" .}}给你设一个代号，再用 --agent 写明。{{end}}
+{{define "asked_outside"}}没有做：你已经不在启动这个程序的那个对话里。还需要它的话，请从别的对话里重新启动。{{end}}
+{{define "asked_what"}}没有做：Letterati 没有子命令「{{short .Text}}」。{{end}}
+
 {{define "process"}}管你自己运行过的命令。list 列出每一台 Space 里在跑的和最近结束的；output 看一条的输出；input 给它写输入，运行时要带 keep_input；stop 停掉它。后三个要写编号。{{end}}
 {{define "process_action"}}要做什么。{{end}}
 {{define "process_id"}}命令的编号；list 时写 null。{{end}}

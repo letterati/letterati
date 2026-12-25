@@ -230,6 +230,7 @@ type Manager struct {
 	changed  chan struct{}
 	revision int64
 	onCall   func(context.Context, Call) (Answer, error)
+	onAsked  func(context.Context, Asked) (Answer, error)
 }
 
 // machine is one Space's connection.

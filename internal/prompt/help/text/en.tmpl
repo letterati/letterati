@@ -1,0 +1,17 @@
+{{define "help"}}Usage: letterati [--agent <handle or name>] <subcommand> [arguments]
+
+  letterati help    this text; each subcommand has more: letterati <subcommand> help
+
+Exit status: 0 done; 1 not done; 2 nobody knows whether it was done.
+
+{{template "help_agent" .}}{{end}}
+
+{{define "help_agent"}}{{if .Agent}}It is called for {{.Agent}}, as the environment of the commands you run says. {{end}}What cron or systemd starts does not have that environment. Write the whole path there, and say who you are; what comes of it then comes in your main conversation:
+  {{.Path}} --agent {{if .Agent}}{{printf "%q" .Agent}}{{else}}<handle or name>{{end}} <subcommand> ...{{end}}
+
+{{define "no_command"}}There is no subcommand {{printf "%q" .Detail}}. See: letterati help{{end}}
+{{define "bad_flags"}}{{.Detail}}. See: letterati {{if .Name}}{{.Name}} {{end}}help{{end}}
+{{define "too_much"}}That is too long. Nothing was done.{{end}}
+{{define "away"}}Letterati cannot be reached now. Nothing was done, and nothing will be later; try again if you still want it.{{end}}
+{{define "not_asked"}}Letterati was not asked, and nothing was done: {{.Detail}}{{end}}
+{{define "unknown"}}Letterati did not answer. Nobody knows whether it was done; look before you try again.{{end}}
