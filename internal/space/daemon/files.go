@@ -21,6 +21,9 @@ import (
 // one message.
 const maxFiles = 5000
 
+// Unfinished begins the name of a file that WriteFile has not written to its end.
+const Unfinished = ".letterati-"
+
 // fileError gives a file error the code the core tells them apart by.
 func fileError(err error) error {
 	switch {
@@ -178,7 +181,7 @@ func (s *service) WriteFile(_ context.Context, stream *connect.ClientStream[spac
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // an ordinary directory of the user's
 		return nil, fileError(err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".letterati-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), Unfinished+"*")
 	if err != nil {
 		return nil, fileError(err)
 	}

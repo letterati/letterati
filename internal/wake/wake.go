@@ -68,6 +68,9 @@ type wake struct {
 	reminded bool
 	// turns says that there may be turns of a coding agent for it to read.
 	turns bool
+	// looked says that the core has looked after the agent's Skills in this wake, or
+	// tried to on a machine that was there.
+	looked bool
 	// pictures are those that the call being answered shows.
 	pictures []events.File
 }
@@ -106,6 +109,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		return err
 	}
 	w.model = line[0]
+	w.syncSkills()
 	if err := w.look(); err != nil {
 		return err
 	}
@@ -142,6 +146,9 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 			return err
 		}
 	}
+	// Before the end is written down: a core that is killed meanwhile does it again,
+	// and what comes after a nap or a goodbye finds all of it kept.
+	w.syncSkills()
 	return w.rest()
 }
 
@@ -204,8 +211,12 @@ func (w *wake) look() error {
 		if inbox, err = w.known(inbox); err != nil {
 			return err
 		}
-		if len(inbox) == 0 || !unanswered(w.items) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes }) {
+		if !unanswered(w.items) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes }) {
 			return nil
+		}
+		told, err := w.tellSkills(tx, t)
+		if err != nil || len(inbox) == 0 && !told {
+			return err
 		}
 		ids := make([]int64, len(inbox))
 		for i, d := range inbox {
@@ -280,8 +291,11 @@ func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.T
 			room = w.voice.Messaging(there)
 		}
 	}
-	var err error
-	w.now, err = t.Begin(w.ctx, system, room, tools, seqs)
+	standing, err := w.standing(tx)
+	if err != nil {
+		return err
+	}
+	w.now, err = t.Begin(w.ctx, system, room, w.voice.Skills(standing.Skills), standing, tools, seqs)
 	return err
 }
 
