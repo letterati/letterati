@@ -201,7 +201,8 @@ func TestAPageHasCodingAgents(t *testing.T) {
 			t.Errorf("free %t: %v", free, err)
 		}
 	}
-	stands := func(want letterativ1.CodingProblem_Kind) {
+	// until rings, and waits for the page to be told what is looked for.
+	until := func(what string, is func(*letterativ1.CodingAgent) bool) *letterativ1.CodingAgent {
 		t.Helper()
 		c.ring.Ring()
 		over := make(chan struct{})
@@ -217,11 +218,16 @@ func TestAPageHasCodingAgents(t *testing.T) {
 			}
 		}()
 		for watched.Receive() {
-			if a := watched.Msg().GetRooms()[0].GetCodingAgent(); a.GetOwn() && a.GetProblem().GetKind() == want {
-				return
+			if a := watched.Msg().GetRooms()[0].GetCodingAgent(); is(a) {
+				return a
 			}
 		}
-		t.Errorf("never %s: %v", want, watched.Err())
+		t.Fatalf("never %s: %v", what, watched.Err())
+		return nil
+	}
+	stands := func(want letterativ1.CodingProblem_Kind) {
+		t.Helper()
+		until(want.String(), func(a *letterativ1.CodingAgent) bool { return a.GetOwn() && a.GetProblem().GetKind() == want })
 	}
 	stands(letterativ1.CodingProblem_KIND_UNSPECIFIED)
 	exec("UPDATE agents SET dormant_since = $1", start)
@@ -233,14 +239,8 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Hello?", To: []string{agent}})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("said with the Space gone: %v", err)
 	}
-	for watched.Receive() {
-		if a := watched.Msg().GetRooms()[0].GetCodingAgent(); a.GetSpaceId() == "" {
-			if a.GetSpaceName() != "Old name" || a.GetAway() {
-				t.Errorf("without its Space it is %v", a)
-			}
-			break
-		}
-		c.clock.Advance(1 << 40)
+	if a := until("without its Space", func(a *letterativ1.CodingAgent) bool { return a.GetSpaceId() == "" }); a.GetSpaceName() != "Old name" || a.GetAway() {
+		t.Errorf("without its Space it is %v", a)
 	}
 }
 
