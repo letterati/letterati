@@ -61,10 +61,14 @@ mise run fmt
 mise run test       # unit tests; starts a Postgres on 56433, an object storage on 56435 and a machine with SSH on 56437, and makes containers
 mise run test-e2e   # browser tests against the built core
 mise run test-deployment # after changing the Dockerfile, compose.yaml or commands in the README or the guide
-mise run ci         # everything, before every commit
+mise run ci         # everything, before asking for a merge
 ```
 
 `generate-check` compares generated code with git, so stage or commit what you generated before `mise run ci`.
+
+While working, run the tests of what you change. A pull request runs the checks, the Go tests and the browser tests up to the chat; the images and the deployment only when it touches them. Everything runs on `main` and before a release.
+
+A browser test takes seconds and waits for all before it. Write one for the way through a feature, and test its cases and faults in Go or Vitest.
 
 ## Go
 
