@@ -154,7 +154,7 @@ test("one pauses one of two, and has it go on", async ({ page }) => {
   await expect(box(page)).toBeVisible()
   await expect(fold).toHaveCount(0)
   await row(page, "Who is who?").click()
-  await expect(log(page).getByText("You and Voltaire met again")).toBeVisible()
+  await expect(log(page).getByText("You resumed Voltaire")).toBeVisible()
   await expect(remains).toHaveCount(0)
   provider.close()
 })
