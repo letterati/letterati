@@ -100,10 +100,11 @@ export function Composer({
   const at = open ? Math.min(marked, open.found.length - 1) : 0
 
   useEffect(() => {
+    if (touch || !field.current) return
     // Behind what is there already: a room that a coding agent comes into has
     // another box from then on, while somebody may be writing.
-    field.current?.setSelectionRange(field.current.value.length, field.current.value.length)
-    if (!touch) field.current?.focus({ preventScroll: true })
+    field.current.setSelectionRange(field.current.value.length, field.current.value.length)
+    field.current.focus({ preventScroll: true })
   }, [field])
   /** Where the cursor goes once the words have changed. */
   const next = useRef<number>(undefined)
