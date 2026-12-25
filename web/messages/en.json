@@ -972,7 +972,7 @@
   "providers_title": "Providers",
   "provider_by_login": "ChatGPT login, billed as part of the subscription",
   "provider_by_key": "API key, billed by use",
-  "provider_by_address": "OpenAI-compatible API, billed as its operator does",
+  "provider_by_address": "OpenAI-compatible API, billing depends on the provider",
   "provider_login_again": "Authorize again",
   "provider_uses": "Used for: {uses}",
   "provider_unused": "Not used",
