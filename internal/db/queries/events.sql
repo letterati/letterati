@@ -16,19 +16,19 @@ SELECT COALESCE(max(id), 0)::bigint FROM events;
 -- name: EventsAfter :many
 -- With who wrote each, a person or a coding agent. This and the next are what
 -- the user is shown: how an agent's command ended, and what it reminded itself
--- of or was told of its messaging accounts, its Spaces, itself and a goodbye, is
--- for that agent alone, and a coding agent's turn is shown by itself.
-SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+-- of or was told of its messaging accounts, its Spaces, itself, a goodbye and who
+-- may talk with it, is for that agent alone, and a coding agent's turn is shown by itself.
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye')
+WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id
 LIMIT @most;
 
 -- name: EventsBefore :many
 -- The latest first; before is 0 for the end of the conversation.
-SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye')
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -36,10 +36,11 @@ LIMIT @most;
 INSERT INTO deliveries (event_id, member_id, wakes) VALUES (@event_id, @member_id, @wakes);
 
 -- name: Inbox :many
-SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author
+SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'other', false)::boolean AS by_other
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
+LEFT JOIN persons p ON p.id = m.person_id
 WHERE d.member_id = @member_id AND d.state = 'pending'
 ORDER BY e.id;
 
@@ -54,12 +55,12 @@ WHERE member_id = @member_id AND state = 'pending' AND wakes AND (sqlc.narg(even
 
 -- name: LeaveUnheard :exec
 -- What an agent has not seen by the time that it parts from the user is not handed
--- to it any more, but for what became of itself, its Spaces and its messaging
--- accounts: that holds when they meet again. What it has seen is over.
+-- to it any more, but for what became of itself, its Spaces, its messaging
+-- accounts and who may talk with it: that holds when they meet again. What it has seen is over.
 UPDATE deliveries d SET state = CASE d.state WHEN 'seen' THEN 'handled' ELSE 'unheard' END
 FROM events e, members m
 WHERE e.id = d.event_id AND m.id = d.member_id AND m.person_id = @person_id::uuid
-  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed'));
+  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'access'));
 
 -- name: MarkHandled :exec
 UPDATE deliveries SET state = 'handled' WHERE member_id = @member_id AND state = 'seen';
@@ -104,8 +105,9 @@ WHERE a.dormant_since IS NULL AND (a.goodbye_at IS NULL OR m.conversation_id = a
 ORDER BY w.due_at, w.member_id;
 
 -- name: Reasons :many
--- What a member has not seen and has to wake for, and whether the user did it.
-SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user
+-- What a member has not seen and has to wake for, and whether the user did it, or
+-- an other.
+SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'other', false)::boolean AS by_other
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
@@ -142,7 +144,7 @@ SELECT m.id AS member_id, heard.id AS heard_id, last.occurred_at AS since
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im', 'rebuilt', 'named', 'changed') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im', 'rebuilt', 'named', 'changed', 'access') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind <> 'named' ORDER BY e.id DESC LIMIT 1

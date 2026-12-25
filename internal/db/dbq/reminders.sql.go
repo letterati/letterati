@@ -210,17 +210,19 @@ func (q *Queries) HoldReminder(ctx context.Context, arg HoldReminderParams) (Rem
 }
 
 const listReminders = `-- name: ListReminders :many
-SELECT r.agent_id, r.number, r.member_id, r.preset, r.text, r.repeat, r.first_at, r.until, r.time_zone, r.due_at, r.state, r.set_at, r.ended_at, c.id AS conversation_id, c.topic, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main
+SELECT r.agent_id, r.number, r.member_id, r.preset, r.text, r.repeat, r.first_at, r.until, r.time_zone, r.due_at, r.state, r.set_at, r.ended_at, c.id AS conversation_id, c.topic, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main,
+    EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
 FROM reminders r JOIN members m ON m.id = r.member_id JOIN conversations c ON c.id = m.conversation_id
-WHERE r.agent_id = $1 AND (r.state <> 'pending') = $2::boolean
+WHERE r.agent_id = $1 AND (r.state <> 'pending') = $2::boolean AND ($3::uuid IS NULL OR r.member_id = $3)
 ORDER BY r.ended_at DESC, CASE WHEN r.state = 'pending' THEN r.due_at END, r.number DESC
-LIMIT $3
+LIMIT $4
 `
 
 type ListRemindersParams struct {
-	AgentID uuid.UUID
-	Over    bool
-	Most    int32
+	AgentID  uuid.UUID
+	Over     bool
+	MemberID *uuid.UUID
+	Most     int32
 }
 
 type ListRemindersRow struct {
@@ -228,12 +230,19 @@ type ListRemindersRow struct {
 	ConversationID uuid.UUID
 	Topic          string
 	Main           bool
+	Private        bool
 }
 
-// An agent's reminders with the conversation each was set in: those that are
+// An agent's reminders with the conversation each was set in, or only those that it
+// set as one member: those that are
 // pending, the next one first, or those that are over, the latest first.
 func (q *Queries) ListReminders(ctx context.Context, arg ListRemindersParams) ([]ListRemindersRow, error) {
-	rows, err := q.db.Query(ctx, listReminders, arg.AgentID, arg.Over, arg.Most)
+	rows, err := q.db.Query(ctx, listReminders,
+		arg.AgentID,
+		arg.Over,
+		arg.MemberID,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -258,6 +267,7 @@ func (q *Queries) ListReminders(ctx context.Context, arg ListRemindersParams) ([
 			&i.ConversationID,
 			&i.Topic,
 			&i.Main,
+			&i.Private,
 		); err != nil {
 			return nil, err
 		}

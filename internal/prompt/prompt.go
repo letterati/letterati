@@ -115,7 +115,7 @@ func indent(s string) string {
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for _, l := range Languages {
-		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(written, "text/"+l+".tmpl"))
+		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(written, "text/"+l+".tmpl", "text/private."+l+".tmpl"))
 	}
 	return out
 }()
@@ -133,6 +133,13 @@ type Voice struct {
 	// Where a text needs other words there, they are the one with "room/"
 	// before its name.
 	InRoom bool
+	// Private is the private chat this is about; nil for all else. It is a room with
+	// words of its own, which have "private/" before their name. Whatever has none
+	// there is worded as in a room.
+	Private *rooms.PrivateChat
+	// Outside says that somebody who is not the user ever wrote to the agent, which
+	// it is told of in its main conversation.
+	Outside bool
 	// Others are the other agents that are awake, and Rooms says that there
 	// are any, or that the agent is in some room.
 	Others []rooms.Person
@@ -217,6 +224,11 @@ type words struct {
 	Rebuilt events.Rebuilt
 	// Changed is what the user changed about the agent.
 	Changed events.Changed
+	// Access is what the user decided on who may talk with it in private. Most is how
+	// often somebody can wake it there, and Present says that the user is at the web.
+	Access  events.Access
+	Most    int
+	Present bool
 }
 
 // Of speaks of one among the reminders.
@@ -278,6 +290,18 @@ func (v Voice) Sent(r im.Route, files []events.File) string {
 	return v.write("said_where", words{Route: r, Files: files})
 }
 
+// Whispered tells the agent in a private chat that only the user sees what it said, and
+// whether they are at the web to do so.
+func (v Voice) Whispered(present bool) string {
+	return v.write("whispered", words{Present: present})
+}
+
+// LastTurn tells the agent in a private chat that what the other says does not come to
+// it before next, since that has woken it as often as it may.
+func (v Voice) LastTurn(most int, next time.Time, tz string) string {
+	return v.write("private_last", words{Most: most, When: v.Time(next, tz)})
+}
+
 // Nap tells the agent that it may look back, and how many characters its list
 // has.
 func (v Voice) Nap(size int) string {
@@ -289,7 +313,9 @@ func (v Voice) write(name string, w words) string {
 	if t == nil {
 		t = texts[Languages[0]]
 	}
-	if v.InRoom && t.Lookup("room/"+name) != nil {
+	if v.Private != nil && t.Lookup("private/"+name) != nil {
+		name = "private/" + name
+	} else if v.InRoom && t.Lookup("room/"+name) != nil {
 		name = "room/" + name
 	}
 	w.Voice = v
@@ -470,6 +496,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
+	}
+	if e.Kind == events.KindAccess {
+		if err := e.Decode(&w.Access); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("access", w)}, nil
 	}
 	if e.Kind == events.KindGoodbye {
 		return llm.Message{Role: llm.RoleUser, Text: v.write("goodbye", w)}, nil

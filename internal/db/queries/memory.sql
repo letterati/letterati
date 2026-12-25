@@ -22,20 +22,22 @@ SELECT * FROM memories WHERE agent_id = @agent_id AND name = @name ORDER BY vers
 -- no place in the limit. A context shows what was said by the call that said
 -- it, whose result is the very next entry. What reached the agent and it has
 -- not looked at yet is no entry of its timeline: it goes by its event,
--- counted below zero.
+-- counted below zero. With member_id it is what that one heard and said.
 WITH past AS (
     SELECT t.seq, COALESCE(e.occurred_at, t.known_at) AS happened,
-           (COALESCE(e.payload, t.body)->>'text') || COALESCE((SELECT string_agg(' ' || (f->>'name'), '') FROM jsonb_array_elements(e.payload->'files') f), '') AS words,
+           (COALESCE(e.payload, t.body)->>'text') || COALESCE((SELECT string_agg(' ' || (f->>'name'), '') FROM jsonb_array_elements(COALESCE(e.payload->'files', '[]') || COALESCE(e.payload->'named', '[]')) f), '') AS words,
            EXISTS (SELECT 1 FROM context_items i
                    WHERE i.context_id = @context_id AND i.agent_id = t.agent_id
                      AND i.seq = t.seq + CASE WHEN t.kind = 'said' THEN 1 ELSE 0 END) AS shown
     FROM timeline t LEFT JOIN events e ON e.id = t.event_id
     WHERE t.agent_id = @agent_id AND (t.kind = 'summary' OR e.kind IN ('letter', 'message', 'pass'))
+      AND (sqlc.narg(member_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM contexts x WHERE x.id = t.context_id AND x.member_id = sqlc.narg(member_id)))
     UNION ALL
     SELECT -e.id, e.occurred_at,
-           (e.payload->>'text') || COALESCE((SELECT string_agg(' ' || (f->>'name'), '') FROM jsonb_array_elements(e.payload->'files') f), ''), false
+           (e.payload->>'text') || COALESCE((SELECT string_agg(' ' || (f->>'name'), '') FROM jsonb_array_elements(COALESCE(e.payload->'files', '[]') || COALESCE(e.payload->'named', '[]')) f), ''), false
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
     WHERE m.person_id = @agent_id::uuid AND d.state IN ('pending', 'unheard') AND e.kind IN ('letter', 'message', 'pass')
+      AND (sqlc.narg(member_id)::uuid IS NULL OR m.id = sqlc.narg(member_id))
 ), hits AS (
     SELECT p.seq, p.happened, p.shown AND cardinality(@patterns::text[]) > 0 AS shown,
            (SELECT count(*) FROM unnest(@patterns::text[]) AS w (pattern) WHERE p.words ILIKE w.pattern) AS found
@@ -60,7 +62,7 @@ LIMIT @most;
 -- and topic that of the room it is about: a pass belongs to a room, and is
 -- heard in the main conversation when to_main is set.
 WITH past AS (
-    SELECT t.seq, t.kind, COALESCE(e.occurred_at, t.known_at) AS happened, COALESCE(e.payload, t.body)->>'text' AS words, e.payload->'files' AS files,
+    SELECT t.seq, t.kind, COALESCE(e.occurred_at, t.known_at) AS happened, COALESCE(e.payload, t.body)->>'text' AS words, e.payload->'files' AS files, e.payload->'named' AS named, e.payload ? 'whisper' AS whisper,
            x.member_id, e.author_id, e.kind = 'pass' AS passed, COALESCE(e.payload ? 'to_main', false) AS to_main,
            COALESCE(e.conversation_id, m.conversation_id) AS conversation_id
     FROM timeline t
@@ -69,15 +71,16 @@ WITH past AS (
     LEFT JOIN events e ON e.id = t.event_id
     WHERE t.agent_id = @agent_id AND (t.kind = 'summary' OR e.kind IN ('letter', 'message', 'pass'))
     UNION ALL
-    SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', e.payload->'files', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id
+    SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', e.payload->'files', e.payload->'named', e.payload ? 'whisper', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
     WHERE m.person_id = @agent_id::uuid AND d.state IN ('pending', 'unheard') AND e.kind IN ('letter', 'message', 'pass')
 ), placed AS (
-    SELECT p.*, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL
+    SELECT p.*, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL OR p.named IS NOT NULL
 )
-SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files,
-       COALESCE(a.person_id, a.coding_agent_id) AS author, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
-       EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main
+SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files, COALESCE(n.named, '[]')::jsonb AS named, COALESCE(n.whisper, false)::boolean AS whisper,
+       COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM others o WHERE o.person_id = a.person_id) AS by_other, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
+       EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main,
+       EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
 FROM placed h
 JOIN placed n ON n.member_id = h.member_id AND abs(n.nth - h.nth) <= @reach::bigint
 JOIN conversations c ON c.id = n.conversation_id

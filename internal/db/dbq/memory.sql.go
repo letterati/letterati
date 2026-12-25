@@ -133,7 +133,7 @@ func (q *Queries) MemoryVersions(ctx context.Context, arg MemoryVersionsParams) 
 
 const pastAround = `-- name: PastAround :many
 WITH past AS (
-    SELECT t.seq, t.kind, COALESCE(e.occurred_at, t.known_at) AS happened, COALESCE(e.payload, t.body)->>'text' AS words, e.payload->'files' AS files,
+    SELECT t.seq, t.kind, COALESCE(e.occurred_at, t.known_at) AS happened, COALESCE(e.payload, t.body)->>'text' AS words, e.payload->'files' AS files, e.payload->'named' AS named, e.payload ? 'whisper' AS whisper,
            x.member_id, e.author_id, e.kind = 'pass' AS passed, COALESCE(e.payload ? 'to_main', false) AS to_main,
            COALESCE(e.conversation_id, m.conversation_id) AS conversation_id
     FROM timeline t
@@ -142,15 +142,16 @@ WITH past AS (
     LEFT JOIN events e ON e.id = t.event_id
     WHERE t.agent_id = $3 AND (t.kind = 'summary' OR e.kind IN ('letter', 'message', 'pass'))
     UNION ALL
-    SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', e.payload->'files', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id
+    SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', e.payload->'files', e.payload->'named', e.payload ? 'whisper', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
     WHERE m.person_id = $3::uuid AND d.state IN ('pending', 'unheard') AND e.kind IN ('letter', 'message', 'pass')
 ), placed AS (
-    SELECT p.seq, p.kind, p.happened, p.words, p.files, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL
+    SELECT p.seq, p.kind, p.happened, p.words, p.files, p.named, p.whisper, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL OR p.named IS NOT NULL
 )
-SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files,
-       COALESCE(a.person_id, a.coding_agent_id) AS author, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
-       EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main
+SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files, COALESCE(n.named, '[]')::jsonb AS named, COALESCE(n.whisper, false)::boolean AS whisper,
+       COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM others o WHERE o.person_id = a.person_id) AS by_other, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
+       EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main,
+       EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
 FROM placed h
 JOIN placed n ON n.member_id = h.member_id AND abs(n.nth - h.nth) <= $1::bigint
 JOIN conversations c ON c.id = n.conversation_id
@@ -174,11 +175,15 @@ type PastAroundRow struct {
 	Happened time.Time
 	Words    string
 	Files    []byte
+	Named    []byte
+	Whisper  bool
 	Author   *uuid.UUID
+	ByOther  bool
 	Passed   bool
 	ToMain   bool
 	Topic    string
 	Main     bool
+	Private  bool
 }
 
 // Some entries, and what was said right before and after each in the same
@@ -204,11 +209,15 @@ func (q *Queries) PastAround(ctx context.Context, arg PastAroundParams) ([]PastA
 			&i.Happened,
 			&i.Words,
 			&i.Files,
+			&i.Named,
+			&i.Whisper,
 			&i.Author,
+			&i.ByOther,
 			&i.Passed,
 			&i.ToMain,
 			&i.Topic,
 			&i.Main,
+			&i.Private,
 		); err != nil {
 			return nil, err
 		}
@@ -223,24 +232,26 @@ func (q *Queries) PastAround(ctx context.Context, arg PastAroundParams) ([]PastA
 const searchPast = `-- name: SearchPast :many
 WITH past AS (
     SELECT t.seq, COALESCE(e.occurred_at, t.known_at) AS happened,
-           (COALESCE(e.payload, t.body)->>'text') || COALESCE((SELECT string_agg(' ' || (f->>'name'), '') FROM jsonb_array_elements(e.payload->'files') f), '') AS words,
+           (COALESCE(e.payload, t.body)->>'text') || COALESCE((SELECT string_agg(' ' || (f->>'name'), '') FROM jsonb_array_elements(COALESCE(e.payload->'files', '[]') || COALESCE(e.payload->'named', '[]')) f), '') AS words,
            EXISTS (SELECT 1 FROM context_items i
                    WHERE i.context_id = $3 AND i.agent_id = t.agent_id
                      AND i.seq = t.seq + CASE WHEN t.kind = 'said' THEN 1 ELSE 0 END) AS shown
     FROM timeline t LEFT JOIN events e ON e.id = t.event_id
     WHERE t.agent_id = $4 AND (t.kind = 'summary' OR e.kind IN ('letter', 'message', 'pass'))
+      AND ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM contexts x WHERE x.id = t.context_id AND x.member_id = $5))
     UNION ALL
     SELECT -e.id, e.occurred_at,
-           (e.payload->>'text') || COALESCE((SELECT string_agg(' ' || (f->>'name'), '') FROM jsonb_array_elements(e.payload->'files') f), ''), false
+           (e.payload->>'text') || COALESCE((SELECT string_agg(' ' || (f->>'name'), '') FROM jsonb_array_elements(COALESCE(e.payload->'files', '[]') || COALESCE(e.payload->'named', '[]')) f), ''), false
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
     WHERE m.person_id = $4::uuid AND d.state IN ('pending', 'unheard') AND e.kind IN ('letter', 'message', 'pass')
+      AND ($5::uuid IS NULL OR m.id = $5)
 ), hits AS (
     SELECT p.seq, p.happened, p.shown AND cardinality($1::text[]) > 0 AS shown,
            (SELECT count(*) FROM unnest($1::text[]) AS w (pattern) WHERE p.words ILIKE w.pattern) AS found
     FROM past p
     WHERE p.words <> ''
-      AND ($5::timestamptz IS NULL OR p.happened >= $5)
-      AND ($6::timestamptz IS NULL OR p.happened < $6)
+      AND ($6::timestamptz IS NULL OR p.happened >= $6)
+      AND ($7::timestamptz IS NULL OR p.happened < $7)
 )
 SELECT h.seq::bigint AS seq, h.shown::boolean AS shown,
        count(*) FILTER (WHERE NOT h.shown) OVER () AS total, count(*) FILTER (WHERE h.shown) OVER () AS total_shown
@@ -257,6 +268,7 @@ type SearchPastParams struct {
 	Most      int32
 	ContextID uuid.UUID
 	AgentID   uuid.UUID
+	MemberID  *uuid.UUID
 	Since     *time.Time
 	Until     *time.Time
 }
@@ -275,13 +287,14 @@ type SearchPastRow struct {
 // no place in the limit. A context shows what was said by the call that said
 // it, whose result is the very next entry. What reached the agent and it has
 // not looked at yet is no entry of its timeline: it goes by its event,
-// counted below zero.
+// counted below zero. With member_id it is what that one heard and said.
 func (q *Queries) SearchPast(ctx context.Context, arg SearchPastParams) ([]SearchPastRow, error) {
 	rows, err := q.db.Query(ctx, searchPast,
 		arg.Patterns,
 		arg.Most,
 		arg.ContextID,
 		arg.AgentID,
+		arg.MemberID,
 		arg.Since,
 		arg.Until,
 	)

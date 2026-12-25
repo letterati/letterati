@@ -14,6 +14,11 @@
 // is a message of its own, read from there while it is sent. What the user says in a
 // voice message is written down with it, as the words of the message.
 //
+// Others can write to an account too, once the user is known there. What they say
+// belongs to a private chat (internal/rooms), of which the user decides whether the
+// agent is told. Nobody is fetched a file from or listened to who may not talk with
+// it, and nothing but what the agent says ever goes to them (others.go).
+//
 // What comes in is written down together with how far the adapter has received,
 // and what goes out before a platform is asked. So a core killed at any moment
 // takes nothing twice, and sends nothing twice where that cannot be undone.
@@ -36,6 +41,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/vault"
 )
@@ -93,6 +99,8 @@ type Connection struct {
 // Not every platform tells what somebody is called.
 type Person struct {
 	ID, Name, Handle string
+	// Key is the same whichever of the agents they write to; empty when ID is.
+	Key string
 }
 
 // Bot is an account an agent has on a platform.
@@ -209,6 +217,8 @@ const (
 	ReasonUnallowed = "unallowed"
 	// ReasonGone means that the file is not in the storage any more.
 	ReasonGone = "gone"
+	// ReasonShut means that the user no longer lets somebody talk with the agent.
+	ReasonShut = rooms.ReasonShut
 )
 
 // Trouble is what keeps an account from receiving. Any other error means that

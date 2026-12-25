@@ -185,9 +185,9 @@ func (q *Queries) DeleteIMAccount(ctx context.Context, id uuid.UUID) error {
 const dropOutgoing = `-- name: DropOutgoing :one
 WITH dropped AS (
     UPDATE im_outgoing SET state = 'failed', reason = $1 WHERE account_id = $2::uuid AND state = 'waiting' AND event_id IS NOT NULL
-    RETURNING event_id
+    RETURNING event_id, peer_id
 )
-SELECT count(DISTINCT event_id)::integer FROM dropped
+SELECT count(DISTINCT event_id)::integer FROM dropped WHERE peer_id IS NULL
 `
 
 type DropOutgoingParams struct {
@@ -196,7 +196,7 @@ type DropOutgoingParams struct {
 }
 
 // What an agent said and an account has not sent yet stays unsent. It returns
-// how many messages that are.
+// how many messages to the user that are.
 func (q *Queries) DropOutgoing(ctx context.Context, arg DropOutgoingParams) (int32, error) {
 	row := q.db.QueryRow(ctx, dropOutgoing, arg.Reason, arg.AccountID)
 	var column_1 int32

@@ -18,6 +18,8 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
@@ -83,12 +85,12 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	}
 	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a), mark: -1}
 	w.voice.Taken, w.voice.MaxFile = taken(all, a), r.Files.Max
-	if r.Spaces != nil {
+	if r.Spaces != nil && !a.Private {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
 			return err
 		}
 	}
-	if r.Searcher != nil {
+	if r.Searcher != nil && !a.Private {
 		searcher, _, err := r.Searcher(ctx, a.ID)
 		if err != nil {
 			return err
@@ -101,7 +103,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	w.tools = w.definitions()
 
 	// What it has to do may be no more than to come to its end.
-	line, err := r.Line(ctx, a.ID)
+	line, err := r.Line(ctx, a.ID, usage(a))
 	if err != nil {
 		return err
 	}
@@ -143,6 +145,14 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		}
 	}
 	return w.rest()
+}
+
+// usage is what the agent's model is for.
+func usage(a agents.Agent) string {
+	if a.Private {
+		return models.Outside
+	}
+	return models.Chat
 }
 
 func voice(a agents.Agent) prompt.Voice {
@@ -204,6 +214,10 @@ func (w *wake) look() error {
 		if inbox, err = w.known(inbox); err != nil {
 			return err
 		}
+		inbox, last, err := w.turn(tx, inbox)
+		if err != nil {
+			return err
+		}
 		if len(inbox) == 0 || !unanswered(w.items) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes }) {
 			return nil
 		}
@@ -226,6 +240,12 @@ func (w *wake) look() error {
 				if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: note}); err != nil {
 					return err
 				}
+			}
+		}
+		if !last.Next.IsZero() {
+			note := timeline.Note{Text: w.voice.LastTurn(last.Most, last.Next, w.zone), Once: true}
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, note); err != nil {
+				return err
 			}
 		}
 		if err := q.MarkSeen(w.ctx, dbq.MarkSeenParams{MemberID: w.agent.Member, EventIds: ids}); err != nil {
@@ -263,15 +283,27 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 // begin opens a context that shows some entries. In a room it tells of that as
 // it is now, and in a main conversation of where else the user can speak there.
 // What changes of these is told as it does, so that the context stays the same.
+//
+// The agent's memory list stands in all of them but in a private chat, where it is what
+// the agent keeps about whom it talks with there.
 func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.Tool, seqs []int64) error {
-	var room string
-	if w.agent.Room {
+	var room, list string
+	var err error
+	switch {
+	case w.agent.Private:
+		chat, err := rooms.PrivateHere(w.ctx, tx, w.agent.Conversation)
+		if err != nil {
+			return err
+		}
+		w.voice.Private = &chat
+		room = w.voice.Say("room")
+	case w.agent.Room:
 		here, err := w.call(0, 0).Here(w.ctx, tx, w.agent.Name)
 		if err != nil {
 			return err
 		}
 		room = w.voice.Room(here)
-	} else if w.r.IM != nil {
+	case w.r.IM != nil:
 		there, err := w.r.IM.Standing(w.ctx, tx, w.agent.ID)
 		if err != nil {
 			return err
@@ -280,8 +312,15 @@ func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.T
 			room = w.voice.Messaging(there)
 		}
 	}
-	var err error
-	w.now, err = t.Begin(w.ctx, system, room, tools, seqs)
+	if w.agent.Private {
+		list, err = memory.NotesOn(w.ctx, tx, w.agent.ID, w.voice.Private.Person)
+	} else {
+		list, err = memory.List(w.ctx, tx, w.agent.ID)
+	}
+	if err != nil {
+		return err
+	}
+	w.now, err = t.Begin(w.ctx, system, room, list, tools, seqs)
 	return err
 }
 
@@ -323,14 +362,14 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 	}
 	for _, c := range open {
 		res := timeline.Result{CallID: c.ID, Name: c.Name, Text: w.voice.Say("interrupted"), Error: true}
-		if w.r.Spaces != nil && spacetools.Is(c.Name) {
+		if w.r.Spaces != nil && !w.agent.Private && spacetools.Is(c.Name) {
 			known, err := w.r.Spaces.Interrupted(w.ctx, tx, w.spaceCall(c.step, c.place, c.ToolCall))
 			if err != nil {
 				return err
 			}
 			res.Text = w.voice.Space(known)
 		}
-		if c.Name == toolWebSearch {
+		if c.Name == toolWebSearch && !w.agent.Private {
 			res.Text = w.voice.Say("web_search_interrupted")
 		}
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, res); err != nil {
@@ -558,6 +597,10 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 			}
 		}
 		now := w.r.Clock.Now()
+		if w.agent.Private { // that it is awake at all, the user learns from what it says to them
+			_, err = dbq.New(tx).ClearProblem(w.ctx, w.agent.Member)
+			return err
+		}
 		woke, err := dbq.New(tx).SetAwake(w.ctx, dbq.SetAwakeParams{PersonID: w.agent.ID, Now: &now})
 		if err != nil {
 			return err

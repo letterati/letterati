@@ -22,7 +22,6 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
-	"github.com/letterati/letterati/internal/memory"
 )
 
 // Kinds of entries. Heard and said point at an event and have no body.
@@ -124,7 +123,8 @@ type Context struct {
 	// main conversation it tells where else the user can speak there, and is
 	// empty when that is nowhere.
 	Room string
-	// Memory is the agent's list as it was when the context began.
+	// Memory is the agent's list as it was when the context began, or in a private chat
+	// what it kept about the other.
 	Memory string
 	Tools  []llm.Tool
 }
@@ -186,13 +186,10 @@ func (w *Writer) show(ctx context.Context, c uuid.UUID, seqs []int64) error {
 }
 
 // Begin ends the context in use, if there is one, and opens another that
-// shows the agent's list as it is now and the entries in seqs.
-func (w *Writer) Begin(ctx context.Context, system, room string, tools []llm.Tool, seqs []int64) (Context, error) {
+// shows the entries in seqs. list is what the agent knows by heart there: its list as
+// it is now, or in a private chat what it keeps about the other, and never the list.
+func (w *Writer) Begin(ctx context.Context, system, room, list string, tools []llm.Tool, seqs []int64) (Context, error) {
 	q := dbq.New(w.tx)
-	list, err := memory.List(ctx, w.tx, w.agent)
-	if err != nil {
-		return Context{}, err
-	}
 	last, found, err := Open(ctx, w.tx, w.member)
 	if err != nil {
 		return Context{}, err
@@ -248,7 +245,7 @@ func Items(ctx context.Context, q dbq.DBTX, c uuid.UUID) ([]Entry, error) {
 	byID := make(map[int64]*events.Event, len(found))
 	for _, r := range found {
 		e := events.FromRow(r.Event, r.Author)
-		e.ByUser = r.ByUser
+		e.ByUser, e.ByOther = r.ByUser, r.ByOther
 		byID[e.ID] = &e
 	}
 	out := make([]Entry, len(rows))

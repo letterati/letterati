@@ -168,7 +168,7 @@ func (q *Queries) ForgetTimeline(ctx context.Context, agentID uuid.UUID) error {
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT person_id, main_conversation_id, about, user_name, language, hue, awake_at, im_platform, dormant_since, goodbye_at, own_backups FROM agents WHERE person_id = $1
+SELECT person_id, main_conversation_id, about, user_name, language, hue, awake_at, im_platform, dormant_since, goodbye_at, own_backups, private_open, private_limit, private_seen_at FROM agents WHERE person_id = $1
 `
 
 func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, error) {
@@ -186,12 +186,16 @@ func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, erro
 		&i.DormantSince,
 		&i.GoodbyeAt,
 		&i.OwnBackups,
+		&i.PrivateOpen,
+		&i.PrivateLimit,
+		&i.PrivateSeenAt,
 	)
 	return i, err
 }
 
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.own_backups, m.conversation_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.own_backups, a.private_open, a.private_limit, a.private_seen_at, m.conversation_id, m.problem,
+    EXISTS (SELECT 1 FROM private_chats c WHERE c.conversation_id = m.conversation_id) AS private,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
 JOIN agents a ON a.person_id = m.person_id
@@ -204,6 +208,7 @@ type GetAgentOfMemberRow struct {
 	Agent          Agent
 	ConversationID uuid.UUID
 	Problem        []byte
+	Private        bool
 	Version        int32
 }
 
@@ -226,8 +231,12 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Agent.DormantSince,
 		&i.Agent.GoodbyeAt,
 		&i.Agent.OwnBackups,
+		&i.Agent.PrivateOpen,
+		&i.Agent.PrivateLimit,
+		&i.Agent.PrivateSeenAt,
 		&i.ConversationID,
 		&i.Problem,
+		&i.Private,
 		&i.Version,
 	)
 	return i, err
@@ -250,7 +259,7 @@ func (q *Queries) GoodbyeWords(ctx context.Context, memberID uuid.UUID) (string,
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.own_backups, m.id AS member_id, m.problem, m.stand_in,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.own_backups, a.private_open, a.private_limit, a.private_seen_at, m.id AS member_id, m.problem, m.stand_in,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version, own.provider AS own_provider, own.model AS own_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
@@ -303,6 +312,9 @@ func (q *Queries) ListAgents(ctx context.Context, usage string) ([]ListAgentsRow
 			&i.Agent.DormantSince,
 			&i.Agent.GoodbyeAt,
 			&i.Agent.OwnBackups,
+			&i.Agent.PrivateOpen,
+			&i.Agent.PrivateLimit,
+			&i.Agent.PrivateSeenAt,
 			&i.MemberID,
 			&i.Problem,
 			&i.StandIn,
@@ -399,7 +411,8 @@ const membersOf = `-- name: MembersOf :many
 SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
     COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL AND a.goodbye_at IS NULL OR c.space_id IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL)::boolean AS dormant,
-    COALESCE(c.vendor, '')::text AS vendor, m.problem, m.stand_in
+    COALESCE(c.vendor, '')::text AS vendor, m.problem, m.stand_in,
+    CASE WHEN p.kind = 'other' THEN (SELECT v.topic FROM conversations v WHERE v.id = m.conversation_id) ELSE '' END::text AS called
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
@@ -419,13 +432,15 @@ type MembersOfRow struct {
 	Vendor         string
 	Problem        []byte
 	StandIn        []byte
+	Called         string
 }
 
 // Everybody who is or was in some conversations, in the order they came; those
 // who came together have the coding agent last. who is the person's id or the
 // coding agent's, and awake says that they can hear something: a coding agent
 // cannot once its Space is deleted, nor an agent once the user has said goodbye to
-// it. What one that is only dormant is told waits.
+// it. What one that is only dormant is told waits. called is the name of an other,
+// who has it only here.
 func (q *Queries) MembersOf(ctx context.Context, ids []uuid.UUID) ([]MembersOfRow, error) {
 	rows, err := q.db.Query(ctx, membersOf, ids)
 	if err != nil {
@@ -446,6 +461,7 @@ func (q *Queries) MembersOf(ctx context.Context, ids []uuid.UUID) ([]MembersOfRo
 			&i.Vendor,
 			&i.Problem,
 			&i.StandIn,
+			&i.Called,
 		); err != nil {
 			return nil, err
 		}

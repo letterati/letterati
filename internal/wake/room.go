@@ -27,6 +27,11 @@ func (w *wake) call(step int64, i int) rooms.Call {
 // room it is in when that takes one.
 func (w *wake) meet() error {
 	call := w.call(0, 0)
+	if w.agent.Private {
+		chat, err := rooms.PrivateHere(w.ctx, w.r.Pool, w.agent.Conversation)
+		w.voice.Private = &chat
+		return err
+	}
 	others, err := call.Others(w.ctx, w.r.Pool)
 	if err != nil {
 		return err
@@ -46,7 +51,10 @@ func (w *wake) meet() error {
 		return nil
 	}
 	w.voice.Coders = places
-	listed, err := call.List(w.ctx, w.r.Pool)
+	if w.voice.Outside, err = call.Outside(w.ctx, w.r.Pool); err != nil {
+		return err
+	}
+	listed, err := call.List(w.ctx, w.r.Pool, false)
 	w.voice.Rooms = len(others) > 0 || len(listed.Listed) > 0 || w.voice.Coders
 	w.turns = w.voice.Coders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
 	return err

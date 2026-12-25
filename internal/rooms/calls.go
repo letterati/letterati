@@ -65,8 +65,12 @@ type Result struct {
 	// Size is how long a text was, and Max how long it may be.
 	Size, Max int
 	Listed    []Listed
-	People    []Person
-	Page      Page
+	// Private are the agent's private chats: those that are open, or, when these were
+	// asked for, those that are not. Open and Shut are how many there are of each.
+	Private    []Listed
+	Open, Shut int
+	People     []Person
+	Page       Page
 	// Event is what the call said in the conversation it was made in; 0 when it
 	// said nothing there.
 	Event int64
@@ -80,6 +84,10 @@ type Listed struct {
 	LastAt            time.Time
 	// Coding says that a coding agent is there.
 	Coding bool
+	// Of a private chat, Topic is the other's name. Handle is the one that finds them
+	// on Platform, and Blocked says that the agent cannot write to them.
+	Platform, Handle string
+	Blocked          bool
 }
 
 // Page is a part of what happened in a room, in order.
@@ -107,9 +115,15 @@ type Line struct {
 	// the agent reminded itself of.
 	Text string
 	// ToMain says that the agent told itself this in its main conversation,
-	// and Topic what the room was called.
-	ToMain bool
-	Topic  string
+	// and Topic what the room was called, or with Private who the private chat is with.
+	// With Private, KindStopped is that the user blocked the other.
+	ToMain  bool
+	Topic   string
+	Private bool
+	// Whisper, Named and Unshown are as a message has them (events.Message).
+	Whisper bool
+	Named   []events.NamedFile
+	Unshown bool
 	// Command is how one of the agent's own commands ended.
 	Command events.Command
 	// Files are what was sent along with a message.
@@ -121,7 +135,7 @@ type Line struct {
 
 // long is about how many characters a line has.
 func (l Line) long() int {
-	n := lead + utf8.RuneCountInString(l.Text) + len(l.Files)*lead
+	n := lead + utf8.RuneCountInString(l.Text) + (len(l.Files)+len(l.Named))*lead
 	if l.Turn != nil {
 		n += lead + utf8.RuneCountInString(l.Turn.Detail)
 		for _, f := range l.Turn.Files {
@@ -145,6 +159,8 @@ type Call struct {
 	Coding bool
 	// Via is where what it says is sent as well; nil for the web alone.
 	Via *events.Via
+
+	whisper bool
 }
 
 func (c Call) say(ctx context.Context, tx pgx.Tx, p place, prefix, text string, to []uuid.UUID, files []events.File) (words, error) {
@@ -155,7 +171,7 @@ func (c Call) say(ctx context.Context, tx pgx.Tx, p place, prefix, text string, 
 	}
 	w.event, _, err = events.Record(ctx, tx, events.New{
 		RequestID: prefix + ":" + c.ID, Kind: events.KindMessage, Conversation: p.ID, Author: c.Member,
-		Payload: events.Message{Text: text, To: to, Files: files, Via: c.Via}, At: c.Now, TZ: zone,
+		Payload: events.Message{Text: text, To: to, Files: files, Via: c.Via, Whisper: c.whisper}, At: c.Now, TZ: zone,
 	})
 	return w, err
 }
@@ -404,19 +420,36 @@ func listed(c dbq.Conversation) Listed {
 	return Listed{ID: Short(c.ID), Topic: c.Topic, Stopped: c.StoppedAt != nil, Archived: c.ArchivedAt != nil}
 }
 
-// room is one the agent is in, by as much of its id as it was given or more.
-func (c Call) room(ctx context.Context, tx pgx.Tx, id string) (dbq.RoomsOfRow, bool, error) {
+// in is a room the agent is in, or a private chat of its.
+type in struct {
+	dbq.Conversation
+	member        uuid.UUID
+	private, shut bool
+}
+
+// room is one of these, by as much of its id as the agent was given or more.
+func (c Call) room(ctx context.Context, tx pgx.Tx, id string) (in, bool, error) {
 	rows, err := dbq.New(tx).RoomsOf(ctx, c.Agent)
 	if err != nil {
-		return dbq.RoomsOfRow{}, false, fmt.Errorf("the rooms of agent %s: %w", c.Agent, err)
+		return in{}, false, fmt.Errorf("the rooms of agent %s: %w", c.Agent, err)
 	}
 	id = strings.ToLower(strings.TrimSpace(id))
+	if len(id) < shortID {
+		return in{}, false, nil
+	}
 	for _, r := range rows {
-		if len(id) >= shortID && strings.HasPrefix(r.Conversation.ID.String(), id) {
-			return r, true, nil
+		if strings.HasPrefix(r.Conversation.ID.String(), id) {
+			return in{Conversation: r.Conversation, member: r.MemberID}, true, nil
 		}
 	}
-	return dbq.RoomsOfRow{}, false, nil
+	found, err := dbq.New(tx).FindPrivate(ctx, dbq.FindPrivateParams{AgentID: c.Agent, ID: id})
+	if err != nil {
+		return in{}, false, fmt.Errorf("the private chats of agent %s: %w", c.Agent, err)
+	}
+	if len(found) == 0 {
+		return in{}, false, nil
+	}
+	return in{Conversation: found[0].Conversation, member: found[0].MemberID, private: true, shut: !found[0].Open}, true, nil
 }
 
 var noRoom = Result{Say: "room_none", Refused: true}
@@ -431,7 +464,7 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 	}
 	res := Result{Say: "passed_to_main", Room: listed(here.Conversation)}
 	var to uuid.UUID
-	in, quiet := here.ID, false
+	in, private, quiet := here.ID, here.private, false
 	if here.main {
 		there, found, err := c.room(ctx, tx, room)
 		if err != nil {
@@ -441,7 +474,14 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 			return noRoom, nil
 		}
 		res = Result{Say: "passed_to_room", Room: listed(there.Conversation)}
-		in, to, quiet = there.Conversation.ID, there.MemberID, there.Conversation.StoppedAt != nil
+		if there.private {
+			// It would only wake there to say something nobody gets to read.
+			if there.shut {
+				return Result{Say: "private_shut", Refused: true, Name: there.Topic}, nil
+			}
+			res.Say = "passed_to_private"
+		}
+		in, to, private, quiet = there.ID, there.member, there.private, there.StoppedAt != nil
 	} else if to, err = dbq.New(tx).MainMember(ctx, c.Agent); err != nil {
 		return Result{}, fmt.Errorf("the main conversation of agent %s: %w", c.Agent, err)
 	}
@@ -451,7 +491,7 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 	}
 	event, _, err := events.Record(ctx, tx, events.New{
 		RequestID: "pass:" + c.ID, Kind: events.KindPass, Conversation: in, Author: c.Member,
-		Payload: events.Pass{Text: text, ToMain: !here.main, Topic: res.Room.Topic}, At: c.Now, TZ: zone,
+		Payload: events.Pass{Text: text, ToMain: !here.main, Topic: res.Room.Topic, Private: private}, At: c.Now, TZ: zone,
 	})
 	if err != nil {
 		return Result{}, err
@@ -528,18 +568,27 @@ func (c Call) NoCoding(ctx context.Context, q dbq.DBTX) (*Result, error) {
 	return nil, nil
 }
 
-// List lists the rooms the agent is in.
-func (c Call) List(ctx context.Context, tx dbq.DBTX) (Result, error) {
+// List lists the rooms the agent is in, and its private chats. With shut it lists
+// those people alone who wrote to it and may not talk with it.
+func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) {
+	var res Result
+	if err := c.private(ctx, tx, shut, &res); err != nil {
+		return Result{}, err
+	}
+	var err error
+	if res.Page.Zone, err = dbq.New(tx).LastZone(ctx); err != nil {
+		return Result{}, err
+	}
+	if shut {
+		res.Say = "private_refused"
+		return res, nil
+	}
 	rows, err := dbq.New(tx).RoomsOf(ctx, c.Agent)
 	if err != nil {
 		return Result{}, fmt.Errorf("the rooms of agent %s: %w", c.Agent, err)
 	}
-	if len(rows) == 0 {
+	if res.Say, res.Size = "rooms_listed", len(rows); len(rows) == 0 && res.Open+res.Shut == 0 {
 		return Result{Say: "rooms_none"}, nil
-	}
-	res := Result{Say: "rooms_listed", Size: len(rows)}
-	if res.Page.Zone, err = dbq.New(tx).LastZone(ctx); err != nil {
-		return Result{}, err
 	}
 	people, err := People(ctx, tx, c.User, c.Self)
 	if err != nil {
@@ -597,7 +646,16 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 	if err != nil {
 		return Result{}, err
 	}
-	return history(ctx, tx, in, c.Agent, called, before)
+	res, err := history(ctx, tx, in, c.Agent, called, before)
+	if err != nil {
+		return Result{}, err
+	}
+	p, err := PrivateHere(ctx, tx, in.ID)
+	if errors.Is(err, ErrNobody) {
+		return res, nil
+	}
+	res.Room.Platform = p.PlatformName
+	return res, err
 }
 
 // history is a page of what happened in a room, as one of those there reads it.
@@ -763,13 +821,14 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var m events.Message
 		err = e.Decode(&m)
 		l.Text, l.Files, l.Turn = Quote(m.Text), m.Files, m.Turn
+		l.Whisper, l.Named, l.Unshown = m.Whisper, m.Named, m.Unshown
 		for _, id := range m.To {
 			l.To = append(l.To, called[id])
 		}
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)
-		l.Text, l.ToMain, l.Topic = Quote(p.Text), p.ToMain, p.Topic
+		l.Text, l.ToMain, l.Topic, l.Private = Quote(p.Text), p.ToMain, p.Topic, p.Private
 	case events.KindJoined, events.KindRemoved:
 		var m events.Member
 		err = e.Decode(&m)
@@ -795,6 +854,9 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindTurn:
 		err = e.Decode(&l.Turn)
 	case events.KindStopped:
+		var s events.Stopped
+		err = e.Decode(&s)
+		l.Private = s.Blocked
 	default:
 		err = errors.New("unknown kind " + e.Kind)
 	}

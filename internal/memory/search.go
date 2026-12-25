@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -44,6 +45,8 @@ type Search struct {
 	// listed.
 	Words, From, To string
 	Zone            string
+	// Only is the member of whose conversation alone it is; Nil for all there are.
+	Only uuid.UUID
 }
 
 // Found is what a search found.
@@ -67,13 +70,17 @@ type Past struct {
 	Kind string
 	At   time.Time
 	Text string
-	// Files are what came along with it.
+	// Files are what came along with it, and Named those that were not fetched.
 	Files []events.File
-	// By is the person who said it; Nil for a summary.
-	By uuid.UUID
+	Named []events.NamedFile
+	// By is the person who said it; Nil for a summary. ByOther means that it is who the
+	// private chat is with, and Whisper that they do not see it.
+	By               uuid.UUID
+	ByOther, Whisper bool
 	// Room is what the room is called it was said in, or that a summary is of;
-	// empty for the main conversation.
-	Room string
+	// empty for the main conversation. With Private it is who a private chat is with.
+	Room    string
+	Private bool
 	// Passed means that the agent told itself this, in its main conversation
 	// when ToMain is set and in the room when it is not.
 	Passed, ToMain bool
@@ -109,7 +116,11 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 		return no("search_backwards")
 	}
 
-	find := dbq.SearchPastParams{AgentID: s.Agent, ContextID: s.Context, Patterns: make([]string, len(words)), Since: from, Until: until, Most: maxHits}
+	var only *uuid.UUID
+	if s.Only != uuid.Nil {
+		only = &s.Only
+	}
+	find := dbq.SearchPastParams{AgentID: s.Agent, MemberID: only, ContextID: s.Context, Patterns: make([]string, len(words)), Since: from, Until: until, Most: maxHits}
 	for i, w := range words {
 		find.Patterns[i] = "%" + likeEscaper.Replace(w) + "%"
 	}
@@ -145,17 +156,17 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			continue
 		}
 		e := Past{
-			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain,
+			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain, ByOther: r.ByOther, Whisper: r.Whisper,
 			seq: r.Seq, member: r.MemberID, nth: r.Nth, near: []int64{r.Hit},
 		}
-		if err := json.Unmarshal(r.Files, &e.Files); err != nil {
+		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Named, &e.Named)); err != nil {
 			return Result{}, fmt.Errorf("read what was found: %w", err)
 		}
 		if r.Author != nil {
 			e.By = *r.Author
 		}
-		if !r.Main {
-			e.Room = r.Topic
+		if !r.Main && only == nil { // where only one is searched, there is nothing to tell apart
+			e.Room, e.Private = r.Topic, r.Private
 		}
 		f.Rooms = f.Rooms || e.Room != ""
 		all = append(all, e)
@@ -193,7 +204,7 @@ func (f Found) show(all []Past, hits []int64, words []string, maxHit, maxAround 
 		e.Gap = size > 0 && e.nth > last[e.member]+1
 		f.Gaps, f.Cut = f.Gaps || e.Gap, f.Cut || cut
 		last[e.member] = e.nth
-		size += lead*(1+len(e.Files)) + utf8.RuneCountInString(e.Room) + utf8.RuneCountInString(e.Text)
+		size += lead*(1+len(e.Files)+len(e.Named)) + utf8.RuneCountInString(e.Room) + utf8.RuneCountInString(e.Text)
 		f.Entries = append(f.Entries, e)
 	}
 	return f, size

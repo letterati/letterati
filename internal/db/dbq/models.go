@@ -22,6 +22,9 @@ type Agent struct {
 	DormantSince       *time.Time
 	GoodbyeAt          *time.Time
 	OwnBackups         bool
+	PrivateOpen        bool
+	PrivateLimit       int32
+	PrivateSeenAt      *time.Time
 }
 
 type AgentUsage struct {
@@ -296,11 +299,44 @@ type ModelLength struct {
 	Said     int32
 }
 
+type Other struct {
+	PersonID uuid.UUID
+	Platform string
+	Key      string
+}
+
 type Person struct {
 	ID        uuid.UUID
 	Kind      string
 	Name      string
 	CreatedAt time.Time
+}
+
+type PrivateChat struct {
+	ConversationID uuid.UUID
+	AgentID        uuid.UUID
+	PersonID       uuid.UUID
+	Access         string
+	Platform       string
+	PlatformName   string
+	PeerID         string
+	Handle         string
+	FirstHeardAt   time.Time
+	LastHeardAt    time.Time
+}
+
+type PrivateNote struct {
+	AgentID   uuid.UUID
+	PersonID  uuid.UUID
+	Version   int32
+	Text      string
+	Step      int64
+	CreatedAt time.Time
+}
+
+type PrivateTurn struct {
+	ConversationID uuid.UUID
+	At             time.Time
 }
 
 type Provider struct {

@@ -727,3 +727,78 @@ func TestPausesAndGoodbyesOnBothWays(t *testing.T) {
 	}
 	is("on again", fmt.Sprintf(states, goodbye), "Ada - -, Bea 2 -, Cy 3 -, Dora - -")
 }
+
+// Private chats come with nothing decided, and on the way back they go with all that
+// was said in them, and nothing else does.
+func TestPrivateChatsOnBothWays(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.UpTo(ctx, 31); err != nil {
+		t.Fatal(err)
+	}
+	do := func(all ...string) {
+		t.Helper()
+		for _, q := range all {
+			if _, err := pool.Exec(ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	}
+	is := func(what, q, want string) {
+		t.Helper()
+		var got string
+		if err := pool.QueryRow(ctx, "SELECT COALESCE(("+q+")::text, '')").Scan(&got); err != nil || got != want {
+			t.Errorf("%s: %s, not %s; %v", what, got, want, err)
+		}
+	}
+	const zero = "'00000000-0000-0000-0000-00000000000"
+	do(
+		"INSERT INTO persons (id, kind, name, created_at) VALUES ("+zero+"1', 'user', 'Kim', now()), ("+zero+"2', 'agent', 'Ada', now())",
+		"INSERT INTO conversations (id, created_at) VALUES ("+zero+"3', now())",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ("+zero+"4', "+zero+"3', "+zero+"1', now()), ("+zero+"5', "+zero+"3', "+zero+"2', now())",
+		"INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, awake_at) VALUES ("+zero+"2', "+zero+"3', '', 'Kim', 'en', now())",
+		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) VALUES ('home', 'message', "+zero+"3', "+zero+"4', '{\"text\":\"Hello.\"}', now(), '')",
+		"INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credential, connected_at) VALUES ("+zero+"9', "+zero+"2', 'carrier', 'c1', 'Ada', '', 'x', now())",
+	)
+	if _, err := m.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	is("the rules", "SELECT concat(private_open, ' ', private_limit) FROM agents", "f 48")
+	do(
+		"INSERT INTO persons (id, kind, name, created_at) VALUES ("+zero+"6', 'other', '', now())",
+		"INSERT INTO others VALUES ("+zero+"6', 'carrier', 'mira')",
+		"INSERT INTO conversations (id, created_at, topic) VALUES ("+zero+"7', now(), 'Mira')",
+		"INSERT INTO members (id, conversation_id, person_id, joined_at) SELECT ('00000000-0000-0000-0000-0000000000a' || right(id::text, 1))::uuid, "+zero+"7', id, now() FROM persons",
+		"INSERT INTO private_chats (conversation_id, agent_id, person_id, access, platform, platform_name, peer_id, handle, first_heard_at, last_heard_at) VALUES ("+zero+"7', "+zero+"2', "+zero+"6', 'allowed', 'carrier', 'Carrier', 'mira', '', now(), now())",
+		"INSERT INTO private_turns VALUES ("+zero+"7', now())",
+		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT 'private ' || right(id::text, 1), 'message', conversation_id, id, '{\"text\":\"Hush.\"}', now(), '' FROM members WHERE conversation_id = "+zero+"7'",
+		"INSERT INTO events (request_id, kind, conversation_id, payload, occurred_at, tz) VALUES ('access', 'access', "+zero+"3', '{}', now(), '')",
+		"INSERT INTO deliveries (event_id, member_id, wakes, state) SELECT e.id, m.id, true, 'pending' FROM events e JOIN members m ON m.conversation_id = e.conversation_id AND m.person_id = "+zero+"2'",
+		"INSERT INTO wakes (member_id, due_at, since) SELECT id, now(), now() FROM members WHERE person_id = "+zero+"2'",
+		"UPDATE members SET read_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = members.conversation_id) WHERE person_id = "+zero+"1'",
+		"INSERT INTO contexts (id, member_id, system, memory, tools, created_at) SELECT id, id, '', '', '[]', now() FROM members WHERE person_id = "+zero+"2'",
+		"INSERT INTO timeline (agent_id, seq, kind, context_id, event_id, known_at) SELECT "+zero+"2', row_number() OVER (ORDER BY e.id), 'heard', m.id, e.id, now() FROM events e JOIN members m ON m.conversation_id = e.conversation_id AND m.person_id = "+zero+"2'",
+		"INSERT INTO context_items (context_id, agent_id, seq, position) SELECT context_id, agent_id, seq, seq FROM timeline",
+		"INSERT INTO private_notes SELECT "+zero+"2', "+zero+"6', 1, 'Likes tea.', max(seq), now() FROM timeline",
+		"INSERT INTO reminders (agent_id, number, member_id, preset, text, due_at, first_at, repeat, time_zone, state, set_at) SELECT person_id, row_number() OVER (), id, false, 'x', now(), now(), '', '', 'pending', now() FROM members WHERE person_id = "+zero+"2'",
+		"INSERT INTO files (id, name, state, event_id, created_at) SELECT ('00000000-0000-0000-0000-0000000000b' || right(request_id, 1))::uuid, request_id, 'kept', id, now() FROM events WHERE request_id IN ('home', 'private 6')",
+		"INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, created_at, due_at) SELECT "+zero+"9', id, 'k', 'mira', 'Hush.', now(), now() FROM events WHERE request_id = 'private 2'",
+	)
+	if _, err := m.DownTo(ctx, 31); err != nil {
+		t.Fatalf("back: %v", err)
+	}
+	is("what was said", "SELECT string_agg(request_id, ' ' ORDER BY id) FROM events", "home")
+	is("who there is", "SELECT string_agg(name, ' ' ORDER BY id) FROM persons", "Kim Ada")
+	is("what the agent went through", "SELECT string_agg(e.request_id, ' ') FROM timeline t JOIN events e ON e.id = t.event_id", "home")
+	is("what it sees", "SELECT count(*) FROM context_items", "1")
+	is("what it is to be told", "SELECT string_agg(e.request_id, ' ') FROM deliveries d JOIN events e ON e.id = d.event_id", "home")
+	is("what was read", "SELECT e.request_id FROM members m JOIN events e ON e.id = m.read_event_id", "home")
+	is("what else", "SELECT concat_ws(' ', (SELECT count(*) FROM conversations), (SELECT count(*) FROM members), (SELECT count(*) FROM wakes), (SELECT count(*) FROM reminders), (SELECT count(*) FROM im_outgoing), (SELECT string_agg(name || ' ' || state, ' ' ORDER BY name) FROM files))", "1 2 1 1 0 home kept private 6 gone")
+	if _, err := m.Up(ctx); err != nil {
+		t.Errorf("and on again: %v", err)
+	}
+}

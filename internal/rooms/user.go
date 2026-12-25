@@ -70,7 +70,8 @@ func (m *Said) clean() error {
 
 // Say records what the user says, in a main conversation or in a room, and
 // delivers it. A room that was stopped or put away goes on with it, and one
-// that failed tries again.
+// that failed tries again. In a private chat it is a whisper to the agent, and
+// ErrNobody when the other may not talk with it.
 func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if err := m.clean(); err != nil {
 		return err
@@ -78,6 +79,9 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	p, err := enter(ctx, tx, m.Conversation)
 	if err != nil {
 		return err
+	}
+	if p.shut {
+		return ErrNobody
 	}
 	request := UserRequest + m.ID.String()
 	if m.Via != nil {
@@ -105,7 +109,7 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	}
 	n := events.New{
 		RequestID: request, Kind: events.KindMessage, Conversation: p.ID, Author: w.by,
-		Payload: events.Message{Text: m.Text, To: w.to, Files: sent, Via: m.Via}, At: now, TZ: m.TZ,
+		Payload: events.Message{Text: m.Text, To: w.to, Files: sent, Via: m.Via, Whisper: p.private}, At: now, TZ: m.TZ,
 	}
 	if m.Via != nil {
 		// No platform tells where the user is.
@@ -159,7 +163,7 @@ func (s *Store) change(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p
 		if err != nil {
 			return err
 		}
-		if p.main || p.user() == uuid.Nil {
+		if p.main || p.private || p.user() == uuid.Nil {
 			return ErrNobody
 		}
 		return fn(tx, p, s.clock.Now())

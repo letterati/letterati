@@ -44,8 +44,10 @@ type Agent struct {
 	// Member is the agent in Conversation: its main one, or that OfMember was
 	// asked for.
 	Member, Conversation uuid.UUID
-	// Room says that Conversation is a room.
+	// Room says that Conversation is not its main one, and Private that it is a private
+	// chat with somebody who is not the user.
 	Room        bool
+	Private     bool
 	Name, About string
 	// Version counts how often these and UserName have changed.
 	Version int
@@ -365,7 +367,7 @@ func (s *Store) OfMember(ctx context.Context, member uuid.UUID) (Agent, error) {
 		return Agent{}, fmt.Errorf("read the agent of member %s: %w", member, err)
 	}
 	a, err := fromRow(r.Person, r.Agent, r.Version, member, r.Problem)
-	a.Conversation, a.Room = r.ConversationID, r.ConversationID != a.Conversation
+	a.Conversation, a.Room, a.Private = r.ConversationID, r.ConversationID != a.Conversation, r.Private
 	return a, err
 }
 

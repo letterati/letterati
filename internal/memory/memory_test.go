@@ -67,7 +67,7 @@ func (w *world) agent(name string) *agent {
 		w.t.Fatal(err)
 	}
 	w.write(a, func(_ pgx.Tx, t *timeline.Writer) error {
-		c, err := t.Begin(ctx, "", "", nil, nil)
+		c, err := t.Begin(ctx, "", "", "", nil, nil)
 		if err != nil {
 			return err
 		}
