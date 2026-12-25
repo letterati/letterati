@@ -5,9 +5,11 @@ import { useEffect, useState } from "react"
 import { m } from "@/paraglide/messages"
 import {
   ConnectionProblem_Kind as Problem,
+  GrantMode,
   type Space,
   SpaceError_Kind as Refusal,
   SpaceErrorSchema,
+  type SpaceGrant,
   SpaceService,
   SpaceState,
 } from "@rpc/letterati/v1/spaces_pb"
@@ -60,6 +62,11 @@ export function useSteady(space: Space): Space {
  * confirmed. A container has none, and nobody has to let the core in. */
 export const isNew = ({ state, hostKeyFingerprint, hostKeyChanged, container }: Space) =>
   !container && (state === SpaceState.CONFIRM_HOST_KEY ? !hostKeyChanged : !hostKeyFingerprint)
+
+/** How an agent has a Space, in words. */
+export const grantText = ({ mode, main }: SpaceGrant) =>
+  (mode === GrantMode.EXCLUSIVE ? m.space_exclusive() : m.space_authorized()) +
+  (main ? ` · ${m.space_main()}` : "")
 
 /** Why the core did not do what it was asked to. */
 export function refusal(error: unknown): { kind?: Refusal; text: string } {

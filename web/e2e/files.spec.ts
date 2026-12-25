@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs"
 import { devices, expect, type Locator, type Page, test } from "@playwright/test"
 
 import { administer } from "./admin"
+import { give } from "./front"
 import { installCodingAgents } from "./coding"
 import { connected } from "./openrouter"
 import { session } from "./session"
@@ -107,11 +108,8 @@ test("a machine is there for the agent", async ({ page }) => {
   )
   await button(page, "Try now").click()
   await expect(page.getByText("Connected", { exact: true })).toBeVisible()
-  await button(page, "Give to an agent").click()
-  await button(page, "Ferney").click()
-  await page.getByRole("button", { name: /^Authorized/ }).click()
-  await button(page, "Give to Ferney").click()
-  await expect(page.getByRole("group", { name: "Ferney", exact: true })).toBeVisible()
+  await give(page, "Ferney", "Authorized")
+  await expect(page.getByRole("group", { name: "Garden", exact: true })).toBeVisible()
 })
 
 test("a picture and a file go to the agent, which answers with one", async ({ page }) => {

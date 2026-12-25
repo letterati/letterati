@@ -1,5 +1,5 @@
 import { Seal } from "@letterati/react"
-import { Navigate } from "@tanstack/react-router"
+import { type LinkProps, Navigate } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 
 import { useAgents } from "@/lib/agents"
@@ -7,16 +7,19 @@ import { Missing } from "@/missing"
 import { Page } from "@/page"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
-/** The page of an agent, or one below it. Until the agent wakes there is
- * nothing to set but its letter. */
+/** A page of an agent, on either side. Until the agent wakes there is nothing to
+ * set but its letter. */
 export function AgentPage({
   id,
   about,
+  back = about ? "/admin/agents/$agentId" : "/admin",
   children,
 }: {
   id: string
   /** What of the agent a page below its own is about. */
   about?: string
+  /** An address of the same agent needs no more: the router fills it in. */
+  back?: LinkProps["to"]
   children(agent: Agent): ReactNode
 }) {
   const agents = useAgents()
@@ -34,9 +37,8 @@ export function AgentPage({
           {about && <span className="shrink-0 text-muted-foreground">{about}</span>}
         </>
       }
-      // Both addresses are of the same agent, whom the router fills in.
-      back={about ? "/admin/agents/$agentId" : "/admin"}
-      below={!!about}
+      back={back}
+      below={back !== "/admin"}
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">{children(agent)}</div>
     </Page>

@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import { AgentPage } from "@/agent-page"
 import { usePlatforms } from "@/lib/im"
-import { PlatformPart, WherePart } from "@/messaging"
+import { PlatformPart } from "@/messaging"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
@@ -27,7 +27,6 @@ function Platforms({ agent }: { agent: Agent }) {
       {data.platforms.map((one) => (
         <PlatformPart key={one.id} agent={agent} platform={one} />
       ))}
-      <WherePart agent={agent} all={data} />
     </>
   )
 }
