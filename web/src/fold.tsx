@@ -9,10 +9,12 @@ import { lineOf, pressable } from "@/page"
 /** A line that opens what stands below it, which is not read before. */
 export function Fold({
   label,
+  note,
   at,
   children,
 }: {
   label: string
+  note?: string
   at?: Timestamp
   children: ReactNode
 }) {
@@ -23,16 +25,31 @@ export function Fold({
         type="button"
         aria-expanded={shown}
         onClick={() => setShown(!shown)}
-        className={cn(lineOf, pressable, "w-full flex-nowrap text-left")}
+        className={cn(
+          lineOf,
+          pressable,
+          "w-full flex-nowrap text-left",
+          // On a phone a note needs all of the width.
+          note && "max-sm:flex-col max-sm:items-start",
+        )}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className={cn("flex min-w-0 gap-2", note ? "items-start" : "items-center")}>
           <ChevronRight
-            className={cn("size-4 shrink-0 text-muted-foreground", shown && "rotate-90")}
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground",
+              shown && "rotate-90",
+              note && "mt-0.5",
+            )}
           />
-          <span className="min-w-0 wrap-anywhere">{label}</span>
+          <span className="grid min-w-0 gap-0.5 wrap-anywhere">
+            {label}
+            {note && <span className="caption text-pretty text-muted-foreground">{note}</span>}
+          </span>
         </span>
         {at && (
-          <span className="label shrink-0 text-muted-foreground">{when(timestampMs(at))}</span>
+          <span className={cn("label shrink-0 text-muted-foreground", note && "max-sm:pl-6")}>
+            {when(timestampMs(at))}
+          </span>
         )}
       </button>
       {shown && <div className="border-t">{children}</div>}

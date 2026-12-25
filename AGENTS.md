@@ -30,6 +30,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room |
 | `internal/rpcapi` | The Web UI's Connect API; the only package that knows its generated types |
 | `internal/server` | HTTP: the API, a health check, the Web UI's files and their security policy |
+| `internal/skills` | The ways of doing things that an agent wrote down in `~/skills/` of its main Space: takes them in as versions, puts them back on another machine, and says what was not taken |
 | `internal/space` | The Spaces: machines, containers and machines of Kibotos Cloud in which agents run programs, the connection to each, and which agent has which |
 | `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space, and `kibotostest` is a Kibotos Cloud for tests, whose machines are containers |
 | `internal/spacetools` | What an agent works with in its Spaces, the watch over its commands, and the log of what was done there |

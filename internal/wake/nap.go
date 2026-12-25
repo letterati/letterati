@@ -50,6 +50,12 @@ func (r *Runner) callNap(ctx context.Context, was dbq.ListQuietRow) error {
 	if err != nil {
 		return err
 	}
+	v := voice(a)
+	if r.Spaces != nil {
+		if v.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
+			return err
+		}
+	}
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		// Whatever is said now waits until this is over; what was said
 		// before may have ended the quiet.
@@ -68,7 +74,7 @@ func (r *Runner) callNap(ctx context.Context, was dbq.ListQuietRow) error {
 		now := r.Clock.Now()
 		id, fresh, err := events.Record(ctx, tx, events.New{
 			RequestID: fmt.Sprintf("nap:%s:%d", was.MemberID, was.HeardID), Kind: events.KindNap,
-			Payload: events.Nap{Text: voice(a).Nap(utf8.RuneCountInString(list))}, At: now,
+			Payload: events.Nap{Text: v.Nap(utf8.RuneCountInString(list))}, At: now,
 		})
 		if err != nil || !fresh {
 			return err

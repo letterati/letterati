@@ -27,6 +27,7 @@ import (
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/testpg"
@@ -158,19 +159,21 @@ func (w *world) run() {
 		w.t.Fatal(err)
 	}
 	var tools *spacetools.Tools
+	var ways *skills.Store
 	w.coding = nil
 	if w.spaces != nil {
 		w.coding = codingagent.New(codingagent.Options{
 			Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces(), Rooms: rooms.New(pool, w.clock, w.bell), Files: kept, Drivers: codingtest.Vendors,
 		})
 		tools = spacetools.New(spacetools.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell, Spaces: w.spaces(), Files: kept})
+		ways = skills.New(skills.Options{Pool: pool, Clock: w.clock, Log: log, Files: kept, Machine: func(agent uuid.UUID) skills.Machine { return w.spaces().As(agent).Quietly() }})
 	}
 	w.im, w.pages = nil, presence.New(presence.Options{Pool: pool, Clock: w.clock, Log: log, Bell: w.bell})
 	if w.adapters != nil {
 		w.im = im.New(im.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Files: kept, Presence: w.pages, Adapters: w.adapters})
 	}
 	w.runner = wake.New(wake.Options{
-		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
+		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
 		Outages: w.outages,
 		Searcher: func(context.Context, uuid.UUID) (llm.Target, bool, error) {
 			w.mu.Lock()

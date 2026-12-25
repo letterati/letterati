@@ -148,8 +148,18 @@ func TestOnlyTheLetterThatIsNamedIsRewritten(t *testing.T) {
 
 	// Taking one back leaves the other as it is, and the user.
 	fail(second)
+	// What it wrote down for itself goes with it, and what that keeps in the storage.
+	if _, err := pool.Exec(ctx, `WITH f AS (INSERT INTO files (id, name, state, created_at) VALUES (gen_random_uuid(), 'SKILL.md', 'kept', now()) RETURNING id),
+			s AS (INSERT INTO skills VALUES ($1, 'bake-bread', 1, 'x', false, now()))
+		INSERT INTO skill_files SELECT $1, 'bake-bread', 1, 'SKILL.md', id, 420, 1 FROM f`, second); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Withdraw(ctx, second); err != nil {
 		t.Fatal(err)
+	}
+	var left string
+	if err := pool.QueryRow(ctx, "SELECT state FROM files").Scan(&left); err != nil || left != "gone" {
+		t.Errorf("its file is %s, %v", left, err)
 	}
 	if now := list(t, s); len(now) != 1 || !reflect.DeepEqual(now[0], all[0]) {
 		t.Errorf("agents %+v", now)
