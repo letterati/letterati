@@ -1,4 +1,12 @@
-import { type ComponentProps, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
+import {
+  type ComponentProps,
+  type ReactNode,
+  type SubmitEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react"
 
 import { refusal } from "@/lib/spaces"
 import { Actions, Why } from "@/models"
@@ -13,22 +21,26 @@ const longestName = 40
 
 export type Place = Omit<SpacePlace, "$typeName">
 
-/** Where a machine is and what it is called. A container only has a name. */
+/** Where a machine is and what it is called. One that the core makes only has a name. */
 export function PlaceForm({
   place,
-  container = false,
+  named = false,
   change: { mutate, reset, error, isPending },
   yes,
   no,
   close,
+  children,
 }: {
   /** As it is now; nothing for a new one. */
   place?: Place
-  container?: boolean
+  /** It only has a name. */
+  named?: boolean
   change: { mutate(place: Place): void; reset(): void; error: unknown; isPending: boolean }
   yes: string
   no: string
   close(): void
+  /** Stands below the fields. */
+  children?: ReactNode
 }) {
   const first = useRef<HTMLInputElement>(null)
   const [host, setHost] = useState(place?.host ?? "")
@@ -39,7 +51,7 @@ export function PlaceForm({
   const byHost = host.trim().slice(0, longestName)
   // The core says that this is none.
   const number = /^\d{1,5}$/.test(port.trim()) ? Number(port) : 0
-  const moved = !container && place && (host.trim() !== place.host || number !== place.port)
+  const moved = !named && place && (host.trim() !== place.host || number !== place.port)
 
   useEffect(() => first.current?.focus(), [])
 
@@ -60,7 +72,7 @@ export function PlaceForm({
   function submit(event: SubmitEvent) {
     event.preventDefault()
     mutate(
-      container
+      named
         ? { host: "", port: 0, user: "", name: name?.trim() ?? "" }
         : { host, port: number, user, name: name?.trim() || byHost },
     )
@@ -68,7 +80,7 @@ export function PlaceForm({
 
   return (
     <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      {!container && (
+      {!named && (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-start gap-4">
             <Text
@@ -91,16 +103,14 @@ export function PlaceForm({
         </>
       )}
       <Text
-        ref={container ? first : undefined}
+        ref={named ? first : undefined}
         label={m.space_name()}
         value={name ?? byHost}
         set={typed(setName)}
         wrong={wrong.name}
       />
       {moved && <p className="ui text-caution">{m.space_moved()}</p>}
-      {container && !place && (
-        <p className="ui text-pretty text-muted-foreground">{m.space_container_new_text()}</p>
-      )}
+      {children}
       {why && !Object.values(wrong).some(Boolean) && <Why reason={why} />}
       <Actions>
         <Button type="submit" className="max-md:h-11" disabled={isPending}>
@@ -114,7 +124,7 @@ export function PlaceForm({
   )
 }
 
-function Text({
+export function Text({
   label,
   set,
   wrong,

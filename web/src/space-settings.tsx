@@ -1,8 +1,9 @@
+import { Switch } from "@letterati/react"
 import { useNavigate } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"
 
 import { address } from "@/lib/place"
-import { api, isNew, refusal, useAct } from "@/lib/spaces"
+import { api, isMade, isNew, refusal, useAct } from "@/lib/spaces"
 import { Actions, Why } from "@/models"
 import { Card, lineOf, Part } from "@/page"
 import { m } from "@/paraglide/messages"
@@ -11,12 +12,14 @@ import { type Place, PlaceForm } from "@/space-place"
 import { Button } from "@/ui/button"
 
 export function SettingsPart({ space }: { space: Space }) {
-  const { id: spaceId, enabled, publicKey, hostKeyFingerprint, state, container } = space
+  const { id: spaceId, enabled, publicKey, hostKeyFingerprint, state, container, kibotos } = space
+  const made = isMade(space)
   const [open, setOpen] = useState<"place" | "key" | "rebuild" | "delete">()
   const close = () => setOpen(undefined)
   const place = space.place!
   const move = useAct((to: Place) => api.updateSpace({ spaceId, place: to }).then(close))
   const toggle = useAct(() => api.setSpaceEnabled({ spaceId, enabled: !enabled }))
+  const keep = useAct((alwaysOn: boolean) => api.setSpaceAlwaysOn({ spaceId, alwaysOn }))
   return (
     <Part title={m.space_settings()}>
       <Card>
@@ -24,7 +27,7 @@ export function SettingsPart({ space }: { space: Space }) {
           <div className="px-4.5 py-3.5">
             <PlaceForm
               place={place}
-              container={!!container}
+              named={made}
               change={move}
               yes={m.space_save()}
               no={m.space_leave()}
@@ -35,15 +38,24 @@ export function SettingsPart({ space }: { space: Space }) {
             />
           </div>
         ) : (
-          <Setting label={place.name} text={container ? m.space_container() : address(place)}>
+          <Setting
+            label={place.name}
+            text={container ? m.space_container() : kibotos ? m.kibotos() : address(place)}
+          >
             <Button variant="outline" className="max-md:h-11" onClick={() => setOpen("place")}>
               {m.space_change()}
             </Button>
           </Setting>
         )}
         <Setting
-          label={container ? m.space_state() : m.space_connection()}
-          text={container ? m.space_stop_text() : m.space_connection_text()}
+          label={made ? m.space_state() : m.space_connection()}
+          text={
+            container
+              ? m.space_stop_text()
+              : kibotos
+                ? m.space_disable_text()
+                : m.space_connection_text()
+          }
         >
           <Button
             variant="outline"
@@ -55,12 +67,28 @@ export function SettingsPart({ space }: { space: Space }) {
               ? enabled
                 ? m.space_stop()
                 : m.space_start()
-              : enabled
-                ? m.provider_disconnect()
-                : m.provider_connect()}
+              : kibotos
+                ? enabled
+                  ? m.space_disable()
+                  : m.space_enable()
+                : enabled
+                  ? m.provider_disconnect()
+                  : m.provider_connect()}
           </Button>
           {toggle.error && <Why reason={refusal(toggle.error)} />}
         </Setting>
+        {kibotos && (
+          <div className={lineOf}>
+            <Switch
+              label={m.space_always()}
+              detail={m.space_always_text()}
+              checked={keep.isPending ? keep.variables : kibotos.alwaysOn}
+              disabled={keep.isPending}
+              onChange={(on) => keep.mutate(on)}
+            />
+            {keep.error && <Why reason={refusal(keep.error)} />}
+          </div>
+        )}
         {container &&
           (open === "rebuild" ? (
             <Ask
@@ -77,7 +105,7 @@ export function SettingsPart({ space }: { space: Space }) {
               </Button>
             </Setting>
           ))}
-        {container ? null : open === "key" ? (
+        {made ? null : open === "key" ? (
           <Ask
             text={m.space_key_new_text()}
             act={() => api.renewSpaceKey({ spaceId }).then(close)}
@@ -128,7 +156,7 @@ const Setting = ({
 )
 
 /** Asks before something that cannot be taken back. */
-function Ask({
+export function Ask({
   text,
   act,
   actKey,
@@ -171,13 +199,14 @@ function Ask({
 export const deleting = (spaceId: string) => ["delete-space", spaceId]
 
 function Delete({ space, close }: { space: Space; close(): void }) {
-  const { id: spaceId, state, container } = space
+  const { id: spaceId, state, container, kibotos } = space
   const name = space.place!.name
   const navigate = useNavigate()
   async function act() {
     const { cleaned } = await api.deleteSpace({ spaceId })
-    // On a machine that never let the core in, nothing was left.
-    const left = cleaned || isNew(space) ? undefined : name
+    // On a machine that never let the core in, nothing was left. What is left in
+    // Kibotos Cloud stands on that page for as long as it is.
+    const left = cleaned || kibotos || isNew(space) ? undefined : name
     await navigate({ to: "/admin/spaces", state: { left, leftContainer: !!container } })
   }
   return (
@@ -185,11 +214,13 @@ function Delete({ space, close }: { space: Space; close(): void }) {
       text={
         container
           ? m.space_delete_container()
-          : state === SpaceState.CONNECTED
-            ? m.space_delete_text()
-            : isNew(space)
-              ? m.space_delete_new()
-              : m.space_delete_away()
+          : kibotos
+            ? m.space_delete_kibotos()
+            : state === SpaceState.CONNECTED
+              ? m.space_delete_text()
+              : isNew(space)
+                ? m.space_delete_new()
+                : m.space_delete_away()
       }
       act={act}
       actKey={deleting(spaceId)}

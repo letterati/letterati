@@ -4,7 +4,16 @@ import { ChevronRight } from "lucide-react"
 import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
 import { isHere } from "@/lib/agents"
-import { api, grantText, refusal, standing, useAct, useSpaces, useSteady } from "@/lib/spaces"
+import {
+  api,
+  grantText,
+  isAsleep,
+  refusal,
+  standing,
+  useAct,
+  useSpaces,
+  useSteady,
+} from "@/lib/spaces"
 import { Actions, Why } from "@/models"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
@@ -175,7 +184,11 @@ function TakeBack({
   return (
     <>
       <p className="ui text-pretty">
-        {connected ? m.space_take_text({ name }) : m.space_take_away({ name })}
+        {(connected
+          ? m.space_take_text
+          : isAsleep(space)
+            ? m.space_take_stopped
+            : m.space_take_away)({ name })}
       </p>
       {grant.main && <p className="ui text-pretty">{m.space_main_gone({ name })}</p>}
       {take.error && <Why reason={refusal(take.error)} />}
