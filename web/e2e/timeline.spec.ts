@@ -76,13 +76,13 @@ test("only some of it is shown, and what is older", async ({ page }) => {
   const letter = page.getByRole("heading", { name: "Your first letter" })
   const older = page.getByRole("button", { name: "Show older" })
   await expect(letter).toHaveCount(0)
+  const parts = page.locator("[data-still]")
   const all = async (): Promise<void> => {
     if (!(await older.isVisible())) return
-    const had = await wakes(page).count()
+    // A long wake may go on for more than what comes at once.
+    const had = await parts.count()
     await older.click()
-    await expect
-      .poll(async () => (await wakes(page).count()) > had || (await letter.isVisible()))
-      .toBe(true)
+    await expect.poll(() => parts.count()).toBeGreaterThan(had)
     await all()
   }
   await all()
@@ -97,8 +97,8 @@ test("only some of it is shown, and what is older", async ({ page }) => {
   await expect(page.getByText("They hoot at night.")).toHaveCount(0)
 
   await choose(page, "What Tools", "Everything")
-  const room = page.getByRole("link", { name: "Where shall we go on Sunday?" })
-  await choose(page, "Which conversation Everywhere", "Where shall we go on Sunday?")
+  const room = page.getByRole("link", { name: "Sunday", exact: true })
+  await choose(page, "Which conversation Everywhere", "Sunday")
   await expect(room.first()).toBeVisible()
   await expect(page.getByRole("main").getByRole("link", { name: "Your chat with" })).toHaveCount(0)
 

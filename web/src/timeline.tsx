@@ -48,6 +48,7 @@ import {
   type TimelineRoom,
   type TimelineSaid,
   type TimelineStep,
+  type Wake,
   WakeState,
 } from "@rpc/letterati/v1/timeline_pb"
 import { Button } from "@/ui/button"
@@ -239,12 +240,12 @@ function Until({ until, change }: { until?: number; change(until?: number): void
 /** Whose timeline it is, for all that stands below. */
 const Whose = createContext<Agent>(undefined!)
 
-/** When the wake began that stands around it. */
-const Began = createContext(0)
+/** The wake that stands around it. */
+const Around = createContext<Wake>(undefined!)
 
 /** The day of a wake stands over it, and is not said again with every step. */
 function Time({ of }: { of: TimelineEntry }) {
-  const began = new Date(use(Began)).toDateString()
+  const began = new Date(at(use(Around))).toDateString()
   const then = new Date(at(of))
   return (
     <span className="tabular-nums">
@@ -281,37 +282,39 @@ function Wakes({
     failed === side && <p className="ui text-stuck">{m.models_failed()}</p>
   return (
     <Whose value={agent}>
-      <div ref={ref} className="grid grid-cols-[minmax(0,1fr)] gap-7 [overflow-anchor:none]">
+      <div ref={ref} className="[overflow-anchor:none]">
         {above && (
-          <div className="sticky top-0 z-10 -mb-7 flex h-0 justify-center">
+          <div className="sticky top-0 z-10 flex h-0 justify-center">
             <Button variant="outline" className="bg-card shadow-md max-md:h-11" onClick={up}>
               <ArrowUp />
               {m.timeline_new()}
             </Button>
           </div>
         )}
-        {wakes.length === 0 && (
-          <p className="ui text-muted-foreground">
-            {filtered || filter.conversationId || filter.until
-              ? m.timeline_nothing()
-              : m.timeline_none()}
-          </p>
-        )}
-        {trouble("newer")}
-        {read.newer && (
-          <More busy={busy === "newer"} read={() => void more("newer")}>
-            {m.timeline_newer()}
-          </More>
-        )}
-        {wakes.map((told) => (
-          <WakeCard key={told.wake.id} told={told} read={read} more={more} />
-        ))}
-        {trouble("older")}
-        {read.older && (
-          <More busy={busy === "older"} read={() => void more("older")}>
-            {m.space_log_more()}
-          </More>
-        )}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-7">
+          {wakes.length === 0 && (
+            <p className="ui text-muted-foreground">
+              {filtered || filter.conversationId || filter.until
+                ? m.timeline_nothing()
+                : m.timeline_none()}
+            </p>
+          )}
+          {trouble("newer")}
+          {read.newer && (
+            <More busy={busy === "newer"} read={() => void more("newer")}>
+              {m.timeline_newer()}
+            </More>
+          )}
+          {wakes.map((told) => (
+            <WakeCard key={told.wake.id} told={told} read={read} more={more} />
+          ))}
+          {trouble("older")}
+          {read.older && (
+            <More busy={busy === "older"} read={() => void more("older")}>
+              {m.space_log_more()}
+            </More>
+          )}
+        </div>
       </div>
     </Whose>
   )
@@ -333,10 +336,14 @@ const More = ({ busy, read, children }: { busy: boolean; read(): void; children:
  * unseen is told of until one goes up. */
 function useStill(read?: Read) {
   const ref = useRef<HTMLDivElement>(null)
-  const seen = useRef<{ part: Element; top: number }>(undefined)
+  const box = useRef<Element>(undefined)
   const newest = useRef<bigint>(undefined)
   const [above, setAbove] = useState(false)
-  const box = useRef<Element>(undefined)
+  /** What is to stay, and where it was. It is the same until one scrolls: what
+   * came above it may go on growing there. */
+  const still = useRef<{ part: Element; top: number }>(undefined)
+  /** Where the page scrolled to by itself. */
+  const set = useRef(-1)
 
   // Every part that can have others put before it has its mark.
   const look = useCallback(() => {
@@ -344,7 +351,7 @@ function useStill(read?: Read) {
     const part = [...ref.current!.querySelectorAll("[data-still]")].find(
       (one) => one.getBoundingClientRect().bottom > edge,
     )
-    seen.current = part && { part, top: part.getBoundingClientRect().top }
+    still.current = part && { part, top: part.getBoundingClientRect().top }
   }, [])
 
   const there = !!read
@@ -355,26 +362,41 @@ function useStill(read?: Read) {
       around = around.parentElement
     box.current = around
     const scrolled = () => {
+      if (around.scrollTop === set.current) return
+      set.current = -1
       if (around.scrollTop < 8) setAbove(false)
       look()
     }
     around.addEventListener("scroll", scrolled, { passive: true })
-    return () => around.removeEventListener("scroll", scrolled)
+    // What one opens may move it as well, and it stays where it is then.
+    const sizes = new ResizeObserver(() => {
+      const now = still.current
+      if (now?.part.isConnected) now.top = now.part.getBoundingClientRect().top
+    })
+    sizes.observe(ref.current!)
+    return () => {
+      around.removeEventListener("scroll", scrolled)
+      sizes.disconnect()
+    }
   }, [there, look])
 
   useLayoutEffect(() => {
     if (!read) return
-    const was = seen.current
+    const around = box.current!
+    const was = still.current
     if (was?.part.isConnected) {
       const moved = was.part.getBoundingClientRect().top - was.top
-      if (moved) box.current!.scrollTop += moved
-    }
+      if (moved) {
+        around.scrollTop += moved
+        set.current = around.scrollTop
+      }
+      was.top = was.part.getBoundingClientRect().top
+    } else look()
     // Later ones that were asked for are no news.
     const latest = read.newer ? undefined : read.entries[0]?.wake
     if (newest.current !== undefined && latest !== undefined && latest > newest.current)
-      setAbove(box.current!.scrollTop >= 8)
+      setAbove(around.scrollTop >= 8)
     newest.current = latest
-    look()
   }, [read, look])
 
   return { ref, above, up: () => box.current!.scrollTo({ top: 0 }) }
@@ -402,7 +424,6 @@ function WakeCard({
   }[state]
   // Only a step that goes on now has a call that runs.
   const going = state === WakeState.GOING
-  const began = at(wake)
   return (
     <section data-still aria-label={title} className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
@@ -424,13 +445,13 @@ function WakeCard({
       </header>
       <Card>
         {before && <Missing read={() => more("older")}>{m.timeline_before()}</Missing>}
-        <Began value={began}>
+        <Around value={wake}>
           <div className="grid grid-cols-[minmax(0,1fr)] py-1.5">
             {entries.map((entry) => (
               <Entry key={entry.id} entry={entry} all={entries} going={going} />
             ))}
           </div>
-        </Began>
+        </Around>
         {after && <Missing read={() => more("newer")}>{m.timeline_after()}</Missing>}
       </Card>
     </section>
@@ -537,13 +558,10 @@ const pickHeard: Pick = ({ body }) => (body.case === "heard" ? body.value.text :
 /** What somebody wrote stands there. What the core told is for the agent, and long:
  * it is folded, and needs no name where the wake has it already. */
 function Heard({ entry, of: { what, by, text, files, via } }: Shown<TimelineHeard>) {
+  const { why: title } = use(Around)
   if (what !== Occasion.MESSAGE && what !== Occasion.LETTER)
     return (
-      <Aside
-        label={entry.id === entry.wake ? m.timeline_note() : why(what, by)}
-        text={text}
-        id={entry.id}
-      >
+      <Aside label={what === title ? m.timeline_note() : why(what, by)} text={text} id={entry.id}>
         {pickHeard}
       </Aside>
     )
