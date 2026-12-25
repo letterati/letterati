@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto"
 import { devices, expect, type Page, test } from "@playwright/test"
 
 import { ofMachine } from "./admin"
-import { installCodingAgents, removeCodingAgents, setCodingAgents } from "./coding"
+import { installCodingAgents, machine, removeCodingAgents, setCodingAgents } from "./coding"
 import { give, visit } from "./front"
 import { connected, type Step } from "./openrouter"
 import { session } from "./session"
@@ -18,9 +18,9 @@ const { hostname: host, port } = new URL(process.env.LETTERATI_TEST_SSH_URL!)
 const user = `wc${randomBytes(4).toString("hex")}`
 
 const root = (script: string) =>
-  execFileSync("docker", ["exec", "letterati-test-ssh", "sh", "-c", script], { encoding: "utf8" })
+  execFileSync("docker", ["exec", machine, "sh", "-c", script], { encoding: "utf8" })
 const run = (command: string) =>
-  execFileSync("docker", ["exec", "letterati-test-ssh", "su", "-", user, "-c", command], {
+  execFileSync("docker", ["exec", machine, "su", "-", user, "-c", command], {
     encoding: "utf8",
   })
 

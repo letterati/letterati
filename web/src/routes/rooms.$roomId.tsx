@@ -6,7 +6,12 @@ import { useRoom } from "@/lib/rooms"
 import { Missing } from "@/missing"
 import { RoomTalk } from "@/room"
 
-export const Route = createFileRoute("/rooms/$roomId")({ component: Page })
+export const Route = createFileRoute("/rooms/$roomId")({
+  component: Page,
+  // Where the pane covers the conversation, it is a page to go back from.
+  validateSearch: ({ pane }: Record<string, unknown>): { pane?: true } =>
+    pane === true ? { pane } : {},
+})
 
 function Page() {
   const { roomId } = Route.useParams()

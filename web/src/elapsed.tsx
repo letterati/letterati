@@ -27,22 +27,6 @@ export function Elapsed({ from }: { from: number }) {
   return <span className="tabular-nums">{span(useSeconds(from))}</span>
 }
 
-/** What there is to say until something begins, if that is still a while away,
- * and how long it is. */
-export function Until({ at, children }: { at: number; children: ReactNode }) {
-  const seconds = useLeft(at)
-  if (seconds <= 5) return null
-  return (
-    <span className="flex justify-between gap-2.5">
-      <span className="truncate">{children}</span>
-      {/* Nobody wants every second of it read out. */}
-      <span aria-hidden className="shrink-0 tabular-nums">
-        {span(seconds)}
-      </span>
-    </span>
-  )
-}
-
 /** For how long already, once it takes longer than one would wait without a
  * word. */
 export function Slow({ from }: { from: number }) {

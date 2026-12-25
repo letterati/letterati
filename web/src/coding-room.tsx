@@ -1,39 +1,26 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
-import { useMutation } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { CircleStop } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 
+import { Aside, Beside, PaneButton, usePane } from "@/aside"
 import { Asks } from "@/coding-asks"
-import { SettingsLine } from "@/coding-settings"
 import { Steps } from "@/coding-steps"
 import { Composer } from "@/composer"
 import { Conversation, Replaced, Trouble as Stuck, type Work } from "@/conversation"
-import { Elapsed } from "@/elapsed"
-import {
-  api,
-  choices,
-  nameOf,
-  personOf,
-  remembered,
-  type Settings,
-  trouble,
-  useStanding,
-} from "@/lib/coding"
-import { last, short } from "@/lib/path"
+import { Doing } from "@/doing"
+import { personOf, trouble, useStanding } from "@/lib/coding"
+import type { Person } from "@/lib/mention"
 import { plain } from "@/lib/plain"
-import { api as rooms, speakTo } from "@/lib/rooms"
+import { speakTo } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
 import { words } from "@/lib/steps"
 import { nudge, say, saidAt } from "@/lib/talk"
 import { useTurns } from "@/lib/turns"
-import { Why } from "@/models"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
-import { faces, nudges, Stop, useMembers } from "@/room"
 import { Present } from "@/present"
-import { RoomDialog } from "@/room-dialog"
+import { doingOf, faces, nudges, Rests, useMembers } from "@/room"
 import { type Room as Place, Sentence, Turn } from "@/turn"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
@@ -43,8 +30,8 @@ import {
   CodingStep_Kind as Kind,
   type CodingTurn,
 } from "@rpc/letterati/v1/coding_agents_pb"
-import type { Room } from "@rpc/letterati/v1/rooms_pb"
-import { Button, buttonVariants } from "@/ui/button"
+import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
+import { buttonVariants } from "@/ui/button"
 
 /** A room with a coding agent, where one sees what it does. An agent may be
  * there too, who is shown as in any other room. */
@@ -60,13 +47,12 @@ export function CodingRoom({
   archived: boolean
 }) {
   const { id, topic } = room
-  const { turn, requests, stopping, spaceId, spaceName, directory, problem, away, revision } =
-    coding
+  const { turn, requests, spaceId, spaceName, directory, problem, away, revision } = coding
   const who = personOf(coding)
   const people = faces(room, agents)
   const several = people.length > 1
   const { who: agent, ...rest } = useMembers(room, agents, archived)
-  const { present, working, next, stuck, replaced, status } = rest
+  const { present, working, rests, stuck, replaced, status } = rest
   const anybody = (of: string) => (of === coding.id ? who : agent(of))
   const speaksTo = people.find((p) => p.id === room.recipient) ?? who
   const nudging = nudges(room, archived, people)
@@ -78,6 +64,7 @@ export function CodingRoom({
   )
   const [request] = requests
   const busy = !!turn && !request && !away
+  const pane = usePane(id)
   const facts = { name: who.name, space: spaceName, directory }
 
   const draw: Work["draw"] = (of, live, to, face) => (
@@ -90,6 +77,7 @@ export function CodingRoom({
       revision={revision}
       room={place}
       live={live}
+      onFiles={() => pane.open("changes")}
       trouble={
         of.problem &&
         // While it lasts, it is told at the box one writes in.
@@ -108,107 +96,111 @@ export function CodingRoom({
   )
 
   return (
-    <Conversation
-      id={id}
-      name={topic}
-      unread={room.unread}
-      who={anybody}
-      present={present}
-      since={working?.workingSince}
-      place={working?.workingIn}
-      searching={working?.searching}
-      room={several}
-      nudge={nudging}
-      // Where it waits for somebody else, it is not at work.
-      work={{ turns, draw, by: who, busy }}
-      head={
-        <>
-          <h1 className={cn("ui-strong min-w-0 truncate", several && "max-md:flex-1")}>{topic}</h1>
-          <p
-            title={directory}
-            className={cn(
-              "label ml-auto max-w-1/2 min-w-16 shrink truncate text-right text-muted-foreground",
-              // Two portraits and the way to stop them leave no room for it.
-              several && "max-md:hidden",
-            )}
-          >
-            <span className="md:hidden">{last(directory)}</span>
-            <span className="max-md:hidden">
-              {spaceName} · {short(directory)}
-            </span>
-          </p>
-          {several && (working || next || (turn && !stopping)) && <Stop id={id} />}
-          <Present room={room} people={people} nudge={nudging} />
-          <RoomDialog room={room} archived={archived} people={people} agents={agents} />
-        </>
-      }
-      status={several ? status : archived && m.room_is_archived()}
-      trouble={
-        <>
-          <Stuck of={stuck} />
-          <Replaced of={replaced} />
-          {request && (
-            <Asks
-              key={request.id}
-              who={who}
-              request={request}
-              more={requests.length - 1}
-              place={place}
-            />
-          )}
-          {away ? (
-            <Note text={m.coding_away(facts)}>
-              <SpaceLink id={spaceId} />
-            </Note>
-          ) : (
-            problem && (
-              <div className="mb-3">
-                <Trouble {...facts} room={id} problem={problem} coding={coding} />
-              </div>
-            )
-          )}
-        </>
+    <Beside
+      pane={pane}
+      aside={
+        <Aside
+          room={room}
+          archived={archived}
+          people={people}
+          agents={agents}
+          pane={pane}
+          turns={turns}
+        />
       }
     >
-      {!spaceId && (
-        <Note text={m.coding_space_gone({ space: spaceName })}>
-          <Link
-            to="/rooms/new"
-            className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
-          >
-            {m.coding_new_room()}
-          </Link>
-        </Note>
-      )}
-      {/* An agent hears the user without it. */}
-      {(spaceId || several) && (
-        <Composer
-          draft={`rooms/${id}`}
-          near={[id]}
-          name={speaksTo.name}
-          hue={several ? (busy ? who : working && present)?.hue : who.hue}
-          working={busy || !!working}
-          people={several ? people : undefined}
-          recipient={speaksTo.id}
-          speakTo={(one) => speakTo(id, one)}
-          nudge={archived ? undefined : (one) => nudge(id, one)}
-          placeholder={turn && !several ? m.chat_say_more() : m.chat_say({ name: speaksTo.name })}
-          above={
-            turn && (
-              <Doing
-                coding={coding}
-                turn={turn}
-                name={several ? who.name : undefined}
-                room={id}
+      <Conversation
+        id={id}
+        name={topic}
+        unread={room.unread}
+        who={anybody}
+        present={present}
+        since={working?.workingSince}
+        place={working?.workingIn}
+        searching={working?.searching}
+        room={several}
+        told
+        nudge={nudging}
+        // Where it waits for somebody else, it is not at work.
+        work={{ turns, draw, by: who, busy }}
+        head={
+          <>
+            <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
+            <Present room={room} people={people} nudge={nudging} />
+            <PaneButton pane={pane} />
+          </>
+        }
+        status={several ? status : archived && m.room_is_archived()}
+        trouble={
+          <>
+            <Stuck of={stuck} />
+            <Replaced of={replaced} />
+            {request && (
+              <Asks
+                key={request.id}
+                who={who}
+                request={request}
+                more={requests.length - 1}
                 place={place}
               />
-            )
-          }
-          tools={spaceId && <Works room={id} coding={coding} />}
-          send={(text, to, files, all) => say(id, text, to, files, all)}
-        />
-      )}
-    </Conversation>
+            )}
+            {away ? (
+              <Note text={m.coding_away(facts)}>
+                <SpaceLink id={spaceId} />
+              </Note>
+            ) : (
+              problem && (
+                <div className="mb-3">
+                  <Trouble {...facts} room={id} problem={problem} coding={coding} />
+                </div>
+              )
+            )}
+          </>
+        }
+      >
+        {!spaceId && (
+          <Note text={m.coding_space_gone({ space: spaceName })}>
+            <Link
+              to="/rooms/new"
+              className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
+            >
+              {m.coding_new_room()}
+            </Link>
+          </Note>
+        )}
+        {/* An agent hears the user without it. */}
+        {(spaceId || several) && (
+          <Composer
+            draft={`rooms/${id}`}
+            near={[id]}
+            name={speaksTo.name}
+            hue={several ? (busy ? who : working && present)?.hue : who.hue}
+            working={busy || !!working}
+            people={several ? people : undefined}
+            recipient={speaksTo.id}
+            speakTo={(one) => speakTo(id, one)}
+            nudge={archived ? undefined : (one) => nudge(id, one)}
+            placeholder={turn && !several ? m.chat_say_more() : m.chat_say({ name: speaksTo.name })}
+            above={
+              turn || working ? (
+                <AtWork
+                  room={id}
+                  coding={turn && { ...coding, turn }}
+                  who={who}
+                  named={several}
+                  member={working}
+                  agent={present}
+                  place={place}
+                />
+              ) : (
+                rests && <Rests key={rests.until} room={id} of={rests} />
+              )
+            }
+            send={(text, to, files, all, quote) => say(id, text, to, files, all, quote)}
+          />
+        )}
+      </Conversation>
+    </Beside>
   )
 }
 
@@ -222,100 +214,67 @@ const SpaceLink = ({ id }: { id: string }) => (
   </Link>
 )
 
-/** What it does now, or what keeps it, and since when; and the way to stop it,
- * where it is not stopped together with somebody else. */
-function Doing({
-  coding: { requests, stopping, away },
-  turn,
-  name,
+/** What is done there now, or what keeps it, and since when: by the coding agent,
+ * by the agent, or by both. */
+function AtWork({
   room,
+  coding,
+  who,
+  named,
+  member,
+  agent,
   place,
 }: {
-  coding: CodingAgent
-  turn: CodingTurn
-  /** Where it is not the only one who can be at work. */
-  name?: string
   room: string
+  /** The coding agent, if it has a turn. */
+  coding?: CodingAgent & { turn: CodingTurn }
+  who: Person
+  /** It is not the only one who can be at work. */
+  named: boolean
+  member?: RoomMember
+  agent?: Person
   place: Place
 }) {
-  const stop = useMutation({ mutationFn: () => rooms.stop({ roomId: room }) })
+  if (!coding)
+    return (
+      member &&
+      agent && (
+        <Doing room={room} since={member.workingSince}>
+          {doingOf(agent, member)}
+        </Doing>
+      )
+    )
+  const { requests, stopping, away, turn } = coding
   const [request] = requests
   const waits = !stopping && !!request
+  if (member && agent && !stopping && !waits && !away) {
+    const both = [agent, who].map((p) => p.name).join(m.list_separator())
+    const since = [member.workingSince, turn.startedAt]
+      .flatMap((at) => at ?? [])
+      .toSorted((a, b) => timestampMs(a) - timestampMs(b))[0]
+    return (
+      <Doing room={room} since={since}>
+        {m.room_at_work({ names: both })}
+      </Doing>
+    )
+  }
   const at = !stopping && !waits && !away ? turn.at : undefined
   const since = waits ? request.askedAt : (at?.startedAt ?? turn.startedAt)
   const heard = at?.kind === Kind.HEARD ? place.said(at.event) : undefined
   return (
-    <div className="ui -mt-1 flex min-h-8 min-w-0 items-center gap-3 border-b pb-1 max-md:min-h-11">
-      <output className="min-w-0 flex-1 truncate">
-        {name && <strong className="ui-strong mr-2">{name}</strong>}
-        {stopping ? (
-          m.coding_stopping()
-        ) : waits ? (
-          <span className="label bg-waiting px-1.5 py-0.5 text-on-waiting">{m.coding_waits()}</span>
-        ) : at ? (
-          <Sentence of={words(at, place.directory, heard)} />
-        ) : (
-          (away ? m.coding_was_working : m.coding_working)()
-        )}
-      </output>
-      {stop.error && (
-        <span role="alert" className="label text-stuck">
-          {m.models_failed()}
-        </span>
+    // An agent can still be stopped while the coding agent stops already.
+    <Doing room={room} since={away ? undefined : since} stops={stopping && !member}>
+      {named && <strong className="ui-strong mr-2">{who.name}</strong>}
+      {stopping ? (
+        m.coding_stopping()
+      ) : waits ? (
+        <span className="label bg-waiting px-1.5 py-0.5 text-on-waiting">{m.coding_waits()}</span>
+      ) : at ? (
+        <Sentence of={words(at, place.directory, heard)} />
+      ) : (
+        (away ? m.coding_was_working : m.coding_working)()
       )}
-      {since && !away && (
-        <span className="label shrink-0 text-muted-foreground">
-          <Elapsed key={timestampMs(since)} from={timestampMs(since)} />
-        </span>
-      )}
-      {!stopping && !name && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="max-md:h-11 pointer-coarse:h-11"
-          disabled={stop.isPending}
-          onClick={() => stop.mutate()}
-        >
-          <CircleStop />
-          {m.room_stop()}
-        </Button>
-      )}
-    </div>
-  )
-}
-
-/** What it works with. The machine is asked what there is to choose from once
- * one wants to, or when this browser has not seen yet what applies there. */
-function Works({ room, coding }: { room: string; coding: CodingAgent }) {
-  const { vendor, spaceId, settings, own } = coding
-  const [open, setOpen] = useState(false)
-  const known = remembered(choices.use(), spaceId, nameOf(vendor), settings?.model ?? "")
-  const { standing, error } = useStanding(room, coding, open || !known)
-  const user = useSpaces().data?.spaces.find((s) => s.id === spaceId)?.place?.user
-  const change = useMutation({
-    mutationFn: ({ model, effort, free }: Settings) =>
-      api.changeCodingAgent({ roomId: room, settings: { model, effort, free } }),
-  })
-  // Until the core tells of it, what was chosen last is shown.
-  const shown = change.isPending
-    ? change.variables
-    : (settings ?? { model: "", effort: "", free: false })
-  return (
-    <SettingsLine
-      vendor={vendor}
-      settings={shown}
-      choose={(to) => change.mutate(to)}
-      // Where nothing was found out, what is known is all there is.
-      offer={standing?.models.length ? standing : known}
-      notFree={standing?.notFree}
-      own={own}
-      user={user}
-      onOpen={() => setOpen(true)}
-    >
-      {error && <p className="ui text-muted-foreground">{m.coding_models_failed()}</p>}
-      {change.error && <Why reason={{ text: m.models_failed() }} />}
-      <p className="caption text-muted-foreground">{m.coding_next_turn()}</p>
-    </SettingsLine>
+    </Doing>
   )
 }
 

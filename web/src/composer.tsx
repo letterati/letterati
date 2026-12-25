@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover"
 import { Composer as Box, Seal } from "@letterati/react"
 import { cn } from "cn"
-import { AtSign, Users } from "lucide-react"
+import { AtSign, Users, X } from "lucide-react"
 import {
   type ComponentProps,
   type KeyboardEvent,
@@ -20,8 +20,10 @@ import { touch } from "@/lib/look"
 import { mention, named, type Person } from "@/lib/mention"
 import { insert } from "@/lib/speech"
 import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
+import { type Quote, setQuote, useQuote } from "@/lib/quote"
 import { setCameBack, setWords, useCameBack, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
+import { Quoted } from "@/quoted"
 import { Recipient } from "@/recipient"
 import { Microphone, Recorded, useSpeaking } from "@/speak"
 import { Button } from "@/ui/button"
@@ -88,7 +90,13 @@ export function Composer({
   /** Says whether the words are on their way. False means that they are too
    * long, and nothing that they stay where they are. Whom they are for is told
    * where there are several, and it may be all of them. */
-  send(text: string, to: string[], files: Kept[], toAll: boolean): boolean | undefined
+  send(
+    text: string,
+    to: string[],
+    files: Kept[],
+    toAll: boolean,
+    quote?: Quote,
+  ): boolean | undefined
 }) {
   const own = useRef<HTMLTextAreaElement>(null)
   const field = fieldRef ?? own
@@ -101,6 +109,7 @@ export function Composer({
   const speaksTo = people.find((p) => p.id === recipient)
   const back = useCameBack(draft)
   const uploads = useUploads(draft)
+  const quote = useQuote(draft)
   const [tried, setTried] = useState<Hitch>()
   const waits = uploads.some((u) => !u.kept && !u.failed)
   const failed = uploads.some((u) => u.failed)
@@ -111,7 +120,7 @@ export function Composer({
     ? [...people, { id: "all", name: m.room_everyone(), mark: <Users /> }]
     : nobody
   // Who is only nudged, since nothing is said to them.
-  const only = bare && uploads.length === 0
+  const only = bare && uploads.length === 0 && !quote
   const nudged = (all ? people : to).filter((p) => !p.away)
 
   const list = useId()
@@ -201,6 +210,7 @@ export function Composer({
         whom.map((p) => p.id),
         files,
         all,
+        quote,
       )
       setTried(gone === false ? "long" : undefined)
       if (!gone) return
@@ -210,6 +220,7 @@ export function Composer({
       Promise.all(nudged.map((p) => nudge(p.id))).catch(() => setTried("lost"))
     }
     setWords(draft, "")
+    setQuote(draft)
     setCameBack(draft, false)
     clear(draft)
   }
@@ -337,9 +348,26 @@ export function Composer({
         onSend={go}
         enterSends
         above={
-          (several && !names) || uploads.length > 0 || speaking.now ? (
+          (several && !names) || uploads.length > 0 || speaking.now || quote ? (
             <>
               {above}
+              {quote && (
+                <div className="flex min-w-0 items-center gap-1">
+                  <Quoted of={quote} className="flex-1" />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={m.quote_remove()}
+                    className="text-muted-foreground max-md:size-11 pointer-coarse:size-11"
+                    onClick={() => {
+                      setQuote(draft)
+                      refocus()
+                    }}
+                  >
+                    <X />
+                  </Button>
+                </div>
+              )}
               {uploads.length > 0 && <Attached draft={draft} uploads={uploads} />}
               <Recorded of={speaking} back={refocus} />
               {speaksTo && !names && several && (

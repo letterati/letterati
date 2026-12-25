@@ -6,7 +6,7 @@ import { devices, expect, type Locator, type Page, test } from "@playwright/test
 
 import { administer, ofMachine } from "./admin"
 import { give } from "./front"
-import { installCodingAgents } from "./coding"
+import { installCodingAgents, machine } from "./coding"
 import { connected } from "./openrouter"
 import { session } from "./session"
 import { telegram } from "./telegram"
@@ -19,9 +19,9 @@ const { hostname: host, port } = new URL(process.env.LETTERATI_TEST_SSH_URL!)
 const user = `wf${randomBytes(4).toString("hex")}`
 
 const root = (script: string) =>
-  execFileSync("docker", ["exec", "letterati-test-ssh", "sh", "-c", script], { encoding: "utf8" })
+  execFileSync("docker", ["exec", machine, "sh", "-c", script], { encoding: "utf8" })
 const run = (command: string, input?: Buffer) =>
-  execFileSync("docker", ["exec", "-i", "letterati-test-ssh", "su", "-", user, "-c", command], {
+  execFileSync("docker", ["exec", "-i", machine, "su", "-", user, "-c", command], {
     encoding: "utf8",
     input,
   })

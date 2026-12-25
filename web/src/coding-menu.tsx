@@ -12,7 +12,6 @@ export function Menu({
   gives,
   below,
   open: asked,
-  onOpen,
   onOpenChange,
   className,
   children,
@@ -26,7 +25,6 @@ export function Menu({
   below?: number
   /** For a page that opens it by itself. */
   open?: boolean
-  onOpen?(): void
   onOpenChange?(open: boolean): void
   className?: string
   children: ReactNode
@@ -44,7 +42,6 @@ export function Menu({
       onOpenChange={(to) => {
         setOwn(to)
         onOpenChange?.(to)
-        if (to) onOpen?.()
       }}
     >
       <Popover.Trigger
