@@ -208,12 +208,15 @@ test("what did not arrive says why, and is sent again", async ({ page }) => {
     await route.fetch()
     await route.abort()
   })
+  provider.will({ calls: [["say", { text: "They came." }]] })
   await button(page, "Send").click()
   await expect(mine(page).getByRole("link", { name: "Download notes.txt" })).toBeVisible()
   await page.reload()
   await expect(page.getByText("Not delivered")).toHaveCount(0)
   await expect(log(page).getByText("These, please.")).toHaveCount(1)
   await expect(log(page).getByRole("link", { name: "Download notes.txt" })).toHaveCount(1)
+  // It wakes some seconds later, and would take the answer meant for another test.
+  await expect(said(page, "Ferney").last()).toContainText("They came.")
   provider.close()
 })
 
