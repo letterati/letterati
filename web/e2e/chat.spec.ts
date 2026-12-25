@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 
 import { expect, type Page, test } from "@playwright/test"
 
-import { administer } from "./admin"
+import { visit } from "./front"
 import { openRouter } from "./openrouter"
 
 // The agent is the one the first letter woke, and has said its first words.
@@ -214,11 +214,11 @@ test("one pauses the only agent, and has it go on", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name, exact: true })
   const side = page.getByRole("navigation", { name: "Main" })
 
-  await administer(page, "Ferney")
+  await visit(page, "Ferney")
   await button("Pause").click()
   await expect(main.getByText("Ferney stops whatever it is doing at once")).toBeVisible()
   await button("Not now").click()
-  await expect(main.getByText("nothing wakes it")).toBeVisible()
+  await expect(main.getByText("Nothing wakes Ferney")).toBeVisible()
   await button("Pause").click()
   await button("Pause").click()
   await expect(main.getByText("Ferney is paused, since")).toBeVisible()
@@ -229,11 +229,7 @@ test("one pauses the only agent, and has it go on", async ({ page }) => {
   await expect(log(page).getByText("You paused Ferney")).toBeVisible()
   await expect(button("Resume")).toBeVisible()
   await expect(box(page)).toHaveCount(0)
-  await expect(side.getByRole("button", { name: "Paused" })).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  )
-  await expect(side.getByRole("link", { name: "Ferney" })).toBeVisible()
+  await expect(side.getByRole("link", { name: "Ferney" })).toContainText("Paused")
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/")
   await side.getByRole("link", { name: "New agent" }).click()
@@ -256,6 +252,6 @@ test("one pauses the only agent, and has it go on", async ({ page }) => {
   await expect(log(page).getByText("You resumed Ferney")).toBeVisible()
   await expect(log(page).getByText("Here I am.")).toBeVisible()
   await expect(box(page)).toBeVisible()
-  await expect(side.getByRole("button", { name: "Paused" })).toHaveCount(0)
+  await expect(side.getByRole("link", { name: "Ferney" })).not.toContainText("Paused")
   provider.close()
 })

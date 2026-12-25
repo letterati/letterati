@@ -62,6 +62,7 @@ export function Conversation({
   since,
   place,
   searching = false,
+  farewell = false,
   room = false,
   head,
   status,
@@ -83,6 +84,8 @@ export function Conversation({
   place?: string
   /** Whether they are searching the web just now. */
   searching?: boolean
+  /** Whether they are saying goodbye to the user, whatever they do for it. */
+  farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
   head: ReactNode
@@ -147,7 +150,9 @@ export function Conversation({
         <div className={cn("mx-auto", work ? wide : narrow)}>
           <div className="flex min-h-2 items-center gap-2.5 text-muted-foreground">
             <output className="label min-w-0 flex-1 truncate text-foreground">
-              {since && present ? (
+              {farewell ? (
+                <span className="block py-1.5">{m.agent_leaving()}</span>
+              ) : since && present ? (
                 place ? (
                   m.chat_working_in({ name: present.name, space: place })
                 ) : searching ? (

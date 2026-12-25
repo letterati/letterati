@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto"
 
 import { devices, expect, type Page, test } from "@playwright/test"
 
-import { administer } from "./admin"
+import { give, visit } from "./front"
 import { connected } from "./openrouter"
 import { session } from "./session"
 
@@ -33,7 +33,11 @@ test.afterAll(() => {
 
 const part = (page: Page, name: string) => page.getByRole("region", { name })
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
-const holder = (page: Page, name: string) => page.getByRole("group", { name, exact: true })
+/** A Space on the page of an agent that has it. */
+const held = (page: Page, name: string) => page.getByRole("group", { name, exact: true })
+/** An agent on the page of a Space that it has. */
+const holder = (page: Page, name: string) =>
+  part(page, "Who has it").getByRole("link", { name: new RegExp(`^${name}`) })
 /** The commands the page shows, each beside its button. */
 const commands = (page: Page) =>
   page.locator("code").filter({ has: page.locator("xpath=../button") })
@@ -107,55 +111,119 @@ test("a machine is connected in the steps the page shows", async ({ page, contex
 })
 
 test("it is one agent's alone, or some share it", async ({ page }) => {
-  await page.goto("/admin/spaces")
-  await page.getByRole("main").getByRole("link", { name: host }).click()
+  const space = async () => {
+    await page.goto("/admin/spaces")
+    await page.getByRole("main").getByRole("link", { name: host }).click()
+    await expect(part(page, "Who has it")).toBeVisible()
+  }
+  const to = (name: string) => page.getByRole("link", { name: `Give to ${name}` })
+  const note = page.getByLabel(/^What the agent should know/)
+  const chosen = page.getByRole("button", { name: host, exact: true })
+  const mine = held(page, host)
+
+  // The page of the Space leads to that of an agent, where the form is open.
+  await space()
   await expect(page.getByText("No agent has it yet")).toBeVisible()
-  await button(page, "Give to an agent").click()
-  await expect(button(page, "Give to an agent")).toBeDisabled()
-  await button(page, "Ferney").click()
+  await expect(to("Voltaire")).toBeVisible()
+  await to("Ferney").click()
+  await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}\/profile\?give=[0-9a-f-]{36}$/)
+  await expect(chosen).toHaveAttribute("aria-pressed", "true")
+  await expect(button(page, "Give to Ferney")).toBeInViewport()
+  await button(page, "Not now").click()
+  await expect(page).toHaveURL(/\/profile$/)
+  await expect(chosen).toHaveCount(0)
+  await page.goBack()
+  await to("Ferney").click()
   await expect(page.getByText("won’t be able to install system packages")).toBeVisible()
-  await page.getByLabel(/^What the agent should know/).fill("x".repeat(1001))
+  await note.fill("x".repeat(1001))
   await button(page, "Give to Ferney").click()
   await expect(page.getByText("At most 1000 characters.")).toBeVisible()
-  await page.getByLabel(/^What the agent should know/).fill("Mind the\nplants.")
+  await note.fill("Mind the\nplants.")
   await button(page, "Give to Ferney").click()
-  const ferney = holder(page, "Ferney")
-  await expect(ferney.getByText("Exclusive · Main Space")).toBeVisible()
-  await expect(ferney.getByText("Mind the\nplants.")).toBeVisible()
-  await expect(page.getByText("Ferney has it alone.")).toBeVisible()
-  await expect(button(page, "Give to an agent")).toHaveCount(0)
+  await expect(mine.getByText("Exclusive · Main Space")).toBeVisible()
+  await expect(mine.getByText("Mind the\nplants.")).toBeVisible()
+  await expect(page).toHaveURL(/\/profile$/)
+  await expect(page.getByRole("link", { name: "Add a Space" })).toBeVisible()
 
-  await ferney.getByRole("button", { name: "Take back" }).click()
-  await ferney.getByRole("button", { name: "Keep it" }).click()
-  await ferney.getByRole("button", { name: "Take back" }).click()
-  await expect(ferney.getByText("What Ferney runs there is ended. Files stay.")).toBeVisible()
-  await ferney.getByRole("button", { name: "Take it back from Ferney" }).click()
-  await expect(page.getByText("No agent has it yet")).toBeVisible()
+  // Nobody else gets it, and the page of the Space leads back here.
+  await space()
+  await expect(holder(page, "Ferney")).toContainText("Exclusive · Main Space")
+  await expect(to("")).toHaveCount(0)
+  await holder(page, "Ferney").click()
 
-  await button(page, "Give to an agent").click()
-  await button(page, "Ferney").click()
+  await mine.getByRole("button", { name: "Take back" }).click()
+  await mine.getByRole("button", { name: "Keep it" }).click()
+  await mine.getByRole("button", { name: "Take back" }).click()
+  await expect(mine.getByText("What Ferney runs there is ended. Files stay.")).toBeVisible()
+  await expect(mine.getByText("This is Ferney’s main Space.")).toBeVisible()
+  await mine.getByRole("button", { name: "Take it back from Ferney" }).click()
+  await expect(mine).toHaveCount(0)
+
+  // The only one there is is chosen from the start.
+  await button(page, "Give it a Space").click()
+  await expect(chosen).toHaveAttribute("aria-pressed", "true")
   await page.getByRole("button", { name: /^Authorized/ }).click()
   await expect(page.getByText("can read each other’s files")).toBeVisible()
   await button(page, "Give to Ferney").click()
-  await expect(ferney.getByText("Authorized")).toBeVisible()
-  await expect(ferney.getByRole("button", { name: "Make it the main one" })).toHaveCount(0)
-  // Only one is left to choose, and only one way.
-  await button(page, "Give to an agent").click()
+  await expect(mine.getByText("Authorized")).toBeVisible()
+  await expect(mine.getByRole("button", { name: "Make it the main one" })).toHaveCount(0)
+  await mine.getByRole("button", { name: "Change" }).click()
+  await mine.getByRole("textbox").fill("No plants any more.")
+  await mine.getByRole("button", { name: "Save" }).click()
+  await expect(mine.getByText("No plants any more.")).toBeVisible()
+
+  // Another can only share it.
+  await space()
+  await expect(to("Ferney")).toHaveCount(0)
+  await to("Voltaire").click()
   await expect(page.getByText("so it can only be authorized")).toBeVisible()
   await expect(page.getByRole("button", { name: /^Exclusive/ })).toHaveCount(0)
   await button(page, "Give to Voltaire").click()
-  await expect(holder(page, "Voltaire").getByText("Authorized")).toBeVisible()
-  await expect(button(page, "Give to an agent")).toHaveCount(0)
+  await expect(mine.getByText("Authorized")).toBeVisible()
+  await space()
+  await expect(holder(page, "Ferney")).toContainText("Authorized")
+  await expect(holder(page, "Voltaire")).toContainText("Authorized")
+  await expect(to("")).toHaveCount(0)
+})
 
-  await ferney.getByRole("button", { name: "Change" }).click()
-  await ferney.getByRole("textbox").fill("No plants any more.")
-  await ferney.getByRole("button", { name: "Save" }).click()
-  await expect(ferney.getByText("No plants any more.")).toBeVisible()
+test("one of several is chosen, and one that is not connected says so", async ({ page }) => {
+  const shed = async (name: string) => {
+    await page.goto("/admin/spaces")
+    await button(page, "Connect a machine").click()
+    await page.getByLabel("Host").fill(host)
+    // Nobody listens there.
+    await page.getByLabel("Port").fill("9")
+    await page.getByLabel("Login user").fill(user)
+    await page.getByLabel("Name").fill(name)
+    await button(page, "Connect").click()
+    await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
+  }
+  await shed("Shed")
+  await shed("Barn")
+  await visit(page, "Voltaire")
+  await button(page, "Give it a Space").click()
+  await expect(button(page, "Give to Voltaire")).toBeDisabled()
+  await button(page, "Barn").click()
+  await button(page, "Give to Voltaire").click()
+  await expect(held(page, "Barn").getByText("Exclusive · Main Space")).toBeVisible()
+  // One is left, and it is not the main one until it is made that.
+  await button(page, "Give it a Space").click()
+  await button(page, "Give to Voltaire").click()
+  await expect(held(page, "Shed").getByText("Exclusive")).toBeVisible()
+  await held(page, "Shed").getByRole("button", { name: "Make it the main one" }).click()
+  await expect(held(page, "Shed").getByText("Exclusive · Main Space")).toBeVisible()
+  await expect(held(page, "Barn").getByText("Main Space")).toHaveCount(0)
 
-  // Its own page says so too, and leads back here.
-  await administer(page, "Ferney")
-  await page.getByRole("link", { name: `${host} · Authorized` }).click()
-  await expect(page.getByRole("heading", { name: host, level: 1 })).toBeVisible()
+  for (const name of ["Barn", "Shed"]) {
+    // oxlint-disable no-await-in-loop -- one after the other
+    await visit(page, "Voltaire")
+    await held(page, name).getByRole("link", { name: "Unreachable" }).click()
+    await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
+    await button(page, "Delete this Space").click()
+    await button(page, `Delete ${name}`).click()
+    await expect(page).toHaveURL("/admin/spaces")
+    // oxlint-enable no-await-in-loop
+  }
 })
 
 test("on a phone everything is in reach", async ({ browser, baseURL }) => {
@@ -182,12 +250,19 @@ test("on a phone everything is in reach", async ({ browser, baseURL }) => {
   await button(page, "Save").click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(long)
   await expect(part(page, "State").getByText("Connected")).toBeVisible()
-  await holder(page, "Voltaire").getByRole("button", { name: "Take back" }).click()
   await settings.getByRole("button", { name: "New key pair" }).click()
   await settings.getByRole("button", { name: "Delete this Space" }).click()
   await fits(page)
   await page.getByRole("link", { name: "Back" }).click()
   await expect(page.getByRole("link", { name: long })).toBeVisible()
+  await fits(page)
+
+  await visit(page, "Voltaire")
+  await fits(page)
+  await held(page, long).getByRole("button", { name: "Change" }).click()
+  await fits(page)
+  await button(page, "Leave it").click()
+  await held(page, long).getByRole("button", { name: "Take back" }).click()
   await fits(page)
   await phone.close()
 })
@@ -247,10 +322,8 @@ test("an agent works on it, and the page says where", async ({ page }) => {
   run(await commands(page).first().innerText())
   await button(page, "It’s the same, confirm").click()
   await expect(part(page, "State").getByText("Connected")).toBeVisible()
-  await button(page, "Give to an agent").click()
-  await button(page, "Ferney").click()
-  await button(page, "Give to Ferney").click()
-  await expect(holder(page, "Ferney").getByText("Exclusive")).toBeVisible()
+  await give(page, "Ferney", "Exclusive")
+  await expect(held(page, "Laptop").getByText("Exclusive")).toBeVisible()
 
   const provider = await connected(page)
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
@@ -287,12 +360,21 @@ test("the page of a Space shows what agents did there", async ({ page, browser, 
   await expect(lines).toHaveCount(2)
   await expect(lines.first()).toContainText("[ -e two ]")
   await expect(log.getByRole("group", { name: "Whose" })).toHaveCount(0)
-  await holder(page, "Ferney").getByRole("button", { name: "Change" }).click()
+  const space = page.url()
+  await holder(page, "Ferney").click()
+  await held(page, "Laptop").getByRole("button", { name: "Change" }).click()
   await page.getByRole("button", { name: /^Authorized/ }).click()
-  await holder(page, "Ferney").getByRole("button", { name: "Save" }).click()
-  await button(page, "Give to an agent").click()
+  await expect(page.getByText("This is Ferney’s main Space.")).toBeVisible()
+  const save = held(page, "Laptop").getByRole("button", { name: "Save" })
+  await save.click()
+  await expect(save).toHaveCount(0)
+  await expect(held(page, "Laptop").getByText("Authorized")).toBeVisible()
+  await visit(page, "Voltaire")
+  await button(page, "Give it a Space").click()
   await button(page, "Give to Voltaire").click()
-  await expect(holder(page, "Voltaire").getByText("Authorized")).toBeVisible()
+  await expect(held(page, "Laptop").getByText("Authorized")).toBeVisible()
+  await page.goto(space)
+  await expect(holder(page, "Voltaire")).toContainText("Authorized")
 
   // Another page is where they are spoken with; this one follows by itself.
   const talk = await page.context().newPage()
@@ -367,8 +449,12 @@ test("the page of a Space shows what agents did there", async ({ page, browser, 
   await phone.close()
 
   // Taken back, the Space still has it.
-  await holder(page, "Voltaire").getByRole("button", { name: "Take back" }).click()
+  await holder(page, "Voltaire").click()
+  await button(page, "Take back").click()
   await button(page, "Take it back from Voltaire").click()
+  await expect(held(page, "Laptop")).toHaveCount(0)
+  await page.goto(space)
+  await expect(holder(page, "Ferney")).toBeVisible()
   await expect(holder(page, "Voltaire")).toHaveCount(0)
   await expect(lines).toHaveCount(6)
   provider.close()

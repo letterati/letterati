@@ -29,8 +29,7 @@ test("the machine of the first letter is there, and its agent works on it", asyn
   await expect(row).toContainText("Container")
   await row.click()
   await connectedThere(page)
-  const holder = page.getByRole("group", { name: "Ferney", exact: true })
-  await expect(holder.getByText("Exclusive · Main Space")).toBeVisible()
+  await expect(row).toContainText("Exclusive · Main Space")
   const container = await named(page)
 
   const provider = await connected(page)

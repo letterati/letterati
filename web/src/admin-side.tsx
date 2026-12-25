@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 
 import { useAgents } from "@/lib/agents"
 import { m } from "@/paraglide/messages"
+import { Away } from "@/pausing"
 import { row, SideOf } from "@/side"
 
 const shared = [
@@ -31,13 +32,16 @@ export function AdminSide() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {!!agents?.length && (
           <Group title={m.agents_title()}>
-            {agents.map(({ id, name, hue, dormantSince }) => (
-              <Link key={id} to="/admin/agents/$agentId" params={{ agentId: id }} className={row}>
-                <Seal name={name} hue={hue} size={24} />
-                <span className="min-w-0 flex-1 truncate">{name}</span>
-                {dormantSince && (
-                  <span className="caption shrink-0 text-muted-foreground">{m.agent_paused()}</span>
-                )}
+            {agents.map((agent) => (
+              <Link
+                key={agent.id}
+                to="/admin/agents/$agentId"
+                params={{ agentId: agent.id }}
+                className={row}
+              >
+                <Seal name={agent.name} hue={agent.hue} size={24} />
+                <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+                <Away agent={agent} />
               </Link>
             ))}
           </Group>

@@ -1,7 +1,10 @@
-import { Seal } from "@letterati/react"
-import { type ReactNode, type SubmitEvent, useId, useState } from "react"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { cn } from "cn"
+import { ChevronRight } from "lucide-react"
+import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
-import { api, refusal, useAct } from "@/lib/spaces"
+import { isHere } from "@/lib/agents"
+import { api, grantText, refusal, standing, useAct, useSpaces, useSteady } from "@/lib/spaces"
 import { Actions, Why } from "@/models"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
@@ -13,84 +16,114 @@ import {
   type SpaceGrant,
   SpaceState,
 } from "@rpc/letterati/v1/spaces_pb"
-import { Button } from "@/ui/button"
+import { Word } from "@/space-state"
+import { Button, buttonVariants } from "@/ui/button"
 import { Field, FieldError, FieldLabel } from "@/ui/field"
 import { Textarea } from "@/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 const { EXCLUSIVE, AUTHORIZED } = GrantMode
 
-/** Whom a Space is given to. What cannot be is not offered. */
-export function HoldersPart({ space, agents }: { space: Space; agents: Agent[] }) {
-  const [giving, setGiving] = useState(false)
-  const { grants } = space
-  const holders = grants.flatMap((grant) => {
-    const agent = agents.find((a) => a.id === grant.agentId)
-    return agent ? [{ grant, agent }] : []
+/** The Spaces an agent has. What cannot be given to it is not offered. */
+export function SpacesPart({
+  agent,
+  give,
+}: {
+  agent: Agent
+  /** One to give it now. An address says so, and may say anything. */
+  give?: string
+}) {
+  const { data, error } = useSpaces()
+  const has = data?.spaces.flatMap((space) => {
+    const grant = space.grants.find((g) => g.agentId === agent.id)
+    return grant ? [{ space, grant }] : []
   })
-  const others = agents.filter((a) => !a.dormantSince && grants.every((g) => g.agentId !== a.id))
-  const alone = holders.find(({ grant }) => grant.mode === EXCLUSIVE)
-  const close = () => setGiving(false)
   return (
-    <Part title={m.space_holders()}>
-      {holders.length > 0 && (
+    <Part title={m.spaces_title()}>
+      {error && !data && <p className="ui text-stuck">{m.spaces_failed()}</p>}
+      {!!has?.length && (
         <Card>
-          {holders.map(({ grant, agent }) => (
-            <Holder key={agent.id} space={space} grant={grant} agent={agent} />
+          {has.map(({ space, grant }) => (
+            <Held key={space.id} space={space} grant={grant} agent={agent} />
           ))}
         </Card>
       )}
-      {alone ? (
-        others.length > 0 && (
-          <p className="ui text-pretty text-muted-foreground">
-            {m.space_one_alone({ name: alone.agent.name })}
-          </p>
-        )
-      ) : giving && others.length > 0 ? (
-        <Card>
-          <div className="px-4.5 py-3.5">
-            <GrantForm space={space} agents={others} close={close} />
-          </div>
-        </Card>
-      ) : (
-        <>
-          {holders.length === 0 && (
-            <p className="ui text-pretty text-muted-foreground">
-              {agents.length > 0 ? m.space_nobody() : m.admin_nobody()}
-            </p>
-          )}
-          {others.length > 0 && (
-            <Actions>
-              <Button variant="outline" className="max-md:h-11" onClick={() => setGiving(true)}>
-                {m.space_give()}
-              </Button>
-            </Actions>
-          )}
-        </>
+      {/* While it is paused or away, the core gives it no other. */}
+      {data && isHere(agent) && <Another agent={agent} all={data.spaces} give={give} />}
+      {has?.length === 0 && !isHere(agent) && (
+        <p className="ui text-muted-foreground">{m.agent_none()}</p>
       )}
     </Part>
   )
 }
 
-function Holder({ space, grant, agent }: { space: Space; grant: SpaceGrant; agent: Agent }) {
+/** The way to give it one that it does not have, or to where there will be one. */
+function Another({ agent, all, give }: { agent: Agent; all: Space[]; give?: string }) {
+  const navigate = useNavigate()
+  const [giving, setGiving] = useState(false)
+  const spaces = all.filter(({ grants }) =>
+    grants.every((g) => g.agentId !== agent.id && g.mode !== EXCLUSIVE),
+  )
+  const wanted = spaces.find((s) => s.id === give)?.id
+  function close() {
+    setGiving(false)
+    // Loaded again, the page would open the form once more.
+    if (give) void navigate({ to: ".", search: {}, replace: true })
+  }
+  if (spaces.length > 0 && (giving || wanted))
+    return (
+      <Card>
+        <div className="px-4.5 py-3.5">
+          <GrantForm agent={agent} spaces={spaces} wanted={wanted} close={close} />
+        </div>
+      </Card>
+    )
+  return (
+    <Actions>
+      {spaces.length > 0 ? (
+        <Button variant="outline" className="max-md:h-11" onClick={() => setGiving(true)}>
+          {m.space_give()}
+        </Button>
+      ) : (
+        <Link
+          to="/admin/spaces"
+          className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
+        >
+          {m.space_add()}
+        </Link>
+      )}
+    </Actions>
+  )
+}
+
+function Held({ space, grant, agent }: { space: Space; grant: SpaceGrant; agent: Agent }) {
   const [open, setOpen] = useState<"change" | "take">()
   const main = useAct(() => api.setMainSpace({ spaceId: space.id, agentId: agent.id }))
   const { mode, note } = grant
+  const { name } = space.place!
+  const now = useSteady(space)
   const close = () => setOpen(undefined)
   return (
     <fieldset
-      aria-label={agent.name}
+      aria-label={name}
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-t px-4.5 py-3 first:border-t-0"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Seal name={agent.name} hue={agent.hue} size={24} />
-          <div className="min-w-0">
-            <div className="ui truncate">{agent.name}</div>
-            <div className="caption text-muted-foreground">
-              {mode === EXCLUSIVE ? m.space_exclusive() : m.space_authorized()}
-              {grant.main && ` · ${m.space_main()}`}
-            </div>
+        <div className="min-w-0">
+          <div className="ui truncate">{name}</div>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <span className="caption text-muted-foreground">{grantText(grant)}</span>
+            {now.state !== SpaceState.CONNECTED && (
+              <Link
+                to="/admin/spaces/$spaceId"
+                params={{ spaceId: space.id }}
+                className="inline-flex items-center gap-1 outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:-my-2.5 max-md:h-11"
+              >
+                <Word of={standing(now)} />
+                <span className="sr-only">{m.coding_open_space()}</span>
+                <ChevronRight className="size-3.5 text-muted-foreground" />
+              </Link>
+            )}
           </div>
         </div>
         {!open && (
@@ -119,7 +152,7 @@ function Holder({ space, grant, agent }: { space: Space; grant: SpaceGrant; agen
         <p className="ui wrap-anywhere whitespace-pre-wrap text-muted-foreground">{note}</p>
       )}
       {open === "change" && (
-        <GrantForm space={space} agents={[agent]} grant={grant} close={close} />
+        <GrantForm agent={agent} spaces={[space]} grant={grant} close={close} />
       )}
       {open === "take" && <TakeBack space={space} grant={grant} agent={agent} close={close} />}
     </fieldset>
@@ -165,60 +198,70 @@ function TakeBack({
   )
 }
 
-/** Gives a Space to one of the agents, or changes how one has it. */
+/** Gives an agent one of the Spaces, or changes how it has one. */
 function GrantForm({
-  space: { id: spaceId, grants, machine },
-  agents,
+  agent: { id: agentId, name },
+  spaces,
   grant,
+  wanted,
   close,
 }: {
-  space: Space
-  agents: Agent[]
-  /** How the only one of the agents has it already. */
+  agent: Agent
+  spaces: Space[]
+  /** How it has the only one of the Spaces already. */
   grant?: SpaceGrant
+  /** The one that is chosen from the start. */
+  wanted?: string
   close(): void
 }) {
   const id = useId()
-  const [picked, pick] = useState<string>()
+  const form = useRef<HTMLFormElement>(null)
+  const [picked, pick] = useState(wanted)
   const [chosen, choose] = useState(grant?.mode)
   const [note, setNote] = useState(grant?.note ?? "")
-  const agent = agents.length === 1 ? agents[0] : agents.find((a) => a.id === picked)
+  // One that was picked and is gone is not taken for the one that is left.
+  const space = spaces.find((s) => s.id === (picked ?? (spaces.length === 1 && s.id)))
   // Somebody may have got it on another page meanwhile.
-  const shared = grants.some((g) => g !== grant)
+  const shared = !!space?.grants.some((g) => g !== grant)
   const mode = shared ? AUTHORIZED : (chosen ?? EXCLUSIVE)
-  const act = useAct((agentId: string) => {
+  const act = useAct((spaceId: string) => {
     const to = { spaceId, agentId, mode, note }
     return grant ? api.changeGrant(to) : api.grantSpace(to)
   })
   const why = act.error ? refusal(act.error) : undefined
   const long = why?.kind === Refusal.NOTE
+  const machine = space?.machine
+
+  // Who comes here to give it finds the form, wherever on the page it is.
+  useEffect(() => {
+    if (wanted) form.current?.scrollIntoView({ block: "nearest" })
+  }, [wanted])
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
-    if (agent) act.mutate(agent.id, { onSuccess: close })
+    if (space) act.mutate(space.id, { onSuccess: close })
   }
 
   return (
-    <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      {!grant && agents.length > 1 && (
+    <form ref={form} onSubmit={submit} className="grid scroll-my-6 grid-cols-[minmax(0,1fr)] gap-4">
+      {!grant && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-          <FieldLabel id={`${id}-agent`}>Agent</FieldLabel>
+          <FieldLabel id={`${id}-space`}>{m.space_which()}</FieldLabel>
           <ToggleGroup
-            aria-labelledby={`${id}-agent`}
+            aria-labelledby={`${id}-space`}
             variant="outline"
             className="w-full flex-wrap"
-            value={picked ? [picked] : []}
+            value={space ? [space.id] : []}
             // Pressing the chosen one again would leave none.
-            onValueChange={([next]) => next && pick(next)}
+            onValueChange={([next]) => {
+              if (!next) return
+              pick(next)
+              act.reset()
+            }}
           >
-            {agents.map(({ id: value, name, hue }) => (
-              <ToggleGroupItem
-                key={value}
-                value={value}
-                className="h-9 max-w-full gap-2 max-md:h-11"
-              >
-                <Seal name={name} hue={hue} size={24} />
-                <span className="truncate">{name}</span>
+            {spaces.map(({ id: value, place }) => (
+              <ToggleGroupItem key={value} value={value} className="max-w-full max-md:h-11">
+                <span className="truncate">{place!.name}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -263,19 +306,11 @@ function GrantForm({
       {mode === EXCLUSIVE && machine && !machine.administrator && (
         <Remark>{m.space_no_admin({ user: machine.user })}</Remark>
       )}
-      {mode === AUTHORIZED && grant?.main && agent && (
-        <Remark>{m.space_main_gone({ name: agent.name })}</Remark>
-      )}
+      {mode === AUTHORIZED && grant?.main && <Remark>{m.space_main_gone({ name })}</Remark>}
       {why && !long && <Why reason={why} />}
       <Actions>
-        <Button type="submit" className="max-w-full max-md:h-11" disabled={!agent || act.isPending}>
-          <span className="truncate">
-            {grant
-              ? m.space_save()
-              : agent
-                ? m.space_give_to({ name: agent.name })
-                : m.space_give()}
-          </span>
+        <Button type="submit" className="max-w-full max-md:h-11" disabled={!space || act.isPending}>
+          <span className="truncate">{grant ? m.space_save() : m.space_give_to({ name })}</span>
         </Button>
         <Button variant="ghost" className="max-md:h-11" onClick={close}>
           {grant ? m.space_leave() : m.space_give_not()}

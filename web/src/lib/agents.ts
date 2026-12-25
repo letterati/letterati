@@ -48,6 +48,23 @@ export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.
 export const pause = (agentId: string) => known(() => api.pause({ agentId }))
 export const resume = (agentId: string) => known(() => api.resume({ agentId }))
 
+/** Says goodbye to an agent, with some words or none, and meets it again. */
+export const sayGoodbye = (to: Parameters<typeof api.sayGoodbye>[0]) =>
+  known(() => api.sayGoodbye(to))
+export const meet = (agentId: string) => known(() => api.meet({ agentId }))
+
+/** How it stands between the user and an agent. One that is leaving still says
+ * goodbye. */
+export type Standing = "here" | "paused" | "leaving" | "parted"
+
+export function standingOf({ dormantSince, goodbyeAt }: Agent): Standing {
+  if (goodbyeAt) return dormantSince ? "parted" : "leaving"
+  return dormantSince ? "paused" : "here"
+}
+
+/** Whether something new can be begun with an agent. */
+export const isHere = (agent: Agent) => agent.awake && standingOf(agent) === "here"
+
 /** Shows an agent's words as read before the core has said so: they were never
  * news on this page. */
 export const showRead = (conversationId: string) =>
@@ -59,9 +76,12 @@ const lastKey = "letterati.last-agent"
 export const opened = (id: string) => keep(lastKey, id)
 
 /** Whom the home page opens: the one last opened in this browser, but nobody who
- * is paused while there are others. */
+ * is paused while there are others, and one the user has parted from only when
+ * there is nobody else. */
 export function lastOpened(all: Agent[]) {
-  const here = all.filter((a) => !a.dormantSince)
-  const some = here.length > 0 ? here : all
+  const some =
+    [all.filter((a) => !a.dormantSince), all.filter((a) => standingOf(a) !== "parted")].find(
+      (those) => those.length > 0,
+    ) ?? all
   return some.find((a) => a.id === recall(lastKey)) ?? some[0]
 }

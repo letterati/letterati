@@ -1,18 +1,23 @@
+import { Seal } from "@letterati/react"
 import { useIsMutating } from "@tanstack/react-query"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
+import { cn } from "cn"
+import { ChevronRight } from "lucide-react"
 
-import { useAgents } from "@/lib/agents"
+import { isHere, useAgents } from "@/lib/agents"
 import { size } from "@/lib/place"
-import { useSpaces } from "@/lib/spaces"
+import { grantText, useSpaces } from "@/lib/spaces"
 import { locale } from "@/lib/look"
 import { Missing } from "@/missing"
-import { Card, Line, Page, Part } from "@/page"
+import { Actions } from "@/models"
+import { Card, Line, lineOf, Page, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
-import type { Container, Machine } from "@rpc/letterati/v1/spaces_pb"
-import { HoldersPart } from "@/space-holders"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
+import { type Container, GrantMode, type Machine, type Space } from "@rpc/letterati/v1/spaces_pb"
 import { LogPart } from "@/space-log"
 import { deleting, SettingsPart } from "@/space-settings"
 import { StatePart } from "@/space-state"
+import { buttonVariants } from "@/ui/button"
 
 export const Route = createFileRoute("/admin/spaces/$spaceId")({ component: One })
 
@@ -42,6 +47,62 @@ function One() {
         </div>
       )}
     </Page>
+  )
+}
+
+/** Who has the Space, and who else can get it. Either is a matter between the
+ * user and that agent, and is changed on its page. */
+function HoldersPart({ space: { id, grants }, agents }: { space: Space; agents: Agent[] }) {
+  const holders = grants.flatMap((grant) => {
+    const agent = agents.find((a) => a.id === grant.agentId)
+    return agent ? [{ grant, agent }] : []
+  })
+  const others = grants.some((g) => g.mode === GrantMode.EXCLUSIVE)
+    ? []
+    : agents.filter((a) => isHere(a) && grants.every((g) => g.agentId !== a.id))
+  return (
+    <Part title={m.space_holders()}>
+      {holders.length > 0 ? (
+        <Card>
+          {holders.map(({ grant, agent }) => (
+            <Link
+              key={agent.id}
+              to="/agents/$agentId/profile"
+              params={{ agentId: agent.id }}
+              className={cn(lineOf, pressable, "flex-nowrap")}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Seal name={agent.name} hue={agent.hue} size={24} />
+                <span className="truncate">{agent.name}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2.5 text-muted-foreground">
+                {grantText(grant)}
+                <ChevronRight className="size-4" />
+              </span>
+            </Link>
+          ))}
+        </Card>
+      ) : (
+        <p className="ui text-pretty text-muted-foreground">
+          {agents.length > 0 ? m.space_nobody() : m.admin_nobody()}
+        </p>
+      )}
+      {others.length > 0 && (
+        <Actions>
+          {others.map(({ id: agentId, name }) => (
+            <Link
+              key={agentId}
+              to="/agents/$agentId/profile"
+              params={{ agentId }}
+              search={{ give: id }}
+              className={cn(buttonVariants({ variant: "outline" }), "max-w-full max-md:h-11")}
+            >
+              <span className="truncate">{m.space_give_to({ name })}</span>
+            </Link>
+          ))}
+        </Actions>
+      )}
+    </Part>
   )
 }
 

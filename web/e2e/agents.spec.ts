@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 
-import { administer, giveModel } from "./admin"
+import { giveModel } from "./admin"
+import { visit } from "./front"
 import { connected, type Step } from "./openrouter"
 
 // Ferney and Voltaire are there and awake, each with a model of its own.
@@ -37,7 +38,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await button(page, "Invite Ferney").click()
   await expect(button(page, "Remove Ferney")).toBeVisible()
 
-  await administer(page, "Voltaire")
+  await visit(page, "Voltaire")
   const save = button(page, "Save")
   await expect(save).toBeDisabled()
   await expect(button(page, "All versions")).toBeHidden()
@@ -69,7 +70,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
 
   // It sees who it is now, and thinks otherwise while the user writes too.
   const other = await context.newPage()
-  await administer(other, "Candide")
+  await visit(other, "Candide")
   await other.getByLabel("Its name").fill("Pangloss")
   provider.willAs(
     "birds/swift-2",
@@ -103,21 +104,20 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
 
 test("one pauses one of two, and has it go on", async ({ page }) => {
   const provider = await connected(page)
-  await administer(page, "Voltaire")
+  await visit(page, "Voltaire")
   await button(page, "Pause").click()
   await button(page, "Pause").click()
   await expect(button(page, "Resume")).toBeVisible()
+  await page.goto("/admin")
   const away = page
     .getByRole("navigation", { name: "Administration" })
     .getByRole("link", { name: "Voltaire" })
   await expect(away).toContainText("Paused")
 
-  // It is folded away on the side, and is still in the room.
+  // It keeps its place on the side, and is still in the room.
   await page.goto("/")
   await expect(row(page, "Ferney")).toHaveAttribute("aria-current", "page")
-  const fold = side(page).getByRole("button", { name: "Paused" })
-  await expect(fold).toHaveText(/1$/)
-  await expect(row(page, "Voltaire")).toHaveCount(0)
+  await expect(row(page, "Voltaire")).toContainText("Paused")
   await row(page, "Who is who?").click()
   await expect(log(page).getByText("You paused Voltaire")).toBeVisible()
   await expect(box(page)).toBeVisible()
@@ -126,10 +126,7 @@ test("one pauses one of two, and has it go on", async ({ page }) => {
   await page.getByRole("button", { name: /^Who is here/ }).click()
   const dialog = page.getByRole("dialog")
   await expect(
-    dialog
-      .getByRole("listitem")
-      .filter({ hasText: "Voltaire" })
-      .getByText("Paused", { exact: true }),
+    dialog.getByRole("listitem").filter({ hasText: "Voltaire" }).getByText("Paused"),
   ).toBeVisible()
   await button(page, "Remove Ferney").click()
   await button(page, "Remove Ferney").click()
@@ -142,17 +139,23 @@ test("one pauses one of two, and has it go on", async ({ page }) => {
   await expect(button(page, "Ferney")).toBeVisible()
   await expect(button(page, "Voltaire")).toHaveCount(0)
 
-  await fold.click()
   await row(page, "Voltaire").click()
   await expect(log(page).getByText("I like my old name better.")).toBeVisible()
   await expect(page.getByText("Voltaire is paused, since")).toBeVisible()
   await expect(box(page)).toHaveCount(0)
+  // It has its page all the same, and there it can go on, too. What it
+  // could not be told of is not offered.
+  await page.getByRole("link", { name: "Voltaire’s page" }).click()
+  await expect(page.getByLabel("Who it is")).toHaveValue("Tends two gardens.\n*Mostly.*")
+  await expect(page.getByRole("region", { name: "Spaces" })).toHaveText("SpacesNone yet")
   provider.willAs("birds/swift-2", say("There you are."))
   await button(page, "Resume").click()
+  await expect(button(page, "Pause")).toBeVisible()
+  await page.getByRole("link", { name: "Back", exact: true }).click()
   await expect(log(page).getByText("There you are.")).toBeVisible()
   expect(provider.shown()).toContain("has you go on. You were paused on")
   await expect(box(page)).toBeVisible()
-  await expect(fold).toHaveCount(0)
+  await expect(row(page, "Voltaire")).not.toContainText("Paused")
   await row(page, "Who is who?").click()
   await expect(log(page).getByText("You resumed Voltaire")).toBeVisible()
   await expect(remains).toHaveCount(0)

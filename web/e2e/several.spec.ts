@@ -196,18 +196,71 @@ for (const [on, width] of [
       await expect(page).toHaveURL(own)
       // oxlint-enable no-await-in-loop
     }
-    // The machine that came with its letter is on a page of its own.
-    await main.getByRole("link", { name: "Exclusive" }).click()
-    await expect(page).toHaveURL(/\/admin\/spaces\/[0-9a-f-]{36}$/)
-    await page.goBack()
+    // What is between the user and the agent is not here.
+    await expect(main.getByRole("link", { name: "Space" })).toHaveCount(0)
+    await expect(main.getByRole("textbox")).toHaveCount(0)
+    await expect(main.getByRole("button", { name: "Pause", exact: true })).toHaveCount(0)
     if (phone) {
       await back.click()
       await expect(page).toHaveURL("/admin")
     } else await expect(back).toBeHidden()
-    // The other has none.
-    await admin(page, "Voltaire").click()
-    await main.getByRole("link", { name: "Spaces" }).click()
+  })
+
+for (const [on, width] of [
+  ["a desktop", 1280],
+  ["a phone", 390],
+] as const)
+  test(`on ${on} the conversation leads to the page of its agent, and that back`, async ({
+    page,
+  }) => {
+    const phone = width < 768
+    await page.setViewportSize({ width, height: 800 })
+    const main = page.getByRole("main")
+    const part = (name: string) => page.getByRole("region", { name, exact: true })
+    const button = (name: string) => page.getByRole("button", { name })
+    const back = page.getByRole("link", { name: "Back", exact: true })
+    await page.goto("/")
+    await row(page, "Ferney").click()
+    const talk = page.url()
+    const way = main.getByRole("link", { name: "Ferney’s page" })
+    expect((await way.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await way.click()
+    await expect(page).toHaveURL(`${talk}/profile`)
+    await expect(page.getByRole("heading", { name: "Ferney", level: 1 })).toBeVisible()
+    if (!phone) await expect(row(page, "Ferney")).toHaveAttribute("aria-current", "page")
+    // It came with a machine, and another cannot have that.
+    const machine = part("Spaces").getByRole("group", { name: "Ferney" })
+    await expect(machine).toContainText("Exclusive · Main Space")
+    await back.click()
+    await expect(page).toHaveURL(talk)
+    if (phone) await back.click()
+
+    await row(page, "Voltaire").click()
+    await main.getByRole("link", { name: "Voltaire’s page" }).click()
+    const own = page.url()
+    await expect(part("Spaces").getByRole("group")).toHaveCount(0)
+    await expect(button("Give it a Space")).toHaveCount(0)
+    await part("Spaces").getByRole("link", { name: "Add a Space" }).click()
     await expect(page).toHaveURL("/admin/spaces")
+    await main.getByRole("link", { name: "Ferney" }).click()
+    await expect(page).toHaveURL(/\/admin\/spaces\/[0-9a-f-]{36}$/)
+    const taken = page.url().split("/").at(-1)
+    await expect(main.getByRole("link", { name: "Give to" })).toHaveCount(0)
+    await main.getByRole("link", { name: "Ferney" }).click()
+    await expect(page).toHaveURL(`${talk}/profile`)
+
+    // An address may ask for anything.
+    for (const give of ["5", "nothing", "00000000-0000-4000-8000-000000000000", taken]) {
+      // oxlint-disable no-await-in-loop -- one page after the other
+      await page.goto(`${own}?give=${give}`)
+      await expect(part("Spaces").getByRole("link", { name: "Add a Space" })).toBeVisible()
+      await expect(button("Give to Voltaire")).toHaveCount(0)
+      // oxlint-enable no-await-in-loop
+    }
+    await part("Messaging").getByRole("link", { name: "None yet" }).click()
+    await expect(page.getByRole("heading", { name: "Voltaire Messaging" })).toBeVisible()
+    await page.goto("/agents/00000000-0000-4000-8000-000000000000/profile")
+    await expect(page.getByText("Nothing at this address")).toBeVisible()
   })
 
 test("there is a model for all, and one for each", async ({ page }) => {
