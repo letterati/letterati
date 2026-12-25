@@ -1,12 +1,10 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
-import { cn } from "cn"
-import { ChevronRight } from "lucide-react"
+import { createFileRoute } from "@tanstack/react-router"
 
 import { api } from "@/lib/agents"
 import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
 import { chime, setSound, useSound } from "@/lib/sound"
-import { Card, Line, lineOf, pressable, Page } from "@/page"
+import { Card, Line, Onward, Page } from "@/page"
 import { m } from "@/paraglide/messages"
 import { locales } from "@/paraglide/runtime"
 import { themeNames } from "@/side"
@@ -70,10 +68,7 @@ function Settings() {
             {m.settings_logout()}
           </Button>
         </Line>
-        <Link to="/admin" className={cn(lineOf, pressable)}>
-          {m.nav_admin()}
-          <ChevronRight className="size-4 text-muted-foreground" />
-        </Link>
+        <Onward to="/admin" label={m.nav_admin()} />
       </Card>
     </Page>
   )

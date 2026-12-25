@@ -139,6 +139,11 @@ export function reason(error: unknown): Reason | undefined {
   return problem && explain(problem)
 }
 
+/** Whether another model may help an agent that got no answer. A provider that
+ * refuses the request itself no longer has this one, or not for such a request;
+ * the rest is about the provider, whatever the model. */
+export const isAboutModel = ({ kind }: ModelProblem) => kind === ModelProblem_Kind.BAD_REQUEST
+
 export function explain({
   kind,
   provider: id,

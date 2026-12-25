@@ -92,11 +92,10 @@ test("the settings lead to the administration, and that leads back", async ({ pa
   }
   if (isMobile) await expect(page).toHaveURL("/admin")
   else await expect(page).toHaveURL("/admin/models")
+  // Nobody is there yet, and so there is only what is there for all.
+  await expect(side.getByRole("heading")).toHaveText(["Shared"])
   await open("Models")
   await expect(page.getByRole("group", { name: "ChatGPT" })).toBeVisible()
-  await back()
-  await open("Memory")
-  await expect(page.getByText("There are no agents yet.")).toBeVisible()
   await back()
   await open("Spaces")
   await expect(page.getByText("A Space is a place for your agents")).toBeVisible()

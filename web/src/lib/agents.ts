@@ -3,7 +3,7 @@ import { createClient } from "@connectrpc/connect"
 import { type Agent, AgentService } from "@rpc/letterati/v1/agents_pb"
 
 import { listen, transport } from "./core"
-import { type Draft, hasDraft, pen, settleDrafts } from "./draft"
+import { type Draft, settleDrafts } from "./draft"
 import { keep, recall } from "./preference"
 import { store } from "./store"
 import { settleWords } from "./words"
@@ -39,11 +39,7 @@ export const write = (letter: Parameters<typeof api.writeFirstLetter>[0]) =>
 
 /** Gives an agent a model of its own, or the default again. */
 export const setModel = (agentId: string, model: Draft["model"]) =>
-  known(async () => {
-    await api.setModel({ agentId, model })
-    // A letter that came back goes with what was chosen last.
-    if (hasDraft(agentId)) pen(agentId, { model })
-  })
+  known(() => api.setModel({ agentId, model }))
 
 /** Makes an agent somebody else, from a version of it on. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))

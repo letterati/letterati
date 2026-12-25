@@ -1,47 +1,65 @@
+import { Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import {
-  AlarmClock,
-  ArrowLeft,
-  Box,
-  HardDrive,
-  MessageCircle,
-  NotebookText,
-  Server,
-  UsersRound,
-} from "lucide-react"
+import { ArrowLeft, Box, HardDrive, Server } from "lucide-react"
+import type { ReactNode } from "react"
 
+import { useAgents } from "@/lib/agents"
 import { m } from "@/paraglide/messages"
 import { row, SideOf } from "@/side"
 
-const pages = [
-  { to: "/admin/agents", icon: UsersRound, name: m.agents_title },
+const shared = [
   { to: "/admin/models", icon: Box, name: m.models_title },
-  { to: "/admin/memory", icon: NotebookText, name: m.memory_title },
-  { to: "/admin/reminders", icon: AlarmClock, name: m.reminders_title },
-  { to: "/admin/im", icon: MessageCircle, name: m.im_title },
   { to: "/admin/spaces", icon: HardDrive, name: m.spaces_title },
   { to: "/admin/core", icon: Server, name: m.core_title },
 ] as const
 
-export const AdminSide = () => (
-  <SideOf
-    label={m.nav_admin()}
-    footer={
-      <Link to="/" className={cn(row, "flex-1")}>
-        <ArrowLeft className="size-4.25 text-muted-foreground" />
-        <span className="truncate">{m.nav_front()}</span>
-      </Link>
-    }
-  >
-    <h2 className="label px-2 pb-1.5 text-muted-foreground">{m.nav_admin()}</h2>
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-px">
-      {pages.map(({ to, icon: Icon, name }) => (
-        <Link key={to} to={to} className={row}>
-          <Icon className="size-4.25 text-muted-foreground" />
-          <span className="truncate">{name()}</span>
+/** First each agent, with all that is its own, and then what is there for all
+ * of them. */
+export function AdminSide() {
+  const agents = useAgents()
+  return (
+    <SideOf
+      label={m.nav_admin()}
+      footer={
+        <Link to="/" className={cn(row, "flex-1")}>
+          <ArrowLeft className="size-4.25 text-muted-foreground" />
+          <span className="truncate">{m.nav_front()}</span>
         </Link>
-      ))}
-    </div>
-  </SideOf>
+      }
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {!!agents?.length && (
+          <Group title={m.agents_title()}>
+            {agents.map(({ id, name, hue, dormantSince }) => (
+              <Link key={id} to="/admin/agents/$agentId" params={{ agentId: id }} className={row}>
+                <Seal name={name} hue={hue} size={24} />
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                {dormantSince && (
+                  <span className="caption shrink-0 text-muted-foreground">{m.agent_parted()}</span>
+                )}
+              </Link>
+            ))}
+          </Group>
+        )}
+        <Group title={m.nav_shared()}>
+          {shared.map(({ to, icon: Icon, name }) => (
+            <Link key={to} to={to} className={row}>
+              <span className="grid size-6 shrink-0 place-items-center text-muted-foreground">
+                <Icon className="size-4.25" />
+              </span>
+              <span className="truncate">{name()}</span>
+            </Link>
+          ))}
+        </Group>
+      </div>
+    </SideOf>
+  )
+}
+
+const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section aria-label={title} className="grid grid-cols-[minmax(0,1fr)] gap-px">
+    <h2 className="label flex h-8 items-center pl-2 text-muted-foreground">{title}</h2>
+    {children}
+  </section>
 )

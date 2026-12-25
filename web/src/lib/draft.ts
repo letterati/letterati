@@ -109,8 +109,6 @@ export const useNext = () => drafts.use().next
  * something else. */
 export const useDraft = (id: string): Draft | undefined => drafts.use().letters[id]
 
-export const hasDraft = (id: string) => id in drafts.get().letters
-
 export const pen = (id: string, change: Partial<Draft>) =>
   drafts.change((now) => ({
     ...now,

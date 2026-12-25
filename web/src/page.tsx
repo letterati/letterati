@@ -1,6 +1,6 @@
 import { Link, type LinkProps } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ChevronRight } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { m } from "@/paraglide/messages"
@@ -77,4 +77,19 @@ export const Line = ({
     </span>
     {children}
   </div>
+)
+
+/** A line that leads to another page, with what there is to say of that. */
+export const Onward = ({
+  label,
+  children,
+  ...to
+}: Pick<LinkProps, "to" | "params"> & { label: string; children?: ReactNode }) => (
+  <Link {...to} className={cn(lineOf, pressable, "flex-nowrap")}>
+    <span className="shrink-0">{label}</span>
+    <span className="flex min-w-0 items-center gap-2.5 text-muted-foreground">
+      <span className="truncate">{children}</span>
+      <ChevronRight className="size-4 shrink-0" />
+    </span>
+  </Link>
 )
