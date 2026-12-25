@@ -480,13 +480,20 @@ Go on.`; got != want {
 	for range 40 {
 		much = append(much, rooms.Line{By: "Ada", Text: "x"})
 	}
-	if got := CodingHeard("en", much, said, none, RecallsAll); strings.Count(got, "[Ada]") != maxBefore || !strings.Contains(got, "room_history has the rest") {
+	if got := CodingHeard("en", much, said, none, RecallsAll); strings.Count(got, "[Ada]") != maxBefore || !strings.Contains(got, "; 20 earlier messages are left out, and room_history has them.") || strings.Contains(got, "not all of it") {
+		t.Errorf("%s", got)
+	}
+	if got := CodingHeard("zh-Hans", much[:21], said, none, RecallsAll); !strings.Contains(got, "更早还有 1 条没有放进来") {
+		t.Errorf("%s", got)
+	}
+	// How many there are of what is told again, nobody has counted.
+	if got := CodingHeard("en", much, said, none, RecallsLost); strings.Count(got, "[Ada]") != maxBefore || strings.Contains(got, "20 earlier") || !strings.Contains(got, "room_history has the rest") {
 		t.Errorf("%s", got)
 	}
 	for i := range much {
 		much[i].Text = strings.Repeat("字", 2_000)
 	}
-	if got := CodingHeard("en", much, said, none, RecallsAll); strings.Count(got, "[Ada]") != 3 || !strings.Contains(got, "字…\n") {
+	if got := CodingHeard("en", much, said, none, RecallsAll); strings.Count(got, "[Ada]") != 3 || !strings.Contains(got, "字…\n") || !strings.Contains(got, "; 37 earlier") {
 		t.Errorf("%d", strings.Count(got, "[Ada]"))
 	}
 }

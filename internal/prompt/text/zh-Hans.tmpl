@@ -508,6 +508,8 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "towards"}}{{if .All}} → 所有人{{else if .To}} → {{join .To "、"}}{{end}}{{end}}
 {{define "nudge"}}[{{.When}}：{{.Line.By}}拍了拍你，没有说什么，是请你看看这里之前说过、你还没看到的话。有要你做的就去做，有要说的就说。没有的话就直接结束，什么也不写。]{{end}}
 
+{{define "room_piled"}}更早还有 {{.Room.Size}} 条别人之间说的话没有放进来。要看就用 room_history 读，before 写成 {{.Room.Page.Before}}。{{end}}
+
 {{define "room/message"}}[{{.When}}，{{.Line.By}}{{template "towards" .Line}}]{{if .Line.Turn}}
 [{{template "turn_brief" .Line.Turn}}]{{end}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}
@@ -812,7 +814,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{end}}
 [以上是之前的。下面是用户现在说的]
 {{.Text}}{{end}}
-{{define "coding_heard"}}{{if .Room.Page.Lines}}{{if eq .Room.Say "came"}}[你刚来到这个聊天室。下面是这里最后说过的话，按时间排列，更早的在 room_history 里。{{else if .Room.Say}}[你以前在这个聊天室里工作过，但你自己的那份记录已经没有了。下面是这里最后说过的话，按时间排列。{{else}}[上次有人对你说话以后，聊天室里说过下面这些，按时间排列。{{if ne .Line.Kind "nudge"}}写在这里是让你知道，不用你做什么。{{end}}{{end}}{{if .Room.Page.Cut}}这里不是全部，以 … 结尾的是截短的，其余的在 room_history 里。{{end}}]
+{{define "coding_heard"}}{{if .Room.Page.Lines}}{{if eq .Room.Say "came"}}[你刚来到这个聊天室。下面是这里最后说过的话，按时间排列，更早的在 room_history 里。{{else if .Room.Say}}[你以前在这个聊天室里工作过，但你自己的那份记录已经没有了。下面是这里最后说过的话，按时间排列。{{else}}[上次有人对你说话以后，聊天室里说过下面这些，按时间排列。{{if ne .Line.Kind "nudge"}}写在这里是让你知道，不用你做什么。{{end}}{{end}}{{with .Room.Size}}这里是最近的，更早还有 {{.}} 条没有放进来，在 room_history 里。{{end}}{{if .Room.Page.Cut}}这里不是全部，以 … 结尾的是截短的，其余的在 room_history 里。{{end}}]
 {{range .Lines}}
 [{{template "coding_who" .}}]{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}

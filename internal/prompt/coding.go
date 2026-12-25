@@ -87,7 +87,10 @@ func CodingHeard(language string, before []rooms.Line, said rooms.Line, sent [][
 			r, res.Page.Cut = append(slices.Clip(r[:maxSaid]), '…'), true
 		}
 		if size += len(r); len(res.Page.Lines) == maxBefore || size > maxAround {
-			res.Page.Cut = true
+			// Of what is told again there may be more than was looked up.
+			if res.Size = len(before) - len(res.Page.Lines); recalls != RecallsAll {
+				res.Size, res.Page.Cut = 0, true
+			}
 			break
 		}
 		l.Text = string(r)

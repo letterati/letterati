@@ -9,6 +9,33 @@ const together = 400
 
 const still = matchMedia("(prefers-reduced-motion: reduce)")
 
+/** What a click on a portrait does. The second of two, or a key, nudges, and the
+ * portrait shakes; one alone does `once`, since it is easily made by mistake. */
+export function useNudge(nudge: () => void, once?: () => void) {
+  const last = useRef(-Infinity)
+  return ({ detail, timeStamp, currentTarget }: MouseEvent<HTMLElement>) => {
+    // A key has no second click that would come by itself.
+    if (detail > 0 && timeStamp - last.current > together) {
+      last.current = timeStamp
+      once?.()
+      return
+    }
+    last.current = -Infinity
+    nudge()
+    if (still.matches) return
+    // It is in what is clicked, or lies below it.
+    const face =
+      currentTarget.querySelector(".lt-seal") ??
+      currentTarget.parentElement!.querySelector(".lt-seal")
+    face?.animate(
+      ["none", "translateY(2px) rotate(-9deg)", "rotate(7deg)", "rotate(-4deg)", "none"].map(
+        (transform) => ({ transform }),
+      ),
+      { duration: 420, easing: "ease-out" },
+    )
+  }
+}
+
 /** Lies over the portrait beside what somebody said, in a box that is
  * `relative` and begins with that portrait: two clicks nudge them. One does
  * nothing, since it is easily made by mistake. */
@@ -24,25 +51,11 @@ export function Nudge({
   reached: boolean
   className?: string
 }) {
-  const last = useRef(-Infinity)
   const [failed, setFailed] = useState(false)
-  function click({ detail, timeStamp, currentTarget }: MouseEvent<HTMLElement>) {
-    // A key has no second click that would come by itself.
-    if (detail > 0 && timeStamp - last.current > together) {
-      last.current = timeStamp
-      return
-    }
-    last.current = -Infinity
+  const click = useNudge(() => {
     setFailed(false)
     nudge(who.id).catch(() => setFailed(true))
-    if (!still.matches)
-      currentTarget.parentElement!.querySelector(".lt-seal")?.animate(
-        ["none", "translateY(2px) rotate(-9deg)", "rotate(7deg)", "rotate(-4deg)", "none"].map(
-          (transform) => ({ transform }),
-        ),
-        { duration: 420, easing: "ease-out" },
-      )
-  }
+  })
   return (
     <>
       <button

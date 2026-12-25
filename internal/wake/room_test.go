@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -807,6 +808,64 @@ func TestANudge(t *testing.T) {
 	}
 }
 
+// Of much that others have said to each other, whoever wakes is shown the latest
+// and told how many came before, which it can read. What was for it is always
+// there, even when the room was stopped before it saw that.
+func TestMuchHasPiledUp(t *testing.T) {
+	for name, c := range map[string]struct {
+		said, shown int
+		text        string
+	}{
+		"many": {said: 60, shown: 50},
+		"long": {said: 4, shown: 2, text: strings.Repeat("x", 12_000)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHouse(t, "Ada", "Bea")
+			room := h.open("Which colour?", "Ada", "Bea")
+			h.passed()
+			n := len(h.asked("Bea"))
+			h.tells(room, "For Bea.", "Bea")
+			if err := h.rooms.Stop(t.Context(), room); err != nil {
+				t.Fatal(err)
+			}
+			h.passed()
+			for i := range c.said {
+				h.tells(room, fmt.Sprintf("Note %d.%s", i+1, c.text), "Ada")
+			}
+			h.passed()
+			if got := h.asked("Bea")[n:]; len(got) > 0 {
+				t.Fatalf("Bea woke %d times", len(got))
+			}
+			left := c.said - c.shown
+			before := h.count(fmt.Sprintf("SELECT id FROM events WHERE payload->>'text' LIKE 'Note %d.%%'", left+1))
+			h.mind("Bea", "room: nudged you", history(map[string]any{"before": before, "turn": nil}))
+			h.nudges(room, "Bea")
+			h.passed()
+			asked := h.asked("Bea")[n:]
+			if len(asked) != 2 {
+				t.Fatalf("Bea was asked %d times", len(asked))
+			}
+			got := all(asked[0])
+			if strings.Contains(got, "]\nWhich colour?") || strings.Contains(got, fmt.Sprintf("Note %d.", left)) || strings.Count(got, "Note ") != c.shown {
+				t.Errorf("%d are shown: %s", strings.Count(got, "Note "), tail(got))
+			}
+			// The one the room was opened with is left out as well.
+			if want := fmt.Sprintf("%d earlier messages that others said to each other here are left out. To read them, use room_history with before = %d.", left+1, before); strings.Count(got, want) != 1 {
+				t.Errorf("she is not told %q: %s", want, tail(got))
+			}
+			if !strings.Contains(got, "Kim → you]\nFor Bea.") {
+				t.Errorf("what was for her is not there: %s", tail(got))
+			}
+			if got := last(asked[1]); !strings.Contains(got, fmt.Sprintf("Note %d.", left)) || strings.Contains(got, fmt.Sprintf("Note %d.", left+1)) {
+				t.Errorf("she looks it up and finds %s", tail(got))
+			}
+			if n := h.count("SELECT count(*) FROM deliveries WHERE state = 'pending'"); n != 0 {
+				t.Errorf("%d are still to be seen", n)
+			}
+		})
+	}
+}
+
 // Whenever the core is killed after a nudge, it is there once.
 func TestACoreIsKilledAfterANudge(t *testing.T) {
 	const kills = 12
@@ -859,4 +918,10 @@ func TestACoreIsKilledAfterANudge(t *testing.T) {
 			t.Errorf("there are more than %d transactions", kills)
 		}
 	})
+}
+
+// tail is the end of what a model was shown, without what is long.
+func tail(s string) string {
+	s = regexp.MustCompile("x{100,}").ReplaceAllString(s, "x…")
+	return s[max(0, len(s)-4_000):]
 }
