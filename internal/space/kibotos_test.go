@@ -833,8 +833,10 @@ func TestAStreamThatBreaks(t *testing.T) {
 			breaking.Go(func() {
 				for broken.Err() == nil {
 					time.Sleep(400 * time.Millisecond)
+					f.Cloud.Mend() // what nobody met does not add up
 					breaks(f)
 				}
+				f.Cloud.Mend()
 			})
 			var printed string
 			var both sync.WaitGroup

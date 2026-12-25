@@ -696,7 +696,7 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 		} else if !now.Before(w.answerBy) {
 			// Only once all is read that it printed.
 			asking, asked := context.WithTimeout(ctx, callWithin)
-			p, err := w.as.Process(asking, in, w.loaded)
+			p, err := w.as.Quietly().Process(asking, in, w.loaded)
 			asked()
 			if over = err == nil && p.OutputBytes <= w.offset; !over {
 				w.answerBy = w.Clock.Now().Add(patience)
@@ -776,11 +776,12 @@ func (w *worker) errors(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
 	path, _ := space.KeptWith(c.ProcessID, "errors")
-	f, err := w.as.Stat(ctx, *c.SpaceID, path)
+	as := w.as.Quietly() // no reason for its machine to go on
+	f, err := as.Stat(ctx, *c.SpaceID, path)
 	if err != nil {
 		return ""
 	}
-	_, r, err := w.as.OpenFile(ctx, *c.SpaceID, path, max(0, f.Size-errorsKept), errorsKept)
+	_, r, err := as.OpenFile(ctx, *c.SpaceID, path, max(0, f.Size-errorsKept), errorsKept)
 	if err != nil {
 		return ""
 	}
