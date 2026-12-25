@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -25,28 +26,24 @@ import (
 // Nothing is written down of a model that failed, so a core that is killed in between
 // asks again and has done nothing twice.
 func (w *wake) serve(do func() error) error {
-	line, err := w.r.Line(w.ctx, w.agent.ID)
-	if err != nil {
-		return err
-	}
-	if main := line[0]; !main.Same(w.main) {
-		w.main, w.served, w.absent = main, llm.Target{}, nil // the user chose another
-	}
-	if w.main.Provider == "" {
-		w.absent = &llm.Error{Kind: llm.KindNotConnected}
-	}
-	line = slices.DeleteFunc(line, func(t llm.Target) bool { return t.Provider == "" })
-	if i := slices.IndexFunc(line, w.served.Same); i > 0 {
-		line = slices.Concat(line[i:i+1], line[:i], line[i+1:])
-	}
-
-	down := map[string]bool{} // the providers of which none can be asked, as was found just now
-	for _, t := range w.reachable(line) {
-		if down[t.Provider] {
-			continue
+	asked := map[string]bool{} // by model, or by provider where none of its can be asked
+	var last *llm.Error
+	for allDown := false; ; {
+		// Read again each time: a call may take minutes to fail, and what the user has
+		// taken out of the list meanwhile must not be asked any more.
+		line, err := w.line()
+		if err != nil {
+			return err
+		}
+		t, well := w.next(line, asked)
+		// To ask one that is known to be in trouble is better than to do nothing.
+		allDown = allDown || len(asked) == 0 && !well
+		if t.Provider == "" || !well && !allDown {
+			// What the user has to know is what became of the main one.
+			return cmp.Or(w.absent, last)
 		}
 		w.use(t)
-		err := do()
+		err = do()
 		if err == nil {
 			w.r.Outages.Worked(t)
 			w.served = t
@@ -56,49 +53,60 @@ func (w *wake) serve(do func() error) error {
 		if !ok {
 			return err
 		}
-		main := t.Same(w.main)
-		if main {
+		if last = e; t.Same(w.main) {
 			w.absent = e
 		}
+		if len(line) > 1 {
+			w.r.Log.Warn("a model of several failed", "agent", w.agent.ID, "model", t.String(), "err", err)
+		}
 		if !e.Elsewhere() {
-			if !main {
-				w.r.Log.Warn("a backup model refused a request", "agent", w.agent.ID, "model", t.String(), "err", err)
-				return w.absent // what the user has to know is what became of the first
-			}
-			return err
+			return cmp.Or(w.absent, last)
 		}
 		w.r.Outages.Failed(t, e)
-		down[t.Provider] = e.Kind.OfProvider()
-		if len(line) > 1 {
-			w.r.Log.Warn("a model cannot be asked", "agent", w.agent.ID, "model", t.String(), "err", err)
+		asked[t.String()] = true
+		if e.Kind.OfProvider() {
+			asked[t.Provider] = true
 		}
 	}
-	return w.absent
 }
 
-// reachable are those of a line that are not known to be in trouble. When all are, it is
-// all of them, and first those that may be well again the soonest: to ask is better
-// than to do nothing.
-func (w *wake) reachable(line []llm.Target) []llm.Target {
-	var out []llm.Target
-	until := map[string]int64{}
-	for _, t := range line {
-		trouble, is := w.r.Outages.Of(t)
-		if !is {
-			out = append(out, t)
+// line reads whom the user lets the agent ask, in the order in which that is done now.
+func (w *wake) line() ([]llm.Target, error) {
+	line, err := w.r.Line(w.ctx, w.agent.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !line[0].Same(w.main) { // the user chose another
+		w.main, w.served, w.absent = line[0], llm.Target{}, nil
+	}
+	if w.main.Provider == "" {
+		w.absent, line = &llm.Error{Kind: llm.KindNotConnected}, line[1:]
+	} else if trouble, is := w.r.Outages.Of(w.main); is {
+		w.absent = trouble.Err
+	}
+	if i := slices.IndexFunc(line, w.served.Same); i > 0 {
+		line = slices.Concat(line[i:i+1], line[:i], line[i+1:])
+	}
+	return line, nil
+}
+
+// next is the first of those not asked yet that is not known to be in trouble. When all
+// are, it is the one that may be asked again the soonest, and not well.
+func (w *wake) next(line []llm.Target, asked map[string]bool) (t llm.Target, well bool) {
+	var soonest time.Time
+	for _, one := range line {
+		if asked[one.String()] || asked[one.Provider] {
 			continue
 		}
-		until[t.String()] = trouble.Until.UnixNano()
-		if t.Same(w.main) {
-			w.absent = trouble.Err
+		trouble, is := w.r.Outages.Of(one)
+		if !is {
+			return one, true
+		}
+		if t.Provider == "" || trouble.Until.Before(soonest) {
+			t, soonest = one, trouble.Until
 		}
 	}
-	if len(out) > 0 {
-		return out
-	}
-	return slices.SortedStableFunc(slices.Values(line), func(a, b llm.Target) int {
-		return cmp.Compare(until[a.String()], until[b.String()])
-	})
+	return t, false
 }
 
 // insteadOf is the model that the one in use answers for; nil when it is the main one.
