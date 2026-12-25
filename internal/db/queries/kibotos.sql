@@ -13,7 +13,8 @@ DELETE FROM kibotos_account;
 SELECT (SELECT count(*) FROM spaces WHERE kind = 'kibotos') AS spaces, (SELECT count(*) FROM leaving_workspaces) AS leaving;
 
 -- name: GetFirstMachine :one
-SELECT first_machine FROM installation;
+-- A container until something else is chosen.
+SELECT COALESCE((SELECT first_machine FROM installation), 'container')::text;
 
 -- name: SetFirstMachine :exec
 UPDATE installation SET first_machine = @first_machine;

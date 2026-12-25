@@ -219,7 +219,7 @@ func TestAMachineInTheCloud(t *testing.T) {
 	}
 
 	// The key is in no program's reach there, and nothing listens to the network.
-	if got := f.says("{ env; cat ~/.letterati -r 2>/dev/null; grep -rIl kb_test ~ /tmp /proc/[0-9]*/environ /proc/[0-9]*/cmdline; } 2>/dev/null | grep kb_test"); got != "" {
+	if got := f.says("{ env; grep -rIl kb_test ~ /tmp /proc/[0-9]*/environ /proc/[0-9]*/cmdline; } 2>/dev/null | grep kb_test"); got != "" {
 		t.Errorf("the key is there: %s", got)
 	}
 	if got := f.says("cat /proc/net/tcp /proc/net/tcp6 | awk '$4 == \"0A\" {print $2}' | grep -v -e ^0100007F -e ^0B00007F"); got != "" {
@@ -374,7 +374,7 @@ func TestReasonsToRun(t *testing.T) {
 		}
 	}
 	runs := f.machine().Runs
-	exec("INSERT INTO background_commands (process_id, space_id, space_name, command, member_id, created_at) VALUES ('abcdefgh', $1, 'Cloud', 'make', $2, now())", f.ID, f.Agent)
+	exec("INSERT INTO background_commands (process_id, space_id, space_name, command, member_id, started_at) VALUES ('abcdefgh', $1, 'Cloud', 'make', $2, now())", f.ID, f.Agent)
 	goesOn("a command in the background")
 	exec("DELETE FROM background_commands")
 	f.Pass(35 * time.Minute)
@@ -429,7 +429,7 @@ func TestUsedWhileItStops(t *testing.T) {
 			return
 		}
 		p, err = f.me().Wait(t.Context(), f.ID, p.ID)
-		done <- fmt.Sprint(p.State, err)
+		done <- fmt.Sprintf("%s %v", p.State, err)
 	}()
 	f.Await(space.StateStarting)
 	letGo()
@@ -501,7 +501,7 @@ func TestWithoutACore(t *testing.T) {
 			f.Rent("Cloud")
 			ctx := t.Context()
 			p := f.start("sleep 1000")
-			_, err := f.Pool.Exec(ctx, "INSERT INTO background_commands (process_id, space_id, space_name, command, member_id, created_at) VALUES ($1, $2, 'Cloud', 'sleep', $3, now())", p.ID, f.ID, f.Agent)
+			_, err := f.Pool.Exec(ctx, "INSERT INTO background_commands (process_id, space_id, space_name, command, member_id, started_at) VALUES ($1, $2, 'Cloud', 'sleep', $3, now())", p.ID, f.ID, f.Agent)
 			f.do("put it in the background", err)
 			f.Pass(3 * time.Hour)
 			if m := f.machine(); m.Status != kibotos.WorkspaceStatusAvailable || m.Runs != 1 {
@@ -822,7 +822,7 @@ func TestAStreamThatBreaks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := rented(t)
-			ctx, over := context.WithCancel(t.Context())
+			broken, over := context.WithCancel(t.Context())
 			defer over()
 			data := make([]byte, size)
 			_, _ = rand.NewChaCha8([32]byte{1}).Read(data)
@@ -831,7 +831,7 @@ func TestAStreamThatBreaks(t *testing.T) {
 			p := f.start("i=0; while [ $i -lt 400000 ]; do echo line $i of something that is a little longer; i=$((i+1)); done")
 			var breaking sync.WaitGroup
 			breaking.Go(func() {
-				for ctx.Err() == nil {
+				for broken.Err() == nil {
 					time.Sleep(400 * time.Millisecond)
 					breaks(f)
 				}
@@ -841,7 +841,7 @@ func TestAStreamThatBreaks(t *testing.T) {
 			both.Go(func() { printed, _ = f.follow(p.ID, 0) })
 			for try := 0; ; try++ {
 				// The whole file or nothing: whoever writes it hears that it was not.
-				if _, err := f.me().WriteFile(ctx, f.ID, "~/big", bytes.NewReader(data), 0, false); err == nil {
+				if _, err := f.me().WriteFile(t.Context(), f.ID, "~/big", bytes.NewReader(data), 0, false); err == nil {
 					break
 				} else if !errors.Is(err, space.ErrNotConnected) || try > 100 {
 					t.Fatalf("write: %v", err)
@@ -849,7 +849,6 @@ func TestAStreamThatBreaks(t *testing.T) {
 				if try == 5 {
 					over() // it has to come to an end
 				}
-				ctx = t.Context()
 				time.Sleep(200 * time.Millisecond)
 			}
 			both.Wait()

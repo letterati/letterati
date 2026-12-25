@@ -161,26 +161,18 @@ func (m *Manager) SetAccount(ctx context.Context, key string) error {
 	return m.lookAtWorkspaces(ctx)
 }
 
-// sameAccount returns the id of the account there is, when a key finds a machine of
-// that, and a new one otherwise.
+// sameAccount returns the id of the account that a key is of, when it finds a
+// machine of one there was, and a new one otherwise. Kibotos does not say whose a key
+// is, so that a machine is all there is to tell it by.
 func (m *Manager) sameAccount(ctx context.Context, c *kibotos.Client) (uuid.UUID, error) {
 	q := dbq.New(m.o.Pool)
-	now, err := q.GetKibotosAccount(ctx)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.New(), nil
-	}
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("read the account with Kibotos Cloud: %w", err)
-	}
-	var known []string
+	known := map[string]uuid.UUID{}
 	left, err := q.ListLeavingWorkspaces(ctx)
 	if err != nil {
 		return uuid.Nil, err
 	}
 	for _, l := range left {
-		if l.AccountID == now.ID {
-			known = append(known, l.WorkspaceID)
-		}
+		known[l.WorkspaceID] = l.AccountID
 	}
 	rows, err := q.ListSpaces(ctx)
 	if err != nil {
@@ -189,16 +181,14 @@ func (m *Manager) sameAccount(ctx context.Context, c *kibotos.Client) (uuid.UUID
 	for _, row := range rows {
 		if c, err := decode(row); err != nil {
 			return uuid.Nil, err
-		} else if c.Kibotos != nil && c.Kibotos.Account == now.ID {
-			known = append(known, c.Kibotos.ID)
+		} else if c.Kibotos != nil {
+			known[c.Kibotos.ID] = c.Kibotos.Account
 		}
 	}
-	for _, id := range known {
-		if id == "" {
-			continue
-		}
+	delete(known, "") // of these nobody knows a machine
+	for id, account := range known {
 		if _, err := c.Workspaces.Get(ctx, id); err == nil {
-			return now.ID, nil
+			return account, nil
 		} else if !kibotos.IsNotFound(err) {
 			return uuid.Nil, accountError(err, ErrAccountRead)
 		}
@@ -312,6 +302,8 @@ func cloudProblem(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, kibotos.ErrWorkspaceRestarted):
+		kind = ProblemLost
 	case errors.Is(err, ErrAccountKey), errors.Is(err, ErrNoAccount), kibotos.IsUnauthenticated(err):
 		kind = ProblemAPIKey
 	case kibotos.HasCode(err, "quota_exceeded", "organization_suspended"), kibotos.HasCode(err, "resource_exhausted") && !kibotos.IsRetryable(err):
@@ -322,8 +314,6 @@ func cloudProblem(err error) error {
 		kind = ProblemPermission
 	case kibotos.IsRateLimited(err), kibotos.IsConnectionError(err), kibotos.IsWaitTimeout(err), kibotos.IsRetryable(err):
 		kind = ProblemCloud
-	case errors.Is(err, kibotos.ErrWorkspaceRestarted):
-		kind = ProblemLost
 	}
 	if _, ok := errors.AsType[*kibotos.APIError](err); !ok && kind == ProblemFailed {
 		return err // not Kibotos', or it says itself what it is

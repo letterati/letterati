@@ -58,14 +58,15 @@ func (q *Queries) ForgetLeavingWorkspace(ctx context.Context, spaceID uuid.UUID)
 }
 
 const getFirstMachine = `-- name: GetFirstMachine :one
-SELECT first_machine FROM installation
+SELECT COALESCE((SELECT first_machine FROM installation), 'container')::text
 `
 
+// A container until something else is chosen.
 func (q *Queries) GetFirstMachine(ctx context.Context) (string, error) {
 	row := q.db.QueryRow(ctx, getFirstMachine)
-	var first_machine string
-	err := row.Scan(&first_machine)
-	return first_machine, err
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const getKibotosAccount = `-- name: GetKibotosAccount :one

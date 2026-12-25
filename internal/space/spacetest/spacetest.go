@@ -211,6 +211,9 @@ func InCloud(t *testing.T) *Fixture {
 		}
 	}()
 	f.Agent = f.NewAgent()
+	if _, err := f.Pool.Exec(t.Context(), "INSERT INTO installation (created_at) VALUES (now())"); err != nil {
+		t.Fatal(err)
+	}
 	f.Core(0)
 	if err := f.SetAccount(t.Context(), f.Key); err != nil {
 		t.Fatal(err)
@@ -236,11 +239,15 @@ func (f *Fixture) Rent(name string) space.Space {
 // that machines stop: it is given the time it needs for that.
 func (f *Fixture) Pass(d time.Duration) {
 	f.T.Helper()
-	for ; d > 0; d -= time.Minute {
-		f.Moving.Advance(min(d, time.Minute))
-		for deadline := time.Now().Add(20 * time.Second); f.Cloud.Late() && time.Now().Before(deadline); {
+	for d > 0 {
+		step := min(d, time.Minute)
+		if f.Cloud.Late() {
+			// Slowly, for the core waits by this clock, too.
+			step = min(d, 100*time.Millisecond)
 			time.Sleep(5 * time.Millisecond)
 		}
+		f.Moving.Advance(step)
+		d -= step
 	}
 }
 

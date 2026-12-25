@@ -486,6 +486,19 @@ func (m *Manager) bring(ctx context.Context, id uuid.UUID, mc *machine, c worksp
 	if err != nil || w == nil {
 		return nil, err
 	}
+	// asked is what follows from an answer. That a machine is not in the state for
+	// something is often said of what was done already, when the answer to that got
+	// lost: then it goes on from what it is now.
+	asked := func(err error) error {
+		if !kibotos.IsInvalidState(err) {
+			return cloudProblem(err)
+		}
+		was := w.Status
+		if e := w.Refresh(ctx); e != nil || w.Status == was {
+			return problem(ProblemCloud, err)
+		}
+		return nil
+	}
 	for started := false; ; {
 		runs := w.Status == kibotos.WorkspaceStatusAvailable
 		still := w.Status == kibotos.WorkspaceStatusStopped || w.Status == kibotos.WorkspaceStatusFailed
@@ -516,8 +529,8 @@ func (m *Manager) bring(ctx context.Context, id uuid.UUID, mc *machine, c worksp
 			m.setIn(ctx, mc, begins)
 			// Until when it runs is the organisation's usual time, which is an hour
 			// at the most.
-			if err := w.Start(ctx, kibotos.WithoutWait()); err != nil {
-				return nil, cloudProblem(err)
+			if err := asked(w.Start(ctx, kibotos.WithoutWait())); err != nil {
+				return nil, err
 			}
 			started = true
 		case still:
@@ -537,8 +550,8 @@ func (m *Manager) bring(ctx context.Context, id uuid.UUID, mc *machine, c worksp
 			}
 			return m.enter(ctx, id, mc, w)
 		case runs:
-			if err := w.Stop(ctx, kibotos.WithoutWait()); err != nil {
-				return nil, cloudProblem(err)
+			if err := asked(w.Stop(ctx, kibotos.WithoutWait())); err != nil {
+				return nil, err
 			}
 		default:
 			if !c.Ready && !off {
@@ -803,6 +816,8 @@ func (a *workspaceAccess) goesOn(ctx context.Context) bool {
 func (a *workspaceAccess) putOff(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, askWithin)
 	defer cancel()
+	// From before it is asked: however long the answer takes, that time counts.
+	now := a.m.o.Clock.Now()
 	var err error
 	for {
 		err = a.w.SetTimeout(ctx, kibotos.Timeout{Seconds: int(a.longest / time.Second), Action: kibotos.TimeoutActionStop})
@@ -812,7 +827,6 @@ func (a *workspaceAccess) putOff(ctx context.Context) {
 		}
 		a.longest /= 2
 	}
-	now := a.m.o.Clock.Now()
 	if err == nil {
 		a.putOffAt = now.Add(a.longest / 3)
 		return
