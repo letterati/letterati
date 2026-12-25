@@ -1,0 +1,393 @@
+package wake_test
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/timeline"
+)
+
+// What internal/timeline reads back is held here to what a runner really writes.
+
+// trace is what an agent did in a conversation, the first wake first: what it woke
+// for, how that stands, and the kinds of its entries. A call without a result is
+// "open", and one that failed "failed".
+func (w *world) trace(agent, conversation uuid.UUID) string {
+	w.t.Helper()
+	p, err := timeline.Read(w.t.Context(), w.pool, timeline.Query{Agent: agent, Conversation: conversation, Most: 1000, Now: w.clock.Now()})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	var out []string
+	for _, k := range slices.Backward(p.Wakes) {
+		var in []string
+		steps := 0
+		for _, one := range slices.Backward(p.Traces) {
+			if one.Wake != k.Seq {
+				continue
+			}
+			kind := one.Kind
+			if one.Kind == timeline.KindResult {
+				var r timeline.Result
+				if err := one.Decode(&r); err != nil {
+					w.t.Fatal(err)
+				}
+				if kind = one.Call.Name; r.Error {
+					kind += " failed"
+				}
+			}
+			in = append(in, kind)
+			if one.Kind == timeline.KindStep {
+				steps++
+			}
+			for range one.Open {
+				in = append(in, "open")
+			}
+		}
+		if steps != k.Steps {
+			w.t.Errorf("wake %d has %d steps and tells of %d", k.Seq, steps, k.Steps)
+		}
+		why := "nothing"
+		if k.Why != nil {
+			why = k.Why.Kind
+		}
+		out = append(out, why+" "+k.State+": "+strings.Join(in, ", "))
+	}
+	return strings.Join(out, "\n")
+}
+
+func (w *world) traces(what, agent string, id, conversation uuid.UUID, want ...string) {
+	w.t.Helper()
+	if got := w.trace(id, conversation); got != strings.Join(want, "\n") {
+		w.t.Errorf("%s, %s went through\n%s\nand not\n%s", what, agent, got, strings.Join(want, "\n"))
+	}
+}
+
+func cutOff(context.Context, llm.Request) (llm.Result, error) {
+	return llm.Result{Text: "and so on", Truncated: true, ToolCalls: []llm.ToolCall{say("half")}}, nil
+}
+
+const met = "letter over: heard, note, step, said, step"
+
+func TestTheWakesOfATalk(t *testing.T) {
+	w := meet(t,
+		calls(color("30"), say("Blue.")), rests, // red is refused
+		cutOff, calls(say("Short.")), rests,
+		cutOff, cutOff, cutOff, // it gives up
+		calls(say("Here.")), rests)
+	for i, text := range []string{"Which colour?", "Tell me all.", "Tell me more.", "Are you there?"} {
+		w.message(text)
+		w.answered([]int{4, 7, 10, 12}[i])
+	}
+	a := w.agent()
+	w.traces("after a talk", a.Name, a.ID, uuid.Nil, met,
+		"message over: heard, step, choose_color failed, said, step",
+		"message over: heard, step, note, step, said, step",
+		"message over: heard, step, note, step, note, step",
+		"message over: heard, step, said, step")
+}
+
+func TestTheWakeOfANap(t *testing.T) {
+	w := meet(t, calls(note(nil, "- Kim sleeps badly")), writes("We said hello."), calls(say("Yes.")), rests)
+	w.undisturbed()
+	w.slept(1)
+	w.message("Awake?")
+	w.answered(6)
+	a := w.agent()
+	w.traces("after a nap", a.Name, a.ID, uuid.Nil, met,
+		"nap over: heard, step, edit_memory, step, summary",
+		"message over: heard, step, said, step")
+}
+
+func TestTheWakeOfAModelThatFails(t *testing.T) {
+	var during string
+	var w *world
+	w = meet(t, fails(llm.KindRateLimited), calls(say("Here.")),
+		func(context.Context, llm.Request) (llm.Result, error) {
+			during = w.trace(w.agent().ID, uuid.Nil)
+			return llm.Result{}, nil
+		})
+	w.message("Are you there?")
+	w.until("it fails", func() bool { w.clock.Advance(time.Second); return w.agent().Problem != nil })
+	a := w.agent()
+	w.traces("while it waits", a.Name, a.ID, uuid.Nil, met, "message waiting: heard")
+	w.message("Hello?")
+	w.until("it is asked again", func() bool { w.clock.Advance(5 * time.Second); return w.said() == "Hello.|Here." })
+	w.rested()
+	if during != met+"\nmessage going: heard, heard, step, said" {
+		t.Errorf("while it thinks: %s", during)
+	}
+	w.traces("after it", a.Name, a.ID, uuid.Nil, met, "message over: heard, heard, step, said, step")
+}
+
+func TestTheWakeOfACoreThatWasKilled(t *testing.T) {
+	reached := make(chan struct{})
+	w := meet(t, calls(say("I look."), search("Why?"), say("Then I say.")), calls(say("I found nothing.")), rests)
+	w.finds(func(ctx context.Context, _ llm.Request) (llm.Result, error) {
+		close(reached)
+		<-ctx.Done()
+		return llm.Result{}, ctx.Err()
+	})
+	w.message("Why?")
+	w.until("it searches", func() bool {
+		w.clock.Advance(time.Second)
+		select {
+		case <-reached:
+			return true
+		default:
+			return false
+		}
+	})
+	w.stop()
+	a := w.agent()
+	w.traces("without a core", a.Name, a.ID, uuid.Nil, met, "message going: heard, step, open, open, said")
+	w.run()
+	w.until("it speaks", func() bool { return strings.HasSuffix(w.said(), "I found nothing.") })
+	w.rested()
+	w.traces("with another", a.Name, a.ID, uuid.Nil, met,
+		"message over: heard, step, said, web_search failed, say failed, step, said, step")
+}
+
+func TestTheWakeOfALongTalk(t *testing.T) {
+	w := newWorld(t)
+	w.stop()
+	w.long, w.keep = 1200, 300
+	w.script = []reply{calls(say("one")), rests, calls(say("two")), rests, writes("Kim likes rain."), calls(say("three")), rests}
+	w.run()
+	w.write(letter("Ferney", "The letter."))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	for i, about := range []string{"Rain", "Snow"} {
+		w.message(about + strings.Repeat(" and so on and on", 200))
+		w.answered([]int{4, 7}[i])
+	}
+	a := w.agent()
+	w.traces("summed up", a.Name, a.ID, uuid.Nil, met,
+		"message over: heard, step, said, step",
+		"message over: heard, summary, note, step, said, step")
+}
+
+// stops lets a moment go by before and after the user stops a room.
+func (h *house) stops(room uuid.UUID) {
+	h.clock.Advance(time.Second)
+	if err := h.rooms.Stop(context.Background(), room); err != nil {
+		h.t.Error(err)
+	}
+	h.clock.Advance(time.Second)
+}
+
+// It is stopped before it answered at all, between two calls, and while it rests.
+func TestTheWakesOfARoomThatIsStopped(t *testing.T) {
+	h := newHouse(t, "Ada")
+	thinks, searches := make(chan struct{}), make(chan struct{})
+	reached := func(c chan struct{}) func() bool {
+		return func() bool {
+			h.clock.Advance(100 * time.Millisecond)
+			select {
+			case <-c:
+				return true
+			default:
+				return false
+			}
+		}
+	}
+	h.before = func(ctx context.Context, _ string, req llm.Request) error {
+		if inRoom(req) && strings.HasSuffix(last(req), "Which colour?") {
+			close(thinks)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	h.finds(func(ctx context.Context, _ llm.Request) (llm.Result, error) {
+		close(searches)
+		<-ctx.Done()
+		return llm.Result{}, ctx.Err()
+	})
+	h.mind("Ada", "room: Which shape?", sayTo("I look."), search("Why?"), call("pass_on", map[string]any{"text": "Round."}))
+	h.mind("Ada", "room: Go on.", sayTo("Gladly."))
+	ada := h.ids["Ada"]
+	room := h.open("Which colour?", "Ada")
+	h.until("she thinks", reached(thinks))
+	h.traces("while she thinks", "Ada", ada, room, "message going: heard")
+	h.stops(room)
+	h.passed()
+	h.traces("stopped once", "Ada", ada, room, "message stopped: heard")
+
+	h.tells(room, "Which shape?")
+	h.until("she searches", reached(searches))
+	h.stops(room)
+	h.passed()
+	h.traces("stopped twice", "Ada", ada, room, "message stopped: heard", "message stopped: heard, heard, step, open, open, said")
+
+	h.tells(room, "Go on.")
+	h.passed()
+	h.stops(room) // nothing goes on there
+	want := []string{
+		"message stopped: heard",
+		"message stopped: heard, heard, step, said, web_search failed, pass_on failed",
+		"message over: heard, heard, step, said, step",
+	}
+	h.traces("after it went on", "Ada", ada, room, want...)
+	h.mind("Ada", "room: Once more.")
+	h.tells(room, "Once more.")
+	h.passed()
+	h.traces("after a rest", "Ada", ada, room, append(want, "message over: heard, heard, step")...)
+}
+
+// Parting ends what goes on at home, and being taken out of a room what goes on
+// there.
+func TestTheWakesOfOneThatWasAway(t *testing.T) {
+	h := newHouse(t, "Ada")
+	var held atomic.Pointer[chan struct{}]
+	hold := func() func() bool {
+		c := make(chan struct{})
+		held.Store(&c)
+		return func() bool {
+			h.clock.Advance(100 * time.Millisecond)
+			select {
+			case <-c:
+				return true
+			default:
+				return false
+			}
+		}
+	}
+	h.before = func(ctx context.Context, _ string, _ llm.Request) error {
+		if c := held.Swap(nil); c != nil {
+			close(*c)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	ada, home := h.ids["Ada"], h.home("Ada").Conversation
+	thinks := hold()
+	room := h.open("Which colour?", "Ada")
+	h.until("she thinks", thinks)
+	h.clock.Advance(time.Second)
+	if err := h.rooms.Remove(t.Context(), room, ada); err != nil {
+		t.Fatal(err)
+	}
+	h.passed()
+	h.traces("taken out", "Ada", ada, room, "message stopped: heard")
+	h.clock.Advance(time.Second)
+	if err := h.rooms.Invite(t.Context(), room, ada); err != nil {
+		t.Fatal(err)
+	}
+	h.passed()
+	h.traces("back in the room", "Ada", ada, room, "message stopped: heard", "joined over: heard, step")
+
+	thinks = hold()
+	h.tells(home, "And now?")
+	h.until("she thinks", thinks)
+	h.clock.Advance(time.Second)
+	h.parts("Ada")
+	h.passes(time.Hour)
+	hello := "letter over: heard, note, step"
+	h.traces("away", "Ada", ada, home, hello, "message waiting: heard")
+	h.meets("Ada")
+	h.passed()
+	h.traces("back", "Ada", ada, home, hello, "message stopped: heard", "met over: heard, step")
+}
+
+// It is awake at home and in a room at the same time, so the entries of the two
+// wakes stand among each other. Another agent sees none of them.
+func TestTheWakesInTwoPlaces(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	home := h.home("Ada").Conversation
+	both := make(chan struct{})
+	var there atomic.Int32
+	h.before = func(_ context.Context, name string, req llm.Request) error {
+		if name == "Ada" && strings.Contains(last(req), "Say it.") {
+			if there.Add(1) == 2 {
+				close(both)
+			}
+			select {
+			case <-both:
+			case <-time.After(10 * time.Second):
+				t.Error("she is never in both places at once")
+			}
+		}
+		return nil
+	}
+	h.mind("Ada", "room: Say it.", sayTo("The same."))
+	h.mind("Ada", "home: Say it.", say("The same."))
+	room := h.open("Say it.", "Ada", "Bea")
+	h.tells(home, "Say it.")
+	h.passed()
+	ada, bea := h.ids["Ada"], h.ids["Bea"]
+	here := "message over: heard, step, said, step"
+	hello := "letter over: heard, note, step"
+	h.traces("in the room", "Ada", ada, room, here)
+	h.traces("at home", "Ada", ada, home, hello, here)
+	h.traces("everywhere", "Ada", ada, uuid.Nil, hello, here, here)
+	h.traces("in the room", "Bea", bea, room, "message over: heard, heard, step")
+	h.traces("at Ada's", "Bea", bea, home, "")
+
+	// In pages of any size, from either end, each entry comes once and its wake is
+	// told of as a whole.
+	whole, err := timeline.Read(t.Context(), h.pool, timeline.Query{Agent: ada, Most: 1000, Now: h.clock.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := map[int64]timeline.Wake{}
+	for _, k := range whole.Wakes {
+		known[k.Seq] = k
+	}
+	for most := 1; most <= len(whole.Traces)+1; most++ {
+		var down, up []int64
+		check := func(p timeline.Page) {
+			for _, k := range p.Wakes {
+				if o := known[k.Seq]; o.Steps != k.Steps || o.State != k.State || o.Why.ID != k.Why.ID || o.Conversation != k.Conversation {
+					t.Errorf("by %d, a wake is %+v and not %+v", most, k, o)
+				}
+			}
+		}
+		for before := int64(0); ; {
+			p, err := timeline.Read(t.Context(), h.pool, timeline.Query{Agent: ada, Most: most, Before: before, Now: h.clock.Now()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(p)
+			for _, one := range p.Traces {
+				down = append(down, one.Seq)
+			}
+			if p.Newer != (before != 0) {
+				t.Errorf("by %d, before %d: newer %v", most, before, p.Newer)
+			}
+			if !p.Older {
+				break
+			}
+			before = down[len(down)-1]
+		}
+		for after := int64(0); ; {
+			p, err := timeline.Read(t.Context(), h.pool, timeline.Query{Agent: ada, Most: most, After: &after, Now: h.clock.Now()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(p)
+			for _, one := range slices.Backward(p.Traces) {
+				up = append(up, one.Seq)
+			}
+			if p.Older != (after != 0) {
+				t.Errorf("by %d, after %d: older %v", most, after, p.Older)
+			}
+			if !p.Newer {
+				break
+			}
+			after = up[len(up)-1]
+		}
+		slices.Reverse(up)
+		if len(down) != len(whole.Traces) || !slices.Equal(down, up) {
+			t.Errorf("by %d: %v and %v", most, down, up)
+		}
+	}
+}
