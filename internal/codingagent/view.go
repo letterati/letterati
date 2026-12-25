@@ -54,7 +54,8 @@ type Agent struct {
 	Stopping bool
 	Problem  *driver.Problem
 	Revision int64
-	// Away says that its Space is not connected.
+	// Away says that its Space is not connected, and not only stopped until it is
+	// used.
 	Away bool
 }
 
@@ -155,7 +156,7 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 		c := r.CodingAgent
 		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Own: c.Own, Stopping: c.StoppingAt != nil, Revision: c.Revision}
 		if c.SpaceID != nil {
-			a.Space, a.Away = *c.SpaceID, !h.Spaces.Connected(*c.SpaceID)
+			a.Space, a.Away = *c.SpaceID, !h.Spaces.Connected(*c.SpaceID) && !h.Spaces.Asleep(*c.SpaceID)
 		}
 		if a.Problem, err = readProblem(c.Problem); err != nil {
 			return nil, err

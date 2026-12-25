@@ -56,7 +56,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	many.Page.Lines[0].Turn = &events.Turn{ID: "1a2b3c4d", State: "done", TookMS: 61_000, Commands: 3, Failed: 1, Files: []events.TurnFile{{Path: "a.go", Kind: "change", Added: 2, Removed: 1}, {Path: "b.go", Kind: "create", Added: 9}}, More: 4}
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindTurn, By: "Codex", Turn: &events.Turn{State: events.TurnUnbegun, Problem: "signed_out", Detail: "it said no"}})
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindCommand, By: "Ada", Command: events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: events.CommandGone}})
-	yours, atelier := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true}
+	yours, atelier := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true, Stops: true}
 	some := []words{
 		{When: "now", Memory: little, Room: few, Line: rooms.Line{By: "Kim", Text: "hello"}},
 		{When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much, Room: many, Line: many.Page.Lines[0]},
@@ -80,7 +80,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			File:  spacetools.File{Path: "/tmp/a", Size: 9, Kind: "image/png", Text: "1\ta", First: 1, Last: 2, Next: 3, Cut: true, Lines: 9, Times: 2},
 		}})
 	}
-	for _, state := range []space.State{space.StateDisabled, space.StatePreparing, space.StateConnected, space.StateConfirmHostKey, space.StateFailed} {
+	for _, state := range []space.State{space.StateDisabled, space.StatePreparing, space.StateStopped, space.StateStarting, space.StateConnected, space.StateConfirmHostKey, space.StateFailed} {
 		some = append(some, words{When: "now", Space: spacetools.Result{Space: "Laptop", State: state, Names: []string{"Laptop"}}})
 	}
 	soon := reminders.Reminder{Number: 2, Text: "Take the car\nto the garage.", Due: time.Date(2027, 1, 18, 1, 0, 0, 0, time.UTC), State: reminders.Done}
@@ -119,7 +119,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		if w.Space.File.Path == "" {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
-		w.Space.Reason, w.Rebuilt.Space = "it said no", "Laptop"
+		w.Space.Reason, w.Rebuilt.Space, w.Rebuilt.Empty = "it said no", "Laptop", i%2 == 0
 		w.Memory.Self = i == 1
 		if w.Files == nil {
 			w.Files = []events.File{{Number: 7, Name: "plan.pdf", Type: "application/pdf", Size: 1 << 20}, {Number: 8, Name: "cat.png", Type: "image/png", Size: 900, Width: 40, Height: 30, Copy: "image/png"}}
@@ -444,6 +444,38 @@ func TestAMachineThatIsBeingPrepared(t *testing.T) {
 		m, err := v.heard(&events.Event{Kind: events.KindRebuilt, Payload: []byte(`{"space":"[Atelier]"}`)})
 		if err != nil || !strings.Contains(m.Text, want[2]) {
 			t.Errorf("%s: it hears %q, %v", l, m.Text, err)
+		}
+	}
+}
+
+// TestAMachineThatStops: whoever has one knows what stays, and hears it of no other.
+func TestAMachineThatStops(t *testing.T) {
+	t.Parallel()
+	for l, want := range map[string][5]string{
+		"en":      {"It stops after half an hour without use", "“Cloud” is stopped, and starts by itself", "“Cloud” is still starting, so try again", "The Space “Cloud” is a new machine now", "where Kibotos Cloud’s kibo is installed"},
+		"zh-Hans": {"半小时没人用", "「Cloud」已停止，用到时会自动启动", "「Cloud」还在启动，过一会儿再试", "Space「Cloud」换成了一台新机器", "登录了 Kibotos Cloud 的 kibo"},
+	} {
+		v := Voice{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Cloud", Own: true, Stops: true}}}
+		if got := v.Say("system"); !strings.Contains(got, want[0]) {
+			t.Errorf("%s: its instructions are %s", l, got)
+		}
+		v.Spaces[0].Stops = false
+		if got := v.Say("system"); strings.Contains(got, want[0]) {
+			t.Errorf("%s: they say so of one that does not stop", l)
+		}
+		for i, state := range []space.State{space.StateStopped, space.StateStarting} {
+			if got := v.Space(spacetools.Result{Say: "space_away", Space: "Cloud", State: state}); !strings.Contains(got, want[1+i]) {
+				t.Errorf("%s: of a machine that is %s it says %s", l, state, got)
+			}
+		}
+		m, err := v.heard(&events.Event{Kind: events.KindRebuilt, Payload: []byte(`{"space":"Cloud","empty":true}`)})
+		if err != nil || !strings.Contains(m.Text, want[3]) {
+			t.Errorf("%s: it hears %q, %v", l, m.Text, err)
+		}
+		for _, say := range []string{"coding_missing", "coding_signed_out"} {
+			if got := v.Coding(Coding{Say: say, Name: "Codex", Space: "Cloud", Command: "kibo", Cloud: true}); !strings.Contains(got, want[4]) {
+				t.Errorf("%s: %s is %s", l, say, got)
+			}
 		}
 	}
 }

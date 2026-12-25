@@ -11,6 +11,7 @@ Only the latest release is mended.
 An agent decides by itself what it does, and it reads what others wrote: web pages, files, messages you hand on. Some of that may be made to mislead it, and no model is safe from that. So the walls around it matter more than its good will.
 
 - **In its container** it can do anything, as root too. It reaches the internet, and may reach other devices on your network. It does not reach the core, the database, the files' storage or the containers of other agents. A container shares the kernel of your computer and is a weaker wall than a virtual machine.
+- **On a machine in Kibotos Cloud** it can do whatever the user of that machine can. It is a virtual machine at Kibotos, which reaches the internet, but nothing on your network.
 - **On a machine you connect over SSH** it can do whatever the user can that you gave Letterati there. Nothing asks you first. Make a user of its own for it, or better, a machine of its own.
 - **With agents who share a machine,** each can read and change what the others leave there.
 - **Coding agents** ask before they do what their own settings do not allow. When you let one work without asking, it does everything its user can. One that an agent brings into a Space of its own works there without asking.
@@ -24,6 +25,7 @@ There is no telemetry, and nothing goes to the makers of Letterati. What does go
 - **Models:** what an agent reads and remembers, your conversations, pictures and files it looks at, goes to the provider of its model.
 - **Search:** the question alone goes to the model that searches.
 - **Telegram and Lark:** what is said there passes through them and stays there under their rules. An agent answers only the one account you paired.
+- **Kibotos Cloud:** the machines you have made there are at Kibotos, with their files, and what is run on them passes through it.
 - **Coding agents:** what one is told, and what it reads in its directory, goes to its maker.
 
 ## How your data is kept

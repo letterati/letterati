@@ -1,11 +1,21 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
+import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Check } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { Command } from "@/command"
 import { Elapsed } from "@/elapsed"
-import { api, isNew, refusal, type Standing, standing, useAct, useSteady } from "@/lib/spaces"
+import {
+  api,
+  isMade,
+  isNew,
+  refusal,
+  type Standing,
+  standing,
+  useAct,
+  useSteady,
+} from "@/lib/spaces"
 import { when } from "@/lib/when"
 import { Actions, Why } from "@/models"
 import { Card, Part } from "@/page"
@@ -17,7 +27,8 @@ import {
   type Space,
   SpaceState,
 } from "@rpc/letterati/v1/spaces_pb"
-import { Button } from "@/ui/button"
+import { Ask } from "@/space-settings"
+import { Button, buttonVariants } from "@/ui/button"
 
 const tones: Record<Standing["tone"], string> = {
   done: "text-done",
@@ -39,16 +50,21 @@ export const forget = `rm ${registration}`
 /** How the connection stands, and what the user can do about it. */
 export function StatePart({ space: now, agents }: { space: Space; agents?: Agent[] }) {
   const space = useSteady(now)
-  const { id: spaceId, state, problem, retryAt, connectedAt, ending, container } = space
+  const { id: spaceId, state, problem, retryAt, connectedAt, ending, container, kibotos } = space
   const how = standing(space)
-  // A container stops with the agent that has it to itself, when the user has not
-  // stopped it anyway.
+  const [replacing, setReplacing] = useState(false)
+  // What the core made stops with the agent that has it to itself, when the user has
+  // not stopped it anyway.
   const alone = space.grants.find((g) => g.mode === GrantMode.EXCLUSIVE)
   const away =
-    container && space.enabled && state === SpaceState.DISABLED
+    isMade(space) && space.enabled && state === SpaceState.DISABLED
       ? agents?.find((a) => a.id === alone?.agentId && a.dormantSince)
       : undefined
   const failed = state === SpaceState.FAILED
+  const preparing = container?.preparingSince ?? kibotos?.preparingSince
+  const gone = failed && problem?.kind === Problem.GONE
+  const otherKey =
+    gone || (failed && (problem?.kind === Problem.API_KEY || problem?.kind === Problem.PERMISSION))
   const refused = failed && problem?.kind === Problem.KEY_REFUSED
   const steps =
     state === SpaceState.CONFIRM_HOST_KEY ||
@@ -65,9 +81,12 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
                 {m.space_since({ time: when(timestampMs(connectedAt)) })}
               </span>
             )}
-            {container?.preparingSince && (
+            {kibotos?.alwaysOn && state === SpaceState.CONNECTED && (
+              <span className="label text-muted-foreground">{m.space_always_on()}</span>
+            )}
+            {preparing && (
               <span className="label text-muted-foreground">
-                <Elapsed from={timestampMs(container.preparingSince)} />
+                <Elapsed from={timestampMs(preparing)} />
               </span>
             )}
             {failed && retryAt && <Next key={timestampMs(retryAt)} at={timestampMs(retryAt)} />}
@@ -87,17 +106,54 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
             <p className="ui text-muted-foreground">{m.space_ending({ count: ending })}</p>
           )}
           {(failed || state === SpaceState.TAKEN) && (
-            <Do act={() => api.retrySpace({ spaceId })}>{m.space_retry()}</Do>
+            <Do
+              act={() => api.retrySpace({ spaceId })}
+              others={
+                otherKey && (
+                  <>
+                    <Link
+                      to="/admin/spaces"
+                      className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
+                    >
+                      {m.provider_change()}
+                    </Link>
+                    {gone && !replacing && (
+                      <Button
+                        variant="outline"
+                        className="max-md:h-11"
+                        onClick={() => setReplacing(true)}
+                      >
+                        {m.space_replace()}
+                      </Button>
+                    )}
+                  </>
+                )
+              }
+            >
+              {m.space_retry()}
+            </Do>
+          )}
+          {state === SpaceState.STOPPED && (
+            <Do act={() => api.startSpace({ spaceId })}>{m.space_start()}</Do>
           )}
           {state === SpaceState.KEY_LOST && (
             <Do act={() => api.renewSpaceKey({ spaceId })}>{m.space_key_new()}</Do>
           )}
           {state === SpaceState.DISABLED && !away && (
             <Do act={() => api.setSpaceEnabled({ spaceId, enabled: true })}>
-              {container ? m.space_start() : m.provider_connect()}
+              {container ? m.space_start() : kibotos ? m.space_enable() : m.provider_connect()}
             </Do>
           )}
         </div>
+        {gone && replacing && (
+          <Ask
+            text={m.space_replace_ask()}
+            act={() => api.replaceSpaceMachine({ spaceId }).then(() => setReplacing(false))}
+            yes={m.space_replace()}
+            no={m.space_leave()}
+            close={() => setReplacing(false)}
+          />
+        )}
         {steps && <Steps space={space} refused={refused} />}
       </Card>
     </Part>
@@ -105,7 +161,16 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
 }
 
 /** The one thing to do about how it stands. */
-function Do({ act, children }: { act(): Promise<unknown>; children: ReactNode }) {
+function Do({
+  act,
+  others,
+  children,
+}: {
+  act(): Promise<unknown>
+  /** What else can be done, beside it. */
+  others?: ReactNode
+  children: ReactNode
+}) {
   const doing = useAct(act)
   return (
     <>
@@ -119,6 +184,7 @@ function Do({ act, children }: { act(): Promise<unknown>; children: ReactNode })
         >
           {children}
         </Button>
+        {others}
       </Actions>
     </>
   )

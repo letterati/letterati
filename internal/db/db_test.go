@@ -535,6 +535,37 @@ func TestContainersOnTheWayBack(t *testing.T) {
 	}
 }
 
+func TestKibotosOnTheWayBack(t *testing.T) {
+	pool, ctx := testpg.Pool(t), t.Context()
+	const box, coding = "00000000-0000-0000-0000-000000000006", "00000000-0000-0000-0000-000000000007"
+	for _, q := range []string{
+		"INSERT INTO installation (created_at, first_machine) VALUES (now(), 'kibotos')",
+		"INSERT INTO kibotos_account (id, api_key, created_at) VALUES (gen_random_uuid(), 'x', now())",
+		"INSERT INTO leaving_workspaces VALUES (gen_random_uuid(), 'wks_1', gen_random_uuid(), now())",
+		"INSERT INTO spaces (id, name, kind, config, private_key, used_at, created_at) VALUES (gen_random_uuid(), 'Laptop', 'ssh', '{}', 'x', NULL, now()), ('" + box + "', 'Cloud', 'kibotos', '{}', NULL, now(), now())",
+		"INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at) VALUES ('" + coding + "', 'codex', '" + box + "', '', '/work', '', '', 'config', 'en', now())",
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.DownTo(ctx, 28); err != nil {
+		t.Fatalf("back: %v", err)
+	}
+	var left string
+	if err := pool.QueryRow(ctx, "SELECT concat_ws(' ', (SELECT string_agg(name, ',') FROM spaces), (SELECT space_name FROM coding_agents WHERE space_id IS NULL), (SELECT count(*) FROM installation))").Scan(&left); err != nil || left != "Laptop Cloud 1" {
+		t.Errorf("left: %s, %v", left, err)
+	}
+	if _, err := m.Up(ctx); err != nil {
+		t.Errorf("and on again: %v", err)
+	}
+}
+
 func TestChangedAgentsOnTheWayBack(t *testing.T) {
 	pool, ctx := testpg.Pool(t), t.Context()
 	const agent, home, member = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000003"

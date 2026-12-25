@@ -51,11 +51,18 @@ type desk struct {
 func newDesk(t *testing.T) *desk {
 	t.Helper()
 	t.Parallel()
-	d := &desk{Fixture: spacetest.New(t), clock: clock.NewFake(start), vendor: "claude", drivers: map[string]driver.Driver{"claude": toy{}}}
+	f := spacetest.New(t)
+	f.Attach()
+	return newDeskAt(t, f, clock.NewFake(start))
+}
+
+// newDeskAt has its machine from somewhere else.
+func newDeskAt(t *testing.T, f *spacetest.Fixture, clk *clock.Fake) *desk {
+	t.Helper()
+	d := &desk{Fixture: f, clock: clk, vendor: "claude", drivers: map[string]driver.Driver{"claude": toy{}}}
 	if _, err := dbq.New(d.Pool).EnsureInstallation(t.Context(), start); err != nil {
 		t.Fatal(err)
 	}
-	d.Attach()
 	d.rooms = rooms.New(d.Pool, d.clock, d.Bell)
 	kept, bucket := tests3.Files(t, d.Pool, d.clock, 1<<20)
 	d.files, d.storage = kept, bucket.URL

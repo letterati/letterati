@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect"
 import { type ReactNode, useState } from "react"
 
-import { Place, usePlace } from "@/coding-place"
+import { isThere, Place, usePlace } from "@/coding-place"
 import { SettingsLine } from "@/coding-settings"
 import {
   asConfigured,
@@ -53,7 +53,7 @@ export function useCodingOpening(
   const place = usePlace(vendor)
   if (!vendor) return undefined
   const who = vendors[vendor]!
-  const { spaces, space, ready, standing } = place
+  const { spaces, space, asleep, ready, standing } = place
   const settings = place.settings ?? asConfigured
 
   const directory = place.directory.trim()
@@ -65,9 +65,20 @@ export function useCodingOpening(
     return no()
   }
 
+  const stands =
+    space &&
+    (space.state === SpaceState.STARTING ? m.coding_starting : m.coding_stopped)({
+      space: space.place!.name,
+    })
+
   async function bring(run: (work: Work) => Promise<unknown>): Promise<Outcome> {
     setWrong(undefined)
     if (!space) return no(m.coding_choose_space())
+    if (asleep) {
+      // There it can be started.
+      setPlacing(true)
+      return no(stands)
+    }
     if (!ready) return no(m.coding_not_ready({ name: who.name }))
     if (!directory) return wrongly(m.coding_directory_none())
     if (!whole(directory)) return wrongly(m.coding_directory_whole())
@@ -97,9 +108,10 @@ export function useCodingOpening(
       ? m.coding_choose_space()
       : spaces.length === 0
         ? m.coding_no_space()
-        : spaces.some((s) => s.state === SpaceState.CONNECTED)
+        : spaces.some(isThere)
           ? m.coding_choose_space()
           : m.coding_none_connected()
+  else if (asleep) where = stands
   else if (standing && !standing.failure && !ready)
     where = (
       <>

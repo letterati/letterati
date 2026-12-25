@@ -41,7 +41,12 @@ type bench struct {
 func newBench(t *testing.T) *bench {
 	t.Helper()
 	t.Parallel()
-	b := &bench{Fixture: spacetest.New(t), t: t, clock: clock.NewFake(start)}
+	return newBenchAt(t, spacetest.New(t), clock.NewFake(start))
+}
+
+func newBenchAt(t *testing.T, f *spacetest.Fixture, clk *clock.Fake) *bench {
+	t.Helper()
+	b := &bench{Fixture: f, t: t, clock: clk}
 	if _, err := dbq.New(b.Pool).EnsureInstallation(t.Context(), start); err != nil {
 		t.Fatal(err)
 	}

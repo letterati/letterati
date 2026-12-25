@@ -40,22 +40,29 @@ const (
 	SpaceState_SPACE_STATE_CONNECTED SpaceState = 6
 	// Waits for the next try.
 	SpaceState_SPACE_STATE_FAILED SpaceState = 7
-	// A container is being made or started. Fetching its image may take minutes.
+	// A container is being made or started, whose image may take minutes to fetch, or
+	// a machine of Kibotos Cloud is being made.
 	SpaceState_SPACE_STATE_PREPARING SpaceState = 8
+	// The next two are of a machine of Kibotos Cloud. This one is stopped, or about to
+	// be, and starts by itself when somebody uses it.
+	SpaceState_SPACE_STATE_STOPPED  SpaceState = 9
+	SpaceState_SPACE_STATE_STARTING SpaceState = 10
 )
 
 // Enum value maps for SpaceState.
 var (
 	SpaceState_name = map[int32]string{
-		0: "SPACE_STATE_UNSPECIFIED",
-		1: "SPACE_STATE_DISABLED",
-		2: "SPACE_STATE_CONNECTING",
-		3: "SPACE_STATE_CONFIRM_HOST_KEY",
-		4: "SPACE_STATE_TAKEN",
-		5: "SPACE_STATE_KEY_LOST",
-		6: "SPACE_STATE_CONNECTED",
-		7: "SPACE_STATE_FAILED",
-		8: "SPACE_STATE_PREPARING",
+		0:  "SPACE_STATE_UNSPECIFIED",
+		1:  "SPACE_STATE_DISABLED",
+		2:  "SPACE_STATE_CONNECTING",
+		3:  "SPACE_STATE_CONFIRM_HOST_KEY",
+		4:  "SPACE_STATE_TAKEN",
+		5:  "SPACE_STATE_KEY_LOST",
+		6:  "SPACE_STATE_CONNECTED",
+		7:  "SPACE_STATE_FAILED",
+		8:  "SPACE_STATE_PREPARING",
+		9:  "SPACE_STATE_STOPPED",
+		10: "SPACE_STATE_STARTING",
 	}
 	SpaceState_value = map[string]int32{
 		"SPACE_STATE_UNSPECIFIED":      0,
@@ -67,6 +74,8 @@ var (
 		"SPACE_STATE_CONNECTED":        6,
 		"SPACE_STATE_FAILED":           7,
 		"SPACE_STATE_PREPARING":        8,
+		"SPACE_STATE_STOPPED":          9,
+		"SPACE_STATE_STARTING":         10,
 	}
 )
 
@@ -148,6 +157,57 @@ func (GrantMode) EnumDescriptor() ([]byte, []int) {
 	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{1}
 }
 
+// FirstMachine is what an agent's machine is that comes with its first letter.
+type FirstMachine int32
+
+const (
+	FirstMachine_FIRST_MACHINE_UNSPECIFIED FirstMachine = 0
+	FirstMachine_FIRST_MACHINE_CONTAINER   FirstMachine = 1
+	// Only while there is an account.
+	FirstMachine_FIRST_MACHINE_KIBOTOS FirstMachine = 2
+)
+
+// Enum value maps for FirstMachine.
+var (
+	FirstMachine_name = map[int32]string{
+		0: "FIRST_MACHINE_UNSPECIFIED",
+		1: "FIRST_MACHINE_CONTAINER",
+		2: "FIRST_MACHINE_KIBOTOS",
+	}
+	FirstMachine_value = map[string]int32{
+		"FIRST_MACHINE_UNSPECIFIED": 0,
+		"FIRST_MACHINE_CONTAINER":   1,
+		"FIRST_MACHINE_KIBOTOS":     2,
+	}
+)
+
+func (x FirstMachine) Enum() *FirstMachine {
+	p := new(FirstMachine)
+	*p = x
+	return p
+}
+
+func (x FirstMachine) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FirstMachine) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_spaces_proto_enumTypes[2].Descriptor()
+}
+
+func (FirstMachine) Type() protoreflect.EnumType {
+	return &file_letterati_v1_spaces_proto_enumTypes[2]
+}
+
+func (x FirstMachine) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FirstMachine.Descriptor instead.
+func (FirstMachine) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{2}
+}
+
 type ConnectionProblem_Kind int32
 
 const (
@@ -181,6 +241,21 @@ const (
 	ConnectionProblem_KIND_ROOM ConnectionProblem_Kind = 12
 	// Docker does not do what it is asked to.
 	ConnectionProblem_KIND_DOCKER ConnectionProblem_Kind = 13
+	// The rest is about a machine of Kibotos Cloud. The API key is not accepted.
+	ConnectionProblem_KIND_API_KEY ConnectionProblem_Kind = 14
+	// The API key may not do what is needed.
+	ConnectionProblem_KIND_PERMISSION ConnectionProblem_Kind = 15
+	// The organisation has reached a limit, or may not go on.
+	ConnectionProblem_KIND_LIMIT ConnectionProblem_Kind = 16
+	// There is no room in the zone, or it is closed.
+	ConnectionProblem_KIND_CAPACITY ConnectionProblem_Kind = 17
+	// Kibotos Cloud does not answer, or not now.
+	ConnectionProblem_KIND_CLOUD ConnectionProblem_Kind = 18
+	// The machine is not there, as far as this API key can see. Nothing was
+	// changed. ReplaceSpaceMachine makes another.
+	ConnectionProblem_KIND_GONE ConnectionProblem_Kind = 19
+	// The machine does not start, or Kibotos Cloud refuses.
+	ConnectionProblem_KIND_FAILED ConnectionProblem_Kind = 20
 )
 
 // Enum value maps for ConnectionProblem_Kind.
@@ -200,6 +275,13 @@ var (
 		11: "KIND_IMAGE",
 		12: "KIND_ROOM",
 		13: "KIND_DOCKER",
+		14: "KIND_API_KEY",
+		15: "KIND_PERMISSION",
+		16: "KIND_LIMIT",
+		17: "KIND_CAPACITY",
+		18: "KIND_CLOUD",
+		19: "KIND_GONE",
+		20: "KIND_FAILED",
 	}
 	ConnectionProblem_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED": 0,
@@ -216,6 +298,13 @@ var (
 		"KIND_IMAGE":       11,
 		"KIND_ROOM":        12,
 		"KIND_DOCKER":      13,
+		"KIND_API_KEY":     14,
+		"KIND_PERMISSION":  15,
+		"KIND_LIMIT":       16,
+		"KIND_CAPACITY":    17,
+		"KIND_CLOUD":       18,
+		"KIND_GONE":        19,
+		"KIND_FAILED":      20,
 	}
 )
 
@@ -230,11 +319,11 @@ func (x ConnectionProblem_Kind) String() string {
 }
 
 func (ConnectionProblem_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_spaces_proto_enumTypes[2].Descriptor()
+	return file_letterati_v1_spaces_proto_enumTypes[3].Descriptor()
 }
 
 func (ConnectionProblem_Kind) Type() protoreflect.EnumType {
-	return &file_letterati_v1_spaces_proto_enumTypes[2]
+	return &file_letterati_v1_spaces_proto_enumTypes[3]
 }
 
 func (x ConnectionProblem_Kind) Number() protoreflect.EnumNumber {
@@ -243,7 +332,7 @@ func (x ConnectionProblem_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConnectionProblem_Kind.Descriptor instead.
 func (ConnectionProblem_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{3, 0}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{5, 0}
 }
 
 type SpaceAction_Kind int32
@@ -283,11 +372,11 @@ func (x SpaceAction_Kind) String() string {
 }
 
 func (SpaceAction_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_spaces_proto_enumTypes[3].Descriptor()
+	return file_letterati_v1_spaces_proto_enumTypes[4].Descriptor()
 }
 
 func (SpaceAction_Kind) Type() protoreflect.EnumType {
-	return &file_letterati_v1_spaces_proto_enumTypes[3]
+	return &file_letterati_v1_spaces_proto_enumTypes[4]
 }
 
 func (x SpaceAction_Kind) Number() protoreflect.EnumNumber {
@@ -296,7 +385,7 @@ func (x SpaceAction_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SpaceAction_Kind.Descriptor instead.
 func (SpaceAction_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{6, 0}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{8, 0}
 }
 
 type SpaceAction_State int32
@@ -353,11 +442,11 @@ func (x SpaceAction_State) String() string {
 }
 
 func (SpaceAction_State) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_spaces_proto_enumTypes[4].Descriptor()
+	return file_letterati_v1_spaces_proto_enumTypes[5].Descriptor()
 }
 
 func (SpaceAction_State) Type() protoreflect.EnumType {
-	return &file_letterati_v1_spaces_proto_enumTypes[4]
+	return &file_letterati_v1_spaces_proto_enumTypes[5]
 }
 
 func (x SpaceAction_State) Number() protoreflect.EnumNumber {
@@ -366,7 +455,7 @@ func (x SpaceAction_State) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SpaceAction_State.Descriptor instead.
 func (SpaceAction_State) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{6, 1}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{8, 1}
 }
 
 type SpaceError_Kind int32
@@ -394,6 +483,21 @@ const (
 	// A command there could not be ended, so nobody lost the Space.
 	SpaceError_KIND_STILL_RUNNING SpaceError_Kind = 13
 	SpaceError_KIND_NO_AGENT      SpaceError_Kind = 14
+	// There is no account with Kibotos Cloud.
+	SpaceError_KIND_NO_ACCOUNT SpaceError_Kind = 15
+	// The API key is not valid any more, or never was: Kibotos Cloud does not say
+	// which.
+	SpaceError_KIND_API_KEY SpaceError_Kind = 16
+	// The API key lacks the permission workspaces:read, or workspaces:write.
+	SpaceError_KIND_API_KEY_READ  SpaceError_Kind = 17
+	SpaceError_KIND_API_KEY_WRITE SpaceError_Kind = 18
+	// Kibotos Cloud does not answer.
+	SpaceError_KIND_CLOUD_AWAY SpaceError_Kind = 19
+	// Machines are left in the account.
+	SpaceError_KIND_ACCOUNT_IN_USE SpaceError_Kind = 20
+	SpaceError_KIND_SIZE           SpaceError_Kind = 21
+	// The machine is there, or nobody knows, so that none is made in its place.
+	SpaceError_KIND_NOT_GONE SpaceError_Kind = 22
 )
 
 // Enum value maps for SpaceError_Kind.
@@ -414,6 +518,14 @@ var (
 		12: "KIND_NOT_EXCLUSIVE",
 		13: "KIND_STILL_RUNNING",
 		14: "KIND_NO_AGENT",
+		15: "KIND_NO_ACCOUNT",
+		16: "KIND_API_KEY",
+		17: "KIND_API_KEY_READ",
+		18: "KIND_API_KEY_WRITE",
+		19: "KIND_CLOUD_AWAY",
+		20: "KIND_ACCOUNT_IN_USE",
+		21: "KIND_SIZE",
+		22: "KIND_NOT_GONE",
 	}
 	SpaceError_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED":     0,
@@ -431,6 +543,14 @@ var (
 		"KIND_NOT_EXCLUSIVE":   12,
 		"KIND_STILL_RUNNING":   13,
 		"KIND_NO_AGENT":        14,
+		"KIND_NO_ACCOUNT":      15,
+		"KIND_API_KEY":         16,
+		"KIND_API_KEY_READ":    17,
+		"KIND_API_KEY_WRITE":   18,
+		"KIND_CLOUD_AWAY":      19,
+		"KIND_ACCOUNT_IN_USE":  20,
+		"KIND_SIZE":            21,
+		"KIND_NOT_GONE":        22,
 	}
 )
 
@@ -445,11 +565,11 @@ func (x SpaceError_Kind) String() string {
 }
 
 func (SpaceError_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_spaces_proto_enumTypes[5].Descriptor()
+	return file_letterati_v1_spaces_proto_enumTypes[6].Descriptor()
 }
 
 func (SpaceError_Kind) Type() protoreflect.EnumType {
-	return &file_letterati_v1_spaces_proto_enumTypes[5]
+	return &file_letterati_v1_spaces_proto_enumTypes[6]
 }
 
 func (x SpaceError_Kind) Number() protoreflect.EnumNumber {
@@ -458,7 +578,7 @@ func (x SpaceError_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SpaceError_Kind.Descriptor instead.
 func (SpaceError_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{7, 0}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{9, 0}
 }
 
 type Space struct {
@@ -487,7 +607,9 @@ type Space struct {
 	// the core ends them as soon as it can.
 	Ending int32 `protobuf:"varint,13,opt,name=ending,proto3" json:"ending,omitempty"`
 	// Set for one that is a container. It has no host, port, user or keys.
-	Container     *Container `protobuf:"bytes,14,opt,name=container,proto3" json:"container,omitempty"`
+	Container *Container `protobuf:"bytes,14,opt,name=container,proto3" json:"container,omitempty"`
+	// Set for a machine of Kibotos Cloud, which has none of those either.
+	Kibotos       *KibotosMachine `protobuf:"bytes,15,opt,name=kibotos,proto3" json:"kibotos,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -620,6 +742,156 @@ func (x *Space) GetContainer() *Container {
 	return nil
 }
 
+func (x *Space) GetKibotos() *KibotosMachine {
+	if x != nil {
+		return x.Kibotos
+	}
+	return nil
+}
+
+// KibotosMachine is a Workspace of Kibotos Cloud.
+type KibotosMachine struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Kibotos' id of it; empty until it is there.
+	WorkspaceId string `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	// Empty until it is there, when none was chosen.
+	Zone string       `protobuf:"bytes,2,opt,name=zone,proto3" json:"zone,omitempty"`
+	Size *MachineSize `protobuf:"bytes,3,opt,name=size,proto3" json:"size,omitempty"`
+	// It runs also when nobody uses it.
+	AlwaysOn bool `protobuf:"varint,4,opt,name=always_on,json=alwaysOn,proto3" json:"always_on,omitempty"`
+	// Only in SPACE_STATE_PREPARING.
+	PreparingSince *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=preparing_since,json=preparingSince,proto3" json:"preparing_since,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *KibotosMachine) Reset() {
+	*x = KibotosMachine{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KibotosMachine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KibotosMachine) ProtoMessage() {}
+
+func (x *KibotosMachine) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KibotosMachine.ProtoReflect.Descriptor instead.
+func (*KibotosMachine) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *KibotosMachine) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *KibotosMachine) GetZone() string {
+	if x != nil {
+		return x.Zone
+	}
+	return ""
+}
+
+func (x *KibotosMachine) GetSize() *MachineSize {
+	if x != nil {
+		return x.Size
+	}
+	return nil
+}
+
+func (x *KibotosMachine) GetAlwaysOn() bool {
+	if x != nil {
+		return x.AlwaysOn
+	}
+	return false
+}
+
+func (x *KibotosMachine) GetPreparingSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PreparingSince
+	}
+	return nil
+}
+
+// MachineSize is how big a machine is. What is 0 in a request is as usual: 2, 4096
+// and 20480.
+type MachineSize struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cpus          int32                  `protobuf:"varint,1,opt,name=cpus,proto3" json:"cpus,omitempty"`
+	MemoryMib     int32                  `protobuf:"varint,2,opt,name=memory_mib,json=memoryMib,proto3" json:"memory_mib,omitempty"`
+	DiskMib       int32                  `protobuf:"varint,3,opt,name=disk_mib,json=diskMib,proto3" json:"disk_mib,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MachineSize) Reset() {
+	*x = MachineSize{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MachineSize) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MachineSize) ProtoMessage() {}
+
+func (x *MachineSize) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MachineSize.ProtoReflect.Descriptor instead.
+func (*MachineSize) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *MachineSize) GetCpus() int32 {
+	if x != nil {
+		return x.Cpus
+	}
+	return 0
+}
+
+func (x *MachineSize) GetMemoryMib() int32 {
+	if x != nil {
+		return x.MemoryMib
+	}
+	return 0
+}
+
+func (x *MachineSize) GetDiskMib() int32 {
+	if x != nil {
+		return x.DiskMib
+	}
+	return 0
+}
+
 // Container is one on the computer the core runs on.
 type Container struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -633,7 +905,7 @@ type Container struct {
 
 func (x *Container) Reset() {
 	*x = Container{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[1]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -645,7 +917,7 @@ func (x *Container) String() string {
 func (*Container) ProtoMessage() {}
 
 func (x *Container) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[1]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -658,7 +930,7 @@ func (x *Container) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Container.ProtoReflect.Descriptor instead.
 func (*Container) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{1}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Container) GetName() string {
@@ -688,7 +960,7 @@ type SpacePlace struct {
 
 func (x *SpacePlace) Reset() {
 	*x = SpacePlace{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[2]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -700,7 +972,7 @@ func (x *SpacePlace) String() string {
 func (*SpacePlace) ProtoMessage() {}
 
 func (x *SpacePlace) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[2]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -713,7 +985,7 @@ func (x *SpacePlace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpacePlace.ProtoReflect.Descriptor instead.
 func (*SpacePlace) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{2}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SpacePlace) GetName() string {
@@ -755,7 +1027,7 @@ type ConnectionProblem struct {
 
 func (x *ConnectionProblem) Reset() {
 	*x = ConnectionProblem{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[3]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -767,7 +1039,7 @@ func (x *ConnectionProblem) String() string {
 func (*ConnectionProblem) ProtoMessage() {}
 
 func (x *ConnectionProblem) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[3]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -780,7 +1052,7 @@ func (x *ConnectionProblem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionProblem.ProtoReflect.Descriptor instead.
 func (*ConnectionProblem) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{3}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ConnectionProblem) GetKind() ConnectionProblem_Kind {
@@ -814,7 +1086,7 @@ type Machine struct {
 
 func (x *Machine) Reset() {
 	*x = Machine{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[4]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +1098,7 @@ func (x *Machine) String() string {
 func (*Machine) ProtoMessage() {}
 
 func (x *Machine) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[4]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -839,7 +1111,7 @@ func (x *Machine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Machine.ProtoReflect.Descriptor instead.
 func (*Machine) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{4}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Machine) GetOs() string {
@@ -913,7 +1185,7 @@ type SpaceGrant struct {
 
 func (x *SpaceGrant) Reset() {
 	*x = SpaceGrant{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[5]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -925,7 +1197,7 @@ func (x *SpaceGrant) String() string {
 func (*SpaceGrant) ProtoMessage() {}
 
 func (x *SpaceGrant) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[5]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -938,7 +1210,7 @@ func (x *SpaceGrant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpaceGrant.ProtoReflect.Descriptor instead.
 func (*SpaceGrant) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{5}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SpaceGrant) GetAgentId() string {
@@ -996,7 +1268,7 @@ type SpaceAction struct {
 
 func (x *SpaceAction) Reset() {
 	*x = SpaceAction{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[6]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1008,7 +1280,7 @@ func (x *SpaceAction) String() string {
 func (*SpaceAction) ProtoMessage() {}
 
 func (x *SpaceAction) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[6]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1021,7 +1293,7 @@ func (x *SpaceAction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpaceAction.ProtoReflect.Descriptor instead.
 func (*SpaceAction) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{6}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SpaceAction) GetId() int64 {
@@ -1090,7 +1362,7 @@ type SpaceError struct {
 
 func (x *SpaceError) Reset() {
 	*x = SpaceError{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[7]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1102,7 +1374,7 @@ func (x *SpaceError) String() string {
 func (*SpaceError) ProtoMessage() {}
 
 func (x *SpaceError) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[7]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1115,7 +1387,7 @@ func (x *SpaceError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpaceError.ProtoReflect.Descriptor instead.
 func (*SpaceError) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{7}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SpaceError) GetKind() SpaceError_Kind {
@@ -1133,7 +1405,7 @@ type ListSpacesRequest struct {
 
 func (x *ListSpacesRequest) Reset() {
 	*x = ListSpacesRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[8]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1145,7 +1417,7 @@ func (x *ListSpacesRequest) String() string {
 func (*ListSpacesRequest) ProtoMessage() {}
 
 func (x *ListSpacesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[8]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1158,7 +1430,7 @@ func (x *ListSpacesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSpacesRequest.ProtoReflect.Descriptor instead.
 func (*ListSpacesRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{8}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{10}
 }
 
 type ListSpacesResponse struct {
@@ -1166,14 +1438,17 @@ type ListSpacesResponse struct {
 	// The oldest first.
 	Spaces []*Space `protobuf:"bytes,1,rep,name=spaces,proto3" json:"spaces,omitempty"`
 	// Whether the core can make containers.
-	Containers    bool `protobuf:"varint,2,opt,name=containers,proto3" json:"containers,omitempty"`
+	Containers bool `protobuf:"varint,2,opt,name=containers,proto3" json:"containers,omitempty"`
+	// Whether there is an account with Kibotos Cloud.
+	Kibotos       bool         `protobuf:"varint,3,opt,name=kibotos,proto3" json:"kibotos,omitempty"`
+	FirstMachine  FirstMachine `protobuf:"varint,4,opt,name=first_machine,json=firstMachine,proto3,enum=letterati.v1.FirstMachine" json:"first_machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListSpacesResponse) Reset() {
 	*x = ListSpacesResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[9]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1185,7 +1460,7 @@ func (x *ListSpacesResponse) String() string {
 func (*ListSpacesResponse) ProtoMessage() {}
 
 func (x *ListSpacesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[9]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1198,7 +1473,7 @@ func (x *ListSpacesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSpacesResponse.ProtoReflect.Descriptor instead.
 func (*ListSpacesResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{9}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListSpacesResponse) GetSpaces() []*Space {
@@ -1215,6 +1490,872 @@ func (x *ListSpacesResponse) GetContainers() bool {
 	return false
 }
 
+func (x *ListSpacesResponse) GetKibotos() bool {
+	if x != nil {
+		return x.Kibotos
+	}
+	return false
+}
+
+func (x *ListSpacesResponse) GetFirstMachine() FirstMachine {
+	if x != nil {
+		return x.FirstMachine
+	}
+	return FirstMachine_FIRST_MACHINE_UNSPECIFIED
+}
+
+type GetKibotosAccountRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetKibotosAccountRequest) Reset() {
+	*x = GetKibotosAccountRequest{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetKibotosAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetKibotosAccountRequest) ProtoMessage() {}
+
+func (x *GetKibotosAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetKibotosAccountRequest.ProtoReflect.Descriptor instead.
+func (*GetKibotosAccountRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{12}
+}
+
+type GetKibotosAccountResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When the key was entered; unset without an account.
+	ConnectedAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=connected_at,json=connectedAt,proto3" json:"connected_at,omitempty"`
+	// How many Spaces have a machine there, and how many machines of deleted Spaces
+	// are still to be deleted.
+	Spaces        int32 `protobuf:"varint,2,opt,name=spaces,proto3" json:"spaces,omitempty"`
+	Leaving       int32 `protobuf:"varint,3,opt,name=leaving,proto3" json:"leaving,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetKibotosAccountResponse) Reset() {
+	*x = GetKibotosAccountResponse{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetKibotosAccountResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetKibotosAccountResponse) ProtoMessage() {}
+
+func (x *GetKibotosAccountResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetKibotosAccountResponse.ProtoReflect.Descriptor instead.
+func (*GetKibotosAccountResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetKibotosAccountResponse) GetConnectedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ConnectedAt
+	}
+	return nil
+}
+
+func (x *GetKibotosAccountResponse) GetSpaces() int32 {
+	if x != nil {
+		return x.Spaces
+	}
+	return 0
+}
+
+func (x *GetKibotosAccountResponse) GetLeaving() int32 {
+	if x != nil {
+		return x.Leaving
+	}
+	return 0
+}
+
+type SetKibotosAccountRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApiKey        string                 `protobuf:"bytes,1,opt,name=api_key,json=apiKey,proto3" json:"api_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetKibotosAccountRequest) Reset() {
+	*x = SetKibotosAccountRequest{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetKibotosAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetKibotosAccountRequest) ProtoMessage() {}
+
+func (x *SetKibotosAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetKibotosAccountRequest.ProtoReflect.Descriptor instead.
+func (*SetKibotosAccountRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SetKibotosAccountRequest) GetApiKey() string {
+	if x != nil {
+		return x.ApiKey
+	}
+	return ""
+}
+
+type SetKibotosAccountResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetKibotosAccountResponse) Reset() {
+	*x = SetKibotosAccountResponse{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetKibotosAccountResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetKibotosAccountResponse) ProtoMessage() {}
+
+func (x *SetKibotosAccountResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetKibotosAccountResponse.ProtoReflect.Descriptor instead.
+func (*SetKibotosAccountResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{15}
+}
+
+type RemoveKibotosAccountRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many machines that are still to be deleted the user gives up, as they were
+	// told. Nobody deletes those any more.
+	GivenUp       int32 `protobuf:"varint,1,opt,name=given_up,json=givenUp,proto3" json:"given_up,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveKibotosAccountRequest) Reset() {
+	*x = RemoveKibotosAccountRequest{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveKibotosAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveKibotosAccountRequest) ProtoMessage() {}
+
+func (x *RemoveKibotosAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveKibotosAccountRequest.ProtoReflect.Descriptor instead.
+func (*RemoveKibotosAccountRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *RemoveKibotosAccountRequest) GetGivenUp() int32 {
+	if x != nil {
+		return x.GivenUp
+	}
+	return 0
+}
+
+type RemoveKibotosAccountResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveKibotosAccountResponse) Reset() {
+	*x = RemoveKibotosAccountResponse{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveKibotosAccountResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveKibotosAccountResponse) ProtoMessage() {}
+
+func (x *RemoveKibotosAccountResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveKibotosAccountResponse.ProtoReflect.Descriptor instead.
+func (*RemoveKibotosAccountResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{17}
+}
+
+type ListKibotosZonesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListKibotosZonesRequest) Reset() {
+	*x = ListKibotosZonesRequest{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListKibotosZonesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListKibotosZonesRequest) ProtoMessage() {}
+
+func (x *ListKibotosZonesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListKibotosZonesRequest.ProtoReflect.Descriptor instead.
+func (*ListKibotosZonesRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{18}
+}
+
+type ListKibotosZonesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Zones         []*KibotosZone         `protobuf:"bytes,1,rep,name=zones,proto3" json:"zones,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListKibotosZonesResponse) Reset() {
+	*x = ListKibotosZonesResponse{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListKibotosZonesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListKibotosZonesResponse) ProtoMessage() {}
+
+func (x *ListKibotosZonesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListKibotosZonesResponse.ProtoReflect.Descriptor instead.
+func (*ListKibotosZonesResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ListKibotosZonesResponse) GetZones() []*KibotosZone {
+	if x != nil {
+		return x.Zones
+	}
+	return nil
+}
+
+type KibotosZone struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name        string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	// Where a machine is made when no zone is chosen.
+	Default bool `protobuf:"varint,4,opt,name=default,proto3" json:"default,omitempty"`
+	// No new machines are made there.
+	Closed        bool `protobuf:"varint,5,opt,name=closed,proto3" json:"closed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KibotosZone) Reset() {
+	*x = KibotosZone{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KibotosZone) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KibotosZone) ProtoMessage() {}
+
+func (x *KibotosZone) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KibotosZone.ProtoReflect.Descriptor instead.
+func (*KibotosZone) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *KibotosZone) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *KibotosZone) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *KibotosZone) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *KibotosZone) GetDefault() bool {
+	if x != nil {
+		return x.Default
+	}
+	return false
+}
+
+func (x *KibotosZone) GetClosed() bool {
+	if x != nil {
+		return x.Closed
+	}
+	return false
+}
+
+type CreateKibotosSpaceRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Empty for the default one.
+	Zone          string       `protobuf:"bytes,2,opt,name=zone,proto3" json:"zone,omitempty"`
+	Size          *MachineSize `protobuf:"bytes,3,opt,name=size,proto3" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateKibotosSpaceRequest) Reset() {
+	*x = CreateKibotosSpaceRequest{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateKibotosSpaceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateKibotosSpaceRequest) ProtoMessage() {}
+
+func (x *CreateKibotosSpaceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateKibotosSpaceRequest.ProtoReflect.Descriptor instead.
+func (*CreateKibotosSpaceRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *CreateKibotosSpaceRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateKibotosSpaceRequest) GetZone() string {
+	if x != nil {
+		return x.Zone
+	}
+	return ""
+}
+
+func (x *CreateKibotosSpaceRequest) GetSize() *MachineSize {
+	if x != nil {
+		return x.Size
+	}
+	return nil
+}
+
+type CreateKibotosSpaceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateKibotosSpaceResponse) Reset() {
+	*x = CreateKibotosSpaceResponse{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateKibotosSpaceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateKibotosSpaceResponse) ProtoMessage() {}
+
+func (x *CreateKibotosSpaceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateKibotosSpaceResponse.ProtoReflect.Descriptor instead.
+func (*CreateKibotosSpaceResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *CreateKibotosSpaceResponse) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+type StartSpaceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartSpaceRequest) Reset() {
+	*x = StartSpaceRequest{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartSpaceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartSpaceRequest) ProtoMessage() {}
+
+func (x *StartSpaceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartSpaceRequest.ProtoReflect.Descriptor instead.
+func (*StartSpaceRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *StartSpaceRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+type StartSpaceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartSpaceResponse) Reset() {
+	*x = StartSpaceResponse{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartSpaceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartSpaceResponse) ProtoMessage() {}
+
+func (x *StartSpaceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartSpaceResponse.ProtoReflect.Descriptor instead.
+func (*StartSpaceResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{24}
+}
+
+type SetSpaceAlwaysOnRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	AlwaysOn      bool                   `protobuf:"varint,2,opt,name=always_on,json=alwaysOn,proto3" json:"always_on,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetSpaceAlwaysOnRequest) Reset() {
+	*x = SetSpaceAlwaysOnRequest{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSpaceAlwaysOnRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSpaceAlwaysOnRequest) ProtoMessage() {}
+
+func (x *SetSpaceAlwaysOnRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSpaceAlwaysOnRequest.ProtoReflect.Descriptor instead.
+func (*SetSpaceAlwaysOnRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *SetSpaceAlwaysOnRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *SetSpaceAlwaysOnRequest) GetAlwaysOn() bool {
+	if x != nil {
+		return x.AlwaysOn
+	}
+	return false
+}
+
+type SetSpaceAlwaysOnResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetSpaceAlwaysOnResponse) Reset() {
+	*x = SetSpaceAlwaysOnResponse{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSpaceAlwaysOnResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSpaceAlwaysOnResponse) ProtoMessage() {}
+
+func (x *SetSpaceAlwaysOnResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSpaceAlwaysOnResponse.ProtoReflect.Descriptor instead.
+func (*SetSpaceAlwaysOnResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{26}
+}
+
+type ReplaceSpaceMachineRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReplaceSpaceMachineRequest) Reset() {
+	*x = ReplaceSpaceMachineRequest{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReplaceSpaceMachineRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReplaceSpaceMachineRequest) ProtoMessage() {}
+
+func (x *ReplaceSpaceMachineRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReplaceSpaceMachineRequest.ProtoReflect.Descriptor instead.
+func (*ReplaceSpaceMachineRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ReplaceSpaceMachineRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+type ReplaceSpaceMachineResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReplaceSpaceMachineResponse) Reset() {
+	*x = ReplaceSpaceMachineResponse{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReplaceSpaceMachineResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReplaceSpaceMachineResponse) ProtoMessage() {}
+
+func (x *ReplaceSpaceMachineResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReplaceSpaceMachineResponse.ProtoReflect.Descriptor instead.
+func (*ReplaceSpaceMachineResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{28}
+}
+
+type SetFirstMachineRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FirstMachine  FirstMachine           `protobuf:"varint,1,opt,name=first_machine,json=firstMachine,proto3,enum=letterati.v1.FirstMachine" json:"first_machine,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetFirstMachineRequest) Reset() {
+	*x = SetFirstMachineRequest{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetFirstMachineRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetFirstMachineRequest) ProtoMessage() {}
+
+func (x *SetFirstMachineRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetFirstMachineRequest.ProtoReflect.Descriptor instead.
+func (*SetFirstMachineRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *SetFirstMachineRequest) GetFirstMachine() FirstMachine {
+	if x != nil {
+		return x.FirstMachine
+	}
+	return FirstMachine_FIRST_MACHINE_UNSPECIFIED
+}
+
+type SetFirstMachineResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetFirstMachineResponse) Reset() {
+	*x = SetFirstMachineResponse{}
+	mi := &file_letterati_v1_spaces_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetFirstMachineResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetFirstMachineResponse) ProtoMessage() {}
+
+func (x *SetFirstMachineResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_spaces_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetFirstMachineResponse.ProtoReflect.Descriptor instead.
+func (*SetFirstMachineResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{30}
+}
+
 type CreateSpaceRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Place         *SpacePlace            `protobuf:"bytes,1,opt,name=place,proto3" json:"place,omitempty"`
@@ -1224,7 +2365,7 @@ type CreateSpaceRequest struct {
 
 func (x *CreateSpaceRequest) Reset() {
 	*x = CreateSpaceRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[10]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1236,7 +2377,7 @@ func (x *CreateSpaceRequest) String() string {
 func (*CreateSpaceRequest) ProtoMessage() {}
 
 func (x *CreateSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[10]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1249,7 +2390,7 @@ func (x *CreateSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSpaceRequest.ProtoReflect.Descriptor instead.
 func (*CreateSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{10}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CreateSpaceRequest) GetPlace() *SpacePlace {
@@ -1268,7 +2409,7 @@ type CreateSpaceResponse struct {
 
 func (x *CreateSpaceResponse) Reset() {
 	*x = CreateSpaceResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[11]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1280,7 +2421,7 @@ func (x *CreateSpaceResponse) String() string {
 func (*CreateSpaceResponse) ProtoMessage() {}
 
 func (x *CreateSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[11]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1293,7 +2434,7 @@ func (x *CreateSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSpaceResponse.ProtoReflect.Descriptor instead.
 func (*CreateSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{11}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CreateSpaceResponse) GetSpaceId() string {
@@ -1312,7 +2453,7 @@ type CreateContainerRequest struct {
 
 func (x *CreateContainerRequest) Reset() {
 	*x = CreateContainerRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[12]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1324,7 +2465,7 @@ func (x *CreateContainerRequest) String() string {
 func (*CreateContainerRequest) ProtoMessage() {}
 
 func (x *CreateContainerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[12]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1337,7 +2478,7 @@ func (x *CreateContainerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateContainerRequest.ProtoReflect.Descriptor instead.
 func (*CreateContainerRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{12}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CreateContainerRequest) GetName() string {
@@ -1356,7 +2497,7 @@ type CreateContainerResponse struct {
 
 func (x *CreateContainerResponse) Reset() {
 	*x = CreateContainerResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[13]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1368,7 +2509,7 @@ func (x *CreateContainerResponse) String() string {
 func (*CreateContainerResponse) ProtoMessage() {}
 
 func (x *CreateContainerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[13]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1381,7 +2522,7 @@ func (x *CreateContainerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateContainerResponse.ProtoReflect.Descriptor instead.
 func (*CreateContainerResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{13}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CreateContainerResponse) GetSpaceId() string {
@@ -1400,7 +2541,7 @@ type RebuildSpaceRequest struct {
 
 func (x *RebuildSpaceRequest) Reset() {
 	*x = RebuildSpaceRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[14]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1412,7 +2553,7 @@ func (x *RebuildSpaceRequest) String() string {
 func (*RebuildSpaceRequest) ProtoMessage() {}
 
 func (x *RebuildSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[14]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1425,7 +2566,7 @@ func (x *RebuildSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RebuildSpaceRequest.ProtoReflect.Descriptor instead.
 func (*RebuildSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{14}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RebuildSpaceRequest) GetSpaceId() string {
@@ -1443,7 +2584,7 @@ type RebuildSpaceResponse struct {
 
 func (x *RebuildSpaceResponse) Reset() {
 	*x = RebuildSpaceResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[15]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1455,7 +2596,7 @@ func (x *RebuildSpaceResponse) String() string {
 func (*RebuildSpaceResponse) ProtoMessage() {}
 
 func (x *RebuildSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[15]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1468,7 +2609,7 @@ func (x *RebuildSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RebuildSpaceResponse.ProtoReflect.Descriptor instead.
 func (*RebuildSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{15}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{36}
 }
 
 type UpdateSpaceRequest struct {
@@ -1481,7 +2622,7 @@ type UpdateSpaceRequest struct {
 
 func (x *UpdateSpaceRequest) Reset() {
 	*x = UpdateSpaceRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[16]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1493,7 +2634,7 @@ func (x *UpdateSpaceRequest) String() string {
 func (*UpdateSpaceRequest) ProtoMessage() {}
 
 func (x *UpdateSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[16]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1506,7 +2647,7 @@ func (x *UpdateSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSpaceRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{16}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UpdateSpaceRequest) GetSpaceId() string {
@@ -1531,7 +2672,7 @@ type UpdateSpaceResponse struct {
 
 func (x *UpdateSpaceResponse) Reset() {
 	*x = UpdateSpaceResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[17]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1543,7 +2684,7 @@ func (x *UpdateSpaceResponse) String() string {
 func (*UpdateSpaceResponse) ProtoMessage() {}
 
 func (x *UpdateSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[17]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1556,7 +2697,7 @@ func (x *UpdateSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSpaceResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{17}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{38}
 }
 
 type ConfirmHostKeyRequest struct {
@@ -1569,7 +2710,7 @@ type ConfirmHostKeyRequest struct {
 
 func (x *ConfirmHostKeyRequest) Reset() {
 	*x = ConfirmHostKeyRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[18]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1581,7 +2722,7 @@ func (x *ConfirmHostKeyRequest) String() string {
 func (*ConfirmHostKeyRequest) ProtoMessage() {}
 
 func (x *ConfirmHostKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[18]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1594,7 +2735,7 @@ func (x *ConfirmHostKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmHostKeyRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmHostKeyRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{18}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ConfirmHostKeyRequest) GetSpaceId() string {
@@ -1619,7 +2760,7 @@ type ConfirmHostKeyResponse struct {
 
 func (x *ConfirmHostKeyResponse) Reset() {
 	*x = ConfirmHostKeyResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[19]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1631,7 +2772,7 @@ func (x *ConfirmHostKeyResponse) String() string {
 func (*ConfirmHostKeyResponse) ProtoMessage() {}
 
 func (x *ConfirmHostKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[19]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1644,7 +2785,7 @@ func (x *ConfirmHostKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmHostKeyResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmHostKeyResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{19}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{40}
 }
 
 type SetSpaceEnabledRequest struct {
@@ -1657,7 +2798,7 @@ type SetSpaceEnabledRequest struct {
 
 func (x *SetSpaceEnabledRequest) Reset() {
 	*x = SetSpaceEnabledRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[20]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1669,7 +2810,7 @@ func (x *SetSpaceEnabledRequest) String() string {
 func (*SetSpaceEnabledRequest) ProtoMessage() {}
 
 func (x *SetSpaceEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[20]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1682,7 +2823,7 @@ func (x *SetSpaceEnabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSpaceEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetSpaceEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{20}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *SetSpaceEnabledRequest) GetSpaceId() string {
@@ -1707,7 +2848,7 @@ type SetSpaceEnabledResponse struct {
 
 func (x *SetSpaceEnabledResponse) Reset() {
 	*x = SetSpaceEnabledResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[21]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1719,7 +2860,7 @@ func (x *SetSpaceEnabledResponse) String() string {
 func (*SetSpaceEnabledResponse) ProtoMessage() {}
 
 func (x *SetSpaceEnabledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[21]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1732,7 +2873,7 @@ func (x *SetSpaceEnabledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSpaceEnabledResponse.ProtoReflect.Descriptor instead.
 func (*SetSpaceEnabledResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{21}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{42}
 }
 
 type RetrySpaceRequest struct {
@@ -1744,7 +2885,7 @@ type RetrySpaceRequest struct {
 
 func (x *RetrySpaceRequest) Reset() {
 	*x = RetrySpaceRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[22]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1756,7 +2897,7 @@ func (x *RetrySpaceRequest) String() string {
 func (*RetrySpaceRequest) ProtoMessage() {}
 
 func (x *RetrySpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[22]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1769,7 +2910,7 @@ func (x *RetrySpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrySpaceRequest.ProtoReflect.Descriptor instead.
 func (*RetrySpaceRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{22}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RetrySpaceRequest) GetSpaceId() string {
@@ -1787,7 +2928,7 @@ type RetrySpaceResponse struct {
 
 func (x *RetrySpaceResponse) Reset() {
 	*x = RetrySpaceResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[23]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1799,7 +2940,7 @@ func (x *RetrySpaceResponse) String() string {
 func (*RetrySpaceResponse) ProtoMessage() {}
 
 func (x *RetrySpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[23]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1812,7 +2953,7 @@ func (x *RetrySpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrySpaceResponse.ProtoReflect.Descriptor instead.
 func (*RetrySpaceResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{23}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{44}
 }
 
 type RenewSpaceKeyRequest struct {
@@ -1824,7 +2965,7 @@ type RenewSpaceKeyRequest struct {
 
 func (x *RenewSpaceKeyRequest) Reset() {
 	*x = RenewSpaceKeyRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[24]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1836,7 +2977,7 @@ func (x *RenewSpaceKeyRequest) String() string {
 func (*RenewSpaceKeyRequest) ProtoMessage() {}
 
 func (x *RenewSpaceKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[24]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1849,7 +2990,7 @@ func (x *RenewSpaceKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewSpaceKeyRequest.ProtoReflect.Descriptor instead.
 func (*RenewSpaceKeyRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{24}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *RenewSpaceKeyRequest) GetSpaceId() string {
@@ -1868,7 +3009,7 @@ type RenewSpaceKeyResponse struct {
 
 func (x *RenewSpaceKeyResponse) Reset() {
 	*x = RenewSpaceKeyResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[25]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1880,7 +3021,7 @@ func (x *RenewSpaceKeyResponse) String() string {
 func (*RenewSpaceKeyResponse) ProtoMessage() {}
 
 func (x *RenewSpaceKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[25]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1893,7 +3034,7 @@ func (x *RenewSpaceKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewSpaceKeyResponse.ProtoReflect.Descriptor instead.
 func (*RenewSpaceKeyResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{25}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RenewSpaceKeyResponse) GetPublicKey() string {
@@ -1912,7 +3053,7 @@ type DeleteSpaceRequest struct {
 
 func (x *DeleteSpaceRequest) Reset() {
 	*x = DeleteSpaceRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[26]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1924,7 +3065,7 @@ func (x *DeleteSpaceRequest) String() string {
 func (*DeleteSpaceRequest) ProtoMessage() {}
 
 func (x *DeleteSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[26]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1937,7 +3078,7 @@ func (x *DeleteSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSpaceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{26}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *DeleteSpaceRequest) GetSpaceId() string {
@@ -1950,7 +3091,7 @@ func (x *DeleteSpaceRequest) GetSpaceId() string {
 type DeleteSpaceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Whether the machine was reached: its commands are ended, and it can be
-	// added again. Of a container, whether it is gone already.
+	// added again. Of a machine that the core has made, whether it is gone already.
 	Cleaned       bool `protobuf:"varint,1,opt,name=cleaned,proto3" json:"cleaned,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1958,7 +3099,7 @@ type DeleteSpaceResponse struct {
 
 func (x *DeleteSpaceResponse) Reset() {
 	*x = DeleteSpaceResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[27]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1970,7 +3111,7 @@ func (x *DeleteSpaceResponse) String() string {
 func (*DeleteSpaceResponse) ProtoMessage() {}
 
 func (x *DeleteSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[27]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1983,7 +3124,7 @@ func (x *DeleteSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSpaceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{27}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *DeleteSpaceResponse) GetCleaned() bool {
@@ -2005,7 +3146,7 @@ type GrantSpaceRequest struct {
 
 func (x *GrantSpaceRequest) Reset() {
 	*x = GrantSpaceRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[28]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2017,7 +3158,7 @@ func (x *GrantSpaceRequest) String() string {
 func (*GrantSpaceRequest) ProtoMessage() {}
 
 func (x *GrantSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[28]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2030,7 +3171,7 @@ func (x *GrantSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantSpaceRequest.ProtoReflect.Descriptor instead.
 func (*GrantSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{28}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *GrantSpaceRequest) GetSpaceId() string {
@@ -2069,7 +3210,7 @@ type GrantSpaceResponse struct {
 
 func (x *GrantSpaceResponse) Reset() {
 	*x = GrantSpaceResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[29]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2081,7 +3222,7 @@ func (x *GrantSpaceResponse) String() string {
 func (*GrantSpaceResponse) ProtoMessage() {}
 
 func (x *GrantSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[29]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2094,7 +3235,7 @@ func (x *GrantSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantSpaceResponse.ProtoReflect.Descriptor instead.
 func (*GrantSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{29}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{50}
 }
 
 type ChangeGrantRequest struct {
@@ -2109,7 +3250,7 @@ type ChangeGrantRequest struct {
 
 func (x *ChangeGrantRequest) Reset() {
 	*x = ChangeGrantRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[30]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2121,7 +3262,7 @@ func (x *ChangeGrantRequest) String() string {
 func (*ChangeGrantRequest) ProtoMessage() {}
 
 func (x *ChangeGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[30]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2134,7 +3275,7 @@ func (x *ChangeGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeGrantRequest.ProtoReflect.Descriptor instead.
 func (*ChangeGrantRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{30}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ChangeGrantRequest) GetSpaceId() string {
@@ -2173,7 +3314,7 @@ type ChangeGrantResponse struct {
 
 func (x *ChangeGrantResponse) Reset() {
 	*x = ChangeGrantResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[31]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2185,7 +3326,7 @@ func (x *ChangeGrantResponse) String() string {
 func (*ChangeGrantResponse) ProtoMessage() {}
 
 func (x *ChangeGrantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[31]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2198,7 +3339,7 @@ func (x *ChangeGrantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeGrantResponse.ProtoReflect.Descriptor instead.
 func (*ChangeGrantResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{31}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{52}
 }
 
 type RevokeSpaceRequest struct {
@@ -2211,7 +3352,7 @@ type RevokeSpaceRequest struct {
 
 func (x *RevokeSpaceRequest) Reset() {
 	*x = RevokeSpaceRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[32]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2223,7 +3364,7 @@ func (x *RevokeSpaceRequest) String() string {
 func (*RevokeSpaceRequest) ProtoMessage() {}
 
 func (x *RevokeSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[32]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2236,7 +3377,7 @@ func (x *RevokeSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSpaceRequest.ProtoReflect.Descriptor instead.
 func (*RevokeSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{32}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *RevokeSpaceRequest) GetSpaceId() string {
@@ -2261,7 +3402,7 @@ type RevokeSpaceResponse struct {
 
 func (x *RevokeSpaceResponse) Reset() {
 	*x = RevokeSpaceResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[33]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2273,7 +3414,7 @@ func (x *RevokeSpaceResponse) String() string {
 func (*RevokeSpaceResponse) ProtoMessage() {}
 
 func (x *RevokeSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[33]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2286,7 +3427,7 @@ func (x *RevokeSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSpaceResponse.ProtoReflect.Descriptor instead.
 func (*RevokeSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{33}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{54}
 }
 
 type SetMainSpaceRequest struct {
@@ -2299,7 +3440,7 @@ type SetMainSpaceRequest struct {
 
 func (x *SetMainSpaceRequest) Reset() {
 	*x = SetMainSpaceRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[34]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2311,7 +3452,7 @@ func (x *SetMainSpaceRequest) String() string {
 func (*SetMainSpaceRequest) ProtoMessage() {}
 
 func (x *SetMainSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[34]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2324,7 +3465,7 @@ func (x *SetMainSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMainSpaceRequest.ProtoReflect.Descriptor instead.
 func (*SetMainSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{34}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *SetMainSpaceRequest) GetSpaceId() string {
@@ -2349,7 +3490,7 @@ type SetMainSpaceResponse struct {
 
 func (x *SetMainSpaceResponse) Reset() {
 	*x = SetMainSpaceResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[35]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2361,7 +3502,7 @@ func (x *SetMainSpaceResponse) String() string {
 func (*SetMainSpaceResponse) ProtoMessage() {}
 
 func (x *SetMainSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[35]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2374,7 +3515,7 @@ func (x *SetMainSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMainSpaceResponse.ProtoReflect.Descriptor instead.
 func (*SetMainSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{35}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{56}
 }
 
 type ListSpaceActionsRequest struct {
@@ -2390,7 +3531,7 @@ type ListSpaceActionsRequest struct {
 
 func (x *ListSpaceActionsRequest) Reset() {
 	*x = ListSpaceActionsRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[36]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2402,7 +3543,7 @@ func (x *ListSpaceActionsRequest) String() string {
 func (*ListSpaceActionsRequest) ProtoMessage() {}
 
 func (x *ListSpaceActionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[36]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2415,7 +3556,7 @@ func (x *ListSpaceActionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSpaceActionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSpaceActionsRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{36}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ListSpaceActionsRequest) GetSpaceId() string {
@@ -2453,7 +3594,7 @@ type ListSpaceActionsResponse struct {
 
 func (x *ListSpaceActionsResponse) Reset() {
 	*x = ListSpaceActionsResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[37]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2465,7 +3606,7 @@ func (x *ListSpaceActionsResponse) String() string {
 func (*ListSpaceActionsResponse) ProtoMessage() {}
 
 func (x *ListSpaceActionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[37]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2478,7 +3619,7 @@ func (x *ListSpaceActionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSpaceActionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSpaceActionsResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{37}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ListSpaceActionsResponse) GetActions() []*SpaceAction {
@@ -2511,7 +3652,7 @@ type GetSpaceActionRequest struct {
 
 func (x *GetSpaceActionRequest) Reset() {
 	*x = GetSpaceActionRequest{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[38]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2523,7 +3664,7 @@ func (x *GetSpaceActionRequest) String() string {
 func (*GetSpaceActionRequest) ProtoMessage() {}
 
 func (x *GetSpaceActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[38]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2536,7 +3677,7 @@ func (x *GetSpaceActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSpaceActionRequest.ProtoReflect.Descriptor instead.
 func (*GetSpaceActionRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{38}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *GetSpaceActionRequest) GetId() int64 {
@@ -2575,7 +3716,7 @@ type GetSpaceActionResponse struct {
 
 func (x *GetSpaceActionResponse) Reset() {
 	*x = GetSpaceActionResponse{}
-	mi := &file_letterati_v1_spaces_proto_msgTypes[39]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2587,7 +3728,7 @@ func (x *GetSpaceActionResponse) String() string {
 func (*GetSpaceActionResponse) ProtoMessage() {}
 
 func (x *GetSpaceActionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_spaces_proto_msgTypes[39]
+	mi := &file_letterati_v1_spaces_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2600,7 +3741,7 @@ func (x *GetSpaceActionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSpaceActionResponse.ProtoReflect.Descriptor instead.
 func (*GetSpaceActionResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{39}
+	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *GetSpaceActionResponse) GetAction() *SpaceAction {
@@ -2670,7 +3811,7 @@ var File_letterati_v1_spaces_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/spaces.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xef\x04\n" +
+	"\x19letterati/v1/spaces.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa7\x05\n" +
 	"\x05Space\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
 	"\x05place\x18\x02 \x01(\v2\x18.letterati.v1.SpacePlaceR\x05place\x12\x18\n" +
@@ -2687,7 +3828,19 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\fconnected_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vconnectedAt\x120\n" +
 	"\x06grants\x18\f \x03(\v2\x18.letterati.v1.SpaceGrantR\x06grants\x12\x16\n" +
 	"\x06ending\x18\r \x01(\x05R\x06ending\x125\n" +
-	"\tcontainer\x18\x0e \x01(\v2\x17.letterati.v1.ContainerR\tcontainer\"d\n" +
+	"\tcontainer\x18\x0e \x01(\v2\x17.letterati.v1.ContainerR\tcontainer\x126\n" +
+	"\akibotos\x18\x0f \x01(\v2\x1c.letterati.v1.KibotosMachineR\akibotos\"\xd8\x01\n" +
+	"\x0eKibotosMachine\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x12\n" +
+	"\x04zone\x18\x02 \x01(\tR\x04zone\x12-\n" +
+	"\x04size\x18\x03 \x01(\v2\x19.letterati.v1.MachineSizeR\x04size\x12\x1b\n" +
+	"\talways_on\x18\x04 \x01(\bR\balwaysOn\x12C\n" +
+	"\x0fpreparing_since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0epreparingSince\"[\n" +
+	"\vMachineSize\x12\x12\n" +
+	"\x04cpus\x18\x01 \x01(\x05R\x04cpus\x12\x1d\n" +
+	"\n" +
+	"memory_mib\x18\x02 \x01(\x05R\tmemoryMib\x12\x19\n" +
+	"\bdisk_mib\x18\x03 \x01(\x05R\adiskMib\"d\n" +
 	"\tContainer\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12C\n" +
 	"\x0fpreparing_since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0epreparingSince\"\\\n" +
@@ -2696,10 +3849,10 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x12\n" +
 	"\x04port\x18\x03 \x01(\x05R\x04port\x12\x12\n" +
-	"\x04user\x18\x04 \x01(\tR\x04user\"\xf6\x02\n" +
+	"\x04user\x18\x04 \x01(\tR\x04user\"\xf0\x03\n" +
 	"\x11ConnectionProblem\x128\n" +
 	"\x04kind\x18\x01 \x01(\x0e2$.letterati.v1.ConnectionProblem.KindR\x04kind\x12\x16\n" +
-	"\x06detail\x18\x02 \x01(\tR\x06detail\"\x8e\x02\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\"\x88\x03\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10KIND_UNREACHABLE\x10\x01\x12\x12\n" +
@@ -2716,7 +3869,16 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\n" +
 	"KIND_IMAGE\x10\v\x12\r\n" +
 	"\tKIND_ROOM\x10\f\x12\x0f\n" +
-	"\vKIND_DOCKER\x10\r\"\xe9\x01\n" +
+	"\vKIND_DOCKER\x10\r\x12\x10\n" +
+	"\fKIND_API_KEY\x10\x0e\x12\x13\n" +
+	"\x0fKIND_PERMISSION\x10\x0f\x12\x0e\n" +
+	"\n" +
+	"KIND_LIMIT\x10\x10\x12\x11\n" +
+	"\rKIND_CAPACITY\x10\x11\x12\x0e\n" +
+	"\n" +
+	"KIND_CLOUD\x10\x12\x12\r\n" +
+	"\tKIND_GONE\x10\x13\x12\x0f\n" +
+	"\vKIND_FAILED\x10\x14\"\xe9\x01\n" +
 	"\aMachine\x12\x0e\n" +
 	"\x02os\x18\x01 \x01(\tR\x02os\x12\x12\n" +
 	"\x04arch\x18\x02 \x01(\tR\x04arch\x12\x1a\n" +
@@ -2758,10 +3920,10 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\rSTATE_STOPPED\x10\x04\x12\x13\n" +
 	"\x0fSTATE_TIMED_OUT\x10\x05\x12\x10\n" +
 	"\fSTATE_FAILED\x10\x06\x12\x11\n" +
-	"\rSTATE_UNKNOWN\x10\a\"\xef\x02\n" +
+	"\rSTATE_UNKNOWN\x10\a\"\x95\x04\n" +
 	"\n" +
 	"SpaceError\x121\n" +
-	"\x04kind\x18\x01 \x01(\x0e2\x1d.letterati.v1.SpaceError.KindR\x04kind\"\xad\x02\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1d.letterati.v1.SpaceError.KindR\x04kind\"\xd3\x03\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_NAME\x10\x01\x12\r\n" +
@@ -2778,13 +3940,62 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\x10KIND_NOT_GRANTED\x10\v\x12\x16\n" +
 	"\x12KIND_NOT_EXCLUSIVE\x10\f\x12\x16\n" +
 	"\x12KIND_STILL_RUNNING\x10\r\x12\x11\n" +
-	"\rKIND_NO_AGENT\x10\x0e\"\x13\n" +
-	"\x11ListSpacesRequest\"a\n" +
+	"\rKIND_NO_AGENT\x10\x0e\x12\x13\n" +
+	"\x0fKIND_NO_ACCOUNT\x10\x0f\x12\x10\n" +
+	"\fKIND_API_KEY\x10\x10\x12\x15\n" +
+	"\x11KIND_API_KEY_READ\x10\x11\x12\x16\n" +
+	"\x12KIND_API_KEY_WRITE\x10\x12\x12\x13\n" +
+	"\x0fKIND_CLOUD_AWAY\x10\x13\x12\x17\n" +
+	"\x13KIND_ACCOUNT_IN_USE\x10\x14\x12\r\n" +
+	"\tKIND_SIZE\x10\x15\x12\x11\n" +
+	"\rKIND_NOT_GONE\x10\x16\"\x13\n" +
+	"\x11ListSpacesRequest\"\xbc\x01\n" +
 	"\x12ListSpacesResponse\x12+\n" +
 	"\x06spaces\x18\x01 \x03(\v2\x13.letterati.v1.SpaceR\x06spaces\x12\x1e\n" +
 	"\n" +
 	"containers\x18\x02 \x01(\bR\n" +
-	"containers\"D\n" +
+	"containers\x12\x18\n" +
+	"\akibotos\x18\x03 \x01(\bR\akibotos\x12?\n" +
+	"\rfirst_machine\x18\x04 \x01(\x0e2\x1a.letterati.v1.FirstMachineR\ffirstMachine\"\x1a\n" +
+	"\x18GetKibotosAccountRequest\"\x8c\x01\n" +
+	"\x19GetKibotosAccountResponse\x12=\n" +
+	"\fconnected_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\vconnectedAt\x12\x16\n" +
+	"\x06spaces\x18\x02 \x01(\x05R\x06spaces\x12\x18\n" +
+	"\aleaving\x18\x03 \x01(\x05R\aleaving\"3\n" +
+	"\x18SetKibotosAccountRequest\x12\x17\n" +
+	"\aapi_key\x18\x01 \x01(\tR\x06apiKey\"\x1b\n" +
+	"\x19SetKibotosAccountResponse\"8\n" +
+	"\x1bRemoveKibotosAccountRequest\x12\x19\n" +
+	"\bgiven_up\x18\x01 \x01(\x05R\agivenUp\"\x1e\n" +
+	"\x1cRemoveKibotosAccountResponse\"\x19\n" +
+	"\x17ListKibotosZonesRequest\"K\n" +
+	"\x18ListKibotosZonesResponse\x12/\n" +
+	"\x05zones\x18\x01 \x03(\v2\x19.letterati.v1.KibotosZoneR\x05zones\"\x85\x01\n" +
+	"\vKibotosZone\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x18\n" +
+	"\adefault\x18\x04 \x01(\bR\adefault\x12\x16\n" +
+	"\x06closed\x18\x05 \x01(\bR\x06closed\"r\n" +
+	"\x19CreateKibotosSpaceRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04zone\x18\x02 \x01(\tR\x04zone\x12-\n" +
+	"\x04size\x18\x03 \x01(\v2\x19.letterati.v1.MachineSizeR\x04size\"7\n" +
+	"\x1aCreateKibotosSpaceResponse\x12\x19\n" +
+	"\bspace_id\x18\x01 \x01(\tR\aspaceId\".\n" +
+	"\x11StartSpaceRequest\x12\x19\n" +
+	"\bspace_id\x18\x01 \x01(\tR\aspaceId\"\x14\n" +
+	"\x12StartSpaceResponse\"Q\n" +
+	"\x17SetSpaceAlwaysOnRequest\x12\x19\n" +
+	"\bspace_id\x18\x01 \x01(\tR\aspaceId\x12\x1b\n" +
+	"\talways_on\x18\x02 \x01(\bR\balwaysOn\"\x1a\n" +
+	"\x18SetSpaceAlwaysOnResponse\"7\n" +
+	"\x1aReplaceSpaceMachineRequest\x12\x19\n" +
+	"\bspace_id\x18\x01 \x01(\tR\aspaceId\"\x1d\n" +
+	"\x1bReplaceSpaceMachineResponse\"Y\n" +
+	"\x16SetFirstMachineRequest\x12?\n" +
+	"\rfirst_machine\x18\x01 \x01(\x0e2\x1a.letterati.v1.FirstMachineR\ffirstMachine\"\x19\n" +
+	"\x17SetFirstMachineResponse\"D\n" +
 	"\x12CreateSpaceRequest\x12.\n" +
 	"\x05place\x18\x01 \x01(\v2\x18.letterati.v1.SpacePlaceR\x05place\"0\n" +
 	"\x13CreateSpaceResponse\x12\x19\n" +
@@ -2861,7 +4072,7 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"output_cut\x18\a \x01(\bR\toutputCut\x12\x17\n" +
 	"\aroom_id\x18\b \x01(\tR\x06roomId\x12\x1d\n" +
 	"\n" +
-	"room_topic\x18\t \x01(\tR\troomTopic*\x80\x02\n" +
+	"room_topic\x18\t \x01(\tR\troomTopic*\xb3\x02\n" +
 	"\n" +
 	"SpaceState\x12\x1b\n" +
 	"\x17SPACE_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
@@ -2872,17 +4083,34 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\x14SPACE_STATE_KEY_LOST\x10\x05\x12\x19\n" +
 	"\x15SPACE_STATE_CONNECTED\x10\x06\x12\x16\n" +
 	"\x12SPACE_STATE_FAILED\x10\a\x12\x19\n" +
-	"\x15SPACE_STATE_PREPARING\x10\b*\\\n" +
+	"\x15SPACE_STATE_PREPARING\x10\b\x12\x17\n" +
+	"\x13SPACE_STATE_STOPPED\x10\t\x12\x18\n" +
+	"\x14SPACE_STATE_STARTING\x10\n" +
+	"*\\\n" +
 	"\tGrantMode\x12\x1a\n" +
 	"\x16GRANT_MODE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14GRANT_MODE_EXCLUSIVE\x10\x01\x12\x19\n" +
-	"\x15GRANT_MODE_AUTHORIZED\x10\x022\x8a\v\n" +
+	"\x15GRANT_MODE_AUTHORIZED\x10\x02*e\n" +
+	"\fFirstMachine\x12\x1d\n" +
+	"\x19FIRST_MACHINE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17FIRST_MACHINE_CONTAINER\x10\x01\x12\x19\n" +
+	"\x15FIRST_MACHINE_KIBOTOS\x10\x022\x91\x12\n" +
 	"\fSpaceService\x12O\n" +
 	"\n" +
 	"ListSpaces\x12\x1f.letterati.v1.ListSpacesRequest\x1a .letterati.v1.ListSpacesResponse\x12R\n" +
 	"\vCreateSpace\x12 .letterati.v1.CreateSpaceRequest\x1a!.letterati.v1.CreateSpaceResponse\x12^\n" +
 	"\x0fCreateContainer\x12$.letterati.v1.CreateContainerRequest\x1a%.letterati.v1.CreateContainerResponse\x12U\n" +
-	"\fRebuildSpace\x12!.letterati.v1.RebuildSpaceRequest\x1a\".letterati.v1.RebuildSpaceResponse\x12R\n" +
+	"\fRebuildSpace\x12!.letterati.v1.RebuildSpaceRequest\x1a\".letterati.v1.RebuildSpaceResponse\x12d\n" +
+	"\x11GetKibotosAccount\x12&.letterati.v1.GetKibotosAccountRequest\x1a'.letterati.v1.GetKibotosAccountResponse\x12d\n" +
+	"\x11SetKibotosAccount\x12&.letterati.v1.SetKibotosAccountRequest\x1a'.letterati.v1.SetKibotosAccountResponse\x12m\n" +
+	"\x14RemoveKibotosAccount\x12).letterati.v1.RemoveKibotosAccountRequest\x1a*.letterati.v1.RemoveKibotosAccountResponse\x12a\n" +
+	"\x10ListKibotosZones\x12%.letterati.v1.ListKibotosZonesRequest\x1a&.letterati.v1.ListKibotosZonesResponse\x12g\n" +
+	"\x12CreateKibotosSpace\x12'.letterati.v1.CreateKibotosSpaceRequest\x1a(.letterati.v1.CreateKibotosSpaceResponse\x12O\n" +
+	"\n" +
+	"StartSpace\x12\x1f.letterati.v1.StartSpaceRequest\x1a .letterati.v1.StartSpaceResponse\x12a\n" +
+	"\x10SetSpaceAlwaysOn\x12%.letterati.v1.SetSpaceAlwaysOnRequest\x1a&.letterati.v1.SetSpaceAlwaysOnResponse\x12j\n" +
+	"\x13ReplaceSpaceMachine\x12(.letterati.v1.ReplaceSpaceMachineRequest\x1a).letterati.v1.ReplaceSpaceMachineResponse\x12^\n" +
+	"\x0fSetFirstMachine\x12$.letterati.v1.SetFirstMachineRequest\x1a%.letterati.v1.SetFirstMachineResponse\x12R\n" +
 	"\vUpdateSpace\x12 .letterati.v1.UpdateSpaceRequest\x1a!.letterati.v1.UpdateSpaceResponse\x12[\n" +
 	"\x0eConfirmHostKey\x12#.letterati.v1.ConfirmHostKeyRequest\x1a$.letterati.v1.ConfirmHostKeyResponse\x12^\n" +
 	"\x0fSetSpaceEnabled\x12$.letterati.v1.SetSpaceEnabledRequest\x1a%.letterati.v1.SetSpaceEnabledResponse\x12O\n" +
@@ -2911,119 +4139,167 @@ func file_letterati_v1_spaces_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_spaces_proto_rawDescData
 }
 
-var file_letterati_v1_spaces_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_letterati_v1_spaces_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
+var file_letterati_v1_spaces_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_letterati_v1_spaces_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
 var file_letterati_v1_spaces_proto_goTypes = []any{
-	(SpaceState)(0),                  // 0: letterati.v1.SpaceState
-	(GrantMode)(0),                   // 1: letterati.v1.GrantMode
-	(ConnectionProblem_Kind)(0),      // 2: letterati.v1.ConnectionProblem.Kind
-	(SpaceAction_Kind)(0),            // 3: letterati.v1.SpaceAction.Kind
-	(SpaceAction_State)(0),           // 4: letterati.v1.SpaceAction.State
-	(SpaceError_Kind)(0),             // 5: letterati.v1.SpaceError.Kind
-	(*Space)(nil),                    // 6: letterati.v1.Space
-	(*Container)(nil),                // 7: letterati.v1.Container
-	(*SpacePlace)(nil),               // 8: letterati.v1.SpacePlace
-	(*ConnectionProblem)(nil),        // 9: letterati.v1.ConnectionProblem
-	(*Machine)(nil),                  // 10: letterati.v1.Machine
-	(*SpaceGrant)(nil),               // 11: letterati.v1.SpaceGrant
-	(*SpaceAction)(nil),              // 12: letterati.v1.SpaceAction
-	(*SpaceError)(nil),               // 13: letterati.v1.SpaceError
-	(*ListSpacesRequest)(nil),        // 14: letterati.v1.ListSpacesRequest
-	(*ListSpacesResponse)(nil),       // 15: letterati.v1.ListSpacesResponse
-	(*CreateSpaceRequest)(nil),       // 16: letterati.v1.CreateSpaceRequest
-	(*CreateSpaceResponse)(nil),      // 17: letterati.v1.CreateSpaceResponse
-	(*CreateContainerRequest)(nil),   // 18: letterati.v1.CreateContainerRequest
-	(*CreateContainerResponse)(nil),  // 19: letterati.v1.CreateContainerResponse
-	(*RebuildSpaceRequest)(nil),      // 20: letterati.v1.RebuildSpaceRequest
-	(*RebuildSpaceResponse)(nil),     // 21: letterati.v1.RebuildSpaceResponse
-	(*UpdateSpaceRequest)(nil),       // 22: letterati.v1.UpdateSpaceRequest
-	(*UpdateSpaceResponse)(nil),      // 23: letterati.v1.UpdateSpaceResponse
-	(*ConfirmHostKeyRequest)(nil),    // 24: letterati.v1.ConfirmHostKeyRequest
-	(*ConfirmHostKeyResponse)(nil),   // 25: letterati.v1.ConfirmHostKeyResponse
-	(*SetSpaceEnabledRequest)(nil),   // 26: letterati.v1.SetSpaceEnabledRequest
-	(*SetSpaceEnabledResponse)(nil),  // 27: letterati.v1.SetSpaceEnabledResponse
-	(*RetrySpaceRequest)(nil),        // 28: letterati.v1.RetrySpaceRequest
-	(*RetrySpaceResponse)(nil),       // 29: letterati.v1.RetrySpaceResponse
-	(*RenewSpaceKeyRequest)(nil),     // 30: letterati.v1.RenewSpaceKeyRequest
-	(*RenewSpaceKeyResponse)(nil),    // 31: letterati.v1.RenewSpaceKeyResponse
-	(*DeleteSpaceRequest)(nil),       // 32: letterati.v1.DeleteSpaceRequest
-	(*DeleteSpaceResponse)(nil),      // 33: letterati.v1.DeleteSpaceResponse
-	(*GrantSpaceRequest)(nil),        // 34: letterati.v1.GrantSpaceRequest
-	(*GrantSpaceResponse)(nil),       // 35: letterati.v1.GrantSpaceResponse
-	(*ChangeGrantRequest)(nil),       // 36: letterati.v1.ChangeGrantRequest
-	(*ChangeGrantResponse)(nil),      // 37: letterati.v1.ChangeGrantResponse
-	(*RevokeSpaceRequest)(nil),       // 38: letterati.v1.RevokeSpaceRequest
-	(*RevokeSpaceResponse)(nil),      // 39: letterati.v1.RevokeSpaceResponse
-	(*SetMainSpaceRequest)(nil),      // 40: letterati.v1.SetMainSpaceRequest
-	(*SetMainSpaceResponse)(nil),     // 41: letterati.v1.SetMainSpaceResponse
-	(*ListSpaceActionsRequest)(nil),  // 42: letterati.v1.ListSpaceActionsRequest
-	(*ListSpaceActionsResponse)(nil), // 43: letterati.v1.ListSpaceActionsResponse
-	(*GetSpaceActionRequest)(nil),    // 44: letterati.v1.GetSpaceActionRequest
-	(*GetSpaceActionResponse)(nil),   // 45: letterati.v1.GetSpaceActionResponse
-	(*timestamppb.Timestamp)(nil),    // 46: google.protobuf.Timestamp
+	(SpaceState)(0),                      // 0: letterati.v1.SpaceState
+	(GrantMode)(0),                       // 1: letterati.v1.GrantMode
+	(FirstMachine)(0),                    // 2: letterati.v1.FirstMachine
+	(ConnectionProblem_Kind)(0),          // 3: letterati.v1.ConnectionProblem.Kind
+	(SpaceAction_Kind)(0),                // 4: letterati.v1.SpaceAction.Kind
+	(SpaceAction_State)(0),               // 5: letterati.v1.SpaceAction.State
+	(SpaceError_Kind)(0),                 // 6: letterati.v1.SpaceError.Kind
+	(*Space)(nil),                        // 7: letterati.v1.Space
+	(*KibotosMachine)(nil),               // 8: letterati.v1.KibotosMachine
+	(*MachineSize)(nil),                  // 9: letterati.v1.MachineSize
+	(*Container)(nil),                    // 10: letterati.v1.Container
+	(*SpacePlace)(nil),                   // 11: letterati.v1.SpacePlace
+	(*ConnectionProblem)(nil),            // 12: letterati.v1.ConnectionProblem
+	(*Machine)(nil),                      // 13: letterati.v1.Machine
+	(*SpaceGrant)(nil),                   // 14: letterati.v1.SpaceGrant
+	(*SpaceAction)(nil),                  // 15: letterati.v1.SpaceAction
+	(*SpaceError)(nil),                   // 16: letterati.v1.SpaceError
+	(*ListSpacesRequest)(nil),            // 17: letterati.v1.ListSpacesRequest
+	(*ListSpacesResponse)(nil),           // 18: letterati.v1.ListSpacesResponse
+	(*GetKibotosAccountRequest)(nil),     // 19: letterati.v1.GetKibotosAccountRequest
+	(*GetKibotosAccountResponse)(nil),    // 20: letterati.v1.GetKibotosAccountResponse
+	(*SetKibotosAccountRequest)(nil),     // 21: letterati.v1.SetKibotosAccountRequest
+	(*SetKibotosAccountResponse)(nil),    // 22: letterati.v1.SetKibotosAccountResponse
+	(*RemoveKibotosAccountRequest)(nil),  // 23: letterati.v1.RemoveKibotosAccountRequest
+	(*RemoveKibotosAccountResponse)(nil), // 24: letterati.v1.RemoveKibotosAccountResponse
+	(*ListKibotosZonesRequest)(nil),      // 25: letterati.v1.ListKibotosZonesRequest
+	(*ListKibotosZonesResponse)(nil),     // 26: letterati.v1.ListKibotosZonesResponse
+	(*KibotosZone)(nil),                  // 27: letterati.v1.KibotosZone
+	(*CreateKibotosSpaceRequest)(nil),    // 28: letterati.v1.CreateKibotosSpaceRequest
+	(*CreateKibotosSpaceResponse)(nil),   // 29: letterati.v1.CreateKibotosSpaceResponse
+	(*StartSpaceRequest)(nil),            // 30: letterati.v1.StartSpaceRequest
+	(*StartSpaceResponse)(nil),           // 31: letterati.v1.StartSpaceResponse
+	(*SetSpaceAlwaysOnRequest)(nil),      // 32: letterati.v1.SetSpaceAlwaysOnRequest
+	(*SetSpaceAlwaysOnResponse)(nil),     // 33: letterati.v1.SetSpaceAlwaysOnResponse
+	(*ReplaceSpaceMachineRequest)(nil),   // 34: letterati.v1.ReplaceSpaceMachineRequest
+	(*ReplaceSpaceMachineResponse)(nil),  // 35: letterati.v1.ReplaceSpaceMachineResponse
+	(*SetFirstMachineRequest)(nil),       // 36: letterati.v1.SetFirstMachineRequest
+	(*SetFirstMachineResponse)(nil),      // 37: letterati.v1.SetFirstMachineResponse
+	(*CreateSpaceRequest)(nil),           // 38: letterati.v1.CreateSpaceRequest
+	(*CreateSpaceResponse)(nil),          // 39: letterati.v1.CreateSpaceResponse
+	(*CreateContainerRequest)(nil),       // 40: letterati.v1.CreateContainerRequest
+	(*CreateContainerResponse)(nil),      // 41: letterati.v1.CreateContainerResponse
+	(*RebuildSpaceRequest)(nil),          // 42: letterati.v1.RebuildSpaceRequest
+	(*RebuildSpaceResponse)(nil),         // 43: letterati.v1.RebuildSpaceResponse
+	(*UpdateSpaceRequest)(nil),           // 44: letterati.v1.UpdateSpaceRequest
+	(*UpdateSpaceResponse)(nil),          // 45: letterati.v1.UpdateSpaceResponse
+	(*ConfirmHostKeyRequest)(nil),        // 46: letterati.v1.ConfirmHostKeyRequest
+	(*ConfirmHostKeyResponse)(nil),       // 47: letterati.v1.ConfirmHostKeyResponse
+	(*SetSpaceEnabledRequest)(nil),       // 48: letterati.v1.SetSpaceEnabledRequest
+	(*SetSpaceEnabledResponse)(nil),      // 49: letterati.v1.SetSpaceEnabledResponse
+	(*RetrySpaceRequest)(nil),            // 50: letterati.v1.RetrySpaceRequest
+	(*RetrySpaceResponse)(nil),           // 51: letterati.v1.RetrySpaceResponse
+	(*RenewSpaceKeyRequest)(nil),         // 52: letterati.v1.RenewSpaceKeyRequest
+	(*RenewSpaceKeyResponse)(nil),        // 53: letterati.v1.RenewSpaceKeyResponse
+	(*DeleteSpaceRequest)(nil),           // 54: letterati.v1.DeleteSpaceRequest
+	(*DeleteSpaceResponse)(nil),          // 55: letterati.v1.DeleteSpaceResponse
+	(*GrantSpaceRequest)(nil),            // 56: letterati.v1.GrantSpaceRequest
+	(*GrantSpaceResponse)(nil),           // 57: letterati.v1.GrantSpaceResponse
+	(*ChangeGrantRequest)(nil),           // 58: letterati.v1.ChangeGrantRequest
+	(*ChangeGrantResponse)(nil),          // 59: letterati.v1.ChangeGrantResponse
+	(*RevokeSpaceRequest)(nil),           // 60: letterati.v1.RevokeSpaceRequest
+	(*RevokeSpaceResponse)(nil),          // 61: letterati.v1.RevokeSpaceResponse
+	(*SetMainSpaceRequest)(nil),          // 62: letterati.v1.SetMainSpaceRequest
+	(*SetMainSpaceResponse)(nil),         // 63: letterati.v1.SetMainSpaceResponse
+	(*ListSpaceActionsRequest)(nil),      // 64: letterati.v1.ListSpaceActionsRequest
+	(*ListSpaceActionsResponse)(nil),     // 65: letterati.v1.ListSpaceActionsResponse
+	(*GetSpaceActionRequest)(nil),        // 66: letterati.v1.GetSpaceActionRequest
+	(*GetSpaceActionResponse)(nil),       // 67: letterati.v1.GetSpaceActionResponse
+	(*timestamppb.Timestamp)(nil),        // 68: google.protobuf.Timestamp
 }
 var file_letterati_v1_spaces_proto_depIdxs = []int32{
-	8,  // 0: letterati.v1.Space.place:type_name -> letterati.v1.SpacePlace
+	11, // 0: letterati.v1.Space.place:type_name -> letterati.v1.SpacePlace
 	0,  // 1: letterati.v1.Space.state:type_name -> letterati.v1.SpaceState
-	9,  // 2: letterati.v1.Space.problem:type_name -> letterati.v1.ConnectionProblem
-	46, // 3: letterati.v1.Space.retry_at:type_name -> google.protobuf.Timestamp
-	10, // 4: letterati.v1.Space.machine:type_name -> letterati.v1.Machine
-	46, // 5: letterati.v1.Space.connected_at:type_name -> google.protobuf.Timestamp
-	11, // 6: letterati.v1.Space.grants:type_name -> letterati.v1.SpaceGrant
-	7,  // 7: letterati.v1.Space.container:type_name -> letterati.v1.Container
-	46, // 8: letterati.v1.Container.preparing_since:type_name -> google.protobuf.Timestamp
-	2,  // 9: letterati.v1.ConnectionProblem.kind:type_name -> letterati.v1.ConnectionProblem.Kind
-	1,  // 10: letterati.v1.SpaceGrant.mode:type_name -> letterati.v1.GrantMode
-	46, // 11: letterati.v1.SpaceGrant.created_at:type_name -> google.protobuf.Timestamp
-	3,  // 12: letterati.v1.SpaceAction.kind:type_name -> letterati.v1.SpaceAction.Kind
-	4,  // 13: letterati.v1.SpaceAction.state:type_name -> letterati.v1.SpaceAction.State
-	46, // 14: letterati.v1.SpaceAction.started_at:type_name -> google.protobuf.Timestamp
-	46, // 15: letterati.v1.SpaceAction.ended_at:type_name -> google.protobuf.Timestamp
-	5,  // 16: letterati.v1.SpaceError.kind:type_name -> letterati.v1.SpaceError.Kind
-	6,  // 17: letterati.v1.ListSpacesResponse.spaces:type_name -> letterati.v1.Space
-	8,  // 18: letterati.v1.CreateSpaceRequest.place:type_name -> letterati.v1.SpacePlace
-	8,  // 19: letterati.v1.UpdateSpaceRequest.place:type_name -> letterati.v1.SpacePlace
-	1,  // 20: letterati.v1.GrantSpaceRequest.mode:type_name -> letterati.v1.GrantMode
-	1,  // 21: letterati.v1.ChangeGrantRequest.mode:type_name -> letterati.v1.GrantMode
-	12, // 22: letterati.v1.ListSpaceActionsResponse.actions:type_name -> letterati.v1.SpaceAction
-	12, // 23: letterati.v1.GetSpaceActionResponse.action:type_name -> letterati.v1.SpaceAction
-	14, // 24: letterati.v1.SpaceService.ListSpaces:input_type -> letterati.v1.ListSpacesRequest
-	16, // 25: letterati.v1.SpaceService.CreateSpace:input_type -> letterati.v1.CreateSpaceRequest
-	18, // 26: letterati.v1.SpaceService.CreateContainer:input_type -> letterati.v1.CreateContainerRequest
-	20, // 27: letterati.v1.SpaceService.RebuildSpace:input_type -> letterati.v1.RebuildSpaceRequest
-	22, // 28: letterati.v1.SpaceService.UpdateSpace:input_type -> letterati.v1.UpdateSpaceRequest
-	24, // 29: letterati.v1.SpaceService.ConfirmHostKey:input_type -> letterati.v1.ConfirmHostKeyRequest
-	26, // 30: letterati.v1.SpaceService.SetSpaceEnabled:input_type -> letterati.v1.SetSpaceEnabledRequest
-	28, // 31: letterati.v1.SpaceService.RetrySpace:input_type -> letterati.v1.RetrySpaceRequest
-	30, // 32: letterati.v1.SpaceService.RenewSpaceKey:input_type -> letterati.v1.RenewSpaceKeyRequest
-	32, // 33: letterati.v1.SpaceService.DeleteSpace:input_type -> letterati.v1.DeleteSpaceRequest
-	34, // 34: letterati.v1.SpaceService.GrantSpace:input_type -> letterati.v1.GrantSpaceRequest
-	36, // 35: letterati.v1.SpaceService.ChangeGrant:input_type -> letterati.v1.ChangeGrantRequest
-	38, // 36: letterati.v1.SpaceService.RevokeSpace:input_type -> letterati.v1.RevokeSpaceRequest
-	40, // 37: letterati.v1.SpaceService.SetMainSpace:input_type -> letterati.v1.SetMainSpaceRequest
-	42, // 38: letterati.v1.SpaceService.ListSpaceActions:input_type -> letterati.v1.ListSpaceActionsRequest
-	44, // 39: letterati.v1.SpaceService.GetSpaceAction:input_type -> letterati.v1.GetSpaceActionRequest
-	15, // 40: letterati.v1.SpaceService.ListSpaces:output_type -> letterati.v1.ListSpacesResponse
-	17, // 41: letterati.v1.SpaceService.CreateSpace:output_type -> letterati.v1.CreateSpaceResponse
-	19, // 42: letterati.v1.SpaceService.CreateContainer:output_type -> letterati.v1.CreateContainerResponse
-	21, // 43: letterati.v1.SpaceService.RebuildSpace:output_type -> letterati.v1.RebuildSpaceResponse
-	23, // 44: letterati.v1.SpaceService.UpdateSpace:output_type -> letterati.v1.UpdateSpaceResponse
-	25, // 45: letterati.v1.SpaceService.ConfirmHostKey:output_type -> letterati.v1.ConfirmHostKeyResponse
-	27, // 46: letterati.v1.SpaceService.SetSpaceEnabled:output_type -> letterati.v1.SetSpaceEnabledResponse
-	29, // 47: letterati.v1.SpaceService.RetrySpace:output_type -> letterati.v1.RetrySpaceResponse
-	31, // 48: letterati.v1.SpaceService.RenewSpaceKey:output_type -> letterati.v1.RenewSpaceKeyResponse
-	33, // 49: letterati.v1.SpaceService.DeleteSpace:output_type -> letterati.v1.DeleteSpaceResponse
-	35, // 50: letterati.v1.SpaceService.GrantSpace:output_type -> letterati.v1.GrantSpaceResponse
-	37, // 51: letterati.v1.SpaceService.ChangeGrant:output_type -> letterati.v1.ChangeGrantResponse
-	39, // 52: letterati.v1.SpaceService.RevokeSpace:output_type -> letterati.v1.RevokeSpaceResponse
-	41, // 53: letterati.v1.SpaceService.SetMainSpace:output_type -> letterati.v1.SetMainSpaceResponse
-	43, // 54: letterati.v1.SpaceService.ListSpaceActions:output_type -> letterati.v1.ListSpaceActionsResponse
-	45, // 55: letterati.v1.SpaceService.GetSpaceAction:output_type -> letterati.v1.GetSpaceActionResponse
-	40, // [40:56] is the sub-list for method output_type
-	24, // [24:40] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	12, // 2: letterati.v1.Space.problem:type_name -> letterati.v1.ConnectionProblem
+	68, // 3: letterati.v1.Space.retry_at:type_name -> google.protobuf.Timestamp
+	13, // 4: letterati.v1.Space.machine:type_name -> letterati.v1.Machine
+	68, // 5: letterati.v1.Space.connected_at:type_name -> google.protobuf.Timestamp
+	14, // 6: letterati.v1.Space.grants:type_name -> letterati.v1.SpaceGrant
+	10, // 7: letterati.v1.Space.container:type_name -> letterati.v1.Container
+	8,  // 8: letterati.v1.Space.kibotos:type_name -> letterati.v1.KibotosMachine
+	9,  // 9: letterati.v1.KibotosMachine.size:type_name -> letterati.v1.MachineSize
+	68, // 10: letterati.v1.KibotosMachine.preparing_since:type_name -> google.protobuf.Timestamp
+	68, // 11: letterati.v1.Container.preparing_since:type_name -> google.protobuf.Timestamp
+	3,  // 12: letterati.v1.ConnectionProblem.kind:type_name -> letterati.v1.ConnectionProblem.Kind
+	1,  // 13: letterati.v1.SpaceGrant.mode:type_name -> letterati.v1.GrantMode
+	68, // 14: letterati.v1.SpaceGrant.created_at:type_name -> google.protobuf.Timestamp
+	4,  // 15: letterati.v1.SpaceAction.kind:type_name -> letterati.v1.SpaceAction.Kind
+	5,  // 16: letterati.v1.SpaceAction.state:type_name -> letterati.v1.SpaceAction.State
+	68, // 17: letterati.v1.SpaceAction.started_at:type_name -> google.protobuf.Timestamp
+	68, // 18: letterati.v1.SpaceAction.ended_at:type_name -> google.protobuf.Timestamp
+	6,  // 19: letterati.v1.SpaceError.kind:type_name -> letterati.v1.SpaceError.Kind
+	7,  // 20: letterati.v1.ListSpacesResponse.spaces:type_name -> letterati.v1.Space
+	2,  // 21: letterati.v1.ListSpacesResponse.first_machine:type_name -> letterati.v1.FirstMachine
+	68, // 22: letterati.v1.GetKibotosAccountResponse.connected_at:type_name -> google.protobuf.Timestamp
+	27, // 23: letterati.v1.ListKibotosZonesResponse.zones:type_name -> letterati.v1.KibotosZone
+	9,  // 24: letterati.v1.CreateKibotosSpaceRequest.size:type_name -> letterati.v1.MachineSize
+	2,  // 25: letterati.v1.SetFirstMachineRequest.first_machine:type_name -> letterati.v1.FirstMachine
+	11, // 26: letterati.v1.CreateSpaceRequest.place:type_name -> letterati.v1.SpacePlace
+	11, // 27: letterati.v1.UpdateSpaceRequest.place:type_name -> letterati.v1.SpacePlace
+	1,  // 28: letterati.v1.GrantSpaceRequest.mode:type_name -> letterati.v1.GrantMode
+	1,  // 29: letterati.v1.ChangeGrantRequest.mode:type_name -> letterati.v1.GrantMode
+	15, // 30: letterati.v1.ListSpaceActionsResponse.actions:type_name -> letterati.v1.SpaceAction
+	15, // 31: letterati.v1.GetSpaceActionResponse.action:type_name -> letterati.v1.SpaceAction
+	17, // 32: letterati.v1.SpaceService.ListSpaces:input_type -> letterati.v1.ListSpacesRequest
+	38, // 33: letterati.v1.SpaceService.CreateSpace:input_type -> letterati.v1.CreateSpaceRequest
+	40, // 34: letterati.v1.SpaceService.CreateContainer:input_type -> letterati.v1.CreateContainerRequest
+	42, // 35: letterati.v1.SpaceService.RebuildSpace:input_type -> letterati.v1.RebuildSpaceRequest
+	19, // 36: letterati.v1.SpaceService.GetKibotosAccount:input_type -> letterati.v1.GetKibotosAccountRequest
+	21, // 37: letterati.v1.SpaceService.SetKibotosAccount:input_type -> letterati.v1.SetKibotosAccountRequest
+	23, // 38: letterati.v1.SpaceService.RemoveKibotosAccount:input_type -> letterati.v1.RemoveKibotosAccountRequest
+	25, // 39: letterati.v1.SpaceService.ListKibotosZones:input_type -> letterati.v1.ListKibotosZonesRequest
+	28, // 40: letterati.v1.SpaceService.CreateKibotosSpace:input_type -> letterati.v1.CreateKibotosSpaceRequest
+	30, // 41: letterati.v1.SpaceService.StartSpace:input_type -> letterati.v1.StartSpaceRequest
+	32, // 42: letterati.v1.SpaceService.SetSpaceAlwaysOn:input_type -> letterati.v1.SetSpaceAlwaysOnRequest
+	34, // 43: letterati.v1.SpaceService.ReplaceSpaceMachine:input_type -> letterati.v1.ReplaceSpaceMachineRequest
+	36, // 44: letterati.v1.SpaceService.SetFirstMachine:input_type -> letterati.v1.SetFirstMachineRequest
+	44, // 45: letterati.v1.SpaceService.UpdateSpace:input_type -> letterati.v1.UpdateSpaceRequest
+	46, // 46: letterati.v1.SpaceService.ConfirmHostKey:input_type -> letterati.v1.ConfirmHostKeyRequest
+	48, // 47: letterati.v1.SpaceService.SetSpaceEnabled:input_type -> letterati.v1.SetSpaceEnabledRequest
+	50, // 48: letterati.v1.SpaceService.RetrySpace:input_type -> letterati.v1.RetrySpaceRequest
+	52, // 49: letterati.v1.SpaceService.RenewSpaceKey:input_type -> letterati.v1.RenewSpaceKeyRequest
+	54, // 50: letterati.v1.SpaceService.DeleteSpace:input_type -> letterati.v1.DeleteSpaceRequest
+	56, // 51: letterati.v1.SpaceService.GrantSpace:input_type -> letterati.v1.GrantSpaceRequest
+	58, // 52: letterati.v1.SpaceService.ChangeGrant:input_type -> letterati.v1.ChangeGrantRequest
+	60, // 53: letterati.v1.SpaceService.RevokeSpace:input_type -> letterati.v1.RevokeSpaceRequest
+	62, // 54: letterati.v1.SpaceService.SetMainSpace:input_type -> letterati.v1.SetMainSpaceRequest
+	64, // 55: letterati.v1.SpaceService.ListSpaceActions:input_type -> letterati.v1.ListSpaceActionsRequest
+	66, // 56: letterati.v1.SpaceService.GetSpaceAction:input_type -> letterati.v1.GetSpaceActionRequest
+	18, // 57: letterati.v1.SpaceService.ListSpaces:output_type -> letterati.v1.ListSpacesResponse
+	39, // 58: letterati.v1.SpaceService.CreateSpace:output_type -> letterati.v1.CreateSpaceResponse
+	41, // 59: letterati.v1.SpaceService.CreateContainer:output_type -> letterati.v1.CreateContainerResponse
+	43, // 60: letterati.v1.SpaceService.RebuildSpace:output_type -> letterati.v1.RebuildSpaceResponse
+	20, // 61: letterati.v1.SpaceService.GetKibotosAccount:output_type -> letterati.v1.GetKibotosAccountResponse
+	22, // 62: letterati.v1.SpaceService.SetKibotosAccount:output_type -> letterati.v1.SetKibotosAccountResponse
+	24, // 63: letterati.v1.SpaceService.RemoveKibotosAccount:output_type -> letterati.v1.RemoveKibotosAccountResponse
+	26, // 64: letterati.v1.SpaceService.ListKibotosZones:output_type -> letterati.v1.ListKibotosZonesResponse
+	29, // 65: letterati.v1.SpaceService.CreateKibotosSpace:output_type -> letterati.v1.CreateKibotosSpaceResponse
+	31, // 66: letterati.v1.SpaceService.StartSpace:output_type -> letterati.v1.StartSpaceResponse
+	33, // 67: letterati.v1.SpaceService.SetSpaceAlwaysOn:output_type -> letterati.v1.SetSpaceAlwaysOnResponse
+	35, // 68: letterati.v1.SpaceService.ReplaceSpaceMachine:output_type -> letterati.v1.ReplaceSpaceMachineResponse
+	37, // 69: letterati.v1.SpaceService.SetFirstMachine:output_type -> letterati.v1.SetFirstMachineResponse
+	45, // 70: letterati.v1.SpaceService.UpdateSpace:output_type -> letterati.v1.UpdateSpaceResponse
+	47, // 71: letterati.v1.SpaceService.ConfirmHostKey:output_type -> letterati.v1.ConfirmHostKeyResponse
+	49, // 72: letterati.v1.SpaceService.SetSpaceEnabled:output_type -> letterati.v1.SetSpaceEnabledResponse
+	51, // 73: letterati.v1.SpaceService.RetrySpace:output_type -> letterati.v1.RetrySpaceResponse
+	53, // 74: letterati.v1.SpaceService.RenewSpaceKey:output_type -> letterati.v1.RenewSpaceKeyResponse
+	55, // 75: letterati.v1.SpaceService.DeleteSpace:output_type -> letterati.v1.DeleteSpaceResponse
+	57, // 76: letterati.v1.SpaceService.GrantSpace:output_type -> letterati.v1.GrantSpaceResponse
+	59, // 77: letterati.v1.SpaceService.ChangeGrant:output_type -> letterati.v1.ChangeGrantResponse
+	61, // 78: letterati.v1.SpaceService.RevokeSpace:output_type -> letterati.v1.RevokeSpaceResponse
+	63, // 79: letterati.v1.SpaceService.SetMainSpace:output_type -> letterati.v1.SetMainSpaceResponse
+	65, // 80: letterati.v1.SpaceService.ListSpaceActions:output_type -> letterati.v1.ListSpaceActionsResponse
+	67, // 81: letterati.v1.SpaceService.GetSpaceAction:output_type -> letterati.v1.GetSpaceActionResponse
+	57, // [57:82] is the sub-list for method output_type
+	32, // [32:57] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_spaces_proto_init() }
@@ -3036,8 +4312,8 @@ func file_letterati_v1_spaces_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_spaces_proto_rawDesc), len(file_letterati_v1_spaces_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   40,
+			NumEnums:      7,
+			NumMessages:   61,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

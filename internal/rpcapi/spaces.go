@@ -21,7 +21,18 @@ func (s *spaceService) ListSpaces(ctx context.Context, _ *connect.Request[letter
 	if err != nil {
 		return nil, err
 	}
-	res := &letterativ1.ListSpacesResponse{Containers: s.Spaces.MakesContainers()}
+	account, err := s.Spaces.Account(ctx)
+	if err != nil {
+		return nil, err
+	}
+	first, err := s.Spaces.FirstInCloud(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.ListSpacesResponse{Containers: s.Spaces.MakesContainers(), Kibotos: !account.Since.IsZero(), FirstMachine: letterativ1.FirstMachine_FIRST_MACHINE_CONTAINER}
+	if first {
+		res.FirstMachine = letterativ1.FirstMachine_FIRST_MACHINE_KIBOTOS
+	}
 	for _, one := range all {
 		res.Spaces = append(res.Spaces, spaceOut(one))
 	}
@@ -44,6 +55,66 @@ func (s *spaceService) RebuildSpace(ctx context.Context, req *connect.Request[le
 		return nil, err
 	}
 	return answer(&letterativ1.RebuildSpaceResponse{}, s.Spaces.Rebuild(ctx, ids[0]))
+}
+
+func (s *spaceService) GetKibotosAccount(ctx context.Context, _ *connect.Request[letterativ1.GetKibotosAccountRequest]) (*connect.Response[letterativ1.GetKibotosAccountResponse], error) {
+	a, err := s.Spaces.Account(ctx)
+	return answer(&letterativ1.GetKibotosAccountResponse{ConnectedAt: at(a.Since), Spaces: int32(a.Spaces), Leaving: int32(a.Leaving)}, err) //nolint:gosec // few
+}
+
+func (s *spaceService) SetKibotosAccount(ctx context.Context, req *connect.Request[letterativ1.SetKibotosAccountRequest]) (*connect.Response[letterativ1.SetKibotosAccountResponse], error) {
+	return answer(&letterativ1.SetKibotosAccountResponse{}, s.Spaces.SetAccount(ctx, req.Msg.GetApiKey()))
+}
+
+func (s *spaceService) RemoveKibotosAccount(ctx context.Context, req *connect.Request[letterativ1.RemoveKibotosAccountRequest]) (*connect.Response[letterativ1.RemoveKibotosAccountResponse], error) {
+	return answer(&letterativ1.RemoveKibotosAccountResponse{}, s.Spaces.RemoveAccount(ctx, int(req.Msg.GetGivenUp())))
+}
+
+func (s *spaceService) ListKibotosZones(ctx context.Context, _ *connect.Request[letterativ1.ListKibotosZonesRequest]) (*connect.Response[letterativ1.ListKibotosZonesResponse], error) {
+	zones, err := s.Spaces.Zones(ctx)
+	res := &letterativ1.ListKibotosZonesResponse{}
+	for _, z := range zones {
+		res.Zones = append(res.Zones, &letterativ1.KibotosZone{Id: z.ID, Name: z.Name, Description: z.Description, Default: z.Default, Closed: z.Closed})
+	}
+	return answer(res, err)
+}
+
+func (s *spaceService) CreateKibotosSpace(ctx context.Context, req *connect.Request[letterativ1.CreateKibotosSpaceRequest]) (*connect.Response[letterativ1.CreateKibotosSpaceResponse], error) {
+	size := req.Msg.GetSize()
+	id, err := s.Spaces.CreateWorkspace(ctx, req.Msg.GetName(), req.Msg.GetZone(), space.Size{CPUs: int(size.GetCpus()), MemoryMiB: int(size.GetMemoryMib()), DiskMiB: int(size.GetDiskMib())})
+	return answer(&letterativ1.CreateKibotosSpaceResponse{SpaceId: id.String()}, err)
+}
+
+func (s *spaceService) StartSpace(ctx context.Context, req *connect.Request[letterativ1.StartSpaceRequest]) (*connect.Response[letterativ1.StartSpaceResponse], error) {
+	ids, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	return answer(&letterativ1.StartSpaceResponse{}, s.Spaces.Start(ctx, ids[0]))
+}
+
+func (s *spaceService) SetSpaceAlwaysOn(ctx context.Context, req *connect.Request[letterativ1.SetSpaceAlwaysOnRequest]) (*connect.Response[letterativ1.SetSpaceAlwaysOnResponse], error) {
+	ids, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	return answer(&letterativ1.SetSpaceAlwaysOnResponse{}, s.Spaces.SetAlways(ctx, ids[0], req.Msg.GetAlwaysOn()))
+}
+
+func (s *spaceService) ReplaceSpaceMachine(ctx context.Context, req *connect.Request[letterativ1.ReplaceSpaceMachineRequest]) (*connect.Response[letterativ1.ReplaceSpaceMachineResponse], error) {
+	ids, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	return answer(&letterativ1.ReplaceSpaceMachineResponse{}, s.Spaces.Replace(ctx, ids[0]))
+}
+
+func (s *spaceService) SetFirstMachine(ctx context.Context, req *connect.Request[letterativ1.SetFirstMachineRequest]) (*connect.Response[letterativ1.SetFirstMachineResponse], error) {
+	first := req.Msg.GetFirstMachine()
+	if first != letterativ1.FirstMachine_FIRST_MACHINE_CONTAINER && first != letterativ1.FirstMachine_FIRST_MACHINE_KIBOTOS {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no such machine"))
+	}
+	return answer(&letterativ1.SetFirstMachineResponse{}, s.Spaces.SetFirstInCloud(ctx, first == letterativ1.FirstMachine_FIRST_MACHINE_KIBOTOS))
 }
 
 func (s *spaceService) UpdateSpace(ctx context.Context, req *connect.Request[letterativ1.UpdateSpaceRequest]) (*connect.Response[letterativ1.UpdateSpaceResponse], error) {
@@ -244,6 +315,8 @@ var grantModes = map[space.Mode]letterativ1.GrantMode{
 var spaceStates = map[space.State]letterativ1.SpaceState{
 	space.StateDisabled:       letterativ1.SpaceState_SPACE_STATE_DISABLED,
 	space.StatePreparing:      letterativ1.SpaceState_SPACE_STATE_PREPARING,
+	space.StateStopped:        letterativ1.SpaceState_SPACE_STATE_STOPPED,
+	space.StateStarting:       letterativ1.SpaceState_SPACE_STATE_STARTING,
 	space.StateConnecting:     letterativ1.SpaceState_SPACE_STATE_CONNECTING,
 	space.StateConfirmHostKey: letterativ1.SpaceState_SPACE_STATE_CONFIRM_HOST_KEY,
 	space.StateTaken:          letterativ1.SpaceState_SPACE_STATE_TAKEN,
@@ -267,6 +340,13 @@ var problems = map[space.ProblemKind]letterativ1.ConnectionProblem_Kind{
 	space.ProblemImage:       letterativ1.ConnectionProblem_KIND_IMAGE,
 	space.ProblemRoom:        letterativ1.ConnectionProblem_KIND_ROOM,
 	space.ProblemDocker:      letterativ1.ConnectionProblem_KIND_DOCKER,
+	space.ProblemAPIKey:      letterativ1.ConnectionProblem_KIND_API_KEY,
+	space.ProblemPermission:  letterativ1.ConnectionProblem_KIND_PERMISSION,
+	space.ProblemLimit:       letterativ1.ConnectionProblem_KIND_LIMIT,
+	space.ProblemCapacity:    letterativ1.ConnectionProblem_KIND_CAPACITY,
+	space.ProblemCloud:       letterativ1.ConnectionProblem_KIND_CLOUD,
+	space.ProblemGone:        letterativ1.ConnectionProblem_KIND_GONE,
+	space.ProblemFailed:      letterativ1.ConnectionProblem_KIND_FAILED,
 }
 
 func spaceOut(s space.Space) *letterativ1.Space {
@@ -279,6 +359,12 @@ func spaceOut(s space.Space) *letterativ1.Space {
 	}
 	if c := s.Container; c != nil {
 		out.Container = &letterativ1.Container{Name: c.Name, PreparingSince: at(c.PreparingSince)}
+	}
+	if w := s.Workspace; w != nil {
+		out.Kibotos = &letterativ1.KibotosMachine{
+			WorkspaceId: w.ID, Zone: w.Zone, AlwaysOn: w.Always, PreparingSince: at(w.PreparingSince),
+			Size: &letterativ1.MachineSize{Cpus: int32(w.CPUs), MemoryMib: int32(w.MemoryMiB), DiskMib: int32(w.DiskMiB)}, //nolint:gosec // checked when it was made
+		}
 	}
 	if s.Problem != nil {
 		out.Problem = &letterativ1.ConnectionProblem{Kind: problems[s.Problem.Kind], Detail: s.Problem.Detail}
@@ -326,6 +412,14 @@ var spaceErrors = []struct {
 	{space.ErrNotExclusive, letterativ1.SpaceError_KIND_NOT_EXCLUSIVE, connect.CodeFailedPrecondition},
 	{space.ErrStillRunning, letterativ1.SpaceError_KIND_STILL_RUNNING, connect.CodeFailedPrecondition},
 	{space.ErrNoAgent, letterativ1.SpaceError_KIND_NO_AGENT, connect.CodeNotFound},
+	{space.ErrNoAccount, letterativ1.SpaceError_KIND_NO_ACCOUNT, connect.CodeFailedPrecondition},
+	{space.ErrAccountKey, letterativ1.SpaceError_KIND_API_KEY, connect.CodeInvalidArgument},
+	{space.ErrAccountRead, letterativ1.SpaceError_KIND_API_KEY_READ, connect.CodeInvalidArgument},
+	{space.ErrAccountWrite, letterativ1.SpaceError_KIND_API_KEY_WRITE, connect.CodeInvalidArgument},
+	{space.ErrAccountAway, letterativ1.SpaceError_KIND_CLOUD_AWAY, connect.CodeUnavailable},
+	{space.ErrAccountInUse, letterativ1.SpaceError_KIND_ACCOUNT_IN_USE, connect.CodeFailedPrecondition},
+	{space.ErrSize, letterativ1.SpaceError_KIND_SIZE, connect.CodeInvalidArgument},
+	{space.ErrNotGone, letterativ1.SpaceError_KIND_NOT_GONE, connect.CodeFailedPrecondition},
 }
 
 func spaceError(err error) error {

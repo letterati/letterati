@@ -137,6 +137,11 @@ func (w *wake) workplace(vendor, name, directory string) (workplace, error) {
 		told.Say = say
 		return workplace{refused: w.voice.Coding(told)}, nil
 	}
+	if in, err = w.r.Coding.Spaces.As(w.agent.ID).Started(w.ctx, in); errors.Is(err, space.ErrNotFound) {
+		return no(spacetools.Result{Say: "space_gone", Space: told.Space})
+	} else if err != nil {
+		return workplace{}, err
+	}
 	if in.State != space.StateConnected {
 		return no(spacetools.Result{Say: "space_away", Space: told.Space, State: in.State})
 	}
@@ -165,7 +170,7 @@ func (w *wake) workplace(vendor, name, directory string) (workplace, error) {
 	if err != nil {
 		return workplace{}, err
 	}
-	told.Outside = setup.Container != ""
+	told.Outside, told.Cloud = setup.Host, setup.Cloud
 	switch {
 	case stands.Failure != "":
 		told.Reason = rooms.Plain(stands.Failure, 300)

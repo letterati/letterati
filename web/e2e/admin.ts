@@ -16,3 +16,10 @@ export async function giveModel(page: Page, name: string, model: string) {
   await page.getByRole("option", { name: model, exact: true }).click()
   await expect(choice).toHaveValue(model)
 }
+
+// The button that sends off the form of a machine reached over SSH. The card of Kibotos Cloud on
+// the same page has a "Connect" of its own.
+export const ofMachine = (page: Page) =>
+  page
+    .locator("form", { has: page.getByLabel("Host") })
+    .getByRole("button", { name: "Connect", exact: true })
