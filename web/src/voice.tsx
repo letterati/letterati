@@ -38,7 +38,7 @@ export function Voice({ file }: { file: Kept }) {
   }
 
   return (
-    <div className="grid gap-1 pb-1">
+    <div className={cn("grid gap-1", voice === "heard" && "pb-1")}>
       <fieldset aria-label={m.voice_label()} className="w-80 max-w-full min-w-0">
         {/* Browsers do not set what is in a fieldset in the middle of it. */}
         <div className="flex min-h-11 items-center gap-1.5 border px-1.5">
