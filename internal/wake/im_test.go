@@ -167,7 +167,7 @@ func TestFilesOnAPlatform(t *testing.T) {
 	m.connect("Ada", "pigeon", &there)
 	home := m.home("Ada").Conversation
 	const line = "Sent by Ada, to be seen in Letterati on the web: b.txt"
-	const only = " Pigeon does not take “b.txt”: that is on the web only, and the core says so there."
+	const only = " Pigeon does not take “b.txt”: that is on the web only, and Letterati says so there."
 	hears := func(asked, text string, files []string, ask func(), wantSent, wantTold string) {
 		t.Helper()
 		before := len(m.pigeon.Sent("Ada"))

@@ -205,7 +205,7 @@ func TestSend(t *testing.T) {
 	if a := send(im.Outgoing{Text: "Not <this> & that.", System: true}); a.Outcome != im.Sent {
 		t.Errorf("%+v", a)
 	}
-	if m := last(); m.Method != "sendMessage" || m.Params["parse_mode"] != "HTML" || fmt.Sprint(m.Params["link_preview_options"]) != "map[is_disabled:true]" || m.Text() != "<b>⚙️ System</b>\n<blockquote>Not &lt;this&gt; &amp; that.</blockquote>" {
+	if m := last(); m.Method != "sendMessage" || m.Params["parse_mode"] != "HTML" || fmt.Sprint(m.Params["link_preview_options"]) != "map[is_disabled:true]" || m.Text() != "<b>Letterati</b>\n<blockquote>Not &lt;this&gt; &amp; that.</blockquote>" {
 		t.Errorf("%+v", m)
 	}
 	for _, code := range []int{400, 404} { // 404 from a server that does not know rich messages

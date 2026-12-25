@@ -278,7 +278,7 @@ func loginCode(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		code, err = owner.IssueCode(ctx, auth.CodeTTL)
 	}
 	if missing(err) {
-		return errors.New("the core has not set up this database yet: is it running?")
+		return errors.New("this database is not set up yet: is Letterati running?")
 	}
 	if err != nil {
 		return err

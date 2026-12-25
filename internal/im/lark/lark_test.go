@@ -370,7 +370,7 @@ func TestSend(t *testing.T) {
 	if got := send(im.Outgoing{Text: "Not **this**.", System: true}); got.Outcome != im.Sent {
 		t.Errorf("%+v", got)
 	}
-	if m := last(); m.Content != `{"zh_cn":{"content":[[{"tag":"text","text":"Not **this**."}]],"title":"⚙️ System"}}` {
+	if m := last(); m.Content != `{"zh_cn":{"content":[[{"tag":"text","text":"Not **this**."}]],"title":"Letterati"}}` {
 		t.Errorf("%+v", m)
 	}
 	s.Next(messages, larktest.Refuse(400, 230001, "invalid request parameter"))

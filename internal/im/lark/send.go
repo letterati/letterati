@@ -25,7 +25,7 @@ const (
 	// repeat is for how long Lark knows a key: an hour from when it got it, so that
 	// an answer that took its time is no matter.
 	repeat = 59 * time.Minute
-	system = "⚙️ System"
+	system = "Letterati"
 	// How big a file and a picture may be, in bytes, and how long the sides of a
 	// picture, and of one that moves.
 	maxFile    = 30 << 20
