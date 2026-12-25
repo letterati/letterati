@@ -29,6 +29,9 @@ const beside = (page: Page, name: string) =>
   log(page)
     .getByRole("button", { name: `Nudge ${name}` })
     .last()
+/** One of the portraits at the top, by how it stands. */
+const face = (page: Page, name: string, state = "") =>
+  page.getByRole("list", { name: "Members" }).getByRole("button", { name: `${name}, ${state}` })
 const about = (page: Page) => page.getByRole("button", { name: "Who is here" })
 const say = (text: string, to: string[] | null = null, after?: Promise<void>): Step => ({
   calls: [["say", { text, to }]],
@@ -265,6 +268,54 @@ test("two clicks on a portrait nudge, and so do its key and a name alone", async
   await page.route(/RoomService\/Nudge$/, (route) => route.abort())
   await beside(page, "Voltaire").dblclick()
   await expect(log(page).getByRole("alert")).toHaveText("That didn’t work. Try again.")
+  close()
+})
+
+test("the portraits at the top tell how much each has not seen", async ({ page, browser }) => {
+  const { ferney, voltaire, close } = await begun(page)
+  await row(page, "Where shall we go").click()
+  const nudged = log(page).getByText("You nudged Voltaire")
+  const before = await nudged.count()
+  await expect(face(page, "Voltaire")).toBeVisible()
+  ferney(say("I have heard you."))
+  await box(page).fill("Ferney, and only Ferney.")
+  await box(page).press("Enter")
+  await expect(said(page, "Ferney").getByText("I have heard you.")).toBeVisible()
+  const unread = face(page, "Voltaire", "2 unread")
+  await expect(unread).toHaveText("2")
+  await expect(face(page, "Ferney", "Up to date")).toHaveText("")
+
+  const tip = page.getByText("2 unread", { exact: true })
+  await unread.hover()
+  await expect(tip).toBeVisible()
+  await page.mouse.move(400, 400)
+  await expect(tip).toBeHidden()
+  // With a finger there is no hovering, and one tap tells it.
+  const { defaultBrowserType: _, ...pixel } = devices["Pixel 7"]
+  const phone = await browser.newContext({ ...pixel, storageState: session })
+  const small = await phone.newPage()
+  await small.goto(page.url())
+  await face(small, "Voltaire", "2 unread").tap()
+  await expect(small.getByText("2 unread", { exact: true })).toBeVisible()
+  await small.waitForTimeout(600)
+  await expect(small.getByText("2 unread", { exact: true })).toBeVisible()
+  await log(small).tap()
+  await expect(small.getByText("2 unread", { exact: true })).toBeHidden()
+  await phone.close()
+
+  await expect(nudged).toHaveCount(before)
+  voltaire(say("So have I."))
+  await unread.dblclick()
+  await expect(nudged).toHaveCount(before + 1)
+  await expect(said(page, "Voltaire").getByText("So have I.")).toBeVisible()
+  await expect(face(page, "Voltaire", "Up to date")).toHaveText("")
+  // What it said, Ferney has not seen.
+  await expect(face(page, "Ferney", "1 unread")).toHaveText("1")
+  ferney(quiet)
+  await face(page, "Ferney").focus()
+  await page.keyboard.press("Enter")
+  await expect(log(page).getByText("You nudged Ferney").last()).toBeVisible()
+  await expect(face(page, "Ferney", "Up to date")).toBeVisible()
   close()
 })
 

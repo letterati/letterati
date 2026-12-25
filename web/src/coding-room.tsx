@@ -32,6 +32,7 @@ import { Why } from "@/models"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
 import { faces, nudges, Stop, useMembers } from "@/room"
+import { Present } from "@/present"
 import { RoomDialog } from "@/room-dialog"
 import { type Room as Place, Sentence, Turn } from "@/turn"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -68,6 +69,7 @@ export function CodingRoom({
   const { present, working, next, stuck, replaced, status } = rest
   const anybody = (of: string) => (of === coding.id ? who : agent(of))
   const speaksTo = people.find((p) => p.id === room.recipient) ?? who
+  const nudging = nudges(room, archived, people)
   const turns = useTurns(id)
   const latest = turns?.turns.at(-1)?.id
   const place = useMemo<Place>(
@@ -116,7 +118,7 @@ export function CodingRoom({
       place={working?.workingIn}
       searching={working?.searching}
       room={several}
-      nudge={nudges(room, archived, people)}
+      nudge={nudging}
       // Where it waits for somebody else, it is not at work.
       work={{ turns, draw, by: who, busy }}
       head={
@@ -136,6 +138,7 @@ export function CodingRoom({
             </span>
           </p>
           {several && (working || next || (turn && !stopping)) && <Stop id={id} />}
+          <Present room={room} people={people} nudge={nudging} />
           <RoomDialog room={room} archived={archived} people={people} agents={agents} />
         </>
       }

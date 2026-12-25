@@ -15,6 +15,7 @@ import type { Person } from "@/lib/mention"
 import { api, speakTo } from "@/lib/rooms"
 import { nudge, say } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
+import { Present } from "@/present"
 import { RoomDialog } from "@/room-dialog"
 import { Button } from "@/ui/button"
 
@@ -75,6 +76,7 @@ export function RoomTalk({
   const people = members.map(({ agentId }) => here(who(agentId)))
   const several = people.length > 1
   const speaksTo = people.find((p) => p.id === room.recipient) ?? people[0]
+  const nudging = nudges(room, archived, people)
 
   return (
     <Conversation
@@ -87,11 +89,12 @@ export function RoomTalk({
       place={working?.workingIn}
       searching={working?.searching}
       room
-      nudge={nudges(room, archived, people)}
+      nudge={nudging}
       head={
         <>
           <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
           {(working || next) && <Stop id={id} />}
+          <Present room={room} people={people} nudge={nudging} />
           <RoomDialog room={room} archived={archived} people={people} agents={agents} />
         </>
       }
