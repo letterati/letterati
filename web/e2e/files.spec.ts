@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 
 import { devices, expect, type Locator, type Page, test } from "@playwright/test"
 
-import { administer } from "./admin"
+import { administer, ofMachine } from "./admin"
 import { give } from "./front"
 import { installCodingAgents } from "./coding"
 import { connected } from "./openrouter"
@@ -97,7 +97,7 @@ test("a machine is there for the agent", async ({ page }) => {
   await page.getByLabel("Port").fill(port)
   await page.getByLabel("Login user").fill(user)
   await page.getByLabel("Name").fill("Garden")
-  await button(page, "Connect").click()
+  await ofMachine(page).click()
   await button(page, "It’s the same, confirm").click()
   run(
     await page

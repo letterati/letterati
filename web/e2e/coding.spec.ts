@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 
 import { devices, expect, type Page, test } from "@playwright/test"
 
+import { ofMachine } from "./admin"
 import { installCodingAgents, removeCodingAgents, setCodingAgents } from "./coding"
 import { give, visit } from "./front"
 import { connected, type Step } from "./openrouter"
@@ -110,7 +111,7 @@ test("the coding agents are there once a machine is", async ({ page }) => {
   await page.getByLabel("Port").fill(port)
   await page.getByLabel("Login user").fill(user)
   await page.getByLabel("Name").fill("Workshop")
-  await button(page, "Connect").click()
+  await ofMachine(page).click()
   await button(page, "It’s the same, confirm").click()
   run(
     await page

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 
 import { devices, expect, type Page, test } from "@playwright/test"
 
+import { ofMachine } from "./admin"
 import { give, visit } from "./front"
 import { connected } from "./openrouter"
 import { session } from "./session"
@@ -68,7 +69,7 @@ async function add(page: Page, name = host) {
   await page.getByLabel("Port").fill(port)
   await page.getByLabel("Login user").fill(user)
   if (name !== host) await page.getByLabel("Name").fill(name)
-  await button(page, "Connect").click()
+  await ofMachine(page).click()
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
   await expect(button(page, "It’s the same, confirm")).toBeVisible()
 }
@@ -83,11 +84,11 @@ test("a machine is connected in the steps the page shows", async ({ page, contex
   await expect(page.getByLabel("Host")).toBeFocused()
   await page.getByLabel("Host").fill(`ssh://${host}`)
   await page.getByLabel("Port").fill("ssh")
-  await button(page, "Connect").click()
+  await ofMachine(page).click()
   await expect(page.getByText("Only a name or an address")).toBeVisible()
   await page.getByLabel("Host").fill(host)
   await expect(page.getByLabel("Name")).toHaveValue(host)
-  await button(page, "Connect").click()
+  await ofMachine(page).click()
   await expect(page.getByText("A port is between")).toBeVisible()
   await button(page, "Not now").click()
   await add(page)
@@ -195,7 +196,7 @@ test("one of several is chosen, and one that is not connected says so", async ({
     await page.getByLabel("Port").fill("9")
     await page.getByLabel("Login user").fill(user)
     await page.getByLabel("Name").fill(name)
-    await button(page, "Connect").click()
+    await ofMachine(page).click()
     await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
   }
   await shed("Shed")
