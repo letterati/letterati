@@ -24,7 +24,6 @@ type Agent struct {
 	OwnBackups         bool
 	PrivateOpen        bool
 	PrivateLimit       int32
-	PrivateSeenAt      *time.Time
 }
 
 type AgentUsage struct {
@@ -323,7 +322,6 @@ type PrivateChat struct {
 	PlatformName   string
 	PeerID         string
 	Handle         string
-	FirstHeardAt   time.Time
 	LastHeardAt    time.Time
 }
 

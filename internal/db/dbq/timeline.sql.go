@@ -43,15 +43,17 @@ func (q *Queries) AppendTimeline(ctx context.Context, arg AppendTimelineParams) 
 }
 
 const awakeIn = `-- name: AwakeIn :many
-SELECT v.id, v.topic FROM members m JOIN conversations v ON v.id = m.conversation_id
+SELECT v.id, v.topic, EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = v.id) AS private
+FROM members m JOIN conversations v ON v.id = m.conversation_id
 CROSS JOIN LATERAL (SELECT max(c.created_at) AS at FROM contexts c WHERE c.member_id = m.id) last
 WHERE m.person_id = $1::uuid AND last.at IS NOT NULL
 ORDER BY last.at DESC, v.id
 `
 
 type AwakeInRow struct {
-	ID    uuid.UUID
-	Topic string
+	ID      uuid.UUID
+	Topic   string
+	Private bool
 }
 
 // The conversations an agent was ever awake in, the latest first.
@@ -64,7 +66,7 @@ func (q *Queries) AwakeIn(ctx context.Context, agentID uuid.UUID) ([]AwakeInRow,
 	var items []AwakeInRow
 	for rows.Next() {
 		var i AwakeInRow
-		if err := rows.Scan(&i.ID, &i.Topic); err != nil {
+		if err := rows.Scan(&i.ID, &i.Topic, &i.Private); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

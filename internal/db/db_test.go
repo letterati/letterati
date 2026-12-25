@@ -773,7 +773,7 @@ func TestPrivateChatsOnBothWays(t *testing.T) {
 		"INSERT INTO others VALUES ("+zero+"6', 'carrier', 'mira')",
 		"INSERT INTO conversations (id, created_at, topic) VALUES ("+zero+"7', now(), 'Mira')",
 		"INSERT INTO members (id, conversation_id, person_id, joined_at) SELECT ('00000000-0000-0000-0000-0000000000a' || right(id::text, 1))::uuid, "+zero+"7', id, now() FROM persons",
-		"INSERT INTO private_chats (conversation_id, agent_id, person_id, access, platform, platform_name, peer_id, handle, first_heard_at, last_heard_at) VALUES ("+zero+"7', "+zero+"2', "+zero+"6', 'allowed', 'carrier', 'Carrier', 'mira', '', now(), now())",
+		"INSERT INTO private_chats (conversation_id, agent_id, person_id, access, platform, platform_name, peer_id, handle, last_heard_at) VALUES ("+zero+"7', "+zero+"2', "+zero+"6', 'allowed', 'carrier', 'Carrier', 'mira', '', now())",
 		"INSERT INTO private_turns VALUES ("+zero+"7', now())",
 		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT 'private ' || right(id::text, 1), 'message', conversation_id, id, '{\"text\":\"Hush.\"}', now(), '' FROM members WHERE conversation_id = "+zero+"7'",
 		"INSERT INTO events (request_id, kind, conversation_id, payload, occurred_at, tz) VALUES ('access', 'access', "+zero+"3', '{}', now(), '')",

@@ -19,11 +19,9 @@ CREATE TABLE others (
 
 -- What the user decided for each agent on others: whether those may talk with it
 -- on whom nothing is decided, and how often somebody can wake it within 24 hours.
--- private_seen_at is when the user last looked at who there is.
 ALTER TABLE agents
-    ADD COLUMN private_open    boolean     NOT NULL DEFAULT false,
-    ADD COLUMN private_limit   integer     NOT NULL DEFAULT 48 CHECK (private_limit BETWEEN 1 AND 500),
-    ADD COLUMN private_seen_at timestamptz;
+    ADD COLUMN private_open  boolean NOT NULL DEFAULT false,
+    ADD COLUMN private_limit integer NOT NULL DEFAULT 48 CHECK (private_limit BETWEEN 1 AND 500);
 
 -- The conversation of an agent and an other, which is always the same one. The user
 -- is a member of it as well, to read it and to speak with the agent there: the
@@ -40,7 +38,6 @@ CREATE TABLE private_chats (
     platform_name   text        NOT NULL,
     peer_id         text        NOT NULL,
     handle          text        NOT NULL,
-    first_heard_at  timestamptz NOT NULL,
     last_heard_at   timestamptz NOT NULL,
     UNIQUE (agent_id, person_id)
 );
@@ -106,7 +103,7 @@ DELETE FROM agent_usages WHERE usage = 'outside';
 ALTER TABLE events DROP CONSTRAINT events_kind_check;
 ALTER TABLE events ADD CONSTRAINT events_kind_check
     CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met'));
-ALTER TABLE agents DROP COLUMN private_open, DROP COLUMN private_limit, DROP COLUMN private_seen_at;
+ALTER TABLE agents DROP COLUMN private_open, DROP COLUMN private_limit;
 ALTER TABLE persons DROP CONSTRAINT persons_check;
 ALTER TABLE persons ADD CONSTRAINT persons_check CHECK (kind = 'user' OR name <> '');
 ALTER TABLE persons DROP CONSTRAINT persons_kind_check;

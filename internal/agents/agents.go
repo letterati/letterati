@@ -67,12 +67,13 @@ type Agent struct {
 	// its way there.
 	Problem *Problem
 
-	// These only List tells. Model is the one it has of its own to talk with; nil
-	// when it has the default. OwnBackups says that it has a list of backups of its
+	// These only List tells. Model is the one it has of its own to talk with, and
+	// Outside the one for private chats with others; nil when it has the default. OwnBackups says that it has a list of backups of its
 	// own, which may be empty. StandIn is told while another model answers for its own
 	// that needs the user. Unread is how many messages in Conversation the user has not
 	// read.
 	Model      *llm.Target
+	Outside    *llm.Target
 	OwnBackups bool
 	StandIn    *StandIn
 	Unread     int
@@ -358,6 +359,9 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 		}
 		if r.OwnProvider != nil && r.OwnModel != nil {
 			out[i].Model = &llm.Target{Provider: *r.OwnProvider, Model: *r.OwnModel}
+		}
+		if r.OutsideProvider != nil && r.OutsideModel != nil {
+			out[i].Outside = &llm.Target{Provider: *r.OutsideProvider, Model: *r.OutsideModel}
 		}
 	}
 	return out, nil

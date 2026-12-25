@@ -521,8 +521,7 @@ func Ended(ctx context.Context, tx pgx.Tx, member uuid.UUID, c events.Command, q
 
 // Reminded tells an agent of a reminder it set as a member that was due at a
 // time, as Ended does of a command. One that was set in a room that is archived
-// comes in the main conversation too: nobody looks into the room any more. Not so one
-// for a private chat with somebody who may not talk with the agent.
+// comes in the main conversation too: nobody looks into the room any more.
 func Reminded(ctx context.Context, tx pgx.Tx, member uuid.UUID, r events.Reminder, at, now time.Time) error {
 	return alone(ctx, tx, member, true, false, now, func(agent uuid.UUID, room string) events.New {
 		r.Room = room
@@ -573,7 +572,7 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, leavesArchived, qui
 		return err
 	}
 	var room string
-	if p.of(was.Person.ID) == uuid.Nil || leavesArchived && p.ArchivedAt != nil && !p.shut {
+	if p.of(was.Person.ID) == uuid.Nil || leavesArchived && p.ArchivedAt != nil {
 		room = p.Topic
 		if p, err = enter(ctx, tx, was.Agent.MainConversationID); err != nil {
 			return err

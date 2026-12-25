@@ -223,6 +223,8 @@ const (
 	Undelivered_REASON_UNALLOWED Undelivered_Reason = 7
 	// The file is not in the storage any more.
 	Undelivered_REASON_GONE Undelivered_Reason = 8
+	// In a private chat, the user no longer lets the other talk with the agent.
+	Undelivered_REASON_SHUT Undelivered_Reason = 9
 )
 
 // Enum value maps for Undelivered_Reason.
@@ -237,6 +239,7 @@ var (
 		6: "REASON_DISCONNECTED",
 		7: "REASON_UNALLOWED",
 		8: "REASON_GONE",
+		9: "REASON_SHUT",
 	}
 	Undelivered_Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":  0,
@@ -248,6 +251,7 @@ var (
 		"REASON_DISCONNECTED": 6,
 		"REASON_UNALLOWED":    7,
 		"REASON_GONE":         8,
+		"REASON_SHUT":         9,
 	}
 )
 
@@ -1478,12 +1482,12 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x16ListUndeliveredRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\"P\n" +
 	"\x17ListUndeliveredResponse\x125\n" +
-	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\xd4\x02\n" +
+	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\xe5\x02\n" +
 	"\vUndelivered\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\x03R\aeventId\x128\n" +
 	"\x06reason\x18\x02 \x01(\x0e2 .letterati.v1.Undelivered.ReasonR\x06reason\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12\x12\n" +
-	"\x04file\x18\x04 \x01(\tR\x04file\"\xc3\x01\n" +
+	"\x04file\x18\x04 \x01(\tR\x04file\"\xd4\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_BLOCKED\x10\x01\x12\x13\n" +
@@ -1493,7 +1497,8 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x0fREASON_UNPAIRED\x10\x05\x12\x17\n" +
 	"\x13REASON_DISCONNECTED\x10\x06\x12\x14\n" +
 	"\x10REASON_UNALLOWED\x10\a\x12\x0f\n" +
-	"\vREASON_GONE\x10\b*\xbb\x01\n" +
+	"\vREASON_GONE\x10\b\x12\x0f\n" +
+	"\vREASON_SHUT\x10\t*\xbb\x01\n" +
 	"\tIMProblem\x12\x1a\n" +
 	"\x16IM_PROBLEM_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12IM_PROBLEM_REFUSED\x10\x01\x12\x18\n" +

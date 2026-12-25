@@ -64,10 +64,12 @@ VALUES (@agent_id, @version, @name, @about, @user_name, @by_self, @now);
 SELECT * FROM agent_versions WHERE agent_id = @agent_id ORDER BY version DESC;
 
 -- name: ListAgents :many
--- With the model each has of its own for a use, and how much of what was said
+-- With the model each has of its own for a use, and for private chats with others,
+-- and how much of what was said
 -- in its main conversation the user has not read.
 SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem, m.stand_in,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version, own.provider AS own_provider, own.model AS own_model,
+    outside.provider AS outside_provider, outside.model AS outside_model,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -77,6 +79,7 @@ JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a
 JOIN persons you ON you.kind = 'user'
 JOIN members u ON u.conversation_id = a.main_conversation_id AND u.person_id = you.id
 LEFT JOIN agent_usages own ON own.agent_id = a.person_id AND own.usage = @usage
+LEFT JOIN agent_usages outside ON outside.agent_id = a.person_id AND outside.usage = 'outside'
 ORDER BY p.created_at, p.id;
 
 -- name: GetAgentOfMember :one

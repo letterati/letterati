@@ -27,7 +27,7 @@ func (w *world) rooms() *rooms.Store { return rooms.New(w.pool, w.clock, w.Bell)
 // chat is an agent's private chat with somebody, by their name.
 func (w *world) chat(agent uuid.UUID, name string) rooms.PrivateChat {
 	w.t.Helper()
-	all, err := w.rooms().Outsiders(w.t.Context(), agent)
+	all, err := w.rooms().Contacts(w.t.Context(), agent)
 	w.must(err)
 	i := slices.IndexFunc(all.Chats, func(c rooms.PrivateChat) bool { return c.Name == name })
 	if i < 0 {

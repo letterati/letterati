@@ -14,34 +14,21 @@ import (
 
 const countPrivate = `-- name: CountPrivate :one
 SELECT count(*) FILTER (WHERE c.access = 'allowed' OR c.access = '' AND a.private_open) AS open,
-    count(*) FILTER (WHERE NOT (c.access = 'allowed' OR c.access = '' AND a.private_open)) AS shut,
-    count(*) FILTER (WHERE c.access = '') AS undecided,
-    count(*) FILTER (WHERE c.access = 'allowed') AS allowed,
-    count(*) FILTER (WHERE c.access = 'blocked') AS blocked
+    count(*) FILTER (WHERE NOT (c.access = 'allowed' OR c.access = '' AND a.private_open)) AS shut
 FROM private_chats c JOIN agents a ON a.person_id = c.agent_id
 WHERE c.agent_id = $1
 `
 
 type CountPrivateRow struct {
-	Open      int64
-	Shut      int64
-	Undecided int64
-	Allowed   int64
-	Blocked   int64
+	Open int64
+	Shut int64
 }
 
-// How many people ever wrote to an agent: those it may talk with and the others, and
-// by what the user decided on them.
+// How many people ever wrote to an agent: those it may talk with, and the others.
 func (q *Queries) CountPrivate(ctx context.Context, agentID uuid.UUID) (CountPrivateRow, error) {
 	row := q.db.QueryRow(ctx, countPrivate, agentID)
 	var i CountPrivateRow
-	err := row.Scan(
-		&i.Open,
-		&i.Shut,
-		&i.Undecided,
-		&i.Allowed,
-		&i.Blocked,
-	)
+	err := row.Scan(&i.Open, &i.Shut)
 	return i, err
 }
 
@@ -172,39 +159,6 @@ func (q *Queries) ForgetPrivateTurns(ctx context.Context, arg ForgetPrivateTurns
 	return err
 }
 
-const freshPrivate = `-- name: FreshPrivate :many
-SELECT c.agent_id, count(*) AS fresh FROM private_chats c JOIN agents a ON a.person_id = c.agent_id
-WHERE c.access = '' AND (a.private_seen_at IS NULL OR c.first_heard_at > a.private_seen_at)
-GROUP BY c.agent_id
-`
-
-type FreshPrivateRow struct {
-	AgentID uuid.UUID
-	Fresh   int64
-}
-
-// How many came to each agent since the user last looked who there is, on whom
-// nothing is decided.
-func (q *Queries) FreshPrivate(ctx context.Context) ([]FreshPrivateRow, error) {
-	rows, err := q.db.Query(ctx, freshPrivate)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []FreshPrivateRow
-	for rows.Next() {
-		var i FreshPrivateRow
-		if err := rows.Scan(&i.AgentID, &i.Fresh); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const heardPrivate = `-- name: HeardPrivate :exec
 UPDATE private_chats SET platform_name = $1, peer_id = $2, handle = $3, last_heard_at = GREATEST(last_heard_at, $4) WHERE conversation_id = $5
 `
@@ -308,8 +262,8 @@ func (q *Queries) LatestNotes(ctx context.Context, arg LatestNotesParams) (Priva
 	return i, err
 }
 
-const listOpenPrivate = `-- name: ListOpenPrivate :many
-SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.first_heard_at, c.last_heard_at, v.topic, v.archived_at, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
+const listPrivate = `-- name: ListPrivate :many
+SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.last_heard_at, v.topic, v.stopped_at, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
     (SELECT count(*) FROM events e JOIN members b ON b.id = e.author_id JOIN persons p ON p.id = b.person_id
      WHERE e.conversation_id = c.conversation_id AND e.id > COALESCE(u.read_event_id, 0) AND e.kind = 'message' AND p.kind <> 'user'
        AND (p.kind <> 'other' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,
@@ -325,24 +279,23 @@ JOIN members u ON u.conversation_id = c.conversation_id AND u.person_id = you.id
 LEFT JOIN LATERAL (
     SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.conversation_id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
 ) last ON true
-WHERE ($1::uuid IS NULL OR c.agent_id = $1)
-  AND (c.access = 'allowed' OR c.access = '' AND a.private_open) = $2::boolean
-  AND ($3::boolean IS NULL OR (v.archived_at IS NOT NULL) = $3)
+WHERE (c.conversation_id = $1
+   OR c.agent_id = $2 AND (c.access = 'allowed' OR c.access = '' AND a.private_open) = $3::boolean)
 ORDER BY last.id DESC NULLS LAST, c.conversation_id
 LIMIT $4
 `
 
-type ListOpenPrivateParams struct {
-	AgentID  *uuid.UUID
-	Open     bool
-	Archived *bool
-	Most     int32
+type ListPrivateParams struct {
+	ConversationID *uuid.UUID
+	AgentID        *uuid.UUID
+	Open           bool
+	Most           int32
 }
 
-type ListOpenPrivateRow struct {
+type ListPrivateRow struct {
 	PrivateChat PrivateChat
 	Topic       string
-	ArchivedAt  *time.Time
+	StoppedAt   *time.Time
 	PrivateOpen bool
 	LastAt      time.Time
 	Unread      int32
@@ -353,79 +306,17 @@ type ListOpenPrivateRow struct {
 	NextAt      time.Time
 }
 
-// The private chats that are open, or those that are not, of one agent or of all:
-// those where somebody spoke last come first. next_at is as in ListRooms, and so is
-// unread, but that what the agent was not told counts for nothing: it was refused.
-// noted says that the agent keeps something about the other.
-func (q *Queries) ListOpenPrivate(ctx context.Context, arg ListOpenPrivateParams) ([]ListOpenPrivateRow, error) {
-	rows, err := q.db.Query(ctx, listOpenPrivate,
+// An agent's private chats that are open, or those that are not, or just one chat of
+// any agent: those where something was said last come first. next_at is as in
+// ListRooms, and so is unread, but that what the agent was not told counts for
+// nothing: it was refused. noted says that the agent keeps something about the other.
+func (q *Queries) ListPrivate(ctx context.Context, arg ListPrivateParams) ([]ListPrivateRow, error) {
+	rows, err := q.db.Query(ctx, listPrivate,
+		arg.ConversationID,
 		arg.AgentID,
 		arg.Open,
-		arg.Archived,
 		arg.Most,
 	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListOpenPrivateRow
-	for rows.Next() {
-		var i ListOpenPrivateRow
-		if err := rows.Scan(
-			&i.PrivateChat.ConversationID,
-			&i.PrivateChat.AgentID,
-			&i.PrivateChat.PersonID,
-			&i.PrivateChat.Access,
-			&i.PrivateChat.Platform,
-			&i.PrivateChat.PlatformName,
-			&i.PrivateChat.PeerID,
-			&i.PrivateChat.Handle,
-			&i.PrivateChat.FirstHeardAt,
-			&i.PrivateChat.LastHeardAt,
-			&i.Topic,
-			&i.ArchivedAt,
-			&i.PrivateOpen,
-			&i.LastAt,
-			&i.Unread,
-			&i.Noted,
-			&i.MemberID,
-			&i.Problem,
-			&i.StandIn,
-			&i.NextAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listPrivate = `-- name: ListPrivate :many
-SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.first_heard_at, c.last_heard_at, v.topic, a.private_open FROM private_chats c
-JOIN conversations v ON v.id = c.conversation_id JOIN agents a ON a.person_id = c.agent_id
-WHERE c.agent_id = $1 AND c.access = $2
-ORDER BY c.last_heard_at DESC, c.conversation_id
-LIMIT $3
-`
-
-type ListPrivateParams struct {
-	AgentID uuid.UUID
-	Access  string
-	Most    int32
-}
-
-type ListPrivateRow struct {
-	PrivateChat PrivateChat
-	Topic       string
-	PrivateOpen bool
-}
-
-// The people who ever wrote to an agent, of one kind of access, the latest first.
-func (q *Queries) ListPrivate(ctx context.Context, arg ListPrivateParams) ([]ListPrivateRow, error) {
-	rows, err := q.db.Query(ctx, listPrivate, arg.AgentID, arg.Access, arg.Most)
 	if err != nil {
 		return nil, err
 	}
@@ -442,10 +333,17 @@ func (q *Queries) ListPrivate(ctx context.Context, arg ListPrivateParams) ([]Lis
 			&i.PrivateChat.PlatformName,
 			&i.PrivateChat.PeerID,
 			&i.PrivateChat.Handle,
-			&i.PrivateChat.FirstHeardAt,
 			&i.PrivateChat.LastHeardAt,
 			&i.Topic,
+			&i.StoppedAt,
 			&i.PrivateOpen,
+			&i.LastAt,
+			&i.Unread,
+			&i.Noted,
+			&i.MemberID,
+			&i.Problem,
+			&i.StandIn,
+			&i.NextAt,
 		); err != nil {
 			return nil, err
 		}
@@ -495,8 +393,8 @@ func (q *Queries) NotesVersions(ctx context.Context, arg NotesVersionsParams) ([
 }
 
 const openPrivate = `-- name: OpenPrivate :exec
-INSERT INTO private_chats (conversation_id, agent_id, person_id, platform, platform_name, peer_id, handle, first_heard_at, last_heard_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+INSERT INTO private_chats (conversation_id, agent_id, person_id, platform, platform_name, peer_id, handle, last_heard_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type OpenPrivateParams struct {
@@ -525,7 +423,7 @@ func (q *Queries) OpenPrivate(ctx context.Context, arg OpenPrivateParams) error 
 }
 
 const privateChat = `-- name: PrivateChat :one
-SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.first_heard_at, c.last_heard_at, v.topic, a.private_open FROM private_chats c
+SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.last_heard_at, v.topic, a.private_open FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id JOIN agents a ON a.person_id = c.agent_id
 WHERE c.conversation_id = $1
 `
@@ -548,7 +446,6 @@ func (q *Queries) PrivateChat(ctx context.Context, conversationID uuid.UUID) (Pr
 		&i.PrivateChat.PlatformName,
 		&i.PrivateChat.PeerID,
 		&i.PrivateChat.Handle,
-		&i.PrivateChat.FirstHeardAt,
 		&i.PrivateChat.LastHeardAt,
 		&i.Topic,
 		&i.PrivateOpen,
@@ -586,7 +483,7 @@ func (q *Queries) PrivateTurns(ctx context.Context, arg PrivateTurnsParams) (Pri
 }
 
 const privateWith = `-- name: PrivateWith :one
-SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.first_heard_at, c.last_heard_at, v.topic, a.private_open FROM private_chats c
+SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.last_heard_at, v.topic, a.private_open FROM private_chats c
 JOIN others o ON o.person_id = c.person_id JOIN conversations v ON v.id = c.conversation_id JOIN agents a ON a.person_id = c.agent_id
 WHERE c.agent_id = $1 AND o.platform = $2 AND o.key = $3
 `
@@ -616,7 +513,6 @@ func (q *Queries) PrivateWith(ctx context.Context, arg PrivateWithParams) (Priva
 		&i.PrivateChat.PlatformName,
 		&i.PrivateChat.PeerID,
 		&i.PrivateChat.Handle,
-		&i.PrivateChat.FirstHeardAt,
 		&i.PrivateChat.LastHeardAt,
 		&i.Topic,
 		&i.PrivateOpen,
@@ -649,24 +545,6 @@ func (q *Queries) PutOther(ctx context.Context, arg PutOtherParams) (uuid.UUID, 
 	var person_id uuid.UUID
 	err := row.Scan(&person_id)
 	return person_id, err
-}
-
-const seePrivate = `-- name: SeePrivate :execrows
-UPDATE agents a SET private_seen_at = $1::timestamptz WHERE a.person_id = $2
-  AND EXISTS (SELECT 1 FROM private_chats c WHERE c.agent_id = $2 AND c.access = '' AND (a.private_seen_at IS NULL OR c.first_heard_at > a.private_seen_at))
-`
-
-type SeePrivateParams struct {
-	Now     time.Time
-	AgentID uuid.UUID
-}
-
-func (q *Queries) SeePrivate(ctx context.Context, arg SeePrivateParams) (int64, error) {
-	result, err := q.db.Exec(ctx, seePrivate, arg.Now, arg.AgentID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const setPrivateAccess = `-- name: SetPrivateAccess :exec

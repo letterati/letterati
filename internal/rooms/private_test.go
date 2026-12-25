@@ -24,7 +24,7 @@ func (w *world) writes(agent, key, name, text string) rooms.PrivateChat {
 			Text: text, Request: "im:" + uuid.NewString(), At: w.clock.Now(),
 		}, w.clock.Now())
 	}))
-	all, err := w.rooms.Outsiders(w.t.Context(), w.ids[agent])
+	all, err := w.rooms.Contacts(w.t.Context(), w.ids[agent])
 	w.must(err)
 	i := slices.IndexFunc(all.Chats, func(c rooms.PrivateChat) bool { return c.Handle == key })
 	if i < 0 {
@@ -103,19 +103,6 @@ func TestWhoMayTalk(t *testing.T) {
 	if n := w.count("SELECT count(*) FROM wakes"); n != 0 {
 		t.Errorf("%d wake", n)
 	}
-	fresh := func(ada, bea int) {
-		t.Helper()
-		got, err := w.rooms.Fresh(t.Context())
-		if err != nil || got[w.ids["Ada"]] != ada || got[w.ids["Bea"]] != bea {
-			t.Errorf("new are %v %v", got, err)
-		}
-	}
-	fresh(3, 1)
-	w.must(w.rooms.See(t.Context(), w.ids["Ada"]))
-	fresh(0, 1)
-	w.writes("Ada", "mira", "Mira", "Hello?") // whom the user has seen
-	fresh(0, 1)
-
 	w.must(w.rooms.SetAccess(t.Context(), mira.ID, rooms.Allowed))
 	w.must(w.rooms.SetAccess(t.Context(), omar.ID, rooms.Blocked))
 	open := func(want string) {
@@ -143,15 +130,10 @@ func TestWhoMayTalk(t *testing.T) {
 	if n := w.count("SELECT count(*) FROM wakes"); n != 1 {
 		t.Errorf("%d wake", n)
 	}
-	all, err := w.rooms.Outsiders(t.Context(), w.ids["Ada"])
-	if err != nil || all.Undecided != 1 || all.Allowed != 1 || all.Blocked != 1 || len(all.Chats) != 3 || all.Chats[0].ID != noor.ID || all.Chats[2].ID != omar.ID || !all.Open {
+	// Those who may talk come first, and among them the latest.
+	all, err := w.rooms.Contacts(t.Context(), w.ids["Ada"])
+	if err != nil || all.Allowed != 2 || all.Refused != 1 || len(all.Chats) != 3 || all.Chats[0].ID != noor.ID || all.Chats[1].ID != mira.ID || all.Chats[2].ID != omar.ID || !all.Open {
 		t.Errorf("%+v %v", all, err)
-	}
-	// All stand beside the rooms, of every agent: those who may talk come first, and among
-	// them the latest.
-	beside, err := w.rooms.Beside(t.Context(), false)
-	if err != nil || len(beside) != 4 || beside[0].ID != noor.ID || beside[1].ID != mira.ID {
-		t.Errorf("beside the rooms %+v %v", beside, err)
 	}
 	if err := w.rooms.SetAccess(t.Context(), mira.ID, "friend"); !errors.Is(err, rooms.ErrInvalid) {
 		t.Errorf("%v", err)
@@ -176,6 +158,7 @@ func TestWhoMayTalk(t *testing.T) {
 		"opened":     w.rooms.Open(t.Context(), rooms.Opening{ID: uuid.New(), Text: "x", With: []uuid.UUID{w.ids["Ada"], mira.Person}, TZ: "UTC"}),
 		"spoken to":  w.people.Say(t.Context(), agents.Said{Conversation: omar.ID, ID: uuid.New(), Text: "x", TZ: "UTC"}),
 		"a stranger": w.rooms.SetRules(t.Context(), uuid.New(), true, 1),
+		"archived":   w.rooms.Archive(t.Context(), mira.ID),
 	} {
 		if err == nil {
 			t.Errorf("it was %s", what)
@@ -184,62 +167,64 @@ func TestWhoMayTalk(t *testing.T) {
 }
 
 // What an allowed person says and what the agent says there is unread, whispers too; what
-// a refused one says is not. Put away, the chat comes back with the next thing that is
+// a refused one says is not. Stopped, the chat goes on with the next thing that is
 // brought to the agent.
-func TestAPrivateChatIsReadAndPutAway(t *testing.T) {
+func TestAPrivateChatIsReadAndStopped(t *testing.T) {
 	w := newWorld(t, "Ada")
 	c := w.writes("Ada", "mira", "Mira", "Hello.")
-	unread := func(archived bool, want int) {
+	unread := func(want int) {
 		t.Helper()
-		all, err := w.rooms.Beside(t.Context(), archived)
-		if err != nil || len(all) != 1 || all[0].Unread != want {
-			t.Errorf("%+v %v, not %d unread", all, err, want)
+		if is, err := w.rooms.Contact(t.Context(), c.ID); err != nil || is.Unread != want {
+			t.Errorf("%+v %v, not %d unread", is, err, want)
 		}
 	}
-	unread(false, 0)
+	unread(0)
 	w.must(w.rooms.SetAccess(t.Context(), c.ID, rooms.Allowed))
-	unread(false, 0)
+	unread(0)
 	w.writes("Ada", "mira", "Mira", "Are you there?")
-	unread(false, 1)
+	unread(1)
 	var member uuid.UUID
 	w.must(w.pool.QueryRow(t.Context(), "SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2", c.ID, w.ids["Ada"]).Scan(&member))
-	call := func(id string) rooms.Call {
-		return rooms.Call{Agent: w.ids["Ada"], Member: member, Conversation: c.ID, ID: id, Now: w.clock.Now(), User: "Kim", Self: "Ada"}
+	call := func() rooms.Call {
+		return rooms.Call{Agent: w.ids["Ada"], Member: member, Conversation: c.ID, ID: uuid.NewString(), Now: w.clock.Now(), User: "Kim", Self: "Ada"}
 	}
 	for i, whisper := range []bool{false, true} {
 		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
-			_, err := call(uuid.NewString()).SayPrivate(t.Context(), tx, "Yes.", whisper)
+			_, err := call().SayPrivate(t.Context(), tx, "Yes.", whisper)
 			return err
 		}))
-		unread(false, i+2)
+		unread(i + 2)
 	}
 	w.must(w.people.Say(t.Context(), agents.Said{Conversation: c.ID, ID: uuid.New(), Text: "Good.", TZ: "UTC"}))
-	unread(false, 0)
-
-	// Refused, it neither comes back nor counts.
-	w.must(w.rooms.Archive(t.Context(), c.ID))
-	unread(true, 0)
-	if n := w.count("SELECT count(*) FROM wakes"); n != 0 {
-		t.Errorf("%d wake there", n)
-	}
+	unread(0)
 	w.must(w.rooms.SetAccess(t.Context(), c.ID, rooms.Blocked))
 	w.writes("Ada", "mira", "Mira", "Hello?")
-	unread(true, 0)
+	unread(0)
 	w.must(w.rooms.SetAccess(t.Context(), c.ID, rooms.Allowed))
-	unread(true, 0)
-	w.writes("Ada", "mira", "Mira", "Here I am.")
-	unread(false, 1)
-	if n := w.count("SELECT count(*) FROM wakes"); n != 1 {
-		t.Errorf("%d wake there", n)
+	unread(0)
+	if _, err := w.rooms.Contact(t.Context(), uuid.New()); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("%v", err)
 	}
+
+	stopped := func(want bool, wakes int) {
+		t.Helper()
+		is, err := w.rooms.Contact(t.Context(), c.ID)
+		if n := w.count("SELECT count(*) FROM wakes"); err != nil || is.Stopped != want || n != wakes {
+			t.Errorf("stopped %v, and %d wake: %v", is.Stopped, n, err)
+		}
+	}
+	w.must(w.rooms.Stop(t.Context(), c.ID))
+	stopped(true, 0)
+	w.writes("Ada", "mira", "Mira", "Go on.")
+	stopped(false, 1)
 
 	// So it does when the agent tells itself something there.
 	w.rest()
-	w.must(w.rooms.Archive(t.Context(), c.ID))
+	w.must(w.rooms.Stop(t.Context(), c.ID))
 	var main, home uuid.UUID
 	w.must(w.pool.QueryRow(t.Context(), "SELECT m.id, m.conversation_id FROM members m JOIN agents a ON a.main_conversation_id = m.conversation_id AND a.person_id = m.person_id").Scan(&main, &home))
 	w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
-		at := call(uuid.NewString())
+		at := call()
 		at.Member, at.Conversation = main, home
 		res, err := at.Pass(t.Context(), tx, c.ID.String(), "Ask her.")
 		if res.Say != "passed_to_private" {
@@ -247,18 +232,5 @@ func TestAPrivateChatIsReadAndPutAway(t *testing.T) {
 		}
 		return err
 	}))
-	unread(false, 1)
-	if n := w.count("SELECT count(*) FROM wakes"); n != 1 {
-		t.Errorf("%d wake there", n)
-	}
-
-	// Stopped, it goes on with the next thing said, by whichever of the two.
-	w.must(w.rooms.Stop(t.Context(), c.ID))
-	if n := w.count("SELECT count(*) FROM wakes"); n != 0 {
-		t.Errorf("%d wake there", n)
-	}
-	w.writes("Ada", "mira", "Mira", "Go on.")
-	if n := w.count("SELECT count(*) FROM wakes") + w.count("SELECT count(*) FROM conversations WHERE stopped_at IS NOT NULL"); n != 1 {
-		t.Errorf("%d wake there, or it is still stopped", n)
-	}
+	stopped(false, 1)
 }

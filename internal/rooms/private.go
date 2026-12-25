@@ -43,13 +43,9 @@ const (
 	ReasonShut = "shut"
 
 	maxHandle = 100
-	// maxDecided is how many people a page is shown on whom the user decided, and
-	// maxUndecided how many others: anybody can write, and they must not push out the
-	// former.
-	maxDecided   = 500
-	maxUndecided = 100
-	// maxBeside is how many private chats stand in the list beside the rooms.
-	maxBeside = 50
+	// maxContacts is how many of an agent's private chats that are open the user is
+	// shown, and how many of those that are not.
+	maxContacts = 500
 )
 
 // Heard is something an other wrote to an agent.
@@ -136,7 +132,7 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if err != nil || p.shut {
 		return err
 	}
-	// Put away or stopped, it goes on with that.
+	// Stopped, it goes on with that.
 	if err := q.Reopen(ctx, p.ID); err != nil {
 		return err
 	}
@@ -308,7 +304,7 @@ func (c Call) private(ctx context.Context, q dbq.DBTX, shut bool, res *Result) e
 	if err != nil {
 		return fmt.Errorf("who writes to agent %s: %w", c.Agent, err)
 	}
-	rows, err := dbq.New(q).ListOpenPrivate(ctx, dbq.ListOpenPrivateParams{AgentID: &c.Agent, Open: !shut, Most: maxListed})
+	rows, err := dbq.New(q).ListPrivate(ctx, dbq.ListPrivateParams{AgentID: &c.Agent, Open: !shut, Most: maxListed})
 	if err != nil {
 		return fmt.Errorf("the private chats of agent %s: %w", c.Agent, err)
 	}
@@ -317,7 +313,7 @@ func (c Call) private(ctx context.Context, q dbq.DBTX, shut bool, res *Result) e
 		res.Private = append(res.Private, Listed{
 			ID: Short(r.PrivateChat.ConversationID), Topic: r.Topic, LastAt: r.LastAt,
 			Platform: r.PrivateChat.PlatformName, Handle: r.PrivateChat.Handle, Blocked: r.PrivateChat.Access == Blocked,
-			Archived: r.ArchivedAt != nil, Noted: r.Noted,
+			Noted: r.Noted,
 		})
 	}
 	return nil
@@ -357,119 +353,83 @@ type PrivateChat struct {
 	Peer string
 	// Access is what the user decided on them, and Open whether they may talk with the
 	// agent now.
-	Access  string
-	Open    bool
-	FirstAt time.Time
-	LastAt  time.Time
-	// Self is the agent there, NextAt when it wakes there next and Unread how much the
-	// user has not read, as in Room; what was said while the other might not talk with
-	// the agent is not among that. Only Store.Beside tells these.
-	Self   Member
-	NextAt time.Time
-	Unread int
+	Access string
+	Open   bool
+	// LastAt is when something was last said, NextAt when the agent wakes there next and
+	// Self the agent there, as in Room. Unread is how much the user has not read; what
+	// was said while the other might not talk with the agent is not among that. PrivateHere
+	// tells none of these.
+	LastAt, NextAt time.Time
+	Self           Member
+	Unread         int
+	Stopped        bool
 }
 
 func privateChat(c dbq.PrivateChat, name string, byDefault bool) PrivateChat {
 	return PrivateChat{
 		ID: c.ConversationID, Agent: c.AgentID, Person: c.PersonID, Name: name, Handle: c.Handle, Platform: c.Platform, PlatformName: c.PlatformName, Peer: c.PeerID,
-		Access: c.Access, Open: isOpen(c, byDefault), FirstAt: c.FirstHeardAt, LastAt: c.LastHeardAt,
+		Access: c.Access, Open: isOpen(c, byDefault),
 	}
 }
 
-// Beside are the private chats of all agents as they stand beside the rooms, or those
-// that are archived: first those that are open and then the others, each with those where
-// somebody spoke last first, and no more than can be shown.
-func (s *Store) Beside(ctx context.Context, archived bool) ([]PrivateChat, error) {
-	var out []PrivateChat
-	for _, open := range []bool{true, false} {
-		rows, err := dbq.New(s.pool).ListOpenPrivate(ctx, dbq.ListOpenPrivateParams{Open: open, Archived: &archived, Most: maxBeside})
-		if err != nil {
-			return nil, fmt.Errorf("list the private chats: %w", err)
-		}
-		for _, r := range rows {
-			c := privateChat(r.PrivateChat, r.Topic, r.PrivateOpen)
-			c.LastAt, c.NextAt, c.Unread = r.LastAt, r.NextAt, int(r.Unread)
-			c.Self = Member{ID: r.MemberID, Agent: r.PrivateChat.AgentID, Problem: r.Problem, StandIn: r.StandIn}
-			out = append(out, c)
-		}
-	}
-	return out, nil
+func contact(r dbq.ListPrivateRow) PrivateChat {
+	c := privateChat(r.PrivateChat, r.Topic, r.PrivateOpen)
+	c.LastAt, c.NextAt, c.Unread, c.Stopped = r.LastAt, r.NextAt, int(r.Unread), r.StoppedAt != nil
+	c.Self = Member{ID: r.MemberID, Agent: r.PrivateChat.AgentID, Problem: r.Problem, StandIn: r.StandIn}
+	return c
 }
 
-// Private is one private chat; ErrNobody when there is none.
-func (s *Store) Private(ctx context.Context, chat uuid.UUID) (PrivateChat, error) {
-	return PrivateHere(ctx, s.pool, chat)
-}
-
-// Fresh is how many people wrote to each agent since the user last looked at its
-// Outsiders, of those on whom nothing is decided.
-func (s *Store) Fresh(ctx context.Context) (map[uuid.UUID]int, error) {
-	rows, err := dbq.New(s.pool).FreshPrivate(ctx)
+// Contact is one private chat; ErrNobody when there is none.
+func (s *Store) Contact(ctx context.Context, chat uuid.UUID) (PrivateChat, error) {
+	rows, err := dbq.New(s.pool).ListPrivate(ctx, dbq.ListPrivateParams{ConversationID: &chat, Most: 1})
 	if err != nil {
-		return nil, fmt.Errorf("who is new: %w", err)
+		return PrivateChat{}, fmt.Errorf("read private chat %s: %w", chat, err)
 	}
-	out := map[uuid.UUID]int{}
-	for _, r := range rows {
-		out[r.AgentID] = int(r.Fresh)
+	if len(rows) == 0 {
+		return PrivateChat{}, ErrNobody
 	}
-	return out, nil
+	return contact(rows[0]), nil
 }
 
-// Outsiders are the people who ever wrote to an agent, and what the user decided on
+// Contacts are the people who ever wrote to an agent, and what the user decided on
 // those on whom nothing else is.
-type Outsiders struct {
+type Contacts struct {
 	// Open is whether they may talk with it, and Turns how often each can wake it
 	// within TurnsWithin.
 	Open  bool
 	Turns int
-	// Chats are first those on whom nothing is decided, then those who are allowed and
-	// then those who are blocked, each with the latest first, and no more than can be
-	// shown. These are how many there are.
-	Chats                       []PrivateChat
-	Undecided, Allowed, Blocked int
+	// Chats are first those that are open and then the others, each with those where
+	// something was said last first, and no more than can be shown. These are how many
+	// there are.
+	Chats            []PrivateChat
+	Allowed, Refused int
 }
 
-// Outsiders returns them.
-func (s *Store) Outsiders(ctx context.Context, agent uuid.UUID) (Outsiders, error) {
+// Contacts returns them.
+func (s *Store) Contacts(ctx context.Context, agent uuid.UUID) (Contacts, error) {
 	q := dbq.New(s.pool)
 	a, err := q.GetAgent(ctx, agent)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Outsiders{}, ErrNobody
+		return Contacts{}, ErrNobody
 	}
 	if err != nil {
-		return Outsiders{}, fmt.Errorf("read agent %s: %w", agent, err)
+		return Contacts{}, fmt.Errorf("read agent %s: %w", agent, err)
 	}
 	n, err := q.CountPrivate(ctx, agent)
 	if err != nil {
-		return Outsiders{}, fmt.Errorf("who writes to agent %s: %w", agent, err)
+		return Contacts{}, fmt.Errorf("who writes to agent %s: %w", agent, err)
 	}
-	out := Outsiders{Open: a.PrivateOpen, Turns: int(a.PrivateLimit), Undecided: int(n.Undecided), Allowed: int(n.Allowed), Blocked: int(n.Blocked)}
-	for _, access := range []string{Undecided, Allowed, Blocked} {
-		most := maxDecided
-		if access == Undecided {
-			most = maxUndecided
-		}
-		rows, err := q.ListPrivate(ctx, dbq.ListPrivateParams{AgentID: agent, Access: access, Most: int32(most)}) //nolint:gosec // one of two
+	out := Contacts{Open: a.PrivateOpen, Turns: int(a.PrivateLimit), Allowed: int(n.Open), Refused: int(n.Shut)}
+	for _, open := range []bool{true, false} {
+		rows, err := q.ListPrivate(ctx, dbq.ListPrivateParams{AgentID: &agent, Open: open, Most: maxContacts})
 		if err != nil {
-			return Outsiders{}, fmt.Errorf("who writes to agent %s: %w", agent, err)
+			return Contacts{}, fmt.Errorf("who writes to agent %s: %w", agent, err)
 		}
 		for _, r := range rows {
-			out.Chats = append(out.Chats, privateChat(r.PrivateChat, r.Topic, r.PrivateOpen))
+			out.Chats = append(out.Chats, contact(r))
 		}
 	}
 	return out, nil
-}
-
-// See says that the user has looked at the Outsiders of an agent.
-func (s *Store) See(ctx context.Context, agent uuid.UUID) error {
-	n, err := dbq.New(s.pool).SeePrivate(ctx, dbq.SeePrivateParams{AgentID: agent, Now: s.clock.Now()})
-	if err != nil {
-		return fmt.Errorf("see who writes to agent %s: %w", agent, err)
-	}
-	if n > 0 {
-		s.bell.Ring()
-	}
-	return nil
 }
 
 // SetAccess decides on somebody, from the next message on: what they said before is
@@ -478,7 +438,7 @@ func (s *Store) SetAccess(ctx context.Context, chat uuid.UUID, access string) er
 	if !slices.Contains([]string{Undecided, Allowed, Blocked}, access) {
 		return ErrInvalid
 	}
-	was, err := s.Private(ctx, chat)
+	was, err := PrivateHere(ctx, s.pool, chat)
 	if err != nil {
 		return err
 	}
@@ -502,7 +462,7 @@ func (s *Store) SetAccess(ctx context.Context, chat uuid.UUID, access string) er
 				return err
 			}
 			err = p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: true, Blocked: true}, p.user(), uuid.Nil, now)
-		case was.Access == Blocked && p.ArchivedAt == nil:
+		case was.Access == Blocked:
 			if err := q.Reopen(ctx, chat); err != nil {
 				return err
 			}

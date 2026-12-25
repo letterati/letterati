@@ -17,26 +17,18 @@ JOIN conversations v ON v.id = c.conversation_id JOIN agents a ON a.person_id = 
 WHERE c.conversation_id = @conversation_id;
 
 -- name: OpenPrivate :exec
-INSERT INTO private_chats (conversation_id, agent_id, person_id, platform, platform_name, peer_id, handle, first_heard_at, last_heard_at)
-VALUES (@conversation_id, @agent_id, @person_id, @platform, @platform_name, @peer_id, @handle, @now, @now);
+INSERT INTO private_chats (conversation_id, agent_id, person_id, platform, platform_name, peer_id, handle, last_heard_at)
+VALUES (@conversation_id, @agent_id, @person_id, @platform, @platform_name, @peer_id, @handle, @now);
 
 -- name: HeardPrivate :exec
 UPDATE private_chats SET platform_name = @platform_name, peer_id = @peer_id, handle = @handle, last_heard_at = GREATEST(last_heard_at, @now) WHERE conversation_id = @conversation_id;
 
 -- name: ListPrivate :many
--- The people who ever wrote to an agent, of one kind of access, the latest first.
-SELECT sqlc.embed(c), v.topic, a.private_open FROM private_chats c
-JOIN conversations v ON v.id = c.conversation_id JOIN agents a ON a.person_id = c.agent_id
-WHERE c.agent_id = @agent_id AND c.access = @access
-ORDER BY c.last_heard_at DESC, c.conversation_id
-LIMIT @most;
-
--- name: ListOpenPrivate :many
--- The private chats that are open, or those that are not, of one agent or of all:
--- those where somebody spoke last come first. next_at is as in ListRooms, and so is
--- unread, but that what the agent was not told counts for nothing: it was refused.
--- noted says that the agent keeps something about the other.
-SELECT sqlc.embed(c), v.topic, v.archived_at, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
+-- An agent's private chats that are open, or those that are not, or just one chat of
+-- any agent: those where something was said last come first. next_at is as in
+-- ListRooms, and so is unread, but that what the agent was not told counts for
+-- nothing: it was refused. noted says that the agent keeps something about the other.
+SELECT sqlc.embed(c), v.topic, v.stopped_at, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
     (SELECT count(*) FROM events e JOIN members b ON b.id = e.author_id JOIN persons p ON p.id = b.person_id
      WHERE e.conversation_id = c.conversation_id AND e.id > COALESCE(u.read_event_id, 0) AND e.kind = 'message' AND p.kind <> 'user'
        AND (p.kind <> 'other' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,
@@ -52,29 +44,17 @@ JOIN members u ON u.conversation_id = c.conversation_id AND u.person_id = you.id
 LEFT JOIN LATERAL (
     SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.conversation_id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
 ) last ON true
-WHERE (sqlc.narg(agent_id)::uuid IS NULL OR c.agent_id = sqlc.narg(agent_id))
-  AND (c.access = 'allowed' OR c.access = '' AND a.private_open) = @open::boolean
-  AND (sqlc.narg(archived)::boolean IS NULL OR (v.archived_at IS NOT NULL) = sqlc.narg(archived))
+WHERE (c.conversation_id = sqlc.narg(conversation_id)
+   OR c.agent_id = sqlc.narg(agent_id) AND (c.access = 'allowed' OR c.access = '' AND a.private_open) = @open::boolean)
 ORDER BY last.id DESC NULLS LAST, c.conversation_id
 LIMIT @most;
 
 -- name: CountPrivate :one
--- How many people ever wrote to an agent: those it may talk with and the others, and
--- by what the user decided on them.
+-- How many people ever wrote to an agent: those it may talk with, and the others.
 SELECT count(*) FILTER (WHERE c.access = 'allowed' OR c.access = '' AND a.private_open) AS open,
-    count(*) FILTER (WHERE NOT (c.access = 'allowed' OR c.access = '' AND a.private_open)) AS shut,
-    count(*) FILTER (WHERE c.access = '') AS undecided,
-    count(*) FILTER (WHERE c.access = 'allowed') AS allowed,
-    count(*) FILTER (WHERE c.access = 'blocked') AS blocked
+    count(*) FILTER (WHERE NOT (c.access = 'allowed' OR c.access = '' AND a.private_open)) AS shut
 FROM private_chats c JOIN agents a ON a.person_id = c.agent_id
 WHERE c.agent_id = @agent_id;
-
--- name: FreshPrivate :many
--- How many came to each agent since the user last looked who there is, on whom
--- nothing is decided.
-SELECT c.agent_id, count(*) AS fresh FROM private_chats c JOIN agents a ON a.person_id = c.agent_id
-WHERE c.access = '' AND (a.private_seen_at IS NULL OR c.first_heard_at > a.private_seen_at)
-GROUP BY c.agent_id;
 
 -- name: FindPrivate :many
 -- An agent's private chats by the beginning of their id, or by the name in full.
@@ -93,10 +73,6 @@ UPDATE private_chats SET access = @access WHERE conversation_id = @conversation_
 
 -- name: SetPrivateRules :exec
 UPDATE agents SET private_open = @open, private_limit = @turns WHERE agents.person_id = @agent_id;
-
--- name: SeePrivate :execrows
-UPDATE agents a SET private_seen_at = @now::timestamptz WHERE a.person_id = @agent_id
-  AND EXISTS (SELECT 1 FROM private_chats c WHERE c.agent_id = @agent_id AND c.access = '' AND (a.private_seen_at IS NULL OR c.first_heard_at > a.private_seen_at));
 
 -- name: ShutPrivate :exec
 -- Nobody hands over any more what others said in those of an agent's private chats

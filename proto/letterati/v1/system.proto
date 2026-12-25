@@ -74,6 +74,8 @@ message ReportPageRequest {
   string reading_id = 6;
   // Whether the page may make a sound, and the browser lets it.
   bool sounds = 7;
+  // The private chat the page shows, wherever in it; empty when it shows none.
+  string open_id = 8;
 }
 
 message ReportPageResponse {}

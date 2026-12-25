@@ -58,7 +58,7 @@ func (m *messaging) writes(who im.Person, name, text string) {
 // chat is an agent's private chat with somebody.
 func (m *messaging) chat(name string, who im.Person) rooms.PrivateChat {
 	m.t.Helper()
-	all, err := m.rooms.Outsiders(m.t.Context(), m.ids[name])
+	all, err := m.rooms.Contacts(m.t.Context(), m.ids[name])
 	m.must(err)
 	for _, c := range all.Chats {
 		if c.Peer == who.ID {
