@@ -82,6 +82,10 @@ func TestALetterWithAMachine(t *testing.T) {
 	f.Keeper.Listen()
 	f.AwaitSpace(a.ID, space.StateConnected)
 	long := strings.Repeat("Ferney", 10)
+	// What is another agent's name may be a Space's.
+	if _, err := f.Pool.Exec(t.Context(), "UPDATE persons SET name = 'Someone' WHERE id = $1", first); err != nil {
+		t.Fatal(err)
+	}
 	write(second, "ferney", true)
 	write(third, long, true)
 	b, c := has(second), has(third)

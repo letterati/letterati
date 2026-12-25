@@ -440,7 +440,8 @@ func TestARoomIsOpenedOnceAndPutAway(t *testing.T) {
 }
 
 func TestAgentsOpenRoomsButNotWithoutEnd(t *testing.T) {
-	w := newWorld(t, "Ada", "Bea", "Bea")
+	w := newWorld(t, "Ada", "Bea", "Rob")
+	w.exec("UPDATE persons SET name = 'Bea' WHERE name = 'Rob'") // from before names had to differ
 	res := w.opens("Ada", " The [garden] ", "Bea", "Kim", "bea (2)")
 	if res.Refused || res.Room.Topic != "The (garden)" || !slices.Equal(res.Names, []string{"Bea", "Bea (2)"}) {
 		t.Fatalf("opened %+v", res)
@@ -590,7 +591,9 @@ func TestWhatIsWrittenLooksLikeNoLineOfTheCores(t *testing.T) {
 }
 
 func TestNobodyIsCalledLikeAnother(t *testing.T) {
-	w := newWorld(t, "Kim", "you", "Ada", " ada", "claude code")
+	w := newWorld(t, "Kim", "you", "Ada", "Rob", "claude code")
+	w.exec("UPDATE persons SET name = ' ada' WHERE name = 'Rob'") // from before names had to differ
+	w.exec("UPDATE agents SET handle = 'robin' WHERE person_id = $1", w.ids["Rob"])
 	all, err := rooms.People(t.Context(), w.pool, "Kim", "you")
 	w.must(err)
 	got := map[string]bool{}
@@ -599,6 +602,13 @@ func TestNobodyIsCalledLikeAnother(t *testing.T) {
 	}
 	if want := map[string]bool{"Kim": true, "Kim (2)": false, "you (2)": false, "Ada": false, "ada (2)": false, "claude code (2)": false}; !maps.Equal(got, want) {
 		t.Errorf("people %v", got)
+	}
+	for name, want := range map[string]string{"@Robin": "ada (2)", "ADA": "Ada", "robi": "", "": ""} {
+		one := rooms.Find(all, name)
+		if one == nil {
+			one = &rooms.Person{}
+		}
+		w.want("by "+name, one.Name, want)
 	}
 }
 

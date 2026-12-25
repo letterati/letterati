@@ -80,7 +80,7 @@ func (s *Store) Change(ctx context.Context, agent uuid.UUID, to Self, version in
 		}
 		return Change(ctx, tx, agent, to, version, false, s.clock.Now())
 	})
-	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrNobody) || errors.Is(err, ErrMoved) {
+	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrTaken) || errors.Is(err, ErrNobody) || errors.Is(err, ErrMoved) {
 		return err
 	}
 	if err != nil {
@@ -116,6 +116,9 @@ func Change(ctx context.Context, tx pgx.Tx, agent uuid.UUID, to Self, version in
 	}
 	if was.Version != version {
 		return ErrMoved
+	}
+	if to.Name != was.Name && taken(all, agent, to.Name) {
+		return ErrTaken
 	}
 	next := version + 1
 	if err := q.PutPerson(ctx, dbq.PutPersonParams{ID: agent, Name: to.Name, Now: now}); err != nil {
@@ -154,5 +157,10 @@ func Change(ctx context.Context, tx pgx.Tx, agent uuid.UUID, to Self, version in
 	if bySelf {
 		return nil
 	}
-	return rooms.Changed(ctx, tx, agent, told, now)
+	if told.To != "" && was.Handle == "" {
+		if told.Stale, err = q.HasSpace(ctx, agent); err != nil {
+			return err
+		}
+	}
+	return rooms.Changed(ctx, tx, agent, fmt.Sprint(next), told, now)
 }

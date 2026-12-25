@@ -183,6 +183,7 @@ func TestAnAgentChangesItself(t *testing.T) {
 		want string
 	}{
 		{becomes("Ferney", "Wren", "", ""), "Nothing changed: that is how it is already."},
+		{becomes(" bea", nil, nil, "And hail."), "Nothing changed: another agent is called that already."},
 		{becomes(nil, nil, "I like fog.", "I like hail."), "Nothing changed: old_text does not occur in the words on who you are. It has to match"},
 		{becomes(nil, 7, nil, nil), "Not run: the arguments"},
 	} {
@@ -193,6 +194,25 @@ func TestAnAgentChangesItself(t *testing.T) {
 		if !strings.HasPrefix(got[len(got)-1], each.want) {
 			t.Errorf("%s: %q", each.call.Args, got[len(got)-1])
 		}
+	}
+}
+
+// A handle is no part of who an agent is: it hears of it when it next wakes, without a
+// wake for it, and nothing else about it is new.
+func TestAnAgentHearsOfItsHandle(t *testing.T) {
+	h := newHouse(t, "Ada")
+	before := len(h.asked("Ada"))
+	if err := h.agents.SetHandle(t.Context(), h.ids["Ada"], "ada-1"); err != nil {
+		t.Fatal(err)
+	}
+	h.passed()
+	if n := len(h.asked("Ada")); n != before {
+		t.Errorf("%d calls to a model for it", n-before)
+	}
+	h.tells(h.home("Ada").Conversation, "Who are you?")
+	h.passed()
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "Kim has changed this about you:\n- Your handle is “ada-1” now.") || strings.Contains(got, "refuses them") {
+		t.Errorf("she is told %s", got)
 	}
 }
 

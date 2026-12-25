@@ -144,7 +144,10 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 - 你原来叫{{.From}}，现在叫{{.To}}。{{end}}{{if eq .About "anew"}}
 - 「你是谁」重新写过了，在最开头。{{else if eq .About "none"}}
 - 「你是谁」的那段话拿掉了。{{end}}{{if .UserName}}
-- {{with .Calls}}你现在叫用户{{.}}。{{else}}你对用户不再有称呼。{{end}}{{end}}{{end}}{{end}}
+- {{with .Calls}}你现在叫用户{{.}}。{{else}}你对用户不再有称呼。{{end}}{{end}}{{if .Handle}}
+- {{with .NewHandle}}你现在的代号是「{{.}}」。除了名字，也可以用它叫你；你的程序在 letterati --agent 后面写的就是它。{{else}}你不再有代号。{{end}}{{with .OldHandle}}原来的代号是「{{.}}」。{{end}}{{end}}{{if .Stale}}
+- {{template "programs_stale"}}{{end}}{{end}}{{end}}
+{{define "programs_stale"}}你还在 Space 里运行的程序，还有 crontab 里写的，用的都是你原来的叫法。重新启动或者改过来之前，Letterati 会拒绝它们。{{end}}
 {{define "resumed"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
 {{template "user" .}}让你继续了。你是在 {{.There}} 暂停的，过了{{template "in_time" (duration .Away)}}，这期间一直没有醒来。当时你手上在做的事停在了那里，在运行的命令也都结束了，每条怎样结束的，会另外告诉你。这期间对你说的话、你要的提醒，都给你留着，现在会来，在这里，或者在各自的聊天室里。{{end}}
 {{define "goodbye"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
@@ -259,6 +262,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "self_changed"}}改好了，从你下次醒来起算数。歇下来之前，你在上面看到的还是原来的样子。{{end}}
 {{define "self_same"}}没有改动：现在就是这样。{{end}}
 {{define "self_invalid"}}没有改动：名字和称呼只能有一行，最多 {{maxName}} 字。{{end}}
+{{define "self_taken"}}没有改动：已经有别的 Agent 这样叫了，请换一个名字。{{end}}
 {{define "self_moved"}}没有改动：{{template "user" .}}刚刚改了和你有关的事。你下次醒来会看到，到时候再决定。{{end}}
 
 {{define "edit_memory"}}改你的记忆：把 old_text 这段原文换成 new_text。原文要逐字一样，包括空格和换行，而且只出现一次；new_text 只写这一处，别的行原样都在，不用再抄一遍。old_text 留空，是在末尾另起一行加上 new_text。name 写 null 是记忆清单，写名字是一份文档，没有就新建；内容全删掉，这份文档就没有了。

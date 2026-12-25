@@ -26,7 +26,7 @@ type agentService struct{ Options }
 func (o Options) agent(a agents.Agent, own []llm.Target) *letterativ1.Agent {
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
-		UserName: a.UserName, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
+		UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
 		Unread: int32(a.Unread), //nolint:gosec // counted in 32 bits
 	}
 	if a.Model != nil {
@@ -132,6 +132,17 @@ func (s *agentService) Change(ctx context.Context, req *connect.Request[letterat
 	return connect.NewResponse(&letterativ1.ChangeResponse{}), nil
 }
 
+func (s *agentService) SetHandle(ctx context.Context, req *connect.Request[letterativ1.SetHandleRequest]) (*connect.Response[letterativ1.SetHandleResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.SetHandle(ctx, id, req.Msg.GetHandle()); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.SetHandleResponse{}), nil
+}
+
 func (s *agentService) Pause(ctx context.Context, req *connect.Request[letterativ1.PauseRequest]) (*connect.Response[letterativ1.PauseResponse], error) {
 	id, err := uuid.Parse(req.Msg.GetAgentId())
 	if err != nil {
@@ -221,6 +232,10 @@ func agentError(err error) error {
 		return connect.NewError(connect.CodeAborted, err)
 	case errors.Is(err, agents.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, agents.ErrReserved):
+		return connect.NewError(connect.CodeOutOfRange, err)
+	case errors.Is(err, agents.ErrTaken):
+		return connect.NewError(connect.CodeAlreadyExists, err)
 	case errors.Is(err, agents.ErrExists), errors.Is(err, agents.ErrNobody):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}

@@ -11,7 +11,8 @@ service AgentService {
   // model could be reached for it, the agent has a problem and is not awake;
   // writing to it again then replaces the letter. It fails with
   // InvalidArgument for a letter without a name or a word, or one that is too
-  // long, and with FailedPrecondition when the agent has read its letter or is
+  // long, with AlreadyExists when another agent is called so, and with
+  // FailedPrecondition when the agent has read its letter or is
   // reading it, so a letter that is sent twice makes one agent. A model whose
   // provider is not connected fails as in ModelService.SetUsage, with a
   // ModelProblem.
@@ -26,10 +27,16 @@ service AgentService {
   rpc SetModel(SetModelRequest) returns (SetModelResponse);
   // Change makes an agent another: its name, who it is and what it calls the
   // user, all as given. It counts from the agent's next wake. It fails with
-  // InvalidArgument as WriteFirstLetter does, with FailedPrecondition when the
-  // agent has not woken yet, and with Aborted when it has changed since the
+  // InvalidArgument and AlreadyExists as WriteFirstLetter does, with
+  // FailedPrecondition when the agent has not woken yet, and with Aborted when it has changed since the
   // version the page knows.
   rpc Change(ChangeRequest) returns (ChangeResponse);
+  // SetHandle gives an agent a handle, or none when it is empty. The agent is told,
+  // but does not wake. It fails with InvalidArgument when the handle has something
+  // else than lowercase letters, digits and hyphens or more than 32 of them, with
+  // OutOfRange when it is a word that is reserved, with AlreadyExists when another
+  // agent is called so, and with FailedPrecondition when the agent has not woken yet.
+  rpc SetHandle(SetHandleRequest) returns (SetHandleResponse);
   // ListVersions returns all an agent has been, the newest first. The last one
   // is what its first letter brought.
   rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
@@ -93,6 +100,9 @@ message Agent {
   Backups backups = 17;
   // Who answers for its model in the main conversation, if that needs the user.
   StandIn stand_in = 18;
+  // What the user can call it by in mentions and in the address of its page; empty
+  // when they have set none.
+  string handle = 21;
 }
 
 message AgentVersion {
@@ -159,6 +169,13 @@ message ChangeRequest {
 }
 
 message ChangeResponse {}
+
+message SetHandleRequest {
+  string agent_id = 1;
+  string handle = 2;
+}
+
+message SetHandleResponse {}
 
 message PauseRequest {
   string agent_id = 1;

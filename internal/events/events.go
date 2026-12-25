@@ -398,7 +398,8 @@ const (
 // Changed tells an agent what the user has changed about it, and nothing of what
 // stays.
 type Changed struct {
-	// Version is the one of the agent that came of it.
+	// Version is the one of the agent that came of it; 0 when only the handle changed,
+	// which is no part of a version.
 	Version int `json:"version"`
 	// From and To are what it was called and is called; empty when that stays.
 	From string `json:"from,omitempty"`
@@ -409,6 +410,13 @@ type Changed struct {
 	// UserName is what it calls the user from then on, and may be empty; nil when
 	// that stays.
 	UserName *string `json:"user_name,omitempty"`
+	// Handle is the new one, and empty when there is none any more; nil when that
+	// stays. OldHandle is the one before.
+	Handle    *string `json:"handle,omitempty"`
+	OldHandle string  `json:"old_handle,omitempty"`
+	// Stale says that programs the agent started in its Spaces go by a name or handle
+	// that is not its own any more.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // Calls is what the agent calls the user from then on, where that changed.
@@ -417,6 +425,14 @@ func (c Changed) Calls() string {
 		return ""
 	}
 	return *c.UserName
+}
+
+// NewHandle is the agent's handle from then on, where that changed.
+func (c Changed) NewHandle() string {
+	if c.Handle == nil {
+		return ""
+	}
+	return *c.Handle
 }
 
 const (
