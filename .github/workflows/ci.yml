@@ -56,9 +56,11 @@ jobs:
       - run: "mise run test-db ::: test-s3 ::: test-machine"
       - run: go test -race -trimpath $(go list ./... | grep ${{ matrix.packages }})
 
+  # One core for all of them, each test after the other: it takes twelve minutes,
+  # and on a slow machine more than twenty.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
