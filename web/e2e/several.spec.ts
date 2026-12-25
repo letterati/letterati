@@ -1,5 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test"
 
+import { administer } from "./admin"
 import { computer } from "./computer"
 import { connected } from "./openrouter"
 import { session } from "./session"
@@ -12,6 +13,9 @@ const side = (page: Page) => page.getByRole("navigation", { name: "Main" })
 const row = (page: Page, name: string) => side(page).getByRole("link", { name })
 const box = (page: Page) => page.getByRole("textbox")
 const log = (page: Page) => page.getByRole("log")
+/** What the side of the administration leads to. */
+const admin = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Administration" }).getByRole("link", { name })
 const model = (page: Page, of: string) => page.getByRole("combobox", { name: of, exact: true })
 
 test("a second letter is written, comes back, is taken back, and wakes one agent", async ({
@@ -132,28 +136,88 @@ test("both work at once, and what one says is unread until a page shows it", asy
   provider.close()
 })
 
+for (const [on, width] of [
+  ["a desktop", 1280],
+  ["a phone", 390],
+] as const)
+  test(`on ${on} the administration leads to an agent, and that to all it has`, async ({
+    page,
+  }) => {
+    const phone = width < 768
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto("/admin")
+    const list = page.getByRole("navigation", { name: "Administration" })
+    const main = page.getByRole("main")
+    const back = page.getByRole("link", { name: "Back", exact: true })
+    await expect(list.getByRole("heading")).toHaveText(["Agents", "Shared"])
+    await admin(page, "Ferney").click()
+    await expect(page).toHaveURL(/\/admin\/agents\/[0-9a-f-]{36}$/)
+    const own = page.url()
+    for (const name of ["Messaging", "Reminders", "Memory"]) {
+      // oxlint-disable no-await-in-loop -- one page after the other
+      await main.getByRole("link", { name }).click()
+      await expect(page.getByRole("heading", { name: `Ferney ${name}`, level: 1 })).toBeVisible()
+      if (!phone) await expect(admin(page, "Ferney")).toHaveAttribute("aria-current", "page")
+      await back.click()
+      await expect(page).toHaveURL(own)
+      // oxlint-enable no-await-in-loop
+    }
+    // The machine that came with its letter is on a page of its own.
+    await main.getByRole("link", { name: "Exclusive" }).click()
+    await expect(page).toHaveURL(/\/admin\/spaces\/[0-9a-f-]{36}$/)
+    await page.goBack()
+    if (phone) {
+      await back.click()
+      await expect(page).toHaveURL("/admin")
+    } else await expect(back).toBeHidden()
+    // The other has none.
+    await admin(page, "Voltaire").click()
+    await main.getByRole("link", { name: "Spaces" }).click()
+    await expect(page).toHaveURL("/admin/spaces")
+  })
+
 test("there is a model for all, and one for each", async ({ page }) => {
   const provider = await connected(page)
-  await page.goto("/admin/models")
-  await expect(model(page, "Default")).toHaveValue("swift-1")
-  await expect(model(page, "Ferney")).toHaveValue("Default (swift-1)")
-  await expect(model(page, "Voltaire")).toHaveValue("swift-2")
-
-  await model(page, "Voltaire").click()
+  await administer(page, "Ferney")
+  await expect(model(page, "Model")).toHaveValue("Default (swift-1)")
+  await administer(page, "Voltaire")
+  await expect(model(page, "Model")).toHaveValue("swift-2")
+  await model(page, "Model").click()
   await page.getByRole("option", { name: "Default (swift-1)" }).click()
-  await expect(model(page, "Voltaire")).toHaveValue("Default (swift-1)")
+  await expect(model(page, "Model")).toHaveValue("Default (swift-1)")
+
+  await admin(page, "Models").click()
+  await expect(model(page, "Default")).toHaveValue("swift-1")
+  await expect(page.getByRole("main").getByText("Voltaire")).toHaveCount(0)
   await model(page, "Default").fill("2")
   await page.getByRole("option", { name: "swift-2" }).click()
-  await expect(model(page, "Voltaire")).toHaveValue("Default (swift-2)")
-  await model(page, "Ferney").fill("1")
-  await page.getByRole("option", { name: "swift-1", exact: true }).click()
-  await page.reload()
-  await expect(model(page, "Ferney")).toHaveValue("swift-1")
-  await expect(model(page, "Voltaire")).toHaveValue("Default (swift-2)")
   await expect(model(page, "Default")).toHaveValue("swift-2")
-  await model(page, "Ferney").click()
+  await admin(page, "Voltaire").click()
+  await expect(model(page, "Model")).toHaveValue("Default (swift-2)")
+
+  await admin(page, "Ferney").click()
+  await model(page, "Model").fill("1")
+  await page.getByRole("option", { name: "swift-1", exact: true }).click()
+  await expect(model(page, "Model")).toHaveValue("swift-1")
+  await page.reload()
+  await expect(model(page, "Model")).toHaveValue("swift-1")
+  await admin(page, "Voltaire").click()
+  await expect(model(page, "Model")).toHaveValue("Default (swift-2)")
+  await admin(page, "Ferney").click()
+  await model(page, "Model").click()
   await page.getByRole("option", { name: "Default (swift-2)" }).click()
-  await expect(model(page, "Ferney")).toHaveValue("Default (swift-2)")
+  await expect(model(page, "Model")).toHaveValue("Default (swift-2)")
+
+  // Without a provider there is nothing to choose, and the page says where to go.
+  await admin(page, "Models").click()
+  const service = page.getByRole("group", { name: "OpenRouter" })
+  await service.getByRole("button", { name: "Disconnect" }).click()
+  await service.getByRole("button", { name: "Disconnect OpenRouter" }).click()
+  await expect(page.getByText("Connect a provider first")).toBeVisible()
+  await admin(page, "Ferney").click()
+  await expect(model(page, "Model")).toHaveCount(0)
+  await page.getByRole("link", { name: "Connect a provider first" }).click()
+  await expect(page.getByRole("heading", { name: "Models", level: 1 })).toBeVisible()
   provider.close()
 })
 
@@ -169,8 +233,11 @@ test("agents that share a model share how much it takes", async ({ page }) => {
   const service = page.getByRole("group", { name: "The rack" })
   const length = page.getByLabel("Context length")
   const choose = async (name: string, to: string) => {
-    await model(page, name).fill(to)
+    await admin(page, name).click()
+    await model(page, "Model").fill(to)
     await page.getByRole("option", { name: to }).click()
+    await expect(model(page, "Model")).toHaveValue(to)
+    await admin(page, "Models").click()
   }
   await expect(service).toBeVisible()
   await expect(length).toHaveCount(0)
@@ -186,8 +253,10 @@ test("agents that share a model share how much it takes", async ({ page }) => {
 
   await service.getByRole("button", { name: "Disconnect" }).click()
   await service.getByRole("button", { name: "Disconnect The rack" }).click()
-  await expect(model(page, "Voltaire")).toHaveValue(/^Default/)
+  await expect(service).toHaveCount(0)
   await expect(length).toHaveCount(0)
+  await admin(page, "Voltaire").click()
+  await expect(model(page, "Model")).toHaveValue(/^Default/)
   rack.close()
   provider.close()
 })

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 
 import { devices, expect, type Page, test } from "@playwright/test"
 
+import { administer } from "./admin"
 import { connected } from "./openrouter"
 import { session } from "./session"
 
@@ -150,6 +151,11 @@ test("it is one agent's alone, or some share it", async ({ page }) => {
   await ferney.getByRole("textbox").fill("No plants any more.")
   await ferney.getByRole("button", { name: "Save" }).click()
   await expect(ferney.getByText("No plants any more.")).toBeVisible()
+
+  // Its own page says so too, and leads back here.
+  await administer(page, "Ferney")
+  await page.getByRole("link", { name: `${host} · Authorized` }).click()
+  await expect(page.getByRole("heading", { name: host, level: 1 })).toBeVisible()
 })
 
 test("on a phone everything is in reach", async ({ browser, baseURL }) => {

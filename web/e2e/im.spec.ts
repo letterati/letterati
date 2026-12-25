@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 
+import { administer } from "./admin"
 import { connected } from "./openrouter"
 import { telegram } from "./telegram"
 
@@ -10,10 +11,9 @@ const button = (page: Page, name: string) => part(page).getByRole("button", { na
 const said = (page: Page, text: string) =>
   page.getByRole("log").getByRole("article").filter({ hasText: text })
 
-async function administer(page: Page, agent: string) {
-  await page.goto("/admin")
+async function messaging(page: Page, agent: string) {
+  await administer(page, agent)
   await page.getByRole("link", { name: "Messaging" }).click()
-  await page.getByRole("main").getByRole("link", { name: agent }).click()
   await expect(part(page)).toBeVisible()
 }
 
@@ -26,7 +26,7 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   const provider = await connected(page)
   const there = await telegram(token, { id: 123456, name: "Ferney’s bot", user: "ferney_test_bot" })
 
-  await administer(page, "Ferney")
+  await messaging(page, "Ferney")
   await connect(page, "123456:of-nobody-at-all")
   await expect(part(page).getByText(/^Telegram doesn’t know this token/)).toBeVisible()
   await connect(page, token)
@@ -45,8 +45,11 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   await expect(open).toHaveCount(0)
   await expect.poll(() => there.sent.join()).toContain("Paired with Ferney")
 
+  await page.getByRole("link", { name: "Back", exact: true }).click()
+  await expect(page.getByRole("link", { name: "Messaging" })).toContainText("Telegram")
+
   // Another agent cannot have the same bot.
-  await administer(page, "Voltaire")
+  await messaging(page, "Voltaire")
   await connect(page, token)
   await expect(part(page).getByText(/^Ferney has this bot already/)).toBeVisible()
 
@@ -75,7 +78,7 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   expect(there.sent).not.toContain("Only here.")
   expect(there.sent).not.toContain("Are you still there?")
 
-  await administer(page, "Ferney")
+  await messaging(page, "Ferney")
   await button(page, "Unpair").click()
   await expect(part(page).getByText("Pair your account")).toBeVisible()
   await button(page, "Disconnect").click()
