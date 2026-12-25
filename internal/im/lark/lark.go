@@ -61,8 +61,20 @@ func New(api string, c clock.Clock) *Lark {
 	return &Lark{api: strings.TrimRight(api, "/"), clock: c, http: wire.Client(), apps: map[string]*app{}}
 }
 
-// Name is what users call it, under either name.
-func (l *Lark) Name() string { return "Lark / 飞书" }
+// Name is what users call it. The same code is scanned with either, so which of
+// the two it is shows only afterwards.
+func (l *Lark) Name(raw []byte) string {
+	var with credential
+	if json.Unmarshal(raw, &with) == nil {
+		switch with.Brand {
+		case feishu:
+			return "Feishu"
+		case larks:
+			return "Lark"
+		}
+	}
+	return "Lark / 飞书"
+}
 
 func (l *Lark) at(host string) string {
 	if l.api == "" {

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 
 import { devices, expect, type Locator, type Page, test } from "@playwright/test"
 
+import { administer } from "./admin"
 import { installCodingAgents } from "./coding"
 import { connected } from "./openrouter"
 import { session } from "./session"
@@ -300,9 +301,8 @@ let there: Awaited<ReturnType<typeof telegram>>
 test("a picture sent on Telegram is seen here, and by the agent", async ({ page }) => {
   const token = "654321:made-up-for-this-test"
   there = await telegram(token, { id: 654321, name: "Ferney’s bot", user: "ferney_other_bot" })
-  await page.goto("/admin")
+  await administer(page, "Ferney")
   await page.getByRole("link", { name: "Messaging" }).click()
-  await page.getByRole("main").getByRole("link", { name: "Ferney" }).click()
   await page.getByRole("region", { name: "Telegram" }).getByLabel("Token").fill(token)
   await button(page, "Connect").click()
   await button(page, "Make a link").click()

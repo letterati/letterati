@@ -12,11 +12,18 @@ export const api = createClient(IMService, transport)
 const queryKey = ["im"]
 const refresh = () => queries.invalidateQueries({ queryKey })
 
+/** What a platform is called here, by the name the core has for it. */
+export const platformName = (name: string) => (name === "Feishu" ? m.im_feishu() : name)
+
 /** The messaging platforms there are, and what an agent has on each. */
 export const usePlatforms = (agentId: string) =>
   useQuery({
     queryKey: [...queryKey, "platforms", agentId],
     queryFn: ({ signal }) => api.listIMPlatforms({ agentId }, { signal }),
+    select: (all) => ({
+      ...all,
+      platforms: all.platforms.map((one) => ({ ...one, name: platformName(one.name) })),
+    }),
   })
 
 /** What agents said in a conversation that is not on the platform it was for,

@@ -96,7 +96,8 @@ To {{.To}}
 
 {{.Sign}}{{end}}{{end}}
 
-{{define "message"}}[{{.When}}, {{template "user" .}}{{with .Via}}, on {{plain .Name}}{{end}}]{{template "files" .}}{{if .Text}}
+{{define "platform"}}{{plain .}}{{end}}
+{{define "message"}}[{{.When}}, {{template "user" .}}{{with .Via}}, on {{template "platform" .Name}}{{end}}]{{template "files" .}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
 {{define "file"}}file {{.Number}}: {{plain .Name}}, {{template "file_kind" .}}{{end}}
@@ -111,7 +112,7 @@ To {{.To}}
 
 {{template "user" .}} set up a bot for you, so that the two of you can also talk on a messaging platform. This is how it was when this context began; what changes after that is told in the conversation.
 {{- range .Platforms}}
-- {{plain .Name}}: your bot is {{.Account.Bot}}{{if .Account.Peer}}, paired with {{template "user" $}}{{with .Account.User}} by the account {{.}}{{end}}{{else}}. {{template "user" $}} is not paired with it yet, so nothing gets across{{end}}.
+- {{template "platform" .Name}}: your bot is {{.Account.Bot}}{{if .Account.Peer}}, paired with {{template "user" $}}{{with .Account.User}} by the account {{.}}{{end}}{{else}}. {{template "user" $}} is not paired with it yet, so nothing gets across{{end}}.
 {{- end}}
 
 {{template "messaging_rules" .}}{{end}}
@@ -121,12 +122,12 @@ To {{.To}}
 - Pictures and files get across too, in both directions. Files that are too big for the platform are on the web only, and the core says so there. If something of what you said does not arrive, you are told. What is said in rooms stays on the web.{{end}}
 
 {{define "im"}}[{{.When}}, a note from the core, not something {{template "user" .}} said]
-{{with .IM}}{{if eq .What "connected"}}You have a bot on {{plain .Via.Name}} now, {{.Bot}}, so that {{template "user" $}} can talk with you there too. {{template "user" $}} is not paired with it yet; until then nothing gets across.
-{{- else if eq .What "paired"}}{{template "user" $}} is now paired with your bot {{.Bot}} on {{plain .Via.Name}}{{with .User}}, by the account {{.}},{{end}} and can talk with you there too. {{template "messaging_rules" $}}
-{{- else if eq .What "unpaired"}}{{template "user" $}} is no longer paired with your bot {{.Bot}} on {{plain .Via.Name}}. Nothing gets across there any more.
-{{- else if eq .What "disconnected"}}Your bot {{.Bot}} on {{plain .Via.Name}} was disconnected. Nothing gets across there any more.
-{{- else}}{{if .File}}{{if eq .Reason "unknown"}}It is not certain that a file you sent got to {{plain .Via.Name}}{{else}}A file you sent did not get to {{plain .Via.Name}}{{end}}: “{{plain .File}}”
-{{- else}}{{if eq .Reason "unknown"}}It is not certain that something you said got to {{plain .Via.Name}}, or all of it{{else}}Something you said did not get to {{plain .Via.Name}}, or not all of it{{end}}: “{{.Text}}”{{end}}. {{template "im_reason" .}}{{if ne .Reason "gone"}} It does stand on the web, but {{template "user" $}} may not have seen it.{{end}} If it still matters, bring it up when you next talk.
+{{with .IM}}{{if eq .What "connected"}}You have a bot on {{template "platform" .Via.Name}} now, {{.Bot}}, so that {{template "user" $}} can talk with you there too. {{template "user" $}} is not paired with it yet; until then nothing gets across.
+{{- else if eq .What "paired"}}{{template "user" $}} is now paired with your bot {{.Bot}} on {{template "platform" .Via.Name}}{{with .User}}, by the account {{.}},{{end}} and can talk with you there too. {{template "messaging_rules" $}}
+{{- else if eq .What "unpaired"}}{{template "user" $}} is no longer paired with your bot {{.Bot}} on {{template "platform" .Via.Name}}. Nothing gets across there any more.
+{{- else if eq .What "disconnected"}}Your bot {{.Bot}} on {{template "platform" .Via.Name}} was disconnected. Nothing gets across there any more.
+{{- else}}{{if .File}}{{if eq .Reason "unknown"}}It is not certain that a file you sent got to {{template "platform" .Via.Name}}{{else}}A file you sent did not get to {{template "platform" .Via.Name}}{{end}}: “{{plain .File}}”
+{{- else}}{{if eq .Reason "unknown"}}It is not certain that something you said got to {{template "platform" .Via.Name}}, or all of it{{else}}Something you said did not get to {{template "platform" .Via.Name}}, or not all of it{{end}}: “{{.Text}}”{{end}}. {{template "im_reason" .}}{{if ne .Reason "gone"}} It does stand on the web, but {{template "user" $}} may not have seen it.{{end}} If it still matters, bring it up when you next talk.
 {{- end}}{{if .Unsent}} Of what you said, {{.Unsent}} {{if eq .Unsent 1}}message was{{else}}messages were{{end}} still to be sent there, and {{if eq .Unsent 1}}stands{{else}}stand{{end}} on the web only.{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}, a note from the core, not something {{template "user" .}} said]
 The Space “{{plain .Rebuilt.Space}}” was made anew. Its home directory is as it was. All else is gone: what was installed or changed outside of it, and whatever was running there.{{end}}
@@ -186,10 +187,10 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "say_unsent"}}Not said, since a message goes only with all of its files.{{end}}
 {{define "said"}}Said; {{template "user" .}} can see it. Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "said_where"}}{{with .Route}}
-{{- if .Via}}Said. {{if .Away}}Since {{template "user" $}} is not at the web now, it is being sent to {{plain .Platform}} too.{{else}}It is being sent to {{template "user" $}} on {{plain .Platform}}, and stands on the web as well.{{end}}{{if $.Files}} {{plain .Platform}} does not take {{range $i, $f := $.Files}}{{if $i}}, {{end}}“{{plain $f.Name}}”{{end}}: that is on the web only, and the core says so there.{{end}}{{if .Stuck}} Nothing gets through to {{plain .Platform}} at the moment. It is tried again for a day, and you are told if it does not arrive.{{end}}
+{{- if .Via}}Said. {{if .Away}}Since {{template "user" $}} is not at the web now, it is being sent to {{template "platform" .Platform}} too.{{else}}It is being sent to {{template "user" $}} on {{template "platform" .Platform}}, and stands on the web as well.{{end}}{{if $.Files}} {{template "platform" .Platform}} does not take {{range $i, $f := $.Files}}{{if $i}}, {{end}}“{{plain $f.Name}}”{{end}}: that is on the web only, and the core says so there.{{end}}{{if .Stuck}} Nothing gets through to {{template "platform" .Platform}} at the moment. It is tried again for a day, and you are told if it does not arrive.{{end}}
 {{- else if eq .Why "web"}}Said, on the web only, since {{template "user" $}} is there now.
-{{- else if eq .Why "unpaired"}}Said, on the web only: {{template "user" $}} is not paired with your bot on {{plain .Platform}}.
-{{- else}}Said, on the web only: you have no bot on {{plain .Platform}} any more.
+{{- else if eq .Why "unpaired"}}Said, on the web only: {{template "user" $}} is not paired with your bot on {{template "platform" .Platform}}.
+{{- else}}Said, on the web only: you have no bot on {{template "platform" .Platform}} any more.
 {{- end}}{{end}} Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "say_again"}}Not said again: you have just said exactly this, and {{template "user" .}} can see it. When there is nothing else to do, just end, without a word.{{end}}
 {{define "say_empty"}}Not said: text is empty or too long.{{end}}

@@ -1,75 +1,54 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
-import { createClient } from "@connectrpc/connect"
-import { Seal } from "@letterati/react"
-import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 
+import { AgentPage } from "@/agent-page"
 import { date } from "@/letter"
-import { useAgents } from "@/lib/agents"
-import { transport } from "@/lib/core"
+import { useReminders } from "@/lib/reminders"
 import { clockIn, when } from "@/lib/when"
-import { Missing } from "@/missing"
-import { Card, Page, Part } from "@/page"
+import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import { type Reminder, ReminderService, Repeat } from "@rpc/letterati/v1/reminders_pb"
+import { type Reminder, Repeat } from "@rpc/letterati/v1/reminders_pb"
 
-export const Route = createFileRoute("/admin/reminders/$agentId")({ component: One })
+export const Route = createFileRoute("/admin/agents/$agentId/reminders")({ component: One })
 
-const api = createClient(ReminderService, transport)
+function One() {
+  const { agentId } = Route.useParams()
+  return (
+    <AgentPage id={agentId} about={m.reminders_title()}>
+      {(agent) => <Reminders agent={agent} />}
+    </AgentPage>
+  )
+}
 
 /** What an agent wants to be woken for, to look at and not to change: another
  * hour is a matter between the two of them. */
-function One() {
-  const { agentId } = Route.useParams()
-  const agents = useAgents()
-  const agent = agents?.find((a) => a.id === agentId)
-  const { data, error } = useQuery({
-    queryKey: ["reminders", agentId],
-    queryFn: ({ signal }) => api.listReminders({ agentId }, { signal }),
-    // They come while the page is open.
-    refetchInterval: 30_000,
-  })
-  if (!agents) return null
-  if (!agent) return <Missing />
+function Reminders({ agent }: { agent: Agent }) {
+  const { data, error } = useReminders(agent.id)
+  if (!data) return error && <p className="ui text-stuck">{m.reminders_failed()}</p>
   return (
-    <Page
-      key={agentId}
-      title={
-        <>
-          <Seal name={agent.name} hue={agent.hue} size={24} />
-          <span className="truncate">{agent.name}</span>
-        </>
-      }
-      back="/admin/reminders"
-      below
-    >
-      {error && !data && <p className="ui text-stuck">{m.reminders_failed()}</p>}
-      {data && (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-          <Part title={m.reminders_pending()}>
-            {data.pending.length > 0 ? (
-              <Card>
-                {data.pending.map((r) => (
-                  <Entry key={r.number} of={r} agent={agent} />
-                ))}
-              </Card>
-            ) : (
-              <p className="ui text-muted-foreground">{m.reminders_none()}</p>
-            )}
-          </Part>
-          {data.ended.length > 0 && (
-            <Part title={m.reminders_ended()}>
-              <Card>
-                {data.ended.map((r) => (
-                  <Entry key={r.number} of={r} agent={agent} />
-                ))}
-              </Card>
-            </Part>
-          )}
-        </div>
+    <>
+      <Part title={m.reminders_pending()}>
+        {data.pending.length > 0 ? (
+          <Card>
+            {data.pending.map((r) => (
+              <Entry key={r.number} of={r} agent={agent} />
+            ))}
+          </Card>
+        ) : (
+          <p className="ui text-muted-foreground">{m.reminders_none()}</p>
+        )}
+      </Part>
+      {data.ended.length > 0 && (
+        <Part title={m.reminders_ended()}>
+          <Card>
+            {data.ended.map((r) => (
+              <Entry key={r.number} of={r} agent={agent} />
+            ))}
+          </Card>
+        </Part>
       )}
-    </Page>
+    </>
   )
 }
 

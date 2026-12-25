@@ -45,7 +45,7 @@ type bot struct {
 }
 
 // Name is what it is called.
-func (p *Platform) Name() string { return p.Called }
+func (p *Platform) Name([]byte) string { return p.Called }
 
 // Limits are those it was given.
 func (p *Platform) Limits() im.Limits { return p.Limit }

@@ -1,5 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test"
 
+import { giveModel } from "./admin"
 import { connected, type Step } from "./openrouter"
 import { session } from "./session"
 
@@ -25,18 +26,8 @@ const quiet: Step = { calls: [] }
 
 async function begun(page: Page) {
   const provider = await connected(page)
-  await page.goto("/admin/models")
-  for (const [name, model] of [
-    ["Ferney", "swift-1"],
-    ["Voltaire", "swift-2"],
-  ] as const) {
-    const choice = page.getByRole("combobox", { name, exact: true })
-    // oxlint-disable no-await-in-loop -- one after the other, as anybody would
-    await choice.click()
-    await page.getByRole("option", { name: model, exact: true }).click()
-    await expect(choice).toHaveValue(model)
-    // oxlint-enable no-await-in-loop
-  }
+  await giveModel(page, "Ferney", "swift-1")
+  await giveModel(page, "Voltaire", "swift-2")
   await page.goto("/")
   await expect(row(page, "New room")).toBeVisible()
   return {
