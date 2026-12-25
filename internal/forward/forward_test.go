@@ -185,8 +185,8 @@ func (b browser) ask(method, address string, header ...string) answer {
 	if err != nil {
 		b.f.T.Fatal(err)
 	}
-	for i := 0; i < len(header); i += 2 {
-		req.Header.Add(header[i], header[i+1])
+	for pair := range slices.Chunk(header, 2) {
+		req.Header.Add(pair[0], pair[1])
 	}
 	res, err := b.Do(req)
 	if err != nil {
@@ -688,7 +688,7 @@ func (b browser) hangs(l forward.Forward) <-chan struct{} {
 		b.f.T.Fatalf("it says %q, %v", got, err)
 	}
 	ask, _ := http.NewRequestWithContext(b.f.T.Context(), http.MethodGet, l.Link, nil)
-	res, err := b.Do(ask)
+	res, err := b.Do(ask) //nolint:bodyclose // below, once it is over
 	if err != nil {
 		b.f.T.Fatal(err)
 	}

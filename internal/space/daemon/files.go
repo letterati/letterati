@@ -90,7 +90,7 @@ func openRegular(path string) (*os.File, fs.FileInfo, error) {
 func openIf(path string, right func(fs.FileMode) bool) (*os.File, fs.FileInfo, error) {
 	// Before it is opened, since that alone may have an effect with a device. A
 	// pipe that took its place since is opened without waiting for its writer.
-	info, err := os.Stat(path)
+	info, err := os.Stat(path) //nolint:gosec // any file the user can read
 	if err != nil {
 		return nil, nil, err
 	}
