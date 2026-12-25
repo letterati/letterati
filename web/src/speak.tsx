@@ -124,25 +124,24 @@ export function Microphone({ of: { now, record } }: { of: Speaking }) {
   if (!now && !data?.usages.some((u) => u.id === "hearing")) return null
   const recording = now?.at === "recording"
   return (
-    <Button
-      variant={recording ? "default" : "ghost"}
-      size="icon"
-      aria-label={recording ? m.speak_finish() : m.speak_start()}
-      className={press}
-      disabled={now?.at === "asking" || now?.at === "writing"}
-      focusableWhenDisabled
-      onClick={() => (recording ? now.finish() : void record())}
-    >
-      {recording ? <Square className="fill-current" /> : <Mic />}
-    </Button>
+    <>
+      {/* For those who do not see it. It is there before there is anything to say, or
+      else it would not be heard. */}
+      <output className="sr-only">{now && label[now.at]()}</output>
+      <Button
+        variant={recording ? "default" : "ghost"}
+        size="icon"
+        aria-label={recording ? m.speak_finish() : m.speak_start()}
+        className={press}
+        disabled={now?.at === "asking" || now?.at === "writing"}
+        focusableWhenDisabled
+        onClick={() => (recording ? now.finish() : void record())}
+      >
+        {recording ? <Square className="fill-current" /> : <Mic />}
+      </Button>
+    </>
   )
 }
-
-/** Says what goes on to those who do not see it. It is there before there is
- * anything to say, or else it would not be heard. */
-export const SpokenOf = ({ of: { now } }: { of: Speaking }) => (
-  <output className="sr-only">{now && label[now.at]()}</output>
-)
 
 /** What goes on, over the words. */
 export function Recorded({ of: { now, drop }, back }: { of: Speaking; back(): void }) {

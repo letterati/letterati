@@ -22,7 +22,7 @@ import { insert } from "@/lib/speech"
 import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
 import { setChosen, setWords, useChosen, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
-import { Microphone, Recorded, SpokenOf, useSpeaking } from "@/speak"
+import { Microphone, Recorded, useSpeaking } from "@/speak"
 import { Button } from "@/ui/button"
 
 const nobody: Person[] = []
@@ -227,7 +227,6 @@ export function Composer({
         spoken.current = ""
       }}
     >
-      <SpokenOf of={speaking} />
       {hitch && (
         <p role="alert" className={cn("ui pb-2", hitch !== "wait" && "text-stuck")}>
           {hitches[hitch]()}

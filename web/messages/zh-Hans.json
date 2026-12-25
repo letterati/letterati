@@ -799,7 +799,7 @@
   "speak_silent": "没有听到说话，请再说一次。",
   "speak_long": "太长了，转不成文字。",
   "speak_lost": "录音没有传到。",
-  "speak_nobody": "没有选用转文字的服务。请在管理后台的“模型”里选一个。",
+  "speak_nobody": "没有选用转写服务。请在“管理后台 → 模型”的“语音转写”里选一个。",
   "voice_label": "语音消息",
   "voice_play": "播放",
   "voice_pause": "暂停",
@@ -807,11 +807,11 @@
   "voice_broken": "这个浏览器放不了，可以下载。",
   "voice_silent": "里面听不到有人说话",
   "voice_long": "没有转成文字：太长了",
-  "voice_nobody": "没有转成文字：没有选用服务",
+  "voice_nobody": "没有转成文字：没有选用转写服务",
   "voice_failed": "没能转成文字",
-  "models_hearing": "语音转文字",
-  "models_hearing_none": "不用",
-  "models_hearing_note": "你的录音会发给 {provider}，转成文字。",
-  "models_hearing_off": "语音消息只当文件收，输入框旁也没有麦克风。",
-  "models_hearing_nobody": "连接着的服务商都不能转文字。Gemini、OpenAI 和兼容的服务可以。"
+  "models_hearing": "语音转写",
+  "models_hearing_none": "不使用",
+  "models_hearing_note": "录音会发送给 {provider} 进行转写。",
+  "models_hearing_off": "语音消息仅作为文件接收，输入框旁不显示麦克风。",
+  "models_hearing_nobody": "已连接的服务商均不支持语音转写。支持的服务商：Gemini、OpenAI 和兼容的服务。"
 }

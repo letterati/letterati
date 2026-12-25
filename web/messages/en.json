@@ -889,7 +889,7 @@
   "speak_silent": "Nothing could be heard. Say it again.",
   "speak_long": "This is too long to be transcribed.",
   "speak_lost": "The recording didn’t arrive.",
-  "speak_nobody": "No service is chosen to transcribe it. Choose one in Administration → Models.",
+  "speak_nobody": "No service is chosen to transcribe it. Choose one under Voice to text in Administration → Models.",
   "voice_label": "Voice message",
   "voice_play": "Play",
   "voice_pause": "Pause",
