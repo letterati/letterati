@@ -218,9 +218,23 @@ func (w *wake) look() error {
 		if err != nil || len(inbox) == 0 && !told {
 			return err
 		}
+		aside, err := w.piled(inbox)
+		if err != nil {
+			return err
+		}
 		ids := make([]int64, len(inbox))
 		for i, d := range inbox {
 			ids[i] = d.Event.ID
+			// What is left out counts as seen: the agent knows that there is more,
+			// and where.
+			if slices.Contains(aside.out, d.Event.ID) {
+				if d.Event.ID == aside.out[0] {
+					if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Room(aside.note)}); err != nil {
+						return err
+					}
+				}
+				continue
+			}
 			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindHeard, d.Event.ID, nil); err != nil {
 				return err
 			}
