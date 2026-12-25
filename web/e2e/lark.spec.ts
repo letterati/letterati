@@ -14,7 +14,7 @@ async function administer(page: Page) {
   await page.goto("/admin")
   await page.getByRole("link", { name: "Messaging" }).click()
   await page.getByRole("main").getByRole("link", { name: "Ferney" }).click()
-  await expect(part(page, "Lark / 飞书")).toBeVisible()
+  await expect(part(page, "Telegram")).toBeVisible()
 }
 
 async function talk(page: Page) {
@@ -29,7 +29,8 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   const slowly = { timeout: 15_000 }
   const provider = await connected(page)
   const phone = await lark()
-  const there = part(page, "Lark / 飞书")
+  // Which of the two it is shows once the code was scanned.
+  const there = part(page, "Lark / 飞书").or(part(page, "Feishu"))
   const button = (name: string) => there.getByRole("button", { name })
   const code = there.getByRole("img", { name: "Code to scan with Lark or Feishu" })
 
@@ -49,6 +50,7 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   await phone.agree()
   await administer(page)
   await expect(there.getByText("Connected", { exact: true })).toBeVisible(slowly)
+  await expect(part(page, "Feishu")).toBeVisible()
   await expect(there.getByText(/^You, paired /)).toBeVisible()
   await expect(there).not.toContainText("?")
   await expect.poll(async () => (await phone.sent()).join()).toContain("Paired with Ferney")
@@ -56,8 +58,8 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   await talk(page)
   provider.will({ calls: [["say", { text: "Then come in." }]] })
   await phone.write("I am at the door.")
-  await expect(said(page, "I am at the door.")).toContainText("Lark / 飞书")
-  await expect(said(page, "Then come in.")).toContainText("Lark / 飞书")
+  await expect(said(page, "I am at the door.")).toContainText("Feishu")
+  await expect(said(page, "Then come in.")).toContainText("Feishu")
   await expect.poll(phone.sent).toContain("Then come in.")
 
   // With a second platform there is something to choose.
@@ -74,7 +76,7 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
     "aria-pressed",
     "true",
   )
-  const fixed = where.getByRole("button", { name: "Lark / 飞书" })
+  const fixed = where.getByRole("button", { name: "Feishu" })
   await fixed.click()
   await expect(fixed).toHaveAttribute("aria-pressed", "true")
   await page.reload()
@@ -84,7 +86,8 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   // choice.
   await button("Disconnect").click()
   await expect(there.getByRole("link", { name: "Feishu console" })).toBeVisible()
-  await button("Disconnect Lark / 飞书").click()
+  await expect(there.getByRole("link", { name: "Lark console" })).toHaveCount(0)
+  await button("Disconnect Feishu").click()
   await expect(button("Show the code")).toBeVisible()
   await expect(where.getByText(/^You had chosen Lark \/ 飞书/)).toBeVisible()
   await where.getByRole("button", { name: "Where you wrote last" }).click()

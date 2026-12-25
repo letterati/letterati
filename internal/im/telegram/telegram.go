@@ -61,7 +61,7 @@ func New(api string) *Telegram {
 }
 
 // Name is what users call it.
-func (t *Telegram) Name() string { return "Telegram" }
+func (t *Telegram) Name([]byte) string { return "Telegram" }
 
 // Limits of a message. Telegram has no key for one that is sent again.
 func (t *Telegram) Limits() im.Limits {

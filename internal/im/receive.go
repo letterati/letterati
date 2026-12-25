@@ -318,7 +318,7 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	if err != nil {
 		return err
 	}
-	via := s.via(r.Platform)
+	via := s.via(r)
 	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At}, now); err != nil {
 		return err
 	}
