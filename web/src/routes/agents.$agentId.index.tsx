@@ -8,7 +8,7 @@ import { useNext } from "@/lib/draft"
 import { useMeeting } from "@/lib/talk"
 import { Missing } from "@/missing"
 
-export const Route = createFileRoute("/agents/$agentId")({ component: Page })
+export const Route = createFileRoute("/agents/$agentId/")({ component: Page })
 
 function Page() {
   const { agentId } = Route.useParams()

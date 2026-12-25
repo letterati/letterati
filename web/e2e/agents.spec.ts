@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 
-import { administer, giveModel } from "./admin"
+import { giveModel } from "./admin"
+import { visit } from "./front"
 import { connected, type Step } from "./openrouter"
 
 // Ferney and Voltaire are there and awake, each with a model of its own.
@@ -35,7 +36,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await expect(said("Voltaire")).toHaveText(/I am the second/, { timeout: 15_000 })
   const room = page.url()
 
-  await administer(page, "Voltaire")
+  await visit(page, "Voltaire")
   const save = button(page, "Save")
   await expect(save).toBeDisabled()
   await expect(button(page, "All versions")).toBeHidden()
@@ -67,7 +68,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
 
   // It sees who it is now, and thinks otherwise while the user writes too.
   const other = await context.newPage()
-  await administer(other, "Candide")
+  await visit(other, "Candide")
   await other.getByLabel("Its name").fill("Pangloss")
   provider.willAs(
     "birds/swift-2",
@@ -101,10 +102,11 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
 
 test("one parts from one of two, and meets it again", async ({ page }) => {
   const provider = await connected(page)
-  await administer(page, "Voltaire")
+  await visit(page, "Voltaire")
   await button(page, "Part for now").click()
   await button(page, "Part for now").click()
   await expect(button(page, "Meet again")).toBeVisible()
+  await page.goto("/admin")
   const away = page
     .getByRole("navigation", { name: "Administration" })
     .getByRole("link", { name: "Voltaire" })
@@ -142,8 +144,15 @@ test("one parts from one of two, and meets it again", async ({ page }) => {
   await expect(log(page).getByText("I like my old name better.")).toBeVisible()
   await expect(page.getByText("You and Voltaire have parted for now, since")).toBeVisible()
   await expect(box(page)).toHaveCount(0)
+  // It has its page all the same, and there they can meet again, too. What it
+  // could not be told of is not offered.
+  await page.getByRole("link", { name: "Voltaire’s page" }).click()
+  await expect(page.getByLabel("Who it is")).toHaveValue("Tends two gardens.\n*Mostly.*")
+  await expect(page.getByRole("region", { name: "Spaces" })).toHaveText("SpacesNone yet")
   provider.willAs("birds/swift-2", say("There you are."))
   await button(page, "Meet again").click()
+  await expect(button(page, "Part for now")).toBeVisible()
+  await page.getByRole("link", { name: "Back", exact: true }).click()
   await expect(log(page).getByText("There you are.")).toBeVisible()
   expect(provider.shown()).toContain("have met again. You had parted for now on")
   await expect(box(page)).toBeVisible()

@@ -1,11 +1,11 @@
 import { useId } from "react"
 
-import { api, refusal, useAct } from "@/lib/im"
+import { api, called, refusal, useAct, usePlatforms } from "@/lib/im"
 import { Lark } from "@/messaging-lark"
 import type { Of } from "@/messaging-parts"
 import { Telegram } from "@/messaging-telegram"
 import { Why } from "@/models"
-import { Card, Part } from "@/page"
+import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { ListIMPlatformsResponse } from "@rpc/letterati/v1/im_pb"
@@ -24,11 +24,39 @@ export const PlatformPart = ({ agent, platform }: Of) => (
   </Part>
 )
 
+/** On which platforms an agent is, each leading to where that is changed. */
+export function MessagingPart({ agent }: { agent: Agent }) {
+  const { data, error } = usePlatforms(agent.id)
+  const on = data?.platforms.filter((p) => p.account)
+  return (
+    <>
+      <Part title={m.im_title()}>
+        {error && !data && <p className="ui text-stuck">{m.reminders_failed()}</p>}
+        {on && (
+          <Card>
+            {on.map(({ id, name, account }) => (
+              <Onward key={id} to="/admin/agents/$agentId/im" label={name}>
+                {called(account!)}
+              </Onward>
+            ))}
+            {on.length === 0 && (
+              <Onward to="/admin/agents/$agentId/im" label={m.agent_none()}>
+                {m.provider_connect()}
+              </Onward>
+            )}
+          </Card>
+        )}
+      </Part>
+      {data && <WherePart agent={agent} all={data} />}
+    </>
+  )
+}
+
 const last = "last"
 
 /** Where an agent writes of its own accord. There is nothing to choose while the
  * user is on one platform only, unless they chose another before. */
-export function WherePart({
+function WherePart({
   agent: { id: agentId, name },
   all: { platforms, chosen },
 }: {

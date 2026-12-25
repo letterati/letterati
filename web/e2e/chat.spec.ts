@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 
 import { expect, type Page, test } from "@playwright/test"
 
-import { administer } from "./admin"
+import { visit } from "./front"
 import { openRouter } from "./openrouter"
 
 // The agent is the one the first letter woke, and has said its first words.
@@ -214,7 +214,7 @@ test("one parts from the only agent, and meets it again", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name, exact: true })
   const side = page.getByRole("navigation", { name: "Main" })
 
-  await administer(page, "Ferney")
+  await visit(page, "Ferney")
   await button("Part for now").click()
   await expect(main.getByText("Ferney stops whatever it is doing at once")).toBeVisible()
   await button("Not now").click()
