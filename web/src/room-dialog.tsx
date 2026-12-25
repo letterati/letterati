@@ -323,7 +323,7 @@ function Bring({ vendor, room }: { vendor: string; room: string }) {
   const [id] = useState(uuid)
   const [failed, setFailed] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const coding = useCodingOpening(vendor, undefined, () => setFailed(undefined))!
+  const coding = useCodingOpening(vendor, () => setFailed(undefined))!
   async function bring() {
     setBusy(true)
     setFailed(undefined)

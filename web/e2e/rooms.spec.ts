@@ -37,12 +37,22 @@ async function begun(page: Page) {
   }
 }
 
-test("a room is opened with two agents, who answer one after another", async ({ page }) => {
+/** The dialog that says who is there. */
+async function members(page: Page) {
+  await about(page).click()
+  return page.getByRole("dialog", { name: "About this room" })
+}
+
+test("a room is opened with one agent, and another is invited there", async ({ page }) => {
   const { ferney, voltaire, close } = await begun(page)
   await row(page, "New room").click()
   const portrait = (name: string) => page.getByRole("button", { name, exact: true })
+  const heading = (name: string) => page.getByRole("heading", { name, exact: true })
   const status = page.getByRole("main").getByRole("status")
-  await expect(page.getByRole("heading", { name: "Who should come?" })).toBeVisible()
+  const asks = "Who do you want to talk to?"
+  await expect(heading(asks)).toBeVisible()
+  await expect(status).toHaveText("")
+  const { y } = (await box(page).boundingBox())!
   await box(page).fill("Where shall we go on Sunday?")
   await box(page).press("Enter")
   await expect(status).toHaveText("Choose somebody first, then send.")
@@ -52,24 +62,27 @@ test("a room is opened with two agents, who answer one after another", async ({ 
   await portrait("Voltaire").click()
   await expect(portrait("Voltaire")).toHaveAttribute("aria-pressed", "true")
   await expect(portrait("Ferney")).toHaveAttribute("aria-pressed", "false")
-  await expect(page.getByRole("heading", { name: "Voltaire", exact: true })).toBeVisible()
+  await expect(heading("Voltaire")).toBeVisible()
+  await expect(addressed(page, "Voltaire")).toBeAttached()
   await expect(status).toHaveText("This opens a room of its own, for one matter.")
   await expect(box(page)).toBeFocused()
   await portrait("Ferney").focus()
   await page.keyboard.press("Space")
   await expect(portrait("Ferney")).toHaveAttribute("aria-pressed", "true")
+  await expect(portrait("Voltaire")).toHaveAttribute("aria-pressed", "false")
   await expect(portrait("Ferney")).toBeFocused()
-  await expect(status).toHaveText("They answer in turn, and each sees what came before.")
-  // They stand as they stood, whoever was chosen first.
-  await expect(page.getByRole("heading", { name: "Ferney and Voltaire" })).toBeVisible()
-  await expect(addressed(page, "Ferney and Voltaire")).toBeAttached()
-  await expect(
-    page.getByRole("group", { name: "Who should come?" }).getByRole("button"),
-  ).toHaveText([/^F/, /^V/])
+  await expect(heading("Ferney")).toBeVisible()
+  await expect(addressed(page, "Ferney")).toBeAttached()
+  // The same one again is let go, and nothing has moved by all this.
   await page.keyboard.press("Enter")
-  await expect(portrait("Ferney")).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByRole("button", { pressed: true })).toHaveCount(0)
+  await expect(heading(asks)).toBeVisible()
+  await expect(status).toHaveText("")
+  expect((await box(page).boundingBox())!.y).toBe(y)
+  const group = page.getByRole("group", { name: asks })
+  await expect(group).toHaveAccessibleDescription("Only one can be chosen. Press again to let go.")
+  await expect(group.getByRole("button")).toHaveText([/^F/, /^V/])
   await portrait("Ferney").click()
-  await expect(page.getByRole("heading", { name: "Ferney and Voltaire" })).toBeVisible()
 
   // The core hears it, but its answer gets lost. It stays one room.
   await page.route(/RoomService\/Open$/, async (route) => {
@@ -77,9 +90,7 @@ test("a room is opened with two agents, who answer one after another", async ({ 
     await route.abort()
   })
   const first = Promise.withResolvers<void>()
-  const second = Promise.withResolvers<void>()
   ferney(say("To the hills.", null, first.promise))
-  voltaire(say("To the garden.", ["Ferney"], second.promise))
   await box(page).press("Enter")
   await expect(page.getByRole("alert")).toBeVisible()
   await page.unroute(/RoomService\/Open$/)
@@ -87,21 +98,63 @@ test("a room is opened with two agents, who answer one after another", async ({ 
   await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/)
   await expect(page.getByRole("heading", { name: "Where shall we go on Sunday?" })).toBeVisible()
   await expect(row(page, "Where shall we go on Sunday?")).toHaveCount(1)
-
   await expect(page.getByText("Ferney is writing")).toBeVisible()
   await expect(row(page, "Where shall we go").getByText("Working")).toBeAttached()
   first.resolve()
   await expect(said(page, "Ferney").getByText("To the hills.")).toBeVisible()
-  await expect(page.getByText("Voltaire is writing")).toBeVisible()
-  second.resolve()
+
+  voltaire(say("To the garden."))
+  const dialog = await members(page)
+  await dialog.getByRole("button", { name: "Invite Voltaire" }).click()
+  await expect(dialog.getByRole("button", { name: "Remove Voltaire" })).toBeVisible()
+  await dialog.getByRole("button", { name: "Close" }).click()
   await expect(said(page, "Voltaire").getByText("To the garden.")).toBeVisible()
-  await expect(said(page, "Voltaire").getByText("To Ferney")).toBeVisible()
   await expect(page.getByText("is writing")).toBeHidden()
 
   await row(page, "New room").click()
   await expect(box(page)).toHaveValue("")
   await expect(page.getByRole("button", { pressed: true })).toHaveCount(0)
   close()
+})
+
+test("two agents answer one after another", async ({ page }) => {
+  const { ferney, voltaire, close } = await begun(page)
+  await row(page, "Where shall we go").click()
+  const first = Promise.withResolvers<void>()
+  const second = Promise.withResolvers<void>()
+  voltaire(say("Through the wood.", ["Ferney"], first.promise))
+  ferney(say("By the river.", [], second.promise))
+  await box(page).fill("And which way?")
+  await box(page).press("Enter")
+  // Ferney began the last time.
+  await expect(page.getByText("Voltaire is writing")).toBeVisible()
+  first.resolve()
+  await expect(said(page, "Voltaire").getByText("Through the wood.")).toBeVisible()
+  await expect(said(page, "Voltaire").getByText("To Ferney")).toBeVisible()
+  await expect(page.getByText("Ferney is writing")).toBeVisible()
+  second.resolve()
+  await expect(said(page, "Ferney").getByText("By the river.")).toBeVisible()
+  await expect(page.getByText("is writing")).toBeHidden()
+  close()
+})
+
+test("of several this browser kept from before, the first who is there is chosen", async ({
+  page,
+}) => {
+  await page.goto("/")
+  const ids = await Promise.all(
+    ["Voltaire", "Ferney"].map(async (name) =>
+      (await row(page, name).first().getAttribute("href"))!.split("/").pop(),
+    ),
+  )
+  await page.evaluate(
+    (to) => localStorage.setItem("letterati.unsent", JSON.stringify({ "rooms/new/to": to })),
+    ["gone", ...ids].join(),
+  )
+  await page.goto("/rooms/new")
+  await expect(page.getByRole("button", { pressed: true })).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "Voltaire", pressed: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Voltaire", exact: true })).toBeVisible()
 })
 
 test("only whoever is named with an @ answers", async ({ page }) => {
@@ -155,8 +208,7 @@ test("agents are taken out and invited, and the topic changes", async ({ page, c
   await row(page, "Where shall we go").click()
   const other = await context.newPage()
   await other.goto(page.url())
-  await about(page).click()
-  const dialog = page.getByRole("dialog", { name: "About this room" })
+  const dialog = await members(page)
   await dialog.getByRole("button", { name: "Remove Voltaire" }).click()
   await expect(dialog.getByText("Voltaire stops at once")).toBeVisible()
   await dialog.getByRole("button", { name: "Keep it here" }).click()
@@ -170,7 +222,8 @@ test("agents are taken out and invited, and the topic changes", async ({ page, c
   voltaire(say("Back again."))
   await dialog.getByRole("button", { name: "Invite Voltaire" }).click()
   await expect(dialog.getByRole("button", { name: "Remove Voltaire" })).toBeVisible()
-  await expect(log(other).getByText("You brought Voltaire in")).toBeVisible()
+  // The first time was when the room was new.
+  await expect(log(other).getByText("You brought Voltaire in")).toHaveCount(2)
   await expect(said(other, "Voltaire").getByText("Back again.")).toBeVisible()
 
   await dialog.getByLabel("Topic").fill("Sunday")
