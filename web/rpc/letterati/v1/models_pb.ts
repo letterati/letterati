@@ -5,13 +5,15 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file letterati/v1/models.proto.
  */
 export const file_letterati_v1_models: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvbW9kZWxzLnByb3RvEgxsZXR0ZXJhdGkudjEiEgoQR2V0TW9kZWxzUmVxdWVzdCKpAQoRR2V0TW9kZWxzUmVzcG9uc2USKQoJcHJvdmlkZXJzGAEgAygLMhYubGV0dGVyYXRpLnYxLlByb3ZpZGVyEiMKBnVzYWdlcxgCIAMoCzITLmxldHRlcmF0aS52MS5Vc2FnZRIYChBzbWFsbGVzdF9jb250ZXh0GAMgASgFEioKB2xlbmd0aHMYBCADKAsyGS5sZXR0ZXJhdGkudjEuTW9kZWxMZW5ndGgihAEKCFByb3ZpZGVyEgoKAmlkGAEgASgJEhEKCWNvbm5lY3RlZBgCIAEoCBIPCgdhY2NvdW50GAMgASgJEhAKCGJhc2VfdXJsGAQgASgJEhIKCmNvbXBhdGlibGUYBSABKAgSDAoEbmFtZRgGIAEoCUoECAcQCFIOY29udGV4dF9sZW5ndGgiTAoLTW9kZWxMZW5ndGgSEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGbGlzdGVkGAMgASgFEgwKBHNhaWQYBCABKAUiNAoFVXNhZ2USCgoCaWQYASABKAkSEAoIcHJvdmlkZXIYAiABKAkSDQoFbW9kZWwYAyABKAkiQQoOQ29ubmVjdFJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSCwoDa2V5GAIgASgJEhAKCGJhc2VfdXJsGAMgASgJIhEKD0Nvbm5lY3RSZXNwb25zZSJ2ChhDb25uZWN0Q29tcGF0aWJsZVJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIQCghiYXNlX3VybBgDIAEoCRIQCgNrZXkYBCABKAlIAIgBAUIGCgRfa2V5SgQIBRAGUg5jb250ZXh0X2xlbmd0aCInChlDb25uZWN0Q29tcGF0aWJsZVJlc3BvbnNlEgoKAmlkGAEgASgJIhoKGFN0YXJ0Q2hhdEdQVExvZ2luUmVxdWVzdCIyChlTdGFydENoYXRHUFRMb2dpblJlc3BvbnNlEhUKDWF1dGhvcml6ZV91cmwYASABKAkiMQoZRmluaXNoQ2hhdEdQVExvZ2luUmVxdWVzdBIUCgxjYWxsYmFja191cmwYASABKAkiHAoaRmluaXNoQ2hhdEdQVExvZ2luUmVzcG9uc2UiJQoRRGlzY29ubmVjdFJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkiFAoSRGlzY29ubmVjdFJlc3BvbnNlIi0KGUxpc3RQcm92aWRlck1vZGVsc1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkikQEKGkxpc3RQcm92aWRlck1vZGVsc1Jlc3BvbnNlEj4KBm1vZGVscxgBIAMoCzIuLmxldHRlcmF0aS52MS5MaXN0UHJvdmlkZXJNb2RlbHNSZXNwb25zZS5Nb2RlbBozCgVNb2RlbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCHNlYXJjaGVzGAMgASgIIjUKD1NldFVzYWdlUmVxdWVzdBIiCgV1c2FnZRgBIAEoCzITLmxldHRlcmF0aS52MS5Vc2FnZSISChBTZXRVc2FnZVJlc3BvbnNlIjIKD1RyeU1vZGVsUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCSISChBUcnlNb2RlbFJlc3BvbnNlIkYKFVNldE1vZGVsTGVuZ3RoUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCRIMCgRzYWlkGAMgASgFIhgKFlNldE1vZGVsTGVuZ3RoUmVzcG9uc2UiyQIKDE1vZGVsUHJvYmxlbRItCgRraW5kGAEgASgOMh8ubGV0dGVyYXRpLnYxLk1vZGVsUHJvYmxlbS5LaW5kEhAKCHByb3ZpZGVyGAIgASgJEg4KBmRldGFpbBgDIAEoCRIVCg1wcm92aWRlcl9uYW1lGAQgASgJItABCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABIWChJLSU5EX05PVF9DT05ORUNURUQQARINCglLSU5EX0FVVEgQAhIOCgpLSU5EX0xJTUlUEAMSFQoRS0lORF9SQVRFX0xJTUlURUQQBBIUChBLSU5EX1VOQVZBSUxBQkxFEAUSFAoQS0lORF9CQURfUkVRVUVTVBAGEhEKDUtJTkRfTk9fTU9ERUwQBxIRCg1LSU5EX05PX1RPT0xTEAgSEgoOS0lORF9UT09fU01BTEwQCTKGBwoMTW9kZWxTZXJ2aWNlEkwKCUdldE1vZGVscxIeLmxldHRlcmF0aS52MS5HZXRNb2RlbHNSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLkdldE1vZGVsc1Jlc3BvbnNlEkYKB0Nvbm5lY3QSHC5sZXR0ZXJhdGkudjEuQ29ubmVjdFJlcXVlc3QaHS5sZXR0ZXJhdGkudjEuQ29ubmVjdFJlc3BvbnNlEmQKEUNvbm5lY3RDb21wYXRpYmxlEiYubGV0dGVyYXRpLnYxLkNvbm5lY3RDb21wYXRpYmxlUmVxdWVzdBonLmxldHRlcmF0aS52MS5Db25uZWN0Q29tcGF0aWJsZVJlc3BvbnNlEmQKEVN0YXJ0Q2hhdEdQVExvZ2luEiYubGV0dGVyYXRpLnYxLlN0YXJ0Q2hhdEdQVExvZ2luUmVxdWVzdBonLmxldHRlcmF0aS52MS5TdGFydENoYXRHUFRMb2dpblJlc3BvbnNlEmcKEkZpbmlzaENoYXRHUFRMb2dpbhInLmxldHRlcmF0aS52MS5GaW5pc2hDaGF0R1BUTG9naW5SZXF1ZXN0GigubGV0dGVyYXRpLnYxLkZpbmlzaENoYXRHUFRMb2dpblJlc3BvbnNlEk8KCkRpc2Nvbm5lY3QSHy5sZXR0ZXJhdGkudjEuRGlzY29ubmVjdFJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuRGlzY29ubmVjdFJlc3BvbnNlEmcKEkxpc3RQcm92aWRlck1vZGVscxInLmxldHRlcmF0aS52MS5MaXN0UHJvdmlkZXJNb2RlbHNSZXF1ZXN0GigubGV0dGVyYXRpLnYxLkxpc3RQcm92aWRlck1vZGVsc1Jlc3BvbnNlEkkKCFNldFVzYWdlEh0ubGV0dGVyYXRpLnYxLlNldFVzYWdlUmVxdWVzdBoeLmxldHRlcmF0aS52MS5TZXRVc2FnZVJlc3BvbnNlEkkKCFRyeU1vZGVsEh0ubGV0dGVyYXRpLnYxLlRyeU1vZGVsUmVxdWVzdBoeLmxldHRlcmF0aS52MS5UcnlNb2RlbFJlc3BvbnNlElsKDlNldE1vZGVsTGVuZ3RoEiMubGV0dGVyYXRpLnYxLlNldE1vZGVsTGVuZ3RoUmVxdWVzdBokLmxldHRlcmF0aS52MS5TZXRNb2RlbExlbmd0aFJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtNb2RlbHNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw");
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvbW9kZWxzLnByb3RvEgxsZXR0ZXJhdGkudjEiEgoQR2V0TW9kZWxzUmVxdWVzdCL9AQoRR2V0TW9kZWxzUmVzcG9uc2USKQoJcHJvdmlkZXJzGAEgAygLMhYubGV0dGVyYXRpLnYxLlByb3ZpZGVyEiMKBnVzYWdlcxgCIAMoCzITLmxldHRlcmF0aS52MS5Vc2FnZRIYChBzbWFsbGVzdF9jb250ZXh0GAMgASgFEioKB2xlbmd0aHMYBCADKAsyGS5sZXR0ZXJhdGkudjEuTW9kZWxMZW5ndGgSJgoHYmFja3VwcxgFIAEoCzIVLmxldHRlcmF0aS52MS5CYWNrdXBzEioKB291dGFnZXMYBiADKAsyGS5sZXR0ZXJhdGkudjEuTW9kZWxPdXRhZ2UiLwoHQmFja3VwcxIkCgZtb2RlbHMYASADKAsyFC5sZXR0ZXJhdGkudjEuQmFja3VwIikKBkJhY2t1cBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCSJ0CgtNb2RlbE91dGFnZRIrCgdwcm9ibGVtGAEgASgLMhoubGV0dGVyYXRpLnYxLk1vZGVsUHJvYmxlbRINCgVtb2RlbBgCIAEoCRIpCgV1bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiZAoHU3RhbmRJbhIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCRILCgNmb3IYAyABKAkSKwoHcHJvYmxlbRgEIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0ihAEKCFByb3ZpZGVyEgoKAmlkGAEgASgJEhEKCWNvbm5lY3RlZBgCIAEoCBIPCgdhY2NvdW50GAMgASgJEhAKCGJhc2VfdXJsGAQgASgJEhIKCmNvbXBhdGlibGUYBSABKAgSDAoEbmFtZRgGIAEoCUoECAcQCFIOY29udGV4dF9sZW5ndGgiTAoLTW9kZWxMZW5ndGgSEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGbGlzdGVkGAMgASgFEgwKBHNhaWQYBCABKAUiNAoFVXNhZ2USCgoCaWQYASABKAkSEAoIcHJvdmlkZXIYAiABKAkSDQoFbW9kZWwYAyABKAkiQQoOQ29ubmVjdFJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSCwoDa2V5GAIgASgJEhAKCGJhc2VfdXJsGAMgASgJIhEKD0Nvbm5lY3RSZXNwb25zZSJ2ChhDb25uZWN0Q29tcGF0aWJsZVJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIQCghiYXNlX3VybBgDIAEoCRIQCgNrZXkYBCABKAlIAIgBAUIGCgRfa2V5SgQIBRAGUg5jb250ZXh0X2xlbmd0aCInChlDb25uZWN0Q29tcGF0aWJsZVJlc3BvbnNlEgoKAmlkGAEgASgJIhoKGFN0YXJ0Q2hhdEdQVExvZ2luUmVxdWVzdCIyChlTdGFydENoYXRHUFRMb2dpblJlc3BvbnNlEhUKDWF1dGhvcml6ZV91cmwYASABKAkiMQoZRmluaXNoQ2hhdEdQVExvZ2luUmVxdWVzdBIUCgxjYWxsYmFja191cmwYASABKAkiHAoaRmluaXNoQ2hhdEdQVExvZ2luUmVzcG9uc2UiJQoRRGlzY29ubmVjdFJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkiFAoSRGlzY29ubmVjdFJlc3BvbnNlIi0KGUxpc3RQcm92aWRlck1vZGVsc1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkikQEKGkxpc3RQcm92aWRlck1vZGVsc1Jlc3BvbnNlEj4KBm1vZGVscxgBIAMoCzIuLmxldHRlcmF0aS52MS5MaXN0UHJvdmlkZXJNb2RlbHNSZXNwb25zZS5Nb2RlbBozCgVNb2RlbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCHNlYXJjaGVzGAMgASgIIjUKD1NldFVzYWdlUmVxdWVzdBIiCgV1c2FnZRgBIAEoCzITLmxldHRlcmF0aS52MS5Vc2FnZSISChBTZXRVc2FnZVJlc3BvbnNlIl8KEVNldEJhY2t1cHNSZXF1ZXN0EhUKCGFnZW50X2lkGAEgASgJSACIAQESJgoHYmFja3VwcxgCIAEoCzIVLmxldHRlcmF0aS52MS5CYWNrdXBzQgsKCV9hZ2VudF9pZCIUChJTZXRCYWNrdXBzUmVzcG9uc2UiMgoPVHJ5TW9kZWxSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJIhIKEFRyeU1vZGVsUmVzcG9uc2UiRgoVU2V0TW9kZWxMZW5ndGhSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEgwKBHNhaWQYAyABKAUiGAoWU2V0TW9kZWxMZW5ndGhSZXNwb25zZSLJAgoMTW9kZWxQcm9ibGVtEi0KBGtpbmQYASABKA4yHy5sZXR0ZXJhdGkudjEuTW9kZWxQcm9ibGVtLktpbmQSEAoIcHJvdmlkZXIYAiABKAkSDgoGZGV0YWlsGAMgASgJEhUKDXByb3ZpZGVyX25hbWUYBCABKAki0AEKBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEhYKEktJTkRfTk9UX0NPTk5FQ1RFRBABEg0KCUtJTkRfQVVUSBACEg4KCktJTkRfTElNSVQQAxIVChFLSU5EX1JBVEVfTElNSVRFRBAEEhQKEEtJTkRfVU5BVkFJTEFCTEUQBRIUChBLSU5EX0JBRF9SRVFVRVNUEAYSEQoNS0lORF9OT19NT0RFTBAHEhEKDUtJTkRfTk9fVE9PTFMQCBISCg5LSU5EX1RPT19TTUFMTBAJMtcHCgxNb2RlbFNlcnZpY2USTAoJR2V0TW9kZWxzEh4ubGV0dGVyYXRpLnYxLkdldE1vZGVsc1JlcXVlc3QaHy5sZXR0ZXJhdGkudjEuR2V0TW9kZWxzUmVzcG9uc2USRgoHQ29ubmVjdBIcLmxldHRlcmF0aS52MS5Db25uZWN0UmVxdWVzdBodLmxldHRlcmF0aS52MS5Db25uZWN0UmVzcG9uc2USZAoRQ29ubmVjdENvbXBhdGlibGUSJi5sZXR0ZXJhdGkudjEuQ29ubmVjdENvbXBhdGlibGVSZXF1ZXN0GicubGV0dGVyYXRpLnYxLkNvbm5lY3RDb21wYXRpYmxlUmVzcG9uc2USZAoRU3RhcnRDaGF0R1BUTG9naW4SJi5sZXR0ZXJhdGkudjEuU3RhcnRDaGF0R1BUTG9naW5SZXF1ZXN0GicubGV0dGVyYXRpLnYxLlN0YXJ0Q2hhdEdQVExvZ2luUmVzcG9uc2USZwoSRmluaXNoQ2hhdEdQVExvZ2luEicubGV0dGVyYXRpLnYxLkZpbmlzaENoYXRHUFRMb2dpblJlcXVlc3QaKC5sZXR0ZXJhdGkudjEuRmluaXNoQ2hhdEdQVExvZ2luUmVzcG9uc2USTwoKRGlzY29ubmVjdBIfLmxldHRlcmF0aS52MS5EaXNjb25uZWN0UmVxdWVzdBogLmxldHRlcmF0aS52MS5EaXNjb25uZWN0UmVzcG9uc2USZwoSTGlzdFByb3ZpZGVyTW9kZWxzEicubGV0dGVyYXRpLnYxLkxpc3RQcm92aWRlck1vZGVsc1JlcXVlc3QaKC5sZXR0ZXJhdGkudjEuTGlzdFByb3ZpZGVyTW9kZWxzUmVzcG9uc2USSQoIU2V0VXNhZ2USHS5sZXR0ZXJhdGkudjEuU2V0VXNhZ2VSZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLlNldFVzYWdlUmVzcG9uc2USTwoKU2V0QmFja3VwcxIfLmxldHRlcmF0aS52MS5TZXRCYWNrdXBzUmVxdWVzdBogLmxldHRlcmF0aS52MS5TZXRCYWNrdXBzUmVzcG9uc2USSQoIVHJ5TW9kZWwSHS5sZXR0ZXJhdGkudjEuVHJ5TW9kZWxSZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLlRyeU1vZGVsUmVzcG9uc2USWwoOU2V0TW9kZWxMZW5ndGgSIy5sZXR0ZXJhdGkudjEuU2V0TW9kZWxMZW5ndGhSZXF1ZXN0GiQubGV0dGVyYXRpLnYxLlNldE1vZGVsTGVuZ3RoUmVzcG9uc2VCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC01vZGVsc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message letterati.v1.GetModelsRequest
@@ -58,6 +60,20 @@ export type GetModelsResponse = Message<"letterati.v1.GetModelsResponse"> & {
    * @generated from field: repeated letterati.v1.ModelLength lengths = 4;
    */
   lengths: ModelLength[];
+
+  /**
+   * The backups of all agents that have no list of their own.
+   *
+   * @generated from field: letterati.v1.Backups backups = 5;
+   */
+  backups?: Backups | undefined;
+
+  /**
+   * The models that cannot be asked now, as far as anybody has found out.
+   *
+   * @generated from field: repeated letterati.v1.ModelOutage outages = 6;
+   */
+  outages: ModelOutage[];
 };
 
 /**
@@ -66,6 +82,119 @@ export type GetModelsResponse = Message<"letterati.v1.GetModelsResponse"> & {
  */
 export const GetModelsResponseSchema: GenMessage<GetModelsResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_models, 1);
+
+/**
+ * Backups are the models that are asked when the one an agent talks with cannot be,
+ * in this order. That one is skipped where it stands among them.
+ *
+ * @generated from message letterati.v1.Backups
+ */
+export type Backups = Message<"letterati.v1.Backups"> & {
+  /**
+   * @generated from field: repeated letterati.v1.Backup models = 1;
+   */
+  models: Backup[];
+};
+
+/**
+ * Describes the message letterati.v1.Backups.
+ * Use `create(BackupsSchema)` to create a new message.
+ */
+export const BackupsSchema: GenMessage<Backups> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 2);
+
+/**
+ * @generated from message letterati.v1.Backup
+ */
+export type Backup = Message<"letterati.v1.Backup"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string model = 2;
+   */
+  model: string;
+};
+
+/**
+ * Describes the message letterati.v1.Backup.
+ * Use `create(BackupSchema)` to create a new message.
+ */
+export const BackupSchema: GenMessage<Backup> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 3);
+
+/**
+ * @generated from message letterati.v1.ModelOutage
+ */
+export type ModelOutage = Message<"letterati.v1.ModelOutage"> & {
+  /**
+   * Why, and with it whose model it is.
+   *
+   * @generated from field: letterati.v1.ModelProblem problem = 1;
+   */
+  problem?: ModelProblem | undefined;
+
+  /**
+   * Empty where it is the same with all of the provider's models.
+   *
+   * @generated from field: string model = 2;
+   */
+  model: string;
+
+  /**
+   * When it is asked again. Without it that time is over, and nobody has asked since.
+   *
+   * @generated from field: google.protobuf.Timestamp until = 3;
+   */
+  until?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.ModelOutage.
+ * Use `create(ModelOutageSchema)` to create a new message.
+ */
+export const ModelOutageSchema: GenMessage<ModelOutage> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 4);
+
+/**
+ * StandIn is a backup that answers for a model that needs the user.
+ *
+ * @generated from message letterati.v1.StandIn
+ */
+export type StandIn = Message<"letterati.v1.StandIn"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string model = 2;
+   */
+  model: string;
+
+  /**
+   * The model it answers for; empty when none is chosen.
+   *
+   * @generated from field: string for = 3;
+   */
+  for: string;
+
+  /**
+   * Why that does not answer itself.
+   *
+   * @generated from field: letterati.v1.ModelProblem problem = 4;
+   */
+  problem?: ModelProblem | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.StandIn.
+ * Use `create(StandInSchema)` to create a new message.
+ */
+export const StandInSchema: GenMessage<StandIn> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 5);
 
 /**
  * @generated from message letterati.v1.Provider
@@ -116,7 +245,7 @@ export type Provider = Message<"letterati.v1.Provider"> & {
  * Use `create(ProviderSchema)` to create a new message.
  */
 export const ProviderSchema: GenMessage<Provider> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 2);
+  messageDesc(file_letterati_v1_models, 6);
 
 /**
  * How many tokens a model takes; 0 where it is not known.
@@ -154,7 +283,7 @@ export type ModelLength = Message<"letterati.v1.ModelLength"> & {
  * Use `create(ModelLengthSchema)` to create a new message.
  */
 export const ModelLengthSchema: GenMessage<ModelLength> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 3);
+  messageDesc(file_letterati_v1_models, 7);
 
 /**
  * @generated from message letterati.v1.Usage
@@ -184,7 +313,7 @@ export type Usage = Message<"letterati.v1.Usage"> & {
  * Use `create(UsageSchema)` to create a new message.
  */
 export const UsageSchema: GenMessage<Usage> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 4);
+  messageDesc(file_letterati_v1_models, 8);
 
 /**
  * @generated from message letterati.v1.ConnectRequest
@@ -211,7 +340,7 @@ export type ConnectRequest = Message<"letterati.v1.ConnectRequest"> & {
  * Use `create(ConnectRequestSchema)` to create a new message.
  */
 export const ConnectRequestSchema: GenMessage<ConnectRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 5);
+  messageDesc(file_letterati_v1_models, 9);
 
 /**
  * @generated from message letterati.v1.ConnectResponse
@@ -224,7 +353,7 @@ export type ConnectResponse = Message<"letterati.v1.ConnectResponse"> & {
  * Use `create(ConnectResponseSchema)` to create a new message.
  */
 export const ConnectResponseSchema: GenMessage<ConnectResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 6);
+  messageDesc(file_letterati_v1_models, 10);
 
 /**
  * @generated from message letterati.v1.ConnectCompatibleRequest
@@ -260,7 +389,7 @@ export type ConnectCompatibleRequest = Message<"letterati.v1.ConnectCompatibleRe
  * Use `create(ConnectCompatibleRequestSchema)` to create a new message.
  */
 export const ConnectCompatibleRequestSchema: GenMessage<ConnectCompatibleRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 7);
+  messageDesc(file_letterati_v1_models, 11);
 
 /**
  * @generated from message letterati.v1.ConnectCompatibleResponse
@@ -277,7 +406,7 @@ export type ConnectCompatibleResponse = Message<"letterati.v1.ConnectCompatibleR
  * Use `create(ConnectCompatibleResponseSchema)` to create a new message.
  */
 export const ConnectCompatibleResponseSchema: GenMessage<ConnectCompatibleResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 8);
+  messageDesc(file_letterati_v1_models, 12);
 
 /**
  * @generated from message letterati.v1.StartChatGPTLoginRequest
@@ -290,7 +419,7 @@ export type StartChatGPTLoginRequest = Message<"letterati.v1.StartChatGPTLoginRe
  * Use `create(StartChatGPTLoginRequestSchema)` to create a new message.
  */
 export const StartChatGPTLoginRequestSchema: GenMessage<StartChatGPTLoginRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 9);
+  messageDesc(file_letterati_v1_models, 13);
 
 /**
  * @generated from message letterati.v1.StartChatGPTLoginResponse
@@ -307,7 +436,7 @@ export type StartChatGPTLoginResponse = Message<"letterati.v1.StartChatGPTLoginR
  * Use `create(StartChatGPTLoginResponseSchema)` to create a new message.
  */
 export const StartChatGPTLoginResponseSchema: GenMessage<StartChatGPTLoginResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 10);
+  messageDesc(file_letterati_v1_models, 14);
 
 /**
  * @generated from message letterati.v1.FinishChatGPTLoginRequest
@@ -326,7 +455,7 @@ export type FinishChatGPTLoginRequest = Message<"letterati.v1.FinishChatGPTLogin
  * Use `create(FinishChatGPTLoginRequestSchema)` to create a new message.
  */
 export const FinishChatGPTLoginRequestSchema: GenMessage<FinishChatGPTLoginRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 11);
+  messageDesc(file_letterati_v1_models, 15);
 
 /**
  * @generated from message letterati.v1.FinishChatGPTLoginResponse
@@ -339,7 +468,7 @@ export type FinishChatGPTLoginResponse = Message<"letterati.v1.FinishChatGPTLogi
  * Use `create(FinishChatGPTLoginResponseSchema)` to create a new message.
  */
 export const FinishChatGPTLoginResponseSchema: GenMessage<FinishChatGPTLoginResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 12);
+  messageDesc(file_letterati_v1_models, 16);
 
 /**
  * @generated from message letterati.v1.DisconnectRequest
@@ -356,7 +485,7 @@ export type DisconnectRequest = Message<"letterati.v1.DisconnectRequest"> & {
  * Use `create(DisconnectRequestSchema)` to create a new message.
  */
 export const DisconnectRequestSchema: GenMessage<DisconnectRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 13);
+  messageDesc(file_letterati_v1_models, 17);
 
 /**
  * @generated from message letterati.v1.DisconnectResponse
@@ -369,7 +498,7 @@ export type DisconnectResponse = Message<"letterati.v1.DisconnectResponse"> & {
  * Use `create(DisconnectResponseSchema)` to create a new message.
  */
 export const DisconnectResponseSchema: GenMessage<DisconnectResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 14);
+  messageDesc(file_letterati_v1_models, 18);
 
 /**
  * @generated from message letterati.v1.ListProviderModelsRequest
@@ -386,7 +515,7 @@ export type ListProviderModelsRequest = Message<"letterati.v1.ListProviderModels
  * Use `create(ListProviderModelsRequestSchema)` to create a new message.
  */
 export const ListProviderModelsRequestSchema: GenMessage<ListProviderModelsRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 15);
+  messageDesc(file_letterati_v1_models, 19);
 
 /**
  * @generated from message letterati.v1.ListProviderModelsResponse
@@ -405,7 +534,7 @@ export type ListProviderModelsResponse = Message<"letterati.v1.ListProviderModel
  * Use `create(ListProviderModelsResponseSchema)` to create a new message.
  */
 export const ListProviderModelsResponseSchema: GenMessage<ListProviderModelsResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 16);
+  messageDesc(file_letterati_v1_models, 20);
 
 /**
  * @generated from message letterati.v1.ListProviderModelsResponse.Model
@@ -434,7 +563,7 @@ export type ListProviderModelsResponse_Model = Message<"letterati.v1.ListProvide
  * Use `create(ListProviderModelsResponse_ModelSchema)` to create a new message.
  */
 export const ListProviderModelsResponse_ModelSchema: GenMessage<ListProviderModelsResponse_Model> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 16, 0);
+  messageDesc(file_letterati_v1_models, 20, 0);
 
 /**
  * @generated from message letterati.v1.SetUsageRequest
@@ -451,7 +580,7 @@ export type SetUsageRequest = Message<"letterati.v1.SetUsageRequest"> & {
  * Use `create(SetUsageRequestSchema)` to create a new message.
  */
 export const SetUsageRequestSchema: GenMessage<SetUsageRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 17);
+  messageDesc(file_letterati_v1_models, 21);
 
 /**
  * @generated from message letterati.v1.SetUsageResponse
@@ -464,7 +593,47 @@ export type SetUsageResponse = Message<"letterati.v1.SetUsageResponse"> & {
  * Use `create(SetUsageResponseSchema)` to create a new message.
  */
 export const SetUsageResponseSchema: GenMessage<SetUsageResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 18);
+  messageDesc(file_letterati_v1_models, 22);
+
+/**
+ * @generated from message letterati.v1.SetBackupsRequest
+ */
+export type SetBackupsRequest = Message<"letterati.v1.SetBackupsRequest"> & {
+  /**
+   * Whose own list it is; without it the one of all agents.
+   *
+   * @generated from field: optional string agent_id = 1;
+   */
+  agentId?: string | undefined;
+
+  /**
+   * An agent has the list of all again without any; with an empty one it has no
+   * backups.
+   *
+   * @generated from field: letterati.v1.Backups backups = 2;
+   */
+  backups?: Backups | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.SetBackupsRequest.
+ * Use `create(SetBackupsRequestSchema)` to create a new message.
+ */
+export const SetBackupsRequestSchema: GenMessage<SetBackupsRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 23);
+
+/**
+ * @generated from message letterati.v1.SetBackupsResponse
+ */
+export type SetBackupsResponse = Message<"letterati.v1.SetBackupsResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.SetBackupsResponse.
+ * Use `create(SetBackupsResponseSchema)` to create a new message.
+ */
+export const SetBackupsResponseSchema: GenMessage<SetBackupsResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 24);
 
 /**
  * @generated from message letterati.v1.TryModelRequest
@@ -486,7 +655,7 @@ export type TryModelRequest = Message<"letterati.v1.TryModelRequest"> & {
  * Use `create(TryModelRequestSchema)` to create a new message.
  */
 export const TryModelRequestSchema: GenMessage<TryModelRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 19);
+  messageDesc(file_letterati_v1_models, 25);
 
 /**
  * @generated from message letterati.v1.TryModelResponse
@@ -499,7 +668,7 @@ export type TryModelResponse = Message<"letterati.v1.TryModelResponse"> & {
  * Use `create(TryModelResponseSchema)` to create a new message.
  */
 export const TryModelResponseSchema: GenMessage<TryModelResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 20);
+  messageDesc(file_letterati_v1_models, 26);
 
 /**
  * @generated from message letterati.v1.SetModelLengthRequest
@@ -528,7 +697,7 @@ export type SetModelLengthRequest = Message<"letterati.v1.SetModelLengthRequest"
  * Use `create(SetModelLengthRequestSchema)` to create a new message.
  */
 export const SetModelLengthRequestSchema: GenMessage<SetModelLengthRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 21);
+  messageDesc(file_letterati_v1_models, 27);
 
 /**
  * @generated from message letterati.v1.SetModelLengthResponse
@@ -541,7 +710,7 @@ export type SetModelLengthResponse = Message<"letterati.v1.SetModelLengthRespons
  * Use `create(SetModelLengthResponseSchema)` to create a new message.
  */
 export const SetModelLengthResponseSchema: GenMessage<SetModelLengthResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 22);
+  messageDesc(file_letterati_v1_models, 28);
 
 /**
  * ModelProblem says why a provider did not do what it was asked to.
@@ -579,7 +748,7 @@ export type ModelProblem = Message<"letterati.v1.ModelProblem"> & {
  * Use `create(ModelProblemSchema)` to create a new message.
  */
 export const ModelProblemSchema: GenMessage<ModelProblem> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 23);
+  messageDesc(file_letterati_v1_models, 29);
 
 /**
  * @generated from enum letterati.v1.ModelProblem.Kind
@@ -652,7 +821,7 @@ export enum ModelProblem_Kind {
  * Describes the enum letterati.v1.ModelProblem.Kind.
  */
 export const ModelProblem_KindSchema: GenEnum<ModelProblem_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_models, 23, 0);
+  enumDesc(file_letterati_v1_models, 29, 0);
 
 /**
  * ModelService connects model providers and chooses which model serves which
@@ -752,7 +921,20 @@ export const ModelService: GenService<{
     output: typeof SetUsageResponseSchema;
   },
   /**
-   * TryModel does the same for a model that is chosen later on.
+   * SetBackups sets the models that are asked when the one an agent talks with
+   * cannot be, in their order. One that is new to the list is tried as in SetUsage.
+   * It fails with InvalidArgument and no ModelProblem for more than five, or for one
+   * that is there twice.
+   *
+   * @generated from rpc letterati.v1.ModelService.SetBackups
+   */
+  setBackups: {
+    methodKind: "unary";
+    input: typeof SetBackupsRequestSchema;
+    output: typeof SetBackupsResponseSchema;
+  },
+  /**
+   * TryModel tries one as SetUsage does, for a model that is chosen later on.
    *
    * @generated from rpc letterati.v1.ModelService.TryModel
    */

@@ -84,8 +84,8 @@ func TestTheOwnerSeesWhatAnAgentWentThrough(t *testing.T) {
 			Calls:     []llm.ToolCall{{ID: "a", Name: "read_file", Args: args(`{"path":"plan.txt","lines":null,"start_line":3}`)}, {ID: "b", Name: "say", Args: args(`{"text":"One."}`)}}}, // 2
 		timeline.Result{CallID: "a", Name: "read_file", Text: long}, // 3
 		"- One.", // 4
-		timeline.Result{CallID: "b", Name: "say", Text: "Said."},           // 5, and not told
-		timeline.Step{Provider: "compatible:1", Model: "small", TookMS: 9}, // 6: nothing was counted
+		timeline.Result{CallID: "b", Name: "say", Text: "Said."}, // 5, and not told
+		timeline.Step{Provider: "compatible:1", Model: "small", For: &timeline.Absent{Provider: "openai", Model: "o", Kind: llm.KindLimit}, TookMS: 9}, // 6: nothing was counted
 		"And then?", // 7
 		timeline.Step{Provider: "openai", Model: "o", Cut: true, Usage: llm.Usage{Input: 9, Output: 8, CachedUnreported: true}}, // 8
 		timeline.Note{Text: "Too long."}, // 9
@@ -141,7 +141,8 @@ func TestTheOwnerSeesWhatAnAgentWentThrough(t *testing.T) {
 	if m := by[8].GetStep().GetModel(); m.InputTokens == nil || m.CachedTokens != nil || !by[8].GetStep().GetCut() {
 		t.Errorf("the one that was cut cost %v", m)
 	}
-	if m := by[6].GetStep().GetModel(); m.InputTokens != nil || m.OutputTokens != nil || m.CachedTokens != nil || by[6].GetStep().GetText() != nil {
+	if m := by[6].GetStep().GetModel(); m.InputTokens != nil || m.OutputTokens != nil || m.CachedTokens != nil || by[6].GetStep().GetText() != nil ||
+		m.GetFor().GetModel() != "o" || m.GetFor().GetWhy() != letterativ1.ModelProblem_KIND_LIMIT || by[8].GetStep().GetModel().GetFor() != nil {
 		t.Errorf("the last one cost %v", m)
 	}
 	read := by[3].GetCall()

@@ -78,6 +78,10 @@ message Agent {
   int32 version = 14;
   // Since when the user has parted from it for a time, if they have.
   google.protobuf.Timestamp dormant_since = 15;
+  // The backups of its own. Without them it has those of all agents.
+  Backups backups = 17;
+  // Who answers for its model in the main conversation, if that needs the user.
+  StandIn stand_in = 18;
 }
 
 message AgentVersion {
