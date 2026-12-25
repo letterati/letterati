@@ -36,7 +36,7 @@ export function AdminSide() {
                 <Seal name={name} hue={hue} size={24} />
                 <span className="min-w-0 flex-1 truncate">{name}</span>
                 {dormantSince && (
-                  <span className="caption shrink-0 text-muted-foreground">{m.agent_parted()}</span>
+                  <span className="caption shrink-0 text-muted-foreground">{m.agent_paused()}</span>
                 )}
               </Link>
             ))}

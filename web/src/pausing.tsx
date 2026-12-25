@@ -4,20 +4,20 @@ import { useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
-import { meet, part } from "@/lib/agents"
+import { pause, resume } from "@/lib/agents"
 import { when } from "@/lib/when"
 import { Actions, Why } from "@/models"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 
-/** Since when the user and an agent have parted, in words. */
+/** Since when an agent is paused, in words. */
 export const since = ({ name, dormantSince }: Agent) =>
-  m.agent_parted_since({ name, time: when(timestampMs(dormantSince!)) })
+  m.agent_paused_since({ name, time: when(timestampMs(dormantSince!)) })
 
-/** The way back to an agent the user has parted from for a time. */
-export function Meet({ agent }: { agent: Agent }) {
-  const again = useMutation({ mutationFn: () => meet(agent.id) })
+/** Has an agent that is paused go on. */
+export function Resume({ agent }: { agent: Agent }) {
+  const again = useMutation({ mutationFn: () => resume(agent.id) })
   return (
     <>
       {again.error && <Why reason={{ text: m.models_failed() }} />}
@@ -27,36 +27,36 @@ export function Meet({ agent }: { agent: Agent }) {
         disabled={again.isPending}
         onClick={() => again.mutate()}
       >
-        {m.agent_meet()}
+        {m.agent_resume()}
       </Button>
     </>
   )
 }
 
-/** Parts from an agent for a time. Nothing is lost by it, so it is no matter for
+/** Pauses an agent. Nothing is lost by it, so it is no matter for
  * red; but what the agent is doing ends, and so it is asked once. */
-export function Parting({ agent }: { agent: Agent }) {
+export function Pausing({ agent }: { agent: Agent }) {
   const { id, name, dormantSince } = agent
   const [asked, setAsked] = useState(false)
   const leave = useMutation({
-    mutationFn: () => part(id),
+    mutationFn: () => pause(id),
     onSuccess: () => setAsked(false),
   })
   return (
-    <Part title={dormantSince ? m.agent_parted() : m.agent_part()}>
+    <Part title={dormantSince ? m.agent_paused() : m.agent_pause()}>
       <Card>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4.5 py-3.5">
           <p className="ui text-pretty wrap-anywhere">
             {dormantSince
               ? since(agent)
               : asked
-                ? m.agent_part_ask({ name })
-                : m.agent_part_text({ name })}
+                ? m.agent_pause_ask({ name })
+                : m.agent_pause_text({ name })}
           </p>
           {leave.error && <Why reason={{ text: m.models_failed() }} />}
           <Actions>
             {dormantSince ? (
-              <Meet agent={agent} />
+              <Resume agent={agent} />
             ) : asked ? (
               <>
                 <Button
@@ -64,7 +64,7 @@ export function Parting({ agent }: { agent: Agent }) {
                   disabled={leave.isPending}
                   onClick={() => leave.mutate()}
                 >
-                  {m.agent_part()}
+                  {m.agent_pause()}
                 </Button>
                 <Button
                   variant="ghost"
@@ -72,12 +72,12 @@ export function Parting({ agent }: { agent: Agent }) {
                   disabled={leave.isPending}
                   onClick={() => setAsked(false)}
                 >
-                  {m.agent_part_not()}
+                  {m.agent_pause_not()}
                 </Button>
               </>
             ) : (
               <Button variant="outline" className="max-md:h-11" onClick={() => setAsked(true)}>
-                {m.agent_part()}
+                {m.agent_pause()}
               </Button>
             )}
           </Actions>

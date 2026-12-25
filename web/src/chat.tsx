@@ -7,7 +7,7 @@ import { Conversation, Trouble } from "@/conversation"
 import { say } from "@/lib/talk"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
-import { Meet, since } from "@/parting"
+import { Resume, since } from "@/pausing"
 
 /** The conversation with an agent, once the first words are said. */
 export function Chat({ agent }: { agent: Agent }) {
@@ -32,7 +32,7 @@ export function Chat({ agent }: { agent: Agent }) {
     >
       {agent.dormantSince ? (
         <Note text={since(agent)}>
-          <Meet agent={agent} />
+          <Resume agent={agent} />
         </Note>
       ) : (
         <Composer

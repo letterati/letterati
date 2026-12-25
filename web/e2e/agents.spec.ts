@@ -101,32 +101,32 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   provider.close()
 })
 
-test("one parts from one of two, and meets it again", async ({ page }) => {
+test("one pauses one of two, and has it go on", async ({ page }) => {
   const provider = await connected(page)
   await administer(page, "Voltaire")
-  await button(page, "Part for now").click()
-  await button(page, "Part for now").click()
-  await expect(button(page, "Meet again")).toBeVisible()
+  await button(page, "Pause").click()
+  await button(page, "Pause").click()
+  await expect(button(page, "Resume")).toBeVisible()
   const away = page
     .getByRole("navigation", { name: "Administration" })
     .getByRole("link", { name: "Voltaire" })
-  await expect(away).toContainText("Parted for now")
+  await expect(away).toContainText("Paused")
 
   // It is folded away on the side, and is still in the room.
   await page.goto("/")
   await expect(row(page, "Ferney")).toHaveAttribute("aria-current", "page")
-  const fold = side(page).getByRole("button", { name: "Parted for now" })
+  const fold = side(page).getByRole("button", { name: "Paused" })
   await expect(fold).toHaveText(/1$/)
   await expect(row(page, "Voltaire")).toHaveCount(0)
   await row(page, "Who is who?").click()
-  await expect(log(page).getByText("You and Voltaire parted for now")).toBeVisible()
+  await expect(log(page).getByText("You paused Voltaire")).toBeVisible()
   await expect(box(page)).toBeVisible()
-  const remains = page.getByText("You have parted for now from everybody here")
+  const remains = page.getByText("Everybody here is paused")
   await expect(remains).toHaveCount(0)
   await page.getByRole("button", { name: /^Who is here/ }).click()
   const dialog = page.getByRole("dialog")
   await expect(
-    dialog.getByRole("listitem").filter({ hasText: "Voltaire" }).getByText("Parted for now"),
+    dialog.getByRole("listitem").filter({ hasText: "Voltaire" }).getByText("Paused", { exact: true }),
   ).toBeVisible()
   await button(page, "Remove Ferney").click()
   await button(page, "Remove Ferney").click()
@@ -142,12 +142,12 @@ test("one parts from one of two, and meets it again", async ({ page }) => {
   await fold.click()
   await row(page, "Voltaire").click()
   await expect(log(page).getByText("I like my old name better.")).toBeVisible()
-  await expect(page.getByText("You and Voltaire have parted for now, since")).toBeVisible()
+  await expect(page.getByText("Voltaire is paused, since")).toBeVisible()
   await expect(box(page)).toHaveCount(0)
   provider.willAs("birds/swift-2", say("There you are."))
-  await button(page, "Meet again").click()
+  await button(page, "Resume").click()
   await expect(log(page).getByText("There you are.")).toBeVisible()
-  expect(provider.shown()).toContain("have met again. You had parted for now on")
+  expect(provider.shown()).toContain("has you go on. You were paused on")
   await expect(box(page)).toBeVisible()
   await expect(fold).toHaveCount(0)
   await row(page, "Who is who?").click()

@@ -44,9 +44,9 @@ export const setModel = (agentId: string, model: Draft["model"]) =>
 /** Makes an agent somebody else, from a version of it on. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))
 
-/** Parts the user from an agent for a time, and has them meet again. */
-export const part = (agentId: string) => known(() => api.part({ agentId }))
-export const meet = (agentId: string) => known(() => api.meet({ agentId }))
+/** Pauses an agent, and has it go on. */
+export const pause = (agentId: string) => known(() => api.pause({ agentId }))
+export const resume = (agentId: string) => known(() => api.resume({ agentId }))
 
 /** Shows an agent's words as read before the core has said so: they were never
  * news on this page. */
@@ -58,8 +58,8 @@ export const showRead = (conversationId: string) =>
 const lastKey = "letterati.last-agent"
 export const opened = (id: string) => keep(lastKey, id)
 
-/** Whom the home page opens: the one last opened in this browser, but nobody the
- * user has parted from while there are others. */
+/** Whom the home page opens: the one last opened in this browser, but nobody who
+ * is paused while there are others. */
 export function lastOpened(all: Agent[]) {
   const here = all.filter((a) => !a.dormantSince)
   const some = here.length > 0 ? here : all

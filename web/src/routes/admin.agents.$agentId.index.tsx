@@ -8,7 +8,7 @@ import { useSpaces } from "@/lib/spaces"
 import { AgentModel } from "@/models"
 import { Card, Onward } from "@/page"
 import { m } from "@/paraglide/messages"
-import { Parting } from "@/parting"
+import { Pausing } from "@/pausing"
 import { GrantMode } from "@rpc/letterati/v1/spaces_pb"
 
 export const Route = createFileRoute("/admin/agents/$agentId/")({ component: One })
@@ -24,7 +24,7 @@ function One() {
           <AgentSelf agent={agent} />
           <AgentModel agent={agent} />
           <Rest agentId={agentId} />
-          <Parting agent={agent} />
+          <Pausing agent={agent} />
         </>
       )}
     </AgentPage>

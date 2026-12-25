@@ -40,7 +40,7 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
     members.length > 0 &&
     members.every((p) => agents.find((a) => a.id === p.agentId)?.dormantSince)
   )
-    status = m.room_all_parted()
+    status = m.room_all_paused()
   // One that is stuck tries again by itself, which is told elsewhere.
   else if (next && members.length > 0 && stuck.length === 0)
     status = (

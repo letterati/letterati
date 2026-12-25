@@ -208,28 +208,28 @@ test("a long conversation is read from its end", async ({ page }) => {
   provider.close()
 })
 
-test("one parts from the only agent, and meets it again", async ({ page }) => {
+test("one pauses the only agent, and has it go on", async ({ page }) => {
   const provider = await connected(page)
   const main = page.getByRole("main")
   const button = (name: string) => page.getByRole("button", { name, exact: true })
   const side = page.getByRole("navigation", { name: "Main" })
 
   await administer(page, "Ferney")
-  await button("Part for now").click()
+  await button("Pause").click()
   await expect(main.getByText("Ferney stops whatever it is doing at once")).toBeVisible()
   await button("Not now").click()
-  await expect(main.getByText("nothing wakes Ferney")).toBeVisible()
-  await button("Part for now").click()
-  await button("Part for now").click()
-  await expect(main.getByText("You and Ferney have parted for now, since")).toBeVisible()
+  await expect(main.getByText("nothing wakes it")).toBeVisible()
+  await button("Pause").click()
+  await button("Pause").click()
+  await expect(main.getByText("Ferney is paused, since")).toBeVisible()
 
   // Its conversation is still where the way in leads, only that one cannot write.
   await page.goto("/")
   await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}$/)
-  await expect(log(page).getByText("You and Ferney parted for now")).toBeVisible()
-  await expect(button("Meet again")).toBeVisible()
+  await expect(log(page).getByText("You paused Ferney")).toBeVisible()
+  await expect(button("Resume")).toBeVisible()
   await expect(box(page)).toHaveCount(0)
-  await expect(side.getByRole("button", { name: "Parted for now" })).toHaveAttribute(
+  await expect(side.getByRole("button", { name: "Paused" })).toHaveAttribute(
     "aria-expanded",
     "true",
   )
@@ -247,15 +247,15 @@ test("one parts from the only agent, and meets it again", async ({ page }) => {
   await page.goto("/admin/spaces")
   await main.getByRole("link", { name: "Ferney" }).click()
   const state = page.getByRole("region", { name: "State" })
-  await expect(state).toContainText("It is stopped while you and Ferney have parted for now")
+  await expect(state).toContainText("It is stopped while Ferney is paused")
   await expect(state.getByRole("button")).toHaveCount(0)
 
   provider.will({ calls: [["say", { text: "Here I am." }]] })
   await page.getByRole("link", { name: "Back to chat" }).click()
-  await button("Meet again").click()
-  await expect(log(page).getByText("You and Ferney met again")).toBeVisible()
+  await button("Resume").click()
+  await expect(log(page).getByText("You resumed Ferney")).toBeVisible()
   await expect(log(page).getByText("Here I am.")).toBeVisible()
   await expect(box(page)).toBeVisible()
-  await expect(side.getByRole("button", { name: "Parted for now" })).toHaveCount(0)
+  await expect(side.getByRole("button", { name: "Paused" })).toHaveCount(0)
   provider.close()
 })

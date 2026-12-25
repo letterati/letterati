@@ -73,7 +73,7 @@ function Agents() {
   )
 }
 
-/** Those the user has parted from for a time, folded away unless there is nobody
+/** Those that are paused, folded away unless there is nobody
  * else. */
 function Away({ agents, alone }: { agents: Agent[]; alone: boolean }) {
   const [chosen, choose] = useState<boolean>()
@@ -89,7 +89,7 @@ function Away({ agents, alone }: { agents: Agent[]; alone: boolean }) {
         <span className="grid size-6 shrink-0 place-items-center">
           <ChevronRight className={cn("size-4", shown && "rotate-90")} />
         </span>
-        <span className="truncate">{m.agent_parted()}</span>
+        <span className="truncate">{m.agent_paused()}</span>
         <span className="caption min-w-0 flex-1 tabular-nums">{agents.length}</span>
         {!shown && (
           <State working={false} stuck={false} unread={agents.reduce((n, a) => n + a.unread, 0)} />

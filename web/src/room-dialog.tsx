@@ -368,7 +368,7 @@ const Someone = ({
   children,
 }: {
   person: Person
-  /** The user has parted from it for a time. */
+  /** It is paused. */
   away?: boolean
   children: ReactNode
 }) => (
@@ -377,7 +377,7 @@ const Someone = ({
       <Seal name={person.name} hue={person.hue} mark={person.mark} size={24} />
       <span className="grid min-w-0">
         <span className="truncate">{person.name}</span>
-        {away && <span className="caption text-muted-foreground">{m.agent_parted()}</span>}
+        {away && <span className="caption text-muted-foreground">{m.agent_paused()}</span>}
       </span>
     </span>
     {children}
