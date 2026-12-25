@@ -11,7 +11,8 @@
 //
 // Files go along both ways. None is in memory as a whole: what comes in goes to
 // the storage before the message that has it is written down, and what goes out
-// is a message of its own, read from there while it is sent.
+// is a message of its own, read from there while it is sent. What the user says in a
+// voice message is written down with it, as the words of the message.
 //
 // What comes in is written down together with how far the adapter has received,
 // and what goes out before a platform is asked. So a core killed at any moment
@@ -35,6 +36,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/vault"
 )
 
@@ -124,6 +126,9 @@ type Incoming struct {
 type Attachment struct {
 	// Name is what it is called; empty when it has no name there.
 	Name string
+	// Voice says that it is what the person recorded there to be heard as a message,
+	// and not a recording of anything else.
+	Voice bool
 	// Open begins to fetch it, and tells its size, or -1. An error is ErrTooBig or
 	// ErrNoFile where that is certain. The reader ends with ctx.
 	Open func(ctx context.Context) (io.ReadCloser, int64, error)
@@ -251,6 +256,8 @@ type Options struct {
 	Log   *slog.Logger
 	Bell  *bell.Bell
 	Files *files.Store
+	// Speech turns voice messages into words.
+	Speech *speech.Service
 	// Presence knows whether the user is at the web.
 	Presence *presence.Service
 	// Adapters are those there are, by the platform's name in the database.

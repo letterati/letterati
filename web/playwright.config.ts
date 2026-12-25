@@ -26,6 +26,7 @@ const containers = "containers.spec.ts"
 const cloud = "kibotos.spec.ts"
 const coding = "coding.spec.ts"
 const files = "files.spec.ts"
+const speech = "speech.spec.ts"
 const agents = "agents.spec.ts"
 
 // The real core with the built Web UI in it, so its security policy applies.
@@ -72,6 +73,7 @@ export default defineConfig({
         cloud,
         coding,
         files,
+        speech,
         agents,
       ],
       dependencies: ["login"],
@@ -185,11 +187,24 @@ export default defineConfig({
       dependencies: ["spaces"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
+    // The browser has a microphone in which it beeps, and lets the page use it.
+    {
+      name: "speech",
+      testMatch: speech,
+      dependencies: ["files"],
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: session,
+        launchOptions: {
+          args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+        },
+      },
+    },
     // The names the others know are gone after it.
     {
       name: "agents",
       testMatch: agents,
-      dependencies: ["files"],
+      dependencies: ["speech"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
   ],

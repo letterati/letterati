@@ -18,6 +18,7 @@ import {
   api,
   briefly,
   chooseChat,
+  chooseHearing,
   chooseSearch,
   written,
   isCompatible,
@@ -31,6 +32,7 @@ import {
   servesNow,
   setBackups,
   type Target,
+  transcriber,
   troubleOf,
   useChange,
   useModels,
@@ -82,6 +84,7 @@ export function ModelSettings() {
               <CommonBackups list={data.backups?.models ?? []} main={chatOf(data.usages)} />
             )}
             {connected && <SearchModel />}
+            {connected && <HearingModel />}
             <Offers />
           </div>
           {data.providers.map((p) => (
@@ -405,6 +408,40 @@ function SearchModel() {
   )
 }
 
+/** Chooses what turns the user's recordings into words. */
+function HearingModel() {
+  const id = useId()
+  const { data } = useModels()
+  const providers = useConnected()
+  const chosen = data?.usages.find((u) => u.id === "hearing")
+  if (!providers.some((p) => transcriber(p) || isCompatible(p)))
+    return (
+      <div className="ui flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        {m.models_hearing()}
+        <span className="caption text-muted-foreground">{m.models_hearing_nobody()}</span>
+      </div>
+    )
+  return (
+    <div className="grid gap-2">
+      <ModelPicker
+        id={id}
+        own={{ model: chosen, choose: chooseHearing }}
+        unset={m.models_hearing_none()}
+        instead={(from) => {
+          const its = transcriber(from)
+          return its ? [model(from, its)] : isCompatible(from) ? undefined : []
+        }}
+        label={<label htmlFor={id}>{m.models_hearing()}</label>}
+      />
+      <p className="caption text-muted-foreground">
+        {chosen
+          ? m.models_hearing_note({ provider: providerName(chosen.provider) })
+          : m.models_hearing_off()}
+      </p>
+    </div>
+  )
+}
+
 const useConnected = () =>
   useModels()
     .data?.providers.filter((p) => p.connected)
@@ -439,6 +476,7 @@ export function ModelPicker({
   own,
   unset: without,
   only,
+  instead,
   label,
   none,
   children,
@@ -452,6 +490,8 @@ export function ModelPicker({
   unset?: string | false
   /** Which there are to choose. */
   only?(model: Model): boolean
+  /** Which a provider has for this, where that is not what it lists. */
+  instead?(provider: string): Model[] | undefined
   label: ReactNode
   /** In its place while nothing is connected. */
   none?: ReactNode
@@ -487,7 +527,7 @@ export function ModelPicker({
   const anyName = providers.some((p) => isCompatible(p) && mayBe(model(p, "")))
   const groups = offers
     .map((o) => {
-      const items = (o.data ?? []).filter(mayBe)
+      const items = (instead?.(o.provider) ?? o.data ?? []).filter(mayBe)
       const unlisted =
         anyName &&
         typed &&

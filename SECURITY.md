@@ -23,6 +23,7 @@ Do not leave on these machines what an agent must not have. The keys and logins 
 There is no telemetry, and nothing goes to the makers of Letterati. What does go out goes where you send it:
 
 - **Models:** what an agent reads and remembers, your conversations, pictures and files it looks at, goes to the provider of its model.
+- **Voice:** what you record goes to the one service chosen for voice to text, with the names it should spell right. What you record in the browser is not kept, and no recording and nothing said in it is logged.
 - **Search:** the question alone goes to the model that searches.
 - **Telegram and Lark:** what is said there passes through them and stays there under their rules. An agent answers only the one account you paired.
 - **Kibotos Cloud:** the machines you have made there are at Kibotos, with their files, and what is run on them passes through it.

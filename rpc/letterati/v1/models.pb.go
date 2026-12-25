@@ -620,7 +620,9 @@ func (x *ModelLength) GetSaid() int32 {
 type Usage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// "chat", or "search" for the web. Without a model of its own for search, an
-	// agent searches with the one it talks with, if that can.
+	// agent searches with the one it talks with, if that can. "hearing" turns what the
+	// user says into words, for all agents; it is there without being chosen when Gemini
+	// or OpenAI is connected.
 	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Provider      string `protobuf:"bytes,2,opt,name=provider,proto3" json:"provider,omitempty"`
 	Model         string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`

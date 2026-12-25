@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/events"
@@ -26,10 +27,15 @@ func day(d, hour, minute int) time.Time {
 // shows it.
 func (w *world) heard(a *agent, at time.Time, text string, seen bool) {
 	w.t.Helper()
+	w.gets(a, at, events.Message{Text: text}, seen)
+}
+
+func (w *world) gets(a *agent, at time.Time, m events.Message, seen bool) {
+	w.t.Helper()
 	w.n++
 	w.write(a, func(tx pgx.Tx, t *timeline.Writer) error {
 		id, _, err := events.Record(w.t.Context(), tx, events.New{
-			RequestID: fmt.Sprint(w.n), Kind: events.KindMessage, Conversation: a.Conversation, Author: a.user, Payload: events.Message{Text: text}, At: at, TZ: shanghai,
+			RequestID: fmt.Sprint(w.n), Kind: events.KindMessage, Conversation: a.Conversation, Author: a.user, Payload: m, At: at, TZ: shanghai,
 		})
 		if err != nil {
 			return err
@@ -128,6 +134,23 @@ func TestAWordIsFoundWithWhatIsAround(t *testing.T) {
 	says(t, w.search("noted", "", ""), "search_found", "» 2026-12-03 Thu 14:07 you: Noted.")
 	says(t, w.search("FOOD", "", ""), "search_found", "» 2026-12-03 Thu 14:08 a summary you wrote: Talked")
 	says(t, w.search("thinks", "", ""), "search_none", "Do not make it up") // a thought is not something said
+}
+
+func TestWhatWasSpokenIsFound(t *testing.T) {
+	w := newWorld(t)
+	voice := func(became string) []events.File {
+		id := uuid.New()
+		if _, err := w.pool.Exec(t.Context(), "INSERT INTO files (id, name, state, created_at) VALUES ($1, 'audio.ogg', 'ready', now())", id); err != nil {
+			t.Fatal(err)
+		}
+		return []events.File{{ID: id, Number: 7, Name: "audio.ogg", Type: "application/ogg", Size: 9, Voice: became}}
+	}
+	w.gets(w.me, day(3, 14, 0), events.Message{Text: "The key is under the pot.", Files: voice(events.VoiceHeard)}, false)
+	w.gets(w.me, day(3, 14, 1), events.Message{Files: voice(events.VoiceSilent)}, false)
+	shows(t, w.search("pot", "", ""),
+		letter,
+		"» 2026-12-03 Thu 14:00 Kim [file 7: audio.ogg, application/ogg, 9 B. Voice message, transcribed; some words may be misheard]: The key is under the pot.",
+		"2026-12-03 Thu 14:01 Kim [file 7: audio.ogg, application/ogg, 9 B. Voice message in which nothing could be heard]: ")
 }
 
 func TestTheLetterIsFound(t *testing.T) {

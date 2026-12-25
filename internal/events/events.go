@@ -113,6 +113,11 @@ type File struct {
 	Copy string `json:"copy,omitempty"`
 	// CopySize is how many bytes that has.
 	CopySize int32 `json:"copy_size,omitempty"`
+	// Voice says that this is a voice message of the user's, and what became of it:
+	// VoiceHeard when the message has the words, or else why it has none, which is
+	// VoiceSilent, VoiceLong, VoiceLate, VoiceFailed or an llm.ErrorKind. Empty for
+	// any other file.
+	Voice string `json:"voice,omitempty"`
 }
 
 // FileName makes what a file is called fit to be shown and to be one name in a
@@ -172,6 +177,19 @@ func FileOf(r dbq.File) File {
 	}
 	return f
 }
+
+// What became of a voice message. Something else in the way is named as
+// internal/llm does.
+const (
+	VoiceHeard = "heard"
+	// VoiceSilent means that nobody speaks in it.
+	VoiceSilent = "silent"
+	// VoiceLong means that it is too long for the service, or for one message.
+	VoiceLong = "long"
+	// VoiceLate means that the words did not come in time.
+	VoiceLate   = "late"
+	VoiceFailed = "failed"
+)
 
 // Turn is what a coding agent did until it rested, in brief and as it was when
 // it did, so that a request to a model stays the same. It is an event of its own

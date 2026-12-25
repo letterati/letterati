@@ -55,6 +55,9 @@ type Said struct {
 	Via     *events.Via
 	Request string
 	At      time.Time
+	// Voice is what became of a voice message (events.File), which is the one file
+	// that it has; empty for anything else.
+	Voice string
 }
 
 func (m *Said) clean() error {
@@ -89,6 +92,9 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	}
 	if !ok {
 		return ErrFiles
+	}
+	if m.Voice != "" && len(sent) == 1 {
+		sent[0].Voice = m.Voice
 	}
 	w := words{by: p.user(), byUser: true, at: now}
 	// Only one hears what is said in a main conversation.

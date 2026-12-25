@@ -87,7 +87,8 @@ type ModelServiceClient interface {
 	// SetUsage first tries a compatible provider's model: whether it is there,
 	// takes enough and calls tools. That takes minutes where a local model has to
 	// be loaded. A usage "search" without a provider and a model chooses none for
-	// that.
+	// that. For "hearing" it tries a compatible provider's model with a second of
+	// silence, and without a provider and a model nothing transcribes.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
 	// SetBackups sets the models that are asked when the one an agent talks with
 	// cannot be, in their order. One that is new to the list is tried as in SetUsage.
@@ -277,7 +278,8 @@ type ModelServiceHandler interface {
 	// SetUsage first tries a compatible provider's model: whether it is there,
 	// takes enough and calls tools. That takes minutes where a local model has to
 	// be loaded. A usage "search" without a provider and a model chooses none for
-	// that.
+	// that. For "hearing" it tries a compatible provider's model with a second of
+	// silence, and without a provider and a model nothing transcribes.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
 	// SetBackups sets the models that are asked when the one an agent talks with
 	// cannot be, in their order. One that is new to the list is tried as in SetUsage.

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/speech"
 )
 
 const (
@@ -67,7 +69,32 @@ func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, 
 		}
 		out.files = append(out.files, id)
 	}
+	if len(m.Files) == 1 && m.Files[0].Voice && len(out.files) == 1 {
+		return s.listen(ctx, q, r, out)
+	}
 	return out, true, nil
+}
+
+// listen has a voice message turned into words, which are what the user said. When
+// that does not work the message is still one, and says why it has no words.
+func (s *Service) listen(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m taken) (taken, bool, error) {
+	file, err := s.Files.Get(ctx, m.files[0])
+	if err != nil {
+		return m, false, err
+	}
+	home, err := q.MainConversation(ctx, r.AgentID)
+	if err != nil {
+		return m, false, err
+	}
+	words, became, err := s.Speech.Message(ctx, speech.Recording{Size: file.Size, Open: func(ctx context.Context) (io.ReadCloser, error) {
+		return s.Files.Open(ctx, file.ID)
+	}}, home)
+	if err != nil {
+		return m, false, err
+	}
+	// Whatever is written below it on the platform comes after what was said.
+	m.voice, m.Text = became, strings.TrimSpace(words+"\n\n"+m.Text)
+	return m, true, nil
 }
 
 // fetchOne takes in a file. When it does not get here it returns what to tell the

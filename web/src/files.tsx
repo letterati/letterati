@@ -7,13 +7,14 @@ import { locale } from "@/lib/look"
 import { m } from "@/paraglide/messages"
 import { Button, buttonVariants } from "@/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/ui/dialog"
+import { Voice } from "@/voice"
 
 /** The files of a message, whoever sent it: the pictures as they are, and
  * whatever else there is as something to save. */
 export function Files({ files }: { files: Kept[] }) {
   const [open, setOpen] = useState<number>()
   const pictures = files.filter((f) => f.width > 0)
-  const others = files.filter((f) => f.width === 0)
+  const others = files.filter((f) => f.width === 0 && !f.voice)
   if (files.length === 0) return null
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 py-1">
@@ -37,6 +38,7 @@ export function Files({ files }: { files: Kept[] }) {
           ))}
         </div>
       )}
+      {files.map((file) => file.voice && <Voice key={file.id} file={file} />)}
       {others.map((file) => (
         <a
           key={file.id}

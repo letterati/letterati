@@ -17,7 +17,7 @@ import { Block } from "@/code"
 import { Menu } from "@/coding-menu"
 import { span } from "@/elapsed"
 import { Files } from "@/files"
-import { keptOf } from "@/lib/files"
+import { isSpoken, keptOf } from "@/lib/files"
 import { platformName } from "@/lib/im"
 import { locale } from "@/lib/look"
 import { briefly, providerName, useModels, written } from "@/lib/models"
@@ -571,6 +571,8 @@ function Heard({ entry, of: { what, by, text, files, via } }: Shown<TimelineHear
       </Aside>
     )
   const who = by || m.timeline_you()
+  const kept = files.map(keptOf)
+  const spoken = isSpoken(kept)
   return (
     <div data-still className={cn(row, "py-1.5")}>
       <div className="col-start-2 grid grid-cols-[minmax(0,1fr)] gap-0.5">
@@ -579,8 +581,9 @@ function Heard({ entry, of: { what, by, text, files, via } }: Shown<TimelineHear
           {via && <span>{platformName(via)}</span>}
           <Time of={entry} />
         </p>
+        {spoken && <Files files={kept} />}
         <Words of={text} id={entry.id} className="ui" pick={pickHeard} />
-        <Files files={files.map(keptOf)} />
+        {!spoken && <Files files={kept} />}
       </div>
     </div>
   )

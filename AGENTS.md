@@ -33,6 +33,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/space` | The Spaces: machines, containers and machines of Kibotos Cloud in which agents run programs, the connection to each, and which agent has which |
 | `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space, and `kibotostest` is a Kibotos Cloud for tests, whose machines are containers |
 | `internal/spacetools` | What an agent works with in its Spaces, the watch over its commands, and the log of what was done there |
+| `internal/speech` | Turns what the user says aloud into words, with the service they chose, and keeps nothing of it |
 | `internal/testdocker` | A keeper on the real Docker for each test |
 | `internal/testpg` | A Postgres database of its own for each test |
 | `internal/tests3` | A bucket of its own on an object storage for each test |

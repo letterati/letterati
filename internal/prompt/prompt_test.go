@@ -145,7 +145,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -294,6 +294,42 @@ func TestARequestHasFiles(t *testing.T) {
 	req, _ := Voice{Language: "en", User: "Kim"}.Request(timeline.Context{}, items, "")
 	if want := "[2026-12-24 Thu 07:30, Kim]\n[file 7: plan.txt, text/plain, 12 B]\n[file 8: cat).jpg, picture, 4000 × 3000, 4.0 MB; you see it with this message]"; req.Messages[0].Text != want {
 		t.Errorf("a message without words: %q", req.Messages[0].Text)
+	}
+}
+
+// The words of a voice message are its text, wherever it is shown.
+func TestAVoiceMessage(t *testing.T) {
+	t.Parallel()
+	said := func(became, text string) events.Message {
+		return events.Message{Text: text, Via: &events.Via{Platform: "telegram", Name: "Telegram"}, Files: []events.File{{ID: uuid.New(), Number: 7, Name: "audio.ogg", Type: "application/ogg", Size: 14 << 10, Voice: became}}}
+	}
+	shown := func(language, became, text string) string {
+		t.Helper()
+		req, err := Voice{Language: language, User: "Kim"}.Request(timeline.Context{}, []timeline.Entry{heard(t, events.KindMessage, said(became, text))}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, below, _ := strings.Cut(req.Messages[0].Text, "\n")
+		return below
+	}
+	for language, want := range map[string]string{
+		"en":      "[file 7: audio.ogg, application/ogg, 14.0 KB. Voice message, transcribed; some words may be misheard]\nIt rains.",
+		"zh-Hans": "[文件 7：audio.ogg，application/ogg，14.0 KB。语音消息，由语音转成文字，可能有听错的字]\nIt rains.",
+	} {
+		if got := shown(language, events.VoiceHeard, "It rains."); got != want {
+			t.Errorf("%s: %q", language, got)
+		}
+		seen := map[string]string{}
+		for _, became := range []string{events.VoiceSilent, events.VoiceLong, events.VoiceLate, events.VoiceFailed, string(llm.KindNotConnected), string(llm.KindAuth), string(llm.KindLimit)} {
+			got := shown(language, became, "")
+			if before := seen[got]; before != "" || !strings.HasPrefix(got, want[:20]) || strings.Contains(got, "\n") {
+				t.Errorf("%s, %s: %q, like %q", language, became, got, before)
+			}
+			seen[got] = became
+		}
+	}
+	if got := shown("en", string(llm.KindAuth), ""); got != "[file 7: audio.ogg, application/ogg, 14.0 KB. Voice message, not transcribed: the service refused the key]" {
+		t.Error(got)
 	}
 }
 

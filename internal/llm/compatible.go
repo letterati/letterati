@@ -204,6 +204,18 @@ func (c *Client) Try(ctx context.Context, t Target, req Request) error {
 	limited, cancel := context.WithTimeout(ctx, tryTimeout)
 	defer cancel()
 	res, err := c.Generate(limited, t, req)
+	if err := tried(ctx, t, err); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(res.ToolCalls, func(c ToolCall) bool { return c.Name == req.Tools[0].Name && c.Raw == "" }) {
+		return &Error{Kind: KindNoTools, Provider: t.Provider}
+	}
+	return nil
+}
+
+// tried says what an error means for a model that was tried under ctx: that it is not
+// there, or calls no tools, if either is so.
+func tried(ctx context.Context, t Target, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return &Error{Kind: KindUnavailable, Provider: t.Provider, Err: errors.New("no answer within " + tryTimeout.String())}
 	}
@@ -219,11 +231,5 @@ func (c *Client) Try(ctx context.Context, t Target, req Request) error {
 			e.Kind = KindNoModel
 		}
 	}
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(res.ToolCalls, func(c ToolCall) bool { return c.Name == req.Tools[0].Name && c.Raw == "" }) {
-		return &Error{Kind: KindNoTools, Provider: t.Provider}
-	}
-	return nil
+	return err
 }

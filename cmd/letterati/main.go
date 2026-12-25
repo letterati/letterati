@@ -49,6 +49,7 @@ import (
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/daemonbin"
 	"github.com/letterati/letterati/internal/spacetools"
+	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/vault"
 	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/web"
@@ -212,7 +213,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	})
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
-	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
+	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Target: providers.HearingTarget})
+	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
 	scans := lark.NewScans(larks, messaging, log)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
@@ -233,7 +235,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { scans.Run(ctx) })
 	awake.Go(func() { pages.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Files: attached, Telegram: bots, Lark: scans, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Speech: ears, Files: attached, Telegram: bots, Lark: scans, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}

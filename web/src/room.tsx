@@ -102,6 +102,7 @@ export function RoomTalk({
     >
       <Composer
         draft={`rooms/${id}`}
+        near={[id]}
         name={m.room_everyone()}
         hue={working && present?.hue}
         working={!!working}

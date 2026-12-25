@@ -10,6 +10,7 @@ vi.mock("@/lib/words", () => ({
   setChosen: () => {},
 }))
 vi.mock("@/lib/look", () => ({ touch: false }))
+vi.mock("@/lib/models", () => ({ useModels: () => ({}) }))
 vi.mock("@/lib/uploads", () => ({ useUploads: () => [] }))
 const { Composer } = await import("./composer")
 
@@ -23,6 +24,7 @@ function box(...to: string[]) {
   const page = html(
     <Composer
       draft="rooms/x"
+      near={[]}
       name="Ferney"
       people={people}
       shown

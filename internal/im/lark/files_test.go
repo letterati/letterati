@@ -44,6 +44,12 @@ func TestFilesOfMessages(t *testing.T) {
 		})
 	}()
 	until(t, "it receives", func() bool { return a.Lines() > 0 })
+	for kind, voice := range map[string]bool{"audio": true, "media": false, "file": false} {
+		a.Push(a.Keep(larktest.Message{ID: "om_" + kind, Type: kind, Content: `{"file_key":"file_1","file_name":"song.ogg"}`}), "p2p", 1)
+		if m := <-came; m.ID != "om_"+kind || len(m.Files) != 1 || m.Files[0].Voice != voice {
+			t.Errorf("%s: %+v", kind, m)
+		}
+	}
 	a.Push(a.Keep(larktest.Message{ID: "om_1", Type: "post", Content: `{"content":[[{"tag":"text","text":"Look."}],[{"tag":"img","image_key":"img_1"},{"tag":"media","file_key":"file_1"}]]}`}), "p2p", 1)
 	m := <-came
 	if m.ID != "om_1" || m.Text != "Look." || m.Other || len(m.Files) != 2 {

@@ -21,6 +21,8 @@ import (
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/tests3"
 )
 
@@ -180,6 +182,161 @@ func TestKilledBetweenFetchingAndSaying(t *testing.T) {
 			w.until("all is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Last.") })
 			if got := w.heard(w.ada); got != p.Called+": Both. [a.txt] [b.txt]|"+p.Called+": Last." || n.Load() != 2 {
 				t.Errorf("heard %s after %d", got, n.Load())
+			}
+		})
+	}
+}
+
+// service is what turns recordings into words in these tests: hear answers with a
+// status and words.
+type service struct {
+	hear  atomic.Pointer[func(r *http.Request) (int, string)]
+	asked atomic.Int32
+	names atomic.Value
+	// none says that nobody is connected.
+	none atomic.Bool
+}
+
+func (w *world) listens(log *slog.Logger) *speech.Service {
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if _, _, err := r.FormFile("file"); err != nil {
+			return // it is given up while it comes
+		}
+		w.ears.asked.Add(1)
+		w.ears.names.Store(strings.Join(r.MultipartForm.Value["keywords[]"], ", "))
+		status, words := (*w.ears.hear.Load())(r)
+		rw.WriteHeader(status)
+		_, _ = fmt.Fprintf(rw, `{"text":%q}`, words)
+	}))
+	w.t.Cleanup(srv.Close)
+	w.hears(http.StatusOK, "It rains.")
+	return speech.New(speech.Options{
+		Pool: w.pool, Clock: w.clock, Log: log,
+		Access: func(context.Context, string) (llm.Access, error) { return llm.Access{Key: "k", BaseURL: srv.URL}, nil },
+		Target: func(context.Context) (llm.Target, error) {
+			if w.ears.none.Load() {
+				return llm.Target{}, nil
+			}
+			return llm.Transcribers[1], nil
+		},
+	})
+}
+
+func (w *world) hears(status int, words string) {
+	fn := func(*http.Request) (int, string) { return status, words }
+	w.ears.hear.Store(&fn)
+}
+
+const spoken = "OggS and what else there is"
+
+// voice is one that somebody records there.
+func voice(text string) im.Incoming {
+	f := imtest.File("audio.ogg", spoken)
+	f.Voice = true
+	return with(text, f)
+}
+
+// became says what the user's messages with files say of them.
+func (w *world) became(agent uuid.UUID) string {
+	w.t.Helper()
+	list, _, err := events.Before(w.t.Context(), w.pool, w.home[agent], 0, 100)
+	w.must(err)
+	var out []string
+	for _, e := range list {
+		var m events.Message
+		w.must(e.Decode(&m))
+		for _, f := range m.Files {
+			out = append(out, f.Name+": "+f.Voice)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestAVoiceMessageIsWhatTheUserSays(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	stranger := voice("")
+	stranger.From = im.Person{ID: "lee"}
+	w.pigeon.Write("p1", from(kim, "First."), voice(""), stranger, with("A song.", imtest.File("song.ogg", spoken)), voice("Below it."), from(kim, "Last."))
+	w.until("all is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Last.") })
+	if got, want := w.heard(w.ada), "Pigeon: First.|Pigeon: It rains. [audio.ogg]|Pigeon: A song. [song.ogg]|Pigeon: It rains.\n\nBelow it. [audio.ogg]|Pigeon: Last."; got != want {
+		t.Errorf("heard %q", got)
+	}
+	if got := w.became(w.ada); got != "audio.ogg: heard, song.ogg: , audio.ogg: heard" || w.ears.asked.Load() != 2 {
+		t.Errorf("%s, after %d", got, w.ears.asked.Load())
+	}
+	if names := w.ears.names.Load(); names != "Ada, Kim" {
+		t.Errorf("with the names %s", names)
+	}
+	if w.content("audio.ogg") != spoken {
+		t.Error("the recording is not kept")
+	}
+	// Given once more it is known.
+	w.pigeon.Again("p1")
+	w.pigeon.Write("p1", from(kim, "Hello?"))
+	w.until("more", func() bool { return strings.HasSuffix(w.heard(w.ada), "Hello?") })
+	if w.ears.asked.Load() != 2 {
+		t.Error("it was sent to the service again")
+	}
+	if strings.Contains(w.log.String(), "rains") {
+		t.Error("the log has what was said")
+	}
+}
+
+func TestAVoiceMessageWithoutWords(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	send := func(want string) {
+		t.Helper()
+		before := w.became(w.ada)
+		w.pigeon.Write("p1", voice(""), from(kim, "Next."))
+		w.passes(time.Second, "it is heard", func() bool { return w.became(w.ada) != before && strings.HasSuffix(w.heard(w.ada), "Next.") })
+		if got := strings.TrimPrefix(strings.TrimPrefix(w.became(w.ada), before), ", "); got != "audio.ogg: "+want {
+			t.Errorf("%s, not %s", got, want)
+		}
+	}
+	w.hears(http.StatusOK, "")
+	send("silent")
+	w.hears(http.StatusUnauthorized, "")
+	send("auth")
+	w.hears(http.StatusServiceUnavailable, "")
+	send("unavailable")
+	w.ears.none.Store(true)
+	send("not_connected")
+	if got := w.heard(w.ada); strings.Count(got, "Pigeon:  [audio.ogg]|Pigeon: Next.") != 4 {
+		t.Errorf("heard %q", got)
+	}
+	if n, sent := w.ears.asked.Load(), w.pigeon.Sent("p1"); n != 4 || len(sent) != 0 {
+		t.Errorf("asked %d times, the user is told %+v", n, sent)
+	}
+}
+
+// A core that is killed while the service listens asks it again, and there is one
+// message.
+func TestKilledWhileItListens(t *testing.T) {
+	for _, platform := range []string{"carrier", "pigeon"} {
+		t.Run(platform, func(t *testing.T) {
+			w := newWorld(t)
+			w.connect(w.ada, platform, "b", &kim)
+			begun := make(chan struct{}, 1)
+			hangs := func(r *http.Request) (int, string) {
+				begun <- struct{}{}
+				<-r.Context().Done()
+				return http.StatusOK, "Too late."
+			}
+			w.ears.hear.Store(&hangs)
+			p := map[string]*imtest.Platform{"carrier": w.carrier, "pigeon": w.pigeon}[platform]
+			p.Write("b", voice(""), from(kim, "Last."))
+			<-begun
+			w.stop()
+			if got := w.heard(w.ada); got != "" {
+				t.Errorf("heard %s", got)
+			}
+			w.hears(http.StatusOK, "It rains.")
+			w.run()
+			w.until("all is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Last.") })
+			if got := w.heard(w.ada); got != p.Called+": It rains. [audio.ogg]|"+p.Called+": Last." {
+				t.Errorf("heard %s", got)
 			}
 		})
 	}

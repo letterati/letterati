@@ -50,6 +50,13 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 			Provider: l.Provider, Model: l.Model, Listed: int32(l.Listed), Said: int32(l.Said), //nolint:gosec // kept in 32 bits
 		})
 	}
+	hearing, err := s.Models.HearingTarget(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if hearing.Provider != "" {
+		res.Usages = append(res.Usages, &letterativ1.Usage{Id: models.Hearing, Provider: hearing.Provider, Model: hearing.Model})
+	}
 	for _, usage := range models.Usages {
 		if t, ok := targets[usage]; ok {
 			res.Usages = append(res.Usages, &letterativ1.Usage{Id: usage, Provider: t.Provider, Model: t.Model})
@@ -202,6 +209,12 @@ func (s *modelService) ListProviderModels(ctx context.Context, req *connect.Requ
 
 func (s *modelService) SetUsage(ctx context.Context, req *connect.Request[letterativ1.SetUsageRequest]) (*connect.Response[letterativ1.SetUsageResponse], error) {
 	u := req.Msg.GetUsage()
+	if u.GetId() == models.Hearing {
+		if err := s.Models.SetHearing(ctx, llm.Target{Provider: u.GetProvider(), Model: u.GetModel()}); err != nil {
+			return nil, modelError(err)
+		}
+		return connect.NewResponse(&letterativ1.SetUsageResponse{}), nil
+	}
 	if err := s.Models.SetTarget(ctx, u.GetId(), llm.Target{Provider: u.GetProvider(), Model: u.GetModel()}); err != nil {
 		return nil, modelError(err)
 	}
@@ -258,7 +271,7 @@ func modelError(err error) error {
 		}
 		return out
 	}
-	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrBackups) {
+	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrDeaf) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrBackups) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, chatgpt.ErrNotCallback) {
