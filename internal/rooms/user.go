@@ -44,9 +44,11 @@ type Said struct {
 	ID   uuid.UUID
 	Text string
 	TZ   string
-	// To are the agents and coding agents it is for, by their own ids; none when
-	// it names nobody.
-	To []uuid.UUID
+	// To are the agents and coding agents it is for, by their own ids. With none it
+	// is for whoever the user speaks to there, unless All says that it is for
+	// everybody.
+	To  []uuid.UUID
+	All bool
 	// Files are sent along, and may be all there is to it.
 	Files []uuid.UUID
 
@@ -103,9 +105,20 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = append(w.to, member)
 		}
 	}
+	if len(m.To) == 0 {
+		w.all = m.All
+		if one := p.recipient(); one != nil && !m.All {
+			w.to = []uuid.UUID{one.ID}
+		}
+	}
+	msg := events.Message{Text: m.Text, Files: sent, Via: m.Via}
+	// Whom it is for is a matter only where there are several.
+	if len(p.others()) > 1 || len(m.To) > 0 {
+		msg.To, msg.All = w.to, w.all
+	}
 	n := events.New{
 		RequestID: request, Kind: events.KindMessage, Conversation: p.ID, Author: w.by,
-		Payload: events.Message{Text: m.Text, To: w.to, Files: sent, Via: m.Via}, At: now, TZ: m.TZ,
+		Payload: msg, At: now, TZ: m.TZ,
 	}
 	if m.Via != nil {
 		// No platform tells where the user is.
@@ -127,7 +140,7 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if coding != nil && coding.Awake {
 		there = append(there, coding.ID)
 	}
-	if len(m.To) > 0 && !p.main {
+	if !w.all {
 		there = slices.DeleteFunc(there, func(one uuid.UUID) bool { return !slices.Contains(w.to, one) })
 	}
 	if w.by == uuid.Nil || len(there) == 0 {
@@ -177,7 +190,9 @@ func (s *Store) change(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p
 // Opening is a room the user opens. The page makes its id, so that one sent
 // twice is one room.
 type Opening struct {
-	ID   uuid.UUID
+	ID uuid.UUID
+	// With are the agents. The user speaks to the first of them, or else to the
+	// coding agent.
 	With []uuid.UUID
 	Text string
 	TZ   string
@@ -255,8 +270,12 @@ func (s *Store) open(ctx context.Context, o Opening, who func(pgx.Tx) ([]Person,
 			}
 			topic = Plain(sent[0].Name, fromText)
 		}
+		var to uuid.UUID
+		if len(o.With) > 0 {
+			to = o.With[0]
+		}
 		now := s.clock.Now()
-		if _, _, err := open(ctx, tx, o.ID, topic, there, now); err != nil {
+		if _, _, err := open(ctx, tx, o.ID, topic, there, to, now); err != nil {
 			return err
 		}
 		return Say(ctx, tx, first, now)
@@ -344,6 +363,86 @@ func (s *Store) Remove(ctx context.Context, room, agent uuid.UUID) error {
 			return err
 		}
 		return p.announce(ctx, tx, events.KindRemoved, events.Member{Member: member}, p.user(), uuid.Nil, now)
+	})
+}
+
+// SpeakTo makes an agent or a coding agent the one the user speaks to in a room
+// from now on when they name nobody. ErrNobody means that it is not there, or away.
+func (s *Store) SpeakTo(ctx context.Context, room, who uuid.UUID) error {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, _ time.Time) error {
+		one := p.here(who)
+		if one == nil {
+			return ErrNobody
+		}
+		return p.speakTo(ctx, tx, one.ID)
+	})
+}
+
+// here is an agent or a coding agent that is there and not away; nil when it is
+// not.
+func (p place) here(who uuid.UUID) *dbq.MembersOfRow {
+	others := p.others()
+	if i := slices.IndexFunc(others, func(m *dbq.MembersOfRow) bool { return m.Who == who && !away(*m) }); i >= 0 {
+		return others[i]
+	}
+	return nil
+}
+
+// Nudge asks an agent or a coding agent in a room to look now at what it has not
+// seen, without saying anything. id is the page's own for it, and it counts once.
+// Nobody else is told. It is as good as a word of the user's: a room that was
+// stopped goes on, and agents are as quick again as at first. But it brings no
+// archived room back, which ErrNobody means as well as that the one is not there or
+// is away.
+//
+// While it has yet to see one, another adds nothing but that it tries again, if
+// something was in its way. In a stopped room it was not going to see the first.
+func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) error {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		q, request := dbq.New(tx), "nudge:"+id.String()
+		if known, err := q.HasEvent(ctx, request); err != nil || known {
+			return err
+		}
+		one := p.here(who)
+		if one == nil || p.ArchivedAt != nil {
+			return ErrNobody
+		}
+		if one.Kind == kindCoding {
+			if err := q.ClearCodingProblem(ctx, one.Who); err != nil {
+				return err
+			}
+		}
+		if p.StoppedAt == nil {
+			nudged, err := q.IsNudged(ctx, one.ID)
+			if err != nil {
+				return err
+			}
+			if nudged && one.Kind == kindAgent {
+				return q.BringWake(ctx, dbq.BringWakeParams{MemberID: one.ID, DueAt: now, Now: now})
+			}
+			if nudged {
+				return nil
+			}
+		}
+		event, _, err := events.Record(ctx, tx, events.New{
+			RequestID: request, Kind: events.KindNudge, Conversation: p.ID, Author: p.user(),
+			Payload: events.Member{Member: one.ID}, At: now, TZ: events.Zone(tz),
+		})
+		if err != nil {
+			return err
+		}
+		if err := q.Reopen(ctx, p.ID); err != nil {
+			return fmt.Errorf("open room %s again: %w", p.ID, err)
+		}
+		if one.Kind == kindCoding {
+			err = events.Hold(ctx, tx, event, one.ID)
+		} else {
+			err = events.Wake(ctx, tx, event, one.ID, now, now)
+		}
+		if err != nil || p.StoppedAt == nil {
+			return err
+		}
+		return events.Resume(ctx, tx, p.ID, now)
 	})
 }
 
@@ -442,9 +541,12 @@ type Room struct {
 	Topic string
 	// Agents are those present, in the order they first came.
 	Agents []Member
-	// Hears is whom the user's words are for that name nobody, an agent or the
-	// coding agent; Nil when they are for everybody.
-	Hears   uuid.UUID
+	// Recipient is whom the user's words are for that name nobody, an agent or the
+	// coding agent.
+	Recipient uuid.UUID
+	// Unseen is how many messages of others each of them has not seen, where there
+	// are any.
+	Unseen  map[uuid.UUID]int
 	Stopped bool
 	Unread  int
 	LastAt  time.Time
@@ -483,8 +585,18 @@ func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
 	if err != nil {
 		return nil, err
 	}
+	unseen, err := q.Unseen(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("what nobody has seen yet: %w", err)
+	}
 	for i := range out {
-		var p place
+		p := place{Conversation: rows[i].Conversation}
+		out[i].Unseen = map[uuid.UUID]int{}
+		for _, u := range unseen {
+			if u.ConversationID == p.ID {
+				out[i].Unseen[u.Who] = int(u.Count)
+			}
+		}
 		for _, m := range there {
 			if m.ConversationID != out[i].ID {
 				continue
@@ -494,8 +606,8 @@ func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
 				out[i].Agents = append(out[i].Agents, Member{ID: m.ID, Agent: m.Who, Problem: m.Problem, StandIn: m.StandIn})
 			}
 		}
-		if one := p.hears(); one != nil {
-			out[i].Hears = one.Who
+		if one := p.recipient(); one != nil {
+			out[i].Recipient = one.Who
 		}
 	}
 	return out, nil

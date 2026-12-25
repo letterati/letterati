@@ -15,7 +15,7 @@ import type { Message as Message$1 } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/conversations.proto.
  */
 export const file_letterati_v1_conversations: GenFile = /*@__PURE__*/
-  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIjwKEUxpc3RFdmVudHNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAMiRwoSTGlzdEV2ZW50c1Jlc3BvbnNlEiMKBmV2ZW50cxgBIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBIMCgRtb3JlGAIgASgIInAKClNheVJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEgoKAmlkGAIgASgJEgwKBHRleHQYAyABKAkSEQoJdGltZV96b25lGAQgASgJEgoKAnRvGAUgAygJEhAKCGZpbGVfaWRzGAYgAygJIg0KC1NheVJlc3BvbnNlIjwKD01hcmtSZWFkUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEAoIZXZlbnRfaWQYAiABKAMiEgoQTWFya1JlYWRSZXNwb25zZSJ5CgRGaWxlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEdHlwZRgDIAEoCRIMCgRzaXplGAQgASgDEg0KBXdpZHRoGAUgASgFEg4KBmhlaWdodBgGIAEoBRINCgVzbWFsbBgHIAEoCBINCgV2b2ljZRgIIAEoCSIVCgVIZWFyZBIMCgR0ZXh0GAEgASgJInUKB01lc3NhZ2USDAoEdGV4dBgBIAEoCRIKCgJ0bxgCIAMoCRIPCgd0b191c2VyGAMgASgIEg8KB3R1cm5faWQYBCABKAkSCwoDdmlhGAUgASgJEiEKBWZpbGVzGAYgAygLMhIubGV0dGVyYXRpLnYxLkZpbGUiJQoEUGFzcxIMCgR0ZXh0GAEgASgJEg8KB3RvX21haW4YAiABKAgiMwoFTmFtZWQSEAoIYWdlbnRfaWQYASABKAkSDAoEZnJvbRgCIAEoCRIKCgJ0bxgDIAEoCSLsAwoFRXZlbnQSCgoCaWQYASABKAMSEAoIYWdlbnRfaWQYAiABKAkSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXRpbWVfem9uZRgEIAEoCRImCgZsZXR0ZXIYBSABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVySAASKAoHbWVzc2FnZRgGIAEoCzIVLmxldHRlcmF0aS52MS5NZXNzYWdlSAASKwoFZGFpbHkYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAASJAoFbmFtZWQYDyABKAsyEy5sZXR0ZXJhdGkudjEuTmFtZWRIABIQCgZwYXVzZWQYEiABKAlIABIRCgdyZXN1bWVkGBMgASgJSAASEAoGcGFydGVkGBAgASgJSAASDQoDbWV0GBEgASgJSAASEAoGam9pbmVkGAkgASgJSAASEQoHcmVtb3ZlZBgKIAEoCUgAEhEKB3JlbmFtZWQYCyABKAlIABIRCgdzdG9wcGVkGAwgASgISAASIgoEcGFzcxgNIAEoCzISLmxldHRlcmF0aS52MS5QYXNzSAASDwoHc2VudF9pZBgHIAEoCRIXCg9jb252ZXJzYXRpb25faWQYCCABKAlCBgoEYm9keTLtAQoTQ29udmVyc2F0aW9uU2VydmljZRJPCgpMaXN0RXZlbnRzEh8ubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXNwb25zZRI6CgNTYXkSGC5sZXR0ZXJhdGkudjEuU2F5UmVxdWVzdBoZLmxldHRlcmF0aS52MS5TYXlSZXNwb25zZRJJCghNYXJrUmVhZBIdLmxldHRlcmF0aS52MS5NYXJrUmVhZFJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuTWFya1JlYWRSZXNwb25zZUK0AQoQY29tLmxldHRlcmF0aS52MUISQ29udmVyc2F0aW9uc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
+  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIjwKEUxpc3RFdmVudHNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAMiRwoSTGlzdEV2ZW50c1Jlc3BvbnNlEiMKBmV2ZW50cxgBIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBIMCgRtb3JlGAIgASgIIoABCgpTYXlSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIKCgJpZBgCIAEoCRIMCgR0ZXh0GAMgASgJEhEKCXRpbWVfem9uZRgEIAEoCRIKCgJ0bxgFIAMoCRIQCghmaWxlX2lkcxgGIAMoCRIOCgZ0b19hbGwYByABKAgiDQoLU2F5UmVzcG9uc2UiPAoPTWFya1JlYWRSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIQCghldmVudF9pZBgCIAEoAyISChBNYXJrUmVhZFJlc3BvbnNlInkKBEZpbGUSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgR0eXBlGAMgASgJEgwKBHNpemUYBCABKAMSDQoFd2lkdGgYBSABKAUSDgoGaGVpZ2h0GAYgASgFEg0KBXNtYWxsGAcgASgIEg0KBXZvaWNlGAggASgJIhUKBUhlYXJkEgwKBHRleHQYASABKAkihQEKB01lc3NhZ2USDAoEdGV4dBgBIAEoCRIKCgJ0bxgCIAMoCRIPCgd0b191c2VyGAMgASgIEg8KB3R1cm5faWQYBCABKAkSCwoDdmlhGAUgASgJEiEKBWZpbGVzGAYgAygLMhIubGV0dGVyYXRpLnYxLkZpbGUSDgoGdG9fYWxsGAcgASgIIiUKBFBhc3MSDAoEdGV4dBgBIAEoCRIPCgd0b19tYWluGAIgASgIIjMKBU5hbWVkEhAKCGFnZW50X2lkGAEgASgJEgwKBGZyb20YAiABKAkSCgoCdG8YAyABKAki/gMKBUV2ZW50EgoKAmlkGAEgASgDEhAKCGFnZW50X2lkGAIgASgJEiYKAmF0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgl0aW1lX3pvbmUYBCABKAkSJgoGbGV0dGVyGAUgASgLMhQubGV0dGVyYXRpLnYxLkxldHRlckgAEigKB21lc3NhZ2UYBiABKAsyFS5sZXR0ZXJhdGkudjEuTWVzc2FnZUgAEisKBWRhaWx5GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAEiQKBW5hbWVkGA8gASgLMhMubGV0dGVyYXRpLnYxLk5hbWVkSAASEAoGcGF1c2VkGBIgASgJSAASEQoHcmVzdW1lZBgTIAEoCUgAEhAKBnBhcnRlZBgQIAEoCUgAEg0KA21ldBgRIAEoCUgAEhAKBmpvaW5lZBgJIAEoCUgAEhEKB3JlbW92ZWQYCiABKAlIABIRCgdyZW5hbWVkGAsgASgJSAASEQoHc3RvcHBlZBgMIAEoCEgAEiIKBHBhc3MYDSABKAsyEi5sZXR0ZXJhdGkudjEuUGFzc0gAEhAKBm51ZGdlZBgUIAEoCUgAEg8KB3NlbnRfaWQYByABKAkSFwoPY29udmVyc2F0aW9uX2lkGAggASgJQgYKBGJvZHky7QEKE0NvbnZlcnNhdGlvblNlcnZpY2USTwoKTGlzdEV2ZW50cxIfLmxldHRlcmF0aS52MS5MaXN0RXZlbnRzUmVxdWVzdBogLmxldHRlcmF0aS52MS5MaXN0RXZlbnRzUmVzcG9uc2USOgoDU2F5EhgubGV0dGVyYXRpLnYxLlNheVJlcXVlc3QaGS5sZXR0ZXJhdGkudjEuU2F5UmVzcG9uc2USSQoITWFya1JlYWQSHS5sZXR0ZXJhdGkudjEuTWFya1JlYWRSZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLk1hcmtSZWFkUmVzcG9uc2VCtAEKEGNvbS5sZXR0ZXJhdGkudjFCEkNvbnZlcnNhdGlvbnNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
 
 /**
  * @generated from message letterati.v1.ListEventsRequest
@@ -95,7 +95,7 @@ export type SayRequest = Message$1<"letterati.v1.SayRequest"> & {
 
   /**
    * The agents and coding agents it is for, by their ids: only they hear it
-   * now. When it names none, it is for whom Room.hears says. Those that are not
+   * now. When it names none, it is for whom Room.recipient says. Those that are not
    * there are left out; it fails when none of them is.
    *
    * @generated from field: repeated string to = 5;
@@ -109,6 +109,13 @@ export type SayRequest = Message$1<"letterati.v1.SayRequest"> & {
    * @generated from field: repeated string file_ids = 6;
    */
   fileIds: string[];
+
+  /**
+   * It is for everybody in the room. Nobody is named then.
+   *
+   * @generated from field: bool to_all = 7;
+   */
+  toAll: boolean;
 };
 
 /**
@@ -263,7 +270,8 @@ export type Message = Message$1<"letterati.v1.Message"> & {
   text: string;
 
   /**
-   * The agents and coding agents it names, by their ids.
+   * The agents and coding agents it is for, by their ids. The user's words have none
+   * where only one was there to hear them.
    *
    * @generated from field: repeated string to = 2;
    */
@@ -296,6 +304,13 @@ export type Message = Message$1<"letterati.v1.Message"> & {
    * @generated from field: repeated letterati.v1.File files = 6;
    */
   files: File[];
+
+  /**
+   * Whether the user said it to everybody in a room with several.
+   *
+   * @generated from field: bool to_all = 7;
+   */
+  toAll: boolean;
 };
 
 /**
@@ -486,6 +501,14 @@ export type Event = Message$1<"letterati.v1.Event"> & {
      */
     value: Pass;
     case: "pass";
+  } | {
+    /**
+     * The agent or the coding agent the user nudged, without a word.
+     *
+     * @generated from field: string nudged = 20;
+     */
+    value: string;
+    case: "nudged";
   } | { case: undefined; value?: undefined };
 
   /**

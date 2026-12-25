@@ -39,6 +39,11 @@ const (
 	RoomServiceInviteProcedure = "/letterati.v1.RoomService/Invite"
 	// RoomServiceRemoveProcedure is the fully-qualified name of the RoomService's Remove RPC.
 	RoomServiceRemoveProcedure = "/letterati.v1.RoomService/Remove"
+	// RoomServiceSetRecipientProcedure is the fully-qualified name of the RoomService's SetRecipient
+	// RPC.
+	RoomServiceSetRecipientProcedure = "/letterati.v1.RoomService/SetRecipient"
+	// RoomServiceNudgeProcedure is the fully-qualified name of the RoomService's Nudge RPC.
+	RoomServiceNudgeProcedure = "/letterati.v1.RoomService/Nudge"
 	// RoomServiceRenameProcedure is the fully-qualified name of the RoomService's Rename RPC.
 	RoomServiceRenameProcedure = "/letterati.v1.RoomService/Rename"
 	// RoomServiceStopProcedure is the fully-qualified name of the RoomService's Stop RPC.
@@ -62,6 +67,15 @@ type RoomServiceClient interface {
 	Invite(context.Context, *connect.Request[v1.InviteRequest]) (*connect.Response[v1.InviteResponse], error)
 	// Remove takes an agent out. Whatever it is doing there ends.
 	Remove(context.Context, *connect.Request[v1.RemoveRequest]) (*connect.Response[v1.RemoveResponse], error)
+	// SetRecipient changes whom the user's words are for when they name nobody. It
+	// fails with FailedPrecondition for one that is not there, is paused, or cannot
+	// hear anything any more.
+	SetRecipient(context.Context, *connect.Request[v1.SetRecipientRequest]) (*connect.Response[v1.SetRecipientResponse], error)
+	// Nudge has an agent or a coding agent look now at what it has not seen. Nobody
+	// else there is told. A room that was stopped goes on. While it has yet to look,
+	// another nudge adds nothing. It fails with FailedPrecondition in an archived
+	// room, and for one that SetRecipient fails for.
+	Nudge(context.Context, *connect.Request[v1.NudgeRequest]) (*connect.Response[v1.NudgeResponse], error)
 	// Rename says what a room is about from now on. It fails with
 	// InvalidArgument for a topic that is empty or longer than 80 characters.
 	Rename(context.Context, *connect.Request[v1.RenameRequest]) (*connect.Response[v1.RenameResponse], error)
@@ -104,6 +118,18 @@ func NewRoomServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(roomServiceMethods.ByName("Remove")),
 			connect.WithClientOptions(opts...),
 		),
+		setRecipient: connect.NewClient[v1.SetRecipientRequest, v1.SetRecipientResponse](
+			httpClient,
+			baseURL+RoomServiceSetRecipientProcedure,
+			connect.WithSchema(roomServiceMethods.ByName("SetRecipient")),
+			connect.WithClientOptions(opts...),
+		),
+		nudge: connect.NewClient[v1.NudgeRequest, v1.NudgeResponse](
+			httpClient,
+			baseURL+RoomServiceNudgeProcedure,
+			connect.WithSchema(roomServiceMethods.ByName("Nudge")),
+			connect.WithClientOptions(opts...),
+		),
 		rename: connect.NewClient[v1.RenameRequest, v1.RenameResponse](
 			httpClient,
 			baseURL+RoomServiceRenameProcedure,
@@ -136,6 +162,8 @@ type roomServiceClient struct {
 	open         *connect.Client[v1.OpenRequest, v1.OpenResponse]
 	invite       *connect.Client[v1.InviteRequest, v1.InviteResponse]
 	remove       *connect.Client[v1.RemoveRequest, v1.RemoveResponse]
+	setRecipient *connect.Client[v1.SetRecipientRequest, v1.SetRecipientResponse]
+	nudge        *connect.Client[v1.NudgeRequest, v1.NudgeResponse]
 	rename       *connect.Client[v1.RenameRequest, v1.RenameResponse]
 	stop         *connect.Client[v1.StopRequest, v1.StopResponse]
 	archive      *connect.Client[v1.ArchiveRequest, v1.ArchiveResponse]
@@ -155,6 +183,16 @@ func (c *roomServiceClient) Invite(ctx context.Context, req *connect.Request[v1.
 // Remove calls letterati.v1.RoomService.Remove.
 func (c *roomServiceClient) Remove(ctx context.Context, req *connect.Request[v1.RemoveRequest]) (*connect.Response[v1.RemoveResponse], error) {
 	return c.remove.CallUnary(ctx, req)
+}
+
+// SetRecipient calls letterati.v1.RoomService.SetRecipient.
+func (c *roomServiceClient) SetRecipient(ctx context.Context, req *connect.Request[v1.SetRecipientRequest]) (*connect.Response[v1.SetRecipientResponse], error) {
+	return c.setRecipient.CallUnary(ctx, req)
+}
+
+// Nudge calls letterati.v1.RoomService.Nudge.
+func (c *roomServiceClient) Nudge(ctx context.Context, req *connect.Request[v1.NudgeRequest]) (*connect.Response[v1.NudgeResponse], error) {
+	return c.nudge.CallUnary(ctx, req)
 }
 
 // Rename calls letterati.v1.RoomService.Rename.
@@ -189,6 +227,15 @@ type RoomServiceHandler interface {
 	Invite(context.Context, *connect.Request[v1.InviteRequest]) (*connect.Response[v1.InviteResponse], error)
 	// Remove takes an agent out. Whatever it is doing there ends.
 	Remove(context.Context, *connect.Request[v1.RemoveRequest]) (*connect.Response[v1.RemoveResponse], error)
+	// SetRecipient changes whom the user's words are for when they name nobody. It
+	// fails with FailedPrecondition for one that is not there, is paused, or cannot
+	// hear anything any more.
+	SetRecipient(context.Context, *connect.Request[v1.SetRecipientRequest]) (*connect.Response[v1.SetRecipientResponse], error)
+	// Nudge has an agent or a coding agent look now at what it has not seen. Nobody
+	// else there is told. A room that was stopped goes on. While it has yet to look,
+	// another nudge adds nothing. It fails with FailedPrecondition in an archived
+	// room, and for one that SetRecipient fails for.
+	Nudge(context.Context, *connect.Request[v1.NudgeRequest]) (*connect.Response[v1.NudgeResponse], error)
 	// Rename says what a room is about from now on. It fails with
 	// InvalidArgument for a topic that is empty or longer than 80 characters.
 	Rename(context.Context, *connect.Request[v1.RenameRequest]) (*connect.Response[v1.RenameResponse], error)
@@ -227,6 +274,18 @@ func NewRoomServiceHandler(svc RoomServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(roomServiceMethods.ByName("Remove")),
 		connect.WithHandlerOptions(opts...),
 	)
+	roomServiceSetRecipientHandler := connect.NewUnaryHandler(
+		RoomServiceSetRecipientProcedure,
+		svc.SetRecipient,
+		connect.WithSchema(roomServiceMethods.ByName("SetRecipient")),
+		connect.WithHandlerOptions(opts...),
+	)
+	roomServiceNudgeHandler := connect.NewUnaryHandler(
+		RoomServiceNudgeProcedure,
+		svc.Nudge,
+		connect.WithSchema(roomServiceMethods.ByName("Nudge")),
+		connect.WithHandlerOptions(opts...),
+	)
 	roomServiceRenameHandler := connect.NewUnaryHandler(
 		RoomServiceRenameProcedure,
 		svc.Rename,
@@ -259,6 +318,10 @@ func NewRoomServiceHandler(svc RoomServiceHandler, opts ...connect.HandlerOption
 			roomServiceInviteHandler.ServeHTTP(w, r)
 		case RoomServiceRemoveProcedure:
 			roomServiceRemoveHandler.ServeHTTP(w, r)
+		case RoomServiceSetRecipientProcedure:
+			roomServiceSetRecipientHandler.ServeHTTP(w, r)
+		case RoomServiceNudgeProcedure:
+			roomServiceNudgeHandler.ServeHTTP(w, r)
 		case RoomServiceRenameProcedure:
 			roomServiceRenameHandler.ServeHTTP(w, r)
 		case RoomServiceStopProcedure:
@@ -286,6 +349,14 @@ func (UnimplementedRoomServiceHandler) Invite(context.Context, *connect.Request[
 
 func (UnimplementedRoomServiceHandler) Remove(context.Context, *connect.Request[v1.RemoveRequest]) (*connect.Response[v1.RemoveResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.Remove is not implemented"))
+}
+
+func (UnimplementedRoomServiceHandler) SetRecipient(context.Context, *connect.Request[v1.SetRecipientRequest]) (*connect.Response[v1.SetRecipientResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.SetRecipient is not implemented"))
+}
+
+func (UnimplementedRoomServiceHandler) Nudge(context.Context, *connect.Request[v1.NudgeRequest]) (*connect.Response[v1.NudgeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.Nudge is not implemented"))
 }
 
 func (UnimplementedRoomServiceHandler) Rename(context.Context, *connect.Request[v1.RenameRequest]) (*connect.Response[v1.RenameResponse], error) {

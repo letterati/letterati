@@ -40,12 +40,14 @@ message SayRequest {
   // The IANA name of the zone it is written in.
   string time_zone = 4;
   // The agents and coding agents it is for, by their ids: only they hear it
-  // now. When it names none, it is for whom Room.hears says. Those that are not
+  // now. When it names none, it is for whom Room.recipient says. Those that are not
   // there are left out; it fails when none of them is.
   repeated string to = 5;
   // The files that go along, by the ids they were given when they were uploaded.
   // With some, the text may be empty.
   repeated string file_ids = 6;
+  // It is for everybody in the room. Nobody is named then.
+  bool to_all = 7;
 }
 
 message SayResponse {}
@@ -85,7 +87,8 @@ message Heard {
 
 message Message {
   string text = 1;
-  // The agents and coding agents it names, by their ids.
+  // The agents and coding agents it is for, by their ids. The user's words have none
+  // where only one was there to hear them.
   repeated string to = 2;
   // Whether it names the user.
   bool to_user = 3;
@@ -96,6 +99,8 @@ message Message {
   // arrived there IMService.ListUndelivered tells.
   string via = 5;
   repeated File files = 6;
+  // Whether the user said it to everybody in a room with several.
+  bool to_all = 7;
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.
@@ -144,6 +149,8 @@ message Event {
     // The user stopped the room; always true.
     bool stopped = 12;
     Pass pass = 13;
+    // The agent or the coding agent the user nudged, without a word.
+    string nudged = 20;
   }
   // What the page that sent it gave as its id; empty when it is not a message
   // from the user.
