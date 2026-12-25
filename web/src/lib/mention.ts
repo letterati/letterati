@@ -7,6 +7,8 @@ export interface Person {
   hue?: number
   /** Stands for its name in the portrait, instead of the first letter. */
   mark?: ReactNode
+  /** They are neither an agent nor the user, and what they typed is no Markdown. */
+  other?: boolean
 }
 
 /** What stands behind an @ that is being written. */

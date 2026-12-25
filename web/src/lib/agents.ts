@@ -42,6 +42,10 @@ export const write = (letter: Parameters<typeof api.writeFirstLetter>[0]) =>
 export const setModel = (agentId: string, model: Draft["model"]) =>
   known(() => api.setModel({ agentId, model }))
 
+/** Gives an agent another model for private chats with others, or none again. */
+export const setOutsideModel = (agentId: string, model: Draft["model"]) =>
+  known(() => api.setModel({ agentId, model, outside: true }))
+
 /** Gives an agent backups of its own, which may be none, or without a list those of
  * all agents again. */
 export const setOwnBackups = (agentId: string, list?: Target[]) =>

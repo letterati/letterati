@@ -12,13 +12,14 @@ import {
   useState,
 } from "react"
 
-import { setModel, setOwnBackups, useAgents } from "@/lib/agents"
+import { setModel, setOutsideModel, setOwnBackups, useAgents } from "@/lib/agents"
 import type { Draft } from "@/lib/draft"
 import {
   api,
   briefly,
   chooseChat,
   chooseHearing,
+  chooseOutside,
   chooseSearch,
   written,
   isCompatible,
@@ -83,6 +84,7 @@ export function ModelSettings() {
             {connected && (
               <CommonBackups list={data.backups?.models ?? []} main={chatOf(data.usages)} />
             )}
+            {connected && <OutsideModel />}
             {connected && <SearchModel />}
             {connected && <HearingModel />}
             <Offers />
@@ -371,10 +373,36 @@ export function AgentModel({ agent }: { agent: Agent }) {
           label={<label htmlFor={id}>{m.models_model()}</label>}
         />
         {data && <AgentBackups agent={agent} main={agent.model ?? chatOf(data.usages)} />}
+        {data && <OutsideModel agent={agent} />}
         {error && !data && <Why reason={{ text: m.models_failed() }} />}
         <Offers />
       </div>
     </Card>
+  )
+}
+
+/** Chooses the model for private chats with others: that of all agents, or an agent's
+ * own. */
+function OutsideModel({ agent }: { agent?: Agent }) {
+  const id = useId()
+  const { data } = useModels()
+  const named = useNamed()
+  const chosen = data?.usages.find((u) => u.id === "outside")
+  const otherwise = m.models_outside_same()
+  return (
+    <div className="grid gap-2">
+      <ModelPicker
+        id={id}
+        own={
+          agent
+            ? { model: agent.outsideModel, choose: (to) => setOutsideModel(agent.id, to) }
+            : { model: chosen, choose: chooseOutside }
+        }
+        unset={agent && chosen ? m.models_default_is({ model: named(chosen).label }) : otherwise}
+        label={<label htmlFor={id}>{m.models_outside()}</label>}
+      />
+      {!agent && <p className="caption text-muted-foreground">{m.models_outside_note()}</p>}
+    </div>
   )
 }
 
@@ -674,8 +702,9 @@ function Lengths({ provider }: { provider: string }) {
   const { data } = useModels()
   const used = [
     data && chatOf(data.usages),
+    data?.usages.find((u) => u.id === "outside"),
     ...(data?.backups?.models ?? []),
-    ...(useAgents() ?? []).flatMap((a) => [a.model, ...(a.backups?.models ?? [])]),
+    ...(useAgents() ?? []).flatMap((a) => [a.model, a.outsideModel, ...(a.backups?.models ?? [])]),
   ].flatMap((to) => (to?.provider === provider ? [to.model] : []))
   if (used.length === 0) return null
   return (
