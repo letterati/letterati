@@ -168,7 +168,7 @@ const history = `-- name: History :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2)
-  AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = $3::uuid)
+  AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program') OR m.person_id = $3::uuid)
   AND ($4::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> $4
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4 AND d.state <> 'unheard'))
 ORDER BY e.id DESC
@@ -189,8 +189,8 @@ type HistoryRow struct {
 }
 
 // What happened in a conversation before an event, the latest first; before
-// is 0 for the end. What another agent told itself or was reminded of, and how
-// its commands ended, is not for this one. With missed_by it is only what was said
+// is 0 for the end. What another agent told itself, was reminded of or heard from
+// a program, and how its commands ended, is not for this one. With missed_by it is only what was said
 // without that member, or was not handed to it because the user had said goodbye.
 func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow, error) {
 	rows, err := q.db.Query(ctx, history,

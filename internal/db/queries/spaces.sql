@@ -260,3 +260,23 @@ FROM space_log l
 JOIN members m ON m.id = l.member_id
 JOIN conversations c ON c.id = m.conversation_id
 WHERE l.id = @id;
+
+-- name: AgentsIn :many
+-- Who may use a Space, with what they go by there.
+SELECT p.id, p.name, COALESCE(a.handle, '')::text AS handle, a.language, a.main_conversation_id, (a.goodbye_at IS NOT NULL)::boolean AS parting, s.name AS space
+FROM space_grants g
+JOIN spaces s ON s.id = g.space_id
+JOIN agents a ON a.person_id = g.agent_id
+JOIN persons p ON p.id = g.agent_id
+WHERE g.space_id = @space_id
+ORDER BY p.created_at, p.id;
+
+-- name: PresentIn :one
+-- An agent as a member of a conversation that it is in now.
+SELECT m.id AS member_id, (c.archived_at IS NOT NULL)::boolean AS archived
+FROM members m JOIN conversations c ON c.id = m.conversation_id
+WHERE m.conversation_id = @conversation_id AND m.person_id = @person_id::uuid AND m.left_at IS NULL;
+
+-- name: AnyLanguage :one
+-- The one that agents read, for whoever is none of them; all have the same.
+SELECT COALESCE((SELECT language FROM agents LIMIT 1), 'en')::text;

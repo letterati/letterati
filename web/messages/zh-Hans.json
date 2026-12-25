@@ -875,6 +875,7 @@
   "timeline_why_daily": "每日唤醒",
   "timeline_why_pass": "来自另一个对话",
   "timeline_why_command": "命令结束",
+  "timeline_why_program": "程序",
   "timeline_why_turn": "{name}停止工作",
   "timeline_why_joined": "加入聊天室",
   "timeline_why_stopped": "停止",

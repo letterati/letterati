@@ -8,6 +8,7 @@ For everyone who changes this repository, people and coding agents alike.
 | --- | --- |
 | `cmd/letterati` | The entry point of the core and the keeper: `serve`, `keeper`, `login-code`, `version` |
 | `cmd/letterati-spaced` | The daemon on an agent's machine; the core carries it and puts it there |
+| `internal/command` | Answers `letterati`, the command that agents and their programs have in a Space: finds out who calls, and has each subcommand done |
 | `internal/config` | Configuration from a TOML file and flags |
 | `internal/agents` | Who there is: the user, the agents, and the first letter that makes one |
 | `internal/auth` | One-time login codes and Web UI sessions |
@@ -25,7 +26,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/memory` | What an agent keeps for itself, a list and documents, and the search of what was said |
 | `internal/models` | Which providers are connected, and which model serves which use, by default and for an agent |
 | `internal/presence` | Whether the user is at a page, as the pages report it, and which page makes a sound; kept in memory |
-| `internal/prompt` | Every word the core says to a model, in each language, in `text/` |
+| `internal/prompt` | Every word the core says to a model, in each language, in `text/`; `help` has what the command `letterati` says by itself on a machine |
 | `internal/reminders` | What agents want to be woken for, and when, and the daily one that each has from the start |
 | `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room |
 | `internal/rpcapi` | The Web UI's Connect API; the only package that knows its generated types |
@@ -81,7 +82,8 @@ mise run ci         # everything, before every commit
 - What an agent does in a Space goes through `space.Manager.As`, which checks every call. Without a grant the answer is that there is no such Space; keep it from telling more.
 - What is left to do on a machine is in the database before anything counts on it: the core, the daemon and the line between them may go away at any moment.
 - `internal/space` alone speaks the daemon's protocol, `proto/letterati/space/`. It is not the pages' API, and neither package uses the other's types.
-- An old and a new daemon meet on one machine, with commands of the old one still running. What they share, the protocol and the files in `~/.letterati`, is only ever added to. So is what `letterati-spaced mcp`, which a coding agent's program keeps running, says to the daemon: `proto/letterati/space/mcp/`.
+- An old and a new daemon meet on one machine, with commands of the old one still running. What they share, the protocol and the files in `~/.letterati`, is only ever added to. So is what `letterati-spaced mcp`, which a coding agent's program keeps running, and the command `letterati` say to the daemon: `proto/letterati/space/mcp/`.
+- A new subcommand of `letterati` is a row in `subcommands` and its words in `internal/prompt/help/text/`; what the core does for it is a `command.Handler`. Who calls is said by a handle or a name, which any program there can say of any agent: it tells agents apart and does not shut them off from each other, so whatever a handler gives one agent of a Space, the others there can get as well.
 - The daemon is not trusted: agents have the run of its machine. Bound and clean what it says, and send it no secret of the core's. A coding agent's credential is made to be there, and gives no more than its one room.
 - What is the user's own there, such as a coding agent, goes through `space.Manager.ForUser`. It is in no agent's log and in no Space that an agent has to itself. The one exception is a coding agent that an agent brought into its own Space: the worker reaches it through `ForCoding`, which asks on every call whether it may still work there. That is decided in one place, the function `coding_shut` in the database, and no call of the pages gets there.
 - The core has no way to Docker, which would be one to all of the host. It asks the keeper, by a Space's id and nothing else: what a container is made of, the keeper alone decides, and it touches only what has its labels. Add no parameter there that says more.
