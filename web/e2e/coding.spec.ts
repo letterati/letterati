@@ -570,10 +570,12 @@ test("the coding agent is named directly, on a phone too", async ({ page, browse
   await box(page).fill("Ferney alone hears this.")
   await box(page).press("Enter")
   await expect(log(page).getByText("Ferney alone hears this.")).toBeVisible()
-  const before = await turns(page).count()
   await log(page).getByRole("button", { name: "Nudge Codex" }).last().dblclick()
   await expect(log(page).getByText("You nudged Codex")).toBeVisible()
-  await expect(turns(page)).toHaveCount(before + 1)
+  // With nothing that it is to do, the program repeats what it was told.
+  await expect(
+    log(page).getByText(/^heard: .*Ferney alone hears this\..*The user nudged you now/),
+  ).toBeVisible()
   await expect(addressed(page, "Ferney")).toBeVisible()
 
   // There is one way to stop, for both of them.

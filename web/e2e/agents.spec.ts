@@ -325,7 +325,7 @@ test("where three are, one chooses whom one speaks to", async ({ page }) => {
     await page.getByLabel("Its name").fill(name)
     await page.getByText("Give it a machine of its own").click()
     await button(page, "Send").click()
-    await expect(box(page)).toBeVisible()
+    await expect(page.getByRole("textbox", { name: "Letter" })).toBeHidden()
     /* oxlint-enable no-await-in-loop */
   }
 
