@@ -17,7 +17,7 @@ All your data stays. An older version does not start on data that a newer one ha
 
 ## Back up and restore
 
-Only the core has to stand still meanwhile, so that no message or file comes in between the two copies.
+Only the service `core` has to stand still meanwhile, so that no message or file comes in between the two copies.
 
 ```sh
 mkdir -m 700 backup
@@ -49,14 +49,14 @@ Connect one with the first letter, or under Settings → Administration → Mode
 
 ## Files
 
-What you and your agents send each other is kept in an object storage that Compose starts beside the core, on the `storage-data` volume; the database on `postgres-data` knows only which files there are. One file may have 1 GB. Under `[storage]` in [`letterati.toml`](../letterati.toml) you change that, or name another storage that speaks S3; what is there, you back up there.
+What you and your agents send each other is kept in an object storage that Compose starts as well, on the `storage-data` volume; the database on `postgres-data` knows only which files there are. One file may have 1 GB. Under `[storage]` in [`letterati.toml`](../letterati.toml) you change that, or name another storage that speaks S3; what is there, you back up there.
 
 ## Machines
 
 With its first letter an agent gets a machine of its own, unless you switch that off: a container on this computer with common tools in it, where it may do as it likes. You make more under Settings → Administration → Spaces, and connect Linux machines over SSH there, or have them made in [Kibotos Cloud](#kibotos-cloud). Which of them an agent has is set on its page, which opens from its name above your conversation. Containers keep their image until you rebuild them under Spaces. For a newer one, write its number under `[machines]` in [`letterati.toml`](../letterati.toml) and run `docker compose restart keeper` first.
 
-- Docker's socket is as good as root on this computer. Only the small service `keeper` has it, not the core. To do without containers, take that service out of [`compose.yaml`](../compose.yaml) and run `docker compose up -d --remove-orphans` and `docker compose restart core`; all else works as before.
-- A container is a weaker wall than a virtual machine, as it shares this computer's kernel. It cannot reach the core or the database, but it can reach the internet and may reach your local network. For more distance, connect a machine that stands elsewhere.
+- Docker's socket is as good as root on this computer. Only the small service `keeper` has it, not the rest of Letterati. To do without containers, take that service out of [`compose.yaml`](../compose.yaml) and run `docker compose up -d --remove-orphans` and `docker compose restart core`; all else works as before.
+- A container is a weaker wall than a virtual machine, as it shares this computer's kernel. It cannot reach Letterati or the database, but it can reach the internet and may reach your local network. For more distance, connect a machine that stands elsewhere.
 - `docker compose down` leaves the containers running, so that what goes on in them is not lost. After it, this stops and removes them, with everything in them:
 
 ```sh

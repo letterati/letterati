@@ -426,8 +426,8 @@ func TestAMachineThatIsBeingPrepared(t *testing.T) {
 	t.Parallel()
 	place := spacetools.Place{Name: "Atelier", Own: true, Default: true, Preparing: true}
 	for l, want := range map[string][3]string{
-		"en":      {"It was still being prepared when you woke", "“Atelier” is still being prepared", "a note from the core, not something Kim said]\nThe Space “(Atelier)” was made anew. Its home directory is as it was."},
-		"zh-Hans": {"你醒来时它还在准备", "「Atelier」还在准备", "核心的说明，不是Kim说的话]\nSpace「(Atelier)」重建过了。家目录还是原来的样子"},
+		"en":      {"It was still being prepared when you woke", "“Atelier” is still being prepared", "a note from Letterati, not something Kim said]\nThe Space “(Atelier)” was made anew. Its home directory is as it was."},
+		"zh-Hans": {"你醒来时它还在准备", "「Atelier」还在准备", "Letterati 的说明，不是Kim说的话]\nSpace「(Atelier)」重建过了。家目录还是原来的样子"},
 	} {
 		v := Voice{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{place}}
 		if got := v.Say("system"); !strings.Contains(got, want[0]) {

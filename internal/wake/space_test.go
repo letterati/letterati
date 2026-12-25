@@ -225,7 +225,7 @@ func TestACommandInARoom(t *testing.T) {
 	w.passed()
 	w.ended()
 	got := all(latest(w.asked("Ada")))
-	if !strings.Contains(got, "Nobody knows whether it runs: the core stopped in between, or your work in this room was ended") ||
+	if !strings.Contains(got, "Nobody knows whether it runs: Letterati stopped in between, or your work in this room was ended") ||
 		!strings.Contains(got, "\nStopped after ") || strings.Count(got, "\nCommand: touch slow-runs") != 1 || strings.Count(got, "\nCommand: touch waits-runs") != 1 {
 		t.Errorf("Ada sees %s", got)
 	}
@@ -352,7 +352,7 @@ func TestACoreStopsWhileACallWaits(t *testing.T) {
 		return strings.HasSuffix(w.talk(home), "Kim: Build it.|Ada: It is built.")
 	})
 	w.ended()
-	if got := all(latest(w.asked("Ada"))); strings.Count(got, "Nobody knows whether it runs: the core stopped in between, or you were paused, or you two said goodbye. Its id is ") != 1 || strings.Count(got, "Ended with exit code 0") != 1 {
+	if got := all(latest(w.asked("Ada"))); strings.Count(got, "Nobody knows whether it runs: Letterati stopped in between, or you were paused, or you two said goodbye. Its id is ") != 1 || strings.Count(got, "Ended with exit code 0") != 1 {
 		t.Errorf("she sees %s", got)
 	}
 }

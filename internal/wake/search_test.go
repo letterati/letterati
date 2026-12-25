@@ -157,7 +157,7 @@ func TestACoreIsKilledDuringASearch(t *testing.T) {
 	w.run()
 	w.until("it speaks", func() bool { return w.said() == "I found nothing." })
 	w.rested()
-	if got := last(w.asked[1]); !strings.HasPrefix(got, "Nothing came of this search: the core stopped in between, or ") {
+	if got := last(w.asked[1]); !strings.HasPrefix(got, "Nothing came of this search: Letterati stopped in between, or ") {
 		t.Errorf("told %q", got)
 	}
 }
@@ -194,7 +194,7 @@ func TestARoomIsStoppedDuringASearch(t *testing.T) {
 	if got := h.talk(room); got != "Kim: Why?|Kim stopped|Kim: Never mind." {
 		t.Errorf("they said %s", got)
 	}
-	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "Nothing came of this search: the core stopped, or your work in this room was ended in between.") {
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "Nothing came of this search: Letterati stopped, or your work in this room was ended in between.") {
 		t.Errorf("she sees %s", got)
 	}
 }
