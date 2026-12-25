@@ -768,7 +768,7 @@
   "agent_version_you": "第 {version} 版，你写的",
   "agent_version_self": "第 {version} 版，它自己写的",
   "agent_pause": "暂停",
-  "agent_pause_text": "暂停期间什么都不会叫醒{name}，它的一切都留着。",
+  "agent_pause_text": "暂停期间什么都不会唤醒{name}，它的一切都留着。",
   "agent_pause_ask": "{name}会马上停下手里的事，正在运行的命令也会结束。这期间找它的，都等到它继续。",
   "agent_pause_not": "先不",
   "agent_paused": "已暂停",
