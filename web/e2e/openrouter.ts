@@ -14,8 +14,9 @@ export type Step =
 
 /** Speaks as much of OpenRouter's API as the core asks for. The model does
  * the steps in turn, and has nothing more to say once they are done. A model
- * may have steps of its own, to tell apart agents that are awake at once. */
-export async function openRouter() {
+ * may have steps of its own, to tell apart agents that are awake at once. Other
+ * servers speak the same way, with other models. */
+export async function openRouter(birds = ["swift-1", "swift-2"]) {
   const steps: Step[] = []
   const own = new Map<string, Step[]>()
   /** What the model was shown last, as it was sent. */
@@ -28,7 +29,7 @@ export async function openRouter() {
     }
     req.resume()
     res.writeHead(200, { "content-type": "application/json" })
-    const models = ["swift-1", "swift-2"].map((id) => ({
+    const models = birds.map((id) => ({
       id: `birds/${id}`,
       name: id,
       supported_parameters: ["tools"],

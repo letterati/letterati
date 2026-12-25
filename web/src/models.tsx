@@ -112,11 +112,13 @@ const chatOf = (usages: GetModelsResponse["usages"]) => usages.find((u) => u.id 
 /** The backups of all agents that have none of their own. */
 function CommonBackups({ list, main }: { list: Target[]; main?: Target }) {
   return (
-    <section aria-label={m.backups_title()} className="grid gap-2">
+    <div className="grid gap-2">
       <State of={main} line={list} main={main} />
-      <h2 className="ui flex min-h-8 items-center">{m.backups_title()}</h2>
-      <Backups list={list} main={main} save={setBackups} />
-    </section>
+      <section aria-label={m.backups_title()} className="grid gap-2">
+        <h2 className="ui flex min-h-8 items-center">{m.backups_title()}</h2>
+        <Backups list={list} main={main} save={setBackups} />
+      </section>
+    </div>
   )
 }
 
@@ -144,40 +146,42 @@ function AgentBackups({ agent, main }: { agent: Agent; main?: Target }) {
   }
 
   return (
-    <section aria-labelledby={id} className="grid gap-2">
+    <div className="grid gap-2">
       <State of={main} line={agent.backups ? list : common} main={main} />
-      <div className="ui flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 id={id} className="ui">
-          {m.backups_title()}
-        </h2>
-        <ToggleGroup
-          aria-labelledby={id}
-          variant="outline"
-          className="flex-wrap"
-          value={[is]}
-          onValueChange={([next]) => choose(next)}
-        >
-          <ToggleGroupItem value="same" className="max-md:h-11">
-            {m.backups_same()}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="own" className="max-md:h-11">
-            {m.backups_own()}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="none" className="max-md:h-11">
-            {m.backups_none()}
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
-      {is === "same" && (
-        <p className="caption wrap-anywhere text-muted-foreground">
-          {common.map((of) => named(of).label).join(m.list_separator()) || m.agent_none()}
-        </p>
-      )}
-      {is === "own" && (
-        <Backups list={list} main={main} save={(to) => setOwnBackups(agent.id, to)} />
-      )}
-      {set.error && <Why reason={reason(set.error) ?? { text: m.models_failed() }} />}
-    </section>
+      <section aria-labelledby={id} className="grid gap-2">
+        <div className="ui flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2 id={id} className="ui">
+            {m.backups_title()}
+          </h2>
+          <ToggleGroup
+            aria-labelledby={id}
+            variant="outline"
+            className="flex-wrap"
+            value={[is]}
+            onValueChange={([next]) => choose(next)}
+          >
+            <ToggleGroupItem value="same" className="max-md:h-11">
+              {m.backups_same()}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="own" className="max-md:h-11">
+              {m.backups_own()}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="none" className="max-md:h-11">
+              {m.backups_none()}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+        {is === "same" && (
+          <p className="caption wrap-anywhere text-muted-foreground">
+            {common.map((of) => named(of).label).join(m.list_separator()) || m.agent_none()}
+          </p>
+        )}
+        {is === "own" && (
+          <Backups list={list} main={main} save={(to) => setOwnBackups(agent.id, to)} />
+        )}
+        {set.error && <Why reason={reason(set.error) ?? { text: m.models_failed() }} />}
+      </section>
+    </div>
   )
 }
 
