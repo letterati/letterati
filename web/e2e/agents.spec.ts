@@ -126,7 +126,10 @@ test("one pauses one of two, and has it go on", async ({ page }) => {
   await page.getByRole("button", { name: /^Who is here/ }).click()
   const dialog = page.getByRole("dialog")
   await expect(
-    dialog.getByRole("listitem").filter({ hasText: "Voltaire" }).getByText("Paused", { exact: true }),
+    dialog
+      .getByRole("listitem")
+      .filter({ hasText: "Voltaire" })
+      .getByText("Paused", { exact: true }),
   ).toBeVisible()
   await button(page, "Remove Ferney").click()
   await button(page, "Remove Ferney").click()
