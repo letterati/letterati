@@ -8,7 +8,7 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
 import { Composer } from "@/composer"
-import { Conversation, Replaced, Trouble } from "@/conversation"
+import { Conversation, Trouble } from "@/conversation"
 import { Until } from "@/elapsed"
 import { personOf } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
@@ -32,11 +32,6 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
   const stuck = members.flatMap(({ agentId, problem, workingSince }) =>
     problem && !workingSince ? [{ id: agentId, name: who(agentId).name, problem }] : [],
   )
-  const replaced = members.flatMap(({ agentId, problem, standIn }) =>
-    standIn && !problem && !archived && !agents.find((a) => a.id === agentId)?.dormantSince
-      ? [{ id: agentId, name: who(agentId).name, standIn }]
-      : [],
-  )
   const away = agents.filter((a) => a.dormantSince && members.some((p) => p.agentId === a.id))
   let status: ReactNode = null
   if (archived) status = m.room_is_archived()
@@ -53,7 +48,7 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
           : m.room_rests()}
       </Until>
     )
-  return { who, present, working, next, stuck, replaced, status }
+  return { who, present, working, next, stuck, status }
 }
 
 /** The conversation with several agents, of whom one speaks at a time. */
@@ -67,11 +62,7 @@ export function RoomTalk({
   agents: Agent[]
 }) {
   const { id, topic, members } = room
-  const { who, present, working, next, stuck, replaced, status } = useMembers(
-    room,
-    agents,
-    archived,
-  )
+  const { who, present, working, next, stuck, status } = useMembers(room, agents, archived)
   const people = members.map((p) => who(p.agentId))
 
   return (
@@ -93,12 +84,7 @@ export function RoomTalk({
         </>
       }
       status={status}
-      trouble={
-        <>
-          <Trouble of={stuck} />
-          <Replaced of={replaced} />
-        </>
-      }
+      trouble={<Trouble of={stuck} />}
     >
       <Composer
         draft={`rooms/${id}`}

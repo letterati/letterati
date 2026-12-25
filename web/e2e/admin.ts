@@ -1,5 +1,7 @@
 import { expect, type Page } from "@playwright/test"
 
+import { ask } from "./ears"
+
 /** Opens the page of an agent, from the side of the administration. */
 export async function administer(page: Page, name: string) {
   await page.goto("/admin")
@@ -8,13 +10,42 @@ export async function administer(page: Page, name: string) {
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
 }
 
-/** Gives an agent a model of its own on its page. */
-export async function giveModel(page: Page, name: string, model: string) {
+/** The list of models for a use, on the page of all or on an agent's. */
+export function modelsFor(page: Page, use: "Conversations" | "Web search" | "Voice to text") {
+  const list = page.getByRole("region", { name: use, exact: true })
+  const adder = list.getByRole("combobox", { name: "Add a model" })
+  const rows = list.getByRole("listitem")
+  return {
+    list,
+    rows,
+    adder,
+    press: (name: string) => list.getByRole("button", { name, exact: true }),
+    /** Adds one by its name, as the last. */
+    async add(name: string) {
+      await adder.fill(name)
+      await page.getByRole("option", { name, exact: true }).click()
+      await expect(rows.last()).toContainText(name)
+    },
+  }
+}
+
+/** Gives an agent one model of its own to talk with, of those that openRouter has, or
+ * without a name the default ones, and opens its page. */
+export async function giveModel(page: Page, name: string, model?: string) {
   await administer(page, name)
-  const choice = page.getByRole("combobox", { name: "Model", exact: true })
-  await choice.click()
-  await page.getByRole("option", { name: model, exact: true }).click()
-  await expect(choice).toHaveValue(model)
+  const agentId = new URL(page.url()).pathname.split("/").at(-1)!
+  await ask(page, "SetModels", {
+    agentId,
+    usage: "chat",
+    list: model && { models: [{ provider: "openrouter", model: `birds/${model}` }] },
+  })
+  const { list, rows } = modelsFor(page, "Conversations")
+  if (model) await expect(rows).toHaveText([new RegExp(model)])
+  else
+    await expect(list.getByRole("button", { name: "Default" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
 }
 
 // The button that sends off the form of a machine reached over SSH. The card of Kibotos Cloud on

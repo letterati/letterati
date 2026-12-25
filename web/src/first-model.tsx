@@ -3,21 +3,24 @@ import { KeyRound } from "lucide-react"
 
 import type { Draft } from "@/lib/draft"
 import {
+  chooseChat,
   chooseFirst,
-  type Model,
+  listOf,
   providerName,
   type Reason,
+  type Target,
   tryModel,
   useModels,
 } from "@/lib/models"
-import { ChatGPT, Compatible, Key, ModelPicker, Offers, Why } from "@/models"
+import { ModelPicker, Offers, useNamed, Why } from "@/models"
 import { m } from "@/paraglide/messages"
+import { ChatGPT, Compatible, Key } from "@/providers"
 import { Button } from "@/ui/button"
 import { FieldLabel } from "@/ui/field"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 interface OwnModel {
-  /** Whether the agent may have a model of its own; the default is chosen
+  /** Whether the agent may have a model of its own; what is chosen is everyone's
    * otherwise. */
   allowed: boolean
   model?: Draft["model"]
@@ -31,7 +34,7 @@ export function useOwnModel(chosen: Draft["model"], allowed: boolean): OwnModel 
   const { data } = useModels()
   const there = data?.providers.some((p) => p.connected && p.id === chosen?.provider)
   const model = allowed && there ? chosen : undefined
-  return { allowed, model, ready: !!model || !!data?.usages.some((u) => u.id === "chat") }
+  return { allowed, model, ready: !!model || listOf(data, "chat").length > 0 }
 }
 
 /** The model, under the first letter. It is worded as plainly as the settings
@@ -62,6 +65,8 @@ export function FirstModel({
   const [other, setOther] = useState(false)
   const [naming, setNaming] = useState(false)
   const { allowed, ready } = own
+  const named = useNamed()
+  const [byDefault] = listOf(data, "chat")
   const wants = !!trouble || (held && !ready)
   const connected = data?.providers.filter((p) => p.connected).map((p) => p.id) ?? []
   const offering = !!data && (connected.length === 0 || other)
@@ -86,9 +91,9 @@ export function FirstModel({
     (provider: string) => {
       setWay(undefined)
       setOther(false)
-      const alone = (to: Model) => chooses.current({ provider: to.provider, model: to.id })
+      const alone = (to: Target) => chooses.current(to)
       // Should it not answer now, the picker still shows what is used.
-      chooseFirst(provider, allowed ? alone : undefined).catch(() => {})
+      chooseFirst(provider, allowed ? alone : chooseChat).catch(() => {})
     },
     [allowed],
   )
@@ -114,17 +119,19 @@ export function FirstModel({
       {error && !data && <p className="ui text-stuck">{m.models_failed()}</p>}
       <ModelPicker
         id={id}
-        own={
+        chosen={allowed ? own.model : byDefault}
+        unset={
           allowed
-            ? {
-                model: own.model,
-                async choose(to) {
-                  if (to) await tryModel(to)
-                  choose(to)
-                },
-              }
+            ? byDefault
+              ? m.models_default_is({ model: named(byDefault).label })
+              : m.models_default_none()
             : undefined
         }
+        choose={async (to) => {
+          if (!allowed) return to && chooseChat(to)
+          if (to) await tryModel(to)
+          choose(to)
+        }}
         label={
           connected.length > 0 ? (
             <label htmlFor={id} className={wants ? "text-waiting" : "text-muted-foreground"}>

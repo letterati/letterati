@@ -3,9 +3,10 @@ import type { AddressInfo } from "node:net"
 
 import { expect, test } from "@playwright/test"
 
+import { modelsFor } from "./admin"
 import { computer } from "./computer"
 
-// There is one choice of model in the core.
+// There is one set of lists in the core, and each test leaves it empty.
 test.describe.configure({ mode: "serial" })
 
 // Refused requests are errors in the console too, so this looks only for what
@@ -44,7 +45,8 @@ test("an API key is checked, gives a model to choose from, and can be removed", 
   page,
 }) => {
   await page.goto("/admin/models")
-  await expect(page.getByText("Connect a provider first")).toBeVisible()
+  await page.getByRole("link", { name: "Connect a provider first" }).click()
+  await expect(page).toHaveURL("/admin/providers")
   const row = page.getByRole("group", { name: "OpenAI", exact: true })
   await row.getByRole("button", { name: "Connect" }).click()
   await expect(row.getByLabel("API key")).toBeFocused()
@@ -63,19 +65,38 @@ test("an API key is checked, gives a model to choose from, and can be removed", 
   await row.getByLabel("API key").fill("good")
   await row.getByRole("button", { name: "Connect" }).click()
   await expect(row.getByText("Connected")).toBeVisible()
-  const chat = page.getByRole("combobox", { name: "Default" })
-  await expect(chat).toHaveValue(/swift/)
+  await expect(row.getByText("API key, billed by use")).toBeVisible()
+  await expect(row.getByText("Used for: Conversations, Voice to text")).toBeVisible()
 
-  await chat.fill("2")
-  await page.getByRole("option", { name: "swift-2" }).click()
-  await expect(chat).toHaveValue("swift-2")
+  // The first one it suggests is there to talk with. Another comes behind it, and takes
+  // its place once that is taken out.
+  await page.goto("/admin/models")
+  const { rows, adder, press, add } = modelsFor(page, "Conversations")
+  await expect(rows).toHaveText([/swift/])
+  await adder.click()
+  await expect(page.getByRole("option")).toHaveText(["swift-2"])
+  await page.keyboard.press("Escape")
+  await add("swift-2")
+  await expect(adder).toHaveValue("")
+  await press("Remove swift-1").click()
+  await expect(rows).toHaveText([/swift-2OpenAI/])
+  // Without any there would be nobody to talk with.
+  await expect(press("Remove swift-2")).toHaveCount(0)
   await page.reload()
-  await expect(chat).toHaveValue("swift-2")
+  await expect(rows).toHaveText([/swift-2OpenAI/])
 
+  await page.goto("/admin/providers")
   await row.getByRole("button", { name: "Disconnect" }).click()
+  await expect(
+    row.getByText("Its models are taken out of these lists: Conversations, Voice to text."),
+  ).toBeVisible()
+  await expect(row.getByText("No default model to talk with is left.")).toBeVisible()
   await row.getByRole("button", { name: "Keep it" }).click()
   await row.getByRole("button", { name: "Disconnect" }).click()
   await row.getByRole("button", { name: "Disconnect OpenAI" }).click()
+  await expect(row.getByRole("button", { name: "Connect" })).toBeVisible()
+  await expect(row.getByText("Used for")).toHaveCount(0)
+  await page.goto("/admin/models")
   await expect(page.getByText("Connect a provider first")).toBeVisible()
 })
 
@@ -83,7 +104,7 @@ test("a compatible provider is given by its address, and its model by its name",
   page,
 }) => {
   const { url: at, load, close } = await computer()
-  await page.goto("/admin/models")
+  await page.goto("/admin/providers")
   const add = page.getByRole("group", { name: "OpenAI-compatible API" })
   await add.getByRole("button", { name: "Connect" }).click()
   const name = "Provider name"
@@ -101,37 +122,40 @@ test("a compatible provider is given by its address, and its model by its name",
   await expect(row.getByText(at)).toBeVisible()
 
   // Nothing is chosen by itself, and one that calls no tools is not chosen.
-  const chat = page.getByRole("combobox", { name: "Default" })
-  await expect(chat).toHaveValue("")
+  await expect(row.getByText("Not used")).toBeVisible()
+  await page.goto("/admin/models")
+  const { rows, adder: chat } = modelsFor(page, "Conversations")
+  await expect(rows).toHaveCount(0)
   await expect(page.getByText("My computer has no list of its models")).toBeVisible()
   await chat.fill("mute:2b")
   await page.getByRole("option", { name: "mute:2b" }).click()
   await expect(page.getByText("This model did not call a tool")).toBeVisible()
-  await expect(chat).toHaveValue("")
+  await expect(rows).toHaveCount(0)
   await chat.fill("swift:7b")
   await chat.press("Enter")
   await expect(page.getByText("Trying whether swift:7b can call tools")).toBeVisible()
   load()
   await expect(page.getByText("Trying whether")).toBeHidden()
+  await expect(rows).toHaveText([/swift:7bMy computer/])
   await page.reload()
-  await expect(chat).toHaveValue("swift:7b")
+  await expect(rows).toHaveText([/swift:7bMy computer/])
 
-  // Another name takes the place of the one that is chosen, or is given up again.
+  // Another name may be given up again.
   await chat.fill("mute:2b")
   await expect(page.getByRole("option")).toHaveText(["mute:2b"])
-  await expect(chat).toHaveValue("mute:2b")
   await chat.press("Escape")
-  await expect(chat).toHaveValue("swift:7b")
+  await expect(chat).toHaveValue("")
 
+  await page.goto("/admin/providers")
   await row.getByRole("button", { name: "Change" }).click()
   await row.getByLabel(name).fill("The rack")
   await row.getByRole("button", { name: "Save" }).click()
   const renamed = page.getByRole("group", { name: "The rack" })
   await expect(renamed.getByText("Connected")).toBeVisible()
-  await expect(chat).toHaveValue("swift:7b")
+  await expect(renamed.getByText("Used for: Conversations")).toBeVisible()
   await renamed.getByRole("button", { name: "Disconnect" }).click()
   await renamed.getByRole("button", { name: "Disconnect The rack" }).click()
-  await expect(page.getByText("Connect a provider first")).toBeVisible()
+  await expect(renamed).toHaveCount(0)
   close()
 })
 
@@ -143,7 +167,7 @@ test("how much a model takes is for the user to say where its provider does not"
     { id: "long", context_length: 1_000_000 },
     { id: "tiny", max_model_len: 8_192 },
   ])
-  await page.goto("/admin/models")
+  await page.goto("/admin/providers")
   const add = page.getByRole("group", { name: "OpenAI-compatible API" })
   await add.getByRole("button", { name: "Connect" }).click()
   await add.getByLabel("Provider name").fill("The rack")
@@ -153,11 +177,19 @@ test("how much a model takes is for the user to say where its provider does not"
 
   // Only those in use are asked about.
   const row = page.getByRole("group", { name: "The rack" })
-  const chat = page.getByRole("combobox", { name: "Default" })
+  const { rows, adder, press } = modelsFor(page, "Conversations")
   const length = row.getByLabel("Context length")
-  const choose = async (model: string) => {
-    await chat.fill(model)
+  /** Has this one alone to talk with, and goes back to its provider. */
+  const choose = async (model: string, before?: string) => {
+    await page.goto("/admin/models")
+    await adder.fill(model)
     await page.getByRole("option", { name: model }).click()
+    await expect(rows.last()).toContainText(model)
+    if (before) {
+      await press(`Remove ${before}`).click()
+      await expect(rows).toHaveCount(1)
+    }
+    await page.goto("/admin/providers")
   }
   /** Does something that has the length kept, and waits until it is. */
   const keeps = async (act: () => Promise<void>) => {
@@ -181,28 +213,31 @@ test("how much a model takes is for the user to say where its provider does not"
   await expect(length).toHaveValue("65536")
 
   // Each model has its own, and one that takes too little is not chosen.
-  await choose("long")
+  await choose("long", "plain")
   await expect(length).toHaveAttribute("placeholder", "1,000,000")
   await expect(length).toHaveValue("")
   await expect(length).toHaveAccessibleName("Context length long")
   await length.fill("200000")
   await keeps(() => length.blur())
-  await choose("tiny")
+  await page.goto("/admin/models")
+  await adder.fill("tiny")
+  await page.getByRole("option", { name: "tiny" }).click()
   await expect(page.getByText("The rack says this model takes fewer than 32,000")).toBeVisible()
   await page.reload()
-  await expect(chat).toHaveValue("long")
+  await expect(rows).toHaveText([/long/])
+  await page.goto("/admin/providers")
   await expect(length).toHaveValue("200000")
   await length.fill("")
   await keeps(() => length.blur())
   await page.reload()
   await expect(length).toHaveAttribute("placeholder", "1,000,000")
   await expect(length).toHaveValue("")
-  await choose("plain")
+  await choose("plain", "long")
   await expect(length).toHaveValue("65536")
 
   await row.getByRole("button", { name: "Disconnect" }).click()
   await row.getByRole("button", { name: "Disconnect The rack" }).click()
-  await expect(page.getByText("Connect a provider first")).toBeVisible()
+  await expect(row).toHaveCount(0)
   await expect(length).toHaveCount(0)
   close()
 })
@@ -240,17 +275,18 @@ test("a letter waits while a compatible provider is connected beside it", async 
     .poll(() => letters)
     .toEqual([expect.objectContaining({ letter: { to: "Ferney", text: "Hello." } })])
 
-  await page.goto("/admin/models")
+  await page.goto("/admin/providers")
   const row = page.getByRole("group", { name: "My computer" })
+  await expect(row.getByText("Used for: Conversations")).toBeVisible()
   await row.getByRole("button", { name: "Disconnect" }).click()
   await row.getByRole("button", { name: "Disconnect My computer" }).click()
-  await expect(page.getByText("Connect a provider first")).toBeVisible()
+  await expect(row).toHaveCount(0)
   await page.evaluate(() => localStorage.removeItem("letterati.letters"))
   close()
 })
 
 test("what searches the web is chosen among the models that can", async ({ page }) => {
-  await page.goto("/admin/models")
+  await page.goto("/admin/providers")
   const connect = async (name: string) => {
     const row = page.getByRole("group", { name, exact: true })
     await row.getByRole("button", { name: "Connect" }).click()
@@ -260,28 +296,29 @@ test("what searches the web is chosen among the models that can", async ({ page 
     await expect(row.getByText("Connected")).toBeVisible()
   }
   await connect("Anthropic")
+  await page.goto("/admin/models")
   await expect(page.getByText("No connected provider can search the web")).toBeVisible()
+  await page.goto("/admin/providers")
   await connect("OpenAI")
-  const search = page.getByRole("combobox", { name: "Search" })
-  await expect(search).toHaveValue("Each agent’s own model")
-  await expect(page.getByText("Each search is one more call to a model")).toBeVisible()
-  await search.click()
+  await page.goto("/admin/models")
+  const { list, rows, adder, add, press } = modelsFor(page, "Web search")
+  await expect(rows).toHaveCount(0)
+  await expect(list.getByText("Agents search with the first model they talk with")).toBeVisible()
+  await adder.click()
   // Those of the other provider cannot, and are not there to choose.
-  await expect(page.getByRole("option")).toHaveText([
-    "Each agent’s own model",
-    "swift-1",
-    "swift-2",
-  ])
-  await page.getByRole("option", { name: "swift-2" }).click()
-  await expect(search).toHaveValue("swift-2")
+  await expect(page.getByRole("option")).toHaveText(["swift-1", "swift-2"])
+  await page.keyboard.press("Escape")
+  await add("swift-2")
+  await expect(list.getByText("Each search is one more call to a model")).toBeVisible()
+  await add("swift-1")
   await page.reload()
-  await expect(search).toHaveValue("swift-2")
-  await search.click()
-  await page.getByRole("option", { name: "Each agent’s own model" }).click()
-  await expect(search).toHaveValue("Each agent’s own model")
-  await page.reload()
-  await expect(search).toHaveValue("Each agent’s own model")
+  await expect(rows).toHaveText([/swift-2OpenAI/, /swift-1OpenAI/])
+  await press("Remove swift-2").click()
+  await press("Remove swift-1").click()
+  await expect(rows).toHaveCount(0)
+  await expect(list.getByText("Agents search with the first model they talk with")).toBeVisible()
 
+  await page.goto("/admin/providers")
   const disconnect = async (name: string) => {
     const row = page.getByRole("group", { name, exact: true })
     await row.getByRole("button", { name: "Disconnect" }).click()
@@ -290,7 +327,6 @@ test("what searches the web is chosen among the models that can", async ({ page 
   }
   await disconnect("Anthropic")
   await disconnect("OpenAI")
-  await expect(page.getByText("Connect a provider first")).toBeVisible()
 })
 
 test("ChatGPT is authorized on its own page, or with the address pasted", async ({
@@ -298,7 +334,7 @@ test("ChatGPT is authorized on its own page, or with the address pasted", async 
   context,
 }) => {
   await context.route("https://auth.openai.com/**", (route) => route.fulfill({ body: "ChatGPT" }))
-  await page.goto("/admin/models")
+  await page.goto("/admin/providers")
   const row = page.getByRole("group", { name: "ChatGPT" })
   await row.getByRole("button", { name: "Connect" }).click()
   await expect(row.getByText("in the background")).toBeVisible()

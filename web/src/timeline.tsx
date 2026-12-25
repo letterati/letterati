@@ -634,14 +634,12 @@ const Cost = ({
     <span className="wrap-anywhere">
       {providerName(provider)} · {plain(model)}
     </span>
-    {absent && (
+    {absent?.model && (
       <span className="wrap-anywhere">
-        {absent.model
-          ? m.timeline_instead({
-              model: `${providerName(absent.provider)} · ${plain(absent.model)}`,
-              why: briefly(absent.why),
-            })
-          : m.timeline_none_chosen()}
+        {m.timeline_instead({
+          model: `${providerName(absent.provider)} · ${plain(absent.model)}`,
+          why: briefly(absent.why),
+        })}
       </span>
     )}
     <Time of={entry} />

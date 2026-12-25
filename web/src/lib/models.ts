@@ -5,8 +5,9 @@ import { QueryClient, useMutation, useQueries, useQuery } from "@tanstack/react-
 import { transport } from "@/lib/core"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
-  type Backup,
+  type ChosenModel,
   type GetModelsResponse,
   type ModelProblem,
   ModelProblem_Kind,
@@ -79,34 +80,63 @@ export const model = (provider: string, id: string, name = id, searches = false)
   searches,
 })
 
-export const chooseChat = (to: Model) =>
-  api.setUsage({ usage: { id: "chat", provider: to.provider, model: to.id } })
+/** Which model of which provider: all there is to know of one in use. */
+export type Target = Pick<ChosenModel, "provider" | "model">
 
-/** Chooses what searches the web for agents; without a model, each one's own does,
- * if it can. */
-export const chooseSearch = (to?: { provider: string; model: string }) =>
-  api.setUsage({ usage: { id: "search", ...to } })
+export const same = (a?: Target, b?: Target) => a?.provider === b?.provider && a?.model === b?.model
+
+/** What models are for: to talk with, to search the web with, and to turn the user's
+ * recordings into words. */
+export type Use = "chat" | "search" | "hearing"
+
+export const purpose = (use: Use) =>
+  ({ chat: m.use_chat, search: m.use_search, hearing: m.use_hearing })[use]()
+
+/** How many a list may have. The core takes no more. */
+export const mostModels = 6
+
+/** The models that everyone has for a use who has none of their own. */
+export const listOf = (all: GetModelsResponse | undefined, use: Use): Target[] =>
+  all?.[use]?.models ?? []
+
+/** Sets the default list for a use, or an agent's own. Without a list an agent has the
+ * default one again. */
+export const setModels = (use: Use, list?: Target[], agentId?: string) =>
+  api.setModels({
+    usage: use,
+    agentId,
+    list: list && { models: list.map(({ provider, model: of }) => ({ provider, model: of })) },
+  })
+
+/** Has everyone talk with a model first who has no models of their own. It comes in
+ * place of the one that was first until now. */
+export const chooseChat = (to: Target) =>
+  setModels("chat", [
+    to,
+    ...listOf(told(), "chat")
+      .slice(1)
+      .filter((of) => !same(of, to)),
+  ])
 
 /** Which of a provider's models turns recordings into words. The core knows the same
  * ones; a compatible provider's the user has to know. */
 export const transcriber = (provider: string) =>
   ({ gemini: "gemini-transcribe-1", openai: "gpt-transcribe" })[provider]
 
-/** Chooses what turns the user's recordings into words; without a model, nothing
- * does. */
-export const chooseHearing = (to?: { provider: string; model: string }) =>
-  api.setUsage({ usage: { id: "hearing", ...to } })
-
-/** Which model of which provider: all there is to know of one in use. */
-export type Target = Pick<Backup, "provider" | "model">
-
-export const same = (a?: Target, b?: Target) => a?.provider === b?.provider && a?.model === b?.model
-
-/** How many may stand behind the one that is asked first. The core takes no more. */
-export const mostBackups = 5
-
-/** Sets the backups of all agents. */
-export const setBackups = (models: Target[]) => api.setBackups({ backups: { models } })
+/** What a provider is used for, by default and by agents with models of their own. */
+export function usesOf(provider: string, all: GetModelsResponse, agents: Agent[]) {
+  const has = (list?: Target[]) => !!list?.some((of) => of.provider === provider)
+  return [
+    ...(["chat", "search", "hearing"] as const)
+      .filter((use) => has(listOf(all, use)))
+      .map((use) => ({ use, agent: undefined })),
+    ...agents.flatMap((agent) =>
+      (["chat", "search"] as const)
+        .filter((use) => has(agent[use]?.models))
+        .map((use) => ({ use, agent })),
+    ),
+  ]
+}
 
 export interface Trouble {
   kind: ModelProblem_Kind
@@ -123,8 +153,9 @@ const lasting = new Set([
   ModelProblem_Kind.NO_MODEL,
 ])
 
-/** What is wrong with a model now, as far as the core knows. What passes by itself
- * may well be over once the time is up that it is not asked for. */
+/** What is wrong with a model now, as far as the core knows, or without one with all of
+ * a provider's. What passes by itself may well be over once the time is up that it is
+ * not asked for. */
 export function troubleOf(of: Target, all: GetModelsResponse): Trouble | undefined {
   if (!all.providers.find((p) => p.id === of.provider)?.connected)
     return { kind: ModelProblem_Kind.NOT_CONNECTED, stuck: true }
@@ -157,12 +188,9 @@ const offered = async (provider: string, signal?: AbortSignal) => {
 }
 
 /** Chooses what a provider suggests. */
-export async function chooseFirst(
-  provider: string,
-  choose: (model: Model) => unknown = chooseChat,
-) {
+export async function chooseFirst(provider: string, choose: (model: Target) => unknown) {
   const [first] = await offered(provider)
-  if (first) await choose(first)
+  if (first) await choose({ provider, model: first.id })
   await queries.invalidateQueries({ queryKey: settings })
 }
 

@@ -3,8 +3,8 @@ import { createClient } from "@connectrpc/connect"
 import { type Agent, AgentService } from "@rpc/letterati/v1/agents_pb"
 
 import { listen, transport } from "./core"
-import { type Draft, settleDrafts } from "./draft"
-import { api as models, type Target } from "./models"
+import { settleDrafts } from "./draft"
+import { setModels, type Target, type Use } from "./models"
 import { keep, recall } from "./preference"
 import { store } from "./store"
 import { settleWords } from "./words"
@@ -38,14 +38,9 @@ async function known(act: () => Promise<unknown>) {
 export const write = (letter: Parameters<typeof api.writeFirstLetter>[0]) =>
   known(() => api.writeFirstLetter(letter))
 
-/** Gives an agent a model of its own, or the default again. */
-export const setModel = (agentId: string, model: Draft["model"]) =>
-  known(() => api.setModel({ agentId, model }))
-
-/** Gives an agent backups of its own, which may be none, or without a list those of
- * all agents again. */
-export const setOwnBackups = (agentId: string, list?: Target[]) =>
-  known(() => models.setBackups({ agentId, backups: list && { models: list } }))
+/** Gives an agent models of its own for a use, or without a list the default ones. */
+export const setOwnModels = (agentId: string, use: Use, list?: Target[]) =>
+  known(() => setModels(use, list, agentId))
 
 /** Makes an agent somebody else, from a version of it on. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))

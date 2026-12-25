@@ -2,6 +2,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf"
 import { timestampFromMs } from "@bufbuild/protobuf/wkt"
 import { expect, test, vi } from "vitest"
 
+import { AgentSchema } from "@rpc/letterati/v1/agents_pb"
 import {
   GetModelsResponseSchema,
   type ModelOutageSchema,
@@ -9,7 +10,7 @@ import {
 } from "@rpc/letterati/v1/models_pb"
 
 vi.mock("./core", () => ({ listen: () => {}, transport: {} }))
-const { servesNow, troubleOf } = await import("./models")
+const { servesNow, troubleOf, usesOf } = await import("./models")
 
 const swift = { provider: "openrouter", model: "swift" }
 const wren = { provider: "openrouter", model: "wren" }
@@ -51,4 +52,27 @@ test("what passes by itself may be over once its time is up, and the rest is not
   // What the user has to do is told before what they can only wait for.
   const both = known(outage(Kind.UNAVAILABLE, "swift", 5_000), outage(Kind.AUTH, ""))
   expect(troubleOf(swift, both)?.kind).toBe(Kind.AUTH)
+})
+
+test("what a provider is used for follows from the lists", () => {
+  const all = create(GetModelsResponseSchema, {
+    chat: { models: [swift, owl] },
+    search: { models: [] },
+    hearing: { models: [{ provider: "gemini", model: "ears" }] },
+  })
+  const ada = create(AgentSchema, { name: "Ada", chat: { models: [wren] }, search: { models: [] } })
+  const noor = create(AgentSchema, { name: "Noor", search: { models: [swift, owl] } })
+  const uses = (provider: string) =>
+    usesOf(provider, all, [ada, noor]).map(({ use, agent }) => [use, agent?.name])
+  expect(uses("openrouter")).toEqual([
+    ["chat", undefined],
+    ["chat", "Ada"],
+    ["search", "Noor"],
+  ])
+  expect(uses("gemini")).toEqual([
+    ["chat", undefined],
+    ["hearing", undefined],
+    ["search", "Noor"],
+  ])
+  expect(uses("openai")).toEqual([])
 })

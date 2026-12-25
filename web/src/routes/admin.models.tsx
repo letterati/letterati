@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
 import { useCore } from "@/lib/core"
-import { ModelSettings } from "@/models"
+import { DefaultModels } from "@/models"
 import { Page } from "@/page"
 import { m } from "@/paraglide/messages"
 
@@ -11,7 +11,7 @@ function Models() {
   const { state } = useCore()
   return (
     <Page title={m.models_title()} back="/admin">
-      {state === "connected" && <ModelSettings />}
+      {state === "connected" && <DefaultModels />}
     </Page>
   )
 }

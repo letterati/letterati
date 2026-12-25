@@ -9,7 +9,7 @@ import { Asks } from "@/coding-asks"
 import { SettingsLine } from "@/coding-settings"
 import { Steps } from "@/coding-steps"
 import { Composer } from "@/composer"
-import { Conversation, Replaced, Trouble as Stuck, type Work } from "@/conversation"
+import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
 import { Elapsed } from "@/elapsed"
 import {
   api,
@@ -65,7 +65,7 @@ export function CodingRoom({
   const people = faces(room, agents)
   const several = people.length > 1
   const { who: agent, ...rest } = useMembers(room, agents, archived)
-  const { present, working, next, stuck, replaced, status } = rest
+  const { present, working, next, stuck, status } = rest
   const anybody = (of: string) => (of === coding.id ? who : agent(of))
   // Whom the words are for that name nobody.
   const hears = anybody(room.hears || coding.id)
@@ -142,7 +142,6 @@ export function CodingRoom({
       trouble={
         <>
           <Stuck of={stuck} />
-          <Replaced of={replaced} />
           {request && (
             <Asks
               key={request.id}

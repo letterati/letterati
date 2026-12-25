@@ -17,7 +17,7 @@ import {
 
 import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
 import { type Undelivered, Undelivered_Reason as Reason } from "@rpc/letterati/v1/im_pb"
-import type { ModelProblem, StandIn } from "@rpc/letterati/v1/models_pb"
+import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
 import { Elapsed, Late } from "@/elapsed"
 import { Files } from "@/files"
@@ -27,14 +27,13 @@ import { api, useAgents } from "@/lib/agents"
 import { platformName, useUndelivered } from "@/lib/im"
 import { type Line, lines, turnOf, viaOf } from "@/lib/lines"
 import type { Person } from "@/lib/mention"
-import { explain, isAboutModel, providerName, useModels } from "@/lib/models"
+import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
 import { type Turns, weave } from "@/lib/weave"
 import { clockIn, when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { Why } from "@/models"
-import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
 import { ReadToHere } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
@@ -189,11 +188,13 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
   const [busy, setBusy] = useState(false)
   const agents = useAgents()
   if (of.length === 0) return null
-  // Another model for one of them is chosen on its page, if it is not the
-  // default that is of no use.
+  // Another model for one of them is chosen on its page, if it is not one of the
+  // default ones that is of no use.
   const own = of.flatMap(({ id, problem }) =>
-    isAboutModel(problem) ? (agents?.filter((a) => a.id === id && a.model) ?? []) : [],
+    isAboutModel(problem) ? (agents?.filter((a) => a.id === id && a.chat) ?? []) : [],
   )
+  // What is up with a provider, whatever the model, is seen to where it is connected.
+  const theirs = of.some(({ problem }) => problem.provider && !isAboutModel(problem))
   async function again() {
     setBusy(true)
     // Should the core not hear it, the agent tries again on its own.
@@ -224,10 +225,10 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
         ))}
         {own.length < of.length && (
           <Link
-            to="/admin/models"
+            to={theirs ? "/admin/providers" : "/admin/models"}
             className={cn(buttonVariants({ variant: "ghost" }), "max-md:h-11")}
           >
-            {m.models_title()}
+            {theirs ? m.providers_title() : m.models_title()}
           </Link>
         )}
         <Button
@@ -241,42 +242,6 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
       </div>
     </div>
   )
-}
-
-/** Whose model needs the user while a backup answers for it: what is wrong, and what
- * their words go to instead. Those with whom it is the same share a line. */
-export function Replaced({ of }: { of: { id: string; name?: string; standIn: StandIn }[] }) {
-  const agents = useAgents()
-  // The names of the providers come with the models.
-  useModels()
-  const alike = Map.groupBy(of, ({ standIn: s }) =>
-    [s.provider, s.model, s.for, s.problem?.provider, s.problem?.kind].join("\n"),
-  )
-  return [...alike].map(([key, all]) => {
-    const { provider, model, for: main, problem } = all[0]!.standIn
-    const why = problem ? explain(problem).text : ""
-    const now = `${providerName(provider)} · ${plain(model)}`
-    const text = main ? m.stand_in({ why, model: plain(main), now }) : m.stand_in_none({ why, now })
-    const names = all.flatMap(({ name }) => name || []).join(m.list_separator())
-    const own =
-      problem && isAboutModel(problem) && all.length === 1
-        ? agents?.find((a) => a.id === all[0]!.id && a.model)
-        : undefined
-    const link = cn(buttonVariants({ variant: "ghost" }), "max-w-full max-md:h-11")
-    return (
-      <Note key={key} text={names ? m.stand_in_for({ names, text }) : text}>
-        {own ? (
-          <Link to="/admin/agents/$agentId" params={{ agentId: own.id }} className={link}>
-            <span className="truncate">{m.chat_model_of({ name: own.name })}</span>
-          </Link>
-        ) : (
-          <Link to="/admin/models" className={link}>
-            {m.models_title()}
-          </Link>
-        )}
-      </Note>
-    )
-  })
 }
 
 function Said({
@@ -420,8 +385,8 @@ function Said({
 
 /** Something nobody said: who came and went, what the room is about now or an
  * agent is called, whom the user has paused or had go on, has parted from or met
- * again, when an agent wakes by itself, and what one took from here to its own
- * conversation or the other way. */
+ * again, when an agent wakes by itself, which model answers it from here on, and what
+ * one took from here to its own conversation or the other way. */
 function Happened({
   line: { event, by },
   who,
@@ -474,6 +439,14 @@ function Happened({
         return m.room_removed({ name: who(body.value).name })
       case "renamed":
         return m.room_renamed({ topic: body.value })
+      case "replaced": {
+        const { model, problem, by: now } = body.value
+        return m.model_replaced({
+          model: plain(model),
+          why: problem ? briefly(problem.kind) : m.why_failed(),
+          now: plain(now),
+        })
+      }
       case "stopped":
         return work ? m.coding_was_stopped() : m.room_was_stopped()
       default:

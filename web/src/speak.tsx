@@ -121,7 +121,7 @@ const press = "max-md:size-11 pointer-coarse:size-11"
  * turns recordings into words. */
 export function Microphone({ of: { now, record } }: { of: Speaking }) {
   const { data } = useModels()
-  if (!now && !data?.usages.some((u) => u.id === "hearing")) return null
+  if (!now && !data?.hearing?.models.length) return null
   const recording = now?.at === "recording"
   return (
     <>
