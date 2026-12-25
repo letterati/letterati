@@ -5,6 +5,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { AgentPage } from "@/agent-page"
 import { Fold } from "@/fold"
 import { transport } from "@/lib/core"
+import { Article } from "@/markdown"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import { type Memory, MemoryService } from "@rpc/letterati/v1/memory_pb"
@@ -72,7 +73,9 @@ function Kept({ agentId }: { agentId: string }) {
 
 const Text = ({ of, blank = m.memory_blank() }: { of: Memory; blank?: string }) =>
   of.text ? (
-    <p className="ui px-4.5 py-3.5 wrap-anywhere whitespace-pre-wrap">{of.text}</p>
+    <div className="px-4.5 py-3.5">
+      <Article>{of.text}</Article>
+    </div>
   ) : (
     <p className="ui px-4.5 py-3.5 text-muted-foreground">{blank}</p>
   )
