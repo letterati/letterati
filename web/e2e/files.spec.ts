@@ -272,8 +272,13 @@ test("a coding agent finds a file on its machine, and sends one", async ({ page 
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
   await page.getByRole("button", { name: /^Where it works/ }).click()
-  await page.getByRole("combobox", { name: "Directory" }).fill("~/code/garden")
-  await page.getByRole("button", { name: /^Where it works/ }).click()
+  const directory = page.getByRole("combobox", { name: "Directory" })
+  await directory.fill("~/code/garden")
+  // The first closes what is offered while one types.
+  await expect(async () => {
+    await page.keyboard.press("Escape")
+    await expect(directory).toBeHidden({ timeout: 500 })
+  }).toPass()
   await choose(page, text("seeds.txt", "Poppies."))
   await expect(going(page)).toHaveText(/seeds\.txt0\.1 kB/)
   await box(page).fill(

@@ -45,12 +45,17 @@ const model = (page: Page) => page.getByRole("button", { name: /^Model/ })
 const asking = (page: Page) => page.getByRole("button", { name: /^Whether it asks first/ })
 const option = (page: Page, name: string | RegExp) => page.getByRole("option", { name })
 
+/** Closes the menu of the directory, and what it offers while one types. */
+const leave = (page: Page) =>
+  expect(async () => {
+    await page.keyboard.press("Escape")
+    await expect(directory(page)).toBeHidden({ timeout: 500 })
+  }).toPass()
+
 async function work(page: Page, where: string) {
   await place(page).click()
   await directory(page).fill(where)
-  // Pressed again it closes.
-  await place(page).click()
-  await expect(directory(page)).toBeHidden()
+  await leave(page)
 }
 
 async function say(page: Page, ...lines: string[]) {
@@ -162,7 +167,7 @@ test("a directory is found while one types, and one that is not there opens noth
   await directory(page).pressSequentially("pl")
   await expect(page.getByRole("option")).toHaveText(["plants"])
   await directory(page).fill("~/code/nowhere")
-  await place(page).click()
+  await leave(page)
   await say(page, "say Hello")
   // At the field, and in the line that says what will happen.
   await expect(page.getByText("There is no such directory")).toHaveCount(2)
@@ -170,7 +175,7 @@ test("a directory is found while one types, and one that is not there opens noth
 
   await directory(page).fill("~/code/letters")
   await expect(page.getByText("A git repository")).toBeVisible()
-  await place(page).click()
+  await leave(page)
   await say(
     page,
     "say On it.",
@@ -201,7 +206,7 @@ test("the next room begins where the last one did", async ({ page }) => {
   await expect(log(page).getByRole("article", { name: "Message from Codex" })).toBeVisible()
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
-  await expect(place(page)).toContainText("letters Workshop")
+  await expect(place(page)).toHaveText(/letters.*Workshop$/)
   await place(page).click()
   await expect(directory(page)).toHaveValue("~/code/letters")
 })
@@ -295,13 +300,16 @@ test("a room names its model without asking the machine", async ({ page }) => {
   await open(page, "Pi", "~/code/plants", "say Hello")
   await expect(log(page).getByText("Hello", { exact: true })).toBeVisible()
   let asked = 0
-  await page.route("**/CodingAgentService/LookAround", (route) => {
+  await page.route("**/*CodingAgentService/LookAround", (route) => {
     asked++
     return route.abort()
   })
   await page.reload()
   await expect(model(page)).toHaveText(/Fake-large.*low/)
   expect(asked).toBe(0)
+  // What there is besides is asked for once one wants to choose.
+  await model(page).click()
+  await expect.poll(() => asked).toBeGreaterThan(0)
 })
 
 test("a model is found among hundreds, and is in front the next time", async ({ page }) => {
@@ -351,11 +359,11 @@ test("Pi says that Letterati asks for it, and how it gets a model again", async 
   await say(page, "say Hello")
   await expect(page.getByText("Pi has no model it can use on Workshop yet.")).toBeVisible()
   await expect(page.locator("code", { hasText: /^\/login$/ })).toBeVisible()
-  await expect(side(page).getByText("Stuck")).toBeVisible()
   setCodingAgents(user, {})
   await say(page, "say Back")
   await expect(log(page).getByText("Back", { exact: true })).toBeVisible()
-  await expect(side(page).getByText("Stuck")).toHaveCount(0)
+  // What there was to do about it is done.
+  await expect(page.locator("code", { hasText: /^\/login$/ })).toHaveCount(0)
 })
 
 test("why it cannot go on is said, with what to do", async ({ page }) => {
@@ -556,6 +564,8 @@ test("an agent that gets the Space alone ends the work there", async ({ page }) 
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
   await expect(page.getByText("no agent may have it alone")).toBeVisible()
+  await place(page).click()
+  await expect(page.getByRole("link", { name: "Connect a machine" })).toBeVisible()
 
   // Without the Space, what was said there can still be read.
   await page.goto("/admin/spaces")

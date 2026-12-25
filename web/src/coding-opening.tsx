@@ -18,6 +18,7 @@ import { short, whole } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import { isGone } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
+import { SpaceState } from "@rpc/letterati/v1/spaces_pb"
 
 /** What the page that opens a room needs for a coding agent. */
 export interface CodingOpening {
@@ -46,7 +47,7 @@ export function useCodingOpening(
   const place = usePlace(vendor)
   if (!vendor) return undefined
   const who = vendors[vendor]!
-  const { space, ready, standing } = place
+  const { spaces, space, ready, standing } = place
   const settings = place.settings ?? asConfigured
 
   const directory = place.directory.trim()
@@ -60,7 +61,15 @@ export function useCodingOpening(
 
   let where: ReactNode = m.coding_directory_none()
   if (wrong) where = wrong
-  else if (!space) where = m.coding_choose_space()
+  else if (!space)
+    // Where there is none to choose, why not is the thing to say.
+    where = !spaces
+      ? m.coding_choose_space()
+      : spaces.length === 0
+        ? m.coding_no_space()
+        : spaces.some((s) => s.state === SpaceState.CONNECTED)
+          ? m.coding_choose_space()
+          : m.coding_none_connected()
   else if (standing && !standing.failure && !ready)
     where = (
       <>
