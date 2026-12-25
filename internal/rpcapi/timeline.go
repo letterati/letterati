@@ -306,7 +306,7 @@ func occasion(e *events.Event) letterativ1.Occasion {
 		return letterativ1.Occasion_OCCASION_GOODBYE
 	case events.KindMet:
 		return letterativ1.Occasion_OCCASION_MET
-	case events.KindIM, events.KindRebuilt, events.KindChanged:
+	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindForward:
 		return letterativ1.Occasion_OCCASION_SELF
 	}
 	return letterativ1.Occasion_OCCASION_ROOM

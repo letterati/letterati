@@ -16,6 +16,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/forward"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
@@ -48,10 +49,12 @@ type Options struct {
 	Coding *codingagent.Host
 	Runner *wake.Runner
 	Spaces *space.Manager
-	Files  *files.Store
-	Skills *skills.Store
-	IM     *im.Service
-	Speech *speech.Service
+	// Forwards are the links to what is in the Spaces.
+	Forwards *forward.Service
+	Files    *files.Store
+	Skills   *skills.Store
+	IM       *im.Service
+	Speech   *speech.Service
 	// Telegram checks the bots that are to be connected.
 	Telegram *telegram.Telegram
 	// Lark are the codes that are scanned to make a bot there.
@@ -80,6 +83,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewConversationServiceHandler(&conversationService{o}, with))
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
 	mux.Handle(letterativ1connect.NewCodingAgentServiceHandler(&codingAgentService{o}, with))
+	mux.Handle(letterativ1connect.NewForwardServiceHandler(&forwardService{o}, with))
 	mux.Handle(letterativ1connect.NewIMServiceHandler(&imService{o}, with))
 	mux.Handle(letterativ1connect.NewMemoryServiceHandler(&memoryService{o}, with))
 	mux.Handle(letterativ1connect.NewSkillServiceHandler(&skillService{o}, with))
