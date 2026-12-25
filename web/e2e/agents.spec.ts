@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 
+import { administer, giveModel } from "./admin"
 import { connected, type Step } from "./openrouter"
 
 // Ferney and Voltaire are there and awake, each with a model of its own.
@@ -14,28 +15,11 @@ const say = (text: string): Step => ({ calls: [["say", { text }]] })
 
 async function begun(page: Page) {
   const provider = await connected(page)
-  await page.goto("/admin/models")
-  for (const [name, model] of [
-    ["Ferney", "swift-1"],
-    ["Voltaire", "swift-2"],
-  ] as const) {
-    const choice = page.getByRole("combobox", { name, exact: true })
-    // oxlint-disable no-await-in-loop -- one after the other, as anybody would
-    await choice.click()
-    await page.getByRole("option", { name: model, exact: true }).click()
-    await expect(choice).toHaveValue(model)
-    // oxlint-enable no-await-in-loop
-  }
+  await giveModel(page, "Ferney", "swift-1")
+  await giveModel(page, "Voltaire", "swift-2")
   await page.goto("/")
   await expect(row(page, "New room")).toBeVisible()
   return provider
-}
-
-async function administer(page: Page, name: string) {
-  await page.goto("/admin")
-  await page.getByRole("link", { name: "Agents" }).click()
-  await page.getByRole("main").getByRole("link", { name }).click()
-  await expect(page.getByRole("heading", { name })).toBeVisible()
 }
 
 test("an agent is called otherwise, by the user and by itself", async ({ page, context }) => {
@@ -121,8 +105,9 @@ test("one parts from one of two, and meets it again", async ({ page }) => {
   await button(page, "Part for now").click()
   await button(page, "Part for now").click()
   await expect(button(page, "Meet again")).toBeVisible()
-  await page.goto("/admin/agents")
-  const away = page.getByRole("main").getByRole("link", { name: "Voltaire" })
+  const away = page
+    .getByRole("navigation", { name: "Administration" })
+    .getByRole("link", { name: "Voltaire" })
   await expect(away).toContainText("Parted for now")
 
   // It is folded away on the side, and is still in the room.

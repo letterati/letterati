@@ -1,5 +1,4 @@
 import { Code, ConnectError } from "@connectrpc/connect"
-import { Seal } from "@letterati/react"
 import { useQuery } from "@tanstack/react-query"
 import { ExternalLink } from "lucide-react"
 import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
@@ -21,6 +20,7 @@ import {
   useModels,
   useOffers,
 } from "@/lib/models"
+import { Card, Onward } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Provider } from "@rpc/letterati/v1/models_pb"
@@ -49,7 +49,6 @@ const keyPages: Record<string, string> = {
 
 export function ModelSettings() {
   const { data, error } = useModels()
-  const agents = useAgents()
   const connected = data?.providers.some((p) => p.connected)
   return (
     <>
@@ -58,7 +57,6 @@ export function ModelSettings() {
         <div className="border bg-card">
           <div className="grid gap-3 border-b px-4.5 py-3">
             <DefaultModel />
-            {connected && agents?.map((agent) => <AgentModel key={agent.id} agent={agent} />)}
             {connected && <SearchModel />}
             <Offers />
           </div>
@@ -85,23 +83,30 @@ function DefaultModel() {
   )
 }
 
-function AgentModel({ agent }: { agent: Agent }) {
+/** The model an agent talks with: the default, unless it has one of its own. */
+export function AgentModel({ agent }: { agent: Agent }) {
   const id = useId()
+  const { data, error } = useModels()
+  if (data?.providers.every((p) => !p.connected))
+    return (
+      <Card>
+        <Onward to="/admin/models" label={m.models_model()}>
+          {m.models_none()}
+        </Onward>
+      </Card>
+    )
   return (
-    <div className="grid gap-2">
-      <ModelPicker
-        id={id}
-        own={{ model: agent.model, choose: (to) => setModel(agent.id, to) }}
-        label={
-          <span className="flex min-w-0 items-center gap-2.5">
-            <Seal name={agent.name} hue={agent.hue} size={24} />
-            <label htmlFor={id} className="truncate">
-              {agent.name}
-            </label>
-          </span>
-        }
-      />
-    </div>
+    <Card>
+      <div className="grid gap-2 px-4.5 py-2.5">
+        <ModelPicker
+          id={id}
+          own={{ model: agent.model, choose: (to) => setModel(agent.id, to) }}
+          label={<label htmlFor={id}>{m.models_model()}</label>}
+        />
+        {error && !data && <Why reason={{ text: m.models_failed() }} />}
+        <Offers />
+      </div>
+    </Card>
   )
 }
 

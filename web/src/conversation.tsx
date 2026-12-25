@@ -22,11 +22,11 @@ import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 import { Elapsed, Late } from "@/elapsed"
 import { Files } from "@/files"
 import { Written } from "@/letter"
-import { api } from "@/lib/agents"
+import { api, useAgents } from "@/lib/agents"
 import { platformName, useUndelivered } from "@/lib/im"
 import { type Line, lines, turnOf, viaOf } from "@/lib/lines"
 import type { Person } from "@/lib/mention"
-import { explain } from "@/lib/models"
+import { explain, isAboutModel } from "@/lib/models"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
 import { type Turns, weave } from "@/lib/weave"
 import { clockIn, when } from "@/lib/when"
@@ -179,7 +179,13 @@ const wide = "max-w-230"
 /** Why somebody does not answer. */
 export function Trouble({ of }: { of: { id: string; name?: string; problem: ModelProblem }[] }) {
   const [busy, setBusy] = useState(false)
+  const agents = useAgents()
   if (of.length === 0) return null
+  // Another model for one of them is chosen on its page, if it is not the
+  // default that is of no use.
+  const own = of.flatMap(({ id, problem }) =>
+    isAboutModel(problem) ? (agents?.filter((a) => a.id === id && a.model) ?? []) : [],
+  )
   async function again() {
     setBusy(true)
     // Should the core not hear it, the agent tries again on its own.
@@ -197,13 +203,25 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
         ))}
         <p className="caption text-muted-foreground">{m.first_tries_again()}</p>
       </div>
-      <div className="flex gap-2">
-        <Link
-          to="/admin/models"
-          className={cn(buttonVariants({ variant: "ghost" }), "max-md:h-11")}
-        >
-          {m.models_title()}
-        </Link>
+      <div className="flex max-w-full flex-wrap gap-2">
+        {own.map(({ id, name }) => (
+          <Link
+            key={id}
+            to="/admin/agents/$agentId"
+            params={{ agentId: id }}
+            className={cn(buttonVariants({ variant: "ghost" }), "max-w-full max-md:h-11")}
+          >
+            <span className="truncate">{m.chat_model_of({ name })}</span>
+          </Link>
+        ))}
+        {own.length < of.length && (
+          <Link
+            to="/admin/models"
+            className={cn(buttonVariants({ variant: "ghost" }), "max-md:h-11")}
+          >
+            {m.models_title()}
+          </Link>
+        )}
         <Button
           variant="outline"
           className="max-md:h-11"
@@ -461,7 +479,12 @@ function Row({
       </Message>
       {sent?.gone && <p className="ui mt-1 text-right text-stuck">{m.files_gone()}</p>}
       {undelivered && (
-        <NotThere all={undelivered} platform={platformName(viaOf(line))} at={line.at} />
+        <NotThere
+          all={undelivered}
+          agent={who(line.by).name}
+          platform={platformName(viaOf(line))}
+          at={line.at}
+        />
       )}
       {sent?.failed && (
         <div className="mt-1 flex justify-end gap-1">
@@ -489,7 +512,7 @@ function Row({
   )
 }
 
-const lost: Record<Reason, ((to: { platform: string }) => string) | undefined> = {
+const lost: Record<Reason, ((of: { platform: string; agent: string }) => string) | undefined> = {
   [Reason.UNSPECIFIED]: undefined,
   [Reason.BLOCKED]: m.im_lost_blocked,
   [Reason.REJECTED]: m.im_lost_rejected,
@@ -504,7 +527,17 @@ const lost: Record<Reason, ((to: { platform: string }) => string) | undefined> =
 /** Why something an agent said is not where it was sent. Most is on its way for
  * no longer than a moment, and nothing is said about that. Files are named, and
  * those that did not arrive for one reason together. */
-function NotThere({ all, platform, at }: { all: Undelivered[]; platform: string; at: number }) {
+function NotThere({
+  all,
+  agent,
+  platform,
+  at,
+}: {
+  all: Undelivered[]
+  agent: string
+  platform: string
+  at: number
+}) {
   const waits = all.some((one) => !lost[one.reason])
   const failed = all.filter((one) => lost[one.reason])
   return (
@@ -513,7 +546,7 @@ function NotThere({ all, platform, at }: { all: Undelivered[]; platform: string;
         ([key, together]) => (
           <div key={key} className="caption mt-0.5 pl-8 wrap-anywhere">
             <p>{together.map((one) => one.file).join(m.list_separator())}</p>
-            <p className="text-stuck">{lost[together[0]!.reason]?.({ platform })}</p>
+            <p className="text-stuck">{lost[together[0]!.reason]?.({ platform, agent })}</p>
             <p className="text-muted-foreground">{together[0]!.detail}</p>
           </div>
         ),

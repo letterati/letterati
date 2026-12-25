@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 
+import { administer } from "./admin"
 import { lark } from "./lark"
 import { connected } from "./openrouter"
 import { telegram } from "./telegram"
@@ -10,10 +11,9 @@ const part = (page: Page, name: string) => page.getByRole("region", { name })
 const said = (page: Page, text: string) =>
   page.getByRole("log").getByRole("article").filter({ hasText: text })
 
-async function administer(page: Page) {
-  await page.goto("/admin")
+async function messaging(page: Page) {
+  await administer(page, "Ferney")
   await page.getByRole("link", { name: "Messaging" }).click()
-  await page.getByRole("main").getByRole("link", { name: "Ferney" }).click()
   await expect(part(page, "Telegram")).toBeVisible()
 }
 
@@ -34,7 +34,7 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   const button = (name: string) => there.getByRole("button", { name })
   const code = there.getByRole("img", { name: "Code to scan with Lark or Feishu" })
 
-  await administer(page)
+  await messaging(page)
   await button("Show the code").click()
   await expect(code).toBeVisible()
   await expect(there.getByText(/^Works for another \d+ min \d+ s$/)).toBeVisible()
@@ -48,7 +48,7 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   await expect(code).toBeVisible()
   await page.goto("/")
   await phone.agree()
-  await administer(page)
+  await messaging(page)
   await expect(there.getByText("Connected", { exact: true })).toBeVisible(slowly)
   await expect(there.getByRole("heading", { name: "Lark", exact: true })).toBeVisible()
   await expect(there.getByText(/^You, paired /)).toBeVisible()
@@ -65,7 +65,7 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   // With a second platform there is something to choose.
   const where = part(page, "Where it writes on its own")
   const bot = await telegram(token, { id: 123456, name: "Ferney’s bot", user: "ferney_test_bot" })
-  await administer(page)
+  await messaging(page)
   await expect(where).toHaveCount(0)
   await part(page, "Telegram").getByLabel("Token").fill(token)
   await part(page, "Telegram").getByRole("button", { name: "Connect" }).click()
