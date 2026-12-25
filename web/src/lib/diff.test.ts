@@ -36,8 +36,8 @@ test("files stand together by their directory", () => {
   const files = ["a", "web/src/b", "web/src/c", "web/d"].map((path) => ({ path }))
   expect(byDirectory(files).map((g) => [g.directory, g.files.length])).toEqual([
     ["", 1],
-    ["web/src/", 2],
     ["web/", 1],
+    ["web/src/", 2],
   ])
 })
 

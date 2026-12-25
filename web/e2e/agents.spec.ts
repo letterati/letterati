@@ -1,6 +1,7 @@
 import { devices, expect, type Page, test } from "@playwright/test"
 
 import { giveModel } from "./admin"
+import { inviting, open, shut } from "./aside"
 import { visit } from "./front"
 import { connected, type Step } from "./openrouter"
 import { session } from "./session"
@@ -10,7 +11,7 @@ test.describe.configure({ mode: "serial" })
 
 const side = (page: Page) => page.getByRole("navigation", { name: "Main" })
 const row = (page: Page, name: string) => side(page).getByRole("link", { name })
-const box = (page: Page) => page.getByRole("textbox")
+const box = (page: Page) => page.locator("form textarea")
 const log = (page: Page) => page.getByRole("log")
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
 const say = (text: string): Step => ({ calls: [["say", { text }]] })
@@ -35,7 +36,8 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   const said = (by: string) => log(page).getByRole("article", { name: `Message from ${by}` })
   await expect(said("Voltaire")).toHaveText(/I am the second/, { timeout: 15_000 })
   const room = page.url()
-  await page.getByRole("button", { name: /^Who is here/ }).click()
+  await open(page)
+  await inviting(page)
   await button(page, "Invite Ferney").click()
   await expect(button(page, "Remove Ferney")).toBeVisible()
 
@@ -62,7 +64,9 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await page.goto(room)
   await expect(line).toBeVisible()
   await expect(said("Candide")).toHaveText(/I am the second/)
-  await expect(button(page, "Who is here, and what about: Candide, Ferney")).toBeVisible()
+  const top = page.getByRole("list", { name: "Members" }).getByRole("button")
+  await expect(top).toHaveCount(2)
+  await expect(top.first()).toHaveAccessibleName(/^Candide, /)
   await expect(row(page, "Voltaire")).toBeHidden()
   await row(page, "Candide").click()
   await expect(line).toBeVisible()
@@ -124,15 +128,14 @@ test("one pauses one of two, and has it go on", async ({ page }) => {
   await expect(box(page)).toBeVisible()
   const remains = page.getByText("Everybody here is paused")
   await expect(remains).toHaveCount(0)
-  await page.getByRole("button", { name: /^Who is here/ }).click()
-  const dialog = page.getByRole("dialog")
+  const details = await open(page)
   await expect(
-    dialog.getByRole("listitem").filter({ hasText: "Voltaire" }).getByText("Paused"),
+    details.getByRole("listitem").filter({ hasText: "Voltaire" }).getByText("Paused"),
   ).toBeVisible()
   await button(page, "Remove Ferney").click()
   await button(page, "Remove Ferney").click()
-  await expect(button(page, "Invite Ferney")).toBeVisible()
-  await button(page, "Close").click()
+  await expect(button(page, "Remove Ferney")).toHaveCount(0)
+  await shut(page)
   await expect(remains).toBeVisible()
 
   // Nobody brings it anywhere.
@@ -331,12 +334,13 @@ test("where three are, one chooses whom one speaks to", async ({ page }) => {
   await box(page).fill("Shall we read?")
   await box(page).press("Enter")
   await expect(page.getByRole("heading", { name: "Shall we read?" })).toBeVisible()
-  await page.getByRole("button", { name: "Who is here" }).click()
+  await open(page)
+  await inviting(page)
   for (const name of ["Voltaire", "Rousseau"])
     // oxlint-disable-next-line no-await-in-loop -- one after another
     await button(page, `Invite ${name}`).click()
   await expect(button(page, "Remove Rousseau")).toBeVisible()
-  await button(page, "Close").click()
+  await shut(page)
 
   await button(page, "To Ferney").click()
   const one = (name: string) => page.getByRole("menuitemradio", { name })
@@ -369,10 +373,11 @@ test("where three are, one chooses whom one speaks to", async ({ page }) => {
   await expect(page.getByText("You nudged Rousseau")).toHaveCount(0)
 
   // Where there is no place for all, the last one has the others.
-  await page.getByRole("button", { name: "Who is here" }).click()
+  await open(page)
+  await inviting(page)
   await button(page, "Invite Diderot").click()
   await expect(button(page, "Remove Diderot")).toBeVisible()
-  await button(page, "Close").click()
+  await shut(page)
   await expect(top).toHaveCount(4)
   await page.setViewportSize({ width: 390, height: 800 })
   await expect(top).toHaveCount(3)

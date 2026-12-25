@@ -179,7 +179,7 @@ export function Bar({
   tools,
 }: {
   readAt?: Timestamp
-  children: ReactNode
+  children?: ReactNode
   tools?: ReactNode
 }) {
   const { room, place, tree } = useOn()

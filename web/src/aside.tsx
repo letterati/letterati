@@ -325,7 +325,10 @@ export function Aside({
     )
 
   const bare = work.place && !work.place.repository
-  const tab = view.tab ?? (bare ? "files" : "changes")
+  // What one sees first is not to change under the hand: until it is known what
+  // there is, nothing is chosen.
+  const known = work.sight !== undefined || !!work.error
+  const tab = view.tab ?? (known ? (bare ? "files" : "changes") : null)
   const tabs: [Tab, string][] = [
     ["changes", bare ? m.aside_edits() : m.aside_changes()],
     ["files", m.aside_files()],

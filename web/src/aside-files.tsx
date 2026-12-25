@@ -80,9 +80,9 @@ export function Files({ shown }: { shown: boolean }) {
             )
           }
         >
-          <code className="code" title={plain(legible(tree))}>
-            {plain(tree === place?.trees[0]?.path ? short(directory) : short(legible(tree)))}
-          </code>
+          <Path className="code block">
+            {short(tree === place?.trees[0]?.path ? directory : legible(tree))}
+          </Path>
         </Bar>
         {unseen.text}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5">

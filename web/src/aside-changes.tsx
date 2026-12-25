@@ -47,7 +47,14 @@ export function Changes({ shown }: { shown: boolean }) {
   }, [data, only, room, tree, view.open])
 
   if (unseen.instead) return unseen.text
-  if (!data || tree === undefined) return <Until of={asked} gone={m.work_directory_gone()} />
+  // Another tree may be there where this one is not.
+  if (!data || tree === undefined)
+    return (
+      <>
+        <Bar />
+        <Until of={asked} gone={m.work_directory_gone()} />
+      </>
+    )
 
   const { changes, against, more, edited, readAt } = data
   const sum = (of: "added" | "removed") => changes.reduce((n, c) => n + c[of], 0)

@@ -53,10 +53,12 @@ export function rowsOf(diff: string): Row[] {
 export const linesOf = (text: string): Row[] =>
   split(text).map((line, i) => ({ sign: " ", text: shown(line), at: i + 1 }))
 
-/** Files by the directory they are in, in the order they come. */
+/** Files by the directory they are in, each directory before those below it. */
 export function byDirectory<T extends { path: string }>(files: T[]) {
   const groups = Map.groupBy(files, ({ path }) => path.slice(0, path.lastIndexOf("/") + 1))
-  return [...groups].map(([directory, within]) => ({ directory, files: within }))
+  return [...groups]
+    .map(([directory, within]) => ({ directory, files: within }))
+    .toSorted((a, b) => (a.directory < b.directory ? -1 : 1))
 }
 
 /** What a mode lets one do, as `chmod` takes it. */
