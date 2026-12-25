@@ -463,3 +463,28 @@ func TestWhereNoneCanCome(t *testing.T) {
 		t.Errorf("two at once: %v", got)
 	}
 }
+
+// Where its program cannot be let free any more, it asks from then on: nobody but
+// the machine could change that.
+func TestItCannotBeFreeAnyMore(t *testing.T) {
+	d := withVendors(t, "claude")
+	d.met()
+	d.Give(d.ID, d.Agent, space.Exclusive)
+	d.brings(true, "ask echo one\nsay One.")
+	d.wakes(1, "One.")
+	d.Machine.Root("mkdir -p " + d.Machine.Home + "/.fake-coding && echo '{\"claude\": {\"not_free\": true}}' > " + d.Machine.Home + "/.fake-coding/settings.json && chown -R " + d.Machine.User + " " + d.Machine.Home + "/.fake-coding")
+	d.rests()
+	d.ada("say Two.", "Claude Code")
+	if turn := d.wakes(2, ""); turn.Problem != driver.ProblemNotFree {
+		t.Errorf("it is told as %+v", turn)
+	}
+	if a := d.agent(); a.Free || !a.Own {
+		t.Errorf("then it is %+v", a)
+	}
+	d.ada("ask echo three\nsay Three.", "Claude Code")
+	d.until("a request", func() bool { return len(d.agent().Requests) == 1 })
+	if err := d.host.Answer(t.Context(), d.agent().Requests[0].ID, driver.Approve, ""); err != nil {
+		t.Fatal(err)
+	}
+	d.wakes(3, "Three.")
+}

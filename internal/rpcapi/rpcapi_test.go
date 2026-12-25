@@ -21,6 +21,7 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
@@ -88,7 +89,7 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, spaces *space.Manager) *core {
 	people.Machines = spaces
 	chats := rooms.New(pool, clk, ring)
 	kept, _ := tests3.Files(t, pool, clk, 10<<20)
-	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: kept})
+	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: kept, Drivers: codingtest.Vendors})
 	bots := telegramtest.New(t)
 	tg := telegram.New(bots.URL)
 	larks := larktest.New(clk.Now)
