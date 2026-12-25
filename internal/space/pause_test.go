@@ -22,9 +22,9 @@ func (f *fixture) people() *agents.Store {
 	return s
 }
 
-// TestCommandsEndWithAParting: the commands of a dormant agent end, also where
-// nobody was connected as they parted, and those of others go on. It begins none.
-func TestCommandsEndWithAParting(t *testing.T) {
+// TestCommandsEndWithAPause: the commands of a dormant agent end, also where
+// nobody was connected as it was paused, and those of others go on. It begins none.
+func TestCommandsEndWithAPause(t *testing.T) {
 	t.Parallel()
 	for name, connected := range map[string]bool{"connected": true, "away": false} {
 		t.Run(name, func(t *testing.T) {
@@ -42,15 +42,15 @@ func TestCommandsEndWithAParting(t *testing.T) {
 				}
 				f.Await(space.StateDisabled)
 			}
-			if err := people.Part(ctx, f.Agent); err != nil {
+			if err := people.Pause(ctx, f.Agent); err != nil {
 				t.Fatal(err)
 			}
 			if !connected {
 				if !f.runs("mine") {
 					t.Error("it ended with nobody there")
 				}
-				// They have met again before the Space is back, and still it ended.
-				if err := people.Meet(ctx, f.Agent); err != nil {
+				// It goes on before the Space is back, and still it ended.
+				if err := people.Resume(ctx, f.Agent); err != nil {
 					t.Fatal(err)
 				}
 				f.Core(1)
@@ -73,7 +73,7 @@ func TestCommandsEndWithAParting(t *testing.T) {
 				if _, err := f.me().Start(ctx, f.ID, space.Command{Command: "touch ~/intruder"}); !errors.Is(err, space.ErrNotFound) {
 					t.Errorf("a command while it is dormant: %v", err)
 				}
-				if err := people.Meet(ctx, f.Agent); err != nil {
+				if err := people.Resume(ctx, f.Agent); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -94,17 +94,17 @@ func TestADormantAgentGetsNoSpace(t *testing.T) {
 	f := newFixture(t)
 	f.Attach()
 	ctx, people := t.Context(), f.people()
-	if err := people.Part(ctx, f.Agent); err != nil {
+	if err := people.Pause(ctx, f.Agent); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Grant(ctx, f.ID, f.Agent, space.Authorized, ""); !errors.Is(err, space.ErrNoAgent) {
 		t.Errorf("given: %v", err)
 	}
-	if err := people.Meet(ctx, f.Agent); err != nil {
+	if err := people.Resume(ctx, f.Agent); err != nil {
 		t.Fatal(err)
 	}
 	f.Give(f.ID, f.Agent, space.Authorized)
-	if err := people.Part(ctx, f.Agent); err != nil {
+	if err := people.Pause(ctx, f.Agent); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.ChangeGrant(ctx, f.ID, f.Agent, space.Exclusive, "Yours."); err != nil {
@@ -127,22 +127,22 @@ func TestAContainerRests(t *testing.T) {
 	t.Parallel()
 	f := contained(t)
 	ctx, people := t.Context(), f.people()
-	part := func() {
+	pause := func() {
 		t.Helper()
-		if err := people.Part(ctx, f.Agent); err != nil {
+		if err := people.Pause(ctx, f.Agent); err != nil {
 			t.Fatal(err)
 		}
 	}
-	meet := func() {
+	resume := func() {
 		t.Helper()
-		if err := people.Meet(ctx, f.Agent); err != nil {
+		if err := people.Resume(ctx, f.Agent); err != nil {
 			t.Fatal(err)
 		}
 	}
 	f.in("echo kept > ~/kept; sudo touch /installed")
 	first, p := f.there(), f.start("trap 'echo bye > ~/bye; exit' TERM; echo ready; while :; do sleep 0.05; done")
 	f.ready(f.Agent, p.ID)
-	part()
+	pause()
 	if s := f.Await(space.StateDisabled); !s.Enabled {
 		t.Error("it is written down as if the user had disabled it")
 	}
@@ -155,7 +155,7 @@ func TestAContainerRests(t *testing.T) {
 	if f.running() {
 		t.Error("another core has started it")
 	}
-	meet()
+	resume()
 	f.Await(space.StateConnected)
 	if got := f.in("cat ~/kept ~/bye; ls /installed"); got != "kept\nbye\n/installed" || f.there() != first || f.told(f.Agent) != 0 {
 		t.Errorf("then there is %q, told %d times", got, f.told(f.Agent))
@@ -166,8 +166,8 @@ func TestAContainerRests(t *testing.T) {
 
 	// Again and again, and what counts is how it ends.
 	for range 5 {
-		part()
-		meet()
+		pause()
+		resume()
 	}
 	f.Await(space.StateConnected)
 	eventually(t, "it answers", func() bool {
@@ -176,11 +176,11 @@ func TestAContainerRests(t *testing.T) {
 	})
 
 	// One that the user has disabled stays so.
-	part()
+	pause()
 	if err := f.SetEnabled(ctx, f.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	meet()
+	resume()
 	if s := f.Await(space.StateDisabled); s.Enabled {
 		t.Error("it is enabled")
 	}
@@ -191,7 +191,7 @@ func TestAContainerRests(t *testing.T) {
 	f.Await(space.StateConnected)
 
 	// Taken back from the agent it is nobody's, and is there for whoever gets it.
-	part()
+	pause()
 	f.Await(space.StateDisabled)
 	if err := f.Revoke(ctx, f.ID, f.Agent); err != nil {
 		t.Fatal(err)
@@ -199,19 +199,19 @@ func TestAContainerRests(t *testing.T) {
 	f.Await(space.StateConnected)
 }
 
-// TestPartingWhileAContainerIsPrepared stops it as soon as it is there.
-func TestPartingWhileAContainerIsPrepared(t *testing.T) {
+// TestPausingWhileAContainerIsPrepared stops it as soon as it is there.
+func TestPausingWhileAContainerIsPrepared(t *testing.T) {
 	t.Parallel()
 	f := withKeeper(t)
 	ctx, people := t.Context(), f.people()
 	f.ID = f.Contain("Home")
 	f.Give(f.ID, f.Agent, space.Exclusive)
-	if err := people.Part(ctx, f.Agent); err != nil {
+	if err := people.Pause(ctx, f.Agent); err != nil {
 		t.Fatal(err)
 	}
 	f.Await(space.StateDisabled)
 	eventually(t, "none is running", func() bool { return !f.running() })
-	if err := people.Meet(ctx, f.Agent); err != nil {
+	if err := people.Resume(ctx, f.Agent); err != nil {
 		t.Fatal(err)
 	}
 	f.Await(space.StateConnected)

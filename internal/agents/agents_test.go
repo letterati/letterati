@@ -3,6 +3,7 @@ package agents_test
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -218,16 +219,16 @@ func TestWhatTheUserHasRead(t *testing.T) {
 	unread("after it", 0, 1)
 }
 
-// Only the user parts from an agent, and only from one that has woken. What was in
+// Only the user pauses an agent, and only one that has woken. What was in
 // its way is not there any more, and what fails for it meanwhile is not either.
-func TestPartingFromAnAgent(t *testing.T) {
+func TestPausingAnAgent(t *testing.T) {
 	s, pool, clk := store(t)
 	ctx, id := t.Context(), uuid.New()
 	if err := s.Write(ctx, letter(id, "Ferney", "Kim")); err != nil {
 		t.Fatal(err)
 	}
 	for _, who := range []uuid.UUID{id, uuid.New()} {
-		if err := errors.Join(s.Part(ctx, who), s.Meet(ctx, who)); !errors.Is(err, agents.ErrNobody) {
+		if err := errors.Join(s.Pause(ctx, who), s.Resume(ctx, who)); !errors.Is(err, agents.ErrNobody) {
 			t.Errorf("before it has woken: %v", err)
 		}
 	}
@@ -244,11 +245,11 @@ func TestPartingFromAnAgent(t *testing.T) {
 		t.Fatalf("it has no problem: %+v", a)
 	}
 	since := clk.Now()
-	if err := s.Part(ctx, id); err != nil {
+	if err := s.Pause(ctx, id); err != nil {
 		t.Fatal(err)
 	}
 	clk.Advance(time.Minute)
-	if err := s.Part(ctx, id); err != nil {
+	if err := s.Pause(ctx, id); err != nil {
 		t.Errorf("once more: %v", err)
 	}
 	a := list(t, s)[0]
@@ -267,16 +268,102 @@ func TestPartingFromAnAgent(t *testing.T) {
 		return n
 	}
 	for range 2 {
-		if err := s.Meet(ctx, id); err != nil {
+		if err := s.Resume(ctx, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if a := list(t, s)[0]; !a.DormantSince.IsZero() || count(events.KindParted) != 1 || count(events.KindMet) != 1 {
-		t.Errorf("it is %+v, with %d and %d events", a, count(events.KindParted), count(events.KindMet))
+	if a := list(t, s)[0]; !a.DormantSince.IsZero() || count(events.KindPaused) != 1 || count(events.KindResumed) != 1 {
+		t.Errorf("it is %+v, with %d and %d events", a, count(events.KindPaused), count(events.KindResumed))
 	}
 	// What was in its way does not keep it waiting.
 	var due time.Time
 	if err := pool.QueryRow(ctx, "SELECT max(due_at) FROM wakes").Scan(&due); err != nil || due.After(clk.Now()) {
 		t.Errorf("it wakes at %s, %v", due, err)
+	}
+}
+
+// A goodbye goes from here or a pause to its end, and back. Anything else that is
+// asked meanwhile does nothing.
+func TestSayingGoodbye(t *testing.T) {
+	s, pool, clk := store(t)
+	ctx, id := t.Context(), uuid.New()
+	if err := s.Write(ctx, letter(id, "Ferney", "Kim")); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []uuid.UUID{id, uuid.New()} {
+		for _, err := range []error{s.SayGoodbye(ctx, who, "", ""), s.Meet(ctx, who)} {
+			if !errors.Is(err, agents.ErrNobody) {
+				t.Errorf("before it has woken: %v", err)
+			}
+		}
+	}
+	if _, err := pool.Exec(ctx, "UPDATE agents SET awake_at = $1", clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SayGoodbye(ctx, id, strings.Repeat("a", 50_001), ""); !errors.Is(err, agents.ErrInvalid) {
+		t.Errorf("too much to say: %v", err)
+	}
+	do := func(what string, err error, state string) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		a, got := list(t, s)[0], "here"
+		switch {
+		case !a.DormantSince.IsZero() && !a.GoodbyeAt.IsZero():
+			got = "parted"
+		case !a.DormantSince.IsZero():
+			got = "paused"
+		case !a.GoodbyeAt.IsZero():
+			got = "leaving"
+		}
+		if got != state {
+			t.Fatalf("%s: it is %s, not %s", what, got, state)
+		}
+	}
+	end := func(what string, why agents.Over, over bool, state string) {
+		t.Helper()
+		done, err := s.EndGoodbye(ctx, id, why)
+		do(what, err, state)
+		if done != over {
+			t.Errorf("%s: over %v", what, done)
+		}
+	}
+	words := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM events WHERE kind = 'message'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	do("met without a goodbye", s.Meet(ctx, id), "here")
+	end("a rest without a goodbye", agents.Rested, false, "here")
+	do("goodbye", s.SayGoodbye(ctx, id, " Farewell. ", "Asia/Shanghai"), "leaving")
+	do("once more", s.SayGoodbye(ctx, id, "And again.", ""), "leaving")
+	if n := words(); n != 1 {
+		t.Errorf("the user said %d things", n)
+	}
+	do("paused meanwhile", s.Pause(ctx, id), "leaving")
+	do("going on meanwhile", s.Resume(ctx, id), "leaving")
+	do("met meanwhile", s.Meet(ctx, id), "leaving")
+	clk.Advance(14 * time.Minute)
+	end("too early", agents.Late, false, "leaving")
+	end("it rests before it has read of it", agents.Rested, false, "leaving")
+	clk.Advance(time.Minute)
+	end("its time is up", agents.Late, true, "parted")
+	end("that is so already", agents.Late, false, "parted")
+	do("paused then", s.Pause(ctx, id), "parted")
+	do("going on then", s.Resume(ctx, id), "parted")
+	do("goodbye then", s.SayGoodbye(ctx, id, "Hello?", ""), "parted")
+	do("met", s.Meet(ctx, id), "here")
+	do("paused", s.Pause(ctx, id), "paused")
+	do("met without a goodbye", s.Meet(ctx, id), "paused")
+	end("a pause is none", agents.Late, false, "paused")
+	do("goodbye to one that is paused", s.SayGoodbye(ctx, id, "", ""), "parted")
+	do("met", s.Meet(ctx, id), "here")
+	do("goodbye", s.SayGoodbye(ctx, id, "", ""), "leaving")
+	end("no model", agents.Unable, true, "parted")
+	if n := words(); n != 1 {
+		t.Errorf("the user said %d things", n)
 	}
 }

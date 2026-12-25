@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -451,43 +452,82 @@ func TestWhatIsNeitherWordsNorAFile(t *testing.T) {
 	}
 }
 
-// What the user writes to a dormant agent is kept, and they are told so, once each
-// time they have parted.
-func TestWritingToADormantAgent(t *testing.T) {
+// What the user writes to an agent that is paused is kept, and they are told so, once
+// in each pause.
+func TestWritingToAPausedAgent(t *testing.T) {
 	w := newWorld(t)
 	ctx, people := t.Context(), agents.New(w.pool, w.clock, w.Bell)
 	w.connect(w.ada, "carrier", "c1", &kim)
 	w.connect(w.bea, "pigeon", "p1", &kim)
 	for i, want := range []int{1, 2} {
-		w.must(people.Part(ctx, w.ada))
+		w.must(people.Pause(ctx, w.ada))
 		w.carrier.Write("c1", from(kim, "Are you"), from(kim, "there?"))
 		w.pigeon.Write("p1", from(kim, "Hello."))
 		w.until("it is heard", func() bool { return strings.Count(w.heard(w.ada), "there?") == want })
 		w.until("they are told", func() bool { return len(w.carrier.Sent("c1")) == want })
-		if m := w.carrier.Sent("c1")[i]; !m.System || !strings.Contains(m.Text, "This is Letterati, not Ada") {
+		if m := w.carrier.Sent("c1")[i]; !m.System || !strings.Contains(m.Text, "This is Letterati, not Ada, who is paused.") {
 			t.Errorf("told %+v", m)
+		}
+		w.clock.Advance(time.Minute)
+		w.must(people.Resume(ctx, w.ada))
+		w.carrier.Write("c1", from(kim, "Well then."))
+		w.until("it is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Well then.") })
+	}
+	if n := w.count("im_outgoing WHERE key NOT LIKE 'im:paused:%'"); n != 0 || len(w.carrier.Sent("c1")) != 2 || len(w.pigeon.Sent("p1")) != 0 {
+		t.Errorf("%d more, and %s", n, texts(w.pigeon.Sent("p1")))
+	}
+}
+
+// What the user writes to an agent after a goodbye, or during it, is not kept, whatever
+// it is, and they are told so once until they say goodbye again.
+func TestWritingAfterAGoodbye(t *testing.T) {
+	w := newWorld(t)
+	ctx, people := t.Context(), agents.New(w.pool, w.clock, w.Bell)
+	w.connect(w.ada, "carrier", "c1", &kim)
+	w.carrier.Write("c1", from(kim, "Before."))
+	w.until("it is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Before.") })
+	files := w.count("files")
+	for i, over := range []bool{true, false} {
+		w.must(people.SayGoodbye(ctx, w.ada, "", ""))
+		w.carrier.Write("c1", from(kim, "Are you"), im.Incoming{From: kim, Files: []im.Attachment{imtest.File("plan.txt", "a plan")}, At: start}, im.Incoming{From: kim, Other: true, At: start})
+		w.until("they are told", func() bool { return len(w.carrier.Sent("c1")) == i+1 })
+		if over {
+			_, err := people.EndGoodbye(ctx, w.ada, agents.Unable)
+			w.must(err)
+		}
+		w.carrier.Write("c1", from(kim, "there?"), from(kim, "It matters."))
+		w.until("all of it is taken", func() bool { return w.count(fmt.Sprintf("im_accounts WHERE cursor = '%d'", 1+5+6*i)) == 1 })
+		if m := w.carrier.Sent("c1")[i]; !m.System || !strings.Contains(m.Text, "This is Letterati, not Ada: the two of you have said goodbye.") {
+			t.Errorf("told %+v", m)
+		}
+		if !over {
+			_, err := people.EndGoodbye(ctx, w.ada, agents.Unable)
+			w.must(err)
 		}
 		w.clock.Advance(time.Minute)
 		w.must(people.Meet(ctx, w.ada))
 		w.carrier.Write("c1", from(kim, "Well then."))
 		w.until("it is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Well then.") })
 	}
-	if n := w.count("im_outgoing WHERE key NOT LIKE 'im:dormant:%'"); n != 0 || len(w.carrier.Sent("c1")) != 2 || len(w.pigeon.Sent("p1")) != 0 {
-		t.Errorf("%d more, and %s", n, texts(w.pigeon.Sent("p1")))
+	if got := w.heard(w.ada); strings.Contains(got, "there?") || strings.Contains(got, "matters") || w.count("files") != files {
+		t.Errorf("kept: %s, and %d files", got, w.count("files")-files)
+	}
+	if n := len(w.carrier.Sent("c1")); n != 2 {
+		t.Errorf("told %d times", n)
 	}
 }
 
-// Whoever meets an agent again does so on the web, and is answered there, though
-// they wrote to it elsewhere before.
-func TestMeetingAgainIsOnTheWeb(t *testing.T) {
+// Whoever has an agent go on does so on the web, and is answered there, though they
+// wrote to it elsewhere before.
+func TestResumingIsOnTheWeb(t *testing.T) {
 	w := newWorld(t)
 	ctx, people := t.Context(), agents.New(w.pool, w.clock, w.Bell)
 	w.connect(w.ada, "carrier", "c1", &kim)
-	w.must(people.Part(ctx, w.ada))
+	w.must(people.Pause(ctx, w.ada))
 	w.carrier.Write("c1", from(kim, "Are you there?"))
 	w.until("it is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "there?") })
 	w.comes()
-	w.must(people.Meet(ctx, w.ada))
+	w.must(people.Resume(ctx, w.ada))
 	w.wakes(w.ada)
 	if r := w.say(w.ada, "Here I am."); r.Via != nil || r.Why != im.WhyWeb {
 		t.Errorf("%+v", r)

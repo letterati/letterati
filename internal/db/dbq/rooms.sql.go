@@ -12,6 +12,44 @@ import (
 	"github.com/google/uuid"
 )
 
+const allPlacesOf = `-- name: AllPlacesOf :many
+SELECT m.conversation_id, EXISTS (
+    SELECT 1 FROM members o LEFT JOIN persons p ON p.id = o.person_id
+    WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL AND o.id <> m.id AND p.kind IS DISTINCT FROM 'user'
+) AS others
+FROM members m JOIN conversations c ON c.id = m.conversation_id
+WHERE m.person_id = $1::uuid AND m.left_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
+ORDER BY c.created_at, c.id
+`
+
+type AllPlacesOfRow struct {
+	ConversationID uuid.UUID
+	Others         bool
+}
+
+// Every room an agent is in, archived or not, and whether anybody is there besides
+// it and the user.
+func (q *Queries) AllPlacesOf(ctx context.Context, personID uuid.UUID) ([]AllPlacesOfRow, error) {
+	rows, err := q.db.Query(ctx, allPlacesOf, personID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AllPlacesOfRow
+	for rows.Next() {
+		var i AllPlacesOfRow
+		if err := rows.Scan(&i.ConversationID, &i.Others); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearProblemsOf = `-- name: ClearProblemsOf :exec
 UPDATE members SET problem = NULL WHERE conversation_id = $1 AND problem IS NOT NULL
 `
@@ -132,7 +170,7 @@ FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2)
   AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = $3::uuid)
   AND ($4::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> $4
-    AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4))
+    AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4 AND d.state <> 'unheard'))
 ORDER BY e.id DESC
 LIMIT $5
 `
@@ -152,8 +190,8 @@ type HistoryRow struct {
 
 // What happened in a conversation before an event, the latest first; before
 // is 0 for the end. What another agent told itself or was reminded of, and how
-// its commands ended, is not for this one. With missed_by it is only what was said without that
-// member.
+// its commands ended, is not for this one. With missed_by it is only what was said
+// without that member, or was not handed to it because the user had said goodbye.
 func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow, error) {
 	rows, err := q.db.Query(ctx, history,
 		arg.ConversationID,
@@ -241,6 +279,21 @@ func (q *Queries) JoinCoding(ctx context.Context, arg JoinCodingParams) error {
 	return err
 }
 
+const lastParting = `-- name: LastParting :one
+SELECT e.payload FROM events e JOIN agents a ON a.main_conversation_id = e.conversation_id
+WHERE a.person_id = $1 AND e.kind = 'parted'
+ORDER BY e.id DESC LIMIT 1
+`
+
+// What was written down in an agent's main conversation when it last parted from
+// the user.
+func (q *Queries) LastParting(ctx context.Context, agentID uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, lastParting, agentID)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
 const leave = `-- name: Leave :exec
 UPDATE members SET left_at = $1::timestamptz, problem = NULL WHERE id = $2
 `
@@ -257,7 +310,7 @@ func (q *Queries) Leave(ctx context.Context, arg LeaveParams) error {
 
 const listPeople = `-- name: ListPeople :many
 SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
-    (a.dormant_since IS NOT NULL)::boolean AS dormant
+    (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL)::boolean AS dormant, (a.goodbye_at IS NOT NULL)::boolean AS parted
 FROM persons p LEFT JOIN agents a ON a.person_id = p.id
 ORDER BY p.kind <> 'user', a.awake_at, p.created_at, p.id
 `
@@ -269,9 +322,11 @@ type ListPeopleRow struct {
 	About   string
 	Awake   bool
 	Dormant bool
+	Parted  bool
 }
 
-// The user, and the agents in the order they woke for the first time.
+// The user, and the agents in the order they woke for the first time. dormant are
+// also those the user has said goodbye to, which parted tells.
 func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 	rows, err := q.db.Query(ctx, listPeople)
 	if err != nil {
@@ -288,6 +343,7 @@ func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 			&i.About,
 			&i.Awake,
 			&i.Dormant,
+			&i.Parted,
 		); err != nil {
 			return nil, err
 		}
@@ -305,7 +361,7 @@ SELECT c.id, c.created_at, c.topic, c.archived_at, c.stopped_at, COALESCE(last.o
      WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread,
     COALESCE((SELECT min(w.due_at) FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
-     WHERE m.conversation_id = c.id AND a.dormant_since IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
+     WHERE m.conversation_id = c.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
 FROM conversations c
 JOIN persons you ON you.kind = 'user'
 JOIN members u ON u.conversation_id = c.id AND u.person_id = you.id
@@ -326,7 +382,7 @@ type ListRoomsRow struct {
 
 // The latest talk first. unread is how much of it the user has not read, and
 // next_at when the next wake there is due: the year 1, Go's zero, when none is.
-// Nobody waits for one that is dormant.
+// Nobody waits for one that is dormant, or is saying goodbye.
 func (q *Queries) ListRooms(ctx context.Context, archived bool) ([]ListRoomsRow, error) {
 	rows, err := q.db.Query(ctx, listRooms, archived)
 	if err != nil {
@@ -516,15 +572,16 @@ func (q *Queries) SetTopic(ctx context.Context, arg SetTopicParams) error {
 }
 
 const standing = `-- name: Standing :many
-SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.stopped_at IS NOT NULL)::boolean AS stopped, (a.dormant_since IS NOT NULL)::boolean AS dormant,
-    COALESCE(last.id, 0)::bigint AS halted, COALESCE(last.kind = 'parted', false)::boolean AS parted
+SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.stopped_at IS NOT NULL)::boolean AS stopped,
+    (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL AND m.conversation_id <> a.main_conversation_id)::boolean AS dormant,
+    COALESCE(last.id, 0)::bigint AS halted, COALESCE(last.kind = 'paused', false)::boolean AS paused
 FROM members m
 JOIN conversations c ON c.id = m.conversation_id
 LEFT JOIN agents a ON a.person_id = m.person_id
 LEFT JOIN LATERAL (
     SELECT e.id, e.kind FROM events e
-    WHERE e.conversation_id = m.conversation_id AND e.kind IN ('stopped', 'removed', 'parted')
-      AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind = 'parted' AND e.payload->>'agent' = m.person_id::text)
+    WHERE e.conversation_id = m.conversation_id AND e.kind IN ('stopped', 'removed', 'paused', 'parted')
+      AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind IN ('paused', 'parted') AND e.payload->>'agent' = m.person_id::text)
     ORDER BY e.id DESC LIMIT 1
 ) last ON true
 WHERE m.id = ANY($1::uuid[])
@@ -536,12 +593,13 @@ type StandingRow struct {
 	Stopped bool
 	Dormant bool
 	Halted  int64
-	Parted  bool
+	Paused  bool
 }
 
 // Whether members are in their conversation, whether that is stopped, whether
-// they are agents that are dormant, and the last event that ended what they were
-// doing there: 0 when none did.
+// they are agents that nothing wakes there, and the last event that ended what they
+// were doing there: 0 when none did. One that is saying goodbye is awake for that
+// in its main conversation alone.
 func (q *Queries) Standing(ctx context.Context, ids []uuid.UUID) ([]StandingRow, error) {
 	rows, err := q.db.Query(ctx, standing, ids)
 	if err != nil {
@@ -557,7 +615,7 @@ func (q *Queries) Standing(ctx context.Context, ids []uuid.UUID) ([]StandingRow,
 			&i.Stopped,
 			&i.Dormant,
 			&i.Halted,
-			&i.Parted,
+			&i.Paused,
 		); err != nil {
 			return nil, err
 		}

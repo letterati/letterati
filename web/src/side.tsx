@@ -1,19 +1,20 @@
 import { Logo, Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Archive, ChevronRight, Monitor, Moon, Plus, Settings, Sun } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { Archive, Monitor, Moon, Plus, Settings, Sun } from "lucide-react"
+import type { ReactNode } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
-import { useAgents } from "@/lib/agents"
+import { isHere, isShown, standingOf, useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
 import { type Theme, theme, themes } from "@/lib/look"
 import { useRooms } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
 import { m } from "@/paraglide/messages"
+import { Away } from "@/pausing"
 import { Faces, faces } from "@/room"
 import { Button, buttonVariants } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
@@ -57,46 +58,16 @@ function Agents() {
   const agents = useAgents()
   const next = useNext()
   if (!agents) return null
-  const here = agents.filter((a) => !a.dormantSince)
-  const away = agents.filter((a) => a.dormantSince)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-px">
-      {here.map((agent) => (
+      {agents.filter(isShown).map((agent) => (
         <Row key={agent.id} agent={agent} />
       ))}
       <Link to="/agents/$agentId" params={{ agentId: next }} className={row}>
         <New />
         <span className="truncate">{m.nav_new_agent()}</span>
       </Link>
-      {away.length > 0 && <Away agents={away} alone={here.length === 0} />}
     </div>
-  )
-}
-
-/** Those the user has parted from for a time, folded away unless there is nobody
- * else. */
-function Away({ agents, alone }: { agents: Agent[]; alone: boolean }) {
-  const [chosen, choose] = useState<boolean>()
-  const shown = chosen ?? alone
-  return (
-    <>
-      <button
-        type="button"
-        aria-expanded={shown}
-        onClick={() => choose(!shown)}
-        className={cn(row, "text-left text-muted-foreground")}
-      >
-        <span className="grid size-6 shrink-0 place-items-center">
-          <ChevronRight className={cn("size-4", shown && "rotate-90")} />
-        </span>
-        <span className="truncate">{m.agent_parted()}</span>
-        <span className="caption min-w-0 flex-1 tabular-nums">{agents.length}</span>
-        {!shown && (
-          <State working={false} stuck={false} unread={agents.reduce((n, a) => n + a.unread, 0)} />
-        )}
-      </button>
-      {shown && agents.map((agent) => <Row key={agent.id} agent={agent} />)}
-    </>
   )
 }
 
@@ -113,8 +84,7 @@ function Rooms() {
   const agents = useAgents()
   const spaces = useSpaces().data?.spaces
   if (!rooms || !agents) return null
-  if (!rooms.length && !spaces?.length && !agents.some((a) => a.awake && !a.dormantSince))
-    return null
+  if (!rooms.length && !spaces?.length && !agents.some(isHere)) return null
   return (
     <section aria-label={m.nav_rooms()} className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-px">
       <div className="flex h-8 items-center justify-between pl-2 text-muted-foreground max-md:h-11">
@@ -169,7 +139,12 @@ function Row({ agent }: { agent: Agent }) {
     <Link to="/agents/$agentId" params={{ agentId: agent.id }} className={row}>
       <Seal name={agent.name} hue={agent.hue} size={24} />
       <span className="min-w-0 flex-1 truncate">{agent.name}</span>
-      <State working={!!agent.workingSince} stuck={!!agent.problem} unread={agent.unread} />
+      <Away agent={agent} />
+      <State
+        working={standingOf(agent) === "here" && !!agent.workingSince}
+        stuck={!!agent.problem}
+        unread={agent.unread}
+      />
     </Link>
   )
 }

@@ -34,7 +34,7 @@ const (
 )
 
 // errHalted means that a member's work is over: the user stopped the room, or the
-// member is there no more, or the user has parted from the agent for a time.
+// member is there no more, or the user has paused the agent or said goodbye to it.
 // Nothing failed.
 var errHalted = errors.New("it has nothing more to do here")
 

@@ -74,7 +74,9 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
           </div>
           {how.text && (
             <p className="ui text-pretty">
-              {away ? m.space_rests_text({ name: away.name }) : how.text}
+              {away
+                ? (away.goodbyeAt ? m.space_rests_parted : m.space_rests_text)({ name: away.name })
+                : how.text}
             </p>
           )}
           {failed && problem?.detail && (

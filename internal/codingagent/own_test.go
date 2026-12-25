@@ -61,9 +61,9 @@ func (d *desk) atWork() bool {
 // It works in the agent's own Space for as long as that agent has it to itself and
 // is in the room, and goes on when that is so again.
 func TestInAnAgentsOwnSpace(t *testing.T) {
-	part := func(since string) func(*desk) error {
+	pause := func(since string) func(*desk) error {
 		return func(d *desk) error {
-			d.exec("UPDATE agents SET dormant_since = " + since)
+			d.exec("UPDATE agents SET awake_at = now(), dormant_since = " + since)
 			d.Bell.Ring()
 			return nil
 		}
@@ -75,7 +75,7 @@ func TestInAnAgentsOwnSpace(t *testing.T) {
 		"removed": {codingagent.ProblemLeft,
 			func(d *desk) error { return d.rooms.Remove(d.T.Context(), d.room, d.Agent) },
 			func(d *desk) error { return d.rooms.Invite(d.T.Context(), d.room, d.Agent) }},
-		"parted": {codingagent.ProblemLeft, part("now()"), part("NULL")},
+		"paused": {codingagent.ProblemLeft, pause("now()"), pause("NULL")},
 		"taken back": {codingagent.ProblemTaken,
 			func(d *desk) error { return d.Revoke(d.T.Context(), d.ID, d.Agent) },
 			func(d *desk) error { return d.Grant(d.T.Context(), d.ID, d.Agent, space.Exclusive, "") }},

@@ -76,9 +76,9 @@ test("the only one there is is chosen from the start", async ({ page }) => {
   const provider = await connected(page)
   await visit(page, "Voltaire")
   const own = page.url()
-  await button(page, "Part for now").click()
-  await button(page, "Part for now").click()
-  await expect(button(page, "Meet again")).toBeVisible()
+  await button(page, "Pause").click()
+  await button(page, "Pause").click()
+  await expect(button(page, "Resume")).toBeVisible()
 
   await page.goto("/rooms/new")
   const chosen = page.getByRole("button", { name: "Ferney", exact: true, pressed: true })
@@ -92,8 +92,8 @@ test("the only one there is is chosen from the start", async ({ page }) => {
 
   provider.willAs("birds/swift-2", { calls: [["say", { text: "Here again.", to: null }]] })
   await page.goto(own)
-  await button(page, "Meet again").click()
-  await expect(button(page, "Part for now")).toBeVisible()
+  await button(page, "Resume").click()
+  await expect(button(page, "Pause")).toBeVisible()
   await page.goto("/")
   await side(page).getByRole("link", { name: "Voltaire" }).click()
   await expect(log(page).getByText("Here again.")).toBeVisible()

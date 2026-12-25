@@ -10,7 +10,7 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { Choice } from "@/choice"
 import { useCodingOpening } from "@/coding-opening"
 import { Composer } from "@/composer"
-import { useAgents } from "@/lib/agents"
+import { isHere, useAgents } from "@/lib/agents"
 import { vendors } from "@/lib/coding"
 import type { Kept } from "@/lib/files"
 import { touch } from "@/lib/look"
@@ -31,7 +31,7 @@ function New() {
   const { data, isPending } = useSpaces()
   // Nothing is to move under the finger once the page is there.
   if (!agents || isPending) return null
-  const awake = agents.filter((a) => a.awake && !a.dormantSince)
+  const awake = agents.filter(isHere)
   // A coding agent works on a machine, and needs nothing else.
   const machines = !!data?.spaces.length
   if (!machines && awake.length === 0) return <Navigate to="/" replace />

@@ -19,16 +19,16 @@ import (
 	"github.com/letterati/letterati/internal/space"
 )
 
-func (h *house) parts(name string) {
+func (h *house) pauses(name string) {
 	h.t.Helper()
-	if err := h.agents.Part(h.t.Context(), h.ids[name]); err != nil {
+	if err := h.agents.Pause(h.t.Context(), h.ids[name]); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
-func (h *house) meets(name string) {
+func (h *house) resumes(name string) {
 	h.t.Helper()
-	if err := h.agents.Meet(h.t.Context(), h.ids[name]); err != nil {
+	if err := h.agents.Resume(h.t.Context(), h.ids[name]); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -59,7 +59,7 @@ func (h *house) once(name, about string, things ...string) {
 	}
 }
 
-// The user parts from Ada, who has a hand in everything there is. Then all that
+// The user pauses Ada, who has a hand in everything there is. Then all that
 // wakes an agent happens, and no model is asked for her. Back after three days, she
 // learns of each of these once.
 func TestNothingWakesADormantAgent(t *testing.T) {
@@ -93,7 +93,7 @@ func TestNothingWakesADormantAgent(t *testing.T) {
 	w.until("she has a problem", func() bool { w.clock.Advance(100 * time.Millisecond); return w.home("Ada").Problem != nil })
 	w.before = nil
 
-	w.parts("Ada")
+	w.pauses("Ada")
 	if a := w.home("Ada"); a.DormantSince.IsZero() || a.Problem != nil {
 		t.Errorf("she is %+v", a)
 	}
@@ -115,7 +115,7 @@ func TestNothingWakesADormantAgent(t *testing.T) {
 			w.mind("Bea", "room: Ask her.", sayTo("Is it blue?", "Ada"))
 			w.tells(room, "Ask her.", "Bea")
 			w.passed()
-			w.once("Bea", "Which colour?", "Kim has parted for now from Ada, who will only see this once they meet again.")
+			w.once("Bea", "Which colour?", "Kim has paused Ada, who will only see this after going on again.")
 		}},
 		{"a model can be tried again", func() {
 			if err := w.agents.TryAgain(t.Context()); err != nil {
@@ -145,22 +145,22 @@ func TestNothingWakesADormantAgent(t *testing.T) {
 			t.Fatalf("%s: a model was asked for Ada %d times", way.name, n)
 		}
 	}
-	if got := sent(m.carrier.Sent("Ada")); got != "This is Letterati, not Ada: the two of you have parted for now. What you write here is kept, and Ada sees it once you meet again, which you do in Letterati on the web." {
+	if got := sent(m.carrier.Sent("Ada")); got != "This is Letterati, not Ada, who is paused. What you write here is kept, and Ada sees it once you press Resume in Letterati on the web." {
 		t.Errorf("on the platform they read %q", got)
 	}
-	if got := w.talk(room); got != "Kim: Which colour?|Kim parted|Kim: To you, Ada.|Kim: Ask her.|Bea: Is it blue?" {
+	if got := w.talk(room); got != "Kim: Which colour?|Kim paused|Kim: To you, Ada.|Kim: Ask her.|Bea: Is it blue?" {
 		t.Errorf("in the room %s", got)
 	}
 
-	w.mind("Ada", "home: You and Kim have met again.", say("Here I am."))
-	w.meets("Ada")
+	w.mind("Ada", "home: Kim has you go on.", say("Here I am."))
+	w.resumes("Ada")
 	w.coded()
 	w.passed()
 	w.once("Ada", "", "Fail now.", "On the page.", "From afar.", "Far away.", "]\nKim wants tea.", "What was missed does not come again.]\nWater the plants.", ", reminder 1,", "in the background of the Space “Test”]",
-		"You and Kim have met again. You had parted for now on 2026-12-23 Wed 17:")
+		"Kim has you go on. You were paused on 2026-12-23 Wed 17:", "3 days ago, and have not")
 	w.once("Ada", "Which colour?", "To you, Ada.", "Is it blue?")
 	w.once("Ada", "The door", "]\nIt is mended.")
-	if got := w.talk(home); !strings.HasSuffix(got, "|Kim met|Ada: Here I am.") || strings.Count(got, "Here I am.") != 1 {
+	if got := w.talk(home); !strings.HasSuffix(got, "|Kim resumed|Ada: Here I am.") || strings.Count(got, "Here I am.") != 1 {
 		t.Errorf("at home %s", got)
 	}
 	if n := w.count(unhandled + " AND wakes"); n != 0 {
@@ -170,9 +170,9 @@ func TestNothingWakesADormantAgent(t *testing.T) {
 	m.until("it is sent", func() bool { return strings.HasSuffix(sent(m.carrier.Sent("Ada")), "|Here I am.") })
 }
 
-// What an agent does when the user parts from it ends there, wherever it is. That is
-// no failure, and it goes on with it once they meet again.
-func TestPartingWhileOneThinks(t *testing.T) {
+// What an agent does when the user pauses it ends there, wherever it is. That is
+// no failure, and it goes on with it when it is back.
+func TestPausingWhileOneThinks(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
 	var thinks atomic.Int32
 	var away atomic.Bool
@@ -186,12 +186,12 @@ func TestPartingWhileOneThinks(t *testing.T) {
 	}
 	home := h.home("Ada").Conversation
 	h.mind("Ada", "home: How are you?", say("Well."))
-	h.mind("Ada", "home: have met again", say("Well, now as then."))
+	h.mind("Ada", "home: has you go on", say("Well, now as then."))
 	h.mind("Ada", "room: Which colour?", sayTo("Blue."))
 	h.tells(home, "How are you?")
 	room := h.open("Which colour?", "Ada")
 	h.until("she thinks in both", func() bool { h.clock.Advance(100 * time.Millisecond); return thinks.Load() == 2 })
-	h.parts("Ada")
+	h.pauses("Ada")
 	h.until("she does no more", func() bool {
 		list, err := h.rooms.List(t.Context(), false)
 		if err != nil {
@@ -204,12 +204,12 @@ func TestPartingWhileOneThinks(t *testing.T) {
 	if a := h.home("Ada"); a.Problem != nil || h.runner.Failures() != 0 {
 		t.Errorf("that is no failure: %+v, %d", a.Problem, h.runner.Failures())
 	}
-	h.meets("Ada")
+	h.resumes("Ada")
 	h.passed()
-	if got := h.talk(home); got != "Kim: How are you?|Kim parted|Kim met|Ada: Well, now as then." {
+	if got := h.talk(home); got != "Kim: How are you?|Kim paused|Kim resumed|Ada: Well, now as then." {
 		t.Errorf("at home %s", got)
 	}
-	if got := h.talk(room); got != "Kim: Which colour?|Kim parted|Kim met|Ada: Blue." {
+	if got := h.talk(room); got != "Kim: Which colour?|Kim paused|Kim resumed|Ada: Blue." {
 		t.Errorf("in the room %s", got)
 	}
 	if n := thinks.Load(); n != 2 {
@@ -217,29 +217,29 @@ func TestPartingWhileOneThinks(t *testing.T) {
 	}
 }
 
-// What a model wrote before they parted has no effect after it, even when they have
-// met again already: it is asked anew.
-func TestNoCallRunsAfterAParting(t *testing.T) {
+// What a model wrote before a pause has no effect after it, even when that is over
+// already: it is asked anew.
+func TestNoCallRunsAfterAPause(t *testing.T) {
 	h := newHouse(t, "Ada")
 	home := h.home("Ada").Conversation
 	var once sync.Once
 	h.before = func(context.Context, string, llm.Request) error {
-		once.Do(func() { h.parts("Ada"); h.meets("Ada") })
+		once.Do(func() { h.pauses("Ada"); h.resumes("Ada") })
 		return nil
 	}
 	h.mind("Ada", "home: How are you?", say("Well."))
-	h.mind("Ada", "home: have met again", say("Well again."))
+	h.mind("Ada", "home: has you go on", say("Well again."))
 	h.tells(home, "How are you?")
 	h.until("she answers", func() bool { h.clock.Advance(100 * time.Millisecond); return strings.Contains(h.talk(home), "again.") })
 	h.passed()
-	if got := h.talk(home); got != "Kim: How are you?|Kim parted|Kim met|Ada: Well again." {
+	if got := h.talk(home); got != "Kim: How are you?|Kim paused|Kim resumed|Ada: Well again." {
 		t.Errorf("at home %s", got)
 	}
 }
 
-// The commands of an agent end with the parting, the one it waits for and the one
-// in the background, and it learns of both once they meet again.
-func TestPartingInTheMiddleOfACommand(t *testing.T) {
+// The commands of an agent end with the pause, the one it waits for and the one
+// in the background, and it learns of both when it goes on.
+func TestPausingInTheMiddleOfACommand(t *testing.T) {
 	w := newWorkshop(t, "Ada")
 	w.Attach()
 	w.gives("Ada", space.Exclusive)
@@ -251,7 +251,7 @@ func TestPartingInTheMiddleOfACommand(t *testing.T) {
 	w.tells(home, "Build it.")
 	w.has("first-runs")
 	w.has("second-runs")
-	w.parts("Ada")
+	w.pauses("Ada")
 	w.until("both are stopped", func() bool {
 		return w.Machine.Root("pgrep -u "+w.Machine.User+" -f 'sleep 60[12]' || true") == ""
 	})
@@ -260,20 +260,20 @@ func TestPartingInTheMiddleOfACommand(t *testing.T) {
 		return w.count("SELECT count(*) FROM events WHERE kind = 'command'") == 1
 	})
 	w.passed()
-	w.mind("Ada", "home: have met again", say("I see."))
-	w.meets("Ada")
+	w.mind("Ada", "home: has you go on", say("I see."))
+	w.resumes("Ada")
 	w.ended()
 	got := w.sees("Ada", "")
-	if strings.Count(got, "\nStopped after ") != 2 || strings.Count(got, "or you two parted for now") != 1 || !strings.Contains(got, "in the background of the Space “Test”") {
+	if strings.Count(got, "\nStopped after ") != 2 || strings.Count(got, "or you were paused, or you two said goodbye") != 1 || !strings.Contains(got, "in the background of the Space “Test”") {
 		t.Errorf("she sees %s", got)
 	}
-	if got := w.talk(home); got != "Kim: Build it.|Kim parted|Kim met|Ada: I see." {
+	if got := w.talk(home); got != "Kim: Build it.|Kim paused|Kim resumed|Ada: I see." {
 		t.Errorf("at home %s", got)
 	}
 }
 
-// What an agent said before the parting still gets to a platform.
-func TestPartingWhileAMessageIsSent(t *testing.T) {
+// What an agent said before a pause still gets to a platform.
+func TestPausingWhileAMessageIsSent(t *testing.T) {
 	m := newMessaging(t, "Ada")
 	m.connect("Ada", "carrier", &there)
 	m.mind("Ada", "home: How are you?", say("Well."))
@@ -281,7 +281,7 @@ func TestPartingWhileAMessageIsSent(t *testing.T) {
 	m.carrier.Write("Ada", incoming("1", "How are you?"))
 	tried := m.carrier.Tried()
 	m.until("it does not get there", func() bool { m.clock.Advance(100 * time.Millisecond); return m.carrier.Tried() > tried })
-	m.parts("Ada")
+	m.pauses("Ada")
 	m.until("it does later", func() bool { m.clock.Advance(time.Second); return sent(m.carrier.Sent("Ada")) == "Well." })
 	m.until("that is written down", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
 	if bad, err := m.im.Undelivered(t.Context(), m.home("Ada").Conversation); err != nil || len(bad) != 0 {
@@ -289,9 +289,9 @@ func TestPartingWhileAMessageIsSent(t *testing.T) {
 	}
 }
 
-// They part and meet again and again, twice at once and while the user writes. Each
+// It is paused and goes on again and again, twice at once and while the user writes. Each
 // is written down once, in turn, and nothing the user wrote is lost.
-func TestPartingAgainAndAgain(t *testing.T) {
+func TestPausingAgainAndAgain(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
 	home := h.home("Ada").Conversation
 	room := h.open("Which colour?", "Ada", "Bea")
@@ -300,10 +300,10 @@ func TestPartingAgainAndAgain(t *testing.T) {
 	for range 2 {
 		wg.Go(func() {
 			for range 8 {
-				if err := h.agents.Part(t.Context(), h.ids["Ada"]); err != nil {
+				if err := h.agents.Pause(t.Context(), h.ids["Ada"]); err != nil {
 					t.Error(err)
 				}
-				if err := h.agents.Meet(t.Context(), h.ids["Ada"]); err != nil {
+				if err := h.agents.Resume(t.Context(), h.ids["Ada"]); err != nil {
 					t.Error(err)
 				}
 			}
@@ -316,7 +316,7 @@ func TestPartingAgainAndAgain(t *testing.T) {
 		}
 	})
 	wg.Wait()
-	h.meets("Ada")
+	h.resumes("Ada")
 	h.mind("Ada", "home: Are you there?", say("I am."))
 	h.tells(home, "Are you there?")
 	h.passed()
@@ -328,18 +328,18 @@ func TestPartingAgainAndAgain(t *testing.T) {
 		t.Errorf("at home %s", got)
 	}
 	for _, conversation := range []uuid.UUID{home, room} {
-		want := "Kim parted"
+		want := "Kim paused"
 		for one := range strings.SplitSeq(h.talk(conversation), "|") {
-			if one != "Kim parted" && one != "Kim met" {
+			if one != "Kim paused" && one != "Kim resumed" {
 				continue
 			}
 			if one != want {
 				t.Fatalf("not in turn: %s", h.talk(conversation))
 			}
-			want = map[string]string{"Kim parted": "Kim met", "Kim met": "Kim parted"}[one]
+			want = map[string]string{"Kim paused": "Kim resumed", "Kim resumed": "Kim paused"}[one]
 		}
-		if want != "Kim parted" {
-			t.Errorf("they have not met: %s", h.talk(conversation))
+		if want != "Kim paused" {
+			t.Errorf("it is still paused: %s", h.talk(conversation))
 		}
 	}
 	if n := h.count(unhandled + " AND wakes"); n != 0 {
@@ -347,10 +347,10 @@ func TestPartingAgainAndAgain(t *testing.T) {
 	}
 }
 
-// A core may be killed after any of its transactions while they part and meet
-// again. The next one goes on, no model is asked for her meanwhile, and in the end
+// A core may be killed after any of its transactions while an agent is paused
+// and goes on. The next one goes on, no model is asked for her meanwhile, and in the end
 // everything has happened once.
-func TestACoreIsKilledWhileTheyPart(t *testing.T) {
+func TestACoreIsKilledDuringAPause(t *testing.T) {
 	const kills = 40
 	var survived atomic.Int32
 	for n := range int32(kills) {
@@ -361,7 +361,7 @@ func TestACoreIsKilledWhileTheyPart(t *testing.T) {
 			h.mind("Ada", "room: Which colour?", sayTo("Blue.", "Bea"))
 			h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
 			h.mind("Ada", "room: Why blue?", sayTo("Kim likes it."))
-			h.mind("Ada", "home: have met again", say("Hello."))
+			h.mind("Ada", "home: has you go on", say("Hello."))
 			room := h.open("Which colour?", "Ada", "Bea")
 			home := h.home("Ada").Conversation
 
@@ -389,7 +389,7 @@ func TestACoreIsKilledWhileTheyPart(t *testing.T) {
 			}
 			h.run()
 			until("Bea asks", func() bool { return strings.Contains(h.talk(room), "Why blue?") })
-			h.parts("Ada")
+			h.pauses("Ada")
 			until("Ada has stopped", func() bool { return h.runner.WorkingSince(h.home("Ada").Member).IsZero() })
 			answered := strings.Contains(h.talk(room), "Ada: Kim likes it.")
 			for range 20 {
@@ -398,7 +398,7 @@ func TestACoreIsKilledWhileTheyPart(t *testing.T) {
 			if strings.Contains(h.talk(room), "Ada: Kim likes it.") != answered {
 				t.Error("she speaks while she is not there")
 			}
-			h.meets("Ada")
+			h.resumes("Ada")
 			until("the end", func() bool { return h.count("SELECT count(*) FROM wakes") == 0 })
 			if !gone.Load() {
 				survived.Add(1)
@@ -406,10 +406,10 @@ func TestACoreIsKilledWhileTheyPart(t *testing.T) {
 			h.stop()
 			core.Close()
 			got := h.talk(room)
-			if got = strings.NewReplacer("Kim parted|", "", "|Kim parted", "", "Kim met|", "", "|Kim met", "").Replace(got); got != "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: Kim likes it." {
+			if got = strings.NewReplacer("Kim paused|", "", "|Kim paused", "", "Kim resumed|", "", "|Kim resumed", "").Replace(got); got != "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: Kim likes it." {
 				t.Errorf("they said %s", h.talk(room))
 			}
-			if got := h.talk(home); got != "Kim parted|Kim met|Ada: Hello." {
+			if got := h.talk(home); got != "Kim paused|Kim resumed|Ada: Hello." {
 				t.Errorf("at home %s", got)
 			}
 		})

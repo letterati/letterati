@@ -32,15 +32,12 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
   const stuck = members.flatMap(({ agentId, problem, workingSince }) =>
     problem && !workingSince ? [{ id: agentId, name: who(agentId).name, problem }] : [],
   )
+  const away = agents.filter((a) => a.dormantSince && members.some((p) => p.agentId === a.id))
   let status: ReactNode = null
   if (archived) status = m.room_is_archived()
   else if (stopped) status = m.room_is_stopped()
-  else if (
-    !codingAgent &&
-    members.length > 0 &&
-    members.every((p) => agents.find((a) => a.id === p.agentId)?.dormantSince)
-  )
-    status = m.room_all_parted()
+  else if (!codingAgent && away.length > 0 && away.length === members.length)
+    status = away.some((a) => a.goodbyeAt) ? m.room_all_parted() : m.room_all_paused()
   // One that is stuck tries again by itself, which is told elsewhere.
   else if (next && members.length > 0 && stuck.length === 0)
     status = (

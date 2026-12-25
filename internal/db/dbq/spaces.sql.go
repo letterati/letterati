@@ -92,6 +92,38 @@ func (q *Queries) DeleteGrants(ctx context.Context, spaceID uuid.UUID) error {
 	return err
 }
 
+const deleteSharedGrants = `-- name: DeleteSharedGrants :many
+WITH gone AS (DELETE FROM space_grants WHERE agent_id = $1 AND mode = 'authorized' RETURNING space_id, created_at)
+SELECT g.space_id, s.name FROM gone g JOIN spaces s ON s.id = g.space_id ORDER BY g.created_at, s.id
+`
+
+type DeleteSharedGrantsRow struct {
+	SpaceID uuid.UUID
+	Name    string
+}
+
+// What an agent has as a guest, for when it parts from the user. It returns what
+// these Spaces are called.
+func (q *Queries) DeleteSharedGrants(ctx context.Context, agentID uuid.UUID) ([]DeleteSharedGrantsRow, error) {
+	rows, err := q.db.Query(ctx, deleteSharedGrants, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeleteSharedGrantsRow
+	for rows.Next() {
+		var i DeleteSharedGrantsRow
+		if err := rows.Scan(&i.SpaceID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteSpace = `-- name: DeleteSpace :exec
 DELETE FROM spaces WHERE id = $1
 `
@@ -157,6 +189,17 @@ UPDATE space_processes SET ending = true WHERE space_id = $1 AND by_user
 
 func (q *Queries) EndUserProcesses(ctx context.Context, spaceID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, endUserProcesses, spaceID)
+	return err
+}
+
+const forgetBackgroundOf = `-- name: ForgetBackgroundOf :exec
+DELETE FROM background_commands b USING members m WHERE m.id = b.member_id AND m.person_id = $1::uuid
+`
+
+// Nobody tells an agent any more how these end: it is told of all of them at once
+// when it meets the user again.
+func (q *Queries) ForgetBackgroundOf(ctx context.Context, agentID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetBackgroundOf, agentID)
 	return err
 }
 

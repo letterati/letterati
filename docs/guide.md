@@ -74,3 +74,11 @@ Codex, Claude Code, Antigravity and Pi run as they are, under your own account w
 An agent can bring one too, into a new room or the one you are talking in. If the agent has a Space to itself, the coding agent can work there as well. It asks nobody then, since all there is the agent's own, except where the program does not allow that. It works only while that agent is in the room and has the Space to itself. The agent can install the program by itself, but you have to sign in.
 
 Pi never asks by itself, so Letterati asks for it: before each command, each change to a file and every other tool, but not before it reads files. That is a question and no sandbox. What you allow can do whatever your account on the machine can. Extensions you have put into Pi run there too, and what they do by themselves nobody asks about.
+
+## Pausing and saying goodbye
+
+Both are at the end of an agent's page, and neither deletes anything.
+
+Pause an agent to have it stand still for a while. What it does ends at once, nothing wakes it and no model is asked for it, and its own containers stop. What comes for it waits until you resume it.
+
+Say goodbye when you will do without it for longer. It finishes what it has at hand and answers you, within 15 minutes. Then its reminders are cancelled, it gives back the Spaces it shares and leaves the rooms where others are; rooms with nobody else are archived. Your conversation, its memory and the Spaces it has to itself stay, and their containers stop. What you write to it on a messaging platform meanwhile is not kept. Once you have read its last words it is gone from the side. You find it under Settings → Administration, last among the agents, and there you can meet again at any time.

@@ -300,6 +300,10 @@ func occasion(e *events.Event) letterativ1.Occasion {
 		return letterativ1.Occasion_OCCASION_JOINED
 	case events.KindStopped:
 		return letterativ1.Occasion_OCCASION_STOPPED
+	case events.KindResumed:
+		return letterativ1.Occasion_OCCASION_RESUMED
+	case events.KindGoodbye:
+		return letterativ1.Occasion_OCCASION_GOODBYE
 	case events.KindMet:
 		return letterativ1.Occasion_OCCASION_MET
 	case events.KindIM, events.KindRebuilt, events.KindChanged:
