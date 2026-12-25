@@ -33,12 +33,20 @@ service AgentService {
   // ListVersions returns all an agent has been, the newest first. The last one
   // is what its first letter brought.
   rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
-  // Part parts the user from an agent for a time: what it does ends at once, and
-  // nothing wakes it until Meet. Each does nothing when it is so already, and
-  // fails with FailedPrecondition when the agent has not woken yet.
-  rpc Part(PartRequest) returns (PartResponse);
-  // Meet has the user meet the agent again. It wakes, and what has waited for it
+  // Pause pauses an agent: what it does ends at once, and nothing wakes it until
+  // Resume. This and the next three do nothing when the agent is not as each needs
+  // it to be, and fail with FailedPrecondition when it has not woken yet.
+  rpc Pause(PauseRequest) returns (PauseResponse);
+  // Resume has an agent that is paused go on. It wakes, and what has waited for it
   // reaches it.
+  rpc Resume(ResumeRequest) returns (ResumeResponse);
+  // SayGoodbye has the user say goodbye to an agent. It wakes for that, and nothing
+  // else reaches it any more. Once it rests they have parted, within 15 minutes, or
+  // at once when it is paused. It fails with InvalidArgument when the words are too
+  // long.
+  rpc SayGoodbye(SayGoodbyeRequest) returns (SayGoodbyeResponse);
+  // Meet has the user meet an agent again that they have parted from. It wakes, and
+  // begins from now.
   rpc Meet(MeetRequest) returns (MeetResponse);
   // SetLanguage makes the agents' instructions follow the page's language.
   rpc SetLanguage(SetLanguageRequest) returns (SetLanguageResponse);
@@ -76,8 +84,11 @@ message Agent {
   string user_name = 13;
   // Which of its versions this is: name, about and user_name.
   int32 version = 14;
-  // Since when the user has parted from it for a time, if they have.
+  // Since when nothing wakes it, and when the user said goodbye to it; each only
+  // if it is so. With the first alone it is paused, with the second alone it is
+  // saying goodbye, and with both the two have parted.
   google.protobuf.Timestamp dormant_since = 15;
+  google.protobuf.Timestamp goodbye_at = 16;
 }
 
 message AgentVersion {
@@ -145,11 +156,27 @@ message ChangeRequest {
 
 message ChangeResponse {}
 
-message PartRequest {
+message PauseRequest {
   string agent_id = 1;
 }
 
-message PartResponse {}
+message PauseResponse {}
+
+message ResumeRequest {
+  string agent_id = 1;
+}
+
+message ResumeResponse {}
+
+message SayGoodbyeRequest {
+  string agent_id = 1;
+  // What the user says with it; may be empty.
+  string text = 2;
+  // The IANA name of the zone it is written in.
+  string time_zone = 3;
+}
+
+message SayGoodbyeResponse {}
 
 message MeetRequest {
   string agent_id = 1;

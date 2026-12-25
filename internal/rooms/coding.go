@@ -76,7 +76,9 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Say: "coding_said", Dormant: p.dormant(there, named)}, p.said(ctx, tx, self, c.request(), events.Message{Text: text, To: named, Files: sent}, c.Now)
+	res := Result{Say: "coding_said"}
+	res.Dormant, res.Parted = p.dormant(there, named)
+	return res, p.said(ctx, tx, self, c.request(), events.Message{Text: text, To: named, Files: sent}, c.Now)
 }
 
 // request is what names what the call says among all events.

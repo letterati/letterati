@@ -117,7 +117,10 @@ message Event {
     google.protobuf.Timestamp daily = 14;
     // In the agent's main conversation, and in the rooms it is in.
     Named named = 15;
-    // The agent the user has parted from for a time, or has met again, there too.
+    // The agent the user has paused, had go on, parted from, or met again, there
+    // too.
+    string paused = 18;
+    string resumed = 19;
     string parted = 16;
     string met = 17;
     // The rest happens in rooms only. These two are the agent that was

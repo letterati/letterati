@@ -42,6 +42,9 @@ func (o Options) agent(a agents.Agent) *letterativ1.Agent {
 	if !a.DormantSince.IsZero() {
 		out.DormantSince = timestamppb.New(a.DormantSince)
 	}
+	if !a.GoodbyeAt.IsZero() {
+		out.GoodbyeAt = timestamppb.New(a.GoodbyeAt)
+	}
 	out.Problem = problem(a.Problem)
 	return out
 }
@@ -116,15 +119,37 @@ func (s *agentService) Change(ctx context.Context, req *connect.Request[letterat
 	return connect.NewResponse(&letterativ1.ChangeResponse{}), nil
 }
 
-func (s *agentService) Part(ctx context.Context, req *connect.Request[letterativ1.PartRequest]) (*connect.Response[letterativ1.PartResponse], error) {
+func (s *agentService) Pause(ctx context.Context, req *connect.Request[letterativ1.PauseRequest]) (*connect.Response[letterativ1.PauseResponse], error) {
 	id, err := uuid.Parse(req.Msg.GetAgentId())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	if err := s.Agents.Part(ctx, id); err != nil {
+	if err := s.Agents.Pause(ctx, id); err != nil {
 		return nil, agentError(err)
 	}
-	return connect.NewResponse(&letterativ1.PartResponse{}), nil
+	return connect.NewResponse(&letterativ1.PauseResponse{}), nil
+}
+
+func (s *agentService) Resume(ctx context.Context, req *connect.Request[letterativ1.ResumeRequest]) (*connect.Response[letterativ1.ResumeResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.Resume(ctx, id); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.ResumeResponse{}), nil
+}
+
+func (s *agentService) SayGoodbye(ctx context.Context, req *connect.Request[letterativ1.SayGoodbyeRequest]) (*connect.Response[letterativ1.SayGoodbyeResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.SayGoodbye(ctx, id, req.Msg.GetText(), req.Msg.GetTimeZone()); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.SayGoodbyeResponse{}), nil
 }
 
 func (s *agentService) Meet(ctx context.Context, req *connect.Request[letterativ1.MeetRequest]) (*connect.Response[letterativ1.MeetResponse], error) {
@@ -350,6 +375,14 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		var n events.Named
 		err = e.Decode(&n)
 		out.Body = &letterativ1.Event_Named{Named: &letterativ1.Named{AgentId: n.Agent.String(), From: n.From, To: n.To}}
+	case events.KindPaused:
+		var p events.Paused
+		err = e.Decode(&p)
+		out.Body = &letterativ1.Event_Paused{Paused: p.Agent.String()}
+	case events.KindResumed:
+		var r events.Resumed
+		err = e.Decode(&r)
+		out.Body = &letterativ1.Event_Resumed{Resumed: r.Agent.String()}
 	case events.KindParted:
 		var p events.Parted
 		err = e.Decode(&p)

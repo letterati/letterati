@@ -264,6 +264,40 @@ func (c Call) Cancel(ctx context.Context, tx pgx.Tx, number int32) (Result, erro
 	return res, end(ctx, tx, r, Cancelled, c.Now)
 }
 
+// CancelAll takes back all that an agent set for itself, and returns what they
+// were about. The one from the core stays.
+func CancelAll(ctx context.Context, tx pgx.Tx, agent uuid.UUID, now time.Time) ([]string, error) {
+	rows, err := dbq.New(tx).CancelReminders(ctx, dbq.CancelRemindersParams{AgentID: agent, Now: now})
+	if err != nil {
+		return nil, fmt.Errorf("cancel the reminders of agent %s: %w", agent, err)
+	}
+	slices.SortFunc(rows, func(a, b dbq.Reminder) int { return a.DueAt.Compare(b.DueAt) })
+	var out []string
+	for _, r := range rows {
+		out = append(out, r.Text)
+	}
+	return out, nil
+}
+
+// SkipMissed sets the one from the core for its next time, when some went by while
+// nobody was to be woken by it. Nothing is made up for.
+func SkipMissed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, now time.Time) error {
+	q := dbq.New(tx)
+	r, err := q.HoldPreset(ctx, agent)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && r.DueAt.After(now) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the daily reminder of agent %s: %w", agent, err)
+	}
+	tz, err := q.LastZone(ctx)
+	if err != nil {
+		return err
+	}
+	due, _ := follow(r, now, Place(tz)) // it has no last day
+	return q.MoveReminder(ctx, dbq.MoveReminderParams{AgentID: agent, Number: r.Number, DueAt: due})
+}
+
 func end(ctx context.Context, tx pgx.Tx, r dbq.Reminder, state string, now time.Time) error {
 	if err := dbq.New(tx).EndReminder(ctx, dbq.EndReminderParams{AgentID: r.AgentID, Number: r.Number, State: state, Now: now}); err != nil {
 		return fmt.Errorf("end reminder %d: %w", r.Number, err)

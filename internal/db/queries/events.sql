@@ -16,11 +16,11 @@ SELECT COALESCE(max(id), 0)::bigint FROM events;
 -- name: EventsAfter :many
 -- With who wrote each, a person or a coding agent. This and the next are what
 -- the user is shown: how an agent's command ended, and what it reminded itself
--- of or was told of its messaging accounts, its Spaces and itself, is for that
--- agent alone, and a coding agent's turn is shown by itself.
+-- of or was told of its messaging accounts, its Spaces, itself and a goodbye, is
+-- for that agent alone, and a coding agent's turn is shown by itself.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed')
+WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye')
 ORDER BY e.id
 LIMIT @most;
 
@@ -28,7 +28,7 @@ LIMIT @most;
 -- The latest first; before is 0 for the end of the conversation.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed')
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -51,6 +51,15 @@ UPDATE deliveries SET state = 'seen' WHERE member_id = @member_id AND event_id =
 -- all when none is named.
 UPDATE deliveries SET wakes = false
 WHERE member_id = @member_id AND state = 'pending' AND wakes AND (sqlc.narg(event_ids)::bigint[] IS NULL OR event_id = ANY(sqlc.narg(event_ids)::bigint[]));
+
+-- name: LeaveUnheard :exec
+-- What an agent has not seen by the time that it parts from the user is not handed
+-- to it any more, but for what became of itself, its Spaces and its messaging
+-- accounts: that holds when they meet again. What it has seen is over.
+UPDATE deliveries d SET state = CASE d.state WHEN 'seen' THEN 'handled' ELSE 'unheard' END
+FROM events e, members m
+WHERE e.id = d.event_id AND m.id = d.member_id AND m.person_id = @person_id::uuid
+  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed'));
 
 -- name: MarkHandled :exec
 UPDATE deliveries SET state = 'handled' WHERE member_id = @member_id AND state = 'seen';
@@ -85,12 +94,13 @@ ON CONFLICT DO NOTHING;
 
 -- name: ListWakes :many
 -- Every wake begins here, whatever it is for. So this is the one place where
--- those that are dormant are left out: theirs wait until they are back.
+-- those that are dormant are left out: theirs wait until they are back. One that is
+-- saying goodbye wakes in its main conversation alone.
 SELECT sqlc.embed(w), m.conversation_id
 FROM wakes w
 JOIN members m ON m.id = w.member_id
 JOIN agents a ON a.person_id = m.person_id
-WHERE a.dormant_since IS NULL
+WHERE a.dormant_since IS NULL AND (a.goodbye_at IS NULL OR m.conversation_id = a.main_conversation_id)
 ORDER BY w.due_at, w.member_id;
 
 -- name: Reasons :many
@@ -118,6 +128,9 @@ UPDATE wakes w SET due_at = @now, since = @now
 FROM members m
 WHERE m.id = w.member_id AND m.person_id = @person_id::uuid AND m.problem IS NOT NULL AND w.due_at > @now;
 
+-- name: DropWakesOfAgent :exec
+DELETE FROM wakes w USING members m WHERE m.id = w.member_id AND m.person_id = @person_id::uuid;
+
 -- name: DropWake :exec
 DELETE FROM wakes WHERE member_id = @member_id;
 
@@ -134,6 +147,6 @@ CROSS JOIN LATERAL (
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind <> 'named' ORDER BY e.id DESC LIMIT 1
 ) heard
-WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND m.problem IS NULL
+WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id);

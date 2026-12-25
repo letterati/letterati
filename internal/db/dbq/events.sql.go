@@ -69,10 +69,19 @@ func (q *Queries) DropWake(ctx context.Context, memberID uuid.UUID) error {
 	return err
 }
 
+const dropWakesOfAgent = `-- name: DropWakesOfAgent :exec
+DELETE FROM wakes w USING members m WHERE m.id = w.member_id AND m.person_id = $1::uuid
+`
+
+func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, dropWakesOfAgent, personID)
+	return err
+}
+
 const eventsAfter = `-- name: EventsAfter :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed')
+WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye')
 ORDER BY e.id
 LIMIT $2
 `
@@ -90,8 +99,8 @@ type EventsAfterRow struct {
 
 // With who wrote each, a person or a coding agent. This and the next are what
 // the user is shown: how an agent's command ended, and what it reminded itself
-// of or was told of its messaging accounts, its Spaces and itself, is for that
-// agent alone, and a coding agent's turn is shown by itself.
+// of or was told of its messaging accounts, its Spaces, itself and a goodbye, is
+// for that agent alone, and a coding agent's turn is shown by itself.
 func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]EventsAfterRow, error) {
 	rows, err := q.db.Query(ctx, eventsAfter, arg.After, arg.Most)
 	if err != nil {
@@ -126,7 +135,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 const eventsBefore = `-- name: EventsBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed')
+WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye')
 ORDER BY e.id DESC
 LIMIT $3
 `
@@ -307,6 +316,21 @@ func (q *Queries) LastEvent(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const leaveUnheard = `-- name: LeaveUnheard :exec
+UPDATE deliveries d SET state = CASE d.state WHEN 'seen' THEN 'handled' ELSE 'unheard' END
+FROM events e, members m
+WHERE e.id = d.event_id AND m.id = d.member_id AND m.person_id = $1::uuid
+  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed'))
+`
+
+// What an agent has not seen by the time that it parts from the user is not handed
+// to it any more, but for what became of itself, its Spaces and its messaging
+// accounts: that holds when they meet again. What it has seen is over.
+func (q *Queries) LeaveUnheard(ctx context.Context, personID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, leaveUnheard, personID)
+	return err
+}
+
 const listQuiet = `-- name: ListQuiet :many
 SELECT m.id AS member_id, heard.id AS heard_id, last.occurred_at AS since
 FROM agents a
@@ -317,7 +341,7 @@ CROSS JOIN LATERAL (
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind <> 'named' ORDER BY e.id DESC LIMIT 1
 ) heard
-WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND m.problem IS NULL
+WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id)
 `
@@ -356,7 +380,7 @@ SELECT w.member_id, w.due_at, w.since, m.conversation_id
 FROM wakes w
 JOIN members m ON m.id = w.member_id
 JOIN agents a ON a.person_id = m.person_id
-WHERE a.dormant_since IS NULL
+WHERE a.dormant_since IS NULL AND (a.goodbye_at IS NULL OR m.conversation_id = a.main_conversation_id)
 ORDER BY w.due_at, w.member_id
 `
 
@@ -366,7 +390,8 @@ type ListWakesRow struct {
 }
 
 // Every wake begins here, whatever it is for. So this is the one place where
-// those that are dormant are left out: theirs wait until they are back.
+// those that are dormant are left out: theirs wait until they are back. One that is
+// saying goodbye wakes in its main conversation alone.
 func (q *Queries) ListWakes(ctx context.Context) ([]ListWakesRow, error) {
 	rows, err := q.db.Query(ctx, listWakes)
 	if err != nil {

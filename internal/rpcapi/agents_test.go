@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
+	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/rpcapi"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
@@ -303,26 +304,54 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 		t.Errorf("the page hears %v", last)
 	}
 
-	part := func(id string) connect.Code {
-		_, err := people.Part(ctx, connect.NewRequest(&letterativ1.PartRequest{AgentId: id}))
+	pause := func(id string) connect.Code {
+		_, err := people.Pause(ctx, connect.NewRequest(&letterativ1.PauseRequest{AgentId: id}))
+		return connect.CodeOf(err)
+	}
+	resume := func(id string) connect.Code {
+		_, err := people.Resume(ctx, connect.NewRequest(&letterativ1.ResumeRequest{AgentId: id}))
+		return connect.CodeOf(err)
+	}
+	for _, do := range []func(string) connect.Code{pause, resume} {
+		if a, b := do("nobody"), do(second); a != connect.CodeInvalidArgument || b != connect.CodeFailedPrecondition {
+			t.Errorf("nobody %v, asleep %v", a, b)
+		}
+	}
+	pause(first)
+	see("it is away", func(a, b *letterativ1.Agent) bool { return a.GetDormantSince() != nil && b.GetDormantSince() == nil })
+	resume(first)
+	see("it is back", func(a, _ *letterativ1.Agent) bool { return a.GetDormantSince() == nil })
+	if said, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room})); err != nil {
+		t.Error(err)
+	} else if last := said.Msg.GetEvents()[len(said.Msg.GetEvents())-2:]; last[0].GetPaused() != first || last[1].GetResumed() != first || last[1].GetAgentId() != "" {
+		t.Errorf("the page hears %v", last)
+	}
+
+	goodbye := func(id, text string) connect.Code {
+		_, err := people.SayGoodbye(ctx, connect.NewRequest(&letterativ1.SayGoodbyeRequest{AgentId: id, Text: text}))
 		return connect.CodeOf(err)
 	}
 	meet := func(id string) connect.Code {
 		_, err := people.Meet(ctx, connect.NewRequest(&letterativ1.MeetRequest{AgentId: id}))
 		return connect.CodeOf(err)
 	}
-	for _, do := range []func(string) connect.Code{part, meet} {
-		if a, b := do("nobody"), do(second); a != connect.CodeInvalidArgument || b != connect.CodeFailedPrecondition {
-			t.Errorf("nobody %v, asleep %v", a, b)
-		}
+	if a, b, c := goodbye("nobody", ""), goodbye(second, ""), goodbye(first, strings.Repeat("a", 50_001)); a != connect.CodeInvalidArgument || b != connect.CodeFailedPrecondition || c != connect.CodeInvalidArgument {
+		t.Errorf("goodbye to nobody %v, asleep %v, too long %v", a, b, c)
 	}
-	part(first)
-	see("it is away", func(a, b *letterativ1.Agent) bool { return a.GetDormantSince() != nil && b.GetDormantSince() == nil })
+	if a, b := meet("nobody"), meet(second); a != connect.CodeInvalidArgument || b != connect.CodeFailedPrecondition {
+		t.Errorf("met nobody %v, asleep %v", a, b)
+	}
+	goodbye(first, "Farewell.")
+	see("it is saying goodbye", func(a, _ *letterativ1.Agent) bool { return a.GetGoodbyeAt() != nil && a.GetDormantSince() == nil })
+	if _, err := agents.New(c.pool, c.clock, c.ring).EndGoodbye(ctx, uuid.MustParse(first), agents.Unable); err != nil {
+		t.Fatal(err)
+	}
+	see("they have parted", func(a, _ *letterativ1.Agent) bool { return a.GetGoodbyeAt() != nil && a.GetDormantSince() != nil })
 	meet(first)
-	see("it is back", func(a, _ *letterativ1.Agent) bool { return a.GetDormantSince() == nil })
+	see("they have met", func(a, _ *letterativ1.Agent) bool { return a.GetGoodbyeAt() == nil && a.GetDormantSince() == nil })
 	if said, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room})); err != nil {
 		t.Error(err)
-	} else if last := said.Msg.GetEvents()[len(said.Msg.GetEvents())-2:]; last[0].GetParted() != first || last[1].GetMet() != first || last[1].GetAgentId() != "" {
+	} else if last := said.Msg.GetEvents()[len(said.Msg.GetEvents())-3:]; last[0].GetMessage().GetText() != "Farewell." || last[1].GetParted() != first || last[2].GetMet() != first {
 		t.Errorf("the page hears %v", last)
 	}
 
