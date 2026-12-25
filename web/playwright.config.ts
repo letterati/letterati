@@ -1,11 +1,12 @@
 import { defineConfig, devices } from "@playwright/test"
 
+import { port as kibotos } from "./e2e/kibotos"
 import { port as lark } from "./e2e/lark"
 import { session } from "./e2e/session"
 import { port as telegram } from "./e2e/telegram"
 
 // Below the range Linux takes the ports of outgoing connections from (32768 and
-// up): any program on the machine could hold one there. So are the other two.
+// up): any program on the machine could hold one there. So are the others.
 const port = 27880
 const keeper = "test-results/keeper.sock"
 const models = "models.spec.ts"
@@ -22,6 +23,7 @@ const spaces = "spaces.spec.ts"
 const timeline = "timeline.spec.ts"
 const backups = "backups.spec.ts"
 const containers = "containers.spec.ts"
+const cloud = "kibotos.spec.ts"
 const coding = "coding.spec.ts"
 const files = "files.spec.ts"
 const agents = "agents.spec.ts"
@@ -67,6 +69,7 @@ export default defineConfig({
         backups,
         spaces,
         containers,
+        cloud,
         coding,
         files,
         agents,
@@ -157,11 +160,17 @@ export default defineConfig({
       dependencies: ["backups"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
-    // It begins and ends without a Space.
+    // These two begin and end without a Space.
+    {
+      name: "kibotos",
+      testMatch: cloud,
+      dependencies: ["containers"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
     {
       name: "coding",
       testMatch: coding,
-      dependencies: ["containers"],
+      dependencies: ["kibotos"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
@@ -191,7 +200,7 @@ export default defineConfig({
       wait: { stderr: /starting the keeper/ },
     },
     {
-      command: `../bin/letterati serve -keeper ${keeper} -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram} -lark-api http://127.0.0.1:${lark}`,
+      command: `../bin/letterati serve -keeper ${keeper} -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram} -lark-api http://127.0.0.1:${lark} -kibotos-api http://127.0.0.1:${kibotos}`,
       url: `http://127.0.0.1:${port}/healthz`,
     },
   ],

@@ -685,7 +685,8 @@ type CodingStanding struct {
 	// when it is possible.
 	NotFree string `protobuf:"bytes,8,opt,name=not_free,json=notFree,proto3" json:"not_free,omitempty"`
 	// The commands the user runs on the machine to install it and to sign in. For
-	// a Space that is a container they are run on the computer the core runs on.
+	// a Space that is a container they are run on the computer the core runs on, and
+	// for a machine of Kibotos Cloud wherever its program kibo is signed in.
 	InstallCommand string `protobuf:"bytes,9,opt,name=install_command,json=installCommand,proto3" json:"install_command,omitempty"`
 	SignInCommand  string `protobuf:"bytes,10,opt,name=sign_in_command,json=signInCommand,proto3" json:"sign_in_command,omitempty"`
 	// It could not be found out; the rest is empty then.

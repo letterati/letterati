@@ -114,6 +114,8 @@ type Place struct {
 	Default bool
 	// Preparing says that it was never there yet. That ends once.
 	Preparing bool
+	// Stops says that its machine is stopped when nobody uses it.
+	Stops bool
 	// Note is what the user said when giving it, on one line.
 	Note string
 }
@@ -129,7 +131,7 @@ func (t *Tools) Places(ctx context.Context, agent uuid.UUID) ([]Place, error) {
 	}
 	out := make([]Place, len(all))
 	for i, s := range all {
-		out[i] = Place{Name: Called(s), Own: s.Mode == space.Exclusive, Default: i == byDefault(all), Preparing: s.Preparing, Note: rooms.Plain(s.Note, maxShown)}
+		out[i] = Place{Name: Called(s), Own: s.Mode == space.Exclusive, Default: i == byDefault(all), Preparing: s.Preparing, Stops: s.Stops, Note: rooms.Plain(s.Note, maxShown)}
 	}
 	return out, nil
 }
@@ -398,7 +400,20 @@ func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
 	if i < 0 {
 		return here{}, no(Result{Say: "space_which", Names: names})
 	}
-	return t.in(c, all[i])
+	return t.start(ctx, c, all[i])
+}
+
+// start is in, but where the machine of the Space was stopped since nobody used it,
+// it starts that first.
+func (t *Tools) start(ctx context.Context, c Call, s space.Granted) (here, error) {
+	s, err := t.Spaces.As(c.Agent).Started(ctx, s)
+	if errors.Is(err, space.ErrNotFound) {
+		return here{}, no(Result{Say: "space_gone", Space: Called(s)})
+	}
+	if err != nil {
+		return here{}, err
+	}
+	return t.in(c, s)
 }
 
 func (t *Tools) in(c Call, s space.Granted) (here, error) {
@@ -424,7 +439,7 @@ func (t *Tools) holding(ctx context.Context, c Call, id string) (here, error) {
 			return here{}, err
 		}
 		if i := slices.IndexFunc(all, func(s space.Granted) bool { return s.ID == was.SpaceID }); i >= 0 {
-			return t.in(c, all[i])
+			return t.start(ctx, c, all[i])
 		}
 	}
 	return here{}, no(Result{Say: "process_unknown", Command: events.Command{ID: rooms.Plain(id, 60)}})

@@ -268,10 +268,32 @@ func TestRevision(t *testing.T) {
 	changes("deleted", func() { _, err := f.Delete(ctx, f.ID); check(err) })
 }
 
-func TestCommands(t *testing.T) {
+// wherever does a test in a machine over SSH, and in one of Kibotos Cloud: the way in
+// is another, and the rest must not show it.
+func wherever(t *testing.T, test func(*testing.T, *fixture)) {
 	t.Parallel()
-	f := newFixture(t)
-	f.Connect()
+	for name, connect := range map[string]func(*testing.T) *fixture{
+		"ssh": func(t *testing.T) *fixture {
+			f := newFixture(t)
+			f.Connect()
+			return f
+		},
+		"kibotos": func(t *testing.T) *fixture {
+			f := &fixture{spacetest.InCloud(t)}
+			f.Rent("Cloud")
+			return f
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test(t, connect(t))
+		})
+	}
+}
+
+func TestCommands(t *testing.T) { wherever(t, testCommands) }
+
+func testCommands(t *testing.T, f *fixture) {
 	ctx, me := t.Context(), f.me()
 	out, p := f.follow(f.start("echo hé; sudo -n id -u; exit 4").ID, 0)
 	if out != "hé\n0\n" || p.State != space.ProcessExited || p.ExitCode != 4 || p.EndedAt.IsZero() {
@@ -310,10 +332,9 @@ func TestCommands(t *testing.T) {
 	}
 }
 
-func TestCommandOptions(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	f.Connect()
+func TestCommandOptions(t *testing.T) { wherever(t, testCommandOptions) }
+
+func testCommandOptions(t *testing.T, f *fixture) {
 	ctx, me := t.Context(), f.me()
 	run := func(c space.Command) (string, space.Process) {
 		t.Helper()
@@ -331,7 +352,7 @@ func TestCommandOptions(t *testing.T) {
 			t.Errorf("output %q, process %+v", out, p)
 		}
 	}
-	if ran := f.Machine.Root("cat " + f.Machine.Home + "/ran"); ran != "ran" {
+	if ran, _ := f.follow(f.start("cat ~/ran").ID, 0); ran != "ran\n" {
 		t.Errorf("the same id twice: %q", ran)
 	}
 	if _, p := run(space.Command{Command: "sleep 60", Timeout: 200 * time.Millisecond}); p.State != space.ProcessTimedOut {
@@ -349,14 +370,13 @@ func TestCommandOptions(t *testing.T) {
 	}
 }
 
-func TestFiles(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	f.Connect()
-	ctx, me := t.Context(), f.me()
+func TestFiles(t *testing.T) { wherever(t, testFiles) }
+
+func testFiles(t *testing.T, f *fixture) {
+	ctx, me, home := t.Context(), f.me(), f.Await(space.StateConnected).Info.Home
 	big := bytes.Repeat([]byte("binary\xff\x00"), 100_000)
 	made, err := me.WriteFile(ctx, f.ID, "dir/f", bytes.NewReader(big), 0, true)
-	if err != nil || made.Path != f.Machine.Home+"/dir/f" || made.Size != int64(len(big)) || made.Mode != 0o644 {
+	if err != nil || made.Path != home+"/dir/f" || made.Size != int64(len(big)) || made.Mode != 0o644 {
 		t.Fatalf("made %+v, %v", made, err)
 	}
 	if _, err := me.WriteFile(ctx, f.ID, "dir/f", bytes.NewReader(big), 0, true); !errors.Is(err, space.ErrFileExists) {
@@ -425,7 +445,7 @@ func TestFiles(t *testing.T) {
 		case e.Dir:
 			kind = "dir"
 		}
-		kinds[strings.TrimPrefix(e.Path, f.Machine.Home+"/list/")] = fmt.Sprintf("%s %o", kind, e.Mode)
+		kinds[strings.TrimPrefix(e.Path, home+"/list/")] = fmt.Sprintf("%s %o", kind, e.Mode)
 		if e.ModifiedAt.Before(time.Now().Add(-time.Hour)) || e.ModifiedAt.After(time.Now().Add(time.Hour)) {
 			t.Errorf("%s modified at %v", e.Path, e.ModifiedAt)
 		}

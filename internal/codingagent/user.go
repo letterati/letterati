@@ -50,11 +50,13 @@ var setup = map[string]Setup{
 	"pi": {Install: "curl -fsSL https://pi.dev/install.sh | sh", SignIn: "pi"},
 }
 
-// Setup are the commands to install a program and to sign in with it. When
-// Container is set, they are for a shell on the computer that Letterati runs on,
-// since nobody logs in to a container.
+// Setup are the commands to install a program and to sign in with it. With Host they
+// are for a shell on the computer that Letterati runs on, and with Cloud for one on
+// any that has the program kibo signed in, since nobody logs in to a container or to
+// a machine of Kibotos Cloud.
 type Setup struct {
-	Install, SignIn, Container string
+	Install, SignIn string
+	Host, Cloud     bool
 	// Here installs it for whoever is in the Space already, such as an agent.
 	Here string
 }
@@ -63,13 +65,13 @@ type Setup struct {
 func (h *Host) Setup(ctx context.Context, in uuid.UUID, vendor string) (Setup, error) {
 	s := setup[vendor]
 	s.Here = s.Install
-	name, err := h.Spaces.ContainerOf(ctx, in)
-	if err != nil || name == "" {
+	enter, cloud, err := h.Spaces.Enter(ctx, in)
+	if err != nil || enter == "" {
 		return s, err
 	}
 	// As at a login, so that what was installed is found.
-	enter := func(command string) string { return "docker exec -it " + name + " bash -lc '" + command + "'" }
-	return Setup{Install: enter(s.Install), SignIn: enter(s.SignIn), Container: name, Here: s.Here}, nil
+	within := func(command string) string { return enter + " bash -lc '" + command + "'" }
+	return Setup{Install: within(s.Install), SignIn: within(s.SignIn), Host: !cloud, Cloud: cloud, Here: s.Here}, nil
 }
 
 const (
@@ -115,9 +117,16 @@ type looked struct {
 
 // LookAround finds out which programs there are in a Space, and says in which
 // directories they were at work there. What was found lately is not looked for
-// again unless it has to be.
+// again unless it has to be. Only then is a machine started that is stopped: a page
+// that is opened is no reason to.
 func (h *Host) LookAround(ctx context.Context, in uuid.UUID, again bool) ([]Standing, []string, error) {
-	found, err := h.lookAround(ctx, h.Spaces.ForUser(), looker{space: in}, again)
+	as := h.Spaces.ForUser()
+	if !again {
+		as = as.Quietly()
+	} else if err := as.Ready(ctx, in); err != nil {
+		return nil, nil, err
+	}
+	found, err := h.lookAround(ctx, as, looker{space: in}, again)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -151,12 +160,14 @@ func (h *Host) lookAround(ctx context.Context, as space.Agent, by looker, again 
 	ctx, cancel := context.WithTimeout(ctx, looksWithin)
 	defer cancel()
 	in := by.space
-	if _, err := as.Stat(ctx, in, "~"); err != nil {
-		return nil, err
-	}
 	h.looks.mu.Lock()
 	last, known := h.looks.found[by]
 	h.looks.mu.Unlock()
+	if _, err := as.Stat(ctx, in, "~"); known && !again && errors.Is(err, space.ErrNotConnected) && h.Spaces.Asleep(in) {
+		return last.standings, nil // it is still as it was
+	} else if err != nil {
+		return nil, err
+	}
 	if known && !again && h.Clock.Now().Before(last.at.Add(remembered)) {
 		return last.standings, nil
 	}
@@ -252,9 +263,12 @@ func (h *Host) directory(ctx context.Context, as space.Agent, in uuid.UUID, name
 // Directories lists what is in a directory; an empty name is the home
 // directory.
 func (h *Host) Directories(ctx context.Context, in uuid.UUID, name string) (Directory, error) {
+	as := h.Spaces.ForUser()
+	if err := as.Ready(ctx, in); err != nil {
+		return Directory{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
-	as := h.Spaces.ForUser()
 	top, err := h.directory(ctx, as, in, name)
 	if err != nil {
 		return Directory{}, err
@@ -373,9 +387,13 @@ func (h *Host) comes(ctx context.Context, id uuid.UUID, o Opening) (func(pgx.Tx)
 	if !slices.Contains(prompt.Languages, o.Language) {
 		o.Language = prompt.Languages[0]
 	}
+	as := h.Spaces.ForUser()
+	if err := as.Ready(ctx, o.Space); err != nil {
+		return nil, err
+	}
 	asking, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
-	at, err := h.directory(asking, h.Spaces.ForUser(), o.Space, o.Directory)
+	at, err := h.directory(asking, as, o.Space, o.Directory)
 	if err != nil {
 		return nil, err
 	}

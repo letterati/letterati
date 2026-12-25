@@ -3,19 +3,21 @@ import type { ReactNode } from "react"
 import { Command } from "@/command"
 import { m } from "@/paraglide/messages"
 import { type CodingStanding, CodingVendor } from "@rpc/letterati/v1/coding_agents_pb"
+import type { Space } from "@rpc/letterati/v1/spaces_pb"
 
 /** What there is to do on a machine before a coding agent can work there, one
  * thing after the other. The last of it is done here. */
 export function Steps({
   standing: { vendor, installed, installCommand, signInCommand },
   space,
-  container,
+  on,
   children,
 }: {
   standing: CodingStanding
   space: string
-  /** One gets into it only from the computer the core runs on. */
-  container: boolean
+  /** Nobody logs in to one that the core made: into a container one gets only from the
+   * computer the core runs on, and into a machine of Kibotos Cloud with its program. */
+  on?: Space
   /** What to do here once that is done. */
   children: ReactNode
 }) {
@@ -25,7 +27,15 @@ export function Steps({
     <ol className="ui grid list-decimal grid-cols-[minmax(0,1fr)] gap-3 pl-5 marker:text-muted-foreground">
       {command && (
         <li>
-          <Step text={container ? m.coding_run_host() : say({ space })}>
+          <Step
+            text={
+              on?.container
+                ? m.coding_run_host()
+                : on?.kibotos
+                  ? m.coding_run_kibo()
+                  : say({ space })
+            }
+          >
             <Command>{command}</Command>
           </Step>
         </li>

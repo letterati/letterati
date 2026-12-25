@@ -137,7 +137,8 @@ export type CodingStanding = Message<"letterati.v1.CodingStanding"> & {
 
   /**
    * The commands the user runs on the machine to install it and to sign in. For
-   * a Space that is a container they are run on the computer the core runs on.
+   * a Space that is a container they are run on the computer the core runs on, and
+   * for a machine of Kibotos Cloud wherever its program kibo is signed in.
    *
    * @generated from field: string install_command = 9;
    */

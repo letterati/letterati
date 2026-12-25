@@ -230,15 +230,30 @@ type ImOutgoing struct {
 }
 
 type Installation struct {
+	Singleton    bool
+	InstallID    uuid.UUID
+	CreatedAt    time.Time
+	ClaimedAt    *time.Time
+	FirstMachine string
+}
+
+type KibotosAccount struct {
 	Singleton bool
-	InstallID uuid.UUID
+	ID        uuid.UUID
+	ApiKey    []byte
 	CreatedAt time.Time
-	ClaimedAt *time.Time
 }
 
 type LeavingContainer struct {
 	SpaceID uuid.UUID
 	Since   time.Time
+}
+
+type LeavingWorkspace struct {
+	SpaceID     uuid.UUID
+	WorkspaceID string
+	AccountID   uuid.UUID
+	Since       time.Time
 }
 
 type LoginCode struct {
@@ -315,6 +330,7 @@ type Space struct {
 	Config     []byte
 	PrivateKey []byte
 	CreatedAt  time.Time
+	UsedAt     *time.Time
 }
 
 type SpaceGrant struct {

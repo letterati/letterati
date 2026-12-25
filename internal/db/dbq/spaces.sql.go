@@ -295,7 +295,7 @@ func (q *Queries) GetGrant(ctx context.Context, arg GetGrantParams) (SpaceGrant,
 }
 
 const getSpace = `-- name: GetSpace :one
-SELECT id, name, kind, enabled, config, private_key, created_at FROM spaces WHERE id = $1
+SELECT id, name, kind, enabled, config, private_key, created_at, used_at FROM spaces WHERE id = $1
 `
 
 func (q *Queries) GetSpace(ctx context.Context, id uuid.UUID) (Space, error) {
@@ -309,6 +309,7 @@ func (q *Queries) GetSpace(ctx context.Context, id uuid.UUID) (Space, error) {
 		&i.Config,
 		&i.PrivateKey,
 		&i.CreatedAt,
+		&i.UsedAt,
 	)
 	return i, err
 }
@@ -451,11 +452,12 @@ func (q *Queries) IsExclusive(ctx context.Context, id uuid.UUID) (bool, error) {
 const isResting = `-- name: IsResting :one
 SELECT EXISTS (
     SELECT FROM spaces s JOIN space_grants g ON g.space_id = s.id JOIN agents a ON a.person_id = g.agent_id
-    WHERE s.id = $1 AND s.kind = 'container' AND g.mode = 'exclusive' AND a.dormant_since IS NOT NULL
+    WHERE s.id = $1 AND s.kind IN ('container', 'kibotos') AND g.mode = 'exclusive' AND a.dormant_since IS NOT NULL
 )
 `
 
-// Whether a Space is a container that an agent has to itself which is dormant.
+// Whether a Space is a machine of the core's own making that an agent has to itself
+// which is dormant.
 func (q *Queries) IsResting(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, isResting, id)
 	var exists bool
@@ -634,39 +636,6 @@ func (q *Queries) ListBackground(ctx context.Context) ([]ListBackgroundRow, erro
 	return items, nil
 }
 
-const listContainersOfLetter = `-- name: ListContainersOfLetter :many
-SELECT s.id FROM spaces s
-WHERE s.config -> 'container' ->> 'letter' = ($1::uuid)::text
-  AND EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id = $1)
-  AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id <> $1)
-  AND NOT EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id)
-  AND NOT EXISTS (SELECT FROM coding_agents c WHERE c.space_id = s.id)
-ORDER BY s.created_at
-FOR NO KEY UPDATE
-`
-
-// Those that came with an agent's first letter, as long as it alone has them
-// and nothing was run there.
-func (q *Queries) ListContainersOfLetter(ctx context.Context, agentID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listContainersOfLetter, agentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listEndingProcesses = `-- name: ListEndingProcesses :many
 SELECT process_id FROM space_processes WHERE space_id = $1 AND (ending OR agent_id IS NULL AND NOT by_user)
 `
@@ -770,6 +739,39 @@ func (q *Queries) ListLeavingContainers(ctx context.Context) ([]uuid.UUID, error
 			return nil, err
 		}
 		items = append(items, space_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMachinesOfLetter = `-- name: ListMachinesOfLetter :many
+SELECT s.id FROM spaces s
+WHERE COALESCE(s.config -> 'container', s.config -> 'kibotos') ->> 'letter' = ($1::uuid)::text
+  AND EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id = $1)
+  AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id <> $1)
+  AND NOT EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id)
+  AND NOT EXISTS (SELECT FROM coding_agents c WHERE c.space_id = s.id)
+ORDER BY s.created_at
+FOR NO KEY UPDATE
+`
+
+// Those that came with an agent's first letter, as long as it alone has them
+// and nothing was run there.
+func (q *Queries) ListMachinesOfLetter(ctx context.Context, agentID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listMachinesOfLetter, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -899,7 +901,7 @@ func (q *Queries) ListRunningActions(ctx context.Context) ([]ListRunningActionsR
 }
 
 const listSpaces = `-- name: ListSpaces :many
-SELECT id, name, kind, enabled, config, private_key, created_at FROM spaces ORDER BY created_at, id
+SELECT id, name, kind, enabled, config, private_key, created_at, used_at FROM spaces ORDER BY created_at, id
 `
 
 func (q *Queries) ListSpaces(ctx context.Context) ([]Space, error) {
@@ -919,6 +921,7 @@ func (q *Queries) ListSpaces(ctx context.Context) ([]Space, error) {
 			&i.Config,
 			&i.PrivateKey,
 			&i.CreatedAt,
+			&i.UsedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -931,7 +934,7 @@ func (q *Queries) ListSpaces(ctx context.Context) ([]Space, error) {
 }
 
 const listSpacesOf = `-- name: ListSpacesOf :many
-SELECT s.id, s.name, s.kind, s.enabled, s.config, s.private_key, s.created_at, g.space_id, g.agent_id, g.mode, g.note, g.main, g.created_at
+SELECT s.id, s.name, s.kind, s.enabled, s.config, s.private_key, s.created_at, s.used_at, g.space_id, g.agent_id, g.mode, g.note, g.main, g.created_at
 FROM space_grants g
 JOIN spaces s ON s.id = g.space_id
 WHERE g.agent_id = $1
@@ -961,6 +964,7 @@ func (q *Queries) ListSpacesOf(ctx context.Context, agentID uuid.UUID) ([]ListSp
 			&i.Space.Config,
 			&i.Space.PrivateKey,
 			&i.Space.CreatedAt,
+			&i.Space.UsedAt,
 			&i.SpaceGrant.SpaceID,
 			&i.SpaceGrant.AgentID,
 			&i.SpaceGrant.Mode,
@@ -1027,7 +1031,7 @@ func (q *Queries) ListUserProcessesIn(ctx context.Context, spaceID uuid.UUID) ([
 }
 
 const lockSpace = `-- name: LockSpace :one
-SELECT id, name, kind, enabled, config, private_key, created_at FROM spaces WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, name, kind, enabled, config, private_key, created_at, used_at FROM spaces WHERE id = $1 FOR NO KEY UPDATE
 `
 
 // Whoever changes a Space or who has it does so one after another. The lock
@@ -1043,6 +1047,7 @@ func (q *Queries) LockSpace(ctx context.Context, id uuid.UUID) (Space, error) {
 		&i.Config,
 		&i.PrivateKey,
 		&i.CreatedAt,
+		&i.UsedAt,
 	)
 	return i, err
 }
