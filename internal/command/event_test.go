@@ -103,6 +103,14 @@ func TestAnEventWakesItsAgent(t *testing.T) {
 		t.Errorf("heard in the main conversation: %+v", got)
 	}
 
+	// Root's cron leaves a file that the daemon, which is not root, has to read.
+	if out := b.Machine.Root("umask 077; HOME=/root " + b.Machine.Home + "/.letterati/bin/letterati --agent ada-1 event 'From root.' 2>&1; echo \"exit $?\""); out != "exit 0" {
+		t.Errorf("from root: %s", out)
+	}
+	if got := b.awaits(ada, 3)[2]; got.member != ada.Member || got.Text != "From root." {
+		t.Errorf("heard from root: %+v", got)
+	}
+
 	// A program that was started in a room which is archived meanwhile.
 	id, late := b.room(false, ada)
 	c := b.runs(ada, late[0], `(while ! [ -e ~/go ]; do sleep 0.1; done; letterati event "Done."; touch ~/went) >/dev/null 2>&1 & echo started`)
@@ -111,7 +119,7 @@ func TestAnEventWakesItsAgent(t *testing.T) {
 	}
 	b.exec("UPDATE conversations SET archived_at = now() WHERE id = $1", id)
 	b.loose("touch ~/go")
-	if got := b.awaits(ada, 3)[2]; got.member != ada.Member || got.Text != "Done." || got.Room != "The harbour" {
+	if got := b.awaits(ada, 4)[3]; got.member != ada.Member || got.Text != "Done." || got.Room != "The harbour" {
 		t.Errorf("heard after the room was archived: %+v", got)
 	}
 
@@ -139,7 +147,7 @@ func TestAnEventWakesItsAgent(t *testing.T) {
 		t.Errorf("for Kim, who may not: %s", out)
 	}
 	b.awaits(kim, 1)
-	b.awaits(ada, 3)
+	b.awaits(ada, 4)
 }
 
 // TestAnEventWaitsForItsAgent: a paused agent is told when it goes on, one that the
