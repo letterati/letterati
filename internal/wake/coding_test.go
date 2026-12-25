@@ -140,34 +140,36 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 		}
 	}
 	other, _ := w.AttachAnother("Atelier")
-	w.Give(other.ID, w.ids["Ada"], space.Exclusive)
 	w.Attach()
-	// Where the user does not work with her she reads nothing of all this.
+	// Without a Space she reads nothing of all this.
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "there is no agent called “Codex” whom you could bring. There are: Bea.")
 	if req := latest(w.asked("Ada")); strings.Contains(req.System+toolsOf(req), "oding agent") {
-		t.Errorf("without a shared Space she is told %s %s", req.System, toolsOf(req))
+		t.Errorf("without a Space she is told %s %s", req.System, toolsOf(req))
 	}
 
+	// In her own she can help herself.
+	w.Give(other.ID, w.ids["Ada"], space.Exclusive)
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "Codex is not installed in “Atelier”. That Space is your own, so you can install it there yourself with this command, and then try again: curl ")
 	w.gives("Ada", space.Authorized)
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "Codex is not installed in “Test”. Kim can install it there with this command: curl ")
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "say in space which one you mean: Atelier, Test.")
+	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Codex")), "Codex is not installed in “Test”. Kim can install it there with this command: curl ")
 	codingtest.Install(t, w.Fixture)
 	stands := func(text string) {
 		w.Machine.Root("mkdir -p " + w.Machine.Home + "/.fake-coding && echo '" + text + "' > " + w.Machine.Home + "/.fake-coding/settings.json && chown -R " + w.Machine.User + " " + w.Machine.Home + "/.fake-coding")
 	}
 	stands(`{"codex": {"signed_out": true}}`)
-	wants(tries(openWith("The door", "Fix it.", "test", nil, "Codex")), "in “Test”, Codex is not signed in. Only Kim can do that, by running this command there: codex login --device-auth")
-	wants(tries(openWith("The door", "Fix it.", "Atelier", nil, "Codex")), "“Atelier” is yours alone, and a coding agent works only where Kim works too: Test.")
-	wants(tries(openWith("The door", "Fix it.", "Elsewhere", nil, "Codex")), "you have no Space called “Elsewhere”. You have: Test.")
-	wants(tries(openWith("The door", "Fix it.", nil, "nowhere", "Codex")), "there is no directory nowhere in “Test”")
+	wants(tries(openWith("The door", "Fix it.", "test", nil, "Codex")), "in “Test”, Codex is not signed in. Only Kim can do that, by running this command there. Tell Kim so, and try again once it is done: codex login --device-auth")
+	wants(tries(openWith("The door", "Fix it.", "Elsewhere", nil, "Codex")), "you have no Space called “Elsewhere”. You have: Atelier, Test.")
+	wants(tries(openWith("The door", "Fix it.", "Test", "nowhere", "Codex")), "there is no directory nowhere in “Test”")
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Bea")), "beside a coding agent there can be no other agent")
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Claude Code")), "nor a second coding agent")
 	wants(tries(openWith("The door", " ", nil, nil, "Codex")), "text is empty")
-	wants(tries(openWith(" ", "Fix it.", nil, nil, "Claude Code")), "topic is empty")
+	wants(tries(openWith(" ", "Fix it.", "Test", nil, "Claude Code")), "topic is empty")
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Cody")), "There are: Bea, Antigravity, Claude Code, Codex, Pi.")
 	w.Wire.Silence(true)
 	w.Wire.Cut()
 	w.until("the machine to be away", func() bool { return !w.Connected(w.ID) })
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Claude Code")), "the connection to “Test” is lost")
+	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Claude Code")), "the connection to “Test” is lost")
 	w.Wire.Silence(false)
 	w.Await(space.StateConnected)
 	if n := w.count("SELECT (SELECT count(*) FROM coding_agents) + (SELECT count(*) FROM conversations WHERE topic <> '')"); n != 0 {
@@ -175,9 +177,92 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 	}
 	// What has been put right since the last look is seen.
 	stands(`{}`)
-	wants(tries(openWith("The door", "say Done.", nil, nil, "Codex")), "Opened the room “The door”")
+	wants(tries(openWith("The door", "say Done.", "Test", nil, "Codex")), "Opened the room “The door”")
 	// Other agents are brought as before.
 	wants(tries(openWith("Paint", "Which colour?", nil, nil, "Bea")), "with Bea, and said your message there")
+}
+
+func invites(name string, in any) llm.ToolCall {
+	return call("invite", map[string]any{"name": name, "space": in, "directory": nil})
+}
+
+// An agent brings one into the room it is in, and works with it at once. In its
+// own Space it asks nobody; in one it shares, the user.
+func TestAnAgentInvitesACodingAgent(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		for vendor, name := range rooms.CodingNames {
+			t.Run(fmt.Sprintf("%s, own %t", vendor, own), func(t *testing.T) {
+				w := newWorkshop(t, "Ada", "Bea")
+				w.Attach()
+				codingtest.Install(t, w.Fixture)
+				w.gives("Ada", map[bool]space.Mode{true: space.Exclusive, false: space.Authorized}[own])
+				w.mind("Ada", "room: The door creaks.", invites(name, nil), invites("Codex", nil), invites("Bea", nil), sayTo("ask echo oil > oil\nsay Oiled.", name))
+				room := w.open("The door creaks.", "Ada")
+				if !own {
+					var id uuid.UUID
+					w.until("a request", func() bool {
+						w.clock.Advance(100 * time.Millisecond)
+						return w.pool.QueryRow(context.Background(), "SELECT id FROM coding_requests WHERE state = 'waiting'").Scan(&id) == nil
+					})
+					if err := w.coding.Answer(t.Context(), id, driver.Approve, ""); err != nil {
+						t.Fatal(err)
+					}
+				}
+				w.coded()
+				if got, want := w.talk(room), "Kim: The door creaks.|Ada joined|Ada: ask echo oil > oil\nsay Oiled.|Kim: Oiled."; got != want {
+					t.Errorf("in the room %s", got)
+				}
+				if n := w.count("SELECT count(*) FROM coding_requests"); n != map[bool]int{true: 0, false: 1}[own] {
+					t.Errorf("it asked %d times", n)
+				}
+				ada := w.asked("Ada")
+				first, told, then := ada[1], all(ada[2]), latest(ada)
+				if got := toolsOf(first); !strings.Contains(toolNames(first), "invite") || !strings.Contains(got, "Bring another agent or a coding agent into this room.") || !strings.Contains(got, "Not here now: Bea. Or “Codex”") {
+					t.Errorf("she could do %s", got)
+				}
+				for _, want := range []string{name + " is in the room now, and has nothing to do yet.", "a coding agent is in this room, and stays. Beside it no other agent can come"} {
+					if !strings.Contains(told, want) {
+						t.Errorf("she is told %s\nand not %s", told, want)
+					}
+				}
+				// From the next wake on she knows how to work with it, and remembers.
+				if tools := toolNames(then); strings.Contains(tools, "invite") || !strings.Contains(toolsOf(then), "To read what a coding agent did in one turn") || !strings.Contains(then.System, "# Working with "+name) {
+					t.Errorf("she can %s, and is told %s", tools, then.System)
+				}
+				if got := all(then); !strings.Contains(got, "The door creaks.") || !strings.Contains(got, "has nothing to do yet") || !strings.HasSuffix(last(then), "]\nOiled.") {
+					t.Errorf("she remembers %s", got)
+				}
+			})
+		}
+	}
+}
+
+// Whoever asks for one where none can come is told why.
+func TestACodingAgentCannotBeInvited(t *testing.T) {
+	w := newWorkshop(t, "Ada", "Bea", "Cid")
+	w.Attach()
+	try := func(room uuid.UUID, text, want string) {
+		t.Helper()
+		w.mind("Ada", "room: "+text, invites("Codex", nil))
+		w.tells(room, text, "Ada")
+		w.coded()
+		if got := last(latest(w.asked("Ada"))); !strings.Contains(got, want) {
+			t.Errorf("she is told %q, not %q", got, want)
+		}
+	}
+	two, one := w.open("Hello, you two.", "Ada", "Bea"), w.open("Hello, Ada.", "Ada")
+	w.coded()
+	try(two, "Get help.", "a coding agent can only be in a room with one agent, and there are more here")
+	try(one, "Get help.", "a coding agent works in a Space of yours, and you have none now")
+	w.gives("Ada", space.Exclusive)
+	try(one, "And now?", "Codex is not installed in “Test”. That Space is your own")
+	if err := w.rooms.Remove(t.Context(), two, w.ids["Bea"]); err != nil {
+		t.Fatal(err)
+	}
+	try(two, "Alone now.", "Codex is not installed in “Test”")
+	if n := w.count("SELECT count(*) FROM coding_agents"); n != 0 {
+		t.Errorf("%d came", n)
+	}
 }
 
 func toolsOf(req llm.Request) string {

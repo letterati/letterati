@@ -22,6 +22,10 @@ func TestSetupInAContainer(t *testing.T) {
 		if err != nil || s.Container != f.Keeper.Machine(f.ID) {
 			t.Fatalf("%s: %+v, %v", vendor, s, err)
 		}
+		// Whoever is in there already needs no way in.
+		if s.Here == "" || strings.Contains(s.Here, "docker") || !strings.Contains(s.Install, s.Here) {
+			t.Errorf("%s: from within %s", vendor, s.Here)
+		}
 		for _, command := range []string{s.Install, s.SignIn} {
 			if !strings.HasPrefix(command, "docker exec -it "+s.Container+" bash -lc '") || strings.Count(command, "'") != 2 {
 				t.Errorf("%s: %s", vendor, command)
