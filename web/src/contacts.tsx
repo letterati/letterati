@@ -361,7 +361,7 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
 
   let status: ReactNode = null
   if (stopped && open) status = m.contact_is_stopped({ name })
-  else if (next && !problem) status = <Waits agent={agent.name} at={next} />
+  else if (next && !problem) status = <Waits at={next} />
   return (
     <Conversation
       id={id}
@@ -427,9 +427,9 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
 
 /** When it turns to what was said, if the other has used up how often they may wake
  * it. */
-function Waits({ agent: name, at }: { agent: string; at: number }) {
+function Waits({ at }: { at: number }) {
   const [now] = useState(Date.now)
-  return at - now > soon && m.contact_waits({ name, time: when(at) })
+  return at - now > soon && m.contact_waits({ time: when(at) })
 }
 
 /** What holds now, in full. */

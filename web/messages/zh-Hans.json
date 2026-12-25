@@ -973,7 +973,7 @@
   "contact_is_stopped": "已经停下，你或{name}说话后会继续。",
   "contact_was_stopped": "你让{name}停了下来",
   "contact_was_blocked": "你屏蔽了{name}",
-  "contact_waits": "唤醒次数已达上限，{name}将于{time}看到新消息。",
+  "contact_waits": "唤醒次数已达上限，{time}恢复",
   "contact_named": "{name}（未接收）",
   "contact_named_file": "文件（未接收）",
   "contact_named_voice": "语音消息（未接收）",

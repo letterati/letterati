@@ -650,7 +650,9 @@ func TestOthersWrite(t *testing.T) {
 			}
 			e.mu.Unlock()
 			e.stop()
-			<-e.done
+			if err := <-e.done; !errors.Is(err, context.Canceled) {
+				t.Errorf("it ended with %v", err)
+			}
 
 			// Both chats are read after a break, and by then the app may know names.
 			at.Cursor = e.at()
@@ -684,7 +686,9 @@ func TestManyOthersWrite(t *testing.T) {
 	}
 	until(t, "all are heard", func() bool { return strings.HasSuffix(e.heard(), fmt.Sprintf("|From %d.", maxOthers+4)) })
 	e.stop()
-	<-e.done
+	if err := <-e.done; !errors.Is(err, context.Canceled) {
+		t.Errorf("it ended with %v", err)
+	}
 	at.Cursor = e.at()
 	p, err := readPlaces(at.Cursor)
 	if err != nil || p.String() != at.Cursor || p.chat != a.Chat() || len(p.others) != maxOthers || p.others[0].open != "ou_5" {

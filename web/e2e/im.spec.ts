@@ -111,7 +111,13 @@ const wide = (page: Page) =>
 
 test("others write to an agent, and the user decides who may", async ({ page }) => {
   const provider = await connected(page)
-  const there = await telegram(token, { id: 123456, name: "Ferney’s bot", user: "ferney_test_bot" })
+  // A bot of its own: Letterati knows the messages of the one above by their numbers.
+  const other = "234567:made-up-for-this-test"
+  const there = await telegram(other, {
+    id: 234567,
+    name: "Ferney’s bot",
+    user: "ferney_other_bot",
+  })
   await visit(page, "Ferney")
   await expect(page.getByRole("region", { name: "Messaging" })).toBeVisible()
   await expect(contacts(page)).toHaveCount(0)
@@ -123,7 +129,7 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
     expect(res.status(), await res.text()).toBe(200)
     return (await res.json()) as { url?: string }
   }
-  await call("ConnectTelegram", { agentId, token })
+  await call("ConnectTelegram", { agentId, token: other })
   const { url } = await call("CreateIMLink", { agentId, platform: "telegram" })
   there.write(`/start ${new URL(url!).searchParams.get("start")}`)
   await expect.poll(() => there.sent.join()).toContain("Paired with Ferney")
@@ -218,7 +224,7 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   await page.setViewportSize({ width: 390, height: 780 })
   expect(await wide(page)).toBe(true)
   await row(page, "Omar").click()
-  await expect(page.getByText(/^The limit is reached/)).toBeVisible()
+  await expect(page.getByText(/^Limit reached until/)).toBeVisible()
   await expect(box(page)).toBeVisible()
   expect(await wide(page)).toBe(true)
   await page.getByRole("link", { name: "Back", exact: true }).click()

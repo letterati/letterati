@@ -1063,7 +1063,7 @@
   "contact_is_stopped": "Stopped. It goes on when you or {name} say something.",
   "contact_was_stopped": "You stopped {name}",
   "contact_was_blocked": "You blocked {name}",
-  "contact_waits": "The limit is reached. {name} sees new messages at {time}.",
+  "contact_waits": "Limit reached until {time}",
   "contact_named": "{name} (not downloaded)",
   "contact_named_file": "File (not downloaded)",
   "contact_named_voice": "Voice message (not downloaded)",
