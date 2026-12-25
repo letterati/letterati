@@ -42,6 +42,7 @@ func Handler(routes map[string]http.Handler, assets fs.FS, health func(context.C
 		}
 		_, _ = w.Write([]byte("ok\n"))
 	})
+	mux.HandleFunc("GET "+RunPath, serveRun)
 	mux.Handle("/", spa{fs: assets})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
