@@ -167,6 +167,7 @@ export function CodingRoom({
       {spaceId ? (
         <Composer
           draft={`rooms/${id}`}
+          near={[id]}
           name={hears.name}
           hue={several ? (busy ? who : working && present)?.hue : who.hue}
           working={busy || !!working}

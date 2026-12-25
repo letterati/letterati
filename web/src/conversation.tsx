@@ -21,6 +21,7 @@ import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
 import { Elapsed, Late } from "@/elapsed"
 import { Files } from "@/files"
+import { isSpoken } from "@/lib/files"
 import { Written } from "@/letter"
 import { api, useAgents } from "@/lib/agents"
 import { platformName, useUndelivered } from "@/lib/im"
@@ -466,6 +467,7 @@ function Row({
   const { own, sent, event, follows } = line
   const state = sent && (sent.failed ? "failed" : "sending")
   const to = names(line, who)
+  const spoken = isSpoken(line.files)
   // With a name over it, the time stands beside that.
   const dated = line.last || (room && !follows)
   return (
@@ -477,6 +479,8 @@ function Row({
         via={platformName(viaOf(line))}
         state={state}
       >
+        {/* What was spoken stands below the recording of it. */}
+        {spoken && <Files files={line.files} />}
         {event?.body.case === "letter" ? (
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
         ) : own ? (
@@ -485,7 +489,7 @@ function Row({
         ) : (
           line.text && <Article>{line.text}</Article>
         )}
-        <Files files={line.files} />
+        {!spoken && <Files files={line.files} />}
       </Message>
       {sent?.gone && <p className="ui mt-1 text-right text-stuck">{m.files_gone()}</p>}
       {undelivered && (

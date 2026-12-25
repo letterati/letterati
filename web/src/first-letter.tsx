@@ -151,6 +151,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
           <div ref={box} className="mt-10 w-full max-w-165 max-md:mt-8">
             <Composer
               draft={agent.mainConversationId}
+              near={[agent.mainConversationId]}
               name={agent.name}
               hue={agent.hue}
               working={!!agent.workingSince}

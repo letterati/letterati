@@ -85,6 +85,16 @@ export const chooseChat = (to: Model) =>
 export const chooseSearch = (to?: { provider: string; model: string }) =>
   api.setUsage({ usage: { id: "search", ...to } })
 
+/** Which of a provider's models turns recordings into words. The core knows the same
+ * ones; a compatible provider's the user has to know. */
+export const transcriber = (provider: string) =>
+  ({ gemini: "gemini-transcribe-1", openai: "gpt-transcribe" })[provider]
+
+/** Chooses what turns the user's recordings into words; without a model, nothing
+ * does. */
+export const chooseHearing = (to?: { provider: string; model: string }) =>
+  api.setUsage({ usage: { id: "hearing", ...to } })
+
 /** Makes sure of a model that is chosen later on, as the core does when one is
  * chosen: it says why when a compatible provider's is of no use to an agent. */
 export const tryModel = async (to: { provider: string; model: string }) => {

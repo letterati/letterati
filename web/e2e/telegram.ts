@@ -88,15 +88,17 @@ export async function telegram(token: string, bot: Bot) {
   return {
     /** What the bot said. */
     sent,
-    /** Kim writes to the bot, or sends it a photo with a caption. */
-    write(text: string, photo?: Buffer) {
+    /** Kim writes to the bot, or sends it a photo or a voice message with a caption. */
+    write(text: string, photo?: Buffer, voice?: Buffer) {
       const id = updates.length + 1
       const from = { id: 7, is_bot: false, first_name: "Kim", username: "kim_7" }
       const date = Math.floor(Date.now() / 1000)
       const chat = { id: from.id, type: "private" }
-      const said = photo
-        ? { caption: text, photo: [{ file_id: `${files.push(photo) - 1}`, width: 9, height: 9 }] }
-        : { text }
+      const said = voice
+        ? { caption: text, voice: { file_id: `${files.push(voice) - 1}`, duration: 4 } }
+        : photo
+          ? { caption: text, photo: [{ file_id: `${files.push(photo) - 1}`, width: 9, height: 9 }] }
+          : { text }
       updates.push({ update_id: id, message: { message_id: id, date, from, chat, ...said } })
       wake()
     },

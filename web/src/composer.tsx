@@ -18,9 +18,11 @@ import { Attach, Attached, useDrop } from "@/attach"
 import { type Kept, pasted } from "@/lib/files"
 import { touch } from "@/lib/look"
 import { mention, named, type Person } from "@/lib/mention"
+import { insert } from "@/lib/speech"
 import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
 import { setChosen, setWords, useChosen, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
+import { Microphone, Recorded, SpokenOf, useSpeaking } from "@/speak"
 import { Button } from "@/ui/button"
 
 const nobody: Person[] = []
@@ -34,6 +36,7 @@ type Hitch = "long" | "many" | "wait" | "failed"
  * begun on. */
 export function Composer({
   draft,
+  near,
   name,
   hue,
   working = false,
@@ -49,6 +52,9 @@ export function Composer({
 }: {
   /** The name the words are kept by until they are sent. */
   draft: string
+  /** The conversation it is, or the agents one is about to begin with, by their
+   * ids: what they are called is spelled right when somebody says it. */
+  near: string[]
   /** Whom they go to when nobody is named. */
   name: string
   hue?: number
@@ -144,6 +150,23 @@ export function Composer({
     if (!touch) field.current?.focus({ preventScroll: true })
   }
   const dropping = useDrop(attach)
+  /** Until somebody was in the field, the cursor is behind the words. */
+  const entered = useRef(false)
+  /** What was spoken, while a word is being composed that it must not break. */
+  const spoken = useRef("")
+  function say(words: string) {
+    if (composing.current) {
+      spoken.current = words
+      return
+    }
+    const { value, selectionEnd } = field.current!
+    const now = insert(value, entered.current ? selectionEnd : value.length, words)
+    put(now.text, now.place)
+    back()
+  }
+  // On a phone that would bring up the keyboard.
+  const back = () => !touch && field.current?.focus({ preventScroll: true })
+  const speaking = useSpeaking(draft, near, say)
   const choose = (who: Person) => open && take(text, open.from, cursor, cursor, who)
 
   function keys(event: KeyboardEvent) {
@@ -190,6 +213,9 @@ export function Composer({
         event.preventDefault()
         attach(files)
       }}
+      onFocus={() => {
+        if (document.activeElement === field.current) entered.current = true
+      }}
       onSelect={() => setCursor(field.current!.selectionStart)}
       onCompositionStart={() => {
         composing.current = true
@@ -197,8 +223,11 @@ export function Composer({
       onCompositionEnd={() => {
         composing.current = false
         wrote(field.current!.value)
+        if (spoken.current) say(spoken.current)
+        spoken.current = ""
       }}
     >
+      <SpokenOf of={speaking} />
       {hitch && (
         <p role="alert" className={cn("ui pb-2", hitch !== "wait" && "text-stuck")}>
           {hitches[hitch]()}
@@ -285,10 +314,11 @@ export function Composer({
         }}
         enterSends
         above={
-          uploads.length > 0 ? (
+          uploads.length > 0 || speaking.now ? (
             <>
               {above}
-              <Attached draft={draft} uploads={uploads} />
+              {uploads.length > 0 && <Attached draft={draft} uploads={uploads} />}
+              <Recorded of={speaking} back={back} />
             </>
           ) : (
             above
@@ -302,6 +332,7 @@ export function Composer({
         tools={
           <>
             <Attach chosen={attach} />
+            <Microphone of={speaking} />
             {several && (
               <Button
                 variant="ghost"

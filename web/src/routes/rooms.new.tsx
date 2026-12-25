@@ -190,6 +190,7 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
           <div ref={box} className="w-full max-w-165">
             <Composer
               draft={draft}
+              near={one && !coding ? [one.id] : []}
               tall
               name={one?.name ?? m.room_choose_nobody()}
               hue={one?.hue}

@@ -47,6 +47,7 @@ export function Chat({ agent }: { agent: Agent }) {
       ) : leaving ? null : (
         <Composer
           draft={id}
+          near={[id]}
           name={name}
           hue={hue}
           working={!!workingSince}

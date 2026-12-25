@@ -11,9 +11,12 @@ export interface Kept {
   height: number
   /** There is a smaller copy of it, to stand among what is said. */
   small: boolean
+  /** Of a voice message, what became of it: "heard" when its words are the
+   * message's, or why there are none. */
+  voice?: string
 }
 
-export const keptOf = ({ id, name, type, size, width, height, small }: Told): Kept => ({
+export const keptOf = ({ id, name, type, size, width, height, small, voice }: Told): Kept => ({
   id,
   name,
   type,
@@ -21,7 +24,11 @@ export const keptOf = ({ id, name, type, size, width, height, small }: Told): Ke
   width,
   height,
   small,
+  ...(voice && { voice }),
 })
+
+/** Whether the message is one that the user spoke. */
+export const isSpoken = (files: Kept[]) => files.some((f) => f.voice)
 
 /** What an earlier page kept, or another version of it. */
 export const isKept = (found: unknown): found is Kept => {
@@ -36,7 +43,8 @@ export const isKept = (found: unknown): found is Kept => {
 }
 
 /** The core serves it there, for whoever is logged in. */
-export const address = ({ id }: Kept, as: "" | "?small" | "?download" = "") => `/files/${id}${as}`
+export const address = ({ id }: Kept, as: "" | "?small" | "?play" | "?download" = "") =>
+  `/files/${id}${as}`
 
 /** A size as one reads it, in the units people compare them by. */
 export function sized(bytes: number, locale: string) {
