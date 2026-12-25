@@ -399,7 +399,7 @@ func TestWhatACodingAgentIsSent(t *testing.T) {
 	if !strings.Contains(got, "[the user]\n[file sent then: old.txt, text/plain, 1 B]\n\n[That was before.") {
 		t.Errorf("%s", got)
 	}
-	got = CodingBackground("en", []rooms.Line{{By: "user", Files: []events.File{before.File}}, {Text: "I see."}}, "Go.")
+	got = CodingBackground("en", []rooms.Line{{By: "user", Files: []events.File{before.File}}, {Text: "I see."}}, "Go.", RecallsLost)
 	if !strings.Contains(got, "[The user]\n[file sent then: old.txt, text/plain, 1 B]\n\n[You]\nI see.\n") {
 		t.Errorf("%s", got)
 	}

@@ -6,10 +6,12 @@ import { SettingsLine } from "@/coding-settings"
 import {
   asConfigured,
   choices,
+  inviteCoding,
   isMissing,
   lacks,
   openCoding,
   type Settings,
+  type Work,
   vendors,
 } from "@/lib/coding"
 import type { Kept } from "@/lib/files"
@@ -20,7 +22,13 @@ import { isGone } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
 import { SpaceState } from "@rpc/letterati/v1/spaces_pb"
 
-/** What the page that opens a room needs for a coding agent. */
+interface Outcome {
+  opened: boolean
+  failed?: string
+}
+
+/** What it takes to bring a coding agent into a room, a new one or one that is
+ * there. */
 export interface CodingOpening {
   /** Where it is going to work, or who gives it the work; or else what is to be
    * chosen first. */
@@ -29,10 +37,12 @@ export interface CodingOpening {
   tools: ReactNode
   /** Opens the room. What keeps it from that is said at the place where it can
    * be changed, or else returned. */
-  open(id: string, text: string, files: Kept[]): Promise<{ opened: boolean; failed?: string }>
+  open(id: string, text: string, files: Kept[]): Promise<Outcome>
+  /** Brings it into a room that is there, with the id it is to have. */
+  invite(id: string, roomId: string): Promise<Outcome>
 }
 
-const no = (failed?: string) => ({ opened: false, failed })
+const no = (failed?: string): Outcome => ({ opened: false, failed })
 
 /** `vendor` is the one that was chosen, if one was, and `agent` who comes with
  * it; `changed` is called when what kept the room from being opened may be so
@@ -57,6 +67,30 @@ export function useCodingOpening(
     // There it can be put right.
     setPlacing(true)
     return no()
+  }
+
+  async function bring(run: (work: Work) => Promise<unknown>): Promise<Outcome> {
+    setWrong(undefined)
+    if (!space) return no(m.coding_choose_space())
+    if (!ready) return no(m.coding_not_ready({ name: who.name }))
+    if (!directory) return wrongly(m.coding_directory_none())
+    if (!whole(directory)) return wrongly(m.coding_directory_whole())
+    try {
+      await run({
+        spaceId: space.id,
+        directory,
+        vendor: who.vendor,
+        // What was chosen for another machine may not be possible on this one.
+        settings: { ...settings, free: settings.free && !standing?.notFree },
+      })
+      return { opened: true }
+    } catch (error) {
+      if (isMissing(error)) return wrongly(m.coding_directory_missing())
+      if (isGone(error)) return no(m.files_gone())
+      const { code } = ConnectError.from(error)
+      if (code === Code.FailedPrecondition) return no(m.coding_not_opened())
+      return no(code === Code.InvalidArgument ? m.chat_too_long() : m.models_failed())
+    }
   }
 
   let where: ReactNode = m.coding_directory_none()
@@ -125,32 +159,10 @@ export function useCodingOpening(
         )}
       </>
     ),
-    async open(id, text, files) {
-      setWrong(undefined)
-      if (!space) return no(m.coding_choose_space())
-      if (!ready) return no(m.coding_not_ready({ name: who.name }))
-      if (!directory) return wrongly(m.coding_directory_none())
-      if (!whole(directory)) return wrongly(m.coding_directory_whole())
-      try {
-        await openCoding({
-          id,
-          spaceId: space.id,
-          directory,
-          vendor: who.vendor,
-          // What was chosen for another machine may not be possible on this one.
-          settings: { ...settings, free: settings.free && !standing?.notFree },
-          text,
-          fileIds: files.map((f) => f.id),
-          agentId: agent?.id,
-        })
-        return { opened: true }
-      } catch (error) {
-        if (isMissing(error)) return wrongly(m.coding_directory_missing())
-        if (isGone(error)) return no(m.files_gone())
-        const { code } = ConnectError.from(error)
-        if (code === Code.FailedPrecondition) return no(m.coding_not_opened())
-        return no(code === Code.InvalidArgument ? m.chat_too_long() : m.models_failed())
-      }
-    },
+    open: (id, text, files) =>
+      bring((work) =>
+        openCoding({ ...work, id, text, fileIds: files.map((f) => f.id), agentId: agent?.id }),
+      ),
+    invite: (id, roomId) => bring((work) => inviteCoding({ ...work, id, roomId })),
   }
 }
