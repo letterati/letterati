@@ -42,6 +42,39 @@ func (q *Queries) AppendTimeline(ctx context.Context, arg AppendTimelineParams) 
 	return seq, err
 }
 
+const awakeIn = `-- name: AwakeIn :many
+SELECT v.id, v.topic FROM members m JOIN conversations v ON v.id = m.conversation_id
+CROSS JOIN LATERAL (SELECT max(c.created_at) AS at FROM contexts c WHERE c.member_id = m.id) last
+WHERE m.person_id = $1::uuid AND last.at IS NOT NULL
+ORDER BY last.at DESC, v.id
+`
+
+type AwakeInRow struct {
+	ID    uuid.UUID
+	Topic string
+}
+
+// The conversations an agent was ever awake in, the latest first.
+func (q *Queries) AwakeIn(ctx context.Context, agentID uuid.UUID) ([]AwakeInRow, error) {
+	rows, err := q.db.Query(ctx, awakeIn, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AwakeInRow
+	for rows.Next() {
+		var i AwakeInRow
+		if err := rows.Scan(&i.ID, &i.Topic); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeContext = `-- name: CloseContext :exec
 UPDATE contexts SET closed_at = $1::timestamptz WHERE member_id = $2 AND closed_at IS NULL
 `
@@ -126,14 +159,15 @@ func (q *Queries) CreateContext(ctx context.Context, arg CreateContextParams) er
 }
 
 const eventsByID = `-- name: EventsByID :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author
-FROM events e LEFT JOIN members m ON m.id = e.author_id
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id = ANY($1::bigint[])
 `
 
 type EventsByIDRow struct {
 	Event  Event
 	Author *uuid.UUID
+	ByUser bool
 }
 
 func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow, error) {
@@ -155,7 +189,48 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 			&i.Event.OccurredAt,
 			&i.Event.Tz,
 			&i.Author,
+			&i.ByUser,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const halts = `-- name: Halts :many
+SELECT e.occurred_at, (e.kind = 'parted')::boolean AS parted
+FROM events e JOIN members m ON m.conversation_id = e.conversation_id
+WHERE m.id = $1 AND e.kind IN ('stopped', 'removed', 'parted') AND e.occurred_at >= $2
+  AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind = 'parted' AND e.payload->>'agent' = m.person_id::text)
+ORDER BY e.id
+`
+
+type HaltsParams struct {
+	MemberID uuid.UUID
+	Since    time.Time
+}
+
+type HaltsRow struct {
+	OccurredAt time.Time
+	Parted     bool
+}
+
+// When the user ended whatever a member was doing, from a time on, and whether
+// that was by parting from it.
+func (q *Queries) Halts(ctx context.Context, arg HaltsParams) ([]HaltsRow, error) {
+	rows, err := q.db.Query(ctx, halts, arg.MemberID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HaltsRow
+	for rows.Next() {
+		var i HaltsRow
+		if err := rows.Scan(&i.OccurredAt, &i.Parted); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -253,4 +328,325 @@ type ShowInContextParams struct {
 func (q *Queries) ShowInContext(ctx context.Context, arg ShowInContextParams) error {
 	_, err := q.db.Exec(ctx, showInContext, arg.ContextID, arg.AgentID, arg.Seqs)
 	return err
+}
+
+const timelineAfter = `-- name: TimelineAfter :many
+SELECT t.agent_id, t.seq, t.kind, t.known_at, t.context_id, t.event_id, t.body, m.id AS member_id, m.conversation_id
+FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
+WHERE t.agent_id = $1 AND t.seq > $2
+  AND ($3::uuid IS NULL OR m.conversation_id = $3)
+  AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
+  AND ($4::text = '' OR $4 = CASE t.kind
+    WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
+    WHEN 'summary' THEN 'note' ELSE t.kind END)
+ORDER BY t.seq
+LIMIT $5
+`
+
+type TimelineAfterParams struct {
+	AgentID        uuid.UUID
+	After          int64
+	ConversationID *uuid.UUID
+	Show           string
+	Most           int32
+}
+
+type TimelineAfterRow struct {
+	Timeline       Timeline
+	MemberID       uuid.UUID
+	ConversationID uuid.UUID
+}
+
+// The same behind one of them, the oldest first.
+func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([]TimelineAfterRow, error) {
+	rows, err := q.db.Query(ctx, timelineAfter,
+		arg.AgentID,
+		arg.After,
+		arg.ConversationID,
+		arg.Show,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TimelineAfterRow
+	for rows.Next() {
+		var i TimelineAfterRow
+		if err := rows.Scan(
+			&i.Timeline.AgentID,
+			&i.Timeline.Seq,
+			&i.Timeline.Kind,
+			&i.Timeline.KnownAt,
+			&i.Timeline.ContextID,
+			&i.Timeline.EventID,
+			&i.Timeline.Body,
+			&i.MemberID,
+			&i.ConversationID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const timelineAt = `-- name: TimelineAt :one
+SELECT COALESCE((SELECT seq FROM timeline WHERE agent_id = $1 AND known_at <= $2 ORDER BY seq DESC LIMIT 1), 0)::bigint
+`
+
+type TimelineAtParams struct {
+	AgentID uuid.UUID
+	At      time.Time
+}
+
+// The last entry an agent had at a time; 0 when it had none.
+func (q *Queries) TimelineAt(ctx context.Context, arg TimelineAtParams) (int64, error) {
+	row := q.db.QueryRow(ctx, timelineAt, arg.AgentID, arg.At)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const timelineBefore = `-- name: TimelineBefore :many
+SELECT t.agent_id, t.seq, t.kind, t.known_at, t.context_id, t.event_id, t.body, m.id AS member_id, m.conversation_id
+FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
+WHERE t.agent_id = $1 AND t.seq < $2
+  AND ($3::uuid IS NULL OR m.conversation_id = $3)
+  AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
+  AND ($4::text = '' OR $4 = CASE t.kind
+    WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
+    WHEN 'summary' THEN 'note' ELSE t.kind END)
+ORDER BY t.seq DESC
+LIMIT $5
+`
+
+type TimelineBeforeParams struct {
+	AgentID        uuid.UUID
+	Before         int64
+	ConversationID *uuid.UUID
+	Show           string
+	Most           int32
+}
+
+type TimelineBeforeRow struct {
+	Timeline       Timeline
+	MemberID       uuid.UUID
+	ConversationID uuid.UUID
+}
+
+// The entries of an agent before one of them, the newest first, for the user to
+// look at. show leaves only one kind: summaries count as notes, and of the steps
+// only those count in which something was thought. The result of a call that said
+// something is never among them: what was said is.
+func (q *Queries) TimelineBefore(ctx context.Context, arg TimelineBeforeParams) ([]TimelineBeforeRow, error) {
+	rows, err := q.db.Query(ctx, timelineBefore,
+		arg.AgentID,
+		arg.Before,
+		arg.ConversationID,
+		arg.Show,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TimelineBeforeRow
+	for rows.Next() {
+		var i TimelineBeforeRow
+		if err := rows.Scan(
+			&i.Timeline.AgentID,
+			&i.Timeline.Seq,
+			&i.Timeline.Kind,
+			&i.Timeline.KnownAt,
+			&i.Timeline.ContextID,
+			&i.Timeline.EventID,
+			&i.Timeline.Body,
+			&i.MemberID,
+			&i.ConversationID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const timelineEntries = `-- name: TimelineEntries :many
+SELECT t.agent_id, t.seq, t.kind, t.known_at, t.context_id, t.event_id, t.body, m.id AS member_id, m.conversation_id
+FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
+WHERE t.agent_id = $1 AND t.seq = ANY($2::bigint[])
+ORDER BY t.seq
+`
+
+type TimelineEntriesParams struct {
+	AgentID uuid.UUID
+	Seqs    []int64
+}
+
+type TimelineEntriesRow struct {
+	Timeline       Timeline
+	MemberID       uuid.UUID
+	ConversationID uuid.UUID
+}
+
+// Some entries, whatever they are.
+func (q *Queries) TimelineEntries(ctx context.Context, arg TimelineEntriesParams) ([]TimelineEntriesRow, error) {
+	rows, err := q.db.Query(ctx, timelineEntries, arg.AgentID, arg.Seqs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TimelineEntriesRow
+	for rows.Next() {
+		var i TimelineEntriesRow
+		if err := rows.Scan(
+			&i.Timeline.AgentID,
+			&i.Timeline.Seq,
+			&i.Timeline.Kind,
+			&i.Timeline.KnownAt,
+			&i.Timeline.ContextID,
+			&i.Timeline.EventID,
+			&i.Timeline.Body,
+			&i.MemberID,
+			&i.ConversationID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const timelineMarks = `-- name: TimelineMarks :many
+SELECT t.seq, t.kind, t.known_at, t.event_id, COALESCE(d.wakes, false)::boolean AS wakes,
+    (t.body ? 'calls')::boolean AS calls, (t.body ? 'cut')::boolean AS cut, COALESCE(t.body->>'call_id', '')::text AS call_id
+FROM timeline t JOIN contexts c ON c.id = t.context_id
+LEFT JOIN deliveries d ON d.event_id = t.event_id AND d.member_id = c.member_id
+WHERE t.agent_id = $1 AND c.member_id = $2 AND t.seq > $3 AND t.seq <= $4
+ORDER BY t.seq
+`
+
+type TimelineMarksParams struct {
+	AgentID  uuid.UUID
+	MemberID uuid.UUID
+	Behind   int64
+	Through  int64
+}
+
+type TimelineMarksRow struct {
+	Seq     int64
+	Kind    string
+	KnownAt time.Time
+	EventID *int64
+	Wakes   bool
+	Calls   bool
+	Cut     bool
+	CallID  string
+}
+
+// What tells where the wakes of a member begin and end. wakes says that an event
+// was a reason to wake.
+func (q *Queries) TimelineMarks(ctx context.Context, arg TimelineMarksParams) ([]TimelineMarksRow, error) {
+	rows, err := q.db.Query(ctx, timelineMarks,
+		arg.AgentID,
+		arg.MemberID,
+		arg.Behind,
+		arg.Through,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TimelineMarksRow
+	for rows.Next() {
+		var i TimelineMarksRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.Kind,
+			&i.KnownAt,
+			&i.EventID,
+			&i.Wakes,
+			&i.Calls,
+			&i.Cut,
+			&i.CallID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const timelineSpan = `-- name: TimelineSpan :one
+SELECT COALESCE((
+    SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
+    WHERE t.agent_id = $1 AND c.member_id = $2 AND t.seq < $3::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
+    ORDER BY t.seq DESC LIMIT 1 OFFSET 1
+), 0)::bigint AS behind, COALESCE((
+    SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
+    WHERE t.agent_id = $1 AND c.member_id = $2 AND t.seq >= $4::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
+    ORDER BY t.seq LIMIT 1
+), 9223372036854775807)::bigint AS through
+`
+
+type TimelineSpanParams struct {
+	AgentID  uuid.UUID
+	MemberID uuid.UUID
+	First    int64
+	Last     int64
+}
+
+type TimelineSpanRow struct {
+	Behind  int64
+	Through int64
+}
+
+// Where to read from and how far, to know the wakes of a member whole that some
+// entries belong to. Each ends with a step that called nothing. What comes behind
+// such a step may still belong to it, so it begins behind the last but one before
+// first: 0 is the beginning. A step that was cut may have been taken again, so
+// none of these counts here.
+func (q *Queries) TimelineSpan(ctx context.Context, arg TimelineSpanParams) (TimelineSpanRow, error) {
+	row := q.db.QueryRow(ctx, timelineSpan,
+		arg.AgentID,
+		arg.MemberID,
+		arg.First,
+		arg.Last,
+	)
+	var i TimelineSpanRow
+	err := row.Scan(&i.Behind, &i.Through)
+	return i, err
+}
+
+const wakeOf = `-- name: WakeOf :one
+SELECT (a.dormant_since IS NOT NULL OR m.problem IS NOT NULL AND w.due_at > $1)::boolean AS waits
+FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
+WHERE w.member_id = $2
+`
+
+type WakeOfParams struct {
+	Now      time.Time
+	MemberID uuid.UUID
+}
+
+// Whether a member is still to rest, and whether it does so for now: it could not
+// go on and tries again, or the agent is dormant.
+func (q *Queries) WakeOf(ctx context.Context, arg WakeOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, wakeOf, arg.Now, arg.MemberID)
+	var waits bool
+	err := row.Scan(&waits)
+	return waits, err
 }

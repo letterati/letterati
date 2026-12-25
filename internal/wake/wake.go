@@ -30,7 +30,7 @@ const (
 	// rests.
 	maxCuts = 3
 	// maxSteps ends a wake that goes round in circles.
-	maxSteps = 200
+	maxSteps = timeline.MaxSteps
 )
 
 // errHalted means that a member's work is over: the user stopped the room, or the
