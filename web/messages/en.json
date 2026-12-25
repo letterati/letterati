@@ -489,7 +489,7 @@
   "kibotos_away": "Kibotos Cloud doesn’t answer. Try again later.",
   "kibotos_none": "Kibotos Cloud isn’t connected.",
   "kibotos_in_use": "There are more machines there than a moment ago, so nothing was disconnected. Look again.",
-  "kibotos_leaving": "Machines of deleted Spaces not yet confirmed as deleted: {count}. The core keeps trying.",
+  "kibotos_leaving": "Machines of deleted Spaces not yet confirmed as deleted: {count}. The core keeps trying. If this stays so, see whether the key has expired.",
   "kibotos_used": "Spaces that are machines there: {count}. Delete them before you disconnect.",
   "kibotos_give_up": "Machines that couldn’t be confirmed as deleted: {count}. They may still be in Kibotos and go on costing. Once you disconnect, the core no longer tries to delete them. You find them in the Kibotos dashboard, with names that begin with letterati-.",
   "kibotos_dashboard": "Open the Kibotos dashboard",

@@ -489,7 +489,7 @@
   "kibotos_away": "Kibotos Cloud没有回应，请稍后再试。",
   "kibotos_none": "还没有连接Kibotos Cloud。",
   "kibotos_in_use": "那里的机器比刚才多了，所以没有断开。请再看一遍。",
-  "kibotos_leaving": "已删除的Space还没有确认删掉的机器：{count}台。核心会继续试。",
+  "kibotos_leaving": "已删除的Space还没有确认删掉的机器：{count}台。核心会继续试。要是一直不变，看看密钥是不是过期了。",
   "kibotos_used": "还有Space是那里的机器：{count}个。先删除它们，才能断开。",
   "kibotos_give_up": "没能确认已经删除的机器：{count}台。它们可能还在Kibotos里，继续计费。断开后，核心不会再去删它们。你可以在Kibotos的控制台里找到它们，名字以letterati-开头。",
   "kibotos_dashboard": "打开Kibotos的控制台",
