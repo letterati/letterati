@@ -20,6 +20,7 @@ type Agent struct {
 	AwakeAt            *time.Time
 	ImPlatform         string
 	DormantSince       *time.Time
+	OwnBackups         bool
 }
 
 type AgentUsage struct {
@@ -46,6 +47,13 @@ type BackgroundCommand struct {
 	Command   string
 	MemberID  uuid.UUID
 	StartedAt time.Time
+}
+
+type Backup struct {
+	AgentID  *uuid.UUID
+	Place    int32
+	Provider string
+	Model    string
 }
 
 type ChatgptClient struct {
@@ -247,6 +255,7 @@ type Member struct {
 	ReadEventID    *int64
 	Problem        []byte
 	CodingAgentID  *uuid.UUID
+	StandIn        []byte
 }
 
 type Memory struct {

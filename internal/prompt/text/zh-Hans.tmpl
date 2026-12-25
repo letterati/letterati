@@ -329,7 +329,7 @@ Space「{{plain .Rebuilt.Space}}」重建过了。家目录还是原来的样子
 {{- range $i, $s := .Found.Sources}}
 {{add $i 1}}. {{if .Title}}{{plain .Title}} {{end}}{{.URL}}{{end}}{{end}}{{end}}
 {{define "web_search_failed"}}这次搜索没有结果。{{template "search_problem" .Found}}{{if .Found.Detail}}服务商说：“{{plain .Found.Detail}}”。{{end}}{{if ne .Found.Problem "none"}}没有换别的模型去搜。{{end}}不要装作查到了什么。{{end}}
-{{define "search_problem"}}{{if eq .Problem "none"}}已经没有连接着的模型能搜索了。{{else if eq .Problem "late"}}{{.Model}} 过了 {{.Minutes}} 分钟还没有答完，把问题问窄一点也许可以。
+{{define "search_problem"}}{{if eq .Problem "none"}}现在没有能搜索的模型。{{else if eq .Problem "late"}}{{.Model}} 过了 {{.Minutes}} 分钟还没有答完，把问题问窄一点也许可以。
 {{- else if eq .Problem "empty"}}{{.Model}} 什么也没有回答，换个问法也许可以。
 {{- else if eq .Problem "not_connected"}}{{.Model}} 的服务商已经断开，只有用户能在“管理后台 → 模型”里重新连接。
 {{- else if eq .Problem "auth"}}{{.Model}} 的服务商不认密钥或登录，只有用户能在“管理后台 → 模型”里改。

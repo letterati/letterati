@@ -32,6 +32,7 @@ import (
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/spacetools"
 )
@@ -49,12 +50,15 @@ type Options struct {
 	Bell   *bell.Bell
 	Agents *agents.Store
 	Model  Model
-	// Target returns the model an agent talks with; its Provider is empty
-	// when none is chosen.
-	Target func(ctx context.Context, agent uuid.UUID) (llm.Target, error)
-	// Searcher returns the model that searches the web for an agent; its Provider is
+	// Line returns the models an agent talks with, in the order in which they are
+	// asked. There is always a first, whose Provider is empty when none is chosen.
+	Line func(ctx context.Context, agent uuid.UUID) ([]llm.Target, error)
+	// Outages are which models are in trouble; nil for a memory of its own.
+	Outages *models.Outages
+	// Searcher returns the model that searches the web for an agent, and whether it
+	// was chosen for that and is not just the one the agent talks with; its Provider is
 	// empty when none can. It is nil when nobody searches.
-	Searcher func(ctx context.Context, agent uuid.UUID) (llm.Target, error)
+	Searcher func(ctx context.Context, agent uuid.UUID) (t llm.Target, chosen bool, err error)
 	// Spaces is what the agents work with in their Spaces; nil when there are
 	// none.
 	Spaces *spacetools.Tools
@@ -118,6 +122,9 @@ type state struct {
 // New returns a runner.
 func New(o Options) *Runner {
 	o.MaxContext, o.Keep = cmp.Or(o.MaxContext, defaultMaxContext), cmp.Or(o.Keep, defaultKeep)
+	if o.Outages == nil {
+		o.Outages = models.NewOutages(o.Clock)
+	}
 	return &Runner{Options: o, awake: map[uuid.UUID]*state{}, failed: map[uuid.UUID]int{}, blind: map[blindness]bool{}}
 }
 
@@ -308,18 +315,15 @@ func (r *Runner) safely(ctx context.Context, member uuid.UUID) (err error) {
 // a first letter: the user has that back, and sends it again. It reports
 // whether it will.
 func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, wait time.Duration) (bool, error) {
-	problem := agents.Problem{Kind: llm.KindUnknown}
+	why := agents.Problem{Kind: llm.KindUnknown}
 	if e, ok := errors.AsType[*llm.Error](cause); ok {
-		problem.Kind, problem.Provider, problem.Name = e.Kind, e.Provider, e.Name
-		if e.Err != nil {
-			problem.Detail = e.Err.Error()
-		}
+		why = problem(e)
 	}
-	return r.Agents.Fail(ctx, row.MemberID, problem, wait, func(tx pgx.Tx, a agents.Agent) (bool, error) {
+	return r.Agents.Fail(ctx, row.MemberID, why, wait, func(tx pgx.Tx, a agents.Agent) (bool, error) {
 		if r.IM == nil || a.Room {
 			return false, nil
 		}
-		return r.IM.Trouble(ctx, tx, a.ID, a.Member, string(problem.Kind))
+		return r.IM.Trouble(ctx, tx, a.ID, a.Member, string(why.Kind))
 	})
 }
 

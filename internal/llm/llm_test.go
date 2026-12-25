@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/letterati/letterati/internal/llm"
 )
@@ -432,7 +433,16 @@ func TestFailuresAreTold(t *testing.T) {
 		"too fast":                 {llm.ProviderAnthropic, 429, `{"error":{"type":"rate_limit_error","message":"m"}}`, llm.KindRateLimited},
 		"overloaded":               {llm.ProviderAnthropic, ok, `{"type":"error","error":{"type":"overloaded_error","message":"m"}}`, llm.KindUnavailable},
 		"overloaded, Gemini":       {llm.ProviderGemini, ok, `{"error":{"code":503,"message":"m","status":"UNAVAILABLE"}}`, llm.KindUnavailable},
-		"a refused request":        {llm.ProviderOpenAI, 400, `{"error":{"message":"no such model","code":"model_not_found"}}`, llm.KindBadRequest},
+		"a refused request":        {llm.ProviderOpenAI, 400, `{"error":{"message":"Invalid value for 'input'."}}`, llm.KindBadRequest},
+		"an item it lost":          {llm.ProviderOpenAI, 404, `{"error":{"message":"Item with id 'rs_1' not found.","type":"invalid_request_error"}}`, llm.KindBadRequest},
+		"a revoked key, Gemini":    {llm.ProviderGemini, 403, `{"error":{"code":403,"message":"Your API key was reported as leaked.","status":"PERMISSION_DENIED"}}`, llm.KindAuth},
+		"no model, OpenAI":         {llm.ProviderOpenAI, 404, `{"error":{"message":"m","code":"model_not_found"}}`, llm.KindNoModel},
+		"no model, Anthropic":      {llm.ProviderAnthropic, 404, `{"type":"error","error":{"type":"not_found_error","message":"model: m"}}`, llm.KindNoModel},
+		"no model, Gemini":         {llm.ProviderGemini, 404, `{"error":{"code":404,"message":"models/m is not found for API version v1beta.","status":"NOT_FOUND"}}`, llm.KindNoModel},
+		"no model, OpenRouter":     {llm.ProviderOpenRouter, 400, `{"error":{"code":400,"message":"m is not a valid model ID"}}`, llm.KindNoModel},
+		"nobody has it any more":   {llm.ProviderOpenRouter, 404, `{"error":{"code":404,"message":"No endpoints found for m."}}`, llm.KindNoModel},
+		"no tools, OpenRouter":     {llm.ProviderOpenRouter, 404, `{"error":{"code":404,"message":"No endpoints found that support tool use."}}`, llm.KindNoTools},
+		"no pictures, OpenRouter":  {llm.ProviderOpenRouter, 404, `{"error":{"code":404,"message":"No endpoints found that support image input"}}`, llm.KindBadRequest},
 		"cut off, OpenAI":          {llm.ProviderOpenAI, ok, `{"type":"response.output_text.delta","delta":"He"}`, llm.KindUnavailable},
 		"cut off, OpenRouter":      {llm.ProviderOpenRouter, ok, `{"choices":[{"delta":{"content":"He"}}]}`, llm.KindUnavailable},
 		"cut off, Anthropic":       {llm.ProviderAnthropic, ok, `{"type":"message_start","message":{"id":"m"}}`, llm.KindUnavailable},
@@ -441,7 +451,7 @@ func TestFailuresAreTold(t *testing.T) {
 		"a sentence":               {local, 400, `{"error":"no such thing"}`, llm.KindBadRequest},
 		"a sentence, mid-stream":   {local, ok, `{"error":"out of memory"}`, llm.KindUnknown},
 		"a list of what is wrong":  {local, 422, `{"detail":[{"loc":["body","x"],"msg":"extra fields not permitted"}]}`, llm.KindBadRequest},
-		"a line of text":           {local, 404, `404 page not found`, llm.KindBadRequest},
+		"a line of text":           {local, 404, `404 page not found`, llm.KindNoModel},
 		"nothing":                  {local, 502, ``, llm.KindUnavailable},
 		"not JSON":                 {llm.ProviderOpenAI, ok, `<html>`, llm.KindUnavailable},
 	} {
@@ -463,6 +473,36 @@ func TestFailuresAreTold(t *testing.T) {
 				t.Errorf("the error quotes the key: %v", err)
 			}
 		})
+	}
+}
+
+func TestHowLongAProviderWantsToBeLeftAlone(t *testing.T) {
+	for name, c := range map[string]struct {
+		header, body string
+		wait         time.Duration
+	}{
+		"it does not say":  {"", `{}`, 0},
+		"seconds":          {"90", `{}`, 90 * time.Second},
+		"a part of one":    {"0.5", `{}`, time.Second / 2},
+		"a time":           {"Sat, 26 Dec 2026 12:00:00 GMT", `{}`, 2 * time.Hour},
+		"a time gone by":   {"Sat, 26 Dec 2026 09:00:00 GMT", `{}`, 0},
+		"nonsense":         {"soon", `{}`, 0},
+		"far too long":     {"1e300", `{}`, 7 * 24 * time.Hour},
+		"in Google's body": {"", `{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"reason":"RATE_LIMIT_EXCEEDED"},{"retryDelay":"34.5s"}]}}`, 34500 * time.Millisecond},
+	} {
+		p := answering(t, http.StatusTooManyRequests)
+		p.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Date", "Sat, 26 Dec 2026 10:00:00 GMT")
+			if c.header != "" {
+				w.Header().Set("Retry-After", c.header)
+			}
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, c.body)
+		})
+		_, err := p.generate(t, llm.ProviderGemini, llm.Request{Messages: []llm.Message{{Role: llm.RoleUser, Text: "Hi"}}})
+		if e, ok := errors.AsType[*llm.Error](err); !ok || e.Kind != llm.KindRateLimited || e.RetryAfter != c.wait {
+			t.Errorf("%s: %+v", name, err)
+		}
 	}
 }
 

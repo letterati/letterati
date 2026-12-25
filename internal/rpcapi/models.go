@@ -97,10 +97,9 @@ func (s *modelService) FinishChatGPTLogin(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&letterativ1.FinishChatGPTLoginResponse{}), nil
 }
 
-// tryAgain has the agents that failed try again: what kept them from going on
-// may have been the model.
+// tryAgain has the agents go on with the models as they are now.
 func (o Options) tryAgain(ctx context.Context) {
-	if err := o.Agents.TryAgain(ctx); err != nil {
+	if err := o.Agents.ModelsChanged(ctx); err != nil {
 		o.Log.Error("try again with the model as it is now", "err", err) // they will on their own
 	}
 }
