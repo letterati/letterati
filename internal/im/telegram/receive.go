@@ -98,6 +98,8 @@ type attached struct {
 	Size   int64  `json:"file_size"`
 	Width  int64  `json:"width"`
 	Height int64  `json:"height"`
+	// voice is whether the field is that of what somebody recorded there to be sent.
+	voice bool
 }
 
 // of is the file of a message, or nil. A photo comes in several sizes, of which
@@ -109,6 +111,7 @@ func (t *Telegram) of(token string, has map[string]json.RawMessage) []im.Attachm
 		for _, field := range []string{"animation", "document", "video", "audio", "voice", "video_note"} {
 			var f attached
 			if json.Unmarshal(has[field], &f) == nil {
+				f.voice = field == "voice"
 				sizes = []attached{f}
 				break
 			}
@@ -121,7 +124,7 @@ func (t *Telegram) of(token string, has map[string]json.RawMessage) []im.Attachm
 	if f.ID == "" {
 		return nil
 	}
-	return []im.Attachment{{Name: f.Name, Open: func(ctx context.Context) (io.ReadCloser, int64, error) { return t.open(ctx, token, f) }}}
+	return []im.Attachment{{Name: f.Name, Voice: f.voice, Open: func(ctx context.Context) (io.ReadCloser, int64, error) { return t.open(ctx, token, f) }}}
 }
 
 // open begins to fetch a file. Telegram first has to be asked where it is, and

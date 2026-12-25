@@ -100,7 +100,8 @@
 {{define "message"}}[{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}]{{template "files" .}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
-{{define "file"}}文件 {{.Number}}：{{plain .Name}}，{{template "file_kind" .}}{{end}}
+{{define "file"}}文件 {{.Number}}：{{plain .Name}}，{{template "file_kind" .}}{{with .Voice}}。{{template "voice" .}}{{end}}{{end}}
+{{define "voice"}}{{if eq . "heard"}}语音消息，由语音转成文字，可能有听错的字{{else if eq . "silent"}}语音消息，里面听不到有人说话{{else}}语音消息，没能转成文字：{{if eq . "long"}}太长了{{else if eq . "not_connected"}}没有连接或没有选用转文字的服务（管理后台 → 模型）{{else if eq . "auth"}}转文字的服务不接受现在的密钥{{else if eq . "limit"}}转文字的服务额度用完了{{else if or (eq . "late") (eq . "unavailable") (eq . "rate_limited")}}转文字的服务没有及时回应{{else}}出了问题{{end}}{{end}}{{end}}
 {{define "file_kind"}}{{if .Width}}图片，{{.Width}} × {{.Height}}{{else}}{{kind .Type}}{{end}}，{{size .Size}}{{end}}
 {{define "files"}}{{range .Files}}
 [{{template "file" .}}{{if .Width}}；{{if $.Shows .}}随这条消息给你看{{else}}你看不到它{{end}}{{end}}]{{end}}{{end}}

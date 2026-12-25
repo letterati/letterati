@@ -51,6 +51,9 @@ func TestFilesOfMessages(t *testing.T) {
 		{map[string]any{"live_photo": file("live", ""), "photo": []any{sized("still", 9, 9)}}, "  of still"},
 	} {
 		m := of(c.with)
+		if _, voice := c.with["voice"]; len(m.Files) == 1 && m.Files[0].Voice != voice {
+			t.Errorf("%v is a voice message: %v", c.with, !voice)
+		}
 		if m.Other || len(m.Files) != 1 {
 			t.Errorf("%+v", m)
 			continue

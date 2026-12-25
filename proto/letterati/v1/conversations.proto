@@ -69,6 +69,18 @@ message File {
   int32 height = 6;
   // Whether /files/ and its id, with ?small behind it, is a smaller copy of it.
   bool small = 7;
+  // What became of a voice message of the user's: "heard" when the message has its
+  // words, or else why it has none, as "silent", "long", "not_connected" or anything
+  // else that was in the way. Empty for every other file. /files/ and its id, with
+  // ?play behind it, plays it.
+  string voice = 8;
+}
+
+// Heard is the answer of /files/hear, where a page sends a recording of the user's
+// for its words. Nothing of either is kept.
+message Heard {
+  // Empty when nobody speaks in it.
+  string text = 1;
 }
 
 message Message {

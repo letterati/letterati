@@ -34,6 +34,7 @@ import (
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/vault"
@@ -97,9 +98,10 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, spaces *space.Manager) *core {
 	lk := lark.New(larks.URL, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
 	messaging := im.New(im.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Files: kept, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: tg, lark.Platform: lk}})
-	scans := lark.NewScans(lk, messaging, log)
+	scans, providers := lark.NewScans(lk, messaging, log), models.New(pool, v, clk, log)
 	o := rpcapi.Options{
-		Auth: a, Models: models.New(pool, v, clk, log), Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
+		Speech: speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Target: providers.HearingTarget}),
+		Auth:   a, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Files: kept, Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", rpcapi.Handler(o))

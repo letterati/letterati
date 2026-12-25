@@ -162,7 +162,9 @@ export const ModelLengthSchema: GenMessage<ModelLength> = /*@__PURE__*/
 export type Usage = Message<"letterati.v1.Usage"> & {
   /**
    * "chat", or "search" for the web. Without a model of its own for search, an
-   * agent searches with the one it talks with, if that can.
+   * agent searches with the one it talks with, if that can. "hearing" turns what the
+   * user says into words, for all agents; it is there without being chosen when Gemini
+   * or OpenAI is connected.
    *
    * @generated from field: string id = 1;
    */
@@ -742,7 +744,8 @@ export const ModelService: GenService<{
    * SetUsage first tries a compatible provider's model: whether it is there,
    * takes enough and calls tools. That takes minutes where a local model has to
    * be loaded. A usage "search" without a provider and a model chooses none for
-   * that.
+   * that. For "hearing" it tries a compatible provider's model with a second of
+   * silence, and without a provider and a model nothing transcribes.
    *
    * @generated from rpc letterati.v1.ModelService.SetUsage
    */

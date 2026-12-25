@@ -254,7 +254,7 @@ func (r *receiver) hear(ctx context.Context, all []message) error {
 		r.place.time = max(r.place.time, at)
 		var files []im.Attachment
 		in, ok := m.read(func(kind, key, name string) {
-			files = append(files, im.Attachment{Name: name, Open: func(ctx context.Context) (io.ReadCloser, int64, error) {
+			files = append(files, im.Attachment{Name: name, Voice: m.Type == "audio", Open: func(ctx context.Context) (io.ReadCloser, int64, error) {
 				return r.l.open(ctx, r.app, m.ID, kind, key)
 			}})
 		})

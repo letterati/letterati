@@ -23,6 +23,7 @@ import (
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
@@ -48,6 +49,7 @@ type Options struct {
 	Spaces *space.Manager
 	Files  *files.Store
 	IM     *im.Service
+	Speech *speech.Service
 	// Telegram checks the bots that are to be connected.
 	Telegram *telegram.Telegram
 	// Lark are the codes that are scanned to make a bot there.

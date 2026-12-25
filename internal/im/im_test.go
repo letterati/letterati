@@ -44,6 +44,7 @@ type world struct {
 	carrier, pigeon *imtest.Platform
 	page            presence.Report
 	store           *files.Store
+	ears            service
 	// away keeps the core from the storage.
 	away     atomic.Bool
 	ada, bea uuid.UUID
@@ -100,7 +101,7 @@ func newWorld(t *testing.T) *world {
 	ring := &bell.Bell{}
 	pages := presence.New(presence.Options{Pool: w.pool, Clock: w.clock, Log: log, Bell: ring})
 	w.stored(log)
-	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: ring, Files: w.store, Presence: pages, Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
+	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: ring, Files: w.store, Speech: w.listens(log), Presence: pages, Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
 	w.run()
 	t.Cleanup(func() { w.stop() })
 	return w

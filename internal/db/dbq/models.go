@@ -177,6 +177,12 @@ type File struct {
 	CreatedAt time.Time
 }
 
+type Hearing struct {
+	Singleton bool
+	Provider  string
+	Model     string
+}
+
 type ImAccount struct {
 	ID            uuid.UUID
 	AgentID       uuid.UUID

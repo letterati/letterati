@@ -199,6 +199,8 @@ func (s *Service) trouble(ctx context.Context, log *slog.Logger, r dbq.ImAccount
 type taken struct {
 	Incoming
 	files []uuid.UUID
+	// voice is what became of a voice message, as events.File has it.
+	voice string
 	// instead is what the user is told when they did not get here: then nothing of
 	// the message does.
 	instead string
@@ -331,7 +333,7 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 		return err
 	}
 	via := s.via(r)
-	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At}, now); err != nil {
+	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At, Voice: m.voice}, now); err != nil {
 		return err
 	}
 	if a.DormantSince != nil {

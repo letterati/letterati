@@ -100,7 +100,8 @@ To {{.To}}
 {{define "message"}}[{{.When}}, {{template "user" .}}{{with .Via}}, on {{template "platform" .Name}}{{end}}]{{template "files" .}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
-{{define "file"}}file {{.Number}}: {{plain .Name}}, {{template "file_kind" .}}{{end}}
+{{define "file"}}file {{.Number}}: {{plain .Name}}, {{template "file_kind" .}}{{with .Voice}}. {{template "voice" .}}{{end}}{{end}}
+{{define "voice"}}{{if eq . "heard"}}Voice message, transcribed; some words may be misheard{{else if eq . "silent"}}Voice message in which nothing could be heard{{else}}Voice message, not transcribed: {{if eq . "long"}}it is too long{{else if eq . "not_connected"}}no service for that is connected or chosen (Administration → Models){{else if eq . "auth"}}the service refused the key{{else if eq . "limit"}}the credit with the service is used up{{else if or (eq . "late") (eq . "unavailable") (eq . "rate_limited")}}the service gave no answer in time{{else}}something went wrong{{end}}{{end}}{{end}}
 {{define "file_kind"}}{{if .Width}}picture, {{.Width}} × {{.Height}}{{else}}{{kind .Type}}{{end}}, {{size .Size}}{{end}}
 {{define "files"}}{{range .Files}}
 [{{template "file" .}}{{if .Width}}; {{if $.Shows .}}you see it with this message{{else}}you cannot see it{{end}}{{end}}]{{end}}{{end}}
