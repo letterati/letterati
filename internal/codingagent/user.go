@@ -53,18 +53,23 @@ var setup = map[string]Setup{
 // Setup are the commands to install a program and to sign in with it. When
 // Container is set, they are for a shell on the computer that Letterati runs on,
 // since nobody logs in to a container.
-type Setup struct{ Install, SignIn, Container string }
+type Setup struct {
+	Install, SignIn, Container string
+	// Here installs it for whoever is in the Space already, such as an agent.
+	Here string
+}
 
 // Setup returns the commands for a program in a Space.
 func (h *Host) Setup(ctx context.Context, in uuid.UUID, vendor string) (Setup, error) {
 	s := setup[vendor]
+	s.Here = s.Install
 	name, err := h.Spaces.ContainerOf(ctx, in)
 	if err != nil || name == "" {
 		return s, err
 	}
 	// As at a login, so that what was installed is found.
 	enter := func(command string) string { return "docker exec -it " + name + " bash -lc '" + command + "'" }
-	return Setup{enter(s.Install), enter(s.SignIn), name}, nil
+	return Setup{Install: enter(s.Install), SignIn: enter(s.SignIn), Container: name, Here: s.Here}, nil
 }
 
 const (
@@ -92,10 +97,16 @@ type Standing struct {
 	Failure string
 }
 
+// looks remembers what was found. What is found for an agent in its own Space is
+// kept apart: the pages are told nothing of it, also when the Space is shared
+// later.
 type looks struct {
 	mu    sync.Mutex
-	found map[uuid.UUID]looked
+	found map[looker]looked
 }
+
+// looker is a Space and the agent whose own it was when it was looked at, or Nil.
+type looker struct{ space, agent uuid.UUID }
 
 type looked struct {
 	at        time.Time
@@ -106,21 +117,48 @@ type looked struct {
 // directories they were at work there. What was found lately is not looked for
 // again unless it has to be.
 func (h *Host) LookAround(ctx context.Context, in uuid.UUID, again bool) ([]Standing, []string, error) {
-	ctx, cancel := context.WithTimeout(ctx, looksWithin)
-	defer cancel()
-	as := h.Spaces.ForUser()
-	if _, err := as.Stat(ctx, in, "~"); err != nil {
+	found, err := h.lookAround(ctx, h.Spaces.ForUser(), looker{space: in}, again)
+	if err != nil {
 		return nil, nil, err
 	}
 	recent, err := dbq.New(h.Pool).RecentDirectories(ctx, in)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list the directories of late: %w", err)
 	}
+	return found, recent, nil
+}
+
+// Found is what is known of the program of a coding agent that is in an agent's
+// own Space, and that Space: how it stood when it came. The machine is not asked,
+// since the pages may not look into that Space. ErrNone means that the room has no
+// such coding agent.
+func (h *Host) Found(ctx context.Context, room uuid.UUID) (Standing, uuid.UUID, error) {
+	var out Standing
+	row, err := dbq.New(h.Pool).FoundStanding(ctx, room)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && row.SpaceID == nil {
+		return out, uuid.Nil, ErrNone
+	}
+	if err == nil {
+		err = json.Unmarshal(row.Standing, &out)
+	}
+	if err != nil {
+		return out, uuid.Nil, fmt.Errorf("how the program in room %s stood: %w", room, err)
+	}
+	return out, *row.SpaceID, nil
+}
+
+func (h *Host) lookAround(ctx context.Context, as space.Agent, by looker, again bool) ([]Standing, error) {
+	ctx, cancel := context.WithTimeout(ctx, looksWithin)
+	defer cancel()
+	in := by.space
+	if _, err := as.Stat(ctx, in, "~"); err != nil {
+		return nil, err
+	}
 	h.looks.mu.Lock()
-	last, known := h.looks.found[in]
+	last, known := h.looks.found[by]
 	h.looks.mu.Unlock()
 	if known && !again && h.Clock.Now().Before(last.at.Add(remembered)) {
-		return last.standings, recent, nil
+		return last.standings, nil
 	}
 	out := make([]Standing, len(Vendors))
 	var all sync.WaitGroup
@@ -131,12 +169,12 @@ func (h *Host) LookAround(ctx context.Context, in uuid.UUID, again bool) ([]Stan
 	if !slices.ContainsFunc(out, func(s Standing) bool { return s.Failure != "" }) {
 		h.looks.mu.Lock()
 		if h.looks.found == nil {
-			h.looks.found = map[uuid.UUID]looked{}
+			h.looks.found = map[looker]looked{}
 		}
-		h.looks.found[in] = looked{h.Clock.Now(), out}
+		h.looks.found[by] = looked{h.Clock.Now(), out}
 		h.looks.mu.Unlock()
 	}
-	return out, recent, nil
+	return out, nil
 }
 
 func (h *Host) look(ctx context.Context, as space.Agent, in uuid.UUID, vendor string) Standing {
@@ -199,12 +237,12 @@ func cleanPath(p string) (string, error) {
 }
 
 // directory looks for a directory and returns it with its absolute path.
-func (h *Host) directory(ctx context.Context, in uuid.UUID, name string) (space.File, error) {
+func (h *Host) directory(ctx context.Context, as space.Agent, in uuid.UUID, name string) (space.File, error) {
 	name, err := cleanPath(name)
 	if err != nil {
 		return space.File{}, err
 	}
-	f, err := h.Spaces.ForUser().Stat(ctx, in, name)
+	f, err := as.Stat(ctx, in, name)
 	if errors.Is(err, space.ErrMissing) || err == nil && !f.Dir {
 		return f, ErrNoDirectory
 	}
@@ -216,11 +254,11 @@ func (h *Host) directory(ctx context.Context, in uuid.UUID, name string) (space.
 func (h *Host) Directories(ctx context.Context, in uuid.UUID, name string) (Directory, error) {
 	ctx, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
-	top, err := h.directory(ctx, in, name)
+	as := h.Spaces.ForUser()
+	top, err := h.directory(ctx, as, in, name)
 	if err != nil {
 		return Directory{}, err
 	}
-	as := h.Spaces.ForUser()
 	files, more, err := as.List(ctx, in, top.Path)
 	if err != nil {
 		return Directory{}, err
@@ -288,20 +326,15 @@ func checked(s driver.Settings) error {
 
 // Open opens a room with a coding agent and says the first message there.
 func (h *Host) Open(ctx context.Context, o Opening) error {
-	if h.Drivers[o.Vendor] == nil || o.Space == uuid.Nil || checked(o.Settings) != nil {
+	if o.Space == uuid.Nil {
 		return ErrInvalid
-	}
-	if !slices.Contains(prompt.Languages, o.Language) {
-		o.Language = prompt.Languages[0]
 	}
 	if _, err := dbq.New(h.Pool).GetConversation(ctx, o.ID); err == nil {
 		return nil // whatever has become of the machine since
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("read room %s: %w", o.ID, err)
 	}
-	asking, cancel := context.WithTimeout(ctx, callWithin)
-	defer cancel()
-	at, err := h.directory(asking, o.Space, o.Directory)
+	bring, err := h.comes(ctx, uuid.New(), o)
 	if err != nil {
 		return err
 	}
@@ -309,35 +342,98 @@ func (h *Host) Open(ctx context.Context, o Opening) error {
 	if o.Agent != uuid.Nil {
 		first.With = []uuid.UUID{o.Agent}
 	}
-	o.Directory = at.Path
-	return h.Rooms.OpenCoding(ctx, first, func(tx pgx.Tx) (uuid.UUID, error) { return h.make(ctx, tx, o) })
+	return h.Rooms.OpenCoding(ctx, first, bring)
 }
 
-// make makes a coding agent for a room that is being opened.
-func (h *Host) make(ctx context.Context, tx pgx.Tx, o Opening) (uuid.UUID, error) {
-	id := uuid.New()
-	n, err := dbq.New(tx).InsertCodingAgent(ctx, dbq.InsertCodingAgentParams{
+// Join brings a coding agent into a room that is there, where nothing is said to
+// it yet. The page makes its id, so that one sent twice brings one: of what an
+// Opening has, ID is that, and nothing of the first message counts.
+func (h *Host) Join(ctx context.Context, room uuid.UUID, o Opening) error {
+	if o.ID == uuid.Nil || o.Space == uuid.Nil {
+		return ErrInvalid
+	}
+	if there, err := dbq.New(h.Pool).HasCodingAgent(ctx, o.ID); err != nil {
+		return fmt.Errorf("look for coding agent %s: %w", o.ID, err)
+	} else if there {
+		return nil // whatever has become of the machine since
+	}
+	bring, err := h.comes(ctx, o.ID, o)
+	if err != nil {
+		return err
+	}
+	return h.Rooms.InviteCoding(ctx, room, o.ID, bring)
+}
+
+// comes checks what the user chose for a coding agent, and returns what makes it
+// under an id. The user cannot put one into a Space that an agent has to itself.
+func (h *Host) comes(ctx context.Context, id uuid.UUID, o Opening) (func(pgx.Tx) (uuid.UUID, error), error) {
+	if h.Drivers[o.Vendor] == nil || checked(o.Settings) != nil {
+		return nil, ErrInvalid
+	}
+	if !slices.Contains(prompt.Languages, o.Language) {
+		o.Language = prompt.Languages[0]
+	}
+	asking, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	at, err := h.directory(asking, h.Spaces.ForUser(), o.Space, o.Directory)
+	if err != nil {
+		return nil, err
+	}
+	o.Directory = at.Path
+	return func(tx pgx.Tx) (uuid.UUID, error) { return h.make(ctx, tx, id, o, nil) }, nil
+}
+
+// make makes a coding agent for a room. own is how its program stands in the
+// agent's own Space that it is put into, or nil in every other.
+func (h *Host) make(ctx context.Context, tx pgx.Tx, id uuid.UUID, o Opening, own *Standing) (uuid.UUID, error) {
+	p := dbq.InsertCodingAgentParams{
 		ID: id, Vendor: o.Vendor, SpaceID: o.Space, Directory: o.Directory, Model: o.Model, Effort: o.Effort,
 		Permission: permission(o.Free), Language: o.Language, Now: h.Clock.Now(),
-	})
+	}
+	if own != nil {
+		p.Own, p.Standing = true, db.CleanJSON(encode(own), "\uFFFD")
+	}
+	n, err := dbq.New(tx).InsertCodingAgent(ctx, p)
 	if err == nil && n == 0 {
 		err = space.ErrNotFound
 	}
 	return id, err
 }
 
-// Prepare finds out for an agent whether a program could go to work in a
-// directory of a Space, and returns how the program stands there and what makes
-// it a coding agent, with the settings of its own configuration. A path that
-// begins nowhere is one from the home directory, as in the agent's other tools.
-// ErrNoDirectory means that there is no such directory.
-func (h *Host) Prepare(ctx context.Context, in uuid.UUID, vendor, directory, language string) (Standing, func(context.Context, pgx.Tx) (uuid.UUID, error), error) {
+// Place is where an agent wants a coding agent to go to work.
+type Place struct {
+	Agent uuid.UUID
+	Space uuid.UUID
+	// Own says that the agent has the Space to itself.
+	Own bool
+	// Directory is, when it begins nowhere, one from the home directory, as in
+	// the agent's other tools.
+	Directory        string
+	Vendor, Language string
+}
+
+// Maker makes a coding agent for a room, in the transaction that brings it there.
+// own says whether the agent that brings it has the Space to itself then.
+type Maker func(ctx context.Context, tx pgx.Tx, own bool) (uuid.UUID, error)
+
+// Prepare finds out for an agent whether a program could go to work in a place,
+// and returns how it stands there and what makes it a coding agent, with the
+// model of its own configuration. In a Space of the user's an agent loosens
+// nothing: it asks as that configuration says. In the agent's own it asks nobody,
+// unless its program cannot be let free there. ErrNoDirectory means that there is
+// no such directory.
+func (h *Host) Prepare(ctx context.Context, p Place) (Standing, Maker, error) {
+	in, directory := p.Space, p.Directory
+	as, by := h.Spaces.ForUser(), looker{space: in}
+	if p.Own {
+		as, by.agent = h.Spaces.ForOwn(p.Agent), p.Agent
+	}
 	if directory != "" && !strings.HasPrefix(directory, "/") && !strings.HasPrefix(directory, "~") {
 		directory = "~/" + directory
 	}
 	asking, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
-	at, err := h.directory(asking, in, directory)
+	at, err := h.directory(asking, as, in, directory)
 	if errors.Is(err, ErrInvalid) {
 		err = ErrNoDirectory
 	}
@@ -347,12 +443,12 @@ func (h *Host) Prepare(ctx context.Context, in uuid.UUID, vendor, directory, lan
 	var stands Standing
 	// What was wrong a while ago may have been put right since.
 	for _, again := range []bool{false, true} {
-		all, _, err := h.LookAround(ctx, in, again)
+		all, err := h.lookAround(ctx, as, by, again)
 		if err != nil {
 			return Standing{}, nil, err
 		}
 		for _, one := range all {
-			if one.Vendor == vendor {
+			if one.Vendor == p.Vendor {
 				stands = one
 			}
 		}
@@ -360,22 +456,31 @@ func (h *Host) Prepare(ctx context.Context, in uuid.UUID, vendor, directory, lan
 			break
 		}
 	}
-	return stands, func(ctx context.Context, tx pgx.Tx) (uuid.UUID, error) {
-		return h.make(ctx, tx, Opening{Space: in, Vendor: vendor, Directory: at.Path, Language: language})
+	return stands, func(ctx context.Context, tx pgx.Tx, own bool) (uuid.UUID, error) {
+		o := Opening{Space: in, Vendor: p.Vendor, Directory: at.Path, Language: p.Language}
+		if !own {
+			return h.make(ctx, tx, uuid.New(), o, nil)
+		}
+		o.Free = stands.NotFree == ""
+		return h.make(ctx, tx, uuid.New(), o, &stands)
 	}, nil
 }
 
-// Change changes what the one in a room works with from its next turn on.
+// Change changes what the one in a room works with from its next turn on. Whether
+// one in an agent's own Space asks is not the user's to change.
 func (h *Host) Change(ctx context.Context, room uuid.UUID, s driver.Settings) error {
 	if err := checked(s); err != nil {
 		return err
 	}
-	n, err := dbq.New(h.Pool).ChangeCodingAgent(ctx, dbq.ChangeCodingAgentParams{ConversationID: room, Model: s.Model, Effort: s.Effort, Permission: permission(s.Free)})
+	changed, err := dbq.New(h.Pool).ChangeCodingAgent(ctx, dbq.ChangeCodingAgentParams{ConversationID: room, Model: s.Model, Effort: s.Effort, Permission: permission(s.Free)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNone
+	}
 	if err != nil {
 		return fmt.Errorf("change the coding agent of room %s: %w", room, err)
 	}
-	if n == 0 {
-		return ErrNone
+	if !changed {
+		return ErrInvalid
 	}
 	h.Bell.Ring()
 	return nil

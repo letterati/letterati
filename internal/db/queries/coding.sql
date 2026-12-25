@@ -23,13 +23,42 @@ FROM gone g WHERE s.turn_id = g.turn_id AND s.key = 'asked:' || g.id;
 
 -- name: InsertCodingAgent :execrows
 -- None when the Space is gone.
-INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at)
-SELECT @id, @vendor, s.id, s.name, @directory, @model, @effort, @permission, @language, @now
+INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, own, standing, created_at)
+SELECT @id, @vendor, s.id, s.name, @directory, @model, @effort, @permission, @language, @own, sqlc.narg(standing), @now
 FROM spaces s WHERE s.id = @space_id::uuid;
 
--- name: ChangeCodingAgent :execrows
-UPDATE coding_agents c SET model = @model, effort = @effort, permission = @permission
-FROM members m WHERE m.coding_agent_id = c.id AND m.conversation_id = @conversation_id;
+-- name: ChangeCodingAgent :one
+-- Not when that would change whether one in an agent's own Space asks: nobody
+-- decides that but the machine. No row comes back without one in the room.
+WITH changed AS (
+    UPDATE coding_agents c SET model = @model, effort = @effort, permission = @permission
+    FROM members m WHERE m.coding_agent_id = c.id AND m.conversation_id = @conversation_id AND (NOT c.own OR c.permission = @permission)
+    RETURNING c.id
+)
+SELECT EXISTS (SELECT FROM changed) FROM members m WHERE m.conversation_id = @conversation_id AND m.coding_agent_id IS NOT NULL;
+
+-- name: AskInstead :exec
+-- One in an agent's own Space whose program cannot be let free there any more.
+UPDATE coding_agents SET permission = 'config' WHERE id = @id AND own;
+
+-- name: HasCodingAgent :one
+SELECT EXISTS (SELECT FROM coding_agents WHERE id = @id);
+
+-- name: MayCodeIn :one
+-- Why a coding agent cannot work in a Space, or nothing when it can. No row comes
+-- back when it is in another.
+SELECT coding_shut(id) FROM coding_agents WHERE id = @id AND space_id = @space_id::uuid;
+
+-- name: HasCodingBegun :one
+-- Whether it was ever told anything. Without that there is nothing it could have
+-- forgotten: it has just come.
+SELECT EXISTS (SELECT FROM deliveries d JOIN members m ON m.id = d.member_id WHERE m.coding_agent_id = @id AND d.state <> 'pending');
+
+-- name: FoundStanding :one
+-- How the program of the one in a room stood in an agent's own Space when it came,
+-- and that Space; none for every other.
+SELECT standing, space_id FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id
+WHERE m.conversation_id = @conversation_id AND c.own;
 
 -- name: ListCodingDue :many
 -- Those whose process has to be looked after, or that something is said to and
@@ -40,14 +69,14 @@ JOIN conversations v ON v.id = m.conversation_id
 WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXISTS (
     SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
     WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes
-      AND (c.space_id IS NOT NULL AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive')
+      AND (coding_shut(c.id) = ''
         OR EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id WHERE a.id = e.author_id AND a.left_at IS NULL))));
 
 -- name: GetCodingAgent :one
--- With the room it is in, whether an agent has its Space to itself, and the agent
+-- With the room it is in, why it cannot work there, if it cannot, and the agent
 -- that is there with it, or the UUID that is all zeros.
 SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
-    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive,
+    coding_shut(c.id) AS shut,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
@@ -155,12 +184,13 @@ UPDATE coding_agents SET revision = nextval('coding_revision') WHERE id = @id;
 SELECT id, state, reason FROM coding_requests WHERE id = ANY(@ids::uuid[]) AND state <> 'waiting' ORDER BY answered_at, id;
 
 -- name: RecentDirectories :many
-SELECT directory FROM coding_agents WHERE space_id = @space_id::uuid GROUP BY directory ORDER BY max(created_at) DESC LIMIT 20;
+-- Those an agent chose in its own Space are not for the user to see.
+SELECT directory FROM coding_agents WHERE space_id = @space_id::uuid AND NOT own GROUP BY directory ORDER BY max(created_at) DESC LIMIT 20;
 
 -- name: CodingAgentsIn :many
 -- The coding agents in some conversations, for whoever watches those.
 SELECT sqlc.embed(c), m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
-    EXISTS (SELECT FROM space_grants g WHERE g.space_id = c.space_id AND g.mode = 'exclusive') AS exclusive
+    coding_shut(c.id) AS shut
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
 WHERE m.conversation_id = ANY(@ids::uuid[]);
 

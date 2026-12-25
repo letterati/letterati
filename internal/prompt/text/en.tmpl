@@ -77,7 +77,7 @@ A room is another conversation: {{template "user" .}} is in it with one agent or
 - With open_room you can bring others together when something is better talked over with them, or when {{template "user" .}} asks for it.
 {{- end}}
 {{- if .Coders}}
-- With open_room you can also give work to a coding agent, Codex, Claude Code, Antigravity or Pi: a program that works on a machine by itself, in one directory of a Space you share with {{template "user" .}}. It is good for work on code that takes many steps; what takes a command or two, do yourself. You go on in that room and are told there how to work with it. When {{template "user" .}} asked for the work here, tell them here what came of it once it is done, though it can be read in that room too: pass_on from there brings it to you.
+- With open_room you can also give work to a coding agent, Codex, Claude Code, Antigravity or Pi: a program that works on a machine by itself, in one directory of one of your Spaces. It is good for work on code that takes many steps; what takes a command or two, do yourself. You go on in that room and are told there how to work with it. When {{template "user" .}} asked for the work here, tell them here what came of it once it is done, though it can be read in that room too: pass_on from there brings it to you.
 {{- end}}
 - pass_on tells yourself something in a room. What you passed on to yourself from a room comes to you here and says so. It is not {{template "user" .}} who speaks then. See what is to be done with it: put on your list what belongs there, and ask with say what {{template "user" .}} has to answer. When it is the result of something {{template "user" .}} asked for here, tell them with say; you checked it there and need not do so again. Do not repeat here anything else {{template "user" .}} has seen in the room already. When nothing is to be done, just end.
 {{- end}}
@@ -381,7 +381,7 @@ You live in Letterati, an open-source personal agent. This one was set up by {{t
 - To give it work, name it in to. Say what is wanted, what it has to know for that, and by what the two of you can tell that it is done. Without its name it does nothing. What you say to it while it works goes into the work it is doing.
 - Then just end. You wake when its turn ends. Do not wait for it, and do not ask it how it is getting on. Until it is done, do not check its work, and do not do that work yourself.
 - The line in square brackets under its name tells what it did in that turn. Do not take its word for the result: with room_history and the id of the turn you can read which commands it ran, what came of them and what it changed.{{if .Spaces}} Where its Space is one of yours, you can also look at the files there.{{end}} When something is missing, say to it what.
-- Some things it does only when {{template "user" .}} approves them. {{template "user" .}} sees that here and is the only one who can; you need not pass it on.
+- Where it has to ask before it does something, only {{template "user" .}} can approve that, and sees it here; you need not pass it on.
 - When the work is done, tell {{template "user" .}} what came of it where they asked for it. If you opened this room, the work was asked for in your main conversation: once you have checked it, pass the result on to yourself there with pass_on, and tell {{template "user" .}} there; you need not say it here as well. What {{template "user" .}} asked for here, answer here. Do not tell every step.
 {{- end}}
 
@@ -468,7 +468,7 @@ You wrote this yourself. It is the list as it was when this context began. You c
 
 {{/* What a coding agent did in a turn, on one line that the core sets in brackets. */}}
 {{define "turn_brief"}}{{if eq .State "unbegun"}}It could not begin{{else}}Turn {{.ID}}, {{if eq .State "running"}}under way for {{span .TookMS}}{{else}}{{if eq .State "done"}}done{{else if eq .State "stopped"}}stopped{{else}}failed{{end}} after {{span .TookMS}}{{end}}{{end}}{{if .Problem}}: {{template "turn_problem" .}}{{end}}{{if .Detail}} (“{{plain .Detail}}”){{end}}.{{if .Commands}} Commands run: {{.Commands}}{{if .Failed}}, failed: {{.Failed}}{{end}}.{{end}}{{if .Files}} Files changed: {{range $i, $f := .Files}}{{if $i}}, {{end}}{{$f.Path}} ({{if eq $f.Kind "create"}}new, {{else if eq $f.Kind "delete"}}deleted, {{end}}+{{$f.Added}} −{{$f.Removed}}){{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}{{end}}
-{{define "turn_problem"}}{{if eq .Problem "signed_out"}}it is not signed in on its machine; the user sees in this room how to do that{{else if eq .Problem "missing"}}its program is not on the machine{{else if eq .Problem "limit"}}what its account may use is used up{{else if eq .Problem "model"}}the model it is set to is not there, or not for its account; only the user can choose another{{else if eq .Problem "busy"}}its vendor could not answer{{else if eq .Problem "directory"}}its directory is not there{{else if eq .Problem "not_free"}}it may not work without asking on this machine; only the user can change that setting{{else if eq .Problem "ended"}}its program ended in the middle of it{{else if eq .Problem "exclusive"}}its Space was given to one agent alone{{else if eq .Problem "gone"}}its Space was deleted{{else}}something went wrong{{end}}{{end}}
+{{define "turn_problem"}}{{if eq .Problem "signed_out"}}it is not signed in on its machine; the user sees in this room how to do that{{else if eq .Problem "missing"}}its program is not on the machine{{else if eq .Problem "limit"}}what its account may use is used up{{else if eq .Problem "model"}}the model it is set to is not there, or not for its account; only the user can choose another{{else if eq .Problem "busy"}}its vendor could not answer{{else if eq .Problem "directory"}}its directory is not there{{else if eq .Problem "not_free"}}it may not work without asking on this machine; in an agent’s own Space it asks from now on, so say it again, and elsewhere only the user can change that setting{{else if eq .Problem "ended"}}its program ended in the middle of it{{else if eq .Problem "exclusive"}}its Space was given to one agent alone{{else if eq .Problem "left"}}the agent whose own Space it works in is not in this room{{else if eq .Problem "taken"}}its Space is not an agent’s own any more{{else if eq .Problem "gone"}}its Space was deleted{{else}}something went wrong{{end}}{{end}}
 {{define "turn"}}[{{.When}}, {{.Line.By}}, without a last word]
 [{{template "turn_brief" .Line.Turn}}]{{end}}
 
@@ -499,7 +499,7 @@ Do not write anything that did not happen.{{end}}
 {{define "room_waiting"}}Not said yet: {{join .Room.Names ", "}} named you and may be waiting for your answer, and you did not write whom you speak to. Name in to whoever is to wake and hear it. When nobody has to, say it once more just as it was.{{end}}
 {{define "unheard"}}{{if .Room.Dormant}} {{template "user" .}} has parted for now from {{join .Room.Dormant ", "}}, who will only see this once they meet again.{{end}}{{end}}
 {{define "room_not_here"}}Not said: there is nobody called “{{.Room.Name}}” here. These are here: {{join .Room.Names ", "}}.{{end}}
-{{define "room_coding_shut"}}Not said: {{.Room.Name}} cannot work here any more, because its Space was deleted or given to one agent alone. Only {{template "user" .}} can change that.{{end}}
+{{define "room_coding_shut"}}Not said: {{.Room.Name}} cannot work here now: {{template "turn_problem" .Room}}. Only {{template "user" .}} can change that.{{end}}
 
 {{define "room/search_past"}}Look up what was said before, word for word, in every conversation you were in, this room among them: by others, by you, and in the summaries you wrote. Files are found by their names. What you find from elsewhere was not said to those who are here. Any one of the words is enough for a match, and what has more of them comes first. With only a time, all that was said then is listed in order. Give at least one of words, from and to. Times are in the time zone {{template "user" .}} is in.{{end}}
 
@@ -507,7 +507,7 @@ Do not write anything that did not happen.{{end}}
 {{define "open_room_topic"}}What the room is about, on one line of at most {{maxTopic}} characters.{{end}}
 {{define "open_room_with"}}{{if .Others}}The names of the agents to bring, at least one{{if .Coders}}; or one of “Codex”, “Claude Code”, “Antigravity” and “Pi” alone{{end}}{{else}}“Codex”, “Claude Code”, “Antigravity” or “Pi”{{end}}.{{end}}
 {{define "open_room_text"}}What to say first.{{if .Coders}} To a coding agent: what is wanted, what it has to know for that, and by what you can tell that it is done.{{end}}{{end}}
-{{define "open_room_space"}}For a coding agent, the Space it is to work in, one you share with {{template "user" .}}; null when there is only one such, and for other agents.{{end}}
+{{define "open_room_space"}}For a coding agent, the Space it is to work in; null when you have only one, and for other agents.{{end}}
 {{define "open_room_directory"}}For a coding agent, the directory it is to work in, relative to the home directory; null for the home directory, and for other agents. The one that holds the work is best.{{end}}
 {{define "room_opened"}}Opened the room “{{.Room.Room.Topic}}” ({{.Room.Room.ID}}) with {{join .Room.Names ", "}}, and said your message there. {{template "user" .}} can see it. You wake there when somebody names you; do not wait here or look whether there is an answer.{{end}}
 {{define "room_opened_coding"}}Opened the room “{{.Room.Room.Topic}}” ({{.Room.Room.ID}}) with {{.Room.Name}}, and said your message there, which it begins to work on. {{template "user" .}} can see it. You wake there when its turn ends; do not wait here or look how it is getting on.{{end}}
@@ -544,10 +544,16 @@ Do not write anything that did not happen.{{end}}
 {{define "passed_to_main"}}Passed on to yourself in your main conversation. Do not pass it on again. When there is nothing else to do here, just end, without a word.{{end}}
 {{define "passed_to_room"}}Passed on to yourself in the room “{{.Room.Room.Topic}}”.{{if .Room.Room.Stopped}} The room is stopped: you read it there once {{template "user" .}} has said something in it again.{{end}} Do not pass it on again.{{end}}
 
-{{define "invite"}}Bring another agent into this room. It wakes, and can read everything that was said here.{{end}}
-{{define "invite_name"}}The agent’s name. Not here now: {{range $i, $p := .Others}}{{if $i}}, {{end}}{{$p.Name}}{{end}}.{{end}}
+{{define "invite"}}Bring {{if .Others}}another agent{{if .Coders}} or a coding agent{{end}}{{else}}a coding agent{{end}} into this room.{{if .Others}} An agent wakes, and can read everything that was said here.{{end}}{{if .Coders}} A coding agent, Codex, Claude Code, Antigravity or Pi, is a program that works on a machine by itself, in one directory of one of your Spaces. It is good for work on code that takes many steps; what takes a command or two, do yourself. It does nothing before somebody names it here, and then sees what was said last. It stays in the room for good, and no other agent can come any more.{{end}}{{end}}
+{{define "invite_name"}}{{if .Others}}The agent’s name. Not here now: {{range $i, $p := .Others}}{{if $i}}, {{end}}{{$p.Name}}{{end}}.{{if .Coders}} Or “Codex”, “Claude Code”, “Antigravity” or “Pi”.{{end}}{{else}}“Codex”, “Claude Code”, “Antigravity” or “Pi”.{{end}}{{end}}
+{{define "invite_space"}}{{template "open_room_space" .}}{{end}}
+{{define "invite_directory"}}{{template "open_room_directory" .}}{{end}}
 {{define "room_dormant"}}Nothing done: {{template "user" .}} has parted for now from {{.Room.Name}}, who cannot come before they meet again.{{end}}
 {{define "invited"}}{{.Room.Name}} is in the room now and wakes on its own.{{end}}
+{{define "invited_coding"}}{{.Room.Name}} is in the room now, and has nothing to do yet. To give it work, say it here and name it in to: what is wanted, what it has to know for that, and by what you can tell that it is done. It is given what was said here last along with that. Then just end: you wake when its turn ends.{{end}}
+{{define "room_coding_there"}}Nothing done: a coding agent is in this room, and stays. Beside it no other agent can come, nor a second coding agent.{{end}}
+{{define "room_coding_full"}}Nothing done: a coding agent can only be in a room with one agent, and there are more here. You can open a room with it from your main conversation.{{end}}
+{{define "room_coding_archived"}}Nothing done: {{template "user" .}} has archived this room, and no coding agent can come into it.{{end}}
 {{define "room_there"}}Nothing done: {{.Room.Name}} is in the room already.{{end}}
 
 
@@ -699,7 +705,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{end}}
 [{{template "coding_file" .}}]{{end}}{{end}}
 {{define "coding_file"}}{{if .Put}}{{if .Path}}file sent with this, on this machine: {{.Path}}{{else}}file sent with this: {{plain .Name}}; it could not be put on this machine{{with .Reason}} ({{plain .}}){{end}}{{end}}{{else}}file sent then: {{plain .Name}}{{end}}, {{template "file_kind" .File}}{{end}}
-{{define "coding_background"}}[You have worked in this room before, but your own record of it is gone. This was said here last, in order of time; what is long is cut short and ends in …]
+{{define "coding_background"}}[{{if eq .Room.Say "came"}}You have just come into this room. This was said here last, in order of time, and room_history has what was said before that{{else}}You have worked in this room before, but your own record of it is gone. This was said here last, in order of time{{end}}; what is long is cut short and ends in …]
 {{range .Lines}}
 [{{if .By}}The user{{else}}You{{end}}]{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}
@@ -707,7 +713,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{end}}
 [That was before. This is what the user says now]
 {{.Text}}{{end}}
-{{define "coding_heard"}}{{if .Room.Page.Lines}}{{if .Room.Say}}[You have worked in this room before, but your own record of it is gone. This was said here last, in order of time.{{else}}[This was said in the room since you were last spoken to, in order of time. It is here for you to know, and asks nothing of you.{{end}}{{if .Room.Page.Cut}} It is not all of it, and what ends in … is cut short; room_history has the rest.{{end}}]
+{{define "coding_heard"}}{{if .Room.Page.Lines}}{{if eq .Room.Say "came"}}[You have just come into this room. This was said here last, in order of time, and room_history has what was said before that.{{else if .Room.Say}}[You have worked in this room before, but your own record of it is gone. This was said here last, in order of time.{{else}}[This was said in the room since you were last spoken to, in order of time. It is here for you to know, and asks nothing of you.{{end}}{{if .Room.Page.Cut}} It is not all of it, and what ends in … is cut short; room_history has the rest.{{end}}]
 {{range .Lines}}
 [{{template "coding_who" .}}]{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}
@@ -743,13 +749,12 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "coding_call_wrong"}}Not done: the arguments are not what this tool takes.{{end}}
 
 {{/* What an agent is told of a coding agent. */}}
-{{define "coding_nowhere"}}Not opened: a coding agent works only in a Space you share with {{template "user" .}}, and you have none now.{{end}}
-{{define "coding_own"}}Not opened: “{{.Coding.Space}}” is yours alone, and a coding agent works only where {{template "user" .}} works too: {{join .Coding.Names ", "}}.{{end}}
-{{define "coding_no_directory"}}Not opened: there is no directory {{.Coding.Directory}} in “{{.Coding.Space}}”.{{end}}
-{{define "coding_missing"}}Not opened: {{.Coding.Name}} is not installed in “{{.Coding.Space}}”. {{template "user" .}} can install it {{if .Coding.Outside}}by running this command on the computer Letterati runs on{{else}}there with this command{{end}}: {{.Coding.Command}}{{end}}
-{{define "coding_signed_out"}}Not opened: in “{{.Coding.Space}}”, {{.Coding.Name}} is not signed in. Only {{template "user" .}} can do that, by running this command {{if .Coding.Outside}}on the computer Letterati runs on{{else}}there{{end}}: {{.Coding.Command}}{{end}}
-{{define "coding_unclear"}}Not opened: it could not be found out whether {{.Coding.Name}} can work in “{{.Coding.Space}}”: {{.Coding.Reason}}{{end}}
-{{define "coding_with_others"}}Not opened: beside a coding agent there can be no other agent in a room, nor a second coding agent. Name one coding agent alone, or only other agents.{{end}}
+{{define "coding_nowhere"}}Nothing done: a coding agent works in a Space of yours, and you have none now.{{end}}
+{{define "coding_no_directory"}}Nothing done: there is no directory {{.Coding.Directory}} in “{{.Coding.Space}}”.{{end}}
+{{define "coding_missing"}}Nothing done: {{.Coding.Name}} is not installed in “{{.Coding.Space}}”. {{if .Coding.Own}}That Space is your own, so you can install it there yourself with this command, and then try again{{else}}{{template "user" .}} can install it {{if .Coding.Outside}}by running this command on the computer Letterati runs on{{else}}there with this command{{end}}{{end}}: {{.Coding.Command}}{{end}}
+{{define "coding_signed_out"}}Nothing done: in “{{.Coding.Space}}”, {{.Coding.Name}} is not signed in. Only {{template "user" .}} can do that, by running this command {{if .Coding.Outside}}on the computer Letterati runs on{{else}}there{{end}}{{if eq .Coding.Name "Pi"}} and then typing /login{{end}}. Tell {{template "user" .}} so, and try again once it is done: {{.Coding.Command}}{{end}}
+{{define "coding_unclear"}}Nothing done: it could not be found out whether {{.Coding.Name}} can work in “{{.Coding.Space}}”: {{.Coding.Reason}}{{end}}
+{{define "coding_with_others"}}Nothing done: beside a coding agent there can be no other agent in a room, nor a second coding agent. Name one coding agent alone, or only other agents.{{end}}
 
 {{define "coding_now"}}{{with .Coding}}{{if .Turn.ID}}{{.Name}} is at work now: turn {{.Turn.ID}}, begun {{$.Time .Began .Zone}}, under way for {{span .Turn.TookMS}}.{{if and .Step.Kind (not .Asked)}} The last step: {{template "coding_step" $}}{{end}}{{else if .Waits}}{{.Name}} has not begun yet with what was last said to it.{{else}}{{.Name}} is not at work now.{{end}}{{if .Away}} Its machine is not connected now.{{end}}{{range .Asked}}
 Waits until {{template "user" $}} approves it: {{template "coding_request" .}}{{end}}{{end}}{{end}}

@@ -54,17 +54,26 @@ func settingsOf(s *letterativ1.CodingSettings) driver.Settings {
 }
 
 func (s *codingAgentService) LookAround(ctx context.Context, req *connect.Request[letterativ1.LookAroundRequest]) (*connect.Response[letterativ1.LookAroundResponse], error) {
-	id, err := parse(req.Msg.GetSpaceId())
+	in := req.Msg.GetSpaceId()
+	if req.Msg.GetRoomId() != "" {
+		in = req.Msg.GetRoomId()
+	}
+	id, err := parse(in)
 	if err != nil {
 		return nil, err
 	}
-	found, recent, err := s.Coding.LookAround(ctx, id[0], req.Msg.GetAgain())
+	at, found, recent := id[0], make([]codingagent.Standing, 1), []string(nil)
+	if req.Msg.GetRoomId() != "" {
+		found[0], at, err = s.Coding.Found(ctx, id[0])
+	} else {
+		found, recent, err = s.Coding.LookAround(ctx, at, req.Msg.GetAgain())
+	}
 	if err != nil {
 		return nil, codingError(err)
 	}
 	res := &letterativ1.LookAroundResponse{Recent: recent}
 	for _, f := range found {
-		setup, err := s.Coding.Setup(ctx, id[0], f.Vendor)
+		setup, err := s.Coding.Setup(ctx, at, f.Vendor)
 		if err != nil {
 			return nil, codingError(err)
 		}
@@ -119,15 +128,36 @@ func (s *codingAgentService) OpenCodingRoom(ctx context.Context, req *connect.Re
 		}
 		o.Agent = agent[0]
 	}
-	for name, v := range vendors {
-		if v == req.Msg.GetVendor() {
-			o.Vendor = name
-		}
-	}
+	o.Vendor = vendorOf(req.Msg.GetVendor())
 	if err := s.Coding.Open(ctx, o); err != nil {
 		return nil, codingError(err)
 	}
 	return connect.NewResponse(&letterativ1.OpenCodingRoomResponse{}), nil
+}
+
+// vendorOf is a program by its name in the database; empty for none.
+func vendorOf(one letterativ1.CodingVendor) string {
+	for name, v := range vendors {
+		if v == one {
+			return name
+		}
+	}
+	return ""
+}
+
+func (s *codingAgentService) InviteCodingAgent(ctx context.Context, req *connect.Request[letterativ1.InviteCodingAgentRequest]) (*connect.Response[letterativ1.InviteCodingAgentResponse], error) {
+	ids, err := parse(req.Msg.GetId(), req.Msg.GetRoomId(), req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	err = s.Coding.Join(ctx, ids[1], codingagent.Opening{
+		ID: ids[0], Space: ids[2], Directory: req.Msg.GetDirectory(), Vendor: vendorOf(req.Msg.GetVendor()),
+		Settings: settingsOf(req.Msg.GetSettings()), Language: req.Msg.GetLanguage(),
+	})
+	if err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.InviteCodingAgentResponse{}), nil
 }
 
 func (s *codingAgentService) ChangeCodingAgent(ctx context.Context, req *connect.Request[letterativ1.ChangeCodingAgentRequest]) (*connect.Response[letterativ1.ChangeCodingAgentResponse], error) {
@@ -208,7 +238,7 @@ func (s *codingAgentService) Answer(ctx context.Context, req *connect.Request[le
 func codingAgent(a *codingagent.Agent) *letterativ1.CodingAgent {
 	out := &letterativ1.CodingAgent{
 		Id: a.ID.String(), Vendor: vendors[a.Vendor], SpaceName: a.SpaceName, Directory: a.Directory, Settings: codingSettings(a.Settings),
-		Stopping: a.Stopping, Problem: codingProblem(a.Problem), Revision: a.Revision, Away: a.Away,
+		Stopping: a.Stopping, Problem: codingProblem(a.Problem), Revision: a.Revision, Away: a.Away, Own: a.Own,
 	}
 	if a.Space != uuid.Nil {
 		out.SpaceId = a.Space.String()
@@ -232,6 +262,8 @@ var codingProblems = map[string]letterativ1.CodingProblem_Kind{
 	driver.ProblemNotFree:        letterativ1.CodingProblem_KIND_NOT_FREE,
 	driver.ProblemEnded:          letterativ1.CodingProblem_KIND_ENDED,
 	codingagent.ProblemExclusive: letterativ1.CodingProblem_KIND_EXCLUSIVE,
+	codingagent.ProblemLeft:      letterativ1.CodingProblem_KIND_LEFT,
+	codingagent.ProblemTaken:     letterativ1.CodingProblem_KIND_TAKEN,
 	driver.ProblemOther:          letterativ1.CodingProblem_KIND_OTHER,
 }
 

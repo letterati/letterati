@@ -157,6 +157,78 @@ func TestAPageHasCodingAgents(t *testing.T) {
 		}
 	}
 
+	// Another is brought into a room that is there, but not where one is.
+	brings := func(o *letterativ1.InviteCodingAgentRequest) error {
+		o.Vendor = letterativ1.CodingVendor_CODING_VENDOR_CODEX
+		_, err := coding.InviteCodingAgent(ctx, connect.NewRequest(o))
+		return err
+	}
+	for name, f := range map[string]struct {
+		want connect.Code
+		o    *letterativ1.InviteCodingAgentRequest
+	}{
+		"not an id":       {connect.CodeInvalidArgument, &letterativ1.InviteCodingAgentRequest{Id: "x", RoomId: room, SpaceId: machine}},
+		"no such Space":   {connect.CodeNotFound, &letterativ1.InviteCodingAgentRequest{Id: uuid.NewString(), RoomId: room, SpaceId: uuid.NewString()}},
+		"the Space away":  {connect.CodeFailedPrecondition, &letterativ1.InviteCodingAgentRequest{Id: uuid.NewString(), RoomId: room, SpaceId: machine}},
+		"the same again":  {0, &letterativ1.InviteCodingAgentRequest{Id: agent, RoomId: room, SpaceId: machine}},
+		"one with a flag": {connect.CodeInvalidArgument, &letterativ1.InviteCodingAgentRequest{Id: uuid.NewString(), RoomId: room, SpaceId: machine, Settings: &letterativ1.CodingSettings{Model: "-x"}}},
+	} {
+		if err := brings(f.o); err == nil != (f.want == 0) || err != nil && connect.CodeOf(err) != f.want {
+			t.Errorf("brought with %s: %v, want %v", name, err, f.want)
+		}
+	}
+
+	// Of one in an agent's own Space the page is told what was found when it came,
+	// though the machine is away, and it cannot be told to ask or not to.
+	found := func() (*letterativ1.LookAroundResponse, error) {
+		res, err := coding.LookAround(ctx, connect.NewRequest(&letterativ1.LookAroundRequest{RoomId: room}))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg, nil
+	}
+	if _, err := found(); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("of one in the user's Space: %v", err)
+	}
+	exec(`UPDATE coding_agents SET own = true, permission = 'open', standing = '{"Vendor": "claude", "Installed": true, "SignedIn": true, "Models": [{"ID": "m", "Name": "M", "Efforts": ["low"]}]}'`)
+	exec("INSERT INTO space_grants (space_id, agent_id, mode, note, main, created_at) VALUES ($1, $2, 'exclusive', '', false, $3)", machine, ada, start)
+	if res, err := found(); err != nil || len(res.GetStandings()) != 1 || res.GetStandings()[0].GetModels()[0].GetName() != "M" || res.GetStandings()[0].GetSignInCommand() != "claude auth login" || len(res.GetRecent()) != 0 {
+		t.Errorf("found %v %v", res, err)
+	}
+	for free, want := range map[bool]connect.Code{true: 0, false: connect.CodeInvalidArgument} {
+		_, err := coding.ChangeCodingAgent(ctx, connect.NewRequest(&letterativ1.ChangeCodingAgentRequest{RoomId: room, Settings: &letterativ1.CodingSettings{Effort: "low", Free: free}}))
+		if err == nil != (want == 0) || err != nil && connect.CodeOf(err) != want {
+			t.Errorf("free %t: %v", free, err)
+		}
+	}
+	stands := func(want letterativ1.CodingProblem_Kind) {
+		t.Helper()
+		c.ring.Ring()
+		over := make(chan struct{})
+		defer close(over)
+		go func() { // the page is told no more often than time goes by
+			for {
+				select {
+				case <-over:
+					return
+				case <-time.After(10 * time.Millisecond):
+					c.clock.Advance(time.Second)
+				}
+			}
+		}()
+		for watched.Receive() {
+			if a := watched.Msg().GetRooms()[0].GetCodingAgent(); a.GetOwn() && a.GetProblem().GetKind() == want {
+				return
+			}
+		}
+		t.Errorf("never %s: %v", want, watched.Err())
+	}
+	stands(letterativ1.CodingProblem_KIND_UNSPECIFIED)
+	exec("UPDATE agents SET dormant_since = $1", start)
+	stands(letterativ1.CodingProblem_KIND_LEFT)
+	exec("DELETE FROM space_grants")
+	stands(letterativ1.CodingProblem_KIND_TAKEN)
+
 	exec("DELETE FROM spaces")
 	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Hello?", To: []string{agent}})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("said with the Space gone: %v", err)

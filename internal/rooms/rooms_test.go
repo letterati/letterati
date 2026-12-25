@@ -757,7 +757,7 @@ func TestAnAgentJoinsACodingAgent(t *testing.T) {
 	hears("when another is there", "Codex")
 	w.want("an agent invites", w.as("Bob", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
 		return c.Invite(ctx, tx, "Ada")
-	}).Say, "unknown_tool")
+	}).Say, "room_coding_there")
 	if others := w.as("Bob", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (r rooms.Result, err error) {
 		r.People, err = c.Others(ctx, tx)
 		return r, err

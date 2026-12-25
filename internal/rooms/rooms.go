@@ -178,6 +178,26 @@ func (p place) coding() *dbq.MembersOfRow {
 	return nil
 }
 
+// noCoding is why no coding agent can come into the room, as the text that says so
+// to an agent; empty when one can.
+func (p place) noCoding() string {
+	people := []Person{{Coding: true}}
+	for _, m := range p.members {
+		if m.Present {
+			people = append(people, Person{User: m.Kind == kindUser, Coding: m.Kind == kindCoding})
+		}
+	}
+	switch {
+	case p.ArchivedAt != nil:
+		return "room_coding_archived"
+	case p.coding() != nil:
+		return "room_coding_there"
+	case !mayMeet(people):
+		return "room_coding_full"
+	}
+	return ""
+}
+
 // hears is who hears what the user says to nobody in particular, beside a coding
 // agent: whoever of the two came first, which is the agent when they came
 // together. One that hears nothing any more leaves it to the other, and so does

@@ -15,7 +15,7 @@ import (
 )
 
 // background is how many of the last events of a room are looked at for one
-// that has lost its session.
+// that has lost its session, or has just come.
 const background = 30
 
 // isFor says that something was said to the coding agent, and not just where it
@@ -37,7 +37,8 @@ func (w *worker) inputID(m dbq.CodingInboxRow) string {
 // is told their very words, and all of them; some were for it until they stopped
 // the room.
 //
-// before is what was said earlier, for one that remembers nothing of it. The text
+// before is what was said earlier, for one that does not have it in mind: it has
+// lost its session, or w.came says that it was not there yet. The text
 // goes by what was said and nothing else, so that an input that is given again
 // is the same.
 func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before []events.Event) ([]driver.Input, error) {
@@ -82,7 +83,7 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 			for i, l := range lines {
 				sent[i] = w.sent(l.Files)
 			}
-			out = append(out, give(m, prompt.CodingHeard(w.row.CodingAgent.Language, lines[:last], lines[last], sent, len(before) > 0), slices.Concat(sent...)))
+			out = append(out, give(m, prompt.CodingHeard(w.row.CodingAgent.Language, lines[:last], lines[last], sent, w.recalls(before)), slices.Concat(sent...)))
 			before, remembered = nil, false
 		} else {
 			for _, a := range along {
@@ -107,8 +108,19 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 	return out, nil
 }
 
-// reminded is what the user says to one that remembers nothing, with what was
-// said in the room before.
+// recalls says why it is told what was said before, if it is.
+func (w *worker) recalls(before []events.Event) prompt.Recalls {
+	switch {
+	case len(before) == 0:
+		return prompt.RecallsAll
+	case w.came:
+		return prompt.RecallsCame
+	}
+	return prompt.RecallsLost
+}
+
+// reminded is what the user says to one that does not have in mind what was said
+// in the room before, with that.
 func (w *worker) reminded(before []events.Event, text string) (string, error) {
 	var lines []rooms.Line
 	for _, e := range before {
@@ -122,7 +134,7 @@ func (w *worker) reminded(before []events.Event, text string) (string, error) {
 		}
 		lines = append(lines, l)
 	}
-	return prompt.CodingBackground(w.row.CodingAgent.Language, lines, text), nil
+	return prompt.CodingBackground(w.row.CodingAgent.Language, lines, text, w.recalls(before)), nil
 }
 
 // takenWith are the messages that an input told of, as far as they are pending

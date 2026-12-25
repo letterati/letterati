@@ -13,7 +13,8 @@ import "google/protobuf/timestamp.proto";
 service CodingAgentService {
   // LookAround says which of them can be opened in a Space, which takes some
   // seconds the first time. It fails with FailedPrecondition when the Space is
-  // not connected or belongs to an agent alone.
+  // not connected or belongs to an agent alone. Of a coding agent in such a Space
+  // it says how that one stood when it came, and asks the machine nothing.
   rpc LookAround(LookAroundRequest) returns (LookAroundResponse);
   // ListDirectories lists what is in a directory of a Space, for the user to
   // choose where to work. NotFound when there is no such directory.
@@ -22,7 +23,14 @@ service CodingAgentService {
   // Sent twice it opens one. It fails with NotFound when there is no such
   // directory, and with FailedPrecondition as LookAround does.
   rpc OpenCodingRoom(OpenCodingRoomRequest) returns (OpenCodingRoomResponse);
-  // ChangeCodingAgent changes what applies from its next turn on.
+  // InviteCodingAgent brings one into a room that is there, for good. It does
+  // nothing until somebody says something to it. Sent twice it brings one. It
+  // fails as OpenCodingRoom does, and with FailedPrecondition too when the room
+  // cannot take one: it is archived, or has one already, or two agents or more.
+  rpc InviteCodingAgent(InviteCodingAgentRequest) returns (InviteCodingAgentResponse);
+  // ChangeCodingAgent changes what applies from its next turn on. It fails with
+  // InvalidArgument when settings.free would change of one in an agent's own
+  // Space.
   rpc ChangeCodingAgent(ChangeCodingAgentRequest) returns (ChangeCodingAgentResponse);
 
   // ListTurns returns what it did in a room: the latest turns, or those right
@@ -88,6 +96,8 @@ message CodingStanding {
 
 message LookAroundRequest {
   string space_id = 1;
+  // Instead of a Space, the room of a coding agent that has own set.
+  string room_id = 3;
   // Look again instead of saying what was found lately.
   bool again = 2;
 }
@@ -138,6 +148,20 @@ message OpenCodingRoomRequest {
 
 message OpenCodingRoomResponse {}
 
+message InviteCodingAgentRequest {
+  // A UUID the page makes: the id the coding agent has from then on.
+  string id = 1;
+  string room_id = 2;
+  string space_id = 3;
+  string directory = 4;
+  CodingVendor vendor = 5;
+  CodingSettings settings = 6;
+  // As in OpenCodingRoomRequest.
+  string language = 7;
+}
+
+message InviteCodingAgentResponse {}
+
 message ChangeCodingAgentRequest {
   string room_id = 1;
   CodingSettings settings = 2;
@@ -169,6 +193,9 @@ message CodingAgent {
   int64 revision = 11;
   // The Space is not connected: what it does goes on there, and is told later.
   bool away = 12;
+  // An agent brought it into its own Space. It works while that agent is in the
+  // room and has the Space to itself, and the user cannot change settings.free.
+  bool own = 13;
 }
 
 message CodingProblem {
@@ -193,6 +220,10 @@ message CodingProblem {
     // The Space belongs to an agent alone now.
     KIND_EXCLUSIVE = 9;
     KIND_OTHER = 10;
+    // It is in an agent's own Space, and that agent is not in the room.
+    KIND_LEFT = 11;
+    // It was in an agent's own Space, which was taken back or is shared now.
+    KIND_TAKEN = 12;
   }
   Kind kind = 1;
   // What the vendor or the machine said, in its own words.
