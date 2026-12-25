@@ -799,7 +799,7 @@
   "backups_until": "{why}，{time} 之前不再请求",
   "backups_same": "与公用设置相同",
   "backups_own": "单独设置",
-  "backups_none": "不使用备用模型",
+  "backups_none": "不使用",
   "why_failed": "请求失败",
   "why_not_connected": "未连接",
   "why_auth": "授权无效",
