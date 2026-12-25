@@ -211,6 +211,7 @@ type words struct {
 	Reminder                    reminders.Result
 	Found                       Found
 	Files                       []events.File
+	Quote                       *events.Quote
 	Sent                        []Sent
 	Lines                       []SentLine
 	// Due is a reminder that has come, Zone where the user was then, and There
@@ -530,7 +531,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err != nil {
 			return llm.Message{}, err
 		}
-		w.Line, w.To, w.Files = line, rooms.Short(e.Conversation), line.Files
+		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
 		name := "happened"
 		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge {
 			name = e.Kind
@@ -549,7 +550,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&m); err != nil {
 			return llm.Message{}, err
 		}
-		w.Text, w.Files, w.Via = m.Text, m.Files, m.Via
+		w.Text, w.Files, w.Quote, w.Via = m.Text, m.Files, m.Quote, m.Via
 	case events.KindNap:
 		var n events.Nap
 		if err := e.Decode(&n); err != nil {

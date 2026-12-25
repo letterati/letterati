@@ -259,7 +259,7 @@ func (r *timelineReader) heard(ctx context.Context, t timeline.Trace) (*letterat
 	case letterativ1.Occasion_OCCASION_MESSAGE:
 		var m events.Message
 		err = e.Decode(&m)
-		text, out.Files, out.Via = m.Text, filesOf(m.Files), viaOf(m)
+		text, out.Files, out.Via, out.Quote = m.Text, filesOf(m.Files), viaOf(m), quote(m.Quote)
 	case letterativ1.Occasion_OCCASION_LETTER, letterativ1.Occasion_OCCASION_PASS, letterativ1.Occasion_OCCASION_REMINDER, letterativ1.Occasion_OCCASION_NAP:
 		var own struct {
 			Text string `json:"text"`
@@ -360,6 +360,13 @@ func filesOf(of []events.File) []*letterativ1.File {
 		out = append(out, file(f))
 	}
 	return out
+}
+
+func quote(q *events.Quote) *letterativ1.Quote {
+	if q == nil {
+		return nil
+	}
+	return &letterativ1.Quote{Path: q.Path, Line: count(q.Line), Text: q.Text, Removed: q.Removed}
 }
 
 func viaOf(m events.Message) string {

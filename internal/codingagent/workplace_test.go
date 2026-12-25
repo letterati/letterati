@@ -7,8 +7,11 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 )
 
@@ -154,6 +157,17 @@ func TestWhereItWorks(t *testing.T) {
 	if err != nil || slices.Contains(names, ".env") || !slices.Contains(names, "out") || names[0] != "sub" {
 		t.Errorf("there are %v %v", names, err)
 	}
+
+	// It is told which line the user means.
+	if err := pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
+		return rooms.Say(ctx, tx, rooms.Said{Conversation: d.room, ID: uuid.New(), Text: "Why?", Quote: &events.Quote{Path: "a", Line: 2, Text: "b"}}, d.clock.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d.Bell.Ring()
+	d.until("it to hear that", func() bool {
+		return strings.Contains(strings.Join(d.left("heard"), "\n"), "Why?__[About_this_line]_>_a:2:_b")
+	})
 
 	// A command says where it went.
 	d.say("runs cd " + project + "/sub && ls; runs cd " + side + " && ls; edit a; Two.")

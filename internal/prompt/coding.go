@@ -36,9 +36,10 @@ type Sent struct {
 type Put struct{ Path, Reason string }
 
 // CodingSaid is what the user says to a coding agent alone with it: their very
-// words, and below them a line for each file.
-func CodingSaid(language, text string, sent []Sent) string {
-	return strings.TrimPrefix(text+Voice{Language: language}.write("coding_sent", words{Sent: sent}), "\n\n")
+// words, and below them the line of a file that they are about and a line for each
+// file that was sent.
+func CodingSaid(language, text string, quote *events.Quote, sent []Sent) string {
+	return strings.TrimPrefix(text+Voice{Language: language}.write("coding_sent", words{Quote: quote, Sent: sent}), "\n\n")
 }
 
 // CodingNudge is what a coding agent alone with the user is told when they nudge
