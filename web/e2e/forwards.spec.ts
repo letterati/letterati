@@ -49,6 +49,9 @@ test.afterAll(() => {
   root(`pkill -KILL -u ${user}; sleep 0.2; userdel --force --remove ${user}`)
 })
 
+/** A browser that is not logged in. A new context has the session otherwise. */
+const nobody = { cookies: [], origins: [] }
+
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, level: 1 })
 /** A link on the page of the agent. */
@@ -115,7 +118,7 @@ test("a private link opens for the user, who is signed in", async ({ page, brows
   expect(page.url()).toBe(`${link("garden", baseURL!)}beds?row=2`)
 
   // Another browser is asked to log in, and learns nothing.
-  const other = await browser.newContext({ baseURL, reducedMotion: "reduce" })
+  const other = await browser.newContext({ baseURL, storageState: nobody, reducedMotion: "reduce" })
   const stranger = await other.newPage()
   await stranger.goto(link("garden", baseURL!))
   await expect(stranger.getByLabel("Login code")).toBeVisible()
@@ -185,7 +188,7 @@ test("a public link opens for anybody, until it is private again", async ({
   browser,
   baseURL,
 }) => {
-  const other = await browser.newContext({ baseURL, reducedMotion: "reduce" })
+  const other = await browser.newContext({ baseURL, storageState: nobody, reducedMotion: "reduce" })
   const stranger = await other.newPage()
   await visit(page, "Ferney")
   await more(page, "garden", "Make public")

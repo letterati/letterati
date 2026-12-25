@@ -47,14 +47,15 @@ function One({ forward, agent }: { forward: Forward; agent: Agent }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)] gap-3 border-b py-1.5" aria-label={name}>
       <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1">
           <div className="flex min-w-0 items-baseline gap-2.5">
             {url ? (
+              // On a phone all that is written here opens it: the name alone is too low.
               <a
                 href={url}
                 target="_blank"
                 rel="noreferrer"
-                className="ui truncate text-primary underline underline-offset-3 outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:py-1.5"
+                className="ui truncate text-primary underline underline-offset-3 outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:py-1.5 max-md:after:absolute max-md:after:inset-0"
               >
                 {name}
               </a>
