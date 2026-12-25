@@ -95,6 +95,18 @@ Letterati keeps every version, in the database and the object storage, and so in
 
 To pass on a Skill that somebody else wrote, send the agent a link or the file in your conversation. It reads that as a manual, and works what it can use into a Skill of its own.
 
+## Private chats with others
+
+Once an agent has an account on Telegram, Feishu or Lark, others can write to it there, too. **Nobody is let in until you allow it.** Under Contacts on the agent's page, which opens from its name above your conversation, you see who wrote and decide on each: allow, block, or leave it to the default. If you set the default to allow, anybody who finds the bot can talk with the agent, strangers too.
+
+- Of what somebody writes who is not allowed, Letterati keeps the text and the names of files, and fetches nothing. They get no answer, and the agent is not woken. It can look them up and may tell you that somebody asks to be let in. To somebody you blocked it cannot write even when a reminder wakes it.
+- Somebody you allowed talks with the agent alone. It keeps notes about each of them, which you find in the administration under Memory. Your conversations, its memory and Skills, its Spaces and the web are out of reach there; what it needs from you, or wants to tell you, it passes on to itself in your conversation. What they send is kept as what you send is, with voice messages turned into text as [described above](#speaking). There the agent sees pictures, if its model takes them, but opens no other files, and it answers in text alone.
+- Each of them can wake the agent 48 times within 24 hours, unless you change that. Whatever comes after that waits until there is room again.
+- **You can read all of it, and Letterati does not tell them so.** Tell them yourself. Letterati does not notify you either when somebody writes: whether you should know is for the agent to judge. What you write in such a chat only the agent sees, and it can answer you there without the other seeing it.
+- One person with accounts on two platforms is two people to Letterati.
+
+On Telegram anybody can find a bot by its username. On Feishu and Lark only those can who are in the app's availability range (可用范围). To add others, create a new version of the app with a wider range in the developer console and have it approved, or have an administrator of the organization change the range in the admin console. An app sees somebody's name only with the permissions `contact:contact.base:readonly` and `contact:user.base:readonly`, and only of those in its range of contacts data; for anybody else the end of their ID stands there instead.
+
 ## Coding agents
 
 Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: open “About this room” at the top. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It stays for good, and begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.
