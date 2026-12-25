@@ -22,7 +22,7 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k
 const grain = () => Math.min(4, Math.max(2, (devicePixelRatio || 1) * 2))
 
 export interface LightProps {
-  /** Whose light it is: the portrait of whoever is present. When it points at another one, the light goes there. Where several are present together, as on the page that opens a room, all of them: one line goes round everyone, with nobody first. */
+  /** Whose light it is: the portrait of whoever is present. When it points at another one, the light goes there. Where several are present together, all of them: one line goes round everyone, with nobody first. */
   source: Place | readonly Present[]
   /** 0–359, the party's own colour. Leave it out for plain ink. With several, each brings their own. */
   hue?: number

@@ -3,20 +3,18 @@ import { Light } from "@letterati/react"
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowLeft } from "lucide-react"
-import { type RefObject, useRef, useState } from "react"
+import { type RefObject, useId, useRef, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
 import { Choice } from "@/choice"
-import { type CodingOpening, useCodingOpening } from "@/coding-opening"
+import { useCodingOpening } from "@/coding-opening"
 import { Composer } from "@/composer"
 import { useAgents } from "@/lib/agents"
-import { choose as chose } from "@/lib/choosing"
 import { vendors } from "@/lib/coding"
 import type { Kept } from "@/lib/files"
-import { locale, touch } from "@/lib/look"
+import { touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
-import { joined } from "@/lib/names"
 import { api, known } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
 import { isGone, zone } from "@/lib/talk"
@@ -42,37 +40,52 @@ function New() {
 
 const draft = "rooms/new"
 
-/** A room is opened as a letter is begun: with those it is for, and the first
- * words. One light goes round all who are chosen and runs down to the box;
- * until somebody is chosen there is none. A room has some agents, or a coding
- * agent and one agent at most; whoever cannot come says why, and nobody who
- * was chosen is taken away for it. */
+/** Opens a room with an agent. */
+async function talk(agent: string, id: string, text: string, files: Kept[]) {
+  try {
+    const fileIds = files.map((f) => f.id)
+    await known(id, () => api.open({ id, agentIds: [agent], text, fileIds, timeZone: zone }))
+    return { opened: true }
+  } catch (error) {
+    if (isGone(error)) return { opened: false, failed: m.files_gone() }
+    const long = ConnectError.from(error).code === Code.InvalidArgument
+    return { opened: false, failed: long ? m.chat_too_long() : m.models_failed() }
+  }
+}
+
+/** A room is opened as a letter is begun: with the one it is for, and the first
+ * words. The light goes round whoever is chosen and runs down to the box; until
+ * then there is none. There is only one, so that it is plain who hears those
+ * words: others are invited in the room. */
 function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) {
   const navigate = useNavigate()
   const words = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
+  const only = useId()
   const [portraits] = useState(() => new Map<string, RefObject<HTMLSpanElement | null>>())
   const text = useWords(draft)
   const chosen = useChosen(draft)
   const kept = useWords(`${draft}/id`)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string>()
-  /** Why what was just tried cannot be. */
-  const [refused, setRefused] = useState<string>()
-  // As they stand on the page, not as they were chosen: nobody leads.
-  const program = programs.find((p) => chosen.includes(p.id))
-  const invited = agents.filter((a) => chosen.includes(a.id))
-  const there: Person[] = program ? [...invited, program] : invited
-  const coding = useCodingOpening(program?.id, invited[0], () => setFailed(undefined))
-  const [first] = there
-  const one = there.length === 1 ? first : undefined
-  const lights = there.map(({ id, hue }) => ({ source: portrait(id), hue }))
+  /** Whether it was sent to nobody. */
+  const [missed, setMissed] = useState(false)
+  const [touched, setTouched] = useState(false)
+  const all: Person[] = [...agents, ...programs]
+  const one =
+    // This browser may have kept several, from when a room could be opened so.
+    chosen.map((id) => all.find((p) => p.id === id)).find(Boolean) ??
+    // Where there is no choice nobody has to make one, but can still let go.
+    (all.length === 1 && !touched ? all[0] : undefined)
+  const coding = useCodingOpening(programs.find((p) => p.id === one?.id)?.id, () =>
+    setFailed(undefined),
+  )
+  const from = one ? portrait(one.id) : []
 
-  // The light has the folds of one name. They stay while that one is chosen,
-  // so that they do not leap with everybody who joins, and while it goes out.
-  const [folds, setFolds] = useState(first)
-  if (first && !there.some((a) => a.id === folds?.id)) setFolds(first)
+  // The light keeps the folds of a name while it goes out.
+  const [last, setLast] = useState(one)
+  if (one && one.id !== last?.id) setLast(one)
 
   function portrait(id: string) {
     const found = portraits.get(id) ?? { current: null }
@@ -80,47 +93,27 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
     return found
   }
 
-  const pressed = (id: string) =>
-    chose(
-      id,
-      there.map((a) => a.id),
-      programs.map((p) => p.id),
-    )
-
   function choose(id: string, pointed: boolean) {
     setFailed(undefined)
-    const next = pressed(id)
-    // It is always a coding agent that has room for one only.
-    const { name } = program ?? programs.find((p) => p.id === id) ?? {}
-    setRefused(!next && name ? m.coding_one_agent({ name }) : undefined)
-    if (!next) return
-    setChosen(draft, next)
+    setMissed(false)
+    setTouched(true)
+    setChosen(draft, id === one?.id ? [] : [id])
     // Whoever chooses with the keyboard may want to choose another.
     if (pointed && !touch) field.current?.focus({ preventScroll: true })
   }
 
-  const talk: CodingOpening["open"] = async (id, said, files) => {
-    try {
-      const agentIds = there.map((a) => a.id)
-      const fileIds = files.map((f) => f.id)
-      await known(id, () => api.open({ id, agentIds, text: said, fileIds, timeZone: zone }))
-      return { opened: true }
-    } catch (error) {
-      if (isGone(error)) return { opened: false, failed: m.files_gone() }
-      const long = ConnectError.from(error).code === Code.InvalidArgument
-      return { opened: false, failed: long ? m.chat_too_long() : m.models_failed() }
-    }
-  }
-
   async function begin(said: string, files: Kept[]) {
     if (busy) return
-    if (!first) return setRefused(m.room_choose_first())
+    if (!one) return setMissed(true)
     setBusy(true)
     setFailed(undefined)
     // Should only the core's answer be lost, the next try is for the same room.
     const id = kept || uuid()
     setWords(`${draft}/id`, id)
-    const { opened, failed: why } = await (coding ?? { open: talk }).open(id, said.trim(), files)
+    const first = said.trim()
+    const { opened, failed: why } = await (coding
+      ? coding.open(id, first, files)
+      : talk(one.id, id, first, files))
     setBusy(false)
     if (!opened) return setFailed(why)
     for (const key of [draft, `${draft}/to`, `${draft}/id`]) setWords(key, "")
@@ -128,29 +121,22 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
     await navigate({ to: "/rooms/$roomId", params: { roomId: id }, replace: true })
   }
 
-  const names = joined(
-    there.map((a) => a.name),
-    locale.get(),
-  )
   const rows = [
     { label: m.room_choose(), people: agents },
     { label: m.coding_which(), people: programs },
   ].filter((row) => row.people.length > 0)
-  /** What will happen once the words are sent. */
-  const then = coding
-    ? coding.where
-    : one
-      ? m.room_choose_one()
-      : first
-        ? m.room_choose_several()
-        : agents.length > 0
-          ? m.room_choose_none()
-          : m.coding_choose_none()
   return (
     <div className="h-full overflow-y-auto">
       <div className="relative isolate min-h-full">
         <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-dvh">
-          <Light source={lights} clear={words} into={box} name={folds?.name} stir={text} />
+          <Light
+            source={from}
+            hue={one?.hue}
+            clear={words}
+            into={box}
+            name={last?.name}
+            stir={text}
+          />
         </div>
         <Link
           to="/"
@@ -168,28 +154,32 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
             rows.length > 1 ? "pt-[18vh] max-md:pt-[10vh]" : "pt-[24vh] max-md:pt-[14vh]",
           )}
         >
+          <p id={only} className="sr-only">
+            {m.room_choose_only_one()}
+          </p>
           {rows.map(({ label, people }) => (
             <Choice
               key={label}
               label={label}
               people={people}
-              chosen={there.map((a) => a.id)}
-              barred={(id) => !pressed(id)}
+              about={only}
+              chosen={one?.id}
               portrait={portrait}
               choose={choose}
             />
           ))}
           <div ref={words} className="mt-3.5 mb-6.5 max-w-150 text-center">
             <h1 className="heading-2 text-balance break-keep wrap-anywhere">
-              {names || m.room_choose()}
+              {one?.name ?? m.room_choose()}
             </h1>
+            {/* It keeps its place while there is nothing to say. */}
             <output
               className={cn(
-                "ui block wrap-anywhere",
-                refused ? "text-stuck" : "text-muted-foreground",
+                "ui block min-h-lh wrap-anywhere",
+                missed ? "text-stuck" : "text-muted-foreground",
               )}
             >
-              {refused ?? then}
+              {missed ? m.room_choose_first() : coding ? coding.where : one && m.room_choose_one()}
             </output>
           </div>
           {failed && (
@@ -201,19 +191,14 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
             <Composer
               draft={draft}
               tall
-              // With a coding agent there, the agent has the first word.
-              name={(coding ? first?.name : names) || m.room_everyone()}
+              name={one?.name ?? m.room_choose_nobody()}
               hue={one?.hue}
-              from={lights}
+              from={from}
               fieldRef={field}
               placeholder={
-                coding
-                  ? m.coding_first()
-                  : one
-                    ? m.room_first_one({ name: one.name })
-                    : first
-                      ? m.room_first_several()
-                      : m.room_first()
+                one
+                  ? (coding ? m.coding_first : m.room_first_one)({ name: one.name })
+                  : m.room_first()
               }
               tools={coding?.tools}
               send={(said, _, files) => void begin(said, files)}
