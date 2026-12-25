@@ -874,7 +874,7 @@ func (a *workspaceAccess) run(ctx context.Context, script string, input []byte) 
 	}
 	err := c.Run(ctx)
 	if exit, ok := errors.AsType[*kibotos.ExitError](err); ok {
-		return "", fmt.Errorf("%s: %s", exit, strings.TrimSpace(bad.String()))
+		return "", fmt.Errorf("%w: %s", exit, strings.TrimSpace(bad.String()))
 	}
 	if err != nil {
 		return "", cloudProblem(err)

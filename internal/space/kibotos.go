@@ -247,7 +247,7 @@ func (m *Manager) Zones(ctx context.Context) ([]Zone, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, askWithin)
 	defer cancel()
-	page, err := c.Client.Zones.List(ctx, kibotos.ListZonesRequest{Limit: maxZones})
+	page, err := c.Zones.List(ctx, kibotos.ListZonesRequest{Limit: maxZones})
 	if err != nil {
 		return nil, accountError(err, ErrAccountRead)
 	}
