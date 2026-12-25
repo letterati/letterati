@@ -143,7 +143,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "unheard"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -442,6 +442,20 @@ func TestAMachineThatIsBeingPrepared(t *testing.T) {
 		m, err := v.heard(&events.Event{Kind: events.KindRebuilt, Payload: []byte(`{"space":"[Atelier]"}`)})
 		if err != nil || !strings.Contains(m.Text, want[2]) {
 			t.Errorf("%s: it hears %q, %v", l, m.Text, err)
+		}
+	}
+}
+
+func TestWhatAPlatformIsCalled(t *testing.T) {
+	for language, names := range map[string]map[string]string{
+		"en":      {"Feishu": "Feishu", "Lark": "Lark", "Telegram": "Telegram"},
+		"zh-Hans": {"Feishu": "飞书", "Lark": "Lark", "Telegram": "Telegram"},
+	} {
+		for name, want := range names {
+			got := Voice{Language: language}.Sent(im.Route{Why: im.WhyDisconnected, Platform: name}, nil)
+			if !strings.Contains(got, " "+want+" ") {
+				t.Errorf("%s in %s: %s", name, language, got)
+			}
 		}
 	}
 }

@@ -173,6 +173,10 @@ func TestAScanFromEitherBrand(t *testing.T) {
 			if bot.Platform != "lark" || bot.Account != a.ID || bot.Name != a.Name || bot.Handle != "" || with != (credential{a.Secret, brand(of), a.User}) || *peer != (im.Person{ID: a.User}) {
 				t.Errorf("%+v by %+v", bot, peer)
 			}
+			want := map[string]string{larktest.Feishu: "Feishu", larktest.Lark: "Lark"}[of]
+			if name := new(Lark).Name(bot.Credential); name != want {
+				t.Errorf("it is called %s, not %s", name, want)
+			}
 			until(t, "it is over", func() bool { _, ok := w.Of(w.agent); return !ok })
 		})
 	}

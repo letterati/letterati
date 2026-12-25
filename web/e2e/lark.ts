@@ -9,6 +9,8 @@ const address = `127.0.0.1:${port}`
 /** Lark, with the user's phone (internal/im/lark/larktest). */
 export async function lark() {
   const server = spawn("../bin/fake-lark", [address], { stdio: ["ignore", "pipe", "inherit"] })
+  // A test that fails never closes it, and the next would wait for the port.
+  process.once("exit", () => server.kill())
   await once(server.stdout, "data")
   const ask = async (what: string, form?: Record<string, string>) => {
     const res = await fetch(`http://${address}/control/${what}`, {

@@ -80,15 +80,18 @@ func account(r dbq.ImAccount) *Account {
 
 // name is what a platform is called; its value in the database when there is no
 // adapter for it any more.
-func (s *Service) name(platform string) string {
+func (s *Service) name(platform string, credential []byte) string {
 	if a := s.Adapters[platform]; a != nil {
-		return a.Name()
+		return a.Name(credential)
 	}
 	return platform
 }
 
-func (s *Service) via(platform string) events.Via {
-	return events.Via{Platform: platform, Name: s.name(platform)}
+// via is where an account is, by the name that the platform has there.
+func (s *Service) via(r dbq.ImAccount) events.Via {
+	// Without the key it is called what it is in general.
+	credential, _ := s.Vault.Open(sealedAs(r.Platform, r.Account), r.Credential)
+	return events.Via{Platform: r.Platform, Name: s.name(r.Platform, credential)}
 }
 
 // Of is every platform there is, and what an agent has there.
@@ -99,10 +102,10 @@ func (s *Service) Of(ctx context.Context, agent uuid.UUID) ([]Platform, error) {
 	}
 	var out []Platform
 	for _, id := range slices.Sorted(maps.Keys(s.Adapters)) {
-		p := Platform{ID: id, Name: s.name(id)}
+		p := Platform{ID: id, Name: s.name(id, nil)}
 		for _, r := range rows {
 			if r.Platform == id {
-				p.Account = account(r)
+				p.Name, p.Account = s.via(r).Name, account(r)
 			}
 		}
 		out = append(out, p)
@@ -115,7 +118,7 @@ func (s *Service) Standing(ctx context.Context, tx pgx.Tx, agent uuid.UUID) ([]P
 	rows, err := s.accounts(ctx, dbq.New(tx), agent)
 	out := make([]Platform, len(rows))
 	for i, r := range rows {
-		out[i] = Platform{ID: r.Platform, Name: s.name(r.Platform), Account: account(r)}
+		out[i] = Platform{ID: r.Platform, Name: s.via(r).Name, Account: account(r)}
 	}
 	return out, err
 }
@@ -184,7 +187,7 @@ func (s *Service) find(ctx context.Context, q *dbq.Queries, agent uuid.UUID, pla
 func (s *Service) about(ctx context.Context, tx pgx.Tx, r dbq.ImAccount, what string, unsent int32) error {
 	a := account(r)
 	return rooms.About(ctx, tx, r.AgentID, "im:"+what+":"+uuid.NewString(), events.IM{
-		What: what, Via: s.via(r.Platform), Bot: a.Bot(), User: a.User(), Unsent: int(unsent),
+		What: what, Via: s.via(r), Bot: a.Bot(), User: a.User(), Unsent: int(unsent),
 	}, s.Clock.Now())
 }
 
@@ -216,6 +219,7 @@ func (s *Service) Connect(ctx context.Context, agent uuid.UUID, b Bot, peer *Per
 			if err := q.HurryOutgoing(ctx, dbq.HurryOutgoingParams{AccountID: have.ID, Now: s.Clock.Now()}); err != nil || peer == nil {
 				return err
 			}
+			have.Credential = sealed
 			return s.greet(ctx, tx, q, have, *peer)
 		case err == nil:
 			if err := s.disconnect(ctx, tx, q, have); err != nil {
@@ -228,7 +232,7 @@ func (s *Service) Connect(ctx context.Context, agent uuid.UUID, b Bot, peer *Per
 		if err := q.AddIMAccount(ctx, n); err != nil {
 			return err
 		}
-		added := dbq.ImAccount{ID: n.ID, AgentID: agent, Platform: b.Platform, Name: b.Name, Handle: b.Handle}
+		added := dbq.ImAccount{ID: n.ID, AgentID: agent, Platform: b.Platform, Account: b.Account, Name: b.Name, Handle: b.Handle, Credential: sealed}
 		if peer != nil {
 			// That says that there is an account as well.
 			return s.greet(ctx, tx, q, added, *peer)

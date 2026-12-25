@@ -219,6 +219,7 @@
   "telegram_elsewhere_text": "Another program receives messages with the same token, and Telegram gives each of them to one of the two only. Stop that program, or get a new token from BotFather with /revoke and enter it here.",
   "telegram_diverted_text": "A webhook is set for this bot, so Telegram hands its messages to another program. If that program is no longer needed, delete the webhook there; Letterati leaves it alone. Otherwise connect a bot of its own here.",
   "telegram_away_text": "The core tries again by itself. Telegram keeps what you write meanwhile for 24 hours.",
+  "im_feishu": "Feishu",
   "lark_how": "Scan a code with Lark or Feishu, and agree there. That makes a bot called {name} in your account, and pairs you with it. It reads and writes only in your private chat with it, and sees nothing else of yours there.",
   "lark_show": "Show the code",
   "lark_code": "Code to scan with Lark or Feishu",
