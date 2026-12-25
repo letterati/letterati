@@ -177,9 +177,8 @@ test("one says goodbye with some words, and meets it again", async ({ page }) =>
   await expect(box(page).last()).not.toHaveAccessibleName(/^Some words/)
   await button(page, "Say goodbye").click()
   await page.getByLabel("Some words for it").fill("Thank you.\nIt was a good year.")
-  let rest = () => {}
-  const after = new Promise<void>((done) => (rest = done))
-  provider.willAs("birds/swift-2", { ...say("Until then, Wren."), after })
+  const written = Promise.withResolvers<void>()
+  provider.willAs("birds/swift-2", { ...say("Until then, Wren."), after: written.promise })
   await button(page, "Say goodbye").click()
 
   // While it does, there is nothing to press and nowhere to write.
@@ -192,7 +191,7 @@ test("one says goodbye with some words, and meets it again", async ({ page }) =>
   await expect(log(page).getByText("It was a good year.")).toBeVisible()
   await expect(page.getByRole("main").getByText("Saying goodbye", { exact: true })).toBeVisible()
   await expect(box(page)).toHaveCount(0)
-  rest()
+  written.resolve()
   await expect(log(page).getByText("Until then, Wren.")).toBeVisible()
   expect(provider.shown()).toContain("It was a good year.")
 
