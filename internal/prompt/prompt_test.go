@@ -100,8 +100,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "bad_request"} {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
 	}
-	calls, none := "Kim", ""
-	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}}
+	calls, none, handle := "Kim", "", "ferney"
+	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}, {Handle: &handle}, {Handle: &none, OldHandle: "ferney", Stale: true}, {From: "Ferney", To: "Voltaire", Stale: true}}
 	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
 		{Ended: events.Ended{Unaware: true, Left: []string{"Doors"}}}}
 	ways := []skills.Skill{{Name: "bake-bread", Description: "How to bake bread.\nWhen Kim asks for some."}, {Name: "water-plants", Description: "Which plant wants how much."}}

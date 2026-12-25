@@ -54,11 +54,11 @@ func list(t *testing.T, s *agents.Store) []agents.Agent {
 func TestALetterThatIsSentTwiceMakesOneAgent(t *testing.T) {
 	s, _, _ := store(t)
 	ids := []uuid.UUID{uuid.New(), uuid.New()}
-	for _, id := range ids {
+	for n, id := range ids {
 		var all sync.WaitGroup
 		got := make([]error, 8)
 		for i := range got {
-			all.Go(func() { got[i] = s.Write(t.Context(), letter(id, "Ferney", "")) })
+			all.Go(func() { got[i] = s.Write(t.Context(), letter(id, []string{"Ferney", "Voltaire"}[n], "")) })
 		}
 		all.Wait()
 		written := 0
@@ -174,6 +174,118 @@ func TestOnlyTheLetterThatIsNamedIsRewritten(t *testing.T) {
 	}
 	if err := s.Withdraw(ctx, first); !errors.Is(err, agents.ErrExists) {
 		t.Errorf("one that is awake: %v", err)
+	}
+}
+
+// No two agents are called the same, whoever names them, letter case aside.
+func TestNamesAndHandlesAreTaken(t *testing.T) {
+	s, pool, clk := store(t)
+	ctx, ada, bea, old := t.Context(), uuid.New(), uuid.New(), uuid.New()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(what string, got, want error) {
+		t.Helper()
+		if !errors.Is(got, want) || want == nil && got != nil {
+			t.Errorf("%s: %v, want %v", what, got, want)
+		}
+	}
+	find := func(id uuid.UUID) agents.Agent {
+		t.Helper()
+		for _, a := range list(t, s) {
+			if a.ID == id {
+				return a
+			}
+		}
+		t.Fatal("nobody")
+		return agents.Agent{}
+	}
+	want("Ada", s.Write(ctx, letter(ada, "Ada", "")), nil)
+	want("a handle before she has woken", s.SetHandle(ctx, ada, "ada"), agents.ErrNobody)
+	want("another Ada", s.Write(ctx, letter(bea, " aDA ", "")), agents.ErrTaken)
+	want("Bea", s.Write(ctx, letter(bea, "Bea", "")), nil)
+	if _, err := s.Fail(ctx, find(bea).Member, agents.Problem{Kind: llm.KindLimit}, time.Minute, nil); err != nil {
+		t.Fatal(err)
+	}
+	want("Bea anew, as Ada", s.Write(ctx, letter(bea, "ada", "")), agents.ErrTaken)
+	want("Bea anew", s.Write(ctx, letter(bea, "Bea", "")), nil)
+
+	// Those the user has parted from count.
+	exec("UPDATE agents SET awake_at = $1, dormant_since = CASE WHEN person_id = $2 THEN $1::timestamptz END, goodbye_at = CASE WHEN person_id = $2 THEN $1::timestamptz END", clk.Now(), ada)
+	want("Bea as Ada", s.Change(ctx, bea, agents.Self{Name: "ADA"}, 1), agents.ErrTaken)
+	want("Bea in capitals", s.Change(ctx, bea, agents.Self{Name: "BEA"}, 1), nil)
+
+	want("a handle", s.SetHandle(ctx, bea, " Xiao-Bei7 "), nil)
+	want("the same", s.SetHandle(ctx, bea, "xiao-bei7"), nil)
+	if a := find(bea); a.Handle != "xiao-bei7" || a.Version != 2 {
+		t.Errorf("Bea is %+v", a)
+	}
+	want("another's handle", s.SetHandle(ctx, ada, "XIAO-BEI7"), agents.ErrTaken)
+	want("another's name", s.SetHandle(ctx, ada, "bea"), agents.ErrTaken)
+	want("her own name", s.SetHandle(ctx, ada, "ada"), nil)
+	want("a name that is a handle", s.Write(ctx, letter(uuid.New(), "Xiao-Bei7", "")), agents.ErrTaken)
+	for _, bad := range []string{"xiao bei", "xiao_bei", "小贝", "é", strings.Repeat("x", 33), "a\nb"} {
+		want(bad, s.SetHandle(ctx, bea, bad), agents.ErrInvalid)
+	}
+	for _, bad := range []string{"new", "User", "all", "letterati", "codex", "claude", "claude-code", "pi"} {
+		want(bad, s.SetHandle(ctx, bea, bad), agents.ErrReserved)
+	}
+	want("nobody", s.SetHandle(ctx, uuid.New(), "nobody"), agents.ErrNobody)
+
+	// Two from before names had to differ stay as they are until one gets another.
+	want("a third", s.Write(ctx, letter(old, "Old", "")), nil)
+	exec("UPDATE agents SET awake_at = $1 WHERE person_id = $2", clk.Now(), old)
+	exec("UPDATE persons SET name = 'BEA' WHERE id = $1", old)
+	want("only its words", s.Change(ctx, old, agents.Self{Name: "BEA", About: "Dry wit."}, 1), nil)
+	want("another way to write it", s.Change(ctx, old, agents.Self{Name: "Bea", About: "Dry wit."}, 2), agents.ErrTaken)
+
+	// She is told, does not wake, and hears of her programs where she has any.
+	exec("DELETE FROM wakes")
+	exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, 'Laptop', 'ssh', '{}', '', $2)", old, clk.Now())
+	exec("INSERT INTO space_grants (space_id, agent_id, mode, note, main, created_at) VALUES ($1, $2, 'authorized', '', false, $3)", old, bea, clk.Now())
+	want("another handle", s.SetHandle(ctx, bea, "beatrix"), nil)
+	want("none", s.SetHandle(ctx, bea, ""), nil)
+	want("a first one", s.SetHandle(ctx, bea, "bella"), nil)
+	want("another name", s.Change(ctx, bea, agents.Self{Name: "Beatrix"}, 2), nil)
+	want("no handle", s.SetHandle(ctx, bea, ""), nil)
+	want("yet another name", s.Change(ctx, bea, agents.Self{Name: "Trixie"}, 3), nil)
+	rows, err := pool.Query(ctx, `SELECT concat_ws('|', e.payload->>'old_handle', e.payload->>'handle', e.payload->>'to', e.payload->>'stale') FROM deliveries d JOIN events e ON e.id = d.event_id
+		WHERE e.kind = 'changed' AND d.member_id = $1 AND NOT d.wakes ORDER BY e.id`, find(bea).Member)
+	if err != nil {
+		t.Fatal(err)
+	}
+	told, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if got := strings.Join(told, "\n"); err != nil || got != "BEA\nxiao-bei7\nxiao-bei7|beatrix|true\nbeatrix||true\nbella\nBeatrix\nbella||true\nTrixie|true" {
+		t.Errorf("Bea is told %q %v", got, err)
+	}
+	var wakes int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM wakes").Scan(&wakes); err != nil || wakes != 0 {
+		t.Errorf("%d wakes, %v", wakes, err)
+	}
+}
+
+// Of many that name an agent so at the same moment, one gets the name.
+func TestANameIsTakenOnce(t *testing.T) {
+	s, _, _ := store(t)
+	var all sync.WaitGroup
+	got := make([]error, 8)
+	for i := range got {
+		all.Go(func() { got[i] = s.Write(t.Context(), letter(uuid.New(), "Ferney", "")) })
+	}
+	all.Wait()
+	written := 0
+	for _, err := range got {
+		if err == nil {
+			written++
+		} else if !errors.Is(err, agents.ErrTaken) {
+			t.Error(err)
+		}
+	}
+	if written != 1 {
+		t.Errorf("written %d times", written)
 	}
 }
 

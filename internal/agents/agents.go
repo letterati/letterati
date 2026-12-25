@@ -33,6 +33,8 @@ var (
 	ErrInvalid = rooms.ErrInvalid
 	// ErrExists means that the letter has been read, or is being read.
 	ErrExists = errors.New("the agent has its first letter already")
+	// ErrTaken means that another agent is called so, by its name or its handle.
+	ErrTaken = errors.New("another agent is called so")
 	// ErrNobody means that there is no such conversation, or nobody awake
 	// in it.
 	ErrNobody = rooms.ErrNobody
@@ -47,7 +49,9 @@ type Agent struct {
 	// Room says that Conversation is a room.
 	Room        bool
 	Name, About string
-	// Version counts how often these and UserName have changed.
+	// Handle is what else it can be called by, where the user has set one.
+	Handle string
+	// Version counts how often the name, About and UserName have changed.
 	Version int
 	// UserName is what it calls the user; empty when they did not say.
 	UserName string
@@ -175,6 +179,10 @@ func (s *Store) Write(ctx context.Context, f First) error {
 		i := slices.IndexFunc(have, func(a Agent) bool { return a.ID == f.Agent })
 		if i >= 0 && !have[i].asleep() {
 			return ErrExists
+		}
+		// A letter that is written again keeps the name it has.
+		if (i < 0 || have[i].Name != f.To) && taken(have, f.Agent, f.To) {
+			return ErrTaken
 		}
 		alone := len(have) == 0 || i >= 0 && len(have) == 1
 		user, err := q.PutUser(ctx, dbq.PutUserParams{ID: uuid.New(), Name: f.Sign, Alone: alone, Now: now})
@@ -376,6 +384,9 @@ func fromRow(p dbq.Person, r dbq.Agent, version int32, member uuid.UUID, problem
 	a := Agent{
 		ID: p.ID, Member: member, Conversation: r.MainConversationID, Name: p.Name, About: r.About, Version: int(version),
 		UserName: r.UserName, Language: r.Language, Awake: r.AwakeAt != nil,
+	}
+	if r.Handle != nil {
+		a.Handle = *r.Handle
 	}
 	if r.Hue != nil {
 		hue := int(*r.Hue)

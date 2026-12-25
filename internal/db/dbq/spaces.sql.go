@@ -386,6 +386,17 @@ func (q *Queries) HasExclusiveSpace(ctx context.Context, agentID uuid.UUID) (boo
 	return exists, err
 }
 
+const hasSpace = `-- name: HasSpace :one
+SELECT EXISTS (SELECT FROM space_grants WHERE agent_id = $1)
+`
+
+func (q *Queries) HasSpace(ctx context.Context, agentID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasSpace, agentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hasToItself = `-- name: HasToItself :one
 SELECT EXISTS (SELECT FROM space_grants g JOIN agents a ON a.person_id = g.agent_id
     WHERE g.space_id = $1 AND g.agent_id = $2 AND g.mode = 'exclusive' AND a.dormant_since IS NULL)

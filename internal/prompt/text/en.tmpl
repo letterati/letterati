@@ -139,7 +139,10 @@ The Space “{{plain .Rebuilt.Space}}” {{if .Rebuilt.Empty}}is a new machine n
 - You were called {{.From}} and are called {{.To}} now.{{end}}{{if eq .About "anew"}}
 - The words on who you are, which stand at the very beginning, were written anew.{{else if eq .About "none"}}
 - The words on who you are were taken out.{{end}}{{if .UserName}}
-- {{with .Calls}}You call the user {{.}} now.{{else}}You have no name for the user any more.{{end}}{{end}}{{end}}{{end}}
+- {{with .Calls}}You call the user {{.}} now.{{else}}You have no name for the user any more.{{end}}{{end}}{{if .Handle}}
+- {{with .NewHandle}}Your handle is “{{.}}” now. You can be called by it as well as by your name, and it is what programs of yours say with letterati --agent.{{else}}You have no handle any more.{{end}}{{with .OldHandle}} It was “{{.}}” before.{{end}}{{end}}{{if .Stale}}
+- {{template "programs_stale"}}{{end}}{{end}}{{end}}
+{{define "programs_stale"}}Programs of yours that still run in a Space, and lines in a crontab, go by what you were called before. Letterati refuses them until you start them again or change them.{{end}}
 {{define "resumed"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
 {{template "user" .}} has you go on. You were paused on {{.There}}, {{template "in_time" (duration .Away)}} ago, and have not been awake since. Whatever you were doing at that moment ended there, and so did the commands you had running; how each of those ended you are told by itself. What was said to you meanwhile, and what you wanted to be reminded of, was kept for you: it comes now, here and in the rooms it belongs to.{{end}}
 {{define "goodbye"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
@@ -252,6 +255,7 @@ The words on who you are change as your memory does: new_text takes the place of
 {{define "self_changed"}}Written down. It counts from your next wake: until you rest, you see yourself above as you were.{{end}}
 {{define "self_same"}}Nothing changed: that is how it is already.{{end}}
 {{define "self_invalid"}}Nothing changed: a name has to fit on one line and may have {{maxName}} characters.{{end}}
+{{define "self_taken"}}Nothing changed: another agent is called that already. Take another name.{{end}}
 {{define "self_moved"}}Nothing changed: {{template "user" .}} has just changed something about you. You see it at your next wake; decide then.{{end}}
 
 {{define "edit_memory"}}Change your memory: put new_text in the place of old_text. old_text has to match to the letter, spaces and line breaks included, and occur only once. new_text is for this place alone: the other lines stay as they are, so do not repeat them. Leave old_text empty to add new_text as a new line at the end. With null for a name it is your memory list; with a name it is a document, which is made if there is none. A document with nothing left in it is gone.

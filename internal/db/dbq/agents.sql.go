@@ -632,6 +632,20 @@ func (q *Queries) SetGoodbye(ctx context.Context, arg SetGoodbyeParams) error {
 	return err
 }
 
+const setHandle = `-- name: SetHandle :exec
+UPDATE agents SET handle = $1 WHERE person_id = $2
+`
+
+type SetHandleParams struct {
+	Handle   *string
+	PersonID uuid.UUID
+}
+
+func (q *Queries) SetHandle(ctx context.Context, arg SetHandleParams) error {
+	_, err := q.db.Exec(ctx, setHandle, arg.Handle, arg.PersonID)
+	return err
+}
+
 const setHue = `-- name: SetHue :exec
 UPDATE agents SET hue = $1 WHERE person_id = $2
 `

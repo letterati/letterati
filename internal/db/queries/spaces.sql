@@ -56,6 +56,9 @@ SELECT * FROM space_grants ORDER BY space_id, created_at, agent_id;
 -- name: ListGrantsOf :many
 SELECT * FROM space_grants WHERE space_id = @space_id;
 
+-- name: HasSpace :one
+SELECT EXISTS (SELECT FROM space_grants WHERE agent_id = @agent_id);
+
 -- name: GetGrant :one
 SELECT * FROM space_grants WHERE space_id = @space_id AND agent_id = @agent_id;
 

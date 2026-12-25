@@ -309,7 +309,7 @@ func (q *Queries) Leave(ctx context.Context, arg LeaveParams) error {
 }
 
 const listPeople = `-- name: ListPeople :many
-SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
+SELECT p.id, p.kind, p.name, COALESCE(a.handle, '')::text AS handle, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL)::boolean AS dormant, (a.goodbye_at IS NOT NULL)::boolean AS parted
 FROM persons p LEFT JOIN agents a ON a.person_id = p.id
 ORDER BY p.kind <> 'user', a.awake_at, p.created_at, p.id
@@ -319,6 +319,7 @@ type ListPeopleRow struct {
 	ID      uuid.UUID
 	Kind    string
 	Name    string
+	Handle  string
 	About   string
 	Awake   bool
 	Dormant bool
@@ -340,6 +341,7 @@ func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 			&i.ID,
 			&i.Kind,
 			&i.Name,
+			&i.Handle,
 			&i.About,
 			&i.Awake,
 			&i.Dormant,

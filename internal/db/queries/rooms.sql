@@ -93,7 +93,7 @@ WHERE e.request_id LIKE 'open:' || @agent_id::uuid || ':%'
 -- name: ListPeople :many
 -- The user, and the agents in the order they woke for the first time. dormant are
 -- also those the user has said goodbye to, which parted tells.
-SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
+SELECT p.id, p.kind, p.name, COALESCE(a.handle, '')::text AS handle, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL)::boolean AS dormant, (a.goodbye_at IS NOT NULL)::boolean AS parted
 FROM persons p LEFT JOIN agents a ON a.person_id = p.id
 ORDER BY p.kind <> 'user', a.awake_at, p.created_at, p.id;
