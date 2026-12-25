@@ -18,6 +18,7 @@ import { Menu } from "@/coding-menu"
 import { span } from "@/elapsed"
 import { Files } from "@/files"
 import { keptOf } from "@/lib/files"
+import { platformName } from "@/lib/im"
 import { locale } from "@/lib/look"
 import { providerName, useModels, written } from "@/lib/models"
 import { plain } from "@/lib/plain"
@@ -571,7 +572,7 @@ function Heard({ entry, of: { what, by, text, files, via } }: Shown<TimelineHear
       <div className="col-start-2 grid grid-cols-[minmax(0,1fr)] gap-0.5">
         <p className="label flex flex-wrap gap-x-3 text-muted-foreground">
           <span className="wrap-anywhere">{who}</span>
-          {via && <span>{via}</span>}
+          {via && <span>{platformName(via)}</span>}
           <Time of={entry} />
         </p>
         <Words of={text} id={entry.id} className="ui" pick={pickHeard} />
@@ -595,7 +596,7 @@ function Said({ entry, of: { text, files, via } }: Shown<TimelineSaid>) {
           pick={({ body }) => (body.case === "said" ? body.value.text : undefined)}
         />
         <Files files={files.map(keptOf)} />
-        {via && <p className="label text-muted-foreground">{via}</p>}
+        {via && <p className="label text-muted-foreground">{platformName(via)}</p>}
       </div>
     </div>
   )
