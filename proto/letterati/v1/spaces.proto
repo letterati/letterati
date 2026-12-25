@@ -32,7 +32,8 @@ service SpaceService {
   // SetKibotosAccount takes an API key, in place of the one before, once it is
   // found to do what is needed; nothing is changed there for that.
   rpc SetKibotosAccount(SetKibotosAccountRequest) returns (SetKibotosAccountResponse);
-  // RemoveKibotosAccount forgets the key, unless machines are left there.
+  // RemoveKibotosAccount forgets the key, unless a Space has a machine there, or more
+  // machines of deleted Spaces are left than the user gives up.
   rpc RemoveKibotosAccount(RemoveKibotosAccountRequest) returns (RemoveKibotosAccountResponse);
   // ListKibotosZones asks Kibotos Cloud where machines can be made.
   rpc ListKibotosZones(ListKibotosZonesRequest) returns (ListKibotosZonesResponse);
@@ -121,9 +122,6 @@ message Space {
   Container container = 14;
   // Set for a machine of Kibotos Cloud, which has none of those either.
   KibotosMachine kibotos = 15;
-  // It is SPACE_STATE_DISABLED only for as long as the agent that has it to itself
-  // is parted from the user.
-  bool resting = 16;
 }
 
 // KibotosMachine is a Workspace of Kibotos Cloud.
@@ -379,7 +377,7 @@ message GetKibotosAccountResponse {
   // When the key was entered; unset without an account.
   google.protobuf.Timestamp connected_at = 1;
   // How many Spaces have a machine there, and how many machines of deleted Spaces
-  // are still to be deleted. The account stays until there are none.
+  // are still to be deleted.
   int32 spaces = 2;
   int32 leaving = 3;
 }
@@ -390,7 +388,11 @@ message SetKibotosAccountRequest {
 
 message SetKibotosAccountResponse {}
 
-message RemoveKibotosAccountRequest {}
+message RemoveKibotosAccountRequest {
+  // How many machines that are still to be deleted the user gives up, as they were
+  // told. Nobody deletes those any more.
+  int32 given_up = 1;
+}
 
 message RemoveKibotosAccountResponse {}
 

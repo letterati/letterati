@@ -55,3 +55,7 @@ SELECT * FROM leaving_workspaces ORDER BY since, space_id;
 
 -- name: ForgetLeavingWorkspace :exec
 DELETE FROM leaving_workspaces WHERE space_id = @space_id;
+
+-- name: ForgetLeavingWorkspaces :exec
+-- All of them: the user gives them up with the account.
+DELETE FROM leaving_workspaces;

@@ -145,7 +145,7 @@ func TestTheAccount(t *testing.T) {
 	if err := f.SetFirstInCloud(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	f.do("remove it", f.RemoveAccount(ctx))
+	f.do("remove it", f.RemoveAccount(ctx, 0))
 	if a, err := f.Account(ctx); err != nil || !a.Since.IsZero() {
 		t.Errorf("removed, it is %+v, %v", a, err)
 	}
@@ -211,7 +211,7 @@ func TestAMachineInTheCloud(t *testing.T) {
 		t.Errorf("replace one that is there: %v", err)
 	}
 	f.do("rename it", f.Update(ctx, id, space.Place{Name: "Den"}))
-	if err := f.RemoveAccount(ctx); !errors.Is(err, space.ErrAccountInUse) {
+	if err := f.RemoveAccount(ctx, 9); !errors.Is(err, space.ErrAccountInUse) {
 		t.Errorf("remove the account: %v", err)
 	}
 	if command, cloud, err := f.Enter(ctx, id); err != nil || !cloud || command != "kibo exec -it "+m.ID+" --" {
@@ -262,7 +262,7 @@ func TestAMachineInTheCloud(t *testing.T) {
 	if strings.Contains(log.String(), f.Key) {
 		t.Error("the key is in the log")
 	}
-	f.do("remove the account", f.RemoveAccount(ctx))
+	f.do("remove the account", f.RemoveAccount(ctx, 0))
 }
 
 type lockedBuffer struct {
@@ -634,7 +634,7 @@ func TestDeletedForGood(t *testing.T) {
 		if _, err := f.Get(f.ID); !errors.Is(err, space.ErrNotFound) {
 			f.T.Errorf("the Space is still there: %v", err)
 		}
-		if err := f.RemoveAccount(f.T.Context()); !errors.Is(err, space.ErrAccountInUse) {
+		if err := f.RemoveAccount(f.T.Context(), 0); !errors.Is(err, space.ErrAccountInUse) {
 			f.T.Errorf("the account goes before the machine: %v", err)
 		}
 	}
@@ -706,6 +706,37 @@ func TestDeletedForGood(t *testing.T) {
 			t.Errorf("%d were made", f.Cloud.Made())
 		}
 	})
+}
+
+// TestGivenUp: the account can go while machines are still to be deleted, but only
+// when the user has said so of as many as there are.
+func TestGivenUp(t *testing.T) {
+	t.Parallel()
+	f := rented(t)
+	ctx := t.Context()
+	f.do("have it come with the letter", f.SetFirstInCloud(ctx, true))
+	f.Cloud.Kill(f.Key)
+	_, err := f.Delete(ctx, f.ID)
+	f.do("delete it", err)
+	if a, err := f.Account(ctx); err != nil || a.Spaces != 0 || a.Leaving != 1 {
+		t.Fatalf("the account has %+v, %v", a, err)
+	}
+	if err := f.RemoveAccount(ctx, 0); !errors.Is(err, space.ErrAccountInUse) || f.count("SELECT count(*) FROM leaving_workspaces") != 1 {
+		t.Errorf("without a word it goes: %v", err)
+	}
+	f.do("give it up", f.RemoveAccount(ctx, 1))
+	if a, err := f.Account(ctx); err != nil || !a.Since.IsZero() || f.count("SELECT count(*) FROM leaving_workspaces") != 0 {
+		t.Errorf("then there is %+v, %v", a, err)
+	}
+	if first, err := f.FirstInCloud(ctx); err != nil || first {
+		t.Errorf("the next agent still gets one there: %v", err)
+	}
+	// What was given up is not looked for again with a new key.
+	f.do("enter another", f.SetAccount(ctx, f.Cloud.AddKey(spacetest.Organisation)))
+	f.Pass(10 * time.Minute)
+	if len(f.Cloud.All()) != 1 {
+		t.Error("it was deleted all the same")
+	}
 }
 
 // TestAMachineThatIsGone: nothing is made in its place by itself, a wrong key changes
@@ -893,7 +924,7 @@ func TestAMachineRestsWithItsAgent(t *testing.T) {
 	ctx, people := t.Context(), f.people()
 	f.do("have it run always", f.SetAlways(ctx, f.ID, true))
 	f.do("pause", people.Pause(ctx, f.Agent))
-	if s := f.Await(space.StateDisabled); !s.Resting || !s.Enabled {
+	if s := f.Await(space.StateDisabled); !s.Enabled {
 		t.Errorf("it is %+v", s)
 	}
 	f.awaitMachine(kibotos.WorkspaceStatusStopped)

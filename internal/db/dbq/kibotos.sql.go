@@ -57,6 +57,16 @@ func (q *Queries) ForgetLeavingWorkspace(ctx context.Context, spaceID uuid.UUID)
 	return err
 }
 
+const forgetLeavingWorkspaces = `-- name: ForgetLeavingWorkspaces :exec
+DELETE FROM leaving_workspaces
+`
+
+// All of them: the user gives them up with the account.
+func (q *Queries) ForgetLeavingWorkspaces(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetLeavingWorkspaces)
+	return err
+}
+
 const getFirstMachine = `-- name: GetFirstMachine :one
 SELECT COALESCE((SELECT first_machine FROM installation), 'container')::text
 `

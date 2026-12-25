@@ -66,8 +66,8 @@ func (s *spaceService) SetKibotosAccount(ctx context.Context, req *connect.Reque
 	return answer(&letterativ1.SetKibotosAccountResponse{}, s.Spaces.SetAccount(ctx, req.Msg.GetApiKey()))
 }
 
-func (s *spaceService) RemoveKibotosAccount(ctx context.Context, _ *connect.Request[letterativ1.RemoveKibotosAccountRequest]) (*connect.Response[letterativ1.RemoveKibotosAccountResponse], error) {
-	return answer(&letterativ1.RemoveKibotosAccountResponse{}, s.Spaces.RemoveAccount(ctx))
+func (s *spaceService) RemoveKibotosAccount(ctx context.Context, req *connect.Request[letterativ1.RemoveKibotosAccountRequest]) (*connect.Response[letterativ1.RemoveKibotosAccountResponse], error) {
+	return answer(&letterativ1.RemoveKibotosAccountResponse{}, s.Spaces.RemoveAccount(ctx, int(req.Msg.GetGivenUp())))
 }
 
 func (s *spaceService) ListKibotosZones(ctx context.Context, _ *connect.Request[letterativ1.ListKibotosZonesRequest]) (*connect.Response[letterativ1.ListKibotosZonesResponse], error) {
@@ -353,7 +353,7 @@ func spaceOut(s space.Space) *letterativ1.Space {
 	out := &letterativ1.Space{
 		Id:      s.ID.String(),
 		Place:   &letterativ1.SpacePlace{Name: s.Name, Host: s.Host, Port: int32(s.Port), User: s.User}, //nolint:gosec // at most 65535
-		Enabled: s.Enabled, Resting: s.Resting, State: spaceStates[s.State], RetryAt: at(s.RetryAt), PublicKey: s.PublicKey,
+		Enabled: s.Enabled, State: spaceStates[s.State], RetryAt: at(s.RetryAt), PublicKey: s.PublicKey,
 		HostKeyFingerprint: s.HostKeyFingerprint, HostKeyChanged: s.HostKeyChanged, ConnectedAt: at(s.ConnectedAt),
 		Ending: int32(s.Ending), //nolint:gosec // counted in 32 bits
 	}

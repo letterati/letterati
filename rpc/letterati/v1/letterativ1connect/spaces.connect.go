@@ -126,7 +126,8 @@ type SpaceServiceClient interface {
 	// SetKibotosAccount takes an API key, in place of the one before, once it is
 	// found to do what is needed; nothing is changed there for that.
 	SetKibotosAccount(context.Context, *connect.Request[v1.SetKibotosAccountRequest]) (*connect.Response[v1.SetKibotosAccountResponse], error)
-	// RemoveKibotosAccount forgets the key, unless machines are left there.
+	// RemoveKibotosAccount forgets the key, unless a Space has a machine there, or more
+	// machines of deleted Spaces are left than the user gives up.
 	RemoveKibotosAccount(context.Context, *connect.Request[v1.RemoveKibotosAccountRequest]) (*connect.Response[v1.RemoveKibotosAccountResponse], error)
 	// ListKibotosZones asks Kibotos Cloud where machines can be made.
 	ListKibotosZones(context.Context, *connect.Request[v1.ListKibotosZonesRequest]) (*connect.Response[v1.ListKibotosZonesResponse], error)
@@ -522,7 +523,8 @@ type SpaceServiceHandler interface {
 	// SetKibotosAccount takes an API key, in place of the one before, once it is
 	// found to do what is needed; nothing is changed there for that.
 	SetKibotosAccount(context.Context, *connect.Request[v1.SetKibotosAccountRequest]) (*connect.Response[v1.SetKibotosAccountResponse], error)
-	// RemoveKibotosAccount forgets the key, unless machines are left there.
+	// RemoveKibotosAccount forgets the key, unless a Space has a machine there, or more
+	// machines of deleted Spaces are left than the user gives up.
 	RemoveKibotosAccount(context.Context, *connect.Request[v1.RemoveKibotosAccountRequest]) (*connect.Response[v1.RemoveKibotosAccountResponse], error)
 	// ListKibotosZones asks Kibotos Cloud where machines can be made.
 	ListKibotosZones(context.Context, *connect.Request[v1.ListKibotosZonesRequest]) (*connect.Response[v1.ListKibotosZonesResponse], error)

@@ -35,7 +35,7 @@ var (
 	// ErrAccountAway means that nobody knows, since Kibotos Cloud did not answer.
 	ErrAccountAway = errors.New("Kibotos Cloud does not answer") //nolint:staticcheck // a name
 	// ErrAccountInUse means that machines are left which nobody could reach
-	// without the account.
+	// without the account, and that the user has not given up.
 	ErrAccountInUse = errors.New("there are machines left in this account")
 )
 
@@ -196,8 +196,11 @@ func (m *Manager) sameAccount(ctx context.Context, c *kibotos.Client) (uuid.UUID
 	return uuid.New(), nil
 }
 
-// RemoveAccount forgets the key, unless machines are left there.
-func (m *Manager) RemoveAccount(ctx context.Context) error {
+// RemoveAccount forgets the key, unless Spaces have machines there. Machines that are
+// still to be deleted stay behind: nobody may ever get to them again, when the key is
+// lost, and yet they may cost something. The user has to say that so many are given
+// up, and when there are more by now, nothing happens.
+func (m *Manager) RemoveAccount(ctx context.Context, givenUp int) error {
 	err := db.InTx(ctx, m.o.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		// Nobody adds a Space of this kind meanwhile.
@@ -206,8 +209,11 @@ func (m *Manager) RemoveAccount(ctx context.Context) error {
 		}
 		if n, err := q.CountKibotosMachines(ctx); err != nil {
 			return err
-		} else if n.Spaces+n.Leaving > 0 {
+		} else if n.Spaces > 0 || n.Leaving > int64(givenUp) {
 			return ErrAccountInUse
+		}
+		if err := q.ForgetLeavingWorkspaces(ctx); err != nil {
+			return err
 		}
 		if err := q.SetFirstMachine(ctx, kindContainer); err != nil {
 			return err
@@ -217,7 +223,7 @@ func (m *Manager) RemoveAccount(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("remove the account with Kibotos Cloud: %w", err)
 	}
-	m.o.Log.Info("kibotos cloud account removed")
+	m.o.Log.Info("kibotos cloud account removed", "given_up", givenUp)
 	m.Notify()
 	return nil
 }

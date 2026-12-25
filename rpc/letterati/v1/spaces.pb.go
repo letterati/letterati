@@ -609,10 +609,7 @@ type Space struct {
 	// Set for one that is a container. It has no host, port, user or keys.
 	Container *Container `protobuf:"bytes,14,opt,name=container,proto3" json:"container,omitempty"`
 	// Set for a machine of Kibotos Cloud, which has none of those either.
-	Kibotos *KibotosMachine `protobuf:"bytes,15,opt,name=kibotos,proto3" json:"kibotos,omitempty"`
-	// It is SPACE_STATE_DISABLED only for as long as the agent that has it to itself
-	// is parted from the user.
-	Resting       bool `protobuf:"varint,16,opt,name=resting,proto3" json:"resting,omitempty"`
+	Kibotos       *KibotosMachine `protobuf:"bytes,15,opt,name=kibotos,proto3" json:"kibotos,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -750,13 +747,6 @@ func (x *Space) GetKibotos() *KibotosMachine {
 		return x.Kibotos
 	}
 	return nil
-}
-
-func (x *Space) GetResting() bool {
-	if x != nil {
-		return x.Resting
-	}
-	return false
 }
 
 // KibotosMachine is a Workspace of Kibotos Cloud.
@@ -1555,7 +1545,7 @@ type GetKibotosAccountResponse struct {
 	// When the key was entered; unset without an account.
 	ConnectedAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=connected_at,json=connectedAt,proto3" json:"connected_at,omitempty"`
 	// How many Spaces have a machine there, and how many machines of deleted Spaces
-	// are still to be deleted. The account stays until there are none.
+	// are still to be deleted.
 	Spaces        int32 `protobuf:"varint,2,opt,name=spaces,proto3" json:"spaces,omitempty"`
 	Leaving       int32 `protobuf:"varint,3,opt,name=leaving,proto3" json:"leaving,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1694,7 +1684,10 @@ func (*SetKibotosAccountResponse) Descriptor() ([]byte, []int) {
 }
 
 type RemoveKibotosAccountRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many machines that are still to be deleted the user gives up, as they were
+	// told. Nobody deletes those any more.
+	GivenUp       int32 `protobuf:"varint,1,opt,name=given_up,json=givenUp,proto3" json:"given_up,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1727,6 +1720,13 @@ func (x *RemoveKibotosAccountRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use RemoveKibotosAccountRequest.ProtoReflect.Descriptor instead.
 func (*RemoveKibotosAccountRequest) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *RemoveKibotosAccountRequest) GetGivenUp() int32 {
+	if x != nil {
+		return x.GivenUp
+	}
+	return 0
 }
 
 type RemoveKibotosAccountResponse struct {
@@ -3811,7 +3811,7 @@ var File_letterati_v1_spaces_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/spaces.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc1\x05\n" +
+	"\x19letterati/v1/spaces.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa7\x05\n" +
 	"\x05Space\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
 	"\x05place\x18\x02 \x01(\v2\x18.letterati.v1.SpacePlaceR\x05place\x12\x18\n" +
@@ -3829,8 +3829,7 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\x06grants\x18\f \x03(\v2\x18.letterati.v1.SpaceGrantR\x06grants\x12\x16\n" +
 	"\x06ending\x18\r \x01(\x05R\x06ending\x125\n" +
 	"\tcontainer\x18\x0e \x01(\v2\x17.letterati.v1.ContainerR\tcontainer\x126\n" +
-	"\akibotos\x18\x0f \x01(\v2\x1c.letterati.v1.KibotosMachineR\akibotos\x12\x18\n" +
-	"\aresting\x18\x10 \x01(\bR\aresting\"\xd8\x01\n" +
+	"\akibotos\x18\x0f \x01(\v2\x1c.letterati.v1.KibotosMachineR\akibotos\"\xd8\x01\n" +
 	"\x0eKibotosMachine\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x12\n" +
 	"\x04zone\x18\x02 \x01(\tR\x04zone\x12-\n" +
@@ -3965,8 +3964,9 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\aleaving\x18\x03 \x01(\x05R\aleaving\"3\n" +
 	"\x18SetKibotosAccountRequest\x12\x17\n" +
 	"\aapi_key\x18\x01 \x01(\tR\x06apiKey\"\x1b\n" +
-	"\x19SetKibotosAccountResponse\"\x1d\n" +
-	"\x1bRemoveKibotosAccountRequest\"\x1e\n" +
+	"\x19SetKibotosAccountResponse\"8\n" +
+	"\x1bRemoveKibotosAccountRequest\x12\x19\n" +
+	"\bgiven_up\x18\x01 \x01(\x05R\agivenUp\"\x1e\n" +
 	"\x1cRemoveKibotosAccountResponse\"\x19\n" +
 	"\x17ListKibotosZonesRequest\"K\n" +
 	"\x18ListKibotosZonesResponse\x12/\n" +

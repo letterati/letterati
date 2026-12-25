@@ -180,8 +180,6 @@ type Space struct {
 	CreatedAt time.Time
 
 	State State
-	// Resting says that it is disabled for as long as its agent is dormant.
-	Resting bool
 	// Problem says why the last try failed, RetryAt when the next one is.
 	Problem *Problem
 	RetryAt time.Time
@@ -376,7 +374,7 @@ func (m *Manager) space(row dbq.Space) (Space, error) {
 	l := m.now(row)
 	s := Space{
 		ID: row.ID, Place: Place{Name: row.Name, Host: c.Host, Port: c.Port, User: c.User}, Enabled: row.Enabled, PublicKey: c.PublicKey, CreatedAt: row.CreatedAt,
-		State: l.state, Resting: l.resting, Problem: l.problem, RetryAt: l.retryAt, HostKeyFingerprint: fingerprint(c.HostKey), Info: l.info, ConnectedAt: l.connectedAt,
+		State: l.state, Problem: l.problem, RetryAt: l.retryAt, HostKeyFingerprint: fingerprint(c.HostKey), Info: l.info, ConnectedAt: l.connectedAt,
 	}
 	if c.Container != nil {
 		s.Container = &Container{Name: c.Container.Name, PreparingSince: l.preparing}
