@@ -1,0 +1,361 @@
+package rpcapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/timeline"
+	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
+)
+
+type timelineService struct{ Options }
+
+// maxPassage is how many characters of a text a page of a timeline has. An agent
+// may have read a long file in every step.
+const maxPassage = 2_000
+
+var timelineKinds = map[letterativ1.TimelineKind]string{
+	letterativ1.TimelineKind_TIMELINE_KIND_UNSPECIFIED: "", letterativ1.TimelineKind_TIMELINE_KIND_HEARD: timeline.KindHeard,
+	letterativ1.TimelineKind_TIMELINE_KIND_THOUGHT: timeline.KindStep, letterativ1.TimelineKind_TIMELINE_KIND_CALL: timeline.KindResult,
+	letterativ1.TimelineKind_TIMELINE_KIND_SAID: timeline.KindSaid, letterativ1.TimelineKind_TIMELINE_KIND_CORE: timeline.KindNote,
+}
+
+var wakeStates = map[string]letterativ1.WakeState{
+	timeline.WakeGoing: letterativ1.WakeState_WAKE_STATE_GOING, timeline.WakeWaiting: letterativ1.WakeState_WAKE_STATE_WAITING,
+	timeline.WakeStopped: letterativ1.WakeState_WAKE_STATE_STOPPED, timeline.WakeOver: letterativ1.WakeState_WAKE_STATE_OVER,
+}
+
+func (s *timelineService) ListTimeline(ctx context.Context, req *connect.Request[letterativ1.ListTimelineRequest]) (*connect.Response[letterativ1.ListTimelineResponse], error) {
+	r, err := s.reader(ctx, req.Msg.GetAgentId(), maxPassage)
+	if err != nil {
+		return nil, err
+	}
+	kind, ok := timelineKinds[req.Msg.GetKind()]
+	if !ok || len(req.Msg.GetWakes()) > pageSize {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no such kind, or too many wakes"))
+	}
+	o := timeline.Query{Agent: r.agent.ID, Kind: kind, Wakes: req.Msg.GetWakes(), Most: pageSize, Now: s.Clock.Now()}
+	if in := req.Msg.GetConversationId(); in != "" {
+		if o.Conversation, err = uuid.Parse(in); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+	}
+	switch from := req.Msg.GetFrom().(type) {
+	case *letterativ1.ListTimelineRequest_Before:
+		o.Before = max(from.Before, 1)
+	case *letterativ1.ListTimelineRequest_After:
+		o.After = &from.After
+	case *letterativ1.ListTimelineRequest_At:
+		o.At = from.At.AsTime()
+	}
+	page, err := timeline.Read(ctx, s.Pool, o)
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.ListTimelineResponse{Older: page.Older, Newer: page.Newer}
+	for _, t := range page.Traces {
+		one, err := r.entry(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		res.Entries = append(res.Entries, one)
+	}
+	for _, w := range page.Wakes {
+		one := &letterativ1.Wake{
+			Id: w.Seq, ConversationId: w.Conversation.String(), At: timestamppb.New(w.At), State: wakeStates[w.State],
+			Steps: int32(w.Steps), //nolint:gosec // a few hundred
+		}
+		if w.Why != nil {
+			if one.By, err = r.by(ctx, w.Conversation, w.Why); err != nil {
+				return nil, err
+			}
+			one.Why = occasion(w.Why)
+		}
+		res.Wakes = append(res.Wakes, one)
+	}
+	in, err := dbq.New(s.Pool).AwakeIn(ctx, r.agent.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range in {
+		if v.ID != r.agent.Conversation {
+			res.Rooms = append(res.Rooms, &letterativ1.TimelineRoom{Id: v.ID.String(), Topic: v.Topic})
+		}
+	}
+	return connect.NewResponse(res), nil
+}
+
+func (s *timelineService) GetTimelineEntry(ctx context.Context, req *connect.Request[letterativ1.GetTimelineEntryRequest]) (*connect.Response[letterativ1.GetTimelineEntryResponse], error) {
+	r, err := s.reader(ctx, req.Msg.GetAgentId(), 0)
+	if err != nil {
+		return nil, err
+	}
+	t, err := timeline.One(ctx, s.Pool, r.agent.ID, req.Msg.GetId())
+	if errors.Is(err, timeline.ErrNone) {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	one, err := r.entry(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&letterativ1.GetTimelineEntryResponse{Entry: one}), nil
+}
+
+// timelineReader writes an agent's timeline for a page.
+type timelineReader struct {
+	Options
+	agent agents.Agent
+	// most is how many characters of a text it writes; 0 for all.
+	most int
+	// voices are the agent's in each of its conversations.
+	voices map[uuid.UUID]prompt.Voice
+}
+
+func (o Options) reader(ctx context.Context, agent string, most int) (*timelineReader, error) {
+	id, err := uuid.Parse(agent)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	list, err := o.Agents.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(list, func(a agents.Agent) bool { return a.ID == id })
+	if i < 0 {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such agent"))
+	}
+	return &timelineReader{Options: o, agent: list[i], most: most, voices: map[uuid.UUID]prompt.Voice{}}, nil
+}
+
+func (r *timelineReader) voice(ctx context.Context, conversation uuid.UUID) (prompt.Voice, error) {
+	if v, ok := r.voices[conversation]; ok {
+		return v, nil
+	}
+	a := r.agent
+	v := prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserName, InRoom: conversation != a.Conversation}
+	var err error
+	v.Names, err = rooms.Names(ctx, r.Pool, conversation, a.ID, v.Say("user"), v.Say("you"))
+	r.voices[conversation] = v
+	return v, err
+}
+
+// by is what whoever did something is called; empty for the user, the agent itself
+// and nobody.
+func (r *timelineReader) by(ctx context.Context, conversation uuid.UUID, e *events.Event) (string, error) {
+	if e.ByUser || e.Author == uuid.Nil || e.Author == r.agent.ID {
+		return "", nil
+	}
+	v, err := r.voice(ctx, conversation)
+	return v.Names[e.Author], err
+}
+
+func (r *timelineReader) passage(text string) *letterativ1.Passage {
+	if n := utf8.RuneCountInString(text); r.most > 0 && n > r.most {
+		end := 0
+		for range r.most {
+			_, size := utf8.DecodeRuneInString(text[end:])
+			end += size
+		}
+		return &letterativ1.Passage{Text: text[:end], Length: int32(min(n, 1<<30))} //nolint:gosec // it fits
+	}
+	return &letterativ1.Passage{Text: text}
+}
+
+func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterativ1.TimelineEntry, error) {
+	out := &letterativ1.TimelineEntry{Id: t.Seq, Wake: t.Wake, At: timestamppb.New(t.KnownAt)}
+	switch t.Kind {
+	case timeline.KindHeard:
+		heard, err := r.heard(ctx, t)
+		out.Body = &letterativ1.TimelineEntry_Heard{Heard: heard}
+		return out, err
+	case timeline.KindSaid:
+		var m events.Message
+		if err := t.Event.Decode(&m); err != nil {
+			return nil, err
+		}
+		out.Body = &letterativ1.TimelineEntry_Said{Said: &letterativ1.TimelineSaid{Text: r.passage(m.Text), Files: filesOf(m.Files), Via: viaOf(m)}}
+	case timeline.KindStep:
+		var s timeline.Step
+		if err := t.Decode(&s); err != nil {
+			return nil, err
+		}
+		step := &letterativ1.TimelineStep{Model: modelCall(s.Provider, s.Model, s.TookMS, s.Usage), Cut: s.Cut}
+		if text := strings.TrimSpace(s.Text); text != "" {
+			step.Text = r.passage(text)
+		}
+		var thought []string
+		for _, one := range s.Reasoning {
+			text, sealed := one.Read()
+			if text = strings.TrimSpace(text); text != "" {
+				thought = append(thought, text)
+			}
+			step.Sealed = step.Sealed || sealed
+		}
+		if len(thought) > 0 {
+			step.Reasoning = r.passage(strings.Join(thought, "\n\n"))
+		}
+		for _, c := range t.Open {
+			step.Open = append(step.Open, r.call(c))
+		}
+		out.Body = &letterativ1.TimelineEntry_Step{Step: step}
+	case timeline.KindResult:
+		var res timeline.Result
+		if err := t.Decode(&res); err != nil {
+			return nil, err
+		}
+		call := r.call(t.Call)
+		call.Result, call.Failed, call.Pictures = r.passage(res.Text), res.Error, filesOf(res.Pictures)
+		out.Body = &letterativ1.TimelineEntry_Call{Call: call}
+	case timeline.KindNote:
+		var n timeline.Note
+		if err := t.Decode(&n); err != nil {
+			return nil, err
+		}
+		out.Body = &letterativ1.TimelineEntry_Note{Note: r.passage(n.Text)}
+	case timeline.KindSummary:
+		var s timeline.Summary
+		if err := t.Decode(&s); err != nil {
+			return nil, err
+		}
+		sum := &letterativ1.TimelineSummary{Text: r.passage(s.Text), Nap: s.Nap}
+		if !s.Nap {
+			sum.Model = modelCall(s.Provider, s.Model, s.TookMS, s.Usage)
+		}
+		out.Body = &letterativ1.TimelineEntry_Summary{Summary: sum}
+	}
+	return out, nil
+}
+
+// heard shows the words where somebody wrote some, and otherwise what the agent
+// was told.
+func (r *timelineReader) heard(ctx context.Context, t timeline.Trace) (*letterativ1.TimelineHeard, error) {
+	e := t.Event
+	by, err := r.by(ctx, t.Conversation, e)
+	if err != nil {
+		return nil, err
+	}
+	out := &letterativ1.TimelineHeard{What: occasion(e), By: by}
+	var text string
+	switch out.GetWhat() {
+	case letterativ1.Occasion_OCCASION_MESSAGE:
+		var m events.Message
+		err = e.Decode(&m)
+		text, out.Files, out.Via = m.Text, filesOf(m.Files), viaOf(m)
+	case letterativ1.Occasion_OCCASION_LETTER, letterativ1.Occasion_OCCASION_PASS, letterativ1.Occasion_OCCASION_REMINDER, letterativ1.Occasion_OCCASION_NAP:
+		var own struct {
+			Text string `json:"text"`
+		}
+		err = e.Decode(&own)
+		text = own.Text
+	default:
+		var v prompt.Voice
+		if v, err = r.voice(ctx, t.Conversation); err == nil {
+			text, err = v.Heard(e)
+		}
+	}
+	out.Text = r.passage(text)
+	return out, err
+}
+
+func occasion(e *events.Event) letterativ1.Occasion {
+	switch e.Kind {
+	case events.KindLetter:
+		return letterativ1.Occasion_OCCASION_LETTER
+	case events.KindMessage:
+		return letterativ1.Occasion_OCCASION_MESSAGE
+	case events.KindNap:
+		return letterativ1.Occasion_OCCASION_NAP
+	case events.KindReminder:
+		var r events.Reminder
+		if e.Decode(&r) == nil && r.Preset {
+			return letterativ1.Occasion_OCCASION_DAILY
+		}
+		return letterativ1.Occasion_OCCASION_REMINDER
+	case events.KindPass:
+		return letterativ1.Occasion_OCCASION_PASS
+	case events.KindCommand:
+		return letterativ1.Occasion_OCCASION_COMMAND
+	case events.KindTurn:
+		return letterativ1.Occasion_OCCASION_TURN
+	case events.KindJoined:
+		return letterativ1.Occasion_OCCASION_JOINED
+	case events.KindStopped:
+		return letterativ1.Occasion_OCCASION_STOPPED
+	case events.KindMet:
+		return letterativ1.Occasion_OCCASION_MET
+	case events.KindIM, events.KindRebuilt, events.KindChanged:
+		return letterativ1.Occasion_OCCASION_SELF
+	}
+	return letterativ1.Occasion_OCCASION_ROOM
+}
+
+// call is what the model called, without what it left out: every argument has to be
+// given, and is null then.
+func (r *timelineReader) call(c llm.ToolCall) *letterativ1.TimelineCall {
+	out := &letterativ1.TimelineCall{Id: c.ID, Name: c.Name}
+	var args map[string]json.RawMessage
+	if c.Raw != "" || len(c.Args) > 0 && json.Unmarshal(c.Args, &args) != nil {
+		out.Arguments = []*letterativ1.Argument{{Value: r.passage(c.Raw + string(c.Args))}}
+		return out
+	}
+	for _, name := range slices.Sorted(maps.Keys(args)) {
+		value := string(args[name])
+		var text string
+		var plain bytes.Buffer
+		switch {
+		case value == "null":
+			continue
+		case json.Unmarshal(args[name], &text) == nil:
+			value = text
+		case json.Compact(&plain, args[name]) == nil:
+			value = plain.String()
+		}
+		out.Arguments = append(out.Arguments, &letterativ1.Argument{Name: name, Value: r.passage(value)})
+	}
+	return out
+}
+
+func modelCall(provider, model string, took int64, u llm.Usage) *letterativ1.ModelCall {
+	out := &letterativ1.ModelCall{Provider: provider, Model: model, TookMs: took}
+	if u.Input > 0 { // no request has none: then nothing was counted
+		out.InputTokens, out.OutputTokens = &u.Input, &u.Output
+		if !u.CachedUnreported {
+			out.CachedTokens = &u.Cached
+		}
+	}
+	return out
+}
+
+func filesOf(of []events.File) []*letterativ1.File {
+	var out []*letterativ1.File
+	for _, f := range of {
+		out = append(out, file(f))
+	}
+	return out
+}
+
+func viaOf(m events.Message) string {
+	if m.Via == nil {
+		return ""
+	}
+	return m.Via.Name
+}

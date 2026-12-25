@@ -238,6 +238,7 @@ func Items(ctx context.Context, q dbq.DBTX, c uuid.UUID) ([]Entry, error) {
 	byID := make(map[int64]*events.Event, len(found))
 	for _, r := range found {
 		e := events.FromRow(r.Event, r.Author)
+		e.ByUser = r.ByUser
 		byID[e.ID] = &e
 	}
 	out := make([]Entry, len(rows))
