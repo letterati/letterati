@@ -73,7 +73,11 @@ func TestTheOwnerSeesTheSkillsOfAnAgent(t *testing.T) {
 		t.Fatalf("what is in it: %v %v", one, err)
 	}
 	// The files are to be downloaded, and never shown as what they say they are.
-	res, err := h.Get(c.URL + rpcapi.FilesPath + one.Msg.GetFiles()[1].GetFileId())
+	get, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+rpcapi.FilesPath+one.Msg.GetFiles()[1].GetFileId(), http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := h.Do(get)
 	if err != nil {
 		t.Fatal(err)
 	}
