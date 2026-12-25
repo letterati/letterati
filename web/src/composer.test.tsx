@@ -1,13 +1,13 @@
 import { renderToStaticMarkup as html } from "react-dom/server"
 import { expect, test, vi } from "vitest"
 
-// Whom the words were chosen for, as this browser keeps it.
-let chosen: string[] = []
+// What was written, as this browser keeps it.
+let text = ""
 vi.mock("@/lib/words", () => ({
-  useWords: () => "",
-  useChosen: () => chosen,
+  useWords: () => text,
   setWords: () => {},
-  setChosen: () => {},
+  useCameBack: () => false,
+  setCameBack: () => {},
 }))
 vi.mock("@/lib/look", () => ({ touch: false }))
 vi.mock("@/lib/models", () => ({ useModels: () => ({}) }))
@@ -15,48 +15,52 @@ vi.mock("@/lib/uploads", () => ({ useUploads: () => [] }))
 const { Composer } = await import("./composer")
 
 const people = [
-  { id: "f", name: "Ferney" },
-  { id: "c", name: "Codex" },
+  { id: "f", name: "Ferney", hue: 20 },
+  { id: "c", name: "Codex", hue: 160 },
+  { id: "v", name: "Voltaire", away: true },
 ]
-/** The box of a room where unnamed words are for Ferney. */
-function box(...to: string[]) {
-  chosen = to
+/** The box of a room where words that name nobody are for Ferney. */
+function box(written: string, there = people) {
+  text = written
   const page = html(
     <Composer
       draft="rooms/x"
       near={[]}
       name="Ferney"
-      people={people}
-      shown
+      people={there}
+      recipient="f"
+      nudge={async () => {}}
       placeholder="Say something to Ferney…"
       send={() => true}
     />,
   )
+  const row = /<button[^>]*aria-keyshortcuts[^>]*>/.exec(page)?.[0]
   return {
-    label: /<label class="([^"]*)"[^>]*>([^<]*)/.exec(page)!.slice(1),
-    placeholder: /placeholder="([^"]*)"/.exec(page)![1],
-    back: page.includes("To Ferney instead"),
+    label: /<label[^>]*>([^<]*)/.exec(page)![1],
+    row: row && (/aria-label="([^"]*)"/.exec(row)?.[1] ?? "a menu"),
+    hue: /<form[^>]*--lt-hue:(\d+)/.exec(page)?.[1],
   }
 }
 
-test("the box says whom the words are for, though nobody is named", () => {
-  expect(box()).toEqual({
-    label: ["label", "To Ferney"],
-    placeholder: "Say something to Ferney…",
-    back: false,
+test("the box says whom the words go to, and lets one change it", () => {
+  const two = people.slice(0, 2)
+  expect(box("", two)).toEqual({
+    label: "To Ferney",
+    row: "To Ferney. Switch to Codex",
+    hue: "20",
   })
+  expect(box("Hello.").row).toBe("a menu")
+  // One alone is nobody to choose from.
+  expect(box("", people.slice(0, 1)).row).toBeUndefined()
 })
 
-test("named ones hear it instead, and one can go back", () => {
-  expect(box("c")).toEqual({
-    label: ["label", "To Codex"],
-    placeholder: "Say something to Codex…",
-    back: true,
-  })
-  expect(box("f", "c").label[1]).toMatch(/^To Ferney.*Codex$/)
-  expect(box("f", "c").back).toBe(true)
-  // It would be the same.
-  expect(box("f").back).toBe(false)
-  // Whoever is not there any more is not named.
-  expect(box("gone").label[1]).toBe("To Ferney")
+test("where the words name somebody, they say it themselves", () => {
+  expect(box("Is that so, @Codex?")).toEqual({ label: "To Codex", row: undefined, hue: "160" })
+  const both = box("@Ferney and @Codex: lunch")
+  expect(both.label).toMatch(/^To Ferney.*Codex$/)
+  expect(both.hue).toBeUndefined()
+  expect(box("@everyone lunch")).toEqual({ label: "To everyone", row: undefined, hue: undefined })
+  // An @ that names nobody changes nothing.
+  for (const other of ["npm i @types/node", "me@codex", "@Rousseau"])
+    expect(box(other)).toMatchObject({ label: "To Ferney", row: "a menu" })
 })

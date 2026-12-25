@@ -12,8 +12,8 @@ import { Conversation, Replaced, Trouble } from "@/conversation"
 import { Until } from "@/elapsed"
 import { personOf } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
-import { api } from "@/lib/rooms"
-import { say } from "@/lib/talk"
+import { api, speakTo } from "@/lib/rooms"
+import { nudge, say } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
 import { RoomDialog } from "@/room-dialog"
 import { Button } from "@/ui/button"
@@ -72,7 +72,9 @@ export function RoomTalk({
     agents,
     archived,
   )
-  const people = members.map((p) => who(p.agentId))
+  const people = members.map(({ agentId }) => here(who(agentId)))
+  const several = people.length > 1
+  const speaksTo = people.find((p) => p.id === room.recipient) ?? people[0]
 
   return (
     <Conversation
@@ -85,6 +87,7 @@ export function RoomTalk({
       place={working?.workingIn}
       searching={working?.searching}
       room
+      nudge={nudges(room, archived, people)}
       head={
         <>
           <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
@@ -103,12 +106,21 @@ export function RoomTalk({
       <Composer
         draft={`rooms/${id}`}
         near={[id]}
-        name={m.room_everyone()}
+        name={speaksTo?.name ?? m.room_everyone()}
         hue={working && present?.hue}
         working={!!working}
         people={people}
-        placeholder={working ? m.chat_say_more() : m.room_say()}
-        send={(text, to, files) => say(id, text, to, files)}
+        recipient={speaksTo?.id}
+        speakTo={(one) => speakTo(id, one)}
+        nudge={archived ? undefined : (one) => nudge(id, one)}
+        placeholder={
+          working && !several
+            ? m.chat_say_more()
+            : speaksTo
+              ? m.chat_say({ name: speaksTo.name })
+              : m.room_say()
+        }
+        send={(text, to, files, all) => say(id, text, to, files, all)}
       />
     </Conversation>
   )
@@ -139,11 +151,24 @@ export function Stop({ id }: { id: string }) {
   )
 }
 
+/** An agent as one of those the user can speak to. */
+const here = (agent: Person & Partial<Pick<Agent, "dormantSince">>): Person => ({
+  ...agent,
+  away: !!agent.dormantSince,
+})
+
 /** Everybody in a room but the user. */
 export const faces = ({ members, codingAgent }: Room, agents: Agent[]): Person[] => [
-  ...agents.filter((a) => members.some((p) => p.agentId === a.id)),
-  ...(codingAgent ? [personOf(codingAgent)] : []),
+  ...agents.filter((a) => members.some((p) => p.agentId === a.id)).map(here),
+  ...(codingAgent ? [{ ...personOf(codingAgent), away: !codingAgent.spaceId }] : []),
 ]
+
+/** Nudges one by its portrait, where several are there and somebody can be. */
+export function nudges({ id }: Room, archived: boolean, people: Person[]) {
+  if (archived || people.length < 2) return undefined
+  const near = people.filter((p) => !p.away).map((p) => p.id)
+  return { near, nudge: (one: string) => nudge(id, one) }
+}
 
 /** Those who are there, one over the other, as a portrait of the room. */
 export function Faces({ of, className }: { of: Person[]; className?: string }) {

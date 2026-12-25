@@ -1,15 +1,20 @@
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 
-import { mention, named, type Person } from "./mention"
+// As both languages have it.
+vi.mock("@/paraglide/runtime", () => ({ locales: ["en", "zh-Hans"] }))
+vi.mock("@/paraglide/messages", () => ({
+  m: {
+    room_everyone: (_: object, { locale }: { locale: string }) =>
+      locale === "en" ? "everyone" : "所有人",
+  },
+}))
+const { mention, named } = await import("./mention")
+type Person = import("./mention").Person
 
 const person = (name: string): Person => ({ id: name, name })
 const people = ["Bea", "Beatrix", "Ada Byron", "伏尔泰"].map(person)
 
-const at = (text: string) => {
-  const m = mention(text, text.length, people)
-  if (!m) return undefined
-  return "found" in m ? m.found.map((p) => p.name) : [m.person.name, text.slice(m.end)]
-}
+const at = (text: string) => mention(text, text.length, people)?.found.map((p) => p.name)
 
 test("an @ finds the names that begin with what follows it", () => {
   expect(at("@")).toEqual(people.map((p) => p.name))
@@ -18,21 +23,47 @@ test("an @ finds the names that begin with what follows it", () => {
   expect(at("@ada b")).toEqual(["Ada Byron"])
   // The cursor is before it.
   expect(mention("Well @bea", 4, people)).toBeUndefined()
-})
-
-test("a whole name is found by what cannot belong to it", () => {
-  expect(at("@bea what")).toEqual(["Bea", " what"])
-  expect(at("@Beatrix, and")).toEqual(["Beatrix", ", and"])
-  expect(at("@伏尔泰你怎么看")).toEqual(["伏尔泰", "你怎么看"])
-  expect(at("@Beat it")).toBeUndefined()
-})
-
-test("not every @ names somebody", () => {
-  for (const text of ["bea@", "write to bea@be", "@5", "2 @ 3", "@Rousseau"])
+  for (const text of ["bea@", "write to bea@be", "@5", "2 @ 3", "@Rousseau", "@Beat it"])
     expect(at(text)).toBeUndefined()
 })
 
-test("a name stays only where the sentence needs it", () => {
-  expect(named("@bea what?", 0, 4, "Bea")).toBe("what?")
-  expect(named("Ask @be about it", 4, 7, "Bea")).toBe("Ask Bea about it")
+/** Those a message is for, "*" for all, and nothing when it names nobody. */
+const whom = (text: string) => {
+  const { to, all } = named(text, people)
+  return all ? ["*", ...to.map((p) => p.name)] : to.map((p) => p.name)
+}
+
+test("a message is for those it names, wherever it does", () => {
+  expect(whom("@bea what?")).toEqual(["Bea"])
+  expect(whom("@Beatrix, and")).toEqual(["Beatrix"])
+  expect(whom("Ask @Ada Byron about it")).toEqual(["Ada Byron"])
+  expect(whom("这个@伏尔泰你怎么看")).toEqual(["伏尔泰"])
+  expect(whom("＠伏尔泰和@Bea，看一下 @bea")).toEqual(["伏尔泰", "Bea"])
+  expect(whom("@everyone, lunch")).toEqual(["*"])
+  // Whoever is named besides is one of all, and the page may speak another language.
+  expect(whom("@Bea @所有人吃饭")).toEqual(["*"])
+})
+
+test("not every @ names somebody", () => {
+  for (const text of [
+    "",
+    "Bea",
+    "@",
+    "bea@bea",
+    "write to me@everyone",
+    "@types/node",
+    "@Beat it",
+    "@Beatrixes",
+    "@everyones",
+    "@Ada",
+    "2 @ 3",
+  ])
+    expect(whom(text)).toEqual([])
+})
+
+const bare = (text: string) => named(text, people).bare
+test("a message may be nothing but names", () => {
+  for (const text of ["@Bea", " @Bea @Ada Byron ", "@Bea、@伏尔泰", "@everyone\n"])
+    expect(bare(text)).toBe(true)
+  for (const text of ["", "  ", "@Bea?", "@Bea see", "@types/node"]) expect(bare(text)).toBe(false)
 })

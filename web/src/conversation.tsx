@@ -26,7 +26,7 @@ import { Written } from "@/letter"
 import { api, useAgents } from "@/lib/agents"
 import { platformName, useUndelivered } from "@/lib/im"
 import { type Line, lines, turnOf, viaOf } from "@/lib/lines"
-import type { Person } from "@/lib/mention"
+import { named, type Person } from "@/lib/mention"
 import { explain, isAboutModel, providerName, useModels } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
@@ -35,6 +35,7 @@ import { clockIn, when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { Why } from "@/models"
 import { Note } from "@/note"
+import { Nudge } from "@/nudge"
 import { m } from "@/paraglide/messages"
 import { ReadToHere } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
@@ -44,12 +45,24 @@ export interface Work {
   /** Nothing until it is known. */
   turns?: Turns
   /** Draws a turn. It is given the portrait whose light it is, if it is the
-   * one that runs, and whom the words it ended with name. */
-  draw(turn: CodingTurn, live?: RefObject<HTMLSpanElement | null>, to?: string[]): ReactNode
+   * one that runs, whom the words it ended with name, and what lies over its
+   * portrait. */
+  draw(
+    turn: CodingTurn,
+    live?: RefObject<HTMLSpanElement | null>,
+    to?: string[],
+    face?: ReactNode,
+  ): ReactNode
   by: Person
   /** Whether it is at work. What it is doing stands in the box one writes
    * in. */
   busy: boolean
+}
+
+/** Who can be nudged by the portrait beside what they said, and what does it. */
+export interface Nudges {
+  near: string[]
+  nudge(id: string): Promise<unknown>
 }
 
 const still = matchMedia("(prefers-reduced-motion: reduce)")
@@ -67,6 +80,7 @@ export function Conversation({
   searching = false,
   farewell = false,
   room = false,
+  nudge,
   head,
   status,
   trouble,
@@ -91,6 +105,7 @@ export function Conversation({
   farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
+  nudge?: Nudges
   head: ReactNode
   /** What there is to say while nobody is at work. */
   status?: ReactNode
@@ -144,6 +159,7 @@ export function Conversation({
         who={who}
         working={since && present}
         room={room}
+        nudge={nudge}
         work={work}
         live={live}
         turning={working}
@@ -286,6 +302,7 @@ function Said({
   who,
   working,
   room,
+  nudge,
   work,
   live,
   turning,
@@ -297,6 +314,7 @@ function Said({
   who(id: string): Person
   working?: Person
   room: boolean
+  nudge?: Nudges
   work?: Work
   live: RefObject<HTMLSpanElement | null>
   /** The portrait beside the turn that runs. */
@@ -324,6 +342,21 @@ function Said({
     working && last?.by === working.id && last.text !== undefined
       ? all.findLastIndex((l) => !l.follows)
       : -1
+
+  /** The last portrait of each, which the Tab key stops at. */
+  const reached = new Map<string, string>()
+  for (const { line, turn } of nudge ? rows : [])
+    if (turn) reached.set(work!.by.id, turn.id)
+    else if (!line.own && !line.follows && line.text !== undefined) reached.set(line.by, line.key)
+  const face = (one: Person, key: string, className?: string) =>
+    nudge?.near.includes(one.id) && (
+      <Nudge
+        who={one}
+        nudge={nudge.nudge}
+        reached={reached.get(one.id) === key}
+        className={className}
+      />
+    )
 
   return (
     <div className="relative min-h-0">
@@ -356,7 +389,13 @@ function Said({
               const to = end && turnOf(end) === turn.id ? names(end, who) : undefined
               return (
                 <Fragment key={turn.id}>
-                  {work!.draw(turn, running ? turning : undefined, to)}
+                  {work!.draw(
+                    turn,
+                    running ? turning : undefined,
+                    to,
+                    // In the middle of its line.
+                    face(work!.by, turn.id, "top-0 pointer-coarse:top-0"),
+                  )}
                 </Fragment>
               )
             }
@@ -384,10 +423,12 @@ function Said({
                   <Article>{line.text}</Article>
                 </article>
               )
+            const follows = line.follows && !above
             return (
               <Row
                 key={line.key}
-                line={above ? { ...line, follows: false } : line}
+                line={{ ...line, follows }}
+                face={!line.own && !follows && face(who(line.by), line.key)}
                 who={who}
                 room={room || !!work}
                 live={i === lit ? live : undefined}
@@ -420,7 +461,7 @@ function Said({
 
 /** Something nobody said: who came and went, what the room is about now or an
  * agent is called, whom the user has paused or had go on, has parted from or met
- * again, when an agent wakes by itself, and what one took from here to its own
+ * again or nudged, when an agent wakes by itself, and what one took from here to its own
  * conversation or the other way. */
 function Happened({
   line: { event, by },
@@ -474,6 +515,8 @@ function Happened({
         return m.room_removed({ name: who(body.value).name })
       case "renamed":
         return m.room_renamed({ topic: body.value })
+      case "nudged":
+        return m.room_nudged({ name: who(body.value).name })
       case "stopped":
         return work ? m.coding_was_stopped() : m.room_was_stopped()
       default:
@@ -482,20 +525,24 @@ function Happened({
   }
 }
 
-/** Those a message names, as it is written to the user. */
-const names = ({ to, toUser }: Line, who: (id: string) => Person) => [
+/** Whom a message is for, as it is written to the user. */
+const names = ({ to, toAll, toUser }: Line, who: (id: string) => Person) => [
+  ...(toAll ? [m.room_everyone()] : []),
   ...to.map((id) => who(id).name),
   ...(toUser ? [m.room_you()] : []),
 ]
 
 function Row({
   line,
+  face,
   who,
   room,
   live,
   undelivered,
 }: {
   line: Line
+  /** What lies over the portrait. */
+  face: ReactNode
   who(id: string): Person
   room: boolean
   live?: RefObject<HTMLSpanElement | null>
@@ -504,12 +551,14 @@ function Row({
 }) {
   const { own, sent, event, follows } = line
   const state = sent && (sent.failed ? "failed" : "sending")
-  const to = names(line, who)
+  // Words that name somebody say themselves whom they are for.
+  const says = own && named(line.text ?? "", line.to.map(who))
+  const to = says && (says.all || says.to.length > 0) ? [] : names(line, who)
   const spoken = isSpoken(line.files)
   // With a name over it, the time stands beside that.
   const dated = line.last || (room && !follows)
   return (
-    <div className={cn(follows && "-mt-3")}>
+    <div className={cn("relative", follows && "-mt-3")}>
       <Message
         {...(own ? {} : { from: who(line.by), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
@@ -560,6 +609,7 @@ function Row({
           )}
         </div>
       )}
+      {face}
     </div>
   )
 }
