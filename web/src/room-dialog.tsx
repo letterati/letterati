@@ -332,7 +332,7 @@ function Bring({ vendor, room }: { vendor: string; room: string }) {
     if (!opened) setBusy(false)
   }
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-3 pb-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4.5 pb-4">
       <output className="ui text-pretty wrap-anywhere text-muted-foreground">{coding.where}</output>
       {/* What stands at the edge is the words, not the buttons round them. */}
       <div className="-mx-2 flex flex-wrap items-center">{coding.tools}</div>
