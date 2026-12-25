@@ -32,7 +32,8 @@ export function AgentSelf({ agent }: { agent: Agent }) {
   const save = useMutation({
     mutationFn: () => change({ agentId: agent.id, version: from.version, ...to }),
   })
-  const moved = save.error && ConnectError.from(save.error).code === Code.Aborted
+  const code = save.error && ConnectError.from(save.error).code
+  const moved = code === Code.Aborted
   const name = useId()
   const user = useId()
   const about = useId()
@@ -86,7 +87,11 @@ export function AgentSelf({ agent }: { agent: Agent }) {
             {m.agent_moved({ name: from.name })}
           </p>
         ) : (
-          save.error && <Why reason={{ text: m.models_failed() }} />
+          save.error && (
+            <Why
+              reason={{ text: code === Code.AlreadyExists ? m.agent_taken() : m.models_failed() }}
+            />
+          )
         )}
         <Actions>
           <Button

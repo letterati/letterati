@@ -3,6 +3,8 @@ import { createFileRoute } from "@tanstack/react-router"
 import { AgentPage } from "@/agent-page"
 import { AgentSelf } from "@/agent-self"
 import { SpacesPart } from "@/agent-spaces"
+import { HandlePart } from "@/agent-handle"
+import { useAddressed } from "@/lib/addressed"
 import { MessagingPart } from "@/messaging"
 import { Leaving } from "@/pausing"
 
@@ -16,13 +18,14 @@ export const Route = createFileRoute("/agents/$agentId/profile")({
 /** What is between the user and an agent: who it is, what it is given, where it
  * can be reached, and the ways to pause it and to say goodbye. */
 function One() {
-  const { agentId } = Route.useParams()
+  const id = useAddressed(Route.useParams().agentId)
   const { give } = Route.useSearch()
   return (
-    <AgentPage id={agentId} back="/agents/$agentId">
+    <AgentPage id={id} back="/agents/$agentId">
       {(agent) => (
         <>
           <AgentSelf agent={agent} />
+          <HandlePart agent={agent} />
           <SpacesPart agent={agent} give={give} />
           <MessagingPart agent={agent} />
           <Leaving agent={agent} />

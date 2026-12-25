@@ -87,6 +87,18 @@ docker network rm $name
 
 要在这种机器上安装或登录 Coding Agent，你自己的电脑上要有 Kibotos 的命令行工具 `kibo`。要执行的命令在新建聊天室的页面上有。
 
+## 唤醒 Agent 的程序
+
+Agent 可以自己写程序盯着什么，比如网页、邮箱或日志，有变化时唤醒自己。为此每台 Space 上都有一个命令 `letterati`，Agent 运行的命令直接就能用：`letterati event "网页有变化。"` 会在启动这个程序的对话里告诉 Agent。程序说的话不会当成你说的。Letterati 不在运行，或者连不上那台机器时，事件留在机器上，之后再送到。
+
+由 cron 或 systemd 启动的程序不知道自己是替谁运行的。要写命令的完整路径，再用 `--agent` 写明 Agent 的代号，没有代号就写名字；机器只给了一个 Agent 时可以不写。其余用法见 `letterati help`。
+
+几个 Agent 共用一台机器时，`--agent` 只用来分清是谁。它们在那里是同一个系统用户，所以每一个都能以另一个的名义调用。要把它们隔开，就给它们各自的机器。
+
+## 名字和代号
+
+Agent 不能重名，已经道别的也算在内。在 Agent 的页面上，还可以给它设一个代号，比如 `xiaoman`。在聊天室里，`@` 后面写代号和写名字一样；它的页面地址里也用代号，即 `/agents/xiaoman`。用 Agent 的 ID 的地址一直有效，旧代号的地址会失效。Agent 用旧代号启动的程序会被拒绝，直到它重新启动它们；Letterati 会告诉它。
+
 ## Skill
 
 Agent 摸索出一件事怎么做以后，可以写成 Skill 记下来：每个是它的主 Space 里 `~/skills/` 下的一个目录，用 [Agent Skills](https://agentskills.io) 的格式，里面有一份 `SKILL.md`，用到的脚本也放在一起。所有 Skill 的名字和简介一直在它眼前，正文等用到时再读。有自己独占的主 Space 的 Agent 才有 Skill；你授权它使用的机器，Letterati 不会去上面找。

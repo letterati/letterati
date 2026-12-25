@@ -50,6 +50,10 @@ export const setOwnBackups = (agentId: string, list?: Target[]) =>
 /** Makes an agent somebody else, from a version of it on. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))
 
+/** Gives an agent a handle, or takes it away. */
+export const setHandle = (agentId: string, handle: string) =>
+  known(() => api.setHandle({ agentId, handle }))
+
 /** Pauses an agent, and has it go on. */
 export const pause = (agentId: string) => known(() => api.pause({ agentId }))
 export const resume = (agentId: string) => known(() => api.resume({ agentId }))
