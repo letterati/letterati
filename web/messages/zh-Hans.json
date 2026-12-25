@@ -563,7 +563,7 @@
   "coding_no_room": "这里不止一位Agent，请不了Coding Agent。",
   "coding_archived": "你在这里说句话，聊天室回来以后，才能请Coding Agent。",
   "coding_own": "这是{agent}独占的Space。",
-  "coding_own_free": "这是{agent}独占的Space，{name}在里面做事不用你批准。",
+  "coding_own_free": "这是{agent}独占的Space，{name}在里面工作不用你批准。",
   "coding_free_not_there": "那台机器不允许。",
   "coding_not_free_own_do": "以后它会先问你。再说一次就行。",
   "coding_left": "{space}是Agent独占的，那位Agent现在不在这里。",
