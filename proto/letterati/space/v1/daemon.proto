@@ -54,6 +54,15 @@ service DaemonService {
   rpc TakeCalls(TakeCallsRequest) returns (stream TakeCallsResponse);
   // AnswerCall answers one. A call that nobody waits for any more is no error.
   rpc AnswerCall(AnswerCallRequest) returns (AnswerCallResponse);
+
+  // FollowEvents sends the events that programs there left with
+  // `letterati event`, the oldest first, and then each as it comes, for as long as
+  // the core listens. They lie there as files, and one that SettleEvent has not
+  // named comes again with the next stream.
+  rpc FollowEvents(FollowEventsRequest) returns (stream FollowEventsResponse);
+  // SettleEvent removes an event that the core has written down, or refuses. One
+  // that is not there is no error.
+  rpc SettleEvent(SettleEventRequest) returns (SettleEventResponse);
 }
 
 message GetStatusRequest {}
@@ -305,3 +314,34 @@ message AnswerCallRequest {
 }
 
 message AnswerCallResponse {}
+
+message FollowEventsRequest {}
+
+message FollowEventsResponse {
+  // Not set in the first message, which only says that the stream is open.
+  ProgramEvent event = 1;
+}
+
+// ProgramEvent is what a program there wants an agent to know.
+message ProgramEvent {
+  // Made by the command, and the same when the event comes again.
+  string id = 1;
+  // By the machine's clock.
+  google.protobuf.Timestamp occurred_at = 2;
+  string text = 3;
+  // As in TakeCallsResponse.
+  string agent = 4;
+  string conversation = 5;
+  // It lay there when the stream began, so whoever left it may have been told that
+  // it is kept.
+  bool kept = 6;
+}
+
+message SettleEventRequest {
+  string id = 1;
+  // Why the agent does not get it, for the command that left it; empty when it
+  // does.
+  string refused = 2;
+}
+
+message SettleEventResponse {}

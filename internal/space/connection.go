@@ -387,6 +387,7 @@ func (m *Manager) stay(ctx context.Context, id uuid.UUID, mc *machine, a access,
 	hearing, deaf := context.WithCancel(ctx)
 	defer deaf()
 	listening.Go(func() { m.listen(hearing, id, conn) })
+	listening.Go(func() { m.collect(hearing, id, conn) })
 	for {
 		select {
 		case <-ctx.Done():

@@ -74,6 +74,12 @@ const (
 	// DaemonServiceAnswerCallProcedure is the fully-qualified name of the DaemonService's AnswerCall
 	// RPC.
 	DaemonServiceAnswerCallProcedure = "/letterati.space.v1.DaemonService/AnswerCall"
+	// DaemonServiceFollowEventsProcedure is the fully-qualified name of the DaemonService's
+	// FollowEvents RPC.
+	DaemonServiceFollowEventsProcedure = "/letterati.space.v1.DaemonService/FollowEvents"
+	// DaemonServiceSettleEventProcedure is the fully-qualified name of the DaemonService's SettleEvent
+	// RPC.
+	DaemonServiceSettleEventProcedure = "/letterati.space.v1.DaemonService/SettleEvent"
 )
 
 // DaemonServiceClient is a client for the letterati.space.v1.DaemonService service.
@@ -116,6 +122,14 @@ type DaemonServiceClient interface {
 	TakeCalls(context.Context, *connect.Request[v1.TakeCallsRequest]) (*connect.ServerStreamForClient[v1.TakeCallsResponse], error)
 	// AnswerCall answers one. A call that nobody waits for any more is no error.
 	AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error)
+	// FollowEvents sends the events that programs there left with
+	// `letterati event`, the oldest first, and then each as it comes, for as long as
+	// the core listens. They lie there as files, and one that SettleEvent has not
+	// named comes again with the next stream.
+	FollowEvents(context.Context, *connect.Request[v1.FollowEventsRequest]) (*connect.ServerStreamForClient[v1.FollowEventsResponse], error)
+	// SettleEvent removes an event that the core has written down, or refuses. One
+	// that is not there is no error.
+	SettleEvent(context.Context, *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error)
 }
 
 // NewDaemonServiceClient constructs a client for the letterati.space.v1.DaemonService service. By
@@ -213,6 +227,18 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("AnswerCall")),
 			connect.WithClientOptions(opts...),
 		),
+		followEvents: connect.NewClient[v1.FollowEventsRequest, v1.FollowEventsResponse](
+			httpClient,
+			baseURL+DaemonServiceFollowEventsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("FollowEvents")),
+			connect.WithClientOptions(opts...),
+		),
+		settleEvent: connect.NewClient[v1.SettleEventRequest, v1.SettleEventResponse](
+			httpClient,
+			baseURL+DaemonServiceSettleEventProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SettleEvent")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -232,6 +258,8 @@ type daemonServiceClient struct {
 	writeFile     *connect.Client[v1.WriteFileRequest, v1.WriteFileResponse]
 	takeCalls     *connect.Client[v1.TakeCallsRequest, v1.TakeCallsResponse]
 	answerCall    *connect.Client[v1.AnswerCallRequest, v1.AnswerCallResponse]
+	followEvents  *connect.Client[v1.FollowEventsRequest, v1.FollowEventsResponse]
+	settleEvent   *connect.Client[v1.SettleEventRequest, v1.SettleEventResponse]
 }
 
 // GetStatus calls letterati.space.v1.DaemonService.GetStatus.
@@ -304,6 +332,16 @@ func (c *daemonServiceClient) AnswerCall(ctx context.Context, req *connect.Reque
 	return c.answerCall.CallUnary(ctx, req)
 }
 
+// FollowEvents calls letterati.space.v1.DaemonService.FollowEvents.
+func (c *daemonServiceClient) FollowEvents(ctx context.Context, req *connect.Request[v1.FollowEventsRequest]) (*connect.ServerStreamForClient[v1.FollowEventsResponse], error) {
+	return c.followEvents.CallServerStream(ctx, req)
+}
+
+// SettleEvent calls letterati.space.v1.DaemonService.SettleEvent.
+func (c *daemonServiceClient) SettleEvent(ctx context.Context, req *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error) {
+	return c.settleEvent.CallUnary(ctx, req)
+}
+
 // DaemonServiceHandler is an implementation of the letterati.space.v1.DaemonService service.
 type DaemonServiceHandler interface {
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
@@ -344,6 +382,14 @@ type DaemonServiceHandler interface {
 	TakeCalls(context.Context, *connect.Request[v1.TakeCallsRequest], *connect.ServerStream[v1.TakeCallsResponse]) error
 	// AnswerCall answers one. A call that nobody waits for any more is no error.
 	AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error)
+	// FollowEvents sends the events that programs there left with
+	// `letterati event`, the oldest first, and then each as it comes, for as long as
+	// the core listens. They lie there as files, and one that SettleEvent has not
+	// named comes again with the next stream.
+	FollowEvents(context.Context, *connect.Request[v1.FollowEventsRequest], *connect.ServerStream[v1.FollowEventsResponse]) error
+	// SettleEvent removes an event that the core has written down, or refuses. One
+	// that is not there is no error.
+	SettleEvent(context.Context, *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error)
 }
 
 // NewDaemonServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -437,6 +483,18 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("AnswerCall")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceFollowEventsHandler := connect.NewServerStreamHandler(
+		DaemonServiceFollowEventsProcedure,
+		svc.FollowEvents,
+		connect.WithSchema(daemonServiceMethods.ByName("FollowEvents")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSettleEventHandler := connect.NewUnaryHandler(
+		DaemonServiceSettleEventProcedure,
+		svc.SettleEvent,
+		connect.WithSchema(daemonServiceMethods.ByName("SettleEvent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.space.v1.DaemonService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DaemonServiceGetStatusProcedure:
@@ -467,6 +525,10 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceTakeCallsHandler.ServeHTTP(w, r)
 		case DaemonServiceAnswerCallProcedure:
 			daemonServiceAnswerCallHandler.ServeHTTP(w, r)
+		case DaemonServiceFollowEventsProcedure:
+			daemonServiceFollowEventsHandler.ServeHTTP(w, r)
+		case DaemonServiceSettleEventProcedure:
+			daemonServiceSettleEventHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -530,4 +592,12 @@ func (UnimplementedDaemonServiceHandler) TakeCalls(context.Context, *connect.Req
 
 func (UnimplementedDaemonServiceHandler) AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.AnswerCall is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) FollowEvents(context.Context, *connect.Request[v1.FollowEventsRequest], *connect.ServerStream[v1.FollowEventsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.FollowEvents is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SettleEvent(context.Context, *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.SettleEvent is not implemented"))
 }

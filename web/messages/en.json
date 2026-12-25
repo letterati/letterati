@@ -946,6 +946,7 @@
   "timeline_why_daily": "Daily wake",
   "timeline_why_pass": "Itself, from another conversation",
   "timeline_why_command": "A command ended",
+  "timeline_why_program": "A program",
   "timeline_why_turn": "{name} stopped working",
   "timeline_why_joined": "Joined a room",
   "timeline_why_stopped": "Stopped",

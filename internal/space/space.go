@@ -231,6 +231,7 @@ type Manager struct {
 	revision int64
 	onCall   func(context.Context, Call) (Answer, error)
 	onAsked  func(context.Context, Asked) (Answer, error)
+	onEvent  func(context.Context, ProgramEvent) (string, error)
 }
 
 // machine is one Space's connection.

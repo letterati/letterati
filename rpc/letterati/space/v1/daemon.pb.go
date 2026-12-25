@@ -1984,6 +1984,267 @@ func (*AnswerCallResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{30}
 }
 
+type FollowEventsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FollowEventsRequest) Reset() {
+	*x = FollowEventsRequest{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FollowEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FollowEventsRequest) ProtoMessage() {}
+
+func (x *FollowEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FollowEventsRequest.ProtoReflect.Descriptor instead.
+func (*FollowEventsRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{31}
+}
+
+type FollowEventsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Not set in the first message, which only says that the stream is open.
+	Event         *ProgramEvent `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FollowEventsResponse) Reset() {
+	*x = FollowEventsResponse{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FollowEventsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FollowEventsResponse) ProtoMessage() {}
+
+func (x *FollowEventsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FollowEventsResponse.ProtoReflect.Descriptor instead.
+func (*FollowEventsResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *FollowEventsResponse) GetEvent() *ProgramEvent {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+// ProgramEvent is what a program there wants an agent to know.
+type ProgramEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Made by the command, and the same when the event comes again.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// By the machine's clock.
+	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	Text       string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// As in TakeCallsResponse.
+	Agent        string `protobuf:"bytes,4,opt,name=agent,proto3" json:"agent,omitempty"`
+	Conversation string `protobuf:"bytes,5,opt,name=conversation,proto3" json:"conversation,omitempty"`
+	// It lay there when the stream began, so whoever left it may have been told that
+	// it is kept.
+	Kept          bool `protobuf:"varint,6,opt,name=kept,proto3" json:"kept,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProgramEvent) Reset() {
+	*x = ProgramEvent{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProgramEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProgramEvent) ProtoMessage() {}
+
+func (x *ProgramEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProgramEvent.ProtoReflect.Descriptor instead.
+func (*ProgramEvent) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ProgramEvent) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ProgramEvent) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
+}
+
+func (x *ProgramEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *ProgramEvent) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *ProgramEvent) GetConversation() string {
+	if x != nil {
+		return x.Conversation
+	}
+	return ""
+}
+
+func (x *ProgramEvent) GetKept() bool {
+	if x != nil {
+		return x.Kept
+	}
+	return false
+}
+
+type SettleEventRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Why the agent does not get it, for the command that left it; empty when it
+	// does.
+	Refused       string `protobuf:"bytes,2,opt,name=refused,proto3" json:"refused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettleEventRequest) Reset() {
+	*x = SettleEventRequest{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettleEventRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettleEventRequest) ProtoMessage() {}
+
+func (x *SettleEventRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettleEventRequest.ProtoReflect.Descriptor instead.
+func (*SettleEventRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *SettleEventRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SettleEventRequest) GetRefused() string {
+	if x != nil {
+		return x.Refused
+	}
+	return ""
+}
+
+type SettleEventResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettleEventResponse) Reset() {
+	*x = SettleEventResponse{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettleEventResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettleEventResponse) ProtoMessage() {}
+
+func (x *SettleEventResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettleEventResponse.ProtoReflect.Descriptor instead.
+func (*SettleEventResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{35}
+}
+
 var File_letterati_space_v1_daemon_proto protoreflect.FileDescriptor
 
 const file_letterati_space_v1_daemon_proto_rawDesc = "" +
@@ -2110,7 +2371,22 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
 	"\x06failed\x18\x03 \x01(\bR\x06failed\x12\x18\n" +
 	"\aunknown\x18\x04 \x01(\bR\aunknown\"\x14\n" +
-	"\x12AnswerCallResponse*\xcc\x01\n" +
+	"\x12AnswerCallResponse\"\x15\n" +
+	"\x13FollowEventsRequest\"N\n" +
+	"\x14FollowEventsResponse\x126\n" +
+	"\x05event\x18\x01 \x01(\v2 .letterati.space.v1.ProgramEventR\x05event\"\xbd\x01\n" +
+	"\fProgramEvent\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12;\n" +
+	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAt\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x14\n" +
+	"\x05agent\x18\x04 \x01(\tR\x05agent\x12\"\n" +
+	"\fconversation\x18\x05 \x01(\tR\fconversation\x12\x12\n" +
+	"\x04kept\x18\x06 \x01(\bR\x04kept\">\n" +
+	"\x12SettleEventRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\arefused\x18\x02 \x01(\tR\arefused\"\x15\n" +
+	"\x13SettleEventResponse*\xcc\x01\n" +
 	"\fProcessState\x12\x1d\n" +
 	"\x19PROCESS_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15PROCESS_STATE_RUNNING\x10\x01\x12\x18\n" +
@@ -2124,8 +2400,7 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x0eFILE_KIND_FILE\x10\x01\x12\x17\n" +
 	"\x13FILE_KIND_DIRECTORY\x10\x02\x12\x12\n" +
 	"\x0eFILE_KIND_LINK\x10\x03\x12\x13\n" +
-	"\x0fFILE_KIND_OTHER\x10\x042\xbc\n" +
-	"\n" +
+	"\x0fFILE_KIND_OTHER\x10\x042\x81\f\n" +
 	"\rDaemonService\x12X\n" +
 	"\tGetStatus\x12$.letterati.space.v1.GetStatusRequest\x1a%.letterati.space.v1.GetStatusResponse\x12a\n" +
 	"\fStartProcess\x12'.letterati.space.v1.StartProcessRequest\x1a(.letterati.space.v1.StartProcessResponse\x12[\n" +
@@ -2143,7 +2418,9 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\tWriteFile\x12$.letterati.space.v1.WriteFileRequest\x1a%.letterati.space.v1.WriteFileResponse(\x01\x12Z\n" +
 	"\tTakeCalls\x12$.letterati.space.v1.TakeCallsRequest\x1a%.letterati.space.v1.TakeCallsResponse0\x01\x12[\n" +
 	"\n" +
-	"AnswerCall\x12%.letterati.space.v1.AnswerCallRequest\x1a&.letterati.space.v1.AnswerCallResponseB\xce\x01\n" +
+	"AnswerCall\x12%.letterati.space.v1.AnswerCallRequest\x1a&.letterati.space.v1.AnswerCallResponse\x12c\n" +
+	"\fFollowEvents\x12'.letterati.space.v1.FollowEventsRequest\x1a(.letterati.space.v1.FollowEventsResponse0\x01\x12^\n" +
+	"\vSettleEvent\x12&.letterati.space.v1.SettleEventRequest\x1a'.letterati.space.v1.SettleEventResponseB\xce\x01\n" +
 	"\x16com.letterati.space.v1B\vDaemonProtoP\x01Z=github.com/letterati/letterati/rpc/letterati/space/v1;spacev1\xa2\x02\x03LSX\xaa\x02\x12Letterati.Space.V1\xca\x02\x12Letterati\\Space\\V1\xe2\x02\x1eLetterati\\Space\\V1\\GPBMetadata\xea\x02\x14Letterati::Space::V1b\x06proto3"
 
 var (
@@ -2159,7 +2436,7 @@ func file_letterati_space_v1_daemon_proto_rawDescGZIP() []byte {
 }
 
 var file_letterati_space_v1_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_letterati_space_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_letterati_space_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_letterati_space_v1_daemon_proto_goTypes = []any{
 	(ProcessState)(0),             // 0: letterati.space.v1.ProcessState
 	(FileKind)(0),                 // 1: letterati.space.v1.FileKind
@@ -2194,14 +2471,19 @@ var file_letterati_space_v1_daemon_proto_goTypes = []any{
 	(*TakeCallsResponse)(nil),     // 30: letterati.space.v1.TakeCallsResponse
 	(*AnswerCallRequest)(nil),     // 31: letterati.space.v1.AnswerCallRequest
 	(*AnswerCallResponse)(nil),    // 32: letterati.space.v1.AnswerCallResponse
-	(*timestamppb.Timestamp)(nil), // 33: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 34: google.protobuf.Duration
+	(*FollowEventsRequest)(nil),   // 33: letterati.space.v1.FollowEventsRequest
+	(*FollowEventsResponse)(nil),  // 34: letterati.space.v1.FollowEventsResponse
+	(*ProgramEvent)(nil),          // 35: letterati.space.v1.ProgramEvent
+	(*SettleEventRequest)(nil),    // 36: letterati.space.v1.SettleEventRequest
+	(*SettleEventResponse)(nil),   // 37: letterati.space.v1.SettleEventResponse
+	(*timestamppb.Timestamp)(nil), // 38: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 39: google.protobuf.Duration
 }
 var file_letterati_space_v1_daemon_proto_depIdxs = []int32{
 	0,  // 0: letterati.space.v1.Process.state:type_name -> letterati.space.v1.ProcessState
-	33, // 1: letterati.space.v1.Process.started_at:type_name -> google.protobuf.Timestamp
-	33, // 2: letterati.space.v1.Process.ended_at:type_name -> google.protobuf.Timestamp
-	34, // 3: letterati.space.v1.StartProcessRequest.timeout:type_name -> google.protobuf.Duration
+	38, // 1: letterati.space.v1.Process.started_at:type_name -> google.protobuf.Timestamp
+	38, // 2: letterati.space.v1.Process.ended_at:type_name -> google.protobuf.Timestamp
+	39, // 3: letterati.space.v1.StartProcessRequest.timeout:type_name -> google.protobuf.Duration
 	6,  // 4: letterati.space.v1.StartProcessRequest.caller:type_name -> letterati.space.v1.Caller
 	4,  // 5: letterati.space.v1.StartProcessResponse.process:type_name -> letterati.space.v1.Process
 	4,  // 6: letterati.space.v1.GetProcessResponse.process:type_name -> letterati.space.v1.Process
@@ -2210,44 +2492,50 @@ var file_letterati_space_v1_daemon_proto_depIdxs = []int32{
 	4,  // 9: letterati.space.v1.FollowOutputResponse.process:type_name -> letterati.space.v1.Process
 	4,  // 10: letterati.space.v1.StopProcessResponse.process:type_name -> letterati.space.v1.Process
 	1,  // 11: letterati.space.v1.File.kind:type_name -> letterati.space.v1.FileKind
-	33, // 12: letterati.space.v1.File.modified_at:type_name -> google.protobuf.Timestamp
+	38, // 12: letterati.space.v1.File.modified_at:type_name -> google.protobuf.Timestamp
 	20, // 13: letterati.space.v1.StatFileResponse.file:type_name -> letterati.space.v1.File
 	20, // 14: letterati.space.v1.ListDirectoryResponse.files:type_name -> letterati.space.v1.File
 	20, // 15: letterati.space.v1.ReadFileResponse.file:type_name -> letterati.space.v1.File
 	20, // 16: letterati.space.v1.WriteFileResponse.file:type_name -> letterati.space.v1.File
-	2,  // 17: letterati.space.v1.DaemonService.GetStatus:input_type -> letterati.space.v1.GetStatusRequest
-	5,  // 18: letterati.space.v1.DaemonService.StartProcess:input_type -> letterati.space.v1.StartProcessRequest
-	8,  // 19: letterati.space.v1.DaemonService.GetProcess:input_type -> letterati.space.v1.GetProcessRequest
-	10, // 20: letterati.space.v1.DaemonService.ListProcesses:input_type -> letterati.space.v1.ListProcessesRequest
-	12, // 21: letterati.space.v1.DaemonService.WaitProcess:input_type -> letterati.space.v1.WaitProcessRequest
-	14, // 22: letterati.space.v1.DaemonService.FollowOutput:input_type -> letterati.space.v1.FollowOutputRequest
-	16, // 23: letterati.space.v1.DaemonService.WriteInput:input_type -> letterati.space.v1.WriteInputRequest
-	18, // 24: letterati.space.v1.DaemonService.StopProcess:input_type -> letterati.space.v1.StopProcessRequest
-	21, // 25: letterati.space.v1.DaemonService.StatFile:input_type -> letterati.space.v1.StatFileRequest
-	23, // 26: letterati.space.v1.DaemonService.ListDirectory:input_type -> letterati.space.v1.ListDirectoryRequest
-	25, // 27: letterati.space.v1.DaemonService.ReadFile:input_type -> letterati.space.v1.ReadFileRequest
-	27, // 28: letterati.space.v1.DaemonService.WriteFile:input_type -> letterati.space.v1.WriteFileRequest
-	29, // 29: letterati.space.v1.DaemonService.TakeCalls:input_type -> letterati.space.v1.TakeCallsRequest
-	31, // 30: letterati.space.v1.DaemonService.AnswerCall:input_type -> letterati.space.v1.AnswerCallRequest
-	3,  // 31: letterati.space.v1.DaemonService.GetStatus:output_type -> letterati.space.v1.GetStatusResponse
-	7,  // 32: letterati.space.v1.DaemonService.StartProcess:output_type -> letterati.space.v1.StartProcessResponse
-	9,  // 33: letterati.space.v1.DaemonService.GetProcess:output_type -> letterati.space.v1.GetProcessResponse
-	11, // 34: letterati.space.v1.DaemonService.ListProcesses:output_type -> letterati.space.v1.ListProcessesResponse
-	13, // 35: letterati.space.v1.DaemonService.WaitProcess:output_type -> letterati.space.v1.WaitProcessResponse
-	15, // 36: letterati.space.v1.DaemonService.FollowOutput:output_type -> letterati.space.v1.FollowOutputResponse
-	17, // 37: letterati.space.v1.DaemonService.WriteInput:output_type -> letterati.space.v1.WriteInputResponse
-	19, // 38: letterati.space.v1.DaemonService.StopProcess:output_type -> letterati.space.v1.StopProcessResponse
-	22, // 39: letterati.space.v1.DaemonService.StatFile:output_type -> letterati.space.v1.StatFileResponse
-	24, // 40: letterati.space.v1.DaemonService.ListDirectory:output_type -> letterati.space.v1.ListDirectoryResponse
-	26, // 41: letterati.space.v1.DaemonService.ReadFile:output_type -> letterati.space.v1.ReadFileResponse
-	28, // 42: letterati.space.v1.DaemonService.WriteFile:output_type -> letterati.space.v1.WriteFileResponse
-	30, // 43: letterati.space.v1.DaemonService.TakeCalls:output_type -> letterati.space.v1.TakeCallsResponse
-	32, // 44: letterati.space.v1.DaemonService.AnswerCall:output_type -> letterati.space.v1.AnswerCallResponse
-	31, // [31:45] is the sub-list for method output_type
-	17, // [17:31] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	35, // 17: letterati.space.v1.FollowEventsResponse.event:type_name -> letterati.space.v1.ProgramEvent
+	38, // 18: letterati.space.v1.ProgramEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	2,  // 19: letterati.space.v1.DaemonService.GetStatus:input_type -> letterati.space.v1.GetStatusRequest
+	5,  // 20: letterati.space.v1.DaemonService.StartProcess:input_type -> letterati.space.v1.StartProcessRequest
+	8,  // 21: letterati.space.v1.DaemonService.GetProcess:input_type -> letterati.space.v1.GetProcessRequest
+	10, // 22: letterati.space.v1.DaemonService.ListProcesses:input_type -> letterati.space.v1.ListProcessesRequest
+	12, // 23: letterati.space.v1.DaemonService.WaitProcess:input_type -> letterati.space.v1.WaitProcessRequest
+	14, // 24: letterati.space.v1.DaemonService.FollowOutput:input_type -> letterati.space.v1.FollowOutputRequest
+	16, // 25: letterati.space.v1.DaemonService.WriteInput:input_type -> letterati.space.v1.WriteInputRequest
+	18, // 26: letterati.space.v1.DaemonService.StopProcess:input_type -> letterati.space.v1.StopProcessRequest
+	21, // 27: letterati.space.v1.DaemonService.StatFile:input_type -> letterati.space.v1.StatFileRequest
+	23, // 28: letterati.space.v1.DaemonService.ListDirectory:input_type -> letterati.space.v1.ListDirectoryRequest
+	25, // 29: letterati.space.v1.DaemonService.ReadFile:input_type -> letterati.space.v1.ReadFileRequest
+	27, // 30: letterati.space.v1.DaemonService.WriteFile:input_type -> letterati.space.v1.WriteFileRequest
+	29, // 31: letterati.space.v1.DaemonService.TakeCalls:input_type -> letterati.space.v1.TakeCallsRequest
+	31, // 32: letterati.space.v1.DaemonService.AnswerCall:input_type -> letterati.space.v1.AnswerCallRequest
+	33, // 33: letterati.space.v1.DaemonService.FollowEvents:input_type -> letterati.space.v1.FollowEventsRequest
+	36, // 34: letterati.space.v1.DaemonService.SettleEvent:input_type -> letterati.space.v1.SettleEventRequest
+	3,  // 35: letterati.space.v1.DaemonService.GetStatus:output_type -> letterati.space.v1.GetStatusResponse
+	7,  // 36: letterati.space.v1.DaemonService.StartProcess:output_type -> letterati.space.v1.StartProcessResponse
+	9,  // 37: letterati.space.v1.DaemonService.GetProcess:output_type -> letterati.space.v1.GetProcessResponse
+	11, // 38: letterati.space.v1.DaemonService.ListProcesses:output_type -> letterati.space.v1.ListProcessesResponse
+	13, // 39: letterati.space.v1.DaemonService.WaitProcess:output_type -> letterati.space.v1.WaitProcessResponse
+	15, // 40: letterati.space.v1.DaemonService.FollowOutput:output_type -> letterati.space.v1.FollowOutputResponse
+	17, // 41: letterati.space.v1.DaemonService.WriteInput:output_type -> letterati.space.v1.WriteInputResponse
+	19, // 42: letterati.space.v1.DaemonService.StopProcess:output_type -> letterati.space.v1.StopProcessResponse
+	22, // 43: letterati.space.v1.DaemonService.StatFile:output_type -> letterati.space.v1.StatFileResponse
+	24, // 44: letterati.space.v1.DaemonService.ListDirectory:output_type -> letterati.space.v1.ListDirectoryResponse
+	26, // 45: letterati.space.v1.DaemonService.ReadFile:output_type -> letterati.space.v1.ReadFileResponse
+	28, // 46: letterati.space.v1.DaemonService.WriteFile:output_type -> letterati.space.v1.WriteFileResponse
+	30, // 47: letterati.space.v1.DaemonService.TakeCalls:output_type -> letterati.space.v1.TakeCallsResponse
+	32, // 48: letterati.space.v1.DaemonService.AnswerCall:output_type -> letterati.space.v1.AnswerCallResponse
+	34, // 49: letterati.space.v1.DaemonService.FollowEvents:output_type -> letterati.space.v1.FollowEventsResponse
+	37, // 50: letterati.space.v1.DaemonService.SettleEvent:output_type -> letterati.space.v1.SettleEventResponse
+	35, // [35:51] is the sub-list for method output_type
+	19, // [19:35] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_letterati_space_v1_daemon_proto_init() }
@@ -2261,7 +2549,7 @@ func file_letterati_space_v1_daemon_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_space_v1_daemon_proto_rawDesc), len(file_letterati_space_v1_daemon_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   31,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

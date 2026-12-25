@@ -267,6 +267,7 @@ func (s *service) ListProcesses(_ context.Context, req *connect.Request[spacev1.
 // that ended, with their output and what was left of starts that broke off.
 func (s *service) prune() {
 	s.pruneGiven()
+	s.pruneEvents()
 	dirs, err := os.ReadDir(s.l.processes())
 	if err != nil {
 		s.log.Error("list processes", "err", err)

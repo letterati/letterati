@@ -33,6 +33,8 @@ const (
 	KindTurn    = "turn"    // Turn, by the coding agent
 	// KindReminder is a Reminder, by the agent that set it.
 	KindReminder = "reminder"
+	// KindProgram is a Program, of the agent. Only that agent is told, and wakes.
+	KindProgram = "program"
 	// KindDaily is a Daily, of the agent. Only the user is told.
 	KindDaily = "daily"
 	// KindIM is an IM, of the agent. Only that agent is told.
@@ -309,6 +311,17 @@ type Reminder struct {
 	LateMS int64 `json:"late_ms,omitempty"`
 	// Room is what the room was called that it was set in, when the agent is
 	// told elsewhere: it is not there any more, or the room is archived.
+	Room string `json:"room,omitempty"`
+}
+
+// Program is what a program in a Space told an agent. The text comes from outside: it
+// is never taken for something the user said.
+type Program struct {
+	Text string `json:"text"`
+	// Space is what the Space was called.
+	Space string `json:"space"`
+	// Room is what the room was called that the program was started in, when the
+	// agent is told elsewhere: the room is archived.
 	Room string `json:"room,omitempty"`
 }
 

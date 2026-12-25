@@ -22,6 +22,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/space"
@@ -30,6 +32,8 @@ import (
 // Options configures Commands.
 type Options struct {
 	Pool   *pgxpool.Pool
+	Clock  clock.Clock
+	Bell   *bell.Bell
 	Spaces *space.Manager
 }
 
@@ -43,6 +47,7 @@ type Commands struct {
 func New(o Options) *Commands {
 	c := &Commands{Options: o, handlers: map[string]Handler{}}
 	o.Spaces.OnAsked(c.asked)
+	o.Spaces.OnEvent(c.take)
 	return c
 }
 
@@ -64,6 +69,11 @@ type Caller struct {
 	// Conversation is where the program was started, or the main one, and Member the
 	// agent there.
 	Conversation, Member uuid.UUID
+	// started is the agent as a member where the program was started, even when that
+	// room is archived.
+	started uuid.UUID
+	// called is what the Space is called.
+	called string
 	// Language is the one the agent reads.
 	Language string
 	// parting says that the user has said goodbye to it.
@@ -122,7 +132,7 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 		return refuse("asked_namesakes")
 	}
 	one := have[0]
-	by = Caller{Agent: one.ID, Space: in, Conversation: one.MainConversationID, Language: one.Language, parting: one.Parting}
+	by = Caller{Agent: one.ID, Space: in, Conversation: one.MainConversationID, Language: one.Language, called: one.Space, parting: one.Parting}
 	if conversation != "" {
 		id, err := uuid.Parse(conversation)
 		if err != nil {
@@ -135,6 +145,7 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 		if err != nil {
 			return Caller{}, "", fmt.Errorf("look up a member: %w", err)
 		}
+		by.started = there.MemberID
 		if !there.Archived {
 			by.Conversation, by.Member = id, there.MemberID
 			return by, "", nil
@@ -142,6 +153,9 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 	}
 	if by.Member, err = q.MainMember(ctx, one.ID); err != nil {
 		return Caller{}, "", fmt.Errorf("the main conversation of agent %s: %w", one.ID, err)
+	}
+	if by.started == uuid.Nil {
+		by.started = by.Member
 	}
 	return by, "", nil
 }

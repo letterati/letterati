@@ -48,7 +48,7 @@ func newBench(t *testing.T) *bench {
 func (b *bench) answer() {
 	log := slog.New(slog.NewTextHandler(b.Log, nil))
 	b.tools = spacetools.New(spacetools.Options{Pool: b.Pool, Clock: clock.Real{}, Log: log, Bell: b.Bell, Spaces: b.Manager})
-	b.commands = command.New(command.Options{Pool: b.Pool, Spaces: b.Manager})
+	b.commands = command.New(command.Options{Pool: b.Pool, Clock: clock.Real{}, Bell: b.Bell, Spaces: b.Manager})
 }
 
 func (b *bench) exec(query string, args ...any) {

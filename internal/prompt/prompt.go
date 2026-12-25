@@ -228,6 +228,8 @@ type words struct {
 	IM        events.IM
 	Platforms []im.Platform
 	Route     im.Route
+	// Program is what a program told the agent.
+	Program events.Program
 	// Rebuilt is the Space that is a new container.
 	Rebuilt events.Rebuilt
 	// Changed is what the user changed about the agent.
@@ -500,6 +502,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			w.There = v.Time(e.At, w.Due.Zone)
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("reminder_due", w)}, nil
+	}
+	if e.Kind == events.KindProgram {
+		if err := e.Decode(&w.Program); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("program", w)}, nil
 	}
 	if e.Kind == events.KindIM {
 		if err := e.Decode(&w.IM); err != nil {

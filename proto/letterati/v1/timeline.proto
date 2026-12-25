@@ -157,6 +157,8 @@ enum Occasion {
   OCCASION_RESUMED = 14;
   // The user came to say goodbye.
   OCCASION_GOODBYE = 15;
+  // A program in a Space told it something.
+  OCCASION_PROGRAM = 17;
 }
 
 message TimelineHeard {

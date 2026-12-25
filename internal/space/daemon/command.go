@@ -82,7 +82,9 @@ func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + 
 // Each has a line there and a text of its own, help_<name>, in internal/prompt/help.
 // One that asks the core (cli.ask) has somebody there who answers to the same name
 // (internal/command).
-var subcommands = []subcommand{}
+var subcommands = []subcommand{
+	{"event", (*cli).event},
+}
 
 type subcommand struct {
 	name string
@@ -201,7 +203,7 @@ type about struct {
 func (c *cli) say(name string) string { return c.sayOf(name, "") }
 
 func (c *cli) sayOf(name, detail string) string {
-	return help.Say(c.Language, name, about{Path: c.l.command(), Agent: c.Agent, Name: c.name, Detail: detail})
+	return help.Say(c.Language, name, about{Path: c.l.command(), Agent: c.Agent, Name: c.name, Detail: detail, MaxEvent: MaxEvent >> 10, MaxWaiting: MaxWaiting})
 }
 
 func (c *cli) print(to io.Writer, text string) { fmt.Fprintln(to, strings.TrimRight(text, "\n")) }

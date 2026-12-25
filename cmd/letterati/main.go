@@ -215,7 +215,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: attached,
 		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity(), "pi": driver.Pi()},
 	})
-	command.New(command.Options{Pool: pool, Spaces: spaces})
+	command.New(command.Options{Pool: pool, Clock: clk, Bell: ring, Spaces: spaces})
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
 	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Target: providers.HearingTarget})

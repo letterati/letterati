@@ -263,8 +263,9 @@ WHERE l.id = @id;
 
 -- name: AgentsIn :many
 -- Who may use a Space, with what they go by there.
-SELECT p.id, p.name, COALESCE(a.handle, '')::text AS handle, a.language, a.main_conversation_id, (a.goodbye_at IS NOT NULL)::boolean AS parting
+SELECT p.id, p.name, COALESCE(a.handle, '')::text AS handle, a.language, a.main_conversation_id, (a.goodbye_at IS NOT NULL)::boolean AS parting, s.name AS space
 FROM space_grants g
+JOIN spaces s ON s.id = g.space_id
 JOIN agents a ON a.person_id = g.agent_id
 JOIN persons p ON p.id = g.agent_id
 WHERE g.space_id = @space_id

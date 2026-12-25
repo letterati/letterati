@@ -521,6 +521,15 @@ func Reminded(ctx context.Context, tx pgx.Tx, member uuid.UUID, r events.Reminde
 	})
 }
 
+// FromProgram tells an agent what a program said that it started as a member, as
+// Reminded does of a reminder.
+func FromProgram(ctx context.Context, tx pgx.Tx, member uuid.UUID, request string, p events.Program, at, now time.Time) error {
+	return alone(ctx, tx, member, true, false, now, func(_ uuid.UUID, room string) events.New {
+		p.Room = room
+		return events.New{RequestID: request, Kind: events.KindProgram, Payload: p, At: at}
+	})
+}
+
 // About tells an agent of its messaging accounts, in its main conversation. It
 // is no reason to wake.
 func About(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, m events.IM, now time.Time) error {
@@ -639,7 +648,7 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID) error {
 	}
 	var due time.Time
 	for _, r := range reasons {
-		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand || r.Kind == events.KindReminder {
+		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand || r.Kind == events.KindReminder || r.Kind == events.KindProgram {
 			return nil // it has a time of its own already
 		}
 		wait, err := slowness(ctx, tx, *r.ConversationID, r.ID)

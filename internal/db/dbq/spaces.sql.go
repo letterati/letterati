@@ -27,8 +27,9 @@ func (q *Queries) AbandonProcess(ctx context.Context, arg AbandonProcessParams) 
 }
 
 const agentsIn = `-- name: AgentsIn :many
-SELECT p.id, p.name, COALESCE(a.handle, '')::text AS handle, a.language, a.main_conversation_id, (a.goodbye_at IS NOT NULL)::boolean AS parting
+SELECT p.id, p.name, COALESCE(a.handle, '')::text AS handle, a.language, a.main_conversation_id, (a.goodbye_at IS NOT NULL)::boolean AS parting, s.name AS space
 FROM space_grants g
+JOIN spaces s ON s.id = g.space_id
 JOIN agents a ON a.person_id = g.agent_id
 JOIN persons p ON p.id = g.agent_id
 WHERE g.space_id = $1
@@ -42,6 +43,7 @@ type AgentsInRow struct {
 	Language           string
 	MainConversationID uuid.UUID
 	Parting            bool
+	Space              string
 }
 
 // Who may use a Space, with what they go by there.
@@ -61,6 +63,7 @@ func (q *Queries) AgentsIn(ctx context.Context, spaceID uuid.UUID) ([]AgentsInRo
 			&i.Language,
 			&i.MainConversationID,
 			&i.Parting,
+			&i.Space,
 		); err != nil {
 			return nil, err
 		}

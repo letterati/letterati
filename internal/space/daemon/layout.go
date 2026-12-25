@@ -73,7 +73,7 @@ func (l layout) daemonRecord() string { return filepath.Join(l.run(), "daemon.js
 func (l layout) spaceIDFile() string { return filepath.Join(l.root, "space-id") }
 
 func (l layout) make() error {
-	for _, dir := range []string{l.root, l.bin(), l.run(), l.processes(), l.given()} {
+	for _, dir := range []string{l.root, l.bin(), l.run(), l.processes(), l.given(), l.events()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
