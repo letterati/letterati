@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/clock"
@@ -20,6 +21,7 @@ import (
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/spacetest"
 	"github.com/letterati/letterati/internal/spacetools"
+	mcpv1 "github.com/letterati/letterati/rpc/letterati/space/mcp/v1"
 )
 
 // bench is a machine, with agents that may use it and others.
@@ -116,6 +118,17 @@ print $s "POST /letterati.space.mcp.v1.CallService/Ask HTTP/1.1\r\nHost: space\r
 local $/; my $r = <$s>; $r =~ s/.*?\r\n\r\n//s; print $r'`, body)
 }
 
+// answer is the outcome and the text of what ask printed. How protobuf spaces its JSON
+// differs from one build to another.
+func answer(t *testing.T, printed string) string {
+	t.Helper()
+	var a mcpv1.AskResponse
+	if err := protojson.Unmarshal([]byte(printed), &a); err != nil {
+		t.Fatalf("%v: %s", err, printed)
+	}
+	return a.GetOutcome().String() + ": " + a.GetText()
+}
+
 func TestWhoAsks(t *testing.T) {
 	b := newBench(t)
 	ada, kim, eve := b.somebody("Ada", "ada-1"), b.somebody("Kim", ""), b.somebody("Eve", "")
@@ -146,7 +159,7 @@ func TestWhoAsks(t *testing.T) {
 		t.Helper()
 		for _, r := range rows {
 			got = command.Caller{}
-			out := b.Machine.Root("export HOME=~" + b.Machine.User + "\n" + ask(r.agent, r.conversation, r.subcommand))
+			out := answer(t, b.Machine.Root("export HOME=~"+b.Machine.User+"\n"+ask(r.agent, r.conversation, r.subcommand)))
 			if !strings.Contains(out, r.says) || got.Agent != r.who || got.Member != r.member || r.who != uuid.Nil && got.Space != b.ID {
 				t.Errorf("%q in %q for %s: %s, by %+v", r.agent, r.conversation, r.subcommand, out, got)
 			}
@@ -157,7 +170,7 @@ func TestWhoAsks(t *testing.T) {
 			}
 		}
 	}
-	const done = `{"outcome":"OUTCOME_DONE","text":"Seen."}`
+	const done, unknown = "OUTCOME_DONE: Seen.", "OUTCOME_UNSPECIFIED: "
 	check(
 		row{"", "", "look", done, ada.ID, ada.Member},
 		row{"ada-1", "", "look", done, ada.ID, ada.Member},
@@ -170,8 +183,8 @@ func TestWhoAsks(t *testing.T) {
 		row{"Nobody", "", "look", "is no agent that may use this Space", uuid.Nil, uuid.Nil},
 		row{ada.ID.String(), "", "look", "is no agent that may use this Space", uuid.Nil, uuid.Nil},
 		row{"", "", "dance", "does not know the subcommand", uuid.Nil, uuid.Nil},
-		row{"", "", "fail", "{}", uuid.Nil, uuid.Nil},
-		row{"", "", "panic", "{}", uuid.Nil, uuid.Nil},
+		row{"", "", "fail", unknown, uuid.Nil, uuid.Nil},
+		row{"", "", "panic", unknown, uuid.Nil, uuid.Nil},
 	)
 	b.Give(b.ID, kim.ID, space.Authorized)
 	check(
