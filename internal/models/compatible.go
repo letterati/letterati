@@ -82,9 +82,11 @@ func (s *Service) ConnectCompatible(ctx context.Context, c Compatible) (string, 
 //
 // It also writes down how much the model takes by the provider's list, and refuses
 // one that takes too little by that, unless the user has said that it takes more.
-// Whoever chooses a model tries it first, so this is there with every choice.
+// Whoever chooses a model tries it first, so this is there with every choice, and
+// what kept the model from being asked until now is forgotten with it.
 func (s *Service) Try(ctx context.Context, t llm.Target) error {
 	if !llm.IsCompatible(t.Provider) {
+		s.Outages.Worked(t)
 		return nil
 	}
 	access, err := s.Access(ctx, t.Provider)
@@ -111,6 +113,7 @@ func (s *Service) Try(ctx context.Context, t llm.Target) error {
 			return err
 		}
 	}
+	s.Outages.Worked(t)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tried[t] = true
@@ -124,6 +127,7 @@ func (s *Service) Tried(ctx context.Context, t llm.Target) error {
 	well := s.tried[t]
 	s.mu.Unlock()
 	if well {
+		s.Outages.Worked(t)
 		return nil
 	}
 	return s.Try(ctx, t)

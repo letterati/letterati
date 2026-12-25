@@ -4,6 +4,7 @@ package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/conversations.proto";
+import "letterati/v1/models.proto";
 
 // TimelineService shows what an agent went through: what it heard, thought, did
 // and said. Nobody changes that, and the agent is not told that somebody looks.
@@ -181,6 +182,16 @@ message ModelCall {
   optional int64 input_tokens = 4;
   optional int64 output_tokens = 5;
   optional int64 cached_tokens = 6;
+  // The model it answered for, if it was a backup.
+  AbsentModel for = 7;
+}
+
+message AbsentModel {
+  // Both are empty when no model was chosen.
+  string provider = 1;
+  string model = 2;
+  // Why it did not answer itself.
+  ModelProblem.Kind why = 3;
 }
 
 // TimelineStep is one answer of a model.

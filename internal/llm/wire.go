@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -165,6 +166,7 @@ var errCut = fmt.Errorf("the stream ended before the reply did: %w", io.ErrUnexp
 type wireError struct {
 	status                        int
 	typ, code, message, requestID string
+	retryAfter                    time.Duration
 }
 
 func (e *wireError) Error() string {
@@ -186,7 +188,8 @@ type errorObject struct {
 	Code    json.RawMessage `json:"code"`
 	Status  string          `json:"status"`
 	Details []struct {
-		Reason string `json:"reason"`
+		Reason     string `json:"reason"`
+		RetryDelay string `json:"retryDelay"`
 	} `json:"details"`
 	Metadata struct {
 		ErrorType string `json:"error_type"`
@@ -223,12 +226,12 @@ func decodeError(status int, h http.Header, body []byte) *wireError {
 	}
 	e := &wireError{
 		status: status, message: o.Message, requestID: cmp.Or(requestID(h), b.RequestID),
-		typ: cmp.Or(o.Metadata.ErrorType, o.Type, o.Status), code: plain(o.Code),
+		typ: cmp.Or(o.Metadata.ErrorType, o.Type, o.Status), code: plain(o.Code), retryAfter: retryAfter(h),
 	}
-	for _, d := range o.Details {
-		if d.Reason != "" {
-			e.code = d.Reason
-			break
+	for _, d := range slices.Backward(o.Details) {
+		e.code = cmp.Or(d.Reason, e.code)
+		if wait, err := time.ParseDuration(d.RetryDelay); err == nil {
+			e.retryAfter = max(wait, e.retryAfter) // Google says it here, and in no header
 		}
 	}
 	if e.message == "" {
@@ -256,10 +259,29 @@ func requestID(h http.Header) string {
 	return cmp.Or(h.Get("x-request-id"), h.Get("x-oai-request-id"), h.Get("request-id"), h.Get("x-generation-id"))
 }
 
+// longestWait is more than any provider asks for: an allowance is given anew after a
+// week at the latest.
+const longestWait = 7 * 24 * time.Hour
+
+// retryAfter is how long a provider wants to be left alone, which it says in seconds
+// or as a time by its own clock.
+func retryAfter(h http.Header) time.Duration {
+	said := h.Get("Retry-After")
+	if n, err := strconv.ParseFloat(said, 64); err == nil && n > 0 {
+		return time.Duration(min(n, longestWait.Seconds()) * float64(time.Second))
+	}
+	until, err := http.ParseTime(said)
+	now, err2 := http.ParseTime(h.Get("Date"))
+	if err != nil || err2 != nil {
+		return 0
+	}
+	return min(max(until.Sub(now), 0), longestWait)
+}
+
 // The providers' names for failures that matter to the fallback policy. An
 // error inside a stream often has nothing else to tell it by.
 var (
-	authCodes = []string{"invalid_api_key", "authentication_error", "authentication", "UNAUTHENTICATED"}
+	authCodes = []string{"invalid_api_key", "authentication_error", "authentication", "UNAUTHENTICATED", "permission_error", "PERMISSION_DENIED"}
 	rateCodes = []string{"rate_limit_exceeded", "rate_limit_error", "slow_down", "RATE_LIMIT_EXCEEDED", "RESOURCE_EXHAUSTED"}
 	downCodes = []string{
 		"server_error", "server_is_overloaded", "api_error", "timeout_error", "overloaded_error",
@@ -301,7 +323,7 @@ func classify(provider string, err error) error {
 	text := err.Error()
 	var names []string
 	if we, ok := errors.AsType[*wireError](err); ok {
-		e.Status, e.Code, e.RequestID = we.status, we.code, we.requestID
+		e.Status, e.Code, e.RequestID, e.RetryAfter = we.status, we.code, we.requestID, we.retryAfter
 		names = []string{we.typ, we.code}
 		text += " " + we.typ + " " + we.code
 	}
@@ -323,11 +345,34 @@ func classify(provider string, err error) error {
 	case e.Status >= 500 || is(downCodes):
 		e.Kind = KindUnavailable
 	case e.Status >= 400:
-		e.Kind = KindBadRequest
+		e.Kind = refusal(provider, e.Status, text)
 	case isNetwork(err):
 		e.Kind = KindUnavailable
 	}
 	return e
+}
+
+// refusal tells a request that is refused for what it is from one that this model
+// cannot be asked at all. There is no common way to say the latter.
+func refusal(provider string, status int, text string) ErrorKind {
+	text = strings.ToLower(text)
+	switch {
+	case strings.Contains(text, "support tool"): // Ollama's, and OpenRouter's with a 404
+		return KindNoTools
+	case strings.Contains(text, "support image"): // so does OpenRouter with this
+		return KindBadRequest
+	case namesNoModel(text), status == http.StatusNotFound && IsCompatible(provider):
+		return KindNoModel
+	}
+	return KindBadRequest
+}
+
+// namesNoModel reports whether an error, in small letters, says that there is no
+// such model. That it is not found is not enough: other things are not found too.
+func namesNoModel(text string) bool {
+	return strings.Contains(text, "no endpoints found") || strings.Contains(text, "model") &&
+		slices.ContainsFunc([]string{"not found", "not_found", "not exist", "no such model", "unknown model", "invalid model", "not a valid model"},
+			func(s string) bool { return strings.Contains(text, s) })
 }
 
 func isNetwork(err error) bool {

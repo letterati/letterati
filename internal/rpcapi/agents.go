@@ -22,7 +22,8 @@ import (
 
 type agentService struct{ Options }
 
-func (o Options) agent(a agents.Agent) *letterativ1.Agent {
+// agent is one as a page knows it. own are its backups, if it has a list of its own.
+func (o Options) agent(a agents.Agent, own []llm.Target) *letterativ1.Agent {
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
 		UserName: a.UserName, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
@@ -45,8 +46,20 @@ func (o Options) agent(a agents.Agent) *letterativ1.Agent {
 	if !a.GoodbyeAt.IsZero() {
 		out.GoodbyeAt = timestamppb.New(a.GoodbyeAt)
 	}
-	out.Problem = problem(a.Problem)
+	if a.OwnBackups {
+		out.Backups = backupsOf(own)
+	}
+	out.Problem, out.StandIn = problem(a.Problem), o.standIn(a.StandIn)
 	return out
+}
+
+// standIn is who answers for a model; nil when nobody does, or when that should be well
+// again by now.
+func (o Options) standIn(in *agents.StandIn) *letterativ1.StandIn {
+	if in == nil || !in.Until.IsZero() && !in.Until.After(o.Clock.Now()) {
+		return nil
+	}
+	return &letterativ1.StandIn{Provider: in.Provider, Model: in.Model, For: in.For, Problem: problem(&in.Problem)}
 }
 
 func problem(p *agents.Problem) *letterativ1.ModelProblem {

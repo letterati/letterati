@@ -55,8 +55,11 @@ type wake struct {
 	// mark is the last event that ended the member's work in its conversation
 	// before this wake. One after it ends this.
 	mark int64
-	// model is the one it thinks with, as target last found it.
-	model llm.Target
+	// model is the one it thinks with now, and main the one it should: serve sees to
+	// both. served is the one that answered last in this wake, and absent why that was
+	// not main.
+	model, main, served llm.Target
+	absent              *llm.Error
 	// tried says that a summary was asked for in vain; once in a wake is
 	// enough.
 	tried bool
@@ -86,7 +89,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		}
 	}
 	if r.Searcher != nil {
-		searcher, err := r.Searcher(ctx, a.ID)
+		searcher, _, err := r.Searcher(ctx, a.ID)
 		if err != nil {
 			return err
 		}
@@ -97,9 +100,12 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	}
 	w.tools = w.definitions()
 
-	if _, err := w.target(); err != nil {
+	// What it has to do may be no more than to come to its end.
+	line, err := r.Line(ctx, a.ID)
+	if err != nil {
 		return err
 	}
+	w.model = line[0]
 	if err := w.look(); err != nil {
 		return err
 	}
@@ -111,10 +117,16 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		if w.nap() < 0 { // nobody waits for the end of one
 			r.working(member)
 		}
-		if err := w.fit(); err != nil {
+		var step int64
+		var s timeline.Step
+		err := w.serve(func() error {
+			if err := w.fit(); err != nil {
+				return err
+			}
+			var err error
+			step, s, err = w.think(cuts)
 			return err
-		}
-		step, s, err := w.think(cuts)
+		})
 		if err != nil {
 			return err
 		}
@@ -360,13 +372,8 @@ func (w *wake) generate(ctx context.Context, t llm.Target, req llm.Request) (llm
 
 // ask makes one model call that shows items. It writes nothing down.
 func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
-	target, err := w.target()
-	if err != nil {
-		return answer{}, err
-	}
-	if target.Provider == "" {
-		return answer{}, &llm.Error{Kind: llm.KindNotConnected}
-	}
+	target := w.model
+	w.use(target) // the context may be another one since
 	began := w.r.Clock.Now()
 	// Only for something new. After the result of a call the agent takes the
 	// note for something said to it, and speaks again.
@@ -403,21 +410,16 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	return answer{Result: res, target: target, note: note, took: w.r.Clock.Now().Sub(began)}, err
 }
 
-// target is the model the agent thinks with now. The voice learns whether that
-// sees pictures.
-func (w *wake) target() (llm.Target, error) {
-	t, err := w.r.Target(w.ctx, w.agent.ID)
+// use has the agent think with a model from now on. The voice learns whether that sees
+// pictures in the context in use.
+func (w *wake) use(t llm.Target) {
 	w.model = t
-	if err != nil || t.Provider == "" {
-		return t, err
-	}
 	w.r.mu.Lock()
 	w.voice.Blind = w.r.blind[blindness{w.now.ID, t.String()}]
 	w.r.mu.Unlock()
 	if !w.voice.Blind && w.r.Sees != nil {
 		w.voice.Blind = !w.r.Sees(w.ctx, t)
 	}
-	return t, nil
 }
 
 func (r *Runner) blinded(context uuid.UUID, t llm.Target) {
@@ -532,7 +534,7 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 		return 0, timeline.Step{}, err
 	}
 	s := timeline.Step{
-		Provider: res.target.Provider, Model: res.target.Model, Text: res.Text, Reasoning: res.Reasoning, Calls: res.ToolCalls,
+		Provider: res.target.Provider, Model: res.target.Model, For: w.insteadOf(), Text: res.Text, Reasoning: res.Reasoning, Calls: res.ToolCalls,
 		Cut: res.Truncated, Now: res.note, Usage: res.Usage, TookMS: res.took.Milliseconds(),
 	}
 	if s.Cut {
@@ -564,6 +566,9 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 			if err := reminders.Preset(w.ctx, tx, w.agent.ID, w.agent.Member, now, now); err != nil {
 				return err
 			}
+		}
+		if err := w.tellStandIn(tx); err != nil {
+			return err
 		}
 		_, err = dbq.New(tx).ClearProblem(w.ctx, w.agent.Member)
 		return err

@@ -45,7 +45,7 @@ Agent 会在那里重新得到容器，里面是空的；容器里的东西和�
 
 ## 模型
 
-写第一封信时就能连接，也可以到“设置 → 管理后台 → 模型”里连接：可以用 ChatGPT 订阅，可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥，也可以填地址连接任何兼容 OpenAI Chat Completions API 的服务，比如 Ollama、vLLM 或 DeepSeek。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。只要有来自 ChatGPT、OpenAI、Gemini 或 OpenRouter 的模型，Agent 不需要 Space 也能搜索网页：用你在同一页“搜索”里选的模型，没有选就用它自己对话的那个。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
+写第一封信时就能连接，也可以到“设置 → 管理后台 → 模型”里连接：可以用 ChatGPT 订阅，可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥，也可以填地址连接任何兼容 OpenAI Chat Completions API 的服务，比如 Ollama、vLLM 或 DeepSeek。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。只要有来自 ChatGPT、OpenAI、Gemini 或 OpenRouter 的模型，Agent 不需要 Space 也能搜索网页：用你在同一页“搜索”里选的模型，没有选就用它自己对话的那个。在“备用模型”里可以按顺序列出最多五个别的模型。Agent 的模型连不上、密钥失效或额度用完时，就由下一个接着对话，内容也会发给它的服务商；没有列出的，永远收不到。在管理后台 Agent 的页面上，可以给它单独列，也可以不用备用。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
 
 ## 文件
 

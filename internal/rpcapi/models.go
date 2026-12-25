@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/chatgpt"
 	"github.com/letterati/letterati/internal/llm"
@@ -53,7 +55,54 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 			res.Usages = append(res.Usages, &letterativ1.Usage{Id: usage, Provider: t.Provider, Model: t.Model})
 		}
 	}
+	backups, err := s.Models.Backups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res.Backups = backupsOf(backups.Common)
+	for _, o := range s.Models.Outages.List() {
+		one := &letterativ1.ModelOutage{Problem: modelProblem(o.Err), Model: o.Model}
+		if o.Until.After(s.Clock.Now()) {
+			one.Until = timestamppb.New(o.Until)
+		}
+		res.Outages = append(res.Outages, one)
+	}
 	return connect.NewResponse(res), nil
+}
+
+func backupsOf(list []llm.Target) *letterativ1.Backups {
+	out := &letterativ1.Backups{}
+	for _, t := range list {
+		out.Models = append(out.Models, &letterativ1.Backup{Provider: t.Provider, Model: t.Model})
+	}
+	return out
+}
+
+func (s *modelService) SetBackups(ctx context.Context, req *connect.Request[letterativ1.SetBackupsRequest]) (*connect.Response[letterativ1.SetBackupsResponse], error) {
+	var agent *uuid.UUID
+	if req.Msg.AgentId != nil {
+		id, err := uuid.Parse(req.Msg.GetAgentId())
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		agent = &id
+	}
+	var err error
+	if agent != nil && req.Msg.Backups == nil {
+		err = s.Models.ShareBackups(ctx, *agent)
+	} else {
+		var list []llm.Target
+		for _, b := range req.Msg.GetBackups().GetModels() {
+			list = append(list, llm.Target{Provider: b.GetProvider(), Model: b.GetModel()})
+		}
+		err = s.Models.SetBackups(ctx, agent, list)
+	}
+	if err != nil {
+		return nil, modelError(err)
+	}
+	s.Bell.Ring()
+	s.tryAgain(ctx)
+	return connect.NewResponse(&letterativ1.SetBackupsResponse{}), nil
 }
 
 func provider(p models.Provider) *letterativ1.Provider {
@@ -97,10 +146,9 @@ func (s *modelService) FinishChatGPTLogin(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&letterativ1.FinishChatGPTLoginResponse{}), nil
 }
 
-// tryAgain has the agents that failed try again: what kept them from going on
-// may have been the model.
+// tryAgain has the agents go on with the models as they are now.
 func (o Options) tryAgain(ctx context.Context) {
-	if err := o.Agents.TryAgain(ctx); err != nil {
+	if err := o.Agents.ModelsChanged(ctx); err != nil {
 		o.Log.Error("try again with the model as it is now", "err", err) // they will on their own
 	}
 }
@@ -210,7 +258,7 @@ func modelError(err error) error {
 		}
 		return out
 	}
-	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) {
+	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrBackups) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, chatgpt.ErrNotCallback) {

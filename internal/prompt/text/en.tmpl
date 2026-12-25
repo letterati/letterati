@@ -363,7 +363,7 @@ Pages:
 {{- range $i, $s := .Found.Sources}}
 {{add $i 1}}. {{if .Title}}{{plain .Title}} {{end}}{{.URL}}{{end}}{{end}}{{end}}
 {{define "web_search_failed"}}Nothing came of this search. {{template "search_problem" .Found}}{{if .Found.Detail}} Its provider says: “{{plain .Found.Detail}}”.{{end}}{{if ne .Found.Problem "none"}} No other model was asked instead.{{end}} Do not act as if you had found something.{{end}}
-{{define "search_problem"}}{{if eq .Problem "none"}}No model that can search is connected any more.{{else if eq .Problem "late"}}{{.Model}} did not finish within {{.Minutes}} minutes. A narrower question may help.
+{{define "search_problem"}}{{if eq .Problem "none"}}There is no model that can search at the moment.{{else if eq .Problem "late"}}{{.Model}} did not finish within {{.Minutes}} minutes. A narrower question may help.
 {{- else if eq .Problem "empty"}}{{.Model}} answered with nothing. Another way to put the question may help.
 {{- else if eq .Problem "not_connected"}}The provider of {{.Model}} is not connected any more. Only the user can change that, under Administration → Models.
 {{- else if eq .Problem "auth"}}The provider of {{.Model}} did not accept the key or the login. Only the user can change that, under Administration → Models.

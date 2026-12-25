@@ -53,6 +53,8 @@ const (
 	ModelServiceListProviderModelsProcedure = "/letterati.v1.ModelService/ListProviderModels"
 	// ModelServiceSetUsageProcedure is the fully-qualified name of the ModelService's SetUsage RPC.
 	ModelServiceSetUsageProcedure = "/letterati.v1.ModelService/SetUsage"
+	// ModelServiceSetBackupsProcedure is the fully-qualified name of the ModelService's SetBackups RPC.
+	ModelServiceSetBackupsProcedure = "/letterati.v1.ModelService/SetBackups"
 	// ModelServiceTryModelProcedure is the fully-qualified name of the ModelService's TryModel RPC.
 	ModelServiceTryModelProcedure = "/letterati.v1.ModelService/TryModel"
 	// ModelServiceSetModelLengthProcedure is the fully-qualified name of the ModelService's
@@ -87,7 +89,12 @@ type ModelServiceClient interface {
 	// be loaded. A usage "search" without a provider and a model chooses none for
 	// that.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
-	// TryModel does the same for a model that is chosen later on.
+	// SetBackups sets the models that are asked when the one an agent talks with
+	// cannot be, in their order. One that is new to the list is tried as in SetUsage.
+	// It fails with InvalidArgument and no ModelProblem for more than five, or for one
+	// that is there twice.
+	SetBackups(context.Context, *connect.Request[v1.SetBackupsRequest]) (*connect.Response[v1.SetBackupsResponse], error)
+	// TryModel tries one as SetUsage does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
 	// SetModelLength says how much a compatible provider's model takes, or takes
 	// that back. It fails with InvalidArgument and no ModelProblem for a length that
@@ -154,6 +161,12 @@ func NewModelServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(modelServiceMethods.ByName("SetUsage")),
 			connect.WithClientOptions(opts...),
 		),
+		setBackups: connect.NewClient[v1.SetBackupsRequest, v1.SetBackupsResponse](
+			httpClient,
+			baseURL+ModelServiceSetBackupsProcedure,
+			connect.WithSchema(modelServiceMethods.ByName("SetBackups")),
+			connect.WithClientOptions(opts...),
+		),
 		tryModel: connect.NewClient[v1.TryModelRequest, v1.TryModelResponse](
 			httpClient,
 			baseURL+ModelServiceTryModelProcedure,
@@ -179,6 +192,7 @@ type modelServiceClient struct {
 	disconnect         *connect.Client[v1.DisconnectRequest, v1.DisconnectResponse]
 	listProviderModels *connect.Client[v1.ListProviderModelsRequest, v1.ListProviderModelsResponse]
 	setUsage           *connect.Client[v1.SetUsageRequest, v1.SetUsageResponse]
+	setBackups         *connect.Client[v1.SetBackupsRequest, v1.SetBackupsResponse]
 	tryModel           *connect.Client[v1.TryModelRequest, v1.TryModelResponse]
 	setModelLength     *connect.Client[v1.SetModelLengthRequest, v1.SetModelLengthResponse]
 }
@@ -223,6 +237,11 @@ func (c *modelServiceClient) SetUsage(ctx context.Context, req *connect.Request[
 	return c.setUsage.CallUnary(ctx, req)
 }
 
+// SetBackups calls letterati.v1.ModelService.SetBackups.
+func (c *modelServiceClient) SetBackups(ctx context.Context, req *connect.Request[v1.SetBackupsRequest]) (*connect.Response[v1.SetBackupsResponse], error) {
+	return c.setBackups.CallUnary(ctx, req)
+}
+
 // TryModel calls letterati.v1.ModelService.TryModel.
 func (c *modelServiceClient) TryModel(ctx context.Context, req *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error) {
 	return c.tryModel.CallUnary(ctx, req)
@@ -260,7 +279,12 @@ type ModelServiceHandler interface {
 	// be loaded. A usage "search" without a provider and a model chooses none for
 	// that.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
-	// TryModel does the same for a model that is chosen later on.
+	// SetBackups sets the models that are asked when the one an agent talks with
+	// cannot be, in their order. One that is new to the list is tried as in SetUsage.
+	// It fails with InvalidArgument and no ModelProblem for more than five, or for one
+	// that is there twice.
+	SetBackups(context.Context, *connect.Request[v1.SetBackupsRequest]) (*connect.Response[v1.SetBackupsResponse], error)
+	// TryModel tries one as SetUsage does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
 	// SetModelLength says how much a compatible provider's model takes, or takes
 	// that back. It fails with InvalidArgument and no ModelProblem for a length that
@@ -323,6 +347,12 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(modelServiceMethods.ByName("SetUsage")),
 		connect.WithHandlerOptions(opts...),
 	)
+	modelServiceSetBackupsHandler := connect.NewUnaryHandler(
+		ModelServiceSetBackupsProcedure,
+		svc.SetBackups,
+		connect.WithSchema(modelServiceMethods.ByName("SetBackups")),
+		connect.WithHandlerOptions(opts...),
+	)
 	modelServiceTryModelHandler := connect.NewUnaryHandler(
 		ModelServiceTryModelProcedure,
 		svc.TryModel,
@@ -353,6 +383,8 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 			modelServiceListProviderModelsHandler.ServeHTTP(w, r)
 		case ModelServiceSetUsageProcedure:
 			modelServiceSetUsageHandler.ServeHTTP(w, r)
+		case ModelServiceSetBackupsProcedure:
+			modelServiceSetBackupsHandler.ServeHTTP(w, r)
 		case ModelServiceTryModelProcedure:
 			modelServiceTryModelHandler.ServeHTTP(w, r)
 		case ModelServiceSetModelLengthProcedure:
@@ -396,6 +428,10 @@ func (UnimplementedModelServiceHandler) ListProviderModels(context.Context, *con
 
 func (UnimplementedModelServiceHandler) SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.SetUsage is not implemented"))
+}
+
+func (UnimplementedModelServiceHandler) SetBackups(context.Context, *connect.Request[v1.SetBackupsRequest]) (*connect.Response[v1.SetBackupsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.SetBackups is not implemented"))
 }
 
 func (UnimplementedModelServiceHandler) TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error) {

@@ -1,3 +1,4 @@
+import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { ConnectError, createClient } from "@connectrpc/connect"
 import { QueryClient, useMutation, useQueries, useQuery } from "@tanstack/react-query"
 
@@ -5,6 +6,7 @@ import { transport } from "@/lib/core"
 import { m } from "@/paraglide/messages"
 import { getLocale } from "@/paraglide/runtime"
 import {
+  type Backup,
   type GetModelsResponse,
   type ModelProblem,
   ModelProblem_Kind,
@@ -52,11 +54,11 @@ export const providerName = (id: string) =>
 /** A number of tokens, for people. */
 export const written = (tokens: number) => tokens.toLocaleString(getLocale())
 
-export const useModels = (options?: { poll: boolean }) =>
+export const useModels = (options?: { every?: number }) =>
   useQuery({
     queryKey: settings,
     queryFn: ({ signal }) => api.getModels({}, { signal }),
-    refetchInterval: options?.poll ? 2_000 : false,
+    refetchInterval: options?.every ?? false,
   })
 
 export interface Model {
@@ -84,6 +86,54 @@ export const chooseChat = (to: Model) =>
  * if it can. */
 export const chooseSearch = (to?: { provider: string; model: string }) =>
   api.setUsage({ usage: { id: "search", ...to } })
+
+/** Which model of which provider: all there is to know of one in use. */
+export type Target = Pick<Backup, "provider" | "model">
+
+export const same = (a?: Target, b?: Target) => a?.provider === b?.provider && a?.model === b?.model
+
+/** How many may stand behind the one that is asked first. The core takes no more. */
+export const mostBackups = 5
+
+/** Sets the backups of all agents. */
+export const setBackups = (models: Target[]) => api.setBackups({ backups: { models } })
+
+export interface Trouble {
+  kind: ModelProblem_Kind
+  /** Whether it lasts until the user does something about it. */
+  stuck: boolean
+  /** When it is asked again. */
+  until?: number
+}
+
+const lasting = new Set([
+  ModelProblem_Kind.NOT_CONNECTED,
+  ModelProblem_Kind.AUTH,
+  ModelProblem_Kind.LIMIT,
+  ModelProblem_Kind.NO_MODEL,
+])
+
+/** What is wrong with a model now, as far as the core knows. What passes by itself
+ * may well be over once the time is up that it is not asked for. */
+export function troubleOf(of: Target, all: GetModelsResponse): Trouble | undefined {
+  if (!all.providers.find((p) => p.id === of.provider)?.connected)
+    return { kind: ModelProblem_Kind.NOT_CONNECTED, stuck: true }
+  const about = all.outages.filter(
+    (o) => o.problem?.provider === of.provider && (!o.model || o.model === of.model),
+  )
+  const found = about
+    .map((o) => {
+      const kind = o.problem!.kind
+      return { kind, stuck: lasting.has(kind), until: o.until && timestampMs(o.until) }
+    })
+    .filter((t) => t.stuck || t.until)
+  // What the user has to do comes before what they can only wait for.
+  return found.find((t) => t.stuck) ?? found[0]
+}
+
+/** Which of a line of models answers now: the first that is not in trouble. */
+export const servesNow = (line: Target[], all: GetModelsResponse) =>
+  line.find((of) => !troubleOf(of, all))
 
 /** Makes sure of a model that is chosen later on, as the core does when one is
  * chosen: it says why when a compatible provider's is of no use to an agent. */
@@ -139,10 +189,29 @@ export function reason(error: unknown): Reason | undefined {
   return problem && explain(problem)
 }
 
-/** Whether another model may help an agent that got no answer. A provider that
- * refuses the request itself no longer has this one, or not for such a request;
- * the rest is about the provider, whatever the model. */
-export const isAboutModel = ({ kind }: ModelProblem) => kind === ModelProblem_Kind.BAD_REQUEST
+/** Whether another model may help an agent that got no answer: this one is gone, or
+ * of no use, or refused for such a request. The rest is about the provider, whatever
+ * the model. */
+export const isAboutModel = ({ kind }: ModelProblem) =>
+  kind === ModelProblem_Kind.BAD_REQUEST ||
+  kind === ModelProblem_Kind.NO_MODEL ||
+  kind === ModelProblem_Kind.NO_TOOLS ||
+  kind === ModelProblem_Kind.TOO_SMALL
+
+/** Why a model does not answer, in as few words as go beside its name. */
+export const briefly = (kind: ModelProblem_Kind) =>
+  ({
+    [ModelProblem_Kind.UNSPECIFIED]: m.why_failed,
+    [ModelProblem_Kind.NOT_CONNECTED]: m.why_not_connected,
+    [ModelProblem_Kind.AUTH]: m.why_auth,
+    [ModelProblem_Kind.LIMIT]: m.why_limit,
+    [ModelProblem_Kind.RATE_LIMITED]: m.why_rate_limited,
+    [ModelProblem_Kind.UNAVAILABLE]: m.why_unavailable,
+    [ModelProblem_Kind.BAD_REQUEST]: m.why_failed,
+    [ModelProblem_Kind.NO_MODEL]: m.why_no_model,
+    [ModelProblem_Kind.NO_TOOLS]: m.why_no_tools,
+    [ModelProblem_Kind.TOO_SMALL]: m.why_too_small,
+  })[kind]()
 
 export function explain({
   kind,

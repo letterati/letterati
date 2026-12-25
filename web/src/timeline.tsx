@@ -20,7 +20,7 @@ import { Files } from "@/files"
 import { keptOf } from "@/lib/files"
 import { platformName } from "@/lib/im"
 import { locale } from "@/lib/look"
-import { providerName, useModels, written } from "@/lib/models"
+import { briefly, providerName, useModels, written } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import {
   at,
@@ -616,7 +616,7 @@ const count = (tokens?: bigint) => (tokens === undefined ? "—" : written(Numbe
 
 /** What one call of a model was, and what it took. */
 const Cost = ({
-  of: { provider, model, tookMs, inputTokens, cachedTokens, outputTokens },
+  of: { provider, model, tookMs, inputTokens, cachedTokens, outputTokens, for: absent },
   entry,
   children,
 }: {
@@ -631,6 +631,16 @@ const Cost = ({
     <span className="wrap-anywhere">
       {providerName(provider)} · {plain(model)}
     </span>
+    {absent && (
+      <span className="wrap-anywhere">
+        {absent.model
+          ? m.timeline_instead({
+              model: `${providerName(absent.provider)} · ${plain(absent.model)}`,
+              why: briefly(absent.why),
+            })
+          : m.timeline_none_chosen()}
+      </span>
+    )}
     <Time of={entry} />
     <span>{m.timeline_took({ time: tookMs > 0 ? took(Number(tookMs)) : "—" })}</span>
     <span>{m.timeline_input({ count: count(inputTokens) })}</span>

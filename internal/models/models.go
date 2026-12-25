@@ -67,6 +67,9 @@ type Provider struct {
 
 // Service keeps the providers and uses.
 type Service struct {
+	// Outages are which models are in trouble. Whoever asks one notes it there.
+	Outages *Outages
+
 	pool    *pgxpool.Pool
 	vault   *vault.Vault
 	chatgpt *chatgpt.Client
@@ -90,7 +93,7 @@ type Service struct {
 
 // New returns the service.
 func New(pool *pgxpool.Pool, v *vault.Vault, c clock.Clock, log *slog.Logger) *Service {
-	s := &Service{pool: pool, vault: v, chatgpt: chatgpt.New(c), clock: c, log: log, tried: map[llm.Target]bool{}}
+	s := &Service{Outages: NewOutages(c), pool: pool, vault: v, chatgpt: chatgpt.New(c), clock: c, log: log, tried: map[llm.Target]bool{}}
 	s.client = llm.NewClient(s.Access, log)
 	return s
 }
@@ -157,17 +160,19 @@ func (s *Service) connect(ctx context.Context, row dbq.PutProviderParams, access
 	if err != nil {
 		return fmt.Errorf("keep the provider: %w", err)
 	}
+	s.Outages.forget(row.ID)
 	s.log.Info("connected a provider", "provider", row.ID, "models", len(list))
 	return nil
 }
 
 // Disconnect forgets a provider's credential. The uses that relied on it have
-// no model until another is chosen, and the agents that had one of its models
-// for their own have the default again.
+// no model until another is chosen, the agents that had one of its models for their
+// own have the default again, and none of its models is a backup any more.
 func (s *Service) Disconnect(ctx context.Context, provider string) error {
 	if err := dbq.New(s.pool).DeleteProvider(ctx, provider); err != nil {
 		return fmt.Errorf("disconnect the provider: %w", err)
 	}
+	s.Outages.forget(provider)
 	s.log.Info("disconnected a provider", "provider", provider)
 	return nil
 }
@@ -215,16 +220,16 @@ func (s *Service) Target(ctx context.Context, agent uuid.UUID, usage string) (ll
 
 // SearchTarget is the model that searches the web for an agent: the one chosen for
 // that, or else the one the agent talks with, if that can. Its Provider is empty
-// when there is neither.
-func (s *Service) SearchTarget(ctx context.Context, agent uuid.UUID) (llm.Target, error) {
-	t, err := s.Target(ctx, agent, Search)
+// when there is neither. chosen tells the first from the second.
+func (s *Service) SearchTarget(ctx context.Context, agent uuid.UUID) (t llm.Target, chosen bool, err error) {
+	t, err = s.Target(ctx, agent, Search)
 	if err != nil || t.Provider != "" {
-		return t, err
+		return t, true, err
 	}
 	if t, err = s.Target(ctx, agent, Chat); err != nil || !t.Searches() {
-		return llm.Target{}, err
+		return llm.Target{}, false, err
 	}
-	return t, nil
+	return t, false, nil
 }
 
 // keepList is how long the word of OpenRouter's list counts.

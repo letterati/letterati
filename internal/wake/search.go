@@ -60,14 +60,18 @@ func (w *wake) searchWeb(c llm.ToolCall) error {
 	})
 }
 
-// find asks the model that searches for the agent, and no other when that fails. An
-// error means that the agent is stopped, or is the core's own.
+// find asks the model that searches for the agent, and no other when that fails. Where
+// none was chosen for that, it is the one the agent thinks with now, which may be a
+// backup. An error means that the agent is stopped, or is the core's own.
 func (w *wake) find(question string) (prompt.Found, error) {
-	target, err := w.r.Searcher(w.ctx, w.agent.ID)
+	target, chosen, err := w.r.Searcher(w.ctx, w.agent.ID)
 	if err != nil {
 		return prompt.Found{}, err
 	}
-	if target.Provider == "" {
+	if !chosen {
+		target = w.model
+	}
+	if target.Provider == "" || !chosen && !target.Searches() {
 		return prompt.Found{Problem: "none"}, nil
 	}
 	ctx, cancel := context.WithTimeout(w.ctx, searchTimeout)

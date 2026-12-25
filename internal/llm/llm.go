@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -236,6 +237,9 @@ func (t Target) Searches() bool {
 	return false
 }
 
+// Same reports whether both are one model, whatever else is known of it.
+func (t Target) Same(o Target) bool { return t.Provider == o.Provider && t.Model == o.Model }
+
 func (t Target) String() string { return t.Provider + ":" + t.Model }
 
 // Usage counts the tokens of one call.
@@ -297,8 +301,8 @@ const (
 	KindUnavailable ErrorKind = "unavailable"
 	// KindBadRequest means that the request itself was refused.
 	KindBadRequest ErrorKind = "bad_request"
-	// KindNoModel means that the provider has no such model, and KindNoTools
-	// that the model calls no tools. Only Client.Try tells these.
+	// KindNoModel means that the provider has no such model, or has it no more,
+	// and KindNoTools that the model calls no tools.
 	KindNoModel ErrorKind = "no_model"
 	KindNoTools ErrorKind = "no_tools"
 	// KindTooSmall means that the model takes less than an agent needs, by the
@@ -319,7 +323,10 @@ type Error struct {
 	Code string
 	// RequestID is the provider's id for the request.
 	RequestID string
-	Err       error
+	// RetryAfter is how long the provider wants to be left alone; 0 when it did
+	// not say.
+	RetryAfter time.Duration
+	Err        error
 }
 
 func (e *Error) Error() string {
@@ -344,6 +351,23 @@ func (e *Error) Unwrap() error { return e.Err }
 
 // Retryable reports whether trying the same model again may help.
 func (e *Error) Retryable() bool { return e.Kind == KindUnavailable || e.Kind == KindRateLimited }
+
+// Elsewhere reports whether another model may do what this one did not. A request
+// that is refused for what it is would be refused there too.
+func (e *Error) Elsewhere() bool { return e.Kind != KindBadRequest }
+
+// OfProvider reports whether it is the same with every model of the provider.
+func (k ErrorKind) OfProvider() bool {
+	return k == KindNotConnected || k == KindAuth || k == KindLimit
+}
+
+// Passes reports whether it may be over in a while without anybody's doing.
+func (k ErrorKind) Passes() bool {
+	return k == KindUnknown || k == KindUnavailable || k == KindRateLimited
+}
+
+// NeedsUser reports whether it stays so until the user does something about it.
+func (k ErrorKind) NeedsUser() bool { return k.OfProvider() || k == KindNoModel }
 
 // Client calls the providers, each in its own wire format.
 type Client struct {

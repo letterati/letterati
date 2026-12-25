@@ -68,6 +68,8 @@ message RoomMember {
   string working_in = 4;
   // Whether it is searching the web at the moment.
   bool searching = 5;
+  // Who answers there for its model, if that needs the user.
+  StandIn stand_in = 6;
 }
 
 message OpenRequest {

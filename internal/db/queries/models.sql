@@ -25,6 +25,26 @@ SELECT either.provider, either.model, COALESCE(l.listed, 0)::integer AS listed, 
     SELECT 2, d.provider, d.model FROM usages d WHERE d.usage = @usage
 ) AS either LEFT JOIN model_lengths l ON l.provider = either.provider AND l.model = either.model ORDER BY place LIMIT 1;
 
+-- name: BackupsOf :many
+-- An agent's own, or those of all when it has no list of its own.
+SELECT b.provider, b.model, COALESCE(l.listed, 0)::integer AS listed, COALESCE(l.said, 0)::integer AS said
+FROM backups b LEFT JOIN model_lengths l ON l.provider = b.provider AND l.model = b.model
+WHERE b.agent_id IS NOT DISTINCT FROM (SELECT a.person_id FROM agents a WHERE a.person_id = @agent_id AND a.own_backups)
+ORDER BY b.place;
+
+-- name: ListBackups :many
+-- All lists, that of all agents first.
+SELECT * FROM backups ORDER BY agent_id NULLS FIRST, place;
+
+-- name: ClearBackups :exec
+DELETE FROM backups WHERE agent_id IS NOT DISTINCT FROM sqlc.narg(agent_id)::uuid;
+
+-- name: AddBackup :exec
+INSERT INTO backups (agent_id, place, provider, model) VALUES (sqlc.narg(agent_id), @place, @provider, @model);
+
+-- name: SetOwnBackups :execrows
+UPDATE agents SET own_backups = @own WHERE person_id = @person_id;
+
 -- name: ListLengths :many
 SELECT * FROM model_lengths ORDER BY provider, model;
 

@@ -1,0 +1,54 @@
+import { create, type MessageInitShape } from "@bufbuild/protobuf"
+import { timestampFromMs } from "@bufbuild/protobuf/wkt"
+import { expect, test, vi } from "vitest"
+
+import {
+  GetModelsResponseSchema,
+  type ModelOutageSchema,
+  ModelProblem_Kind as Kind,
+} from "@rpc/letterati/v1/models_pb"
+
+vi.mock("./core", () => ({ listen: () => {}, transport: {} }))
+const { servesNow, troubleOf } = await import("./models")
+
+const swift = { provider: "openrouter", model: "swift" }
+const wren = { provider: "openrouter", model: "wren" }
+const owl = { provider: "gemini", model: "owl" }
+const lost = { provider: "lost", model: "dodo" }
+
+const known = (...outages: MessageInitShape<typeof ModelOutageSchema>[]) =>
+  create(GetModelsResponseSchema, {
+    providers: [
+      { id: "openrouter", connected: true },
+      { id: "gemini", connected: true },
+      { id: "lost", connected: false },
+    ],
+    outages,
+  })
+const outage = (kind: Kind, model: string, until?: number) => ({
+  problem: { kind, provider: "openrouter" },
+  model,
+  until: until === undefined ? undefined : timestampFromMs(until),
+})
+
+test("the first that is not in trouble is the one in use", () => {
+  expect(servesNow([swift, owl], known())).toBe(swift)
+  expect(servesNow([swift, wren, owl], known(outage(Kind.UNAVAILABLE, "swift", 5_000)))).toBe(wren)
+  expect(servesNow([swift, wren, owl], known(outage(Kind.AUTH, "", 5_000)))).toBe(owl)
+  expect(servesNow([lost], known())).toBeUndefined()
+})
+
+test("trouble with a provider is trouble with all of its models", () => {
+  const all = known(outage(Kind.LIMIT, "", 5_000))
+  expect(troubleOf(wren, all)).toEqual({ kind: Kind.LIMIT, stuck: true, until: 5_000 })
+  expect(troubleOf(owl, all)).toBeUndefined()
+  expect(troubleOf(lost, all)).toEqual({ kind: Kind.NOT_CONNECTED, stuck: true })
+})
+
+test("what passes by itself may be over once its time is up, and the rest is not", () => {
+  expect(troubleOf(swift, known(outage(Kind.RATE_LIMITED, "swift")))).toBeUndefined()
+  expect(troubleOf(swift, known(outage(Kind.NO_MODEL, "swift")))?.kind).toBe(Kind.NO_MODEL)
+  // What the user has to do is told before what they can only wait for.
+  const both = known(outage(Kind.UNAVAILABLE, "swift", 5_000), outage(Kind.AUTH, ""))
+  expect(troubleOf(swift, both)?.kind).toBe(Kind.AUTH)
+})
