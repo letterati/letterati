@@ -121,17 +121,17 @@ ORDER BY t.seq;
 
 -- name: Halts :many
 -- When the user ended whatever a member was doing, from a time on, and whether
--- that was by parting from it.
-SELECT e.occurred_at, (e.kind = 'parted')::boolean AS parted
+-- that was by pausing it.
+SELECT e.occurred_at, (e.kind = 'paused')::boolean AS paused
 FROM events e JOIN members m ON m.conversation_id = e.conversation_id
-WHERE m.id = @member_id AND e.kind IN ('stopped', 'removed', 'parted') AND e.occurred_at >= @since
-  AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind = 'parted' AND e.payload->>'agent' = m.person_id::text)
+WHERE m.id = @member_id AND e.kind IN ('stopped', 'removed', 'paused', 'parted') AND e.occurred_at >= @since
+  AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind IN ('paused', 'parted') AND e.payload->>'agent' = m.person_id::text)
 ORDER BY e.id;
 
 -- name: WakeOf :one
 -- Whether a member is still to rest, and whether it does so for now: it could not
--- go on and tries again, or the agent is dormant.
-SELECT (a.dormant_since IS NOT NULL OR m.problem IS NOT NULL AND w.due_at > @now)::boolean AS waits
+-- go on and tries again, or the agent is dormant, or is saying goodbye elsewhere.
+SELECT (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL AND m.conversation_id <> a.main_conversation_id OR m.problem IS NOT NULL AND w.due_at > @now)::boolean AS waits
 FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
 WHERE w.member_id = @member_id;
 

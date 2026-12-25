@@ -199,7 +199,7 @@ for (const [on, width] of [
     // What is between the user and the agent is not here.
     await expect(main.getByRole("link", { name: "Space" })).toHaveCount(0)
     await expect(main.getByRole("textbox")).toHaveCount(0)
-    await expect(main.getByRole("button", { name: "Part for now" })).toHaveCount(0)
+    await expect(main.getByRole("button", { name: "Pause", exact: true })).toHaveCount(0)
     if (phone) {
       await back.click()
       await expect(page).toHaveURL("/admin")

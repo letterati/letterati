@@ -4,8 +4,9 @@ import { cn } from "cn"
 import { ArrowLeft, Box, HardDrive, Server } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { useAgents } from "@/lib/agents"
+import { isParted, useAgents } from "@/lib/agents"
 import { m } from "@/paraglide/messages"
+import { Away } from "@/pausing"
 import { row, SideOf } from "@/side"
 
 const shared = [
@@ -14,8 +15,9 @@ const shared = [
   { to: "/admin/core", icon: Server, name: m.core_title },
 ] as const
 
-/** First each agent, with all that is its own, and then what is there for all
- * of them. */
+/** First each agent, with all that is its own, and then what is there for all of
+ * them. Those the user has parted from come behind the others: here one finds them
+ * again. */
 export function AdminSide() {
   const agents = useAgents()
   return (
@@ -31,13 +33,16 @@ export function AdminSide() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {!!agents?.length && (
           <Group title={m.agents_title()}>
-            {agents.map(({ id, name, hue, dormantSince }) => (
-              <Link key={id} to="/admin/agents/$agentId" params={{ agentId: id }} className={row}>
-                <Seal name={name} hue={hue} size={24} />
-                <span className="min-w-0 flex-1 truncate">{name}</span>
-                {dormantSince && (
-                  <span className="caption shrink-0 text-muted-foreground">{m.agent_parted()}</span>
-                )}
+            {[...agents.filter((a) => !isParted(a)), ...agents.filter(isParted)].map((agent) => (
+              <Link
+                key={agent.id}
+                to="/admin/agents/$agentId"
+                params={{ agentId: agent.id }}
+                className={row}
+              >
+                <Seal name={agent.name} hue={agent.hue} size={24} />
+                <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+                <Away agent={agent} />
               </Link>
             ))}
           </Group>

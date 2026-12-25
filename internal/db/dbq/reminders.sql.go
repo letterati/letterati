@@ -88,6 +88,51 @@ func (q *Queries) AgentsWithoutPreset(ctx context.Context) ([]AgentsWithoutPrese
 	return items, nil
 }
 
+const cancelReminders = `-- name: CancelReminders :many
+UPDATE reminders SET state = 'cancelled', ended_at = $1::timestamptz WHERE agent_id = $2 AND state = 'pending' AND NOT preset
+RETURNING agent_id, number, member_id, preset, text, repeat, first_at, until, time_zone, due_at, state, set_at, ended_at
+`
+
+type CancelRemindersParams struct {
+	Now     time.Time
+	AgentID uuid.UUID
+}
+
+// All that an agent set for itself and that are still to come.
+func (q *Queries) CancelReminders(ctx context.Context, arg CancelRemindersParams) ([]Reminder, error) {
+	rows, err := q.db.Query(ctx, cancelReminders, arg.Now, arg.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Reminder
+	for rows.Next() {
+		var i Reminder
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Number,
+			&i.MemberID,
+			&i.Preset,
+			&i.Text,
+			&i.Repeat,
+			&i.FirstAt,
+			&i.Until,
+			&i.TimeZone,
+			&i.DueAt,
+			&i.State,
+			&i.SetAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const endReminder = `-- name: EndReminder :exec
 UPDATE reminders SET state = $1, ended_at = $2::timestamptz WHERE agent_id = $3 AND number = $4
 `
@@ -107,6 +152,31 @@ func (q *Queries) EndReminder(ctx context.Context, arg EndReminderParams) error 
 		arg.Number,
 	)
 	return err
+}
+
+const holdPreset = `-- name: HoldPreset :one
+SELECT agent_id, number, member_id, preset, text, repeat, first_at, until, time_zone, due_at, state, set_at, ended_at FROM reminders WHERE agent_id = $1 AND preset AND state = 'pending' FOR UPDATE
+`
+
+func (q *Queries) HoldPreset(ctx context.Context, agentID uuid.UUID) (Reminder, error) {
+	row := q.db.QueryRow(ctx, holdPreset, agentID)
+	var i Reminder
+	err := row.Scan(
+		&i.AgentID,
+		&i.Number,
+		&i.MemberID,
+		&i.Preset,
+		&i.Text,
+		&i.Repeat,
+		&i.FirstAt,
+		&i.Until,
+		&i.TimeZone,
+		&i.DueAt,
+		&i.State,
+		&i.SetAt,
+		&i.EndedAt,
+	)
+	return i, err
 }
 
 const holdReminder = `-- name: HoldReminder :one
@@ -216,7 +286,7 @@ func (q *Queries) MoveReminder(ctx context.Context, arg MoveReminderParams) erro
 
 const remindersDue = `-- name: RemindersDue :many
 SELECT r.agent_id, r.number, r.member_id, r.due_at FROM reminders r JOIN agents a ON a.person_id = r.agent_id
-WHERE r.state = 'pending' AND r.due_at <= $1::timestamptz AND a.dormant_since IS NULL
+WHERE r.state = 'pending' AND r.due_at <= $1::timestamptz AND a.dormant_since IS NULL AND a.goodbye_at IS NULL
 ORDER BY r.due_at, r.agent_id, r.number
 `
 
@@ -228,7 +298,7 @@ type RemindersDueRow struct {
 }
 
 // Of all agents, those that are due by some time. Those of one that is dormant
-// are when it is back.
+// are when it is back, and nothing is due any more for one that is saying goodbye.
 func (q *Queries) RemindersDue(ctx context.Context, by time.Time) ([]RemindersDueRow, error) {
 	rows, err := q.db.Query(ctx, remindersDue, by)
 	if err != nil {

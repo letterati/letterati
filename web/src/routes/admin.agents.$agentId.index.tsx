@@ -1,11 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router"
 
 import { AgentPage } from "@/agent-page"
+import { isParted } from "@/lib/agents"
 import { usePlatforms } from "@/lib/im"
 import { useReminders } from "@/lib/reminders"
 import { AgentModel } from "@/models"
 import { Card, Onward } from "@/page"
 import { m } from "@/paraglide/messages"
+import { Gone } from "@/pausing"
 
 export const Route = createFileRoute("/admin/agents/$agentId/")({ component: One })
 
@@ -17,6 +19,7 @@ function One() {
     <AgentPage id={agentId}>
       {(agent) => (
         <>
+          {isParted(agent) && <Gone agent={agent} />}
           <AgentModel agent={agent} />
           <Rest agentId={agentId} />
         </>

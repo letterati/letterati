@@ -95,6 +95,12 @@ ON CONFLICT (space_id, agent_id) DO UPDATE SET mode = excluded.mode, note = excl
 -- name: DeleteGrant :execrows
 DELETE FROM space_grants WHERE space_id = @space_id AND agent_id = @agent_id;
 
+-- name: DeleteSharedGrants :many
+-- What an agent has as a guest, for when it parts from the user. It returns what
+-- these Spaces are called.
+WITH gone AS (DELETE FROM space_grants WHERE agent_id = @agent_id AND mode = 'authorized' RETURNING space_id, created_at)
+SELECT g.space_id, s.name FROM gone g JOIN spaces s ON s.id = g.space_id ORDER BY g.created_at, s.id;
+
 -- name: DeleteGrants :exec
 DELETE FROM space_grants WHERE space_id = @space_id;
 
@@ -141,6 +147,11 @@ UPDATE space_processes SET ending = true WHERE space_id = @space_id AND agent_id
 -- name: StopProcessesOf :exec
 -- Those of an agent that are over are among them: only their machines know.
 UPDATE space_processes SET stopping = true WHERE agent_id = @agent_id::uuid AND NOT ending;
+
+-- name: ForgetBackgroundOf :exec
+-- Nobody tells an agent any more how these end: it is told of all of them at once
+-- when it meets the user again.
+DELETE FROM background_commands b USING members m WHERE m.id = b.member_id AND m.person_id = @agent_id::uuid;
 
 -- name: ListStoppingProcesses :many
 SELECT process_id FROM space_processes WHERE space_id = @space_id AND stopping AND NOT ending;

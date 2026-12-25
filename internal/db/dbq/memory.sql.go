@@ -144,7 +144,7 @@ WITH past AS (
     UNION ALL
     SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', e.payload->'files', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
-    WHERE m.person_id = $3::uuid AND d.state = 'pending' AND e.kind IN ('letter', 'message', 'pass')
+    WHERE m.person_id = $3::uuid AND d.state IN ('pending', 'unheard') AND e.kind IN ('letter', 'message', 'pass')
 ), placed AS (
     SELECT p.seq, p.kind, p.happened, p.words, p.files, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL
 )
@@ -233,7 +233,7 @@ WITH past AS (
     SELECT -e.id, e.occurred_at,
            (e.payload->>'text') || COALESCE((SELECT string_agg(' ' || (f->>'name'), '') FROM jsonb_array_elements(e.payload->'files') f), ''), false
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
-    WHERE m.person_id = $4::uuid AND d.state = 'pending' AND e.kind IN ('letter', 'message', 'pass')
+    WHERE m.person_id = $4::uuid AND d.state IN ('pending', 'unheard') AND e.kind IN ('letter', 'message', 'pass')
 ), hits AS (
     SELECT p.seq, p.happened, p.shown AND cardinality($1::text[]) > 0 AS shown,
            (SELECT count(*) FROM unnest($1::text[]) AS w (pattern) WHERE p.words ILIKE w.pattern) AS found

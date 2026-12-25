@@ -385,14 +385,100 @@ func Wherever(ctx context.Context, tx pgx.Tx, agent uuid.UUID, bySelf bool, kind
 	return home, self, nil
 }
 
-// Met tells wherever an agent is that the user has met it again, and wakes it in
-// its main conversation.
-func Met(ctx context.Context, tx pgx.Tx, m events.Met, now time.Time) error {
-	id, self, err := Wherever(ctx, tx, m.Agent, false, events.KindMet, m, now)
+// Back tells wherever an agent is that it goes on, or that the user has met it
+// again, and wakes it in its main conversation.
+func Back(ctx context.Context, tx pgx.Tx, agent uuid.UUID, kind string, payload any, now time.Time) error {
+	id, self, err := Wherever(ctx, tx, agent, false, kind, payload, now)
 	if err != nil {
 		return err
 	}
 	return events.Wake(ctx, tx, id, self, now, now)
+}
+
+// Goodbye has the user say goodbye to an agent in its main conversation, with some
+// words or none, and wakes it there for that. The words are a message like any
+// other. Whoever calls this has seen to it that nobody else reaches the agent.
+func Goodbye(ctx context.Context, tx pgx.Tx, agent uuid.UUID, text, tz string, now time.Time) error {
+	home, err := dbq.New(tx).MainConversation(ctx, agent)
+	if err != nil {
+		return fmt.Errorf("the main conversation of agent %s: %w", agent, err)
+	}
+	p, err := enter(ctx, tx, home)
+	if err != nil {
+		return err
+	}
+	self, by, said := p.of(agent), p.user(), int64(0)
+	record := func(prefix, kind string, payload any) (int64, error) {
+		id, _, err := events.Record(ctx, tx, events.New{
+			RequestID: prefix + uuid.NewString(), Kind: kind, Conversation: p.ID, Author: by, Payload: payload, At: now, TZ: tz,
+		})
+		return id, err
+	}
+	if text != "" {
+		if said, err = record(UserRequest, events.KindMessage, events.Message{Text: text}); err != nil {
+			return err
+		}
+		if err := events.Deliver(ctx, tx, said, self); err != nil {
+			return err
+		}
+		if _, err := dbq.New(tx).MarkRead(ctx, dbq.MarkReadParams{EventID: said, ConversationID: &p.ID}); err != nil {
+			return err
+		}
+	}
+	id, err := record(events.KindGoodbye+":", events.KindGoodbye, events.Goodbye{Words: said})
+	if err != nil {
+		return err
+	}
+	return events.Wake(ctx, tx, id, self, now, now)
+}
+
+// Part has an agent that the user has said goodbye to leave its rooms, and writes
+// that down there and in its main conversation. A room where nobody else is becomes
+// archived instead; one that was already stays as it is. It adds to ended what the
+// rooms are called.
+func Part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, ended events.Ended, now time.Time) error {
+	q := dbq.New(tx)
+	if err := q.LockInstallation(ctx); err != nil {
+		return err
+	}
+	all, err := q.AllPlacesOf(ctx, agent)
+	if err != nil {
+		return fmt.Errorf("where agent %s is: %w", agent, err)
+	}
+	for _, one := range all {
+		p, err := enter(ctx, tx, one.ConversationID)
+		if err != nil {
+			return err
+		}
+		if !one.Others && p.ArchivedAt != nil {
+			continue
+		}
+		if one.Others {
+			ended.Left = append(ended.Left, p.Topic)
+			err = p.part(ctx, tx, p.of(agent), now)
+		} else {
+			ended.Archived = append(ended.Archived, p.Topic)
+			if _, err = p.quiet(ctx, tx, now); err == nil {
+				err = q.SetArchived(ctx, dbq.SetArchivedParams{ID: p.ID, Now: now})
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := p.spread(ctx, tx, events.KindParted, events.Parted{Agent: agent}, p.user(), now); err != nil {
+			return err
+		}
+	}
+	home, err := q.MainConversation(ctx, agent)
+	if err != nil {
+		return fmt.Errorf("the main conversation of agent %s: %w", agent, err)
+	}
+	p, err := enter(ctx, tx, home)
+	if err != nil {
+		return err
+	}
+	_, err = p.spread(ctx, tx, events.KindParted, events.Parted{Agent: agent, Ended: ended}, p.user(), now, p.of(agent))
+	return err
 }
 
 // announce records what became of a room and tells those who are there. It is
@@ -570,13 +656,14 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID) error {
 // Standing is how a member stands in its conversation.
 type Standing struct {
 	// Out means that it is not there, or that nobody wakes there now. Dormant is
-	// apart from that: an agent that is wakes nowhere.
+	// apart from that: an agent that is wakes nowhere, or, while it is saying
+	// goodbye, not there.
 	Out, Dormant bool
 	// Halted is the last event that ended whatever it was doing there; 0 when
-	// none did. What it thought of before that has no effect any more. Parted
-	// says that this was the user parting from it: then what it had begun waits.
+	// none did. What it thought of before that has no effect any more. Paused
+	// says that this was the user pausing it: then what it had begun waits.
 	Halted int64
-	Parted bool
+	Paused bool
 }
 
 // Stand tells how members stand.
@@ -587,7 +674,7 @@ func Stand(ctx context.Context, q dbq.DBTX, members ...uuid.UUID) (map[uuid.UUID
 	}
 	out := make(map[uuid.UUID]Standing, len(rows))
 	for _, r := range rows {
-		out[r.ID] = Standing{Out: !r.Present || r.Stopped, Dormant: r.Dormant, Halted: r.Halted, Parted: r.Parted}
+		out[r.ID] = Standing{Out: !r.Present || r.Stopped, Dormant: r.Dormant, Halted: r.Halted, Paused: r.Paused}
 	}
 	return out, nil
 }
@@ -604,9 +691,10 @@ type Person struct {
 	// Directory is where a coding agent works, and Space where that is, if the
 	// one that asks has it too. Only Call.Here says so.
 	Directory, Space string
-	// Dormant means that the user has parted from the agent for a time: it hears
-	// nothing until they meet again, and nobody can bring it anywhere.
-	Dormant bool
+	// Dormant means that the user has paused the agent or said goodbye to it, and
+	// Parted that it was the second: it hears nothing, and nobody can bring it
+	// anywhere. What is said to one that is paused waits for it.
+	Dormant, Parted bool
 }
 
 // maxShown is how much of a name is shown, and maxAbout how much of what the
@@ -635,7 +723,7 @@ func People(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error
 	taken = append(taken, self)
 	var out []Person
 	for _, r := range rows {
-		p := Person{ID: r.ID, User: r.Kind == "user", Name: Plain(r.Name, maxShown), About: Plain(r.About, maxAbout), Dormant: r.Dormant}
+		p := Person{ID: r.ID, User: r.Kind == "user", Name: Plain(r.Name, maxShown), About: Plain(r.About, maxAbout), Dormant: r.Dormant, Parted: r.Parted}
 		if p.User {
 			p.Name = Plain(user, maxShown)
 		} else if !r.Awake {

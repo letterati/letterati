@@ -56,9 +56,11 @@ type Agent struct {
 	Hue *int
 	// Awake is false until a model first answered as this agent.
 	Awake bool
-	// DormantSince is when the user has parted from it for a time; zero while they
-	// have not.
-	DormantSince time.Time
+	// DormantSince is since when nothing wakes it, and GoodbyeAt when the user said
+	// goodbye to it; each is zero while that is not so. With the first alone it is
+	// paused, with the second alone it is saying goodbye, and with both the two
+	// have parted.
+	DormantSince, GoodbyeAt time.Time
 	// Problem is why it cannot go on in Conversation; nil when nothing is in
 	// its way there.
 	Problem *Problem
@@ -358,6 +360,9 @@ func fromRow(p dbq.Person, r dbq.Agent, version int32, member uuid.UUID, problem
 	}
 	if r.DormantSince != nil {
 		a.DormantSince = *r.DormantSince
+	}
+	if r.GoodbyeAt != nil {
+		a.GoodbyeAt = *r.GoodbyeAt
 	}
 	var err error
 	a.Problem, err = ReadProblem(problem)

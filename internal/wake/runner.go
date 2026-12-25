@@ -165,6 +165,8 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 	sleep, napErr := r.callNaps(ctx)
 	next, remindErr := r.callReminders(ctx)
 	sleep = min(sleep, next)
+	next, goodbyeErr := r.callGoodbyes(ctx)
+	sleep = min(sleep, next)
 	rows, err := dbq.New(r.Pool).ListWakes(ctx)
 	now := r.Clock.Now()
 	r.mu.Lock()
@@ -196,7 +198,7 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 			r.Bell.Ring()
 		})
 	}
-	return sleep, errors.Join(napErr, remindErr, err)
+	return sleep, errors.Join(napErr, remindErr, goodbyeErr, err)
 }
 
 // How long after a wake that failed the next one comes: it doubles.
@@ -206,8 +208,8 @@ const (
 )
 
 // haltAwake ends the wakes of those whose room was stopped, who are there no more,
-// or whom the user has parted from. Whatever a model still writes for them would
-// have no effect.
+// or whom the user has paused or said goodbye to. Whatever a model still writes for
+// them would have no effect.
 func (r *Runner) haltAwake(ctx context.Context) error {
 	r.mu.Lock()
 	members := slices.Collect(maps.Keys(r.awake))
@@ -222,7 +224,7 @@ func (r *Runner) haltAwake(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for member, s := range r.awake {
-		if stands[member].Halted > s.mark {
+		if stands[member].Dormant || stands[member].Halted > s.mark {
 			s.halt(errHalted)
 		}
 	}
@@ -250,12 +252,24 @@ func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
 	if halted {
 		err = nil
 	}
+	parted := false
+	if !halted {
+		var e error
+		if parted, e = r.saidGoodbye(ctx, row.MemberID, err); e != nil {
+			log.Error("part from an agent", "err", e) // it is tried again when its time is up
+		} else if parted {
+			err = nil
+		}
+	}
 	r.mu.Lock()
 	if r.failed[row.MemberID]++; err == nil {
 		delete(r.failed, row.MemberID)
 	}
 	failures := r.failed[row.MemberID]
 	r.mu.Unlock()
+	if parted {
+		return // that was the end of the wake too
+	}
 	if err == nil {
 		err = pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 			if halted {
@@ -266,8 +280,10 @@ func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
 				if err != nil {
 					return err
 				}
-				if s := stands[row.MemberID]; s.Dormant || s.Parted {
-					return nil // it goes on when it is back, as after a stop of the core
+				if s := stands[row.MemberID]; s.Dormant || s.Paused {
+					// It goes on when it is back, as after a stop of the core. For one
+					// that is saying goodbye the end of that is the end of this.
+					return nil
 				}
 			}
 			if err := dbq.New(tx).MarkHandled(ctx, row.MemberID); err != nil {

@@ -368,11 +368,12 @@ func (a *containerAccess) dial(ctx context.Context) (net.Conn, error) {
 func (a *containerAccess) done() <-chan struct{} { return a.gone }
 func (a *containerAccess) close()                { a.once.Do(func() { close(a.gone) }) }
 
-// Follow has the Spaces of an agent, as ListSpacesOf gives them, see at once that
-// the user has parted from it for a time, or has met it again. Meanwhile it runs no
-// command anywhere, and the machines it has to itself that the core has made are stopped. That is found
-// out from the grant and the agent in every round (IsResting), and is none of the
-// user's own doing: one they have disabled stays so.
+// Follow has the Spaces of an agent, as ListSpacesOf gave them, see at once that it
+// is dormant now, or is back, and which of them were taken back from it. While it is
+// dormant it runs no command anywhere, and the machines it has to itself that the
+// core has made are stopped. That is found out from the grant and the agent in every
+// round (IsResting), and is none of the user's own doing: one they have disabled
+// stays so.
 func (m *Manager) Follow(all []dbq.ListSpacesOfRow) {
 	for _, one := range all {
 		if conn, err := m.connection(one.Space.ID); err == nil {
@@ -383,6 +384,7 @@ func (m *Manager) Follow(all []dbq.ListSpacesOfRow) {
 			m.look(one.Space.ID)
 		}
 	}
+	m.Notify() // who has them may have changed
 }
 
 // stopContainer stops the container of a Space that is disabled or rests. It goes

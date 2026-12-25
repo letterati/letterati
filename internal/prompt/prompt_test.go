@@ -45,11 +45,11 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	few := rooms.Result{Name: "Voltaire", Names: []string{"Voltaire"}, Page: rooms.Page{Zone: "UTC", Lines: []rooms.Line{{Kind: events.KindMessage, By: "Kim", Text: "hello"}}}}
 	many := rooms.Result{
 		Name: "Voltaire", Names: []string{"Voltaire", "Ada"}, Size: 2, Max: 1, Room: rooms.Listed{ID: "0123abcd", Topic: "Paint", Stopped: true},
-		People: []rooms.Person{{Name: "Kim", User: true}, {Name: "Ada", About: "Paints."}, {Name: "Voltaire", Dormant: true}}, Dormant: []string{"Voltaire", "Ada"},
+		People: []rooms.Person{{Name: "Kim", User: true}, {Name: "Ada", About: "Paints."}, {Name: "Voltaire", Dormant: true}, {Name: "Dora", Dormant: true, Parted: true}}, Dormant: []string{"Voltaire", "Ada"}, Parted: []string{"Dora"},
 		Listed: []rooms.Listed{{ID: "0123abcd", Topic: "Paint", Names: []string{"Kim"}, Archived: true}, {ID: "4567abcd", Topic: "Food", Stopped: true}},
 		Page:   rooms.Page{Zone: "UTC", Before: 7, Cut: true},
 	}
-	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped, events.KindNamed, events.KindParted, events.KindMet, events.KindReminder} {
+	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped, events.KindNamed, events.KindPaused, events.KindResumed, events.KindParted, events.KindMet, events.KindReminder} {
 		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
 	}
 	many.Page.Lines[0].Files = []events.File{{Number: 7, Name: "plan.pdf"}}
@@ -101,6 +101,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}
 	calls, none := "Kim", ""
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}}
+	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
+		{Ended: events.Ended{Unaware: true, Left: []string{"Doors"}}}}
 	if len(some) < len(about) || len(some) < len(found) {
 		t.Fatalf("only %d of %d are read", len(some), len(about))
 	}
@@ -108,7 +110,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w := &some[i]
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found = found[i%len(found)]
-		w.Changed = changed[i%len(changed)]
+		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
 		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}, {Name: "Heron", Account: &im.Account{Name: "Ferney", Peer: &im.Person{ID: "7"}}}}
 		if i > 1 {

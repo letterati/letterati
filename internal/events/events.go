@@ -44,11 +44,20 @@ const (
 	KindNamed = "named"
 	// KindChanged is a Changed, of the agent. Only that agent is told.
 	KindChanged = "changed"
-	// KindParted is a Parted, by the user, who parts from an agent for a time, and
-	// KindMet a Met, when they meet again. The other agents there are told too. The
-	// agent itself is told of the second in its main conversation, and wakes.
+	// KindPaused is a Paused, by the user, who pauses an agent, and KindResumed a
+	// Resumed, when it goes on. The other agents there are told too. The agent
+	// itself is told of the second in its main conversation, and wakes.
+	KindPaused  = "paused"
+	KindResumed = "resumed"
+	// KindGoodbye is a Goodbye, by the user. Only that agent is told, in its main
+	// conversation, and wakes.
+	KindGoodbye = "goodbye"
+	// KindParted is a Parted, by the user, once a goodbye is over, wherever the agent
+	// was. The other agents there are told, and the agent only by the next one.
 	KindParted = "parted"
-	KindMet    = "met"
+	// KindMet is a Met, by the user, who meets an agent again. It is told in its main
+	// conversation, and wakes.
+	KindMet = "met"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -363,16 +372,56 @@ const (
 	ChangedNone = "none"
 )
 
-// Parted says from whom the user has parted for a time.
+// Paused says whom the user has paused.
+type Paused struct {
+	Agent uuid.UUID `json:"agent"`
+}
+
+// Resumed says who goes on after a pause.
+type Resumed struct {
+	Agent uuid.UUID `json:"agent"`
+	// Since is when it was paused.
+	Since time.Time `json:"since"`
+}
+
+// GoodbyeWithin is how long an agent has at most between the user saying goodbye
+// and the two having parted, whatever it is still doing then.
+const GoodbyeWithin = 15 * time.Minute
+
+// Goodbye tells an agent that the user says goodbye to it.
+type Goodbye struct {
+	// Words is the message the user said with it; 0 when there is none.
+	Words int64 `json:"words,omitempty"`
+}
+
+// Parted says from whom the user has parted. The rest is written down only in that
+// agent's main conversation, for when they meet again.
 type Parted struct {
 	Agent uuid.UUID `json:"agent"`
+	Ended
 }
 
 // Met says whom the user has met again.
 type Met struct {
 	Agent uuid.UUID `json:"agent"`
-	// Since is when they had parted.
+	// Since is when the user had said goodbye.
 	Since time.Time `json:"since"`
+	Ended
+}
+
+// Ended is what came to an end when the user and an agent parted, by what it was
+// called then.
+type Ended struct {
+	// Reminders are those that were cancelled, Spaces those that were taken back,
+	// Archived the rooms where nobody else was, and Left the others it was in.
+	Reminders []string `json:"reminders,omitempty"`
+	Spaces    []string `json:"spaces,omitempty"`
+	Archived  []string `json:"archived,omitempty"`
+	Left      []string `json:"left,omitempty"`
+	// Unaware means that the agent never read that the user said goodbye: it was
+	// paused, or its model could not be reached. Words are what the user said then.
+	Unaware bool   `json:"unaware,omitempty"`
+	Words   string `json:"words,omitempty"`
 }
 
 // Nap tells an agent that nobody has said anything for a while, so that it may

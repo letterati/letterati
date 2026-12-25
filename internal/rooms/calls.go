@@ -55,9 +55,11 @@ type Result struct {
 	Names []string
 	// Problem is why a coding agent cannot work, by its kind.
 	Problem string
-	// Dormant are those a message names who see it only once the user has met them
-	// again.
+	// Dormant are those a message names who are paused, and see it only once they go
+	// on. Parted are those who do not see it: the user has said goodbye to them, as
+	// to Name when that is so.
 	Dormant []string
+	Parted  []string
 	// Room is the one that was opened, or something was passed on to.
 	Room Listed
 	// Size is how long a text was, and Max how long it may be.
@@ -98,8 +100,8 @@ type Line struct {
 	By   string
 	// To are those a message names.
 	To []string
-	// Whom is who came in or was taken out, whom the user has parted from or met
-	// again, or what an agent was called before.
+	// Whom is who came in or was taken out, whom the user has paused, had go on,
+	// parted from or met again, or what an agent was called before.
 	Whom string
 	// Text is what was said, what the room or that agent is called now, or what
 	// the agent reminded itself of.
@@ -176,7 +178,7 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string, file
 		if named, bad = p.named(there, to); bad != nil {
 			return *bad, nil
 		}
-		res.Dormant = p.dormant(there, named)
+		res.Dormant, res.Parted = p.dormant(there, named)
 		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {
 			res.Name = CodingNames[coding.Vendor]
 		} else if coding != nil {
@@ -214,9 +216,23 @@ func (p place) named(there []Person, to []string) ([]uuid.UUID, *Result) {
 	return out, nil
 }
 
-// dormant are those among some members, by name, whom the user has parted from.
-func (p place) dormant(there []Person, named []uuid.UUID) []string {
-	return names(pick(there, func(one Person) bool { return one.Dormant && slices.Contains(named, p.of(one.ID)) }))
+// dormant are those among some members, by name, whom the user has paused, and
+// those the user is saying goodbye to: once that is done, they are not there.
+func (p place) dormant(there []Person, named []uuid.UUID) (paused, parted []string) {
+	of := func(parted bool) []string {
+		return names(pick(there, func(one Person) bool {
+			return one.Dormant && one.Parted == parted && slices.Contains(named, p.of(one.ID))
+		}))
+	}
+	return of(false), of(true)
+}
+
+// cannotCome is what an agent is told that wants to bring one who is dormant.
+func cannotCome(one Person) *Result {
+	if one.Parted {
+		return &Result{Say: "room_parted", Refused: true, Name: one.Name}
+	}
+	return &Result{Say: "room_paused", Refused: true, Name: one.Name}
 }
 
 // Waiting are the agents in the room that have named the agent in what they
@@ -273,7 +289,7 @@ func (c Call) Open(ctx context.Context, tx pgx.Tx, topic string, with []string, 
 				return nil, &Result{Say: "room_unknown", Name: Plain(name, maxShown), Names: could}, nil
 			}
 			if one.Dormant {
-				return nil, &Result{Say: "room_dormant", Name: one.Name}, nil
+				return nil, cannotCome(*one), nil
 			}
 			if !slices.Contains(there, *one) {
 				there = append(there, *one)
@@ -464,7 +480,7 @@ func (c Call) Invite(ctx context.Context, tx pgx.Tx, name string) (Result, error
 		return Result{}, err
 	}
 	if one := Find(out, name); one != nil && one.Dormant {
-		return Result{Say: "room_dormant", Refused: true, Name: one.Name}, nil
+		return *cannotCome(*one), nil
 	} else if one != nil {
 		return Result{Say: "invited", Name: one.Name}, p.invite(ctx, tx, *one, c.Member, c.Now)
 	}
@@ -766,8 +782,8 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var n events.Named
 		err = e.Decode(&n)
 		l.Whom, l.Text = Plain(n.From, maxShown), Plain(n.To, maxShown)
-	case events.KindParted, events.KindMet:
-		var p events.Parted // the other says more, of no use here
+	case events.KindPaused, events.KindResumed, events.KindParted, events.KindMet:
+		var p events.Paused // the others say more, of no use here
 		err = e.Decode(&p)
 		l.Whom = called[p.Agent]
 	case events.KindCommand:

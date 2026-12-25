@@ -892,20 +892,20 @@ func TestAMachineRestsWithItsAgent(t *testing.T) {
 	f := rented(t)
 	ctx, people := t.Context(), f.people()
 	f.do("have it run always", f.SetAlways(ctx, f.ID, true))
-	f.do("part", people.Part(ctx, f.Agent))
+	f.do("pause", people.Pause(ctx, f.Agent))
 	if s := f.Await(space.StateDisabled); !s.Resting || !s.Enabled {
 		t.Errorf("it is %+v", s)
 	}
 	f.awaitMachine(kibotos.WorkspaceStatusStopped)
-	f.do("meet", people.Meet(ctx, f.Agent))
+	f.do("resume", people.Resume(ctx, f.Agent))
 	f.Await(space.StateConnected)
 	f.do("have it stop", f.SetAlways(ctx, f.ID, false))
 	f.Pass(35 * time.Minute)
 	f.sleeps()
-	f.do("part", people.Part(ctx, f.Agent))
+	f.do("pause", people.Pause(ctx, f.Agent))
 	f.Await(space.StateDisabled)
 	runs := f.machine().Runs
-	f.do("meet", people.Meet(ctx, f.Agent))
+	f.do("resume", people.Resume(ctx, f.Agent))
 	f.sleeps()
 	if f.machine().Runs != runs {
 		t.Error("it was started for nobody")

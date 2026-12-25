@@ -107,7 +107,7 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 		if err != nil {
 			return err
 		}
-		if a, err := q.GetAgent(ctx, agent); !change && err == nil && a.DormantSince != nil {
+		if a, err := q.GetAgent(ctx, agent); !change && err == nil && (a.DormantSince != nil || a.GoodbyeAt != nil) {
 			return ErrNoAgent // it is offered nowhere, and could not be told
 		}
 		var before *dbq.SpaceGrant
@@ -478,9 +478,10 @@ func (c *connection) end(ctx context.Context, ids []string) ([]string, error) {
 	return ended, failure
 }
 
-// tidy ends the commands of agents the Space was taken back from while it was
-// not connected, those of agents that are gone, and what was abandoned. Those of agents the user has
-// parted from it stops, and forgets nothing: their agents are told of the end.
+// tidy ends the commands of agents the Space was taken back from while it was not
+// connected, those of agents that are gone, and what was abandoned. Those of agents
+// that are dormant it stops, and forgets nothing: they can still find out how each
+// ended.
 func (m *Manager) tidy(ctx context.Context, space uuid.UUID, conn *connection) error {
 	q := dbq.New(m.o.Pool)
 	ids, err := q.ListStoppingProcesses(ctx, space)

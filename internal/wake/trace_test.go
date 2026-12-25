@@ -242,7 +242,7 @@ func TestTheWakesOfARoomThatIsStopped(t *testing.T) {
 	h.traces("after a rest", "Ada", ada, room, append(want, "message over: heard, heard, step")...)
 }
 
-// Parting ends what goes on at home, and being taken out of a room what goes on
+// A pause ends what goes on at home, and being taken out of a room what goes on
 // there.
 func TestTheWakesOfOneThatWasAway(t *testing.T) {
 	h := newHouse(t, "Ada")
@@ -289,13 +289,68 @@ func TestTheWakesOfOneThatWasAway(t *testing.T) {
 	h.tells(home, "And now?")
 	h.until("she thinks", thinks)
 	h.clock.Advance(time.Second)
-	h.parts("Ada")
+	h.pauses("Ada")
 	h.passes(time.Hour)
 	hello := "letter over: heard, note, step"
 	h.traces("away", "Ada", ada, home, hello, "message waiting: heard")
+	h.resumes("Ada")
+	h.passed()
+	h.traces("back", "Ada", ada, home, hello, "message stopped: heard", "resumed over: heard, step")
+}
+
+// A goodbye is a wake like any other. What goes on in a room waits for the end of
+// it, and is over then, and so is a goodbye that takes too long.
+func TestTheWakesOfAGoodbye(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	h.undisturbed()
+	var rooms, homes atomic.Int32
+	goOn := make(chan struct{})
+	h.before = func(ctx context.Context, name string, req llm.Request) error {
+		switch {
+		case name != "Ada":
+			return nil
+		case inRoom(req):
+			rooms.Add(1)
+		case homes.Add(1) == 1:
+			select {
+			case <-goOn:
+				return nil
+			case <-ctx.Done():
+			}
+		case strings.Count(all(req), "is saying goodbye to you") < 2:
+			return nil
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	ada, home := h.ids["Ada"], h.home("Ada").Conversation
+	h.mind("Ada", "home: is saying goodbye to you", say("Farewell."))
+	room := h.open("Which colour?", "Ada", "Bea")
+	h.until("she thinks there", func() bool { h.clock.Advance(100 * time.Millisecond); return rooms.Load() == 1 })
+	h.clock.Advance(time.Second)
+	h.goodbye("Ada", "Goodbye.")
+	h.until("she thinks at home", func() bool { h.clock.Advance(100 * time.Millisecond); return homes.Load() == 1 })
+	hello := "letter over: heard, note, step"
+	h.traces("meanwhile", "Ada", ada, home, hello, "goodbye going: heard, heard")
+	h.traces("meanwhile", "Ada", ada, room, "message waiting: heard")
+	h.clock.Advance(time.Second)
+	close(goOn)
+	h.parted("Ada")
+	first := []string{hello, "goodbye over: heard, heard, step, said, step"}
+	h.traces("after it", "Ada", ada, home, first...)
+	h.traces("after it", "Ada", ada, room, "message stopped: heard")
 	h.meets("Ada")
 	h.passed()
-	h.traces("back", "Ada", ada, home, hello, "message stopped: heard", "met over: heard, step")
+	first = append(first, "met over: heard, step")
+	h.traces("met again", "Ada", ada, home, first...)
+
+	h.clock.Advance(time.Second)
+	tried := homes.Load()
+	h.goodbye("Ada", "")
+	h.until("she thinks", func() bool { h.clock.Advance(100 * time.Millisecond); return homes.Load() > tried })
+	h.passes(15 * time.Minute)
+	h.parted("Ada")
+	h.traces("after another that took too long", "Ada", ada, home, append(first, "goodbye stopped: heard")...)
 }
 
 // It is awake at home and in a room at the same time, so the entries of the two

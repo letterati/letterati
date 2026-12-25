@@ -305,6 +305,18 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	if r.PeerID == nil || *r.PeerID != m.From.ID {
 		return nil
 	}
+	a, err := q.AgentOnIM(ctx, r.AgentID)
+	if err != nil {
+		return err
+	}
+	if a.GoodbyeAt != nil {
+		// Nothing gets to the agent any more, nor is it kept: it is said once in all
+		// that time, however much they write.
+		if err := s.tell(ctx, q, r, fmt.Sprintf("im:parted:%s:%d", r.ID, a.GoodbyeAt.UnixMicro()), nil, sayParted); err != nil {
+			return err
+		}
+		return s.spoke(ctx, q, r, m)
+	}
 	if m.Other {
 		if m.Group != "" {
 			key = keyOf(r, "group:"+m.Group)
@@ -322,18 +334,20 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At}, now); err != nil {
 		return err
 	}
-	a, err := q.AgentOnIM(ctx, r.AgentID)
-	if err != nil {
-		return err
-	}
 	if a.DormantSince != nil {
-		// Once, however much they write: nobody answers until they meet again.
-		if err := s.tell(ctx, q, r, fmt.Sprintf("im:dormant:%s:%d", r.ID, a.DormantSince.UnixMicro()), nil, sayDormant); err != nil {
+		// Once too: nobody answers until the agent goes on.
+		if err := s.tell(ctx, q, r, fmt.Sprintf("im:paused:%s:%d", r.ID, a.DormantSince.UnixMicro()), nil, sayPaused); err != nil {
 			return err
 		}
 	}
+	return s.spoke(ctx, q, r, m)
+}
+
+// spoke says where the user was when they wrote something.
+func (s *Service) spoke(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m taken) error {
 	// Not when it came: it may have waited for the core to run again, or have been
 	// heard before, and the user may be at the web by now.
+	now := s.Clock.Now()
 	if m.At.Before(now) {
 		now = m.At
 	}
