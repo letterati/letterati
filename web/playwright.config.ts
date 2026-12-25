@@ -19,6 +19,7 @@ const onLark = "lark.spec.ts"
 const presence = "presence.spec.ts"
 const rooms = "rooms.spec.ts"
 const spaces = "spaces.spec.ts"
+const timeline = "timeline.spec.ts"
 const containers = "containers.spec.ts"
 const coding = "coding.spec.ts"
 const files = "files.spec.ts"
@@ -61,6 +62,7 @@ export default defineConfig({
         onLark,
         presence,
         rooms,
+        timeline,
         spaces,
         containers,
         coding,
@@ -134,11 +136,17 @@ export default defineConfig({
       dependencies: ["presence"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
+    {
+      name: "timeline",
+      testMatch: timeline,
+      dependencies: ["rooms"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
     // It takes away the machine that came with the first letter.
     {
       name: "containers",
       testMatch: containers,
-      dependencies: ["rooms"],
+      dependencies: ["timeline"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     // It begins and ends without a Space.

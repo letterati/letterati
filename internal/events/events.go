@@ -453,7 +453,7 @@ type Event struct {
 	// Author is the person or the coding agent who did it; Nil when nobody
 	// did.
 	Author uuid.UUID
-	// ByUser is told by After and Before only.
+	// ByUser is told by After, Before and internal/timeline only.
 	ByUser  bool
 	Payload json.RawMessage
 	// RequestID is what whoever did it called it.

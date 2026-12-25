@@ -186,6 +186,18 @@ var sealed = map[string]json.RawMessage{
 	llm.ProviderGemini:     json.RawMessage(`[{"text":"","providerMetadata":{"google":{"callId":"c1","thoughtSignature":"E"}}}]`),
 }
 
+func TestReasoningIsReadOrSealed(t *testing.T) {
+	for provider, data := range sealed {
+		text, is := llm.Reasoning{Data: data}.Read()
+		if plain := provider == local; is == plain || plain != (text == "E") {
+			t.Errorf("%s: %q %v", provider, text, is)
+		}
+	}
+	if text, is := (llm.Reasoning{Data: json.RawMessage(`[{"text":"A","providerMetadata":{"anthropic":{"signature":"E"}}},{"text":"B"}]`)}).Read(); text != "A\n\nB" || is {
+		t.Errorf("both parts: %q %v", text, is)
+	}
+}
+
 func TestRequestsInEachFormat(t *testing.T) {
 	for name, parts := range map[string]map[string]string{
 		llm.ProviderOpenAI: {

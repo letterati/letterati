@@ -426,6 +426,12 @@ func (v Voice) note(text string) llm.Message {
 	return llm.Message{Role: llm.RoleUser, Text: v.write("note", words{Text: text})}
 }
 
+// Heard is what the agent is shown of something that happened.
+func (v Voice) Heard(e *events.Event) (string, error) {
+	m, err := v.heard(e)
+	return m.Text, err
+}
+
 func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	if e == nil {
 		return llm.Message{}, fmt.Errorf("an event is missing")
