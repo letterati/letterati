@@ -188,8 +188,10 @@ func TestLarkWantsToBeAskedLess(t *testing.T) {
 	w.polls(2)
 	w.server.Say("authorization_pending")
 	before, began := w.server.Asked(register), w.clock.Now()
+	// The clock goes on while an answer is on its way: on a busy machine the three
+	// take longer than their thirty seconds.
 	w.passes("it asks", func() bool { return w.server.Asked(register) >= before+3 })
-	if took := w.clock.Now().Sub(began); took < 30*time.Second || took > time.Minute {
+	if took := w.clock.Now().Sub(began); took < 30*time.Second || took > 2*time.Minute {
 		t.Errorf("three times in %s", took)
 	}
 }

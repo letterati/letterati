@@ -1,3 +1,5 @@
+import { accessSync, constants } from "node:fs"
+
 import { defineConfig, devices } from "@playwright/test"
 
 import { port as kibotos } from "./e2e/kibotos"
@@ -31,6 +33,17 @@ const forwards = "forwards.spec.ts"
 const speech = "speech.spec.ts"
 const agents = "agents.spec.ts"
 
+// Without a window Chromium draws on the processor, even where there is a graphics
+// card: one light then keeps eight cores busy. With one it takes hardly any.
+const graphics = () => {
+  try {
+    accessSync("/dev/dri/renderD128", constants.R_OK | constants.W_OK)
+    return ["--use-angle=gl-egl", "--ignore-gpu-blocklist"]
+  } catch {
+    return []
+  }
+}
+
 // The real core with the built Web UI in it, so its security policy applies.
 export default defineConfig({
   testDir: "e2e",
@@ -47,6 +60,7 @@ export default defineConfig({
     // The light is drawn on the graphics card. Where there is none, as in CI,
     // its frames would take most of the time.
     contextOptions: { reducedMotion: "reduce" },
+    launchOptions: { args: graphics() },
   },
   projects: [
     // Only one login code works at a time, so the tests that need one run
@@ -212,7 +226,11 @@ export default defineConfig({
         ...devices["Desktop Chrome"],
         storageState: session,
         launchOptions: {
-          args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+          args: [
+            ...graphics(),
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+          ],
         },
       },
     },
