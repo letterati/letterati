@@ -1,29 +1,46 @@
 import { Code, ConnectError } from "@connectrpc/connect"
 import { useQuery } from "@tanstack/react-query"
-import { ExternalLink } from "lucide-react"
-import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
+import { cn } from "cn"
+import { ArrowDown, ArrowUp, ExternalLink, X } from "lucide-react"
+import {
+  type ReactNode,
+  type SubmitEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
-import { setModel, useAgents } from "@/lib/agents"
+import { setModel, setOwnBackups, useAgents } from "@/lib/agents"
 import type { Draft } from "@/lib/draft"
 import {
   api,
+  briefly,
   chooseChat,
   chooseSearch,
   written,
   isCompatible,
   type Model,
   model,
+  mostBackups,
   providerName,
   type Reason,
   reason,
+  same,
+  servesNow,
+  setBackups,
+  type Target,
+  troubleOf,
   useChange,
   useModels,
   useOffers,
 } from "@/lib/models"
+import { when } from "@/lib/when"
 import { Card, Onward } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import type { Provider } from "@rpc/letterati/v1/models_pb"
+import type { GetModelsResponse, Provider } from "@rpc/letterati/v1/models_pb"
 import { Button, buttonVariants } from "@/ui/button"
 import {
   Combobox,
@@ -38,6 +55,7 @@ import {
 } from "@/ui/combobox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/field"
 import { Input } from "@/ui/input"
+import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 /** Where each provider hands out its keys. */
 const keyPages: Record<string, string> = {
@@ -47,8 +65,11 @@ const keyPages: Record<string, string> = {
   openrouter: "https://openrouter.ai/settings/keys",
 }
 
+/** A model may get into trouble and out of it while one looks. */
+const looking = { every: 10_000 }
+
 export function ModelSettings() {
-  const { data, error } = useModels()
+  const { data, error } = useModels(looking)
   const connected = data?.providers.some((p) => p.connected)
   return (
     <>
@@ -57,6 +78,9 @@ export function ModelSettings() {
         <div className="border bg-card">
           <div className="grid gap-3 border-b px-4.5 py-3">
             <DefaultModel />
+            {connected && (
+              <CommonBackups list={data.backups?.models ?? []} main={chatOf(data.usages)} />
+            )}
             {connected && <SearchModel />}
             <Offers />
           </div>
@@ -83,10 +107,246 @@ function DefaultModel() {
   )
 }
 
+const chatOf = (usages: GetModelsResponse["usages"]) => usages.find((u) => u.id === "chat")
+
+/** The backups of all agents that have none of their own. */
+function CommonBackups({ list, main }: { list: Target[]; main?: Target }) {
+  return (
+    <section aria-label={m.backups_title()} className="grid gap-2">
+      <State of={main} line={list} main={main} />
+      <h2 className="ui flex min-h-8 items-center">{m.backups_title()}</h2>
+      <Backups list={list} main={main} save={setBackups} />
+    </section>
+  )
+}
+
+/** Whose backups an agent has: those of all, its own, or none. */
+function AgentBackups({ agent, main }: { agent: Agent; main?: Target }) {
+  const id = useId()
+  const { data } = useModels()
+  const named = useNamed()
+  const common = data?.backups?.models ?? []
+  const list = agent.backups?.models ?? []
+  // A list of its own begins empty where there is nothing to begin it with, and
+  // until something is in it that is the same as none.
+  const [begun, setBegun] = useState(false)
+  const set = useChange((to?: Target[]) => setOwnBackups(agent.id, to))
+  const is = !agent.backups ? "same" : begun || list.length > 0 ? "own" : "none"
+
+  function choose(to?: string) {
+    // Pressing the chosen one again would leave none.
+    if (!to || to === is || set.isPending) return
+    setBegun(to === "own")
+    if (to === "same") set.mutate(undefined)
+    else if (to === "none") set.mutate([])
+    else if (is === "same")
+      set.mutate(common.map(({ provider, model: of }) => ({ provider, model: of })))
+  }
+
+  return (
+    <section aria-labelledby={id} className="grid gap-2">
+      <State of={main} line={agent.backups ? list : common} main={main} />
+      <div className="ui flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id={id} className="ui">
+          {m.backups_title()}
+        </h2>
+        <ToggleGroup
+          aria-labelledby={id}
+          variant="outline"
+          className="flex-wrap"
+          value={[is]}
+          onValueChange={([next]) => choose(next)}
+        >
+          <ToggleGroupItem value="same" className="max-md:h-11">
+            {m.backups_same()}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="own" className="max-md:h-11">
+            {m.backups_own()}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="none" className="max-md:h-11">
+            {m.backups_none()}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      {is === "same" && (
+        <p className="caption wrap-anywhere text-muted-foreground">
+          {common.map((of) => named(of).label).join(m.list_separator()) || m.agent_none()}
+        </p>
+      )}
+      {is === "own" && (
+        <Backups list={list} main={main} save={(to) => setOwnBackups(agent.id, to)} />
+      )}
+      {set.error && <Why reason={reason(set.error) ?? { text: m.models_failed() }} />}
+    </section>
+  )
+}
+
+/** What there is to say of a model beside its name: that it is in trouble, or that
+ * it is the one that answers now, unless that goes without saying. */
+function State({ of, line, main }: { of?: Target; line: Target[]; main?: Target }) {
+  const { data } = useModels()
+  if (!data || !of) return null
+  const trouble = troubleOf(of, data)
+  if (trouble) {
+    const why = briefly(trouble.kind)
+    return (
+      <p className={cn("caption", trouble.stuck ? "text-stuck" : "text-fault")}>
+        {trouble.until ? m.backups_until({ why, time: when(trouble.until) }) : why}
+      </p>
+    )
+  }
+  if (same(of, main) || !same(of, servesNow(main ? [main, ...line] : line, data))) return null
+  return <p className="caption text-done">{m.backups_now()}</p>
+}
+
+/** Tells one order of models from another. */
+const names = (of: Target[]) => of.map((one) => model(one.provider, one.model).value).join("\n")
+
+/** The models that are asked in place of another, in their order. */
+function Backups({
+  list,
+  main,
+  save,
+}: {
+  list: Target[]
+  main?: Target
+  save(list: Target[]): Promise<unknown>
+}) {
+  const id = useId()
+  const named = useNamed()
+  const set = useChange(save)
+  const add = useChange((to: Target) => save([...list, to]))
+  const [told, setTold] = useState("")
+  // Where the hand goes on once the list is as it was asked to be. What it pressed
+  // is moved or gone by then, and with that the focus would be lost.
+  const next = useRef<{ list: string; id: string }>(undefined)
+  const shown = set.isPending ? set.variables : list
+  useLayoutEffect(() => {
+    if (next.current?.list !== names(shown)) return
+    document.getElementById(next.current.id)?.focus()
+    next.current = undefined
+  })
+  // One change at a time: each is made to what the one before it left.
+  const busy = set.isPending || add.isPending
+
+  function move(at: number, by: 1 | -1) {
+    const to = at + by
+    if (busy || to < 0 || to >= list.length) return
+    const moved = list.with(at, list[to]!).with(to, list[at]!)
+    // At the end of its way only the way back is left.
+    const back = to === 0 ? "down" : to === list.length - 1 ? "up" : undefined
+    next.current = { list: names(moved), id: `${id}-${to}-${back ?? (by < 0 ? "up" : "down")}` }
+    set.mutate(moved, {
+      onSuccess: () =>
+        setTold(
+          m.backups_moved({
+            model: named(list[at]!).label,
+            place: to + 1,
+            count: list.length,
+          }),
+        ),
+    })
+  }
+
+  function remove(at: number) {
+    if (busy) return
+    const rest = list.toSpliced(at, 1)
+    const after = Math.min(at, rest.length - 1)
+    next.current = { list: names(rest), id: after < 0 ? `${id}-add` : `${id}-${after}-out` }
+    set.mutate(rest, {
+      onSuccess: () => setTold(m.backups_removed({ model: named(list[at]!).label })),
+    })
+  }
+
+  return (
+    <div className="grid gap-2">
+      <p className="caption text-pretty text-muted-foreground">{m.backups_note()}</p>
+      {shown.length > 0 && (
+        <ol className="grid border-y">
+          {shown.map((of, i) => {
+            const { label, value } = named(of)
+            const button = (does: "up" | "down" | "out") => ({
+              id: `${id}-${i}-${does}`,
+              variant: "ghost" as const,
+              size: "icon" as const,
+              className: "text-muted-foreground max-md:size-11",
+            })
+            return (
+              <li key={value} className="flex items-center gap-3 border-t py-1.5 first:border-t-0">
+                <span className="caption w-4 shrink-0 text-muted-foreground tabular-nums">
+                  {i + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="ui wrap-anywhere">{label}</p>
+                  <div className="flex flex-wrap gap-x-3">
+                    <p className="caption text-muted-foreground">{providerName(of.provider)}</p>
+                    {same(of, main) ? (
+                      <p className="caption text-muted-foreground">{m.backups_main()}</p>
+                    ) : (
+                      <State of={of} line={shown} main={main} />
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0">
+                  <Button
+                    {...button("up")}
+                    aria-label={m.backups_up({ model: label })}
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    {...button("down")}
+                    aria-label={m.backups_down({ model: label })}
+                    disabled={i === shown.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown />
+                  </Button>
+                  <Button
+                    {...button("out")}
+                    aria-label={m.backups_out({ model: label })}
+                    onClick={() => remove(i)}
+                  >
+                    <X />
+                  </Button>
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {shown.length < mostBackups && (
+        <ModelPicker
+          id={`${id}-add`}
+          own={{
+            choose: async (to) => {
+              if (!to) return
+              const all = [...list, to]
+              // The field goes away with the last one there is room for.
+              if (all.length === mostBackups)
+                next.current = { list: names(all), id: `${id}-${list.length}-out` }
+              await add.mutateAsync(to)
+            },
+          }}
+          unset={false}
+          only={(to) => !same(target(to), main) && !shown.some((of) => same(of, target(to)))}
+          label={<label htmlFor={`${id}-add`}>{m.backups_add()}</label>}
+        />
+      )}
+      {set.error && <Why reason={reason(set.error) ?? { text: m.models_failed() }} />}
+      <output className="sr-only">{told}</output>
+    </div>
+  )
+}
+
+const target = ({ provider, id }: Model): Target => ({ provider, model: id })
+
 /** The model an agent talks with: the default, unless it has one of its own. */
 export function AgentModel({ agent }: { agent: Agent }) {
   const id = useId()
-  const { data, error } = useModels()
+  const { data, error } = useModels(looking)
   if (data?.providers.every((p) => !p.connected))
     return (
       <Card>
@@ -103,6 +363,7 @@ export function AgentModel({ agent }: { agent: Agent }) {
           own={{ model: agent.model, choose: (to) => setModel(agent.id, to) }}
           label={<label htmlFor={id}>{m.models_model()}</label>}
         />
+        {data && <AgentBackups agent={agent} main={agent.model ?? chatOf(data.usages)} />}
         {error && !data && <Why reason={{ text: m.models_failed() }} />}
         <Offers />
       </div>
@@ -145,6 +406,14 @@ const useConnected = () =>
     .data?.providers.filter((p) => p.connected)
     .map((p) => p.id) ?? []
 
+/** What a model is called, as far as its provider says. */
+function useNamed() {
+  const offers = useOffers(useConnected())
+  return (to: Target) =>
+    offers.find((o) => o.provider === to.provider)?.data?.find((o) => o.id === to.model) ??
+    model(to.provider, to.model)
+}
+
 /** Says which of the providers did not tell what they have, or have no list. */
 export function Offers() {
   return useOffers(useConnected()).map((o) => {
@@ -174,8 +443,9 @@ export function ModelPicker({
   /** Chooses one agent's instead, or the one that searches. The first there is to
    * choose is then to have none of its own, and so the default. */
   own?: { model?: Draft["model"]; choose(model: Draft["model"]): unknown }
-  /** What that first one is called, where it is not the default. */
-  unset?: string
+  /** What that first one is called, where it is not the default; false where there is
+   * none, as what is chosen is added to others. */
+  unset?: string | false
   /** Which there are to choose. */
   only?(model: Model): boolean
   label: ReactNode
@@ -195,27 +465,30 @@ export function ModelPicker({
     own ? own.choose(to.id ? { provider: to.provider, model: to.id } : undefined) : chooseChat(to),
   )
 
-  const named = (to?: { provider: string; model: string }) =>
-    to &&
-    (offers.find((o) => o.provider === to.provider)?.data?.find((o) => o.id === to.model) ??
-      model(to.provider, to.model))
-  const byDefault = named(data?.usages.find((u) => u.id === "chat"))
-  const unset = model(
-    "",
-    "",
-    without ??
-      (byDefault ? m.models_default_is({ model: byDefault.label }) : m.models_default_none()),
-  )
+  const nameOf = useNamed()
+  const named = (to?: Target) => to && nameOf(to)
+  const byDefault = named(data && chatOf(data.usages))
+  const unset =
+    without === false
+      ? undefined
+      : model(
+          "",
+          "",
+          without ??
+            (byDefault ? m.models_default_is({ model: byDefault.label }) : m.models_default_none()),
+        )
   // A compatible provider may have more than it lists, and need not list any: what
   // is typed can be chosen as it stands.
-  const anyName = !only && providers.some(isCompatible)
+  const mayBe = (to: Model) => !only || only(to)
+  const anyName = providers.some((p) => isCompatible(p) && mayBe(model(p, "")))
   const groups = offers
     .map((o) => {
-      const items = (o.data ?? []).filter((i) => !only || only(i))
+      const items = (o.data ?? []).filter(mayBe)
       const unlisted =
         anyName &&
         typed &&
         isCompatible(o.provider) &&
+        mayBe(model(o.provider, typed)) &&
         !items.some((i) => i.id === typed || i.label === typed)
       return {
         value: o.provider,
@@ -223,7 +496,7 @@ export function ModelPicker({
       }
     })
     .filter((g) => g.items.length)
-  if (own) groups.unshift({ value: "", items: [unset] })
+  if (own && unset) groups.unshift({ value: "", items: [unset] })
   const now = choose.isPending ? choose.variables : own ? (named(own.model) ?? unset) : byDefault
 
   return (
@@ -351,13 +624,14 @@ function ProviderRow({ provider }: { provider: Provider }) {
 }
 
 /** How much each model of a compatible provider takes that is in use, by default or
- * by an agent. Those that share a model share its length. */
+ * by an agent, or as a backup. Those that share a model share its length. */
 function Lengths({ provider }: { provider: string }) {
   const id = useId()
   const { data } = useModels()
   const used = [
-    data?.usages.find((u) => u.id === "chat"),
-    ...(useAgents() ?? []).map((a) => a.model),
+    data && chatOf(data.usages),
+    ...(data?.backups?.models ?? []),
+    ...(useAgents() ?? []).flatMap((a) => [a.model, ...(a.backups?.models ?? [])]),
   ].flatMap((to) => (to?.provider === provider ? [to.model] : []))
   if (used.length === 0) return null
   return (
@@ -706,7 +980,7 @@ export function ChatGPT({ close, connected: done = close }: { close(): void; con
   const id = useId()
   const [gone, setGone] = useState(false)
   const [address, setAddress] = useState("")
-  const { data } = useModels({ poll: gone })
+  const { data } = useModels({ every: gone ? 2_000 : undefined })
   const start = useQuery({
     queryKey: ["chatgpt-login", id],
     queryFn: ({ signal }) => api.startChatGPTLogin({}, { signal }),

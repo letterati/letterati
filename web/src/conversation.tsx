@@ -17,7 +17,7 @@ import {
 
 import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
 import { type Undelivered, Undelivered_Reason as Reason } from "@rpc/letterati/v1/im_pb"
-import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
+import type { ModelProblem, StandIn } from "@rpc/letterati/v1/models_pb"
 
 import { Elapsed, Late } from "@/elapsed"
 import { Files } from "@/files"
@@ -26,12 +26,14 @@ import { api, useAgents } from "@/lib/agents"
 import { platformName, useUndelivered } from "@/lib/im"
 import { type Line, lines, turnOf, viaOf } from "@/lib/lines"
 import type { Person } from "@/lib/mention"
-import { explain, isAboutModel } from "@/lib/models"
+import { explain, isAboutModel, providerName, useModels } from "@/lib/models"
+import { plain } from "@/lib/plain"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
 import { type Turns, weave } from "@/lib/weave"
 import { clockIn, when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { Why } from "@/models"
+import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
 import { ReadToHere } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
@@ -233,6 +235,42 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
       </div>
     </div>
   )
+}
+
+/** Whose model needs the user while a backup answers for it: what is wrong, and what
+ * their words go to instead. Those with whom it is the same share a line. */
+export function Replaced({ of }: { of: { id: string; name?: string; standIn: StandIn }[] }) {
+  const agents = useAgents()
+  // The names of the providers come with the models.
+  useModels()
+  const alike = Map.groupBy(of, ({ standIn: s }) =>
+    [s.provider, s.model, s.for, s.problem?.provider, s.problem?.kind].join("\n"),
+  )
+  return [...alike].map(([key, all]) => {
+    const { provider, model, for: main, problem } = all[0]!.standIn
+    const why = problem ? explain(problem).text : ""
+    const now = `${providerName(provider)} · ${plain(model)}`
+    const text = main ? m.stand_in({ why, model: plain(main), now }) : m.stand_in_none({ why, now })
+    const names = all.flatMap(({ name }) => name || []).join(m.list_separator())
+    const own =
+      problem && isAboutModel(problem) && all.length === 1
+        ? agents?.find((a) => a.id === all[0]!.id && a.model)
+        : undefined
+    const link = cn(buttonVariants({ variant: "ghost" }), "max-w-full max-md:h-11")
+    return (
+      <Note key={key} text={names ? m.stand_in_for({ names, text }) : text}>
+        {own ? (
+          <Link to="/admin/agents/$agentId" params={{ agentId: own.id }} className={link}>
+            <span className="truncate">{m.chat_model_of({ name: own.name })}</span>
+          </Link>
+        ) : (
+          <Link to="/admin/models" className={link}>
+            {m.models_title()}
+          </Link>
+        )}
+      </Note>
+    )
+  })
 }
 
 function Said({

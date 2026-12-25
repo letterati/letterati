@@ -4,6 +4,7 @@ import { type Agent, AgentService } from "@rpc/letterati/v1/agents_pb"
 
 import { listen, transport } from "./core"
 import { type Draft, settleDrafts } from "./draft"
+import { api as models, type Target } from "./models"
 import { keep, recall } from "./preference"
 import { store } from "./store"
 import { settleWords } from "./words"
@@ -40,6 +41,11 @@ export const write = (letter: Parameters<typeof api.writeFirstLetter>[0]) =>
 /** Gives an agent a model of its own, or the default again. */
 export const setModel = (agentId: string, model: Draft["model"]) =>
   known(() => api.setModel({ agentId, model }))
+
+/** Gives an agent backups of its own, which may be none, or without a list those of
+ * all agents again. */
+export const setOwnBackups = (agentId: string, list?: Target[]) =>
+  known(() => models.setBackups({ agentId, backups: list && { models: list } }))
 
 /** Makes an agent somebody else, from a version of it on. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))
