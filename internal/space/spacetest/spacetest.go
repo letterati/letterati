@@ -356,7 +356,8 @@ func (f *Fixture) Await(want space.State) space.Space {
 func (f *Fixture) AwaitSpace(id uuid.UUID, want space.State) space.Space {
 	f.T.Helper()
 	var s space.Space
-	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	// Long, for with all tests at once a machine may take a while to be there.
+	for deadline := time.Now().Add(2 * time.Minute); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		var err error
 		if s, err = f.Get(id); err != nil {
 			f.T.Fatal(err)

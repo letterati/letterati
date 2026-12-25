@@ -620,8 +620,14 @@ func TestDeletedForGood(t *testing.T) {
 	t.Parallel()
 	gone := func(f *fixture) {
 		f.T.Helper()
-		eventually(f.T, "the machine is deleted", func() bool { return len(f.Cloud.All()) == 0 })
-		eventually(f.T, "nothing is left to delete", func() bool { return f.count("SELECT count(*) FROM leaving_workspaces") == 0 })
+		eventually(f.T, "the machine is deleted", func() bool {
+			f.Moving.Advance(time.Second) // it is tried again after a while only
+			return len(f.Cloud.All()) == 0
+		})
+		eventually(f.T, "nothing is left to delete", func() bool {
+			f.Moving.Advance(time.Second)
+			return f.count("SELECT count(*) FROM leaving_workspaces") == 0
+		})
 	}
 	kept := func(f *fixture) {
 		f.T.Helper()
