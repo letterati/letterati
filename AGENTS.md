@@ -30,8 +30,8 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room |
 | `internal/rpcapi` | The Web UI's Connect API; the only package that knows its generated types |
 | `internal/server` | HTTP: the API, a health check, the Web UI's files and their security policy |
-| `internal/space` | The Spaces: machines and containers in which agents run programs, the connection to each, and which agent has which |
-| `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space |
+| `internal/space` | The Spaces: machines, containers and machines of Kibotos Cloud in which agents run programs, the connection to each, and which agent has which |
+| `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space, and `kibotostest` is a Kibotos Cloud for tests, whose machines are containers |
 | `internal/spacetools` | What an agent works with in its Spaces, the watch over its commands, and the log of what was done there |
 | `internal/testdocker` | A keeper on the real Docker for each test |
 | `internal/testpg` | A Postgres database of its own for each test |
@@ -84,6 +84,8 @@ mise run ci         # everything, before every commit
 - What is the user's own there, such as a coding agent, goes through `space.Manager.ForUser`. It is in no agent's log and in no Space that an agent has to itself. The one exception is a coding agent that an agent brought into its own Space: the worker reaches it through `ForCoding`, which asks on every call whether it may still work there. That is decided in one place, the function `coding_shut` in the database, and no call of the pages gets there.
 - The core has no way to Docker, which would be one to all of the host. It asks the keeper, by a Space's id and nothing else: what a container is made of, the keeper alone decides, and it touches only what has its labels. Add no parameter there that says more.
 - A container follows from its row: whoever is killed, the next round begins from there. The keeper deletes nothing it was not told to, and what is still to be deleted has a row in `leaving_containers`.
+- A machine of Kibotos Cloud costs money while it runs. It is stopped once `needed` finds no reason for it, and whatever does something there goes through `use`, which starts it. What only looks, such as a page, does so with `Quietly`. A new reason to run goes into the query `IsSpaceNeeded`.
+- Only a machine whose labels name this Space is ever touched there, and one that was there and is not found is never made again without the user: to the key of another organisation it looks the same.
 - No call to a machine is made within a transaction. The work comes first and its result after it; a core killed in between tells the agent what is known, and never does the work again on its own.
 - A command that goes on in the background has a row in `background_commands` until the agent has been told how it ended. Whoever deletes the row tells it, in the same transaction.
 - Never log a private key, a command, its output or a file's contents, nor anything a coding agent says.

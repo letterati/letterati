@@ -446,6 +446,38 @@ func TestAMachineThatIsBeingPrepared(t *testing.T) {
 	}
 }
 
+// TestAMachineThatStops: whoever has one knows what stays, and hears it of no other.
+func TestAMachineThatStops(t *testing.T) {
+	t.Parallel()
+	for l, want := range map[string][5]string{
+		"en":      {"It stops after half an hour without use", "“Cloud” is stopped, and starts by itself", "“Cloud” is still starting, so try again", "The Space “Cloud” is a new machine now", "where Kibotos Cloud’s kibo is installed"},
+		"zh-Hans": {"半小时没人用", "「Cloud」已停止，用到时会自动启动", "「Cloud」还在启动，过一会儿再试", "Space「Cloud」换成了一台新机器", "登录了 Kibotos Cloud 的 kibo"},
+	} {
+		v := Voice{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Cloud", Own: true, Stops: true}}}
+		if got := v.Say("system"); !strings.Contains(got, want[0]) {
+			t.Errorf("%s: its instructions are %s", l, got)
+		}
+		v.Spaces[0].Stops = false
+		if got := v.Say("system"); strings.Contains(got, want[0]) {
+			t.Errorf("%s: they say so of one that does not stop", l)
+		}
+		for i, state := range []space.State{space.StateStopped, space.StateStarting} {
+			if got := v.Space(spacetools.Result{Say: "space_away", Space: "Cloud", State: state}); !strings.Contains(got, want[1+i]) {
+				t.Errorf("%s: of a machine that is %s it says %s", l, state, got)
+			}
+		}
+		m, err := v.heard(&events.Event{Kind: events.KindRebuilt, Payload: []byte(`{"space":"Cloud","empty":true}`)})
+		if err != nil || !strings.Contains(m.Text, want[3]) {
+			t.Errorf("%s: it hears %q, %v", l, m.Text, err)
+		}
+		for _, say := range []string{"coding_missing", "coding_signed_out"} {
+			if got := v.Coding(Coding{Say: say, Name: "Codex", Space: "Cloud", Command: "kibo", Cloud: true}); !strings.Contains(got, want[4]) {
+				t.Errorf("%s: %s is %s", l, say, got)
+			}
+		}
+	}
+}
+
 func TestWhatAPlatformIsCalled(t *testing.T) {
 	for language, names := range map[string]map[string]string{
 		"en":      {"Feishu": "Feishu", "Lark": "Lark", "Telegram": "Telegram"},

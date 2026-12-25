@@ -556,7 +556,7 @@ func (s *Service) get(key *Key, r *http.Request) (int, any) {
 
 func (s *Service) wait(key *Key, r *http.Request) (int, any) {
 	seconds, _ := strconv.Atoi(r.URL.Query().Get("timeout"))
-	late := time.After(time.Duration(seconds) * time.Second) //nolint:forbidigo // a network timeout
+	late := time.After(time.Duration(seconds) * time.Second)
 	for {
 		var moved chan struct{}
 		status, body := s.with(key, r, func(m *Machine) (int, any) {
@@ -703,7 +703,7 @@ func (s *Service) session(key *Key, r *http.Request) (int, any) {
 		s.sessions[credential] = session{m.ID, m.Runs}
 		return http.StatusCreated, map[string]any{
 			"id": "wss_" + rand.Text(), "credential": credential, "endpoint": s.URL, "generation": m.Runs, "workspace_id": m.ID,
-			"expires_at":             time.Now().Add(15 * time.Minute), //nolint:forbidigo // the SDK's clock
+			"expires_at":             time.Now().Add(15 * time.Minute),
 			"max_request_body_bytes": 0,
 		}
 	})

@@ -98,7 +98,7 @@ func (s *Service) Start(ctx context.Context, req *ctrlv1.StartRequest, stream ct
 	}
 	life, stop := context.WithCancel(context.Background())
 	s.mu.Lock()
-	command := exec.CommandContext(life, "docker", append([]string{"exec", "-i", "-u", "agent", m.Container}, req.GetArgv()...)...) //nolint:gosec // only tests run it
+	command := exec.CommandContext(life, "docker", append([]string{"exec", "-i", "-u", "agent", m.Container}, req.GetArgv()...)...)
 	p := &program{id: uuid.NewString(), in: in, stop: stop, kept: s.kept, changed: make(chan struct{}), printed: map[ctrlv1.OutputStream]*printed{out: {}, bad: {}}, writers: map[string]uint64{}}
 	s.programs[p.id] = p
 	s.mu.Unlock()
@@ -125,7 +125,7 @@ func (s *Service) Start(ctx context.Context, req *ctrlv1.StartRequest, stream ct
 	go func() {
 		copied.Wait()
 		_ = command.Wait()
-		end := &ctrlv1.ProcessExitedEvent{ExitCode: int32(command.ProcessState.ExitCode()), TerminationReason: ctrlv1.ProcessTerminationReason_PROCESS_TERMINATION_REASON_EXITED} //nolint:gosec // an exit code
+		end := &ctrlv1.ProcessExitedEvent{ExitCode: int32(command.ProcessState.ExitCode()), TerminationReason: ctrlv1.ProcessTerminationReason_PROCESS_TERMINATION_REASON_EXITED}
 		if life.Err() != nil {
 			end = &ctrlv1.ProcessExitedEvent{Signal: 9, TerminationReason: ctrlv1.ProcessTerminationReason_PROCESS_TERMINATION_REASON_SIGNALED}
 		}
@@ -157,7 +157,7 @@ func (p *program) take(c ctrlv1.OutputStream, r io.Reader) {
 		for {
 			p.mu.Lock()
 			to, changed := p.printed[c], p.changed
-			full := p.reads && to.end()-to.sent > uint64(p.kept) //nolint:gosec // not negative
+			full := p.reads && to.end()-to.sent > uint64(p.kept)
 			p.mu.Unlock()
 			if !full {
 				break
@@ -289,7 +289,7 @@ func (s *Service) follow(ctx context.Context, p *program, from map[ctrlv1.Output
 			at := p.printed[next.output.GetChannel()]
 			at.sent = next.output.GetOffset() + uint64(len(next.output.GetData()))
 			// What was sent is kept for whoever comes back.
-			if more := int(at.sent-at.from) - p.kept; more > 0 { //nolint:gosec // what is in memory
+			if more := int(at.sent-at.from) - p.kept; more > 0 {
 				at.data, at.from = append([]byte(nil), at.data[more:]...), at.from+uint64(more)
 			}
 		})

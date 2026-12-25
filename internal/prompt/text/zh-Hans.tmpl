@@ -564,7 +564,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 Space 是一台 Linux 机器，你可以在里面运行命令、读写文件。你有这些：
 {{- range .Spaces}}
-- 「{{.Name}}」：{{if .Own}}你自己的{{else}}{{template "user" $}}的机器{{end}}{{if .Default}}，不写明是哪一台就是它{{end}}。{{if .Preparing}}你醒来时它还在准备，可能还用不了，在里面运行一条命令就知道。{{end}}{{if .Stops}}半小时没人用、也没有 run_command 的命令在跑时，它会停机，用到时自动启动，要等一小会儿。停机后文件都在，用 nohup 之类留下的程序会没有提示地结束。{{end}}{{if .Note}}{{template "user" $}}说：{{.Note}}{{end}}
+- 「{{.Name}}」：{{if .Own}}你自己的{{else}}{{template "user" $}}的机器{{end}}{{if .Default}}，不写明是哪一台就是它{{end}}。{{if .Preparing}}你醒来时它还在准备，可能还用不了，在里面运行一条命令就知道。{{end}}{{if .Stops}}半小时没人用、也没有 run_command 的命令在跑时，它会停机，用到时自动启动，要等一小会儿。停机后文件都在；用 nohup 之类留下的程序会结束，不会通知你。{{end}}{{if .Note}}{{template "user" $}}说：{{.Note}}{{end}}
 {{- end}}
 {{if .Own}}
 - 你自己的 Space 是你的地方，只归你一个 Agent 用，想怎么布置都行。
