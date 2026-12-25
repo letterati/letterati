@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 
 import { administer } from "./admin"
+import { visit } from "./front"
 import { lark } from "./lark"
 import { connected } from "./openrouter"
 import { telegram } from "./telegram"
@@ -62,16 +63,19 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   await expect(said(page, "Then come in.")).toContainText("Lark")
   await expect.poll(phone.sent).toContain("Then come in.")
 
-  // With a second platform there is something to choose.
+  // With a second platform there is something to choose, on the agent's page.
   const where = part(page, "Where it writes on its own")
   const bot = await telegram(token, { id: 123456, name: "Ferney’s bot", user: "ferney_test_bot" })
   await messaging(page)
-  await expect(where).toHaveCount(0)
   await part(page, "Telegram").getByLabel("Token").fill(token)
   await part(page, "Telegram").getByRole("button", { name: "Connect" }).click()
   await part(page, "Telegram").getByRole("button", { name: "Make a link" }).click()
   const open = part(page, "Telegram").getByRole("link", { name: "Open in Telegram" })
   bot.write(`/start ${new URL((await open.getAttribute("href"))!).searchParams.get("start")}`)
+  await expect(part(page, "Telegram").getByText("Kim (@kim_7)")).toBeVisible()
+  await expect(where).toHaveCount(0)
+  await visit(page, "Ferney")
+  await expect(part(page, "Messaging").getByRole("link")).toHaveText([/^Lark/, /^Telegram/])
   await expect(where.getByRole("button", { name: "Where you wrote last" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -82,16 +86,19 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   await page.reload()
   await expect(fixed).toHaveAttribute("aria-pressed", "true")
 
-  // It is taken away, and the page says what that means until there is a new
-  // choice.
+  // It is taken away, and the agent's page says what that means until there is
+  // a new choice.
+  await messaging(page)
   await button("Disconnect").click()
   await expect(there.getByRole("link", { name: "Lark console" })).toBeVisible()
   await expect(there.getByRole("link", { name: "Feishu console" })).toHaveCount(0)
   await button("Disconnect Lark").click()
   await expect(button("Show the code")).toBeVisible()
+  await visit(page, "Ferney")
   await expect(where.getByText(/^You had chosen Lark \/ 飞书/)).toBeVisible()
   await where.getByRole("button", { name: "Where you wrote last" }).click()
   await expect(where).toHaveCount(0)
+  await messaging(page)
   await part(page, "Telegram").getByRole("button", { name: "Disconnect" }).click()
   await part(page, "Telegram").getByRole("button", { name: "Disconnect Telegram" }).click()
   await expect(part(page, "Telegram").getByText("Make a bot")).toBeVisible()

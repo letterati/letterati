@@ -53,7 +53,7 @@ What you and your agents send each other is kept in an object storage that Compo
 
 ## Machines
 
-With its first letter an agent gets a machine of its own, unless you switch that off: a container on this computer with common tools in it, where it may do as it likes. You make more under Settings → Administration → Spaces, and connect Linux machines over SSH there. They keep their image until you rebuild them there. For a newer one, write its number under `[machines]` in [`letterati.toml`](../letterati.toml) and run `docker compose restart keeper` first.
+With its first letter an agent gets a machine of its own, unless you switch that off: a container on this computer with common tools in it, where it may do as it likes. You make more under Settings → Administration → Spaces, and connect Linux machines over SSH there. Which of them an agent has is set on its page, which opens from its name above your conversation. Containers keep their image until you rebuild them under Spaces. For a newer one, write its number under `[machines]` in [`letterati.toml`](../letterati.toml) and run `docker compose restart keeper` first.
 
 - Docker's socket is as good as root on this computer. Only the small service `keeper` has it, not the core. To do without containers, take that service out of [`compose.yaml`](../compose.yaml) and run `docker compose up -d --remove-orphans` and `docker compose restart core`; all else works as before.
 - A container is a weaker wall than a virtual machine, as it shares this computer's kernel. It cannot reach the core or the database, but it can reach the internet and may reach your local network. For more distance, connect a machine that stands elsewhere.

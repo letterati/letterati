@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 
 import { administer } from "./admin"
+import { visit } from "./front"
 import { connected } from "./openrouter"
 import { telegram } from "./telegram"
 
@@ -47,6 +48,15 @@ test("one conversation, here and in Telegram", async ({ page }) => {
 
   await page.getByRole("link", { name: "Back", exact: true }).click()
   await expect(page.getByRole("link", { name: "Messaging" })).toContainText("Telegram")
+
+  // The page of the agent says so, and leads there. With one platform there is
+  // nothing to choose.
+  await visit(page, "Ferney")
+  const own = page.getByRole("region", { name: "Messaging" }).getByRole("link")
+  await expect(own).toHaveText(["TelegramFerney’s bot (@ferney_test_bot)"])
+  await expect(page.getByRole("region", { name: "Where it writes on its own" })).toHaveCount(0)
+  await own.click()
+  await expect(part(page).getByText("Kim (@kim_7)")).toBeVisible()
 
   // Another agent cannot have the same bot.
   await messaging(page, "Voltaire")

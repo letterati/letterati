@@ -3,8 +3,8 @@ import { randomBytes } from "node:crypto"
 
 import { devices, expect, type Page, test } from "@playwright/test"
 
-import { administer } from "./admin"
 import { installCodingAgents, removeCodingAgents, setCodingAgents } from "./coding"
+import { give, visit } from "./front"
 import { connected, type Step } from "./openrouter"
 import { session } from "./session"
 
@@ -74,7 +74,8 @@ async function open(page: Page, who: string, where: string, ...lines: string[]) 
 
 test("the only one there is is chosen from the start", async ({ page }) => {
   const provider = await connected(page)
-  await administer(page, "Voltaire")
+  await visit(page, "Voltaire")
+  const own = page.url()
   await button(page, "Part for now").click()
   await button(page, "Part for now").click()
   await expect(button(page, "Meet again")).toBeVisible()
@@ -90,7 +91,7 @@ test("the only one there is is chosen from the start", async ({ page }) => {
   await expect(chosen).toBeVisible()
 
   provider.willAs("birds/swift-2", { calls: [["say", { text: "Here again.", to: null }]] })
-  await administer(page, "Voltaire")
+  await page.goto(own)
   await button(page, "Meet again").click()
   await expect(button(page, "Part for now")).toBeVisible()
   await page.goto("/")
@@ -643,11 +644,8 @@ test("an agent brings one into its own Space, where it asks nobody", async ({ pa
     provider.willAs("birds/swift-1", { calls: [[tool, args]] })
   await page.goto("/admin/spaces")
   await page.getByRole("main").getByRole("link", { name: "Workshop" }).click()
-  const space = page.url()
-  await button(page, "Give to an agent").click()
-  await button(page, "Ferney").click()
-  await button(page, "Give to Ferney").click()
-  await expect(page.getByText("Ferney has it alone.")).toBeVisible()
+  await give(page, "Ferney", "Exclusive")
+  await expect(page.getByRole("group", { name: "Workshop" })).toContainText("Exclusive")
 
   will("invite", { name: "Codex", space: null, directory: "~/code/plants" })
   will("say", { text: "ask touch asked\nsay It is **done**.", to: ["Codex"] })
@@ -684,10 +682,10 @@ test("an agent brings one into its own Space, where it asks nobody", async ({ pa
   await expect(turns(page)).toHaveCount(2)
   await expect(page.getByText("that agent is not here")).toHaveCount(0)
 
-  await page.goto(space)
+  await visit(page, "Ferney")
   await button(page, "Take back").click()
   await button(page, "Take it back from Ferney").click()
-  await expect(button(page, "Give to an agent")).toBeVisible()
+  await expect(button(page, "Give it a Space")).toBeVisible()
   await page.goto(room)
   await expect(page.getByText("Workshop is no longer the agent’s own.")).toBeVisible()
   await expect(page.getByRole("link", { name: "Open the Space" })).toBeVisible()
@@ -727,10 +725,8 @@ test("an agent that gets the Space alone ends the work there", async ({ page }) 
   const room = page.url()
   await page.goto("/admin/spaces")
   await page.getByRole("main").getByRole("link", { name: "Workshop" }).click()
-  await button(page, "Give to an agent").click()
-  await button(page, "Ferney").click()
-  await button(page, "Give to Ferney").click()
-  await expect(page.getByText("Ferney has it alone.")).toBeVisible()
+  await give(page, "Ferney", "Exclusive")
+  await expect(page.getByRole("group", { name: "Workshop" })).toContainText("Exclusive")
   await page.goto(room)
   await expect(page.getByRole("link", { name: "Open the Space" })).toBeVisible()
   await page.goto("/rooms/new")

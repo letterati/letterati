@@ -99,7 +99,7 @@ export function AgentSelf({ agent }: { agent: Agent }) {
         </Actions>
       </form>
       {agent.version > 1 && (
-        <Fold label={m.memory_versions()}>
+        <Fold label={m.all_versions()}>
           <Versions agent={agent} />
         </Fold>
       )}
@@ -120,7 +120,7 @@ function Versions({ agent: { id: agentId, version } }: { agent: Agent }) {
     queryKey: ["agent", agentId, version],
     queryFn: ({ signal }) => api.listVersions({ agentId }, { signal }),
   })
-  if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.memory_failed()}</p>
+  if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
   return (
     <div className="pl-6">
       {data?.versions.map((v) => (
