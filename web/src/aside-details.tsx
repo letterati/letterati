@@ -422,23 +422,15 @@ function Works({
   /** In an agent's own Space nobody is asked and nobody chooses: it asks only where
    * the machine does not let it do without. */
   const asks = !(own && applies.free)
-  const told = (
-    <>
-      {change.error && (
-        <Why reason={{ text: m.coding_change_failed({ why: whyNot(change.error, name) }) }} />
-      )}
-      <p className="caption text-muted-foreground">{m.coding_next_turn()}</p>
-    </>
+  /** Said where it was tried. */
+  const failed = change.error && (
+    <Why reason={{ text: m.coding_change_failed({ why: whyNot(change.error, name) }) }} />
   )
+  const ofAsking = !!change.variables?.free !== !!change.context?.free
   return (
     <>
-      <Part title={m.coding_model()}>
-        <div className={cn(box, "flex max-h-88 flex-col")}>
-          <ModelChoice vendor={vendor} settings={applies} choose={choose} offer={offer} open />
-        </div>
-        {error && <p className="ui text-muted-foreground">{m.coding_models_failed()}</p>}
-        {!asks && told}
-      </Part>
+      {/* It stands first, since the models are more once the machine has answered:
+          nothing one is about to press is to move away. */}
       {asks && (
         <Part title={m.coding_asking()}>
           <div className={box}>
@@ -451,9 +443,17 @@ function Works({
               choose={(free) => choose({ ...applies, free })}
             />
           </div>
-          {told}
+          {ofAsking && failed}
         </Part>
       )}
+      <Part title={m.coding_model()}>
+        <div className={cn(box, "flex max-h-88 flex-col")}>
+          <ModelChoice vendor={vendor} settings={applies} choose={choose} offer={offer} open />
+        </div>
+        {error && <p className="ui text-muted-foreground">{m.coding_models_failed()}</p>}
+        {!ofAsking && failed}
+        <p className="caption text-muted-foreground">{m.coding_next_turn()}</p>
+      </Part>
     </>
   )
 }

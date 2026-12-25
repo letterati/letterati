@@ -58,9 +58,9 @@ export function Changes({ shown }: { shown: boolean }) {
 
   const { changes, against, more, edited, readAt } = data
   const sum = (of: "added" | "removed") => changes.reduce((n, c) => n + c[of], 0)
-  const files = m.turn_files({ count: changes.length })
+  const many = { files: m.turn_files({ count: changes.length }) }
   const say = ({ what }: { what: string }) =>
-    changes.length > 0 ? m.work_against({ what, files }) : m.work_same_against({ what })
+    changes.length > 0 ? m.work_against({ what, ...many }) : m.work_same_against({ what })
   return (
     <>
       <Bar readAt={readAt}>
@@ -71,7 +71,7 @@ export function Changes({ shown }: { shown: boolean }) {
             {against ? (
               <Sentence of={{ say, what: plain(against), code: true }} />
             ) : changes.length > 0 ? (
-              m.work_uncommitted({ files })
+              m.work_uncommitted(many)
             ) : (
               m.work_same()
             )}
