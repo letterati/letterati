@@ -191,47 +191,67 @@ test("one says goodbye with some words, and meets it again", async ({ page }) =>
   await expect(log(page).getByText("It was a good year.")).toBeVisible()
   await expect(page.getByRole("main").getByText("Saying goodbye", { exact: true })).toBeVisible()
   await expect(box(page)).toHaveCount(0)
-  written.resolve()
-  await expect(log(page).getByText("Until then, Wren.")).toBeVisible()
-  expect(provider.shown()).toContain("It was a good year.")
 
-  // Then it is folded away, and so is the room where nobody else was.
+  // Its last words are not lost to one who is elsewhere: it stays on the side
+  // until they are read, and whoever reads them there stays on the page.
+  await row(page, "Ferney").click()
+  await expect(page.getByRole("heading", { name: "Ferney" })).toBeVisible()
+  written.resolve()
+  await expect(row(page, "Voltaire")).toContainText("Parted")
+  await expect(row(page, "Voltaire")).toContainText("1 unread")
+  expect(provider.shown()).toContain("It was a good year.")
+  await row(page, "Voltaire").click()
+  await expect(log(page).getByText("Until then, Wren.")).toBeVisible()
   await expect(log(page).getByText("You and Voltaire said goodbye")).toBeVisible()
+  await expect(row(page, "Voltaire")).toHaveCount(0)
   await expect(page.getByText("You and Voltaire said goodbye, and have been")).toBeVisible()
   await expect(button(page, "Meet again")).toBeVisible()
   await expect(box(page)).toHaveCount(0)
-  const fold = side(page).getByRole("button", { name: "Parted" })
-  await expect(fold).toHaveAttribute("aria-expanded", "false")
-  await expect(row(page, "Voltaire")).toHaveCount(0)
+
+  // Nothing here leads to it any more, nor to the room where nobody else was,
+  // but the addresses do.
+  await expect(side(page).getByText("Parted")).toHaveCount(0)
   await expect(row(page, "Who is who?")).toHaveCount(0)
   await row(page, "New room").click()
   await expect(button(page, "Ferney")).toBeVisible()
   await expect(button(page, "Voltaire")).toHaveCount(0)
   await page.goto("/")
   await expect(row(page, "Ferney")).toHaveAttribute("aria-current", "page")
-  await page.goto("/admin")
-  await expect(
-    page
-      .getByRole("navigation", { name: "Administration" })
-      .getByRole("link", { name: "Voltaire" }),
-  ).toContainText("Parted")
-
-  // The way back is on its page as well, where the goodbye was.
   await page.goto(own)
   await expect(page.getByLabel("Who it is")).toHaveValue("Tends two gardens.\n*Mostly.*")
   await expect(button(page, "Pause")).toHaveCount(0)
+  await expect(
+    page.getByRole("region", { name: "Parted" }).getByRole("button", { name: "Meet again" }),
+  ).toBeVisible()
+
+  // It is found again on the admin side.
+  await page.goto("/admin")
+  const there = page
+    .getByRole("navigation", { name: "Administration" })
+    .getByRole("link", { name: "Voltaire" })
+  await expect(there).toContainText("Parted")
+  await there.click()
+  await expect(page.getByText("You and Voltaire said goodbye, and have been")).toBeVisible()
+  await page.getByRole("link", { name: "Read the conversation" }).click()
+  await expect(log(page).getByText("Until then, Wren.")).toBeVisible()
+  await page.goBack()
   provider.willAs("birds/swift-2", say("There you are again."))
-  await page.getByRole("region", { name: "Parted" }).getByRole("button").click()
-  await expect(button(page, "Pause")).toBeVisible()
-  await expect(fold).toHaveCount(0)
-  await row(page, "Voltaire").click()
+  await button(page, "Meet again").click()
+  await expect(page).toHaveURL(own.replace("/profile", ""))
   await expect(log(page).getByText("You and Voltaire met again")).toBeVisible()
   await expect(log(page).getByText("There you are again.")).toBeVisible()
   await expect(box(page)).toBeVisible()
+  await expect(row(page, "Voltaire")).not.toContainText("Parted")
   provider.close()
 })
 
-test("on a phone one pauses it, and says goodbye without a word", async ({ browser, baseURL }) => {
+test("on a phone one pauses it, and says goodbye without a word", async ({
+  page: desk,
+  browser,
+  baseURL,
+}) => {
+  const provider = await connected(desk)
+  await desk.close()
   const phone = await browser.newContext({
     ...devices["Pixel 7"],
     baseURL,
@@ -239,40 +259,52 @@ test("on a phone one pauses it, and says goodbye without a word", async ({ brows
     reducedMotion: "reduce",
   })
   const page = await phone.newPage()
+  const back = page.getByRole("link", { name: "Back", exact: true })
   await page.goto("/")
-  await row(page, "Voltaire").tap()
-  const provider = await connected(page)
-  await page.getByRole("link", { name: "Voltaire’s page" }).tap()
-  const own = page.url()
+  await row(page, "Ferney").tap()
+  await page.getByRole("link", { name: "Ferney’s page" }).tap()
   await button(page, "Pause").tap()
   await button(page, "Pause").tap()
   await expect(button(page, "Resume")).toBeVisible()
-  await page.getByRole("link", { name: "Back", exact: true }).tap()
-  await expect(page.getByText("Voltaire is paused, since")).toBeVisible()
-  provider.willAs("birds/swift-2", say("On we go."))
+  await back.tap()
+  await expect(page.getByText("Ferney is paused, since")).toBeVisible()
+  await back.tap()
+  await expect(row(page, "Ferney")).toContainText("Paused")
+  await row(page, "Ferney").tap()
+  provider.willAs("birds/swift-1", say("On we go."))
   await button(page, "Resume").tap()
   await expect(log(page).getByText("On we go.")).toBeVisible()
   await expect(box(page)).toBeVisible()
 
-  await page.goto(own)
+  await page.getByRole("link", { name: "Ferney’s page" }).tap()
   await button(page, "Say goodbye").tap()
-  const words = page.getByLabel("Some words for it")
-  await expect(words).toHaveValue("")
+  await expect(page.getByLabel("Some words for it")).toHaveValue("")
   // What a finger presses is never smaller than this.
   const { height } = (await button(page, "Say goodbye").boundingBox())!
   expect(height).toBeGreaterThanOrEqual(44)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(0)
-  provider.willAs("birds/swift-2", say("Farewell."))
+  provider.willAs("birds/swift-1", say("Farewell."))
   await button(page, "Say goodbye").tap()
-  await expect(button(page, "Meet again")).toBeVisible({ timeout: 15_000 })
-  await page.getByRole("link", { name: "Back", exact: true }).tap()
+  await expect(button(page, "Meet again")).toBeVisible()
+
+  await page.goto("/")
+  await expect(row(page, "Ferney")).toContainText("Parted")
+  await row(page, "Ferney").tap()
   await expect(log(page).getByText("Farewell.")).toBeVisible()
-  await page.getByRole("link", { name: "Back", exact: true }).tap()
-  await side(page).getByRole("button", { name: "Parted" }).tap()
-  await row(page, "Voltaire").tap()
-  provider.willAs("birds/swift-2", say("Hello again."))
+  await expect(page.getByText("You and Ferney said goodbye, and have been")).toBeVisible()
+  await back.tap()
+  await expect(row(page, "Voltaire")).toBeVisible()
+  await expect(row(page, "Ferney")).toHaveCount(0)
+
+  // It stands behind the other now, though it was there first.
+  await page.goto("/admin")
+  const all = page.getByRole("region", { name: "Agents" }).getByRole("link")
+  await expect(all).toHaveText([/Voltaire$/, /Ferney.*Parted$/])
+  await all.last().tap()
+  expect((await button(page, "Meet again").boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  provider.willAs("birds/swift-1", say("Hello again."))
   await button(page, "Meet again").tap()
   await expect(log(page).getByText("Hello again.")).toBeVisible()
   await expect(box(page)).toBeVisible()

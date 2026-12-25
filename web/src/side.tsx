@@ -1,13 +1,13 @@
 import { Logo, Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Archive, ChevronRight, Monitor, Moon, Plus, Settings, Sun } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { Archive, Monitor, Moon, Plus, Settings, Sun } from "lucide-react"
+import type { ReactNode } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
-import { isHere, standingOf, useAgents } from "@/lib/agents"
+import { isHere, isShown, standingOf, useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
 import { type Theme, theme, themes } from "@/lib/look"
@@ -58,46 +58,16 @@ function Agents() {
   const agents = useAgents()
   const next = useNext()
   if (!agents) return null
-  const parted = agents.filter((a) => standingOf(a) === "parted")
-  const here = agents.filter((a) => !parted.includes(a))
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-px">
-      {here.map((agent) => (
+      {agents.filter(isShown).map((agent) => (
         <Row key={agent.id} agent={agent} />
       ))}
       <Link to="/agents/$agentId" params={{ agentId: next }} className={row}>
         <New />
         <span className="truncate">{m.nav_new_agent()}</span>
       </Link>
-      {parted.length > 0 && <Parted agents={parted} alone={here.length === 0} />}
     </div>
-  )
-}
-
-/** Those the user has said goodbye to, folded away unless there is nobody
- * else. */
-function Parted({ agents, alone }: { agents: Agent[]; alone: boolean }) {
-  const [chosen, choose] = useState<boolean>()
-  const shown = chosen ?? alone
-  return (
-    <>
-      <button
-        type="button"
-        aria-expanded={shown}
-        onClick={() => choose(!shown)}
-        className={cn(row, "text-left text-muted-foreground")}
-      >
-        <span className="grid size-6 shrink-0 place-items-center">
-          <ChevronRight className={cn("size-4", shown && "rotate-90")} />
-        </span>
-        <span className="truncate">{m.agent_parted()}</span>
-        <span className="caption min-w-0 flex-1 tabular-nums">{agents.length}</span>
-        {!shown && (
-          <State working={false} stuck={false} unread={agents.reduce((n, a) => n + a.unread, 0)} />
-        )}
-      </button>
-      {shown && agents.map((agent) => <Row key={agent.id} agent={agent} />)}
-    </>
   )
 }
 
@@ -165,15 +135,13 @@ function RoomRow({ room, agents }: { room: Room; agents: Agent[] }) {
 }
 
 function Row({ agent }: { agent: Agent }) {
-  const state = standingOf(agent)
   return (
     <Link to="/agents/$agentId" params={{ agentId: agent.id }} className={row}>
       <Seal name={agent.name} hue={agent.hue} size={24} />
       <span className="min-w-0 flex-1 truncate">{agent.name}</span>
-      {/* The fold says it of those who are in it. */}
-      {state !== "parted" && <Away agent={agent} />}
+      <Away agent={agent} />
       <State
-        working={state === "here" && !!agent.workingSince}
+        working={standingOf(agent) === "here" && !!agent.workingSince}
         stuck={!!agent.problem}
         unread={agent.unread}
       />

@@ -62,6 +62,13 @@ export function standingOf({ dormantSince, goodbyeAt }: Agent): Standing {
   return dormantSince ? "paused" : "here"
 }
 
+export const isParted = (agent: Agent) => standingOf(agent) === "parted"
+
+/** Whether an agent is shown where the user talks with them. One they have parted
+ * from is gone from there once its last words are read: the way back to it is on
+ * the admin side, and its addresses go on leading to it. */
+export const isShown = (agent: Agent) => !isParted(agent) || agent.unread > 0
+
 /** Whether something new can be begun with an agent. */
 export const isHere = (agent: Agent) => agent.awake && standingOf(agent) === "here"
 
@@ -76,12 +83,9 @@ const lastKey = "letterati.last-agent"
 export const opened = (id: string) => keep(lastKey, id)
 
 /** Whom the home page opens: the one last opened in this browser, but nobody who
- * is paused while there are others, and one the user has parted from only when
- * there is nobody else. */
+ * is paused or gone while there are others. Nobody when none is shown. */
 export function lastOpened(all: Agent[]) {
-  const some =
-    [all.filter((a) => !a.dormantSince), all.filter((a) => standingOf(a) !== "parted")].find(
-      (those) => those.length > 0,
-    ) ?? all
+  const here = all.filter((a) => !a.dormantSince)
+  const some = here.length > 0 ? here : all.filter(isShown)
   return some.find((a) => a.id === recall(lastKey)) ?? some[0]
 }

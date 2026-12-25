@@ -39,7 +39,7 @@ var said = map[string]map[string]string{
 		sayTooBigHere: "This was not passed on to {agent}: the file is bigger than Letterati takes.",
 		sayLost:       "This was not passed on to {agent}: the file could not be fetched. Please send it again.",
 		sayPaused:     "This is Letterati, not {agent}, who is paused. What you write here is kept, and {agent} sees it once you press Resume in Letterati on the web.",
-		sayParted:     "This is Letterati, not {agent}: the two of you have said goodbye. What you write here does not reach {agent} and is not kept. You can meet again in Letterati on the web.",
+		sayParted:     "This is Letterati, not {agent}: the two of you have said goodbye. What you write here does not reach {agent} and is not kept. You can meet again in Letterati on the web, under Administration → {agent}.",
 		sayFiles:      "Sent by {agent}, to be seen in Letterati on the web: ",
 		sayAnd:        ", ",
 
@@ -58,7 +58,7 @@ var said = map[string]map[string]string{
 		sayTooBigHere: "这条没有传给 {agent}：文件超过了 Letterati 能收的大小。",
 		sayLost:       "这条没有传给 {agent}：文件没能取到，请再发一次。",
 		sayPaused:     "这是 Letterati，不是 {agent}：{agent} 暂停了。你在这里写的都会留着，在 Letterati 的网页上让它继续以后，它会看到。",
-		sayParted:     "这是 Letterati，不是 {agent}：你们已经道别了。你在这里写的不会传给它，也不会留着。想重逢，请到 Letterati 的网页上。",
+		sayParted:     "这是 Letterati，不是 {agent}：你们已经道别了。你在这里写的不会传给它，也不会留着。想重逢，请到 Letterati 网页的「管理后台 → {agent}」。",
 		sayFiles:      "{agent} 发了文件，在 Letterati 的网页上看：",
 		sayAnd:        "、",
 

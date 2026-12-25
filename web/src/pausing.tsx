@@ -1,17 +1,19 @@
 import { Code, ConnectError } from "@connectrpc/connect"
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { useMutation } from "@tanstack/react-query"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { cn } from "cn"
 import { type SubmitEvent, useId, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
-import { meet, pause, resume, sayGoodbye, standingOf } from "@/lib/agents"
+import { isParted, meet, pause, resume, sayGoodbye, standingOf } from "@/lib/agents"
 import { zone } from "@/lib/talk"
 import { when } from "@/lib/when"
 import { Actions, Why } from "@/models"
-import { Card, Part } from "@/page"
+import { Card, lineOf, Part } from "@/page"
 import { m } from "@/paraglide/messages"
-import { Button } from "@/ui/button"
+import { Button, buttonVariants } from "@/ui/button"
 import { Field, FieldLabel } from "@/ui/field"
 import { Textarea } from "@/ui/textarea"
 
@@ -31,13 +33,23 @@ export function Away({ agent }: { agent: Agent }) {
 /** Since when an agent is paused or the user has parted from it, in words. */
 export function since(agent: Agent) {
   const of = { name: agent.name, time: when(timestampMs(agent.dormantSince!)) }
-  return standingOf(agent) === "parted" ? m.agent_parted_since(of) : m.agent_paused_since(of)
+  return isParted(agent) ? m.agent_parted_since(of) : m.agent_paused_since(of)
 }
 
-/** Has an agent that is paused go on, or meets one again. */
+/** Has an agent that is paused go on, or meets one again. That leads to the
+ * conversation, where it speaks first. */
 export function Return({ agent }: { agent: Agent }) {
-  const parted = standingOf(agent) === "parted"
-  const again = useMutation({ mutationFn: () => (parted ? meet : resume)(agent.id) })
+  const { id: agentId } = agent
+  const parted = isParted(agent)
+  const navigate = useNavigate()
+  // This is gone before the core has answered, so what comes after is a part of it.
+  const again = useMutation({
+    mutationFn: async () => {
+      if (!parted) return resume(agentId)
+      await meet(agentId)
+      await navigate({ to: "/agents/$agentId", params: { agentId } })
+    },
+  })
   return (
     <>
       {again.error && <Why reason={{ text: m.models_failed() }} />}
@@ -52,6 +64,26 @@ export function Return({ agent }: { agent: Agent }) {
     </>
   )
 }
+
+/** The way back to an agent the user has parted from, on the side where they find
+ * it. */
+export const Gone = ({ agent }: { agent: Agent }) => (
+  <Card>
+    <div className={cn(lineOf, "py-3")}>
+      <p className="min-w-60 flex-1 text-pretty wrap-anywhere">{since(agent)}</p>
+      <Actions>
+        <Return agent={agent} />
+        <Link
+          to="/agents/$agentId"
+          params={{ agentId: agent.id }}
+          className={cn(buttonVariants({ variant: "ghost" }), "max-md:h-11")}
+        >
+          {m.agent_read()}
+        </Link>
+      </Actions>
+    </div>
+  </Card>
+)
 
 /** The ways to be without an agent, and back from each. One that is saying
  * goodbye is left to it, and one that is gone cannot be paused. */

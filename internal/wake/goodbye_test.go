@@ -162,7 +162,7 @@ func TestAGoodbyeAndMeetingAgain(t *testing.T) {
 	w.once("Bea", "", "Nothing done: Kim said goodbye to Ada, who cannot come.")
 	w.once("Bea", "Which colour?", "Kim and Ada said goodbye")
 	m.carrier.Write("Ada", incoming("1", "From afar."), incoming("2", "Far away."))
-	const answer = "This is Letterati, not Ada: the two of you have said goodbye. What you write here does not reach Ada and is not kept. You can meet again in Letterati on the web."
+	const answer = "This is Letterati, not Ada: the two of you have said goodbye. What you write here does not reach Ada and is not kept. You can meet again in Letterati on the web, under Administration → Ada."
 	m.until("they are answered there", func() bool {
 		w.clock.Advance(100 * time.Millisecond)
 		return strings.HasSuffix(sent(m.carrier.Sent("Ada")), "|"+answer)
