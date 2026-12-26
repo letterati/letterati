@@ -133,7 +133,7 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if now.Sub(m.At) > late {
 		n.At = m.At
 	}
-	if n.TZ, err = q.LastZone(ctx); err != nil {
+	if n.TZ, err = q.UserZone(ctx); err != nil {
 		return err
 	}
 	event, _, err := events.Record(ctx, tx, n)

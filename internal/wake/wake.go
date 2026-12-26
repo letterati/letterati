@@ -50,7 +50,7 @@ type wake struct {
 	// now is the context in use, and items what it shows.
 	now   timeline.Context
 	items []timeline.Entry
-	// zone is where the user last was, as far as anybody knows.
+	// zone is the user's, as far as anybody knows.
 	zone string
 	// mark is the last event that ended the member's work in its conversation
 	// before this wake. One after it ends this.
@@ -162,7 +162,7 @@ func usage(a agents.Agent) string {
 }
 
 func voice(a agents.Agent) prompt.Voice {
-	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserName, InRoom: a.Room}
+	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), UserFullName: a.User.Name, HomeZone: a.User.TimeZone, InRoom: a.Room}
 }
 
 func taken(all []agents.Agent, but agents.Agent) string {
@@ -203,7 +203,7 @@ func (w *wake) look() error {
 			return err
 		}
 		q := dbq.New(tx)
-		if w.zone, err = q.LastZone(w.ctx); err != nil {
+		if w.zone, err = q.UserZone(w.ctx); err != nil {
 			return err
 		}
 		if w.voice.Names, err = rooms.Names(w.ctx, tx, w.agent.Conversation, w.agent.ID, w.voice.Say("user"), w.voice.Say("you")); err != nil {

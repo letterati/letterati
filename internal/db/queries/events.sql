@@ -1,11 +1,12 @@
 -- name: InsertEvent :one
+-- The user's own zone goes before the one a page or a platform says they are in.
 INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
-VALUES (@request_id, @kind, @conversation_id, @author_id, @payload, @occurred_at, @tz)
+VALUES (@request_id, @kind, @conversation_id, @author_id, @payload, @occurred_at, COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), @tz::text))
 ON CONFLICT (request_id) DO NOTHING
 RETURNING id;
 
 -- name: RewriteEvent :exec
-UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = @tz WHERE request_id = @request_id;
+UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), @tz::text) WHERE request_id = @request_id;
 
 -- name: HasEvent :one
 SELECT EXISTS (SELECT FROM events WHERE request_id = @request_id);
@@ -24,7 +25,7 @@ SELECT COALESCE(max(id), 0)::bigint FROM events;
 -- may talk with it and what it waited for, is for that agent alone, and a coding agent's turn is shown by itself.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'avatar', 'forward', 'goodbye', 'access')
+WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'goodbye', 'access')
 ORDER BY e.id
 LIMIT @most;
 
@@ -32,7 +33,7 @@ LIMIT @most;
 -- The latest first; before is 0 for the end of the conversation.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'avatar', 'forward', 'goodbye', 'access')
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'goodbye', 'access')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -82,12 +83,12 @@ WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND m.person_i
 
 -- name: LeaveUnheard :exec
 -- What an agent has not seen by the time that it parts from the user is not handed
--- to it any more, but for what became of itself, the avatars, its Spaces, its links, its messaging accounts
+-- to it any more, but for what became of itself, the user's profile, the avatars, its Spaces, its links, its messaging accounts
 -- and who may talk with it: that holds when they meet again. What it has seen is over.
 UPDATE deliveries d SET state = CASE d.state WHEN 'seen' THEN 'handled' ELSE 'unheard' END
 FROM events e, members m
 WHERE e.id = d.event_id AND m.id = d.member_id AND m.person_id = @person_id::uuid
-  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'avatar', 'forward', 'access'));
+  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'access'));
 
 -- name: CountUnheardPrograms :one
 -- How much programs told an agent that it has not seen, wherever it is.
@@ -173,7 +174,7 @@ SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interva
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'avatar', 'forward', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped') ORDER BY e.id DESC LIMIT 1

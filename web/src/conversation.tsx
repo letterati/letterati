@@ -706,7 +706,9 @@ function Row({
       className={cn("relative outline-none", follows && "-mt-3", marks, marked && mark)}
     >
       <Message
-        {...(own ? {} : { from: portraitOf(who(line.by)), follows, unnamed: !room, portraitRef: live })}
+        {...(own
+          ? {}
+          : { from: portraitOf(who(line.by)), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
         whisper={line.whisper || (own && whispers)}
         date={dated ? when(line.at) : undefined}

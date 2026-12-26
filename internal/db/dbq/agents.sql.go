@@ -12,8 +12,33 @@ import (
 	"github.com/google/uuid"
 )
 
+const agentVersion = `-- name: AgentVersion :one
+SELECT agent_id, version, name, about, user_name, by_self, created_at, restored_version FROM agent_versions WHERE agent_id = $1 AND version = $2
+`
+
+type AgentVersionParams struct {
+	AgentID uuid.UUID
+	Version int32
+}
+
+func (q *Queries) AgentVersion(ctx context.Context, arg AgentVersionParams) (AgentVersion, error) {
+	row := q.db.QueryRow(ctx, agentVersion, arg.AgentID, arg.Version)
+	var i AgentVersion
+	err := row.Scan(
+		&i.AgentID,
+		&i.Version,
+		&i.Name,
+		&i.About,
+		&i.UserName,
+		&i.BySelf,
+		&i.CreatedAt,
+		&i.RestoredVersion,
+	)
+	return i, err
+}
+
 const agentVersions = `-- name: AgentVersions :many
-SELECT agent_id, version, name, about, user_name, by_self, created_at FROM agent_versions WHERE agent_id = $1 ORDER BY version DESC
+SELECT agent_id, version, name, about, user_name, by_self, created_at, restored_version FROM agent_versions WHERE agent_id = $1 ORDER BY version DESC
 `
 
 // The newest first.
@@ -34,6 +59,7 @@ func (q *Queries) AgentVersions(ctx context.Context, agentID uuid.UUID) ([]Agent
 			&i.UserName,
 			&i.BySelf,
 			&i.CreatedAt,
+			&i.RestoredVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -182,7 +208,9 @@ func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, erro
 }
 
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, m.conversation_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, m.conversation_id, m.problem,
+    COALESCE((SELECT you.name FROM persons you WHERE you.kind = 'user'), '')::text AS user_full_name,
+    COALESCE((SELECT you.home_time_zone FROM persons you WHERE you.kind = 'user'), '')::text AS home_time_zone,
     EXISTS (SELECT 1 FROM private_chats c WHERE c.conversation_id = m.conversation_id) AS private,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
@@ -196,6 +224,8 @@ type GetAgentOfMemberRow struct {
 	Agent          Agent
 	ConversationID uuid.UUID
 	Problem        []byte
+	UserFullName   string
+	HomeTimeZone   string
 	Private        bool
 	Version        int32
 }
@@ -208,6 +238,7 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Person.Kind,
 		&i.Person.Name,
 		&i.Person.CreatedAt,
+		&i.Person.HomeTimeZone,
 		&i.Agent.PersonID,
 		&i.Agent.MainConversationID,
 		&i.Agent.About,
@@ -224,9 +255,28 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Agent.NapMinutes,
 		&i.ConversationID,
 		&i.Problem,
+		&i.UserFullName,
+		&i.HomeTimeZone,
 		&i.Private,
 		&i.Version,
 	)
+	return i, err
+}
+
+const getProfile = `-- name: GetProfile :one
+SELECT name, COALESCE(home_time_zone, '')::text AS home_time_zone FROM persons WHERE kind = 'user'
+`
+
+type GetProfileRow struct {
+	Name         string
+	HomeTimeZone string
+}
+
+// What the user says of themselves. There is no row before there is anybody.
+func (q *Queries) GetProfile(ctx context.Context) (GetProfileRow, error) {
+	row := q.db.QueryRow(ctx, getProfile)
+	var i GetProfileRow
+	err := row.Scan(&i.Name, &i.HomeTimeZone)
 	return i, err
 }
 
@@ -282,7 +332,8 @@ func (q *Queries) IsReplacedToo(ctx context.Context, arg IsReplacedTooParams) (b
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, m.id AS member_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, m.id AS member_id, m.problem,
+    you.name AS user_full_name, COALESCE(you.home_time_zone, '')::text AS home_time_zone,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version,
     v.file_id AS avatar_file_id,
     (SELECT count(*) FROM events e
@@ -302,6 +353,8 @@ type ListAgentsRow struct {
 	Agent        Agent
 	MemberID     uuid.UUID
 	Problem      []byte
+	UserFullName string
+	HomeTimeZone string
 	Version      int32
 	AvatarFileID *uuid.UUID
 	Unread       int32
@@ -322,6 +375,7 @@ func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
 			&i.Person.Kind,
 			&i.Person.Name,
 			&i.Person.CreatedAt,
+			&i.Person.HomeTimeZone,
 			&i.Agent.PersonID,
 			&i.Agent.MainConversationID,
 			&i.Agent.About,
@@ -338,6 +392,8 @@ func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
 			&i.Agent.NapMinutes,
 			&i.MemberID,
 			&i.Problem,
+			&i.UserFullName,
+			&i.HomeTimeZone,
 			&i.Version,
 			&i.AvatarFileID,
 			&i.Unread,
@@ -559,29 +615,43 @@ func (q *Queries) PutPerson(ctx context.Context, arg PutPersonParams) error {
 	return err
 }
 
+const putProfile = `-- name: PutProfile :exec
+UPDATE persons SET name = $1, home_time_zone = NULLIF($2::text, '') WHERE kind = 'user'
+`
+
+type PutProfileParams struct {
+	Name         string
+	HomeTimeZone string
+}
+
+func (q *Queries) PutProfile(ctx context.Context, arg PutProfileParams) error {
+	_, err := q.db.Exec(ctx, putProfile, arg.Name, arg.HomeTimeZone)
+	return err
+}
+
 const putUser = `-- name: PutUser :one
 INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'user', $2, $3)
 ON CONFLICT (kind) WHERE kind = 'user'
-DO UPDATE SET name = CASE WHEN excluded.name <> '' AND ($4::boolean OR persons.name = '') THEN excluded.name ELSE persons.name END
+DO UPDATE SET name = CASE WHEN persons.name IN ('', $4::text) THEN excluded.name ELSE persons.name END
 RETURNING id
 `
 
 type PutUserParams struct {
-	ID    uuid.UUID
-	Name  string
-	Now   time.Time
-	Alone bool
+	ID     uuid.UUID
+	Name   string
+	Now    time.Time
+	Before string
 }
 
-// The user is made with the first agent. A signature is what one agent calls
-// them. It is their name as well while that is the only one there is, or
-// while they have none; an empty one changes nothing.
+// The user is made with the first agent, or when they say something of themselves. What
+// they sign a letter with is their name as well while they have none, or while it is only
+// from the letter that is written again.
 func (q *Queries) PutUser(ctx context.Context, arg PutUserParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, putUser,
 		arg.ID,
 		arg.Name,
 		arg.Now,
-		arg.Alone,
+		arg.Before,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -589,18 +659,19 @@ func (q *Queries) PutUser(ctx context.Context, arg PutUserParams) (uuid.UUID, er
 }
 
 const putVersion = `-- name: PutVersion :exec
-INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, restored_version, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7::integer, 0), $8)
 `
 
 type PutVersionParams struct {
-	AgentID  uuid.UUID
-	Version  int32
-	Name     string
-	About    string
-	UserName string
-	BySelf   bool
-	Now      time.Time
+	AgentID         uuid.UUID
+	Version         int32
+	Name            string
+	About           string
+	UserName        string
+	BySelf          bool
+	RestoredVersion int32
+	Now             time.Time
 }
 
 func (q *Queries) PutVersion(ctx context.Context, arg PutVersionParams) error {
@@ -611,6 +682,7 @@ func (q *Queries) PutVersion(ctx context.Context, arg PutVersionParams) error {
 		arg.About,
 		arg.UserName,
 		arg.BySelf,
+		arg.RestoredVersion,
 		arg.Now,
 	)
 	return err

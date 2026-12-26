@@ -151,7 +151,7 @@ func (r *timelineReader) voice(ctx context.Context, conversation uuid.UUID) (pro
 		return v, nil
 	}
 	a := r.agent
-	v := prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserName, InRoom: conversation != a.Conversation}
+	v := prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), InRoom: conversation != a.Conversation}
 	var err error
 	v.Names, err = rooms.Names(ctx, r.Pool, conversation, a.ID, v.Say("user"), v.Say("you"))
 	r.voices[conversation] = v
@@ -346,7 +346,7 @@ func occasion(e *events.Event) letterativ1.Occasion {
 		return letterativ1.Occasion_OCCASION_NUDGE
 	case events.KindAwait:
 		return letterativ1.Occasion_OCCASION_AWAIT
-	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindAvatar, events.KindAccess, events.KindForward:
+	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindProfile, events.KindAvatar, events.KindAccess, events.KindForward:
 		return letterativ1.Occasion_OCCASION_SELF
 	}
 	return letterativ1.Occasion_OCCASION_ROOM

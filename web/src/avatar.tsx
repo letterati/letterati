@@ -64,7 +64,7 @@ function Versions({ agent }: { agent: Agent }) {
                 <span className="caption text-muted-foreground">
                   {[
                     ...(at ? [when(timestampMs(at))] : []),
-                    ...(restoredFrom ? [m.avatar_restored({ version: restoredFrom })] : []),
+                    ...(restoredFrom ? [m.version_restored({ version: restoredFrom })] : []),
                   ].join(" · ")}
                 </span>
               </span>
@@ -88,12 +88,12 @@ function Versions({ agent }: { agent: Agent }) {
 }
 
 /** The user's own, which the agents see. */
-export function YourAvatar() {
+export function YourAvatar({ name }: { name: string }) {
   const { data } = useQuery(avatarsOf(you))
   const remove = useMutation({ mutationFn: removeYours })
   const fileId = data?.[0]?.fileId
   return (
-    <Change whose={you} now={{ name: "", avatarFileId: fileId }}>
+    <Change whose={you} now={{ name, avatarFileId: fileId }}>
       {fileId && (
         <Button
           variant="outline"

@@ -45,6 +45,13 @@ export const setOwnModels = (agentId: string, use: Use, list?: Target[]) =>
 /** Makes an agent somebody else, from a version of it on, or gives it a handle. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))
 
+/** Makes an agent again what it was in an earlier version, from the one it has now. */
+export const restoreVersion = (agentId: string, version: number, currentVersion: number) =>
+  known(() => api.restoreVersion({ agentId, version, currentVersion }))
+
+/** Gives an agent another colour, or none. */
+export const setHue = (agentId: string, hue?: number) => known(() => api.setHue({ agentId, hue }))
+
 /** Sets the language of an agent's instructions. */
 export const setLanguage = (agentId: string, language: string) =>
   known(() => api.setLanguage({ agentId, language }))

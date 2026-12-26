@@ -160,7 +160,7 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	}
 	if m.Via != nil {
 		// No platform tells where the user is.
-		if n.TZ, err = dbq.New(tx).LastZone(ctx); err != nil {
+		if n.TZ, err = dbq.New(tx).UserZone(ctx); err != nil {
 			return err
 		}
 		if now.Sub(m.At) > late {

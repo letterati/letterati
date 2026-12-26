@@ -159,7 +159,7 @@ func (p place) said(ctx context.Context, tx pgx.Tx, by uuid.UUID, request string
 }
 
 func (p place) record(ctx context.Context, tx pgx.Tx, request, kind string, payload any, w words) error {
-	zone, err := dbq.New(tx).LastZone(ctx)
+	zone, err := dbq.New(tx).UserZone(ctx)
 	if err != nil {
 		return err
 	}

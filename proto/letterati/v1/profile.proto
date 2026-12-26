@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+// ProfileService is about what the user says of themselves, which every agent reads and
+// none can change. WatchResponse.profile tells what it is.
+service ProfileService {
+  // ChangeProfile changes what is given and leaves the rest. Every agent is told, but
+  // none wakes for it. It fails with InvalidArgument for a name of more than 60
+  // characters or lines, and with OutOfRange for a time zone there is none of.
+  rpc ChangeProfile(ChangeProfileRequest) returns (ChangeProfileResponse);
+}
+
+message Profile {
+  // May be empty. An agent that has no name of its own for the user calls them this.
+  string name = 1;
+  // The IANA name of the zone the user lives in, by which times are told to the agents.
+  // Until they have said it, it is empty, and times go by where they last were.
+  string home_time_zone = 2;
+}
+
+message ChangeProfileRequest {
+  optional string name = 1;
+  // It can be another one, but not taken back.
+  optional string home_time_zone = 2;
+}
+
+message ChangeProfileResponse {}
