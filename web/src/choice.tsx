@@ -3,6 +3,7 @@ import { cn } from "cn"
 import type { RefObject } from "react"
 
 import type { Person } from "@/lib/mention"
+import { portraitOf } from "@/lib/portrait"
 
 /** Those a room can be opened with, in a row. Whoever is chosen lights up in
  * their place and goes out there, so neither the order nor the room each one has
@@ -35,7 +36,8 @@ export function Choice({
       // As wide as the screen on a phone, so that four stand beside each other.
       className="flex max-w-168 flex-wrap justify-center max-md:-mx-3.5"
     >
-      {people.map(({ id, name, hue, mark }) => {
+      {people.map((who) => {
+        const { id, name } = who
         const on = id === chosen
         return (
           <button
@@ -49,9 +51,7 @@ export function Choice({
             {/* The largest is wider than its place, and still in the middle of it. */}
             <span className="flex shrink-0 rounded-full outline-offset-4 outline-ring group-focus-visible:outline-2">
               <Seal
-                name={name}
-                hue={hue}
-                mark={mark}
+                {...portraitOf(who)}
                 size={on ? 100 : chosen ? 44 : 56}
                 filled={on}
                 portraitRef={portrait(id)}

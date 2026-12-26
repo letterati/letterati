@@ -10,6 +10,7 @@ import {
   Entry,
   Misnamed,
   type Of,
+  OtherAvatar,
   Outside,
   State,
   Stuck,
@@ -84,6 +85,7 @@ function Connected({ agent, platform, account }: Of & { account: IMAccount }) {
       >
         <Stuck of={account} troubles={troubles} />
         <Misnamed agent={agent} platform={platform} of={account} />
+        <OtherAvatar agent={agent} platform={platform} of={account} />
         {open === "token" && <Token agent={agent} platform={platform} close={close} />}
         {open === "disconnect" && (
           <Disconnect agent={agent} platform={platform} close={close}>

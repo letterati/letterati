@@ -201,6 +201,11 @@ describe("light", () => {
     )
     expect(html(<L.Seal name="F" />)).toContain('class="lt-seal"')
   })
+  it("shows a picture before a mark or a letter", () => {
+    const seal = html(<L.Seal name="F" src="/files/1" mark={<svg />} hue={250} />)
+    expect(seal).toContain('class="lt-seal party"')
+    expect(seal).toMatch(/<img src="\/files\/1" alt=""\/><\/span>$/)
+  })
 })
 
 it("keeps the name of whom a letter goes to for a screen reader when it is hidden", () => {

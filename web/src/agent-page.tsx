@@ -3,6 +3,7 @@ import { type LinkProps, Navigate } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 
 import { useAgents } from "@/lib/agents"
+import { portraitOf } from "@/lib/portrait"
 import { Missing } from "@/missing"
 import { Page } from "@/page"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -32,7 +33,7 @@ export function AgentPage({
       key={id}
       title={
         <>
-          <Seal name={agent.name} hue={agent.hue} size={24} />
+          <Seal {...portraitOf(agent)} size={24} />
           <span className="truncate">{agent.name}</span>
           {about && <span className="shrink-0 text-muted-foreground">{about}</span>}
         </>

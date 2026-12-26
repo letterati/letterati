@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 
+import { YourAvatar } from "@/avatar"
 import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
 import { type Heard, play, setSound, useSound } from "@/lib/sound"
@@ -16,6 +17,7 @@ function Settings() {
   return (
     <Page title={m.nav_settings()} back="/">
       <Card>
+        <YourAvatar />
         <Line label={m.settings_appearance()}>
           <Options
             label={m.settings_appearance()}

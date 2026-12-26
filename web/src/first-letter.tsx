@@ -27,6 +27,7 @@ import { type Draft, isBlank, pen, useDraft } from "@/lib/draft"
 import { type Kept, keptOf } from "@/lib/files"
 import { locale, touch } from "@/lib/look"
 import { explain, type Reason, reason } from "@/lib/models"
+import { portraitOf } from "@/lib/portrait"
 import { isMade, useSpaces } from "@/lib/spaces"
 import { say, useTalk, zone } from "@/lib/talk"
 import { Why } from "@/models"
@@ -115,6 +116,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
       alone={alone}
       name={agent.name}
       hue={agent.hue}
+      avatarFileId={agent.avatarFileId}
       state="met"
       status={met(agent, said.length > 0)}
     >
@@ -344,6 +346,7 @@ function Page({
   alone,
   name,
   hue,
+  avatarFileId,
   state,
   status,
   children,
@@ -352,6 +355,7 @@ function Page({
   alone: boolean
   name: string
   hue?: number
+  avatarFileId?: string
   state: "writing" | "reading" | "met"
   status: ReactNode
   children(at: {
@@ -425,9 +429,8 @@ function Page({
           <div className="grid h-25 place-items-center">
             {name ? (
               <Seal
-                name={name}
+                {...portraitOf({ name, hue, avatarFileId })}
                 size={100}
-                hue={hue}
                 filled={!writing}
                 portraitRef={portrait}
                 className="duration-1000"

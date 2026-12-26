@@ -29,7 +29,7 @@ listen(({ agents: next }) => {
 
 /** Does something about an agent, and waits until the page knows what became
  * of it. */
-async function known(act: () => Promise<unknown>) {
+export async function known(act: () => Promise<unknown>) {
   const next = new Promise<void>((done) => told.push(done))
   await act()
   await next
