@@ -59,13 +59,13 @@ $$;
 
 -- The same for what the user does where a room works, such as in a terminal. That stays
 -- when the coding agent is taken out: in an agent's own Space as long as another one
--- could stay there.
+-- could stay there. Where none ever was, an agent of the room works there itself.
 -- +goose StatementBegin
 CREATE FUNCTION place_shut(id uuid) RETURNS text LANGUAGE sql STABLE AS $$
     SELECT space_shut(v.space_id, COALESCE((
         SELECT c.own FROM members m JOIN coding_agents c ON c.id = m.coding_agent_id
         WHERE m.conversation_id = v.id AND c.space_id = v.space_id ORDER BY m.joined_at DESC LIMIT 1
-    ), false), v.id)
+    ), EXISTS (SELECT FROM space_grants g WHERE g.space_id = v.space_id AND g.mode = 'exclusive')), v.id)
     FROM conversations v WHERE v.id = place_shut.id
 $$;
 -- +goose StatementEnd
