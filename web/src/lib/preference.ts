@@ -66,3 +66,28 @@ export function shared<T>(key: string, read: (kept: string | null) => T) {
     },
   }
 }
+
+/** What is shown in this tab of the browser, for each of many: it is there again when the
+ * page is loaded anew, and another tab has its own. */
+export function visit<T>(key: string) {
+  type All = Readonly<Record<string, T>>
+  let was: All = {}
+  try {
+    was = (JSON.parse(sessionStorage.getItem(key) ?? "{}") ?? {}) as All
+  } catch {
+    // Storage is off, or what was kept is of no use.
+  }
+  const { get, set, use } = store(was)
+  return {
+    get,
+    use,
+    set(one: string, value: T) {
+      set({ ...get(), [one]: value })
+      try {
+        sessionStorage.setItem(key, JSON.stringify(get()))
+      } catch {
+        // As above: it lasts as long as the page.
+      }
+    },
+  }
+}
