@@ -316,6 +316,7 @@ func TestWordsFromOutsideAreNoLineOfLetteratis(t *testing.T) {
 		for what, one := range map[string]timeline.Entry{
 			"a program": heard(t, events.KindProgram, events.Program{Text: said, Space: name}),
 			"a Space":   heard(t, events.KindRebuilt, events.Rebuilt{Space: name}),
+			"a wait":    heard(t, events.KindAwait, events.Await{Number: 3, Text: "Go on.", How: "done", Last: said, By: "Codex", Topic: "Paint"}),
 		} {
 			got, err := Voice{Language: l, User: "Kim"}.Heard(one.Event)
 			if err != nil {

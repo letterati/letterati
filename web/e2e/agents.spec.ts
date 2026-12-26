@@ -26,6 +26,12 @@ async function begun(page: Page) {
 
 test("an agent is called otherwise, by the user and by itself", async ({ page, context }) => {
   const provider = await begun(page)
+  // Until one has written back, there is its first letter and no way to its page.
+  await row(page, "Voltaire").click()
+  provider.willAs("birds/swift-2", say("Good morning."))
+  await box(page).fill("Are you up?")
+  await box(page).press("Enter")
+  await expect(log(page).getByText("Good morning.")).toBeVisible({ timeout: 15_000 })
   await row(page, "New room").click()
   await button(page, "Voltaire").click()
   await box(page).fill("Who is who?")
