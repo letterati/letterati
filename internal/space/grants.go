@@ -98,7 +98,8 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 		return ErrNote
 	}
 	turns := false // the Space becomes the agent's own
-	put := func(ctx context.Context, q *dbq.Queries) error {
+	put := func(ctx context.Context, tx pgx.Tx, row dbq.Space) error {
+		q := dbq.New(tx)
 		// One Space after another, so that only one becomes the main one.
 		if err := q.LockAgent(ctx, agent); err != nil {
 			return err
@@ -138,6 +139,11 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 			}
 			main = !others
 		}
+		if before != nil && Mode(before.Mode) != mode {
+			if err := endForwards(ctx, tx, row, agent, m.o.Clock.Now()); err != nil {
+				return err
+			}
+		}
 		if turns {
 			if err := q.ForgetConnectors(ctx, space); err != nil {
 				return err
@@ -147,10 +153,11 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 	}
 	err := db.InTx(ctx, m.o.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		if _, err := lockSpace(ctx, q, space); err != nil {
+		row, err := lockSpace(ctx, q, space)
+		if err != nil {
 			return err
 		}
-		if err := put(ctx, q); err != nil || !turns {
+		if err := put(ctx, tx, row); err != nil || !turns {
 			return err
 		}
 		// Nothing is ended for a grant that cannot be.
@@ -239,8 +246,11 @@ func (m *Manager) Revoke(ctx context.Context, space, agent uuid.UUID) error {
 	list := func(ctx context.Context, q *dbq.Queries) ([]string, error) {
 		return q.ListProcessesOf(ctx, dbq.ListProcessesOfParams{SpaceID: space, AgentID: agent})
 	}
-	err := m.withdraw(ctx, hold{space, agent}, list, func(ctx context.Context, q *dbq.Queries) error {
-		n, err := q.DeleteGrant(ctx, dbq.DeleteGrantParams{SpaceID: space, AgentID: agent})
+	err := m.withdraw(ctx, hold{space, agent}, list, func(ctx context.Context, tx pgx.Tx, row dbq.Space) error {
+		if err := endForwards(ctx, tx, row, agent, m.o.Clock.Now()); err != nil {
+			return err
+		}
+		n, err := dbq.New(tx).DeleteGrant(ctx, dbq.DeleteGrantParams{SpaceID: space, AgentID: agent})
 		if err == nil && n == 0 {
 			err = ErrNotGranted
 		}
@@ -275,8 +285,11 @@ func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, er
 		// They end with it.
 		list = func(context.Context, *dbq.Queries) ([]string, error) { return nil, nil }
 	}
-	err = m.withdraw(ctx, hold{space: space}, list, func(ctx context.Context, q *dbq.Queries) error {
-		return q.DeleteGrants(ctx, space)
+	err = m.withdraw(ctx, hold{space: space}, list, func(ctx context.Context, tx pgx.Tx, row dbq.Space) error {
+		if err := endForwards(ctx, tx, row, uuid.Nil, m.o.Clock.Now()); err != nil {
+			return err
+		}
+		return dbq.New(tx).DeleteGrants(ctx, space)
 	}, func(ctx context.Context, q *dbq.Queries, conn *connection, _ []string) error {
 		if err := q.KeepSpaceName(ctx, space); err != nil {
 			return err
@@ -385,13 +398,13 @@ func (m *Manager) Settled(ctx context.Context, space uuid.UUID) error {
 var errMore = errors.New("more commands began")
 
 // withdraw ends the commands list names, then changes who has the Space in
-// one transaction: take, which removes the grants, and finish, which is told
+// one transaction: take, which removes the grants with what hangs on them, and finish, which is told
 // what has ended, and over which connection; nil when there was none. A
 // command written down before the grant was gone is on the list, and none is
 // written down after (Agent.Start), so none is missed: when some came while
 // the others were ending, it goes round again. Meanwhile it holds up new
 // ones, which could otherwise come faster than they end.
-func (m *Manager) withdraw(ctx context.Context, h hold, list func(context.Context, *dbq.Queries) ([]string, error), take func(context.Context, *dbq.Queries) error, finish func(context.Context, *dbq.Queries, *connection, []string) error) error {
+func (m *Manager) withdraw(ctx context.Context, h hold, list func(context.Context, *dbq.Queries) ([]string, error), take func(context.Context, pgx.Tx, dbq.Space) error, finish func(context.Context, *dbq.Queries, *connection, []string) error) error {
 	// A page that is closed does not leave it half done.
 	ctx = context.WithoutCancel(ctx)
 	letGo, err := m.hold(ctx, h)
@@ -431,10 +444,11 @@ func (m *Manager) withdraw(ctx context.Context, h hold, list func(context.Contex
 		more := false
 		err := db.InTx(ctx, m.o.Pool, func(tx pgx.Tx) error {
 			q := dbq.New(tx)
-			if _, err := lockSpace(ctx, q, space); err != nil {
+			row, err := lockSpace(ctx, q, space)
+			if err != nil {
 				return err
 			}
-			if err := take(ctx, q); err != nil {
+			if err := take(ctx, tx, row); err != nil {
 				return err
 			}
 			ids, err := left(q)

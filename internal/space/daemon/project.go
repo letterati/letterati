@@ -14,7 +14,7 @@ import (
 // open file is, so that neither a link nor a file put in its place meanwhile
 // makes a difference.
 func (s *service) inProject(f *os.File, project string) bool {
-	real, err := os.Readlink(fmt.Sprintf("/proc/self/fd/%d", f.Fd()))
+	real, err := realPath(f)
 	if err != nil {
 		return false
 	}
@@ -37,6 +37,11 @@ func (s *service) inProject(f *os.File, project string) bool {
 		}
 	}
 	return false
+}
+
+// realPath is where a file that is open lies, as the kernel has it.
+func realPath(f *os.File) (string, error) {
+	return os.Readlink(fmt.Sprintf("/proc/self/fd/%d", f.Fd()))
 }
 
 func within(path, dir string) bool {

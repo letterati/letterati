@@ -306,6 +306,24 @@ type PersonAccount struct {
 	Account  string
 }
 
+type PortForward struct {
+	ID        uuid.UUID
+	Name      string
+	SpaceID   uuid.UUID
+	AgentID   uuid.UUID
+	Port      *int32
+	Path      *string
+	Public    bool
+	CreatedAt time.Time
+}
+
+type PortForwardLogin struct {
+	TokenHash   []byte
+	ForwardID   uuid.UUID
+	SessionHash []byte
+	CreatedAt   time.Time
+}
+
 type PrivateChat struct {
 	ConversationID uuid.UUID
 	AgentID        uuid.UUID

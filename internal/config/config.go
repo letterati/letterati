@@ -40,6 +40,13 @@ type Config struct {
 type Server struct {
 	// Listen is the address to listen on. It defaults to loopback only.
 	Listen string `toml:"listen"`
+	// PublicURL is where the user's browser finds the Web UI. It is only needed with
+	// ForwardURL.
+	PublicURL string `toml:"public_url"`
+	// ForwardURL is that of a domain for the links of port forwards: each is a
+	// subdomain of it, and all of them have to lead to Listen. Without it there are no
+	// port forwards.
+	ForwardURL string `toml:"forward_url"`
 }
 
 // Database configures the Postgres connection.
@@ -119,6 +126,8 @@ type Flags struct {
 	fs         *flag.FlagSet
 	configPath string
 	listen     string
+	publicURL  string
+	forwardURL string
 	dbURL      string
 	storageURL string
 	maxFileMB  int64
@@ -137,6 +146,8 @@ func Bind(fs *flag.FlagSet) *Flags {
 	fs.StringVar(&f.storageURL, "storage-url", "", "URL of the S3 storage for files, http://key:secret@host/bucket")
 	fs.Int64Var(&f.maxFileMB, "max-file-mb", 0, "size of the biggest file taken, in MB (default 1024)")
 	fs.StringVar(&f.listen, "listen", "", "address to listen on (default 127.0.0.1:7880)")
+	fs.StringVar(&f.publicURL, "public-url", "", "URL of the Web UI in the browser; needed with -forward-url")
+	fs.StringVar(&f.forwardURL, "forward-url", "", "URL of the domain whose subdomains are the links of port forwards (default none: there are no port forwards)")
 	fs.StringVar(&f.keyFile, "key-file", "", "file with the encryption key (default letterati.key)")
 	fs.StringVar(&f.telegram, "telegram-api", "", "address of the Telegram Bot API (default https://api.telegram.org)")
 	fs.StringVar(&f.kibotos, "kibotos-api", "", "address of the API of Kibotos Cloud (default https://api.kibo.to/v1)")
@@ -192,6 +203,10 @@ func (f *Flags) read() (Config, error) {
 		switch fl.Name {
 		case "listen":
 			cfg.Server.Listen = f.listen
+		case "public-url":
+			cfg.Server.PublicURL = f.publicURL
+		case "forward-url":
+			cfg.Server.ForwardURL = f.forwardURL
 		case "database-url":
 			cfg.Database.URL = f.dbURL
 		case "storage-url":
@@ -242,6 +257,7 @@ func (c Config) Validate() error {
 	if _, _, err := net.SplitHostPort(c.Server.Listen); err != nil {
 		errs = append(errs, fmt.Errorf("server.listen: %w", err))
 	}
+	errs = append(errs, c.Server.checkURLs())
 	if !web(c.Telegram.API) {
 		errs = append(errs, errors.New("telegram.api must be an http:// or https:// URL"))
 	}
@@ -252,6 +268,37 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("lark.api must be an http:// or https:// URL"))
 	}
 	return errors.Join(append(errs, c.Machines.validate())...)
+}
+
+// checkURLs sees to it that what an agent has made and Letterati's own pages are never
+// of one origin.
+func (s Server) checkURLs() error {
+	var errs []error
+	host := func(key, address string) string {
+		u, err := url.Parse(address)
+		if !web(address) || err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Trim(u.Path, "/") != "" {
+			errs = append(errs, fmt.Errorf("server.%s must be like https://letterati.example.com, with nothing after the host", key))
+			return ""
+		}
+		return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	}
+	var public, forward string
+	if s.PublicURL != "" {
+		public = host("public_url", s.PublicURL)
+	}
+	if s.ForwardURL != "" {
+		forward = host("forward_url", s.ForwardURL)
+		if net.ParseIP(forward) != nil {
+			errs = append(errs, errors.New("server.forward_url must name a domain, since an IP address has no subdomains"))
+		}
+		if s.PublicURL == "" {
+			errs = append(errs, errors.New("server.public_url is required with server.forward_url (or -public-url)"))
+		}
+	}
+	if public != "" && forward != "" && (public == forward || strings.HasSuffix(public, "."+forward)) {
+		errs = append(errs, errors.New("server.public_url must neither be the domain of server.forward_url nor below it"))
+	}
+	return errors.Join(errs...)
 }
 
 // Docker takes such names for containers, volumes and networks alike.

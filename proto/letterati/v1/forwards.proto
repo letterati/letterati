@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ForwardService is about the port forwards: the links by which the user opens what an
+// agent has in a Space. Agents open them; the user closes them, and alone says who may
+// open one. Unknown ids and names are NotFound.
+service ForwardService {
+  // ListForwards returns those of an agent, the oldest first, and looks at each what
+  // opening it comes to now. That starts no machine.
+  rpc ListForwards(ListForwardsRequest) returns (ListForwardsResponse);
+  // CloseForward ends a link at once, with every connection through it, and tells the
+  // agent.
+  rpc CloseForward(CloseForwardRequest) returns (CloseForwardResponse);
+  // SetForwardPublic says whether anybody can open a link, or the user alone, and tells
+  // the agent. The link stays the same.
+  rpc SetForwardPublic(SetForwardPublicRequest) returns (SetForwardPublicResponse);
+  // EnterForward returns the address at which the user goes on to a link, signed in
+  // there. It works once, and soon.
+  rpc EnterForward(EnterForwardRequest) returns (EnterForwardResponse);
+}
+
+message Forward {
+  string id = 1;
+  string name = 2;
+  string space_id = 3;
+  // Where it leads: to a port of the machine, or to a file or directory.
+  oneof to {
+    int32 port = 4;
+    string path = 5;
+  }
+  bool public = 6;
+  // Empty while no domain is set up for the links.
+  string url = 7;
+  ForwardState state = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+enum ForwardState {
+  // Nobody can tell, since the Space is not connected or no domain is set up.
+  FORWARD_STATE_UNSPECIFIED = 0;
+  FORWARD_STATE_THERE = 1;
+  // Nothing listens at the port.
+  FORWARD_STATE_SILENT = 2;
+  // There is no such file or directory any more.
+  FORWARD_STATE_MISSING = 3;
+  // It is there, and cannot be read.
+  FORWARD_STATE_UNREADABLE = 4;
+}
+
+message ListForwardsRequest {
+  string agent_id = 1;
+}
+
+message ListForwardsResponse {
+  repeated Forward forwards = 1;
+  // Whether a domain is set up for the links. Without one, agents cannot open any and
+  // those that there are do not open.
+  bool ready = 2;
+}
+
+message CloseForwardRequest {
+  string forward_id = 1;
+}
+
+message CloseForwardResponse {}
+
+message SetForwardPublicRequest {
+  string forward_id = 1;
+  bool public = 2;
+}
+
+message SetForwardPublicResponse {}
+
+message EnterForwardRequest {
+  string name = 1;
+  // Where to at the link, with the query; "/" when it is none.
+  string path = 2;
+}
+
+message EnterForwardResponse {
+  string url = 1;
+}

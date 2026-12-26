@@ -149,6 +149,11 @@
 {{- end}}{{if .Unsent}}你说过的话里还有 {{.Unsent}} 条没来得及发到那边，只在网页上。{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
 Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器，原来那台没有了。原来的东西都不在了：文件、装过的东西，还有当时在跑的程序。{{else}}重建过了。家目录还是原来的样子，别的都没有了：装在家目录之外的、在那里改过的，还有当时在跑的程序。{{end}}{{end}}
+{{define "forward"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
+{{with .Forward}}{{if eq .About "ended"}}Space「{{plain .Space}}」被收回、删除，或者改了给你的方式。你在那里的这些端口转发随之关闭：{{range $i, $n := .Names}}{{if $i}}、{{end}}{{$n}}{{end}}。链接都打不开了。
+{{- else if eq .About "closed"}}{{template "user" $}}关闭了你的端口转发 {{index .Names 0}}，它的链接打不开了。
+{{- else if eq .About "public"}}{{template "user" $}}把你的端口转发 {{index .Names 0}} 改成了公开：链接不变，现在任何人不用登录就能打开。
+{{- else}}{{template "user" $}}取消了你的端口转发 {{index .Names 0}} 的公开：链接不变，现在只有{{template "user" $}}登录后能打开。{{end}}{{end}}{{end}}
 {{define "changed"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
 {{template "user" .}}改了和你有关的这些：
 {{- with .Changed}}{{if .To}}
@@ -168,7 +173,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 - 你的记忆和所有对话都原样留着，重逢以后都还在。
 - 你自己设的提醒都会取消。每天留给你自己的那条，还在的话，重逢以后接着来。
 - 只有你和{{template "user" .}}的聊天室会归档。其他聊天室你会离开，那里会留一行字，说你们道别了。
-- 有 Space 的话，你自己的还是你的，里面的东西都在；和别人合用的会收回。还在运行的命令都会结束。
+- 有 Space 的话，你自己的还是你的，里面的东西都在；和别人合用的会收回。还在运行的命令都会结束，端口转发都会关闭。
 
 现在是把手上的事做完、或者停在一个妥当地方的时候。想带到以后的，用 edit_memory 记下来。{{template "user" .}}在等你回应，用 say 说。做多少、说什么，由你决定。{{end}}
 {{define "met"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
@@ -178,13 +183,15 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{quote .Words}}{{end}}{{end}}
 
 你的记忆和以前的对话都在。那时还没传给你的话，不会再传给你，想看就用 search_past 查。那时要是有命令在运行，也都结束了。每天留给你自己的那条提醒，还在的话，从下一次接着来。
-{{- if or .Reminders .Spaces .Archived .Left}}
+{{- if or .Reminders .Spaces .Forwards .Archived .Left}}
 
 道别的时候：
 {{- if .Reminders}}
 - 取消了你设的提醒：{{range $i, $r := .Reminders}}{{if $i}}、{{end}}「{{short $r}}」{{end}}
 {{- end}}{{if .Spaces}}
 - 收回了和别人合用的 Space：{{range $i, $s := .Spaces}}{{if $i}}、{{end}}「{{plain $s}}」{{end}}
+{{- end}}{{if .Forwards}}
+- 关闭了你的端口转发：{{range $i, $n := .Forwards}}{{if $i}}、{{end}}{{$n}}{{end}}
 {{- end}}{{if .Archived}}
 - 归档了只有你和{{template "user" $}}的聊天室：{{range $i, $r := .Archived}}{{if $i}}、{{end}}「{{plain $r}}」{{end}}
 {{- end}}{{if .Left}}
@@ -711,7 +718,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{- else if eq .Why "not_put_back"}}存着，但无法放回这台机器，之后会再试
 {{- else}}有读不了的{{if .Detail}}：{{plain .Detail}}{{else}}内容{{end}}{{end}}{{end}}
 
-{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会知道，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati 这个命令：盯着什么事的程序，有变化时用 letterati event 就能唤醒你；用法见 letterati help。{{end}}
+{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会知道，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati 这个命令：盯着什么事的程序，有变化时用 letterati event 就能唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去。用法见 letterati help。{{end}}
 {{define "run_command_command"}}要运行的命令或脚本。{{end}}
 {{define "run_command_directory"}}在哪个目录里运行，相对路径从家目录算；写 null 就是家目录。{{end}}
 {{define "run_command_input"}}从标准输入给它的内容，给完输入就结束；没有就写 null。{{end}}
@@ -752,6 +759,25 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "asked_full"}}没有做：程序告诉你的事已经积了太多没有看。请过些时候再试。{{end}}
 {{define "asked_parting"}}没有做：{{template "user" .}}正在和这个 Agent 道别，什么都不再送到它那里。{{end}}
 {{define "asked_what"}}没有做：Letterati 没有子命令「{{short .Text}}」。{{end}}
+{{define "forward_opened"}}{{.Link.One.Link}}{{end}}
+{{define "forward_to"}}{{if .To.Path}}{{plain .To.Path}}{{else}}端口 {{.To.Port}}{{end}}{{end}}
+{{define "forward_list"}}{{with .Link.All}}这台 Space 上有 {{len .}} 个你的端口转发：{{range .}}
+- {{.Name}}：{{template "forward_to" .}}，{{if .Public}}公开，任何人都能打开{{else}}只有{{template "user" $}}能打开{{end}}，{{if .Link}}{{.Link}}{{else}}没有链接，端口转发的域名现在没有配置{{end}}{{end}}{{else}}你在这台 Space 上没有端口转发。{{end}}{{end}}
+{{define "forward_closed"}}关闭了 {{.Link.One.Name}}（{{template "forward_to" .Link.One}}），它的链接打不开了。{{end}}
+{{define "forward_no_domain"}}没有打开：端口转发的域名还没有配置。只有{{template "user" .}}能配置：在 Letterati 的配置文件里设好 server.forward_url，做法写在使用说明里。{{end}}
+{{define "forward_bad_port"}}没有打开：端口要是 1 到 65535 的数。{{end}}
+{{define "forward_bad_path"}}没有打开：路径太长，或者里面有不是文字的内容。{{end}}
+{{define "forward_name_rule"}}名字只能用小写字母、数字和连字符，1 到 63 个字符，开头和结尾不能是连字符{{end}}
+{{define "forward_bad_name"}}没有打开：「{{short .Link.Name}}」不能当名字。{{template "forward_name_rule"}}。{{end}}
+{{define "forward_no_name"}}没有打开：从这个路径取不出名字，请用 --name 起一个。{{template "forward_name_rule"}}。{{end}}
+{{define "forward_taken"}}没有打开：这个名字已经有别的端口转发在用，请用 --name 换一个。{{end}}
+{{define "forward_many"}}没有打开：你的端口转发已经到上限了。请先关闭不用的；每台 Space 上有哪些，在那里用 letterati forward list 看。{{end}}
+{{define "forward_none"}}没有关闭：你在这台 Space 上没有叫「{{short .Link.Name}}」的端口转发。有哪些看 letterati forward list{{end}}
+{{define "forward_missing"}}没有打开：这台 Space 上没有 {{plain .Link.Path}}。{{end}}
+{{define "forward_unreadable"}}没有打开：{{plain .Link.Path}} 读不了：{{plain .Link.Reason}}{{end}}
+{{define "forward_away"}}没有打开：和这台 Space 的连接断了，Letterati 看不到 {{plain .Link.Path}}。过一会儿再试。{{end}}
+{{define "forward_no_space"}}没有打开：这台 Space 已经不归你用了。{{end}}
+{{define "forward_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati forward help{{end}}
 
 {{define "process"}}管你自己运行过的命令。list 列出每一台 Space 里在跑的和最近结束的；output 看一条的输出；input 给它写输入，运行时要带 keep_input；stop 停掉它。后三个要写编号。{{end}}
 {{define "process_action"}}要做什么。{{end}}

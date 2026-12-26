@@ -149,6 +149,11 @@ To {{.To}}
 {{- end}}{{if .Unsent}} Of what you said, {{.Unsent}} {{if eq .Unsent 1}}message was{{else}}messages were{{end}} still to be sent there, and {{if eq .Unsent 1}}stands{{else}}stand{{end}} on the web only.{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
 The Space “{{plain .Rebuilt.Space}}” {{if .Rebuilt.Empty}}is a new machine now, since the one before was gone. Nothing of that is left: no files, nothing you installed, and nothing that was running there.{{else}}was made anew. Its home directory is as it was. All else is gone: what was installed or changed outside of it, and whatever was running there.{{end}}{{end}}
+{{define "forward"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
+{{with .Forward}}{{if eq .About "ended"}}The Space “{{plain .Space}}” was taken back, deleted or given to you in another way. With that your port forwards there were closed: {{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}}. Their links do not open any more.
+{{- else if eq .About "closed"}}{{template "user" $}} closed your port forward {{index .Names 0}}. Its link does not open any more.
+{{- else if eq .About "public"}}{{template "user" $}} made your port forward {{index .Names 0}} public. Its link is the same, and anybody can open it now without signing in.
+{{- else}}{{template "user" $}} made your port forward {{index .Names 0}} private again. Its link is the same, and only {{template "user" $}} can open it now, after signing in.{{end}}{{end}}{{end}}
 {{define "changed"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
 {{template "user" .}} has changed this about you:
 {{- with .Changed}}{{if .To}}
@@ -168,7 +173,7 @@ When you part:
 - Your memory and all conversations stay as they are, and are there when you meet again.
 - The reminders you set are cancelled. The daily one that is time of your own, if you still have it, goes on once you meet again.
 - Rooms with only you and {{template "user" .}} are archived. You leave the others, where a line says that you two said goodbye.
-- If you have Spaces: your own stays yours, with all that is in it, and those you share are taken back. Commands that are still running end.
+- If you have Spaces: your own stays yours, with all that is in it, and those you share are taken back. Commands that are still running end, and your port forwards are closed.
 
 Now is the time to finish what you have in hand, or to leave it in good order. What you want to keep for later, write down with edit_memory. {{template "user" .}} is waiting for your answer, which you give with say. How much you do, and what you say, is up to you.{{end}}
 {{define "met"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
@@ -178,13 +183,15 @@ You and {{template "user" .}} have met again. You said goodbye on {{.There}}, {{
 {{quote .Words}}{{end}}{{end}}
 
 Your memory and your earlier conversations are all there. What had not reached you by then does not come any more; to read it, look it up with search_past. Any commands you had running have ended. The daily reminder that is time of your own, if you still have it, goes on from its next time.
-{{- if or .Reminders .Spaces .Archived .Left}}
+{{- if or .Reminders .Spaces .Forwards .Archived .Left}}
 
 When you parted:
 {{- if .Reminders}}
 - These reminders of yours were cancelled: {{range $i, $r := .Reminders}}{{if $i}}, {{end}}“{{short $r}}”{{end}}
 {{- end}}{{if .Spaces}}
 - These Spaces that you shared were taken back: {{range $i, $s := .Spaces}}{{if $i}}, {{end}}“{{plain $s}}”{{end}}
+{{- end}}{{if .Forwards}}
+- These port forwards of yours were closed: {{range $i, $n := .Forwards}}{{if $i}}, {{end}}{{$n}}{{end}}
 {{- end}}{{if .Archived}}
 - These rooms with only you and {{template "user" $}} were archived: {{range $i, $r := .Archived}}{{if $i}}, {{end}}“{{plain $r}}”{{end}}
 {{- end}}{{if .Left}}
@@ -711,7 +718,7 @@ This is how they were when this context began; what changes after that is told i
 {{- else if eq .Why "not_put_back"}}it is kept, but could not be put back on this machine; that is tried again
 {{- else}}something in it cannot be read{{if .Detail}}: {{plain .Detail}}{{end}}{{end}}{{end}}
 
-{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you are told when it ends, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. letterati help tells more.{{end}}
+{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you are told when it ends, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. To show {{template "user" .}} a web page, a file or directory of yours, or a service that listens at a port, make a link with letterati forward and send it. letterati help tells more.{{end}}
 {{define "run_command_command"}}The command or script to run.{{end}}
 {{define "run_command_directory"}}The directory to run it in, relative to the home directory; null for the home directory.{{end}}
 {{define "run_command_input"}}What it reads from its standard input, which ends after that; null for nothing.{{end}}
@@ -752,6 +759,25 @@ Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq 
 {{define "asked_full"}}Not done: too much that programs told you is waiting to be read already. Try again later.{{end}}
 {{define "asked_parting"}}Not done: this agent and {{template "user" .}} are parting, and nothing reaches it any more.{{end}}
 {{define "asked_what"}}Not done: Letterati does not know the subcommand “{{short .Text}}”.{{end}}
+{{define "forward_opened"}}{{.Link.One.Link}}{{end}}
+{{define "forward_to"}}{{if .To.Path}}{{plain .To.Path}}{{else}}port {{.To.Port}}{{end}}{{end}}
+{{define "forward_list"}}{{with .Link.All}}{{len .}} port forward{{if gt (len .) 1}}s{{end}} in this Space:{{range .}}
+- {{.Name}}: {{template "forward_to" .}}, {{if .Public}}public: anybody can open it{{else}}only {{template "user" $}} can open it{{end}}, {{if .Link}}{{.Link}}{{else}}no link, since no domain is set up for port forwards any more{{end}}{{end}}{{else}}You have no port forwards in this Space.{{end}}{{end}}
+{{define "forward_closed"}}Closed {{.Link.One.Name}} ({{template "forward_to" .Link.One}}). Its link does not open any more.{{end}}
+{{define "forward_no_domain"}}Not opened: no domain is set up for port forwards. Only {{template "user" .}} can do that, with server.forward_url in Letterati’s configuration; the guide tells how.{{end}}
+{{define "forward_bad_port"}}Not opened: a port is a number from 1 to 65535.{{end}}
+{{define "forward_bad_path"}}Not opened: the path is too long, or has characters in it that are no text.{{end}}
+{{define "forward_name_rule"}}a name is of 1 to 63 lower-case letters, digits and hyphens, and neither begins nor ends with a hyphen{{end}}
+{{define "forward_bad_name"}}Not opened: “{{short .Link.Name}}” cannot be a name; {{template "forward_name_rule"}}.{{end}}
+{{define "forward_no_name"}}Not opened: no name can be made of that path. Give it one with --name; {{template "forward_name_rule"}}.{{end}}
+{{define "forward_taken"}}Not opened: another port forward has that name already. Give this one another with --name.{{end}}
+{{define "forward_many"}}Not opened: you have as many port forwards as you can have. Close those you do not need any more; in each Space, letterati forward list shows those there.{{end}}
+{{define "forward_none"}}Not closed: you have no port forward “{{short .Link.Name}}” in this Space. See: letterati forward list{{end}}
+{{define "forward_missing"}}Not opened: there is no {{plain .Link.Path}} in this Space.{{end}}
+{{define "forward_unreadable"}}Not opened: {{plain .Link.Path}} cannot be read: {{plain .Link.Reason}}{{end}}
+{{define "forward_away"}}Not opened: Letterati could not look for {{plain .Link.Path}}, since the connection to this Space broke off. Try again in a moment.{{end}}
+{{define "forward_no_space"}}Not opened: this Space is not yours any more.{{end}}
+{{define "forward_what"}}Nothing was done: Letterati does not know this use of letterati forward. See: letterati forward help{{end}}
 
 {{define "process"}}Look after the commands you ran. list has those that run and those that ended lately, in each of your Spaces; output shows the output of one; input writes to one that was run with keep_input; stop ends one. The last three need its id.{{end}}
 {{define "process_action"}}What to do.{{end}}

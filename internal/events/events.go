@@ -47,6 +47,8 @@ const (
 	KindNamed = "named"
 	// KindChanged is a Changed, of the agent. Only that agent is told.
 	KindChanged = "changed"
+	// KindForward is a Forward, of the agent. Only that agent is told.
+	KindForward = "forward"
 	// KindPaused is a Paused, by the user, who pauses an agent, and KindResumed a
 	// Resumed, when it goes on. The other agents there are told too. The agent
 	// itself is told of the second in its main conversation, and wakes.
@@ -561,6 +563,25 @@ type Named struct {
 	To    string    `json:"to"`
 }
 
+// Forward tells an agent what the user has done about its port forwards.
+type Forward struct {
+	About string `json:"about"`
+	// Names are those it is about: one, unless they ended with a Space, whose name
+	// is Space.
+	Names []string `json:"names"`
+	Space string   `json:"space,omitempty"`
+}
+
+// What a Forward is about.
+const (
+	ForwardClosed  = "closed"
+	ForwardPublic  = "public"
+	ForwardPrivate = "private"
+	// ForwardsEnded means that the Space was taken back or deleted, or is given in
+	// another way now.
+	ForwardsEnded = "ended"
+)
+
 // Changed tells an agent what the user has changed about it, and nothing of what
 // stays.
 type Changed struct {
@@ -661,9 +682,11 @@ type Met struct {
 // called then.
 type Ended struct {
 	// Reminders are those that were cancelled, Spaces those that were taken back,
-	// Archived the rooms where nobody else was, and Left the others it was in.
+	// Forwards the names of the port forwards that were closed, Archived the rooms
+	// where nobody else was, and Left the others it was in.
 	Reminders []string `json:"reminders,omitempty"`
 	Spaces    []string `json:"spaces,omitempty"`
+	Forwards  []string `json:"forwards,omitempty"`
 	Archived  []string `json:"archived,omitempty"`
 	Left      []string `json:"left,omitempty"`
 	// Unaware means that the agent never read that the user said goodbye: it was

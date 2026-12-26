@@ -39,6 +39,7 @@ import (
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/forward"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
@@ -207,6 +208,10 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		containers = keeper.NewClient(cfg.Machines.Keeper)
 	}
 	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Daemon: daemonbin.Binary, Keeper: containers, Kibotos: cfg.Kibotos.API})
+	links, err := forward.New(forward.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, URL: cfg.Server.ForwardURL, PublicURL: cfg.Server.PublicURL})
+	if err != nil {
+		return err
+	}
 	people := agents.New(pool, clk, ring)
 	people.Machines = spaces
 	tools := spacetools.New(spacetools.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Files: attached})
@@ -216,7 +221,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: attached,
 		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity(), "pi": driver.Pi()},
 	})
-	command.New(command.Options{Pool: pool, Clock: clk, Bell: ring, Spaces: spaces})
+	command.New(command.Options{Pool: pool, Clock: clk, Bell: ring, Spaces: spaces}).Handle("forward", command.Forward(links))
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
 	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers, Dir: filepath.Dir(cfg.Secrets.KeyFile)})
@@ -240,16 +245,17 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { messaging.Run(ctx) })
 	awake.Go(func() { scans.Run(ctx) })
 	awake.Go(func() { pages.Run(ctx) })
+	awake.Go(func() { links.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, IM: messaging, Speech: ears, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Forwards: links, IM: messaging, Speech: ears, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}
-	return server.Run(ctx, cfg.Server.Listen, server.Handler(map[string]http.Handler{
+	return server.Run(ctx, cfg.Server.Listen, links.Wrap(server.Handler(map[string]http.Handler{
 		rpcapi.Prefix + "/":           rpcapi.Handler(o),
 		rpcapi.FilesPath:              rpcapi.Files(o),
 		"GET " + chatgpt.CallbackPath: rpcapi.ChatGPTCallback(o),
-	}, web.Assets(), pool.Ping), log)
+	}, web.Assets(), pool.Ping)), log)
 }
 
 // loginCode runs beside a live core. Whoever can run it can read the whole

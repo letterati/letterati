@@ -2,6 +2,8 @@
 
   letterati event "..."   tells you something, and wakes you for it: for programs that you write
                           to watch for something. Without words it reads them from its input
+  letterati forward ...   makes a link by which the user can open a port, a file or a directory of this
+                          Space; you send the link yourself
   letterati help          this text; each subcommand has more: letterati <subcommand> help
 
 Exit status: 0 done; 1 not done; 2 nobody knows whether it was done.
@@ -22,6 +24,27 @@ While Letterati cannot be reached the event is kept here, comes once Letterati i
 {{define "event_many"}}Not sent: {{.MaxWaiting}} events are waiting here for Letterati already.{{end}}
 {{define "event_not_kept"}}Not sent: the event could not be written down. {{.Detail}}{{end}}
 {{define "event_kept"}}Letterati has not taken the event yet. It is kept and goes there later, so do not send it again. Whether the agent it is for may use this Space is only found out then.{{end}}
+
+{{define "help_forward"}}Usage: letterati forward open <port> [--name <name>]
+       letterati forward serve <file or directory> [--name <name>]
+       letterati forward list
+       letterati forward close <name>
+
+Lets the user open what you have in this Space: a service that speaks HTTP at a port, or a file or directory. It prints a link. Nobody else gets it, so send it to the user yourself.
+
+open    A port of this machine. There may be nothing at it yet, and it need not be reachable from outside.
+serve   A file or directory, without a server. It is read each time, so a reload shows what you changed. Beside a file, everything else in its directory opens too, such as its pictures and scripts. A directory shows its index.html, or else a list of what is in it. Whatever has a name that begins with . does not open. Nothing can be written.
+list    Your links in this Space, and who can open each.
+close   The link stops working at once.
+
+--name  The subdomain of the link: lower-case letters, digits and hyphens. No two links have the same. Without it, it is made of the port (p3000) or the file's name.
+--agent as for every subcommand, see letterati help
+
+At first only the user can open a link, after signing in to Letterati. Only the user can make it public, on your page; then anybody can open it, and the link stays the same. If you need that, such as for a webhook, ask the user. You are told of it, and also when the user closes one.
+
+A link works until you or the user close it, or this Space is taken back.{{end}}
+{{define "forward_how"}}Nothing was done: say open <port>, serve <file or directory>, list or close <name>. See: letterati forward help{{end}}
+{{define "forward_port"}}Nothing was done: {{printf "%q" .Detail}} is no port. For a file or directory, use letterati forward serve.{{end}}
 
 {{define "help_agent"}}{{if .Agent}}It is called for {{.Agent}}, as the environment of the commands you run says. {{end}}What cron or systemd starts does not have that environment. Write the whole path there, and say who you are; what comes of it then comes in your main conversation:
   {{.Path}} --agent {{if .Agent}}{{printf "%q" .Agent}}{{else}}<handle or name>{{end}} <subcommand> ...{{end}}
