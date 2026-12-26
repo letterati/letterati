@@ -10,7 +10,17 @@ import { wanted } from "@/lib/aside"
 import type { Person } from "@/lib/mention"
 import { within } from "@/lib/path"
 import { plain, pretty } from "@/lib/plain"
-import { byParent, type Heard, outcome, type Run, runs, took, type Words, words } from "@/lib/steps"
+import {
+  byParent,
+  type Heard,
+  holds,
+  outcome,
+  type Run,
+  runs,
+  took,
+  type Words,
+  words,
+} from "@/lib/steps"
 import { useStep, useSteps } from "@/lib/turns"
 import { when } from "@/lib/when"
 import { Article } from "@/markdown"
@@ -302,8 +312,10 @@ const flat = new Set([Kind.COMPACT, Kind.HEARD])
 const Step = memo(function Step({ step, room, all }: { step: CodingStep; room: Room; all?: All }) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
-  const sought = wanted.use()?.stepId === step.id
-  if (sought && !open) setOpen(true)
+  const want = wanted.use()?.stepId
+  const sought = want === step.id
+  const inside = want !== undefined && !!all && holds(all, step.id, want)
+  if ((sought || inside) && !open) setOpen(true)
   useEffect(() => {
     if (!sought) return
     button.current?.scrollIntoView({ block: "center" })

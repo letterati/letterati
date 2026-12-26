@@ -118,6 +118,7 @@
   "chat_searching": "{name} is searching the web",
   "chat_seconds": "{seconds} s",
   "chat_minutes": "{minutes} min {seconds} s",
+  "chat_hours": "{hours} h {minutes} min",
   "chat_too_long": "This is too long for one message.",
   "chat_send_again": "Send again",
   "chat_discard": "Delete",
@@ -1379,5 +1380,26 @@
         "n=other": "{count} in other directories"
       }
     }
-  ]
+  ],
+  "tasks_title": "Running ({count})",
+  "tasks_stop_all": "Stop all",
+  "tasks_show": "Show",
+  "tasks_beside": "Background: {count}",
+  "tasks_left": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} thing still running in the background",
+        "n=other": "{count} things still running in the background"
+      }
+    }
+  ],
+  "task_command": "Background command",
+  "task_agent": "Subagent",
+  "task_by": "started by {name}",
+  "task_stop": "Stop",
+  "task_stop_name": "Stop {name}",
+  "task_stopping": "stopping",
+  "task_resisted": "stop failed"
 }

@@ -21,7 +21,12 @@ export const useLeft = (at: number) => useSeconds(at, left)
 export const span = (seconds: number) =>
   seconds < 60
     ? m.chat_seconds({ seconds })
-    : m.chat_minutes({ minutes: Math.floor(seconds / 60), seconds: seconds % 60 })
+    : seconds < 3600
+      ? m.chat_minutes({ minutes: Math.floor(seconds / 60), seconds: seconds % 60 })
+      : m.chat_hours({
+          hours: Math.floor(seconds / 3600),
+          minutes: Math.floor((seconds % 3600) / 60),
+        })
 
 export function Elapsed({ from }: { from: number }) {
   return <span className="tabular-nums">{span(useSeconds(from))}</span>

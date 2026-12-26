@@ -335,6 +335,8 @@ export function Aside({
       <ArrowLeft />
     </Button>
   )
+  const toStep = ({ turnId, stepId }: StepPlace) =>
+    leave(() => wanted.set({ room: roomId, turnId, stepId }))
   const details = (
     <Details
       room={room}
@@ -342,6 +344,7 @@ export function Aside({
       people={people}
       agents={agents}
       shown={shown && tab === "details"}
+      toStep={toStep}
     />
   )
   if (tabs.length === 1)
@@ -361,9 +364,7 @@ export function Aside({
       setQuote(`rooms/${roomId}`, quote)
       leave(() => !touch && talk.current?.querySelector("textarea")?.focus({ preventScroll: true }))
     },
-    toStep({ turnId, stepId }: StepPlace) {
-      leave(() => wanted.set({ room: roomId, turnId, stepId }))
-    },
+    toStep,
   }
   const panel = "flex min-h-0 flex-1 flex-col outline-none"
   return (

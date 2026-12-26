@@ -1,14 +1,14 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { useMemo } from "react"
+import { type ReactNode, useMemo } from "react"
 
 import { Aside, Beside, PaneButton, usePane } from "@/aside"
 import { Asks } from "@/coding-asks"
 import { Steps } from "@/coding-steps"
 import { Composer } from "@/composer"
 import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
-import { Doing } from "@/doing"
+import { Doing, line } from "@/doing"
 import { useComers } from "@/joining"
 import { offered, personOf, trouble, useStanding } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
@@ -72,7 +72,9 @@ export function CodingRoom({
   )
   const [request] = requests
   const busy = !!turn && !request && !away
+  const tasks = coding?.tasks.length ?? 0
   const pane = usePane(id)
+  const toTasks = () => pane.open("details")
   const comers = useComers(room, `rooms/${id}`, people, agents)
   const movable = offered(useSpaces().data?.spaces ?? []).length > 0
   const facts = { name: who?.name ?? "", space: spaceName, directory }
@@ -224,9 +226,28 @@ export function CodingRoom({
                   member={working}
                   agent={present}
                   place={place}
+                  more={
+                    tasks > 0 && (
+                      <Button variant="ghost" size="sm" className={beside} onClick={toTasks}>
+                        {m.tasks_beside({ count: tasks })}
+                      </Button>
+                    )
+                  }
                 />
+              ) : rests ? (
+                <Rests key={rests.until} room={id} of={rests} />
               ) : (
-                rests && <Rests key={rests.until} room={id} of={rests} />
+                // Nobody waits for it and it may go on for days, so it has no light.
+                tasks > 0 && (
+                  <div className={line}>
+                    <output className="min-w-0 flex-1 truncate text-muted-foreground">
+                      {m.tasks_left({ count: tasks })}
+                    </output>
+                    <Button variant="ghost" size="sm" className={beside} onClick={toTasks}>
+                      {m.tasks_show()}
+                    </Button>
+                  </div>
+                )
               )
             }
             send={(...what) => say(id, ...what)}
@@ -236,6 +257,8 @@ export function CodingRoom({
     </Beside>
   )
 }
+
+const beside = "-mx-2 text-muted-foreground max-md:h-11 pointer-coarse:h-11"
 
 const SpaceLink = ({ id }: { id: string }) => (
   <Link
@@ -257,6 +280,7 @@ function AtWork({
   member,
   agent,
   place,
+  more,
 }: {
   room: string
   /** The coding agent, if it has a turn. */
@@ -267,12 +291,14 @@ function AtWork({
   member?: RoomMember
   agent?: Person
   place: Place
+  /** The way to what else goes on. */
+  more: ReactNode
 }) {
   if (!coding || !who)
     return (
       member &&
       agent && (
-        <Doing room={room} since={member.workingSince}>
+        <Doing room={room} since={member.workingSince} more={more}>
           {doingOf(agent, member)}
         </Doing>
       )
@@ -286,7 +312,7 @@ function AtWork({
       .flatMap((at) => at ?? [])
       .toSorted((a, b) => timestampMs(a) - timestampMs(b))[0]
     return (
-      <Doing room={room} since={since}>
+      <Doing room={room} since={since} more={more}>
         {m.room_at_work({ names: both })}
       </Doing>
     )
@@ -296,7 +322,7 @@ function AtWork({
   const heard = at?.kind === Kind.HEARD ? place.said(at.event) : undefined
   return (
     // An agent can still be stopped while the coding agent stops already.
-    <Doing room={room} since={away ? undefined : since} stops={stopping && !member}>
+    <Doing room={room} since={away ? undefined : since} stops={stopping && !member} more={more}>
       {named && <strong className="ui-strong mr-2">{who.name}</strong>}
       {stopping ? (
         m.coding_stopping()

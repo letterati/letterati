@@ -4,12 +4,14 @@ import { useMutation } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Archive, ChevronDown, Folder, Plus } from "lucide-react"
-import { type ReactNode, useId, useState } from "react"
+import { type ReactNode, useState } from "react"
 
 import { PutBack, useArchive } from "@/archive"
+import { Part, tall } from "@/aside-part"
 import { useCodingOpening } from "@/coding-opening"
 import { Place, usePlace } from "@/coding-place"
 import { Asking, ModelChoice } from "@/coding-settings"
+import { Tasks } from "@/coding-tasks"
 import { isHere } from "@/lib/agents"
 import {
   api as coding,
@@ -28,6 +30,7 @@ import type { Person } from "@/lib/mention"
 import { whole } from "@/lib/path"
 import { api, longestTopic, refreshArchived } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
+import type { StepAt } from "@/lib/steps"
 import { uuid } from "@/lib/uuid"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
@@ -47,16 +50,20 @@ export function Details({
   people,
   agents,
   shown,
+  toStep,
 }: {
   room: Room
   archived: boolean
   people: Person[]
   agents: Agent[]
   shown: boolean
+  /** Goes to a step in the conversation. */
+  toStep(place: StepAt): void
 }) {
   const { codingAgent } = room
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {codingAgent && <Tasks room={room.id} tasks={codingAgent.tasks} toStep={toStep} />}
       <Topic key={room.topic} room={room} />
       <People room={room} archived={archived} people={people} agents={agents} />
       <Where room={room} agents={agents} />
@@ -64,23 +71,6 @@ export function Details({
       {codingAgent?.spaceId && <Works room={room.id} coding={codingAgent} shown={shown} />}
       {archived ? <PutBack room={room.id} className={tall} /> : <PutAway room={room} />}
     </div>
-  )
-}
-
-const tall = "max-md:h-11 pointer-coarse:h-11"
-
-const Part = ({ title, children }: { title: string; children: ReactNode }) => {
-  const id = useId()
-  return (
-    <section
-      aria-labelledby={id}
-      className="grid grid-cols-[minmax(0,1fr)] gap-2 border-b px-4 py-4 last:border-b-0"
-    >
-      <h3 id={id} className="label text-muted-foreground">
-        {title}
-      </h3>
-      {children}
-    </section>
   )
 }
 
