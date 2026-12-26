@@ -48,11 +48,30 @@ func (q *Queries) FailedFor(ctx context.Context, memberID uuid.UUID) (FailedForR
 	return i, err
 }
 
+const goingSince = `-- name: GoingSince :one
+SELECT going_since FROM notices WHERE subject = $1 AND last_at >= $2 AND going_since IS NOT NULL ORDER BY last_at DESC LIMIT 1
+`
+
+type GoingSinceParams struct {
+	Subject string
+	After   time.Time
+}
+
+// Since when something of a subject goes on that was noted after a time.
+func (q *Queries) GoingSince(ctx context.Context, arg GoingSinceParams) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, goingSince, arg.Subject, arg.After)
+	var going_since *time.Time
+	err := row.Scan(&going_since)
+	return going_since, err
+}
+
 const listNotices = `-- name: ListNotices :many
 SELECT n.id, n.kind, n.subject, n.counting, n.count, n.first_at, n.last_at, n.agent_id, n.space_id, n.conversation_id, n.other_conversation_id, n.details, n.going_since, n.outgoing_id, n.platform_name, n.seen, COALESCE(o.state, '')::text AS sending, COALESCE(s.name, '')::text AS space_name,
     COALESCE(c.topic, '')::text AS topic, COALESCE(d.topic, '')::text AS other_topic,
     (a.main_conversation_id IS NOT DISTINCT FROM n.conversation_id)::boolean AS main,
-    (a.main_conversation_id IS NOT DISTINCT FROM n.other_conversation_id)::boolean AS other_main
+    (a.main_conversation_id IS NOT DISTINCT FROM n.other_conversation_id)::boolean AS other_main,
+    EXISTS (SELECT 1 FROM private_chats p WHERE p.conversation_id = n.conversation_id) AS private,
+    EXISTS (SELECT 1 FROM private_chats p WHERE p.conversation_id = n.other_conversation_id) AS other_private
 FROM notices n
 LEFT JOIN im_outgoing o ON o.id = n.outgoing_id
 LEFT JOIN spaces s ON s.id = n.space_id
@@ -64,13 +83,15 @@ LIMIT $1
 `
 
 type ListNoticesRow struct {
-	Notice     Notice
-	Sending    string
-	SpaceName  string
-	Topic      string
-	OtherTopic string
-	Main       bool
-	OtherMain  bool
+	Notice       Notice
+	Sending      string
+	SpaceName    string
+	Topic        string
+	OtherTopic   string
+	Main         bool
+	OtherMain    bool
+	Private      bool
+	OtherPrivate bool
 }
 
 // The latest, with how it stands with what was sent of each.
@@ -106,6 +127,8 @@ func (q *Queries) ListNotices(ctx context.Context, most int32) ([]ListNoticesRow
 			&i.OtherTopic,
 			&i.Main,
 			&i.OtherMain,
+			&i.Private,
+			&i.OtherPrivate,
 		); err != nil {
 			return nil, err
 		}

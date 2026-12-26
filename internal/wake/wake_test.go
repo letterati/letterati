@@ -179,7 +179,7 @@ func (w *world) run() {
 	}
 	w.runner = wake.New(wake.Options{
 		Notices: notices.New(pool, w.clock, log, w.bell),
-		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
+		Pool:    pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
 		Outages: w.outages,
 		Searchers: func(context.Context, uuid.UUID) ([]llm.Target, bool, error) {
 			w.mu.Lock()

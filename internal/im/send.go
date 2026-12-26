@@ -104,14 +104,9 @@ func (s *Service) route(ctx context.Context, q *dbq.Queries, agent, member uuid.
 		case s.Presence.Present():
 			return Route{Why: WhyWeb}, true, nil
 		}
-		chosen, err := q.IMPlatformOf(ctx, agent)
+		to, err := chosen(ctx, q, agent, rows)
 		if err != nil {
-			return Route{}, false, fmt.Errorf("where agent %s is to write: %w", agent, err)
-		}
-		// The one they spoke on last comes first.
-		to := rows[0]
-		if i := slices.IndexFunc(rows, func(a dbq.ImAccount) bool { return a.Platform == chosen && a.PeerID != nil }); i >= 0 {
-			to = rows[i]
+			return Route{}, false, err
 		}
 		from.Platform, asks = to.Platform, to.PeerID != nil
 	}
@@ -126,6 +121,20 @@ func (s *Service) route(ctx context.Context, q *dbq.Queries, agent, member uuid.
 		return Route{Via: &via, Platform: via.Name, Away: asks, Stuck: a.Problem != "", account: a.ID, agent: agent}, asks, nil
 	}
 	return Route{Why: WhyDisconnected, Platform: from.Name}, false, nil
+}
+
+// chosen is which of an agent's accounts writes to the user of its own accord. rows are
+// all it has, of which there is one at least.
+func chosen(ctx context.Context, q *dbq.Queries, agent uuid.UUID, rows []dbq.ImAccount) (dbq.ImAccount, error) {
+	platform, err := q.IMPlatformOf(ctx, agent)
+	if err != nil {
+		return dbq.ImAccount{}, fmt.Errorf("where agent %s is to write: %w", agent, err)
+	}
+	if i := slices.IndexFunc(rows, func(a dbq.ImAccount) bool { return a.Platform == platform && a.PeerID != nil }); i >= 0 {
+		return rows[i], nil
+	}
+	// The one they spoke on last comes first.
+	return rows[0], nil
 }
 
 // CanReply reports whether a message is where something goes that an agent says now, so
@@ -264,6 +273,24 @@ func (s *Service) Trouble(ctx context.Context, tx pgx.Tx, agent, member uuid.UUI
 		return notices.Sent{}, err
 	}
 	return s.say(ctx, q, r, "im:trouble:"+uuid.NewString(), nil, sayTrouble+kind)
+}
+
+// KeepsPassing tells the user that an agent has passed on between two of its conversations
+// for long and does not stop, once for each time that this began. It is told wherever the
+// user is, since no page of the front has it. It returns what is sent for that; nothing
+// when that was done before, or when nobody is paired.
+func (s *Service) KeepsPassing(ctx context.Context, tx pgx.Tx, agent uuid.UUID, between [2]uuid.UUID, since time.Time) (notices.Sent, error) {
+	q := dbq.New(tx)
+	rows, err := s.accounts(ctx, q, agent)
+	if err != nil || len(rows) == 0 {
+		return notices.Sent{}, err
+	}
+	r, err := chosen(ctx, q, agent, rows)
+	if err != nil || r.PeerID == nil {
+		return notices.Sent{}, err
+	}
+	slices.SortFunc(between[:], func(a, b uuid.UUID) int { return cmp.Compare(a.String(), b.String()) })
+	return s.say(ctx, q, r, fmt.Sprintf("im:passing:%s:%s:%s:%d", agent, between[0], between[1], since.UnixMicro()), nil, sayToAndFro)
 }
 
 // send sends what waits for an account, one after another.

@@ -766,8 +766,10 @@ func (x *Passing) GetOther() *NoticePlace {
 type NoticePlace struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty for its main conversation.
-	RoomId        string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	Topic         string `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`
+	RoomId string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	Topic  string `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`
+	// It is no room but a private chat, and topic what the external person is called.
+	Private       bool `protobuf:"varint,3,opt,name=private,proto3" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -814,6 +816,13 @@ func (x *NoticePlace) GetTopic() string {
 		return x.Topic
 	}
 	return ""
+}
+
+func (x *NoticePlace) GetPrivate() bool {
+	if x != nil {
+		return x.Private
+	}
+	return false
 }
 
 // NoticeDetails is what helps to find out more. What is not known is empty. It never has
@@ -1035,10 +1044,11 @@ const file_letterati_v1_notices_proto_rawDesc = "" +
 	"\aPassing\x12\x16\n" +
 	"\x06passes\x18\x01 \x01(\x05R\x06passes\x12+\n" +
 	"\x03one\x18\x02 \x01(\v2\x19.letterati.v1.NoticePlaceR\x03one\x12/\n" +
-	"\x05other\x18\x03 \x01(\v2\x19.letterati.v1.NoticePlaceR\x05other\"<\n" +
+	"\x05other\x18\x03 \x01(\v2\x19.letterati.v1.NoticePlaceR\x05other\"V\n" +
 	"\vNoticePlace\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
-	"\x05topic\x18\x02 \x01(\tR\x05topic\"\xfd\x01\n" +
+	"\x05topic\x18\x02 \x01(\tR\x05topic\x12\x18\n" +
+	"\aprivate\x18\x03 \x01(\bR\aprivate\"\xfd\x01\n" +
 	"\rNoticeDetails\x12\x14\n" +
 	"\x05error\x18\x01 \x01(\tR\x05error\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x1f\n" +

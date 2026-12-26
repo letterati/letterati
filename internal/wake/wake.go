@@ -176,6 +176,21 @@ func (w *wake) toolFailed(name string, err error) error {
 	return &toolError{name, err}
 }
 
+// passed writes down for the user that the agent passes on between two conversations again
+// and again, with the pass that is one too many. It is not held up.
+func (w *wake) passed(tx pgx.Tx, p rooms.Passed) {
+	if p.Often <= rooms.MostPasses {
+		return
+	}
+	n := notices.Notice{Kind: notices.Passing, Agent: w.agent.ID, Between: [2]uuid.UUID{p.From, p.To}, Details: notices.Details{Passes: p.Often}}
+	if w.r.IM != nil {
+		n.Remind = func(ctx context.Context, tx pgx.Tx, since time.Time) (notices.Sent, error) {
+			return w.r.IM.KeepsPassing(ctx, tx, w.agent.ID, n.Between, since)
+		}
+	}
+	w.r.Notices.PostIn(w.ctx, tx, n)
+}
+
 // usage is what the agent's model is for.
 func usage(a agents.Agent) string {
 	if a.Private {

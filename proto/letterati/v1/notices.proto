@@ -104,6 +104,8 @@ message NoticePlace {
   // Empty for its main conversation.
   string room_id = 1;
   string topic = 2;
+  // It is no room but a private chat, and topic what the external person is called.
+  bool private = 3;
 }
 
 // NoticeDetails is what helps to find out more. What is not known is empty. It never has

@@ -81,19 +81,19 @@ func notice(l notices.Listed) *letterativ1.Notice {
 	case notices.Passing:
 		out.About = &letterativ1.Notice_Passing{Passing: &letterativ1.Passing{
 			Passes: int32(d.Passes), //nolint:gosec // within ten minutes
-			One:    noticePlace(n.ConversationID, l.Topic, l.Main), Other: noticePlace(n.OtherConversationID, l.OtherTopic, l.OtherMain),
+			One:    noticePlace(n.ConversationID, l.Topic, l.Main, l.Private), Other: noticePlace(n.OtherConversationID, l.OtherTopic, l.OtherMain, l.OtherPrivate),
 		}}
 	}
 	return out
 }
 
 // noticePlace is nil for a conversation that is gone.
-func noticePlace(id *uuid.UUID, topic string, main bool) *letterativ1.NoticePlace {
+func noticePlace(id *uuid.UUID, topic string, main, private bool) *letterativ1.NoticePlace {
 	switch {
 	case id == nil:
 		return nil
 	case main:
 		return &letterativ1.NoticePlace{}
 	}
-	return &letterativ1.NoticePlace{RoomId: id.String(), Topic: topic}
+	return &letterativ1.NoticePlace{RoomId: id.String(), Topic: topic, Private: private}
 }

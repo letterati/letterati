@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/im/imtest"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/vault"
@@ -328,6 +329,52 @@ func TestTroubleIsToldOnceOnThePlatform(t *testing.T) {
 	broken.Store(true)
 	m.carrier.Write("Ada", incoming("2", "And now?"))
 	m.until("another trouble is told", func() bool { m.clock.Advance(time.Minute); return len(m.carrier.Sent("Ada")) == 3 })
+}
+
+// Passing on that does not stop is told the user, once for each time that it begins.
+func TestPassingWithoutEndIsToldOnce(t *testing.T) {
+	m := newMessaging(t, "Ada")
+	m.connect("Ada", "carrier", &there)
+	pass := make([]llm.ToolCall, rooms.MostPasses+1)
+	for i := range pass {
+		pass[i] = call("pass_on", map[string]any{"text": "And now?"})
+	}
+	m.mind("Ada", "room: Go on.", pass...)
+	room := m.open("Wait.", "Ada")
+	m.passed()
+	rounds := func(n int) {
+		for range n {
+			m.tells(room, "Go on.")
+			m.passed()
+			m.clock.Advance(8 * time.Minute)
+		}
+	}
+	told := func(want int) {
+		t.Helper()
+		m.passed()
+		if got := m.count("SELECT count(*) FROM im_outgoing WHERE key LIKE 'im:passing:%'"); got != want {
+			t.Fatalf("told %d times, not %d", got, want)
+		}
+	}
+	rounds(4)
+	told(0)
+	if got := m.count("SELECT sum(count) FROM notices WHERE kind = 'passing' AND outgoing_id IS NULL"); got < 4 {
+		t.Errorf("%d are written down", got)
+	}
+	rounds(3)
+	told(1)
+	m.until("it is sent", func() bool { return len(m.carrier.Sent("Ada")) == 1 })
+	if got := m.carrier.Sent("Ada")[0]; !got.System || !strings.Contains(got.Text, "over half an hour") {
+		t.Errorf("told %+v", got)
+	}
+	if got := m.count("SELECT count(*) FROM notices n JOIN im_outgoing o ON o.id = n.outgoing_id WHERE n.kind = 'passing' AND n.platform_name = 'Carrier'"); got != 1 {
+		t.Errorf("%d say that it was told", got)
+	}
+	m.clock.Advance(10 * time.Minute)
+	rounds(4)
+	told(1)
+	rounds(1)
+	told(2)
 }
 
 func TestWhatDidNotArriveIsTold(t *testing.T) {

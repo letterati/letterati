@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -29,6 +30,10 @@ const (
 	Window = 6 * time.Hour
 	// shown is how many the page has.
 	shown = 100
+	// Passing that is noted again within pause has not stopped in between, and the user is
+	// reminded of one that has gone on for tooLong.
+	pause   = 10 * time.Minute
+	tooLong = 30 * time.Minute
 )
 
 // The kinds there are, as the table has them.
@@ -64,9 +69,15 @@ type Notice struct {
 	// Between are the two conversations of Passing.
 	Between [2]uuid.UUID
 	Details Details
-	// Since is when Passing began.
-	Since time.Time
-	Sent  Sent
+	Sent    Sent
+	// Remind sends the user a word of Passing that does not stop. It is asked again each
+	// time, with when that began, and is to do it once for each.
+	Remind func(ctx context.Context, tx pgx.Tx, since time.Time) (Sent, error)
+}
+
+// subject is the same for what counts as the same thing.
+func (n Notice) subject() string {
+	return fmt.Sprint(n.Kind, n.Agent, n.Space, n.Between, n.Details.What, n.Details.Tool, n.Details.Platform)
 }
 
 // Sent is something that was sent to the user on a messaging platform, or is about to
@@ -146,8 +157,21 @@ func (b *Box) put(ctx context.Context, tx pgx.Tx, n Notice) error {
 	if err != nil {
 		return err
 	}
-	q, now := dbq.New(tx), b.clock.Now()
-	subject := fmt.Sprint(n.Kind, n.Agent, n.Space, n.Between, n.Details.What, n.Details.Tool, n.Details.Platform)
+	q, now, subject := dbq.New(tx), b.clock.Now(), n.subject()
+	var going *time.Time
+	if n.Kind == Passing {
+		since, err := q.GoingSince(ctx, dbq.GoingSinceParams{Subject: subject, After: now.Add(-pause)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			since = &now
+		} else if err != nil {
+			return err
+		}
+		if going = since; n.Remind != nil && now.Sub(*going) >= tooLong {
+			if n.Sent, err = n.Remind(ctx, tx, *going); err != nil {
+				return err
+			}
+		}
+	}
 	// Whoever does this at the same time waits here or at the next, and then finds the
 	// one that was put there first.
 	if err := q.CloseNotice(ctx, dbq.CloseNoticeParams{Subject: subject, Before: now.Add(-Window)}); err != nil {
@@ -155,10 +179,7 @@ func (b *Box) put(ctx context.Context, tx pgx.Tx, n Notice) error {
 	}
 	p := dbq.PutNoticeParams{
 		ID: id, Kind: n.Kind, Subject: subject, Now: now, AgentID: known(n.Agent), SpaceID: known(n.Space),
-		ConversationID: known(n.Between[0]), OtherConversationID: known(n.Between[1]), Details: details, PlatformName: n.Sent.Platform,
-	}
-	if !n.Since.IsZero() {
-		p.GoingSince = &n.Since
+		ConversationID: known(n.Between[0]), OtherConversationID: known(n.Between[1]), Details: details, GoingSince: going, PlatformName: n.Sent.Platform,
 	}
 	if n.Sent.ID != 0 {
 		p.OutgoingID = &n.Sent.ID

@@ -38,5 +38,6 @@ CREATE TABLE notices (
 );
 -- With this, two that write of the same thing at once write one row.
 CREATE UNIQUE INDEX notices_counting ON notices (subject) WHERE counting;
+CREATE INDEX notices_subject ON notices (subject, last_at);
 CREATE INDEX notices_latest ON notices (last_at DESC, id);
 CREATE INDEX notices_unseen ON notices (id) WHERE NOT seen;

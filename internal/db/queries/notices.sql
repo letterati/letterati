@@ -17,7 +17,9 @@ ON CONFLICT (subject) WHERE counting DO UPDATE SET
 SELECT sqlc.embed(n), COALESCE(o.state, '')::text AS sending, COALESCE(s.name, '')::text AS space_name,
     COALESCE(c.topic, '')::text AS topic, COALESCE(d.topic, '')::text AS other_topic,
     (a.main_conversation_id IS NOT DISTINCT FROM n.conversation_id)::boolean AS main,
-    (a.main_conversation_id IS NOT DISTINCT FROM n.other_conversation_id)::boolean AS other_main
+    (a.main_conversation_id IS NOT DISTINCT FROM n.other_conversation_id)::boolean AS other_main,
+    EXISTS (SELECT 1 FROM private_chats p WHERE p.conversation_id = n.conversation_id) AS private,
+    EXISTS (SELECT 1 FROM private_chats p WHERE p.conversation_id = n.other_conversation_id) AS other_private
 FROM notices n
 LEFT JOIN im_outgoing o ON o.id = n.outgoing_id
 LEFT JOIN spaces s ON s.id = n.space_id
@@ -43,3 +45,7 @@ SELECT m.person_id::uuid AS agent_id, COALESCE((
     WHERE d.member_id = m.id AND d.state <> 'handled' AND d.wakes
 ), false)::boolean AS only_nap
 FROM members m WHERE m.id = @member_id;
+
+-- name: GoingSince :one
+-- Since when something of a subject goes on that was noted after a time.
+SELECT going_since FROM notices WHERE subject = @subject AND last_at >= @after AND going_since IS NOT NULL ORDER BY last_at DESC LIMIT 1;

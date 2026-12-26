@@ -91,7 +91,18 @@ function Entry({ of }: { of: Notice }) {
   )
 }
 
-function Place({ of: { roomId, topic }, agentId }: { of: NoticePlace; agentId: string }) {
+function Place({ of, agentId }: { of: NoticePlace; agentId: string }) {
+  const { roomId, topic } = of
+  if (of.private)
+    return (
+      <Link
+        to="/agents/$agentId/contacts/$contactId"
+        params={{ agentId, contactId: roomId }}
+        className={link}
+      >
+        {m.private_with({ name: topic })}
+      </Link>
+    )
   return roomId ? (
     <Link to="/rooms/$roomId" params={{ roomId }} className={link}>
       {topic}
