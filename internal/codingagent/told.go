@@ -40,7 +40,7 @@ func (h *Host) Now(ctx context.Context, tx pgx.Tx, v prompt.Voice, room uuid.UUI
 		return "", err
 	}
 	out := prompt.Coding{Say: "coding_now", Name: rooms.CodingNames[a.Vendor], Away: a.Away}
-	if out.Zone, err = q.LastZone(ctx); err != nil {
+	if out.Zone, err = q.UserZone(ctx); err != nil {
 		return "", err
 	}
 	if t := a.Turn; t != nil {
@@ -84,7 +84,7 @@ func (h *Host) Turn(ctx context.Context, tx pgx.Tx, v prompt.Voice, room uuid.UU
 	}
 	t := found.CodingTurn
 	out := prompt.Coding{Say: "coding_turn", Name: rooms.CodingNames[found.Vendor], Directory: rooms.Plain(found.Directory, maxPath), Began: t.StartedAt}
-	if out.Zone, err = q.LastZone(ctx); err != nil {
+	if out.Zone, err = q.UserZone(ctx); err != nil {
 		return "", false, err
 	}
 	problem, err := readProblem(t.Problem)

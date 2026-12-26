@@ -139,6 +139,9 @@ type Voice struct {
 	// Name and About are the agent's. User is what it calls the user;
 	// empty when they did not say.
 	Name, About, User string
+	// UserFullName and HomeZone are what the user says of themselves; each is empty until
+	// they do.
+	UserFullName, HomeZone string
 	// Taken are the hues others use, as a list.
 	Taken string
 
@@ -261,9 +264,12 @@ type words struct {
 	Program events.Program
 	// Rebuilt is the Space that is a new container.
 	Rebuilt events.Rebuilt
-	// Changed is what the user changed about the agent.
-	Changed events.Changed
-	Link    Links
+	// Changed is what the user changed about the agent, Profile what they changed about
+	// themselves, and Versions are what the agent has been.
+	Changed  events.Changed
+	Profile  events.Profile
+	Versions []Version
+	Link     Links
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
 	// Access is what the user decided on who may talk with it in private. Most is how
@@ -274,6 +280,30 @@ type words struct {
 	// Skills are those the agent has, and News is what has changed of them.
 	Skills []skills.Skill
 	News   skills.News
+}
+
+// Version is what an agent was from some time on, for it to look back at.
+type Version struct {
+	Number int
+	When   string
+	BySelf bool
+	// Restored is the version it was taken from, if it was.
+	Restored int
+	// Since is what is different by now.
+	Since events.Changed
+	// Began is how the words on who it is began then, where hardly any of them are left.
+	Began string
+}
+
+// Same is whether nothing is different by now.
+func (v Version) Same() bool {
+	return v.Since.To == "" && v.Since.About == "" && v.Since.UserName == nil
+}
+
+// Differs speaks of what is different between two versions.
+func (w words) Differs(c events.Changed) words {
+	w.Changed = c
+	return w
 }
 
 // Of speaks of one among the reminders.
@@ -345,6 +375,12 @@ func (v Voice) Space(r spacetools.Result) string {
 // Asked tells whoever called `letterati` in a Space why nothing was done. said is
 // the part of what they said that this is about.
 func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
+
+// Versions tells the agent what it has been, the newest first, and how many there were
+// before those.
+func (v Voice) Versions(all []Version, more int) string {
+	return v.write("self_versions", words{Versions: all, Most: more})
+}
 
 // Links is what `letterati forward` speaks of: links, or one, or what was wanted and
 // could not be had, and why.
@@ -620,6 +656,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
+	}
+	if e.Kind == events.KindProfile {
+		if err := e.Decode(&w.Profile); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("profile", w)}, nil
 	}
 	if e.Kind == events.KindForward {
 		if err := e.Decode(&w.Forward); err != nil {
