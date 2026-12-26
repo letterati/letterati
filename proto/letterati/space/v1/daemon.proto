@@ -74,6 +74,32 @@ service DaemonService {
   rpc GetChange(GetChangeRequest) returns (GetChangeResponse);
   rpc ListProjectFiles(ListProjectFilesRequest) returns (ListProjectFilesResponse);
   rpc ReadProjectFile(ReadProjectFileRequest) returns (ReadProjectFileResponse);
+
+  // The user's terminals. Each is held by a process of its own that outlives the
+  // daemon and every connection, so that one there may be older than the daemon. What
+  // is in it is in no file and goes to whoever follows it. The caller picks the id.
+  //
+  // OpenTerminal starts one, unless it runs already. It fails with
+  // FailedPrecondition for one that EndTerminals has ended.
+  rpc OpenTerminal(OpenTerminalRequest) returns (OpenTerminalResponse);
+  // ListTerminals lists those that were not ended, also what is left of one that is
+  // over by itself.
+  rpc ListTerminals(ListTerminalsRequest) returns (ListTerminalsResponse);
+  // FollowTerminal makes a page the one that uses the terminal, and sends what is on
+  // it, then what comes. It ends with the terminal, or when another page takes over.
+  rpc FollowTerminal(FollowTerminalRequest) returns (stream FollowTerminalResponse);
+  // WriteTerminal types. A number that was applied is not applied again, so that a
+  // call whose answer was lost can be repeated. This and the next two are Aborted for
+  // a page that does not have the terminal any more, or when that is over.
+  rpc WriteTerminal(WriteTerminalRequest) returns (WriteTerminalResponse);
+  rpc ResizeTerminal(ResizeTerminalRequest) returns (ResizeTerminalResponse);
+  // SetTerminalPresence says whether somebody looks at the page. One that nobody
+  // looks at, or that has said nothing for a while, does not keep others out.
+  rpc SetTerminalPresence(SetTerminalPresenceRequest) returns (SetTerminalPresenceResponse);
+  // EndTerminals ends terminals with all that runs in their sessions. It fails when
+  // one does not end. An id that is not known is taken, so that one which is still
+  // on its way does not start.
+  rpc EndTerminals(EndTerminalsRequest) returns (EndTerminalsResponse);
 }
 
 message GetStatusRequest {}
@@ -95,6 +121,9 @@ message GetStatusResponse {
   // directory: the files there are not the ones the core saw before. Empty
   // when the daemon could not read or make it.
   string space_id = 10;
+  // How long ago something was last typed or shown in a terminal there; not set when
+  // there is none.
+  google.protobuf.Duration terminals_idle = 11;
 }
 
 enum ProcessState {
@@ -467,3 +496,123 @@ message ReadProjectFileResponse {
   // From the beginning, at most limit bytes.
   bytes data = 2;
 }
+
+enum TerminalState {
+  TERMINAL_STATE_UNSPECIFIED = 0;
+  TERMINAL_STATE_RUNNING = 1;
+  // Its shell ended by itself.
+  TERMINAL_STATE_EXITED = 2;
+  // The machine, or the container, started anew since.
+  TERMINAL_STATE_RESTARTED = 3;
+  // The process that held it is gone, and nobody ended it.
+  TERMINAL_STATE_LOST = 4;
+}
+
+message Terminal {
+  string id = 1;
+  TerminalState state = 2;
+  // Where it began.
+  bytes directory = 3;
+}
+
+message OpenTerminalRequest {
+  string id = 1;
+  uint32 columns = 2;
+  uint32 rows = 3;
+  // One that is over begins again where it did before. Otherwise, and where that is no
+  // directory any more, it begins in the first of these that is one, or at home.
+  repeated bytes directories = 4;
+}
+
+message OpenTerminalResponse {
+  Terminal terminal = 1;
+  // It did not run before.
+  bool started = 2;
+}
+
+message ListTerminalsRequest {}
+
+message ListTerminalsResponse {
+  repeated Terminal terminals = 1;
+}
+
+message FollowTerminalRequest {
+  string id = 1;
+  // page is a tab of a browser, the same when it is loaded anew; stream is one
+  // connection of it, and count grows with each: over a bad network an older one may
+  // arrive late, and must not push the newer one out.
+  string page = 2;
+  string stream = 3;
+  int64 count = 4;
+  // Take it over from another page that uses it.
+  bool take = 5;
+  // Where the output that the page has ends.
+  int64 offset = 6;
+}
+
+message FollowTerminalResponse {
+  oneof event {
+    // The first message, once the page has the terminal: how long nobody had been
+    // there.
+    google.protobuf.Duration away = 1;
+    TerminalOutput output = 2;
+    // The page has all there was: what follows is as it happens.
+    bool caught_up = 3;
+    // Another page uses it: before this one had it, or since.
+    bool in_use = 4;
+    // It is over, or was before.
+    TerminalState over = 5;
+    // A sign of life, every second.
+    bool heartbeat = 6;
+  }
+}
+
+message TerminalOutput {
+  bytes data = 1;
+  // It begins on an empty screen: what the page has does not go on here.
+  bool reset = 2;
+  // The size that it was drawn for, where that is another than before.
+  uint32 columns = 3;
+  uint32 rows = 4;
+  // Where the output ends with this. It is 0 within a picture that is put together
+  // from parts: a page that breaks off there has to begin again.
+  int64 end = 5;
+}
+
+message WriteTerminalRequest {
+  string id = 1;
+  string page = 2;
+  string stream = 3;
+  // 1, 2, 3 and so on within the stream.
+  int64 number = 4;
+  bytes data = 5;
+}
+
+message WriteTerminalResponse {}
+
+message ResizeTerminalRequest {
+  string id = 1;
+  string page = 2;
+  string stream = 3;
+  uint32 columns = 4;
+  uint32 rows = 5;
+  // Have the program draw its screen again, even in the size that it has.
+  bool redraw = 6;
+}
+
+message ResizeTerminalResponse {}
+
+message SetTerminalPresenceRequest {
+  string id = 1;
+  string page = 2;
+  string stream = 3;
+  bool present = 4;
+}
+
+message SetTerminalPresenceResponse {}
+
+message EndTerminalsRequest {
+  repeated string ids = 1;
+}
+
+message EndTerminalsResponse {}

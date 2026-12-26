@@ -94,6 +94,27 @@ const (
 	// DaemonServiceReadProjectFileProcedure is the fully-qualified name of the DaemonService's
 	// ReadProjectFile RPC.
 	DaemonServiceReadProjectFileProcedure = "/letterati.space.v1.DaemonService/ReadProjectFile"
+	// DaemonServiceOpenTerminalProcedure is the fully-qualified name of the DaemonService's
+	// OpenTerminal RPC.
+	DaemonServiceOpenTerminalProcedure = "/letterati.space.v1.DaemonService/OpenTerminal"
+	// DaemonServiceListTerminalsProcedure is the fully-qualified name of the DaemonService's
+	// ListTerminals RPC.
+	DaemonServiceListTerminalsProcedure = "/letterati.space.v1.DaemonService/ListTerminals"
+	// DaemonServiceFollowTerminalProcedure is the fully-qualified name of the DaemonService's
+	// FollowTerminal RPC.
+	DaemonServiceFollowTerminalProcedure = "/letterati.space.v1.DaemonService/FollowTerminal"
+	// DaemonServiceWriteTerminalProcedure is the fully-qualified name of the DaemonService's
+	// WriteTerminal RPC.
+	DaemonServiceWriteTerminalProcedure = "/letterati.space.v1.DaemonService/WriteTerminal"
+	// DaemonServiceResizeTerminalProcedure is the fully-qualified name of the DaemonService's
+	// ResizeTerminal RPC.
+	DaemonServiceResizeTerminalProcedure = "/letterati.space.v1.DaemonService/ResizeTerminal"
+	// DaemonServiceSetTerminalPresenceProcedure is the fully-qualified name of the DaemonService's
+	// SetTerminalPresence RPC.
+	DaemonServiceSetTerminalPresenceProcedure = "/letterati.space.v1.DaemonService/SetTerminalPresence"
+	// DaemonServiceEndTerminalsProcedure is the fully-qualified name of the DaemonService's
+	// EndTerminals RPC.
+	DaemonServiceEndTerminalsProcedure = "/letterati.space.v1.DaemonService/EndTerminals"
 )
 
 // DaemonServiceClient is a client for the letterati.space.v1.DaemonService service.
@@ -155,6 +176,31 @@ type DaemonServiceClient interface {
 	GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[v1.GetChangeResponse], error)
 	ListProjectFiles(context.Context, *connect.Request[v1.ListProjectFilesRequest]) (*connect.Response[v1.ListProjectFilesResponse], error)
 	ReadProjectFile(context.Context, *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error)
+	// The user's terminals. Each is held by a process of its own that outlives the
+	// daemon and every connection, so that one there may be older than the daemon. What
+	// is in it is in no file and goes to whoever follows it. The caller picks the id.
+	//
+	// OpenTerminal starts one, unless it runs already. It fails with
+	// FailedPrecondition for one that EndTerminals has ended.
+	OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest]) (*connect.Response[v1.OpenTerminalResponse], error)
+	// ListTerminals lists those that were not ended, also what is left of one that is
+	// over by itself.
+	ListTerminals(context.Context, *connect.Request[v1.ListTerminalsRequest]) (*connect.Response[v1.ListTerminalsResponse], error)
+	// FollowTerminal makes a page the one that uses the terminal, and sends what is on
+	// it, then what comes. It ends with the terminal, or when another page takes over.
+	FollowTerminal(context.Context, *connect.Request[v1.FollowTerminalRequest]) (*connect.ServerStreamForClient[v1.FollowTerminalResponse], error)
+	// WriteTerminal types. A number that was applied is not applied again, so that a
+	// call whose answer was lost can be repeated. This and the next two are Aborted for
+	// a page that does not have the terminal any more, or when that is over.
+	WriteTerminal(context.Context, *connect.Request[v1.WriteTerminalRequest]) (*connect.Response[v1.WriteTerminalResponse], error)
+	ResizeTerminal(context.Context, *connect.Request[v1.ResizeTerminalRequest]) (*connect.Response[v1.ResizeTerminalResponse], error)
+	// SetTerminalPresence says whether somebody looks at the page. One that nobody
+	// looks at, or that has said nothing for a while, does not keep others out.
+	SetTerminalPresence(context.Context, *connect.Request[v1.SetTerminalPresenceRequest]) (*connect.Response[v1.SetTerminalPresenceResponse], error)
+	// EndTerminals ends terminals with all that runs in their sessions. It fails when
+	// one does not end. An id that is not known is taken, so that one which is still
+	// on its way does not start.
+	EndTerminals(context.Context, *connect.Request[v1.EndTerminalsRequest]) (*connect.Response[v1.EndTerminalsResponse], error)
 }
 
 // NewDaemonServiceClient constructs a client for the letterati.space.v1.DaemonService service. By
@@ -294,32 +340,81 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("ReadProjectFile")),
 			connect.WithClientOptions(opts...),
 		),
+		openTerminal: connect.NewClient[v1.OpenTerminalRequest, v1.OpenTerminalResponse](
+			httpClient,
+			baseURL+DaemonServiceOpenTerminalProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("OpenTerminal")),
+			connect.WithClientOptions(opts...),
+		),
+		listTerminals: connect.NewClient[v1.ListTerminalsRequest, v1.ListTerminalsResponse](
+			httpClient,
+			baseURL+DaemonServiceListTerminalsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ListTerminals")),
+			connect.WithClientOptions(opts...),
+		),
+		followTerminal: connect.NewClient[v1.FollowTerminalRequest, v1.FollowTerminalResponse](
+			httpClient,
+			baseURL+DaemonServiceFollowTerminalProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("FollowTerminal")),
+			connect.WithClientOptions(opts...),
+		),
+		writeTerminal: connect.NewClient[v1.WriteTerminalRequest, v1.WriteTerminalResponse](
+			httpClient,
+			baseURL+DaemonServiceWriteTerminalProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("WriteTerminal")),
+			connect.WithClientOptions(opts...),
+		),
+		resizeTerminal: connect.NewClient[v1.ResizeTerminalRequest, v1.ResizeTerminalResponse](
+			httpClient,
+			baseURL+DaemonServiceResizeTerminalProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ResizeTerminal")),
+			connect.WithClientOptions(opts...),
+		),
+		setTerminalPresence: connect.NewClient[v1.SetTerminalPresenceRequest, v1.SetTerminalPresenceResponse](
+			httpClient,
+			baseURL+DaemonServiceSetTerminalPresenceProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SetTerminalPresence")),
+			connect.WithClientOptions(opts...),
+		),
+		endTerminals: connect.NewClient[v1.EndTerminalsRequest, v1.EndTerminalsResponse](
+			httpClient,
+			baseURL+DaemonServiceEndTerminalsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("EndTerminals")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // daemonServiceClient implements DaemonServiceClient.
 type daemonServiceClient struct {
-	getStatus        *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
-	startProcess     *connect.Client[v1.StartProcessRequest, v1.StartProcessResponse]
-	getProcess       *connect.Client[v1.GetProcessRequest, v1.GetProcessResponse]
-	listProcesses    *connect.Client[v1.ListProcessesRequest, v1.ListProcessesResponse]
-	waitProcess      *connect.Client[v1.WaitProcessRequest, v1.WaitProcessResponse]
-	followOutput     *connect.Client[v1.FollowOutputRequest, v1.FollowOutputResponse]
-	writeInput       *connect.Client[v1.WriteInputRequest, v1.WriteInputResponse]
-	stopProcess      *connect.Client[v1.StopProcessRequest, v1.StopProcessResponse]
-	statFile         *connect.Client[v1.StatFileRequest, v1.StatFileResponse]
-	listDirectory    *connect.Client[v1.ListDirectoryRequest, v1.ListDirectoryResponse]
-	readFile         *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
-	writeFile        *connect.Client[v1.WriteFileRequest, v1.WriteFileResponse]
-	takeCalls        *connect.Client[v1.TakeCallsRequest, v1.TakeCallsResponse]
-	answerCall       *connect.Client[v1.AnswerCallRequest, v1.AnswerCallResponse]
-	followEvents     *connect.Client[v1.FollowEventsRequest, v1.FollowEventsResponse]
-	settleEvent      *connect.Client[v1.SettleEventRequest, v1.SettleEventResponse]
-	lookAtProject    *connect.Client[v1.LookAtProjectRequest, v1.LookAtProjectResponse]
-	listChanges      *connect.Client[v1.ListChangesRequest, v1.ListChangesResponse]
-	getChange        *connect.Client[v1.GetChangeRequest, v1.GetChangeResponse]
-	listProjectFiles *connect.Client[v1.ListProjectFilesRequest, v1.ListProjectFilesResponse]
-	readProjectFile  *connect.Client[v1.ReadProjectFileRequest, v1.ReadProjectFileResponse]
+	getStatus           *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	startProcess        *connect.Client[v1.StartProcessRequest, v1.StartProcessResponse]
+	getProcess          *connect.Client[v1.GetProcessRequest, v1.GetProcessResponse]
+	listProcesses       *connect.Client[v1.ListProcessesRequest, v1.ListProcessesResponse]
+	waitProcess         *connect.Client[v1.WaitProcessRequest, v1.WaitProcessResponse]
+	followOutput        *connect.Client[v1.FollowOutputRequest, v1.FollowOutputResponse]
+	writeInput          *connect.Client[v1.WriteInputRequest, v1.WriteInputResponse]
+	stopProcess         *connect.Client[v1.StopProcessRequest, v1.StopProcessResponse]
+	statFile            *connect.Client[v1.StatFileRequest, v1.StatFileResponse]
+	listDirectory       *connect.Client[v1.ListDirectoryRequest, v1.ListDirectoryResponse]
+	readFile            *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
+	writeFile           *connect.Client[v1.WriteFileRequest, v1.WriteFileResponse]
+	takeCalls           *connect.Client[v1.TakeCallsRequest, v1.TakeCallsResponse]
+	answerCall          *connect.Client[v1.AnswerCallRequest, v1.AnswerCallResponse]
+	followEvents        *connect.Client[v1.FollowEventsRequest, v1.FollowEventsResponse]
+	settleEvent         *connect.Client[v1.SettleEventRequest, v1.SettleEventResponse]
+	lookAtProject       *connect.Client[v1.LookAtProjectRequest, v1.LookAtProjectResponse]
+	listChanges         *connect.Client[v1.ListChangesRequest, v1.ListChangesResponse]
+	getChange           *connect.Client[v1.GetChangeRequest, v1.GetChangeResponse]
+	listProjectFiles    *connect.Client[v1.ListProjectFilesRequest, v1.ListProjectFilesResponse]
+	readProjectFile     *connect.Client[v1.ReadProjectFileRequest, v1.ReadProjectFileResponse]
+	openTerminal        *connect.Client[v1.OpenTerminalRequest, v1.OpenTerminalResponse]
+	listTerminals       *connect.Client[v1.ListTerminalsRequest, v1.ListTerminalsResponse]
+	followTerminal      *connect.Client[v1.FollowTerminalRequest, v1.FollowTerminalResponse]
+	writeTerminal       *connect.Client[v1.WriteTerminalRequest, v1.WriteTerminalResponse]
+	resizeTerminal      *connect.Client[v1.ResizeTerminalRequest, v1.ResizeTerminalResponse]
+	setTerminalPresence *connect.Client[v1.SetTerminalPresenceRequest, v1.SetTerminalPresenceResponse]
+	endTerminals        *connect.Client[v1.EndTerminalsRequest, v1.EndTerminalsResponse]
 }
 
 // GetStatus calls letterati.space.v1.DaemonService.GetStatus.
@@ -427,6 +522,41 @@ func (c *daemonServiceClient) ReadProjectFile(ctx context.Context, req *connect.
 	return c.readProjectFile.CallUnary(ctx, req)
 }
 
+// OpenTerminal calls letterati.space.v1.DaemonService.OpenTerminal.
+func (c *daemonServiceClient) OpenTerminal(ctx context.Context, req *connect.Request[v1.OpenTerminalRequest]) (*connect.Response[v1.OpenTerminalResponse], error) {
+	return c.openTerminal.CallUnary(ctx, req)
+}
+
+// ListTerminals calls letterati.space.v1.DaemonService.ListTerminals.
+func (c *daemonServiceClient) ListTerminals(ctx context.Context, req *connect.Request[v1.ListTerminalsRequest]) (*connect.Response[v1.ListTerminalsResponse], error) {
+	return c.listTerminals.CallUnary(ctx, req)
+}
+
+// FollowTerminal calls letterati.space.v1.DaemonService.FollowTerminal.
+func (c *daemonServiceClient) FollowTerminal(ctx context.Context, req *connect.Request[v1.FollowTerminalRequest]) (*connect.ServerStreamForClient[v1.FollowTerminalResponse], error) {
+	return c.followTerminal.CallServerStream(ctx, req)
+}
+
+// WriteTerminal calls letterati.space.v1.DaemonService.WriteTerminal.
+func (c *daemonServiceClient) WriteTerminal(ctx context.Context, req *connect.Request[v1.WriteTerminalRequest]) (*connect.Response[v1.WriteTerminalResponse], error) {
+	return c.writeTerminal.CallUnary(ctx, req)
+}
+
+// ResizeTerminal calls letterati.space.v1.DaemonService.ResizeTerminal.
+func (c *daemonServiceClient) ResizeTerminal(ctx context.Context, req *connect.Request[v1.ResizeTerminalRequest]) (*connect.Response[v1.ResizeTerminalResponse], error) {
+	return c.resizeTerminal.CallUnary(ctx, req)
+}
+
+// SetTerminalPresence calls letterati.space.v1.DaemonService.SetTerminalPresence.
+func (c *daemonServiceClient) SetTerminalPresence(ctx context.Context, req *connect.Request[v1.SetTerminalPresenceRequest]) (*connect.Response[v1.SetTerminalPresenceResponse], error) {
+	return c.setTerminalPresence.CallUnary(ctx, req)
+}
+
+// EndTerminals calls letterati.space.v1.DaemonService.EndTerminals.
+func (c *daemonServiceClient) EndTerminals(ctx context.Context, req *connect.Request[v1.EndTerminalsRequest]) (*connect.Response[v1.EndTerminalsResponse], error) {
+	return c.endTerminals.CallUnary(ctx, req)
+}
+
 // DaemonServiceHandler is an implementation of the letterati.space.v1.DaemonService service.
 type DaemonServiceHandler interface {
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
@@ -486,6 +616,31 @@ type DaemonServiceHandler interface {
 	GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[v1.GetChangeResponse], error)
 	ListProjectFiles(context.Context, *connect.Request[v1.ListProjectFilesRequest]) (*connect.Response[v1.ListProjectFilesResponse], error)
 	ReadProjectFile(context.Context, *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error)
+	// The user's terminals. Each is held by a process of its own that outlives the
+	// daemon and every connection, so that one there may be older than the daemon. What
+	// is in it is in no file and goes to whoever follows it. The caller picks the id.
+	//
+	// OpenTerminal starts one, unless it runs already. It fails with
+	// FailedPrecondition for one that EndTerminals has ended.
+	OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest]) (*connect.Response[v1.OpenTerminalResponse], error)
+	// ListTerminals lists those that were not ended, also what is left of one that is
+	// over by itself.
+	ListTerminals(context.Context, *connect.Request[v1.ListTerminalsRequest]) (*connect.Response[v1.ListTerminalsResponse], error)
+	// FollowTerminal makes a page the one that uses the terminal, and sends what is on
+	// it, then what comes. It ends with the terminal, or when another page takes over.
+	FollowTerminal(context.Context, *connect.Request[v1.FollowTerminalRequest], *connect.ServerStream[v1.FollowTerminalResponse]) error
+	// WriteTerminal types. A number that was applied is not applied again, so that a
+	// call whose answer was lost can be repeated. This and the next two are Aborted for
+	// a page that does not have the terminal any more, or when that is over.
+	WriteTerminal(context.Context, *connect.Request[v1.WriteTerminalRequest]) (*connect.Response[v1.WriteTerminalResponse], error)
+	ResizeTerminal(context.Context, *connect.Request[v1.ResizeTerminalRequest]) (*connect.Response[v1.ResizeTerminalResponse], error)
+	// SetTerminalPresence says whether somebody looks at the page. One that nobody
+	// looks at, or that has said nothing for a while, does not keep others out.
+	SetTerminalPresence(context.Context, *connect.Request[v1.SetTerminalPresenceRequest]) (*connect.Response[v1.SetTerminalPresenceResponse], error)
+	// EndTerminals ends terminals with all that runs in their sessions. It fails when
+	// one does not end. An id that is not known is taken, so that one which is still
+	// on its way does not start.
+	EndTerminals(context.Context, *connect.Request[v1.EndTerminalsRequest]) (*connect.Response[v1.EndTerminalsResponse], error)
 }
 
 // NewDaemonServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -621,6 +776,48 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("ReadProjectFile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceOpenTerminalHandler := connect.NewUnaryHandler(
+		DaemonServiceOpenTerminalProcedure,
+		svc.OpenTerminal,
+		connect.WithSchema(daemonServiceMethods.ByName("OpenTerminal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceListTerminalsHandler := connect.NewUnaryHandler(
+		DaemonServiceListTerminalsProcedure,
+		svc.ListTerminals,
+		connect.WithSchema(daemonServiceMethods.ByName("ListTerminals")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceFollowTerminalHandler := connect.NewServerStreamHandler(
+		DaemonServiceFollowTerminalProcedure,
+		svc.FollowTerminal,
+		connect.WithSchema(daemonServiceMethods.ByName("FollowTerminal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceWriteTerminalHandler := connect.NewUnaryHandler(
+		DaemonServiceWriteTerminalProcedure,
+		svc.WriteTerminal,
+		connect.WithSchema(daemonServiceMethods.ByName("WriteTerminal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceResizeTerminalHandler := connect.NewUnaryHandler(
+		DaemonServiceResizeTerminalProcedure,
+		svc.ResizeTerminal,
+		connect.WithSchema(daemonServiceMethods.ByName("ResizeTerminal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSetTerminalPresenceHandler := connect.NewUnaryHandler(
+		DaemonServiceSetTerminalPresenceProcedure,
+		svc.SetTerminalPresence,
+		connect.WithSchema(daemonServiceMethods.ByName("SetTerminalPresence")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceEndTerminalsHandler := connect.NewUnaryHandler(
+		DaemonServiceEndTerminalsProcedure,
+		svc.EndTerminals,
+		connect.WithSchema(daemonServiceMethods.ByName("EndTerminals")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.space.v1.DaemonService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DaemonServiceGetStatusProcedure:
@@ -665,6 +862,20 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceListProjectFilesHandler.ServeHTTP(w, r)
 		case DaemonServiceReadProjectFileProcedure:
 			daemonServiceReadProjectFileHandler.ServeHTTP(w, r)
+		case DaemonServiceOpenTerminalProcedure:
+			daemonServiceOpenTerminalHandler.ServeHTTP(w, r)
+		case DaemonServiceListTerminalsProcedure:
+			daemonServiceListTerminalsHandler.ServeHTTP(w, r)
+		case DaemonServiceFollowTerminalProcedure:
+			daemonServiceFollowTerminalHandler.ServeHTTP(w, r)
+		case DaemonServiceWriteTerminalProcedure:
+			daemonServiceWriteTerminalHandler.ServeHTTP(w, r)
+		case DaemonServiceResizeTerminalProcedure:
+			daemonServiceResizeTerminalHandler.ServeHTTP(w, r)
+		case DaemonServiceSetTerminalPresenceProcedure:
+			daemonServiceSetTerminalPresenceHandler.ServeHTTP(w, r)
+		case DaemonServiceEndTerminalsProcedure:
+			daemonServiceEndTerminalsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -756,4 +967,32 @@ func (UnimplementedDaemonServiceHandler) ListProjectFiles(context.Context, *conn
 
 func (UnimplementedDaemonServiceHandler) ReadProjectFile(context.Context, *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.ReadProjectFile is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest]) (*connect.Response[v1.OpenTerminalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.OpenTerminal is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ListTerminals(context.Context, *connect.Request[v1.ListTerminalsRequest]) (*connect.Response[v1.ListTerminalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.ListTerminals is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) FollowTerminal(context.Context, *connect.Request[v1.FollowTerminalRequest], *connect.ServerStream[v1.FollowTerminalResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.FollowTerminal is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) WriteTerminal(context.Context, *connect.Request[v1.WriteTerminalRequest]) (*connect.Response[v1.WriteTerminalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.WriteTerminal is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ResizeTerminal(context.Context, *connect.Request[v1.ResizeTerminalRequest]) (*connect.Response[v1.ResizeTerminalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.ResizeTerminal is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SetTerminalPresence(context.Context, *connect.Request[v1.SetTerminalPresenceRequest]) (*connect.Response[v1.SetTerminalPresenceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.SetTerminalPresence is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) EndTerminals(context.Context, *connect.Request[v1.EndTerminalsRequest]) (*connect.Response[v1.EndTerminalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.EndTerminals is not implemented"))
 }
