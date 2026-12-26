@@ -570,21 +570,23 @@ func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, now time.T
 // Archive stops a room and takes it off the list. It is said that it was
 // stopped only when something went on there.
 func (s *Store) Archive(ctx context.Context, room uuid.UUID) error {
-	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
-		if p.ArchivedAt != nil {
-			return nil
-		}
-		n, err := p.quiet(ctx, tx, true, now)
-		if err != nil {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error { return p.archive(ctx, tx, p.user(), now) })
+}
+
+func (p place) archive(ctx context.Context, tx pgx.Tx, by uuid.UUID, now time.Time) error {
+	if p.ArchivedAt != nil {
+		return nil
+	}
+	n, err := p.quiet(ctx, tx, true, now)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		if err := p.announce(ctx, tx, events.KindStopped, events.Stopped{}, by, uuid.Nil, now); err != nil {
 			return err
 		}
-		if n > 0 {
-			if err := p.announce(ctx, tx, events.KindStopped, events.Stopped{}, p.user(), uuid.Nil, now); err != nil {
-				return err
-			}
-		}
-		return archive(ctx, tx, p.ID, now)
-	})
+	}
+	return archive(ctx, tx, p.ID, now)
 }
 
 // archive takes a room off the list, and nobody waits any more for what happens there.

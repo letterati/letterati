@@ -68,13 +68,17 @@ func (s *Store) SetPlace(ctx context.Context, room uuid.UUID, at Place) error {
 		return ErrInvalid
 	}
 	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
-		if c := p.coding(); c != nil && p.SpaceID == nil {
-			if err := p.remove(ctx, tx, *c, p.user(), now); err != nil {
-				return err
-			}
-		}
-		return p.put(ctx, tx, at)
+		return p.settleIn(ctx, tx, at, p.user(), now)
 	})
+}
+
+func (p *place) settleIn(ctx context.Context, tx pgx.Tx, at Place, by uuid.UUID, now time.Time) error {
+	if c := p.coding(); c != nil && p.SpaceID == nil {
+		if err := p.remove(ctx, tx, *c, by, now); err != nil {
+			return err
+		}
+	}
+	return p.put(ctx, tx, at)
 }
 
 // PlaceOf is where a room works; empty where nobody has said it yet.
@@ -178,4 +182,87 @@ func (p *place) remove(ctx context.Context, tx pgx.Tx, one dbq.MembersOfRow, by 
 		return err
 	}
 	return p.announce(ctx, tx, events.KindRemoved, events.Member{Member: one.ID}, by, uuid.Nil, now)
+}
+
+// mine is a room of the agent's that it changes: the one it is in, or from its main
+// conversation the one it names.
+func (c Call) mine(ctx context.Context, tx pgx.Tx, room string) (place, *Result, error) {
+	in, found, err := c.Where(ctx, tx, room)
+	if err != nil {
+		return place{}, nil, err
+	}
+	if found {
+		p, err := enter(ctx, tx, in.ID)
+		if err != nil || !p.private {
+			return p, nil, err
+		}
+	}
+	return place{}, &noRoom, nil
+}
+
+// CanPlace is why the agent cannot say where a room of its works, as a Result that is
+// Refused, or nil when it can.
+func (c Call) CanPlace(ctx context.Context, tx pgx.Tx, room string) (*Result, error) {
+	p, no, err := c.mine(ctx, tx, room)
+	if err == nil && no == nil && p.SpaceID != nil {
+		no = &Result{Say: "room_placed", Refused: true, Directory: Plain(p.Directory, maxPlace)}
+	}
+	return no, err
+}
+
+// SetPlace says where a room of the agent's works, as Store.SetPlace does for the user.
+func (c Call) SetPlace(ctx context.Context, tx pgx.Tx, room string, at Place) (Result, error) {
+	p, no, err := c.mine(ctx, tx, room)
+	if err != nil {
+		return Result{}, err
+	}
+	if no != nil {
+		return *no, nil
+	}
+	err = p.settleIn(ctx, tx, at, p.of(c.Agent), c.Now)
+	if errors.Is(err, ErrPlaced) {
+		return Result{Say: "room_placed", Refused: true, Directory: Plain(p.Directory, maxPlace)}, nil
+	}
+	return Result{Say: "room_works_in", Room: listed(p.Conversation), Directory: Plain(at.Directory, maxPlace)}, err
+}
+
+// Dismiss takes the coding agent out of a room of the agent's, whoever brought it.
+func (c Call) Dismiss(ctx context.Context, tx pgx.Tx, room string) (Result, error) {
+	p, no, err := c.mine(ctx, tx, room)
+	if err != nil {
+		return Result{}, err
+	}
+	if no != nil {
+		return *no, nil
+	}
+	coding := p.coding()
+	if coding == nil {
+		return Result{Say: "room_no_coding", Refused: true}, nil
+	}
+	return Result{Say: "coding_dismissed", Name: CodingNames[coding.Vendor]}, p.remove(ctx, tx, *coding, p.of(c.Agent), c.Now)
+}
+
+// Archive archives a room of the agent's, as Store.Archive does for the user, and
+// returns which that was. When it is the one the agent is in, its work there is over
+// with this.
+func (c Call) Archive(ctx context.Context, tx pgx.Tx, room string) (Result, uuid.UUID, error) {
+	p, no, err := c.mine(ctx, tx, room)
+	if err != nil {
+		return Result{}, uuid.Nil, err
+	}
+	if no != nil {
+		return *no, uuid.Nil, nil
+	}
+	self := p.of(c.Agent)
+	if self == c.Member {
+		// That it is awake to do this is nothing that is stopped.
+		q := dbq.New(tx)
+		if err := q.MarkHandled(ctx, self); err != nil {
+			return Result{}, uuid.Nil, fmt.Errorf("write down what was dealt with: %w", err)
+		}
+		if err := q.DropWake(ctx, self); err != nil {
+			return Result{}, uuid.Nil, err
+		}
+	}
+	return Result{Say: "room_archived", Room: listed(p.Conversation)}, p.ID, p.archive(ctx, tx, self, c.Now)
 }

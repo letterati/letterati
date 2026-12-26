@@ -86,6 +86,11 @@ LEFT JOIN LATERAL (
 ) last ON true
 WHERE m.id = ANY(@ids::uuid[]);
 
+-- name: RemovedBy :one
+-- Who took a member out of its conversation, the last time.
+SELECT author_id FROM events
+WHERE conversation_id = @conversation_id AND kind = 'removed' AND payload->>'member' = @member::text ORDER BY id DESC LIMIT 1;
+
 -- name: CountUnnamed :one
 -- How many messages before an event the user has said there that name nobody:
 -- those that are for everybody, and all from when there was only one to hear them.
@@ -110,7 +115,8 @@ WHERE e.conversation_id = @conversation_id AND e.id <= @upto
 
 -- name: CountOpened :one
 -- How many rooms an agent has opened since the user last said anything to
--- anybody, or nudged one. A room's first message is recorded as "open:" and who opened it.
+-- anybody, or nudged one. A room's first message is recorded as "open:" and who opened it,
+-- when there are other agents in it.
 SELECT count(*) FROM events e
 WHERE e.request_id LIKE 'open:' || @agent_id::uuid || ':%'
   AND e.id > COALESCE((

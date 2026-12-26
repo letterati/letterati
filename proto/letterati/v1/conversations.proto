@@ -197,6 +197,9 @@ message Pass {
   // It goes from the room to the agent's main conversation, and not the other
   // way round.
   bool to_main = 2;
+  // What the other room was called in which it opened this one with that; empty
+  // when that was in its main conversation.
+  string from = 3;
 }
 
 // Named is what an agent is called from then on. It was done by whoever the

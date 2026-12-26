@@ -1103,7 +1103,10 @@ type Pass struct {
 	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	// It goes from the room to the agent's main conversation, and not the other
 	// way round.
-	ToMain        bool `protobuf:"varint,2,opt,name=to_main,json=toMain,proto3" json:"to_main,omitempty"`
+	ToMain bool `protobuf:"varint,2,opt,name=to_main,json=toMain,proto3" json:"to_main,omitempty"`
+	// What the other room was called in which it opened this one with that; empty
+	// when that was in its main conversation.
+	From          string `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1150,6 +1153,13 @@ func (x *Pass) GetToMain() bool {
 		return x.ToMain
 	}
 	return false
+}
+
+func (x *Pass) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
 }
 
 // Named is what an agent is called from then on. It was done by whoever the
@@ -1741,10 +1751,11 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\bBY_AGENT\x10\x02\"5\n" +
 	"\tNamedFile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05voice\x18\x02 \x01(\bR\x05voice\"3\n" +
+	"\x05voice\x18\x02 \x01(\bR\x05voice\"G\n" +
 	"\x04Pass\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x17\n" +
-	"\ato_main\x18\x02 \x01(\bR\x06toMain\"F\n" +
+	"\ato_main\x18\x02 \x01(\bR\x06toMain\x12\x12\n" +
+	"\x04from\x18\x03 \x01(\tR\x04from\"F\n" +
 	"\x05Named\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +

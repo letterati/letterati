@@ -19,9 +19,9 @@ import (
 )
 
 const (
-	// MaxOpen is how many rooms an agent may open after the user last said
-	// anything to anybody. Agents that open rooms for each other would
-	// otherwise never come to an end.
+	// MaxOpen is how many rooms with other agents an agent may open after the user
+	// last said anything to anybody. Agents that open rooms for each other would
+	// otherwise never come to an end. Of others it may open as many as it likes.
 	MaxOpen = 3
 	// maxListed is how many rooms an agent is shown.
 	maxListed = 30
@@ -62,8 +62,10 @@ type Result struct {
 	// to Name when that is so.
 	Dormant []string
 	Parted  []string
-	// Room is the one that was opened, or something was passed on to.
+	// Room is the one that was opened or changed, or something was passed on to, and
+	// Link is where the user finds it.
 	Room Listed
+	Link string
 	// Size is how long a text was, and Max how long it may be.
 	Size, Max int
 	// Number is that of the message which the call wanted to reply to, or of what the
@@ -134,8 +136,9 @@ type Line struct {
 	// and Topic what the room was called, or with Private who the private chat is with.
 	// With Private, KindStopped was in a private chat, and with Blocked it is that the
 	// user blocked the external person.
+	// From is the other room in which it opened this one with that.
 	ToMain           bool
-	Topic            string
+	Topic, From      string
 	Private, Blocked bool
 	// Whisper, Named, Unshown and ForwardedFrom are as a message has them
 	// (events.Message).
@@ -182,6 +185,8 @@ type Call struct {
 	User, Self string
 	// Coding says that it can bring a coding agent into a room.
 	Coding bool
+	// Rooms is what the address of a room begins with, before its id.
+	Rooms string
 	// Via is where what it says is sent as well; nil for the web alone.
 	Via *events.Via
 
@@ -348,10 +353,11 @@ func (c Call) Others(ctx context.Context, q dbq.DBTX) ([]Person, error) {
 	return pick(all, func(p Person) bool { return !p.User && !p.Dormant }), err
 }
 
-// Open opens a room with other agents, whom the first message wakes there. The
-// agent itself and the user are always in it.
-func (c Call) Open(ctx context.Context, tx pgx.Tx, topic string, with []string, text string) (Result, error) {
-	res, there, err := c.open(ctx, tx, topic, text, Place{}, func(there, others []Person) ([]Person, *Result, error) {
+// Open opens a room with other agents, whom the first message wakes there, or with
+// none: then the agent goes on there itself, from the text on. The agent and the user
+// are always in it. The room works in a place if one is given.
+func (c Call) Open(ctx context.Context, tx pgx.Tx, topic string, with []string, text string, at Place) (Result, error) {
+	res, there, err := c.open(ctx, tx, topic, text, at, func(there, others []Person) ([]Person, *Result, error) {
 		could := names(pick(others, func(p Person) bool { return !p.Dormant }))
 		if c.Coding {
 			could = append(could, slices.Sorted(maps.Values(CodingNames))...)
@@ -368,13 +374,22 @@ func (c Call) Open(ctx context.Context, tx pgx.Tx, topic string, with []string, 
 				there = append(there, *one)
 			}
 		}
-		if len(there) < 3 {
-			return nil, &Result{Say: "room_alone", Names: could}, nil
+		if len(there) == 2 {
+			return there, nil, nil
+		}
+		opened, err := dbq.New(tx).CountOpened(ctx, c.Agent)
+		if err != nil {
+			return nil, nil, fmt.Errorf("count the rooms it opened: %w", err)
+		}
+		if opened >= MaxOpen {
+			return nil, &Result{Say: "room_too_many", Max: MaxOpen}, nil
 		}
 		return there, nil, nil
 	})
 	if err == nil && !res.Refused {
-		res.Say, res.Names = "room_opened", names(there[2:])
+		if res.Say, res.Names = "room_opened", names(there[2:]); len(res.Names) == 0 {
+			res.Say = "room_opened_alone"
+		}
 	}
 	return res, err
 }
@@ -416,7 +431,7 @@ func (c Call) OpenCoding(ctx context.Context, tx pgx.Tx, topic, vendor, text str
 }
 
 // open opens a room and says the first message there, which is for everybody the
-// agent brings. who is asked for all who are to be there, last of all that could
+// agent brings. Without anybody it is what the agent tells itself. who is asked for all who are to be there, last of all that could
 // be against it; it is given the agent and the user, and all other agents.
 func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, at Place, who func(there, others []Person) ([]Person, *Result, error)) (Result, []Person, error) {
 	if err := dbq.New(tx).LockInstallation(ctx); err != nil {
@@ -428,13 +443,6 @@ func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, at Place,
 	}
 	if n := utf8.RuneCountInString(topic); n > MaxTopic {
 		return no(Result{Say: "room_topic_long", Size: n, Max: MaxTopic})
-	}
-	opened, err := dbq.New(tx).CountOpened(ctx, c.Agent)
-	if err != nil {
-		return Result{}, nil, fmt.Errorf("count the rooms it opened: %w", err)
-	}
-	if opened >= MaxOpen {
-		return no(Result{Say: "room_too_many", Max: MaxOpen})
 	}
 	all, err := People(ctx, tx, c.User, c.Self)
 	if err != nil {
@@ -459,17 +467,28 @@ func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, at Place,
 	// it wakes.
 	c.Member = p.of(c.Agent)
 	brought := slices.DeleteFunc(p.agents(), func(m uuid.UUID) bool { return m == c.Member })
+	request := "open:" + c.ID // which CountOpened counts
 	if coding := p.coding(); coding != nil {
-		brought = append(brought, coding.ID)
+		brought, request = append(brought, coding.ID), "begin:"+c.ID
 	}
-	w, err := c.say(ctx, tx, p, "open:"+c.ID, events.Message{Text: text, To: brought})
+	opened := Result{Room: listed(p.Conversation), Link: c.Rooms + p.ID.String()}
+	if len(brought) == 0 {
+		pass := events.Pass{Text: text, Topic: topic}
+		if here, err := dbq.New(tx).GetConversation(ctx, c.Conversation); err != nil {
+			return Result{}, nil, err
+		} else if !here.Main {
+			pass.From = here.Conversation.Topic
+		}
+		return opened, there, c.pass(ctx, tx, p, p, pass)
+	}
+	w, err := c.say(ctx, tx, p, request, events.Message{Text: text, To: brought})
 	if err != nil {
 		return Result{}, nil, err
 	}
 	if err := events.Deliver(ctx, tx, w.event, c.Member); err != nil {
 		return Result{}, nil, err
 	}
-	return Result{Room: listed(p.Conversation)}, there, p.tell(ctx, tx, w)
+	return opened, there, p.tell(ctx, tx, w)
 }
 
 // Short is as much of a room's id as an agent is given.
@@ -515,64 +534,70 @@ var noRoom = Result{Say: "room_none", Refused: true}
 
 // Pass tells the agent itself something in another of its conversations: from
 // a room in its main one, and from there in a room. However much agents have said
-// there, that makes it wait for nothing.
+// there, that makes it wait for nothing. A room that is archived is open again then.
 func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, error) {
 	here, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Say: "passed_to_main", Room: listed(here.Conversation)}
-	var to uuid.UUID
-	// It is an event of the room, whichever way it goes, and target is where it goes.
-	in, target, private, quiet := here.ID, here.ID, here.private, false
-	if here.main {
-		there, found, err := c.room(ctx, tx, room)
-		if err != nil {
-			return Result{}, err
-		}
-		if !found {
-			return noRoom, nil
-		}
-		res = Result{Say: "passed_to_room", Room: listed(there.Conversation)}
-		if there.private {
-			// It would only wake there to say something nobody gets to read.
-			if there.shut {
-				return Result{Say: "private_shut", Refused: true, Name: there.Topic}, nil
-			}
-			res.Say = "passed_to_private"
-		}
-		in, target, to, private, quiet = there.ID, there.ID, there.member, there.private, there.ArchivedAt != nil
-	} else {
-		if to, err = dbq.New(tx).MainMember(ctx, c.Agent); err == nil {
-			target, err = dbq.New(tx).MainConversation(ctx, c.Agent)
-		}
+	if !here.main {
+		main, err := dbq.New(tx).MainConversation(ctx, c.Agent)
 		if err != nil {
 			return Result{}, fmt.Errorf("the main conversation of agent %s: %w", c.Agent, err)
 		}
+		to, err := enter(ctx, tx, main)
+		if err != nil {
+			return Result{}, err
+		}
+		res := Result{Say: "passed_to_main", Room: listed(here.Conversation)}
+		return res, c.pass(ctx, tx, here, to, events.Pass{Text: text, ToMain: true, Topic: here.Topic, Private: here.private})
 	}
+	there, found, err := c.room(ctx, tx, room)
+	if err != nil {
+		return Result{}, err
+	}
+	if !found {
+		return noRoom, nil
+	}
+	res := Result{Say: "passed_to_room", Room: listed(there.Conversation)}
+	if there.private {
+		// It would only wake there to say something nobody gets to read.
+		if there.shut {
+			return Result{Say: "private_shut", Refused: true, Name: there.Topic}, nil
+		}
+		res.Say = "passed_to_private"
+	}
+	if there.ArchivedAt != nil {
+		if err := dbq.New(tx).Reopen(ctx, there.ID); err != nil {
+			return Result{}, fmt.Errorf("open room %s again: %w", there.ID, err)
+		}
+	}
+	to, err := enter(ctx, tx, there.ID)
+	if err != nil {
+		return Result{}, err
+	}
+	return res, c.pass(ctx, tx, to, to, events.Pass{Text: text, Topic: there.Topic, Private: there.private})
+}
+
+// pass wakes the agent in one of its conversations with what it tells itself there.
+// It is an event of the room, whichever way it goes.
+func (c Call) pass(ctx context.Context, tx pgx.Tx, room, to place, what events.Pass) error {
 	zone, err := dbq.New(tx).LastZone(ctx)
 	if err != nil {
-		return Result{}, err
+		return err
 	}
 	event, _, err := events.Record(ctx, tx, events.New{
-		RequestID: "pass:" + c.ID, Kind: events.KindPass, Conversation: in, Author: c.Member,
-		Payload: events.Pass{Text: text, ToMain: !here.main, Topic: res.Room.Topic, Private: private}, At: c.Now, TZ: zone,
+		RequestID: "pass:" + c.ID, Kind: events.KindPass, Conversation: room.ID, Author: c.Member, Payload: what, At: c.Now, TZ: zone,
 	})
 	if err != nil {
-		return Result{}, err
+		return err
 	}
-	if quiet {
-		return res, events.Deliver(ctx, tx, event, to)
-	}
-	p, err := enter(ctx, tx, target)
+	how, err := to.waking(ctx, tx, events.OnPass)
 	if err != nil {
-		return Result{}, err
+		return err
 	}
-	how, err := p.waking(ctx, tx, events.OnPass)
-	if err != nil {
-		return Result{}, err
-	}
-	return res, events.Bring(ctx, tx, event, to, how(to), c.Now, c.Now, 0)
+	self := to.of(c.Agent)
+	return events.Bring(ctx, tx, event, self, how(self), c.Now, c.Now, 0)
 }
 
 // Invite brings another agent into the room the agent is in.
@@ -837,11 +862,6 @@ func (c Call) Here(ctx context.Context, q dbq.DBTX, own string) (Result, error) 
 	}
 	res := Result{Say: "room", Room: listed(p.Conversation)}
 	for _, one := range all {
-		if one.Coding {
-			if one.Directory, one.Space, err = c.worksIn(ctx, q); err != nil {
-				return Result{}, err
-			}
-		}
 		switch {
 		case one.ID == c.Agent && one.Name != own:
 			res.Name = one.Name
@@ -852,22 +872,22 @@ func (c Call) Here(ctx context.Context, q dbq.DBTX, own string) (Result, error) 
 	return res, nil
 }
 
-// worksIn is the directory of the coding agent in the agent's room, and its Space
-// when the agent has that too. Of any other it learns nothing.
-func (c Call) worksIn(ctx context.Context, q dbq.DBTX) (directory, in string, err error) {
-	at, err := dbq.New(q).CodingAgentsIn(ctx, []uuid.UUID{c.Conversation})
-	if err != nil || len(at) == 0 {
-		return "", "", err
+// Works is where the room works that the agent is in; empty where nobody has said it.
+// Its Space has a name when the agent has that too. Of any other it learns nothing.
+func (c Call) Works(ctx context.Context, q dbq.DBTX) (Place, error) {
+	at, err := PlaceOf(ctx, q, c.Conversation)
+	if err != nil || at.Space == uuid.Nil {
+		return Place{}, err
 	}
-	coding := at[0].CodingAgent
 	has, err := dbq.New(q).ListSpacesOf(ctx, c.Agent)
 	if err != nil {
-		return "", "", err
+		return Place{}, err
 	}
-	if coding.SpaceID != nil && slices.ContainsFunc(has, func(s dbq.ListSpacesOfRow) bool { return s.Space.ID == *coding.SpaceID }) {
-		in = Plain(at[0].Space, maxPlace)
+	at.Name, at.Directory = "", Plain(at.Directory, maxPlace)
+	if i := slices.IndexFunc(has, func(s dbq.ListSpacesOfRow) bool { return s.Space.ID == at.Space }); i >= 0 {
+		at.Name = Plain(has[i].Space.Name, maxPlace)
 	}
-	return Plain(coding.Directory, maxPlace), in, nil
+	return at, nil
 }
 
 // lines are one more than most of the last events before one, the latest
@@ -910,7 +930,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)
-		l.Text, l.ToMain, l.Topic, l.Private = Quote(p.Text), p.ToMain, p.Topic, p.Private
+		l.Text, l.ToMain, l.Topic, l.Private, l.From = Quote(p.Text), p.ToMain, p.Topic, p.Private, p.From
 	case events.KindJoined, events.KindRemoved, events.KindNudge:
 		var m events.Member
 		err = e.Decode(&m)

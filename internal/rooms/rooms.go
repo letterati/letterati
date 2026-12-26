@@ -810,9 +810,6 @@ type Person struct {
 	// agent can be called by; it may be empty.
 	Name, Handle string
 	About        string
-	// Directory is where a coding agent works, and Space where that is, if the
-	// one that asks has it too. Only Call.Here says so.
-	Directory, Space string
 	// Dormant means that the user has paused the agent or said goodbye to it, and
 	// Parted that it was the second: it hears nothing, and nobody can bring it
 	// anywhere. What is said to one that is paused waits for it.

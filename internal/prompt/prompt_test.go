@@ -169,13 +169,13 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		if got := names(l); !slices.Equal(got, want) {
 			t.Errorf("%s has %v, %s has %v", l, got, Languages[0], want)
 		}
-		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Rooms: true, Others: many.People, Search: true},
+		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Others: many.People, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Private: &rooms.PrivateChat{Person: uuid.New(), PlatformName: "Feishu"}},
 			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Private: &rooms.PrivateChat{PlatformName: "Carrier", Handle: "@mira"}},
 			{Language: l, Name: "Ferney", User: "Kim", Outside: true},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
-			{Language: l, Name: "Ferney", Rooms: true, Spaces: []spacetools.Place{yours}, Coders: true},
+			{Language: l, Name: "Ferney", Spaces: []spacetools.Place{yours}, Coders: true},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{yours, atelier}},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{atelier}},
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},

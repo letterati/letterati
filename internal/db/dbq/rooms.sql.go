@@ -106,7 +106,8 @@ WHERE e.request_id LIKE 'open:' || $1::uuid || ':%'
 `
 
 // How many rooms an agent has opened since the user last said anything to
-// anybody, or nudged one. A room's first message is recorded as "open:" and who opened it.
+// anybody, or nudged one. A room's first message is recorded as "open:" and who opened it,
+// when there are other agents in it.
 func (q *Queries) CountOpened(ctx context.Context, agentID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countOpened, agentID)
 	var count int64
@@ -571,6 +572,24 @@ func (q *Queries) PlacesOfRooms(ctx context.Context, ids []uuid.UUID) ([]PlacesO
 		return nil, err
 	}
 	return items, nil
+}
+
+const removedBy = `-- name: RemovedBy :one
+SELECT author_id FROM events
+WHERE conversation_id = $1 AND kind = 'removed' AND payload->>'member' = $2::text ORDER BY id DESC LIMIT 1
+`
+
+type RemovedByParams struct {
+	ConversationID *uuid.UUID
+	Member         string
+}
+
+// Who took a member out of its conversation, the last time.
+func (q *Queries) RemovedBy(ctx context.Context, arg RemovedByParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, removedBy, arg.ConversationID, arg.Member)
+	var author_id *uuid.UUID
+	err := row.Scan(&author_id)
+	return author_id, err
 }
 
 const reopen = `-- name: Reopen :exec

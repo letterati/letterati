@@ -65,7 +65,7 @@ func (t *Tools) read(ctx context.Context, c Call, a args) (Result, error) {
 	reading, over := within(ctx, moveWithin)
 	defer over()
 	lost := func(err error) (Result, error) { return Result{}, h.refused(reading, err, "space_away") }
-	f, r, err := h.OpenFile(reading, h.id, a.Path, 0, 0)
+	f, r, err := h.OpenFile(reading, h.id, h.under(a.Path), 0, 0)
 	if errors.Is(err, space.ErrMissing) {
 		return Result{}, no(Result{Say: "file_missing", Space: h.name, File: File{Path: cut(space.Clean(a.Path), 300)}})
 	}
@@ -198,7 +198,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 	defer over()
 	file := File{Path: cut(space.Clean(a.Path), 300)}
 	if a.Old == "" {
-		f, err := h.write(moving, c, a.Path, strings.NewReader(a.New), true)
+		f, err := h.write(moving, c, h.under(a.Path), strings.NewReader(a.New), true)
 		if errors.Is(err, space.ErrFileExists) {
 			return Result{}, no(Result{Say: "edit_exists", Space: h.name, File: file})
 		}
@@ -208,7 +208,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{Say: "edit_created", Space: h.name, File: File{Path: f.Path, Lines: lines(a.New)}}, nil
 	}
 
-	f, r, err := h.OpenFile(moving, h.id, a.Path, 0, 0)
+	f, r, err := h.OpenFile(moving, h.id, h.under(a.Path), 0, 0)
 	if errors.Is(err, space.ErrMissing) {
 		return Result{}, no(Result{Say: "file_missing", Space: h.name, File: file})
 	}
@@ -238,7 +238,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{}, no(Result{Say: "edit_ambiguous", Space: h.name, File: file})
 	}
 	changed := bytes.Join([][]byte{data[:at], []byte(a.New), data[at+len(a.Old):]}, nil)
-	if _, err := h.write(moving, c, a.Path, bytes.NewReader(changed), false); err != nil {
+	if _, err := h.write(moving, c, h.under(a.Path), bytes.NewReader(changed), false); err != nil {
 		return Result{}, h.refused(moving, err, "edit_uncertain")
 	}
 	file.First = bytes.Count(data[:at], []byte("\n")) + 1
@@ -331,7 +331,7 @@ func (t *Tools) sendOne(ctx context.Context, h here, asked string) (events.File,
 	ctx, through, stop := space.Moving(ctx, moveWithin, errNoAnswer)
 	defer stop()
 	kept, res, err := Fetch(ctx, t.Files, asked, func(ctx context.Context) (space.File, io.ReadCloser, error) {
-		return h.OpenFile(ctx, h.id, asked, 0, 0)
+		return h.OpenFile(ctx, h.id, h.under(asked), 0, 0)
 	}, through)
 	if err != nil {
 		return events.File{}, h.refused(ctx, err, "space_away")
@@ -409,7 +409,7 @@ func (t *Tools) save(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{}, h.refused(ctx, err, "space_away")
 	}
 	defer func() { _ = body.Close() }()
-	made, err := h.write(ctx, c, to, through(body), !a.Replace)
+	made, err := h.write(ctx, c, h.under(to), through(body), !a.Replace)
 	switch {
 	case err == nil:
 		return Result{Say: "file_saved", Space: h.name, File: File{Path: made.Path}, Files: []events.File{f}}, nil

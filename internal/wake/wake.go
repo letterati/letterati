@@ -72,8 +72,10 @@ type wake struct {
 	// watched says that the user has the private chat open that this wake is in, as it was
 	// before the step that comes, and heard that the agent was told so in this wake.
 	watched, heard bool
-	// pictures are those that the call being answered shows.
+	// pictures are those that the call being answered shows, and archived is the room
+	// that it archived.
 	pictures []events.File
+	archived uuid.UUID
 }
 
 func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {

@@ -153,22 +153,27 @@ type Voice struct {
 	// Outside says that somebody who is not the user ever wrote to the agent, which
 	// it is told of in its main conversation.
 	Outside bool
-	// Others are the other agents that are awake, and Rooms says that there
-	// are any, or that the agent is in some room.
+	// Others are the other agents that are awake, or, in a room, those of them that it
+	// could bring there.
 	Others []rooms.Person
-	Rooms  bool
 	// Spaces are those the agent has.
 	Spaces []spacetools.Place
+	// Works is where the room works, if that was said. Its Space has a name when the
+	// agent has it, too: then its tools begin there.
+	Works rooms.Place
 	// Search says that the agent can search the web, and Searchers are the models that
 	// may do it, the one that does by default first, where it can choose one.
 	Search    bool
 	Searchers []string
 	// Beside is what the coding agent in this room is called, if one is there, and
-	// Coders says that the agent can bring one into a room it opens.
-	// KnowsCoding that it can, or is in a room with one.
+	// Coders says that the agent can bring one: into a room of its own, or, when it is
+	// in a room, into that. KnowsCoding says that it can, or is in a room with one.
 	Beside      string
 	Coders      bool
 	KnowsCoding bool
+	// MeetsOthers and MeetsCoders are whom it could bring into a room that it opens.
+	MeetsOthers bool
+	MeetsCoders bool
 	// Names are what everybody is called, by their id as a person and as a
 	// member of the conversation.
 	Names map[uuid.UUID]string
@@ -193,6 +198,14 @@ func (v Voice) Home() (spacetools.Place, bool) {
 		return spacetools.Place{}, false
 	}
 	return v.Spaces[i], true
+}
+
+// Begins reports whether the agent's tools work in a Space when it names none.
+func (v Voice) Begins(p spacetools.Place) bool {
+	if v.Works.Name != "" {
+		return p.ID == v.Works.Space
+	}
+	return p.Default
 }
 
 // Shows reports whether the agent sees a picture.

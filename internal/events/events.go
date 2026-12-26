@@ -426,6 +426,9 @@ type Pass struct {
 	Topic string `json:"topic"`
 	// Private means that it is no room but a private chat, and Topic the external person's name.
 	Private bool `json:"private,omitempty"`
+	// From is what the other room was called in which the agent opened this one, and
+	// told itself this; empty when that was its main conversation.
+	From string `json:"from,omitempty"`
 }
 
 // Access tells an agent what the user decided on who may talk with it in private.

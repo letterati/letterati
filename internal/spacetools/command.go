@@ -56,7 +56,7 @@ func (t *Tools) run(ctx context.Context, c Call, a args) (Result, error) {
 	starting, started := within(ctx, answerWithin)
 	defer started()
 	err = h.start(starting, c, a, space.Command{
-		ID: id, Command: a.Command, Directory: a.Directory, InitialInput: []byte(a.Input), KeepInput: a.KeepInput, Caller: by,
+		ID: id, Command: a.Command, Directory: h.under(a.Directory), InitialInput: []byte(a.Input), KeepInput: a.KeepInput, Caller: by,
 		Timeout: time.Duration(min(a.Timeout, int64(longest/time.Second))) * time.Second,
 	})
 	if errors.Is(err, space.ErrUncertain) && ctx.Err() == nil {

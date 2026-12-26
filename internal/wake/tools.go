@@ -36,6 +36,7 @@ const (
 	toolRoomHistory = "room_history"
 	toolPassOn      = "pass_on"
 	toolInvite      = "invite"
+	toolChangeRoom  = "change_room"
 	toolReminder    = "reminder"
 	toolWakeRules   = "wake_rules"
 	toolAwait       = "await"
@@ -43,6 +44,13 @@ const (
 	toolWebSearch   = "web_search"
 
 	maxSay = 20_000
+)
+
+// What change_room does.
+const (
+	roomArchive = "archive"
+	roomRemove  = "remove"
+	roomPlace   = "place"
 )
 
 // Red is what waits for a person, so nobody has it for their own.
@@ -133,14 +141,29 @@ func (w *wake) definitions() []llm.Tool {
 	if w.voice.KnowsCoding {
 		history = append(history, param{"turn", typeTextOrNull})
 	}
-	var coding []param // where one goes to work
+	var coding, works []param // where one goes to work, and where a room does
+	where := []param{{"space", typeTextOrNull}, {"directory", typeTextOrNull}}
 	if w.voice.Coders {
-		coding = []param{{"space", typeTextOrNull}, {"directory", typeTextOrNull}}
+		coding = where
+	}
+	if w.voice.MeetsCoders {
+		works = where
+	}
+	open := tool(toolOpenRoom, append([]param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}, works...)...)
+	change := func(which ...param) llm.Tool {
+		does := []string{roomArchive}
+		if w.voice.KnowsCoding {
+			does = append(does, roomRemove)
+		}
+		if w.voice.MeetsCoders {
+			does = append(does, roomPlace)
+		}
+		return tool(toolChangeRoom, slices.Concat([]param{{"action", `"string","enum":["` + strings.Join(does, `","`) + `"]`}}, which, works)...)
 	}
 	if w.agent.Room {
 		tools := []llm.Tool{
 			tool(toolSay, say...), read, search, view, remind, rules, await,
-			tool(toolRoomHistory, history...), tool(toolPassOn, param{"text", typeText}),
+			tool(toolRoomHistory, history...), tool(toolPassOn, param{"text", typeText}), open, change(),
 		}
 		if len(w.voice.Others) > 0 || w.voice.Coders {
 			tools = append(tools, tool(toolInvite, append([]param{{"name", typeText}}, coding...)...))
@@ -152,17 +175,9 @@ func (w *wake) definitions() []llm.Tool {
 		tool(toolChooseColor, param{"hue", typeNumber}),
 		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"old_text", typeTextOrNull}, param{"new_text", typeTextOrNull}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
-		read, search, view, remind, rules,
-	}
-	if w.voice.Rooms {
-		tools = append(tools, await)
-	}
-	if len(w.voice.Others) > 0 || w.voice.Coders {
-		tools = append(tools, tool(toolOpenRoom, append([]param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}, coding...)...))
-	}
-	if w.voice.Rooms || w.voice.Outside {
-		tools = append(tools, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
-			tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
+		read, search, view, remind, rules, await, open,
+		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
+		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}), change(param{"room", typeText}),
 	}
 	return append(tools, there...)
 }
@@ -182,9 +197,12 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if c.Name == toolWebSearch && w.offered(c.Name) && c.Raw == "" {
 		return w.searchWeb(c)
 	}
-	if (c.Name == toolOpenRoom && w.voice.Coders || c.Name == toolInvite && w.r.Coding != nil && w.offered(c.Name)) && c.Raw == "" {
-		if done, err := w.bringCoding(step, i, c); done || err != nil {
-			return err
+	if w.r.Coding != nil && w.offered(c.Name) && c.Raw == "" {
+		switch c.Name {
+		case toolOpenRoom, toolInvite, toolChangeRoom:
+			if done, err := w.toWork(step, i, c); done || err != nil {
+				return err
+			}
 		}
 	}
 	ids, done, err := w.fetch(step, i, c)
@@ -198,7 +216,17 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 			return err
 		}
 	}
-	return w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c, ids) })
+	w.archived = uuid.Nil
+	if err := w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c, ids) }); err != nil {
+		return err
+	}
+	if w.archived != uuid.Nil && w.r.Coding != nil {
+		// It is archived, whatever becomes of the user's terminals there now.
+		if err := w.r.Coding.Archived(w.ctx, w.archived); err != nil {
+			w.r.Log.Warn("end the terminals of a room", "conversation", w.archived, "err", err)
+		}
+	}
+	return nil
 }
 
 func (w *wake) offered(tool string) bool {
@@ -354,7 +382,18 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if wordless {
 			return no("room_empty")
 		}
-		return told(call.Open(w.ctx, tx, args.Topic, args.With, text))
+		call.Coding = w.voice.MeetsCoders
+		return told(call.Open(w.ctx, tx, args.Topic, args.With, text, rooms.Place{}))
+	case toolChangeRoom:
+		switch args.Action {
+		case roomArchive:
+			res, which, err := call.Archive(w.ctx, tx, args.Room)
+			w.archived = which
+			return told(res, err)
+		case roomRemove:
+			return told(call.Dismiss(w.ctx, tx, args.Room))
+		}
+		return no("bad_arguments") // place is a matter of the machine (coding.go)
 	case toolPassOn:
 		if wordless {
 			return no("room_empty")

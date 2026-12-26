@@ -269,13 +269,13 @@ func TestARoundInARoom(t *testing.T) {
 	if got := len(h.asked("Bea")); got != n+2 {
 		t.Errorf("Bea was asked %d times more", got-n)
 	}
-	if tools := toolNames(bea); tools != "say read_memory search_past view_picture reminder wake_rules await room_history pass_on" {
+	if tools := toolNames(bea); tools != "say read_memory search_past view_picture reminder wake_rules await room_history pass_on open_room change_room" {
 		t.Errorf("the tools of a room: %s", tools)
 	}
 	h.tells(h.home("Ada").Conversation, "Hello at home.")
 	h.passed()
 	home := h.asked("Ada")
-	if tools := toolNames(home[len(home)-1]); tools != "say choose_color change_self edit_memory read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on" {
+	if tools := toolNames(home[len(home)-1]); tools != "say choose_color change_self edit_memory read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
 		t.Errorf("the tools at home: %s", tools)
 	}
 }
@@ -588,7 +588,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
-	if got := toolNames(ada[1]); got != "say read_memory search_past view_picture reminder wake_rules await room_history pass_on invite" {
+	if got := toolNames(ada[1]); got != "say read_memory search_past view_picture reminder wake_rules await room_history pass_on open_room change_room invite" {
 		t.Errorf("Ada can %s", got)
 	}
 	// Ada hears that Bea is gone when she wakes, and Bea does not.
@@ -612,7 +612,7 @@ func TestMemoryIsReadOnlyInARoom(t *testing.T) {
 	h.mind("Ada", "home: Remember blue.", edit)
 	h.tells(h.home("Ada").Conversation, "Remember blue.")
 	h.passed()
-	h.mind("Ada", "room: Which colour?", edit, call("choose_color", map[string]any{"hue": 200}), call("open_room", map[string]any{"topic": "x", "with": "Bea", "text": "x"}), sayTo("Blue.", "Bea"))
+	h.mind("Ada", "room: Which colour?", edit, call("choose_color", map[string]any{"hue": 200}), sayTo("Blue.", "Bea"))
 	room := h.open("Which colour?", "Ada", "Bea")
 	h.passed()
 	ada := h.asked("Ada")
@@ -620,7 +620,7 @@ func TestMemoryIsReadOnlyInARoom(t *testing.T) {
 	if !strings.Contains(end.System, "You can change it only in your main conversation") || !strings.HasSuffix(end.System, "\n\n- Kim likes blue") {
 		t.Errorf("Ada is told %s", end.System)
 	}
-	if n := strings.Count(all(end), "there is no such tool"); n < 3 {
+	if n := strings.Count(all(end), "there is no such tool"); n < 2 {
 		t.Errorf("%d calls were refused: %s", n, all(end))
 	}
 	if got := h.count("SELECT count(*) FROM memories"); got != 1 {

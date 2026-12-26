@@ -565,7 +565,9 @@ function Happened({
         <p className="label">
           {body.value.toMain
             ? m.room_passed_on({ name: who(by).name })
-            : m.room_passed_in({ name: who(by).name })}
+            : body.value.from
+              ? m.room_passed_from({ name: who(by).name, topic: body.value.from })
+              : m.room_passed_in({ name: who(by).name })}
         </p>
         <p className="ui border-l-2 pl-3 wrap-anywhere whitespace-pre-wrap">{body.value.text}</p>
       </div>
@@ -597,7 +599,9 @@ function Happened({
           ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })
           : m.room_joined({ name: who(body.value).name })
       case "removed":
-        return m.room_removed({ name: who(body.value).name })
+        return by
+          ? m.room_removed_by({ name: who(body.value).name, by: who(by).name })
+          : m.room_removed({ name: who(body.value).name })
       case "renamed":
         return m.room_renamed({ topic: body.value })
       case "replaced":
@@ -605,6 +609,7 @@ function Happened({
       case "nudged":
         return m.room_nudged({ name: who(body.value).name })
       case "stopped":
+        if (by) return m.room_was_stopped_by({ name: who(by).name })
         return work
           ? m.coding_was_stopped()
           : between
