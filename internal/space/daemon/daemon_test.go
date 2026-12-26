@@ -449,8 +449,6 @@ func spaceID(t *testing.T, c spacev1connect.DaemonServiceClient) string {
 	return res.Msg.GetSpaceId()
 }
 
-// TestStopBeforeStart stops a command whose supervisor never came up: pid 0
-// must not be signalled, it would be the daemon's own group.
 // Whoever started a command may go away at once, and the next one follow its output
 // before there is any.
 func TestFollowBeforeThereIsOutput(t *testing.T) {
@@ -484,6 +482,8 @@ func TestFollowBeforeThereIsOutput(t *testing.T) {
 	}
 }
 
+// TestStopBeforeStart stops a command whose supervisor never came up: pid 0
+// must not be signalled, it would be the daemon's own group.
 func TestStopBeforeStart(t *testing.T) {
 	t.Parallel()
 	s := newSpace(t)
