@@ -351,8 +351,8 @@ test("where three are, one chooses whom one speaks to", async ({ page }) => {
 
   // One that is paused cannot be chosen, and is passed over. Another takes its
   // place, and keeps it.
-  await row(page, "Rousseau").click()
-  await page.getByRole("link", { name: "Rousseau’s page" }).click()
+  // It has no model yet, so that its conversation does not lead to its page.
+  await page.goto(`${await row(page, "Rousseau").getAttribute("href")}/profile`)
   await button(page, "Pause").click()
   await button(page, "Pause").click()
   await expect(button(page, "Resume")).toBeVisible()

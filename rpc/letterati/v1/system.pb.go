@@ -232,7 +232,9 @@ type ReportPageRequest struct {
 	// the focus; empty when there is none.
 	ReadingId string `protobuf:"bytes,6,opt,name=reading_id,json=readingId,proto3" json:"reading_id,omitempty"`
 	// Whether the page may make a sound, and the browser lets it.
-	Sounds        bool `protobuf:"varint,7,opt,name=sounds,proto3" json:"sounds,omitempty"`
+	Sounds bool `protobuf:"varint,7,opt,name=sounds,proto3" json:"sounds,omitempty"`
+	// The private chat the page shows, wherever in it; empty when it shows none.
+	OpenId        string `protobuf:"bytes,8,opt,name=open_id,json=openId,proto3" json:"open_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -316,6 +318,13 @@ func (x *ReportPageRequest) GetSounds() bool {
 	return false
 }
 
+func (x *ReportPageRequest) GetOpenId() string {
+	if x != nil {
+		return x.OpenId
+	}
+	return ""
+}
+
 type ReportPageResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -375,7 +384,7 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\x02im\x18\t \x01(\x03R\x02im\x12\x14\n" +
 	"\x05sound\x18\n" +
 	" \x01(\bR\x05sound\x12\"\n" +
-	"\rmax_file_size\x18\v \x01(\x03R\vmaxFileSize\"\xc2\x01\n" +
+	"\rmax_file_size\x18\v \x01(\x03R\vmaxFileSize\"\xdb\x01\n" +
 	"\x11ReportPageRequest\x12\x17\n" +
 	"\apage_id\x18\x01 \x01(\tR\x06pageId\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x03R\x06number\x12\x18\n" +
@@ -384,7 +393,8 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\aidle_ms\x18\x05 \x01(\x03R\x06idleMs\x12\x1d\n" +
 	"\n" +
 	"reading_id\x18\x06 \x01(\tR\treadingId\x12\x16\n" +
-	"\x06sounds\x18\a \x01(\bR\x06sounds\"\x14\n" +
+	"\x06sounds\x18\a \x01(\bR\x06sounds\x12\x17\n" +
+	"\aopen_id\x18\b \x01(\tR\x06openId\"\x14\n" +
 	"\x12ReportPageResponse2\xa4\x01\n" +
 	"\rSystemService\x12B\n" +
 	"\x05Watch\x12\x1a.letterati.v1.WatchRequest\x1a\x1b.letterati.v1.WatchResponse0\x01\x12O\n" +

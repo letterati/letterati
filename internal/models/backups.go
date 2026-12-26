@@ -45,12 +45,12 @@ func (s *Service) Backups(ctx context.Context) (Backups, error) {
 	return out, nil
 }
 
-// Line is every model that an agent may talk with, in the order in which they are
-// asked: its own or the default, and then the backups. The first has no Provider when
+// Line is every model that an agent may talk with, for Chat or Outside, in the order
+// in which they are asked: its own or the default, and then the backups. The first has no Provider when
 // none is chosen. Nobody else is ever asked: what is said to an agent goes to these
 // providers, and only the user decides on that.
-func (s *Service) Line(ctx context.Context, agent uuid.UUID) ([]llm.Target, error) {
-	main, err := s.Target(ctx, agent, Chat)
+func (s *Service) Line(ctx context.Context, agent uuid.UUID, usage string) ([]llm.Target, error) {
+	main, err := s.talks(ctx, agent, usage)
 	if err != nil {
 		return nil, err
 	}

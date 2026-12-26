@@ -88,7 +88,7 @@ func (w *wake) introduce() error {
 
 // remind is a call about the agent's reminders.
 func (w *wake) remind(tx pgx.Tx, action string, number int32, n reminders.New) (reminders.Result, error) {
-	call := reminders.Call{Agent: w.agent.ID, Member: w.agent.Member, Now: w.r.Clock.Now(), Zone: w.zone}
+	call := reminders.Call{Agent: w.agent.ID, Member: w.agent.Member, Now: w.r.Clock.Now(), Zone: w.zone, Here: w.agent.Private}
 	switch action {
 	case "set":
 		return call.Set(w.ctx, tx, n)

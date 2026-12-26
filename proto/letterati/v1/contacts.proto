@@ -1,0 +1,99 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/rooms.proto";
+
+// ContactService is about the people besides the user who write to an agent on a
+// messaging platform: who may, and the private chat it has with each. What is said
+// there is with ConversationService, as in any conversation, and what the user says is
+// a whisper to the agent, which the external person does not see.
+//
+// SystemService.Watch does not tell of these chats, but it answers whenever something
+// about them may have changed: a page that shows some asks again then.
+//
+// The calls fail with NotFound when there is no such agent or chat.
+service ContactService {
+  rpc ListContacts(ListContactsRequest) returns (ListContactsResponse);
+  rpc GetContact(GetContactRequest) returns (GetContactResponse);
+  // SetAccess decides on somebody, from their next message on. Blocking them ends
+  // what the agent is doing there.
+  rpc SetAccess(SetAccessRequest) returns (SetAccessResponse);
+  // SetContactRules fails with InvalidArgument for a number that cannot be one.
+  rpc SetContactRules(SetContactRulesRequest) returns (SetContactRulesResponse);
+}
+
+enum Access {
+  // By what is decided on everybody.
+  ACCESS_UNSPECIFIED = 0;
+  ACCESS_ALLOWED = 1;
+  ACCESS_BLOCKED = 2;
+}
+
+message ContactRules {
+  // Whether those may talk with the agent on whom nothing is decided.
+  bool open = 1;
+  // How often each person can wake it within 24 hours: 1 to 500.
+  int32 wakes = 2;
+}
+
+// Contact is the private chat of an agent with one other person.
+message Contact {
+  // The conversation's.
+  string id = 1;
+  string agent_id = 2;
+  // Whom the events say that are theirs, as Event.agent_id.
+  string person_id = 3;
+  // What they are called on the platform. They chose both.
+  string name = 4;
+  string handle = 5;
+  // The platform, by its name.
+  string platform = 6;
+  Access access = 7;
+  // Whether they may talk with the agent now.
+  bool open = 8;
+  // As in Room. What the agent was not told is not among the unread.
+  google.protobuf.Timestamp last_message_at = 9;
+  int32 unread = 10;
+  bool stopped = 11;
+  google.protobuf.Timestamp next_at = 12;
+  // The agent there.
+  RoomMember agent = 13;
+}
+
+message ListContactsRequest {
+  string agent_id = 1;
+}
+
+message ListContactsResponse {
+  ContactRules rules = 1;
+  // First those who may talk with the agent and then the others, each with the latest
+  // talk first; at most 500 of each.
+  repeated Contact contacts = 2;
+  // How many there are of each.
+  int32 allowed = 3;
+  int32 refused = 4;
+}
+
+message GetContactRequest {
+  string id = 1;
+}
+
+message GetContactResponse {
+  Contact contact = 1;
+}
+
+message SetAccessRequest {
+  string id = 1;
+  Access access = 2;
+}
+
+message SetAccessResponse {}
+
+message SetContactRulesRequest {
+  string agent_id = 1;
+  ContactRules rules = 2;
+}
+
+message SetContactRulesResponse {}

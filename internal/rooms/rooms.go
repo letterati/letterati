@@ -3,6 +3,9 @@
 // is in it with one agent or several, or with a coding agent, and then with one
 // agent at most.
 //
+// A private chat is between an agent and somebody who is not the user, and has rules
+// of its own (private.go).
+//
 // Whatever changes a room, or is said anywhere, is one transaction that holds
 // the installation (dbq.LockInstallation), so that these happen one after
 // another. An agent's own doings are in calls.go, the user's in user.go.
@@ -95,8 +98,11 @@ func mayMeet(people []Person) bool {
 // place is a conversation with everybody who is or was in it.
 type place struct {
 	dbq.Conversation
-	main    bool
-	members []dbq.MembersOfRow
+	main bool
+	// private is a private chat, and shut one where the external person may not talk with the
+	// agent now.
+	private, shut bool
+	members       []dbq.MembersOfRow
 }
 
 // enter reads a conversation and holds it as it is, until the transaction
@@ -113,7 +119,7 @@ func enter(ctx context.Context, tx pgx.Tx, id uuid.UUID) (place, error) {
 	if err != nil {
 		return place{}, fmt.Errorf("read conversation %s: %w", id, err)
 	}
-	p := place{Conversation: c.Conversation, main: c.Main}
+	p := place{Conversation: c.Conversation, main: c.Main, private: c.Private, shut: c.Shut}
 	p.members, err = members(ctx, tx, id)
 	return p, err
 }
@@ -157,6 +163,8 @@ const (
 	kindUser   = "user"
 	kindAgent  = "agent"
 	kindCoding = "coding"
+	// kindExternal is somebody who is not the user, in a private chat.
+	kindExternal = "external"
 )
 
 // agents are those present that can hear something, in the order they first
@@ -206,11 +214,12 @@ func (p place) noCoding() string {
 // user has said goodbye to, or a coding agent whose Space is deleted.
 func away(m dbq.MembersOfRow) bool { return m.Dormant || !m.Awake }
 
-// others are those present besides the user, in the order they first came.
+// others are those present the user can speak to, in the order they first came. The
+// external person in a private chat is none of them.
 func (p place) others() []*dbq.MembersOfRow {
 	var out []*dbq.MembersOfRow
 	for i, m := range p.members {
-		if m.Present && m.Kind != kindUser {
+		if m.Present && m.Kind != kindUser && m.Kind != kindExternal {
 			out = append(out, &p.members[i])
 		}
 	}
@@ -220,7 +229,7 @@ func (p place) others() []*dbq.MembersOfRow {
 // recipient is whom the user speaks to when they name nobody: the one they chose.
 // Where that one is not there or is away, it is whoever came first of those who are
 // not; and where all are away, it stays who it was, so that what is said waits for
-// them. In a main conversation it is the agent. It is nil only where nobody is.
+// them. In a main conversation and in a private chat it is the agent. It is nil only where nobody is.
 func (p place) recipient() *dbq.MembersOfRow {
 	others := p.others()
 	chosen := slices.IndexFunc(others, func(m *dbq.MembersOfRow) bool { return p.RecipientID != nil && m.ID == *p.RecipientID })
@@ -244,7 +253,7 @@ func (p place) recipient() *dbq.MembersOfRow {
 // back: the user has seen the change, and may have said something since.
 func (p *place) settle(ctx context.Context, tx pgx.Tx) error {
 	one := p.recipient()
-	if p.main || one == nil {
+	if p.main || p.private || one == nil {
 		return nil
 	}
 	return p.speakTo(ctx, tx, one.ID)
@@ -686,8 +695,9 @@ func (p *place) part(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.
 
 // Rest ends a member's wake. When something came that it has not seen and has
 // to wake for, it wakes again: for the user as soon as they are quiet, and for
-// what agents said no earlier than for anything else they say.
-func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID) error {
+// what agents said no earlier than for anything else they say. What somebody from outside said
+// waits until the agent may turn to it.
+func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error {
 	q := dbq.New(tx)
 	if err := q.LockInstallation(ctx); err != nil {
 		return err
@@ -703,6 +713,16 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID) error {
 	for _, r := range reasons {
 		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand || r.Kind == events.KindReminder {
 			return nil // it has a time of its own already
+		}
+		if r.ByExternal {
+			free, err := WakesOf(ctx, tx, *r.ConversationID, now)
+			if err != nil || free.Next.IsZero() {
+				return err // the same
+			}
+			if due.IsZero() || free.Next.Before(due) {
+				due = free.Next
+			}
+			continue
 		}
 		wait, err := slowness(ctx, tx, *r.ConversationID, r.ID)
 		if err != nil {
@@ -791,16 +811,23 @@ func People(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error
 		} else if !r.Awake {
 			continue
 		}
-		if p.Name == "" {
-			p.Name = "?"
-		}
-		for n, name := 2, p.Name; slices.ContainsFunc(taken, func(t string) bool { return strings.EqualFold(t, p.Name) }); n++ {
-			p.Name = fmt.Sprintf("%s (%d)", name, n)
-		}
+		p.Name = unlike(p.Name, taken)
 		taken = append(taken, p.Name)
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// unlike is a name, or with a number behind it when somebody is called so already.
+func unlike(name string, taken []string) string {
+	if name == "" {
+		name = "?"
+	}
+	one := name
+	for n := 2; slices.ContainsFunc(taken, func(t string) bool { return strings.EqualFold(t, one) }); n++ {
+		one = fmt.Sprintf("%s (%d)", name, n)
+	}
+	return one
 }
 
 // people are all of People, and the coding agent there.
@@ -840,6 +867,10 @@ func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, s
 	}
 	out[one] = self
 	for _, m := range there {
+		if m.Kind == kindExternal {
+			// They call themselves what they want, and may want to pass for the user.
+			out[m.Who] = unlike(Plain(m.Called, MaxTopic), slices.Collect(maps.Values(out)))
+		}
 		out[m.ID] = out[m.Who]
 	}
 	return out, nil

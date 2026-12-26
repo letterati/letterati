@@ -112,10 +112,23 @@ message Message {
   // arrived there IMService.ListUndelivered tells.
   string via = 5;
   repeated File files = 6;
+  // This and the next two are only in private chats. A whisper is between the user and the agent, and
+  // the external person does not see it.
+  bool whisper = 7;
+  // Files that came along and were not fetched, and whether it was something that is
+  // neither words nor a file.
+  repeated NamedFile named = 8;
+  bool unshown = 9;
   // Whether the user said it to everybody in a room with several.
-  bool to_all = 7;
+  bool to_all = 10;
   // The line of a file that it is about.
-  Quote quote = 8;
+  Quote quote = 11;
+}
+
+// NamedFile is one of which nothing is known but its name, if it has one.
+message NamedFile {
+  string name = 1;
+  bool voice = 2;
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.
@@ -136,7 +149,8 @@ message Named {
 
 message Event {
   int64 id = 1;
-  // The agent or the coding agent it is by; empty when it is by the user.
+  // The agent or the coding agent it is by, or in a private chat the external person; empty
+  // when it is by the user.
   string agent_id = 2;
   google.protobuf.Timestamp at = 3;
   // The IANA name of the zone it happened in; empty when that is unknown.
@@ -163,9 +177,11 @@ message Event {
     string renamed = 11;
     // The user stopped the room; always true.
     bool stopped = 12;
+    // The user blocked the external person in a private chat; always true.
+    bool blocked = 20;
     Pass pass = 13;
     // The agent or the coding agent the user nudged, without a word.
-    string nudged = 20;
+    string nudged = 21;
   }
   // What the page that sent it gave as its id; empty when it is not a message
   // from the user.

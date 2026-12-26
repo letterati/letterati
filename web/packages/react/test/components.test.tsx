@@ -129,8 +129,8 @@ describe("Message", () => {
   })
   it("says in words that it failed or was whispered", () => {
     expect(say({ state: "failed" })).toContain("未送达")
-    expect(say({ whisper: true, to: "Ferney" })).toContain("致 Ferney · 耳语")
-    expect(say({ whisper: true, from: { name: "A" } })).toContain("耳语")
+    expect(say({ whisper: true, to: "Ferney" })).toContain("致 Ferney · 悄悄话")
+    expect(say({ whisper: true, from: { name: "A" } })).toContain("悄悄话")
   })
 })
 

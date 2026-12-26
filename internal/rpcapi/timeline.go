@@ -95,7 +95,7 @@ func (s *timelineService) ListTimeline(ctx context.Context, req *connect.Request
 	}
 	for _, v := range in {
 		if v.ID != r.agent.Conversation {
-			res.Rooms = append(res.Rooms, &letterativ1.TimelineRoom{Id: v.ID.String(), Topic: v.Topic})
+			res.Rooms = append(res.Rooms, &letterativ1.TimelineRoom{Id: v.ID.String(), Topic: v.Topic, Private: v.Private})
 		}
 	}
 	return connect.NewResponse(res), nil
@@ -192,7 +192,7 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		if err := t.Event.Decode(&m); err != nil {
 			return nil, err
 		}
-		out.Body = &letterativ1.TimelineEntry_Said{Said: &letterativ1.TimelineSaid{Text: r.passage(m.Text), Files: filesOf(m.Files), Via: viaOf(m)}}
+		out.Body = &letterativ1.TimelineEntry_Said{Said: &letterativ1.TimelineSaid{Text: r.passage(m.Text), Files: filesOf(m.Files), Via: viaOf(m), Whisper: m.Whisper}}
 	case timeline.KindStep:
 		var s timeline.Step
 		if err := t.Decode(&s); err != nil {
@@ -260,6 +260,7 @@ func (r *timelineReader) heard(ctx context.Context, t timeline.Trace) (*letterat
 		var m events.Message
 		err = e.Decode(&m)
 		text, out.Files, out.Via, out.Quote = m.Text, filesOf(m.Files), viaOf(m), quote(m.Quote)
+		out.Whisper, out.Named, out.Unshown = m.Whisper, namedFiles(m.Named), m.Unshown
 	case letterativ1.Occasion_OCCASION_LETTER, letterativ1.Occasion_OCCASION_PASS, letterativ1.Occasion_OCCASION_REMINDER, letterativ1.Occasion_OCCASION_NAP:
 		var own struct {
 			Text string `json:"text"`
@@ -308,7 +309,7 @@ func occasion(e *events.Event) letterativ1.Occasion {
 		return letterativ1.Occasion_OCCASION_MET
 	case events.KindNudge:
 		return letterativ1.Occasion_OCCASION_NUDGE
-	case events.KindIM, events.KindRebuilt, events.KindChanged:
+	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindAccess:
 		return letterativ1.Occasion_OCCASION_SELF
 	}
 	return letterativ1.Occasion_OCCASION_ROOM

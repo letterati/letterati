@@ -1,7 +1,8 @@
 -- +goose Up
 
 -- Whom the user speaks to in a room when they name nobody. It is NULL in a main
--- conversation, where there is only one, and in a room that nobody ever came to.
+-- conversation and in a private chat, where there is only one, and in a room that
+-- nobody ever came to.
 -- Who it is follows from more than this row: internal/rooms has the one function
 -- that says so.
 ALTER TABLE conversations ADD COLUMN recipient_id uuid REFERENCES members (id) ON DELETE SET NULL;
@@ -19,13 +20,14 @@ UPDATE conversations c SET recipient_id = (
     ORDER BY (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL OR o.id IS NOT NULL AND o.space_id IS NULL), m.joined_at, p.created_at NULLS LAST, m.id
     LIMIT 1
 )
-WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id);
+WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id);
 
 -- nudge: the user asks one member to look at what it has not seen. It alone is
 -- told.
 ALTER TABLE events DROP CONSTRAINT events_kind_check;
 ALTER TABLE events ADD CONSTRAINT events_kind_check
-    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met', 'nudge'));
+    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met', 'access', 'nudge'));
 
 -- +goose Down
 DELETE FROM context_items i USING timeline t, events e
@@ -41,5 +43,5 @@ FROM events e WHERE e.id = m.read_event_id AND e.kind = 'nudge';
 DELETE FROM events WHERE kind = 'nudge';
 ALTER TABLE events DROP CONSTRAINT events_kind_check;
 ALTER TABLE events ADD CONSTRAINT events_kind_check
-    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met'));
+    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met', 'access'));
 ALTER TABLE conversations DROP COLUMN recipient_id;
