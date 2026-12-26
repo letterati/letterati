@@ -724,7 +724,9 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   await aside.open(page, "Details")
 
   // The next one works where the room does, which is not asked again.
-  await expect(details.getByRole("tabpanel", { name: "Details" }).getByText(/code\/plants$/)).toBeVisible()
+  await expect(
+    details.getByRole("tabpanel", { name: "Details" }).getByText(/code\/plants$/),
+  ).toBeVisible()
   await box(page).fill("@Claude Code\nsay Here now.")
   await expect(page.getByText("Claude Code will join")).toBeVisible()
   await expect(place(page)).toHaveCount(0)
