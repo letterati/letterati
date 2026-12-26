@@ -49,6 +49,8 @@ const (
 	KindChanged = "changed"
 	// KindForward is a Forward, of the agent. Only that agent is told.
 	KindForward = "forward"
+	// KindTerminal is a Terminal, of the agent. Only that agent is told.
+	KindTerminal = "terminal"
 	// KindPaused is a Paused, by the user, who pauses an agent, and KindResumed a
 	// Resumed, when it goes on. The other agents there are told too. The agent
 	// itself is told of the second in its main conversation, and wakes.
@@ -619,6 +621,13 @@ const (
 	// another way now.
 	ForwardsEnded = "ended"
 )
+
+// Terminal tells an agent that the user is at the terminal of a Space that it has to
+// itself: they opened it, or came back after a while. What they do there it is not told.
+type Terminal struct {
+	// Space is what the Space is called.
+	Space string `json:"space"`
+}
 
 // Changed tells an agent what the user has changed about it, and nothing of what
 // stays.

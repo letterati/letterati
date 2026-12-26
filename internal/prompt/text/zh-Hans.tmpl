@@ -148,6 +148,8 @@
 {{- end}}{{if .Unsent}}你说过的话里还有 {{.Unsent}} 条没来得及发到那边，只在网页上。{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
 Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器，原来那台没有了。原来的东西都不在了：文件、装过的东西，还有当时在跑的程序。{{else}}重建过了。家目录还是原来的样子，别的都没有了：装在家目录之外的、在那里改过的，还有当时在跑的程序。{{end}}{{end}}
+{{define "terminal"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
+{{template "user" .}}打开了你的 Space「{{plain .Terminal.Space}}」的终端。{{end}}
 {{define "forward"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
 {{with .Forward}}{{if eq .About "ended"}}Space「{{plain .Space}}」被收回、删除，或者改了给你的方式。你在那里的这些端口转发随之关闭：{{range $i, $n := .Names}}{{if $i}}、{{end}}{{$n}}{{end}}。链接都打不开了。
 {{- else if eq .About "closed"}}{{template "user" $}}关闭了你的端口转发 {{index .Names 0}}，它的链接打不开了。

@@ -13,13 +13,17 @@ export { State }
 
 /** How the page stands with the terminal: while it is connecting, nothing typed goes
  * through and what was shown stays. The others have no terminal to show, but `over`: when
- * it ended here by itself, its last screen stays. */
-export type Phase = "connecting" | "live" | "over" | "in-use" | "logged-out" | "failed"
+ * it ended here by itself, its last screen stays. Of a Space there may be `none` yet. */
+export type Phase = "connecting" | "live" | "over" | "none" | "in-use" | "logged-out" | "failed"
 
 export interface Snapshot {
   phase: Phase
   /** Why it is over. */
   why: State
+  /** What the Space is called whose own terminal it is. */
+  space: string
+  /** The machine there is stopped, until a terminal is opened. */
+  stopped: boolean
   /** The page has shown the terminal before: it connects again. */
   again: boolean
   link: string
@@ -50,6 +54,8 @@ export class Connection {
   private snapshot: Snapshot = {
     phase: "connecting",
     why: State.UNSPECIFIED,
+    space: "",
+    stopped: false,
     again: false,
     link: "",
     bottom: true,
@@ -75,16 +81,28 @@ export class Connection {
   private sending = false
 
   readonly target: Target
+  /** The terminal; empty until that of a Space was looked up. */
+  private id: string
+  /** What this tab knows the terminal by. */
+  private key: string
   /** The user came here just now; a page that is loaded anew is the same visit. */
   private entered: boolean
 
   constructor(target: Target, entered: boolean) {
+    const { place } = target
     this.target = target
+    this.id = "id" in place ? place.id : ""
+    this.key = "id" in place ? place.id : place.space
     this.entered = entered
   }
 
   private get one() {
-    return { place: { roomId: this.target.room }, id: this.target.id }
+    return { place: this.place, id: this.id }
+  }
+
+  private get place() {
+    const { place } = this.target
+    return "room" in place ? { roomId: place.room } : { spaceId: place.space }
   }
 
   subscribe = (listener: () => void) => {
@@ -111,7 +129,7 @@ export class Connection {
           resize: () => void this.resize(),
           bottom: (bottom) => this.set({ bottom }),
         }),
-        pageOf(this.target.id),
+        pageOf(this.key),
       ])
     } catch {
       this.set({ phase: "failed" })
@@ -130,7 +148,57 @@ export class Connection {
     setInterval(() => {
       if (visible()) this.present(true)
     }, aliveEvery)
-    await this.follow(this.target.take && this.entered)
+    if (this.id) await this.follow(this.target.take && this.entered)
+    else await this.enter()
+  }
+
+  /** Looks for the terminal of a Space, and opens one when the user came here just now and
+   * there is none, or only one whose shell has exited. One that is over for another reason
+   * says so, and a machine that is stopped is not started by looking. */
+  private async enter(): Promise<void> {
+    this.stream = ""
+    this.set({ phase: "connecting" })
+    try {
+      const { terminals, space, stopped } = await api.listTerminals({ place: this.place })
+      this.set({ space, stopped })
+      const [one] = terminals
+      this.id = one?.id ?? ""
+      if (one?.state === State.EXITED && this.entered) return await this.restart()
+      if (one) return await this.follow()
+      if (this.entered && !stopped) return await this.open()
+      return this.stop({ phase: "none" })
+    } catch (error) {
+      if (!this.worth(error)) return
+    }
+    await this.rest()
+    return this.enter()
+  }
+
+  /** Opens the terminal of a Space. */
+  async open(): Promise<void> {
+    this.blank()
+    try {
+      const { terminal } = await api.openTerminal({ place: this.place, ...this.engine!.size() })
+      this.id = terminal!.id
+    } catch (error) {
+      if (!this.worth(error)) return
+      await this.rest()
+      return this.open()
+    }
+    this.set({ stopped: false })
+    return this.follow()
+  }
+
+  private blank() {
+    this.set({ phase: "connecting", again: false, link: "" })
+    this.engine!.reset()
+    this.offset = 0n
+    this.redraw = true
+  }
+
+  /** Whether another page has ended the terminal of a Space, which may get a new one. */
+  private gone(error: unknown) {
+    return "space" in this.target.place && ConnectError.from(error).code === Code.NotFound
   }
 
   /** Whether what failed is worth another try; if not, it is shown. */
@@ -163,17 +231,16 @@ export class Connection {
 
   /** Begins the terminal again once it is over, on an empty screen. */
   async restart(): Promise<void> {
-    this.set({ phase: "connecting", again: false, link: "" })
-    this.engine!.reset()
-    this.offset = 0n
-    this.redraw = true
+    this.blank()
     try {
       await api.restartTerminal({ ...this.one, ...this.engine!.size() })
     } catch (error) {
+      if (this.gone(error)) return this.open()
       if (!this.worth(error)) return
       await this.rest()
       return this.restart()
     }
+    this.set({ stopped: false })
     return this.follow()
   }
 
@@ -190,7 +257,6 @@ export class Connection {
     this.replaying = true
     this.heard = false
     this.lastHeard = Date.now()
-    this.entered = false
     this.set({ phase: "connecting" })
     let over: State | undefined
     try {
@@ -199,9 +265,10 @@ export class Connection {
           ...this.one,
           page: this.page,
           stream: this.stream,
-          count: nextCount(this.target.id),
+          count: nextCount(this.key),
           offset: this.offset,
           take,
+          entered: this.entered,
         },
         { signal: own.signal },
       )
@@ -226,6 +293,7 @@ export class Connection {
             engine.release()
             this.replaying = false
             this.pause = retryAfter
+            this.entered = false
             this.set({ phase: "live", again: true })
             void this.resize(true)
             break
@@ -241,7 +309,12 @@ export class Connection {
         return this.stop({ phase: "over", why: over })
       }
     } catch (error) {
-      if (own.signal.aborted || !this.worth(error)) return
+      if (own.signal.aborted) return
+      if (this.gone(error)) {
+        this.entered = false
+        return this.enter()
+      }
+      if (!this.worth(error)) return
     }
     if (own.signal.aborted) return
     this.set({ phase: "connecting" })

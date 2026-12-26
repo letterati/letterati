@@ -208,6 +208,8 @@ func (a Agent) mayOwn(ctx context.Context, q *dbq.Queries, space uuid.UUID) erro
 	var may bool
 	var err error
 	switch {
+	case a.user:
+		return nil // everywhere
 	case a.coding != uuid.Nil:
 		var shut string
 		shut, err = q.MayCodeIn(ctx, dbq.MayCodeInParams{ID: a.coding, SpaceID: space})
