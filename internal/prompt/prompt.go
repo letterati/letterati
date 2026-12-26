@@ -959,16 +959,23 @@ func pictureTokens(f events.File) int {
 	return (w/square + 1) * (h/square + 1)
 }
 
-// tokens takes a Chinese character for one token and four letters for
-// another.
+// tokens takes a Chinese or Japanese character for nine tenths of a token, a Korean
+// syllable for one, and four letters for another. Of a Chinese character in running text
+// the tokenizers of Qwen, DeepSeek, GLM, MiniMax, Gemma, Llama and OpenAI make 0.6 to 0.9
+// of a token; only Mistral's makes up to 1.1. It goes by the most of them: with too high
+// an estimate an agent sums up sooner, but with too low a one a model refuses what it is
+// sent.
 func tokens(s string) int {
-	wide, rest := 0, 0
+	tenths, rest := 0, 0
 	for _, r := range s {
-		if r >= 0x2E80 && r <= 0xFFEF {
-			wide++
-		} else {
+		switch {
+		case r >= 0xAC00 && r <= 0xD7A3:
+			tenths += 10
+		case r >= 0x2E80 && r <= 0xFFEF:
+			tenths += 9
+		default:
 			rest += utf8.RuneLen(r)
 		}
 	}
-	return wide + (rest+3)/4
+	return (tenths+9)/10 + (rest+3)/4
 }

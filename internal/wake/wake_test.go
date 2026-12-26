@@ -642,7 +642,7 @@ func length(req llm.Request) int {
 	for _, t := range req.Tools {
 		n += len(t.Name) + len(t.Description) + len(t.Parameters)
 	}
-	return wide + n/4
+	return wide*9/10 + n/4
 }
 
 // A model that takes little is never sent more than it takes, whatever is said to
