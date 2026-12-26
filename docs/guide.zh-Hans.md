@@ -118,6 +118,35 @@ Agent 可以自己写程序盯着什么，比如网页、邮箱或日志，有�
 
 Agent 不能重名，已经道别的也算在内。在 Agent 的页面上，还可以给它设一个代号，比如 `xiaoman`。在聊天室里，`@` 后面写代号和写名字一样；它的页面地址里也用代号，即 `/agents/xiaoman`。用 Agent 的 ID 的地址一直有效，旧代号的地址会失效。Agent 用旧代号启动的程序会被拒绝，直到它重新启动它们；Letterati 会告诉它。
 
+## 端口转发
+
+Agent 可以给你一个链接，让你打开它在 Space 里的东西：监听某个端口的程序，或者一个文件、一个目录。机器不用为此对外开放任何端口。每个链接是一个子域名，在你专门为它们准备的域名下，这样 Agent 做的网页不会在 Letterati 自己的地址上运行。没有配置这个域名时，Agent 会得知它不能创建链接。
+
+1. 选一个域名。最好不作别的用途，比如 `links.example.net`：它下面的网页能给整个 `example.net` 设置 Cookie。不能是 Letterati 所在的域名，也不能是 Letterati 的上级域名。
+2. 在 DNS 里把 `*.links.example.net` 指向你的反向代理，并在那里准备 `*.links.example.net` 的证书。带星号的证书，签发机构一般要求用 DNS 记录来验证。
+3. 让反向代理把两个地址都转给 Letterati，`Host` 头保持原样，并支持 WebSocket。Caddy 默认就是这样：
+
+   ```
+   letterati.example.com {
+     reverse_proxy 127.0.0.1:7880
+   }
+   *.links.example.net {
+     tls /etc/caddy/links.pem /etc/caddy/links.key
+     reverse_proxy 127.0.0.1:7880
+   }
+   ```
+
+4. 在 [`letterati.toml`](../letterati.toml) 的 `[server]` 下写上这两个地址，再执行 `docker compose restart core`：
+
+   ```toml
+   public_url = "https://letterati.example.com"
+   forward_url = "https://links.example.net"
+   ```
+
+链接一开始只有你能打开，要先登录 Letterati；退出登录后就打不开了。在 Agent 的页面上，每个 Space 下面列出指向那里的链接，可以逐个关闭。也可以把某一个改成公开：任何人不用登录就能打开，猜到名字的人也一样。Agent 自己不能改，但会得知。端口后面是一个程序，如果它有漏洞，外人可能由此进入那个 Space 和它所在的网络。
+
+指向一个文件的链接，也能打开同一个目录里的其他文件。名字以点开头的一律不能读取，公开的链接读不到目录以外的内容。暂停 Agent 时链接不受影响；收回 Space、改变给它的方式、删除 Space，或者和 Agent 道别时，链接随之关闭。Kibotos Cloud 上已停止的机器，你打开链接时会启动，别人打开时不会。
+
 ## Skill
 
 Agent 摸索出一件事怎么做以后，可以写成 Skill 记下来：每个是它的主 Space 里 `~/skills/` 下的一个目录，用 [Agent Skills](https://agentskills.io) 的格式，里面有一份 `SKILL.md`，用到的脚本也放在一起。所有 Skill 的名字和简介一直在它眼前，正文等用到时再读。有自己独占的主 Space 的 Agent 才有 Skill；你授权它使用的机器，Letterati 不会去上面找。

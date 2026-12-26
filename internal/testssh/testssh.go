@@ -110,3 +110,15 @@ func (m *Machine) Authorize(publicKey string) {
 	m.t.Helper()
 	m.Root("install -d -m 700 -o " + m.User + " " + m.Home + "/.ssh && echo '" + publicKey + "' >> " + m.Home + "/.ssh/authorized_keys && chown " + m.User + " " + m.Home + "/.ssh/authorized_keys")
 }
+
+// Listen takes connections at a port on the machine's own loopback, as a program there
+// would.
+func (m *Machine) Listen() (net.Listener, int) {
+	m.t.Helper()
+	ln, err := m.root.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		m.t.Fatalf("listen on the SSH test machine: %v", err)
+	}
+	m.t.Cleanup(func() { _ = ln.Close() })
+	return ln, ln.Addr().(*net.TCPAddr).Port
+}

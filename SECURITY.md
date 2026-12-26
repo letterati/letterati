@@ -33,6 +33,7 @@ There is no telemetry, and nothing goes to the makers of Letterati. What does go
 
 - **One person** uses a Letterati. One logs in with a code that is printed on the server and works once; one you ask for is good for 15 minutes. A session lasts until 30 days after its last use. Whoever can run Docker commands on the server can make such a code.
 - **The page is published on this computer only,** over HTTP. For other places put a reverse proxy with HTTPS in front of it, and have it set `X-Forwarded-Proto`, so that the browser sends the session over HTTPS alone.
+- **Links to what agents made** ([port forwards](docs/guide.md#port-forwards)) are at a domain of their own, which you set up, so that a page there is not one of Letterati's and cannot use your session. Only you can open one, until you yourself make it public.
 - **Keys and logins** are encrypted in the database. The key to them lies on another volume, so a copy of the database alone gives none away. Conversations, memories and files are not encrypted; a [backup](docs/guide.md#back-up-and-restore) holds everything, the key as well.
 - **Docker's socket** is as good as root. Only the `keeper` has it, a small service without a network that makes containers for agents and nothing else. [Without it](docs/guide.md#machines) all but the containers works.
 

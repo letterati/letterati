@@ -5,6 +5,12 @@
 # Inside the container. compose.yaml publishes the port on the host's loopback
 # only, so the Web UI is reachable from this machine and nowhere else.
 listen = "0.0.0.0:7880"
+# For the links by which you open what an agent made in its Space, called port
+# forwards: where your browser finds Letterati, and a domain whose subdomains lead
+# here as well. Both need a reverse proxy with HTTPS in front; see "Port forwards" in
+# the guide.
+# public_url = "https://letterati.example.com"
+# forward_url = "https://links.example.net"
 
 [database]
 # Postgres sits on an internal network and is never published, so this

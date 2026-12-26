@@ -192,6 +192,10 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return nil
 }
 
+// SessionKey is what the database knows the session of token by, for what is to end
+// together with it.
+func SessionKey(token string) []byte { return hash(token) }
+
 // hash needs no salt or stretching: codes have 60 random bits and work once,
 // tokens have 256.
 func hash(s string) []byte {

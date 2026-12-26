@@ -48,23 +48,36 @@ func TestFlagsWinOverTheFileAndTheFileOverDefaults(t *testing.T) {
 	}
 }
 
+func TestTheDomainOfLinks(t *testing.T) {
+	cfg, err := load(t, "[server]\npublic_url = \"https://letterati.example/\"\nforward_url = \"https://links.letterati.example\"\n"+both)
+	if err != nil || cfg.Server.ForwardURL != "https://links.letterati.example" || cfg.Server.PublicURL != "https://letterati.example/" {
+		t.Errorf("got %+v, %v", cfg.Server, err)
+	}
+}
+
 func TestRejects(t *testing.T) {
 	for name, tc := range map[string]struct {
 		file string
 		args []string
 		want string
 	}{
-		"unknown key":  {"[server]\nlisen = \"x\"\n", nil, "server.lisen"},
-		"no database":  {"", nil, "database.url is required"},
-		"bad listener": {both, []string{"-listen", "7880"}, "server.listen"},
-		"no storage":   {"", []string{"-database-url", "postgres://h/d"}, "storage.url is required"},
-		"no bucket":    {both, []string{"-storage-url", "http://k:s@h"}, "storage.url"},
-		"no Kibotos":   {both, []string{"-kibotos-api", "example.org"}, "kibotos.api"},
-		"no Lark":      {both, []string{"-lark-api", "example.org"}, "lark.api"},
-		"no size":      {both, []string{"-max-file-mb", "0"}, "storage.max_file_mb"},
-		"no image":     {both, []string{"-machine-image", ""}, "machines.image"},
-		"no memory":    {both + "[machines]\nmemory_gb = 0\n", nil, "machines.memory_gb"},
-		"bad name":     {both, []string{"-machine-name", "a/b"}, "machines.name"},
+		"unknown key":                 {"[server]\nlisen = \"x\"\n", nil, "server.lisen"},
+		"no database":                 {"", nil, "database.url is required"},
+		"bad listener":                {both, []string{"-listen", "7880"}, "server.listen"},
+		"no way to sign in at links":  {both, []string{"-forward-url", "https://links.example"}, "server.public_url is required"},
+		"links beside the Web UI":     {both, []string{"-forward-url", "https://l.example", "-public-url", "https://l.example"}, "neither be the domain"},
+		"the Web UI among the links":  {both, []string{"-forward-url", "https://l.example", "-public-url", "https://A.L.example:8"}, "neither be the domain"},
+		"links below a path":          {both, []string{"-forward-url", "https://l.example/x", "-public-url", "https://b.example"}, "server.forward_url must be like"},
+		"links below an address":      {both, []string{"-forward-url", "http://127.0.0.1", "-public-url", "https://b.example"}, "must name a domain"},
+		"a Web UI that is no address": {both, []string{"-public-url", "letterati.example"}, "server.public_url must be like"},
+		"no storage":                  {"", []string{"-database-url", "postgres://h/d"}, "storage.url is required"},
+		"no bucket":                   {both, []string{"-storage-url", "http://k:s@h"}, "storage.url"},
+		"no Kibotos":                  {both, []string{"-kibotos-api", "example.org"}, "kibotos.api"},
+		"no Lark":                     {both, []string{"-lark-api", "example.org"}, "lark.api"},
+		"no size":                     {both, []string{"-max-file-mb", "0"}, "storage.max_file_mb"},
+		"no image":                    {both, []string{"-machine-image", ""}, "machines.image"},
+		"no memory":                   {both + "[machines]\nmemory_gb = 0\n", nil, "machines.memory_gb"},
+		"bad name":                    {both, []string{"-machine-name", "a/b"}, "machines.name"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := load(t, tc.file, tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {
