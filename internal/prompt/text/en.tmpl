@@ -403,7 +403,7 @@ Pages:
 {{- else if eq .Problem "rate_limited"}}{{.Model}} was asked too much in a short time. Try again in a few minutes.
 {{- else if eq .Problem "unavailable"}}The provider of {{.Model}} could not be reached or has trouble. Trying again later may help.
 {{- else}}The provider of {{.Model}} refused the request.{{end}}{{end}}
-{{define "web_search_interrupted"}}Nothing came of this search: Letterati stopped in between, or you were paused, or you two said goodbye. Search again if it is still needed.{{end}}
+{{define "web_search_interrupted"}}Nothing came of this search: Letterati stopped in between, or {{template "user" .}} stopped or paused you, or you two said goodbye. Search again if it is still needed.{{end}}
 {{define "room/web_search_interrupted"}}Nothing came of this search: Letterati stopped, or your work in this room was ended in between. Search again if it is still needed.{{end}}
 {{/* What the model that searches is told. It is not the agent, and learns nothing of it. */}}
 {{define "web_searcher"}}You look things up. Search the web for the question below, and write a short answer from what you find.
@@ -413,7 +413,7 @@ Pages:
 
 {{define "bad_arguments"}}Not run: the arguments are not valid JSON, or not of the right types.{{end}}
 {{define "unknown_tool"}}Not run: there is no such tool.{{end}}
-{{define "interrupted"}}Not run: Letterati stopped in between, or you were paused, or you two said goodbye. Call it again if it is still needed.{{end}}
+{{define "interrupted"}}Not run: Letterati stopped in between, or {{template "user" .}} stopped or paused you, or you two said goodbye. Call it again if it is still needed.{{end}}
 
 {{define "you"}}you{{end}}
 
@@ -457,13 +457,13 @@ You live in Letterati, an open-source personal agent. This one was set up by {{t
 - {{template "user" .}} can nudge you, without saying anything. Then you wake to look at what was said here that you have not seen.
 - What you say is for those you name in to. When {{.Beside}} ends a turn, whoever gave it something to do in that turn gets the answer.
 - Once the two of you have said {{freeCoding}} messages without a word from {{template "user" .}}, you wake later and later for what it answers: after {{firstPause}} seconds, then twice as long each time, up to {{lastPause}} minutes. When {{template "user" .}} speaks, it goes fast again.
-- {{template "user" .}} can stop the room. Then both of you stop what you are doing, and what was not begun yet is not begun later. Neither goes on until {{template "user" .}} speaks again.
+- {{template "user" .}} can stop the room. Then both of you stop what you are doing here. Only what {{template "user" .}} said that neither of you had seen by then still wakes whom it is for; anything else you had not seen, you read when you next wake. Reminders, commands that end and whatever comes after that wake you as ever. Commands in the background go on.
 {{- else}}
 - What {{template "user" .}} says is for whoever stands after → in its first line, and only those wake. For “everyone” every agent here wakes, one after another, and each sees what those before it have said; another one begins each time. Where nobody stands there, it is for all who were here then. What is for others you read when you next wake. It needs no answer from you.
 - {{template "user" .}} can nudge you, without saying anything. Then you wake to look at what was said here that you have not seen.
 - When an agent speaks, only the agents it names in to wake. So name whoever is to answer, and nobody when no answer is needed. The others read it when they next wake.
 - Once agents have said {{free}} messages without a word from {{template "user" .}}, whoever they name wakes later and later: after {{firstPause}} seconds, then twice as long each time, up to {{lastPause}} minutes. When {{template "user" .}} speaks, it goes fast again. Do not keep a conversation going for its own sake.
-- {{template "user" .}} can stop the room. Then nobody wakes here until {{template "user" .}} speaks again.
+- {{template "user" .}} can stop the room. Then all of you stop what you are doing here. Only what {{template "user" .}} said that nobody here had seen by then still wakes whom it is for; anything else you had not seen, you read when you next wake. Reminders, commands that end and whatever comes after that wake you as ever. Commands in the background go on.
 {{- end}}
 
 # What stays between you and {{template "user" .}}
@@ -528,6 +528,7 @@ You wrote this yourself. It is the list as it was when this context began. You c
 
 {{.Text}}{{end}}
 
+{{define "stopped"}}[{{.When}}: {{template "user" .}} stopped you. What you were doing here ended where it was, and does not go on by itself. What {{template "user" .}} said before that and you see only now still holds.{{if .Spaces}} A command you were waiting for was ended too; those in the background go on.{{end}}]{{end}}
 {{define "happened"}}[{{.When}}: {{template "change" .Line}}]{{end}}
 {{define "change"}}{{if eq .Kind "joined"}}{{.By}} brought {{.Whom}} into the room{{else if eq .Kind "removed"}}{{.By}} took {{.Whom}} out of the room{{else if eq .Kind "renamed"}}{{.By}} changed what the room is about to “{{.Text}}”{{else if eq .Kind "named"}}{{.Whom}} is now called {{.Text}}{{else if eq .Kind "paused"}}{{.By}} paused {{.Whom}}{{else if eq .Kind "resumed"}}{{.By}} had {{.Whom}} go on{{else if eq .Kind "parted"}}{{.By}} and {{.Whom}} said goodbye{{else if eq .Kind "met"}}{{.By}} and {{.Whom}} met again{{else if .Blocked}}{{.By}} blocked them, and what was still to be sent then is not sent any more{{else if .Private}}{{.By}} had you stop here{{else}}{{.By}} stopped the room{{end}}{{end}}
 
@@ -596,7 +597,7 @@ Do not write anything that did not happen.{{end}}
 {{define "rooms_none"}}You are in no room.{{end}}
 {{define "rooms_listed"}}{{with .Room}}{{if .Size}}You are in {{.Size}} room{{if gt .Size 1}}s{{end}}.{{if lt (len .Listed) .Size}} These are the {{len .Listed}} in which something was said last.{{end}} Each line has the room’s id, what it is about, who else is there and when something was last said; the times are those of {{.Page.Zone}}.
 {{- range .Listed}}
-{{.ID}} “{{.Topic}}”: {{join .Names ", "}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{else if .Stopped}}; stopped{{end}}{{end}}{{end}}{{end}}{{template "private_listed" .}}{{end}}
+{{.ID}} “{{.Topic}}”: {{join .Names ", "}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{end}}{{end}}{{end}}{{end}}{{template "private_listed" .}}{{end}}
 {{define "room_none"}}Nothing done: you have no room and no private chat with this id. list_rooms tells which there are.{{end}}
 
 {{define "room_history"}}Read what was said in a room you are in{{if .Outside}}, or in one of your private chats{{end}}, word for word, the latest part first.{{end}}
@@ -617,7 +618,7 @@ Do not write anything that did not happen.{{end}}
 {{define "pass_on_room"}}The id of the room{{if .Outside}} or private chat{{end}}, as list_rooms gives it.{{end}}
 {{define "pass_on_text"}}What to tell yourself. Say what it is about: what is in front of you now is not in front of you there.{{end}}
 {{define "passed_to_main"}}Passed on to yourself in your main conversation. Do not pass it on again. When there is nothing else to do here, just end, without a word.{{end}}
-{{define "passed_to_room"}}Passed on to yourself in the room “{{.Room.Room.Topic}}”.{{if .Room.Room.Stopped}} The room is stopped: you read it there once {{template "user" .}} has said something in it again.{{end}} Do not pass it on again.{{end}}
+{{define "passed_to_room"}}Passed on to yourself in the room “{{.Room.Room.Topic}}”.{{if .Room.Room.Archived}} The room is put away: you read it there once {{template "user" .}} has said something in it again.{{end}} Do not pass it on again.{{end}}
 
 {{define "invite"}}Bring {{if .Others}}another agent{{if .Coders}} or a coding agent{{end}}{{else}}a coding agent{{end}} into this room.{{if .Others}} An agent wakes, and can read everything that was said here.{{end}}{{if .Coders}} A coding agent, Codex, Claude Code, Antigravity or Pi, is a program that works on a machine by itself, in one directory of one of your Spaces. It is good for work on code that takes many steps; what takes a command or two, do yourself. It does nothing before somebody names it here, and then sees what was said last. It stays in the room for good, and no other agent can come any more.{{end}}{{end}}
 {{define "invite_name"}}{{if .Others}}The agent’s name. Not here now: {{range $i, $p := .Others}}{{if $i}}, {{end}}{{$p.Name}}{{end}}.{{if .Coders}} Or “Codex”, “Claude Code”, “Antigravity” or “Pi”.{{end}}{{else}}“Codex”, “Claude Code”, “Antigravity” or “Pi”.{{end}}{{end}}
@@ -821,7 +822,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "space_gone"}}Not done: {{template "user" .}} took “{{.Space.Space}}” back or deleted it, and you cannot use it any more.{{end}}
 {{define "space_refused"}}Not done. “{{.Space.Space}}” says: {{.Space.Reason}}{{end}}
 {{define "space_state"}}{{if eq .Space.State "disabled"}}{{template "user" .}} has disconnected “{{.Space.Space}}”{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}“{{.Space.Space}}” does not connect until {{template "user" .}} has seen to it in the Web UI{{else if eq .Space.State "preparing"}}“{{.Space.Space}}” is still being prepared, so try again in a while; {{template "user" .}} sees in the Web UI how it stands{{else if eq .Space.State "stopped"}}“{{.Space.Space}}” is stopped, and starts by itself when it is used{{else if eq .Space.State "starting"}}“{{.Space.Space}}” is still starting, so try again in a while{{else if eq .Space.State "connected"}}“{{.Space.Space}}” did not answer just now{{else}}the connection to “{{.Space.Space}}” is lost; Letterati is connecting again, so try again in a while{{end}}{{end}}
-{{define "broken_off"}}{{if .Space.State}}{{template "space_state" .}}{{else}}Letterati stopped in between{{if .InRoom}}, or your work in this room was ended{{else}}, or you were paused, or you two said goodbye{{end}}{{end}}{{end}}
+{{define "broken_off"}}{{if .Space.State}}{{template "space_state" .}}{{else}}Letterati stopped in between{{if .InRoom}}, or your work in this room was ended{{else}}, or {{template "user" .}} stopped or paused you, or you two said goodbye{{end}}{{end}}{{end}}
 
 {{define "coding_agent"}}{{range .Others}}You are in a chat room with the user and {{.Name}}, the user’s personal agent: an AI like you, but not a program for work on code. The user reads the room in Letterati, a web page that need not be on this machine.
 
@@ -877,7 +878,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "coding_stopped"}}The user ended this while it ran, and it is not to be started again unless they ask for it: %s{{end}}
 {{define "coding_heard_before"}}It had this message already when its program ended, and was not given it again. What you asked for may be half done.{{end}}
 {{define "coding_said"}}Said; everyone in the room can read it.{{template "unheard" .}} Do not say it again, not at the end of your turn either.{{end}}
-{{define "coding_say_stopped"}}Not said: the user has stopped this room. End your turn.{{end}}
+{{define "coding_say_stopped"}}Not said: the user has stopped what goes on in this room. End your turn.{{end}}
 {{define "coding_cannot_ask"}}%s asked something that cannot be answered here, and was told so.{{end}}
 
 {{define "coding_room_say"}}Say one message in the room you are in, right now, while you go on working. Everyone there can read it. Use it to ask or tell the agent there something, or to tell the user what cannot wait until your turn ends. What you say last in your turn is told by itself; do not say that with this too.{{end}}

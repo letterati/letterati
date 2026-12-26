@@ -206,21 +206,24 @@ func TestAPrivateChatIsReadAndStopped(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 
-	stopped := func(want bool, wakes int) {
+	wake := func(want int) {
 		t.Helper()
-		is, err := w.rooms.Contact(t.Context(), c.ID)
-		if n := w.count("SELECT count(*) FROM wakes"); err != nil || is.Stopped != want || n != wakes {
-			t.Errorf("stopped %v, and %d wake: %v", is.Stopped, n, err)
+		if n := w.count("SELECT count(*) FROM wakes"); n != want {
+			t.Errorf("%d wake, and not %d", n, want)
 		}
 	}
+	w.sees("Ada", c.ID)
 	w.must(w.rooms.Stop(t.Context(), c.ID))
-	stopped(true, 0)
+	wake(0)
 	w.writes("Ada", "mira", "Mira", "Go on.")
-	stopped(false, 1)
+	wake(1)
+	w.must(w.rooms.Stop(t.Context(), c.ID))
+	wake(1) // she has not seen that yet
 
 	// So it does when the agent tells itself something there.
-	w.rest()
+	w.sees("Ada", c.ID)
 	w.must(w.rooms.Stop(t.Context(), c.ID))
+	wake(0)
 	var main, home uuid.UUID
 	w.must(w.pool.QueryRow(t.Context(), "SELECT m.id, m.conversation_id FROM members m JOIN agents a ON a.main_conversation_id = m.conversation_id AND a.person_id = m.person_id").Scan(&main, &home))
 	w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
@@ -232,7 +235,7 @@ func TestAPrivateChatIsReadAndStopped(t *testing.T) {
 		}
 		return err
 	}))
-	stopped(false, 1)
+	wake(1)
 }
 
 // There the user speaks to the agent and to nobody else, whatever a page says: there is

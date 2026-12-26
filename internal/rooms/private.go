@@ -140,15 +140,6 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if err != nil || p.shut {
 		return err
 	}
-	// Stopped, it goes on with that.
-	if err := q.Reopen(ctx, p.ID); err != nil {
-		return err
-	}
-	if p.StoppedAt != nil {
-		if err := events.Resume(ctx, tx, p.ID, now); err != nil {
-			return err
-		}
-	}
 	free, err := WakesOf(ctx, tx, p.ID, now)
 	if err != nil {
 		return err
@@ -263,7 +254,7 @@ func TakeWake(ctx context.Context, tx pgx.Tx, chat uuid.UUID, now time.Time) (bo
 // NotArrived tells an agent in a private chat that something it said there did not
 // get to the external person. It is no reason to wake.
 func NotArrived(ctx context.Context, tx pgx.Tx, member uuid.UUID, request string, m events.IM, now time.Time) error {
-	return alone(ctx, tx, member, false, true, now, func(uuid.UUID, string) events.New {
+	return alone(ctx, tx, member, true, now, func(uuid.UUID, string) events.New {
 		return events.New{RequestID: request, Kind: events.KindIM, Payload: m, At: now}
 	})
 }
@@ -371,7 +362,6 @@ type PrivateChat struct {
 	LastAt, NextAt time.Time
 	Self           Member
 	Unread         int
-	Stopped        bool
 }
 
 func privateChat(c dbq.PrivateChat, name string, byDefault bool) PrivateChat {
@@ -383,7 +373,7 @@ func privateChat(c dbq.PrivateChat, name string, byDefault bool) PrivateChat {
 
 func contact(r dbq.ListPrivateRow) PrivateChat {
 	c := privateChat(r.PrivateChat, r.Topic, r.PrivateOpen)
-	c.LastAt, c.NextAt, c.Unread, c.Stopped = r.LastAt, r.NextAt, int(r.Unread), r.StoppedAt != nil
+	c.LastAt, c.NextAt, c.Unread = r.LastAt, r.NextAt, int(r.Unread)
 	c.Self = Member{ID: r.MemberID, Agent: r.PrivateChat.AgentID, Problem: r.Problem}
 	return c
 }
@@ -464,21 +454,13 @@ func (s *Store) SetAccess(ctx context.Context, chat uuid.UUID, access string) er
 		if err := q.SetPrivateAccess(ctx, dbq.SetPrivateAccessParams{ConversationID: chat, Access: access}); err != nil {
 			return err
 		}
-		switch {
-		case access == Blocked:
-			// It is as when a room is stopped, but that nothing the user says makes it go on.
-			if _, err := p.quiet(ctx, tx, now); err != nil {
+		if access == Blocked {
+			if _, err := p.quiet(ctx, tx, true, now); err != nil {
 				return err
 			}
-			err = p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: true, Blocked: true}, p.user(), uuid.Nil, now)
-		case was.Access == Blocked:
-			if err := q.Reopen(ctx, chat); err != nil {
+			if err := p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: true, Blocked: true}, p.user(), uuid.Nil, now); err != nil {
 				return err
 			}
-			err = events.Resume(ctx, tx, chat, now)
-		}
-		if err != nil {
-			return err
 		}
 		is, err := PrivateHere(ctx, tx, chat)
 		if err != nil {

@@ -139,7 +139,6 @@ type Conversation struct {
 	CreatedAt   time.Time
 	Topic       string
 	ArchivedAt  *time.Time
-	StoppedAt   *time.Time
 	RecipientID *uuid.UUID
 }
 

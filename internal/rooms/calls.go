@@ -80,10 +80,10 @@ type Result struct {
 
 // Listed is a room among others.
 type Listed struct {
-	ID, Topic         string
-	Names             []string
-	Stopped, Archived bool
-	LastAt            time.Time
+	ID, Topic string
+	Names     []string
+	Archived  bool
+	LastAt    time.Time
 	// Coding says that a coding agent is there.
 	Coding bool
 	// Of a private chat, Topic is the external person's name. Handle is the one that finds them
@@ -466,7 +466,7 @@ func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, who func(
 func Short(id uuid.UUID) string { return id.String()[:shortID] }
 
 func listed(c dbq.Conversation) Listed {
-	return Listed{ID: Short(c.ID), Topic: c.Topic, Stopped: c.StoppedAt != nil, Archived: c.ArchivedAt != nil}
+	return Listed{ID: Short(c.ID), Topic: c.Topic, Archived: c.ArchivedAt != nil}
 }
 
 // in is a room the agent is in, or a private chat of its.
@@ -528,19 +528,9 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 			if there.shut {
 				return Result{Say: "private_shut", Refused: true, Name: there.Topic}, nil
 			}
-			// Unlike a room it goes on with that: what the agent wants of the external person does
-			// not have to wait for the user.
-			if err := dbq.New(tx).Reopen(ctx, there.ID); err != nil {
-				return Result{}, err
-			}
-			if there.StoppedAt != nil {
-				if err := events.Resume(ctx, tx, there.ID, c.Now); err != nil {
-					return Result{}, err
-				}
-			}
-			res.Say, res.Room.Stopped, there.StoppedAt = "passed_to_private", false, nil
+			res.Say = "passed_to_private"
 		}
-		in, to, private, quiet = there.ID, there.member, there.private, there.StoppedAt != nil
+		in, to, private, quiet = there.ID, there.member, there.private, there.ArchivedAt != nil
 	} else if to, err = dbq.New(tx).MainMember(ctx, c.Agent); err != nil {
 		return Result{}, fmt.Errorf("the main conversation of agent %s: %w", c.Agent, err)
 	}

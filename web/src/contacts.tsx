@@ -357,7 +357,7 @@ export function ContactPage({ agent, id }: { agent: Agent; id: string }) {
 const soon = 60_000
 
 function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
-  const { id, name, personId, stopped, open } = contact
+  const { id, name, personId, open } = contact
   const { workingSince, problem } = contact.agent!
   const external = { id: personId, name, external: true }
   const next = contact.nextAt && timestampMs(contact.nextAt)
@@ -400,7 +400,6 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
           </span>
         </>
       }
-      status={stopped && open && m.contact_is_stopped({ name })}
       trouble={open && problem && !workingSince && <Trouble of={[{ id: agent.id, problem }]} />}
     >
       {agent.dormantSince ? (

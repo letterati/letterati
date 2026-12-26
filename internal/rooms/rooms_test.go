@@ -367,27 +367,99 @@ func TestAWakeEndsWithTheNextOne(t *testing.T) {
 }
 
 func TestStoppingARoom(t *testing.T) {
-	w := newWorld(t, "Ada", "Bea")
+	w := newWorld(t, "Ada", "Bea", "Cy")
 	room := w.open("Hello.", "Ada", "Bea")
+	w.sees("Ada", room)
 	w.exec("UPDATE members SET problem = '{}' WHERE conversation_id = $1 AND person_id = $2", room, w.ids["Ada"])
 	for range 2 {
 		w.must(w.rooms.Stop(t.Context(), room))
 	}
 	w.want("stopped", w.wakes(room), "")
 	w.want("one event", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE kind = 'stopped'")), "1")
-	w.want("unseen stays", fmt.Sprint(w.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE d.state = 'pending' AND e.kind = 'message'")), "2")
-	if list, err := w.rooms.List(t.Context(), false); err != nil || len(list) != 1 || !list[0].Stopped || list[0].Agents[0].Problem != nil || !list[0].NextAt.IsZero() {
+	w.want("unseen stays", fmt.Sprint(w.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE d.state = 'pending' AND e.kind = 'message'")), "1")
+	if list, err := w.rooms.List(t.Context(), false); err != nil || len(list) != 1 || list[0].Agents[0].Problem != nil || !list[0].NextAt.IsZero() {
 		t.Errorf("listed %+v %v", list, err)
 	}
-	// Whoever is brought in, or tells itself something, waits as well.
-	if res := w.passes("Ada", w.main("Ada"), room.String(), "Remember."); res.Refused || !res.Room.Stopped {
+	// Only what comes afterwards wakes anybody, whoever it is from.
+	w.must(w.user(room, "Go on, Bea.", "Bea"))
+	w.want("Bea goes on", w.wakes(room), "Bea 3s")
+	if res := w.passes("Ada", w.main("Ada"), room.String(), "Remember."); res.Refused {
 		t.Errorf("a pass: %+v", res)
 	}
-	w.want("still stopped", w.wakes(room), "")
-	w.must(w.user(room, "Go on, Bea.", "Bea"))
-	w.want("goes on", w.wakes(room), "Bea 3s")
-	if list, err := w.rooms.List(t.Context(), false); err != nil || list[0].Stopped {
-		t.Errorf("listed %+v %v", list, err)
+	w.want("and Ada", w.wakes(room), "Ada 0s, Bea 3s")
+	w.rest()
+	w.must(w.rooms.Stop(t.Context(), room))
+	w.want("nothing to stop", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE kind = 'stopped'")), "1")
+
+	// In one that is put away nobody wakes until the user speaks there.
+	w.must(w.rooms.Archive(t.Context(), room))
+	if res := w.passes("Ada", w.main("Ada"), room.String(), "Remember more."); res.Refused || !res.Room.Archived {
+		t.Errorf("a pass: %+v", res)
+	}
+	w.must(w.rooms.Invite(t.Context(), room, w.ids["Cy"]))
+	w.want("put away", w.wakes(room), "")
+}
+
+// What the user said wakes whom it is for, as long as nobody has seen it. What agents
+// said does not, nor what one of them has taken up already.
+func TestAStopTakesNoWordBack(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	stop := func(stops, wakes string) {
+		t.Helper()
+		w.must(w.rooms.Stop(t.Context(), room))
+		w.want("stops", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE kind = 'stopped'")), stops)
+		w.want("who wakes", w.wakes(room), wakes)
+	}
+	w.must(w.toAll(room, "Paint the wall."))
+	stop("0", "Ada 3s, Bea 3s")
+	w.sees("Ada", room)
+	stop("1", "")
+	w.rest()
+
+	w.says("Ada", room, "Which colour?", "Bea")
+	w.sees("Bea", room)
+	w.says("Ada", room, "And why?", "Bea")
+	w.must(w.user(room, "Only the door, I mean.", "Bea"))
+	w.sees("Ada", room) // in passing: it was not for Ada
+	stop("2", "Bea 3s")
+	w.want("for that alone", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending' AND wakes")), "1")
+	stop("2", "Bea 3s")
+	w.rest()
+
+	w.must(w.nudge(room, "Ada"))
+	stop("2", "Ada 0s")
+	w.must(w.rooms.Archive(t.Context(), room))
+	w.want("put away", w.wakes(room), "")
+}
+
+// Stopping an agent in its main conversation stops it nowhere else.
+func TestStoppingAMainConversation(t *testing.T) {
+	w := newWorld(t, "Ada")
+	home, room := w.main("Ada"), w.open("Hello.", "Ada")
+	stop := func() int {
+		t.Helper()
+		w.must(w.rooms.Stop(t.Context(), home))
+		return w.count("SELECT count(*) FROM events WHERE kind = 'stopped' AND conversation_id = $1", home)
+	}
+	if n := stop(); n != 0 {
+		t.Errorf("%d stops of one that rests", n)
+	}
+	w.must(w.user(home, "Paint the wall."))
+	w.sees("Ada", home)
+	if n := stop(); n != 1 || w.wakes(home) != "" || w.wakes(room) != "Ada 3s" {
+		t.Errorf("%d stops; at home %q wakes, in the room %q", n, w.wakes(home), w.wakes(room))
+	}
+	w.must(w.user(home, "Paint the door."))
+	if n := stop(); n != 1 {
+		t.Errorf("%d stops while nothing goes on", n)
+	}
+	w.want("it goes on", w.wakes(home), "Ada 3s")
+	w.want("what it wakes for", fmt.Sprint(w.count("SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id WHERE m.conversation_id = $1 AND d.wakes AND d.state = 'pending'", home)), "1")
+	w.must(w.people.SayGoodbye(t.Context(), w.ids["Ada"], "Farewell.", "UTC"))
+	if err := w.rooms.Stop(t.Context(), home); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("stopped while it says goodbye: %v", err)
 	}
 }
 
@@ -727,6 +799,19 @@ func (w *world) hears() string {
 	return strings.Join(out, " ")
 }
 
+// sees has somebody take up all that waits for them there, and stay awake.
+func (w *world) sees(name string, room uuid.UUID) {
+	w.t.Helper()
+	w.exec("UPDATE deliveries d SET state = 'seen' FROM members m WHERE m.id = d.member_id AND m.conversation_id = $1 AND COALESCE(m.person_id, m.coding_agent_id) = $2 AND d.state = 'pending'", room, w.ids[name])
+}
+
+// given is a process of the coding agent's that was given all the user has said, and
+// has yet to say that it took it.
+func (w *world) given() {
+	w.t.Helper()
+	w.exec("UPDATE coding_agents SET process_id = 'p', state = (SELECT jsonb_build_object('given', jsonb_agg(split_part(request_id, ':', 2))) FROM events WHERE request_id LIKE 'user:%' OR request_id LIKE 'nudge:%')")
+}
+
 // tool is a coding agent's call of a tool.
 func (w *world) tool(id string, do func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error)) rooms.Result {
 	w.t.Helper()
@@ -785,8 +870,13 @@ func TestARoomWithACodingAgent(t *testing.T) {
 
 	w.exec("UPDATE coding_agents SET problem = '{}'")
 	w.must(w.rooms.Stop(ctx, room))
+	w.want("what it was not given is not taken back", w.hears(), "Fix the door. And the window. Both.")
+	w.given()
+	w.must(w.rooms.Stop(ctx, room))
 	w.want("after the stop it hears", w.hears(), "(Fix the door.) (And the window.) (Both.)")
-	w.want("while stopped it says", w.codexSays("Still here.").Say, "coding_say_stopped")
+	w.exec("UPDATE coding_agents SET stopping_at = now()")
+	w.want("while it stops it says", w.codexSays("Still here.").Say, "coding_say_stopped")
+	w.exec("UPDATE coding_agents SET stopping_at = NULL")
 	w.calls -= 2
 	w.want("what it has said and says again", w.codexSays("Fixed.").Say, "coding_said") // the answer to it got lost
 	w.calls++
@@ -976,8 +1066,9 @@ func TestBesideACodingAgentItGetsSlowerLater(t *testing.T) {
 func TestStoppingARoomWithBoth(t *testing.T) {
 	w := newWorld(t, "Ada")
 	ctx, room := t.Context(), w.coding("Fix the door.", "Ada")
+	w.sees("Ada", room)
 	w.says("Ada", room, "Oil the hinges.", "Codex")
-	w.exec("UPDATE coding_agents SET process_id = 'p'")
+	w.given()
 	w.must(w.rooms.Stop(ctx, room))
 	w.want("stopped", w.wakes(room), "")
 	w.want("it hears", w.hears(), "(Fix the door.) (Oil the hinges.)")
@@ -1187,27 +1278,25 @@ func TestANudgeCountsAsAWord(t *testing.T) {
 	w.want("after a nudge", w.opens("Ada", "Four", "Bea").Say, "room_opened")
 }
 
-func TestANudgeInAStoppedRoom(t *testing.T) {
+func TestANudgeAfterAStop(t *testing.T) {
 	w := newWorld(t, "Ada")
 	ctx, room := t.Context(), w.coding("Fix the door.", "Ada")
 	nudged := func() int { return w.count("SELECT count(*) FROM events WHERE kind = 'nudge'") }
 	w.must(w.nudge(room, "Codex"))
 	w.want("it hears what was not for it", fmt.Sprint(w.count("SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id JOIN events e ON e.id = d.event_id WHERE m.coding_agent_id IS NOT NULL AND d.wakes AND e.kind = 'nudge'")), "1")
+	w.sees("Ada", room)
+	w.given()
 	w.must(w.rooms.Stop(ctx, room))
 	w.exec("UPDATE coding_agents SET problem = '{}'")
 	w.must(w.nudge(room, "Codex"))
 	w.want("a new one", fmt.Sprint(nudged()), "2")
-	if r := w.room(room); r.Stopped || w.wakes(room) != "" || w.count("SELECT count(*) FROM coding_agents WHERE problem IS NULL") != 1 {
+	if r := w.room(room); w.wakes(room) != "" || w.count("SELECT count(*) FROM coding_agents WHERE problem IS NULL") != 1 {
 		t.Errorf("the room %+v, %s", r, w.wakes(room))
 	}
 	w.must(w.nudge(room, "Codex"))
 	w.want("no third", fmt.Sprint(nudged()), "2")
 
-	w.must(w.rooms.Stop(ctx, room))
 	w.must(w.nudge(room, "Ada"))
-	if w.room(room).Stopped {
-		t.Error("the room is still stopped")
-	}
 	w.want("she wakes", w.wakes(room), "Ada 0s")
 	w.exec("DELETE FROM spaces")
 	if err := w.nudge(room, "Codex"); !errors.Is(err, rooms.ErrNobody) {

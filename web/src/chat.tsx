@@ -5,12 +5,14 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
 import { Composer } from "@/composer"
 import { Conversation, Trouble } from "@/conversation"
+import { Doing } from "@/doing"
 import { addressOf } from "@/lib/address"
 import { standingOf } from "@/lib/agents"
 import { say } from "@/lib/talk"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
 import { Return, since } from "@/pausing"
+import { doingOf } from "@/room"
 
 /** The conversation with an agent, once the first words are said. */
 export function Chat({ agent }: { agent: Agent }) {
@@ -29,6 +31,7 @@ export function Chat({ agent }: { agent: Agent }) {
       place={agent.workingIn}
       searching={agent.searching}
       farewell={leaving}
+      told={!leaving}
       head={
         <Link
           to="/agents/$agentId/profile"
@@ -54,6 +57,13 @@ export function Chat({ agent }: { agent: Agent }) {
           name={name}
           hue={hue}
           working={!!workingSince}
+          above={
+            workingSince && (
+              <Doing room={id} since={workingSince}>
+                {doingOf(agent, agent)}
+              </Doing>
+            )
+          }
           placeholder={workingSince ? m.chat_say_more() : m.chat_say({ name })}
           send={(...what) => say(id, ...what)}
         />

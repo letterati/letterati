@@ -403,9 +403,8 @@ type Renamed struct {
 	Topic string `json:"topic"`
 }
 
-// Stopped says that nobody wakes in a room until the user speaks there again. In a
-// private chat, which Private says, it goes on when either says something; with Blocked
-// the user blocked the external person.
+// Stopped says that the user stopped whatever went on in a conversation just then.
+// Private is a private chat; with Blocked the user blocked the external person.
 type Stopped struct {
 	Private bool `json:"private,omitempty"`
 	Blocked bool `json:"blocked,omitempty"`
@@ -811,19 +810,10 @@ func deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, wake
 	return nil
 }
 
-// Hold puts an event into the inbox of a member that has to wake for it, but
-// cannot yet: its room is stopped. Resume wakes it.
+// Hold puts an event into the inbox of a coding agent that it is for. That one has no
+// wakes: whoever looks after it finds what it has to turn to there.
 func Hold(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID) error {
 	return deliver(ctx, tx, event, member, true)
-}
-
-// Resume wakes those in a conversation that Hold kept something for. The user
-// has just said something there, and whoever that is for goes first.
-func Resume(ctx context.Context, tx pgx.Tx, conversation uuid.UUID, now time.Time) error {
-	if err := dbq.New(tx).WakeForHeld(ctx, dbq.WakeForHeldParams{ConversationID: conversation, DueAt: now.Add(maxWait), Now: now}); err != nil {
-		return fmt.Errorf("schedule the wakes of a room that goes on: %w", err)
-	}
-	return nil
 }
 
 // Wake delivers an event and wakes the member at a time, or with a wake that

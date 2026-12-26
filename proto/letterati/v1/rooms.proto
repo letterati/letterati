@@ -26,15 +26,17 @@ service RoomService {
   // hear anything any more.
   rpc SetRecipient(SetRecipientRequest) returns (SetRecipientResponse);
   // Nudge has an agent or a coding agent look now at what it has not seen. Nobody
-  // else there is told. A room that was stopped goes on. While it has yet to look,
-  // another nudge adds nothing. It fails with FailedPrecondition in an archived
-  // room, and for one that SetRecipient fails for.
+  // else there is told. While it has yet to look, another nudge adds nothing. It
+  // fails with FailedPrecondition in an archived room, and for one that
+  // SetRecipient fails for.
   rpc Nudge(NudgeRequest) returns (NudgeResponse);
   // Rename says what a room is about from now on. It fails with
   // InvalidArgument for a topic that is empty or longer than 80 characters.
   rpc Rename(RenameRequest) returns (RenameResponse);
-  // Stop ends whatever goes on in a room. Nobody wakes there until the user
-  // says something again.
+  // Stop ends whatever goes on just now in a room, a private chat or the main
+  // conversation with an agent, and nowhere else. What comes after that wakes them
+  // as ever, and commands in the background go on. Where nothing goes on it does
+  // nothing.
   rpc Stop(StopRequest) returns (StopResponse);
   // Archive stops a room and takes it off the list, until the user says
   // something there again.
@@ -50,7 +52,8 @@ message Room {
   // The agents that are there, in the order they first came. The user always
   // is.
   repeated RoomMember members = 3;
-  bool stopped = 4;
+  reserved 4;
+  reserved "stopped";
   // How many messages the user has not read.
   int32 unread = 5;
   // When something was last said.
@@ -140,6 +143,7 @@ message RenameRequest {
 message RenameResponse {}
 
 message StopRequest {
+  // The conversation's.
   string room_id = 1;
 }
 

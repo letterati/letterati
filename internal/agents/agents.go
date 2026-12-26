@@ -457,7 +457,7 @@ func (s *Store) SetLanguage(ctx context.Context, agent uuid.UUID, language strin
 // Fail writes down why an agent cannot go on in a conversation, and wakes it
 // there again after a while. It reports whether it does: one that has never
 // been awake is left alone, since whoever wrote to it has the letter back, and
-// sends it again; and one may be gone, or its room stopped. For one that is dormant
+// sends it again; and one may be gone, or the user has stopped it. For one that is dormant
 // nothing changes: it tries again when it is back. tell tells the user
 // where they do not see the page, and whether it did; nil when there is no such
 // place.
@@ -484,7 +484,11 @@ func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time
 		if stands[member].Dormant {
 			return nil
 		}
-		if stands[member].Out {
+		wakes, err := q.HasWake(ctx, member)
+		if err != nil {
+			return err
+		}
+		if stands[member].Out || !wakes {
 			again = false
 			return q.DropWake(ctx, member)
 		}

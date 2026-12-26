@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -729,6 +730,29 @@ func TestAMessageDuringAWake(t *testing.T) {
 		rows, err := dbq.New(w.pool).ListWakes(context.Background())
 		return err == nil && len(rows) == 0
 	})
+}
+
+// Whatever takes many steps is done to its end.
+func TestAWakeHasNoLimit(t *testing.T) {
+	var script []reply
+	for part := range 11 {
+		for i := range 20 {
+			script = append(script, calls(color(strconv.Itoa(50+20*part+i))))
+		}
+		script = append(script, calls(say(strconv.Itoa(20*(part+1)))))
+	}
+	w := meet(t, append(script, rests)...)
+	w.message("Count.")
+	for part := range 11 {
+		w.until("the next twenty", func() bool {
+			w.clock.Advance(100 * time.Millisecond)
+			return strings.Contains(w.said()+"|", "|"+strconv.Itoa(20*(part+1))+"|")
+		})
+	}
+	w.rested()
+	if n := w.count("SELECT count(*) FROM timeline WHERE kind = 'heard'"); n > 2 {
+		t.Errorf("it woke more than once: heard %d times", n)
+	}
 }
 
 func TestStrangeAnswersStopNobody(t *testing.T) {

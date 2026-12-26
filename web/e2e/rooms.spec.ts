@@ -476,7 +476,6 @@ test("a room is stopped, archived, and comes back with the next word", async ({ 
   await expect(page.getByText("is writing")).toBeVisible()
   await page.getByRole("button", { name: "Stop" }).click()
   await expect(log(page).getByText("You stopped the room")).toBeVisible()
-  await expect(page.getByText("Stopped. They go on when you say something.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Stop" })).toBeHidden()
   never.resolve()
 

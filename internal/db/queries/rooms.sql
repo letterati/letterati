@@ -27,30 +27,31 @@ UPDATE conversations SET recipient_id = @recipient_id::uuid WHERE id = @id;
 -- name: SetTopic :exec
 UPDATE conversations SET topic = @topic WHERE id = @id;
 
--- name: SetStopped :exec
-UPDATE conversations SET stopped_at = COALESCE(stopped_at, @now::timestamptz) WHERE id = @id;
-
 -- name: SetArchived :exec
 UPDATE conversations SET archived_at = COALESCE(archived_at, @now::timestamptz) WHERE id = @id;
 
 -- name: Reopen :exec
 -- The user said something there.
-UPDATE conversations SET stopped_at = NULL, archived_at = NULL
-WHERE id = @id AND (stopped_at IS NOT NULL OR archived_at IS NOT NULL);
+UPDATE conversations SET archived_at = NULL WHERE id = @id AND archived_at IS NOT NULL;
 
 -- name: DropWakesOf :execrows
--- Nobody wakes in a conversation any more, nor tries again.
-DELETE FROM wakes w USING members m WHERE m.id = w.member_id AND m.conversation_id = @conversation_id;
+-- Nobody wakes in a conversation any more, nor tries again, but for what is still a
+-- reason to.
+DELETE FROM wakes w USING members m
+WHERE m.id = w.member_id AND m.conversation_id = @conversation_id
+  AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes);
 
 -- name: ClearProblemsOf :exec
-UPDATE members SET problem = NULL WHERE conversation_id = @conversation_id AND problem IS NOT NULL;
+-- Whoever still wakes there is still to try again.
+UPDATE members m SET problem = NULL
+WHERE conversation_id = @conversation_id AND problem IS NOT NULL AND NOT EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id);
 
 -- name: Standing :many
--- Whether members are in their conversation, whether that is stopped, whether
+-- Whether members are in their conversation, whether that is archived, whether
 -- they are agents that nothing wakes there, and the last event that ended what they
 -- were doing there: 0 when none did. One that is saying goodbye is awake for that
 -- in its main conversation alone.
-SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.stopped_at IS NOT NULL)::boolean AS stopped,
+SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.archived_at IS NOT NULL)::boolean AS archived,
     (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL AND m.conversation_id <> a.main_conversation_id)::boolean AS dormant,
     COALESCE(last.id, 0)::bigint AS halted, COALESCE(last.kind = 'paused', false)::boolean AS paused
 FROM members m
