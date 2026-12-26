@@ -65,6 +65,11 @@ type Adapter interface {
 	// long words may take is the adapter's to say; with a file ctx ends when
 	// nothing of that moves any more.
 	Send(ctx context.Context, c Connection, m Outgoing) Answer
+	// Rename gives the account another name, unless it has that already. The answer is
+	// Sent once it was done, Refused when the platform does not want it, and otherwise
+	// it is asked again. With a Detail the user is told that it has not worked so far,
+	// also when it is NotNow.
+	Rename(ctx context.Context, c Connection, name string) Answer
 }
 
 // Take is given what came, in order, and what Connection.Cursor is to be from

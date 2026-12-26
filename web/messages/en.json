@@ -233,6 +233,7 @@
   "im_link_over": "This link is too old.",
   "im_link_again": "Make a new one",
   "im_link_until": "{peer} stays paired until somebody opens it.",
+  "im_misnamed": "{platform} hasn’t taken the name “{name}” for this bot. You can change it on {platform} yourself.",
   "im_where": "Where it writes on its own",
   "im_where_text": "When {name} has something to say by itself and you are at no page of Letterati, it writes to you on one platform. What you write on a platform is always answered there.",
   "im_where_last": "Where you wrote last",

@@ -27,11 +27,15 @@ type Platform struct {
 	Hold func(ctx context.Context)
 	// Sending is called while a message is on its way here.
 	Sending func(m im.Outgoing)
+	// Renames says that bots can be given another name. Otherwise that is for later,
+	// and nothing is said about it.
+	Renames bool
 
 	mu      sync.Mutex
 	bots    map[string]*bot
 	trouble error
 	answers []im.Answer
+	refuses string
 	tried   int
 	ring    chan struct{}
 }
@@ -42,6 +46,7 @@ type bot struct {
 	sent  []im.Outgoing
 	files map[string]string // what was in those sent, by key
 	used  []string          // the credentials it received with
+	names []string          // those it was given
 }
 
 // Name is what it is called.
@@ -177,6 +182,32 @@ func (p *Platform) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 	}
 	a.ID = strconv.Itoa(len(b.sent) - 1)
 	return a
+}
+
+// Rename gives a bot another name, if it can have one.
+func (p *Platform) Rename(_ context.Context, c im.Connection, name string) im.Answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case !p.Renames:
+		return im.Answer{Outcome: im.NotNow}
+	case p.refuses != "":
+		return im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected, Detail: p.refuses}
+	}
+	b := p.of(c.Account)
+	b.names = append(b.names, name)
+	return im.Answer{Outcome: im.Sent}
+}
+
+// RefuseNames has it want no other name for a bot, for what it says; nothing ends
+// that.
+func (p *Platform) RefuseNames(why string) { p.change(func() { p.refuses = why }) }
+
+// Names are those a bot was given, in order.
+func (p *Platform) Names(account string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.of(account).names...)
 }
 
 // Write has somebody write to a bot. An id is made where there is none.

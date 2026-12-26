@@ -1,7 +1,12 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 
 import { m } from "@/paraglide/messages"
-import { type Event, type Message, type Origin, Origin_By as By } from "@rpc/letterati/v1/conversations_pb"
+import {
+  type Event,
+  type Message,
+  type Origin,
+  Origin_By as By,
+} from "@rpc/letterati/v1/conversations_pb"
 
 import { isKept, type Kept, keptOf } from "./files"
 

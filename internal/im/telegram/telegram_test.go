@@ -270,3 +270,29 @@ func TestLink(t *testing.T) {
 		t.Error("the proxy of the environment is not used")
 	}
 }
+
+func TestRename(t *testing.T) {
+	s, tg, c := served(t)
+	called := func() (name string) {
+		s.Change(token, func(b *telegramtest.Bot) { name = b.Name })
+		return name
+	}
+	if a := tg.Rename(t.Context(), c, "Voltaire"); a.Outcome != im.Sent || called() != "Voltaire" {
+		t.Errorf("%+v, and it is called %s", a, called())
+	}
+	// Called so already, it is not renamed again, of which Telegram soon has enough.
+	s.Next("setMyName", telegramtest.Refuse(429, "Too Many Requests: retry after 7200", 7200))
+	if a := tg.Rename(t.Context(), c, "Voltaire"); a.Outcome != im.Sent {
+		t.Errorf("%+v", a)
+	}
+	if a := tg.Rename(t.Context(), c, "Ada"); a.Outcome != im.NotNow || a.After != 2*time.Hour || a.Detail == "" {
+		t.Errorf("too often: %+v", a)
+	}
+	if a := tg.Rename(t.Context(), c, strings.Repeat("a", 65)); a.Outcome != im.Refused || !strings.Contains(a.Detail, "too long") {
+		t.Errorf("too long: %+v", a)
+	}
+	s.Change(token, nil)
+	if a := tg.Rename(t.Context(), c, "Ada"); a.Outcome != im.NotNow || a.Detail != "" {
+		t.Errorf("without a token: %+v", a)
+	}
+}

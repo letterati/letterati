@@ -596,9 +596,7 @@ function Heard({ entry, of }: Shown<TimelineHeard>) {
         <p className="label flex flex-wrap gap-x-3 text-muted-foreground">
           <span className="wrap-anywhere">{who}</span>
           {whisper && <span>{m.contact_whispered()}</span>}
-          {forwardedFrom && (
-            <span className="wrap-anywhere">{forwarded(forwardedFrom, name)}</span>
-          )}
+          {forwardedFrom && <span className="wrap-anywhere">{forwarded(forwardedFrom, name)}</span>}
           {via && <span>{platformName(via)}</span>}
           <Time of={entry} />
         </p>

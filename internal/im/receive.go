@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -126,13 +127,11 @@ func (s *Service) work(ctx context.Context, adapter Adapter, r dbq.ImAccount) {
 		s.trouble(ctx, log, r, &Trouble{Problem: ProblemRefused})
 		return
 	}
-	sending := make(chan struct{})
-	go func() {
-		defer close(sending)
-		s.send(ctx, log, adapter, r, c)
-	}()
+	var besides sync.WaitGroup
+	besides.Go(func() { s.send(ctx, log, adapter, r, c) })
+	besides.Go(func() { s.rename(ctx, log, adapter, r, c) })
 	s.receive(ctx, log, adapter, r, c)
-	<-sending
+	besides.Wait()
 }
 
 // receive lets the adapter receive, again and again.

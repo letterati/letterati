@@ -233,6 +233,7 @@
   "im_link_over": "此链接已过期。",
   "im_link_again": "重新生成",
   "im_link_until": "新链接被打开之前，已配对的账号仍为{peer}。",
+  "im_misnamed": "{platform}未将此 bot 的名称改为“{name}”。可以在{platform}中自行修改。",
   "im_where": "主动消息的发送平台",
   "im_where_text": "{name}主动发消息时，如果你不在网页前，消息会发送到此处选择的平台。你从某个平台发来的消息，始终在该平台回复。",
   "im_where_last": "最近使用的平台",

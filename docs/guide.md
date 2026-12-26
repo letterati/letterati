@@ -57,7 +57,7 @@ The portraits at the top of a room show who is there, and the number on one how 
 
 ## Speaking
 
-You can speak to an agent instead of writing: with a voice message in Telegram, Feishu or Lark, or with the microphone beside the box you write in, where you look over the words before you send them. **What you record is sent to the service chosen under Voice to text on the page of the models**, and to nobody else. Along with it go the names of the agents there, what they call you and the name you or an agent gave the room, so that they are spelled right. Until you choose, the service is Gemini if that is connected, or else OpenAI. You can also have it done by a server that speaks OpenAI's audio transcription API, such as a Whisper of your own, or by none: then a voice message is only a file.
+You can speak to an agent instead of writing: with a voice message in Telegram, Feishu or Lark, or with the microphone beside the box you write in, where you look over the words before you send them. **What you record, and a voice message of somebody else's that you forward, is sent to the service chosen under Voice to text on the page of the models**, and to nobody else. Along with it go the names of the agents there, what they call you and the name you or an agent gave the room, so that they are spelled right. Until you choose, the service is Gemini if that is connected, or else OpenAI. You can also have it done by a server that speaks OpenAI's audio transcription API, such as a Whisper of your own, or by none: then a voice message is only a file.
 
 A voice message stays in the conversation, to be heard again. Of what you record in the browser Letterati keeps only the words. Browsers record only over HTTPS, or at `localhost` on the same computer.
 

@@ -64,10 +64,39 @@ func (t *Telegram) send(ctx context.Context, c im.Connection, method string, par
 	var sent struct {
 		ID int64 `json:"message_id"`
 	}
-	err := t.call(ctx, string(c.Credential), method, params, &sent)
-	if err == nil {
-		return im.Answer{Outcome: im.Sent, ID: strconv.FormatInt(sent.ID, 10)}
+	if err := t.call(ctx, string(c.Credential), method, params, &sent); err != nil {
+		return failed(err, method)
 	}
+	return im.Answer{Outcome: im.Sent, ID: strconv.FormatInt(sent.ID, 10)}
+}
+
+// Rename changes the name that everybody sees. One for a language of its own, if the
+// user has set any, stays.
+func (t *Telegram) Rename(ctx context.Context, c im.Connection, name string) im.Answer {
+	var is struct {
+		Name string `json:"name"`
+	}
+	// It is asked first: how often a bot may be renamed is limited, and not told.
+	err := t.call(ctx, string(c.Credential), "getMyName", nil, &is)
+	if err != nil {
+		return failed(err, "getMyName")
+	}
+	if is.Name == name {
+		return im.Answer{Outcome: im.Sent}
+	}
+	var done bool
+	if err := t.call(ctx, string(c.Credential), "setMyName", map[string]string{"name": name}, &done); err != nil {
+		answer := failed(err, "setMyName")
+		if r, ok := errors.AsType[*refusal](err); ok && answer.After > time.Minute {
+			answer.Detail = r.Description // it was renamed too often, and may be for hours
+		}
+		return answer
+	}
+	return im.Answer{Outcome: im.Sent}
+}
+
+// failed is what an error says about something that was to be done.
+func failed(err error, method string) im.Answer {
 	r, ok := errors.AsType[*refusal](err)
 	if !ok {
 		if _, never := errors.AsType[wire.Unheard](err); never {
