@@ -1,7 +1,7 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 
 import { m } from "@/paraglide/messages"
-import type { Event, Message } from "@rpc/letterati/v1/conversations_pb"
+import { type Event, type Message, type Origin, Origin_By as By } from "@rpc/letterati/v1/conversations_pb"
 
 import { isKept, type Kept, keptOf } from "./files"
 
@@ -87,6 +87,20 @@ export const turnOf = ({ event }: Pick<Line, "event">) =>
 /** The messaging platform it was written on, or sent to as well. */
 export const viaOf = ({ event }: Pick<Line, "event">) =>
   event?.body.case === "message" ? event.body.value.via : ""
+
+/** Where it was first, if it was only passed on. */
+export const originOf = ({ event }: Pick<Line, "event">) =>
+  event?.body.case === "message" ? event.body.value.forwardedFrom : undefined
+
+/** In words, where a forwarded message was first. */
+export function forwarded(from: Origin, agent: string) {
+  if (from.by === By.USER) return m.forwarded_from_you()
+  const name = from.by === By.AGENT ? agent : from.name
+  if (!name) return m.forwarded()
+  return from.signature
+    ? m.forwarded_from_signed({ name, signature: from.signature })
+    : m.forwarded_from({ name })
+}
 
 /** In words, what a message had that is not here. */
 export const lacking = ({ named, unshown }: Pick<Message, "named" | "unshown">) => [

@@ -121,8 +121,10 @@ func TestReceive(t *testing.T) {
 		telegramtest.Private(2, 7, map[string]any{"text": "/start secret_1"}),
 		telegramtest.Private(3, 7, map[string]any{"text": "/start"}),
 		telegramtest.Private(4, 7, photo), telegramtest.Private(5, 7, album), telegramtest.Private(6, 7, album),
-		telegramtest.Private(7, 7, map[string]any{"text": "Somebody else’s.", "forward_origin": map[string]any{"type": "user"}}),
-		telegramtest.Private(8, 7, map[string]any{"photo": photo["photo"], "forward_origin": map[string]any{"type": "user"}}),
+		telegramtest.Private(7, 7, map[string]any{"text": "Somebody else’s.", "forward_origin": map[string]any{"type": "hidden_user", "sender_user_name": "Lee"}}),
+		telegramtest.Private(8, 7, map[string]any{"photo": photo["photo"], "forward_origin": map[string]any{"type": "channel", "chat": map[string]any{"id": -9, "title": "News", "username": "news"}, "author_signature": "Lee"}}),
+		telegramtest.Private(9, 7, map[string]any{"text": "/start secret_1", "forward_origin": map[string]any{"type": "user", "sender_user": map[string]any{"id": 4, "is_bot": true, "first_name": "Clock", "username": "clock_bot"}}}),
+		telegramtest.Private(9, 7, map[string]any{"voice": map[string]any{"file_id": "x"}, "forward_origin": map[string]any{"type": "chat", "sender_chat": map[string]any{"id": -8, "title": "Friends"}}}),
 		telegramtest.Private(8, 7, map[string]any{"sticker": map[string]any{"file_id": "x"}, "caption": "No."}),
 		telegramtest.Private(8, 7, map[string]any{"pinned_message": map[string]any{}}),
 		map[string]any{"message_id": "not a number"},
@@ -136,7 +138,11 @@ func TestReceive(t *testing.T) {
 		t.Helper()
 		err := tg.Receive(t.Context(), c, func(_ context.Context, came []im.Incoming, cursor string) error {
 			for _, m := range came {
-				got = append(got, fmt.Sprintf("%s %s %s %q %q %v %s%d", m.ID, m.From.Name, m.From.Handle, m.Text, m.Secret, m.Other, m.Group, len(m.Files)))
+				one := fmt.Sprintf("%s %s %s %q %q %v %s%d", m.ID, m.From.Name, m.From.Handle, m.Text, m.Secret, m.Other, m.Group, len(m.Files))
+				if m.Forwarded != nil {
+					one += fmt.Sprintf(" %+v %v", *m.Forwarded, len(m.Files) > 0 && m.Files[0].Voice)
+				}
+				got = append(got, one)
 			}
 			if cursors = append(cursors, cursor); len(cursors) == until {
 				return done
@@ -150,9 +156,12 @@ func TestReceive(t *testing.T) {
 	receive(c, 1)
 	want := []string{
 		`7:1 Kim kim_7 "Hello." "" false 0`, `7:2 Kim kim_7 "" "secret_1" false 0`, `7:4 Kim kim_7 "Look." "" false 1`, `7:5 Kim kim_7 "" "" false g1`, `7:6 Kim kim_7 "" "" false g1`,
-		`7:7 Kim kim_7 "" "" true 0`, `7:8 Kim kim_7 "" "" true 0`, `7:8 Kim kim_7 "" "" true 0`, `8:10 Kim kim_8 "Who am I?" "" false 0`,
+		`7:7 Kim kim_7 "Somebody else’s." "" false 0 {Account: Kind:person Name:Lee Handle: Signature:} false`,
+		`7:8 Kim kim_7 "" "" false 1 {Account:-9 Kind:channel Name:News Handle:news Signature:Lee} false`,
+		`7:9 Kim kim_7 "/start secret_1" "" false 0 {Account:4 Kind:bot Name:Clock Handle:clock_bot Signature:} false`,
+		`7:9 Kim kim_7 "" "" false 1 {Account:-8 Kind:group Name:Friends Handle: Signature:} true`, `7:8 Kim kim_7 "" "" true 0`, `8:10 Kim kim_8 "Who am I?" "" false 0`,
 	}
-	if !reflect.DeepEqual(got, want) || cursors[0] != "14" {
+	if !reflect.DeepEqual(got, want) || cursors[0] != "16" {
 		t.Errorf("%s, up to %v", strings.Join(got, "\n"), cursors)
 	}
 	// It was not taken in, so it comes again; from the cursor on nothing does.
@@ -161,9 +170,9 @@ func TestReceive(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("again: %v", got)
 	}
-	c.Cursor, got, cursors = "14", nil, nil
+	c.Cursor, got, cursors = "16", nil, nil
 	receive(c, 2)
-	if len(got) != 0 || cursors[1] != "14" {
+	if len(got) != 0 || cursors[1] != "16" {
 		t.Errorf("then: %v, %v", got, cursors)
 	}
 }

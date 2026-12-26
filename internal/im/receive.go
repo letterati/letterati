@@ -344,7 +344,7 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 		return err
 	}
 	via := s.via(r)
-	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At, Voice: m.voice}, now); err != nil {
+	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At, Voice: m.voice, ForwardedFrom: originOf(r, m)}, now); err != nil {
 		return err
 	}
 	if a.DormantSince != nil {
@@ -366,4 +366,27 @@ func (s *Service) spoke(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m 
 	}
 	s.Presence.Elsewhere(now)
 	return q.SetIMSpoke(ctx, dbq.SetIMSpokeParams{ID: r.ID, At: now})
+}
+
+// maxOrigin is how many characters are kept of what somebody is called whose message
+// was forwarded.
+const maxOrigin = 80
+
+// originOf is where a forwarded message was first, as the conversation has it: whether
+// it was one of the two who talk there is told by the accounts, never by the names,
+// which anybody can choose.
+func originOf(r dbq.ImAccount, m taken) *events.Origin {
+	o := m.Forwarded
+	if o == nil {
+		return nil
+	}
+	out := &events.Origin{Kind: o.Kind, Name: rooms.Plain(o.Name, maxOrigin), Handle: rooms.Plain(o.Handle, maxOrigin), Signature: rooms.Plain(o.Signature, maxOrigin)}
+	switch {
+	case o.Account == "":
+	case o.Account == r.Account:
+		out.By = events.OriginAgent
+	case r.PeerID != nil && o.Account == *r.PeerID:
+		out.By = events.OriginUser
+	}
+	return out
 }

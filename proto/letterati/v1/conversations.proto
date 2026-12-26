@@ -108,6 +108,25 @@ message Message {
   bool unshown = 9;
   // Whether the user said it to everybody in a room with several.
   bool to_all = 10;
+  // Where it was first, when whoever sent it only passed it on; not there otherwise.
+  Origin forwarded_from = 11;
+}
+
+// Origin is where a forwarded message was first, as far as the platform tells. When
+// all of it is empty nobody knows.
+message Origin {
+  enum By {
+    // Anybody else, by the name below.
+    BY_UNSPECIFIED = 0;
+    BY_USER = 1;
+    // The agent in this conversation.
+    BY_AGENT = 2;
+  }
+  By by = 1;
+  // What the person, the bot, the group or the channel is called there.
+  string name = 2;
+  // Who signed it in that group or channel.
+  string signature = 3;
 }
 
 // NamedFile is one of which nothing is known but its name, if it has one.

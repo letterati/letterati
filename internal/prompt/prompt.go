@@ -230,6 +230,8 @@ type words struct {
 	Met         events.Met
 	// Via is where the user wrote a message, if not on the web.
 	Via *events.Via
+	// Origin is where a forwarded message was first.
+	Origin *events.Origin
 	// IM is what became of the agent's messaging accounts, Platforms are those it
 	// has one on, and Route is where something goes that it said.
 	IM        events.IM
@@ -252,6 +254,12 @@ type words struct {
 // Of speaks of one among the reminders.
 func (w words) Of(r reminders.Reminder) words {
 	w.Reminder.One = r
+	return w
+}
+
+// From speaks of where a forwarded message was first.
+func (w words) From(o *events.Origin) words {
+	w.Origin = o
 	return w
 }
 
@@ -586,7 +594,10 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&m); err != nil {
 			return llm.Message{}, err
 		}
-		w.Text, w.Files, w.Via = m.Text, m.Files, m.Via
+		w.Text, w.Files, w.Via, w.Origin = m.Text, m.Files, m.Via, m.ForwardedFrom
+		if w.Origin != nil {
+			w.Text = rooms.Quote(w.Text) // somebody else wrote it
+		}
 	case events.KindNap:
 		var n events.Nap
 		if err := e.Decode(&n); err != nil {

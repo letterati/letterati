@@ -124,11 +124,19 @@ type Incoming struct {
 	Files []Attachment
 	// Secret is what a link carried that the person came by (Service.Link).
 	Secret string
-	// Other means that it is something besides words and files of the person's own,
-	// and Group what several of these have in common that were sent as one.
+	// Other means that it is something besides words and files, and Group what several
+	// of these have in common that were sent as one.
 	Other bool
 	Group string
+	// Forwarded is where it was first, when the person has only passed it on; nil when
+	// it is their own.
+	Forwarded *Origin
 }
+
+// Origin is where a forwarded message was first. Account is the platform's own id of
+// who said it, and Kind one of those that events.Origin has; whatever the platform
+// does not tell is empty.
+type Origin struct{ Account, Kind, Name, Handle, Signature string }
 
 // Attachment is a file as a platform has it.
 type Attachment struct {

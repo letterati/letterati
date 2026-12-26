@@ -25,7 +25,7 @@ import { isSpoken } from "@/lib/files"
 import { Written } from "@/letter"
 import { api, useAgents } from "@/lib/agents"
 import { platformName, useUndelivered } from "@/lib/im"
-import { type Line, lines, turnOf, viaOf } from "@/lib/lines"
+import { forwarded, type Line, lines, originOf, turnOf, viaOf } from "@/lib/lines"
 import { named, type Person } from "@/lib/mention"
 import { explain, isAboutModel, providerName, useModels } from "@/lib/models"
 import { plain } from "@/lib/plain"
@@ -175,6 +175,7 @@ export function Conversation({
         room={room}
         nudge={nudge}
         between={between}
+        agent={(between?.agent ?? present)?.name}
         work={work}
         live={live}
         turning={working}
@@ -319,6 +320,7 @@ function Said({
   room,
   nudge,
   between,
+  agent = "",
   work,
   live,
   turning,
@@ -332,6 +334,9 @@ function Said({
   room: boolean
   nudge?: Nudges
   between?: Between
+  /** What the agent whose light it is is called: it alone is there where somebody can
+   * forward its words to it. */
+  agent?: string
   work?: Work
   live: RefObject<HTMLSpanElement | null>
   /** The portrait beside the turn that runs. */
@@ -449,6 +454,7 @@ function Said({
                 who={who}
                 room={room || !!work}
                 whispers={!!between}
+                agent={agent}
                 live={i === lit ? live : undefined}
                 undelivered={line.event && undelivered?.get(line.event.id)}
               />
@@ -564,6 +570,7 @@ function Row({
   who,
   room,
   whispers,
+  agent,
   live,
   undelivered,
 }: {
@@ -573,6 +580,7 @@ function Row({
   who(id: string): Person
   room: boolean
   whispers: boolean
+  agent: string
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
   undelivered?: Undelivered[]
@@ -583,6 +591,7 @@ function Row({
   const says = own && named(line.text ?? "", line.to.map(who))
   const to = says && (says.all || says.to.length > 0) ? [] : names(line, who)
   const spoken = isSpoken(line.files)
+  const origin = originOf(line)
   // With a name over it, the time stands beside that.
   const dated = line.last || (room && !follows)
   return (
@@ -595,6 +604,9 @@ function Row({
         via={platformName(viaOf(line))}
         state={state}
       >
+        {origin && (
+          <p className="caption wrap-anywhere text-muted-foreground">{forwarded(origin, agent)}</p>
+        )}
         {/* What was spoken stands below the recording of it. */}
         {spoken && <Files files={line.files} />}
         {event?.body.case === "letter" ? (

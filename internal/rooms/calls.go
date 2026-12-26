@@ -124,10 +124,12 @@ type Line struct {
 	ToMain           bool
 	Topic            string
 	Private, Blocked bool
-	// Whisper, Named and Unshown are as a message has them (events.Message).
-	Whisper bool
-	Named   []events.NamedFile
-	Unshown bool
+	// Whisper, Named, Unshown and ForwardedFrom are as a message has them
+	// (events.Message).
+	Whisper       bool
+	Named         []events.NamedFile
+	Unshown       bool
+	ForwardedFrom *events.Origin
 	// Command is how one of the agent's own commands ended.
 	Command events.Command
 	// Files are what was sent along with a message.
@@ -860,7 +862,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var m events.Message
 		err = e.Decode(&m)
 		l.Text, l.Files, l.Turn = Quote(m.Text), m.Files, m.Turn
-		l.Whisper, l.Named, l.Unshown = m.Whisper, m.Named, m.Unshown
+		l.Whisper, l.Named, l.Unshown, l.ForwardedFrom = m.Whisper, m.Named, m.Unshown, m.ForwardedFrom
 		for _, id := range m.To {
 			l.To = append(l.To, called[id])
 		}

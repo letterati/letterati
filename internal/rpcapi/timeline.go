@@ -260,7 +260,7 @@ func (r *timelineReader) heard(ctx context.Context, t timeline.Trace) (*letterat
 		var m events.Message
 		err = e.Decode(&m)
 		text, out.Files, out.Via = m.Text, filesOf(m.Files), viaOf(m)
-		out.Whisper, out.Named, out.Unshown = m.Whisper, namedFiles(m.Named), m.Unshown
+		out.Whisper, out.Named, out.Unshown, out.ForwardedFrom = m.Whisper, namedFiles(m.Named), m.Unshown, originOf(m.ForwardedFrom)
 	case letterativ1.Occasion_OCCASION_LETTER, letterativ1.Occasion_OCCASION_PASS, letterativ1.Occasion_OCCASION_REMINDER, letterativ1.Occasion_OCCASION_NAP:
 		var own struct {
 			Text string `json:"text"`

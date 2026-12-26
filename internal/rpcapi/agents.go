@@ -344,6 +344,14 @@ func namedFiles(of []events.NamedFile) []*letterativ1.NamedFile {
 	return out
 }
 
+func originOf(o *events.Origin) *letterativ1.Origin {
+	if o == nil {
+		return nil
+	}
+	by := map[string]letterativ1.Origin_By{events.OriginUser: letterativ1.Origin_BY_USER, events.OriginAgent: letterativ1.Origin_BY_AGENT}[o.By]
+	return &letterativ1.Origin{By: by, Name: o.Name, Signature: o.Signature}
+}
+
 func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, error) {
 	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String()}
 	if !e.ByUser && e.Author != uuid.Nil {
@@ -361,7 +369,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown}
+		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown, ForwardedFrom: originOf(m.ForwardedFrom)}
 		for _, f := range m.Files {
 			said.Files = append(said.Files, file(f))
 		}
