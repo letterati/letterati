@@ -23,6 +23,7 @@ export type View = "compared" | "whole"
 export function Versions<V extends Version>({
   versions,
   by,
+  same,
   restore,
   why,
   children,
@@ -30,6 +31,8 @@ export function Versions<V extends Version>({
   versions: V[]
   /** Which one it is, and whose. */
   by(version: V): string
+  /** Whether an earlier one is what there is now, so that nothing leads back to it. */
+  same(version: V): boolean
   /** Goes back to one. That is a version of its own, so nothing is lost by it. */
   restore(version: V): Promise<unknown>
   /** What an error means that only the caller knows. */
@@ -46,8 +49,11 @@ export function Versions<V extends Version>({
           note={v.restoredVersion ? m.version_restored({ version: v.restoredVersion }) : undefined}
           at={v.at}
         >
-          {i === 0 ? (
-            <div className="px-4.5 py-3.5">{children(v, "whole")}</div>
+          {i === 0 || same(v) ? (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4.5 py-3.5">
+              {i > 0 && <p className="ui text-muted-foreground">{m.version_same()}</p>}
+              {children(v, "whole")}
+            </div>
           ) : (
             <Earlier restore={() => restore(v)} why={why}>
               {(view) => children(v, view)}

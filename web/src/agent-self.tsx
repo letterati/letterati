@@ -176,6 +176,7 @@ function Been({ agent: { id: agentId, version } }: { agent: Agent }) {
       <Versions
         versions={data.versions}
         by={by}
+        same={(v) => v.name === now.name && v.userName === now.userName && v.about === now.about}
         restore={(v) => restoreVersion(agentId, v.version, now.version)}
         why={(code) => (code === Code.AlreadyExists ? m.agent_taken() : undefined)}
       >
@@ -207,8 +208,6 @@ function Since({ agentId, was, now }: { agentId: string; was: AgentVersion; now:
     queryFn: ({ signal }) => api.compareVersion({ agentId, version: was.version }, { signal }),
     enabled: other,
   })
-  if (!other && was.name === now.name && was.userName === now.userName)
-    return <p className="ui text-muted-foreground">{m.version_same()}</p>
   return (
     <dl className="ui grid gap-3 wrap-anywhere">
       {was.name !== now.name && (

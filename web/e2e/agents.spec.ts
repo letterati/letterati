@@ -118,7 +118,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await button(other, "Blue").click()
   await expect(button(other, "Blue")).toHaveAttribute("aria-pressed", "true")
   await other.getByRole("button", { name: "Version 3, by itself" }).click()
-  await button(other, "Restore this version").last().click()
+  await button(other, "Restore this version").click()
   await expect(other.getByRole("heading", { name: "Voltaire" })).toBeVisible()
 
   // What one says of oneself is read by all of them, without a word to any.
