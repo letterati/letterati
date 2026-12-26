@@ -76,7 +76,8 @@ jobs:
         with:
           version: "2026.12.14"
       - run: "mise run test-db ::: test-s3 ::: test-machine"
-      - run: go test -race -trimpath $(go list ./... | grep ${{ matrix.packages }})
+      # The race detector takes most of the time, so a pull request goes without it.
+      - run: go test ${{ github.event_name != 'pull_request' && '-race' || '' }} -trimpath $(go list ./... | grep ${{ matrix.packages }})
 
   # One core for all of them, each test after the other: it takes twelve minutes,
   # and on a slow machine more than twenty.
