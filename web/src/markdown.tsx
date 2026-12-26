@@ -1,6 +1,7 @@
 import { astToJSX, type MarkdownToJSX, parser } from "markdown-to-jsx/react"
 import { type ComponentProps, memo, type ReactNode } from "react"
 
+import { Code } from "@/coloured"
 import { eased, whole } from "@/lib/emphasis"
 import { plain } from "@/lib/plain"
 import { m } from "@/paraglide/messages"
@@ -73,9 +74,13 @@ const overrides: MarkdownToJSX.Overrides = {
     </blockquote>
   ),
   hr: () => <hr />,
-  code: ({ children }: Inner) => (
+  code: ({ children, className }: ComponentProps<"code">) => (
     <code className="code bg-muted px-1 py-0.5 in-[pre]:bg-transparent in-[pre]:p-0">
-      {children}
+      {typeof children === "string" ? (
+        <Code language={/^language-(\S+)/.exec(className ?? "")?.[1]}>{children}</Code>
+      ) : (
+        children
+      )}
     </code>
   ),
   pre: ({ children }: Inner) => (

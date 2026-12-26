@@ -844,6 +844,8 @@ test("the files where it works are read, and a page there runs shut in", async (
 
   await entry(/^page.html/).click()
   await expect(aside.panel(page).getByText("<h1>Before</h1>")).toBeVisible()
+  // Its colours come from a worker, which the core's policy could keep from its languages.
+  await expect(aside.panel(page).locator(".text-code-keyword", { hasText: "h1" })).toHaveCount(2)
   const frame = pane.locator("iframe")
   await expect(frame).toHaveCount(0)
   await pane.getByRole("button", { name: "Run", exact: true }).click()

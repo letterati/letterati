@@ -61,6 +61,11 @@ func TestFiles(t *testing.T) {
 			t.Errorf("%s: %d %q, want %+v", path, w.Code, w.Header().Get("Cache-Control"), want)
 		}
 	}
+	// The policy of a worker is that of its file: without scripts it could load none
+	// of the languages it reads.
+	if got := get(t, h, http.MethodGet, "/assets/a-1234.js").Header().Get("Content-Security-Policy"); got != "default-src 'none'; script-src 'self'; frame-ancestors 'none'" {
+		t.Errorf("policy of a script: %q", got)
+	}
 	if w := get(t, h, http.MethodPost, "/"); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST /: %d", w.Code)
 	}
