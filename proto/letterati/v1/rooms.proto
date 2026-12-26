@@ -43,6 +43,9 @@ service RoomService {
   rpc Archive(ArchiveRequest) returns (ArchiveResponse);
   // ListArchived returns the rooms that SystemService.Watch does not tell of.
   rpc ListArchived(ListArchivedRequest) returns (ListArchivedResponse);
+  // SetPinned keeps a room at the top of the list, or does so no longer. It fails
+  // with FailedPrecondition in an archived room; archiving one takes it from there.
+  rpc SetPinned(SetPinnedRequest) returns (SetPinnedResponse);
 }
 
 message Room {
@@ -72,6 +75,14 @@ message Room {
   // How many messages of others each agent and coding agent has not seen, by their
   // ids. Whoever has seen everything is left out.
   map<string, int32> unseen = 10;
+  // Whether the user keeps it at the top of the list.
+  bool pinned = 11;
+  // Where the work of the room is done; not set when there is no such place.
+  RoomPlace place = 12;
+  UnderWay under_way = 13;
+  // The event of what was said last, to mark all of it as read with; 0 when nothing
+  // was said.
+  int64 last_message = 14;
 }
 
 message RoomMember {
@@ -158,6 +169,34 @@ message ArchiveResponse {}
 message ListArchivedRequest {}
 
 message ListArchivedResponse {
-  // The latest talk first.
+  // The ones archived last come first.
   repeated Room rooms = 1;
+}
+
+message SetPinnedRequest {
+  string room_id = 1;
+  bool pinned = 2;
+}
+
+message SetPinnedResponse {}
+
+// RoomPlace is a directory of a Space. Rooms with the same one belong together.
+message RoomPlace {
+  // Empty when the Space was deleted.
+  string space_id = 1;
+  string space_name = 2;
+  // Absolute.
+  string directory = 3;
+}
+
+// UnderWay is what goes on in a room that ends for good when it is archived, by how
+// many there are of each. What an agent does there is not counted: it comes back to it
+// with the next word.
+message UnderWay {
+  // Turns of the coding agent: one at most.
+  int32 turns = 1;
+  // Its subagents that are at work, in that turn or after it.
+  int32 subagents = 2;
+  // The commands it left running and does not wait for.
+  int32 background_commands = 3;
 }

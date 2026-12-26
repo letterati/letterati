@@ -53,6 +53,8 @@ const (
 	// RoomServiceListArchivedProcedure is the fully-qualified name of the RoomService's ListArchived
 	// RPC.
 	RoomServiceListArchivedProcedure = "/letterati.v1.RoomService/ListArchived"
+	// RoomServiceSetPinnedProcedure is the fully-qualified name of the RoomService's SetPinned RPC.
+	RoomServiceSetPinnedProcedure = "/letterati.v1.RoomService/SetPinned"
 )
 
 // RoomServiceClient is a client for the letterati.v1.RoomService service.
@@ -89,6 +91,9 @@ type RoomServiceClient interface {
 	Archive(context.Context, *connect.Request[v1.ArchiveRequest]) (*connect.Response[v1.ArchiveResponse], error)
 	// ListArchived returns the rooms that SystemService.Watch does not tell of.
 	ListArchived(context.Context, *connect.Request[v1.ListArchivedRequest]) (*connect.Response[v1.ListArchivedResponse], error)
+	// SetPinned keeps a room at the top of the list, or does so no longer. It fails
+	// with FailedPrecondition in an archived room; archiving one takes it from there.
+	SetPinned(context.Context, *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error)
 }
 
 // NewRoomServiceClient constructs a client for the letterati.v1.RoomService service. By default, it
@@ -156,6 +161,12 @@ func NewRoomServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(roomServiceMethods.ByName("ListArchived")),
 			connect.WithClientOptions(opts...),
 		),
+		setPinned: connect.NewClient[v1.SetPinnedRequest, v1.SetPinnedResponse](
+			httpClient,
+			baseURL+RoomServiceSetPinnedProcedure,
+			connect.WithSchema(roomServiceMethods.ByName("SetPinned")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -170,6 +181,7 @@ type roomServiceClient struct {
 	stop         *connect.Client[v1.StopRequest, v1.StopResponse]
 	archive      *connect.Client[v1.ArchiveRequest, v1.ArchiveResponse]
 	listArchived *connect.Client[v1.ListArchivedRequest, v1.ListArchivedResponse]
+	setPinned    *connect.Client[v1.SetPinnedRequest, v1.SetPinnedResponse]
 }
 
 // Open calls letterati.v1.RoomService.Open.
@@ -217,6 +229,11 @@ func (c *roomServiceClient) ListArchived(ctx context.Context, req *connect.Reque
 	return c.listArchived.CallUnary(ctx, req)
 }
 
+// SetPinned calls letterati.v1.RoomService.SetPinned.
+func (c *roomServiceClient) SetPinned(ctx context.Context, req *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error) {
+	return c.setPinned.CallUnary(ctx, req)
+}
+
 // RoomServiceHandler is an implementation of the letterati.v1.RoomService service.
 type RoomServiceHandler interface {
 	// Open opens a room with agents and says the first message there. Sent twice
@@ -251,6 +268,9 @@ type RoomServiceHandler interface {
 	Archive(context.Context, *connect.Request[v1.ArchiveRequest]) (*connect.Response[v1.ArchiveResponse], error)
 	// ListArchived returns the rooms that SystemService.Watch does not tell of.
 	ListArchived(context.Context, *connect.Request[v1.ListArchivedRequest]) (*connect.Response[v1.ListArchivedResponse], error)
+	// SetPinned keeps a room at the top of the list, or does so no longer. It fails
+	// with FailedPrecondition in an archived room; archiving one takes it from there.
+	SetPinned(context.Context, *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error)
 }
 
 // NewRoomServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -314,6 +334,12 @@ func NewRoomServiceHandler(svc RoomServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(roomServiceMethods.ByName("ListArchived")),
 		connect.WithHandlerOptions(opts...),
 	)
+	roomServiceSetPinnedHandler := connect.NewUnaryHandler(
+		RoomServiceSetPinnedProcedure,
+		svc.SetPinned,
+		connect.WithSchema(roomServiceMethods.ByName("SetPinned")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.RoomService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RoomServiceOpenProcedure:
@@ -334,6 +360,8 @@ func NewRoomServiceHandler(svc RoomServiceHandler, opts ...connect.HandlerOption
 			roomServiceArchiveHandler.ServeHTTP(w, r)
 		case RoomServiceListArchivedProcedure:
 			roomServiceListArchivedHandler.ServeHTTP(w, r)
+		case RoomServiceSetPinnedProcedure:
+			roomServiceSetPinnedHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -377,4 +405,8 @@ func (UnimplementedRoomServiceHandler) Archive(context.Context, *connect.Request
 
 func (UnimplementedRoomServiceHandler) ListArchived(context.Context, *connect.Request[v1.ListArchivedRequest]) (*connect.Response[v1.ListArchivedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.ListArchived is not implemented"))
+}
+
+func (UnimplementedRoomServiceHandler) SetPinned(context.Context, *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.SetPinned is not implemented"))
 }

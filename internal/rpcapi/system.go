@@ -81,6 +81,11 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	if res.Rooms, err = s.rooms(ctx, false); err != nil {
 		return err
 	}
+	archived, err := s.Rooms.Archived(ctx)
+	if err != nil {
+		return err
+	}
+	res.Archived = &letterativ1.ArchivedStanding{Unread: archived.Unread, Working: archived.Working, Waiting: archived.Waiting}
 	if res.Events, err = s.told(ctx, found, list); err != nil {
 		return err
 	}

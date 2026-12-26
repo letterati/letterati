@@ -90,7 +90,10 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 			return err
 		}
 	}
-	quiet := f != nil || w.quiet()
+	quiet, background := f != nil || w.quiet(), 0
+	if f == nil {
+		background = w.session.InBackground()
+	}
 	// The next change may come before the row is read again.
 	w.row.CodingAgent.SessionID, w.row.CodingAgent.Grants = a.session, db.CleanJSON(encode(a.grants), "\uFFFD")
 	if quiet {
@@ -99,7 +102,8 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 	return a.q.SaveCodingAgent(ctx, dbq.SaveCodingAgentParams{
 		ID: w.id, SessionID: a.session, ProcessID: process, ReadOffset: w.offset,
 		State: db.CleanJSON(encode(w.mem), "\uFFFD"), Grants: w.row.CodingAgent.Grants,
-		Stopped: quiet, Shown: quiet || len(ch.what) > 0,
+		BackgroundCommands: int32(background), //nolint:gosec // of one program
+		Stopped:            quiet, Shown: quiet || len(ch.what) > 0,
 	})
 }
 

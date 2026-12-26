@@ -48,7 +48,11 @@ type Agent struct {
 	Own bool
 	driver.Settings
 	// Turn is the one that runs, if one does.
-	Turn     *Turn
+	Turn *Turn
+	// Subagents are at work, in that turn or after it, and BackgroundCommands go on
+	// though it does not wait for them.
+	Subagents, BackgroundCommands int
+
 	Requests []Request
 	// Stopping says that the user has stopped it and that is not over yet.
 	Stopping bool
@@ -154,7 +158,8 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 	out, byID, ids := map[uuid.UUID]*Agent{}, map[uuid.UUID]*Agent{}, make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		c := r.CodingAgent
-		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Own: c.Own, Stopping: c.StoppingAt != nil, Revision: c.Revision}
+		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Own: c.Own, Stopping: c.StoppingAt != nil, Revision: c.Revision,
+			Subagents: int(r.Subagents), BackgroundCommands: int(c.BackgroundCommands)}
 		if c.SpaceID != nil {
 			a.Space, a.Away = *c.SpaceID, !h.Spaces.Connected(*c.SpaceID) && !h.Spaces.Asleep(*c.SpaceID)
 		}

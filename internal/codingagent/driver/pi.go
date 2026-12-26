@@ -256,6 +256,8 @@ func (s *piSession) Ended(errors string) Result {
 	return s.take()
 }
 
+func (*piSession) InBackground() int { return 0 }
+
 func (s *piSession) Busy() bool {
 	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests) > 0
 }

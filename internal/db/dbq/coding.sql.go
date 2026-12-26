@@ -141,8 +141,9 @@ func (q *Queries) ClearCodingProblem(ctx context.Context, id uuid.UUID) error {
 }
 
 const codingAgentsIn = `-- name: CodingAgentsIn :many
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
-    coding_shut(c.id) AS shut
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, c.background_commands, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
+    coding_shut(c.id) AS shut, (SELECT count(*) FROM coding_turns t JOIN coding_steps p ON p.turn_id = t.id
+        WHERE t.coding_agent_id = c.id AND p.state = 'running' AND p.kind = 'agent')::integer AS subagents
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
 WHERE m.conversation_id = ANY($1::uuid[])
 `
@@ -152,9 +153,11 @@ type CodingAgentsInRow struct {
 	ConversationID uuid.UUID
 	Space          string
 	Shut           string
+	Subagents      int32
 }
 
-// The coding agents in some conversations, for whoever watches those.
+// The coding agents in some conversations, for whoever watches those, and how many
+// subagents of each are at work.
 func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]CodingAgentsInRow, error) {
 	rows, err := q.db.Query(ctx, codingAgentsIn, ids)
 	if err != nil {
@@ -186,9 +189,11 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 			&i.CodingAgent.Credential,
 			&i.CodingAgent.Own,
 			&i.CodingAgent.Standing,
+			&i.CodingAgent.BackgroundCommands,
 			&i.ConversationID,
 			&i.Space,
 			&i.Shut,
+			&i.Subagents,
 		); err != nil {
 			return nil, err
 		}
@@ -797,7 +802,7 @@ func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (
 }
 
 const getCodingAgent = `-- name: GetCodingAgent :one
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, c.background_commands, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
@@ -845,6 +850,7 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.CodingAgent.Credential,
 		&i.CodingAgent.Own,
 		&i.CodingAgent.Standing,
+		&i.CodingAgent.BackgroundCommands,
 		&i.MemberID,
 		&i.ConversationID,
 		&i.Archived,
@@ -1113,20 +1119,22 @@ func (q *Queries) RunningTurns(ctx context.Context, codingAgentID uuid.UUID) ([]
 
 const saveCodingAgent = `-- name: SaveCodingAgent :exec
 UPDATE coding_agents SET session_id = $1, process_id = $2, read_offset = $3, state = $4, grants = $5,
-    stopping_at = CASE WHEN $6::boolean THEN NULL ELSE stopping_at END,
-    revision = CASE WHEN $7::boolean THEN nextval('coding_revision') ELSE revision END
-WHERE id = $8
+    background_commands = $6,
+    stopping_at = CASE WHEN $7::boolean THEN NULL ELSE stopping_at END,
+    revision = CASE WHEN $8::boolean THEN nextval('coding_revision') ELSE revision END
+WHERE id = $9
 `
 
 type SaveCodingAgentParams struct {
-	SessionID  string
-	ProcessID  string
-	ReadOffset int64
-	State      []byte
-	Grants     []byte
-	Stopped    bool
-	Shown      bool
-	ID         uuid.UUID
+	SessionID          string
+	ProcessID          string
+	ReadOffset         int64
+	State              []byte
+	Grants             []byte
+	BackgroundCommands int32
+	Stopped            bool
+	Shown              bool
+	ID                 uuid.UUID
 }
 
 // All that only its host changes. shown says that a page has something new.
@@ -1137,6 +1145,7 @@ func (q *Queries) SaveCodingAgent(ctx context.Context, arg SaveCodingAgentParams
 		arg.ReadOffset,
 		arg.State,
 		arg.Grants,
+		arg.BackgroundCommands,
 		arg.Stopped,
 		arg.Shown,
 		arg.ID,

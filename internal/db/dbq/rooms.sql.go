@@ -51,6 +51,36 @@ func (q *Queries) AllPlacesOf(ctx context.Context, personID uuid.UUID) ([]AllPla
 	return items, nil
 }
 
+const archivedStanding = `-- name: ArchivedStanding :one
+SELECT COALESCE(sum((SELECT count(*) FROM events e
+        WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
+          AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)), 0)::integer AS unread,
+    COALESCE(bool_or(EXISTS (SELECT FROM members m JOIN coding_turns t ON t.coding_agent_id = m.coding_agent_id
+        WHERE m.conversation_id = c.id AND (t.state = 'running'
+            OR EXISTS (SELECT FROM coding_steps s WHERE s.turn_id = t.id AND s.state = 'running' AND s.kind = 'agent')))), false)::boolean AS working,
+    COALESCE(bool_or(EXISTS (SELECT FROM members m JOIN coding_requests r ON r.coding_agent_id = m.coding_agent_id
+        WHERE m.conversation_id = c.id AND r.state = 'waiting')), false)::boolean AS waiting
+FROM conversations c
+JOIN persons you ON you.kind = 'user'
+JOIN members u ON u.conversation_id = c.id AND u.person_id = you.id
+WHERE c.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
+`
+
+type ArchivedStandingRow struct {
+	Unread  int32
+	Working bool
+	Waiting bool
+}
+
+// What there is to see to in the rooms that are archived, all together: how much the user
+// has not read, whether a coding agent is still at work, and whether one waits for them.
+func (q *Queries) ArchivedStanding(ctx context.Context) (ArchivedStandingRow, error) {
+	row := q.db.QueryRow(ctx, archivedStanding)
+	var i ArchivedStandingRow
+	err := row.Scan(&i.Unread, &i.Working, &i.Waiting)
+	return i, err
+}
+
 const clearProblemsOf = `-- name: ClearProblemsOf :exec
 UPDATE members m SET problem = NULL
 WHERE conversation_id = $1 AND problem IS NOT NULL AND NOT EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id)
@@ -150,7 +180,7 @@ func (q *Queries) DropWakesOf(ctx context.Context, conversationID uuid.UUID) (in
 }
 
 const getConversation = `-- name: GetConversation :one
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main, (o.conversation_id IS NOT NULL)::boolean AS private,
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.pinned, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main, (o.conversation_id IS NOT NULL)::boolean AS private,
     COALESCE(NOT (o.access = 'allowed' OR o.access = '' AND a.private_open), false)::boolean AS shut
 FROM conversations c LEFT JOIN private_chats o ON o.conversation_id = c.id LEFT JOIN agents a ON a.person_id = o.agent_id
 WHERE c.id = $1
@@ -174,6 +204,7 @@ func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (GetConvers
 		&i.Conversation.Topic,
 		&i.Conversation.ArchivedAt,
 		&i.Conversation.RecipientID,
+		&i.Conversation.Pinned,
 		&i.Main,
 		&i.Private,
 		&i.Shut,
@@ -388,7 +419,7 @@ func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 }
 
 const listRooms = `-- name: ListRooms :many
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at,
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.pinned, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at, COALESCE(last.id, 0)::bigint AS last_message,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread,
@@ -403,18 +434,20 @@ LEFT JOIN LATERAL (
 WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
   AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
   AND (c.archived_at IS NOT NULL) = $1::boolean
-ORDER BY last.id DESC NULLS LAST, c.id
+ORDER BY c.archived_at DESC, c.created_at DESC, c.id DESC
 `
 
 type ListRoomsRow struct {
 	Conversation Conversation
 	LastAt       time.Time
+	LastMessage  int64
 	Unread       int32
 	NextAt       time.Time
 }
 
-// The latest talk first. unread is how much of it the user has not read, and
-// next_at when the next wake there is due: the year 1, Go's zero, when none is.
+// Those opened last come first, whatever is said in them, and of those that are archived
+// the ones archived last. unread is how much the user has not read, last_message the event
+// of what was said last, or 0, and next_at when the next wake there is due: the year 1, Go's zero, when none is.
 // Nobody waits for one that is dormant, or is saying goodbye.
 func (q *Queries) ListRooms(ctx context.Context, archived bool) ([]ListRoomsRow, error) {
 	rows, err := q.db.Query(ctx, listRooms, archived)
@@ -431,7 +464,9 @@ func (q *Queries) ListRooms(ctx context.Context, archived bool) ([]ListRoomsRow,
 			&i.Conversation.Topic,
 			&i.Conversation.ArchivedAt,
 			&i.Conversation.RecipientID,
+			&i.Conversation.Pinned,
 			&i.LastAt,
+			&i.LastMessage,
 			&i.Unread,
 			&i.NextAt,
 		); err != nil {
@@ -517,7 +552,7 @@ func (q *Queries) Reopen(ctx context.Context, id uuid.UUID) error {
 }
 
 const roomsOf = `-- name: RoomsOf :many
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, m.id AS member_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.pinned, m.id AS member_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
 FROM members m
 JOIN conversations c ON c.id = m.conversation_id
 LEFT JOIN LATERAL (
@@ -551,6 +586,7 @@ func (q *Queries) RoomsOf(ctx context.Context, personID uuid.UUID) ([]RoomsOfRow
 			&i.Conversation.Topic,
 			&i.Conversation.ArchivedAt,
 			&i.Conversation.RecipientID,
+			&i.Conversation.Pinned,
 			&i.MemberID,
 			&i.LastAt,
 		); err != nil {
@@ -565,7 +601,7 @@ func (q *Queries) RoomsOf(ctx context.Context, personID uuid.UUID) ([]RoomsOfRow
 }
 
 const setArchived = `-- name: SetArchived :exec
-UPDATE conversations SET archived_at = COALESCE(archived_at, $1::timestamptz) WHERE id = $2
+UPDATE conversations SET archived_at = COALESCE(archived_at, $1::timestamptz), pinned = false WHERE id = $2
 `
 
 type SetArchivedParams struct {
@@ -575,6 +611,20 @@ type SetArchivedParams struct {
 
 func (q *Queries) SetArchived(ctx context.Context, arg SetArchivedParams) error {
 	_, err := q.db.Exec(ctx, setArchived, arg.Now, arg.ID)
+	return err
+}
+
+const setPinned = `-- name: SetPinned :exec
+UPDATE conversations SET pinned = $1 WHERE id = $2
+`
+
+type SetPinnedParams struct {
+	Pinned bool
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetPinned(ctx context.Context, arg SetPinnedParams) error {
+	_, err := q.db.Exec(ctx, setPinned, arg.Pinned, arg.ID)
 	return err
 }
 
