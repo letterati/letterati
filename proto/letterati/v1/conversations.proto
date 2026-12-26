@@ -4,6 +4,7 @@ package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/agents.proto";
+import "letterati/v1/models.proto";
 
 // ConversationService is about what is said.
 service ConversationService {
@@ -166,6 +167,17 @@ message Named {
   string to = 3;
 }
 
+// Replaced says that the first model of the agent's list needs the user, and which one
+// answers in its place.
+message Replaced {
+  // The first model, and why it does not answer.
+  string model = 1;
+  ModelProblem problem = 2;
+  string by = 3;
+  // Whose model that is.
+  string by_provider = 4;
+}
+
 message Event {
   int64 id = 1;
   // The agent or the coding agent it is by, or in a private chat the external person; empty
@@ -188,6 +200,8 @@ message Event {
     string resumed = 19;
     string parted = 16;
     string met = 17;
+    // Another model answers the agent from here on.
+    Replaced replaced = 22;
     // The rest happens in rooms only. These two are the agent that was
     // brought in, or that the user took out.
     string joined = 9;

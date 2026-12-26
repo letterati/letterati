@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs"
 
 import { devices, expect, type Locator, type Page, test } from "@playwright/test"
 
-import { administer } from "./admin"
+import { administer, modelsFor } from "./admin"
 import { ask, ears } from "./ears"
 import { connected } from "./openrouter"
 import { session } from "./session"
 import { telegram } from "./telegram"
 
-// Ferney and Voltaire are there. One service at a time turns recordings into words.
+// Ferney and Voltaire are there. There is one list of what turns recordings into words.
 test.describe.configure({ mode: "serial" })
 
 test.beforeEach(({ page }) => {
@@ -36,6 +36,10 @@ async function begun(page: Page) {
   const provider = await connected(page)
   const service = await ears()
   await ask(page, "Connect", { provider: "openai", key: "sk-test", baseUrl: service.url })
+  await ask(page, "SetModels", {
+    usage: "hearing",
+    list: { models: [{ provider: "openai", model: "gpt-transcribe" }] },
+  })
   await chat(page, "Ferney")
   await expect(button(page, "Speak")).toBeVisible()
   return {
@@ -67,13 +71,11 @@ test("the user chooses who turns recordings into words", async ({ page }) => {
   const service = await ears()
   await ask(page, "Connect", { provider: "openai", key: "sk-test", baseUrl: service.url })
   await page.reload()
-  const choice = page.getByRole("combobox", { name: "Voice to text" })
-  await expect(choice).toHaveValue("gpt-transcribe")
-  await expect(page.getByText("What you record is sent to OpenAI")).toBeVisible()
-  await choice.click()
-  await expect(page.getByRole("option")).toHaveText(["None", /^gpt-transcribe/])
-  await page.getByRole("option", { name: "None" }).click()
-  await expect(page.getByText(/^Voice messages stay files/)).toBeVisible()
+  const { rows, add, press } = modelsFor(page, "Voice to text")
+  await expect(rows).toHaveText([/^gpt-transcribeOpenAI/])
+  await expect(page.getByText(/^Each recording is sent to the first model/)).toBeVisible()
+  await press("Remove gpt-transcribe").click()
+  await expect(page.getByText(/^Not in use\. Voice messages stay files/)).toBeVisible()
   await chat(page, "Ferney")
   await expect(button(page, "Add files")).toBeVisible()
   await expect(button(page, "Speak")).toHaveCount(0)
@@ -82,19 +84,21 @@ test("the user chooses who turns recordings into words", async ({ page }) => {
   await page.goto("/admin/models")
   await ask(page, "ConnectCompatible", { name: "My ears", baseUrl: service.url })
   await page.reload()
-  await choice.fill("whisper-1")
-  await page.getByRole("option", { name: "whisper-1" }).click()
-  await expect(page.getByText("What you record is sent to My ears")).toBeVisible()
+  await add("whisper-1")
   expect(service.asked).toHaveLength(1)
+  await add("gpt-transcribe")
+  await expect(rows).toHaveText([/whisper-1My ears/, /gpt-transcribeOpenAI/])
+  await page.goto("/admin/providers")
   const own = page.getByRole("group", { name: "My ears" })
+  await expect(own.getByText("Used for: Voice to text")).toBeVisible()
   await own.getByRole("button", { name: "Disconnect" }).click()
+  await expect(
+    own.getByText("Its models are taken out of these lists: Voice to text."),
+  ).toBeVisible()
   await own.getByRole("button", { name: "Disconnect My ears" }).click()
-  // Nobody else gets them for that.
-  await expect(page.getByText(/^Voice messages stay files/)).toBeVisible()
-
-  await choice.click()
-  await page.getByRole("option", { name: "gpt-transcribe" }).click()
-  await expect(page.getByText("What you record is sent to OpenAI")).toBeVisible()
+  await expect(own).toHaveCount(0)
+  await page.goto("/admin/models")
+  await expect(rows).toHaveText([/gpt-transcribeOpenAI/])
   await ask(page, "Disconnect", { provider: "openai" })
   service.close()
   provider.close()
@@ -172,6 +176,32 @@ test("a recording can be dropped, fail, and be tried again", async ({ page }) =>
   await chat(page, "Ferney")
   await expect(box(page)).toHaveValue("Kept. It rains.")
   await box(page).fill("")
+  await close()
+})
+
+test("the next one is asked when the first does not do it", async ({ page }) => {
+  const { service, close } = await begun(page)
+  const other = await ears()
+  await ask(page, "ConnectCompatible", { name: "My ears", baseUrl: other.url })
+  await page.goto("/admin/models")
+  const { rows, add } = modelsFor(page, "Voice to text")
+  await expect(rows).toHaveText([/gpt-transcribe/])
+  await add("whisper-1")
+  await chat(page, "Ferney")
+  service.will({ status: 401, message: "This key was revoked" })
+  other.will({ words: "The other one hears." })
+  await speak(page)
+  await expect(box(page)).toHaveValue("The other one hears.")
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  expect(service.asked).toHaveLength(1)
+  expect(other.asked).toHaveLength(2) // the first was a second of silence, to try it
+  await box(page).fill("")
+
+  await page.goto("/admin/providers")
+  const own = page.getByRole("group", { name: "My ears" })
+  await own.getByRole("button", { name: "Disconnect" }).click()
+  await own.getByRole("button", { name: "Disconnect My ears" }).click()
+  await expect(own).toHaveCount(0)
   await close()
 })
 

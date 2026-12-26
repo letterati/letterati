@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -133,8 +134,8 @@ func TestAnAgentFromBeforeThereWereSeveral(t *testing.T) {
 	if _, err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
-	list, err := dbq.New(pool).ListAgents(ctx, "chat")
-	if err != nil || len(list) != 1 || list[0].Unread != 0 || list[0].OwnModel != nil || list[0].Person.Name != "Ferney" {
+	list, err := dbq.New(pool).ListAgents(ctx)
+	if err != nil || len(list) != 1 || list[0].Unread != 0 || list[0].Person.Name != "Ferney" {
 		t.Errorf("agents %+v %v", list, err)
 	}
 	var read int
@@ -231,7 +232,7 @@ func TestRoomsComeAndGo(t *testing.T) {
 	if _, err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
-	list, err := dbq.New(pool).ListAgents(ctx, "chat")
+	list, err := dbq.New(pool).ListAgents(ctx)
 	if err != nil || len(list) != 1 || string(list[0].Problem) != `{"kind": "limit"}` {
 		t.Errorf("agents %+v %v", list, err)
 	}
@@ -878,5 +879,134 @@ func TestPrivateChatsOnBothWays(t *testing.T) {
 	is("what else", "SELECT concat_ws(' ', (SELECT count(*) FROM conversations), (SELECT count(*) FROM members), (SELECT count(*) FROM wakes), (SELECT count(*) FROM reminders), (SELECT count(*) FROM im_outgoing), (SELECT string_agg(name || ' ' || state, ' ' ORDER BY name) FROM files))", "1 2 1 1 0 home kept private 6 gone")
 	if _, err := m.Up(ctx); err != nil {
 		t.Errorf("and on again: %v", err)
+	}
+}
+
+// Whoever had chosen models has them again after the lists have come, in the same order,
+// and after they have gone.
+func TestWhatWasChosenBecomesLists(t *testing.T) {
+	pool, ctx := testpg.EmptyPool(t), t.Context()
+	m, closeDB, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeDB() }()
+	if _, err := m.UpTo(ctx, 34); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	read := func(query string) (got string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, query).Scan(&got); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		return got
+	}
+	agent := func(name string, ownBackups bool) string {
+		t.Helper()
+		id := uuid.NewString()
+		exec("INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'agent', $2, now())", id, name)
+		exec("INSERT INTO conversations (id, created_at) VALUES ($1, now())", id)
+		exec("INSERT INTO members (id, conversation_id, person_id, joined_at, stand_in) VALUES ($1, $1, $1, now(), '{}')", id)
+		exec("INSERT INTO agents (person_id, main_conversation_id, about, user_name, language, own_backups) VALUES ($1, $1, '', '', 'en', $2)", id, ownBackups)
+		return id
+	}
+	exec("INSERT INTO providers (id, credential, connected_at) VALUES ('p', '', now()), ('q', '', now())")
+	exec("INSERT INTO usages (usage, provider, model) VALUES ('chat', 'p', 'default'), ('search', 'q', 'finds'), ('outside', 'q', 'other')")
+	// One that stood behind itself was never asked twice.
+	exec("INSERT INTO backups (place, provider, model) VALUES (0, 'q', 'one'), (1, 'p', 'default'), (2, 'p', 'two')")
+	agent("follows", false)
+	agent("none", true)
+	first, both, behind, searches := agent("first", false), agent("both", true), agent("behind", true), agent("searches", false)
+	exec("INSERT INTO agent_usages (agent_id, usage, provider, model) VALUES ($1, 'chat', 'p', 'two'), ($2, 'chat', 'q', 'own'), ($3, 'search', 'p', 'looks')", first, both, searches)
+	exec("INSERT INTO backups (agent_id, place, provider, model) VALUES ($1, 4, 'p', 'three'), ($1, 7, 'q', 'own'), ($2, 0, 'q', 'one')", both, behind)
+	exec("INSERT INTO hearing (provider, model) VALUES ('q', 'hears')")
+
+	all := `SELECT string_agg(of || ': ' || models, E'\n' ORDER BY of) FROM (
+		SELECT COALESCE(p.name || ' ', '') || l.usage AS of, string_agg(COALESCE(l.provider || '/' || l.model, '-'), ', ' ORDER BY l.place) AS models
+		FROM model_lists l LEFT JOIN persons p ON p.id = l.agent_id GROUP BY p.name, l.usage) x`
+	if _, err := m.UpTo(ctx, 35); err != nil {
+		t.Fatal(err)
+	}
+	want := `behind chat: p/default, q/one
+behind outside: -, q/other, q/one
+both chat: q/own, p/three
+both outside: -, q/other, p/three, q/own
+chat: p/default, q/one, p/two
+first chat: p/two, q/one, p/default
+hearing: -, q/hears
+none chat: p/default
+none outside: -, q/other
+outside: -, q/other, q/one, p/default, p/two
+search: -, q/finds
+searches search: -, p/looks`
+	if got := read(all); got != want {
+		t.Errorf("there are\n%s", got)
+	}
+	if got := read("SELECT string_agg(place::text, ' ' ORDER BY place) FROM model_lists WHERE agent_id IS NULL AND usage = 'chat'"); got != "1 2 3" {
+		t.Errorf("at %s", got)
+	}
+
+	// What happened of late is gone on the way back, and the lists are what they were.
+	// Only what is connected had a place in most of them.
+	exec("INSERT INTO model_lists (agent_id, usage, place, provider, model) VALUES (NULL, 'chat', 9, 'gone', 'm'), (NULL, 'hearing', 2, 'gone', 'm'), ($1, 'chat', 1, 'gone', 'm')", searches)
+	exec("INSERT INTO events (request_id, kind, conversation_id, payload, occurred_at, tz) VALUES ('1', 'message', $1, '{}', now(), ''), ('2', 'replaced', $1, '{}', now(), '')", first)
+	exec("UPDATE members SET read_event_id = (SELECT max(id) FROM events), replaced = '{}' WHERE id = $1", first)
+	if _, err := m.DownTo(ctx, 34); err != nil {
+		t.Fatalf("and back: %v", err)
+	}
+	if got := read("SELECT string_agg(kind, ',') || (SELECT count(*) FROM members WHERE read_event_id = (SELECT id FROM events)) FROM events"); got != "message1" {
+		t.Errorf("events %s", got)
+	}
+	if got := read("SELECT concat_ws(' ', (SELECT provider || '/' || model FROM usages WHERE usage = 'search'), (SELECT provider || '/' || model FROM hearing), (SELECT string_agg(p.name, ',' ORDER BY p.name) FROM agents a JOIN persons p ON p.id = a.person_id WHERE own_backups))"); got != "q/finds q/hears behind,both,first,none" {
+		t.Errorf("there were %s", got)
+	}
+	if _, err := m.UpTo(ctx, 35); err != nil {
+		t.Fatal(err)
+	}
+	// What stood behind the first one is kept for "chat" alone.
+	exec("DELETE FROM model_lists WHERE usage = 'outside'")
+	if got, want := read(all), regexp.MustCompile("(?m)^.*outside: .*\n").ReplaceAllString(want, ""); got != want {
+		t.Errorf("once more there are\n%s", got)
+	}
+}
+
+// What an installation had chosen of little: that nothing transcribes, and nothing at all.
+func TestLittleWasChosen(t *testing.T) {
+	for name, c := range map[string]struct{ before, want string }{
+		"nothing":                       {"SELECT 1", ""},
+		"that nobody transcribes":       {"INSERT INTO hearing (provider, model) VALUES ('', '')", "hearing 0 -"},
+		"one not connected transcribes": {"INSERT INTO hearing (provider, model) VALUES ('q', 'hears')", "hearing 0 -,hearing 1 q/hears"},
+		"one that is gone transcribes":  {"INSERT INTO hearing (provider, model) VALUES ('compatible:1', 'hears')", "hearing 0 -"},
+		"no first one":                  {"INSERT INTO backups (place, provider, model) VALUES (3, 'p', 'one')", "chat 1 p/one"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool, ctx := testpg.EmptyPool(t), t.Context()
+			m, closeDB, err := db.NewMigrator(pool)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = closeDB() }()
+			if _, err := m.UpTo(ctx, 34); err != nil {
+				t.Fatal(err)
+			}
+			for _, q := range []string{"INSERT INTO providers (id, credential, connected_at) VALUES ('p', '', now())", c.before} {
+				if _, err := pool.Exec(ctx, q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := m.UpTo(ctx, 35); err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			if err := pool.QueryRow(ctx, "SELECT COALESCE(string_agg(concat_ws(' ', usage, place, COALESCE(provider || '/' || model, '-')), ','), '') FROM model_lists").Scan(&got); err != nil || got != c.want {
+				t.Errorf("%q %v", got, err)
+			}
+		})
 	}
 }

@@ -193,7 +193,7 @@ message ModelCall {
   optional int64 input_tokens = 4;
   optional int64 output_tokens = 5;
   optional int64 cached_tokens = 6;
-  // The model it answered for, if it was a backup.
+  // The first model of the list, if it answered in place of that.
   AbsentModel for = 7;
 }
 

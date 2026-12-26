@@ -23,7 +23,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/keeper` | The keeper, a process of its own that alone has Docker and makes the containers that are Spaces, and the core's client for it |
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
 | `internal/memory` | What an agent keeps for itself, a list and documents, what it keeps about each person it has a private chat with, and the search of what was said |
-| `internal/models` | Which providers are connected, and which model serves which use, by default and for an agent |
+| `internal/models` | Which providers are connected, and which models serve which use, in their order, by default and for an agent |
 | `internal/presence` | Whether the user is at a page, as the pages report it, which conversation is open there, and which page makes a sound; kept in memory |
 | `internal/prompt` | Every word the core says to a model, in each language, in `text/` |
 | `internal/reminders` | What agents want to be woken for, and when, and the daily one that each has from the start |
@@ -34,7 +34,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/space` | The Spaces: machines, containers and machines of Kibotos Cloud in which agents run programs, the connection to each, and which agent has which |
 | `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space, and `kibotostest` is a Kibotos Cloud for tests, whose machines are containers |
 | `internal/spacetools` | What an agent works with in its Spaces, the watch over its commands, and the log of what was done there |
-| `internal/speech` | Turns what the user says aloud into words, with the service they chose, and keeps nothing of it |
+| `internal/speech` | Turns what the user says aloud into words, with the first of the models they chose that can, and keeps nothing of it |
 | `internal/testdocker` | A keeper on the real Docker for each test |
 | `internal/testpg` | A Postgres database of its own for each test |
 | `internal/tests3` | A bucket of its own on an object storage for each test |

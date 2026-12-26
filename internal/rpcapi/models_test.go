@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,12 +50,12 @@ func TestAProviderThatRefusesSaysWhy(t *testing.T) {
 	}
 
 	res, err := api.GetModels(t.Context(), connect.NewRequest(&letterativ1.GetModelsRequest{}))
-	if err != nil || len(res.Msg.GetProviders()) != 5 || len(res.Msg.GetUsages()) != 0 {
+	if err != nil || len(res.Msg.GetProviders()) != 5 || len(res.Msg.GetChat().GetModels()) != 0 {
 		t.Errorf("afterwards %v %v", res, err)
 	}
 }
 
-func TestAPageArrangesTheBackups(t *testing.T) {
+func TestAPageArrangesTheModels(t *testing.T) {
 	c := serve(t)
 	_, h := c.page()
 	c.login(t, h)
@@ -83,16 +84,16 @@ func TestAPageArrangesTheBackups(t *testing.T) {
 		}
 		t.Fatalf("never: %s, %v", what, watched.Err())
 	}
-	backups := func(of ...string) *letterativ1.Backups {
-		out := &letterativ1.Backups{}
+	list := func(of ...string) *letterativ1.ModelList {
+		out := &letterativ1.ModelList{}
 		for _, one := range of {
 			provider, model, _ := strings.Cut(one, "/")
-			out.Models = append(out.Models, &letterativ1.Backup{Provider: provider, Model: model})
+			out.Models = append(out.Models, &letterativ1.ChosenModel{Provider: provider, Model: model})
 		}
 		return out
 	}
-	set := func(agent *string, to *letterativ1.Backups) connect.Code {
-		_, err := api.SetBackups(ctx, connect.NewRequest(&letterativ1.SetBackupsRequest{AgentId: agent, Backups: to}))
+	set := func(agent *string, usage string, to *letterativ1.ModelList) connect.Code {
+		_, err := api.SetModels(ctx, connect.NewRequest(&letterativ1.SetModelsRequest{AgentId: agent, Usage: usage, List: to}))
 		if err == nil {
 			return 0
 		}
@@ -106,32 +107,39 @@ func TestAPageArrangesTheBackups(t *testing.T) {
 		}
 		return res.Msg
 	}
-	common, nobody := backups("anthropic/m-1", "openai/m-2"), "nobody"
-	if code := set(nil, common); code != 0 || !proto.Equal(get().GetBackups(), common) {
-		t.Errorf("%v, and there are %v", code, get().GetBackups())
+	both, nobody := list("anthropic/m-1", "openai/m-2"), "nobody"
+	if code := set(nil, "chat", both); code != 0 || !proto.Equal(get().GetChat(), both) {
+		t.Errorf("%v, and there are %v", code, get().GetChat())
+	}
+	find := list("openai/m-2", "openai/m-1")
+	if code := set(nil, "search", find); code != 0 || !proto.Equal(get().GetSearch(), find) {
+		t.Errorf("%v, and %v search", code, get().GetSearch())
 	}
 	for name, got := range map[string]connect.Code{
-		"twice": set(nil, backups("openai/m-1", "openai/m-1")), "too many": set(nil, backups("openai/1", "openai/2", "openai/3", "openai/4", "openai/5", "openai/6")), "for nobody": set(&nobody, common),
+		"twice": set(nil, "chat", list("openai/m-1", "openai/m-1")), "none": set(nil, "chat", nil), "for nobody": set(&nobody, "chat", both), "for nothing": set(nil, "", both),
+		"too many":     set(nil, "chat", list("openai/1", "openai/2", "openai/3", "openai/4", "openai/5", "openai/6", "openai/7")),
+		"cannot":       set(nil, "search", list("anthropic/m-1")),
+		"its own ears": set(&ada, "hearing", list()),
 	} {
 		if got != connect.CodeInvalidArgument {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
-	if code := set(nil, backups("gemini/m")); code != connect.CodeFailedPrecondition {
+	if code := set(nil, "chat", list("gemini/m")); code != connect.CodeFailedPrecondition {
 		t.Errorf("one that is not connected: %v", code)
 	}
 
-	see("those of all", func(a *letterativ1.Agent) bool { return a.Backups == nil })
-	for _, own := range []*letterativ1.Backups{backups("openai/m-2"), backups(), nil} {
-		if code := set(&ada, own); code != 0 {
+	see("the default", func(a *letterativ1.Agent) bool { return a.Chat == nil && a.Search == nil })
+	for _, own := range []*letterativ1.ModelList{list("openai/m-2"), list(), nil} {
+		if code := set(&ada, "search", own); code != 0 {
 			t.Fatal(code)
 		}
 		see("its own", func(a *letterativ1.Agent) bool {
-			return (a.Backups == nil) == (own == nil) && proto.Equal(a.GetBackups(), own)
+			return (a.Search == nil) == (own == nil) && proto.Equal(a.GetSearch(), own) && a.Chat == nil
 		})
 	}
 
-	// What the agents found out of the models, and who answers for one.
+	// What the agents found out of the models.
 	c.models.Outages.Failed(llm.Target{Provider: "openai", Model: "m-1"}, &llm.Error{Kind: llm.KindLimit, Provider: "openai", RetryAfter: time.Hour})
 	c.models.Outages.Failed(llm.Target{Provider: "anthropic", Model: "m-1"}, &llm.Error{Kind: llm.KindNoModel, Provider: "anthropic"})
 	c.clock.Advance(2 * time.Minute)
@@ -147,17 +155,17 @@ func TestAPageArrangesTheBackups(t *testing.T) {
 	if n := len(get().GetOutages()); n != 2 {
 		t.Errorf("%d outages", n)
 	}
-	if _, err := c.pool.Exec(ctx, `UPDATE members SET stand_in = '{"provider":"anthropic","model":"m-1","for":"m-1","problem":{"kind":"limit","provider":"openai"},"until":"2026-12-23T10:00:00Z"}'`); err != nil {
+
+	// Where another one answers, the page has that among what happened.
+	if _, err := c.pool.Exec(ctx, `INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
+		SELECT 'r', 'replaced', m.conversation_id, m.id, '{"provider":"openai","model":"m-1","kind":"limit","by":"m-9"}', now(), '' FROM members m WHERE m.person_id = $1`, ada); err != nil {
 		t.Fatal(err)
 	}
 	c.ring.Ring()
-	see("who stands in", func(a *letterativ1.Agent) bool {
-		in := a.GetStandIn()
-		return in.GetProvider() == "anthropic" && in.GetFor() == "m-1" && in.GetProblem().GetKind() == letterativ1.ModelProblem_KIND_LIMIT
+	want := &letterativ1.Replaced{Model: "m-1", By: "m-9", Problem: &letterativ1.ModelProblem{Kind: letterativ1.ModelProblem_KIND_LIMIT, Provider: "openai"}}
+	see("another one answers", func(a *letterativ1.Agent) bool {
+		return a.GetUnread() == 0 && slices.ContainsFunc(watched.Msg().GetEvents(), func(e *letterativ1.Event) bool { return e.GetAgentId() == ada && proto.Equal(e.GetReplaced(), want) })
 	})
-	c.clock.Advance(time.Hour)
-	c.ring.Ring()
-	see("it should be well again", func(a *letterativ1.Agent) bool { return a.StandIn == nil })
 }
 
 func TestTheChatGPTCallbackAnswersInTheBrowsersLanguage(t *testing.T) {

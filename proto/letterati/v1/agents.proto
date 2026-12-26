@@ -13,7 +13,7 @@ service AgentService {
   // InvalidArgument for a letter without a name or a word, or one that is too
   // long, and with FailedPrecondition when the agent has read its letter or is
   // reading it, so a letter that is sent twice makes one agent. A model whose
-  // provider is not connected fails as in ModelService.SetUsage, with a
+  // provider is not connected fails as in ModelService.SetModels, with a
   // ModelProblem.
   rpc WriteFirstLetter(WriteFirstLetterRequest) returns (WriteFirstLetterResponse);
   // WithdrawLetter takes back a letter that no model could be reached for,
@@ -21,9 +21,6 @@ service AgentService {
   // fails with FailedPrecondition when the agent has read its letter or is
   // reading it.
   rpc WithdrawLetter(WithdrawLetterRequest) returns (WithdrawLetterResponse);
-  // SetModel gives an agent a model of its own to talk with, or the default
-  // again. It fails as ModelService.SetUsage does.
-  rpc SetModel(SetModelRequest) returns (SetModelResponse);
   // Change makes an agent another: its name, who it is and what it calls the
   // user, all as given. It counts from the agent's next wake. It fails with
   // InvalidArgument as WriteFirstLetter does, with FailedPrecondition when the
@@ -72,8 +69,8 @@ message Agent {
   ModelProblem problem = 7;
   // The one it has with the user alone.
   string main_conversation_id = 8;
-  // The model it has of its own to talk with. Without one it has the default.
-  ChatModel model = 9;
+  reserved 9, 17, 18;
+  reserved "model", "backups", "stand_in";
   // How many messages the user has not read in its main conversation.
   int32 unread = 10;
   // The Space it is at work in at the moment, by name, if it is in one.
@@ -89,13 +86,11 @@ message Agent {
   // saying goodbye, and with both the two have parted.
   google.protobuf.Timestamp dormant_since = 15;
   google.protobuf.Timestamp goodbye_at = 16;
-  // The backups of its own. Without them it has those of all agents.
-  Backups backups = 17;
-  // Who answers for its model in the main conversation, if that needs the user.
-  StandIn stand_in = 18;
-  // The model it has of its own for private chats with others. Without one it has the
-  // one chosen for them, or else the one it talks with otherwise.
-  ChatModel outside_model = 19;
+  // The models it has of its own to talk with, to search the web with, and for private
+  // chats with others. Without one of these lists it has the default one.
+  ModelList chat = 19;
+  ModelList search = 20;
+  ModelList outside = 21;
 }
 
 message AgentVersion {
@@ -106,11 +101,6 @@ message AgentVersion {
   // The agent wrote it itself, and not the user.
   bool by_self = 5;
   google.protobuf.Timestamp at = 6;
-}
-
-message ChatModel {
-  string provider = 1;
-  string model = 2;
 }
 
 message Letter {
@@ -129,8 +119,9 @@ message WriteFirstLetterRequest {
   string time_zone = 4;
   // A UUID the page makes: the id the agent has from then on.
   string agent_id = 5;
-  // The model it has of its own. Without one it has the default.
-  ChatModel model = 6;
+  // The model it talks with first. Behind it come the others of the default list. Without
+  // one it has that list.
+  ChosenModel model = 6;
   // Whether it gets a container of its own to work in, named after it. Without
   // anybody to make one it gets none. The letter does not wait for it, and one
   // that comes with a letter that is taken back goes with it.
@@ -144,15 +135,6 @@ message WithdrawLetterRequest {
 }
 
 message WithdrawLetterResponse {}
-
-message SetModelRequest {
-  string agent_id = 1;
-  ChatModel model = 2;
-  // Whether it is for private chats with others, and not for everything else.
-  bool outside = 3;
-}
-
-message SetModelResponse {}
 
 message ChangeRequest {
   string agent_id = 1;

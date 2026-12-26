@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -105,8 +106,8 @@ func TestChatGPTKeepsItsClientAndRenewsItsToken(t *testing.T) {
 	if got, err := s.Providers(ctx); err != nil || len(got) != 1 || got[0].Account != "owner@example.com" {
 		t.Fatalf("providers %+v %v", got, err)
 	}
-	if targets, _ := s.Targets(ctx); targets[models.Chat] != (llm.Target{Provider: llm.ProviderChatGPT, Model: "gpt-7"}) {
-		t.Errorf("targets %+v", targets)
+	if list := lists(t, s.Service)[models.Chat]; !slices.Equal(list, []llm.Target{{Provider: llm.ProviderChatGPT, Model: "gpt-7"}}) {
+		t.Errorf("chosen %+v", list)
 	}
 
 	// Many at once when it is time to renew: the refresh token is used once.

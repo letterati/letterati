@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,7 @@ const (
 func (w *wake) searchWeb(c llm.ToolCall) error {
 	var args struct {
 		Question string `json:"question"`
+		Model    string `json:"model"`
 	}
 	refused := ""
 	if json.Unmarshal(c.Args, &args) != nil {
@@ -50,7 +52,7 @@ func (w *wake) searchWeb(c llm.ToolCall) error {
 		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.Say(refused), false, nil })
 	}
 	w.r.searches(w.agent.Member, true)
-	found, err := w.find(args.Question)
+	found, err := w.find(args.Question, strings.TrimSpace(args.Model))
 	w.r.searches(w.agent.Member, false)
 	if err != nil {
 		return err
@@ -60,27 +62,53 @@ func (w *wake) searchWeb(c llm.ToolCall) error {
 	})
 }
 
-// find asks the model that searches for the agent, and no other when that fails. Where
-// none was chosen for that, it is the one the agent thinks with now, which may be a
-// backup. An error means that the agent is stopped, or is the core's own.
-func (w *wake) find(question string) (prompt.Found, error) {
-	target, chosen, err := w.r.Searcher(w.ctx, w.agent.ID)
+// searchers are what the agent calls the models that may search, where it can choose.
+func searchers(list []llm.Target) []string {
+	if len(list) < 2 {
+		return nil
+	}
+	out := make([]string, len(list))
+	for i, t := range list {
+		out[i] = t.String()
+	}
+	return out
+}
+
+// find has one model search for the agent: the one it named, or else the first of the
+// list. When that fails no other is asked: which one to ask then is the agent's to say.
+// Where none was chosen for searching, it is the one the agent thinks with now. An error
+// means that the agent is stopped, or is the core's own.
+func (w *wake) find(question, name string) (prompt.Found, error) {
+	list, chosen, err := w.r.Searchers(w.ctx, w.agent.ID)
 	if err != nil {
 		return prompt.Found{}, err
 	}
 	if !chosen {
-		target = w.model
+		if list = nil; w.model.Searches() {
+			list = []llm.Target{w.model}
+		}
 	}
-	if target.Provider == "" || !chosen && !target.Searches() {
+	if len(list) == 0 {
 		return prompt.Found{Problem: "none"}, nil
 	}
+	target, others := list[0], searchers(list)
+	if name != "" {
+		// What it was offered may be another list than that of now.
+		i := slices.IndexFunc(list, func(t llm.Target) bool { return t.String() == name })
+		if i < 0 {
+			name, _ = cut(events.Clean(name), maxTitle)
+			return prompt.Found{Problem: "unknown_model", Model: name, Others: others}, nil
+		}
+		target = list[i]
+	}
+	others = slices.DeleteFunc(others, func(o string) bool { return o == target.String() })
 	ctx, cancel := context.WithTimeout(w.ctx, searchTimeout)
 	defer cancel()
 	res, err := w.generate(ctx, target, w.voice.Question(question))
 	if w.ctx.Err() != nil || errors.Is(err, errHalted) {
 		return prompt.Found{}, errors.Join(err, w.ctx.Err())
 	}
-	found := prompt.Found{Model: target.Model}
+	found := prompt.Found{Model: target.Model, Others: others}
 	if err != nil {
 		w.r.Log.Warn("a search failed", "model", target.String(), "err", err)
 		found.Problem = string(llm.KindUnknown)

@@ -378,7 +378,7 @@ func privateChat(c dbq.PrivateChat, name string, byDefault bool) PrivateChat {
 func contact(r dbq.ListPrivateRow) PrivateChat {
 	c := privateChat(r.PrivateChat, r.Topic, r.PrivateOpen)
 	c.LastAt, c.NextAt, c.Unread, c.Stopped = r.LastAt, r.NextAt, int(r.Unread), r.StoppedAt != nil
-	c.Self = Member{ID: r.MemberID, Agent: r.PrivateChat.AgentID, Problem: r.Problem, StandIn: r.StandIn}
+	c.Self = Member{ID: r.MemberID, Agent: r.PrivateChat.AgentID, Problem: r.Problem}
 	return c
 }
 

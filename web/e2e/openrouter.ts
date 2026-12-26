@@ -104,7 +104,8 @@ export async function connected(page: Page) {
     expect(res.status(), await res.text()).toBe(200)
   }
   await call("Connect", { provider: "openrouter", key: "sk-or-v1-test", baseUrl: provider.url })
-  await call("SetUsage", { usage: { id: "chat", provider: "openrouter", model: "birds/swift-1" } })
+  const swift = { provider: "openrouter", model: "birds/swift-1" }
+  await call("SetModels", { usage: "chat", list: { models: [swift] } })
   await page.reload()
   await expect(box).toBeVisible()
   return provider
