@@ -24,11 +24,8 @@ import (
 // one member has. A wake is over with a step that called no tool. One that was cut
 // off calls none either, but goes on when a note tells the agent so. A wake that
 // has no such step is over when the agent hears something after the user stopped
-// it, or after it has gone round for MaxSteps: whatever it was doing, it wakes for
-// something new then. A core that was killed or a model that failed ends none.
-
-// MaxSteps ends a wake that goes round in circles.
-const MaxSteps = 200
+// it: whatever it was doing, it wakes for something new then. A core that was killed
+// or a model that failed ends none.
 
 // The states of a wake.
 const (
@@ -368,12 +365,8 @@ func group(marks []dbq.TimelineMarksRow, halts []dbq.HaltsRow) (map[int64]place,
 	answered := map[int64][]string{}
 	steps := map[int64]int64{}
 	for i, k := range marks {
-		if now != nil && now.State == "" && k.Kind == KindHeard {
-			if haltOf(now, halts, k.KnownAt) != nil {
-				now.State = WakeStopped
-			} else if now.Steps >= MaxSteps {
-				now.State = WakeOver
-			}
+		if now != nil && now.State == "" && k.Kind == KindHeard && haltOf(now, halts, k.KnownAt) != nil {
+			now.State = WakeStopped
 		}
 		if now == nil || now.State != "" {
 			switch k.Kind {

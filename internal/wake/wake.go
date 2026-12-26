@@ -31,11 +31,9 @@ const (
 	// maxCuts is how many steps in a row may be cut off before the agent
 	// rests.
 	maxCuts = 3
-	// maxSteps ends a wake that goes round in circles.
-	maxSteps = timeline.MaxSteps
 )
 
-// errHalted means that a member's work is over: the user stopped the room, or the
+// errHalted means that a member's work is over: the user stopped it, or the
 // member is there no more, or the user has paused the agent or said goodbye to it.
 // Nothing failed.
 var errHalted = errors.New("it has nothing more to do here")
@@ -119,10 +117,8 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		return err
 	}
 	cuts := 0
-	for range maxSteps {
-		if !unanswered(w.items) {
-			break
-		}
+	// However many steps that takes: only the user ends it before.
+	for unanswered(w.items) {
 		if w.nap() < 0 { // nobody waits for the end of one
 			r.working(member)
 		}
