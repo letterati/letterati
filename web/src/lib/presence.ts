@@ -88,6 +88,12 @@ function pressed(e: Event) {
   acted()
 }
 
+/** Counts what the user did in a terminal within this page. That is a document of its own,
+ * and says so only of their own hands. */
+export const usedWithin = () => {
+  if (visible()) acted()
+}
+
 /** Tells the core whether the user is at this page, for as long as it is open. */
 export function watchPresence() {
   if (document.hasFocus()) acted()

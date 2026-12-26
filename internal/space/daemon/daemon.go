@@ -44,7 +44,7 @@ func Main(args []string) int {
 		return command(args[1:], os.Stdin, os.Stdout, os.Stderr)
 	}
 	args = args[1:]
-	err := errors.New("usage: letterati-spaced start | serve | join | supervise <directory> | mcp <directory>")
+	err := errors.New("usage: letterati-spaced start | serve | join | supervise <directory> | terminal <directory> | mcp <directory>")
 	switch {
 	case len(args) == 1 && args[0] == "start":
 		var st Started
@@ -57,6 +57,8 @@ func Main(args []string) int {
 		err = join(os.Stdin, os.Stdout)
 	case len(args) == 2 && args[0] == "supervise":
 		err = supervise(processDir(args[1]))
+	case len(args) == 2 && args[0] == "terminal":
+		err = holdTerminal(terminalDir(args[1]))
 	case len(args) == 2 && args[0] == "mcp":
 		err = serveMCP(processDir(args[1]), os.Stdin, os.Stdout)
 	}
@@ -295,6 +297,8 @@ type service struct {
 	log     *slog.Logger
 	logFile *os.File
 	calls   *calls
+	// opening is held while a terminal is opened or ended.
+	opening sync.Mutex
 
 	mu        sync.Mutex
 	admin     bool
@@ -379,7 +383,7 @@ func serve() error {
 }
 
 func (s *service) GetStatus(ctx context.Context, _ *connect.Request[spacev1.GetStatusRequest]) (*connect.Response[spacev1.GetStatusResponse], error) {
-	res := &spacev1.GetStatusResponse{Version: s.version, Os: osName(), Arch: runtime.GOARCH, Home: s.l.home, Administrator: s.administrator(ctx)}
+	res := &spacev1.GetStatusResponse{Version: s.version, Os: osName(), Arch: runtime.GOARCH, Home: s.l.home, Administrator: s.administrator(ctx), TerminalsIdle: s.terminalsIdle()}
 	res.Hostname, _ = os.Hostname()
 	// Without it the daemon still answers: GetStatus is how the core knows
 	// it is there.

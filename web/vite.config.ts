@@ -40,9 +40,22 @@ function designTokens(): Plugin {
   }
 }
 
+/** The core serves terminal.html for all that is under /terminal/ (internal/server), and so
+ * does the dev server. */
+const terminalPage: Plugin = {
+  name: "letterati:terminal",
+  configureServer({ middlewares }) {
+    middlewares.use((req, _res, next) => {
+      if (req.url?.startsWith("/terminal/")) req.url = "/terminal.html"
+      next()
+    })
+  },
+}
+
 export default defineConfig({
   plugins: [
     designTokens(),
+    terminalPage,
     paraglideVitePlugin({ project: "./project.inlang", outdir: "./src/paraglide" }),
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
@@ -57,6 +70,7 @@ export default defineConfig({
   build: {
     // The core's policy allows fonts from itself only, not inside the CSS.
     assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+    rolldownOptions: { input: ["index.html", "terminal.html"] },
   },
   // One that loads each language by itself is made of several files.
   worker: { format: "es" },
