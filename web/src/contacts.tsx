@@ -446,7 +446,14 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
  * it. */
 function Waits({ room, at }: { room: string; at: number }) {
   const [now] = useState(Date.now)
-  return at - now > soon && <Doing room={room}>{m.contact_waits({ time: when(at) })}</Doing>
+  return (
+    at - now > soon && (
+      <Doing room={room}>
+        {/* The time is what matters in it, and it stands at the end. */}
+        <span className="block whitespace-normal">{m.contact_waits({ time: when(at) })}</span>
+      </Doing>
+    )
+  )
 }
 
 /** What holds now, in full. */
