@@ -77,6 +77,7 @@ test("what comes while nobody looks makes one page sound, and is unread until so
   context,
 }) => {
   test.setTimeout(60_000)
+  const began = Date.now()
   const told = reports(context)
   await countNotes(context)
   const provider = await connected(page)
@@ -95,6 +96,9 @@ test("what comes while nobody looks makes one page sound, and is unread until so
   await other.getByRole("heading", { name: "Settings" }).click()
   const able = () => new Set(told.filter((r) => r.messageSounds).map((r) => r.pageId)).size
   await expect.poll(able, { timeout: 8_000 }).toBe(2)
+  // The browsers of the tests before were closed without a word. For 15 seconds the
+  // core takes the user to be at their pages, and to look at them.
+  await page.waitForTimeout(Math.max(0, began + 15_000 - Date.now()))
   await looks(page, true)
   await looks(other, true)
   thought.resolve()
