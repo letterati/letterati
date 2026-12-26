@@ -14,7 +14,7 @@ interface Watched {
   now: Store<Turns | undefined>
   /** The turn that runs, and how far the core has told. */
   turn?: CodingTurn
-  revision?: bigint
+  revision?: string
   busy?: boolean
   /** Something happened while the latest were on their way. */
   again?: boolean
@@ -61,10 +61,13 @@ export async function load(id: string) {
 }
 
 listen(({ rooms: told }) => {
-  for (const { id, codingAgent } of told) {
+  for (const { id, codingAgent, formerCodingAgents } of told) {
     const room = rooms.get(id)
-    if (!room || !codingAgent) continue
-    const { turn, revision } = codingAgent
+    // What one was at ends only after it was taken out.
+    const all = [...formerCodingAgents, ...(codingAgent ? [codingAgent] : [])]
+    if (!room || all.length === 0) continue
+    const turn = codingAgent?.turn
+    const revision = all.map((one) => `${one.id} ${one.revision}`).join()
     const was = room.turn?.id
     room.turn = turn
     const now = room.now.get()

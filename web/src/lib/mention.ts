@@ -14,6 +14,8 @@ export interface Person {
   mark?: ReactNode
   /** It is paused, has parted from the user, or cannot hear anything any more. */
   away?: boolean
+  /** It is not there, and comes with the message that names it. */
+  joins?: boolean
   /** They are neither an agent nor the user, and what they typed is no Markdown. */
   external?: boolean
 }
@@ -79,7 +81,9 @@ export function named(text: string, people: Person[]) {
   }
   return {
     /** Nobody by name where it is for all. */
-    to: all ? [] : [...to],
+    to: all ? [] : [...to].filter((p) => !p.joins),
+    /** Those who come with it, which is for them in any case. */
+    joins: [...to].filter((p) => p.joins),
     all,
     /** It says nothing but the names. */
     bare: (all || to.size > 0) && /^[\s,，、]*$/.test(rest),

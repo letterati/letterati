@@ -23,7 +23,9 @@ const { load, watched } = await import("./turns")
 
 const turn = (state: State) => create(CodingTurnSchema, { id: "a", state, afterEvent: 1n })
 const told = (revision: bigint, running?: object) =>
-  core.tell({ rooms: [{ id: "room", codingAgent: { revision, turn: running } }] })
+  core.tell({
+    rooms: [{ id: "room", codingAgent: { revision, turn: running }, formerCodingAgents: [] }],
+  })
 
 test("a turn that ends while the first ones are on their way is not left running", async () => {
   const { now } = watched("room")

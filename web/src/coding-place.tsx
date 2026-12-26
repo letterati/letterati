@@ -14,6 +14,7 @@ import { api, isAsleep, refusal, useAct, useSpaces } from "@/lib/spaces"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import type { CodingStanding } from "@rpc/letterati/v1/coding_agents_pb"
+import type { RoomPlace } from "@rpc/letterati/v1/rooms_pb"
 import { type Space, SpaceState } from "@rpc/letterati/v1/spaces_pb"
 import { Button, buttonVariants } from "@/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
@@ -21,17 +22,23 @@ import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 /** Whether one can work there, if only after it has started. */
 export const isThere = (space: Space) => space.state === SpaceState.CONNECTED || isAsleep(space)
 
-/** Where a coding agent is to work, and how it stands there. */
-export function usePlace(vendor: string | undefined) {
+/** Where a coding agent is to work, and how it stands there. Where the room says it,
+ * that is `fixed`, and there is nothing to choose. `alone` is for a place that is chosen
+ * without a coding agent. */
+export function usePlace(
+  vendor: string | undefined,
+  { fixed, alone = false }: { fixed?: RoomPlace; alone?: boolean } = {},
+) {
   const { data, error } = useSpaces()
   const { spaceId, directories, settings } = choices.use()
-  const spaces = data && offered(data.spaces)
+  const all = data && offered(data.spaces)
+  const spaces = fixed ? all?.filter((s) => s.id === fixed.spaceId) : all
   const there = spaces?.filter(isThere)
   // Where there is only one, nobody has to choose.
   const space = there?.find((s) => s.id === spaceId) ?? (there?.length === 1 ? there[0] : undefined)
   // It is not started for a page that is only looked at.
   const asleep = !!space && isAsleep(space)
-  const looked = useStandings(space?.id ?? "", !!vendor && !!space && !asleep)
+  const looked = useStandings(space?.id ?? "", (alone || !!vendor) && !!space && !asleep)
   const standing =
     vendor && !asleep ? standingOf(looked.data?.standings, vendors[vendor]!.vendor) : undefined
   return {
@@ -41,8 +48,12 @@ export function usePlace(vendor: string | undefined) {
     asleep,
     looked,
     standing,
-    ready: !!standing && standing.installed && standing.signedIn && !standing.failure,
-    directory: (space && (directories[space.id] ?? looked.data?.recent[0])) ?? "",
+    ready: alone
+      ? !!space && !asleep
+      : !!standing && standing.installed && standing.signedIn && !standing.failure,
+    fixed,
+    directory:
+      fixed?.directory ?? ((space && (directories[space.id] ?? looked.data?.recent[0])) || ""),
     settings: vendor ? settings[vendor] : undefined,
   }
 }
@@ -53,13 +64,14 @@ export type CodingPlace = ReturnType<typeof usePlace>
  * machine and the directory on it, or to say what is still to be done there. */
 export function Place({
   who,
-  place: { spaces, failed, space, asleep, looked, standing, ready, directory },
+  place: { spaces, failed, space, asleep, looked, standing, ready, fixed, directory },
   wrong,
   changed,
   open,
   setOpen,
 }: {
-  who: Person
+  /** Left out where it is chosen without a coding agent. */
+  who?: Person
   place: CodingPlace
   /** Why it cannot be this directory. */
   wrong?: string
@@ -69,6 +81,18 @@ export function Place({
   setOpen(open: boolean): void
 }) {
   if (!spaces && !failed) return null
+  // Only what is still to be done on that machine is worth opening.
+  if (fixed && (!space || ready))
+    return (
+      <span
+        title={plain(fixed.directory)}
+        className="ui flex h-8 min-w-0 items-center gap-1.5 px-2 text-muted-foreground max-md:h-11 pointer-coarse:h-11"
+      >
+        <Folder className="size-4 shrink-0" />
+        <span className="truncate">{plain(last(fixed.directory))}</span>
+        <span className="shrink-0 truncate max-md:hidden">{fixed.spaceName}</span>
+      </span>
+    )
   const none = !spaces?.some(isThere)
   const others = (looked.data?.recent ?? []).filter((path) => path !== directory)
   const go = (path: string) => {
@@ -161,7 +185,7 @@ export function Place({
             <Nowhere text={m.coding_none_connected()}>{m.coding_see_spaces()}</Nowhere>
           )}
           {space && asleep && <Asleep space={space} />}
-          {space && !asleep && !ready && (
+          {who && space && !asleep && !ready && (
             <Standing
               key={`${space.id} ${who.id}`}
               name={who.name}
