@@ -379,6 +379,48 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+// opened tells what each process was started with.
+type opened struct {
+	toy
+	with chan driver.Open
+}
+
+func (o opened) Command(with driver.Open, errors string) string {
+	o.with <- with
+	return o.toy.Command(with, errors)
+}
+
+// What the user chooses about the connectors counts from the next time that somebody
+// speaks to it, and the conversation goes on.
+func TestConnectors(t *testing.T) {
+	d := newDesk(t)
+	with := make(chan driver.Open, 10)
+	d.drivers["claude"] = opened{with: with}
+	d.run()
+	d.open("hold")
+	d.until("a turn", func() bool { return d.agent().Turn != nil })
+	first := <-with
+	if err := d.Manager.SetConnectors(t.Context(), d.ID, "claude", driver.ConnectorsOff); err != nil {
+		t.Fatal(err)
+	}
+	d.say("on")
+	d.until("the end", func() bool { return d.agent().Turn == nil })
+	if len(with) > 0 {
+		t.Error("a turn was cut off for them")
+	}
+	d.say("again")
+	d.until("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: again") })
+	second := <-with
+	if first.Connectors != driver.ConnectorsConfigured || second.Connectors != driver.ConnectorsOff || second.Session == "" {
+		t.Errorf("begun with %q, then with %q in session %q", first.Connectors, second.Connectors, second.Session)
+	}
+	d.say("and again")
+	d.until("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: and again") })
+	if len(with) > 0 {
+		t.Error("another process without a reason")
+	}
+}
+
 func TestStop(t *testing.T) {
 	d := newDesk(t)
 	d.open("ask may I")

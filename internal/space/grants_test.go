@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/space"
 )
 
@@ -251,6 +252,53 @@ func TestWhoHasASpace(t *testing.T) {
 // TestGrantsAtOnce: of several agents given a Space for themselves at the
 // same time, one gets it; of several Spaces given to an agent, one is the
 // main one.
+// Where an agent is alone, coding agents ask nobody: what the user chose for a machine
+// of their own does not hold there.
+func TestConnectorsOfASpace(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := t.Context()
+	id, err := f.Create(ctx, f.Place())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(codex, claude driver.Connectors) {
+		t.Helper()
+		all, err := f.Spaces(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := all[0].Connectors; got["codex"] != codex || got["claude"] != claude {
+			t.Errorf("they are %v, want %s and %s", got, codex, claude)
+		}
+	}
+	set := func(c driver.Connectors) {
+		t.Helper()
+		if err := f.SetConnectors(ctx, id, "claude", c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(driver.ConnectorsConfigured, driver.ConnectorsConfigured)
+	set(driver.ConnectorsOn)
+	check(driver.ConnectorsConfigured, driver.ConnectorsOn)
+	if err := f.Grant(ctx, id, f.Agent, space.Authorized, ""); err != nil {
+		t.Fatal(err)
+	}
+	check(driver.ConnectorsConfigured, driver.ConnectorsOn)
+	if err := f.ChangeGrant(ctx, id, f.Agent, space.Exclusive, ""); err != nil {
+		t.Fatal(err)
+	}
+	check(driver.ConnectorsOff, driver.ConnectorsOff)
+	set(driver.ConnectorsOn)
+	if err := f.ChangeGrant(ctx, id, f.Agent, space.Exclusive, "a note"); err != nil {
+		t.Fatal(err)
+	}
+	check(driver.ConnectorsOff, driver.ConnectorsOn)
+	if err := f.SetConnectors(ctx, id, "pi", driver.ConnectorsOn); !errors.Is(err, space.ErrConnectors) {
+		t.Errorf("one that has none: %v", err)
+	}
+}
+
 func TestGrantsAtOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

@@ -383,14 +383,16 @@ type SkillState struct {
 }
 
 type Space struct {
-	ID         uuid.UUID
-	Name       string
-	Kind       string
-	Enabled    bool
-	Config     []byte
-	PrivateKey []byte
-	CreatedAt  time.Time
-	UsedAt     *time.Time
+	ID               uuid.UUID
+	Name             string
+	Kind             string
+	Enabled          bool
+	Config           []byte
+	PrivateKey       []byte
+	CreatedAt        time.Time
+	UsedAt           *time.Time
+	CodexConnectors  *string
+	ClaudeConnectors *string
 }
 
 type SpaceGrant struct {

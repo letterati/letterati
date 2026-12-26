@@ -73,10 +73,11 @@ WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXIS
         OR EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id WHERE a.id = e.author_id AND a.left_at IS NULL))));
 
 -- name: GetCodingAgent :one
--- With the room it is in, why it cannot work there, if it cannot, and the agent
--- that is there with it, or the UUID that is all zeros.
+-- With the room it is in, why it cannot work there, if it cannot, whether it has the
+-- connectors of its account there, and the agent that is there with it, or the UUID
+-- that is all zeros.
 SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
-    coding_shut(c.id) AS shut,
+    coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c

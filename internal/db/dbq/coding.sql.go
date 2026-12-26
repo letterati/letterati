@@ -798,7 +798,7 @@ func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (
 
 const getCodingAgent = `-- name: GetCodingAgent :one
 SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
-    coding_shut(c.id) AS shut,
+    coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
@@ -814,11 +814,13 @@ type GetCodingAgentRow struct {
 	Stopped        bool
 	Archived       bool
 	Shut           string
+	Connectors     string
 	AgentID        uuid.UUID
 }
 
-// With the room it is in, why it cannot work there, if it cannot, and the agent
-// that is there with it, or the UUID that is all zeros.
+// With the room it is in, why it cannot work there, if it cannot, whether it has the
+// connectors of its account there, and the agent that is there with it, or the UUID
+// that is all zeros.
 func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAgentRow, error) {
 	row := q.db.QueryRow(ctx, getCodingAgent, id)
 	var i GetCodingAgentRow
@@ -849,6 +851,7 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.Stopped,
 		&i.Archived,
 		&i.Shut,
+		&i.Connectors,
 		&i.AgentID,
 	)
 	return i, err

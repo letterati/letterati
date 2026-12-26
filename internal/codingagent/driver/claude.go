@@ -53,9 +53,21 @@ func (claude) Command(o Open, errors string) string {
 			rules = append(rules, "mcp__"+o.Tools.Name+"__"+name)
 		}
 	}
+	settings := map[string]any{}
 	if len(rules) > 0 {
-		settings := mustJSON(map[string]any{"permissions": map[string]any{"allow": rules}})
-		run.WriteString(" --settings " + quoted(string(settings)))
+		settings["permissions"] = map[string]any{"allow": rules}
+	}
+	switch o.Connectors {
+	case ConnectorsOff:
+		settings["disableClaudeAiConnectors"] = true
+	case ConnectorsOn:
+		// In the environment of the process it would not do: what the user's
+		// settings have there goes before that, and these go before both. Settings
+		// that turn them off win against this all the same.
+		settings["env"] = map[string]any{"ENABLE_CLAUDEAI_MCP_SERVERS": "true"}
+	}
+	if len(settings) > 0 {
+		run.WriteString(" --settings " + quoted(string(mustJSON(settings))))
 	}
 	// Being free of approvals is chosen for a turn, but has to be possible
 	// from the start. With this option it does not start at all as root.
