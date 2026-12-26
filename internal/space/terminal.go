@@ -239,6 +239,8 @@ func (t Terminals) drop(ctx context.Context, c *connection, id uuid.UUID) error 
 }
 
 func (c *connection) endTerminals(ctx context.Context, ids []uuid.UUID) error {
+	ctx, cancel := context.WithTimeout(ctx, terminalWithin)
+	defer cancel()
 	req := &spacev1.EndTerminalsRequest{}
 	for _, id := range ids {
 		req.Ids = append(req.Ids, id.String())

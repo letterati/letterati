@@ -1042,6 +1042,26 @@ test("nothing is wider than a phone", async ({ browser, baseURL }) => {
   await phone.close()
 })
 
+test("a terminal beside the room is still there after the page is loaded anew", async ({
+  page,
+}) => {
+  await open(page, "Codex", "~/code/plants", "say Hello")
+  const pane = await aside.open(page, "Terminal")
+  await button(page, "New terminal").click()
+  const terminal = page.frameLocator("iframe").getByRole("main")
+  await expect(terminal).toContainText("plants$")
+  await page.keyboard.type("echo $((40 + 2)) >>grown; cat grown\n")
+  await expect(terminal).toContainText(/^\s*42\s*$/m, { useInnerText: true })
+  await page.reload()
+  await expect(terminal).toContainText(/^\s*42\s*$/m, { useInnerText: true })
+  expect(run("cat code/plants/grown && rm code/plants/grown")).toBe("42\n")
+
+  await pane.getByRole("button", { name: "End “plants”" }).click()
+  await button(page, "End terminal").click()
+  await expect(button(page, "New terminal")).toBeVisible()
+  await expect(page.locator("iframe")).toHaveCount(0)
+})
+
 test("an agent that gets the Space alone ends the work there", async ({ page }) => {
   await open(page, "Codex", "~/code/plants", "sleep 600")
   await expect(button(page, "Stop")).toBeVisible()

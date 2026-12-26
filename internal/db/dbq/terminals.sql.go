@@ -25,6 +25,36 @@ func (q *Queries) BeginTerminal(ctx context.Context, id uuid.UUID) (int64, error
 	return result.RowsAffected(), nil
 }
 
+const countOpenTerminals = `-- name: CountOpenTerminals :many
+SELECT space_id, count(*)::integer AS open FROM terminals WHERE machine_stopped_at IS NULL GROUP BY space_id
+`
+
+type CountOpenTerminalsRow struct {
+	SpaceID uuid.UUID
+	Open    int32
+}
+
+// As far as is known: whoever ends one by itself leaves the row to be closed.
+func (q *Queries) CountOpenTerminals(ctx context.Context) ([]CountOpenTerminalsRow, error) {
+	rows, err := q.db.Query(ctx, countOpenTerminals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountOpenTerminalsRow
+	for rows.Next() {
+		var i CountOpenTerminalsRow
+		if err := rows.Scan(&i.SpaceID, &i.Open); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteTerminals = `-- name: DeleteTerminals :exec
 DELETE FROM terminals WHERE id = ANY($1::uuid[])
 `
@@ -123,6 +153,36 @@ type ListRoomTerminalsParams struct {
 
 func (q *Queries) ListRoomTerminals(ctx context.Context, arg ListRoomTerminalsParams) ([]Terminal, error) {
 	rows, err := q.db.Query(ctx, listRoomTerminals, arg.ConversationID, arg.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Terminal
+	for rows.Next() {
+		var i Terminal
+		if err := rows.Scan(
+			&i.ID,
+			&i.SpaceID,
+			&i.ConversationID,
+			&i.OpenedAt,
+			&i.MachineStoppedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTerminalsIn = `-- name: ListTerminalsIn :many
+SELECT id, space_id, conversation_id, opened_at, machine_stopped_at FROM terminals WHERE space_id = $1 ORDER BY opened_at, id
+`
+
+func (q *Queries) ListTerminalsIn(ctx context.Context, spaceID uuid.UUID) ([]Terminal, error) {
+	rows, err := q.db.Query(ctx, listTerminalsIn, spaceID)
 	if err != nil {
 		return nil, err
 	}
