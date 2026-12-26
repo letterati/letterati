@@ -2,12 +2,15 @@ package codingagent_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/space"
 )
 
 // withVendors is a desk on whose machine the programs are installed.
@@ -243,6 +246,54 @@ func TestAVendorsProgramIsStoppedOrGone(t *testing.T) {
 			t.Fatal(err)
 		}
 		d.until("the process to end", func() bool { return d.count(running) == 0 })
+	})
+}
+
+// The user ends one of two things in the background, and presses twice. Only that one
+// ends, and the program is told, also when it has ended itself before anything else was
+// said. Where nothing may be done for the room, nothing is ended.
+func TestOneOfItsTasksIsEnded(t *testing.T) {
+	each(t, func(t *testing.T, d *desk) {
+		if d.vendor == "pi" {
+			t.Skip("it has nothing in the background")
+		}
+		d.open("background sleep 611\nbackground sleep 612\nsay Off they go.")
+		d.answered("Off they go.")
+		d.until("both to go on", func() bool { return len(d.agent().Tasks) == 2 })
+		one, other := d.agent().Tasks[0], d.agent().Tasks[1]
+		if one.Command != "sleep 611" || !one.CanEnd || one.Started.IsZero() {
+			t.Fatalf("there goes on %+v", one)
+		}
+		for range 2 {
+			if err := d.host.EndTasks(t.Context(), d.room, []int64{one.ID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		d.until("one to end", func() bool { return len(d.agent().Tasks) == 1 })
+		if left := d.agent().Tasks[0]; left.ID != other.ID || left.Ending {
+			t.Errorf("then there goes on %+v", left)
+		}
+		if got := d.Machine.Root("pgrep -u " + d.Machine.User + " -x sleep -a | grep -o 'sleep 61.' | sort | uniq | tr '\\n' ' '"); strings.TrimSpace(got) != "sleep 612" {
+			t.Errorf("there runs %q", got)
+		}
+		if got, err := d.host.Step(t.Context(), one.ID); err != nil || got.State != driver.Stopped {
+			t.Errorf("it is %+v %v", got.State, err)
+		}
+		d.Machine.Root("pkill -KILL -u " + d.Machine.User + " -x 'codex|claude|agy'")
+		d.until("the end of the program", func() bool { return len(d.agent().Tasks) == 0 })
+		d.say("Hello.")
+		d.until("what it is told", func() bool {
+			return strings.Contains(d.talk(), "It: heard: The user ended this while it ran, and it is not to be started again unless they ask for it: `sleep 611` Hello.")
+		})
+
+		d.say("background sleep 613\nsay Again.")
+		d.answered("Again.")
+		d.until("it to go on", func() bool { return len(d.agent().Tasks) == 1 })
+		shut := d.agent().Tasks[0].ID
+		d.Give(d.ID, d.Agent, space.Exclusive)
+		if err := d.host.EndTasks(t.Context(), d.room, []int64{shut}); !errors.Is(err, codingagent.ErrNone) {
+			t.Errorf("in a Space that is an agent's own: %v", err)
+		}
 	})
 }
 

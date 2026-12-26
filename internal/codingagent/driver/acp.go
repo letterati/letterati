@@ -58,6 +58,11 @@ type acpVendor struct {
 	// turn it began by itself, too. When it has nothing to say in between, the
 	// turn is over.
 	Idle string
+	// Stays says of what a command was given that it is meant to go on by itself.
+	Stays func(input json.RawMessage) bool
+	// End is a command for a shell that ends one of its commands, by the name of
+	// the tool call, for the protocol has no way to; empty when there is none.
+	End func(call string) string
 	// Stands is Driver's Look.
 	Stands func(run Run) (Standing, error)
 }
@@ -243,6 +248,9 @@ func (s *acpSession) next() {
 		if len(s.Refusals) > 0 {
 			return // it is about to stop, and is told these first
 		}
+		if len(s.Stops) > 0 && len(s.Ending) == 0 && len(s.Waiting) == 0 {
+			s.prompt("", s.informing(""))
+		}
 		for _, in := range s.Waiting {
 			s.give(in)
 		}
@@ -275,7 +283,7 @@ func (s *acpSession) next() {
 
 func (s *acpSession) give(in Input) {
 	s.Written = append(s.Written, written{Input: in})
-	s.prompt(in.ID, in.Text)
+	s.prompt(in.ID, s.informing(in.Text))
 }
 
 func (s *acpSession) set(what, option, value string) {
@@ -298,6 +306,46 @@ func (s *acpSession) Stop() Result {
 		s.choose(p.Key, "")
 	}
 	s.cancel()
+	return s.take()
+}
+
+func (s *acpSession) Tasks() []Task {
+	var out []Task
+	for _, o := range s.Open {
+		switch {
+		case o.Step.Kind == Agent:
+			out = append(out, Task{o.Turn, o.Step.Key, o.Task != ""})
+		case o.Step.Kind == Command && o.Left:
+			out = append(out, Task{o.Turn, o.Step.Key, s.vendor.End(o.Step.Key) != ""})
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(s.Background)) {
+		out = append(out, Task{s.Background[key].Turn, key, s.vendor.End(key) != ""})
+	}
+	return out
+}
+
+func (s *acpSession) End(key string) Result {
+	o := s.step(key)
+	switch {
+	case s.Lost:
+	case s.Background[key].Turn != "", o != nil && o.Step.Kind == Command:
+		if end := s.vendor.End(key); end != "" {
+			s.ends(key)
+			s.out.Run = append(s.out.Run, end)
+		}
+	case o != nil && o.Step.Kind == Agent && o.Task != "":
+		s.ends(key)
+		for _, p := range slices.Clone(s.Requests) {
+			if p.Agent == key {
+				s.choose(p.Key, "")
+				s.withdraw(p.ID)
+			}
+		}
+		// Nothing tells of its end but that this has arrived.
+		s.write(map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]any{"sessionId": o.Task}})
+		s.call(acpCall{"ended", key}, "_letterati/sign", map[string]any{})
+	}
 	return s.take()
 }
 
@@ -370,11 +418,10 @@ func (s *acpSession) choose(key json.RawMessage, option string) {
 func (s *acpSession) Ended(errors string) Result {
 	s.said()
 	s.gone(errors)
+	s.lost(s.Background)
 	s.Background, s.Calls, s.Used = nil, nil, nil
 	return s.take()
 }
-
-func (s *acpSession) InBackground() int { return len(s.Background) }
 
 func (s *acpSession) Busy() bool {
 	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Background) > 0
@@ -476,6 +523,8 @@ func (s *acpSession) answered(l *acpLine) {
 	switch c.What {
 	case "sign":
 		s.took(c.Value)
+	case "ended":
+		s.end(c.Value, Stopped, nil)
 	case "open":
 		switch {
 		case p == nil:
@@ -603,8 +652,7 @@ func (s *acpSession) over(p *Problem) {
 		case slices.Contains(s.Refused, o.Step.Key): // a subagent's
 			s.end(o.Step.Key, Stopped, nil)
 		case state == Done && o.Step.Kind == Command && o.Step.Parent == "":
-			s.end(o.Step.Key, Done, nil)
-			s.Background[o.Step.Key] = o
+			s.Background[o.Step.Key] = s.leaves(o.Step.Key)
 		}
 	}
 	s.ended(state, p)
@@ -663,7 +711,10 @@ func (s *acpSession) told(l *acpLine) {
 		}
 	case "usage_update":
 		// It comes with every answer of the model's, before the tools that
-		// this uses.
+		// this uses. What was begun before to stay is not waited for.
+		for i, o := range s.Open {
+			s.Open[i].Left = o.Left || o.Step.Parent == "" && s.vendor.Stays(s.Used[o.Step.Key].Input)
+		}
 		if s.Turn != "" && !s.calls("prompt") && !s.Stopping {
 			s.Stirred++
 			s.rests()
@@ -741,6 +792,7 @@ func (s *acpSession) used(u *acpTool, begins bool) {
 		if step.State != Running {
 			delete(s.Background, t.ID)
 			delete(s.Used, t.ID)
+			s.settled(&step)
 			s.tell(Did{o.Turn, step})
 		}
 		return

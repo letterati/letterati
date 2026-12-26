@@ -274,9 +274,10 @@ func split(s string) []string {
 	return parts
 }
 
-// shell runs a command until it ends or ctx does.
-func shell(ctx context.Context, command string) (output string, code int) {
+// shell runs a command until it ends or ctx does, with more in its environment.
+func shell(ctx context.Context, command string, more ...string) (output string, code int) {
 	cmd := exec.CommandContext(ctx, "bash", "-c", command) //nolint:gosec // it is told to
+	cmd.Env = append(os.Environ(), more...)
 	cmd.WaitDelay = 100 * time.Millisecond
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError

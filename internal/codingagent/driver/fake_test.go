@@ -352,6 +352,70 @@ func TestStop(t *testing.T) {
 	})
 }
 
+// One of the things that go on is ended, once and alone, whether a turn runs or not.
+func TestEndOne(t *testing.T) {
+	each(t, func(t *testing.T, h *host) {
+		h.start(h.open)
+		h.turn("background sleep 71\nbackground sleep 72\nsay Off they go.", driver.Settings{Free: true})
+		if h.name == "pi" {
+			if got := h.s.Tasks(); len(got) != 0 {
+				t.Errorf("there goes on %+v", got)
+			}
+			return
+		}
+		is := func(command string) func(driver.Step) bool {
+			return func(s driver.Step) bool { return s.Command == command && s.State != driver.Running }
+		}
+		tasks := h.s.Tasks()
+		if len(tasks) != 2 || !tasks[0].CanEnd || !tasks[1].CanEnd {
+			t.Fatalf("there goes on %+v", tasks)
+		}
+		var key string
+		for _, one := range h.what {
+			if d, ok := one.(driver.Did); ok && is("sleep 71")(d.Step) {
+				key = d.Step.Key
+			}
+		}
+		from := len(h.what)
+		h.do(h.s.End(key))
+		h.do(h.s.End(key))
+		what := h.until("the end of one", from, did(is("sleep 71")))
+		if len(what) != 1 || what[0].(driver.Did).Step.State != driver.Stopped {
+			t.Errorf("there was\n%s", shown(what))
+		}
+		if left := h.s.Tasks(); len(left) != 1 || left[0].Key == key {
+			t.Errorf("then there goes on %+v", left)
+		}
+		if got := h.s.Untold(); len(got) != 1 || got[0] != "`sleep 71`" {
+			t.Errorf("it is to be told of %q", got)
+		}
+		from = len(h.what)
+		h.say("background subagent ask sleep 73\nrun sleep 1\nsay Done.", driver.Settings{})
+		h.until("a request", from, has(any1[driver.Asked]))
+		var agent driver.Task
+		for _, one := range h.s.Tasks() {
+			if did(func(s driver.Step) bool { return s.Kind == driver.Agent && s.Key == one.Key })(h.what[from:]) {
+				agent = one
+			}
+		}
+		if !agent.CanEnd {
+			t.Fatalf("there goes on %+v", h.s.Tasks())
+		}
+		h.do(h.s.End(agent.Key))
+		e, what := h.end(from)
+		want := "heard: STOPPED subagent"
+		if h.name == "claude" {
+			want = "Done." // it tells its model by itself
+		}
+		if e.State != driver.Done || e.Say != want || !did(func(s driver.Step) bool { return s.Key == agent.Key && s.State == driver.Stopped })(what) || !has(any1[driver.Withdrawn])(what) {
+			t.Errorf("ended with %+v after\n%s", e, shown(what))
+		}
+		if left := h.s.Tasks(); len(left) != 1 {
+			t.Errorf("in the end there goes on %+v", left)
+		}
+	})
+}
+
 func TestTold(t *testing.T) {
 	bin, err := fakes()
 	if err != nil {

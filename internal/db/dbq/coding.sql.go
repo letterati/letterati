@@ -140,10 +140,27 @@ func (q *Queries) ClearCodingProblem(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const codingAgentAt = `-- name: CodingAgentAt :one
+SELECT m.coding_agent_id::uuid AS id, COALESCE(place_shut(m.conversation_id), 'gone')::text AS shut
+FROM members m WHERE m.conversation_id = $1 AND m.coding_agent_id IS NOT NULL AND m.left_at IS NULL
+`
+
+type CodingAgentAtRow struct {
+	ID   uuid.UUID
+	Shut string
+}
+
+// The one in a room, and why nothing can be done for that where it works, if so.
+func (q *Queries) CodingAgentAt(ctx context.Context, conversationID uuid.UUID) (CodingAgentAtRow, error) {
+	row := q.db.QueryRow(ctx, codingAgentAt, conversationID)
+	var i CodingAgentAtRow
+	err := row.Scan(&i.ID, &i.Shut)
+	return i, err
+}
+
 const codingAgentsIn = `-- name: CodingAgentsIn :many
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, c.background_commands, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
-    coding_shut(c.id) AS shut, (SELECT count(*) FROM coding_turns t JOIN coding_steps p ON p.turn_id = t.id
-        WHERE t.coding_agent_id = c.id AND p.state = 'running' AND p.kind = 'agent')::integer AS subagents
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
+    coding_shut(c.id) AS shut
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
 WHERE m.conversation_id = ANY($1::uuid[]) AND m.left_at IS NULL
 `
@@ -153,12 +170,10 @@ type CodingAgentsInRow struct {
 	ConversationID uuid.UUID
 	Space          string
 	Shut           string
-	Subagents      int32
 }
 
 // The coding agents in some conversations, for whoever watches those: one at most in
-// each, and how many subagents of it are at work. Those that were taken out are not
-// among them.
+// each. Those that were taken out are not among them.
 func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]CodingAgentsInRow, error) {
 	rows, err := q.db.Query(ctx, codingAgentsIn, ids)
 	if err != nil {
@@ -190,11 +205,9 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 			&i.CodingAgent.Credential,
 			&i.CodingAgent.Own,
 			&i.CodingAgent.Standing,
-			&i.CodingAgent.BackgroundCommands,
 			&i.ConversationID,
 			&i.Space,
 			&i.Shut,
-			&i.Subagents,
 		); err != nil {
 			return nil, err
 		}
@@ -521,6 +534,108 @@ func (q *Queries) CodingStepsBefore(ctx context.Context, arg CodingStepsBeforePa
 	return items, nil
 }
 
+const codingTaskResisted = `-- name: CodingTaskResisted :exec
+UPDATE coding_tasks k SET ending_at = NULL, resisted = true
+FROM coding_steps s WHERE s.id = k.step_id AND k.coding_agent_id = $1 AND s.turn_id = $2 AND s.key = $3
+`
+
+type CodingTaskResistedParams struct {
+	CodingAgentID uuid.UUID
+	TurnID        uuid.UUID
+	Key           string
+}
+
+func (q *Queries) CodingTaskResisted(ctx context.Context, arg CodingTaskResistedParams) error {
+	_, err := q.db.Exec(ctx, codingTaskResisted, arg.CodingAgentID, arg.TurnID, arg.Key)
+	return err
+}
+
+const codingTasksOf = `-- name: CodingTasksOf :many
+SELECT k.coding_agent_id, k.step_id, k.can_end, (k.ending_at IS NOT NULL)::boolean AS ending, k.resisted, s.turn_id, s.brief, s.started_at,
+    COALESCE(p.id, 0)::bigint AS parent_id, COALESCE(p.brief->>'name', '')::text AS by_name
+FROM coding_tasks k JOIN coding_steps s ON s.id = k.step_id
+LEFT JOIN coding_steps p ON p.turn_id = s.turn_id AND p.key = s.parent AND s.parent <> ''
+WHERE k.coding_agent_id = ANY($1::uuid[]) ORDER BY k.step_id
+`
+
+type CodingTasksOfRow struct {
+	CodingAgentID uuid.UUID
+	StepID        int64
+	CanEnd        bool
+	Ending        bool
+	Resisted      bool
+	TurnID        uuid.UUID
+	Brief         []byte
+	StartedAt     time.Time
+	ParentID      int64
+	ByName        string
+}
+
+// What goes on, in the order it began. by_name is the subagent that began it, and
+// parent_id its step.
+func (q *Queries) CodingTasksOf(ctx context.Context, ids []uuid.UUID) ([]CodingTasksOfRow, error) {
+	rows, err := q.db.Query(ctx, codingTasksOf, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingTasksOfRow
+	for rows.Next() {
+		var i CodingTasksOfRow
+		if err := rows.Scan(
+			&i.CodingAgentID,
+			&i.StepID,
+			&i.CanEnd,
+			&i.Ending,
+			&i.Resisted,
+			&i.TurnID,
+			&i.Brief,
+			&i.StartedAt,
+			&i.ParentID,
+			&i.ByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codingTasksToEnd = `-- name: CodingTasksToEnd :many
+SELECT k.step_id, s.turn_id, s.key FROM coding_tasks k JOIN coding_steps s ON s.id = k.step_id
+WHERE k.coding_agent_id = $1 AND k.ending_at IS NOT NULL ORDER BY k.ending_at, k.step_id
+`
+
+type CodingTasksToEndRow struct {
+	StepID int64
+	TurnID uuid.UUID
+	Key    string
+}
+
+// What the user wants ended.
+func (q *Queries) CodingTasksToEnd(ctx context.Context, codingAgentID uuid.UUID) ([]CodingTasksToEndRow, error) {
+	rows, err := q.db.Query(ctx, codingTasksToEnd, codingAgentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingTasksToEndRow
+	for rows.Next() {
+		var i CodingTasksToEndRow
+		if err := rows.Scan(&i.StepID, &i.TurnID, &i.Key); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codingTurns = `-- name: CodingTurns :many
 SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, t.asked_by_user, n.steps, n.files, n.added, n.removed
 FROM coding_turns t
@@ -712,6 +827,26 @@ func (q *Queries) EndCodingSteps(ctx context.Context, arg EndCodingStepsParams) 
 	return result.RowsAffected(), nil
 }
 
+const endCodingTasks = `-- name: EndCodingTasks :execrows
+UPDATE coding_tasks SET ending_at = $1::timestamptz, resisted = false
+WHERE coding_agent_id = $2 AND step_id = ANY($3::bigint[]) AND can_end AND ending_at IS NULL
+`
+
+type EndCodingTasksParams struct {
+	Now           time.Time
+	CodingAgentID uuid.UUID
+	Steps         []int64
+}
+
+// Once, however often it is asked for.
+func (q *Queries) EndCodingTasks(ctx context.Context, arg EndCodingTasksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endCodingTasks, arg.Now, arg.CodingAgentID, arg.Steps)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const endCodingTurn = `-- name: EndCodingTurn :execrows
 UPDATE coding_turns t SET state = $1, problem = $2, ended_at = $3::timestamptz,
     asked_by_user = EXISTS (SELECT FROM members m JOIN persons p ON p.id = m.person_id WHERE m.id = ANY($4::uuid[]) AND p.kind = 'user'),
@@ -845,7 +980,7 @@ func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (
 }
 
 const getCodingAgent = `-- name: GetCodingAgent :one
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, c.background_commands, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL ORDER BY o.joined_at, o.id LIMIT 1), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
@@ -894,7 +1029,6 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.CodingAgent.Credential,
 		&i.CodingAgent.Own,
 		&i.CodingAgent.Standing,
-		&i.CodingAgent.BackgroundCommands,
 		&i.MemberID,
 		&i.ConversationID,
 		&i.Archived,
@@ -1130,6 +1264,39 @@ func (q *Queries) PutCodingStep(ctx context.Context, arg PutCodingStepParams) er
 	return err
 }
 
+const putCodingTasks = `-- name: PutCodingTasks :exec
+WITH goes AS (
+    SELECT s.id, bool_and(g.can_end) AS can_end
+    FROM (SELECT unnest($2::uuid[]) AS turn_id, unnest($3::text[]) AS key, unnest($4::boolean[]) AS can_end) g
+    JOIN coding_steps s ON s.turn_id = g.turn_id AND s.key = g.key
+    JOIN coding_turns t ON t.id = s.turn_id AND t.coding_agent_id = $1
+    GROUP BY s.id
+), over AS (
+    DELETE FROM coding_tasks k WHERE k.coding_agent_id = $1 AND k.step_id NOT IN (SELECT id FROM goes)
+)
+INSERT INTO coding_tasks (step_id, coding_agent_id, can_end) SELECT id, $1, can_end FROM goes
+ON CONFLICT (step_id) DO UPDATE SET can_end = excluded.can_end
+`
+
+type PutCodingTasksParams struct {
+	CodingAgentID uuid.UUID
+	Turns         []uuid.UUID
+	Keys          []string
+	CanEnd        []bool
+}
+
+// All that goes on beside its turns now, by the steps. One that is not there is left
+// out.
+func (q *Queries) PutCodingTasks(ctx context.Context, arg PutCodingTasksParams) error {
+	_, err := q.db.Exec(ctx, putCodingTasks,
+		arg.CodingAgentID,
+		arg.Turns,
+		arg.Keys,
+		arg.CanEnd,
+	)
+	return err
+}
+
 const recentDirectories = `-- name: RecentDirectories :many
 SELECT directory FROM (
     SELECT c.directory, c.created_at FROM coding_agents c WHERE c.space_id = $1::uuid AND NOT c.own
@@ -1187,22 +1354,20 @@ func (q *Queries) RunningTurns(ctx context.Context, codingAgentID uuid.UUID) ([]
 
 const saveCodingAgent = `-- name: SaveCodingAgent :exec
 UPDATE coding_agents SET session_id = $1, process_id = $2, read_offset = $3, state = $4, grants = $5,
-    background_commands = $6,
-    stopping_at = CASE WHEN $7::boolean THEN NULL ELSE stopping_at END,
-    revision = CASE WHEN $8::boolean THEN nextval('coding_revision') ELSE revision END
-WHERE id = $9
+    stopping_at = CASE WHEN $6::boolean THEN NULL ELSE stopping_at END,
+    revision = CASE WHEN $7::boolean THEN nextval('coding_revision') ELSE revision END
+WHERE id = $8
 `
 
 type SaveCodingAgentParams struct {
-	SessionID          string
-	ProcessID          string
-	ReadOffset         int64
-	State              []byte
-	Grants             []byte
-	BackgroundCommands int32
-	Stopped            bool
-	Shown              bool
-	ID                 uuid.UUID
+	SessionID  string
+	ProcessID  string
+	ReadOffset int64
+	State      []byte
+	Grants     []byte
+	Stopped    bool
+	Shown      bool
+	ID         uuid.UUID
 }
 
 // All that only its host changes. shown says that a page has something new.
@@ -1213,7 +1378,6 @@ func (q *Queries) SaveCodingAgent(ctx context.Context, arg SaveCodingAgentParams
 		arg.ReadOffset,
 		arg.State,
 		arg.Grants,
-		arg.BackgroundCommands,
 		arg.Stopped,
 		arg.Shown,
 		arg.ID,

@@ -824,7 +824,7 @@ func TestLookingAtRoomsTakesFewQueries(t *testing.T) {
 	if err != nil || len(found) != 5 || found[all[4]].Turn.At.Text != "holding" {
 		t.Errorf("found %v %v", found, err)
 	}
-	if n := c.n.Load(); n != 4 {
+	if n := c.n.Load(); n != 5 {
 		t.Errorf("%d queries", n)
 	}
 	c.n.Store(0)

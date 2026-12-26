@@ -52,9 +52,8 @@ type Agent struct {
 	driver.Settings
 	// Turn is the one that runs, if one does.
 	Turn *Turn
-	// Subagents are at work, in that turn or after it, and BackgroundCommands go on
-	// though it does not wait for them.
-	Subagents, BackgroundCommands int
+	// Tasks go on beside that turn, or after it, in the order they began.
+	Tasks []Task
 
 	Requests []Request
 	// Stopping says that the user has stopped it and that is not over yet.
@@ -64,6 +63,30 @@ type Agent struct {
 	// Away says that its Space is not connected, and not only stopped until it is
 	// used.
 	Away bool
+}
+
+// Task is a subagent that is at work, or a command that nobody waits for.
+type Task struct {
+	// Shown is its step, in brief. That of a command may be over.
+	Shown
+	Turn uuid.UUID
+	// By is what the subagent is called that began it; empty for the coding agent.
+	By string
+	// CanEnd says that the user can have it ended, Ending that they want that, and
+	// Resisted that it was tried and goes on.
+	CanEnd, Ending, Resisted bool
+}
+
+// UnderWay is how many subagents are at work, and commands nobody waits for.
+func (a *Agent) UnderWay() (subagents, commands int) {
+	for _, t := range a.Tasks {
+		if t.Kind == driver.Agent {
+			subagents++
+		} else {
+			commands++
+		}
+	}
+	return subagents, commands
 }
 
 // Former is one that was taken out of a room.
@@ -169,8 +192,7 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 	out, byID, ids := map[uuid.UUID]*Agent{}, map[uuid.UUID]*Agent{}, make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		c := r.CodingAgent
-		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Own: c.Own, Stopping: c.StoppingAt != nil, Revision: c.Revision,
-			Subagents: int(r.Subagents), BackgroundCommands: int(c.BackgroundCommands)}
+		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Own: c.Own, Stopping: c.StoppingAt != nil, Revision: c.Revision}
 		if c.SpaceID != nil {
 			a.Space, a.Away = *c.SpaceID, !h.Spaces.Connected(*c.SpaceID) && !h.Spaces.Asleep(*c.SpaceID)
 		}
@@ -209,6 +231,18 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 			}
 			at[r.TurnID].At = &s
 		}
+	}
+	tasks, err := q.CodingTasksOf(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("what goes on: %w", err)
+	}
+	for _, r := range tasks {
+		t := Task{Shown: Shown{ID: r.StepID, Parent: r.ParentID, Started: r.StartedAt, Brief: true}, Turn: r.TurnID, By: r.ByName, CanEnd: r.CanEnd, Ending: r.Ending, Resisted: r.Resisted}
+		if err := json.Unmarshal(r.Brief, &t.Step); err != nil {
+			return nil, fmt.Errorf("read step %d: %w", r.StepID, err)
+		}
+		a := byID[r.CodingAgentID]
+		a.Tasks = append(a.Tasks, t)
 	}
 	asked, err := q.WaitingRequests(ctx, ids)
 	if err != nil {

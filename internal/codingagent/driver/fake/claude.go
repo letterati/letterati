@@ -42,7 +42,8 @@ type claude struct {
 type claudeTask struct {
 	id, tool, kind, title string
 	stop                  context.CancelFunc
-	agent                 bool
+	// agent says that it is a subagent, front that the turn waits for it.
+	agent, front bool
 }
 
 type claudeSession struct {
@@ -379,10 +380,11 @@ func (c *claude) asked(id string, raw json.RawMessage) {
 		}
 		answer = obj{"still_queued": []string{}}
 	case "stop_task":
-		for _, t := range slices.Clone(c.tasks) {
-			if t.id == r.Task {
-				t.stop()
-			}
+		i := slices.IndexFunc(c.tasks, func(t *claudeTask) bool { return t.id == r.Task })
+		if i < 0 {
+			refused = "No task found with ID: " + r.Task
+		} else {
+			c.tasks[i].stop()
 		}
 	default:
 		refused = "Unsupported control request subtype: " + r.Subtype
@@ -481,8 +483,18 @@ func (c *claude) allow(a *agent, id, name string, input obj, rule string) (ok bo
 			} `json:"rules"`
 		} `json:"updatedPermissions"`
 	}
-	raw, ok := <-ch
-	if !ok || json.Unmarshal(raw, &got) != nil {
+	var raw json.RawMessage
+	select {
+	case raw = <-ch:
+	case <-a.ctx.Done():
+		c.mu.Lock()
+		if c.waiting[asked] != nil {
+			c.put(obj{"type": "control_cancel_request", "request_id": asked})
+			delete(c.waiting, asked)
+		}
+		c.mu.Unlock()
+	}
+	if json.Unmarshal(raw, &got) != nil {
 		return false, ""
 	}
 	c.mu.Lock()
@@ -554,7 +566,9 @@ func (c *claude) begin(t *claudeTask) context.Context {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.tasks = append(c.tasks, t)
-	c.listed()
+	if !t.front {
+		c.listed()
+	}
 	return ctx
 }
 
@@ -562,7 +576,9 @@ func (c *claude) begin(t *claudeTask) context.Context {
 func (c *claude) listed() {
 	all := []obj{}
 	for _, t := range c.tasks {
-		all = append(all, obj{"task_id": t.id, "task_type": t.kind, "description": t.title})
+		if !t.front {
+			all = append(all, obj{"task_id": t.id, "task_type": t.kind, "description": t.title})
+		}
 	}
 	c.system("background_tasks_changed", obj{"tasks": all})
 }
@@ -693,13 +709,10 @@ func (c *claude) plan(a *agent, items []item) {
 }
 
 func (c *claude) subagent(a *agent, steps []string, background bool) {
-	t := &claudeTask{id: named("a"), kind: "local_agent", title: "subagent", agent: true}
+	t := &claudeTask{id: named("a"), kind: "local_agent", title: "subagent", agent: true, front: !background}
 	prompt := strings.Join(steps, "\n")
 	t.tool = c.use(a, "Agent", obj{"description": t.title, "prompt": prompt, "subagent_type": "general-purpose", "run_in_background": background})
-	sub := &agent{id: t.id, tool: t.tool, ctx: a.ctx}
-	if background {
-		sub.ctx = c.begin(t)
-	}
+	sub := &agent{id: t.id, tool: t.tool, ctx: c.begin(t)}
 	c.system("task_started", obj{"task_id": t.id, "tool_use_id": t.tool, "description": t.title, "is_backgrounded": background, "task_type": t.kind, "prompt": prompt})
 	if background {
 		c.gave(a, t.tool, "Async agent launched successfully.", false, obj{"isAsync": true, "status": "async_launched", "agentId": t.id}, nil)
@@ -713,7 +726,11 @@ func (c *claude) subagent(a *agent, steps []string, background bool) {
 		}()
 		return
 	}
+	defer context.AfterFunc(a.ctx, t.stop)()
 	play(c, sub, steps, none)
+	c.mu.Lock()
+	c.tasks = slices.DeleteFunc(c.tasks, func(o *claudeTask) bool { return o == t })
+	c.mu.Unlock()
 	status := "completed"
 	if sub.ctx.Err() != nil {
 		status = "stopped"

@@ -264,6 +264,17 @@ func (s *codingAgentService) Answer(ctx context.Context, req *connect.Request[le
 	return connect.NewResponse(&letterativ1.AnswerResponse{}), nil
 }
 
+func (s *codingAgentService) EndCodingTasks(ctx context.Context, req *connect.Request[letterativ1.EndCodingTasksRequest]) (*connect.Response[letterativ1.EndCodingTasksResponse], error) {
+	room, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Coding.EndTasks(ctx, room[0], req.Msg.GetStepIds()); err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.EndCodingTasksResponse{}), nil
+}
+
 func codingAgent(a *codingagent.Agent) *letterativ1.CodingAgent {
 	out := &letterativ1.CodingAgent{
 		Id: a.ID.String(), Vendor: vendors[a.Vendor], SpaceName: a.SpaceName, Directory: a.Directory, Settings: codingSettings(a.Settings),
@@ -277,6 +288,10 @@ func codingAgent(a *codingagent.Agent) *letterativ1.CodingAgent {
 	}
 	for i := range a.Requests {
 		out.Requests = append(out.Requests, codingRequest(&a.Requests[i]))
+	}
+	for i := range a.Tasks {
+		t := &a.Tasks[i]
+		out.Tasks = append(out.Tasks, &letterativ1.CodingTask{Step: codingStep(&t.Shown), TurnId: t.Turn.String(), By: t.By, CanEnd: t.CanEnd, Ending: t.Ending, Resisted: t.Resisted})
 	}
 	return out
 }

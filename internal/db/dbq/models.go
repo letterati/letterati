@@ -67,28 +67,27 @@ type ChatgptClient struct {
 }
 
 type CodingAgent struct {
-	ID                 uuid.UUID
-	Vendor             string
-	SpaceID            *uuid.UUID
-	SpaceName          string
-	Directory          string
-	Model              string
-	Effort             string
-	Permission         string
-	Language           string
-	Grants             []byte
-	SessionID          string
-	ProcessID          string
-	ReadOffset         int64
-	State              []byte
-	Problem            []byte
-	StoppingAt         *time.Time
-	Revision           int64
-	CreatedAt          time.Time
-	Credential         uuid.UUID
-	Own                bool
-	Standing           []byte
-	BackgroundCommands int32
+	ID         uuid.UUID
+	Vendor     string
+	SpaceID    *uuid.UUID
+	SpaceName  string
+	Directory  string
+	Model      string
+	Effort     string
+	Permission string
+	Language   string
+	Grants     []byte
+	SessionID  string
+	ProcessID  string
+	ReadOffset int64
+	State      []byte
+	Problem    []byte
+	StoppingAt *time.Time
+	Revision   int64
+	CreatedAt  time.Time
+	Credential uuid.UUID
+	Own        bool
+	Standing   []byte
 }
 
 type CodingRequest struct {
@@ -114,6 +113,14 @@ type CodingStep struct {
 	StartedAt time.Time
 	EndedAt   *time.Time
 	Revision  int64
+}
+
+type CodingTask struct {
+	StepID        int64
+	CodingAgentID uuid.UUID
+	CanEnd        bool
+	EndingAt      *time.Time
+	Resisted      bool
 }
 
 type CodingTurn struct {

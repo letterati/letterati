@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -99,9 +100,7 @@ type codexSession struct {
 	// Late says that it takes no more.
 	Running, First string
 	Late           bool
-	// Stops is what the user ended, for the model to know.
-	Stops []string
-	// Kill are the commands that are to end, by their steps.
+	// Kill are the commands that end with the turn, by their steps.
 	Kill   []string
 	Grants []codexGrant
 
@@ -268,12 +267,7 @@ func (s *codexSession) next() {
 	}
 	in := s.Waiting[0]
 	s.Waiting = s.Waiting[1:]
-	text := in.Text
-	if len(s.Stops) > 0 {
-		text = phrase(s.Phrases.Stopped, strings.Join(s.Stops, ", ")) + "\n\n" + text
-		s.Stops = nil
-	}
-	with["clientUserMessageId"], with["input"] = in.ID, codexInput(text, in.Pictures)
+	with["clientUserMessageId"], with["input"] = in.ID, codexInput(s.informing(in.Text), in.Pictures)
 	s.Written = append(s.Written, written{Input: in})
 	s.First = in.ID
 	s.call(codexCall{What: "turn"}, "turn/start", with)
@@ -292,9 +286,24 @@ func codexInput(text string, pictures []string) []any {
 }
 
 func (s *codexSession) steer(id, text string, pictures []string) {
-	s.call(codexCall{"steer", id}, "turn/steer", map[string]any{
+	s.into(codexCall{"steer", id}, id, text, pictures)
+}
+
+// into says something in the turn that runs.
+func (s *codexSession) into(c codexCall, id, text string, pictures []string) {
+	s.call(c, "turn/steer", map[string]any{
 		"threadId": s.Name, "expectedTurnId": s.Running, "clientUserMessageId": id, "input": codexInput(text, pictures),
 	})
+}
+
+// inform tells the turn that runs what the user ended. The model would begin it again,
+// for all it learns by itself is that it is over.
+func (s *codexSession) inform() {
+	if len(s.Stops) == 0 || len(s.Ending) > 0 || s.Turn == "" || s.Stopping || s.Late {
+		return
+	}
+	c := codexCall{"inform", strings.Join(s.Stops, ", ")}
+	s.into(c, s.id(), s.informing(""), nil)
 }
 
 func (s *codexSession) Settle(st Settings) Result {
@@ -312,9 +321,8 @@ func (s *codexSession) Stop() Result {
 	if s.Turn != "" {
 		s.Stopping = true
 		if key := s.awaited(); key != "" {
-			o := s.step(key)
 			s.Kill = append(s.Kill, key)
-			s.Stops = append(s.Stops, "`"+cmp.Or(o.Step.Command, o.Step.Detail)+"`")
+			s.stopped(s.step(key).Step)
 			list = append(list, s.Name)
 		}
 		s.interrupt(s.Name, s.Running)
@@ -326,18 +334,101 @@ func (s *codexSession) Stop() Result {
 		}
 		a.Stopping = true
 		s.Agents[id] = a
-		s.Stops = append(s.Stops, cmp.Or(a.Name, "subagent"))
+		s.stopped(Step{Kind: Agent, Name: a.Name})
 		s.interrupt(id, a.Running)
 		list = append(list, id)
 	}
 	for _, id := range list {
-		s.call(codexCall{"commands", id}, "thread/backgroundTerminals/list", map[string]any{"threadId": id})
+		s.commands(codexCall{"commands", id}, id)
 	}
 	return s.take()
 }
 
 func (s *codexSession) interrupt(thread, turn string) {
-	s.call(codexCall{What: "interrupt"}, "turn/interrupt", map[string]any{"threadId": thread, "turnId": turn})
+	s.call(codexCall{"interrupt", thread}, "turn/interrupt", map[string]any{"threadId": thread, "turnId": turn})
+}
+
+// commands asks for those of a thread that run.
+func (s *codexSession) commands(c codexCall, thread string) {
+	s.call(c, "thread/backgroundTerminals/list", map[string]any{"threadId": thread})
+}
+
+func (s *codexSession) Tasks() []Task {
+	var out []Task
+	awaited := s.awaited()
+	for _, o := range s.Open {
+		switch key := o.Step.Key; {
+		case o.Step.Kind == Agent:
+			out = append(out, Task{o.Turn, key, s.Agents[key].Running != ""})
+		case o.command() && o.Left && key != awaited:
+			out = append(out, Task{o.Turn, key, true})
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(s.Background)) {
+		out = append(out, Task{s.Background[key].Turn, key, true})
+	}
+	return out
+}
+
+// task is one of Tasks, if there is one.
+func (s *codexSession) task(key string) (open, bool) {
+	if o := s.step(key); o != nil {
+		return *o, true
+	}
+	o, ok := s.Background[key]
+	return o, ok
+}
+
+// End ends a subagent with its commands and all those that it began.
+func (s *codexSession) End(key string) Result {
+	o, ok := s.task(key)
+	if !ok || s.Lost {
+		return Result{}
+	}
+	if o.Step.Kind != Agent {
+		s.ends(key)
+		s.commands(codexCall{"one", key}, cmp.Or(o.Step.Parent, s.Name))
+		return s.take()
+	}
+	if s.Agents[key].Running == "" {
+		return Result{}
+	}
+	s.ends(key)
+	for _, id := range s.threads() {
+		if !s.within(id, key) {
+			continue
+		}
+		if a := s.Agents[id]; a.Running != "" {
+			a.Stopping = true
+			s.Agents[id] = a
+			s.interrupt(id, a.Running)
+		}
+		s.commands(codexCall{"commands", id}, id)
+	}
+	return s.take()
+}
+
+// within says whether a subagent is another, or was begun by it or below it.
+func (s *codexSession) within(thread, other string) bool {
+	for range s.Agents {
+		if thread == other {
+			return true
+		}
+		thread = s.Agents[thread].Parent
+	}
+	return false
+}
+
+// vanished ends a command that Codex does not know to run.
+func (s *codexSession) vanished(key string) {
+	if o, ok := s.Background[key]; ok {
+		delete(s.Background, key)
+		o.Step.State = Stopped
+		s.settled(&o.Step)
+		s.tell(Did{o.Turn, o.Step})
+		return
+	}
+	s.end(key, Stopped, nil)
 }
 
 // threads are the subagents' in an order that is always the same.
@@ -444,11 +535,10 @@ func (s *codexSession) reply(key json.RawMessage, result any) {
 
 func (s *codexSession) Ended(errors string) Result {
 	s.gone(errors)
+	s.lost(s.Background)
 	s.Background, s.Agents, s.Calls, s.Running = nil, nil, nil, ""
 	return s.take()
 }
-
-func (s *codexSession) InBackground() int { return len(s.Background) }
 
 func (s *codexSession) Busy() bool {
 	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Background) > 0
@@ -558,6 +648,7 @@ func (s *codexSession) Line(line []byte) Result {
 			s.asked(agent, &l, line)
 		}
 	}
+	s.inform()
 	return s.take()
 }
 
@@ -617,11 +708,17 @@ func (s *codexSession) answered(l *codexLine) {
 				}
 			}
 		}
-	case "commands":
-		var commands []struct {
-			Item    string `json:"itemId"`
-			Process string `json:"processId"`
+	case "one":
+		var commands []codexTerminal
+		_ = understood(r.Data, &commands)
+		i := slices.IndexFunc(commands, func(one codexTerminal) bool { return one.Item == c.Value })
+		if i < 0 {
+			s.vanished(c.Value)
+		} else if o, ok := s.task(c.Value); ok {
+			s.call(codexCall{"end", c.Value}, "thread/backgroundTerminals/terminate", map[string]any{"threadId": cmp.Or(o.Step.Parent, s.Name), "processId": commands[i].Process})
 		}
+	case "commands":
+		var commands []codexTerminal
 		_ = understood(r.Data, &commands)
 		kill := s.Kill
 		if c.Value == s.Name {
@@ -634,6 +731,12 @@ func (s *codexSession) answered(l *codexLine) {
 		}
 	}
 	s.next()
+}
+
+// codexTerminal is a command that runs.
+type codexTerminal struct {
+	Item    string `json:"itemId"`
+	Process string `json:"processId"`
 }
 
 // failed is what follows when it cannot do what it was asked for.
@@ -661,6 +764,18 @@ func (s *codexSession) failed(c codexCall, why string) {
 			s.Waiting = append(s.Waiting, s.Written[i].Input)
 			s.Written = slices.Delete(s.Written, i, i+1)
 			s.Late = s.Turn != ""
+		}
+	case "inform":
+		s.Stops, s.Late = append([]string{c.Value}, s.Stops...), s.Turn != ""
+	case "interrupt":
+		if a, ok := s.Agents[c.Value]; ok {
+			a.Stopping = false
+			s.Agents[c.Value] = a
+		}
+		fallthrough
+	case "one", "end":
+		if o, ok := s.task(c.Value); ok {
+			s.resisted(o)
 		}
 	}
 }
@@ -761,8 +876,7 @@ func (s *codexSession) leave(agent string) {
 		case slices.Contains(s.Kill, o.Step.Key):
 			s.end(o.Step.Key, Stopped, nil)
 		default:
-			s.end(o.Step.Key, Done, nil)
-			s.Background[o.Step.Key] = o
+			s.Background[o.Step.Key] = s.leaves(o.Step.Key)
 		}
 	}
 }
@@ -893,6 +1007,7 @@ func (s *codexSession) item(agent string, it *codexItem, over bool) {
 	step.Key, step.Parent = it.ID, agent
 	if o, ok := s.Background[it.ID]; ok && over {
 		delete(s.Background, it.ID)
+		s.settled(&step)
 		s.tell(Did{o.Turn, step})
 		return
 	}

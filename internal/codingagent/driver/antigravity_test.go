@@ -223,6 +223,27 @@ Did {"Turn":"#5","Step":{"key":"s2:A","parent":"S","kind":"command","state":"sto
 Did {"Turn":"#5","Step":{"key":"S","kind":"agent","state":"unanswered","name":"Looker","text":"Look."}}
 TurnEnded {"Turn":"#5","State":"done","Say":"","Problem":null}
 `},
+		"one of several is ended": {agyReady(
+			agyUses(agyRuns("call_a", "serve", `,"IsDaemon":true`)), agyUsage,
+			agyUses(`"toolCallId":"S","name":"invoke_subagent","kind":"other","title":"Run it","rawInput":{"Role":"Looker","TypeName":"self","Prompt":"Look."}`),
+			agyAsks("1", agyRuns("s2:call_b", "make", ""), agyBoth),
+			"# from here",
+			endOne("call_a"),
+			agyUsed("failed", agyRuns("call_a", "serve", `,"IsDaemon":true`), agyExit(-1, "Command was terminated by signal or canceled.")),
+			endOne("S"),
+			`{"jsonrpc":"2.0","error":{"code":-32601,"message":"Method not found"},"id":"<_letterati/sign>"}`,
+		), `
+$ a command
+Did {"Turn":"#5","Step":{"key":"call_a","kind":"command","state":"stopped","command":"serve"}}
+> {"id":"1","jsonrpc":"2.0","result":{"outcome":{"outcome":"cancelled"}}}
+> {"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"s2"}}
+> {"id":"#7","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
+Withdrawn {"Request":"#6"}
+> {"id":"#8","jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"text":"STOPPED 'serve', Looker","type":"text"}],"sessionId":"s1"}}
+> {"id":"#9","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
+Did {"Turn":"#5","Step":{"key":"s2:call_b","parent":"S","kind":"command","state":"stopped","command":"make"}}
+Did {"Turn":"#5","Step":{"key":"S","kind":"agent","state":"stopped","name":"Looker","text":"Look."}}
+`},
 		// An answer that is quicker than the sign is no less of an answer.
 		"quick": {agyReady(
 			agySays("step-1", "Done."), agyUsage, agyRest,

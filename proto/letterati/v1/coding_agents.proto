@@ -46,6 +46,10 @@ service CodingAgentService {
   // Answer decides a request. It fails with FailedPrecondition when the
   // request does not wait any more.
   rpc Answer(AnswerRequest) returns (AnswerResponse);
+  // EndCodingTasks ends some of CodingAgent.tasks and nothing else, whether a turn runs
+  // or not. What has ended by now, or is ending, is left alone. That they are gone from
+  // there tells of the end.
+  rpc EndCodingTasks(EndCodingTasksRequest) returns (EndCodingTasksResponse);
 }
 
 enum CodingVendor {
@@ -201,7 +205,33 @@ message CodingAgent {
   // An agent brought it into its own Space. It works while that agent is in the
   // room and has the Space to itself, and the user cannot change settings.free.
   bool own = 13;
+  // What goes on beside that turn, or after it, in the order it began.
+  repeated CodingTask tasks = 14;
 }
+
+// CodingTask is a subagent that is at work, or a command that nobody waits for.
+message CodingTask {
+  // As in a list. The step of a command may be over: its turn does not wait.
+  CodingStep step = 1;
+  string turn_id = 2;
+  // What the subagent is called that began it; empty when that is the coding agent
+  // itself, or has no name.
+  string by = 3;
+  // It can be ended by itself. Not every program lets that be done with everything.
+  bool can_end = 4;
+  // The user wants it ended, and it has not yet.
+  bool ending = 5;
+  // It could not be ended.
+  bool resisted = 6;
+}
+
+message EndCodingTasksRequest {
+  string room_id = 1;
+  // CodingTask.step.id.
+  repeated int64 step_ids = 2;
+}
+
+message EndCodingTasksResponse {}
 
 // FormerCodingAgent is one that was taken out of a room. What it said and did there
 // can still be read; it never works again.
