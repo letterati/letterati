@@ -369,7 +369,7 @@
   "room_invite": "Invite",
   "room_invite_name": "Invite {name}",
   "room_archive": "Archive",
-  "room_archive_note": "Everybody stops, and the room leaves the list. It comes back when you say something there.",
+  "room_archive_note": "Everybody stops, and the room moves to the archived rooms.",
   "room_archived": "Archived rooms",
   "room_archived_none": "No room is archived.",
   "room_choose": "Who do you want to talk to?",
@@ -741,7 +741,7 @@
   "coding_full": "Nobody else can come: with {name} here there is room for one agent only.",
   "coding_only_one": "A room has one coding agent at most.",
   "coding_no_room": "No coding agent can come here, because there is more than one agent.",
-  "coding_archived": "A coding agent can come once you have said something here again.",
+  "coding_archived": "Unarchive the room before inviting a coding agent.",
   "coding_own": "This is {agent}’s own Space.",
   "coding_own_free": "This is {agent}’s own Space. Nothing {name} does there needs your approval.",
   "coding_free_not_there": "Not possible on that machine.",
@@ -752,7 +752,7 @@
   "coding_taken_do": "Give it to that agent alone again, then say something.",
   "coding_other": "{name} couldn’t go on.",
   "coding_where": "Where the room works",
-  "coding_archive_note": "The work here stops, and everything it runs in the background ends. The room comes back when you say something there.",
+  "coding_archive_note": "The work here stops, everything it runs in the background ends, and the room moves to the archived rooms.",
   "ask_command": "Run this command?",
   "ask_files": [
     {
@@ -1357,5 +1357,21 @@
     }
   ],
   "archive_stop": "Stop and archive",
-  "archive_not": "Keep it"
+  "archive_not": "Keep it",
+  "room_unarchive": "Unarchive",
+  "room_unarchive_name": "Unarchive “{topic}”",
+  "archived_search": "Search topics, directories and Spaces",
+  "archived_clear": "Clear",
+  "archived_everywhere": "All",
+  "archived_not_found": "No archived room matches.",
+  "archived_elsewhere": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} in another directory",
+        "n=other": "{count} in other directories"
+      }
+    }
+  ]
 }

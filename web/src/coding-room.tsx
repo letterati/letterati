@@ -21,7 +21,7 @@ import { useTurns } from "@/lib/turns"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
 import { Present } from "@/present"
-import { doingOf, faces, nudges, Rests, useMembers } from "@/room"
+import { backOf, doingOf, faces, nudges, Rests, useMembers } from "@/room"
 import { type Room as Place, Sentence, Turn } from "@/turn"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
@@ -127,6 +127,7 @@ export function CodingRoom({
       <Conversation
         id={id}
         name={topic}
+        back={backOf(archived)}
         unread={room.unread}
         draft={writes ? `rooms/${id}` : undefined}
         who={anybody}
@@ -146,7 +147,7 @@ export function CodingRoom({
             <PaneButton pane={pane} />
           </>
         }
-        status={several || !coding ? status : archived && m.room_is_archived()}
+        status={(archived || several || !coding) && status}
         trouble={
           <>
             <Stuck of={stuck} />

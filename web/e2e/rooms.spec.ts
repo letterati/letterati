@@ -244,5 +244,18 @@ test("a room is stopped, archived, and comes back with the next word", async ({ 
   await expect(page.getByText("Archived. It comes back")).toBeHidden()
   await row(page, "Archived rooms").click()
   await expect(page.getByText("No room is archived.")).toBeVisible()
+
+  // Put back from the page of the archived ones, where one stays.
+  await side(page).getByRole("link", { name: "Sunday" }).hover()
+  await side(page).getByRole("button", { name: "Archive “Sunday”" }).click()
+  await page.getByRole("textbox", { name: "Search topics" }).fill("sun")
+  const found = page.getByRole("main").getByRole("link", { name: "Sunday" })
+  await found.click()
+  await page.getByRole("link", { name: "Back" }).click()
+  await expect(page.getByRole("textbox", { name: "Search topics" })).toHaveValue("sun")
+  await found.hover()
+  await page.getByRole("button", { name: "Unarchive “Sunday”" }).click()
+  await expect(row(page, "Sunday")).toBeVisible()
+  await expect(found).toHaveCount(0)
   close()
 })
