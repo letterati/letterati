@@ -493,10 +493,15 @@ func TestTwoAgentsShareWhatIsKnown(t *testing.T) {
 		t.Errorf("told %s", got)
 	}
 	l.plays(map[string][]reply{one.Model: {rests, rests}})
+	l.stop() // so that both wake at once, each for all that was said
 	room := rooms.Opening{ID: uuid.New(), With: []uuid.UUID{ferney, ada.Agent}, Text: "Are you both there?"}
 	if err := rooms.New(l.pool, l.clock, l.bell).Open(t.Context(), room); err != nil {
 		t.Fatal(err)
 	}
+	if err := l.agents.Say(t.Context(), agents.Said{Conversation: room.ID, ID: uuid.New(), Text: "Both of you.", TZ: "Asia/Shanghai", All: true}); err != nil {
+		t.Fatal(err)
+	}
+	l.run()
 	l.until("both have looked", func() bool { l.clock.Advance(100 * time.Millisecond); return l.count(unhandled) == 0 })
 	l.rested()
 	l.wereAsked(one, one)

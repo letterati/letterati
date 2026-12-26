@@ -4,6 +4,7 @@ import { m } from "@/paraglide/messages"
 import type { Event, Message } from "@rpc/letterati/v1/conversations_pb"
 
 import { isKept, type Kept, keptOf } from "./files"
+import { type Quote, quoteOf } from "./quote"
 
 /** Something the user said that the core has not shown yet. */
 export interface Sent {
@@ -15,6 +16,8 @@ export interface Sent {
   to: string[]
   /** It is for everybody. */
   toAll: boolean
+  /** The line of a file it is about. */
+  quote?: Quote
   at: number
   failed: boolean
   /** It never will be sent: the core has a file of it no more. */
@@ -40,6 +43,7 @@ export function readOutbox(kept: string | null): Sent[] {
               files: Array.isArray(s.files) ? s.files.filter(isKept) : [],
               to: Array.isArray(s.to) ? s.to.filter((id) => typeof id === "string") : [],
               toAll: s.toAll === true,
+              quote: quoteOf(s.quote),
               at: s.at,
               failed: true,
             },
@@ -64,6 +68,8 @@ export interface Line {
    * something else that happened: nobody said it, and it is only noted. */
   text?: string
   files: Kept[]
+  /** The line of a file it is about. */
+  quote?: Quote
   /** Whom it is for, by their ids. */
   to: string[]
   toAll: boolean
@@ -114,6 +120,7 @@ function bare(event: Event): Bare | undefined {
     event,
     text: said,
     files,
+    quote: body.case === "message" ? body.value.quote : undefined,
     to: body.case === "message" ? body.value.to : [],
     toAll: body.case === "message" && body.value.toAll,
     toUser: body.case === "message" && body.value.toUser,
@@ -133,6 +140,7 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       sent: s,
       text: s.text,
       files: s.files,
+      quote: s.quote,
       to: s.to,
       toAll: s.toAll,
       toUser: false,

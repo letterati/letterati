@@ -53,6 +53,7 @@ import {
   type Wake,
   WakeState,
 } from "@rpc/letterati/v1/timeline_pb"
+import { Quoted } from "@/quoted"
 import { Button } from "@/ui/button"
 import {
   DropdownMenu,
@@ -578,7 +579,7 @@ const pickHeard: Pick = ({ body }) => (body.case === "heard" ? body.value.text :
 /** What somebody wrote stands there. What the core told is for the agent, and long:
  * it is folded, and needs no name where the wake has it already. */
 function Heard({ entry, of }: Shown<TimelineHeard>) {
-  const { what, by, text, files, via, whisper } = of
+  const { what, by, text, files, via, whisper, quote } = of
   const { why: title } = use(Around)
   if (what !== Occasion.MESSAGE && what !== Occasion.LETTER)
     return (
@@ -598,6 +599,7 @@ function Heard({ entry, of }: Shown<TimelineHeard>) {
           {via && <span>{platformName(via)}</span>}
           <Time of={entry} />
         </p>
+        {quote && <Quoted of={quote} className="my-1" />}
         {spoken && <Files files={kept} />}
         <Words of={text} id={entry.id} className="ui" pick={pickHeard} />
         {!spoken && <Files files={kept} />}
