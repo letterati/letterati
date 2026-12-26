@@ -74,6 +74,12 @@ const (
 	// DaemonServiceAnswerCallProcedure is the fully-qualified name of the DaemonService's AnswerCall
 	// RPC.
 	DaemonServiceAnswerCallProcedure = "/letterati.space.v1.DaemonService/AnswerCall"
+	// DaemonServiceFollowEventsProcedure is the fully-qualified name of the DaemonService's
+	// FollowEvents RPC.
+	DaemonServiceFollowEventsProcedure = "/letterati.space.v1.DaemonService/FollowEvents"
+	// DaemonServiceSettleEventProcedure is the fully-qualified name of the DaemonService's SettleEvent
+	// RPC.
+	DaemonServiceSettleEventProcedure = "/letterati.space.v1.DaemonService/SettleEvent"
 	// DaemonServiceLookAtProjectProcedure is the fully-qualified name of the DaemonService's
 	// LookAtProject RPC.
 	DaemonServiceLookAtProjectProcedure = "/letterati.space.v1.DaemonService/LookAtProject"
@@ -124,10 +130,20 @@ type DaemonServiceClient interface {
 	// TakeCalls sends the calls of tools that programs make there through
 	// `letterati-spaced mcp`, as they come, for as long as the core listens. Only
 	// the latest stream gets any, and first those that an earlier one was sent
-	// and that have no answer yet.
+	// and that have no answer yet. It also sends what the command `letterati`
+	// asks for, but each of that once at most: when the stream ends before there
+	// is an answer, nobody knows what came of it.
 	TakeCalls(context.Context, *connect.Request[v1.TakeCallsRequest]) (*connect.ServerStreamForClient[v1.TakeCallsResponse], error)
 	// AnswerCall answers one. A call that nobody waits for any more is no error.
 	AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error)
+	// FollowEvents sends the events that programs there left with
+	// `letterati event`, the oldest first, and then each as it comes, for as long as
+	// the core listens. They lie there as files, and one that SettleEvent has not
+	// named comes again with the next stream.
+	FollowEvents(context.Context, *connect.Request[v1.FollowEventsRequest]) (*connect.ServerStreamForClient[v1.FollowEventsResponse], error)
+	// SettleEvent removes an event that the core has written down, or refuses. One
+	// that is not there is no error.
+	SettleEvent(context.Context, *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error)
 	// The rest is what is looked at of a project: the directory somebody works in,
 	// and the same place in the other worktrees of the repository that it is in.
 	// Nothing outside of them is told but for one file by its name (edited), no link is followed, and nothing is written there. A path within one is
@@ -236,6 +252,18 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("AnswerCall")),
 			connect.WithClientOptions(opts...),
 		),
+		followEvents: connect.NewClient[v1.FollowEventsRequest, v1.FollowEventsResponse](
+			httpClient,
+			baseURL+DaemonServiceFollowEventsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("FollowEvents")),
+			connect.WithClientOptions(opts...),
+		),
+		settleEvent: connect.NewClient[v1.SettleEventRequest, v1.SettleEventResponse](
+			httpClient,
+			baseURL+DaemonServiceSettleEventProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SettleEvent")),
+			connect.WithClientOptions(opts...),
+		),
 		lookAtProject: connect.NewClient[v1.LookAtProjectRequest, v1.LookAtProjectResponse](
 			httpClient,
 			baseURL+DaemonServiceLookAtProjectProcedure,
@@ -285,6 +313,8 @@ type daemonServiceClient struct {
 	writeFile        *connect.Client[v1.WriteFileRequest, v1.WriteFileResponse]
 	takeCalls        *connect.Client[v1.TakeCallsRequest, v1.TakeCallsResponse]
 	answerCall       *connect.Client[v1.AnswerCallRequest, v1.AnswerCallResponse]
+	followEvents     *connect.Client[v1.FollowEventsRequest, v1.FollowEventsResponse]
+	settleEvent      *connect.Client[v1.SettleEventRequest, v1.SettleEventResponse]
 	lookAtProject    *connect.Client[v1.LookAtProjectRequest, v1.LookAtProjectResponse]
 	listChanges      *connect.Client[v1.ListChangesRequest, v1.ListChangesResponse]
 	getChange        *connect.Client[v1.GetChangeRequest, v1.GetChangeResponse]
@@ -362,6 +392,16 @@ func (c *daemonServiceClient) AnswerCall(ctx context.Context, req *connect.Reque
 	return c.answerCall.CallUnary(ctx, req)
 }
 
+// FollowEvents calls letterati.space.v1.DaemonService.FollowEvents.
+func (c *daemonServiceClient) FollowEvents(ctx context.Context, req *connect.Request[v1.FollowEventsRequest]) (*connect.ServerStreamForClient[v1.FollowEventsResponse], error) {
+	return c.followEvents.CallServerStream(ctx, req)
+}
+
+// SettleEvent calls letterati.space.v1.DaemonService.SettleEvent.
+func (c *daemonServiceClient) SettleEvent(ctx context.Context, req *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error) {
+	return c.settleEvent.CallUnary(ctx, req)
+}
+
 // LookAtProject calls letterati.space.v1.DaemonService.LookAtProject.
 func (c *daemonServiceClient) LookAtProject(ctx context.Context, req *connect.Request[v1.LookAtProjectRequest]) (*connect.Response[v1.LookAtProjectResponse], error) {
 	return c.lookAtProject.CallUnary(ctx, req)
@@ -421,10 +461,20 @@ type DaemonServiceHandler interface {
 	// TakeCalls sends the calls of tools that programs make there through
 	// `letterati-spaced mcp`, as they come, for as long as the core listens. Only
 	// the latest stream gets any, and first those that an earlier one was sent
-	// and that have no answer yet.
+	// and that have no answer yet. It also sends what the command `letterati`
+	// asks for, but each of that once at most: when the stream ends before there
+	// is an answer, nobody knows what came of it.
 	TakeCalls(context.Context, *connect.Request[v1.TakeCallsRequest], *connect.ServerStream[v1.TakeCallsResponse]) error
 	// AnswerCall answers one. A call that nobody waits for any more is no error.
 	AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error)
+	// FollowEvents sends the events that programs there left with
+	// `letterati event`, the oldest first, and then each as it comes, for as long as
+	// the core listens. They lie there as files, and one that SettleEvent has not
+	// named comes again with the next stream.
+	FollowEvents(context.Context, *connect.Request[v1.FollowEventsRequest], *connect.ServerStream[v1.FollowEventsResponse]) error
+	// SettleEvent removes an event that the core has written down, or refuses. One
+	// that is not there is no error.
+	SettleEvent(context.Context, *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error)
 	// The rest is what is looked at of a project: the directory somebody works in,
 	// and the same place in the other worktrees of the repository that it is in.
 	// Nothing outside of them is told but for one file by its name (edited), no link is followed, and nothing is written there. A path within one is
@@ -529,6 +579,18 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("AnswerCall")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceFollowEventsHandler := connect.NewServerStreamHandler(
+		DaemonServiceFollowEventsProcedure,
+		svc.FollowEvents,
+		connect.WithSchema(daemonServiceMethods.ByName("FollowEvents")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSettleEventHandler := connect.NewUnaryHandler(
+		DaemonServiceSettleEventProcedure,
+		svc.SettleEvent,
+		connect.WithSchema(daemonServiceMethods.ByName("SettleEvent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceLookAtProjectHandler := connect.NewUnaryHandler(
 		DaemonServiceLookAtProjectProcedure,
 		svc.LookAtProject,
@@ -589,6 +651,10 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceTakeCallsHandler.ServeHTTP(w, r)
 		case DaemonServiceAnswerCallProcedure:
 			daemonServiceAnswerCallHandler.ServeHTTP(w, r)
+		case DaemonServiceFollowEventsProcedure:
+			daemonServiceFollowEventsHandler.ServeHTTP(w, r)
+		case DaemonServiceSettleEventProcedure:
+			daemonServiceSettleEventHandler.ServeHTTP(w, r)
 		case DaemonServiceLookAtProjectProcedure:
 			daemonServiceLookAtProjectHandler.ServeHTTP(w, r)
 		case DaemonServiceListChangesProcedure:
@@ -662,6 +728,14 @@ func (UnimplementedDaemonServiceHandler) TakeCalls(context.Context, *connect.Req
 
 func (UnimplementedDaemonServiceHandler) AnswerCall(context.Context, *connect.Request[v1.AnswerCallRequest]) (*connect.Response[v1.AnswerCallResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.AnswerCall is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) FollowEvents(context.Context, *connect.Request[v1.FollowEventsRequest], *connect.ServerStream[v1.FollowEventsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.FollowEvents is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SettleEvent(context.Context, *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.SettleEvent is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) LookAtProject(context.Context, *connect.Request[v1.LookAtProjectRequest]) (*connect.Response[v1.LookAtProjectResponse], error) {

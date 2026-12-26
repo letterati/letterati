@@ -2,13 +2,16 @@ import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { createClient } from "@connectrpc/connect"
 import { createConnectTransport } from "@connectrpc/connect-web"
 
-import { SystemService } from "@rpc/letterati/v1/system_pb"
+import { type CodingSound, SystemService } from "@rpc/letterati/v1/system_pb"
 
 import { baseUrl, isLoggedOut, listen, pageId } from "./core"
-import { allowSound, canSound } from "./sound"
+import { allowSound, canSound, play } from "./sound"
 
 /** The core forgets a page that has said nothing for 15 seconds. */
 const every = 5_000
+/** How long after they last did something the user still counts as being there, as
+ * the core has it. */
+const inUse = 15 * 60_000
 
 /** What says that a page is about to go still arrives when it has gone. */
 const system = createClient(
@@ -25,19 +28,29 @@ let reports = 0n
 let uses = 0n
 let used = 0
 let gone = false
-/** The conversation whose end is on the screen, and the one the core knows of. */
-let shown: string | undefined
-let told: string | undefined
 /** The private chat whose page this is. */
 let open: string | undefined
 /** Since when the core runs that was reported to; 0 before there is one. */
 let core = 0
 
 const visible = () => !gone && document.visibilityState === "visible"
+/** Nobody sees there what agents say. */
+const inAdministration = () => /^\/admin(\/|$)/.test(location.pathname)
+
+/** Whether the user is at this page and looks at it: what is on the screen, they see. */
+export const attending = () => visible() && document.hasFocus() && Date.now() - used < inUse
+
+const heard = new Set<() => void>()
+
+/** Hears whenever the user does something at this page, or comes to it, until what it
+ * returns is called. */
+export function onUse(then: () => void) {
+  heard.add(then)
+  return () => void heard.delete(then)
+}
 
 function report() {
   if (!core || isLoggedOut()) return
-  told = document.hasFocus() ? shown : undefined
   system
     .reportPage(
       {
@@ -46,8 +59,9 @@ function report() {
         visible: visible(),
         uses,
         idleMs: BigInt(Math.max(0, Date.now() - used)),
-        readingId: told,
-        sounds: canSound(),
+        focused: document.hasFocus(),
+        inAdministration: inAdministration(),
+        messageSounds: canSound("messages"),
         openId: open,
       },
       { timeoutMs: 3000 },
@@ -62,6 +76,7 @@ function acted() {
   used = Date.now()
   // The core counts in minutes; more often, the next report is soon enough.
   if (used - before > 30_000) report()
+  for (const then of heard) then()
 }
 
 /** Only what somebody does with their hands. A page that scrolls by itself, comes
@@ -100,6 +115,34 @@ export function watchPresence() {
     core = now
     report()
   })
+  listen(({ messageSound, codingSounds }) => {
+    // They may have come here meanwhile, and see it.
+    if (messageSound && canSound("messages") && !document.hasFocus()) void play("message")
+    if (canSound("codingAgents") && !inAdministration())
+      for (const sound of codingSounds) void claim(sound)
+  })
+}
+
+/** Asks for the sound for a coding agent, whether the page can be seen or not. The core
+ * gives it to the one used last. */
+async function claim({ id, needsUser }: CodingSound) {
+  try {
+    const idleMs = BigInt(Math.max(0, Date.now() - used))
+    const { granted } = await system.claimCodingSound({ id, idleMs }, { timeoutMs: 3000 })
+    if (granted) await play(needsUser ? "needsUser" : "done")
+  } catch {
+    // Another page may make it, and it is not made up for.
+  }
+}
+
+let there = inAdministration()
+
+/** To be called when the address is another one. Only whether that leads into the
+ * administration or out of it is for the core to know. */
+export function moved() {
+  if (there === inAdministration()) return
+  there = !there
+  report()
 }
 
 /** Says which private chat the page shows, wherever in it one is; nothing when it
@@ -107,16 +150,4 @@ export function watchPresence() {
 export function opens(conversationId: string | undefined) {
   open = conversationId
   report()
-}
-
-let soon: ReturnType<typeof setTimeout> | undefined
-
-/** Says which conversation has its end on the screen; nothing when none has. New
- * words push the end away for a moment, which nobody has to know. */
-export function shows(conversationId: string | undefined) {
-  shown = conversationId
-  clearTimeout(soon)
-  soon = setTimeout(() => {
-    if (shown !== told && document.hasFocus()) report()
-  }, 300)
 }

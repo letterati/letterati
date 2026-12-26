@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
@@ -207,6 +208,23 @@ func (s *spaceService) SetMainSpace(ctx context.Context, req *connect.Request[le
 	return answer(&letterativ1.SetMainSpaceResponse{}, s.Spaces.SetMain(ctx, ids[0], ids[1]))
 }
 
+func (s *spaceService) SetConnectors(ctx context.Context, req *connect.Request[letterativ1.SetConnectorsRequest]) (*connect.Response[letterativ1.SetConnectorsResponse], error) {
+	ids, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	for c, out := range connectors {
+		if out == req.Msg.GetConnectors() {
+			err = s.Spaces.SetConnectors(ctx, ids[0], req.Msg.GetVendor(), c)
+			if errors.Is(err, space.ErrConnectors) {
+				break
+			}
+			return answer(&letterativ1.SetConnectorsResponse{}, err)
+		}
+	}
+	return nil, connect.NewError(connect.CodeInvalidArgument, space.ErrConnectors)
+}
+
 func (s *spaceService) ListSpaceActions(ctx context.Context, req *connect.Request[letterativ1.ListSpaceActionsRequest]) (*connect.Response[letterativ1.ListSpaceActionsResponse], error) {
 	ids, err := parse(req.Msg.GetSpaceId())
 	if err != nil {
@@ -312,6 +330,12 @@ var grantModes = map[space.Mode]letterativ1.GrantMode{
 	space.Authorized: letterativ1.GrantMode_GRANT_MODE_AUTHORIZED,
 }
 
+var connectors = map[driver.Connectors]letterativ1.Connectors{
+	driver.ConnectorsConfigured: letterativ1.Connectors_CONNECTORS_CONFIG,
+	driver.ConnectorsOn:         letterativ1.Connectors_CONNECTORS_ON,
+	driver.ConnectorsOff:        letterativ1.Connectors_CONNECTORS_OFF,
+}
+
 var spaceStates = map[space.State]letterativ1.SpaceState{
 	space.StateDisabled:       letterativ1.SpaceState_SPACE_STATE_DISABLED,
 	space.StatePreparing:      letterativ1.SpaceState_SPACE_STATE_PREPARING,
@@ -355,7 +379,8 @@ func spaceOut(s space.Space) *letterativ1.Space {
 		Place:   &letterativ1.SpacePlace{Name: s.Name, Host: s.Host, Port: int32(s.Port), User: s.User}, //nolint:gosec // at most 65535
 		Enabled: s.Enabled, State: spaceStates[s.State], RetryAt: at(s.RetryAt), PublicKey: s.PublicKey,
 		HostKeyFingerprint: s.HostKeyFingerprint, HostKeyChanged: s.HostKeyChanged, ConnectedAt: at(s.ConnectedAt),
-		Ending: int32(s.Ending), //nolint:gosec // counted in 32 bits
+		Ending:          int32(s.Ending), //nolint:gosec // counted in 32 bits
+		CodexConnectors: connectors[s.Connectors["codex"]], ClaudeConnectors: connectors[s.Connectors["claude"]],
 	}
 	if c := s.Container; c != nil {
 		out.Container = &letterativ1.Container{Name: c.Name, PreparingSince: at(c.PreparingSince)}

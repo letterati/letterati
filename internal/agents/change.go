@@ -70,17 +70,18 @@ func (s *Store) Versions(ctx context.Context, agent uuid.UUID) ([]Version, error
 }
 
 // Change makes an agent what the user wants it to be, who last saw it in some
-// version.
-func (s *Store) Change(ctx context.Context, agent uuid.UUID, to Self, version int) error {
+// version, and gives it a handle, or takes that away when it is empty. Without one it
+// keeps what it has. Either all of it is done or nothing.
+func (s *Store) Change(ctx context.Context, agent uuid.UUID, to Self, handle *string, version int) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The agent comes before the installation, as when it does something
 		// itself.
 		if err := dbq.New(tx).LockAgent(ctx, agent); err != nil {
 			return err
 		}
-		return Change(ctx, tx, agent, to, version, false, s.clock.Now())
+		return Change(ctx, tx, agent, to, handle, version, false, s.clock.Now())
 	})
-	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrNobody) || errors.Is(err, ErrMoved) {
+	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrReserved) || errors.Is(err, ErrTaken) || errors.Is(err, ErrNobody) || errors.Is(err, ErrMoved) {
 		return err
 	}
 	if err != nil {
@@ -93,10 +94,18 @@ func (s *Store) Change(ctx context.Context, agent uuid.UUID, to Self, version in
 // Change makes an agent somebody else within a transaction that holds it: from
 // its next wake on, since one that goes on ends as it began. The user sees a new
 // name where the agent is, and so do the other agents there. bySelf says that
-// the agent wants it, which then knows; what the user did it is told.
-func Change(ctx context.Context, tx pgx.Tx, agent uuid.UUID, to Self, version int, bySelf bool, now time.Time) error {
+// the agent wants it, which then knows; what the user did it is told, but does not
+// wake for it. A handle is the user's to give, and there are no versions of it.
+func Change(ctx context.Context, tx pgx.Tx, agent uuid.UUID, to Self, handle *string, version int, bySelf bool, now time.Time) error {
 	if err := to.clean(); err != nil {
 		return err
+	}
+	if handle != nil {
+		kept, err := asHandle(*handle)
+		if err != nil {
+			return err
+		}
+		handle = &kept
 	}
 	q := dbq.New(tx)
 	if err := q.LockInstallation(ctx); err != nil {
@@ -111,11 +120,30 @@ func Change(ctx context.Context, tx pgx.Tx, agent uuid.UUID, to Self, version in
 		return ErrNobody // until it wakes, its letter can be written again
 	}
 	was := all[i]
+	if handle != nil && *handle == was.Handle {
+		handle = nil
+	}
 	if to == was.self() {
-		return nil
+		if handle == nil {
+			return nil
+		}
+		told, err := setHandle(ctx, q, all, was, *handle)
+		if err != nil {
+			return err
+		}
+		return rooms.Changed(ctx, tx, agent, "handle:"+uuid.NewString(), told, now)
 	}
 	if was.Version != version {
 		return ErrMoved
+	}
+	if to.Name != was.Name && taken(all, agent, to.Name) {
+		return ErrTaken
+	}
+	var told events.Changed
+	if handle != nil {
+		if told, err = setHandle(ctx, q, all, was, *handle); err != nil {
+			return err
+		}
 	}
 	next := version + 1
 	if err := q.PutPerson(ctx, dbq.PutPersonParams{ID: agent, Name: to.Name, Now: now}); err != nil {
@@ -131,7 +159,7 @@ func Change(ctx context.Context, tx pgx.Tx, agent uuid.UUID, to Self, version in
 	}); err != nil {
 		return err
 	}
-	told := events.Changed{Version: next}
+	told.Version = next
 	if to.UserName != was.UserName {
 		told.UserName = &to.UserName
 		if _, err := q.PutUser(ctx, dbq.PutUserParams{ID: uuid.New(), Name: to.UserName, Alone: len(all) == 1, Now: now}); err != nil {
@@ -154,5 +182,32 @@ func Change(ctx context.Context, tx pgx.Tx, agent uuid.UUID, to Self, version in
 	if bySelf {
 		return nil
 	}
-	return rooms.Changed(ctx, tx, agent, told, now)
+	if told.To != "" && was.Handle == "" {
+		if told.Stale, err = q.HasSpace(ctx, agent); err != nil {
+			return err
+		}
+	}
+	return rooms.Changed(ctx, tx, agent, fmt.Sprint(next), told, now)
+}
+
+// setHandle gives an agent another handle, or none when it is empty, and returns what
+// to tell it.
+func setHandle(ctx context.Context, q *dbq.Queries, all []Agent, was Agent, handle string) (events.Changed, error) {
+	told := events.Changed{Handle: &handle, OldHandle: was.Handle}
+	var set *string
+	if handle != "" {
+		if taken(all, was.ID, handle) {
+			return told, ErrTaken
+		}
+		set = &handle
+	}
+	if err := q.SetHandle(ctx, dbq.SetHandleParams{PersonID: was.ID, Handle: set}); err != nil {
+		return told, err
+	}
+	var err error
+	// Programs that go by the name can go on with it.
+	if was.Handle != "" {
+		told.Stale, err = q.HasSpace(ctx, was.ID)
+	}
+	return told, err
 }

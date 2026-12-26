@@ -37,6 +37,7 @@ import (
 
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/keeper"
@@ -192,6 +193,8 @@ type Space struct {
 	ConnectedAt time.Time
 
 	Grants []Grant
+	// Connectors is by vendor what holds for its coding agents there.
+	Connectors map[string]driver.Connectors
 	// Ending is how many commands may still run there that have to end,
 	// because the Space was taken back from whoever started them.
 	Ending int
@@ -230,6 +233,8 @@ type Manager struct {
 	changed  chan struct{}
 	revision int64
 	onCall   func(context.Context, Call) (Answer, error)
+	onAsked  func(context.Context, Asked) (Answer, error)
+	onEvent  func(context.Context, ProgramEvent) (string, error)
 }
 
 // machine is one Space's connection.
@@ -341,6 +346,10 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list who has the Spaces: %w", err)
 	}
+	connectors, err := q.ListConnectors(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list the connectors in the Spaces: %w", err)
+	}
 	ending, err := q.CountEndingProcesses(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("count what has to end: %w", err)
@@ -354,6 +363,11 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 		for _, g := range granted {
 			if g.SpaceID == s.ID {
 				s.Grants = append(s.Grants, grant(g))
+			}
+		}
+		for _, c := range connectors {
+			if c.ID == s.ID {
+				s.Connectors = map[string]driver.Connectors{"codex": driver.Connectors(c.Codex), "claude": driver.Connectors(c.Claude)}
 			}
 		}
 		for _, e := range ending {

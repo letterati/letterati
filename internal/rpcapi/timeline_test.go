@@ -65,9 +65,9 @@ func TestTheOwnerSeesWhatAnAgentWentThrough(t *testing.T) {
 	c.login(t, h)
 	ctx, api := t.Context(), letterativ1connect.NewTimelineServiceClient(h, c.URL+rpcapi.Prefix)
 	ferney, voltaire := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{ferney, voltaire} {
+	for name, id := range map[string]string{"Ferney": ferney, "Voltaire": voltaire} {
 		if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-			WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
+			WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: name, Text: "Hello."}, Language: "en"})); err != nil {
 			t.Fatal(err)
 		}
 	}

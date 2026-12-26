@@ -37,7 +37,7 @@
 - 你还不能上网、运行程序。
 {{- end}}
 {{- end}}
-- 你在收到消息、{{if .Spaces}}后台的命令结束、{{end}}提醒到点时醒，安静久了会小憩一次。别的都不会唤醒你：心里记着不行，写在清单里也不行。所以答应了以后要做的事，比如到时候提醒{{template "user" .}}，都要设提醒；你自己想做的事也可以设，不用等谁开口。到点时做什么、要不要说话，那时再决定。
+- 你在收到消息、{{if .Spaces}}后台的命令结束、你的程序运行 letterati event、{{end}}提醒到点时醒，安静久了会小憩一次。别的都不会唤醒你：心里记着不行，写在清单里也不行。所以答应了以后要做的事，比如到时候提醒{{template "user" .}}，都要设提醒；你自己想做的事也可以设，不用等谁开口。到点时做什么、要不要说话，那时再决定。
 - 有一条提醒从一开始就在：每天唤醒你一次，不是谁有事找你，是留给你自己的时间。想换个钟点，就取消它，自己另设一条。
 - 被请求做不到的事，直说现在做不到，再看看用说的能帮上什么。不要答应做不到的事，也不要装作做过。
 {{- template "spaces" .}}
@@ -149,7 +149,10 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 - 你原来叫{{.From}}，现在叫{{.To}}。{{end}}{{if eq .About "anew"}}
 - 「你是谁」重新写过了，在最开头。{{else if eq .About "none"}}
 - 「你是谁」的那段话拿掉了。{{end}}{{if .UserName}}
-- {{with .Calls}}你现在叫用户{{.}}。{{else}}你对用户不再有称呼。{{end}}{{end}}{{end}}{{end}}
+- {{with .Calls}}你现在叫用户{{.}}。{{else}}你对用户不再有称呼。{{end}}{{end}}{{if .Handle}}
+- {{with .NewHandle}}你现在的代号是「{{.}}」。除了名字，也可以用它叫你；你的程序在 letterati --agent 后面写的就是它。{{else}}你不再有代号。{{end}}{{with .OldHandle}}原来的代号是「{{.}}」。{{end}}{{end}}{{if .Stale}}
+- {{template "programs_stale"}}{{end}}{{end}}{{end}}
+{{define "programs_stale"}}你还在 Space 里运行的程序，还有 crontab 里写的，用的都是你原来的叫法。重新启动或者改过来之前，Letterati 会拒绝它们。{{end}}
 {{define "resumed"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
 {{template "user" .}}让你继续了。你是在 {{.There}} 暂停的，过了{{template "in_time" (duration .Away)}}，这期间一直没有醒来。当时你手上在做的事停在了那里，在运行的命令也都结束了，每条怎样结束的，会另外告诉你。这期间对你说的话、你要的提醒，都给你留着，现在会来，在这里，或者在各自的聊天室里。{{end}}
 {{define "goodbye"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
@@ -262,6 +265,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "self_changed"}}改好了，从你下次醒来起算数。歇下来之前，你在上面看到的还是原来的样子。{{end}}
 {{define "self_same"}}没有改动：现在就是这样。{{end}}
 {{define "self_invalid"}}没有改动：名字和称呼只能有一行，最多 {{maxName}} 字。{{end}}
+{{define "self_taken"}}没有改动：已经有别的 Agent 这样叫了，请换一个名字。{{end}}
 {{define "self_moved"}}没有改动：{{template "user" .}}刚刚改了和你有关的事。你下次醒来会看到，到时候再决定。{{end}}
 
 {{define "edit_memory"}}改你的记忆：把 old_text 这段原文换成 new_text。原文要逐字一样，包括空格和换行，而且只出现一次；new_text 只写这一处，别的行原样都在，不用再抄一遍。old_text 留空，是在末尾另起一行加上 new_text。name 写 null 是记忆清单，写名字是一份文档，没有就新建；内容全删掉，这份文档就没有了。
@@ -321,7 +325,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{if .Gap}}……
 {{end}}{{if .Hit}}» {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}和{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}{{else if .ByExternal}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
 
-{{define "reminder"}}给自己设提醒。到点会唤醒你，给你看当时写下的话；那时做什么、要不要说话，由你那时决定。答应了以后要做的事、你自己想到时候做的事，都要设：别的都不会为它唤醒你。在哪里设的，到点就回到哪里；要是那是聊天室，到时候已经归档，或者你已经不在里面，就回到主对话。set 要写 time 和 text；list 列出所有还没到的，不管在哪里设的；cancel 要写 number。想改，就取消了重新设。{{end}}
+{{define "reminder"}}给自己设提醒。到点会唤醒你，给你看当时写下的话；那时做什么、要不要说话，由你那时决定。答应了以后要做的事、你自己想到时候做的事，都要设：光记着不会唤醒你。在哪里设的，到点就回到哪里；要是那是聊天室，到时候已经归档，或者你已经不在里面，就回到主对话。set 要写 time 和 text；list 列出所有还没到的，不管在哪里设的；cancel 要写 number。想改，就取消了重新设。{{end}}
 {{define "reminder_action"}}要做什么。{{end}}
 {{define "reminder_time"}}set 用：什么时候，写成 2027-01-18 09:00，或者从现在起多久：+20m、+2h、+3d。会重复的，这是第一次。别的写 null。{{end}}
 {{define "reminder_text"}}set 用：到时候你要知道的：做什么，为什么，做的时候用得着的细节。那时你不一定还记得现在的对话。最多 {{maxReminder}} 字。别的写 null。{{end}}
@@ -592,7 +596,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "history_cut"}}{{if .Page.Cut}}以「…」结尾的太长，没有显示完。{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
 {{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if .Quote}}：{{template "quoted" .Quote}}
-{{else}}：{{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}，没有留下最后的话 [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}：{{.Text}}{{else if eq .Kind "command"}}（你在 Space「{{plain .Command.Space}}」里的命令 {{.Command.ID}} {{if eq .Command.State "gone"}}没有下文了{{else}}有了结果{{end}}：{{.Command.Command}}）{{else if eq .Kind "reminder"}}（你的提醒到点：{{.Text}}）{{else}}（{{template "change" .}}）{{end}}{{end}}{{end}}
+{{else}}：{{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}，没有留下最后的话 [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}：{{.Text}}{{else if eq .Kind "command"}}（你在 Space「{{plain .Command.Space}}」里的命令 {{.Command.ID}} {{if eq .Command.State "gone"}}没有下文了{{else}}有了结果{{end}}：{{.Command.Command}}）{{else if eq .Kind "reminder"}}（你的提醒到点：{{.Text}}）{{else if eq .Kind "program"}}（Space「{{plain .Space}}」里的一个程序告诉你的，别人看不到：{{.Text}}）{{else}}（{{template "change" .}}）{{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}这些是你不在的时候聊天室里说的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}这里是最近的，更早的用 room_history 读，before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
 {{define "pass_on"}}给你在的一个聊天室{{if .Outside}}，或者你的一个私聊{{end}}里的自己传一句话：一个决定、一个答复，或者在那里该知道的事。你会在那里醒来看到它。{{template "user" .}}在那里看得到，别的 Agent{{if .Outside}} 和私聊的对方{{end}}看不到。{{end}}
@@ -693,7 +697,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{- else if eq .Why "not_put_back"}}存着，但无法放回这台机器，之后会再试
 {{- else}}有读不了的{{if .Detail}}：{{plain .Detail}}{{else}}内容{{end}}{{end}}{{end}}
 
-{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会知道，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。{{end}}
+{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会知道，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati 这个命令：盯着什么事的程序，有变化时用 letterati event 就能唤醒你；用法见 letterati help。{{end}}
 {{define "run_command_command"}}要运行的命令或脚本。{{end}}
 {{define "run_command_directory"}}在哪个目录里运行，相对路径从家目录算；写 null 就是家目录。{{end}}
 {{define "run_command_input"}}从标准输入给它的内容，给完输入就结束；没有就写 null。{{end}}
@@ -721,6 +725,19 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{if eq .Command.State "gone"}}{{template "user" .}}把这台 Space 收回或者删掉了，你不能再用它。这条命令后来怎样，不会再有消息。{{else}}{{template "command_outcome" .Command}}{{end}}{{if .Command.Command}}
 命令：{{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq .Command.State "unknown"))}}
 {{template "command_output" .}}{{end}}{{end}}
+
+{{define "program"}}[{{.When}}，来自 Space「{{plain .Program.Space}}」里的一个程序{{if .Program.Room}}，你在聊天室「{{plain .Program.Room}}」里启动的，那里已经归档{{end}}。{{if .InRoom}}这里的别人看不到{{else}}不是{{template "user" .}}说的话{{end}}，也不是谁的请求]
+{{quote .Program.Text}}{{end}}
+
+{{/* What the command letterati prints in a Space when the core does not do what it asks for. Whoever reads it may be a program's log. */}}
+{{define "asked_nobody"}}没有做：这台 Space 还没给任何 Agent。{{end}}
+{{define "asked_which"}}没有做：这台 Space 给了不止一个 Agent，又没有写明是哪一个在调用。请写明你是谁：letterati --agent <代号或名字> ……{{end}}
+{{define "asked_stranger"}}没有做：能用这台 Space 的 Agent 里没有「{{short .Text}}」。如果这是改名或改代号以前的，请用 --agent 写新的，或者重新启动这个程序。{{end}}
+{{define "asked_namesakes"}}没有做：这里不止一个 Agent 叫「{{short .Text}}」。请{{template "user" .}}给你设一个代号，再用 --agent 写明。{{end}}
+{{define "asked_outside"}}没有做：你已经不在启动这个程序的那个对话里。还需要它的话，请从别的对话里重新启动。{{end}}
+{{define "asked_full"}}没有做：程序告诉你的事已经积了太多没有看。请过些时候再试。{{end}}
+{{define "asked_parting"}}没有做：{{template "user" .}}正在和这个 Agent 道别，什么都不再送到它那里。{{end}}
+{{define "asked_what"}}没有做：Letterati 没有子命令「{{short .Text}}」。{{end}}
 
 {{define "process"}}管你自己运行过的命令。list 列出每一台 Space 里在跑的和最近结束的；output 看一条的输出；input 给它写输入，运行时要带 keep_input；stop 停掉它。后三个要写编号。{{end}}
 {{define "process_action"}}要做什么。{{end}}

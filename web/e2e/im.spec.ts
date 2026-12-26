@@ -212,8 +212,11 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   await expect(row(page, "Omar")).toContainText("Telegram")
   await expect(row(page, "Omar")).not.toContainText("llowed")
   await expect(row(page, "Omar")).toContainText("2 unread")
+  // It counts as read once it stood on the screen for a moment.
+  const read = page.waitForResponse(/MarkRead$/)
   await row(page, "Omar").click()
   await expect(said(page, "Hello, Omar.")).toBeVisible()
+  await read
   await page.getByRole("link", { name: "Back", exact: true }).click()
   await expect(row(page, "Omar")).not.toContainText("unread")
 

@@ -1,6 +1,7 @@
 package codingagent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,6 +71,8 @@ type memory struct {
 	For []uuid.UUID `json:"for,omitempty"`
 	// With is the agent that the process was told is in the room; Nil for none.
 	With uuid.UUID `json:"with,omitzero"`
+	// Connectors is what the process was started with.
+	Connectors driver.Connectors `json:"connectors,omitempty"`
 	// Blank says that the session has not taken anything yet.
 	Blank bool `json:"blank,omitempty"`
 	// Lively says that this process has taken something, and Failed counts the
@@ -104,8 +107,9 @@ type worker struct {
 	moving sync.WaitGroup
 	// came says that the process begins with what one is told that has just come.
 	came bool
-	// ending says that the process has been told to end.
-	ending bool
+	// ending says that the process has been told to end, and outdated that it has to,
+	// for the next one to begin with what was said.
+	ending, outdated bool
 	// These are when something is over; zero when nothing is waited for.
 	stopBy, answerBy, idleAt time.Time
 }
@@ -315,13 +319,13 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	w.came = !begun
 	var was memory
 	_ = json.Unmarshal(c.State, &was) // else nothing is known of the ones before
-	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Blank: was.Blank || c.SessionID == "" || w.came}
+	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Connectors: driver.Connectors(w.row.Connectors), Blank: was.Blank || c.SessionID == "" || w.came}
 	with, err := w.beside(ctx)
 	if err != nil {
 		return time.Time{}, err
 	}
 	open := driver.Open{
-		Session: c.SessionID, Directory: c.Directory, Settings: w.mem.Settings,
+		Session: c.SessionID, Directory: c.Directory, Settings: w.mem.Settings, Connectors: w.mem.Connectors,
 		Instructions: prompt.CodingAgent(c.Language, with), Phrases: prompt.CodingPhrases(c.Language),
 	}
 	if err := json.Unmarshal(c.Grants, &open.Grants); err != nil {
@@ -621,6 +625,7 @@ func (w *worker) heed(ch *change, lines []printed) {
 // steer tells the session all that the user did.
 func (w *worker) steer(ctx context.Context, ch *change) error {
 	q, now := dbq.New(w.Pool), w.Clock.Now()
+	w.outdated = false
 	stopping := w.row.CodingAgent.StoppingAt != nil
 	if !stopping {
 		w.stopBy = time.Time{}
@@ -671,6 +676,9 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 			}
 		}
 	}
+	if w.outdated = w.reconnected() && slices.ContainsFunc(inbox, isFor); w.outdated {
+		return nil // as above
+	}
 	if inbox, err = w.brought(ctx, *w.row.CodingAgent.SpaceID, inbox); err != nil {
 		return err
 	}
@@ -681,6 +689,14 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 // is now, or of nobody, and rests: then another takes its place.
 func (w *worker) misled() bool {
 	return w.mem.With != w.row.AgentID && !w.session.Busy() && w.mem.Turn == "" && len(w.mem.Given) == 0 && len(w.mem.Asked) == 0
+}
+
+// reconnected says that the user has chosen something else about the connectors than
+// the process was started with, and that no turn runs. What it does in the background
+// would keep that from ever counting, and ends with it.
+func (w *worker) reconnected() bool {
+	had := cmp.Or(w.mem.Connectors, driver.ConnectorsConfigured)
+	return had != driver.Connectors(w.row.Connectors) && w.mem.Turn == "" && len(w.mem.Given) == 0 && len(w.mem.Asked) == 0
 }
 
 // due says whether the process has to end now, and else when to look again.
@@ -714,7 +730,7 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 	} else if !now.Before(w.idleAt) {
 		over = true
 	}
-	over = over || w.misled()
+	over = over || w.misled() || w.outdated
 	until = w.idleAt
 	if len(w.mem.Owed) > 0 {
 		until = now.Add(pause)

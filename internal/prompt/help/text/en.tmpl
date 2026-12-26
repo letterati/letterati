@@ -1,0 +1,34 @@
+{{define "help"}}Usage: letterati [--agent <handle or name>] <subcommand> [arguments]
+
+  letterati event "..."   tells you something, and wakes you for it: for programs that you write
+                          to watch for something. Without words it reads them from its input
+  letterati help          this text; each subcommand has more: letterati <subcommand> help
+
+Exit status: 0 done; 1 not done; 2 nobody knows whether it was done.
+
+{{template "help_agent" .}}{{end}}
+
+{{define "help_event"}}Usage: letterati event [--agent <handle or name>] "what you want to know"
+       some-program | letterati event
+
+Tells you something and wakes you, in the conversation where the program was started. If that is archived, or the program was not started by you, it is in your main conversation. An event has {{.MaxEvent}} KiB of text at most; put more into a file, and send its path. Words that begin with - come after --.
+
+While Letterati cannot be reached the event is kept here, comes once Letterati is back, and the exit status is 0. So do not send it again. When it is refused, or {{.MaxWaiting}} are waiting already, the status is 1 and the event is not kept.
+
+{{template "help_agent" .}}{{end}}
+{{define "event_unread"}}The input cannot be read, and nothing was sent: {{.Detail}}{{end}}
+{{define "event_long"}}Not sent: an event has {{.MaxEvent}} KiB of text at most. Put it into a file, and send the path of that.{{end}}
+{{define "event_empty"}}Not sent: there are no words. See: letterati event help{{end}}
+{{define "event_many"}}Not sent: {{.MaxWaiting}} events are waiting here for Letterati already.{{end}}
+{{define "event_not_kept"}}Not sent: the event could not be written down. {{.Detail}}{{end}}
+{{define "event_kept"}}Letterati has not taken the event yet. It is kept and goes there later, so do not send it again. Whether the agent it is for may use this Space is only found out then.{{end}}
+
+{{define "help_agent"}}{{if .Agent}}It is called for {{.Agent}}, as the environment of the commands you run says. {{end}}What cron or systemd starts does not have that environment. Write the whole path there, and say who you are; what comes of it then comes in your main conversation:
+  {{.Path}} --agent {{if .Agent}}{{printf "%q" .Agent}}{{else}}<handle or name>{{end}} <subcommand> ...{{end}}
+
+{{define "no_command"}}There is no subcommand {{printf "%q" .Detail}}. See: letterati help{{end}}
+{{define "bad_flags"}}{{.Detail}}. See: letterati {{if .Name}}{{.Name}} {{end}}help{{end}}
+{{define "too_much"}}That is too long. Nothing was done.{{end}}
+{{define "away"}}Letterati cannot be reached now. Nothing was done, and nothing will be later; try again if you still want it.{{end}}
+{{define "not_asked"}}Letterati was not asked, and nothing was done: {{.Detail}}{{end}}
+{{define "unknown"}}Letterati did not answer. Nobody knows whether it was done; look before you try again.{{end}}

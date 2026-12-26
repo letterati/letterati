@@ -1,6 +1,7 @@
 import { createRootRoute, Outlet, useLocation, useParams } from "@tanstack/react-router"
 
 import { Frame } from "@/frame"
+import { agentAt } from "@/lib/address"
 import { useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
@@ -36,7 +37,7 @@ function useAlone(home: boolean) {
   const agents = useAgents()
   const next = useNext()
   const { agentId } = useParams({ strict: false })
-  const agent = home ? agents?.[0] : agents?.find((a) => a.id === agentId)
+  const agent = home ? agents?.[0] : agents && agentAt(agents, agentId ?? "")
   const meeting = useMeeting(agent)
   if (!home && !agentId) return false
   // Until that is known, there is no list that may have to go again.

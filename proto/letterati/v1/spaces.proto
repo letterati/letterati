@@ -86,6 +86,11 @@ service SpaceService {
   // SetMainSpace makes a Space an agent has to itself its main one.
   rpc SetMainSpace(SetMainSpaceRequest) returns (SetMainSpaceResponse);
 
+  // SetConnectors chooses whether a vendor's coding agents have in a Space what is
+  // connected to the account they are signed in with. It holds in each room from the
+  // next time on that somebody speaks to the one there.
+  rpc SetConnectors(SetConnectorsRequest) returns (SetConnectorsResponse);
+
   // ListSpaceActions is what agents did in a Space, the newest first: every
   // command, and every change to a file. It is for the user to look at, and
   // no agent is told of it.
@@ -122,7 +127,30 @@ message Space {
   Container container = 14;
   // Set for a machine of Kibotos Cloud, which has none of those either.
   KibotosMachine kibotos = 15;
+  // What holds for the coding agents of either vendor there. Once an agent has the
+  // Space to itself, it is off until the user chooses something else.
+  Connectors codex_connectors = 16;
+  Connectors claude_connectors = 17;
 }
+
+// Connectors says whether a coding agent has what is connected to its account, such as
+// GitHub or Google Drive.
+enum Connectors {
+  CONNECTORS_UNSPECIFIED = 0;
+  // As the vendor's configuration on the machine has it.
+  CONNECTORS_CONFIG = 1;
+  CONNECTORS_ON = 2;
+  CONNECTORS_OFF = 3;
+}
+
+message SetConnectorsRequest {
+  string space_id = 1;
+  // "codex" or "claude"; the others have none.
+  string vendor = 2;
+  Connectors connectors = 3;
+}
+
+message SetConnectorsResponse {}
 
 // KibotosMachine is a Workspace of Kibotos Cloud.
 message KibotosMachine {

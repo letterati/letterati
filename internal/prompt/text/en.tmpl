@@ -37,7 +37,7 @@ You live in Letterati, an open-source personal agent. This one was set up by {{t
 - You cannot yet go online or run programs.
 {{- end}}
 {{- end}}
-- You wake when a message comes,{{if .Spaces}} when a command in the background ends,{{end}} when a reminder is due, and once more for a nap when it has been quiet for long. Nothing else wakes you: not that you remember something, nor a line on your list. So set a reminder for whatever you promise for later, such as to remind {{template "user" .}} of something, and also, without being asked, for what you want to do yourself. When it is due, decide then what to do and whether to say anything.
+- You wake when a message comes,{{if .Spaces}} when a command in the background ends, when a program of yours runs letterati event,{{end}} when a reminder is due, and once more for a nap when it has been quiet for long. Nothing else wakes you: not that you remember something, nor a line on your list. So set a reminder for whatever you promise for later, such as to remind {{template "user" .}} of something, and also, without being asked, for what you want to do yourself. When it is due, decide then what to do and whether to say anything.
 - One reminder was there from the start. It wakes you once a day though nobody wants anything: that is time of your own. For another hour, cancel it and set one of your own.
 - Asked for something you cannot do, say plainly that you cannot do it yet, and see whether words can help. Never promise what you cannot do, and never act as if you had done it.
 {{- template "spaces" .}}
@@ -149,7 +149,10 @@ The Space “{{plain .Rebuilt.Space}}” {{if .Rebuilt.Empty}}is a new machine n
 - You were called {{.From}} and are called {{.To}} now.{{end}}{{if eq .About "anew"}}
 - The words on who you are, which stand at the very beginning, were written anew.{{else if eq .About "none"}}
 - The words on who you are were taken out.{{end}}{{if .UserName}}
-- {{with .Calls}}You call the user {{.}} now.{{else}}You have no name for the user any more.{{end}}{{end}}{{end}}{{end}}
+- {{with .Calls}}You call the user {{.}} now.{{else}}You have no name for the user any more.{{end}}{{end}}{{if .Handle}}
+- {{with .NewHandle}}Your handle is “{{.}}” now. You can be called by it as well as by your name, and it is what programs of yours say with letterati --agent.{{else}}You have no handle any more.{{end}}{{with .OldHandle}} It was “{{.}}” before.{{end}}{{end}}{{if .Stale}}
+- {{template "programs_stale"}}{{end}}{{end}}{{end}}
+{{define "programs_stale"}}Programs of yours that still run in a Space, and lines in a crontab, go by what you were called before. Letterati refuses them until you start them again or change them.{{end}}
 {{define "resumed"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
 {{template "user" .}} has you go on. You were paused on {{.There}}, {{template "in_time" (duration .Away)}} ago, and have not been awake since. Whatever you were doing at that moment ended there, and so did the commands you had running; how each of those ended you are told by itself. What was said to you meanwhile, and what you wanted to be reminded of, was kept for you: it comes now, here and in the rooms it belongs to.{{end}}
 {{define "goodbye"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
@@ -262,6 +265,7 @@ The words on who you are change as your memory does: new_text takes the place of
 {{define "self_changed"}}Written down. It counts from your next wake: until you rest, you see yourself above as you were.{{end}}
 {{define "self_same"}}Nothing changed: that is how it is already.{{end}}
 {{define "self_invalid"}}Nothing changed: a name has to fit on one line and may have {{maxName}} characters.{{end}}
+{{define "self_taken"}}Nothing changed: another agent is called that already. Take another name.{{end}}
 {{define "self_moved"}}Nothing changed: {{template "user" .}} has just changed something about you. You see it at your next wake; decide then.{{end}}
 
 {{define "edit_memory"}}Change your memory: put new_text in the place of old_text. old_text has to match to the letter, spaces and line breaks included, and occur only once. new_text is for this place alone: the other lines stay as they are, so do not repeat them. Leave old_text empty to add new_text as a new line at the end. With null for a name it is your memory list; with a name it is a document, which is made if there is none. A document with nothing left in it is gone.
@@ -321,7 +325,7 @@ The list has room for {{maxList}} characters and a document for {{maxDocument}}.
 {{if .Gap}}…
 {{end}}{{if .Hit}}» {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}private chat with {{end}}“{{.Room}}”{{if .Private}},{{end}} {{end}}{{if .Passed}}you, to yourself {{if .ToMain}}in your main conversation{{else}}from your main conversation{{end}}{{else if .ByExternal}}they{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}you{{else}}a summary you wrote{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}: {{.Text}}{{end}}{{end}}{{end}}
 
-{{define "reminder"}}Set reminders for yourself. When one is due, it wakes you and shows you what you wrote; what you do then, and whether you say anything, you decide then. Set one for whatever you promised for a later time, and for what you want to do yourself: nothing else wakes you for it. It comes in the conversation where you set it, or in your main conversation if that was a room and is archived by then, or you are not in it any more. set needs time and text; list shows all that are still to come, wherever you set them; cancel needs number. To change one, cancel it and set another.{{end}}
+{{define "reminder"}}Set reminders for yourself. When one is due, it wakes you and shows you what you wrote; what you do then, and whether you say anything, you decide then. Set one for whatever you promised for a later time, and for what you want to do yourself: just remembering it does not wake you. It comes in the conversation where you set it, or in your main conversation if that was a room and is archived by then, or you are not in it any more. set needs time and text; list shows all that are still to come, wherever you set them; cancel needs number. To change one, cancel it and set another.{{end}}
 {{define "reminder_action"}}What to do.{{end}}
 {{define "reminder_time"}}For set: when, as 2027-01-18 09:00, or how long from now: +20m, +2h, +3d. If it repeats, this is the first time. Otherwise null.{{end}}
 {{define "reminder_text"}}For set: what you will have to know: what to do, why, and the details it takes. You may not remember this conversation then. At most {{maxReminder}} characters. Otherwise null.{{end}}
@@ -592,7 +596,7 @@ Do not write anything that did not happen.{{end}}
 {{define "history_cut"}}{{if .Page.Cut}} What ends in … was too long to show in full.{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
 {{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if .Quote}}:{{template "quoted" .Quote}}
-{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if .ToMain}}in{{else}}from{{end}} your main conversation: {{.Text}}{{else if eq .Kind "command"}}(your command {{.Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
+{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if .ToMain}}in{{else}}from{{end}} your main conversation: {{.Text}}{{else if eq .Kind "command"}}(your command {{.Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}This was said in the room while you were not here, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} These are the latest; for what came before, use room_history with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
 {{define "pass_on"}}Tell yourself something in a room you are in{{if .Outside}}, or in one of your private chats{{end}}: a decision, an answer, or what you have to know there. You wake there and read it. {{template "user" .}} can see it there; the other agents{{if .Outside}}, and whoever the private chat is with,{{end}} cannot.{{end}}
@@ -693,7 +697,7 @@ This is how they were when this context began; what changes after that is told i
 {{- else if eq .Why "not_put_back"}}it is kept, but could not be put back on this machine; that is tried again
 {{- else}}something in it cannot be read{{if .Detail}}: {{plain .Detail}}{{end}}{{end}}{{end}}
 
-{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you are told when it ends, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space.{{end}}
+{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you are told when it ends, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. letterati help tells more.{{end}}
 {{define "run_command_command"}}The command or script to run.{{end}}
 {{define "run_command_directory"}}The directory to run it in, relative to the home directory; null for the home directory.{{end}}
 {{define "run_command_input"}}What it reads from its standard input, which ends after that; null for nothing.{{end}}
@@ -721,6 +725,19 @@ This is how they were when this context began; what changes after that is told i
 {{if eq .Command.State "gone"}}{{template "user" .}} took this Space back or deleted it, and you cannot use it any more. You will not hear what becomes of this command.{{else}}{{template "command_outcome" .Command}}{{end}}{{if .Command.Command}}
 Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq .Command.State "unknown"))}}
 {{template "command_output" .}}{{end}}{{end}}
+
+{{define "program"}}[{{.When}}, from a program in the Space “{{plain .Program.Space}}”{{if .Program.Room}}, which you started from the room “{{plain .Program.Room}}”; that is archived now{{end}}; {{if .InRoom}}nobody else here sees it{{else}}not something {{template "user" .}} said{{end}}, and no request of anybody’s]
+{{quote .Program.Text}}{{end}}
+
+{{/* What the command letterati prints in a Space when the core does not do what it asks for. Whoever reads it may be a program's log. */}}
+{{define "asked_nobody"}}Not done: this Space has not been given to any agent.{{end}}
+{{define "asked_which"}}Not done: this Space has been given to more than one agent, and nobody said which of them calls. Add who you are: letterati --agent <handle or name> …{{end}}
+{{define "asked_stranger"}}Not done: “{{short .Text}}” is no agent that may use this Space. If that is a handle or a name from before it was changed, say the new one with --agent, or start the program again.{{end}}
+{{define "asked_namesakes"}}Not done: more than one agent here is called “{{short .Text}}”. Ask {{template "user" .}} to give you a handle, and say that with --agent.{{end}}
+{{define "asked_outside"}}Not done: you are not in the conversation any more that this program was started in. If you still want what it does, start it from another one.{{end}}
+{{define "asked_full"}}Not done: too much that programs told you is waiting to be read already. Try again later.{{end}}
+{{define "asked_parting"}}Not done: this agent and {{template "user" .}} are parting, and nothing reaches it any more.{{end}}
+{{define "asked_what"}}Not done: Letterati does not know the subcommand “{{short .Text}}”.{{end}}
 
 {{define "process"}}Look after the commands you ran. list has those that run and those that ended lately, in each of your Spaces; output shows the output of one; input writes to one that was run with keep_input; stop ends one. The last three need its id.{{end}}
 {{define "process_action"}}What to do.{{end}}

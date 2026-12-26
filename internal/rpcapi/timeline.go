@@ -261,7 +261,7 @@ func (r *timelineReader) heard(ctx context.Context, t timeline.Trace) (*letterat
 		err = e.Decode(&m)
 		text, out.Files, out.Via, out.Quote = m.Text, filesOf(m.Files), viaOf(m), quote(m.Quote)
 		out.Whisper, out.Named, out.Unshown, out.ForwardedFrom = m.Whisper, namedFiles(m.Named), m.Unshown, originOf(m.ForwardedFrom)
-	case letterativ1.Occasion_OCCASION_LETTER, letterativ1.Occasion_OCCASION_PASS, letterativ1.Occasion_OCCASION_REMINDER, letterativ1.Occasion_OCCASION_NAP:
+	case letterativ1.Occasion_OCCASION_LETTER, letterativ1.Occasion_OCCASION_PASS, letterativ1.Occasion_OCCASION_REMINDER, letterativ1.Occasion_OCCASION_PROGRAM, letterativ1.Occasion_OCCASION_NAP:
 		var own struct {
 			Text string `json:"text"`
 		}
@@ -291,6 +291,8 @@ func occasion(e *events.Event) letterativ1.Occasion {
 			return letterativ1.Occasion_OCCASION_DAILY
 		}
 		return letterativ1.Occasion_OCCASION_REMINDER
+	case events.KindProgram:
+		return letterativ1.Occasion_OCCASION_PROGRAM
 	case events.KindPass:
 		return letterativ1.Occasion_OCCASION_PASS
 	case events.KindCommand:

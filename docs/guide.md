@@ -106,6 +106,18 @@ Files stay when a machine stops. Programs end, also those an agent left running 
 
 To install or sign in to a coding agent on such a machine, you need Kibotos' command line tool, `kibo`, on your own computer. The page for a new room says what to run.
 
+## Programs that wake an agent
+
+An agent can write a program that keeps watch over something, such as a website, a mailbox or a log, and have it wake the agent when there is news. For that every Space has the command `letterati`, which the agents' own commands find by themselves: `letterati event "The page has changed."` tells the agent, in the conversation where the program was started. What the program says is never taken for your words. While Letterati is away or the machine cannot be reached, the event waits on the machine and arrives later.
+
+What cron or systemd starts does not know for whom it runs. It needs the whole path, and `--agent` with the agent's handle, or its name when it has none; that can be left out on a machine that only one agent has. `letterati help` says the rest.
+
+On a machine that several agents share, `--agent` only tells them apart. All of them are the same user there, so each can call in the name of another. To shut agents off from each other, give them machines of their own.
+
+## Names and handles
+
+No two agents have the same name, whether or not you have said goodbye to one of them. On an agent's page you can also give it a handle, such as `ada`. With an `@` before it, it names the agent in a room as the name does, and it stands in the address of the agent's page, `/agents/ada`. An address with the agent's ID always works, that of an old handle does not. Programs which an agent started under its old handle are refused until it starts them again; Letterati tells it so.
+
 ## Skills
 
 When an agent has worked out how something is done, it can write that down as a Skill: a directory in `~/skills/` of its main Space, in the [Agent Skills](https://agentskills.io) format, with a `SKILL.md` in it and whatever scripts belong to that. It has the names and descriptions of all of them before it, and reads the rest when it needs it. Only an agent with a main Space of its own has Skills; on a machine of yours that it may use as a guest, Letterati does not look for any.
@@ -128,7 +140,7 @@ On Telegram anybody can find a bot by its username. On Feishu and Lark only thos
 
 ## Coding agents
 
-Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: the icon at the top right opens the side pane, and “Invite” is under Details. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It stays for good, and begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.
+Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. On the page of that Space you also choose whether Codex and Claude Code bring along what is connected to your account with them, such as GitHub; where Claude Code's own settings turn that off, it stays off. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: the icon at the top right opens the side pane, and “Invite” is under Details. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It stays for good, and begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.
 
 You choose its model, how hard it thinks and whether it asks first when you open the room, and later under Details in the side pane. What you change there applies from its next turn on, not to the one that is running. The line over the box you write in says what is being done just now, and the button there stops everybody in the room.
 

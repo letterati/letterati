@@ -34,8 +34,16 @@ type Started struct {
 	Version string `json:"version"`
 }
 
-// Main runs the command line and returns the exit status.
+// Main runs the command line, with the name it was called by, and returns the exit
+// status.
 func Main(args []string) int {
+	if len(args) == 0 {
+		return exitNotDone
+	}
+	if filepath.Base(args[0]) == Command {
+		return command(args[1:], os.Stdin, os.Stdout, os.Stderr)
+	}
+	args = args[1:]
 	err := errors.New("usage: letterati-spaced start | serve | join | supervise <directory> | mcp <directory>")
 	switch {
 	case len(args) == 1 && args[0] == "start":
@@ -124,7 +132,7 @@ func start() (Started, error) {
 	} else {
 		var old daemonRecord
 		if _, err := readJSON(l.daemonRecord(), &old); err == nil && old.Version == v && answers(l.socket()) == nil {
-			return st, linkProgram(l)
+			return st, linkPrograms(l)
 		}
 		if err := replace(l, old); err != nil {
 			return Started{}, err
@@ -161,7 +169,7 @@ func start() (Started, error) {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	if err := linkProgram(l); err != nil {
+	if err := linkPrograms(l); err != nil {
 		return Started{}, err
 	}
 	removeOthers(l)
@@ -194,21 +202,29 @@ func installed(l layout) (name string, ok bool) {
 	return filepath.Base(me), err == nil && filepath.Dir(me) == bin
 }
 
-// linkProgram has the link lead to this binary, whatever it led to before. It
-// is never missing meanwhile.
-func linkProgram(l layout) error {
+// linkPrograms has the links lead to this binary, whatever they led to before.
+// They are never missing meanwhile.
+func linkPrograms(l layout) error {
 	me, ok := installed(l)
-	if to, err := os.Readlink(l.program()); !ok || err == nil && to == me {
+	if !ok {
 		return nil
 	}
-	tmp := l.program() + ".tmp"
-	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, link := range []string{l.program(), l.command()} {
+		if to, err := os.Readlink(link); err == nil && to == me {
+			continue
+		}
+		tmp := link + ".tmp"
+		if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err := os.Symlink(me, tmp); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, link); err != nil {
+			return err
+		}
 	}
-	if err := os.Symlink(me, tmp); err != nil {
-		return err
-	}
-	return os.Rename(tmp, l.program())
+	return nil
 }
 
 // removeOthers deletes the installed daemons of other versions. A command
@@ -259,11 +275,12 @@ func answers(socket string) error {
 }
 
 // environment is what commands start with: the login's, without what says
-// where the login came from. That connection is gone when they look.
+// where the login came from. That connection is gone when they look. Nor does it
+// say which agent runs them, should one have started the daemon itself.
 func environment(env []string) []string {
 	var out []string
 	for _, kv := range env {
-		if !strings.HasPrefix(kv, "SSH_") {
+		if !strings.HasPrefix(kv, "SSH_") && !strings.HasPrefix(kv, callerVariables) {
 			out = append(out, kv)
 		}
 	}

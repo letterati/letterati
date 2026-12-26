@@ -115,8 +115,9 @@ type Line struct {
 	// parted from or met again, or what an agent was called before.
 	Whom string
 	// Text is what was said, what the room or that agent is called now, or what
-	// the agent reminded itself of.
-	Text string
+	// the agent reminded itself of, or was told by a program, and Space what the Space
+	// of that is called.
+	Text, Space string
 	// ToMain says that the agent told itself this in its main conversation,
 	// and Topic what the room was called, or with Private who the private chat is with.
 	// With Private, KindStopped was in a private chat, and with Blocked it is that the
@@ -895,6 +896,10 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var r events.Reminder
 		err = e.Decode(&r)
 		l.Text = Quote(r.Text)
+	case events.KindProgram:
+		var p events.Program
+		err = e.Decode(&p)
+		l.Text, l.Space = Quote(p.Text), p.Space
 	case events.KindTurn:
 		err = e.Decode(&l.Turn)
 	case events.KindStopped:
