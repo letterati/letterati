@@ -91,6 +91,11 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 		return err
 	}
 	res.Archived = &letterativ1.ArchivedStanding{Unread: archived.Unread, Working: archived.Working, Waiting: archived.Waiting}
+	revision, unseen, err := s.Notices.Standing(ctx)
+	if err != nil {
+		return err
+	}
+	res.Notices = &letterativ1.NoticesStanding{Revision: revision, Unseen: unseen}
 	if res.Events, err = s.told(ctx, found, list); err != nil {
 		return err
 	}

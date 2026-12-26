@@ -20,6 +20,7 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
@@ -141,9 +142,12 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		if cuts++; !s.Cut {
 			cuts = 0
 		}
+		if cuts == maxCuts {
+			w.r.Notices.Post(w.ctx, notices.Notice{Kind: notices.Defect, Agent: w.agent.ID, Details: notices.Details{What: notices.Cut, Provider: s.Provider}})
+		}
 		for i, c := range s.Calls {
 			if err := w.act(step, i, c); err != nil {
-				return err
+				return w.toolFailed(c.Name, err)
 			}
 		}
 		if err := w.look(); err != nil {
@@ -154,6 +158,37 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	// and what comes after a nap or a goodbye finds all of it kept.
 	w.syncSkills()
 	return w.rest()
+}
+
+// toolError is what a wake failed for while a tool was at work.
+type toolError struct {
+	tool string
+	error
+}
+
+func (e *toolError) Unwrap() error { return e.error }
+
+// toolFailed names the tool. A model may call one that there is not by any words.
+func (w *wake) toolFailed(name string, err error) error {
+	if !w.offered(name) {
+		return err
+	}
+	return &toolError{name, err}
+}
+
+// passed writes down for the user that the agent passes on between two conversations again
+// and again, with the pass that is one too many. It is not held up.
+func (w *wake) passed(tx pgx.Tx, p rooms.Passed) {
+	if p.Often <= rooms.MostPasses {
+		return
+	}
+	n := notices.Notice{Kind: notices.Passing, Agent: w.agent.ID, Between: [2]uuid.UUID{p.From, p.To}, Details: notices.Details{Passes: p.Often}}
+	if w.r.IM != nil {
+		n.Remind = func(ctx context.Context, tx pgx.Tx, since time.Time) (notices.Sent, error) {
+			return w.r.IM.KeepsPassing(ctx, tx, w.agent.ID, n.Between, since)
+		}
+	}
+	w.r.Notices.PostIn(w.ctx, tx, n)
 }
 
 // usage is what the agent's model is for.

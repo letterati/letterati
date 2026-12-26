@@ -16,6 +16,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
@@ -337,7 +338,11 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 		return s.tell(ctx, q, r, key, &m.From.ID, sayOther)
 	}
 	if m.instead != "" {
-		return s.tell(ctx, q, r, key, &m.From.ID, m.instead)
+		sent, err := s.say(ctx, q, r, key, &m.From.ID, m.instead)
+		if err == nil && sent.ID != 0 {
+			s.Notices.PostIn(ctx, tx, notices.Notice{Kind: notices.File, Agent: r.AgentID, Details: notices.Details{What: unsaved[m.instead], Platform: sent.Platform}, Sent: sent})
+		}
+		return err
 	}
 	home, err := q.MainConversation(ctx, r.AgentID)
 	if err != nil {
@@ -359,6 +364,9 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	}
 	return s.spoke(ctx, q, r, m)
 }
+
+// unsaved is why a file did not get here, by what the user is told.
+var unsaved = map[string]string{sayTooBig: notices.PlatformLimit, sayTooBigHere: notices.OwnLimit, sayLost: notices.NotFetched}
 
 // spoke says where the user was when they wrote something.
 func (s *Service) spoke(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m taken) error {

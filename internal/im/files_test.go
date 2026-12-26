@@ -144,11 +144,17 @@ func TestFilesThatDoNotGetHere(t *testing.T) {
 			t.Errorf("%d: %+v", i, m)
 		}
 	}
+	if n := w.count("notices n JOIN im_outgoing o ON o.id = n.outgoing_id WHERE n.kind = 'file' AND n.agent_id IS NOT NULL AND n.platform_name = 'Pigeon'"); n != 3 {
+		t.Errorf("%d notices of it", n)
+	}
 	w.pigeon.Again("p1")
 	w.pigeon.Write("p1", from(kim, "Hello?"))
 	w.until("more", func() bool { return strings.HasSuffix(w.heard(w.ada), "Hello?") })
 	if n.Load() != 4 || len(w.pigeon.Sent("p1")) != 5 {
 		t.Errorf("fetched %d times, told %+v", n.Load(), w.pigeon.Sent("p1"))
+	}
+	if w.count("notices WHERE details::text LIKE '%secret%'") != 0 || w.count("notices WHERE count > 2") != 0 {
+		t.Error("a notice has the name of a file, or counts it again")
 	}
 	if strings.Contains(w.log.String(), "secret plan") {
 		t.Error("the log has the name of a file")

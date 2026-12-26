@@ -64,7 +64,16 @@ message WatchResponse {
   // The sounds there are to make for coding agents since the last answer.
   repeated CodingSound coding_sounds = 12;
   ArchivedStanding archived = 13;
-  Profile profile = 14;
+  NoticesStanding notices = 14;
+  Profile profile = 15;
+}
+
+// NoticesStanding is how it stands with what NoticeService shows.
+message NoticesStanding {
+  // Another number than before means that there is a new one, or that one happened again.
+  int64 revision = 1;
+  // Whether there is one that the user has not seen.
+  bool unseen = 2;
 }
 
 // ArchivedStanding is what there is to see to in the rooms that are archived, all
