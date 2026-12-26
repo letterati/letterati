@@ -90,7 +90,7 @@ func (w *wake) definitions() []llm.Tool {
 	inSpace := func(name string, params ...param) llm.Tool {
 		return tool(name, append(params, param{"space", typeTextOrNull})...)
 	}
-	say := []param{{"text", typeText}}
+	say := []param{{"text", typeTexts}}
 	if w.agent.Room {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
@@ -117,7 +117,11 @@ func (w *wake) definitions() []llm.Tool {
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
 	remind := tool(toolReminder, reminderParams...)
 	if w.voice.Search {
-		there = append([]llm.Tool{tool(toolWebSearch, param{"question", typeText})}, there...)
+		of := []param{{"question", typeText}}
+		if len(w.voice.Searchers) > 0 {
+			of = append(of, param{"model", typeTextOrNull})
+		}
+		there = append([]llm.Tool{tool(toolWebSearch, of...)}, there...)
 	}
 	history := []param{{"before", typeNumberOrNull}}
 	if w.turns {
@@ -223,7 +227,8 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 // files that go with what it says.
 func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolCall, sent []uuid.UUID) (string, bool, error) {
 	var args struct {
-		Text  string      `json:"text"`
+		// Text is one in all tools but say, which takes several.
+		Text  texts       `json:"text"`
 		Hue   json.Number `json:"hue"`
 		Name  string      `json:"name"`
 		Old   string      `json:"old_text"`
@@ -234,7 +239,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		// To is a time in one tool and names in another.
 		To     json.RawMessage `json:"to"`
 		Topic  string          `json:"topic"`
-		With   names           `json:"with"`
+		With   texts           `json:"with"`
 		Room   string          `json:"room"`
 		Before int64           `json:"before"`
 		Turn   string          `json:"turn"`
@@ -268,16 +273,13 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return no("bad_arguments")
 	}
 	call := w.call(step, i)
-	text := events.Clean(args.Text)
+	text := events.Clean(strings.Join(args.Text, "\n"))
 	wordless := text == "" || utf8.RuneCountInString(text) > maxSay
 	switch c.Name {
 	case toolSay:
-		var to names
+		var to texts
 		if w.agent.Room && args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
-		}
-		if wordless && (text != "" || len(sent) == 0) {
-			return no("say_empty")
 		}
 		with, there, err := events.Take(w.ctx, tx, sent)
 		if err == nil && !there {
@@ -286,21 +288,13 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if err != nil {
 			return "", false, err
 		}
-		marks := [][2]any{}
-		for _, f := range with {
-			marks = append(marks, [2]any{f.Name, f.Size})
+		all, ok := sayings(args.Text, with)
+		if !ok {
+			return no("say_empty")
 		}
-		same, err := json.Marshal(marks)
-		if err != nil {
+		if again, err := w.hasSaid(tx, all, false); err != nil {
 			return "", false, err
-		}
-		// Some models say a message once more after its result, whatever the
-		// result asks of them.
-		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: text, Files: same})
-		if err != nil {
-			return "", false, err
-		}
-		if again {
+		} else if again {
 			return no("say_again")
 		}
 		// An agent that asked another only hears the answer when it is named,
@@ -319,16 +313,16 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			}
 			call.Via = route.Via
 		}
-		res, err := call.Say(w.ctx, tx, text, to, with)
+		res, err := call.Say(w.ctx, tx, all, to)
 		if err != nil || res.Refused {
 			return told(res, err)
 		}
-		if _, err = t.Append(w.ctx, w.now.ID, timeline.KindSaid, res.Event, nil); err != nil {
+		left, err := w.send(tx, t, route, res.Events, all)
+		if err != nil {
 			return "", false, err
 		}
 		if route != (im.Route{}) {
-			left, err := w.r.IM.Queue(w.ctx, tx, route, res.Event, text, with)
-			return w.voice.Sent(route, left), true, err
+			return w.voice.Sent(route, left), true, nil
 		}
 		return told(res, nil)
 	case toolOpenRoom:
@@ -389,6 +383,64 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return remembered(memory.Search{Agent: w.agent.ID, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
 	}
 	return no("unknown_tool")
+}
+
+// sayings are the messages of one call of say: a text each, and the files with the
+// last one. It reports false when there are none, or they are too long together.
+func sayings(all texts, with []events.File) (out []rooms.Saying, ok bool) {
+	size := 0
+	for _, text := range all {
+		if text = events.Clean(text); text != "" {
+			out = append(out, rooms.Saying{Text: text})
+			size += utf8.RuneCountInString(text)
+		}
+	}
+	if len(with) > 0 {
+		if len(out) == 0 {
+			out = append(out, rooms.Saying{})
+		}
+		out[len(out)-1].Files = with
+	}
+	return out, len(out) > 0 && size <= maxSay
+}
+
+// hasSaid reports whether the agent has just said all of this. Some models say a
+// message once more after its result, whatever the result asks of them.
+func (w *wake) hasSaid(tx pgx.Tx, all []rooms.Saying, whisper bool) (bool, error) {
+	for _, one := range all {
+		marks := [][2]any{}
+		for _, f := range one.Files {
+			marks = append(marks, [2]any{f.Name, f.Size})
+		}
+		same, err := json.Marshal(marks)
+		if err != nil {
+			return false, err
+		}
+		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: one.Text, Files: same, Whisper: whisper})
+		if err != nil || !again {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// send writes down that the agent has said some messages, and what is to be sent of
+// them where route says. It returns the files that do not go there.
+func (w *wake) send(tx pgx.Tx, t *timeline.Writer, route im.Route, said []int64, all []rooms.Saying) (left []events.File, err error) {
+	for i, event := range said {
+		if _, err := t.Append(w.ctx, w.now.ID, timeline.KindSaid, event, nil); err != nil {
+			return nil, err
+		}
+		if route.Via == nil {
+			continue
+		}
+		some, err := w.r.IM.Queue(w.ctx, tx, route, event, all[i].Text, all[i].Files)
+		if err != nil {
+			return nil, err
+		}
+		left = append(left, some...)
+	}
+	return left, nil
 }
 
 // picture shows the agent a file that it asked for by its number.

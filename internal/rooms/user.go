@@ -62,6 +62,8 @@ type Said struct {
 	// Voice is what became of a voice message (events.File), which is the one file
 	// that it has; empty for anything else.
 	Voice string
+	// ForwardedFrom is where it was first, when the user has forwarded it.
+	ForwardedFrom *events.Origin
 }
 
 func (m *Said) clean() error {
@@ -120,7 +122,7 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = []uuid.UUID{one.ID}
 		}
 	}
-	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, Via: m.Via, Whisper: p.private}
+	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.private}
 	// Whom it is for is a matter only where there are several.
 	if len(p.others()) > 1 || len(named) > 0 {
 		msg.To, msg.All = w.to, w.all
@@ -580,8 +582,6 @@ type Member struct {
 	// Problem is why it cannot go on there, as internal/agents keeps it; nil
 	// when nothing is in its way.
 	Problem []byte
-	// StandIn is who answers there for a model that needs the user, kept there too.
-	StandIn []byte
 }
 
 // List returns the rooms, or those that are archived, with the latest talk
@@ -622,7 +622,7 @@ func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
 			}
 			p.members = append(p.members, m)
 			if m.Present && m.Kind == kindAgent {
-				out[i].Agents = append(out[i].Agents, Member{ID: m.ID, Agent: m.Who, Problem: m.Problem, StandIn: m.StandIn})
+				out[i].Agents = append(out[i].Agents, Member{ID: m.ID, Agent: m.Who, Problem: m.Problem})
 			}
 		}
 		if one := p.recipient(); one != nil {

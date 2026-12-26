@@ -65,6 +65,7 @@ SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = $1 AN
 FROM events e
 WHERE e.conversation_id = $1 AND e.id <= $2
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
+  AND NOT e.payload ? 'continues'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
     WHERE u.conversation_id = $1 AND u.kind IN ('message', 'nudge') AND p.kind IN ('user', 'external')
@@ -83,8 +84,9 @@ type CountAgentsWordsRow struct {
 
 // How much agents have said in a room since the user last did, or nudged one of
 // them, or since somebody from outside last said something, up to an event:
-// messages, what an agent told itself from its main conversation, and turns of
-// a coding agent that ended without a word. And whether one is there.
+// messages, where several that one said at once are one, what an agent told
+// itself from its main conversation, and turns of a coding agent that ended
+// without a word. And whether one is there.
 func (q *Queries) CountAgentsWords(ctx context.Context, arg CountAgentsWordsParams) (CountAgentsWordsRow, error) {
 	row := q.db.QueryRow(ctx, countAgentsWords, arg.ConversationID, arg.Upto)
 	var i CountAgentsWordsRow
@@ -179,7 +181,7 @@ const history = `-- name: History :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2)
-  AND e.kind NOT IN ('nudge', 'im') AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = $3::uuid)
+  AND e.kind NOT IN ('nudge', 'im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = $3::uuid)
   AND ($4::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> $4
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4 AND d.state <> 'unheard'))
 ORDER BY e.id DESC
@@ -201,7 +203,7 @@ type HistoryRow struct {
 
 // What happened in a conversation before an event, the latest first; before
 // is 0 for the end. What another agent told itself or was reminded of, and how
-// its commands ended, is not for this one, nor what did not arrive elsewhere, and
+// its commands ended, is not for this one, nor what did not arrive elsewhere or which model answers, and
 // whom the user nudged is for nobody but that one, who was told then. With missed_by
 // it is only what was said without that member, or was not handed to it because the user had said goodbye.
 func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow, error) {

@@ -195,7 +195,7 @@ func (w *world) as(name string, in uuid.UUID, do func(ctx context.Context, c roo
 func (w *world) says(name string, in uuid.UUID, text string, to ...string) rooms.Result {
 	w.t.Helper()
 	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
-		return c.Say(ctx, tx, text, to, nil)
+		return c.Say(ctx, tx, []rooms.Saying{{Text: text}}, to)
 	})
 }
 
@@ -283,6 +283,25 @@ func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
 	// In its main conversation it needs no names.
 	if res := w.says("Ada", w.main("Ada"), "Hello, Kim.", "Bea"); res.Refused {
 		t.Errorf("in the main conversation: %+v", res)
+	}
+}
+
+// Several messages at once are one time of speaking, however many they are.
+func TestWhatIsSaidAtOnceCountsOnce(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	who := []string{"Ada", "Bea"}
+	for i, want := range []string{"0s", "0s", "0s", "0s", "0s", "0s", "30s"} {
+		w.calls++
+		res := w.as(who[i%2], room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			return c.Say(ctx, tx, []rooms.Saying{{Text: "One."}, {Text: "Two."}, {Text: "Three."}}, []string{who[1-i%2]})
+		})
+		if len(res.Events) != 3 || !slices.IsSorted(res.Events) {
+			t.Errorf("events %v", res.Events)
+		}
+		w.want(fmt.Sprint("after ", i), w.wakes(room), who[1-i%2]+" "+want)
+		w.rest()
 	}
 }
 

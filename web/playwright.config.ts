@@ -24,7 +24,7 @@ const presence = "presence.spec.ts"
 const rooms = "rooms.spec.ts"
 const spaces = "spaces.spec.ts"
 const timeline = "timeline.spec.ts"
-const backups = "backups.spec.ts"
+const lists = "model-lists.spec.ts"
 const containers = "containers.spec.ts"
 const cloud = "kibotos.spec.ts"
 const coding = "coding.spec.ts"
@@ -83,7 +83,7 @@ export default defineConfig({
         presence,
         rooms,
         timeline,
-        backups,
+        lists,
         spaces,
         containers,
         cloud,
@@ -172,8 +172,8 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
-      name: "backups",
-      testMatch: backups,
+      name: "model-lists",
+      testMatch: lists,
       dependencies: ["timeline"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
@@ -181,7 +181,7 @@ export default defineConfig({
     {
       name: "containers",
       testMatch: containers,
-      dependencies: ["backups"],
+      dependencies: ["model-lists"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     // These two begin and end without a Space.

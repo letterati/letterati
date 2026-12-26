@@ -4,6 +4,7 @@ package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/agents.proto";
+import "letterati/v1/models.proto";
 
 // ConversationService is about what is said.
 service ConversationService {
@@ -123,6 +124,25 @@ message Message {
   bool to_all = 10;
   // The line of a file that it is about.
   Quote quote = 11;
+  // Where it was first, when whoever sent it only passed it on; not there otherwise.
+  Origin forwarded_from = 12;
+}
+
+// Origin is where a forwarded message was first, as far as the platform tells. When
+// all of it is empty nobody knows.
+message Origin {
+  enum By {
+    // Anybody else, by the name below.
+    BY_UNSPECIFIED = 0;
+    BY_USER = 1;
+    // The agent in this conversation.
+    BY_AGENT = 2;
+  }
+  By by = 1;
+  // What the person, the bot, the group or the channel is called there.
+  string name = 2;
+  // Who signed it in that group or channel.
+  string signature = 3;
 }
 
 // NamedFile is one of which nothing is known but its name, if it has one.
@@ -147,6 +167,17 @@ message Named {
   string to = 3;
 }
 
+// Replaced says that the first model of the agent's list needs the user, and which one
+// answers in its place.
+message Replaced {
+  // The first model, and why it does not answer.
+  string model = 1;
+  ModelProblem problem = 2;
+  string by = 3;
+  // Whose model that is.
+  string by_provider = 4;
+}
+
 message Event {
   int64 id = 1;
   // The agent or the coding agent it is by, or in a private chat the external person; empty
@@ -169,6 +200,8 @@ message Event {
     string resumed = 19;
     string parted = 16;
     string met = 17;
+    // Another model answers the agent from here on.
+    Replaced replaced = 22;
     // The rest happens in rooms only. These two are the agent that was
     // brought in, or that the user took out.
     string joined = 9;

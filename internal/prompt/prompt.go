@@ -151,8 +151,10 @@ type Voice struct {
 	Rooms  bool
 	// Spaces are those the agent has.
 	Spaces []spacetools.Place
-	// Search says that the agent can search the web.
-	Search bool
+	// Search says that the agent can search the web, and Searchers are the models that
+	// may do it, the one that does by default first, where it can choose one.
+	Search    bool
+	Searchers []string
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one into a room it opens.
 	Beside string
@@ -231,6 +233,8 @@ type words struct {
 	Met         events.Met
 	// Via is where the user wrote a message, if not on the web.
 	Via *events.Via
+	// Origin is where a forwarded message was first.
+	Origin *events.Origin
 	// IM is what became of the agent's messaging accounts, Platforms are those it
 	// has one on, and Route is where something goes that it said.
 	IM        events.IM
@@ -253,6 +257,12 @@ type words struct {
 // Of speaks of one among the reminders.
 func (w words) Of(r reminders.Reminder) words {
 	w.Reminder.One = r
+	return w
+}
+
+// From speaks of where a forwarded message was first.
+func (w words) From(o *events.Origin) words {
+	w.Origin = o
 	return w
 }
 
@@ -587,7 +597,10 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&m); err != nil {
 			return llm.Message{}, err
 		}
-		w.Text, w.Files, w.Quote, w.Via = m.Text, m.Files, m.Quote, m.Via
+		w.Text, w.Files, w.Quote, w.Via, w.Origin = m.Text, m.Files, m.Quote, m.Via, m.ForwardedFrom
+		if w.Origin != nil {
+			w.Text = rooms.Quote(w.Text) // somebody else wrote it
+		}
 	case events.KindNap:
 		var n events.Nap
 		if err := e.Decode(&n); err != nil {
@@ -614,13 +627,16 @@ const MaxQuestion = 2_000
 
 // Found is what came of a search on the web: a text with the pages it is from, or
 // the problem with which nothing came of it. That is an llm.ErrorKind, "none"
-// without a model that searches, "late" or "empty".
+// without a model that searches, "unknown_model" when the agent named one that is not
+// there for it, "late" or "empty".
 type Found struct {
 	Text    string
 	Cut     bool
 	Sources []llm.Source
 
 	Problem, Model, Detail string
+	// Others are the other models that the agent could have search.
+	Others []string
 	// Minutes is how long there was.
 	Minutes int
 }

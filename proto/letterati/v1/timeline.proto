@@ -180,6 +180,7 @@ message TimelineHeard {
   bool unshown = 8;
   // The line of a file that it is about.
   Quote quote = 9;
+  Origin forwarded_from = 10;
 }
 
 // ModelCall is what a call to a model cost. What the provider did not report is
@@ -192,7 +193,7 @@ message ModelCall {
   optional int64 input_tokens = 4;
   optional int64 output_tokens = 5;
   optional int64 cached_tokens = 6;
-  // The model it answered for, if it was a backup.
+  // The first model of the list, if it answered in place of that.
   AbsentModel for = 7;
 }
 

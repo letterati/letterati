@@ -64,6 +64,8 @@ const (
 	KindNudge = "nudge"
 	// KindAccess is an Access, of the agent. Only that agent is told.
 	KindAccess = "access"
+	// KindReplaced is a Replaced, of the agent. Only the user is told.
+	KindReplaced = "replaced"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -92,6 +94,13 @@ type Message struct {
 	Quote *Quote `json:"quote,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
+	// Continues says that an agent said this at once with the message before it, so
+	// that the two count as speaking once. It is left out when it is not so, and the
+	// queries ask whether it is there.
+	Continues bool `json:"continues,omitempty"`
+	// ForwardedFrom says that whoever sent it has only passed it on; nil when it is
+	// their own.
+	ForwardedFrom *Origin `json:"forwarded_from,omitempty"`
 	// Via is where the user wrote it, or where it is sent as well when an agent
 	// said it; nil for the web alone.
 	Via *Via `json:"via,omitempty"`
@@ -105,6 +114,31 @@ type Message struct {
 	Named   []NamedFile `json:"named,omitempty"`
 	Unshown bool        `json:"unshown,omitempty"`
 }
+
+// Origin is where a forwarded message was first, as far as the platform tells: with
+// nothing in it, nobody knows. The names are chosen by whoever has them.
+type Origin struct {
+	// By is OriginUser or OriginAgent where it was one of the two in the conversation
+	// who said it; empty for anybody else.
+	By string `json:"by,omitempty"`
+	// Kind is what the account is, one of the constants below.
+	Kind string `json:"kind,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Handle is the name that finds it on the platform, and Signature who signed it, in
+	// a group or a channel.
+	Handle    string `json:"handle,omitempty"`
+	Signature string `json:"signature,omitempty"`
+}
+
+const (
+	OriginUser  = "user"
+	OriginAgent = "agent"
+
+	OriginPerson  = "person"
+	OriginBot     = "bot"
+	OriginGroup   = "group"
+	OriginChannel = "channel"
+)
 
 // NamedFile is a file of which nothing is known but its name, which is empty when it
 // has none.
@@ -491,6 +525,20 @@ type Resumed struct {
 	Agent uuid.UUID `json:"agent"`
 	// Since is when it was paused.
 	Since time.Time `json:"since"`
+}
+
+// Replaced says that another model than the first of an agent's list answers from then
+// on, since the first one needs the user.
+type Replaced struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	// Kind is why, as internal/llm calls it, and Name what the user calls the provider, if
+	// it is a compatible one.
+	Kind string `json:"kind"`
+	Name string `json:"name,omitempty"`
+	// By is the model that answers, and ByProvider whose it is.
+	By         string `json:"by"`
+	ByProvider string `json:"by_provider"`
 }
 
 // GoodbyeWithin is how long an agent has at most between the user saying goodbye

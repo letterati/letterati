@@ -16,8 +16,9 @@ import {
 } from "react"
 
 import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+import type { Replaced } from "@rpc/letterati/v1/conversations_pb"
 import { type Undelivered, Undelivered_Reason as Reason } from "@rpc/letterati/v1/im_pb"
-import type { ModelProblem, StandIn } from "@rpc/letterati/v1/models_pb"
+import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
 import { Elapsed, Late } from "@/elapsed"
 import { Files } from "@/files"
@@ -26,16 +27,15 @@ import { Written } from "@/letter"
 import { api, useAgents } from "@/lib/agents"
 import { platformName, useUndelivered } from "@/lib/im"
 import { wanted } from "@/lib/aside"
-import { type Line, lines, turnOf, viaOf } from "@/lib/lines"
+import { forwarded, type Line, lines, originOf, turnOf, viaOf } from "@/lib/lines"
 import { named, type Person } from "@/lib/mention"
-import { explain, isAboutModel, providerName, useModels } from "@/lib/models"
+import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
 import { type Turns, weave } from "@/lib/weave"
 import { clockIn, when } from "@/lib/when"
 import { Article } from "@/markdown"
-import { Why } from "@/models"
-import { Note } from "@/note"
+import { useNamed, Why } from "@/models"
 import { Nudge } from "@/nudge"
 import { m } from "@/paraglide/messages"
 import { ReadToHere } from "@/read"
@@ -180,6 +180,7 @@ export function Conversation({
         room={room}
         nudge={nudge}
         between={between}
+        agent={(between?.agent ?? present)?.name}
         work={work}
         live={live}
         turning={working}
@@ -225,11 +226,13 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
   const [busy, setBusy] = useState(false)
   const agents = useAgents()
   if (of.length === 0) return null
-  // Another model for one of them is chosen on its page, if it is not the
-  // default that is of no use.
+  // Another model for one of them is chosen on its page, if it is not one of the
+  // default ones that is of no use.
   const own = of.flatMap(({ id, problem }) =>
-    isAboutModel(problem) ? (agents?.filter((a) => a.id === id && a.model) ?? []) : [],
+    isAboutModel(problem) ? (agents?.filter((a) => a.id === id && a.chat) ?? []) : [],
   )
+  // What is up with a provider, whatever the model, is seen to where it is connected.
+  const theirs = of.some(({ problem }) => problem.provider && !isAboutModel(problem))
   async function again() {
     setBusy(true)
     // Should the core not hear it, the agent tries again on its own.
@@ -260,10 +263,10 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
         ))}
         {own.length < of.length && (
           <Link
-            to="/admin/models"
+            to={theirs ? "/admin/providers" : "/admin/models"}
             className={cn(buttonVariants({ variant: "ghost" }), "max-md:h-11")}
           >
-            {m.models_title()}
+            {theirs ? m.providers_title() : m.models_title()}
           </Link>
         )}
         <Button
@@ -279,42 +282,6 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
   )
 }
 
-/** Whose model needs the user while a backup answers for it: what is wrong, and what
- * their words go to instead. Those with whom it is the same share a line. */
-export function Replaced({ of }: { of: { id: string; name?: string; standIn: StandIn }[] }) {
-  const agents = useAgents()
-  // The names of the providers come with the models.
-  useModels()
-  const alike = Map.groupBy(of, ({ standIn: s }) =>
-    [s.provider, s.model, s.for, s.problem?.provider, s.problem?.kind].join("\n"),
-  )
-  return [...alike].map(([key, all]) => {
-    const { provider, model, for: main, problem } = all[0]!.standIn
-    const why = problem ? explain(problem).text : ""
-    const now = `${providerName(provider)} · ${plain(model)}`
-    const text = main ? m.stand_in({ why, model: plain(main), now }) : m.stand_in_none({ why, now })
-    const names = all.flatMap(({ name }) => name || []).join(m.list_separator())
-    const own =
-      problem && isAboutModel(problem) && all.length === 1
-        ? agents?.find((a) => a.id === all[0]!.id && a.model)
-        : undefined
-    const link = cn(buttonVariants({ variant: "ghost" }), "max-w-full max-md:h-11")
-    return (
-      <Note key={key} text={names ? m.stand_in_for({ names, text }) : text}>
-        {own ? (
-          <Link to="/admin/agents/$agentId" params={{ agentId: own.id }} className={link}>
-            <span className="truncate">{m.chat_model_of({ name: own.name })}</span>
-          </Link>
-        ) : (
-          <Link to="/admin/models" className={link}>
-            {m.models_title()}
-          </Link>
-        )}
-      </Note>
-    )
-  })
-}
-
 function Said({
   id,
   name,
@@ -324,6 +291,7 @@ function Said({
   room,
   nudge,
   between,
+  agent = "",
   work,
   live,
   turning,
@@ -337,6 +305,9 @@ function Said({
   room: boolean
   nudge?: Nudges
   between?: Between
+  /** What the agent whose light it is is called: it alone is there where somebody can
+   * forward its words to it. */
+  agent?: string
   work?: Work
   live: RefObject<HTMLSpanElement | null>
   /** The portrait beside the turn that runs. */
@@ -460,6 +431,7 @@ function Said({
                 who={who}
                 room={room || !!work}
                 whispers={!!between}
+                agent={agent}
                 live={i === lit ? live : undefined}
                 undelivered={line.event && undelivered?.get(line.event.id)}
               />
@@ -490,8 +462,8 @@ function Said({
 
 /** Something nobody said: who came and went, what the room is about now or an
  * agent is called, whom the user has paused or had go on, has parted from or met
- * again or nudged, when an agent wakes by itself, and what one took from here to its own
- * conversation or the other way. */
+ * again or nudged, when an agent wakes by itself, which model answers it from here on, and
+ * what one took from here to its own conversation or the other way. */
 function Happened({
   line: { event, by },
   who,
@@ -546,6 +518,8 @@ function Happened({
         return m.room_removed({ name: who(body.value).name })
       case "renamed":
         return m.room_renamed({ topic: body.value })
+      case "replaced":
+        return <InPlace of={body.value} />
       case "nudged":
         return m.room_nudged({ name: who(body.value).name })
       case "stopped":
@@ -562,6 +536,17 @@ function Happened({
   }
 }
 
+/** Which model answers from here on, and why not the first one. */
+function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
+  const provider = problem?.provider ?? ""
+  const called = useNamed([provider, byProvider])
+  return m.model_replaced({
+    model: plain(called({ provider, model }).label),
+    why: problem ? briefly(problem.kind) : m.why_failed(),
+    now: plain(called({ provider: byProvider, model: by }).label),
+  })
+}
+
 /** Whom a message is for, as it is written to the user. */
 const names = ({ to, toAll, toUser }: Line, who: (id: string) => Person) => [
   ...(toAll ? [m.room_everyone()] : []),
@@ -575,6 +560,7 @@ function Row({
   who,
   room,
   whispers,
+  agent,
   live,
   undelivered,
 }: {
@@ -584,6 +570,7 @@ function Row({
   who(id: string): Person
   room: boolean
   whispers: boolean
+  agent: string
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
   undelivered?: Undelivered[]
@@ -594,6 +581,7 @@ function Row({
   const says = own && named(line.text ?? "", line.to.map(who))
   const to = says && (says.all || says.to.length > 0) ? [] : names(line, who)
   const spoken = isSpoken(line.files)
+  const origin = originOf(line)
   // With a name over it, the time stands beside that.
   const dated = line.last || (room && !follows)
   return (
@@ -606,6 +594,9 @@ function Row({
         via={platformName(viaOf(line))}
         state={state}
       >
+        {origin && (
+          <p className="caption wrap-anywhere text-muted-foreground">{forwarded(origin, agent)}</p>
+        )}
         {line.quote && <Quoted of={line.quote} className="my-1" />}
         {/* What was spoken stands below the recording of it. */}
         {spoken && <Files files={line.files} />}
