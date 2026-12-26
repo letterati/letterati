@@ -460,7 +460,7 @@ func TestStoppingAtHome(t *testing.T) {
 	if got := h.talk(home); !strings.HasSuffix(got, "Kim: Which colour?|Kim: Quickly.|Kim stopped|Ada: At once.") {
 		t.Errorf("at home %s", got)
 	}
-	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "Kim stopped you.") || !strings.Contains(got, "you see only now still holds.") {
+	if got := all(latest(slices.DeleteFunc(h.asked("Ada"), inRoom))); !strings.Contains(got, "Kim stopped you.") || !strings.Contains(got, "you see only now still holds.") {
 		t.Errorf("Ada sees %s", tail(got))
 	}
 }

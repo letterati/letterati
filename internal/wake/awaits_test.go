@@ -24,7 +24,7 @@ func TestAnAgentDecidesWhatWakesIt(t *testing.T) {
 	h.soon("she is told", func() bool { return h.count("SELECT count(*) FROM events WHERE kind = 'await'") == 1 })
 	h.passed()
 	ada := h.asked("Ada")
-	if got := last(ada[len(ada)-1]); !strings.Contains(got, "await 1, which you set for yourself") || !strings.Contains(got, "nobody else has said anything for 30 min") || !strings.Contains(got, "\nAsk how far they are.\n\n[Said last there, by Kim:]\nPaint the wall.") {
+	if got := last(ada[len(ada)-1]); !strings.Contains(got, "await 1, which you set for yourself") || !strings.Contains(got, "nobody else has said anything for 30 min") || !strings.Contains(got, "\nAsk how far they are.\n\n[Said last there, #") || !strings.HasSuffix(got, ", by Kim:]\nPaint the wall.") {
 		t.Errorf("she reads %q", got)
 	}
 	const naps = "SELECT count(*) FROM events e JOIN deliveries d ON d.event_id = e.id JOIN members m ON m.id = d.member_id JOIN persons p ON p.id = m.person_id WHERE e.kind = 'nap' AND p.name = '"
