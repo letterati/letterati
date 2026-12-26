@@ -6,6 +6,7 @@
 /backup/
 *.key
 node_modules/
+*.tsbuildinfo
 /web/dist/
 /web/src/paraglide/
 /web/packages/tokens/dist/
