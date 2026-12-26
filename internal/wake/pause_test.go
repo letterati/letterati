@@ -40,7 +40,7 @@ func (h *house) sees(name, about string) string {
 	asked := h.asked(name)
 	slices.Reverse(asked)
 	for _, req := range asked {
-		if about == "" && !inRoom(req) || about != "" && strings.Contains(req.System, "What it is about: "+about) {
+		if about == "" && !inRoom(req) && !inPrivate(req) || about != "" && strings.Contains(req.System, "What it is about: "+about) {
 			return all(req)
 		}
 	}

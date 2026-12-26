@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { AgentPage } from "@/agent-page"
 import { AgentSelf } from "@/agent-self"
 import { SpacesPart } from "@/agent-spaces"
+import { ContactsPart } from "@/contacts"
 import { MessagingPart } from "@/messaging"
 import { Leaving } from "@/pausing"
 
@@ -25,6 +26,7 @@ function One() {
           <AgentSelf agent={agent} />
           <SpacesPart agent={agent} give={give} />
           <MessagingPart agent={agent} />
+          <ContactsPart agent={agent} />
           <Leaving agent={agent} />
         </>
       )}

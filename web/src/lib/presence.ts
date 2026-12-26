@@ -28,6 +28,8 @@ let gone = false
 /** The conversation whose end is on the screen, and the one the core knows of. */
 let shown: string | undefined
 let told: string | undefined
+/** The private chat whose page this is. */
+let open: string | undefined
 /** Since when the core runs that was reported to; 0 before there is one. */
 let core = 0
 
@@ -46,6 +48,7 @@ function report() {
         idleMs: BigInt(Math.max(0, Date.now() - used)),
         readingId: told,
         sounds: canSound(),
+        openId: open,
       },
       { timeoutMs: 3000 },
     )
@@ -97,6 +100,13 @@ export function watchPresence() {
     core = now
     report()
   })
+}
+
+/** Says which private chat the page shows, wherever in it one is; nothing when it
+ * shows none. The agent there is told whether the user looks on. */
+export function opens(conversationId: string | undefined) {
+  open = conversationId
+  report()
 }
 
 let soon: ReturnType<typeof setTimeout> | undefined

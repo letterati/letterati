@@ -1,6 +1,6 @@
 import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt"
 import { Light, Message, useWords } from "@letterati/react"
-import { Link } from "@tanstack/react-router"
+import { Link, type LinkProps } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowDown, ArrowLeft } from "lucide-react"
 import {
@@ -52,6 +52,12 @@ export interface Work {
   busy: boolean
 }
 
+/** An agent and somebody who is not the user. */
+export interface Between {
+  agent: Person
+  external: Person
+}
+
 const still = matchMedia("(prefers-reduced-motion: reduce)")
 
 /** What is said somewhere, and below it the place to say something: with one
@@ -67,6 +73,8 @@ export function Conversation({
   searching = false,
   farewell = false,
   room = false,
+  between,
+  back,
   head,
   status,
   trouble,
@@ -91,6 +99,11 @@ export function Conversation({
   farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
+  /** The two whose private chat it is. The user is neither: all they say there is a
+   * whisper to the agent. */
+  between?: Between
+  /** The page this one belongs to. The side leads to every other conversation. */
+  back?: Pick<LinkProps, "to" | "params">
   head: ReactNode
   /** What there is to say while nobody is at work. */
   status?: ReactNode
@@ -126,11 +139,12 @@ export function Conversation({
       />
       <header className="flex h-14 min-w-0 items-center gap-2.5 border-b bg-background px-5 max-md:px-3.5">
         <Link
-          to="/"
+          {...(back ?? { to: "/" })}
           aria-label={m.nav_back()}
           className={cn(
             buttonVariants({ variant: "ghost", size: "icon" }),
-            "-mr-1.5 -ml-2 size-11 md:hidden",
+            "-mr-1.5 -ml-2 max-md:size-11",
+            !back && "md:hidden",
           )}
         >
           <ArrowLeft />
@@ -144,6 +158,7 @@ export function Conversation({
         who={who}
         working={since && present}
         room={room}
+        between={between}
         work={work}
         live={live}
         turning={working}
@@ -286,6 +301,7 @@ function Said({
   who,
   working,
   room,
+  between,
   work,
   live,
   turning,
@@ -297,6 +313,7 @@ function Said({
   who(id: string): Person
   working?: Person
   room: boolean
+  between?: Between
   work?: Work
   live: RefObject<HTMLSpanElement | null>
   /** The portrait beside the turn that runs. */
@@ -369,7 +386,7 @@ function Said({
                   key={line.key}
                   className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3")}
                 >
-                  <Happened line={line} who={who} work={work && !room} />
+                  <Happened line={line} who={who} work={work && !room} between={between} />
                 </div>
               )
             if (above && turnOf(line) === above.id)
@@ -390,6 +407,7 @@ function Said({
                 line={above ? { ...line, follows: false } : line}
                 who={who}
                 room={room || !!work}
+                whispers={!!between}
                 live={i === lit ? live : undefined}
                 undelivered={line.event && undelivered?.get(line.event.id)}
               />
@@ -426,11 +444,13 @@ function Happened({
   line: { event, by },
   who,
   work,
+  between,
 }: {
   line: Line
   who(id: string): Person
   /** Only a coding agent is there. */
   work?: boolean
+  between?: Between
 }) {
   const body = event!.body
   if (body.case === "pass")
@@ -475,7 +495,13 @@ function Happened({
       case "renamed":
         return m.room_renamed({ topic: body.value })
       case "stopped":
-        return work ? m.coding_was_stopped() : m.room_was_stopped()
+        return work
+          ? m.coding_was_stopped()
+          : between
+            ? m.contact_was_stopped({ name: between.agent.name })
+            : m.room_was_stopped()
+      case "blocked":
+        return m.contact_was_blocked({ name: between?.external.name ?? "" })
       default:
         return null
     }
@@ -492,12 +518,14 @@ function Row({
   line,
   who,
   room,
+  whispers,
   live,
   undelivered,
 }: {
   line: Line
   who(id: string): Person
   room: boolean
+  whispers: boolean
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
   undelivered?: Undelivered[]
@@ -513,6 +541,7 @@ function Row({
       <Message
         {...(own ? {} : { from: who(line.by), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
+        whisper={line.whisper || (own && whispers)}
         date={dated ? when(line.at) : undefined}
         via={platformName(viaOf(line))}
         state={state}
@@ -521,13 +550,19 @@ function Row({
         {spoken && <Files files={line.files} />}
         {event?.body.case === "letter" ? (
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
-        ) : own ? (
-          // What the user typed is what they see. All others write Markdown.
+        ) : own || who(line.by).external ? (
+          // What somebody typed is what one sees. Agents write Markdown.
           line.text && <p className="whitespace-pre-wrap">{line.text}</p>
         ) : (
           line.text && <Article>{line.text}</Article>
         )}
         {!spoken && <Files files={line.files} />}
+        {line.lacks.map((what, i) => (
+          // oxlint-disable-next-line react/no-array-index-key -- two may be called the same, and they stay as they are
+          <p key={i} className="ui text-muted-foreground">
+            {what}
+          </p>
+        ))}
       </Message>
       {sent?.gone && <p className="ui mt-1 text-right text-stuck">{m.files_gone()}</p>}
       {undelivered && (
@@ -536,6 +571,7 @@ function Row({
           agent={who(line.by).name}
           platform={platformName(viaOf(line))}
           at={line.at}
+          external={whispers}
         />
       )}
       {sent?.failed && (
@@ -574,6 +610,7 @@ const lost: Record<Reason, ((of: { platform: string; agent: string }) => string)
   [Reason.DISCONNECTED]: m.im_lost_disconnected,
   [Reason.UNALLOWED]: m.im_lost_unallowed,
   [Reason.GONE]: m.im_lost_gone,
+  [Reason.SHUT]: m.im_lost_shut,
 }
 
 /** Why something an agent said is not where it was sent. Most is on its way for
@@ -584,11 +621,14 @@ function NotThere({
   agent,
   platform,
   at,
+  external,
 }: {
   all: Undelivered[]
   agent: string
   platform: string
   at: number
+  /** It was for somebody else than the user. */
+  external: boolean
 }) {
   const waits = all.some((one) => !lost[one.reason])
   const failed = all.filter((one) => lost[one.reason])
@@ -598,7 +638,11 @@ function NotThere({
         ([key, together]) => (
           <div key={key} className="caption mt-0.5 pl-8 wrap-anywhere">
             <p>{together.map((one) => one.file).join(m.list_separator())}</p>
-            <p className="text-stuck">{lost[together[0]!.reason]?.({ platform, agent })}</p>
+            <p className="text-stuck">
+              {(external && together[0]!.reason === Reason.BLOCKED
+                ? m.im_lost_blocked_external
+                : lost[together[0]!.reason])?.({ platform, agent })}
+            </p>
             <p className="text-muted-foreground">{together[0]!.detail}</p>
           </div>
         ),

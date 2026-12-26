@@ -22,6 +22,269 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type Notes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whom they are about: the person, what they are called there, and the platform by
+	// its name.
+	PersonId string `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`
+	Name     string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Handle   string `protobuf:"bytes,3,opt,name=handle,proto3" json:"handle,omitempty"`
+	Platform string `protobuf:"bytes,4,opt,name=platform,proto3" json:"platform,omitempty"`
+	// As it is now, with an empty text when that is nothing any more. It has no name.
+	Memory        *Memory `protobuf:"bytes,5,opt,name=memory,proto3" json:"memory,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Notes) Reset() {
+	*x = Notes{}
+	mi := &file_letterati_v1_memory_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Notes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Notes) ProtoMessage() {}
+
+func (x *Notes) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_memory_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Notes.ProtoReflect.Descriptor instead.
+func (*Notes) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Notes) GetPersonId() string {
+	if x != nil {
+		return x.PersonId
+	}
+	return ""
+}
+
+func (x *Notes) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Notes) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *Notes) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *Notes) GetMemory() *Memory {
+	if x != nil {
+		return x.Memory
+	}
+	return nil
+}
+
+type ListNotesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNotesRequest) Reset() {
+	*x = ListNotesRequest{}
+	mi := &file_letterati_v1_memory_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNotesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNotesRequest) ProtoMessage() {}
+
+func (x *ListNotesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_memory_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNotesRequest.ProtoReflect.Descriptor instead.
+func (*ListNotesRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListNotesRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+type ListNotesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Notes         []*Notes               `protobuf:"bytes,1,rep,name=notes,proto3" json:"notes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNotesResponse) Reset() {
+	*x = ListNotesResponse{}
+	mi := &file_letterati_v1_memory_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNotesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNotesResponse) ProtoMessage() {}
+
+func (x *ListNotesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_memory_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNotesResponse.ProtoReflect.Descriptor instead.
+func (*ListNotesResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ListNotesResponse) GetNotes() []*Notes {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
+type ListNotesVersionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	PersonId      string                 `protobuf:"bytes,2,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNotesVersionsRequest) Reset() {
+	*x = ListNotesVersionsRequest{}
+	mi := &file_letterati_v1_memory_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNotesVersionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNotesVersionsRequest) ProtoMessage() {}
+
+func (x *ListNotesVersionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_memory_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNotesVersionsRequest.ProtoReflect.Descriptor instead.
+func (*ListNotesVersionsRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ListNotesVersionsRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *ListNotesVersionsRequest) GetPersonId() string {
+	if x != nil {
+		return x.PersonId
+	}
+	return ""
+}
+
+type ListNotesVersionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Versions      []*Memory              `protobuf:"bytes,1,rep,name=versions,proto3" json:"versions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNotesVersionsResponse) Reset() {
+	*x = ListNotesVersionsResponse{}
+	mi := &file_letterati_v1_memory_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNotesVersionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNotesVersionsResponse) ProtoMessage() {}
+
+func (x *ListNotesVersionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_memory_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNotesVersionsResponse.ProtoReflect.Descriptor instead.
+func (*ListNotesVersionsResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListNotesVersionsResponse) GetVersions() []*Memory {
+	if x != nil {
+		return x.Versions
+	}
+	return nil
+}
+
 type Memory struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty for the list.
@@ -36,7 +299,7 @@ type Memory struct {
 
 func (x *Memory) Reset() {
 	*x = Memory{}
-	mi := &file_letterati_v1_memory_proto_msgTypes[0]
+	mi := &file_letterati_v1_memory_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48,7 +311,7 @@ func (x *Memory) String() string {
 func (*Memory) ProtoMessage() {}
 
 func (x *Memory) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_memory_proto_msgTypes[0]
+	mi := &file_letterati_v1_memory_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -61,7 +324,7 @@ func (x *Memory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Memory.ProtoReflect.Descriptor instead.
 func (*Memory) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{0}
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Memory) GetName() string {
@@ -101,7 +364,7 @@ type ListMemoriesRequest struct {
 
 func (x *ListMemoriesRequest) Reset() {
 	*x = ListMemoriesRequest{}
-	mi := &file_letterati_v1_memory_proto_msgTypes[1]
+	mi := &file_letterati_v1_memory_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -113,7 +376,7 @@ func (x *ListMemoriesRequest) String() string {
 func (*ListMemoriesRequest) ProtoMessage() {}
 
 func (x *ListMemoriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_memory_proto_msgTypes[1]
+	mi := &file_letterati_v1_memory_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -126,7 +389,7 @@ func (x *ListMemoriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoriesRequest.ProtoReflect.Descriptor instead.
 func (*ListMemoriesRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{1}
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListMemoriesRequest) GetAgentId() string {
@@ -150,7 +413,7 @@ type ListMemoriesResponse struct {
 
 func (x *ListMemoriesResponse) Reset() {
 	*x = ListMemoriesResponse{}
-	mi := &file_letterati_v1_memory_proto_msgTypes[2]
+	mi := &file_letterati_v1_memory_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -162,7 +425,7 @@ func (x *ListMemoriesResponse) String() string {
 func (*ListMemoriesResponse) ProtoMessage() {}
 
 func (x *ListMemoriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_memory_proto_msgTypes[2]
+	mi := &file_letterati_v1_memory_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -175,7 +438,7 @@ func (x *ListMemoriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoriesResponse.ProtoReflect.Descriptor instead.
 func (*ListMemoriesResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{2}
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListMemoriesResponse) GetList() *Memory {
@@ -210,7 +473,7 @@ type ListMemoryVersionsRequest struct {
 
 func (x *ListMemoryVersionsRequest) Reset() {
 	*x = ListMemoryVersionsRequest{}
-	mi := &file_letterati_v1_memory_proto_msgTypes[3]
+	mi := &file_letterati_v1_memory_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -222,7 +485,7 @@ func (x *ListMemoryVersionsRequest) String() string {
 func (*ListMemoryVersionsRequest) ProtoMessage() {}
 
 func (x *ListMemoryVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_memory_proto_msgTypes[3]
+	mi := &file_letterati_v1_memory_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -235,7 +498,7 @@ func (x *ListMemoryVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoryVersionsRequest.ProtoReflect.Descriptor instead.
 func (*ListMemoryVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{3}
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListMemoryVersionsRequest) GetAgentId() string {
@@ -261,7 +524,7 @@ type ListMemoryVersionsResponse struct {
 
 func (x *ListMemoryVersionsResponse) Reset() {
 	*x = ListMemoryVersionsResponse{}
-	mi := &file_letterati_v1_memory_proto_msgTypes[4]
+	mi := &file_letterati_v1_memory_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -273,7 +536,7 @@ func (x *ListMemoryVersionsResponse) String() string {
 func (*ListMemoryVersionsResponse) ProtoMessage() {}
 
 func (x *ListMemoryVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_memory_proto_msgTypes[4]
+	mi := &file_letterati_v1_memory_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -286,7 +549,7 @@ func (x *ListMemoryVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoryVersionsResponse.ProtoReflect.Descriptor instead.
 func (*ListMemoryVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{4}
+	return file_letterati_v1_memory_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListMemoryVersionsResponse) GetVersions() []*Memory {
@@ -300,7 +563,22 @@ var File_letterati_v1_memory_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_memory_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/memory.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"v\n" +
+	"\x19letterati/v1/memory.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9a\x01\n" +
+	"\x05Notes\x12\x1b\n" +
+	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
+	"\x06handle\x18\x03 \x01(\tR\x06handle\x12\x1a\n" +
+	"\bplatform\x18\x04 \x01(\tR\bplatform\x12,\n" +
+	"\x06memory\x18\x05 \x01(\v2\x14.letterati.v1.MemoryR\x06memory\"-\n" +
+	"\x10ListNotesRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\">\n" +
+	"\x11ListNotesResponse\x12)\n" +
+	"\x05notes\x18\x01 \x03(\v2\x13.letterati.v1.NotesR\x05notes\"R\n" +
+	"\x18ListNotesVersionsRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1b\n" +
+	"\tperson_id\x18\x02 \x01(\tR\bpersonId\"M\n" +
+	"\x19ListNotesVersionsResponse\x120\n" +
+	"\bversions\x18\x01 \x03(\v2\x14.letterati.v1.MemoryR\bversions\"v\n" +
 	"\x06Memory\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x05R\aversion\x12\x12\n" +
@@ -316,10 +594,12 @@ const file_letterati_v1_memory_proto_rawDesc = "" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"N\n" +
 	"\x1aListMemoryVersionsResponse\x120\n" +
-	"\bversions\x18\x01 \x03(\v2\x14.letterati.v1.MemoryR\bversions2\xcf\x01\n" +
+	"\bversions\x18\x01 \x03(\v2\x14.letterati.v1.MemoryR\bversions2\x83\x03\n" +
 	"\rMemoryService\x12U\n" +
 	"\fListMemories\x12!.letterati.v1.ListMemoriesRequest\x1a\".letterati.v1.ListMemoriesResponse\x12g\n" +
-	"\x12ListMemoryVersions\x12'.letterati.v1.ListMemoryVersionsRequest\x1a(.letterati.v1.ListMemoryVersionsResponseB\xad\x01\n" +
+	"\x12ListMemoryVersions\x12'.letterati.v1.ListMemoryVersionsRequest\x1a(.letterati.v1.ListMemoryVersionsResponse\x12L\n" +
+	"\tListNotes\x12\x1e.letterati.v1.ListNotesRequest\x1a\x1f.letterati.v1.ListNotesResponse\x12d\n" +
+	"\x11ListNotesVersions\x12&.letterati.v1.ListNotesVersionsRequest\x1a'.letterati.v1.ListNotesVersionsResponseB\xad\x01\n" +
 	"\x10com.letterati.v1B\vMemoryProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
 var (
@@ -334,30 +614,42 @@ func file_letterati_v1_memory_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_memory_proto_rawDescData
 }
 
-var file_letterati_v1_memory_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_letterati_v1_memory_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_letterati_v1_memory_proto_goTypes = []any{
-	(*Memory)(nil),                     // 0: letterati.v1.Memory
-	(*ListMemoriesRequest)(nil),        // 1: letterati.v1.ListMemoriesRequest
-	(*ListMemoriesResponse)(nil),       // 2: letterati.v1.ListMemoriesResponse
-	(*ListMemoryVersionsRequest)(nil),  // 3: letterati.v1.ListMemoryVersionsRequest
-	(*ListMemoryVersionsResponse)(nil), // 4: letterati.v1.ListMemoryVersionsResponse
-	(*timestamppb.Timestamp)(nil),      // 5: google.protobuf.Timestamp
+	(*Notes)(nil),                      // 0: letterati.v1.Notes
+	(*ListNotesRequest)(nil),           // 1: letterati.v1.ListNotesRequest
+	(*ListNotesResponse)(nil),          // 2: letterati.v1.ListNotesResponse
+	(*ListNotesVersionsRequest)(nil),   // 3: letterati.v1.ListNotesVersionsRequest
+	(*ListNotesVersionsResponse)(nil),  // 4: letterati.v1.ListNotesVersionsResponse
+	(*Memory)(nil),                     // 5: letterati.v1.Memory
+	(*ListMemoriesRequest)(nil),        // 6: letterati.v1.ListMemoriesRequest
+	(*ListMemoriesResponse)(nil),       // 7: letterati.v1.ListMemoriesResponse
+	(*ListMemoryVersionsRequest)(nil),  // 8: letterati.v1.ListMemoryVersionsRequest
+	(*ListMemoryVersionsResponse)(nil), // 9: letterati.v1.ListMemoryVersionsResponse
+	(*timestamppb.Timestamp)(nil),      // 10: google.protobuf.Timestamp
 }
 var file_letterati_v1_memory_proto_depIdxs = []int32{
-	5, // 0: letterati.v1.Memory.at:type_name -> google.protobuf.Timestamp
-	0, // 1: letterati.v1.ListMemoriesResponse.list:type_name -> letterati.v1.Memory
-	0, // 2: letterati.v1.ListMemoriesResponse.documents:type_name -> letterati.v1.Memory
-	0, // 3: letterati.v1.ListMemoriesResponse.gone:type_name -> letterati.v1.Memory
-	0, // 4: letterati.v1.ListMemoryVersionsResponse.versions:type_name -> letterati.v1.Memory
-	1, // 5: letterati.v1.MemoryService.ListMemories:input_type -> letterati.v1.ListMemoriesRequest
-	3, // 6: letterati.v1.MemoryService.ListMemoryVersions:input_type -> letterati.v1.ListMemoryVersionsRequest
-	2, // 7: letterati.v1.MemoryService.ListMemories:output_type -> letterati.v1.ListMemoriesResponse
-	4, // 8: letterati.v1.MemoryService.ListMemoryVersions:output_type -> letterati.v1.ListMemoryVersionsResponse
-	7, // [7:9] is the sub-list for method output_type
-	5, // [5:7] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	5,  // 0: letterati.v1.Notes.memory:type_name -> letterati.v1.Memory
+	0,  // 1: letterati.v1.ListNotesResponse.notes:type_name -> letterati.v1.Notes
+	5,  // 2: letterati.v1.ListNotesVersionsResponse.versions:type_name -> letterati.v1.Memory
+	10, // 3: letterati.v1.Memory.at:type_name -> google.protobuf.Timestamp
+	5,  // 4: letterati.v1.ListMemoriesResponse.list:type_name -> letterati.v1.Memory
+	5,  // 5: letterati.v1.ListMemoriesResponse.documents:type_name -> letterati.v1.Memory
+	5,  // 6: letterati.v1.ListMemoriesResponse.gone:type_name -> letterati.v1.Memory
+	5,  // 7: letterati.v1.ListMemoryVersionsResponse.versions:type_name -> letterati.v1.Memory
+	6,  // 8: letterati.v1.MemoryService.ListMemories:input_type -> letterati.v1.ListMemoriesRequest
+	8,  // 9: letterati.v1.MemoryService.ListMemoryVersions:input_type -> letterati.v1.ListMemoryVersionsRequest
+	1,  // 10: letterati.v1.MemoryService.ListNotes:input_type -> letterati.v1.ListNotesRequest
+	3,  // 11: letterati.v1.MemoryService.ListNotesVersions:input_type -> letterati.v1.ListNotesVersionsRequest
+	7,  // 12: letterati.v1.MemoryService.ListMemories:output_type -> letterati.v1.ListMemoriesResponse
+	9,  // 13: letterati.v1.MemoryService.ListMemoryVersions:output_type -> letterati.v1.ListMemoryVersionsResponse
+	2,  // 14: letterati.v1.MemoryService.ListNotes:output_type -> letterati.v1.ListNotesResponse
+	4,  // 15: letterati.v1.MemoryService.ListNotesVersions:output_type -> letterati.v1.ListNotesVersionsResponse
+	12, // [12:16] is the sub-list for method output_type
+	8,  // [8:12] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_memory_proto_init() }
@@ -371,7 +663,7 @@ func file_letterati_v1_memory_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_memory_proto_rawDesc), len(file_letterati_v1_memory_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

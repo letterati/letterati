@@ -70,7 +70,8 @@ func (m *Said) clean() error {
 
 // Say records what the user says, in a main conversation or in a room, and
 // delivers it. A room that was stopped or put away goes on with it, and one
-// that failed tries again.
+// that failed tries again. In a private chat it is a whisper to the agent, and
+// ErrNobody when the external person may not talk with it.
 func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if err := m.clean(); err != nil {
 		return err
@@ -78,6 +79,9 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	p, err := enter(ctx, tx, m.Conversation)
 	if err != nil {
 		return err
+	}
+	if p.shut {
+		return ErrNobody
 	}
 	request := UserRequest + m.ID.String()
 	if m.Via != nil {
@@ -105,7 +109,7 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	}
 	n := events.New{
 		RequestID: request, Kind: events.KindMessage, Conversation: p.ID, Author: w.by,
-		Payload: events.Message{Text: m.Text, To: w.to, Files: sent, Via: m.Via}, At: now, TZ: m.TZ,
+		Payload: events.Message{Text: m.Text, To: w.to, Files: sent, Via: m.Via, Whisper: p.private}, At: now, TZ: m.TZ,
 	}
 	if m.Via != nil {
 		// No platform tells where the user is.
@@ -152,8 +156,18 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	return events.Resume(ctx, tx, p.ID, now)
 }
 
-// change does something about a room.
+// change does something about a room, which a private chat is not.
 func (s *Store) change(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
+	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		if p.private {
+			return ErrNobody
+		}
+		return fn(tx, p, now)
+	})
+}
+
+// within does something about a room or a private chat.
+func (s *Store) within(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		p, err := enter(ctx, tx, room)
 		if err != nil {
@@ -366,14 +380,14 @@ func (s *Store) Rename(ctx context.Context, room uuid.UUID, topic string) error 
 // Stop ends whatever goes on in a room. Nobody wakes there until the user
 // says something again, and what they have not seen waits until then.
 func (s *Store) Stop(ctx context.Context, room uuid.UUID) error {
-	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
 		if p.StoppedAt != nil {
 			return nil
 		}
 		if _, err := p.quiet(ctx, tx, now); err != nil {
 			return err
 		}
-		return p.announce(ctx, tx, events.KindStopped, events.Stopped{}, p.user(), uuid.Nil, now)
+		return p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: p.private}, p.user(), uuid.Nil, now)
 	})
 }
 

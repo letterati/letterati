@@ -29,13 +29,13 @@ WHERE i.context_id = @context_id
 ORDER BY i.position;
 
 -- name: EventsByID :many
-SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id = ANY(@ids::bigint[]);
 
 -- name: HasSaid :one
--- Whether a member has said exactly this, with files of the same names and
--- sizes, in its conversation since it last
+-- Whether a member has said exactly this, to the same or as a whisper, with files
+-- of the same names and sizes, in its conversation since it last
 -- heard something there. The same agent may be awake elsewhere, and what it
 -- says and hears in that place counts there.
 WITH here AS (
@@ -44,7 +44,7 @@ WITH here AS (
 )
 SELECT EXISTS (
     SELECT 1 FROM here h JOIN events e ON e.id = h.event_id
-    WHERE h.kind = 'said' AND e.payload->>'text' = @text::text
+    WHERE h.kind = 'said' AND e.payload->>'text' = @text::text AND (e.payload ? 'whisper') = @whisper::boolean
       AND COALESCE((SELECT jsonb_agg(jsonb_build_array(f->'name', f->'size')) FROM jsonb_array_elements(e.payload->'files') f), '[]') = @files::jsonb
       AND h.seq > (SELECT COALESCE(max(o.seq), 0) FROM here o WHERE o.kind = 'heard')
 );
@@ -140,7 +140,8 @@ WHERE w.member_id = @member_id;
 
 -- name: AwakeIn :many
 -- The conversations an agent was ever awake in, the latest first.
-SELECT v.id, v.topic FROM members m JOIN conversations v ON v.id = m.conversation_id
+SELECT v.id, v.topic, EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = v.id) AS private
+FROM members m JOIN conversations v ON v.id = m.conversation_id
 CROSS JOIN LATERAL (SELECT max(c.created_at) AS at FROM contexts c WHERE c.member_id = m.id) last
 WHERE m.person_id = @agent_id::uuid AND last.at IS NOT NULL
 ORDER BY last.at DESC, v.id;

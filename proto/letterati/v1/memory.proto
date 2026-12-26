@@ -12,6 +12,39 @@ service MemoryService {
   // ListMemoryVersions returns all there were of the list or of a document,
   // the newest first, though the document is gone.
   rpc ListMemoryVersions(ListMemoryVersionsRequest) returns (ListMemoryVersionsResponse);
+  // ListNotes returns what an agent keeps about each person it has a private chat with,
+  // what it changed last first. It is not among its documents.
+  rpc ListNotes(ListNotesRequest) returns (ListNotesResponse);
+  // ListNotesVersions returns all there were on one of them, the newest first.
+  rpc ListNotesVersions(ListNotesVersionsRequest) returns (ListNotesVersionsResponse);
+}
+
+message Notes {
+  // Whom they are about: the person, what they are called there, and the platform by
+  // its name.
+  string person_id = 1;
+  string name = 2;
+  string handle = 3;
+  string platform = 4;
+  // As it is now, with an empty text when that is nothing any more. It has no name.
+  Memory memory = 5;
+}
+
+message ListNotesRequest {
+  string agent_id = 1;
+}
+
+message ListNotesResponse {
+  repeated Notes notes = 1;
+}
+
+message ListNotesVersionsRequest {
+  string agent_id = 1;
+  string person_id = 2;
+}
+
+message ListNotesVersionsResponse {
+  repeated Memory versions = 1;
 }
 
 message Memory {

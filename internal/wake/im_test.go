@@ -29,6 +29,9 @@ type messaging struct {
 	carrier, pigeon *imtest.Platform
 	// atTheWeb says that the user is at a page while an agent thinks.
 	atTheWeb atomic.Bool
+	// page is one of the user's that shows a private chat, and looks counts its reports.
+	page  uuid.UUID
+	looks int64
 }
 
 // present has a page say that the user did something there just now.
@@ -47,7 +50,7 @@ func newMessaging(t *testing.T, names ...string) *messaging {
 func (h *house) messaging() *messaging {
 	h.t.Helper()
 	h.stop()
-	m := &messaging{house: h}
+	m := &messaging{house: h, page: uuid.New()}
 	m.carrier, m.pigeon = imtest.Two()
 	h.adapters = map[string]im.Adapter{"carrier": m.carrier, "pigeon": m.pigeon}
 	var err error

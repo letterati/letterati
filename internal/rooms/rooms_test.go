@@ -261,7 +261,7 @@ func TestAWakeEndsWithTheNextOne(t *testing.T) {
 	w.must(w.pool.QueryRow(t.Context(), "SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2", room, w.ids["Bea"]).Scan(&bea))
 	end := func() string {
 		t.Helper()
-		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error { return rooms.Rest(t.Context(), tx, bea) }))
+		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error { return rooms.Rest(t.Context(), tx, bea, w.clock.Now()) }))
 		return w.wakes(room)
 	}
 	for i := range 7 {
@@ -836,7 +836,9 @@ Codex → you: Done.`
 	if len(here.People) != 2 || here.People[1].Name != "Codex" || !here.People[1].Coding {
 		t.Errorf("there are %+v", here.People)
 	}
-	listed := w.as("Ada", w.main("Ada"), func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.List(ctx, tx) })
+	listed := w.as("Ada", w.main("Ada"), func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.List(ctx, tx, false)
+	})
 	w.want("in the list", strings.Join(listed.Listed[0].Names, ", "), "Codex")
 	w.must(w.rooms.Remove(ctx, room, w.ids["Ada"]))
 	w.must(w.rooms.Invite(ctx, room, w.ids["codex"]))

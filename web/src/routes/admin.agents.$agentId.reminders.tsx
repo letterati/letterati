@@ -84,9 +84,19 @@ function Entry({ of, agent }: { of: Reminder; agent: Agent }) {
           <p className="label flex flex-wrap items-baseline gap-x-2 text-muted-foreground">
             {m.reminder_where()}
             {roomId ? (
-              <Link to="/rooms/$roomId" params={{ roomId }} className={link}>
-                {roomTopic}
-              </Link>
+              of.private ? (
+                <Link
+                  to="/agents/$agentId/contacts/$contactId"
+                  params={{ agentId: agent.id, contactId: roomId }}
+                  className={link}
+                >
+                  {m.private_with({ name: roomTopic })}
+                </Link>
+              ) : (
+                <Link to="/rooms/$roomId" params={{ roomId }} className={link}>
+                  {roomTopic}
+                </Link>
+              )
             ) : (
               <Link to="/agents/$agentId" params={{ agentId: agent.id }} className={link}>
                 {m.space_log_alone({ name: agent.name })}

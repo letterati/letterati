@@ -86,8 +86,8 @@ type ModelServiceClient interface {
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
 	// SetUsage first tries a compatible provider's model: whether it is there,
 	// takes enough and calls tools. That takes minutes where a local model has to
-	// be loaded. A usage "search" without a provider and a model chooses none for
-	// that. For "hearing" it tries a compatible provider's model with a second of
+	// be loaded. A usage "search" or "outside", which is private chats with others,
+	// without a provider and a model chooses none for that. For "hearing" it tries a compatible provider's model with a second of
 	// silence, and without a provider and a model nothing transcribes.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
 	// SetBackups sets the models that are asked when the one an agent talks with
@@ -277,8 +277,8 @@ type ModelServiceHandler interface {
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
 	// SetUsage first tries a compatible provider's model: whether it is there,
 	// takes enough and calls tools. That takes minutes where a local model has to
-	// be loaded. A usage "search" without a provider and a model chooses none for
-	// that. For "hearing" it tries a compatible provider's model with a second of
+	// be loaded. A usage "search" or "outside", which is private chats with others,
+	// without a provider and a model chooses none for that. For "hearing" it tries a compatible provider's model with a second of
 	// silence, and without a provider and a model nothing transcribes.
 	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
 	// SetBackups sets the models that are asked when the one an agent talks with

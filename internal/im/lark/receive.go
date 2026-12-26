@@ -1,6 +1,7 @@
 package lark
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,33 +28,98 @@ const (
 	again = 10 * time.Minute
 	// ahead is how many frames may wait while earlier ones are taken in.
 	ahead = 256
+	// maxExternal is how many chats with people who are not the user are read after a
+	// break, each with a question of its own, and lately how far back one is read that
+	// was not known.
+	maxExternal = 20
+	lately      = 24 * time.Hour
+	// maxAsking is how long it may take to ask for somebody's name: Lark waits for the
+	// answer to their message meanwhile.
+	maxAsking = 2 * time.Second
 )
 
-// place is how far an app has received: its chat with the user, and when the
-// latest message in it was written, in milliseconds. Nobody can write before the
-// chat is there, so all of it is new when it becomes known.
+// place is how far an app has received in one chat: when the latest message in it was
+// written, in milliseconds.
 type place struct {
 	chat string
 	time int64
+	// open and union are who the chat is with, by the id they have for this app alone
+	// and by the one they have for all; empty for the user. The history of a chat has
+	// only the former.
+	open, union string
+	// name is what they are called, once that was asked.
+	name  string
+	named bool
 }
 
-func (p place) String() string {
-	if p.chat == "" {
+// places are how far an app has received. The user's chat stands apart, so that it is
+// kept however many others there are. Nobody can write before a chat is there, so all
+// of the user's is new when it becomes known.
+type places struct {
+	place
+	// external are those with somebody else, the latest last.
+	external []*place
+}
+
+// none stands in a cursor for what is not known.
+const none = "-"
+
+func (p places) String() string {
+	if p.chat == "" && len(p.external) == 0 {
 		return ""
 	}
-	return p.chat + " " + strconv.FormatInt(p.time, 10)
+	out := cmp.Or(p.chat, none) + " " + strconv.FormatInt(p.time, 10)
+	for _, o := range p.external {
+		out += "," + o.chat + " " + strconv.FormatInt(o.time, 10) + " " + o.open + " " + cmp.Or(o.union, none)
+	}
+	return out
 }
 
-func readPlace(cursor string) (p place, err error) {
+func readPlaces(cursor string) (p places, err error) {
 	if cursor == "" {
 		return p, nil
 	}
-	chat, at, _ := strings.Cut(cursor, " ")
-	if p.time, err = strconv.ParseInt(at, 10, 64); err != nil || chat == "" {
-		return place{}, errors.New("lark: the cursor is not valid")
+	known := func(s string) string {
+		if s == none {
+			return ""
+		}
+		return s
 	}
-	p.chat = chat
+	for i, one := range strings.Split(cursor, ",") {
+		f := strings.Split(one, " ")
+		if want := min(2+2*i, 4); len(f) != want || f[0] == "" {
+			return places{}, errors.New("lark: the cursor is not valid")
+		}
+		at, err := strconv.ParseInt(f[1], 10, 64)
+		if err != nil {
+			return places{}, errors.New("lark: the cursor is not valid")
+		}
+		if i == 0 {
+			p.chat, p.time = known(f[0]), at
+			continue
+		}
+		p.external = append(p.external, &place{chat: f[0], time: at, open: f[2], union: known(f[3])})
+	}
 	return p, nil
+}
+
+// with is the place in the chat with somebody else, which is the latest now. The one
+// where nobody wrote for longest is forgotten when there are too many: what is written
+// there while no socket is open is then not found until they write again.
+func (p *places) with(chat, open, union string) (at *place, known bool) {
+	i := slices.IndexFunc(p.external, func(o *place) bool { return o.chat == chat })
+	if known = i >= 0; known {
+		at = p.external[i]
+		p.external = slices.Delete(p.external, i, i+1)
+	} else {
+		at = &place{chat: chat, open: open}
+	}
+	at.union = cmp.Or(union, at.union)
+	p.external = append(p.external, at)
+	if len(p.external) > maxExternal {
+		p.external = slices.Delete(p.external, 0, len(p.external)-maxExternal)
+	}
+	return at, known
 }
 
 // Receive holds a socket open and takes in what comes over it. What came while
@@ -63,7 +130,7 @@ func (l *Lark) Receive(ctx context.Context, c im.Connection, take im.Take) error
 	if err != nil {
 		return err
 	}
-	at, err := readPlace(c.Cursor)
+	at, err := readPlaces(c.Cursor)
 	if err != nil {
 		return err
 	}
@@ -93,7 +160,7 @@ func (l *Lark) Receive(ctx context.Context, c im.Connection, take im.Take) error
 		}
 	}()
 
-	r := receiver{l: l, app: a, socket: s, take: take, place: at}
+	r := receiver{l: l, app: a, socket: s, take: take, at: at}
 	if err := s.ping(ctx); err != nil {
 		return err
 	}
@@ -115,7 +182,9 @@ func (l *Lark) Receive(ctx context.Context, c im.Connection, take im.Take) error
 	found := a.found
 	if at.chat != "" {
 		found = nil
-		begin(r.catchUp)
+	}
+	if at.String() != "" {
+		begin(r.catchUpAll)
 	} else {
 		begin(func(ctx context.Context) error { return take(ctx, nil, "") })
 	}
@@ -155,9 +224,9 @@ func (l *Lark) Receive(ctx context.Context, c im.Connection, take im.Take) error
 		case <-known:
 			// The first message was sent there, which is how its id became known.
 			found = nil
-			if r.place.chat == "" {
-				r.place.chat = a.chat
-				begin(r.catchUp)
+			if r.at.chat == "" {
+				r.at.chat = a.chat
+				begin(func(ctx context.Context) error { return r.catchUp(ctx, &r.at.place) })
 			}
 		case f := <-from:
 			heard = l.clock.Now()
@@ -178,7 +247,7 @@ type receiver struct {
 	app    *app
 	socket *socket
 	take   im.Take
-	place  place
+	at     places
 	parts  parts
 }
 
@@ -205,7 +274,8 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 		Event struct {
 			Sender struct {
 				ID struct {
-					Open string `json:"open_id"`
+					Open  string `json:"open_id"`
+					Union string `json:"union_id"`
 				} `json:"sender_id"`
 			} `json:"sender"`
 			Message struct {
@@ -228,14 +298,25 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 	if json.Unmarshal(raw, &e) != nil || e.Header.Type != "im.message.receive_v1" {
 		return nil
 	}
-	m := e.Event.Message
-	if m.ChatType != "p2p" || m.Chat == "" || e.Event.Sender.ID.Open != r.app.User {
+	m, from := e.Event.Message, e.Event.Sender.ID
+	if m.ChatType != "p2p" || m.Chat == "" || from.Open == "" {
 		return nil
 	}
-	if m.Chat != r.place.chat {
+	at, known := &r.at.place, m.Chat == r.at.chat
+	if from.Open != r.app.User {
+		if known {
+			return nil
+		}
+		at, known = r.at.with(m.Chat, from.Open, from.Union)
+		if created, _ := strconv.ParseInt(m.Created, 10, 64); !known {
+			at.time = max(created-lately.Milliseconds(), 0)
+		}
+	} else if !known {
+		*at = place{chat: m.Chat}
+	}
+	if !known {
 		// What was written before this comes first.
-		r.place = place{chat: m.Chat}
-		if err := r.catchUp(ctx); err != nil {
+		if err := r.catchUp(ctx, at); err != nil {
 			return err
 		}
 	}
@@ -243,15 +324,22 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 	for _, who := range m.Mentions {
 		msg.Mentions = append(msg.Mentions, mention{Key: who.Key, ID: who.ID.Open, Name: who.Name})
 	}
-	return r.hear(ctx, []message{msg})
+	return r.hear(ctx, at, []message{msg})
 }
 
-// hear hands messages of the user's on, and moves the place to the latest.
-func (r *receiver) hear(ctx context.Context, all []message) error {
+// hear hands on messages of whoever the chat is with, and moves its place to the latest.
+func (r *receiver) hear(ctx context.Context, p *place, all []message) error {
+	from := im.Person{ID: r.app.User}
+	if p.open != "" {
+		if len(all) > 0 && !p.named {
+			p.name, p.named = r.l.called(ctx, r.app, p.open), true
+		}
+		from = im.Person{ID: p.open, Name: p.name, Key: cmp.Or(p.union, r.app.id+":"+p.open)}
+	}
 	var came []im.Incoming
 	for _, m := range all {
 		at, _ := strconv.ParseInt(m.Created, 10, 64)
-		r.place.time = max(r.place.time, at)
+		p.time = max(p.time, at)
 		var files []im.Attachment
 		in, ok := m.read(func(kind, key, name string) {
 			files = append(files, im.Attachment{Name: name, Voice: m.Type == "audio", Open: func(ctx context.Context) (io.ReadCloser, int64, error) {
@@ -264,13 +352,13 @@ func (r *receiver) hear(ctx context.Context, all []message) error {
 		if !in.Other {
 			in.Files = files
 		}
-		in.ID, in.At, in.From = m.ID, r.l.clock.Now(), im.Person{ID: r.app.User}
+		in.ID, in.At, in.From = m.ID, r.l.clock.Now(), from
 		if at > 0 {
 			in.At = time.UnixMilli(at)
 		}
 		came = append(came, in)
 	}
-	return r.take(ctx, came, r.place.String())
+	return r.take(ctx, came, r.at.String())
 }
 
 // open begins to fetch a file of a message.
@@ -308,12 +396,46 @@ func (l *Lark) open(ctx context.Context, a *app, message, kind, key string) (bod
 	return nil, 0, fmt.Errorf("lark: fetch a file: %w", err)
 }
 
-// catchUp takes in what the chat has since a little before the place.
-func (r *receiver) catchUp(ctx context.Context) error {
-	params := url.Values{
-		"container_id_type": {"chat"}, "container_id": {r.place.chat}, "sort_type": {"ByCreateTimeAsc"}, "page_size": {"50"},
+// called is what somebody is called; empty where the app may not know. That takes a
+// permission which it is not made with, and may not be given.
+func (l *Lark) called(ctx context.Context, a *app, open string) string {
+	ctx, cancel := context.WithTimeout(ctx, maxAsking)
+	defer cancel()
+	var got struct {
+		Data struct {
+			User struct {
+				Name string `json:"name"`
+			} `json:"user"`
+		} `json:"data"`
 	}
-	if from := time.UnixMilli(r.place.time).Add(-again).Unix(); from > 0 {
+	if l.call(ctx, a, http.MethodGet, "/open-apis/contact/v3/users/"+url.PathEscape(open), url.Values{"user_id_type": {"open_id"}}, nil, &got) != nil {
+		return ""
+	}
+	return got.Data.User.Name
+}
+
+// catchUpAll takes in what all known chats have, the user's first.
+func (r *receiver) catchUpAll(ctx context.Context) error {
+	if r.at.chat != "" {
+		if err := r.catchUp(ctx, &r.at.place); err != nil {
+			return err
+		}
+	}
+	for _, p := range slices.Clone(r.at.external) {
+		if err := r.catchUp(ctx, p); err != nil {
+			return err
+		}
+	}
+	return r.take(ctx, nil, r.at.String())
+}
+
+// catchUp takes in what a chat has since a little before its place. One with somebody
+// else that cannot be read is passed over: it must not keep the user from being heard.
+func (r *receiver) catchUp(ctx context.Context, p *place) error {
+	params := url.Values{
+		"container_id_type": {"chat"}, "container_id": {p.chat}, "sort_type": {"ByCreateTimeAsc"}, "page_size": {"50"},
+	}
+	if from := time.UnixMilli(p.time).Add(-again).Unix(); from > 0 {
 		params.Set("start_time", strconv.FormatInt(from, 10))
 	}
 	for {
@@ -334,17 +456,20 @@ func (r *receiver) catchUp(ctx context.Context) error {
 			} `json:"data"`
 		}
 		if err := r.l.call(ctx, r.app, http.MethodGet, "/open-apis/im/v1/messages", params, nil, &got); err != nil {
+			if no, ok := errors.AsType[*refusal](err); ok && p.open != "" && !no.passes() && !no.ofApp() {
+				return nil
+			}
 			return trouble(fmt.Errorf("read the chat: %w", err))
 		}
 		var theirs []message
 		for _, m := range got.Data.Items {
 			// The rest are the app's own, and what Lark says itself.
-			if m.Sender.ID == r.app.User && !m.Deleted {
+			if m.Sender.ID == cmp.Or(p.open, r.app.User) && !m.Deleted {
 				m.Content = m.Body.Content
 				theirs = append(theirs, m.message)
 			}
 		}
-		if err := r.hear(ctx, theirs); err != nil {
+		if err := r.hear(ctx, p, theirs); err != nil {
 			return err
 		}
 		if !got.Data.More || got.Data.Token == "" {
