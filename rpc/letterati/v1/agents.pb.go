@@ -59,6 +59,9 @@ type Agent struct {
 	Chat    *ModelList `protobuf:"bytes,19,opt,name=chat,proto3" json:"chat,omitempty"`
 	Search  *ModelList `protobuf:"bytes,20,opt,name=search,proto3" json:"search,omitempty"`
 	Outside *ModelList `protobuf:"bytes,21,opt,name=outside,proto3" json:"outside,omitempty"`
+	// What the user can call it by in mentions and in the address of its page; empty
+	// when they have set none.
+	Handle string `protobuf:"bytes,22,opt,name=handle,proto3" json:"handle,omitempty"`
 	// What its instructions are in: "en" or "zh-Hans". It may speak any other.
 	Language      string `protobuf:"bytes,23,opt,name=language,proto3" json:"language,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -219,6 +222,13 @@ func (x *Agent) GetOutside() *ModelList {
 		return x.Outside
 	}
 	return nil
+}
+
+func (x *Agent) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
 }
 
 func (x *Agent) GetLanguage() string {
@@ -604,7 +614,9 @@ type ChangeRequest struct {
 	About    string                 `protobuf:"bytes,3,opt,name=about,proto3" json:"about,omitempty"`
 	UserName string                 `protobuf:"bytes,4,opt,name=user_name,json=userName,proto3" json:"user_name,omitempty"`
 	// The one the page began from.
-	Version       int32 `protobuf:"varint,5,opt,name=version,proto3" json:"version,omitempty"`
+	Version int32 `protobuf:"varint,5,opt,name=version,proto3" json:"version,omitempty"`
+	// Empty for none. Left out, the agent keeps what it has.
+	Handle        *string `protobuf:"bytes,6,opt,name=handle,proto3,oneof" json:"handle,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -672,6 +684,13 @@ func (x *ChangeRequest) GetVersion() int32 {
 		return x.Version
 	}
 	return 0
+}
+
+func (x *ChangeRequest) GetHandle() string {
+	if x != nil && x.Handle != nil {
+		return *x.Handle
+	}
+	return ""
 }
 
 type ChangeResponse struct {
@@ -1301,7 +1320,7 @@ var File_letterati_v1_agents_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\x80\x06\n" +
+	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\x98\x06\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -1323,7 +1342,8 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"goodbye_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tgoodbyeAt\x12+\n" +
 	"\x04chat\x18\x13 \x01(\v2\x17.letterati.v1.ModelListR\x04chat\x12/\n" +
 	"\x06search\x18\x14 \x01(\v2\x17.letterati.v1.ModelListR\x06search\x121\n" +
-	"\aoutside\x18\x15 \x01(\v2\x17.letterati.v1.ModelListR\aoutside\x12\x1a\n" +
+	"\aoutside\x18\x15 \x01(\v2\x17.letterati.v1.ModelListR\aoutside\x12\x16\n" +
+	"\x06handle\x18\x16 \x01(\tR\x06handle\x12\x1a\n" +
 	"\blanguage\x18\x17 \x01(\tR\blanguageB\x06\n" +
 	"\x04_hueJ\x04\b\t\x10\n" +
 	"J\x04\b\x11\x10\x12J\x04\b\x12\x10\x13R\x05modelR\abackupsR\bstand_in\"\xb4\x01\n" +
@@ -1350,13 +1370,15 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x18WriteFirstLetterResponse\"2\n" +
 	"\x15WithdrawLetterRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\x18\n" +
-	"\x16WithdrawLetterResponse\"\x8b\x01\n" +
+	"\x16WithdrawLetterResponse\"\xb3\x01\n" +
 	"\rChangeRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
 	"\x05about\x18\x03 \x01(\tR\x05about\x12\x1b\n" +
 	"\tuser_name\x18\x04 \x01(\tR\buserName\x12\x18\n" +
-	"\aversion\x18\x05 \x01(\x05R\aversion\"\x10\n" +
+	"\aversion\x18\x05 \x01(\x05R\aversion\x12\x1b\n" +
+	"\x06handle\x18\x06 \x01(\tH\x00R\x06handle\x88\x01\x01B\t\n" +
+	"\a_handle\"\x10\n" +
 	"\x0eChangeResponse\")\n" +
 	"\fPauseRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\x0f\n" +
@@ -1484,6 +1506,7 @@ func file_letterati_v1_agents_proto_init() {
 	}
 	file_letterati_v1_models_proto_init()
 	file_letterati_v1_agents_proto_msgTypes[0].OneofWrappers = []any{}
+	file_letterati_v1_agents_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

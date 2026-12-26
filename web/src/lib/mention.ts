@@ -7,6 +7,8 @@ import { locales } from "@/paraglide/runtime"
 export interface Person {
   id: string
   name: string
+  /** Names it as well. */
+  handle?: string
   hue?: number
   /** Stands for its name in the portrait, instead of the first letter. */
   mark?: ReactNode
@@ -18,18 +20,21 @@ export interface Person {
 
 const wordy = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}_]/u
 
+const called = ({ name, handle }: Person) =>
+  [name, handle].flatMap((one) => (one ? [one.toLowerCase()] : []))
+
 /** Whether an @ there is one: in an address of mail it names nobody. */
 const signs = (text: string, at: number) =>
   /[@＠]/.test(text.charAt(at)) && !wordy.test(text.charAt(at - 1))
 
-/** The @ that is being written before the cursor, and those whose names begin with
- * what follows it. */
+/** The @ that is being written before the cursor, and those whose names or
+ * handles begin with what follows it. */
 export function mention(text: string, cursor: number, people: Person[]) {
   const before = text.slice(0, cursor)
   const from = Math.max(before.lastIndexOf("@"), before.lastIndexOf("＠"))
   if (from < 0 || !signs(text, from)) return undefined
   const typed = before.slice(from + 1).toLowerCase()
-  const found = people.filter((p) => p.name.toLowerCase().startsWith(typed))
+  const found = people.filter((p) => called(p).some((name) => name.startsWith(typed)))
   return found.length > 0 ? { from, found } : undefined
 }
 
@@ -37,7 +42,7 @@ export function mention(text: string, cursor: number, people: Person[]) {
 const ends = (text: string, at: number) =>
   !(wordy.test(text.charAt(at - 1)) && wordy.test(text.charAt(at)))
 
-/** Whom a message names with an @ anywhere in it. This alone decides whom it goes
+/** Whom a message names with an @ anywhere in it, by name or by handle. This alone decides whom it goes
  * to and what the page shows of that. The names may have spaces within, and in
  * Chinese the words follow without one. An @ before anything else is only a sign. */
 export function named(text: string, people: Person[]) {
@@ -47,7 +52,7 @@ export function named(text: string, people: Person[]) {
     who: undefined,
   }))
   const names = [
-    ...people.filter((p) => p.name).map((who) => ({ name: who.name, who })),
+    ...people.flatMap((who) => called(who).map((name) => ({ name, who }))),
     ...everybody,
   ]
   const to = new Set<Person>()

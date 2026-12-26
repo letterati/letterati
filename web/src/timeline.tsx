@@ -503,6 +503,8 @@ function why(what: Occasion, by: string) {
       return m.timeline_why_pass()
     case Occasion.COMMAND:
       return m.timeline_why_command()
+    case Occasion.PROGRAM:
+      return m.timeline_why_program()
     case Occasion.TURN:
       return m.timeline_why_turn({ name: by })
     case Occasion.JOINED:

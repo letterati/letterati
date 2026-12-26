@@ -47,17 +47,23 @@ func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string
 	if to == (agents.Self{Name: w.agent.Name, About: w.agent.About, UserName: w.agent.UserName}) {
 		return w.voice.Say("self_same"), false, nil
 	}
-	err := agents.Change(w.ctx, tx, w.agent.ID, to, w.agent.Version, true, now)
+	err := agents.Change(w.ctx, tx, w.agent.ID, to, nil, w.agent.Version, true, now)
 	switch {
 	case errors.Is(err, agents.ErrInvalid):
 		return w.voice.Say("self_invalid"), false, nil
+	case errors.Is(err, agents.ErrTaken):
+		return w.voice.Say("self_taken"), false, nil
 	case errors.Is(err, agents.ErrMoved):
 		return w.voice.Say("self_moved"), false, nil
 	case err != nil:
 		return "", false, err
 	}
+	stale := to.Name != w.agent.Name && w.agent.Handle == "" && len(w.voice.Spaces) > 0
 	w.agent.Name, w.agent.About, w.agent.UserName = to.Name, to.About, to.UserName
 	w.agent.Version++
+	if stale {
+		return w.voice.Say("self_changed") + "\n" + w.voice.Say("programs_stale"), true, nil
+	}
 	return w.voice.Say("self_changed"), true, nil
 }
 

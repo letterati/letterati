@@ -392,6 +392,9 @@ type Command struct {
 	// KeepInput keeps it open for WriteInput.
 	InitialInput []byte
 	KeepInput    bool
+	// Caller is for whom it runs, so that `letterati` knows when the command calls
+	// that; nil for a command that is no agent's, which does not find it either.
+	Caller *Caller
 	// Tools are for what the command starts with ToolsCommand; empty for none.
 	Tools []byte
 	// Timeout ends it; zero means no limit.
@@ -400,6 +403,16 @@ type Command struct {
 	// transaction that comes before it can run: when it fails, nothing starts.
 	// It may be nil.
 	Record func(ctx context.Context, tx pgx.Tx) error
+}
+
+// Caller is what a command and all that it starts find in their environment.
+type Caller struct {
+	// Agent is the agent's handle, or its name where it has none: an id would tell
+	// nobody anything who reads it there.
+	Agent string
+	// Conversation is the one the command was started in.
+	Conversation uuid.UUID
+	Language     string
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
@@ -433,6 +446,9 @@ func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, 
 	req := &spacev1.StartProcessRequest{Id: c.ID, Command: c.Command, Directory: c.Directory, InitialInput: c.InitialInput, Input: c.KeepInput, Tools: c.Tools}
 	if c.Timeout > 0 {
 		req.Timeout = durationpb.New(c.Timeout)
+	}
+	if by := c.Caller; by != nil {
+		req.Caller = &spacev1.Caller{Agent: by.Agent, Conversation: by.Conversation.String(), Language: by.Language}
 	}
 	var p Process
 	// With one id for every try, an answer lost on the way does not start

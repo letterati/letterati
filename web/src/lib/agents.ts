@@ -42,7 +42,7 @@ export const write = (letter: Parameters<typeof api.writeFirstLetter>[0]) =>
 export const setOwnModels = (agentId: string, use: Use, list?: Target[]) =>
   known(() => setModels(use, list, agentId))
 
-/** Makes an agent somebody else, from a version of it on. */
+/** Makes an agent somebody else, from a version of it on, or gives it a handle. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))
 
 /** Sets the language of an agent's instructions. */
