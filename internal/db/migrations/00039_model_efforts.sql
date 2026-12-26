@@ -5,6 +5,3 @@
 -- model: the same one may have another effort in another list.
 ALTER TABLE model_lists ADD COLUMN effort text NOT NULL DEFAULT '',
     ADD CONSTRAINT model_lists_effort_check CHECK (effort = '' OR place > 0 AND usage <> 'hearing');
-
--- +goose Down
-ALTER TABLE model_lists DROP COLUMN effort;
