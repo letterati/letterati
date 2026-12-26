@@ -898,7 +898,7 @@ func TestMuchHasPiledUp(t *testing.T) {
 			h.passed()
 			n := len(h.asked("Bea"))
 			h.tells(room, "For Bea.", "Bea")
-			for _, sql := range []string{"UPDATE deliveries SET wakes = false", "DELETE FROM wakes"} { // as a stop does
+			for _, sql := range []string{"UPDATE deliveries SET wakes = false", "DELETE FROM pending_wakes"} { // as a stop does
 				if _, err := h.pool.Exec(t.Context(), sql); err != nil {
 					t.Fatal(err)
 				}

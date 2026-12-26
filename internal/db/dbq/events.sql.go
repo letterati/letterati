@@ -13,8 +13,8 @@ import (
 )
 
 const bringWake = `-- name: BringWake :exec
-INSERT INTO wakes (member_id, due_at) VALUES ($1, $2)
-ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(wakes.due_at, excluded.due_at)
+INSERT INTO pending_wakes (member_id, due_at) VALUES ($1, $2)
+ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(pending_wakes.due_at, excluded.due_at)
 `
 
 type BringWakeParams struct {
@@ -42,7 +42,7 @@ func (q *Queries) CountUnheardPrograms(ctx context.Context, personID uuid.UUID) 
 }
 
 const delayWake = `-- name: DelayWake :exec
-UPDATE wakes SET due_at = $1 WHERE member_id = $2
+UPDATE pending_wakes SET due_at = $1 WHERE member_id = $2
 `
 
 type DelayWakeParams struct {
@@ -82,7 +82,7 @@ func (q *Queries) Deliver(ctx context.Context, arg DeliverParams) error {
 }
 
 const dropWake = `-- name: DropWake :exec
-DELETE FROM wakes WHERE member_id = $1
+DELETE FROM pending_wakes WHERE member_id = $1
 `
 
 func (q *Queries) DropWake(ctx context.Context, memberID uuid.UUID) error {
@@ -91,7 +91,7 @@ func (q *Queries) DropWake(ctx context.Context, memberID uuid.UUID) error {
 }
 
 const dropWakesOfAgent = `-- name: DropWakesOfAgent :exec
-DELETE FROM wakes w USING members m WHERE m.id = w.member_id AND m.person_id = $1::uuid
+DELETE FROM pending_wakes w USING members m WHERE m.id = w.member_id AND m.person_id = $1::uuid
 `
 
 func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) error {
@@ -212,7 +212,7 @@ func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]E
 const handleSeenIn = `-- name: HandleSeenIn :execrows
 UPDATE deliveries d SET state = 'handled' FROM members m
 WHERE m.id = d.member_id AND m.conversation_id = $1 AND m.person_id IS NOT NULL AND m.id <> $2 AND d.state = 'seen'
-  AND EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id)
+  AND EXISTS (SELECT FROM pending_wakes w WHERE w.member_id = m.id)
 `
 
 type HandleSeenInParams struct {
@@ -241,7 +241,7 @@ func (q *Queries) HasEvent(ctx context.Context, requestID string) (bool, error) 
 }
 
 const hasWake = `-- name: HasWake :one
-SELECT EXISTS (SELECT FROM wakes WHERE member_id = $1)
+SELECT EXISTS (SELECT FROM pending_wakes WHERE member_id = $1)
 `
 
 // Whether a member still has something to do: whoever stops it takes that away.
@@ -253,7 +253,7 @@ func (q *Queries) HasWake(ctx context.Context, memberID uuid.UUID) (bool, error)
 }
 
 const hurryWakes = `-- name: HurryWakes :execrows
-UPDATE wakes w SET due_at = $1
+UPDATE pending_wakes w SET due_at = $1
 FROM members m
 WHERE m.id = w.member_id AND m.problem IS NOT NULL AND w.due_at > $1
 `
@@ -268,7 +268,7 @@ func (q *Queries) HurryWakes(ctx context.Context, now time.Time) (int64, error) 
 }
 
 const hurryWakesOf = `-- name: HurryWakesOf :exec
-UPDATE wakes w SET due_at = $1
+UPDATE pending_wakes w SET due_at = $1
 FROM members m
 WHERE m.id = w.member_id AND m.person_id = $2::uuid AND m.problem IS NOT NULL AND w.due_at > $1
 `
@@ -403,7 +403,7 @@ CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped') ORDER BY e.id DESC LIMIT 1
 ) heard
 WHERE a.nap_minutes IS NOT NULL AND a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
-  AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
+  AND NOT EXISTS (SELECT 1 FROM pending_wakes w WHERE w.member_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id)
 `
 
@@ -438,7 +438,7 @@ func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 
 const listWakes = `-- name: ListWakes :many
 SELECT w.member_id, w.due_at, m.conversation_id
-FROM wakes w
+FROM pending_wakes w
 JOIN members m ON m.id = w.member_id
 JOIN agents a ON a.person_id = m.person_id
 WHERE a.dormant_since IS NULL AND (a.goodbye_at IS NULL OR m.conversation_id = a.main_conversation_id)
@@ -446,7 +446,7 @@ ORDER BY w.due_at, w.member_id
 `
 
 type ListWakesRow struct {
-	Wake           Wake
+	PendingWake    PendingWake
 	ConversationID uuid.UUID
 }
 
@@ -462,7 +462,7 @@ func (q *Queries) ListWakes(ctx context.Context) ([]ListWakesRow, error) {
 	var items []ListWakesRow
 	for rows.Next() {
 		var i ListWakesRow
-		if err := rows.Scan(&i.Wake.MemberID, &i.Wake.DueAt, &i.ConversationID); err != nil {
+		if err := rows.Scan(&i.PendingWake.MemberID, &i.PendingWake.DueAt, &i.ConversationID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -613,11 +613,11 @@ func (q *Queries) RewriteEvent(ctx context.Context, arg RewriteEventParams) erro
 }
 
 const settleWake = `-- name: SettleWake :exec
-INSERT INTO wakes (member_id, due_at)
+INSERT INTO pending_wakes (member_id, due_at)
 SELECT d.member_id, min(d.due_at) FROM deliveries d
 WHERE d.member_id = $1 AND d.state = 'pending' AND d.wakes GROUP BY d.member_id
 ON CONFLICT (member_id) DO UPDATE SET due_at = CASE
-    WHEN EXISTS (SELECT FROM deliveries o WHERE o.member_id = $1 AND o.state = 'seen') THEN LEAST(wakes.due_at, excluded.due_at)
+    WHEN EXISTS (SELECT FROM deliveries o WHERE o.member_id = $1 AND o.state = 'seen') THEN LEAST(pending_wakes.due_at, excluded.due_at)
     ELSE excluded.due_at END
 `
 

@@ -67,7 +67,7 @@ func (b *bench) awaits(a agents.Agent, n int) []heard {
 
 func (b *bench) due(member uuid.UUID) (due bool) {
 	b.t.Helper()
-	if err := b.Pool.QueryRow(b.t.Context(), "SELECT EXISTS (SELECT FROM wakes WHERE member_id = $1 AND due_at <= now() + interval '1 second')", member).Scan(&due); err != nil {
+	if err := b.Pool.QueryRow(b.t.Context(), "SELECT EXISTS (SELECT FROM pending_wakes WHERE member_id = $1 AND due_at <= now() + interval '1 second')", member).Scan(&due); err != nil {
 		b.t.Fatal(err)
 	}
 	return due

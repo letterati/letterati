@@ -51,13 +51,13 @@ func (l Length) context() int {
 
 // Lengths lists what is known.
 func (s *Service) Lengths(ctx context.Context) ([]Length, error) {
-	rows, err := dbq.New(s.pool).ListLengths(ctx)
+	rows, err := dbq.New(s.pool).ListProviderModels(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list how much the models take: %w", err)
 	}
 	out := make([]Length, len(rows))
 	for i, r := range rows {
-		out[i] = Length{Provider: r.Provider, Model: r.Model, Listed: int(r.Listed), Said: int(r.Said)}
+		out[i] = Length{Provider: r.Provider, Model: r.Model, Listed: int(r.ListedContextLength), Said: int(r.CustomContextLength)}
 	}
 	return out, nil
 }
@@ -77,15 +77,15 @@ func (s *Service) SetLength(ctx context.Context, provider, model string, said in
 		if err != nil {
 			return err
 		}
-		if tooSmall(l.Listed) {
+		if tooSmall(l.ListedContextLength) {
 			return &llm.Error{Kind: llm.KindTooSmall, Provider: provider}
 		}
 	}
-	return chosen(provider, dbq.New(s.pool).PutSaidLength(ctx, dbq.PutSaidLengthParams{Provider: provider, Model: model, Said: int32(said)})) //nolint:gosec // at most maxContext
+	return chosen(provider, dbq.New(s.pool).PutCustomContextLength(ctx, dbq.PutCustomContextLengthParams{Provider: provider, Model: model, CustomContextLength: int32(said)})) //nolint:gosec // at most maxContext
 }
 
-func (s *Service) length(ctx context.Context, provider, model string) (dbq.ModelLength, error) {
-	l, err := dbq.New(s.pool).GetLength(ctx, dbq.GetLengthParams{Provider: provider, Model: model})
+func (s *Service) length(ctx context.Context, provider, model string) (dbq.ProviderModel, error) {
+	l, err := dbq.New(s.pool).GetProviderModel(ctx, dbq.GetProviderModelParams{Provider: provider, Model: model})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return l, fmt.Errorf("read how much a model takes: %w", err)
 	}

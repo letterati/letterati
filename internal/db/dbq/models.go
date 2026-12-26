@@ -151,6 +151,11 @@ type CodingTurn struct {
 	AskedByUser   bool
 }
 
+type ContainerCleanup struct {
+	SpaceID uuid.UUID
+	Since   time.Time
+}
+
 type Context struct {
 	ID          uuid.UUID
 	MemberID    uuid.UUID
@@ -244,13 +249,6 @@ type ImAccount struct {
 	AvatarProblem *string
 }
 
-type ImLink struct {
-	SecretHash []byte
-	AccountID  uuid.UUID
-	ExpiresAt  time.Time
-	UsedAt     *time.Time
-}
-
 type ImOutgoing struct {
 	ID         int64
 	AccountID  *uuid.UUID
@@ -271,6 +269,13 @@ type ImOutgoing struct {
 	NeedsID    *int64
 }
 
+type ImPairingLink struct {
+	SecretHash []byte
+	AccountID  uuid.UUID
+	ExpiresAt  time.Time
+	UsedAt     *time.Time
+}
+
 type Installation struct {
 	Singleton    bool
 	InstallID    uuid.UUID
@@ -284,18 +289,6 @@ type KibotosAccount struct {
 	ID        uuid.UUID
 	ApiKey    []byte
 	CreatedAt time.Time
-}
-
-type LeavingContainer struct {
-	SpaceID uuid.UUID
-	Since   time.Time
-}
-
-type LeavingWorkspace struct {
-	SpaceID     uuid.UUID
-	WorkspaceID string
-	AccountID   uuid.UUID
-	Since       time.Time
 }
 
 type LoginCode struct {
@@ -323,13 +316,6 @@ type Memory struct {
 	Text      string
 	Step      int64
 	CreatedAt time.Time
-}
-
-type ModelLength struct {
-	Provider string
-	Model    string
-	Listed   int32
-	Said     int32
 }
 
 type ModelList struct {
@@ -360,6 +346,11 @@ type Notice struct {
 	Seen                bool
 }
 
+type PendingWake struct {
+	MemberID uuid.UUID
+	DueAt    time.Time
+}
+
 type Person struct {
 	ID           uuid.UUID
 	Kind         string
@@ -372,6 +363,15 @@ type PersonAccount struct {
 	PersonID uuid.UUID
 	Platform string
 	Account  string
+}
+
+type PersonMemory struct {
+	AgentID   uuid.UUID
+	PersonID  uuid.UUID
+	Version   int32
+	Text      string
+	Step      int64
+	CreatedAt time.Time
 }
 
 type PortForward struct {
@@ -404,15 +404,6 @@ type PrivateChat struct {
 	LastHeardAt    time.Time
 }
 
-type PrivateNote struct {
-	AgentID   uuid.UUID
-	PersonID  uuid.UUID
-	Version   int32
-	Text      string
-	Step      int64
-	CreatedAt time.Time
-}
-
 type PrivateWake struct {
 	ConversationID uuid.UUID
 	At             time.Time
@@ -425,6 +416,13 @@ type Provider struct {
 	BaseURL     string
 	ConnectedAt time.Time
 	Name        string
+}
+
+type ProviderModel struct {
+	Provider            string
+	Model               string
+	ListedContextLength int32
+	CustomContextLength int32
 }
 
 type Reminder struct {
@@ -462,7 +460,7 @@ type SkillFile struct {
 	Modified int64
 }
 
-type SkillState struct {
+type SkillSync struct {
 	AgentID uuid.UUID
 	Machine []byte
 	Refused []byte
@@ -482,6 +480,16 @@ type Space struct {
 	UsedAt           *time.Time
 	CodexConnectors  *string
 	ClaudeConnectors *string
+}
+
+type SpaceCommand struct {
+	SpaceID   uuid.UUID
+	ProcessID string
+	AgentID   *uuid.UUID
+	StartedAt time.Time
+	Ending    bool
+	ByUser    bool
+	Stopping  bool
 }
 
 type SpaceGrant struct {
@@ -513,16 +521,6 @@ type SpaceLog struct {
 	EndedAt   *time.Time
 }
 
-type SpaceProcess struct {
-	SpaceID   uuid.UUID
-	ProcessID string
-	AgentID   *uuid.UUID
-	StartedAt time.Time
-	Ending    bool
-	ByUser    bool
-	Stopping  bool
-}
-
 type Terminal struct {
 	ID               uuid.UUID
 	SpaceID          uuid.UUID
@@ -541,11 +539,6 @@ type Timeline struct {
 	Body      []byte
 }
 
-type Wake struct {
-	MemberID uuid.UUID
-	DueAt    time.Time
-}
-
 type WakeRule struct {
 	AgentID        uuid.UUID
 	Event          string
@@ -559,4 +552,11 @@ type WebSession struct {
 	TokenHash []byte
 	CreatedAt time.Time
 	ExpiresAt time.Time
+}
+
+type WorkspaceCleanup struct {
+	SpaceID     uuid.UUID
+	WorkspaceID string
+	AccountID   uuid.UUID
+	Since       time.Time
 }

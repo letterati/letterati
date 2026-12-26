@@ -42,12 +42,12 @@ func (q *Queries) AddIMAccount(ctx context.Context, arg AddIMAccountParams) erro
 	return err
 }
 
-const addIMLink = `-- name: AddIMLink :exec
-WITH old AS (UPDATE im_links SET expires_at = $4 WHERE account_id = $2 AND used_at IS NULL AND expires_at > $4)
-INSERT INTO im_links (secret_hash, account_id, expires_at) VALUES ($1, $2, $3)
+const addIMPairingLink = `-- name: AddIMPairingLink :exec
+WITH old AS (UPDATE im_pairing_links SET expires_at = $4 WHERE account_id = $2 AND used_at IS NULL AND expires_at > $4)
+INSERT INTO im_pairing_links (secret_hash, account_id, expires_at) VALUES ($1, $2, $3)
 `
 
-type AddIMLinkParams struct {
+type AddIMPairingLinkParams struct {
 	SecretHash []byte
 	AccountID  uuid.UUID
 	ExpiresAt  time.Time
@@ -55,8 +55,8 @@ type AddIMLinkParams struct {
 }
 
 // The ones before it do not work any more.
-func (q *Queries) AddIMLink(ctx context.Context, arg AddIMLinkParams) error {
-	_, err := q.db.Exec(ctx, addIMLink,
+func (q *Queries) AddIMPairingLink(ctx context.Context, arg AddIMPairingLinkParams) error {
+	_, err := q.db.Exec(ctx, addIMPairingLink,
 		arg.SecretHash,
 		arg.AccountID,
 		arg.ExpiresAt,
@@ -277,18 +277,18 @@ func (q *Queries) FromPlatform(ctx context.Context, arg FromPlatformParams) (Fro
 	return i, err
 }
 
-const getIMLink = `-- name: GetIMLink :one
-SELECT secret_hash, account_id, expires_at, used_at FROM im_links WHERE secret_hash = $1 AND account_id = $2
+const getIMPairingLink = `-- name: GetIMPairingLink :one
+SELECT secret_hash, account_id, expires_at, used_at FROM im_pairing_links WHERE secret_hash = $1 AND account_id = $2
 `
 
-type GetIMLinkParams struct {
+type GetIMPairingLinkParams struct {
 	SecretHash []byte
 	AccountID  uuid.UUID
 }
 
-func (q *Queries) GetIMLink(ctx context.Context, arg GetIMLinkParams) (ImLink, error) {
-	row := q.db.QueryRow(ctx, getIMLink, arg.SecretHash, arg.AccountID)
-	var i ImLink
+func (q *Queries) GetIMPairingLink(ctx context.Context, arg GetIMPairingLinkParams) (ImPairingLink, error) {
+	row := q.db.QueryRow(ctx, getIMPairingLink, arg.SecretHash, arg.AccountID)
+	var i ImPairingLink
 	err := row.Scan(
 		&i.SecretHash,
 		&i.AccountID,
@@ -828,17 +828,17 @@ func (q *Queries) UnpairIMAccount(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const useIMLink = `-- name: UseIMLink :exec
-UPDATE im_links SET used_at = $1::timestamptz WHERE secret_hash = $2
+const useIMPairingLink = `-- name: UseIMPairingLink :exec
+UPDATE im_pairing_links SET used_at = $1::timestamptz WHERE secret_hash = $2
 `
 
-type UseIMLinkParams struct {
+type UseIMPairingLinkParams struct {
 	Now        time.Time
 	SecretHash []byte
 }
 
-func (q *Queries) UseIMLink(ctx context.Context, arg UseIMLinkParams) error {
-	_, err := q.db.Exec(ctx, useIMLink, arg.Now, arg.SecretHash)
+func (q *Queries) UseIMPairingLink(ctx context.Context, arg UseIMPairingLinkParams) error {
+	_, err := q.db.Exec(ctx, useIMPairingLink, arg.Now, arg.SecretHash)
 	return err
 }
 

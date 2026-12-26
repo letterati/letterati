@@ -72,16 +72,16 @@ UPDATE im_accounts SET avatar_file_id = @avatar_file_id, avatar_problem = NULL W
 UPDATE im_accounts SET avatar_problem = @problem::text
 WHERE id = @id AND credential = @credential AND avatar_problem IS DISTINCT FROM @problem::text;
 
--- name: AddIMLink :exec
+-- name: AddIMPairingLink :exec
 -- The ones before it do not work any more.
-WITH old AS (UPDATE im_links SET expires_at = @now WHERE account_id = @account_id AND used_at IS NULL AND expires_at > @now)
-INSERT INTO im_links (secret_hash, account_id, expires_at) VALUES (@secret_hash, @account_id, @expires_at);
+WITH old AS (UPDATE im_pairing_links SET expires_at = @now WHERE account_id = @account_id AND used_at IS NULL AND expires_at > @now)
+INSERT INTO im_pairing_links (secret_hash, account_id, expires_at) VALUES (@secret_hash, @account_id, @expires_at);
 
--- name: GetIMLink :one
-SELECT * FROM im_links WHERE secret_hash = @secret_hash AND account_id = @account_id;
+-- name: GetIMPairingLink :one
+SELECT * FROM im_pairing_links WHERE secret_hash = @secret_hash AND account_id = @account_id;
 
--- name: UseIMLink :exec
-UPDATE im_links SET used_at = @now::timestamptz WHERE secret_hash = @secret_hash;
+-- name: UseIMPairingLink :exec
+UPDATE im_pairing_links SET used_at = @now::timestamptz WHERE secret_hash = @secret_hash;
 
 -- name: UserSpokeFrom :one
 -- Where the latest came from that the user said, among what an agent has seen in

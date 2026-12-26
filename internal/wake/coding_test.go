@@ -44,7 +44,7 @@ func (w *workshop) coded() {
 	w.t.Helper()
 	w.until("nobody at work", func() bool {
 		w.clock.Advance(100 * time.Millisecond)
-		return w.count(`SELECT (SELECT count(*) FROM wakes) + (SELECT count(*) FROM coding_turns WHERE state = 'running')
+		return w.count(`SELECT (SELECT count(*) FROM pending_wakes) + (SELECT count(*) FROM coding_turns WHERE state = 'running')
 			+ (SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id WHERE d.wakes AND d.state = 'pending')`) == 0
 	})
 }
@@ -406,7 +406,7 @@ func TestACoreIsKilledWhileTheyWorkTogether(t *testing.T) {
 				w.tells(home, "Do "+round+".")
 				over := func() bool {
 					w.clock.Advance(100 * time.Millisecond)
-					return strings.HasSuffix(w.talk(home), "Ada: It is "+round+".") && w.count("SELECT count(*) FROM wakes") == 0
+					return strings.HasSuffix(w.talk(home), "Ada: It is "+round+".") && w.count("SELECT count(*) FROM pending_wakes") == 0
 				}
 				w.until("the end, or a kill", func() bool {
 					select {

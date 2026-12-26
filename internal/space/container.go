@@ -218,9 +218,9 @@ func (m *Manager) leave(ctx context.Context, q *dbq.Queries, id uuid.UUID) error
 	now := m.o.Clock.Now()
 	switch w := c.Kibotos; {
 	case c.Container != nil:
-		return q.LeaveContainer(ctx, dbq.LeaveContainerParams{SpaceID: id, Now: now})
+		return q.AddContainerCleanup(ctx, dbq.AddContainerCleanupParams{SpaceID: id, Now: now})
 	case w != nil && (w.Request != "" || w.ID != ""):
-		return q.LeaveWorkspace(ctx, dbq.LeaveWorkspaceParams{SpaceID: id, WorkspaceID: w.ID, AccountID: w.Account, Now: now})
+		return q.AddWorkspaceCleanup(ctx, dbq.AddWorkspaceCleanupParams{SpaceID: id, WorkspaceID: w.ID, AccountID: w.Account, Now: now})
 	}
 	return nil
 }
@@ -450,7 +450,7 @@ func (m *Manager) runKeeper(ctx context.Context) {
 // takeAllAway tries once for each container that is to go, and says how many
 // are left.
 func (m *Manager) takeAllAway(ctx context.Context) (left int, err error) {
-	ids, err := dbq.New(m.o.Pool).ListLeavingContainers(ctx)
+	ids, err := dbq.New(m.o.Pool).ListContainerCleanups(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -471,5 +471,5 @@ func (m *Manager) takeAway(ctx context.Context, id uuid.UUID) error {
 	if err := m.o.Keeper.Delete(ctx, id); err != nil {
 		return err
 	}
-	return dbq.New(m.o.Pool).ForgetLeavingContainer(ctx, id)
+	return dbq.New(m.o.Pool).ForgetContainerCleanup(ctx, id)
 }

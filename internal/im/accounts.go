@@ -290,7 +290,7 @@ func (s *Service) Link(ctx context.Context, agent uuid.UUID, platform string) (s
 			return err
 		}
 		a = *account(r)
-		return q.AddIMLink(ctx, dbq.AddIMLinkParams{SecretHash: hashed(secret), AccountID: r.ID, ExpiresAt: until, Now: s.Clock.Now()})
+		return q.AddIMPairingLink(ctx, dbq.AddIMPairingLinkParams{SecretHash: hashed(secret), AccountID: r.ID, ExpiresAt: until, Now: s.Clock.Now()})
 	})
 	return secret, a, until, err
 }
