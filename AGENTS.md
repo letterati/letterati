@@ -26,6 +26,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
 | `internal/memory` | What an agent keeps for itself, a list and documents, what it keeps about each person it has a private chat with, and the search of what was said |
 | `internal/models` | Which providers are connected, and which models serve which use, in their order, by default and for an agent |
+| `internal/notices` | What went wrong and the user has to know of, counted and kept for the administration to show, without an error's own words; no agent is told of it |
 | `internal/presence` | Whether the user is at a page, as the pages report it, which conversation is open there, and which page makes a sound; kept in memory |
 | `internal/prompt` | Every word the core says to a model, in each language, in `text/`; `help` has what the command `letterati` says by itself on a machine |
 | `internal/reminders` | What agents want to be woken for, and when, and the daily one that each has from the start |
