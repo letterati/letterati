@@ -51,12 +51,8 @@ export const setOutsideModel = (agentId: string, model: Draft["model"]) =>
 export const setOwnBackups = (agentId: string, list?: Target[]) =>
   known(() => models.setBackups({ agentId, backups: list && { models: list } }))
 
-/** Makes an agent somebody else, from a version of it on. */
+/** Makes an agent somebody else, from a version of it on, or gives it a handle. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))
-
-/** Gives an agent a handle, or takes it away. */
-export const setHandle = (agentId: string, handle: string) =>
-  known(() => api.setHandle({ agentId, handle }))
 
 /** Pauses an agent, and has it go on. */
 export const pause = (agentId: string) => known(() => api.pause({ agentId }))

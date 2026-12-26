@@ -43,8 +43,6 @@ const (
 	AgentServiceSetModelProcedure = "/letterati.v1.AgentService/SetModel"
 	// AgentServiceChangeProcedure is the fully-qualified name of the AgentService's Change RPC.
 	AgentServiceChangeProcedure = "/letterati.v1.AgentService/Change"
-	// AgentServiceSetHandleProcedure is the fully-qualified name of the AgentService's SetHandle RPC.
-	AgentServiceSetHandleProcedure = "/letterati.v1.AgentService/SetHandle"
 	// AgentServiceListVersionsProcedure is the fully-qualified name of the AgentService's ListVersions
 	// RPC.
 	AgentServiceListVersionsProcedure = "/letterati.v1.AgentService/ListVersions"
@@ -84,17 +82,14 @@ type AgentServiceClient interface {
 	// again. It fails as ModelService.SetUsage does.
 	SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error)
 	// Change makes an agent another: its name, who it is and what it calls the
-	// user, all as given. It counts from the agent's next wake. It fails with
-	// InvalidArgument and AlreadyExists as WriteFirstLetter does, with
-	// FailedPrecondition when the agent has not woken yet, and with Aborted when it has changed since the
-	// version the page knows.
+	// user, all as given, and its handle. The agent is told, but does not wake, and it
+	// counts from its next wake. All of it is done or nothing. It fails with
+	// InvalidArgument and AlreadyExists as WriteFirstLetter does, and also for a handle
+	// that has something else than lowercase letters, digits and hyphens or more than
+	// 32 of them, or that another agent is called by; with OutOfRange for a handle that
+	// is reserved; with FailedPrecondition when the agent has not woken yet; and with
+	// Aborted when it has changed since the version the page knows.
 	Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error)
-	// SetHandle gives an agent a handle, or none when it is empty. The agent is told,
-	// but does not wake. It fails with InvalidArgument when the handle has something
-	// else than lowercase letters, digits and hyphens or more than 32 of them, with
-	// OutOfRange when it is a word that is reserved, with AlreadyExists when another
-	// agent is called so, and with FailedPrecondition when the agent has not woken yet.
-	SetHandle(context.Context, *connect.Request[v1.SetHandleRequest]) (*connect.Response[v1.SetHandleResponse], error)
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.
 	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
@@ -156,12 +151,6 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("Change")),
 			connect.WithClientOptions(opts...),
 		),
-		setHandle: connect.NewClient[v1.SetHandleRequest, v1.SetHandleResponse](
-			httpClient,
-			baseURL+AgentServiceSetHandleProcedure,
-			connect.WithSchema(agentServiceMethods.ByName("SetHandle")),
-			connect.WithClientOptions(opts...),
-		),
 		listVersions: connect.NewClient[v1.ListVersionsRequest, v1.ListVersionsResponse](
 			httpClient,
 			baseURL+AgentServiceListVersionsProcedure,
@@ -213,7 +202,6 @@ type agentServiceClient struct {
 	withdrawLetter   *connect.Client[v1.WithdrawLetterRequest, v1.WithdrawLetterResponse]
 	setModel         *connect.Client[v1.SetModelRequest, v1.SetModelResponse]
 	change           *connect.Client[v1.ChangeRequest, v1.ChangeResponse]
-	setHandle        *connect.Client[v1.SetHandleRequest, v1.SetHandleResponse]
 	listVersions     *connect.Client[v1.ListVersionsRequest, v1.ListVersionsResponse]
 	pause            *connect.Client[v1.PauseRequest, v1.PauseResponse]
 	resume           *connect.Client[v1.ResumeRequest, v1.ResumeResponse]
@@ -241,11 +229,6 @@ func (c *agentServiceClient) SetModel(ctx context.Context, req *connect.Request[
 // Change calls letterati.v1.AgentService.Change.
 func (c *agentServiceClient) Change(ctx context.Context, req *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error) {
 	return c.change.CallUnary(ctx, req)
-}
-
-// SetHandle calls letterati.v1.AgentService.SetHandle.
-func (c *agentServiceClient) SetHandle(ctx context.Context, req *connect.Request[v1.SetHandleRequest]) (*connect.Response[v1.SetHandleResponse], error) {
-	return c.setHandle.CallUnary(ctx, req)
 }
 
 // ListVersions calls letterati.v1.AgentService.ListVersions.
@@ -304,17 +287,14 @@ type AgentServiceHandler interface {
 	// again. It fails as ModelService.SetUsage does.
 	SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error)
 	// Change makes an agent another: its name, who it is and what it calls the
-	// user, all as given. It counts from the agent's next wake. It fails with
-	// InvalidArgument and AlreadyExists as WriteFirstLetter does, with
-	// FailedPrecondition when the agent has not woken yet, and with Aborted when it has changed since the
-	// version the page knows.
+	// user, all as given, and its handle. The agent is told, but does not wake, and it
+	// counts from its next wake. All of it is done or nothing. It fails with
+	// InvalidArgument and AlreadyExists as WriteFirstLetter does, and also for a handle
+	// that has something else than lowercase letters, digits and hyphens or more than
+	// 32 of them, or that another agent is called by; with OutOfRange for a handle that
+	// is reserved; with FailedPrecondition when the agent has not woken yet; and with
+	// Aborted when it has changed since the version the page knows.
 	Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error)
-	// SetHandle gives an agent a handle, or none when it is empty. The agent is told,
-	// but does not wake. It fails with InvalidArgument when the handle has something
-	// else than lowercase letters, digits and hyphens or more than 32 of them, with
-	// OutOfRange when it is a word that is reserved, with AlreadyExists when another
-	// agent is called so, and with FailedPrecondition when the agent has not woken yet.
-	SetHandle(context.Context, *connect.Request[v1.SetHandleRequest]) (*connect.Response[v1.SetHandleResponse], error)
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.
 	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
@@ -372,12 +352,6 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("Change")),
 		connect.WithHandlerOptions(opts...),
 	)
-	agentServiceSetHandleHandler := connect.NewUnaryHandler(
-		AgentServiceSetHandleProcedure,
-		svc.SetHandle,
-		connect.WithSchema(agentServiceMethods.ByName("SetHandle")),
-		connect.WithHandlerOptions(opts...),
-	)
 	agentServiceListVersionsHandler := connect.NewUnaryHandler(
 		AgentServiceListVersionsProcedure,
 		svc.ListVersions,
@@ -430,8 +404,6 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceSetModelHandler.ServeHTTP(w, r)
 		case AgentServiceChangeProcedure:
 			agentServiceChangeHandler.ServeHTTP(w, r)
-		case AgentServiceSetHandleProcedure:
-			agentServiceSetHandleHandler.ServeHTTP(w, r)
 		case AgentServiceListVersionsProcedure:
 			agentServiceListVersionsHandler.ServeHTTP(w, r)
 		case AgentServicePauseProcedure:
@@ -469,10 +441,6 @@ func (UnimplementedAgentServiceHandler) SetModel(context.Context, *connect.Reque
 
 func (UnimplementedAgentServiceHandler) Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.Change is not implemented"))
-}
-
-func (UnimplementedAgentServiceHandler) SetHandle(context.Context, *connect.Request[v1.SetHandleRequest]) (*connect.Response[v1.SetHandleResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.SetHandle is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error) {

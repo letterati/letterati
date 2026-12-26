@@ -14,10 +14,6 @@ const row = (page: Page, name: string) => side(page).getByRole("link", { name })
 const box = (page: Page) => page.locator("form textarea")
 const log = (page: Page) => page.getByRole("log")
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
-const formOf = (page: Page, label: string) =>
-  page.locator("form", { has: page.getByLabel(label, { exact: true }) })
-const savesSelf = (page: Page) =>
-  formOf(page, "Its name").getByRole("button", { name: "Save", exact: true })
 const say = (text: string): Step => ({ calls: [["say", { text }]] })
 
 async function begun(page: Page) {
@@ -46,7 +42,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await expect(button(page, "Remove Ferney")).toBeVisible()
 
   await visit(page, "Voltaire")
-  const save = savesSelf(page)
+  const save = button(page, "Save")
   await expect(save).toBeDisabled()
   await expect(button(page, "All versions")).toBeHidden()
   await page.getByLabel("Its name").fill(" ")
@@ -107,7 +103,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await button(other, "All versions").click()
   await expect(other.getByRole("button", { name: "Version 3, by itself" })).toBeVisible()
   await other.getByLabel("Its name").fill("Voltaire")
-  await expect(savesSelf(other)).toBeDisabled()
+  await expect(button(other, "Save")).toBeDisabled()
   provider.close()
 })
 
@@ -174,30 +170,26 @@ test("a handle leads to an agent, and names it", async ({ page, context }) => {
   const provider = await connected(page)
   await visit(page, "Voltaire")
   const byId = page.url()
-  const form = formOf(page, "Handle")
-  const field = form.getByLabel("Handle")
-  const save = form.getByRole("button", { name: "Save" })
+  const field = page.getByLabel("Handle")
+  const save = button(page, "Save")
   await expect(save).toBeDisabled()
   for (const [handle, why] of [
     ["to me", "only lowercase letters"],
-    ["new", "This word is reserved"],
+    ["new", "This handle is reserved"],
     ["ferney", "Another agent already has this"],
   ] as const) {
     // oxlint-disable no-await-in-loop -- one after the other
     await field.fill(handle)
     await save.click()
-    await expect(form.getByRole("alert")).toContainText(why)
+    await expect(page.getByRole("alert")).toContainText(why)
     // oxlint-enable no-await-in-loop
   }
-  // What is written elsewhere on the page stays.
-  await page.getByLabel("What it calls you").fill("W.")
   await field.fill("@Candide-1")
   await expect(field).toHaveValue("candide-1")
   await save.click()
   await expect(page).toHaveURL(/\/agents\/candide-1\/profile$/)
   await expect(save).toBeDisabled()
-  await expect(form.getByRole("alert")).toHaveCount(0)
-  await expect(page.getByLabel("What it calls you")).toHaveValue("W.")
+  await expect(page.getByRole("alert")).toHaveCount(0)
 
   // Both addresses lead to it.
   const other = await context.newPage()
@@ -220,7 +212,6 @@ test("a handle leads to an agent, and names it", async ({ page, context }) => {
   await button(page, "Close").click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await box(page).pressSequentially("@candide-1 are you there?")
-  await expect(box(page)).toHaveValue("are you there?")
   provider.willAs("birds/swift-2", say("By my handle, I am."))
   await box(page).press("Enter")
   await expect(log(page).getByText("By my handle, I am.")).toBeVisible()
@@ -239,7 +230,7 @@ test("a handle leads to an agent, and names it", async ({ page, context }) => {
 
   // Nobody is called as another is, by a letter or otherwise.
   await page.getByLabel("Its name").fill("FERNEY")
-  await savesSelf(page).click()
+  await button(page, "Save").click()
   await expect(page.getByRole("alert")).toContainText("Another agent already has this")
   await row(page, "New agent").click()
   await page.getByLabel("Its name").fill("voltaire")

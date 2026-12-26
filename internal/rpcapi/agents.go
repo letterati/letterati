@@ -133,21 +133,10 @@ func (s *agentService) Change(ctx context.Context, req *connect.Request[letterat
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	to := agents.Self{Name: req.Msg.GetName(), About: req.Msg.GetAbout(), UserName: req.Msg.GetUserName()}
-	if err := s.Agents.Change(ctx, id, to, int(req.Msg.GetVersion())); err != nil {
+	if err := s.Agents.Change(ctx, id, to, req.Msg.Handle, int(req.Msg.GetVersion())); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.ChangeResponse{}), nil
-}
-
-func (s *agentService) SetHandle(ctx context.Context, req *connect.Request[letterativ1.SetHandleRequest]) (*connect.Response[letterativ1.SetHandleResponse], error) {
-	id, err := uuid.Parse(req.Msg.GetAgentId())
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	if err := s.Agents.SetHandle(ctx, id, req.Msg.GetHandle()); err != nil {
-		return nil, agentError(err)
-	}
-	return connect.NewResponse(&letterativ1.SetHandleResponse{}), nil
 }
 
 func (s *agentService) Pause(ctx context.Context, req *connect.Request[letterativ1.PauseRequest]) (*connect.Response[letterativ1.PauseResponse], error) {

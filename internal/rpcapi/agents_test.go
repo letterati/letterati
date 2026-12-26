@@ -313,7 +313,7 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 		t.Errorf("another's name: %v", code)
 	}
 	handle := func(id, handle string) connect.Code {
-		_, err := people.SetHandle(ctx, connect.NewRequest(&letterativ1.SetHandleRequest{AgentId: id, Handle: handle}))
+		_, err := people.Change(ctx, connect.NewRequest(&letterativ1.ChangeRequest{AgentId: id, Name: "Voltaire", About: "Dry wit.", UserName: "Wren", Version: 2, Handle: &handle}))
 		if err == nil {
 			return 0
 		}

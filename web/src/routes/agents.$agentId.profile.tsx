@@ -4,7 +4,6 @@ import { AgentPage } from "@/agent-page"
 import { AgentSelf } from "@/agent-self"
 import { SpacesPart } from "@/agent-spaces"
 import { ContactsPart } from "@/contacts"
-import { HandlePart } from "@/agent-handle"
 import { useAddressed } from "@/lib/addressed"
 import { MessagingPart } from "@/messaging"
 import { Leaving } from "@/pausing"
@@ -26,7 +25,6 @@ function One() {
       {(agent) => (
         <>
           <AgentSelf agent={agent} />
-          <HandlePart agent={agent} />
           <SpacesPart agent={agent} give={give} />
           <MessagingPart agent={agent} />
           <ContactsPart agent={agent} />

@@ -3,10 +3,11 @@ import { expect, test } from "vitest"
 
 import { AgentSchema } from "@rpc/letterati/v1/agents_pb"
 
-import { begin, changed, follow } from "./self"
+import { begin, changed, follow, isPast } from "./self"
 
 const agent = create(AgentSchema, {
   name: "Ferney",
+  handle: "ferney",
   about: "Dry wit.",
   userName: "Kim",
   version: 1,
@@ -21,7 +22,12 @@ test("nothing has changed until some words are others", () => {
 
 test("what the agent changes comes in where nobody writes", () => {
   const next = follow(wrote({ about: "Likes rain." }), { ...agent, name: "Voltaire", version: 2 })
-  expect(next.to).toEqual({ name: "Voltaire", about: "Likes rain.", userName: "Kim" })
+  expect(next.to).toEqual({
+    name: "Voltaire",
+    handle: "ferney",
+    about: "Likes rain.",
+    userName: "Kim",
+  })
   expect(next.from.version).toBe(2)
   expect(next.clash).toBe(false)
   expect(changed(next)).toBe(true)
@@ -41,4 +47,18 @@ test("once one's own words are what the agent is, nothing is left to save", () =
   expect(changed(next)).toBe(false)
   expect(next.clash).toBe(false)
   expect(next.to.name).toBe("Candide")
+})
+
+test("a handle has no versions, and only the user changes it", () => {
+  const next = { ...agent, handle: "volt" }
+  expect(isPast(begin(agent), agent)).toBe(false)
+  expect(isPast(begin(agent), next)).toBe(true)
+  expect(follow(wrote({ name: "Candide" }), next).to).toMatchObject({
+    name: "Candide",
+    handle: "volt",
+  })
+  const both = follow(wrote({ handle: "candide" }), next)
+  expect(both.to.handle).toBe("candide")
+  expect(both.clash).toBe(false)
+  expect(changed(both)).toBe(true)
 })
