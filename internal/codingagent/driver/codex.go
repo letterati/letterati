@@ -448,6 +448,8 @@ func (s *codexSession) Ended(errors string) Result {
 	return s.take()
 }
 
+func (s *codexSession) InBackground() int { return len(s.Background) }
+
 func (s *codexSession) Busy() bool {
 	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Background) > 0
 }

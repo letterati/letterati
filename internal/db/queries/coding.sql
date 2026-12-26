@@ -113,6 +113,7 @@ SELECT 1 FROM coding_agents WHERE id = @id FOR NO KEY UPDATE;
 -- name: SaveCodingAgent :exec
 -- All that only its host changes. shown says that a page has something new.
 UPDATE coding_agents SET session_id = @session_id, process_id = @process_id, read_offset = @read_offset, state = @state, grants = @grants,
+    background_commands = @background_commands,
     stopping_at = CASE WHEN @stopped::boolean THEN NULL ELSE stopping_at END,
     revision = CASE WHEN @shown::boolean THEN nextval('coding_revision') ELSE revision END
 WHERE id = @id;
@@ -208,9 +209,11 @@ SELECT directory FROM (
 
 -- name: CodingAgentsIn :many
 -- The coding agents in some conversations, for whoever watches those: one at most in
--- each. Those that were taken out are not among them.
+-- each, and how many subagents of it are at work. Those that were taken out are not
+-- among them.
 SELECT sqlc.embed(c), m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
-    coding_shut(c.id) AS shut
+    coding_shut(c.id) AS shut, (SELECT count(*) FROM coding_turns t JOIN coding_steps p ON p.turn_id = t.id
+        WHERE t.coding_agent_id = c.id AND p.state = 'running' AND p.kind = 'agent')::integer AS subagents
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
 WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NULL;
 
