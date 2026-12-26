@@ -395,6 +395,9 @@ func (m *Manager) stopContainer(ctx context.Context, id uuid.UUID) {
 	}
 	for wait := firstRetry; ; wait = min(wait*2, lastRetry) {
 		err := m.o.Keeper.Stop(ctx, id)
+		if err == nil {
+			err = m.terminalsStopped(ctx, id)
+		}
 		if err == nil || ctx.Err() != nil {
 			return
 		}

@@ -486,8 +486,12 @@ func (c *connection) end(ctx context.Context, ids []string) ([]string, error) {
 // tidy ends the commands of agents the Space was taken back from while it was not
 // connected, those of agents that are gone, and what was abandoned. Those of agents
 // that are dormant it stops, and forgets nothing: they can still find out how each
-// ended.
+// ended. Terminals of rooms that were archived end likewise.
 func (m *Manager) tidy(ctx context.Context, space uuid.UUID, conn *connection) error {
+	return errors.Join(m.tidyTerminals(ctx, space, conn), m.tidyCommands(ctx, space, conn))
+}
+
+func (m *Manager) tidyCommands(ctx context.Context, space uuid.UUID, conn *connection) error {
 	q := dbq.New(m.o.Pool)
 	ids, err := q.ListStoppingProcesses(ctx, space)
 	if err != nil {

@@ -593,7 +593,7 @@ func (m *Manager) allEnded(ctx context.Context, id uuid.UUID) error {
 	if err := errors.Join(q.ForgetEndedProcesses(ctx, id), q.MarkAllStopped(ctx, id)); err != nil {
 		return fmt.Errorf("forget the commands of Space %s: %w", id, err)
 	}
-	return nil
+	return m.terminalsStopped(ctx, id)
 }
 
 func labels(space, making uuid.UUID) map[string]string {

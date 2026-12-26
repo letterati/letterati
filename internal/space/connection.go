@@ -137,7 +137,7 @@ func (c *connection) check() {
 	}
 }
 
-func (c *connection) status(ctx context.Context) (*Info, error) {
+func (c *connection) status(ctx context.Context, now time.Time) (*Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	res, err := c.client.GetStatus(ctx, connect.NewRequest(&spacev1.GetStatusRequest{}))
@@ -152,6 +152,9 @@ func (c *connection) status(ctx context.Context) (*Info, error) {
 	}
 	if id, err := uuid.Parse(s.GetSpaceId()); err == nil {
 		info.SpaceID = id.String()
+	}
+	if idle := s.GetTerminalsIdle(); idle != nil {
+		info.terminalUsed = now.Add(-max(idle.AsDuration(), 0))
 	}
 	return info, nil
 }
@@ -267,9 +270,15 @@ func (m *Manager) setInfo(round context.Context, mc *machine, info *Info) {
 	if round.Err() != nil {
 		return
 	}
+	if info.terminalUsed.After(mc.usedAt) {
+		// A terminal is used as long as somebody types there, or a program still says
+		// something.
+		mc.usedAt = info.terminalUsed
+	}
 	before, now := *mc.live.info, *info
 	mc.live.info = info
 	before.DiskFree, now.DiskFree = 0, 0
+	before.terminalUsed, now.terminalUsed = time.Time{}, time.Time{}
 	if before != now {
 		m.notifyLocked()
 	}
@@ -356,7 +365,7 @@ func (m *Manager) stay(ctx context.Context, id uuid.UUID, mc *machine, a access,
 	}
 	conn, closeIdle := connectDaemon(a)
 	defer closeIdle()
-	info, err := conn.status(ctx)
+	info, err := conn.status(ctx, m.o.Clock.Now())
 	if err != nil {
 		return problem(ProblemDaemon, err)
 	}
@@ -397,7 +406,7 @@ func (m *Manager) stay(ctx context.Context, id uuid.UUID, mc *machine, a access,
 		case <-conn.doubt:
 		case <-m.o.Clock.After(checkEvery):
 		}
-		info, err := conn.status(ctx)
+		info, err := conn.status(ctx, m.o.Clock.Now())
 		if err != nil && ctx.Err() == nil {
 			// An agent can stop the daemon; the way in is still open, so
 			// start it again.
@@ -407,7 +416,7 @@ func (m *Manager) stay(ctx context.Context, id uuid.UUID, mc *machine, a access,
 			} else if err != nil {
 				return err
 			}
-			if info, err = conn.status(ctx); err != nil {
+			if info, err = conn.status(ctx, m.o.Clock.Now()); err != nil {
 				return problem(ProblemDaemon, err)
 			}
 		} else if err := a.claim(ctx); errors.Is(err, errTaken) {
