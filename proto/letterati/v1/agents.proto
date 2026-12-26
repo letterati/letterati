@@ -115,6 +115,8 @@ message Agent {
   string handle = 22;
   // What its instructions are in: "en" or "zh-Hans". It may speak any other.
   string language = 23;
+  // The picture that stands for it, at /files/; empty while the first letter of its name does.
+  string avatar_file_id = 24;
 }
 
 message AgentVersion {

@@ -38,6 +38,9 @@ func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1
 	if list, is := own[models.Outside]; is {
 		out.Outside = modelList(list)
 	}
+	if a.Avatar != uuid.Nil {
+		out.AvatarFileId = a.Avatar.String()
+	}
 	if a.Hue != nil {
 		hue := int32(*a.Hue) //nolint:gosec // 0 to 359
 		out.Hue = &hue

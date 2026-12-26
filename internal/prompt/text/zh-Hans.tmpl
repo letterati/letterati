@@ -172,6 +172,8 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 - {{with .To}}你的颜色现在是色相 {{.}}{{else}}你不再有颜色{{end}}{{with .From}}，原来是 {{.}}{{end}}。{{end}}{{if .Handle}}
 - {{with .NewHandle}}你现在的代号是「{{.}}」。除了名字，也可以用它叫你；你的程序在 letterati --agent 后面写的就是它。{{else}}你不再有代号。{{end}}{{with .OldHandle}}原来的代号是「{{.}}」。{{end}}{{end}}{{if .Stale}}
 - {{template "programs_stale"}}{{end}}{{end}}{{end}}
+{{define "avatar"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
+{{with .Avatar}}{{if not .File}}{{template "user" $}}不再用头像了。{{else}}{{template "user" $}}{{if .OfUser}}{{if .RestoredFrom}}换回了自己以前的一个头像{{else}}换了自己的头像{{end}}{{else}}{{if .RestoredFrom}}把你的头像换回了以前的一个{{else}}换了你的头像，也就是到处代表你的那张图{{end}}{{end}}。{{if $.Shows .File}}现在是这张。{{else}}这张图你看不到。{{end}}{{end}}{{end}}{{end}}
 {{define "differs"}}{{with .Changed}}{{if .To}}
 - 你原来叫{{.From}}，现在叫{{.To}}。{{end}}{{if eq .About "anew"}}
 - 「你是谁」重新写过了，在最开头。{{else if eq .About "none"}}
@@ -830,7 +832,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{- else if eq .Why "not_put_back"}}存着，但无法放回这台机器，之后会再试
 {{- else}}有读不了的{{if .Detail}}：{{plain .Detail}}{{else}}内容{{end}}{{end}}{{end}}
 
-{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会醒来看到结果，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：盯着什么事的，有变化时用 letterati event 唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去。用法见 letterati help。{{end}}
+{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会醒来看到结果，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：盯着什么事的，有变化时用 letterati event 唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去。用法见 letterati help，换头像也是。{{end}}
 {{define "run_command_command"}}要运行的命令或脚本。{{end}}
 {{define "begins"}}{{if .Works.Name}}这个聊天室的目录（别的 Space 上是家目录）{{else}}家目录{{end}}{{end}}
 {{define "run_command_directory"}}在哪个目录里运行，相对路径从{{template "begins" .}}算；null 就是那里。{{end}}
@@ -891,6 +893,22 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "forward_away"}}没有打开：和这台 Space 的连接断了，Letterati 看不到 {{plain .Link.Path}}。过一会儿再试。{{end}}
 {{define "forward_no_space"}}没有打开：这台 Space 已经不归你用了。{{end}}
 {{define "forward_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati forward help{{end}}
+{{define "avatar_bots"}}{{range .Avatars.Bots}}
+- 你在{{template "platform" .Platform}}上的 bot {{if .Has}}已经换了{{if .Reviewed}}；组织要审核应用时，那边有人同意以后才看得到{{end}}{{else if .Refused}}没有换：{{template "platform" .Platform}}没有接受{{with .Detail}}，它说：{{plain .}}{{end}}。之后还会再试{{else}}还没有换，会自己跟着换{{end}}。{{end}}{{end}}
+{{define "avatar_set"}}换好了。{{with .Avatars.One}}你的头像现在是版本 {{.Version}}{{with .From}}，用的是版本 {{.}} 的图{{end}}。{{end}}{{template "avatar_bots" .}}{{end}}
+{{define "avatar_list"}}{{with .Avatars.All}}你的头像，最前面的是现在用的：{{range .}}
+- {{.Version}}：{{if .BySelf}}你自己换的{{else}}{{template "user" $}}换的{{end}}{{with .From}}，又用回版本 {{.}}{{end}}{{end}}{{template "avatar_bots" $}}{{else}}你没有头像，也没有用过。{{end}}{{end}}
+{{define "avatar_shown"}}{{plain .Avatars.Path}}{{end}}
+{{define "avatar_none"}}什么都没有做：{{if .Avatars.OfUser}}{{template "user" .}}没有头像。{{else if .Avatars.One.Version}}你的头像没有版本 {{.Avatars.One.Version}}。有哪些看 letterati self avatar list{{else}}你没有头像。{{end}}{{end}}
+{{define "avatar_kind"}}没有换：{{plain .Avatars.Path}} 不是 PNG、JPEG 或 WebP 图片。{{end}}
+{{define "avatar_shut"}}没有换：{{plain .Avatars.Path}} 损坏了，或者太大。图片最大 20 MB、5000 万像素。{{end}}
+{{define "avatar_missing"}}什么都没有做：这台 Space 上没有 {{plain .Avatars.Path}}。{{end}}
+{{define "avatar_there"}}什么都没有做：已经有 {{plain .Avatars.Path}} 了。用 --to 写另外一个地方。{{end}}
+{{define "avatar_unreadable"}}什么都没有做，{{plain .Avatars.Path}}：{{plain .Avatars.Reason}}{{end}}
+{{define "avatar_away"}}什么都没有做：和这台 Space 的连接断了。过一会儿再试。{{end}}
+{{define "avatar_storage"}}什么都没有做：Letterati 现在用不了存文件的地方。晚点再试。{{end}}
+{{define "avatar_no_space"}}什么都没有做：这台 Space 已经不归你用了。{{end}}
+{{define "avatar_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati self help{{end}}
 
 {{define "process"}}管你自己运行过的命令。list 列出每一台 Space 里在跑的和最近结束的；output 看一条的输出；input 给它写输入，运行时要带 keep_input；stop 停掉它。{{end}}
 {{define "process_action"}}要做什么。{{end}}

@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from "react"
 
 import { touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
+import { portraitOf } from "@/lib/portrait"
 import { m } from "@/paraglide/messages"
 import {
   DropdownMenu,
@@ -112,7 +113,7 @@ export function Recipient({
                   closeOnClick
                   className="gap-2.5 pointer-coarse:min-h-11"
                 >
-                  <Seal {...who} size={22} />
+                  <Seal {...portraitOf(who)} size={22} />
                   <span className="truncate">{who.name}</span>
                 </DropdownMenuRadioItem>
               ))}

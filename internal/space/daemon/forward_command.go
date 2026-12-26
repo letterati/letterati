@@ -28,16 +28,9 @@ func (c *cli) forward(args []string) int {
 	call := ForwardCall{}
 	fs := c.set()
 	fs.StringVar(&call.Name, "name", "", "")
-	// The flags may stand anywhere: whoever has a path at hand adds a name after it.
-	var words []string
-	for len(args) > 0 {
-		var ok bool
-		if args, ok = c.flags(fs, args); !ok {
-			return exitNotDone
-		}
-		if len(args) > 0 {
-			words, args = append(words, args[0]), args[1:]
-		}
+	words, ok := c.words(fs, args)
+	if !ok {
+		return exitNotDone
 	}
 	if len(words) == 0 {
 		return c.refuse("forward_how", "")

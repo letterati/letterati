@@ -83,6 +83,7 @@ func Handler(o Options) http.Handler {
 	with := connect.WithHandlerOptions(connect.WithReadMaxBytes(maxRequest), connect.WithInterceptors(plainErrors{o.Log}))
 	mux := http.NewServeMux()
 	mux.Handle(letterativ1connect.NewAgentServiceHandler(&agentService{o}, with))
+	mux.Handle(letterativ1connect.NewAvatarServiceHandler(&avatarService{o}, with))
 	mux.Handle(letterativ1connect.NewContactServiceHandler(&contactService{o}, with))
 	mux.Handle(letterativ1connect.NewConversationServiceHandler(&conversationService{o}, with))
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))

@@ -326,7 +326,7 @@ func (q *Queries) HurryOutgoing(ctx context.Context, arg HurryOutgoingParams) er
 }
 
 const iMAccount = `-- name: IMAccount :one
-SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem FROM im_accounts WHERE id = $1
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem FROM im_accounts WHERE id = $1
 `
 
 func (q *Queries) IMAccount(ctx context.Context, id uuid.UUID) (ImAccount, error) {
@@ -350,7 +350,31 @@ func (q *Queries) IMAccount(ctx context.Context, id uuid.UUID) (ImAccount, error
 		&i.SpokeAt,
 		&i.ConnectedAt,
 		&i.NameProblem,
+		&i.AvatarFileID,
+		&i.AvatarProblem,
 	)
+	return i, err
+}
+
+const iMAccountAvatar = `-- name: IMAccountAvatar :one
+SELECT i.avatar_file_id AS given, i.avatar_problem, v.file_id AS agent
+FROM im_accounts i
+LEFT JOIN avatars v ON v.person_id = i.agent_id AND v.version = (SELECT max(l.version) FROM avatars l WHERE l.person_id = i.agent_id)
+WHERE i.id = $1
+`
+
+type IMAccountAvatarRow struct {
+	Given         *uuid.UUID
+	AvatarProblem *string
+	Agent         *uuid.UUID
+}
+
+// The avatar an account was given last, and the one it is to have, which is none while
+// its agent has none.
+func (q *Queries) IMAccountAvatar(ctx context.Context, id uuid.UUID) (IMAccountAvatarRow, error) {
+	row := q.db.QueryRow(ctx, iMAccountAvatar, id)
+	var i IMAccountAvatarRow
+	err := row.Scan(&i.Given, &i.AvatarProblem, &i.Agent)
 	return i, err
 }
 
@@ -373,7 +397,7 @@ func (q *Queries) IMAccountName(ctx context.Context, id uuid.UUID) (IMAccountNam
 }
 
 const iMAccountsOf = `-- name: IMAccountsOf :many
-SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem FROM im_accounts WHERE agent_id = $1
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem FROM im_accounts WHERE agent_id = $1
 ORDER BY (peer_id IS NOT NULL) DESC, spoke_at DESC NULLS LAST, paired_at DESC NULLS LAST, id
 `
 
@@ -405,6 +429,8 @@ func (q *Queries) IMAccountsOf(ctx context.Context, agentID uuid.UUID) ([]ImAcco
 			&i.SpokeAt,
 			&i.ConnectedAt,
 			&i.NameProblem,
+			&i.AvatarFileID,
+			&i.AvatarProblem,
 		); err != nil {
 			return nil, err
 		}
@@ -446,7 +472,7 @@ func (q *Queries) LeaveNeeding(ctx context.Context, arg LeaveNeedingParams) (int
 }
 
 const listIMAccounts = `-- name: ListIMAccounts :many
-SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem FROM im_accounts ORDER BY connected_at, id
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem FROM im_accounts ORDER BY connected_at, id
 `
 
 func (q *Queries) ListIMAccounts(ctx context.Context) ([]ImAccount, error) {
@@ -476,6 +502,8 @@ func (q *Queries) ListIMAccounts(ctx context.Context) ([]ImAccount, error) {
 			&i.SpokeAt,
 			&i.ConnectedAt,
 			&i.NameProblem,
+			&i.AvatarFileID,
+			&i.AvatarProblem,
 		); err != nil {
 			return nil, err
 		}
@@ -642,7 +670,7 @@ func (q *Queries) PutOffOutgoing(ctx context.Context, arg PutOffOutgoingParams) 
 }
 
 const renewIMAccount = `-- name: RenewIMAccount :exec
-UPDATE im_accounts SET name = $1, handle = $2, credential = $3, problem = '', problem_detail = '', name_problem = NULL WHERE id = $4
+UPDATE im_accounts SET name = $1, handle = $2, credential = $3, problem = '', problem_detail = '', name_problem = NULL, avatar_problem = NULL WHERE id = $4
 `
 
 type RenewIMAccountParams struct {
@@ -660,6 +688,43 @@ func (q *Queries) RenewIMAccount(ctx context.Context, arg RenewIMAccountParams) 
 		arg.ID,
 	)
 	return err
+}
+
+const setIMAvatar = `-- name: SetIMAvatar :execrows
+UPDATE im_accounts SET avatar_file_id = $1, avatar_problem = NULL WHERE id = $2 AND credential = $3
+`
+
+type SetIMAvatarParams struct {
+	AvatarFileID *uuid.UUID
+	ID           uuid.UUID
+	Credential   []byte
+}
+
+func (q *Queries) SetIMAvatar(ctx context.Context, arg SetIMAvatarParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setIMAvatar, arg.AvatarFileID, arg.ID, arg.Credential)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setIMAvatarProblem = `-- name: SetIMAvatarProblem :execrows
+UPDATE im_accounts SET avatar_problem = $1::text
+WHERE id = $2 AND credential = $3 AND avatar_problem IS DISTINCT FROM $1::text
+`
+
+type SetIMAvatarProblemParams struct {
+	Problem    string
+	ID         uuid.UUID
+	Credential []byte
+}
+
+func (q *Queries) SetIMAvatarProblem(ctx context.Context, arg SetIMAvatarProblemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setIMAvatarProblem, arg.Problem, arg.ID, arg.Credential)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setIMCursor = `-- name: SetIMCursor :exec

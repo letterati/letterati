@@ -172,6 +172,8 @@ The Space “{{plain .Rebuilt.Space}}” {{if .Rebuilt.Empty}}is a new machine n
 - {{with .To}}Your colour is hue {{.}} now.{{else}}You have no colour any more.{{end}}{{with .From}} It was {{.}} before.{{end}}{{end}}{{if .Handle}}
 - {{with .NewHandle}}Your handle is “{{.}}” now. You can be called by it as well as by your name, and it is what programs of yours say with letterati --agent.{{else}}You have no handle any more.{{end}}{{with .OldHandle}} It was “{{.}}” before.{{end}}{{end}}{{if .Stale}}
 - {{template "programs_stale"}}{{end}}{{end}}{{end}}
+{{define "avatar"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
+{{with .Avatar}}{{if not .File}}{{template "user" $}} has no avatar any more.{{else}}{{template "user" $}} has changed {{if .OfUser}}their own avatar{{else}}your avatar, the picture that stands for you{{end}}{{if .RestoredFrom}} back to an earlier one{{end}}. {{if $.Shows .File}}This is it now.{{else}}You cannot see it.{{end}}{{end}}{{end}}{{end}}
 {{define "differs"}}{{with .Changed}}{{if .To}}
 - You were called {{.From}} and are called {{.To}} now.{{end}}{{if eq .About "anew"}}
 - The words on who you are, which stand at the very beginning, were written anew.{{else if eq .About "none"}}
@@ -830,7 +832,7 @@ This is how they were when this context began; what changes after that is told i
 {{- else if eq .Why "not_put_back"}}it is kept, but could not be put back on this machine; that is tried again
 {{- else}}something in it cannot be read{{if .Detail}}: {{plain .Detail}}{{end}}{{end}}{{end}}
 
-{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you wake when it ends and see what came of it, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. To show {{template "user" .}} a web page, a file or directory of yours, or a service that listens at a port, make a link with letterati forward and send it. letterati help tells more.{{end}}
+{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you wake when it ends and see what came of it, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. To show {{template "user" .}} a web page, a file or directory of yours, or a service that listens at a port, make a link with letterati forward and send it. letterati help tells more, and how to change your avatar.{{end}}
 {{define "run_command_command"}}The command or script to run.{{end}}
 {{define "begins"}}{{if .Works.Name}}this room’s directory, or in another Space the home directory{{else}}the home directory{{end}}{{end}}
 {{define "run_command_directory"}}The directory to run it in, relative to {{template "begins" .}}; null for that itself.{{end}}
@@ -891,6 +893,22 @@ Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq 
 {{define "forward_away"}}Not opened: Letterati could not look for {{plain .Link.Path}}, since the connection to this Space broke off. Try again in a moment.{{end}}
 {{define "forward_no_space"}}Not opened: this Space is not yours any more.{{end}}
 {{define "forward_what"}}Nothing was done: Letterati does not know this use of letterati forward. See: letterati forward help{{end}}
+{{define "avatar_bots"}}{{range .Avatars.Bots}}
+- Your bot on {{template "platform" .Platform}} {{if .Has}}was given it{{if .Reviewed}}; where the organisation reviews its apps, it is seen once somebody there has allowed it{{end}}{{else if .Refused}}does not have it: {{template "platform" .Platform}} did not take it{{with .Detail}}, and said: {{plain .}}{{end}}. It is asked again from time to time{{else}}gets it by itself, and does not have it yet{{end}}.{{end}}{{end}}
+{{define "avatar_set"}}Done. {{with .Avatars.One}}Your avatar is version {{.Version}} now{{with .From}}, with the picture of version {{.}}{{end}}.{{end}}{{template "avatar_bots" .}}{{end}}
+{{define "avatar_list"}}{{with .Avatars.All}}Your avatars, the one you have first:{{range .}}
+- {{.Version}}: {{if .BySelf}}yours{{else}}by {{template "user" $}}{{end}}{{with .From}}, version {{.}} again{{end}}{{end}}{{template "avatar_bots" $}}{{else}}You have no avatar, and never had one.{{end}}{{end}}
+{{define "avatar_shown"}}{{plain .Avatars.Path}}{{end}}
+{{define "avatar_none"}}Nothing was done: {{if .Avatars.OfUser}}{{template "user" .}} has no avatar.{{else if .Avatars.One.Version}}you never had an avatar of version {{.Avatars.One.Version}}. See: letterati self avatar list{{else}}you have no avatar.{{end}}{{end}}
+{{define "avatar_kind"}}Not changed: {{plain .Avatars.Path}} is no PNG, JPEG or WebP picture.{{end}}
+{{define "avatar_shut"}}Not changed: {{plain .Avatars.Path}} is damaged, or too big. A picture has at most 20 MB and 50 million pixels.{{end}}
+{{define "avatar_missing"}}Nothing was done: there is no {{plain .Avatars.Path}} in this Space.{{end}}
+{{define "avatar_there"}}Nothing was done: {{plain .Avatars.Path}} is there already. Say with --to where else to put it.{{end}}
+{{define "avatar_unreadable"}}Nothing was done with {{plain .Avatars.Path}}: {{plain .Avatars.Reason}}{{end}}
+{{define "avatar_away"}}Nothing was done: the connection to this Space broke off. Try again in a moment.{{end}}
+{{define "avatar_storage"}}Nothing was done: Letterati cannot get at its file storage now. Try again later.{{end}}
+{{define "avatar_no_space"}}Nothing was done: this Space is not yours any more.{{end}}
+{{define "avatar_what"}}Nothing was done: Letterati does not know this use of letterati self. See: letterati self help{{end}}
 
 {{define "process"}}Look after the commands you ran. list has those that run and those that ended lately, in each of your Spaces; output shows the output of one; input writes to one that was run with keep_input; stop ends one.{{end}}
 {{define "process_action"}}What to do.{{end}}

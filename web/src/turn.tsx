@@ -10,6 +10,7 @@ import { wanted } from "@/lib/aside"
 import type { Person } from "@/lib/mention"
 import { within } from "@/lib/path"
 import { plain, pretty } from "@/lib/plain"
+import { portraitOf } from "@/lib/portrait"
 import { byParent, type Heard, outcome, type Run, runs, took, type Words, words } from "@/lib/steps"
 import { useStep, useSteps } from "@/lib/turns"
 import { when } from "@/lib/when"
@@ -135,7 +136,7 @@ export function Turn({
           steps > 0 && "hover:text-foreground",
         )}
       >
-        <Seal {...who} portraitRef={live} />
+        <Seal {...portraitOf(who)} portraitRef={live} />
         {parts.length === 0 && <span className="sr-only">{who.name}</span>}
         <span className="flex min-w-0 flex-wrap items-center gap-x-3">
           {steps > 0 ? (

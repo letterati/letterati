@@ -78,6 +78,7 @@ SELECT * FROM agent_versions WHERE agent_id = @agent_id AND version = @version;
 SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem,
     you.name AS user_full_name, COALESCE(you.home_time_zone, '')::text AS home_time_zone,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version,
+    v.file_id AS avatar_file_id,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -86,6 +87,7 @@ JOIN persons p ON p.id = a.person_id
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 JOIN persons you ON you.kind = 'user'
 JOIN members u ON u.conversation_id = a.main_conversation_id AND u.person_id = you.id
+LEFT JOIN avatars v ON v.person_id = a.person_id AND v.version = (SELECT max(l.version) FROM avatars l WHERE l.person_id = a.person_id)
 ORDER BY p.created_at, p.id;
 
 -- name: GetAgentOfMember :one

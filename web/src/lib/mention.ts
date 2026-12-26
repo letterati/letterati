@@ -12,6 +12,8 @@ export interface Person {
   hue?: number
   /** Stands for its name in the portrait, instead of the first letter. */
   mark?: ReactNode
+  /** Its avatar, among the files. */
+  avatarFileId?: string
   /** It is paused, has parted from the user, or cannot hear anything any more. */
   away?: boolean
   /** It is not there, and comes with the message that names it. */

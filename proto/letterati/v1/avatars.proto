@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// AvatarService is about the pictures that stand for the agents and for the user. The
+// pictures themselves are at /files/. An agent changes its own as well.
+service AvatarService {
+  rpc ListAvatars(ListAvatarsRequest) returns (ListAvatarsResponse);
+  // SetAvatar makes an avatar of a picture that the page has sent to /files/ before. It
+  // answers INVALID_ARGUMENT when that is no PNG, JPEG or WebP, OUT_OF_RANGE when it is
+  // damaged or too big, and ABORTED when it is not kept any more and has to be sent again.
+  rpc SetAvatar(SetAvatarRequest) returns (SetAvatarResponse);
+  // RestoreAvatar brings back an earlier one, as a version of its own.
+  rpc RestoreAvatar(RestoreAvatarRequest) returns (RestoreAvatarResponse);
+  // RemoveAvatar leaves the user without one. An agent that has one keeps one.
+  rpc RemoveAvatar(RemoveAvatarRequest) returns (RemoveAvatarResponse);
+}
+
+message Avatar {
+  int32 version = 1;
+  // Empty when there was none from then on.
+  string file_id = 2;
+  // The agent changed it itself, and not the user.
+  bool by_self = 3;
+  // The version whose picture this one brought back; 0 when it was a new one.
+  int32 restored_from = 4;
+  google.protobuf.Timestamp at = 5;
+}
+
+message ListAvatarsRequest {
+  // Empty for the user's own.
+  string agent_id = 1;
+}
+
+message ListAvatarsResponse {
+  // The newest first, which is the one in use.
+  repeated Avatar avatars = 1;
+}
+
+message SetAvatarRequest {
+  // Empty for the user's own.
+  string agent_id = 1;
+  string file_id = 2;
+}
+
+message SetAvatarResponse {
+  Avatar avatar = 1;
+}
+
+message RestoreAvatarRequest {
+  // Empty for the user's own.
+  string agent_id = 1;
+  int32 version = 2;
+}
+
+message RestoreAvatarResponse {
+  Avatar avatar = 1;
+}
+
+message RemoveAvatarRequest {}
+
+message RemoveAvatarResponse {}

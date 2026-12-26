@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 import { type ReactNode, type SubmitEvent, useId, useMemo, useState } from "react"
 
+import { YourAvatar } from "@/avatar"
 import { changeProfile, useProfile } from "@/lib/profile"
 import { zone as here } from "@/lib/talk"
 import { Why } from "@/models"
@@ -26,6 +27,7 @@ export function Profile() {
   const profile = useProfile()
   return (
     <Card>
+      <YourAvatar name={profile?.name ?? ""} />
       <Name now={profile} />
       <Home now={profile} />
     </Card>

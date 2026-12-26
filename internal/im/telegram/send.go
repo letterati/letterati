@@ -125,6 +125,21 @@ func (t *Telegram) Rename(ctx context.Context, c im.Connection, name string) im.
 	return im.Answer{Outcome: im.Sent}
 }
 
+// SetAvatar changes the picture that everybody sees. Telegram makes smaller ones of it
+// itself, and wants a JPEG.
+func (t *Telegram) SetAvatar(ctx context.Context, c im.Connection, f im.Upload) im.Answer {
+	photo := wire.Form{Fields: map[string]string{"photo": `{"type":"static","photo":"attach://avatar"}`}, File: "avatar", Name: f.Name, Size: f.Size, Open: f.Open}
+	var done bool
+	if err := t.call(ctx, string(c.Credential), "setMyProfilePhoto", photo, &done); err != nil {
+		answer := failed(err, "setMyProfilePhoto")
+		if r, ok := errors.AsType[*refusal](err); ok && answer.After > time.Minute {
+			answer.Detail = r.Description // as with the name
+		}
+		return answer
+	}
+	return im.Answer{Outcome: im.Sent}
+}
+
 // failed is what an error says about something that was to be done.
 func failed(err error, method string) im.Answer {
 	r, ok := errors.AsType[*refusal](err)

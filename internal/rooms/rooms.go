@@ -639,6 +639,12 @@ func Changed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, c e
 	})
 }
 
+// AvatarChanged tells an agent that the user has changed its avatar or their own, as
+// About does. change is like no other.
+func AvatarChanged(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, a events.Avatar, now time.Time) error {
+	return note(ctx, tx, agent, events.New{RequestID: "avatar:" + agent.String() + ":" + change, Kind: events.KindAvatar, Payload: a, At: now})
+}
+
 // ToldOfUser tells an agent what the user has changed about themselves, as Changed does.
 func ToldOfUser(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, p events.Profile, now time.Time) error {
 	return note(ctx, tx, agent, events.New{

@@ -47,6 +47,8 @@ const (
 	KindNamed = "named"
 	// KindChanged is a Changed, of the agent. Only that agent is told.
 	KindChanged = "changed"
+	// KindAvatar is an Avatar, of the agent. Only that agent is told.
+	KindAvatar = "avatar"
 	// KindProfile is a Profile, of the agent that is told.
 	KindProfile = "profile"
 	// KindForward is a Forward, of the agent. Only that agent is told.
@@ -724,6 +726,17 @@ const (
 	ChangedAnew   = "anew"
 	ChangedNone   = "none"
 )
+
+// Avatar tells an agent that the user has changed its avatar, or their own.
+type Avatar struct {
+	// OfUser says that it is the user's own.
+	OfUser  bool `json:"of_user,omitempty"`
+	Version int  `json:"version"`
+	// RestoredFrom is the earlier version that was brought back; 0 when it is a new one.
+	RestoredFrom int `json:"restored_from,omitempty"`
+	// File is the picture; nil when there is none any more.
+	File *File `json:"file,omitempty"`
+}
 
 // Paused says whom the user has paused.
 type Paused struct {

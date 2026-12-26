@@ -131,7 +131,8 @@ func (s *Service) work(ctx context.Context, adapter Adapter, r dbq.ImAccount) {
 	}
 	var besides sync.WaitGroup
 	besides.Go(func() { s.send(ctx, log, adapter, r, c) })
-	besides.Go(func() { s.rename(ctx, log, adapter, r, c) })
+	besides.Go(func() { s.follow(ctx, log, r, s.names(adapter, r, c)) })
+	besides.Go(func() { s.follow(ctx, log, r, s.avatars(adapter, r, c)) })
 	s.receive(ctx, log, adapter, r, c)
 	besides.Wait()
 }

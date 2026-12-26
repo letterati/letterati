@@ -62,13 +62,25 @@ export function Misnamed({
   of: { misnamed, nameDetail },
 }: Of & { of: IMAccount }) {
   if (!misnamed) return null
-  return (
-    <div className="grid gap-1">
-      <p className="ui text-pretty">{m.im_misnamed({ name, platform })}</p>
-      {nameDetail && <p className="caption wrap-anywhere text-muted-foreground">{nameDetail}</p>}
-    </div>
-  )
+  return <Unlike text={m.im_misnamed({ name, platform })} detail={nameDetail} />
 }
+
+/** That the bot does not have its agent's avatar, since the platform did not take that. */
+export function OtherAvatar({
+  agent: { name },
+  platform: { name: platform },
+  of: { avatarBehind, avatarDetail },
+}: Of & { of: IMAccount }) {
+  if (!avatarBehind) return null
+  return <Unlike text={m.im_avatar_behind({ name, platform })} detail={avatarDetail} />
+}
+
+const Unlike = ({ text, detail }: { text: string; detail: string }) => (
+  <div className="grid gap-1">
+    <p className="ui text-pretty">{text}</p>
+    {detail && <p className="caption wrap-anywhere text-muted-foreground">{detail}</p>}
+  </div>
+)
 
 /** The bot or the user there, what can be done about them, and below it what
  * else there is to say. */

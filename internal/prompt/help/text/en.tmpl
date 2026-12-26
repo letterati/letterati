@@ -4,6 +4,7 @@
                           to watch for something. Without words it reads them from its input
   letterati forward ...   makes a link by which the user can open a port, a file or a directory of this
                           Space; you send the link yourself
+  letterati self ...      changes your avatar
   letterati help          this text; each subcommand has more: letterati <subcommand> help
 
 Exit status: 0 done; 1 not done; 2 nobody knows whether it was done.
@@ -45,6 +46,23 @@ At first only the user can open a link, after signing in to Letterati. Only the 
 A link works until you or the user close it, or this Space is taken back.{{end}}
 {{define "forward_how"}}Nothing was done: say open <port>, serve <file or directory>, list or close <name>. See: letterati forward help{{end}}
 {{define "forward_port"}}Nothing was done: {{printf "%q" .Detail}} is no port. For a file or directory, use letterati forward serve.{{end}}
+
+{{define "help_self"}}Usage: letterati self avatar set <picture>
+       letterati self avatar list
+       letterati self avatar restore <version>
+       letterati self avatar show [<version> | user] [--to <file>]
+
+Changes your avatar, the picture that stands for you everywhere in Letterati. While you have none, that is the first letter of your name. The user can change it as well; then you are told, with the picture.
+
+set     A PNG, JPEG or WebP file in this Space, of at most 20 MB. The square in its middle is used, and shown as a circle, often a small one. Nothing else of the file is kept.
+list    All versions, who made them, and whether your bots on messaging platforms have the newest. They get it by themselves, a little later, and keep their own picture while you have none.
+restore Brings back an earlier version. That makes a new one, so nothing is lost.
+show    Puts a version, or the newest, into a JPEG file. With user it is the user's own avatar.
+
+--to    Where show puts the file. Without it that is avatar-<version>.jpg or user.jpg, where you are. A file that is there already is not overwritten.
+--agent as for every subcommand, see letterati help{{end}}
+{{define "self_how"}}Nothing was done: say avatar set <picture>, avatar list, avatar restore <version> or avatar show. See: letterati self help{{end}}
+{{define "self_version"}}Nothing was done: {{printf "%q" .Detail}} is no version; that is a number. See: letterati self avatar list{{end}}
 
 {{define "help_agent"}}{{if .Agent}}It is called for {{.Agent}}, as the environment of the commands you run says. {{end}}What cron or systemd starts does not have that environment. Write the whole path there, and say who you are; what comes of it then comes in your main conversation:
   {{.Path}} --agent {{if .Agent}}{{printf "%q" .Agent}}{{else}}<handle or name>{{end}} <subcommand> ...{{end}}

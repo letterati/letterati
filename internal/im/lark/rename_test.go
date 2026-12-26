@@ -1,9 +1,12 @@
 package lark
 
 import (
+	"context"
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark/larktest"
 )
@@ -28,6 +31,39 @@ func TestRename(t *testing.T) {
 	rename("Cy", im.Refused, "not created via developer platform", "Bea")
 	a.Status(1)
 	rename("Cy", im.NotNow, "", "Bea")
+}
+
+// An avatar is handed in first and then published with the settings, and what the
+// platform does not want is said.
+func TestSetAvatar(t *testing.T) {
+	s, l, _ := served(t)
+	a := s.Add(larktest.Feishu, "Ferney")
+	give := func(what string, want im.Outcome, detail, shown string) {
+		t.Helper()
+		content := "\xff\xd8" + what
+		got := l.SetAvatar(t.Context(), connection(a), im.Upload{File: events.File{Name: "avatar.jpg", Type: "image/jpeg", Size: int64(len(content))}, Open: func(context.Context) (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader(content)), nil
+		}})
+		if got.Outcome != want || !strings.Contains(got.Detail, detail) || detail == "" && got.Detail != "" || strings.TrimPrefix(a.Avatar(), "\xff\xd8") != shown {
+			t.Errorf("%s: %+v, and %q is shown", what, got, a.Avatar())
+		}
+	}
+	give("one", im.Sent, "", "one")
+	if a.Called() != "Ferney" {
+		t.Errorf("it is called %q", a.Called())
+	}
+	a.Reviews(true)
+	give("two", im.Sent, "", "one")
+	give("three", im.NotNow, "under review", "one")
+	a.Reviews(false)
+	give("three", im.Sent, "", "three")
+	a.Outside()
+	give("four", im.Refused, "not created via developer platform", "three")
+	a = s.Add(larktest.Lark, "Ferney")
+	give("one", im.Refused, "", "")
+	if n := s.Asked("/open-apis/application/v7/app_avatar/upload"); n != 5 {
+		t.Errorf("%d were handed in", n)
+	}
 }
 
 // Lark has no way to do it, but the user may have done it there.

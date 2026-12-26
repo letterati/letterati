@@ -19,6 +19,7 @@ import type { Comers } from "@/joining"
 import { type Kept, pasted } from "@/lib/files"
 import { touch } from "@/lib/look"
 import { mention, named, type Person } from "@/lib/mention"
+import { portraitOf } from "@/lib/portrait"
 import { insert } from "@/lib/speech"
 import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
 import { setQuote, useQuote } from "@/lib/quote"
@@ -348,7 +349,7 @@ export function Composer({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => choose(who)}
                 >
-                  <Seal name={who.name} hue={who.hue} mark={who.mark} size={22} />
+                  <Seal {...portraitOf(who)} size={22} />
                   <span className="truncate">{who.name}</span>
                   {who.joins && (
                     <span className="label ml-auto shrink-0 text-muted-foreground">

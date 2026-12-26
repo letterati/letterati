@@ -278,3 +278,46 @@ test("one says goodbye with some words, and meets it again", async ({ page }) =>
   await expect(row(page, "Voltaire")).not.toContainText("Parted")
   provider.close()
 })
+
+test("an agent gets an avatar, another, and the first one back", async ({ page }) => {
+  await page.goto("/")
+  const [red, blue] = await page.evaluate(() =>
+    ["red", "blue"].map((colour) => {
+      const canvas = document.createElement("canvas")
+      const of = canvas.getContext("2d")!
+      of.fillStyle = colour
+      of.fillRect(0, 0, canvas.width, canvas.height)
+      return canvas.toDataURL("image/png").split(",")[1]!
+    }),
+  )
+  const own = page.getByRole("region", { name: "Avatar" })
+  // It stands beside its name on every page.
+  const shown = () =>
+    side(page)
+      .getByRole("link", { name: /^Ferney/ })
+      .locator("img")
+  const choose = async (picture: string) => {
+    await own.getByLabel("Choose a picture").setInputFiles({
+      name: "me.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(picture, "base64"),
+    })
+    await own.getByRole("button", { name: "Save" }).click()
+    await expect(own.getByRole("button", { name: "Save" })).toHaveCount(0)
+  }
+  await visit(page, "Ferney")
+  await expect(shown()).toHaveCount(0)
+  await own
+    .getByLabel("Choose a picture")
+    .setInputFiles({ name: "me.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") })
+  await expect(own.getByRole("alert")).toHaveText("Only PNG, JPEG and WebP pictures can be used.")
+  await choose(red!)
+  await expect(shown()).toHaveJSProperty("naturalWidth", 640)
+  const first = (await shown().getAttribute("src"))!
+  await choose(blue!)
+  await expect(shown()).not.toHaveAttribute("src", first)
+  await own.getByRole("button", { name: "All versions" }).click()
+  await own.getByRole("button", { name: "Restore: Version 1, by you" }).click()
+  await expect(shown()).toHaveAttribute("src", first)
+  await expect(own.getByText("Restored from version 1")).toBeVisible()
+})
