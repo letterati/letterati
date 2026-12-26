@@ -42,6 +42,9 @@
 //	                       the same, without waiting
 //	sleep <seconds>        it thinks for that long
 //	compact                it makes its context shorter
+//	context <tokens>       from now on it says that its context is that long. It
+//	                       makes it shorter by itself at 160000, of 200000, which
+//	                       Antigravity does not say
 //	settings               it says "model <m>, effort <e>, asks" or "…, free"
 //	instructions           it says what it was started with as instructions
 //	heard                  it says how many inputs its session has had
@@ -105,6 +108,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -169,10 +173,20 @@ type item struct{ text, state string }
 // failure is why a turn fails.
 type failure struct{ kind, text string }
 
+// length is how long it says its context is, and left how long after it was made
+// shorter.
+var length atomic.Int64
+
+const (
+	left   = 21000
+	window = 200000
+	limit  = 160000
+)
+
 // instructionWords are the words an instruction begins with.
 var instructionWords = map[string]bool{
 	"say": true, "think": true, "run": true, "ask": true, "edit": true, "askedit": true, "read": true, "web": true,
-	"tool": true, "asktool": true, "call": true, "tools": true, "plan": true, "background": true, "subagent": true, "sleep": true, "compact": true,
+	"tool": true, "asktool": true, "call": true, "tools": true, "plan": true, "background": true, "subagent": true, "sleep": true, "compact": true, "context": true,
 	"settings": true, "instructions": true, "heard": true, "fail": true, "die": true,
 }
 
@@ -247,7 +261,11 @@ func play(v vendor, a *agent, steps []string, more func() []string) *failure {
 			case <-time.After(time.Duration(s * float64(time.Second))):
 			case <-a.ctx.Done():
 			}
+		case "context":
+			n, _ := strconv.ParseInt(rest, 10, 64)
+			length.Store(n)
 		case "compact":
+			length.Store(left)
 			v.compact(a)
 		case "fail":
 			return &failure{rest, rest}

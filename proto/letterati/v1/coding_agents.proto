@@ -50,6 +50,9 @@ service CodingAgentService {
   // or not. What has ended by now, or is ending, is left alone. That they are gone from
   // there tells of the end.
   rpc EndCodingTasks(EndCodingTasksRequest) returns (EndCodingTasksResponse);
+  // ListAsks returns what the coding agents that are or were in a room asked the user
+  // to approve, and what they answered, the latest first.
+  rpc ListAsks(ListAsksRequest) returns (ListAsksResponse);
 }
 
 enum CodingVendor {
@@ -207,6 +210,19 @@ message CodingAgent {
   bool own = 13;
   // What goes on beside that turn, or after it, in the order it began.
   repeated CodingTask tasks = 14;
+  // How long the conversation is for its model; not set when nobody knows.
+  CodingContext context = 15;
+}
+
+// CodingContext is how long the conversation of a coding agent is, in tokens, without
+// those of its subagents.
+message CodingContext {
+  int64 tokens = 1;
+  // What the model can take; 0 when that is not known.
+  int64 window = 2;
+  // Where the program makes the conversation shorter by itself; 0 when it does not, or
+  // does not say.
+  int64 limit = 3;
 }
 
 // CodingTask is a subagent that is at work, or a command that nobody waits for.
@@ -461,6 +477,27 @@ message CodingRequest {
   // step that has all of it then, for nobody can approve what they have not
   // been shown; 0 when nothing is missing.
   int64 step = 13;
+}
+
+message ListAsksRequest {
+  string room_id = 1;
+  // The id of a request; empty for the latest.
+  string before = 2;
+}
+
+message ListAsksResponse {
+  message Ask {
+    // In brief.
+    CodingRequest request = 1;
+    // Where it is in the conversation; empty when it was asked outside of any turn.
+    string turn_id = 2;
+    int64 step_id = 3;
+    // When it was answered, or did not wait any more.
+    google.protobuf.Timestamp answered_at = 4;
+  }
+  repeated Ask asks = 1;
+  // How many there are of all, on this page and others.
+  int32 count = 2;
 }
 
 message AnswerRequest {

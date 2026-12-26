@@ -96,12 +96,18 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 	if f == nil {
 		tasks = w.tasks()
 	}
-	changed := f != nil || !slices.Equal(tasks, w.listed)
-	if changed {
+	length := w.length()
+	if a.session == "" {
+		length = driver.Context{} // nothing of the one before goes on
+	}
+	news := f != nil || !slices.Equal(tasks, w.listed) || length != contextOf(w.row.CodingAgent)
+	if f != nil || !slices.Equal(tasks, w.listed) {
 		if err := a.goOn(ctx, tasks); err != nil {
 			return err
 		}
 	}
+	w.news = quiet || news || len(ch.what) > 0
+	w.row.CodingAgent.ContextTokens, w.row.CodingAgent.ContextWindow, w.row.CodingAgent.ContextLimit = length.Tokens, length.Window, length.Limit
 	// The next change may come before the row is read again.
 	w.row.CodingAgent.SessionID, w.row.CodingAgent.Grants = a.session, db.CleanJSON(encode(a.grants), "\uFFFD")
 	if quiet {
@@ -110,7 +116,8 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 	return a.q.SaveCodingAgent(ctx, dbq.SaveCodingAgentParams{
 		ID: w.id, SessionID: a.session, ProcessID: process, ReadOffset: w.offset,
 		State: db.CleanJSON(encode(w.mem), "\uFFFD"), Grants: w.row.CodingAgent.Grants,
-		Stopped: quiet, Shown: quiet || changed || len(ch.what) > 0,
+		Stopped: quiet, Shown: w.news,
+		ContextTokens: length.Tokens, ContextWindow: length.Window, ContextLimit: length.Limit,
 	})
 }
 

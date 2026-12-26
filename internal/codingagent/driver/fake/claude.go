@@ -386,6 +386,8 @@ func (c *claude) asked(id string, raw json.RawMessage) {
 		} else {
 			c.tasks[i].stop()
 		}
+	case "get_context_usage":
+		answer = obj{"totalTokens": length.Load(), "maxTokens": window, "autoCompactThreshold": limit, "isAutoCompactEnabled": true}
 	default:
 		refused = "Unsupported control request subtype: " + r.Subtype
 	}
@@ -400,7 +402,7 @@ func (c *claude) asked(id string, raw json.RawMessage) {
 func (c *claude) block(a *agent, block obj) {
 	line := obj{
 		"type": "assistant", "parent_tool_use_id": nil,
-		"message": obj{"id": named("msg_"), "type": "message", "role": "assistant", "model": c.model, "content": []obj{block}, "usage": obj{}},
+		"message": obj{"id": named("msg_"), "type": "message", "role": "assistant", "model": c.model, "content": []obj{block}, "usage": obj{"input_tokens": 0, "cache_read_input_tokens": length.Load(), "output_tokens": 9}},
 	}
 	if a.tool != "" {
 		line["parent_tool_use_id"], line["agent_id"] = a.tool, a.id

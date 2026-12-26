@@ -153,6 +153,10 @@ type Session interface {
 	// next process to say.
 	Untold() []string
 
+	// Context is how long the conversation is for the model. It is nil until the
+	// process says so: what was known from the one before holds until then.
+	Context() *Context
+
 	// Busy says that a turn runs, or something in the background, so that the
 	// process must not be ended to save memory.
 	Busy() bool
@@ -161,6 +165,17 @@ type Session interface {
 	// the program was cut in the middle of a write: the caller ends the process
 	// and begins again, and gives again every input that was not Taken.
 	Unanswered() bool
+}
+
+// Context is the length of a conversation, in tokens, without those of its subagents.
+// What is 0 is not known.
+type Context struct {
+	// Tokens is what the last call to the model had. Nobody knows it when the
+	// program has made the conversation shorter since.
+	Tokens int64
+	// Window is what the model can take, and Limit where the program makes the
+	// conversation shorter by itself.
+	Window, Limit int64
 }
 
 // Input is something said to it.

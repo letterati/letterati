@@ -346,6 +346,7 @@ func TestPiExtension(t *testing.T) {
 server room {"command":"/bin/it's","args":["a b"],"exposure":"direct","description":"letterati"}
 new: {"hello":{"session":"s1","messages":0,"now":{"model":"p/last","effort":"high"},"own":{"model":"p/last","effort":"high"},"efforts":{}}}
 gone on with: {"hello":{"session":"s1","messages":1,"now":{"model":"p/last","effort":"high"},"own":{"model":"p/first","effort":"low"},"efforts":{}}}
+how long: {"context":{"tokens":5000,"window":200000,"limit":183616}} {"context":{"tokens":5000,"window":200000,"limit":150000}} {"context":{"tokens":0,"window":200000,"limit":0}}
 instructions: {"letterati":"It's \"quoted\"\nand has $lines and ` + "`ticks`" + `."}
 a command: asks, goes on
 letterati {"call":"c","name":"bash","own":true,"input":{"command":"make"}}

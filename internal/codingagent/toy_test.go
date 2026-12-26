@@ -203,5 +203,7 @@ func (*toySession) End(string) driver.Result { return driver.Result{} }
 
 func (*toySession) Untold() []string { return nil }
 
+func (*toySession) Context() *driver.Context { return nil }
+
 func (s *toySession) Busy() bool       { return s.Turn != "" }
 func (s *toySession) Unanswered() bool { return len(s.Unread) > 0 }

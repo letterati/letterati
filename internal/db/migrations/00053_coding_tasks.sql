@@ -18,3 +18,14 @@ CREATE INDEX coding_tasks_coding_agent ON coding_tasks (coding_agent_id);
 -- It counted some of them. What goes on now is written down anew when somebody looks
 -- after the coding agent the next time.
 ALTER TABLE coding_agents DROP COLUMN background_commands;
+
+-- How long the conversation of a coding agent is for its model, in tokens; what the
+-- model can take; and where the program makes the conversation shorter by itself. 0 is
+-- not known, as the first is right after that was done.
+ALTER TABLE coding_agents
+    ADD COLUMN context_tokens bigint NOT NULL DEFAULT 0,
+    ADD COLUMN context_window bigint NOT NULL DEFAULT 0,
+    ADD COLUMN context_limit  bigint NOT NULL DEFAULT 0;
+
+-- What it asked is shown beside its room, the latest first.
+CREATE INDEX coding_requests_asked ON coding_requests (coding_agent_id, asked_at DESC, id DESC);

@@ -92,6 +92,11 @@ type codexSession struct {
 	Efforts       map[string]codexEfforts
 	Asks, Sandbox json.RawMessage
 	Wide          bool
+	// Shorter is where its configuration has it make the conversation shorter, 0
+	// for nowhere, and nil when nobody knows. Guessed says that the last length it
+	// told is its own guess of what that left.
+	Shorter *int64
+	Guessed bool
 
 	// Past are the inputs that the last turns of the thread had when it was
 	// gone on with. Codex would act on them again.
@@ -558,6 +563,13 @@ type codexLine struct {
 			Step   string `json:"step"`
 			Status string `json:"status"`
 		} `json:"plan"`
+		Usage struct {
+			Last struct {
+				Input int64 `json:"inputTokens"`
+				Total int64 `json:"totalTokens"`
+			} `json:"last"`
+			Window int64 `json:"modelContextWindow"`
+		} `json:"tokenUsage"`
 		Message string `json:"message"`
 		From    string `json:"fromModel"`
 		To      string `json:"toModel"`
@@ -623,6 +635,10 @@ func (s *codexSession) Line(line []byte) Result {
 				s.Open[i].Left = true
 			}
 		}
+		if last := p.Usage.Last; ours && last.Total > 0 {
+			s.Guessed = last.Input == 0
+			s.measured(Context{last.Total, p.Usage.Window, s.limit(p.Usage.Window)})
+		}
 	case "turn/plan/updated":
 		if turn := s.turnOf(agent); turn != "" {
 			step := Step{Key: "plan:" + agent, Parent: agent, Kind: Plan, State: Done}
@@ -650,6 +666,20 @@ func (s *codexSession) Line(line []byte) Result {
 	}
 	s.inform()
 	return s.take()
+}
+
+// limit is where it makes the conversation shorter by itself, which it does not say: at
+// 90 % of what the model takes, of which it tells 95, or where its configuration has
+// it, if that is earlier.
+func (s *codexSession) limit(window int64) int64 {
+	if s.Shorter == nil || window <= 0 || window > mostTokens {
+		return 0
+	}
+	at := window * 90 / 95
+	if *s.Shorter > 0 {
+		at = min(at, *s.Shorter)
+	}
+	return at
 }
 
 // answered takes in the answer to a request.
@@ -682,6 +712,9 @@ func (s *codexSession) answered(l *codexLine) {
 	switch c.What {
 	case "config":
 		s.Model, s.Effort = r.Config.Model, r.Config.Effort
+		if r.Config.Scope == "" || r.Config.Scope == "total" { // else it counts something else
+			s.Shorter = &r.Config.Shorter
+		}
 	case "models":
 		var models []codexModel
 		_ = understood(r.Data, &models)
@@ -1011,6 +1044,10 @@ func (s *codexSession) item(agent string, it *codexItem, over bool) {
 		s.tell(Did{o.Turn, step})
 		return
 	}
+	if it.Type == "contextCompaction" && agent == "" && (!over || !s.Guessed) {
+		// Before its end it tells what is left.
+		s.shortened()
+	}
 	turn := s.turnOf(agent)
 	if turn == "" {
 		return
@@ -1299,6 +1336,9 @@ func codexProblem(info json.RawMessage) string {
 type codexConfig struct {
 	Model  string `json:"model"`
 	Effort string `json:"model_reasoning_effort"`
+	// Shorter is a number of tokens, of what Scope says.
+	Shorter int64  `json:"model_auto_compact_token_limit"`
+	Scope   string `json:"model_auto_compact_token_limit_scope"`
 }
 
 type codexModel struct {

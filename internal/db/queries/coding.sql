@@ -113,6 +113,7 @@ SELECT 1 FROM coding_agents WHERE id = @id FOR NO KEY UPDATE;
 -- name: SaveCodingAgent :exec
 -- All that only its host changes. shown says that a page has something new.
 UPDATE coding_agents SET session_id = @session_id, process_id = @process_id, read_offset = @read_offset, state = @state, grants = @grants,
+    context_tokens = @context_tokens, context_window = @context_window, context_limit = @context_limit,
     stopping_at = CASE WHEN @stopped::boolean THEN NULL ELSE stopping_at END,
     revision = CASE WHEN @shown::boolean THEN nextval('coding_revision') ELSE revision END
 WHERE id = @id;
@@ -267,6 +268,17 @@ WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NOT NULL ORDER BY m
 SELECT sqlc.embed(r), COALESCE(s.id, 0)::bigint AS step_id
 FROM coding_requests r LEFT JOIN coding_steps s ON s.turn_id = r.turn_id AND s.key = 'asked:' || r.id
 WHERE r.coding_agent_id = ANY(@ids::uuid[]) AND r.state = 'waiting' ORDER BY r.asked_at, r.id;
+
+-- name: AskedRequests :many
+-- What some coding agents asked, the latest first: what is before one when it is named.
+-- With the step each is in its turn, or 0, and how many there are of all.
+SELECT sqlc.embed(r), COALESCE(s.id, 0)::bigint AS step_id,
+    (SELECT count(*) FROM coding_requests a WHERE a.coding_agent_id = ANY(@ids::uuid[]))::integer AS asked
+FROM coding_requests r LEFT JOIN coding_steps s ON s.turn_id = r.turn_id AND s.key = 'asked:' || r.id
+WHERE r.coding_agent_id = ANY(@ids::uuid[])
+  AND (sqlc.narg(before)::uuid IS NULL OR (r.asked_at, r.id) < (SELECT b.asked_at, b.id FROM coding_requests b WHERE b.id = sqlc.narg(before)))
+ORDER BY r.asked_at DESC, r.id DESC
+LIMIT @most;
 
 -- name: CodingTurns :many
 -- The latest first: those before one when it is named, or only those that run.

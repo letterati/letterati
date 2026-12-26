@@ -445,6 +445,8 @@ type acpLine struct {
 			Kind string `json:"sessionUpdate"`
 			acpTool
 			Message string `json:"messageId"`
+			Used    int64  `json:"used"`
+			Size    int64  `json:"size"`
 			Entries []struct {
 				Content string `json:"content"`
 				Status  string `json:"status"`
@@ -710,6 +712,9 @@ func (s *acpSession) told(l *acpLine) {
 			s.rests()
 		}
 	case "usage_update":
+		if u.Used > 0 { // as the conversation is opened it says 0
+			s.measured(Context{Tokens: u.Used, Window: u.Size})
+		}
 		// It comes with every answer of the model's, before the tools that
 		// this uses. What was begun before to stay is not waited for.
 		for i, o := range s.Open {

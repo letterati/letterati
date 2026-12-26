@@ -126,6 +126,8 @@ type worker struct {
 	ending, outdated bool
 	// listed are the tasks as the database has them, as far as is known.
 	listed []task
+	// news says that the last change had something that is shown.
+	news bool
 	// These are when something is over; zero when nothing is waited for.
 	stopBy, answerBy, idleAt time.Time
 }
@@ -665,6 +667,21 @@ func (w *worker) tasks() []task {
 	return out
 }
 
+// length is how long the conversation is: as the process says, or as it was known
+// before that.
+func (w *worker) length() driver.Context {
+	if w.session != nil {
+		if now := w.session.Context(); now != nil {
+			return *now
+		}
+	}
+	return contextOf(w.row.CodingAgent)
+}
+
+func contextOf(c dbq.CodingAgent) driver.Context {
+	return driver.Context{Tokens: c.ContextTokens, Window: c.ContextWindow, Limit: c.ContextLimit}
+}
+
 // ends tells the session what the user wants ended, each once.
 func (w *worker) ends(ctx context.Context, q *dbq.Queries, ch *change) error {
 	tasks := w.tasks()
@@ -938,14 +955,13 @@ func (w *worker) quiet() bool {
 
 // commit writes down what happened while the process goes on, if anything did.
 func (w *worker) commit(ctx context.Context, ch change, read bool) error {
-	if !read && !w.quiet() && len(ch.what) == 0 && len(ch.write) == 0 && len(ch.run) == 0 && slices.Equal(w.tasks(), w.listed) {
+	if !read && !w.quiet() && len(ch.what) == 0 && len(ch.write) == 0 && len(ch.run) == 0 && slices.Equal(w.tasks(), w.listed) && w.length() == contextOf(w.row.CodingAgent) {
 		return nil
 	}
 	return w.write(ctx, ch, w.loaded, nil)
 }
 
 func (w *worker) write(ctx context.Context, ch change, process string, f *finished) error {
-	quiet := w.quiet()
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		// Whoever says something in a room holds this first and then the row.
@@ -963,7 +979,7 @@ func (w *worker) write(ctx context.Context, ch change, process string, f *finish
 	if err != nil {
 		return fmt.Errorf("write down what a coding agent did: %w", err)
 	}
-	if f != nil || len(ch.what) > 0 || quiet {
+	if w.news {
 		w.Bell.Ring()
 	}
 	return nil

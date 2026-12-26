@@ -54,6 +54,9 @@ type Agent struct {
 	Turn *Turn
 	// Tasks go on beside that turn, or after it, in the order they began.
 	Tasks []Task
+	// Context is how long the conversation is for its model; without Tokens nobody
+	// knows.
+	Context driver.Context
 
 	Requests []Request
 	// Stopping says that the user has stopped it and that is not over yet.
@@ -192,7 +195,7 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 	out, byID, ids := map[uuid.UUID]*Agent{}, map[uuid.UUID]*Agent{}, make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		c := r.CodingAgent
-		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Own: c.Own, Stopping: c.StoppingAt != nil, Revision: c.Revision}
+		a := &Agent{ID: c.ID, Vendor: c.Vendor, SpaceName: r.Space, Directory: c.Directory, Settings: settings(c), Own: c.Own, Stopping: c.StoppingAt != nil, Revision: c.Revision, Context: contextOf(c)}
 		if c.SpaceID != nil {
 			a.Space, a.Away = *c.SpaceID, !h.Spaces.Connected(*c.SpaceID) && !h.Spaces.Asleep(*c.SpaceID)
 		}
@@ -278,18 +281,15 @@ func (h *Host) Former(ctx context.Context, rooms []uuid.UUID) (map[uuid.UUID][]F
 	return out, nil
 }
 
-// Turns returns the latest turns in a room before one of them, or the last
-// when that is Nil, the oldest first, and whether there are more before. They are
-// those of all coding agents that are or were there.
-func (h *Host) Turns(ctx context.Context, room, before uuid.UUID) ([]Turn, bool, error) {
-	q := dbq.New(h.Pool)
+// everIn returns the coding agents that are or were in a room.
+func (h *Host) everIn(ctx context.Context, q *dbq.Queries, room uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.CodingAgentsIn(ctx, []uuid.UUID{room})
 	if err != nil {
-		return nil, false, fmt.Errorf("the coding agent of room %s: %w", room, err)
+		return nil, fmt.Errorf("the coding agent of room %s: %w", room, err)
 	}
 	former, err := h.Former(ctx, []uuid.UUID{room})
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	var ids []uuid.UUID
 	for _, r := range rows {
@@ -299,7 +299,62 @@ func (h *Host) Turns(ctx context.Context, room, before uuid.UUID) ([]Turn, bool,
 		ids = append(ids, f.ID)
 	}
 	if len(ids) == 0 {
-		return nil, false, fmt.Errorf("the turns in room %s: %w", room, ErrNone)
+		return nil, fmt.Errorf("the coding agents in room %s: %w", room, ErrNone)
+	}
+	return ids, nil
+}
+
+// asksAPage is how many requests a page is given at a time.
+const asksAPage = 20
+
+// Ask is a request in brief, with where it is in the conversation.
+type Ask struct {
+	Request
+	// Turn is Nil, and Step 0, when it was asked outside of any.
+	Turn uuid.UUID
+	Step int64
+	// Answered is when it was decided, or did not wait any more.
+	Answered *time.Time
+}
+
+// Asks returns what was asked in a room, the latest first: the last ones, or those
+// before one of them; and how many there are of all.
+func (h *Host) Asks(ctx context.Context, room, before uuid.UUID) ([]Ask, int, error) {
+	q := dbq.New(h.Pool)
+	ids, err := h.everIn(ctx, q, room)
+	if err != nil {
+		return nil, 0, err
+	}
+	p := dbq.AskedRequestsParams{Ids: ids, Most: asksAPage}
+	if before != uuid.Nil {
+		p.Before = &before
+	}
+	rows, err := q.AskedRequests(ctx, p)
+	if err != nil {
+		return nil, 0, fmt.Errorf("what was asked in room %s: %w", room, err)
+	}
+	out, all := make([]Ask, len(rows)), 0
+	for i, r := range rows {
+		one, err := readRequest(r.CodingRequest, true)
+		if err != nil {
+			return nil, 0, err
+		}
+		out[i], all = Ask{Request: one, Step: r.StepID, Answered: r.CodingRequest.AnsweredAt}, int(r.Asked)
+		if r.CodingRequest.TurnID != nil {
+			out[i].Turn = *r.CodingRequest.TurnID
+		}
+	}
+	return out, all, nil
+}
+
+// Turns returns the latest turns in a room before one of them, or the last
+// when that is Nil, the oldest first, and whether there are more before. They are
+// those of all coding agents that are or were there.
+func (h *Host) Turns(ctx context.Context, room, before uuid.UUID) ([]Turn, bool, error) {
+	q := dbq.New(h.Pool)
+	ids, err := h.everIn(ctx, q, room)
+	if err != nil {
+		return nil, false, err
 	}
 	p := dbq.CodingTurnsParams{Ids: ids, Most: turnsAPage + 1}
 	if before != uuid.Nil {

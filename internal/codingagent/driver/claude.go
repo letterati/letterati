@@ -118,6 +118,10 @@ type claudeSession struct {
 	// Past is what the user ended in another process. Of what they end in this one
 	// it tells its model by itself, with what that hears next.
 	Past []string
+	// Measuring is the request for where its conversation is made shorter that it
+	// has not answered. Nothing waits for that, and an older one may never answer.
+	// Measured is the turn in which it was asked last.
+	Measuring, Measured string
 	// Todo is its list, where it changes one entry at a time.
 	Todo []claudeTodo
 }
@@ -334,6 +338,11 @@ type claudeLine struct {
 	Message struct {
 		ID      string          `json:"id"`
 		Content json.RawMessage `json:"content"`
+		Usage   struct {
+			Input   int64 `json:"input_tokens"`
+			Written int64 `json:"cache_creation_input_tokens"`
+			Read    int64 `json:"cache_read_input_tokens"`
+		} `json:"usage"`
 	} `json:"message"`
 	Rich json.RawMessage `json:"tool_use_result"`
 	Meta []struct {
@@ -433,6 +442,11 @@ func (s *claudeSession) Line(line []byte) Result {
 
 // answered takes in the answer to a request about the program itself.
 func (s *claudeSession) answered(l *claudeLine) {
+	if id := l.Response.RequestID; id != "" && id == s.Measuring {
+		s.Measuring = ""
+		s.limited(l.Response.Response)
+		return
+	}
 	c, ok := s.Controls[l.Response.RequestID]
 	if !ok {
 		return
@@ -489,6 +503,34 @@ func (s *claudeSession) answered(l *claudeLine) {
 		}
 	}
 	s.ready()
+}
+
+// measure asks how long the conversation is and where it is made shorter, which asks
+// no model.
+func (s *claudeSession) measure() {
+	s.Measuring, s.Measured = s.id(), s.Turn
+	s.write(map[string]any{"type": "control_request", "request_id": s.Measuring, "request": map[string]any{"subtype": "get_context_usage"}})
+}
+
+// limited takes in the answer to that. What a call to the model had since says better
+// how long it is.
+func (s *claudeSession) limited(answer json.RawMessage) {
+	var is struct {
+		Tokens int64 `json:"totalTokens"`
+		Window int64 `json:"maxTokens"`
+		Limit  int64 `json:"autoCompactThreshold"`
+		Auto   bool  `json:"isAutoCompactEnabled"`
+	}
+	if !understood(answer, &is) || is.Window <= 0 {
+		return // an older one does not know the request
+	}
+	if s.Length != nil && s.Length.Tokens > 0 {
+		is.Tokens = s.Length.Tokens
+	}
+	if !is.Auto {
+		is.Limit = 0
+	}
+	s.measured(Context{is.Tokens, is.Window, is.Limit})
 }
 
 func (s *claudeSession) ready() {
@@ -550,6 +592,11 @@ func (s *claudeSession) system(l *claudeLine) {
 	case "init":
 		s.Fresh, s.Stops = true, nil
 	case "compact_boundary":
+		if l.Parent == "" {
+			// What it says itself is left leaves out much of it.
+			s.shortened()
+			s.measure()
+		}
 		if s.Turn != "" && l.Parent == "" {
 			s.words("")
 			s.tell(Did{s.Turn, Step{Key: cmp.Or(l.UUID, s.id()), Kind: Compact, State: Done}})
@@ -634,6 +681,18 @@ func (s *claudeSession) assistant(l *claudeLine) {
 			s.Failure = claudeProblem(l.Error, claudeText(l.Message.Content))
 		}
 		return
+	}
+	if u := l.Message.Usage; l.Parent == "" && u.Input+u.Written+u.Read > 0 {
+		now := Context{Tokens: u.Input + u.Written + u.Read}
+		if s.Length != nil {
+			now.Window, now.Limit = s.Length.Window, s.Length.Limit
+		}
+		s.measured(now)
+		if s.Measured != s.Turn {
+			// It only knows them once the model has answered, and may be wrong
+			// until the end of the turn.
+			s.measure()
+		}
 	}
 	// A tool on the vendor's own server has its result in the same message, or
 	// not at all.
@@ -1019,6 +1078,9 @@ func (s *claudeSession) result(l *claudeLine) {
 	if s.Turn == "" {
 		s.next() // of something that ended while no process ran: no turn
 		return
+	}
+	if s.Measured == s.Turn {
+		s.measure()
 	}
 	failure := s.Failure
 	s.Failure = nil

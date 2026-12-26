@@ -8,18 +8,21 @@ const says = []
 let tools = []
 let answer
 let asked
+let compaction
+let usage
 const pi = {
   on: (event, handler) => (handlers[event] = handler),
   registerMcpServer: (name, config) => console.log("server", name, JSON.stringify(config)),
   getAllTools: () => tools,
   getThinkingLevel: () => "high",
-  getSettings: () => ({ defaultThinkingLevel: "low" }),
+  getSettings: () => ({ defaultThinkingLevel: "low", compaction }),
   appendEntry: (customType, data) => entries.push({ type: "custom", customType, data }),
 }
 const ctx = {
   cwd: process.cwd(),
   model: { provider: "p", id: "last" },
   sessionManager: { getEntries: () => entries, getSessionId: () => "s1" },
+  getContextUsage: () => usage,
   shutdown: () => console.log("shutdown"),
   ui: {
     setStatus: (_key, text) => says.push(text),
@@ -39,6 +42,16 @@ console.log("new:", told())
 entries.push({ type: "message" })
 handlers.session_start({}, ctx)
 console.log("gone on with:", told())
+
+handlers.turn_end({}, ctx)
+usage = { tokens: 5000.4, contextWindow: 200000 }
+handlers.turn_end({}, ctx)
+compaction = { reserveTokens: 20000, modelOverrides: { "p/last": { reserveTokens: 50000 }, "p/first": { reserveTokens: 1 } } }
+handlers.turn_end({}, ctx)
+compaction = { enabled: false }
+usage.tokens = null
+handlers.session_compact({}, ctx)
+console.log("how long:", told())
 
 const prompt = { systemPromptOptions: { sections: {} } }
 handlers.before_agent_start(prompt)

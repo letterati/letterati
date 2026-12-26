@@ -138,8 +138,10 @@ Did {"Turn":"#3","Step":{"key":"A","kind":"web","state":"running","name":"web_se
 Did {"Turn":"#3","Step":{"key":"A","kind":"web","state":"failed","name":"web_search","detail":"q","output":"max_uses_exceeded"}}
 Did {"Turn":"#3","Step":{"key":"B","kind":"web","state":"running","name":"web_fetch","detail":"https://example.com"}}
 Did {"Turn":"#3","Step":{"key":"B","kind":"web","state":"unanswered","name":"web_fetch","detail":"https://example.com"}}
+> {"request":{"subtype":"get_context_usage"},"request_id":"#4","type":"control_request"}
 Did {"Turn":"#3","Step":{"key":"u4:0","kind":"words","state":"done","text":"One.\n\nTwo."}}
 Did {"Turn":"#3","Step":{"key":"u6","kind":"compact","state":"done"}}
+> {"request":{"subtype":"get_context_usage"},"request_id":"#5","type":"control_request"}
 TurnEnded {"Turn":"#3","State":"failed","Say":"","Problem":{"kind":"other","detail":"Reached the limit"}}
 `},
 		"requests": {ready(

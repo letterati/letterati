@@ -48,6 +48,8 @@ type base struct {
 	// Held are the last words of each agent, by the key of its step: whether
 	// they are the last is only known when something else comes, or the end.
 	Held map[string]held
+	// Length is how long the conversation is, once this process has said so.
+	Length *Context
 
 	out Result
 }
@@ -269,6 +271,31 @@ func (b *base) stopped(step Step) {
 }
 
 func (b *base) Untold() []string { return b.Stops }
+
+func (b *base) Context() *Context { return b.Length }
+
+// mostTokens is more than any model takes. What a program says beyond that is not
+// so.
+const mostTokens = 1_000_000_000
+
+// measured takes in how long the conversation is, as the program says; with 0 nobody
+// knows.
+func (b *base) measured(c Context) {
+	for _, n := range []*int64{&c.Tokens, &c.Window, &c.Limit} {
+		if *n < 0 || *n > mostTokens {
+			*n = 0
+		}
+	}
+	b.Length = &c
+}
+
+// shortened says that the conversation is not as long any more as was said before.
+func (b *base) shortened() {
+	if b.Length == nil {
+		b.Length = &Context{}
+	}
+	b.Length.Tokens = 0
+}
 
 // informing is what the model is told of what the user ended, once, and before what
 // they say; without anything to tell it is that alone.

@@ -314,7 +314,7 @@ func (g *agy) wake() {
 // used.
 func (g *agy) answer(a *agent) {
 	if a.tool == "" {
-		g.update("usage_update", obj{"used": 1, "size": 1000})
+		g.update("usage_update", obj{"used": length.Load(), "size": window})
 	}
 }
 

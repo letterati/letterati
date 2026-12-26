@@ -223,7 +223,7 @@ func (x CodingProblem_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CodingProblem_Kind.Descriptor instead.
 func (CodingProblem_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{18, 0}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{19, 0}
 }
 
 type CodingStep_Kind int32
@@ -318,7 +318,7 @@ func (x CodingStep_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CodingStep_Kind.Descriptor instead.
 func (CodingStep_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{26, 0}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{27, 0}
 }
 
 type CodingFile_Kind int32
@@ -370,7 +370,7 @@ func (x CodingFile_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CodingFile_Kind.Descriptor instead.
 func (CodingFile_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{27, 0}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{28, 0}
 }
 
 type CodingPlanItem_State int32
@@ -422,7 +422,7 @@ func (x CodingPlanItem_State) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CodingPlanItem_State.Descriptor instead.
 func (CodingPlanItem_State) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{28, 0}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{29, 0}
 }
 
 type CodingRequest_State int32
@@ -481,7 +481,7 @@ func (x CodingRequest_State) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CodingRequest_State.Descriptor instead.
 func (CodingRequest_State) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{29, 0}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{30, 0}
 }
 
 type AnswerRequest_Verdict int32
@@ -533,7 +533,7 @@ func (x AnswerRequest_Verdict) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AnswerRequest_Verdict.Descriptor instead.
 func (AnswerRequest_Verdict) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{30, 0}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{33, 0}
 }
 
 // CodingSettings are what one works with.
@@ -1451,7 +1451,9 @@ type CodingAgent struct {
 	// room and has the Space to itself, and the user cannot change settings.free.
 	Own bool `protobuf:"varint,13,opt,name=own,proto3" json:"own,omitempty"`
 	// What goes on beside that turn, or after it, in the order it began.
-	Tasks         []*CodingTask `protobuf:"bytes,14,rep,name=tasks,proto3" json:"tasks,omitempty"`
+	Tasks []*CodingTask `protobuf:"bytes,14,rep,name=tasks,proto3" json:"tasks,omitempty"`
+	// How long the conversation is for its model; not set when nobody knows.
+	Context       *CodingContext `protobuf:"bytes,15,opt,name=context,proto3" json:"context,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1584,6 +1586,78 @@ func (x *CodingAgent) GetTasks() []*CodingTask {
 	return nil
 }
 
+func (x *CodingAgent) GetContext() *CodingContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+// CodingContext is how long the conversation of a coding agent is, in tokens, without
+// those of its subagents.
+type CodingContext struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Tokens int64                  `protobuf:"varint,1,opt,name=tokens,proto3" json:"tokens,omitempty"`
+	// What the model can take; 0 when that is not known.
+	Window int64 `protobuf:"varint,2,opt,name=window,proto3" json:"window,omitempty"`
+	// Where the program makes the conversation shorter by itself; 0 when it does not, or
+	// does not say.
+	Limit         int64 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CodingContext) Reset() {
+	*x = CodingContext{}
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CodingContext) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CodingContext) ProtoMessage() {}
+
+func (x *CodingContext) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CodingContext.ProtoReflect.Descriptor instead.
+func (*CodingContext) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CodingContext) GetTokens() int64 {
+	if x != nil {
+		return x.Tokens
+	}
+	return 0
+}
+
+func (x *CodingContext) GetWindow() int64 {
+	if x != nil {
+		return x.Window
+	}
+	return 0
+}
+
+func (x *CodingContext) GetLimit() int64 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
 // CodingTask is a subagent that is at work, or a command that nobody waits for.
 type CodingTask struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1605,7 +1679,7 @@ type CodingTask struct {
 
 func (x *CodingTask) Reset() {
 	*x = CodingTask{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[14]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1617,7 +1691,7 @@ func (x *CodingTask) String() string {
 func (*CodingTask) ProtoMessage() {}
 
 func (x *CodingTask) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[14]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1630,7 +1704,7 @@ func (x *CodingTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodingTask.ProtoReflect.Descriptor instead.
 func (*CodingTask) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{14}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CodingTask) GetStep() *CodingStep {
@@ -1686,7 +1760,7 @@ type EndCodingTasksRequest struct {
 
 func (x *EndCodingTasksRequest) Reset() {
 	*x = EndCodingTasksRequest{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[15]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1698,7 +1772,7 @@ func (x *EndCodingTasksRequest) String() string {
 func (*EndCodingTasksRequest) ProtoMessage() {}
 
 func (x *EndCodingTasksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[15]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1711,7 +1785,7 @@ func (x *EndCodingTasksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndCodingTasksRequest.ProtoReflect.Descriptor instead.
 func (*EndCodingTasksRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{15}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *EndCodingTasksRequest) GetRoomId() string {
@@ -1736,7 +1810,7 @@ type EndCodingTasksResponse struct {
 
 func (x *EndCodingTasksResponse) Reset() {
 	*x = EndCodingTasksResponse{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[16]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1748,7 +1822,7 @@ func (x *EndCodingTasksResponse) String() string {
 func (*EndCodingTasksResponse) ProtoMessage() {}
 
 func (x *EndCodingTasksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[16]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1761,7 +1835,7 @@ func (x *EndCodingTasksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndCodingTasksResponse.ProtoReflect.Descriptor instead.
 func (*EndCodingTasksResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{16}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{17}
 }
 
 // FormerCodingAgent is one that was taken out of a room. What it said and did there
@@ -1778,7 +1852,7 @@ type FormerCodingAgent struct {
 
 func (x *FormerCodingAgent) Reset() {
 	*x = FormerCodingAgent{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[17]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1790,7 +1864,7 @@ func (x *FormerCodingAgent) String() string {
 func (*FormerCodingAgent) ProtoMessage() {}
 
 func (x *FormerCodingAgent) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[17]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1803,7 +1877,7 @@ func (x *FormerCodingAgent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FormerCodingAgent.ProtoReflect.Descriptor instead.
 func (*FormerCodingAgent) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{17}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *FormerCodingAgent) GetId() string {
@@ -1838,7 +1912,7 @@ type CodingProblem struct {
 
 func (x *CodingProblem) Reset() {
 	*x = CodingProblem{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[18]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1850,7 +1924,7 @@ func (x *CodingProblem) String() string {
 func (*CodingProblem) ProtoMessage() {}
 
 func (x *CodingProblem) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[18]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1863,7 +1937,7 @@ func (x *CodingProblem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodingProblem.ProtoReflect.Descriptor instead.
 func (*CodingProblem) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{18}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CodingProblem) GetKind() CodingProblem_Kind {
@@ -1908,7 +1982,7 @@ type CodingTurn struct {
 
 func (x *CodingTurn) Reset() {
 	*x = CodingTurn{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[19]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1920,7 +1994,7 @@ func (x *CodingTurn) String() string {
 func (*CodingTurn) ProtoMessage() {}
 
 func (x *CodingTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[19]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1933,7 +2007,7 @@ func (x *CodingTurn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodingTurn.ProtoReflect.Descriptor instead.
 func (*CodingTurn) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{19}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CodingTurn) GetId() string {
@@ -2038,7 +2112,7 @@ type ListTurnsRequest struct {
 
 func (x *ListTurnsRequest) Reset() {
 	*x = ListTurnsRequest{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[20]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2050,7 +2124,7 @@ func (x *ListTurnsRequest) String() string {
 func (*ListTurnsRequest) ProtoMessage() {}
 
 func (x *ListTurnsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[20]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2063,7 +2137,7 @@ func (x *ListTurnsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTurnsRequest.ProtoReflect.Descriptor instead.
 func (*ListTurnsRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{20}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListTurnsRequest) GetRoomId() string {
@@ -2090,7 +2164,7 @@ type ListTurnsResponse struct {
 
 func (x *ListTurnsResponse) Reset() {
 	*x = ListTurnsResponse{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[21]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2102,7 +2176,7 @@ func (x *ListTurnsResponse) String() string {
 func (*ListTurnsResponse) ProtoMessage() {}
 
 func (x *ListTurnsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[21]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2115,7 +2189,7 @@ func (x *ListTurnsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTurnsResponse.ProtoReflect.Descriptor instead.
 func (*ListTurnsResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{21}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListTurnsResponse) GetTurns() []*CodingTurn {
@@ -2142,7 +2216,7 @@ type ListStepsRequest struct {
 
 func (x *ListStepsRequest) Reset() {
 	*x = ListStepsRequest{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[22]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2154,7 +2228,7 @@ func (x *ListStepsRequest) String() string {
 func (*ListStepsRequest) ProtoMessage() {}
 
 func (x *ListStepsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[22]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2167,7 +2241,7 @@ func (x *ListStepsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStepsRequest.ProtoReflect.Descriptor instead.
 func (*ListStepsRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{22}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListStepsRequest) GetTurnId() string {
@@ -2195,7 +2269,7 @@ type ListStepsResponse struct {
 
 func (x *ListStepsResponse) Reset() {
 	*x = ListStepsResponse{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[23]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2207,7 +2281,7 @@ func (x *ListStepsResponse) String() string {
 func (*ListStepsResponse) ProtoMessage() {}
 
 func (x *ListStepsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[23]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2220,7 +2294,7 @@ func (x *ListStepsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStepsResponse.ProtoReflect.Descriptor instead.
 func (*ListStepsResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{23}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListStepsResponse) GetSteps() []*CodingStep {
@@ -2246,7 +2320,7 @@ type GetStepRequest struct {
 
 func (x *GetStepRequest) Reset() {
 	*x = GetStepRequest{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[24]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2258,7 +2332,7 @@ func (x *GetStepRequest) String() string {
 func (*GetStepRequest) ProtoMessage() {}
 
 func (x *GetStepRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[24]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2271,7 +2345,7 @@ func (x *GetStepRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStepRequest.ProtoReflect.Descriptor instead.
 func (*GetStepRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{24}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetStepRequest) GetId() int64 {
@@ -2290,7 +2364,7 @@ type GetStepResponse struct {
 
 func (x *GetStepResponse) Reset() {
 	*x = GetStepResponse{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[25]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2302,7 +2376,7 @@ func (x *GetStepResponse) String() string {
 func (*GetStepResponse) ProtoMessage() {}
 
 func (x *GetStepResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[25]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2315,7 +2389,7 @@ func (x *GetStepResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStepResponse.ProtoReflect.Descriptor instead.
 func (*GetStepResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{25}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetStepResponse) GetStep() *CodingStep {
@@ -2358,7 +2432,7 @@ type CodingStep struct {
 
 func (x *CodingStep) Reset() {
 	*x = CodingStep{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[26]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2370,7 +2444,7 @@ func (x *CodingStep) String() string {
 func (*CodingStep) ProtoMessage() {}
 
 func (x *CodingStep) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[26]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2383,7 +2457,7 @@ func (x *CodingStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodingStep.ProtoReflect.Descriptor instead.
 func (*CodingStep) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{26}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CodingStep) GetId() int64 {
@@ -2542,7 +2616,7 @@ type CodingFile struct {
 
 func (x *CodingFile) Reset() {
 	*x = CodingFile{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[27]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2554,7 +2628,7 @@ func (x *CodingFile) String() string {
 func (*CodingFile) ProtoMessage() {}
 
 func (x *CodingFile) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[27]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2567,7 +2641,7 @@ func (x *CodingFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodingFile.ProtoReflect.Descriptor instead.
 func (*CodingFile) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{27}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *CodingFile) GetPath() string {
@@ -2622,7 +2696,7 @@ type CodingPlanItem struct {
 
 func (x *CodingPlanItem) Reset() {
 	*x = CodingPlanItem{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[28]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2634,7 +2708,7 @@ func (x *CodingPlanItem) String() string {
 func (*CodingPlanItem) ProtoMessage() {}
 
 func (x *CodingPlanItem) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[28]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2647,7 +2721,7 @@ func (x *CodingPlanItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodingPlanItem.ProtoReflect.Descriptor instead.
 func (*CodingPlanItem) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{28}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CodingPlanItem) GetText() string {
@@ -2700,7 +2774,7 @@ type CodingRequest struct {
 
 func (x *CodingRequest) Reset() {
 	*x = CodingRequest{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[29]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2712,7 +2786,7 @@ func (x *CodingRequest) String() string {
 func (*CodingRequest) ProtoMessage() {}
 
 func (x *CodingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[29]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2725,7 +2799,7 @@ func (x *CodingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodingRequest.ProtoReflect.Descriptor instead.
 func (*CodingRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{29}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CodingRequest) GetId() string {
@@ -2826,6 +2900,112 @@ func (x *CodingRequest) GetStep() int64 {
 	return 0
 }
 
+type ListAsksRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	RoomId string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	// The id of a request; empty for the latest.
+	Before        string `protobuf:"bytes,2,opt,name=before,proto3" json:"before,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAsksRequest) Reset() {
+	*x = ListAsksRequest{}
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAsksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAsksRequest) ProtoMessage() {}
+
+func (x *ListAsksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAsksRequest.ProtoReflect.Descriptor instead.
+func (*ListAsksRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ListAsksRequest) GetRoomId() string {
+	if x != nil {
+		return x.RoomId
+	}
+	return ""
+}
+
+func (x *ListAsksRequest) GetBefore() string {
+	if x != nil {
+		return x.Before
+	}
+	return ""
+}
+
+type ListAsksResponse struct {
+	state protoimpl.MessageState  `protogen:"open.v1"`
+	Asks  []*ListAsksResponse_Ask `protobuf:"bytes,1,rep,name=asks,proto3" json:"asks,omitempty"`
+	// How many there are of all, on this page and others.
+	Count         int32 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAsksResponse) Reset() {
+	*x = ListAsksResponse{}
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAsksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAsksResponse) ProtoMessage() {}
+
+func (x *ListAsksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAsksResponse.ProtoReflect.Descriptor instead.
+func (*ListAsksResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ListAsksResponse) GetAsks() []*ListAsksResponse_Ask {
+	if x != nil {
+		return x.Asks
+	}
+	return nil
+}
+
+func (x *ListAsksResponse) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
 type AnswerRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -2838,7 +3018,7 @@ type AnswerRequest struct {
 
 func (x *AnswerRequest) Reset() {
 	*x = AnswerRequest{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[30]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2850,7 +3030,7 @@ func (x *AnswerRequest) String() string {
 func (*AnswerRequest) ProtoMessage() {}
 
 func (x *AnswerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[30]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2863,7 +3043,7 @@ func (x *AnswerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerRequest.ProtoReflect.Descriptor instead.
 func (*AnswerRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{30}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AnswerRequest) GetRequestId() string {
@@ -2895,7 +3075,7 @@ type AnswerResponse struct {
 
 func (x *AnswerResponse) Reset() {
 	*x = AnswerResponse{}
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[31]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2907,7 +3087,7 @@ func (x *AnswerResponse) String() string {
 func (*AnswerResponse) ProtoMessage() {}
 
 func (x *AnswerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_coding_agents_proto_msgTypes[31]
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2920,7 +3100,78 @@ func (x *AnswerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerResponse.ProtoReflect.Descriptor instead.
 func (*AnswerResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{31}
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{34}
+}
+
+type ListAsksResponse_Ask struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// In brief.
+	Request *CodingRequest `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
+	// Where it is in the conversation; empty when it was asked outside of any turn.
+	TurnId string `protobuf:"bytes,2,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	StepId int64  `protobuf:"varint,3,opt,name=step_id,json=stepId,proto3" json:"step_id,omitempty"`
+	// When it was answered, or did not wait any more.
+	AnsweredAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=answered_at,json=answeredAt,proto3" json:"answered_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAsksResponse_Ask) Reset() {
+	*x = ListAsksResponse_Ask{}
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAsksResponse_Ask) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAsksResponse_Ask) ProtoMessage() {}
+
+func (x *ListAsksResponse_Ask) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_coding_agents_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAsksResponse_Ask.ProtoReflect.Descriptor instead.
+func (*ListAsksResponse_Ask) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_coding_agents_proto_rawDescGZIP(), []int{32, 0}
+}
+
+func (x *ListAsksResponse_Ask) GetRequest() *CodingRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+func (x *ListAsksResponse_Ask) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *ListAsksResponse_Ask) GetStepId() int64 {
+	if x != nil {
+		return x.StepId
+	}
+	return 0
+}
+
+func (x *ListAsksResponse_Ask) GetAnsweredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AnsweredAt
+	}
+	return nil
 }
 
 var File_letterati_v1_coding_agents_proto protoreflect.FileDescriptor
@@ -2992,7 +3243,7 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x18ChangeCodingAgentRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x128\n" +
 	"\bsettings\x18\x02 \x01(\v2\x1c.letterati.v1.CodingSettingsR\bsettings\"\x1b\n" +
-	"\x19ChangeCodingAgentResponse\"\x8f\x04\n" +
+	"\x19ChangeCodingAgentResponse\"\xc6\x04\n" +
 	"\vCodingAgent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x122\n" +
 	"\x06vendor\x18\x02 \x01(\x0e2\x1a.letterati.v1.CodingVendorR\x06vendor\x12\x19\n" +
@@ -3009,7 +3260,12 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\brevision\x18\v \x01(\x03R\brevision\x12\x12\n" +
 	"\x04away\x18\f \x01(\bR\x04away\x12\x10\n" +
 	"\x03own\x18\r \x01(\bR\x03own\x12.\n" +
-	"\x05tasks\x18\x0e \x03(\v2\x18.letterati.v1.CodingTaskR\x05tasks\"\xb0\x01\n" +
+	"\x05tasks\x18\x0e \x03(\v2\x18.letterati.v1.CodingTaskR\x05tasks\x125\n" +
+	"\acontext\x18\x0f \x01(\v2\x1b.letterati.v1.CodingContextR\acontext\"U\n" +
+	"\rCodingContext\x12\x16\n" +
+	"\x06tokens\x18\x01 \x01(\x03R\x06tokens\x12\x16\n" +
+	"\x06window\x18\x02 \x01(\x03R\x06window\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x03R\x05limit\"\xb0\x01\n" +
 	"\n" +
 	"CodingTask\x12,\n" +
 	"\x04step\x18\x01 \x01(\v2\x18.letterati.v1.CodingStepR\x04step\x12\x17\n" +
@@ -3176,7 +3432,19 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x13STATE_APPROVED_ROOM\x10\x03\x12\x10\n" +
 	"\fSTATE_DENIED\x10\x04\x12\x0e\n" +
 	"\n" +
-	"STATE_GONE\x10\x05\"\xea\x01\n" +
+	"STATE_GONE\x10\x05\"B\n" +
+	"\x0fListAsksRequest\x12\x17\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x16\n" +
+	"\x06before\x18\x02 \x01(\tR\x06before\"\x8e\x02\n" +
+	"\x10ListAsksResponse\x126\n" +
+	"\x04asks\x18\x01 \x03(\v2\".letterati.v1.ListAsksResponse.AskR\x04asks\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\x1a\xab\x01\n" +
+	"\x03Ask\x125\n" +
+	"\arequest\x18\x01 \x01(\v2\x1b.letterati.v1.CodingRequestR\arequest\x12\x17\n" +
+	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12\x17\n" +
+	"\astep_id\x18\x03 \x01(\x03R\x06stepId\x12;\n" +
+	"\vanswered_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"answeredAt\"\xea\x01\n" +
 	"\rAnswerRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12=\n" +
@@ -3200,7 +3468,7 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x11CODING_STATE_DONE\x10\x02\x12\x17\n" +
 	"\x13CODING_STATE_FAILED\x10\x03\x12\x18\n" +
 	"\x14CODING_STATE_STOPPED\x10\x04\x12\x1b\n" +
-	"\x17CODING_STATE_UNANSWERED\x10\x052\xf4\x06\n" +
+	"\x17CODING_STATE_UNANSWERED\x10\x052\xbf\a\n" +
 	"\x12CodingAgentService\x12O\n" +
 	"\n" +
 	"LookAround\x12\x1f.letterati.v1.LookAroundRequest\x1a .letterati.v1.LookAroundResponse\x12^\n" +
@@ -3212,7 +3480,8 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\tListSteps\x12\x1e.letterati.v1.ListStepsRequest\x1a\x1f.letterati.v1.ListStepsResponse\x12F\n" +
 	"\aGetStep\x12\x1c.letterati.v1.GetStepRequest\x1a\x1d.letterati.v1.GetStepResponse\x12C\n" +
 	"\x06Answer\x12\x1b.letterati.v1.AnswerRequest\x1a\x1c.letterati.v1.AnswerResponse\x12[\n" +
-	"\x0eEndCodingTasks\x12#.letterati.v1.EndCodingTasksRequest\x1a$.letterati.v1.EndCodingTasksResponseB\xb3\x01\n" +
+	"\x0eEndCodingTasks\x12#.letterati.v1.EndCodingTasksRequest\x1a$.letterati.v1.EndCodingTasksResponse\x12I\n" +
+	"\bListAsks\x12\x1d.letterati.v1.ListAsksRequest\x1a\x1e.letterati.v1.ListAsksResponseB\xb3\x01\n" +
 	"\x10com.letterati.v1B\x11CodingAgentsProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
 var (
@@ -3228,7 +3497,7 @@ func file_letterati_v1_coding_agents_proto_rawDescGZIP() []byte {
 }
 
 var file_letterati_v1_coding_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_letterati_v1_coding_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_letterati_v1_coding_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_letterati_v1_coding_agents_proto_goTypes = []any{
 	(CodingVendor)(0),                 // 0: letterati.v1.CodingVendor
 	(CodingState)(0),                  // 1: letterati.v1.CodingState
@@ -3252,25 +3521,29 @@ var file_letterati_v1_coding_agents_proto_goTypes = []any{
 	(*ChangeCodingAgentRequest)(nil),  // 19: letterati.v1.ChangeCodingAgentRequest
 	(*ChangeCodingAgentResponse)(nil), // 20: letterati.v1.ChangeCodingAgentResponse
 	(*CodingAgent)(nil),               // 21: letterati.v1.CodingAgent
-	(*CodingTask)(nil),                // 22: letterati.v1.CodingTask
-	(*EndCodingTasksRequest)(nil),     // 23: letterati.v1.EndCodingTasksRequest
-	(*EndCodingTasksResponse)(nil),    // 24: letterati.v1.EndCodingTasksResponse
-	(*FormerCodingAgent)(nil),         // 25: letterati.v1.FormerCodingAgent
-	(*CodingProblem)(nil),             // 26: letterati.v1.CodingProblem
-	(*CodingTurn)(nil),                // 27: letterati.v1.CodingTurn
-	(*ListTurnsRequest)(nil),          // 28: letterati.v1.ListTurnsRequest
-	(*ListTurnsResponse)(nil),         // 29: letterati.v1.ListTurnsResponse
-	(*ListStepsRequest)(nil),          // 30: letterati.v1.ListStepsRequest
-	(*ListStepsResponse)(nil),         // 31: letterati.v1.ListStepsResponse
-	(*GetStepRequest)(nil),            // 32: letterati.v1.GetStepRequest
-	(*GetStepResponse)(nil),           // 33: letterati.v1.GetStepResponse
-	(*CodingStep)(nil),                // 34: letterati.v1.CodingStep
-	(*CodingFile)(nil),                // 35: letterati.v1.CodingFile
-	(*CodingPlanItem)(nil),            // 36: letterati.v1.CodingPlanItem
-	(*CodingRequest)(nil),             // 37: letterati.v1.CodingRequest
-	(*AnswerRequest)(nil),             // 38: letterati.v1.AnswerRequest
-	(*AnswerResponse)(nil),            // 39: letterati.v1.AnswerResponse
-	(*timestamppb.Timestamp)(nil),     // 40: google.protobuf.Timestamp
+	(*CodingContext)(nil),             // 22: letterati.v1.CodingContext
+	(*CodingTask)(nil),                // 23: letterati.v1.CodingTask
+	(*EndCodingTasksRequest)(nil),     // 24: letterati.v1.EndCodingTasksRequest
+	(*EndCodingTasksResponse)(nil),    // 25: letterati.v1.EndCodingTasksResponse
+	(*FormerCodingAgent)(nil),         // 26: letterati.v1.FormerCodingAgent
+	(*CodingProblem)(nil),             // 27: letterati.v1.CodingProblem
+	(*CodingTurn)(nil),                // 28: letterati.v1.CodingTurn
+	(*ListTurnsRequest)(nil),          // 29: letterati.v1.ListTurnsRequest
+	(*ListTurnsResponse)(nil),         // 30: letterati.v1.ListTurnsResponse
+	(*ListStepsRequest)(nil),          // 31: letterati.v1.ListStepsRequest
+	(*ListStepsResponse)(nil),         // 32: letterati.v1.ListStepsResponse
+	(*GetStepRequest)(nil),            // 33: letterati.v1.GetStepRequest
+	(*GetStepResponse)(nil),           // 34: letterati.v1.GetStepResponse
+	(*CodingStep)(nil),                // 35: letterati.v1.CodingStep
+	(*CodingFile)(nil),                // 36: letterati.v1.CodingFile
+	(*CodingPlanItem)(nil),            // 37: letterati.v1.CodingPlanItem
+	(*CodingRequest)(nil),             // 38: letterati.v1.CodingRequest
+	(*ListAsksRequest)(nil),           // 39: letterati.v1.ListAsksRequest
+	(*ListAsksResponse)(nil),          // 40: letterati.v1.ListAsksResponse
+	(*AnswerRequest)(nil),             // 41: letterati.v1.AnswerRequest
+	(*AnswerResponse)(nil),            // 42: letterati.v1.AnswerResponse
+	(*ListAsksResponse_Ask)(nil),      // 43: letterati.v1.ListAsksResponse.Ask
+	(*timestamppb.Timestamp)(nil),     // 44: google.protobuf.Timestamp
 }
 var file_letterati_v1_coding_agents_proto_depIdxs = []int32{
 	0,  // 0: letterati.v1.CodingStanding.vendor:type_name -> letterati.v1.CodingVendor
@@ -3283,61 +3556,67 @@ var file_letterati_v1_coding_agents_proto_depIdxs = []int32{
 	8,  // 7: letterati.v1.ChangeCodingAgentRequest.settings:type_name -> letterati.v1.CodingSettings
 	0,  // 8: letterati.v1.CodingAgent.vendor:type_name -> letterati.v1.CodingVendor
 	8,  // 9: letterati.v1.CodingAgent.settings:type_name -> letterati.v1.CodingSettings
-	27, // 10: letterati.v1.CodingAgent.turn:type_name -> letterati.v1.CodingTurn
-	37, // 11: letterati.v1.CodingAgent.requests:type_name -> letterati.v1.CodingRequest
-	26, // 12: letterati.v1.CodingAgent.problem:type_name -> letterati.v1.CodingProblem
-	22, // 13: letterati.v1.CodingAgent.tasks:type_name -> letterati.v1.CodingTask
-	34, // 14: letterati.v1.CodingTask.step:type_name -> letterati.v1.CodingStep
-	0,  // 15: letterati.v1.FormerCodingAgent.vendor:type_name -> letterati.v1.CodingVendor
-	2,  // 16: letterati.v1.CodingProblem.kind:type_name -> letterati.v1.CodingProblem.Kind
-	1,  // 17: letterati.v1.CodingTurn.state:type_name -> letterati.v1.CodingState
-	8,  // 18: letterati.v1.CodingTurn.settings:type_name -> letterati.v1.CodingSettings
-	40, // 19: letterati.v1.CodingTurn.started_at:type_name -> google.protobuf.Timestamp
-	40, // 20: letterati.v1.CodingTurn.ended_at:type_name -> google.protobuf.Timestamp
-	26, // 21: letterati.v1.CodingTurn.problem:type_name -> letterati.v1.CodingProblem
-	34, // 22: letterati.v1.CodingTurn.at:type_name -> letterati.v1.CodingStep
-	27, // 23: letterati.v1.ListTurnsResponse.turns:type_name -> letterati.v1.CodingTurn
-	34, // 24: letterati.v1.ListStepsResponse.steps:type_name -> letterati.v1.CodingStep
-	34, // 25: letterati.v1.GetStepResponse.step:type_name -> letterati.v1.CodingStep
-	3,  // 26: letterati.v1.CodingStep.kind:type_name -> letterati.v1.CodingStep.Kind
-	1,  // 27: letterati.v1.CodingStep.state:type_name -> letterati.v1.CodingState
-	40, // 28: letterati.v1.CodingStep.started_at:type_name -> google.protobuf.Timestamp
-	40, // 29: letterati.v1.CodingStep.ended_at:type_name -> google.protobuf.Timestamp
-	35, // 30: letterati.v1.CodingStep.files:type_name -> letterati.v1.CodingFile
-	36, // 31: letterati.v1.CodingStep.plan:type_name -> letterati.v1.CodingPlanItem
-	37, // 32: letterati.v1.CodingStep.request:type_name -> letterati.v1.CodingRequest
-	4,  // 33: letterati.v1.CodingFile.kind:type_name -> letterati.v1.CodingFile.Kind
-	5,  // 34: letterati.v1.CodingPlanItem.state:type_name -> letterati.v1.CodingPlanItem.State
-	6,  // 35: letterati.v1.CodingRequest.state:type_name -> letterati.v1.CodingRequest.State
-	3,  // 36: letterati.v1.CodingRequest.kind:type_name -> letterati.v1.CodingStep.Kind
-	35, // 37: letterati.v1.CodingRequest.files:type_name -> letterati.v1.CodingFile
-	40, // 38: letterati.v1.CodingRequest.asked_at:type_name -> google.protobuf.Timestamp
-	7,  // 39: letterati.v1.AnswerRequest.verdict:type_name -> letterati.v1.AnswerRequest.Verdict
-	11, // 40: letterati.v1.CodingAgentService.LookAround:input_type -> letterati.v1.LookAroundRequest
-	13, // 41: letterati.v1.CodingAgentService.ListDirectories:input_type -> letterati.v1.ListDirectoriesRequest
-	15, // 42: letterati.v1.CodingAgentService.OpenCodingRoom:input_type -> letterati.v1.OpenCodingRoomRequest
-	17, // 43: letterati.v1.CodingAgentService.InviteCodingAgent:input_type -> letterati.v1.InviteCodingAgentRequest
-	19, // 44: letterati.v1.CodingAgentService.ChangeCodingAgent:input_type -> letterati.v1.ChangeCodingAgentRequest
-	28, // 45: letterati.v1.CodingAgentService.ListTurns:input_type -> letterati.v1.ListTurnsRequest
-	30, // 46: letterati.v1.CodingAgentService.ListSteps:input_type -> letterati.v1.ListStepsRequest
-	32, // 47: letterati.v1.CodingAgentService.GetStep:input_type -> letterati.v1.GetStepRequest
-	38, // 48: letterati.v1.CodingAgentService.Answer:input_type -> letterati.v1.AnswerRequest
-	23, // 49: letterati.v1.CodingAgentService.EndCodingTasks:input_type -> letterati.v1.EndCodingTasksRequest
-	12, // 50: letterati.v1.CodingAgentService.LookAround:output_type -> letterati.v1.LookAroundResponse
-	14, // 51: letterati.v1.CodingAgentService.ListDirectories:output_type -> letterati.v1.ListDirectoriesResponse
-	16, // 52: letterati.v1.CodingAgentService.OpenCodingRoom:output_type -> letterati.v1.OpenCodingRoomResponse
-	18, // 53: letterati.v1.CodingAgentService.InviteCodingAgent:output_type -> letterati.v1.InviteCodingAgentResponse
-	20, // 54: letterati.v1.CodingAgentService.ChangeCodingAgent:output_type -> letterati.v1.ChangeCodingAgentResponse
-	29, // 55: letterati.v1.CodingAgentService.ListTurns:output_type -> letterati.v1.ListTurnsResponse
-	31, // 56: letterati.v1.CodingAgentService.ListSteps:output_type -> letterati.v1.ListStepsResponse
-	33, // 57: letterati.v1.CodingAgentService.GetStep:output_type -> letterati.v1.GetStepResponse
-	39, // 58: letterati.v1.CodingAgentService.Answer:output_type -> letterati.v1.AnswerResponse
-	24, // 59: letterati.v1.CodingAgentService.EndCodingTasks:output_type -> letterati.v1.EndCodingTasksResponse
-	50, // [50:60] is the sub-list for method output_type
-	40, // [40:50] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	28, // 10: letterati.v1.CodingAgent.turn:type_name -> letterati.v1.CodingTurn
+	38, // 11: letterati.v1.CodingAgent.requests:type_name -> letterati.v1.CodingRequest
+	27, // 12: letterati.v1.CodingAgent.problem:type_name -> letterati.v1.CodingProblem
+	23, // 13: letterati.v1.CodingAgent.tasks:type_name -> letterati.v1.CodingTask
+	22, // 14: letterati.v1.CodingAgent.context:type_name -> letterati.v1.CodingContext
+	35, // 15: letterati.v1.CodingTask.step:type_name -> letterati.v1.CodingStep
+	0,  // 16: letterati.v1.FormerCodingAgent.vendor:type_name -> letterati.v1.CodingVendor
+	2,  // 17: letterati.v1.CodingProblem.kind:type_name -> letterati.v1.CodingProblem.Kind
+	1,  // 18: letterati.v1.CodingTurn.state:type_name -> letterati.v1.CodingState
+	8,  // 19: letterati.v1.CodingTurn.settings:type_name -> letterati.v1.CodingSettings
+	44, // 20: letterati.v1.CodingTurn.started_at:type_name -> google.protobuf.Timestamp
+	44, // 21: letterati.v1.CodingTurn.ended_at:type_name -> google.protobuf.Timestamp
+	27, // 22: letterati.v1.CodingTurn.problem:type_name -> letterati.v1.CodingProblem
+	35, // 23: letterati.v1.CodingTurn.at:type_name -> letterati.v1.CodingStep
+	28, // 24: letterati.v1.ListTurnsResponse.turns:type_name -> letterati.v1.CodingTurn
+	35, // 25: letterati.v1.ListStepsResponse.steps:type_name -> letterati.v1.CodingStep
+	35, // 26: letterati.v1.GetStepResponse.step:type_name -> letterati.v1.CodingStep
+	3,  // 27: letterati.v1.CodingStep.kind:type_name -> letterati.v1.CodingStep.Kind
+	1,  // 28: letterati.v1.CodingStep.state:type_name -> letterati.v1.CodingState
+	44, // 29: letterati.v1.CodingStep.started_at:type_name -> google.protobuf.Timestamp
+	44, // 30: letterati.v1.CodingStep.ended_at:type_name -> google.protobuf.Timestamp
+	36, // 31: letterati.v1.CodingStep.files:type_name -> letterati.v1.CodingFile
+	37, // 32: letterati.v1.CodingStep.plan:type_name -> letterati.v1.CodingPlanItem
+	38, // 33: letterati.v1.CodingStep.request:type_name -> letterati.v1.CodingRequest
+	4,  // 34: letterati.v1.CodingFile.kind:type_name -> letterati.v1.CodingFile.Kind
+	5,  // 35: letterati.v1.CodingPlanItem.state:type_name -> letterati.v1.CodingPlanItem.State
+	6,  // 36: letterati.v1.CodingRequest.state:type_name -> letterati.v1.CodingRequest.State
+	3,  // 37: letterati.v1.CodingRequest.kind:type_name -> letterati.v1.CodingStep.Kind
+	36, // 38: letterati.v1.CodingRequest.files:type_name -> letterati.v1.CodingFile
+	44, // 39: letterati.v1.CodingRequest.asked_at:type_name -> google.protobuf.Timestamp
+	43, // 40: letterati.v1.ListAsksResponse.asks:type_name -> letterati.v1.ListAsksResponse.Ask
+	7,  // 41: letterati.v1.AnswerRequest.verdict:type_name -> letterati.v1.AnswerRequest.Verdict
+	38, // 42: letterati.v1.ListAsksResponse.Ask.request:type_name -> letterati.v1.CodingRequest
+	44, // 43: letterati.v1.ListAsksResponse.Ask.answered_at:type_name -> google.protobuf.Timestamp
+	11, // 44: letterati.v1.CodingAgentService.LookAround:input_type -> letterati.v1.LookAroundRequest
+	13, // 45: letterati.v1.CodingAgentService.ListDirectories:input_type -> letterati.v1.ListDirectoriesRequest
+	15, // 46: letterati.v1.CodingAgentService.OpenCodingRoom:input_type -> letterati.v1.OpenCodingRoomRequest
+	17, // 47: letterati.v1.CodingAgentService.InviteCodingAgent:input_type -> letterati.v1.InviteCodingAgentRequest
+	19, // 48: letterati.v1.CodingAgentService.ChangeCodingAgent:input_type -> letterati.v1.ChangeCodingAgentRequest
+	29, // 49: letterati.v1.CodingAgentService.ListTurns:input_type -> letterati.v1.ListTurnsRequest
+	31, // 50: letterati.v1.CodingAgentService.ListSteps:input_type -> letterati.v1.ListStepsRequest
+	33, // 51: letterati.v1.CodingAgentService.GetStep:input_type -> letterati.v1.GetStepRequest
+	41, // 52: letterati.v1.CodingAgentService.Answer:input_type -> letterati.v1.AnswerRequest
+	24, // 53: letterati.v1.CodingAgentService.EndCodingTasks:input_type -> letterati.v1.EndCodingTasksRequest
+	39, // 54: letterati.v1.CodingAgentService.ListAsks:input_type -> letterati.v1.ListAsksRequest
+	12, // 55: letterati.v1.CodingAgentService.LookAround:output_type -> letterati.v1.LookAroundResponse
+	14, // 56: letterati.v1.CodingAgentService.ListDirectories:output_type -> letterati.v1.ListDirectoriesResponse
+	16, // 57: letterati.v1.CodingAgentService.OpenCodingRoom:output_type -> letterati.v1.OpenCodingRoomResponse
+	18, // 58: letterati.v1.CodingAgentService.InviteCodingAgent:output_type -> letterati.v1.InviteCodingAgentResponse
+	20, // 59: letterati.v1.CodingAgentService.ChangeCodingAgent:output_type -> letterati.v1.ChangeCodingAgentResponse
+	30, // 60: letterati.v1.CodingAgentService.ListTurns:output_type -> letterati.v1.ListTurnsResponse
+	32, // 61: letterati.v1.CodingAgentService.ListSteps:output_type -> letterati.v1.ListStepsResponse
+	34, // 62: letterati.v1.CodingAgentService.GetStep:output_type -> letterati.v1.GetStepResponse
+	42, // 63: letterati.v1.CodingAgentService.Answer:output_type -> letterati.v1.AnswerResponse
+	25, // 64: letterati.v1.CodingAgentService.EndCodingTasks:output_type -> letterati.v1.EndCodingTasksResponse
+	40, // 65: letterati.v1.CodingAgentService.ListAsks:output_type -> letterati.v1.ListAsksResponse
+	55, // [55:66] is the sub-list for method output_type
+	44, // [44:55] is the sub-list for method input_type
+	44, // [44:44] is the sub-list for extension type_name
+	44, // [44:44] is the sub-list for extension extendee
+	0,  // [0:44] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_coding_agents_proto_init() }
@@ -3345,14 +3624,14 @@ func file_letterati_v1_coding_agents_proto_init() {
 	if File_letterati_v1_coding_agents_proto != nil {
 		return
 	}
-	file_letterati_v1_coding_agents_proto_msgTypes[26].OneofWrappers = []any{}
+	file_letterati_v1_coding_agents_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_coding_agents_proto_rawDesc), len(file_letterati_v1_coding_agents_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   32,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

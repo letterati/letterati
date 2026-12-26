@@ -22,6 +22,61 @@ func (q *Queries) AskInstead(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const askedRequests = `-- name: AskedRequests :many
+SELECT r.id, r.coding_agent_id, r.turn_id, r.body, r.state, r.reason, r.asked_at, r.answered_at, COALESCE(s.id, 0)::bigint AS step_id,
+    (SELECT count(*) FROM coding_requests a WHERE a.coding_agent_id = ANY($1::uuid[]))::integer AS asked
+FROM coding_requests r LEFT JOIN coding_steps s ON s.turn_id = r.turn_id AND s.key = 'asked:' || r.id
+WHERE r.coding_agent_id = ANY($1::uuid[])
+  AND ($2::uuid IS NULL OR (r.asked_at, r.id) < (SELECT b.asked_at, b.id FROM coding_requests b WHERE b.id = $2))
+ORDER BY r.asked_at DESC, r.id DESC
+LIMIT $3
+`
+
+type AskedRequestsParams struct {
+	Ids    []uuid.UUID
+	Before *uuid.UUID
+	Most   int32
+}
+
+type AskedRequestsRow struct {
+	CodingRequest CodingRequest
+	StepID        int64
+	Asked         int32
+}
+
+// What some coding agents asked, the latest first: what is before one when it is named.
+// With the step each is in its turn, or 0, and how many there are of all.
+func (q *Queries) AskedRequests(ctx context.Context, arg AskedRequestsParams) ([]AskedRequestsRow, error) {
+	rows, err := q.db.Query(ctx, askedRequests, arg.Ids, arg.Before, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AskedRequestsRow
+	for rows.Next() {
+		var i AskedRequestsRow
+		if err := rows.Scan(
+			&i.CodingRequest.ID,
+			&i.CodingRequest.CodingAgentID,
+			&i.CodingRequest.TurnID,
+			&i.CodingRequest.Body,
+			&i.CodingRequest.State,
+			&i.CodingRequest.Reason,
+			&i.CodingRequest.AskedAt,
+			&i.CodingRequest.AnsweredAt,
+			&i.StepID,
+			&i.Asked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const beginCodingTurn = `-- name: BeginCodingTurn :exec
 INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at)
 SELECT $1, $2, $3, $4, $5, 'running', GREATEST($6::timestamptz, max(t.started_at) + interval '1 microsecond')
@@ -159,7 +214,7 @@ func (q *Queries) CodingAgentAt(ctx context.Context, conversationID uuid.UUID) (
 }
 
 const codingAgentsIn = `-- name: CodingAgentsIn :many
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, c.context_tokens, c.context_window, c.context_limit, m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
     coding_shut(c.id) AS shut
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
 WHERE m.conversation_id = ANY($1::uuid[]) AND m.left_at IS NULL
@@ -205,6 +260,9 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 			&i.CodingAgent.Credential,
 			&i.CodingAgent.Own,
 			&i.CodingAgent.Standing,
+			&i.CodingAgent.ContextTokens,
+			&i.CodingAgent.ContextWindow,
+			&i.CodingAgent.ContextLimit,
 			&i.ConversationID,
 			&i.Space,
 			&i.Shut,
@@ -980,7 +1038,7 @@ func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (
 }
 
 const getCodingAgent = `-- name: GetCodingAgent :one
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, c.context_tokens, c.context_window, c.context_limit, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL ORDER BY o.joined_at, o.id LIMIT 1), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
@@ -1029,6 +1087,9 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.CodingAgent.Credential,
 		&i.CodingAgent.Own,
 		&i.CodingAgent.Standing,
+		&i.CodingAgent.ContextTokens,
+		&i.CodingAgent.ContextWindow,
+		&i.CodingAgent.ContextLimit,
 		&i.MemberID,
 		&i.ConversationID,
 		&i.Archived,
@@ -1354,20 +1415,24 @@ func (q *Queries) RunningTurns(ctx context.Context, codingAgentID uuid.UUID) ([]
 
 const saveCodingAgent = `-- name: SaveCodingAgent :exec
 UPDATE coding_agents SET session_id = $1, process_id = $2, read_offset = $3, state = $4, grants = $5,
-    stopping_at = CASE WHEN $6::boolean THEN NULL ELSE stopping_at END,
-    revision = CASE WHEN $7::boolean THEN nextval('coding_revision') ELSE revision END
-WHERE id = $8
+    context_tokens = $6, context_window = $7, context_limit = $8,
+    stopping_at = CASE WHEN $9::boolean THEN NULL ELSE stopping_at END,
+    revision = CASE WHEN $10::boolean THEN nextval('coding_revision') ELSE revision END
+WHERE id = $11
 `
 
 type SaveCodingAgentParams struct {
-	SessionID  string
-	ProcessID  string
-	ReadOffset int64
-	State      []byte
-	Grants     []byte
-	Stopped    bool
-	Shown      bool
-	ID         uuid.UUID
+	SessionID     string
+	ProcessID     string
+	ReadOffset    int64
+	State         []byte
+	Grants        []byte
+	ContextTokens int64
+	ContextWindow int64
+	ContextLimit  int64
+	Stopped       bool
+	Shown         bool
+	ID            uuid.UUID
 }
 
 // All that only its host changes. shown says that a page has something new.
@@ -1378,6 +1443,9 @@ func (q *Queries) SaveCodingAgent(ctx context.Context, arg SaveCodingAgentParams
 		arg.ReadOffset,
 		arg.State,
 		arg.Grants,
+		arg.ContextTokens,
+		arg.ContextWindow,
+		arg.ContextLimit,
 		arg.Stopped,
 		arg.Shown,
 		arg.ID,

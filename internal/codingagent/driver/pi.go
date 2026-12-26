@@ -539,6 +539,7 @@ func (s *piSession) hears(said []byte) {
 			Efforts  map[string]string
 		}
 		Took, Had string
+		Context   *Context
 
 		Call, Text string
 		Old        json.RawMessage
@@ -560,6 +561,8 @@ func (s *piSession) hears(said []byte) {
 		s.Efforts = h.Efforts
 	case told.Took != "":
 		s.took(told.Took)
+	case told.Context != nil:
+		s.measured(*told.Context)
 	case told.Had != "":
 		if i := slices.IndexFunc(s.Written, func(in written) bool { return in.ID == told.Had }); i >= 0 {
 			s.Written = slices.Delete(s.Written, i, i+1)
