@@ -470,7 +470,7 @@ export type ModelCall = Message<"letterati.v1.ModelCall"> & {
   cachedTokens?: bigint | undefined;
 
   /**
-   * The model it answered for, if it was a backup.
+   * The first model of the list, if it answered in place of that.
    *
    * @generated from field: letterati.v1.AbsentModel for = 7;
    */

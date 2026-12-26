@@ -3,7 +3,7 @@ import { cn } from "cn"
 import { Mic, RotateCw, Square, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
-import { useModels } from "@/lib/models"
+import { isConnected, listOf, useModels } from "@/lib/models"
 import { clock, hear, refused, silent, type Unheard, unheard } from "@/lib/speech"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
@@ -121,7 +121,7 @@ const press = "max-md:size-11 pointer-coarse:size-11"
  * turns recordings into words. */
 export function Microphone({ of: { now, record } }: { of: Speaking }) {
   const { data } = useModels()
-  if (!now && !data?.usages.some((u) => u.id === "hearing")) return null
+  if (!now && !listOf(data, "hearing").some((of) => isConnected(of, data!))) return null
   const recording = now?.at === "recording"
   return (
     <>

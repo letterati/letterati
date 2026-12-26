@@ -213,11 +213,11 @@ func (w *world) listens(log *slog.Logger) *speech.Service {
 	return speech.New(speech.Options{
 		Pool: w.pool, Clock: w.clock, Log: log,
 		Access: func(context.Context, string) (llm.Access, error) { return llm.Access{Key: "k", BaseURL: srv.URL}, nil },
-		Target: func(context.Context) (llm.Target, error) {
+		Models: func(context.Context) ([]llm.Target, error) {
 			if w.ears.none.Load() {
-				return llm.Target{}, nil
+				return nil, nil
 			}
-			return llm.Transcribers[1], nil
+			return llm.Transcribers[1:2], nil
 		},
 	})
 }

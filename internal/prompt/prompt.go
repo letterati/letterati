@@ -151,8 +151,10 @@ type Voice struct {
 	Rooms  bool
 	// Spaces are those the agent has.
 	Spaces []spacetools.Place
-	// Search says that the agent can search the web.
-	Search bool
+	// Search says that the agent can search the web, and Searchers are the models that
+	// may do it, the one that does by default first, where it can choose one.
+	Search    bool
+	Searchers []string
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one into a room it opens.
 	Beside string
@@ -626,13 +628,16 @@ const MaxQuestion = 2_000
 
 // Found is what came of a search on the web: a text with the pages it is from, or
 // the problem with which nothing came of it. That is an llm.ErrorKind, "none"
-// without a model that searches, "late" or "empty".
+// without a model that searches, "unknown_model" when the agent named one that is not
+// there for it, "late" or "empty".
 type Found struct {
 	Text    string
 	Cut     bool
 	Sources []llm.Source
 
 	Problem, Model, Detail string
+	// Others are the other models that the agent could have search.
+	Others []string
 	// Minutes is how long there was.
 	Minutes int
 }

@@ -71,16 +71,9 @@ type Agent struct {
 	// its way there.
 	Problem *Problem
 
-	// These only List tells. Model is the one it has of its own to talk with, and
-	// Outside the one for private chats with others; nil when it has the default. OwnBackups says that it has a list of backups of its
-	// own, which may be empty. StandIn is told while another model answers for its own
-	// that needs the user. Unread is how many messages in Conversation the user has not
-	// read.
-	Model      *llm.Target
-	Outside    *llm.Target
-	OwnBackups bool
-	StandIn    *StandIn
-	Unread     int
+	// Unread is how many messages in Conversation the user has not read. Only List
+	// tells it.
+	Unread int
 }
 
 // self is who the agent is, as far as that can be changed.
@@ -102,19 +95,6 @@ type Problem struct {
 	// Told says that the user was told of it where they do not see the page. It
 	// is not told again until the agent could go on.
 	Told bool `json:"told,omitempty"`
-}
-
-// StandIn is a model that answers an agent for the one it should have, which needs
-// the user.
-type StandIn struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	// For is the other one, empty when none is chosen, and Problem why it does not
-	// answer.
-	For     string  `json:"for,omitempty"`
-	Problem Problem `json:"problem"`
-	// Until is when its provider expects it to be well again; zero when it did not say.
-	Until time.Time `json:"until,omitzero"`
 }
 
 // Store reads and makes agents.
@@ -211,7 +191,7 @@ func (s *Store) Write(ctx context.Context, f First) error {
 		if err != nil {
 			return err
 		}
-		return models.SetOwn(ctx, tx, f.Agent, models.Chat, f.Model)
+		return models.PutFirst(ctx, tx, f.Agent, f.Model)
 	})
 	if err != nil {
 		return fmt.Errorf("write a first letter: %w", err)
@@ -352,7 +332,7 @@ func requestID(agent uuid.UUID) string { return "letter:" + agent.String() }
 func (s *Store) List(ctx context.Context) ([]Agent, error) { return list(ctx, s.pool) }
 
 func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
-	rows, err := dbq.New(db).ListAgents(ctx, models.Chat)
+	rows, err := dbq.New(db).ListAgents(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list the agents: %w", err)
 	}
@@ -361,16 +341,7 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 		if out[i], err = fromRow(r.Person, r.Agent, r.Version, r.MemberID, r.Problem); err != nil {
 			return nil, err
 		}
-		out[i].Unread, out[i].OwnBackups = int(r.Unread), r.Agent.OwnBackups
-		if out[i].StandIn, err = ReadStandIn(r.StandIn); err != nil {
-			return nil, err
-		}
-		if r.OwnProvider != nil && r.OwnModel != nil {
-			out[i].Model = &llm.Target{Provider: *r.OwnProvider, Model: *r.OwnModel}
-		}
-		if r.OutsideProvider != nil && r.OutsideModel != nil {
-			out[i].Outside = &llm.Target{Provider: *r.OutsideProvider, Model: *r.OutsideModel}
-		}
+		out[i].Unread = int(r.Unread)
 	}
 	return out, nil
 }
@@ -420,33 +391,6 @@ func ReadProblem(raw []byte) (*Problem, error) {
 		return nil, fmt.Errorf("read a problem: %w", err)
 	}
 	return &p, nil
-}
-
-// ReadStandIn is who answers for a model that needs the user, as it is kept with a
-// member; nil when nobody does.
-func ReadStandIn(raw []byte) (*StandIn, error) {
-	if raw == nil {
-		return nil, nil
-	}
-	var in StandIn
-	if err := json.Unmarshal(raw, &in); err != nil {
-		return nil, fmt.Errorf("read who stands in: %w", err)
-	}
-	return &in, nil
-}
-
-// ModelsChanged has the agents that wait after a failure try again now: what kept them
-// from going on may have been the model. Which one answers in place of another is not
-// known any more, until one is asked again.
-func (s *Store) ModelsChanged(ctx context.Context) error {
-	n, err := dbq.New(s.pool).ClearStandIns(ctx)
-	if err != nil {
-		return fmt.Errorf("forget which models stood in: %w", err)
-	}
-	if n > 0 {
-		s.bell.Ring()
-	}
-	return s.TryAgain(ctx)
 }
 
 // Said is something the user says in a conversation.

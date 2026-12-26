@@ -33,7 +33,7 @@ INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @co
 SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
     COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL AND a.goodbye_at IS NULL OR c.space_id IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL)::boolean AS dormant,
-    COALESCE(c.vendor, '')::text AS vendor, m.problem, m.stand_in,
+    COALESCE(c.vendor, '')::text AS vendor, m.problem,
     CASE WHEN p.kind = 'external' THEN (SELECT v.topic FROM conversations v WHERE v.id = m.conversation_id) ELSE '' END::text AS called
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
@@ -64,12 +64,9 @@ VALUES (@agent_id, @version, @name, @about, @user_name, @by_self, @now);
 SELECT * FROM agent_versions WHERE agent_id = @agent_id ORDER BY version DESC;
 
 -- name: ListAgents :many
--- With the model each has of its own for a use, and for private chats with others,
--- and how much of what was said
--- in its main conversation the user has not read.
-SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem, m.stand_in,
-    (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version, own.provider AS own_provider, own.model AS own_model,
-    outside.provider AS outside_provider, outside.model AS outside_model,
+-- With how much of what was said in its main conversation the user has not read.
+SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem,
+    (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -78,8 +75,6 @@ JOIN persons p ON p.id = a.person_id
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 JOIN persons you ON you.kind = 'user'
 JOIN members u ON u.conversation_id = a.main_conversation_id AND u.person_id = you.id
-LEFT JOIN agent_usages own ON own.agent_id = a.person_id AND own.usage = @usage
-LEFT JOIN agent_usages outside ON outside.agent_id = a.person_id AND outside.usage = 'outside'
 ORDER BY p.created_at, p.id;
 
 -- name: GetAgentOfMember :one
@@ -132,11 +127,17 @@ ORDER BY e.id DESC LIMIT 1;
 -- name: SetProblem :exec
 UPDATE members SET problem = @problem WHERE id = @member_id;
 
--- name: SetStandIn :exec
-UPDATE members SET stand_in = sqlc.narg(stand_in) WHERE id = @member_id AND stand_in IS DISTINCT FROM sqlc.narg(stand_in)::jsonb;
+-- name: IsReplacedNews :one
+-- Whether a member has something else there.
+SELECT (replaced IS DISTINCT FROM @replaced::jsonb)::boolean FROM members WHERE id = @member_id;
 
--- name: ClearStandIns :execrows
-UPDATE members SET stand_in = NULL WHERE stand_in IS NOT NULL;
+-- name: SetReplaced :exec
+-- Changes nothing for a member that has it already.
+UPDATE members SET replaced = sqlc.narg(replaced) WHERE id = @member_id AND replaced IS DISTINCT FROM sqlc.narg(replaced)::jsonb;
+
+-- name: IsReplacedToo :one
+-- Whether another member there has the same.
+SELECT EXISTS (SELECT 1 FROM members o WHERE o.conversation_id = @conversation_id AND o.id <> @member_id AND o.left_at IS NULL AND o.replaced = @replaced::jsonb);
 
 -- name: ClearProblem :execrows
 UPDATE members SET problem = NULL WHERE id = @member_id AND problem IS NOT NULL;

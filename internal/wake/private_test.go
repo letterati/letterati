@@ -498,7 +498,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	w.Machine.Root("echo harbour xyzzy-file > " + w.Machine.Home + "/harbour.txt")
 	m := w.messaging()
 	w.mu.Lock()
-	w.searcher = llm.Target{Provider: "openai", Model: "searcher"}
+	w.searchers = []llm.Target{{Provider: "openai", Model: "searcher"}}
 	w.mu.Unlock()
 	for _, name := range []string{"Ada", "Bea"} {
 		m.connect(name, "carrier", &there)
@@ -685,7 +685,8 @@ func TestTheModelForPrivateChats(t *testing.T) {
 	think := w.others["Ada"]
 	var outside, usual atomic.Int32
 	w.mu.Lock()
-	w.outside = llm.Target{Provider: "openai", Model: "outside"}
+	w.outside = []llm.Target{{Provider: "anthropic", Model: "refused"}, {Provider: "openai", Model: "outside"}}
+	w.others["refused"] = breaks(w.outside[0], llm.KindAuth)
 	w.others["outside"] = func(ctx context.Context, req llm.Request) (llm.Result, error) { outside.Add(1); return think(ctx, req) }
 	w.others["Ada"] = func(ctx context.Context, req llm.Request) (llm.Result, error) { usual.Add(1); return think(ctx, req) }
 	w.mu.Unlock()
@@ -696,6 +697,12 @@ func TestTheModelForPrivateChats(t *testing.T) {
 	m.settled()
 	if outside.Load() != 1 || usual.Load() != 0 {
 		t.Errorf("asked %d and %d times", outside.Load(), usual.Load())
+	}
+	// That another one answers is said in the chat, but to the user alone.
+	var told uuid.UUID
+	m.must(w.pool.QueryRow(t.Context(), "SELECT conversation_id FROM events WHERE kind = 'replaced'").Scan(&told))
+	if sent := w.count("SELECT count(*) FROM im_outgoing"); told != m.chat("Ada", mira).ID || sent != 0 {
+		t.Errorf("told in %s, and %d are sent", told, sent)
 	}
 	m.tells(m.home("Ada").Conversation, "Hello.")
 	m.settled()

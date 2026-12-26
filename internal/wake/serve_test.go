@@ -14,6 +14,7 @@ import (
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -27,9 +28,9 @@ type line struct {
 }
 
 var (
-	mainModel = llm.Target{Provider: "openai", Model: "main"}
-	one       = llm.Target{Provider: "gemini", Model: "gemini-one"}
-	two       = llm.Target{Provider: "anthropic", Model: "two"}
+	head = llm.Target{Provider: "openai", Model: "head"}
+	one  = llm.Target{Provider: "gemini", Model: "gemini-one"}
+	two  = llm.Target{Provider: "anthropic", Model: "two"}
 )
 
 // breaks is a failure of one of them.
@@ -45,7 +46,7 @@ func inLine(t *testing.T, scripts map[string][]reply, with ...llm.Target) *line 
 	t.Helper()
 	l := &line{world: newWorld(t), scripts: map[string][]reply{with[0].Model: {calls(say("Hello.")), rests}}}
 	l.stop()
-	l.target, l.backups, l.outages = with[0], with[1:], models.NewOutages(l.clock)
+	l.target, l.behind, l.outages = with[0], with[1:], models.NewOutages(l.clock)
 	l.others = map[string]reply{}
 	for _, m := range with {
 		l.others[m.Model] = func(ctx context.Context, req llm.Request) (llm.Result, error) {
@@ -132,7 +133,17 @@ func (l *line) steps() string {
 	return strings.Join(out, "|")
 }
 
-func TestWhichFailuresABackupHelpsWith(t *testing.T) {
+// replaced is what the user was told of the first model being replaced.
+func (l *line) replaced() (told string) {
+	l.t.Helper()
+	if err := l.pool.QueryRow(l.t.Context(), `SELECT COALESCE(string_agg(concat_ws(', ', concat_ws(' by ', payload->>'model', payload->>'by'), payload->>'kind'), '|' ORDER BY id), '')
+		FROM events WHERE kind = 'replaced'`).Scan(&told); err != nil {
+		l.t.Fatal(err)
+	}
+	return told
+}
+
+func TestWhichFailuresTheNextOneHelpsWith(t *testing.T) {
 	for kind, c := range map[llm.ErrorKind]struct {
 		times      int
 		goesOn     bool
@@ -151,17 +162,17 @@ func TestWhichFailuresABackupHelpsWith(t *testing.T) {
 		llm.KindBadRequest:   {1, false, false, false},
 	} {
 		t.Run(string(kind), func(t *testing.T) {
-			sister := llm.Target{Provider: mainModel.Provider, Model: "sister"}
+			sister := llm.Target{Provider: head.Provider, Model: "sister"}
 			l := inLine(t, map[string][]reply{
-				"main": {breaks(mainModel, kind), breaks(mainModel, kind)}, "sister": {calls(say("It is I.")), rests}, one.Model: {calls(say("Here.")), rests},
-			}, mainModel, sister, one)
+				"head": {breaks(head, kind), breaks(head, kind)}, "sister": {calls(say("It is I.")), rests}, one.Model: {calls(say("Here.")), rests},
+			}, head, sister, one)
 			l.hears("Are you there?")
-			asked := slices.Repeat([]llm.Target{mainModel}, c.times)
+			asked := slices.Repeat([]llm.Target{head}, c.times)
 			a := l.agent()
 			if !c.goesOn {
 				l.wereAsked(asked...)
-				if a.Problem == nil || a.Problem.Kind != kind || a.StandIn != nil {
-					t.Errorf("problem %+v, stands in %+v", a.Problem, a.StandIn)
+				if a.Problem == nil || a.Problem.Kind != kind || l.replaced() != "" {
+					t.Errorf("problem %+v, told %s", a.Problem, l.replaced())
 				}
 				return
 			}
@@ -170,26 +181,26 @@ func TestWhichFailuresABackupHelpsWith(t *testing.T) {
 				next = one
 			}
 			l.wereAsked(append(asked, next, next)...)
-			if want := next.Model + " for main, " + string(kind); l.steps() != want+"|"+want {
+			if want := next.Model + " for head, " + string(kind); l.steps() != want+"|"+want {
 				t.Errorf("steps %s", l.steps())
 			}
-			var in *agents.StandIn
+			told := ""
 			if c.needsUser {
-				in = &agents.StandIn{Provider: next.Provider, Model: next.Model, For: "main", Problem: agents.Problem{Kind: kind, Provider: "openai", Detail: "says main"}}
+				told = "head by " + next.Model + ", " + string(kind)
 			}
-			if a.Problem != nil || (a.StandIn == nil) != (in == nil) || in != nil && *a.StandIn != *in {
-				t.Errorf("problem %+v, stands in %+v", a.Problem, a.StandIn)
+			if a.Problem != nil || l.replaced() != told || a.Unread != 1 { // which is what it said
+				t.Errorf("problem %+v, told %s, %d unread", a.Problem, l.replaced(), a.Unread)
 			}
 		})
 	}
 }
 
-func TestTheBackupsAreAskedInTheirOrderAndTheFirstComesBack(t *testing.T) {
+func TestTheyAreAskedInTheirOrderAndTheFirstComesBack(t *testing.T) {
 	l := inLine(t, map[string][]reply{
-		"main": {breaks(mainModel, llm.KindLimit)}, one.Model: {breaks(one, llm.KindNoModel)}, "two": {calls(say("One.")), calls(say("Two.")), rests},
-	}, mainModel, one, two)
+		"head": {breaks(head, llm.KindLimit)}, one.Model: {breaks(one, llm.KindNoModel)}, "two": {calls(say("One.")), calls(say("Two.")), rests},
+	}, head, one, two)
 	l.hears("Are you there?")
-	l.wereAsked(mainModel, one, two, two, two) // the wake stays with it
+	l.wereAsked(head, one, two, two, two) // the wake stays with it
 
 	// What is known to be in trouble is not asked, until a minute is over.
 	l.plays(map[string][]reply{"two": {rests}})
@@ -198,48 +209,52 @@ func TestTheBackupsAreAskedInTheirOrderAndTheFirstComesBack(t *testing.T) {
 
 	// It is asked first then. When it fails again, it is left alone for twice as long.
 	l.passes(time.Minute)
-	l.plays(map[string][]reply{"main": {breaks(mainModel, llm.KindLimit)}, one.Model: {rests}})
+	l.plays(map[string][]reply{"head": {breaks(head, llm.KindLimit)}, one.Model: {rests}})
 	l.hears("And now?")
-	l.wereAsked(mainModel, one)
+	l.wereAsked(head, one)
 	l.passes(time.Minute)
 	l.plays(map[string][]reply{one.Model: {rests}})
 	l.hears("Well?")
 	l.wereAsked(one)
-	if in := l.agent().StandIn; in == nil || in.Model != one.Model {
-		t.Errorf("stands in %+v", in)
+	// The user was told when it began, and not with each word since, nor when it is over.
+	const told = "head by two, limit"
+	if got := l.replaced(); got != told {
+		t.Errorf("told %s", got)
 	}
 	l.passes(time.Minute)
-	l.plays(map[string][]reply{"main": {calls(say("I am back.")), rests}})
+	l.plays(map[string][]reply{"head": {calls(say("I am back.")), rests}})
 	l.hears("Hello?")
-	l.wereAsked(mainModel, mainModel)
-	if a := l.agent(); a.StandIn != nil || a.Problem != nil || !strings.HasSuffix(l.said(), "|I am back.") {
-		t.Errorf("%+v said %s", a, l.said())
+	l.wereAsked(head, head)
+	if a := l.agent(); a.Problem != nil || !strings.HasSuffix(l.said(), "|I am back.") || l.replaced() != told {
+		t.Errorf("%+v said %s, told %s", a, l.said(), l.replaced())
+	}
+	// When it happens again, that is news.
+	l.plays(map[string][]reply{"head": {breaks(head, llm.KindLimit)}, one.Model: {rests}})
+	l.hears("And today?")
+	if got := l.replaced(); got != told+"|head by "+one.Model+", limit" {
+		t.Errorf("told %s", got)
 	}
 }
 
 func TestAProviderSaysWhenItMayBeAskedAgain(t *testing.T) {
 	l := inLine(t, map[string][]reply{
-		"main": {func(context.Context, llm.Request) (llm.Result, error) {
+		"head": {func(context.Context, llm.Request) (llm.Result, error) {
 			return llm.Result{}, &llm.Error{Kind: llm.KindLimit, Provider: "openai", RetryAfter: 5 * time.Hour}
 		}}, one.Model: {rests, rests},
-	}, mainModel, one)
+	}, head, one)
 	l.hears("Are you there?")
-	in := l.agent().StandIn
-	if in == nil || in.Until.Before(l.clock.Now().Add(4*time.Hour)) {
-		t.Fatalf("stands in %+v", in)
-	}
 	l.passes(time.Hour)
 	l.hears("And now?")
-	l.wereAsked(mainModel, one, one)
+	l.wereAsked(head, one, one)
 }
 
 func TestTheOneThatAnsweredFailsWithinTheWake(t *testing.T) {
 	l := inLine(t, map[string][]reply{
-		"main": {breaks(mainModel, llm.KindAuth)}, one.Model: {calls(say("One.")), breaks(one, llm.KindRateLimited)}, "two": {calls(say("Two.")), rests},
-	}, mainModel, one, two)
+		"head": {breaks(head, llm.KindAuth)}, one.Model: {calls(say("One.")), breaks(one, llm.KindRateLimited)}, "two": {calls(say("Two.")), rests},
+	}, head, one, two)
 	l.hears("Are you there?")
-	l.wereAsked(mainModel, one, one, two, two)
-	if got := l.steps(); got != one.Model+" for main, auth|two for main, auth|two for main, auth" {
+	l.wereAsked(head, one, one, two, two)
+	if got := l.steps(); got != one.Model+" for head, auth|two for head, auth|two for head, auth" {
 		t.Errorf("steps %s", got)
 	}
 	if got := l.said(); got != "Hello.|One.|Two." {
@@ -248,48 +263,48 @@ func TestTheOneThatAnsweredFailsWithinTheWake(t *testing.T) {
 }
 
 func TestNoneOfThemCanBeAsked(t *testing.T) {
-	l := inLine(t, map[string][]reply{"main": {breaks(mainModel, llm.KindAuth)}, one.Model: {breaks(one, llm.KindRateLimited)}}, mainModel, one)
+	l := inLine(t, map[string][]reply{"head": {breaks(head, llm.KindAuth)}, one.Model: {breaks(one, llm.KindRateLimited)}}, head, one)
 	l.hears("Are you there?")
-	l.wereAsked(mainModel, one)
-	if a := l.agent(); a.Problem == nil || *a.Problem != (agents.Problem{Kind: llm.KindAuth, Provider: "openai", Detail: "says main"}) || a.StandIn != nil {
-		t.Errorf("problem %+v, stands in %+v", a.Problem, a.StandIn)
+	l.wereAsked(head, one)
+	if a := l.agent(); a.Problem == nil || *a.Problem != (agents.Problem{Kind: llm.KindAuth, Provider: "openai", Detail: "says head"}) || l.replaced() != "" {
+		t.Errorf("problem %+v, told %s", a.Problem, l.replaced())
 	}
 	// To ask those in trouble is better than to do nothing when the user says something.
-	l.plays(map[string][]reply{"main": {breaks(mainModel, llm.KindAuth)}, one.Model: {rests}})
+	l.plays(map[string][]reply{"head": {breaks(head, llm.KindAuth)}, one.Model: {rests}})
 	l.message("Please.")
 	l.until("it rests", func() bool { l.clock.Advance(100 * time.Millisecond); return l.count(unhandled) == 0 })
-	l.wereAsked(mainModel, one)
-	if a := l.agent(); a.Problem != nil || a.StandIn == nil {
-		t.Errorf("problem %+v, stands in %+v", a.Problem, a.StandIn)
+	l.wereAsked(head, one)
+	if a := l.agent(); a.Problem != nil || l.replaced() != "head by "+one.Model+", auth" {
+		t.Errorf("problem %+v, told %s", a.Problem, l.replaced())
 	}
 }
 
 // A goodbye ends when nothing is to be hoped for from any of the models, and goes on
 // as long as one of them may answer in a while.
-func TestAGoodbyeWithBackups(t *testing.T) {
+func TestAGoodbyeWithSeveralModels(t *testing.T) {
 	farewell := []reply{calls(say("Farewell.")), rests}
 	for name, c := range map[string]struct {
-		main, backup []reply
-		// known is what the backup was in trouble with before.
+		first, next []reply
+		// known is what the next was in trouble with before.
 		known llm.ErrorKind
 		words string
 	}{
-		"a backup answers":             {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: farewell, words: "Farewell."},
-		"a backup comes back":          {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: append([]reply{breaks(one, llm.KindRateLimited)}, farewell...), words: "Farewell."},
-		"a backup in trouble does":     {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: farewell, known: llm.KindRateLimited, words: "Farewell."},
-		"the main one comes back":      {main: append([]reply{breaks(mainModel, llm.KindUnavailable), breaks(mainModel, llm.KindUnavailable)}, farewell...), backup: []reply{breaks(one, llm.KindAuth)}, words: "Farewell."},
-		"none of them can":             {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: []reply{breaks(one, llm.KindLimit)}},
-		"a backup refuses the request": {main: []reply{breaks(mainModel, llm.KindAuth)}, backup: []reply{breaks(one, llm.KindBadRequest)}},
+		"the next answers":             {first: []reply{breaks(head, llm.KindAuth)}, next: farewell, words: "Farewell."},
+		"the next comes back":          {first: []reply{breaks(head, llm.KindAuth)}, next: append([]reply{breaks(one, llm.KindRateLimited)}, farewell...), words: "Farewell."},
+		"the next in trouble does":     {first: []reply{breaks(head, llm.KindAuth)}, next: farewell, known: llm.KindRateLimited, words: "Farewell."},
+		"the first comes back":         {first: append([]reply{breaks(head, llm.KindUnavailable), breaks(head, llm.KindUnavailable)}, farewell...), next: []reply{breaks(one, llm.KindAuth)}, words: "Farewell."},
+		"none of them can":             {first: []reply{breaks(head, llm.KindAuth)}, next: []reply{breaks(one, llm.KindLimit)}},
+		"the next refuses the request": {first: []reply{breaks(head, llm.KindAuth)}, next: []reply{breaks(one, llm.KindBadRequest)}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			// The main one is refused as often as it is asked, however long it takes.
-			main := func(ctx context.Context, req llm.Request) (llm.Result, error) { return c.main[0](ctx, req) }
-			if len(c.main) == 1 {
-				c.main = append(c.main, slices.Repeat([]reply{main}, 20)...)
+			// The first is refused as often as it is asked, however long it takes.
+			refused := func(ctx context.Context, req llm.Request) (llm.Result, error) { return c.first[0](ctx, req) }
+			if len(c.first) == 1 {
+				c.first = append(c.first, slices.Repeat([]reply{refused}, 20)...)
 			} else {
-				c.backup = slices.Repeat(c.backup, 20)
+				c.next = slices.Repeat(c.next, 20)
 			}
-			l := inLine(t, map[string][]reply{"main": c.main, one.Model: c.backup}, mainModel, one)
+			l := inLine(t, map[string][]reply{"head": c.first, one.Model: c.next}, head, one)
 			if c.known != "" {
 				l.outages.Failed(one, &llm.Error{Kind: c.known, Provider: one.Provider})
 			}
@@ -314,25 +329,13 @@ func TestAGoodbyeWithBackups(t *testing.T) {
 	}
 }
 
-// What a backup says of the request is not why the agent has to do without its model.
-func TestABackupRefusesARequest(t *testing.T) {
-	l := inLine(t, map[string][]reply{"main": {breaks(mainModel, llm.KindUnavailable), breaks(mainModel, llm.KindUnavailable)}, one.Model: {breaks(one, llm.KindBadRequest)}}, mainModel, one, two)
+// What the next one says of the request is not why the agent has to do without the first.
+func TestTheNextOneRefusesARequest(t *testing.T) {
+	l := inLine(t, map[string][]reply{"head": {breaks(head, llm.KindUnavailable), breaks(head, llm.KindUnavailable)}, one.Model: {breaks(one, llm.KindBadRequest)}}, head, one, two)
 	l.hears("Are you there?")
-	l.wereAsked(mainModel, mainModel, one)
+	l.wereAsked(head, head, one)
 	if p := l.agent().Problem; p == nil || p.Kind != llm.KindUnavailable || p.Provider != "openai" {
 		t.Errorf("problem %+v", p)
-	}
-}
-
-func TestWithoutAMainModelTheBackupsServe(t *testing.T) {
-	l := inLine(t, map[string][]reply{one.Model: {calls(say("Here.")), rests}}, mainModel, one)
-	l.mu.Lock()
-	l.target = llm.Target{}
-	l.mu.Unlock()
-	l.hears("Are you there?")
-	l.wereAsked(one, one)
-	if in := l.agent().StandIn; in == nil || in.Problem != (agents.Problem{Kind: llm.KindNotConnected}) || in.For != "" {
-		t.Errorf("stands in %+v", in)
 	}
 }
 
@@ -340,29 +343,29 @@ func TestWithoutAMainModelTheBackupsServe(t *testing.T) {
 // failed was still going on; and another model that the user chooses is asked at once.
 func TestTheUserChangesTheListMeanwhile(t *testing.T) {
 	var l *line
-	changes := func(target llm.Target, backups ...llm.Target) {
+	changes := func(target llm.Target, behind ...llm.Target) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		l.target, l.backups = target, backups
+		l.target, l.behind = target, behind
 	}
 	l = inLine(t, map[string][]reply{
-		"main": {func(ctx context.Context, req llm.Request) (llm.Result, error) {
-			changes(mainModel, two)
-			return breaks(mainModel, llm.KindLimit)(ctx, req)
+		"head": {func(ctx context.Context, req llm.Request) (llm.Result, error) {
+			changes(head, two)
+			return breaks(head, llm.KindLimit)(ctx, req)
 		}},
 		"two": {func(ctx context.Context, req llm.Request) (llm.Result, error) {
 			changes(one)
 			return calls(say("Two."))(ctx, req)
 		}},
 		one.Model: {rests},
-	}, mainModel, one, two)
+	}, head, one, two)
 	l.hears("Are you there?")
-	l.wereAsked(mainModel, two, one)
-	if got := l.steps(); got != "two for main, limit|"+one.Model {
+	l.wereAsked(head, two, one)
+	if got := l.steps(); got != "two for head, limit|"+one.Model {
 		t.Errorf("steps %s", got)
 	}
-	if in := l.agent().StandIn; in != nil {
-		t.Errorf("stands in %+v", in)
+	if got := l.replaced(); got != "head by two, limit" {
+		t.Errorf("told %s", got)
 	}
 }
 
@@ -370,15 +373,15 @@ func TestTheUserChangesTheListMeanwhile(t *testing.T) {
 func TestACoreIsKilledBetweenTwoModels(t *testing.T) {
 	reached := make(chan struct{})
 	l := inLine(t, map[string][]reply{
-		"main": {breaks(mainModel, llm.KindLimit), breaks(mainModel, llm.KindLimit)},
+		"head": {breaks(head, llm.KindLimit), breaks(head, llm.KindLimit)},
 		one.Model: {func(ctx context.Context, _ llm.Request) (llm.Result, error) {
 			close(reached)
 			<-ctx.Done()
 			return llm.Result{}, ctx.Err()
 		}, calls(say("Here.")), rests},
-	}, mainModel, one)
+	}, head, one)
 	l.message("Are you there?")
-	l.until("the backup is asked", func() bool {
+	l.until("the next one is asked", func() bool {
 		l.clock.Advance(100 * time.Millisecond)
 		select {
 		case <-reached:
@@ -394,25 +397,25 @@ func TestACoreIsKilledBetweenTwoModels(t *testing.T) {
 	l.outages = models.NewOutages(l.clock) // a new core knows nothing of it
 	l.run()
 	l.settles()
-	l.wereAsked(mainModel, one, mainModel, one, one)
+	l.wereAsked(head, one, head, one, one)
 	if got := l.said(); got != "Hello.|Here." {
 		t.Errorf("said %s", got)
 	}
 }
 
-// A backup may take less than the main model: then the conversation is summed up
-// first, as it is when the user chooses such a one, and by the backup.
-func TestABackupTakesLess(t *testing.T) {
+// The next one may take less than the first: then the conversation is summed up before,
+// as it is when the user chooses such a one, and by that one.
+func TestTheNextOneTakesLess(t *testing.T) {
 	const whole = 32_000
 	small := llm.Target{Provider: "compatible:1", Model: "small", Context: whole}
-	l := inLine(t, map[string][]reply{"main": slices.Repeat([]reply{rests}, 8)}, mainModel, small)
+	l := inLine(t, map[string][]reply{"head": slices.Repeat([]reply{rests}, 8)}, head, small)
 	for range 8 {
 		l.hears(strings.Repeat("and so on and on ", 1_200)) // 5,100 tokens
 	}
-	l.plays(map[string][]reply{"main": {breaks(mainModel, llm.KindLimit)}, "small": {writes("A long story."), calls(say("Here.")), rests}})
+	l.plays(map[string][]reply{"head": {breaks(head, llm.KindLimit)}, "small": {writes("A long story."), calls(say("Here.")), rests}})
 	l.hears("Are you there?")
-	l.wereAsked(mainModel, small, small, small)
-	if got := l.steps(); !strings.HasSuffix(got, "|main|small for main, limit|small for main, limit|small for main, limit") || l.count(summaries) != 1 {
+	l.wereAsked(head, small, small, small)
+	if got := l.steps(); !strings.HasSuffix(got, "|head|small for head, limit|small for head, limit|small for head, limit") || l.count(summaries) != 1 {
 		t.Errorf("steps %s", got)
 	}
 	for _, req := range l.requests[1:] {
@@ -423,27 +426,27 @@ func TestABackupTakesLess(t *testing.T) {
 }
 
 func TestASummaryInAnOutage(t *testing.T) {
-	l := inLine(t, map[string][]reply{"main": {rests, rests}}, mainModel, one)
+	l := inLine(t, map[string][]reply{"head": {rests, rests}}, head, one)
 	l.stop()
 	l.long, l.keep = 6_000, 1_000
 	l.run()
 	l.hears(strings.Repeat("and so on and on ", 500))
 	l.hears(strings.Repeat("and so on and on ", 500))
-	l.plays(map[string][]reply{"main": {breaks(mainModel, llm.KindUnavailable), breaks(mainModel, llm.KindUnavailable)}, one.Model: {writes("A long story."), rests}})
+	l.plays(map[string][]reply{"head": {breaks(head, llm.KindUnavailable), breaks(head, llm.KindUnavailable)}, one.Model: {writes("A long story."), rests}})
 	l.hears(strings.Repeat("and so on and on ", 500))
-	l.wereAsked(mainModel, mainModel, one, one)
+	l.wereAsked(head, head, one, one)
 	if !l.requests[2].NoTools || l.count(summaries) != 1 || l.agent().Problem != nil {
 		t.Errorf("%d summaries, problem %+v", l.count(summaries), l.agent().Problem)
 	}
 }
 
 func TestANapInAnOutage(t *testing.T) {
-	l := inLine(t, map[string][]reply{"main": {breaks(mainModel, llm.KindRateLimited)}, one.Model: {writes("We said hello.")}}, mainModel, one)
+	l := inLine(t, map[string][]reply{"head": {breaks(head, llm.KindRateLimited)}, one.Model: {writes("We said hello.")}}, head, one)
 	l.undisturbed()
 	l.slept(1)
-	l.wereAsked(mainModel, one)
-	if n := l.count(summaries + " AND body->>'model' = 'gemini-one' AND body->'for'->>'model' = 'main'"); n != 1 {
-		t.Errorf("%d summaries by the backup", n)
+	l.wereAsked(head, one)
+	if n := l.count(summaries + " AND body->>'model' = 'gemini-one' AND body->'for'->>'model' = 'head'"); n != 1 {
+		t.Errorf("%d summaries by the next one", n)
 	}
 }
 
@@ -459,11 +462,11 @@ func TestASearchInAnOutage(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			finds := []reply{calls(search("Does it rain?"))}
-			asked := []llm.Target{mainModel, c.by}
+			asked := []llm.Target{head, c.by}
 			if c.by.Searches() {
 				finds, asked = append(finds, writes("It rains.")), append(asked, c.by)
 			}
-			l := inLine(t, map[string][]reply{"main": {breaks(mainModel, llm.KindLimit)}, c.by.Model: append(finds, rests)}, mainModel, c.by)
+			l := inLine(t, map[string][]reply{"head": {breaks(head, llm.KindLimit)}, c.by.Model: append(finds, rests)}, head, c.by)
 			l.hears("Does it rain?")
 			l.wereAsked(append(asked, c.by)...)
 			if got := last(l.requests[len(l.requests)-1]); !strings.Contains(got, c.told) {
@@ -475,23 +478,34 @@ func TestASearchInAnOutage(t *testing.T) {
 
 // What one agent found out, another need not.
 func TestTwoAgentsShareWhatIsKnown(t *testing.T) {
-	l := inLine(t, map[string][]reply{"main": {breaks(mainModel, llm.KindAuth)}, one.Model: {rests, calls(say("Hello.")), rests}}, mainModel, one)
+	l := inLine(t, map[string][]reply{"head": {breaks(head, llm.KindAuth)}, one.Model: {rests, calls(say("Hello.")), rests}}, head, one)
 	l.hears("Are you there?")
 	ada := letter("Ada", "Hello.")
 	ada.Agent = uuid.New()
+	ferney := l.agent().ID
 	l.write(ada)
 	l.until("the other is awake", func() bool { a, _ := l.find(ada.Agent); return a.Awake })
 	l.rested()
-	l.wereAsked(mainModel, one, one, one)
-	if a, _ := l.find(ada.Agent); a.StandIn == nil || a.StandIn.Problem.Detail != "says main" {
-		t.Errorf("stands in for the other %+v", a.StandIn)
+	l.wereAsked(head, one, one, one)
+	// Each says so where it talks with the user, and in a room one word does for both.
+	told := "head by " + one.Model + ", auth"
+	if got := l.replaced(); got != told+"|"+told {
+		t.Errorf("told %s", got)
 	}
-	// The user connects it again.
-	l.outages.Worked(mainModel)
-	if err := l.agents.ModelsChanged(t.Context()); err != nil {
+	l.plays(map[string][]reply{one.Model: {rests, rests}})
+	l.stop() // so that both wake at once, each for all that was said
+	room := rooms.Opening{ID: uuid.New(), With: []uuid.UUID{ferney, ada.Agent}, Text: "Are you both there?"}
+	if err := rooms.New(l.pool, l.clock, l.bell).Open(t.Context(), room); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ := l.find(ada.Agent); a.StandIn != nil {
-		t.Errorf("still stands in %+v", a.StandIn)
+	if err := l.agents.Say(t.Context(), agents.Said{Conversation: room.ID, ID: uuid.New(), Text: "Both of you.", TZ: "Asia/Shanghai", All: true}); err != nil {
+		t.Fatal(err)
+	}
+	l.run()
+	l.until("both have looked", func() bool { l.clock.Advance(100 * time.Millisecond); return l.count(unhandled) == 0 })
+	l.rested()
+	l.wereAsked(one, one)
+	if got := l.replaced(); got != told+"|"+told+"|"+told {
+		t.Errorf("told %s", got)
 	}
 }
