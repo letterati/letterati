@@ -1235,6 +1235,7 @@
   "work_stopped": "{space} is stopped. Its files can be read while it runs.",
   "work_away": "{space} is not connected. Its files can be read once it is.",
   "work_shut": "{name} can no longer work here, so its files can’t be seen any more.",
+  "work_shut_room": "This room can no longer use {space}, so its files can’t be seen any more.",
   "work_ignored": "Show files git ignores",
   "work_is_ignored": "Ignored",
   "work_has_changes": "Has changes",

@@ -1136,6 +1136,7 @@
   "work_stopped": "{space}已停止，运行时方可读取。",
   "work_away": "{space}未连接，连接后方可读取。",
   "work_shut": "{name}已不能在此处工作，因此无法再查看这里的文件。",
+  "work_shut_room": "此房间已不能使用{space}，因此无法查看这里的文件。",
   "work_ignored": "显示被git忽略的文件",
   "work_is_ignored": "已忽略",
   "work_has_changes": "其中有改动",
