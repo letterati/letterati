@@ -118,6 +118,32 @@ func TestAConversationWithAVendorsProgram(t *testing.T) {
 	})
 }
 
+// A nudge begins a turn with what was said to another, or comes into the one that
+// runs.
+func TestAVendorsProgramIsNudged(t *testing.T) {
+	each(t, func(t *testing.T, d *desk) {
+		d.joined()
+		d.openWith("run sleep 3\nsay one")
+		d.nudge()
+		d.works()
+		d.sayTo("say two", "Ada")
+		d.nudge()
+		for range 40 {
+			d.clock.Advance(time.Second)
+			time.Sleep(25 * time.Millisecond)
+		}
+		d.answered("two")
+		if n := len(d.turns()); n != 1 {
+			t.Errorf("%d turns: %s", n, d.did())
+		}
+		d.nudge() // for nothing
+		d.until("a second turn", func() bool { return len(d.turns()) == 2 && d.agent().Turn == nil })
+		if got := d.talk(); !strings.Contains(got, "heard: [The user nudged you now") {
+			t.Errorf("they said %s", got)
+		}
+	})
+}
+
 func TestWhatAVendorsProgramAsks(t *testing.T) {
 	each(t, func(t *testing.T, d *desk) {
 		answer := func(how driver.Verdict, reason string) {

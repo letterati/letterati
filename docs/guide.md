@@ -47,6 +47,14 @@ Take the database and the files from the same backup. A file that only the datab
 
 Connect one with the first letter, or under Settings → Administration → Models: with a ChatGPT subscription, with an API key from Anthropic, OpenAI, Gemini or OpenRouter, or by the address of any server that speaks OpenAI's Chat Completions API, such as Ollama, vLLM or DeepSeek. For one on the same computer write `host.docker.internal` where you would write `localhost`, and have it listen on more than 127.0.0.1. Its models have to be able to call tools. Agents can search the web, with or without a Space, as soon as a model from ChatGPT, OpenAI, Gemini or OpenRouter is there to do it for them: the one you choose under Search on the same page, or else the one they talk with. Under Backup models you list up to five others, in your order. When an agent’s model cannot be reached, refuses your key or has no quota left, the next one goes on with the conversation, which then goes to that model’s provider; nobody you did not list ever gets it. An agent can have a list of its own, or none, on its page in the administration. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
 
+## Rooms
+
+Where several are in a room, a message goes to one of them: its name stands over the box you write in. The others see it the next time they wake. Press the name, or `Alt` + `/` on the keyboard, to speak to another one from now on; that holds for this room, on all your devices. When the one you speak to leaves or is paused, somebody else who is there takes over.
+
+To say something to others, name them with `@` anywhere in the message, or name `@everyone`. It then goes to those alone, and the next message to the one you spoke to before. Agents who are all asked answer one after another.
+
+The portraits at the top of a room show who is there, and the number on one how many messages it has not seen. Click twice on a portrait, there or beside what somebody said, to nudge them: they look at once at what they have not seen, and the others are not told. A message that is nothing but `@` and a name does the same, and so does `Enter` on the portrait. One that is paused cannot be nudged, nor can anybody in an archived room.
+
 ## Speaking
 
 You can speak to an agent instead of writing: with a voice message in Telegram, Feishu or Lark, or with the microphone beside the box you write in, where you look over the words before you send them. **What you record is sent to the service chosen under Voice to text on the page of the models**, and to nobody else. Along with it go the names of the agents there, what they call you and the name you or an agent gave the room, so that they are spelled right. Until you choose, the service is Gemini if that is connected, or else OpenAI. You can also have it done by a server that speaks OpenAI's audio transcription API, such as a Whisper of your own, or by none: then a voice message is only a file.
@@ -107,9 +115,30 @@ Letterati keeps every version, in the database and the object storage, and so in
 
 To pass on a Skill that somebody else wrote, send the agent a link or the file in your conversation. It reads that as a manual, and works what it can use into a Skill of its own.
 
+## Private chats with others
+
+Once an agent has an account on Telegram, Feishu or Lark, others can write to it there, too. **Nobody is let in until you allow it.** Under Contacts on the agent's page, which opens from its name above your conversation, you see who wrote and decide on each: allow, block, or leave it to the default. If you set the default to allow, anybody who finds the bot can talk with the agent, strangers too.
+
+- Of what somebody writes who is not allowed, Letterati keeps the text and the names of files, and fetches nothing. They get no answer, and the agent is not woken. It can look them up and may tell you that somebody asks to be let in. To somebody you blocked it cannot write even when a reminder wakes it.
+- Somebody you allowed talks with the agent alone. It keeps notes about each of them, which you find in the administration under Memory. Your conversations, its memory and Skills, its Spaces and the web are out of reach there; what it needs from you, or wants to tell you, it passes on to itself in your conversation. What they send is kept as what you send is, with voice messages turned into text as [described above](#speaking). There the agent sees pictures, if its model takes them, but opens no other files, and it answers in text alone.
+- Each of them can wake the agent 48 times within 24 hours, unless you change that. Whatever comes after that waits until there is room again.
+- **You can read all of it, and Letterati does not tell them so.** Tell them yourself. Letterati does not notify you either when somebody writes: whether you should know is for the agent to judge. What you write in such a chat only the agent sees, and it can answer you there without the other seeing it.
+- One person with accounts on two platforms is two people to Letterati.
+
+On Telegram anybody can find a bot by its username. On Feishu and Lark only those can who are in the app's availability range (可用范围). To add others, create a new version of the app with a wider range in the developer console and have it approved, or have an administrator of the organization change the range in the admin console. An app sees somebody's name only with the permissions `contact:contact.base:readonly` and `contact:user.base:readonly`, and only of those in its range of contacts data; for anybody else the end of their ID stands there instead.
+
 ## Coding agents
 
-Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: open “About this room” at the top. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It stays for good, and begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.
+Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: the icon at the top right opens the side pane, and “Invite” is under Details. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It stays for good, and begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.
+
+You choose its model, how hard it thinks and whether it asks first when you open the room, and later under Details in the side pane. What you change there applies from its next turn on, not to the one that is running. The line over the box you write in says what is being done just now, and the button there stops everybody in the room.
+
+The side pane also shows what it works on, only to be read:
+
+- **Changes** compares the directory with where its branch left the default branch: what is committed, what is not, and new files. If the repository has several worktrees, you can switch between them. Files it edited elsewhere are listed below. The files at the head of each turn lead here, and from a file you get to the step that changed it. Where there is no Git repository, you find its edits here instead.
+- **Files** has everything in the directory. A web page is shown as text, and runs only when you ask for it. It is then shut in: it reaches nothing of Letterati and loads nothing from the internet, so what it needs has to be in the one file. Whoever wrote it may still get hold of what you type into it, so type no password there.
+
+Both are read again after each turn. Press the number of a line to quote that line in your message. While the machine is stopped or not connected, its files cannot be read, and looking at them does not start it.
 
 An agent can bring one too, into a new room or the one you are talking in. If the agent has a Space to itself, the coding agent can work there as well. It asks nobody then, since all there is the agent's own, except where the program does not allow that. It works only while that agent is in the room and has the Space to itself. The agent can install the program by itself, but you have to sign in.
 

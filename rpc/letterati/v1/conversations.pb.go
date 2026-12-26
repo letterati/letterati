@@ -137,12 +137,16 @@ type SayRequest struct {
 	// The IANA name of the zone it is written in.
 	TimeZone string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	// The agents and coding agents it is for, by their ids: only they hear it
-	// now. When it names none, it is for whom Room.hears says. Those that are not
+	// now. When it names none, it is for whom Room.recipient says. Those that are not
 	// there are left out; it fails when none of them is.
 	To []string `protobuf:"bytes,5,rep,name=to,proto3" json:"to,omitempty"`
 	// The files that go along, by the ids they were given when they were uploaded.
 	// With some, the text may be empty.
-	FileIds       []string `protobuf:"bytes,6,rep,name=file_ids,json=fileIds,proto3" json:"file_ids,omitempty"`
+	FileIds []string `protobuf:"bytes,6,rep,name=file_ids,json=fileIds,proto3" json:"file_ids,omitempty"`
+	// It is for everybody in the room. Nobody is named then.
+	ToAll bool `protobuf:"varint,7,opt,name=to_all,json=toAll,proto3" json:"to_all,omitempty"`
+	// The line of a file that it is about. There have to be words or files as well.
+	Quote         *Quote `protobuf:"bytes,8,opt,name=quote,proto3" json:"quote,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -215,6 +219,20 @@ func (x *SayRequest) GetTo() []string {
 func (x *SayRequest) GetFileIds() []string {
 	if x != nil {
 		return x.FileIds
+	}
+	return nil
+}
+
+func (x *SayRequest) GetToAll() bool {
+	if x != nil {
+		return x.ToAll
+	}
+	return false
+}
+
+func (x *SayRequest) GetQuote() *Quote {
+	if x != nil {
+		return x.Quote
 	}
 	return nil
 }
@@ -343,6 +361,78 @@ func (*MarkReadResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{5}
 }
 
+// Quote is a line of a file where a coding agent works, as the user saw it.
+type Quote struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// From the coding agent's directory if it is below it, or else absolute.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Line int32  `protobuf:"varint,2,opt,name=line,proto3" json:"line,omitempty"`
+	// What is on the line; its beginning when it is long.
+	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// The line was in the file before it was changed, and line counts there.
+	Removed       bool `protobuf:"varint,4,opt,name=removed,proto3" json:"removed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Quote) Reset() {
+	*x = Quote{}
+	mi := &file_letterati_v1_conversations_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Quote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Quote) ProtoMessage() {}
+
+func (x *Quote) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_conversations_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Quote.ProtoReflect.Descriptor instead.
+func (*Quote) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Quote) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *Quote) GetLine() int32 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
+func (x *Quote) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *Quote) GetRemoved() bool {
+	if x != nil {
+		return x.Removed
+	}
+	return false
+}
+
 // File is one that is part of a message. It is served at /files/ and its id.
 type File struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -367,7 +457,7 @@ type File struct {
 
 func (x *File) Reset() {
 	*x = File{}
-	mi := &file_letterati_v1_conversations_proto_msgTypes[6]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -379,7 +469,7 @@ func (x *File) String() string {
 func (*File) ProtoMessage() {}
 
 func (x *File) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_conversations_proto_msgTypes[6]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -392,7 +482,7 @@ func (x *File) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use File.ProtoReflect.Descriptor instead.
 func (*File) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{6}
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *File) GetId() string {
@@ -463,7 +553,7 @@ type Heard struct {
 
 func (x *Heard) Reset() {
 	*x = Heard{}
-	mi := &file_letterati_v1_conversations_proto_msgTypes[7]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -475,7 +565,7 @@ func (x *Heard) String() string {
 func (*Heard) ProtoMessage() {}
 
 func (x *Heard) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_conversations_proto_msgTypes[7]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -488,7 +578,7 @@ func (x *Heard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heard.ProtoReflect.Descriptor instead.
 func (*Heard) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{7}
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Heard) GetText() string {
@@ -501,7 +591,8 @@ func (x *Heard) GetText() string {
 type Message struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	// The agents and coding agents it names, by their ids.
+	// The agents and coding agents it is for, by their ids. The user's words have none
+	// where only one was there to hear them.
 	To []string `protobuf:"bytes,2,rep,name=to,proto3" json:"to,omitempty"`
 	// Whether it names the user.
 	ToUser bool `protobuf:"varint,3,opt,name=to_user,json=toUser,proto3" json:"to_user,omitempty"`
@@ -510,15 +601,26 @@ type Message struct {
 	// The messaging platform the user wrote it on, or that it is sent to as well
 	// when an agent said it, by its name; empty for the web alone. Whether it
 	// arrived there IMService.ListUndelivered tells.
-	Via           string  `protobuf:"bytes,5,opt,name=via,proto3" json:"via,omitempty"`
-	Files         []*File `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
+	Via   string  `protobuf:"bytes,5,opt,name=via,proto3" json:"via,omitempty"`
+	Files []*File `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
+	// This and the next two are only in private chats. A whisper is between the user and the agent, and
+	// the external person does not see it.
+	Whisper bool `protobuf:"varint,7,opt,name=whisper,proto3" json:"whisper,omitempty"`
+	// Files that came along and were not fetched, and whether it was something that is
+	// neither words nor a file.
+	Named   []*NamedFile `protobuf:"bytes,8,rep,name=named,proto3" json:"named,omitempty"`
+	Unshown bool         `protobuf:"varint,9,opt,name=unshown,proto3" json:"unshown,omitempty"`
+	// Whether the user said it to everybody in a room with several.
+	ToAll bool `protobuf:"varint,10,opt,name=to_all,json=toAll,proto3" json:"to_all,omitempty"`
+	// The line of a file that it is about.
+	Quote         *Quote `protobuf:"bytes,11,opt,name=quote,proto3" json:"quote,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Message) Reset() {
 	*x = Message{}
-	mi := &file_letterati_v1_conversations_proto_msgTypes[8]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -530,7 +632,7 @@ func (x *Message) String() string {
 func (*Message) ProtoMessage() {}
 
 func (x *Message) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_conversations_proto_msgTypes[8]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -543,7 +645,7 @@ func (x *Message) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Message.ProtoReflect.Descriptor instead.
 func (*Message) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{8}
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Message) GetText() string {
@@ -588,6 +690,94 @@ func (x *Message) GetFiles() []*File {
 	return nil
 }
 
+func (x *Message) GetWhisper() bool {
+	if x != nil {
+		return x.Whisper
+	}
+	return false
+}
+
+func (x *Message) GetNamed() []*NamedFile {
+	if x != nil {
+		return x.Named
+	}
+	return nil
+}
+
+func (x *Message) GetUnshown() bool {
+	if x != nil {
+		return x.Unshown
+	}
+	return false
+}
+
+func (x *Message) GetToAll() bool {
+	if x != nil {
+		return x.ToAll
+	}
+	return false
+}
+
+func (x *Message) GetQuote() *Quote {
+	if x != nil {
+		return x.Quote
+	}
+	return nil
+}
+
+// NamedFile is one of which nothing is known but its name, if it has one.
+type NamedFile struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Voice         bool                   `protobuf:"varint,2,opt,name=voice,proto3" json:"voice,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NamedFile) Reset() {
+	*x = NamedFile{}
+	mi := &file_letterati_v1_conversations_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NamedFile) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NamedFile) ProtoMessage() {}
+
+func (x *NamedFile) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_conversations_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NamedFile.ProtoReflect.Descriptor instead.
+func (*NamedFile) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *NamedFile) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *NamedFile) GetVoice() bool {
+	if x != nil {
+		return x.Voice
+	}
+	return false
+}
+
 // Pass is what an agent tells itself from one of its conversations in another.
 type Pass struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -601,7 +791,7 @@ type Pass struct {
 
 func (x *Pass) Reset() {
 	*x = Pass{}
-	mi := &file_letterati_v1_conversations_proto_msgTypes[9]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -613,7 +803,7 @@ func (x *Pass) String() string {
 func (*Pass) ProtoMessage() {}
 
 func (x *Pass) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_conversations_proto_msgTypes[9]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -626,7 +816,7 @@ func (x *Pass) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pass.ProtoReflect.Descriptor instead.
 func (*Pass) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{9}
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Pass) GetText() string {
@@ -656,7 +846,7 @@ type Named struct {
 
 func (x *Named) Reset() {
 	*x = Named{}
-	mi := &file_letterati_v1_conversations_proto_msgTypes[10]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -668,7 +858,7 @@ func (x *Named) String() string {
 func (*Named) ProtoMessage() {}
 
 func (x *Named) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_conversations_proto_msgTypes[10]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -681,7 +871,7 @@ func (x *Named) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Named.ProtoReflect.Descriptor instead.
 func (*Named) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{10}
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Named) GetAgentId() string {
@@ -708,7 +898,8 @@ func (x *Named) GetTo() string {
 type Event struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The agent or the coding agent it is by; empty when it is by the user.
+	// The agent or the coding agent it is by, or in a private chat the external person; empty
+	// when it is by the user.
 	AgentId string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	At      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
 	// The IANA name of the zone it happened in; empty when that is unknown.
@@ -727,7 +918,9 @@ type Event struct {
 	//	*Event_Removed
 	//	*Event_Renamed
 	//	*Event_Stopped
+	//	*Event_Blocked
 	//	*Event_Pass
+	//	*Event_Nudged
 	Body isEvent_Body `protobuf_oneof:"body"`
 	// What the page that sent it gave as its id; empty when it is not a message
 	// from the user.
@@ -739,7 +932,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_letterati_v1_conversations_proto_msgTypes[11]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -751,7 +944,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_conversations_proto_msgTypes[11]
+	mi := &file_letterati_v1_conversations_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -764,7 +957,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{11}
+	return file_letterati_v1_conversations_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Event) GetId() int64 {
@@ -910,6 +1103,15 @@ func (x *Event) GetStopped() bool {
 	return false
 }
 
+func (x *Event) GetBlocked() bool {
+	if x != nil {
+		if x, ok := x.Body.(*Event_Blocked); ok {
+			return x.Blocked
+		}
+	}
+	return false
+}
+
 func (x *Event) GetPass() *Pass {
 	if x != nil {
 		if x, ok := x.Body.(*Event_Pass); ok {
@@ -917,6 +1119,15 @@ func (x *Event) GetPass() *Pass {
 		}
 	}
 	return nil
+}
+
+func (x *Event) GetNudged() string {
+	if x != nil {
+		if x, ok := x.Body.(*Event_Nudged); ok {
+			return x.Nudged
+		}
+	}
+	return ""
 }
 
 func (x *Event) GetSentId() string {
@@ -994,8 +1205,18 @@ type Event_Stopped struct {
 	Stopped bool `protobuf:"varint,12,opt,name=stopped,proto3,oneof"`
 }
 
+type Event_Blocked struct {
+	// The user blocked the external person in a private chat; always true.
+	Blocked bool `protobuf:"varint,20,opt,name=blocked,proto3,oneof"`
+}
+
 type Event_Pass struct {
 	Pass *Pass `protobuf:"bytes,13,opt,name=pass,proto3,oneof"`
+}
+
+type Event_Nudged struct {
+	// The agent or the coding agent the user nudged, without a word.
+	Nudged string `protobuf:"bytes,21,opt,name=nudged,proto3,oneof"`
 }
 
 func (*Event_Letter) isEvent_Body() {}
@@ -1022,7 +1243,11 @@ func (*Event_Renamed) isEvent_Body() {}
 
 func (*Event_Stopped) isEvent_Body() {}
 
+func (*Event_Blocked) isEvent_Body() {}
+
 func (*Event_Pass) isEvent_Body() {}
+
+func (*Event_Nudged) isEvent_Body() {}
 
 var File_letterati_v1_conversations_proto protoreflect.FileDescriptor
 
@@ -1034,7 +1259,7 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x06before\x18\x02 \x01(\x03R\x06before\"U\n" +
 	"\x12ListEventsResponse\x12+\n" +
 	"\x06events\x18\x01 \x03(\v2\x13.letterati.v1.EventR\x06events\x12\x12\n" +
-	"\x04more\x18\x02 \x01(\bR\x04more\"\xa1\x01\n" +
+	"\x04more\x18\x02 \x01(\bR\x04more\"\xe3\x01\n" +
 	"\n" +
 	"SayRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x0e\n" +
@@ -1042,12 +1267,19 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x1b\n" +
 	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\x12\x0e\n" +
 	"\x02to\x18\x05 \x03(\tR\x02to\x12\x19\n" +
-	"\bfile_ids\x18\x06 \x03(\tR\afileIds\"\r\n" +
+	"\bfile_ids\x18\x06 \x03(\tR\afileIds\x12\x15\n" +
+	"\x06to_all\x18\a \x01(\bR\x05toAll\x12)\n" +
+	"\x05quote\x18\b \x01(\v2\x13.letterati.v1.QuoteR\x05quote\"\r\n" +
 	"\vSayResponse\"U\n" +
 	"\x0fMarkReadRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\x03R\aeventId\"\x12\n" +
-	"\x10MarkReadResponse\"\xac\x01\n" +
+	"\x10MarkReadResponse\"]\n" +
+	"\x05Quote\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04line\x18\x02 \x01(\x05R\x04line\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x18\n" +
+	"\aremoved\x18\x04 \x01(\bR\aremoved\"\xac\x01\n" +
 	"\x04File\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -1058,21 +1290,30 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x05small\x18\a \x01(\bR\x05small\x12\x14\n" +
 	"\x05voice\x18\b \x01(\tR\x05voice\"\x1b\n" +
 	"\x05Heard\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\x9b\x01\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\xc0\x02\n" +
 	"\aMessage\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x0e\n" +
 	"\x02to\x18\x02 \x03(\tR\x02to\x12\x17\n" +
 	"\ato_user\x18\x03 \x01(\bR\x06toUser\x12\x17\n" +
 	"\aturn_id\x18\x04 \x01(\tR\x06turnId\x12\x10\n" +
 	"\x03via\x18\x05 \x01(\tR\x03via\x12(\n" +
-	"\x05files\x18\x06 \x03(\v2\x12.letterati.v1.FileR\x05files\"3\n" +
+	"\x05files\x18\x06 \x03(\v2\x12.letterati.v1.FileR\x05files\x12\x18\n" +
+	"\awhisper\x18\a \x01(\bR\awhisper\x12-\n" +
+	"\x05named\x18\b \x03(\v2\x17.letterati.v1.NamedFileR\x05named\x12\x18\n" +
+	"\aunshown\x18\t \x01(\bR\aunshown\x12\x15\n" +
+	"\x06to_all\x18\n" +
+	" \x01(\bR\x05toAll\x12)\n" +
+	"\x05quote\x18\v \x01(\v2\x13.letterati.v1.QuoteR\x05quote\"5\n" +
+	"\tNamedFile\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05voice\x18\x02 \x01(\bR\x05voice\"3\n" +
 	"\x04Pass\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x17\n" +
 	"\ato_main\x18\x02 \x01(\bR\x06toMain\"F\n" +
 	"\x05Named\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\x03 \x01(\tR\x02to\"\x85\x05\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\"\xbb\x05\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12*\n" +
@@ -1090,8 +1331,10 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\aremoved\x18\n" +
 	" \x01(\tH\x00R\aremoved\x12\x1a\n" +
 	"\arenamed\x18\v \x01(\tH\x00R\arenamed\x12\x1a\n" +
-	"\astopped\x18\f \x01(\bH\x00R\astopped\x12(\n" +
-	"\x04pass\x18\r \x01(\v2\x12.letterati.v1.PassH\x00R\x04pass\x12\x17\n" +
+	"\astopped\x18\f \x01(\bH\x00R\astopped\x12\x1a\n" +
+	"\ablocked\x18\x14 \x01(\bH\x00R\ablocked\x12(\n" +
+	"\x04pass\x18\r \x01(\v2\x12.letterati.v1.PassH\x00R\x04pass\x12\x18\n" +
+	"\x06nudged\x18\x15 \x01(\tH\x00R\x06nudged\x12\x17\n" +
 	"\asent_id\x18\a \x01(\tR\x06sentId\x12'\n" +
 	"\x0fconversation_id\x18\b \x01(\tR\x0econversationIdB\x06\n" +
 	"\x04body2\xed\x01\n" +
@@ -1114,7 +1357,7 @@ func file_letterati_v1_conversations_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_conversations_proto_rawDescData
 }
 
-var file_letterati_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_letterati_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_letterati_v1_conversations_proto_goTypes = []any{
 	(*ListEventsRequest)(nil),     // 0: letterati.v1.ListEventsRequest
 	(*ListEventsResponse)(nil),    // 1: letterati.v1.ListEventsResponse
@@ -1122,35 +1365,40 @@ var file_letterati_v1_conversations_proto_goTypes = []any{
 	(*SayResponse)(nil),           // 3: letterati.v1.SayResponse
 	(*MarkReadRequest)(nil),       // 4: letterati.v1.MarkReadRequest
 	(*MarkReadResponse)(nil),      // 5: letterati.v1.MarkReadResponse
-	(*File)(nil),                  // 6: letterati.v1.File
-	(*Heard)(nil),                 // 7: letterati.v1.Heard
-	(*Message)(nil),               // 8: letterati.v1.Message
-	(*Pass)(nil),                  // 9: letterati.v1.Pass
-	(*Named)(nil),                 // 10: letterati.v1.Named
-	(*Event)(nil),                 // 11: letterati.v1.Event
-	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
-	(*Letter)(nil),                // 13: letterati.v1.Letter
+	(*Quote)(nil),                 // 6: letterati.v1.Quote
+	(*File)(nil),                  // 7: letterati.v1.File
+	(*Heard)(nil),                 // 8: letterati.v1.Heard
+	(*Message)(nil),               // 9: letterati.v1.Message
+	(*NamedFile)(nil),             // 10: letterati.v1.NamedFile
+	(*Pass)(nil),                  // 11: letterati.v1.Pass
+	(*Named)(nil),                 // 12: letterati.v1.Named
+	(*Event)(nil),                 // 13: letterati.v1.Event
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*Letter)(nil),                // 15: letterati.v1.Letter
 }
 var file_letterati_v1_conversations_proto_depIdxs = []int32{
-	11, // 0: letterati.v1.ListEventsResponse.events:type_name -> letterati.v1.Event
-	6,  // 1: letterati.v1.Message.files:type_name -> letterati.v1.File
-	12, // 2: letterati.v1.Event.at:type_name -> google.protobuf.Timestamp
-	13, // 3: letterati.v1.Event.letter:type_name -> letterati.v1.Letter
-	8,  // 4: letterati.v1.Event.message:type_name -> letterati.v1.Message
-	12, // 5: letterati.v1.Event.daily:type_name -> google.protobuf.Timestamp
-	10, // 6: letterati.v1.Event.named:type_name -> letterati.v1.Named
-	9,  // 7: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
-	0,  // 8: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
-	2,  // 9: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
-	4,  // 10: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
-	1,  // 11: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
-	3,  // 12: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
-	5,  // 13: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
-	11, // [11:14] is the sub-list for method output_type
-	8,  // [8:11] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	13, // 0: letterati.v1.ListEventsResponse.events:type_name -> letterati.v1.Event
+	6,  // 1: letterati.v1.SayRequest.quote:type_name -> letterati.v1.Quote
+	7,  // 2: letterati.v1.Message.files:type_name -> letterati.v1.File
+	10, // 3: letterati.v1.Message.named:type_name -> letterati.v1.NamedFile
+	6,  // 4: letterati.v1.Message.quote:type_name -> letterati.v1.Quote
+	14, // 5: letterati.v1.Event.at:type_name -> google.protobuf.Timestamp
+	15, // 6: letterati.v1.Event.letter:type_name -> letterati.v1.Letter
+	9,  // 7: letterati.v1.Event.message:type_name -> letterati.v1.Message
+	14, // 8: letterati.v1.Event.daily:type_name -> google.protobuf.Timestamp
+	12, // 9: letterati.v1.Event.named:type_name -> letterati.v1.Named
+	11, // 10: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
+	0,  // 11: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
+	2,  // 12: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
+	4,  // 13: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
+	1,  // 14: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
+	3,  // 15: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
+	5,  // 16: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
+	14, // [14:17] is the sub-list for method output_type
+	11, // [11:14] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_conversations_proto_init() }
@@ -1159,7 +1407,7 @@ func file_letterati_v1_conversations_proto_init() {
 		return
 	}
 	file_letterati_v1_agents_proto_init()
-	file_letterati_v1_conversations_proto_msgTypes[11].OneofWrappers = []any{
+	file_letterati_v1_conversations_proto_msgTypes[13].OneofWrappers = []any{
 		(*Event_Letter)(nil),
 		(*Event_Message)(nil),
 		(*Event_Daily)(nil),
@@ -1172,7 +1420,9 @@ func file_letterati_v1_conversations_proto_init() {
 		(*Event_Removed)(nil),
 		(*Event_Renamed)(nil),
 		(*Event_Stopped)(nil),
+		(*Event_Blocked)(nil),
 		(*Event_Pass)(nil),
+		(*Event_Nudged)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1180,7 +1430,7 @@ func file_letterati_v1_conversations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_conversations_proto_rawDesc), len(file_letterati_v1_conversations_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -26,6 +26,7 @@ const waiting: Sent = {
   text: "And?",
   files: [],
   to: [],
+  toAll: false,
   at: 5,
   failed: false,
 }
@@ -53,6 +54,27 @@ test("an agent’s words in a row belong together, and the user’s stand alone"
     ["And?", true, false, true],
   ])
   expect(all[2]!.key).toBe("sent-4")
+})
+
+const by = (id: number, value: object) =>
+  create(EventSchema, { id: BigInt(id), agentId: "f", body: { case: "message", value } } as Event)
+
+test("whispers are apart from what everybody hears, and what is not here is named", () => {
+  const all = lines(
+    [
+      by(1, { text: "Hello.", via: "Telegram" }),
+      by(2, { text: "Who is that?", whisper: true }),
+      by(3, { text: "", named: [{ name: "plan.pdf" }, { name: "", voice: true }] }),
+      by(4, { text: "", unshown: true }),
+    ],
+    [],
+  )
+  expect(all.map((l) => [l.text, l.whisper, l.follows, l.lacks.length])).toEqual([
+    ["Hello.", false, false, 0],
+    ["Who is that?", true, false, 0],
+    ["", false, false, 2],
+    ["", false, true, 1],
+  ])
 })
 
 test("in a room each speaker begins anew, and so do words for somebody else", () => {
@@ -114,10 +136,10 @@ test("words that went to a messaging platform begin anew, so that it stands besi
 
 test("what an earlier page sent counts as failed", () => {
   const old = { id: "x", conversationId: "c", text: "And?", at: 5, failed: false }
-  const kept = { ...old, to: ["v", 3], files: [picture, { id: "q" }] }
+  const kept = { ...old, to: ["v", 3], toAll: true, files: [picture, { id: "q" }] }
   expect(readOutbox(JSON.stringify([old, kept, { id: 3 }, null]))).toEqual([
-    { ...old, to: [], files: [], failed: true },
-    { ...old, to: ["v"], files: [picture], failed: true },
+    { ...old, to: [], toAll: false, files: [], failed: true },
+    { ...old, to: ["v"], toAll: true, files: [picture], failed: true },
   ])
   for (const bad of [null, "", "{", "{}", "null"]) expect(readOutbox(bad)).toEqual([])
 })

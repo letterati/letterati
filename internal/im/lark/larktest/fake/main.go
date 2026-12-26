@@ -30,6 +30,10 @@ func main() {
 	})
 	control.HandleFunc("POST /control/say", func(_ http.ResponseWriter, r *http.Request) { s.Say(r.FormValue("state")) })
 	control.HandleFunc("POST /control/write", func(_ http.ResponseWriter, r *http.Request) { latest.Write(r.FormValue("text")) })
+	control.HandleFunc("POST /control/external", func(_ http.ResponseWriter, r *http.Request) {
+		latest.Knows()
+		latest.WriteAs(r.FormValue("id"), r.FormValue("name"), r.FormValue("text"))
+	})
 	control.HandleFunc("GET /control/sent", func(w http.ResponseWriter, _ *http.Request) {
 		texts := []string{}
 		for _, m := range latest.Sent() {

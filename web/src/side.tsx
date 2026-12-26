@@ -175,15 +175,19 @@ function State({
       ) : (
         stuck && <span className="caption shrink-0 text-stuck">{m.nav_stuck()}</span>
       )}
-      {unread > 0 && (
-        <span className="caption min-w-4.5 shrink-0 rounded-full bg-primary px-1 py-px text-center font-semibold text-primary-foreground tabular-nums">
-          <span aria-hidden>{unread}</span>
-          <span className="sr-only">{m.nav_unread({ count: unread })}</span>
-        </span>
-      )}
+      <Unread count={unread} />
     </>
   )
 }
+
+/** How much was said that the user has not read, if anything. */
+export const Unread = ({ count }: { count: number }) =>
+  count > 0 && (
+    <span className="caption min-w-4.5 shrink-0 rounded-full bg-primary px-1 py-px text-center font-semibold text-primary-foreground tabular-nums">
+      <span aria-hidden>{count}</span>
+      <span className="sr-only">{m.nav_unread({ count })}</span>
+    </span>
+  )
 
 export const Side = () => (
   <SideOf

@@ -63,19 +63,30 @@ const (
 	typeYesOrNull    = `["boolean","null"]`
 )
 
-// definitions are the tools. The text with a tool's name describes it, and
-// the one with its name and a parameter's describes that.
-func (w *wake) definitions() []llm.Tool {
-	tool := func(name string, params ...param) llm.Tool {
-		var props, names []string
-		for _, p := range params {
-			described, _ := json.Marshal(w.voice.Say(name + "_" + p.name)) // a string always encodes
-			props = append(props, fmt.Sprintf(`%q:{"type":%s,"description":%s}`, p.name, p.kind, described))
-			names = append(names, strconv.Quote(p.name))
-		}
-		return llm.Tool{Name: name, Description: w.voice.Say(name), Parameters: json.RawMessage(
-			`{"type":"object","properties":{` + strings.Join(props, ",") + `},"required":[` + strings.Join(names, ",") + `],"additionalProperties":false}`)}
+var reminderParams = []param{
+	{"action", `"string","enum":["set","list","cancel"]`}, {"time", typeTextOrNull}, {"text", typeTextOrNull},
+	{"repeat", typeTextOrNull}, {"until", typeTextOrNull}, {"time_zone", typeTextOrNull}, {"number", typeNumberOrNull},
+}
+
+// tool is one of the tools. The text with its name describes it, and the one with its
+// name and a parameter's describes that.
+func (w *wake) tool(name string, params ...param) llm.Tool {
+	var props, names []string
+	for _, p := range params {
+		described, _ := json.Marshal(w.voice.Say(name + "_" + p.name)) // a string always encodes
+		props = append(props, fmt.Sprintf(`%q:{"type":%s,"description":%s}`, p.name, p.kind, described))
+		names = append(names, strconv.Quote(p.name))
 	}
+	return llm.Tool{Name: name, Description: w.voice.Say(name), Parameters: json.RawMessage(
+		`{"type":"object","properties":{` + strings.Join(props, ",") + `},"required":[` + strings.Join(names, ",") + `],"additionalProperties":false}`)}
+}
+
+// definitions are the tools.
+func (w *wake) definitions() []llm.Tool {
+	if w.agent.Private {
+		return w.privateTools()
+	}
+	tool := w.tool
 	inSpace := func(name string, params ...param) llm.Tool {
 		return tool(name, append(params, param{"space", typeTextOrNull})...)
 	}
@@ -97,10 +108,14 @@ func (w *wake) definitions() []llm.Tool {
 		}
 	}
 	view := tool(toolViewPicture, param{"number", typeNumber})
-	read := tool(toolReadMemory, param{"name", typeTextOrNull}, param{"start_line", typeNumberOrNull})
+	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
+	var listing []param
+	if w.voice.Outside {
+		reading, listing = append(reading, param{"about", typeTextOrNull}), []param{{"refused", typeYesOrNull}}
+	}
+	read := tool(toolReadMemory, reading...)
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
-	remind := tool(toolReminder, param{"action", `"string","enum":["set","list","cancel"]`}, param{"time", typeTextOrNull}, param{"text", typeTextOrNull},
-		param{"repeat", typeTextOrNull}, param{"until", typeTextOrNull}, param{"time_zone", typeTextOrNull}, param{"number", typeNumberOrNull})
+	remind := tool(toolReminder, reminderParams...)
 	if w.voice.Search {
 		there = append([]llm.Tool{tool(toolWebSearch, param{"question", typeText})}, there...)
 	}
@@ -132,8 +147,8 @@ func (w *wake) definitions() []llm.Tool {
 	if len(w.voice.Others) > 0 || w.voice.Coders {
 		tools = append(tools, tool(toolOpenRoom, append([]param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}, coding...)...))
 	}
-	if w.voice.Rooms {
-		tools = append(tools, tool(toolListRooms), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
+	if w.voice.Rooms || w.voice.Outside {
+		tools = append(tools, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
 			tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
 	}
 	return append(tools, there...)
@@ -142,8 +157,12 @@ func (w *wake) definitions() []llm.Tool {
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
 // Space, or fetched from one, is different (space.go), what has to be asked there
-// (coding.go), and what is searched on the web (search.go).
+// (coding.go), and what is searched on the web (search.go). What is called in a private
+// chat never comes past the first line (private.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
+	if w.agent.Private {
+		return w.actPrivate(step, i, c)
+	}
 	if spacetools.Is(c.Name) && w.offered(c.Name) && c.Raw == "" {
 		return w.actInSpace(step, i, c)
 	}
@@ -225,6 +244,9 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Until  string          `json:"until"`
 		Zone   string          `json:"time_zone"`
 		Number int32           `json:"number"`
+		// Of what concerns private chats.
+		About   string `json:"about"`
+		Refused bool   `json:"refused"`
 	}
 	no := func(why string) (string, bool, error) { return w.voice.Say(why), false, nil }
 	remembered := func(r memory.Result, err error) (string, bool, error) {
@@ -320,7 +342,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		return told(call.Pass(w.ctx, tx, args.Room, text))
 	case toolListRooms:
-		return told(call.List(w.ctx, tx))
+		return told(call.List(w.ctx, tx, args.Refused))
 	case toolRoomHistory:
 		return w.history(tx, call, args.Room, args.Turn, args.Before)
 	case toolInvite:
@@ -332,18 +354,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		return w.voice.Reminder(res), !res.Refused, nil
 	case toolViewPicture:
-		f, err := w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number))
-		if errors.Is(err, files.ErrNone) {
-			return w.voice.File("file_unknown", events.File{Number: int64(args.Number)}), false, nil
-		}
-		if err != nil {
-			return "", false, err
-		}
-		if f.Copy == "" {
-			return w.voice.File("picture_none", f), false, nil
-		}
-		w.pictures = []events.File{f}
-		return w.voice.File("picture_shown", f), true, nil
+		return w.picture(w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number)))
 	case toolChooseColor:
 		hue, err := args.Hue.Int64()
 		if err != nil || hue < 0 || hue > 359 {
@@ -359,6 +370,16 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolEditMemory:
 		return remembered(memory.Edit(w.ctx, tx, memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: args.Name, Old: args.Old, New: args.New}))
 	case toolReadMemory:
+		if w.voice.Outside && strings.TrimSpace(args.About) != "" {
+			on, res, err := rooms.FindPrivate(w.ctx, tx, w.agent.ID, args.About)
+			if err != nil {
+				return "", false, err
+			}
+			if res != nil {
+				return told(*res, nil)
+			}
+			return remembered(memory.ReadNotes(w.ctx, tx, w.agent.ID, on.PersonID, on.Conversation.Topic, args.Start))
+		}
 		return remembered(memory.Read(w.ctx, tx, w.agent.ID, args.Name, args.Start))
 	case toolSearchPast:
 		var to string
@@ -368,4 +389,19 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return remembered(memory.Search{Agent: w.agent.ID, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
 	}
 	return no("unknown_tool")
+}
+
+// picture shows the agent a file that it asked for by its number.
+func (w *wake) picture(f events.File, err error) (string, bool, error) {
+	if errors.Is(err, files.ErrNone) {
+		return w.voice.File("file_unknown", f), false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if f.Copy == "" {
+		return w.voice.File("picture_none", f), false, nil
+	}
+	w.pictures = []events.File{f}
+	return w.voice.File("picture_shown", f), true, nil
 }

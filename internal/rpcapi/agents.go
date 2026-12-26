@@ -32,6 +32,9 @@ func (o Options) agent(a agents.Agent, own []llm.Target) *letterativ1.Agent {
 	if a.Model != nil {
 		out.Model = &letterativ1.ChatModel{Provider: a.Model.Provider, Model: a.Model.Model}
 	}
+	if a.Outside != nil {
+		out.OutsideModel = &letterativ1.ChatModel{Provider: a.Outside.Provider, Model: a.Outside.Model}
+	}
 	if a.Hue != nil {
 		hue := int32(*a.Hue) //nolint:gosec // 0 to 359
 		out.Hue = &hue
@@ -112,7 +115,11 @@ func (s *agentService) SetModel(ctx context.Context, req *connect.Request[letter
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	if err := s.Models.SetOwn(ctx, id, models.Chat, target(req.Msg.GetModel())); err != nil {
+	usage := models.Chat
+	if req.Msg.GetOutside() {
+		usage = models.Outside
+	}
+	if err := s.Models.SetOwn(ctx, id, usage, target(req.Msg.GetModel())); err != nil {
 		return nil, modelError(err)
 	}
 	s.Bell.Ring()
@@ -277,7 +284,11 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Agents.Say(ctx, agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to, Files: files}); err != nil {
+	said := agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to, All: req.Msg.GetToAll(), Files: files}
+	if q := req.Msg.GetQuote(); q != nil {
+		said.Quote = &events.Quote{Path: q.GetPath(), Line: int(q.GetLine()), Text: q.GetText(), Removed: q.GetRemoved()}
+	}
+	if err := s.Agents.Say(ctx, said); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SayResponse{}), nil
@@ -344,6 +355,14 @@ func isAgent(list []agents.Agent, person uuid.UUID) bool {
 	return slices.ContainsFunc(list, func(a agents.Agent) bool { return a.ID == person })
 }
 
+func namedFiles(of []events.NamedFile) []*letterativ1.NamedFile {
+	var out []*letterativ1.NamedFile
+	for _, f := range of {
+		out = append(out, &letterativ1.NamedFile{Name: f.Name, Voice: f.Voice})
+	}
+	return out
+}
+
 func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, error) {
 	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String()}
 	if !e.ByUser && e.Author != uuid.Nil {
@@ -361,7 +380,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		said := &letterativ1.Message{Text: m.Text}
+		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Quote: quote(m.Quote), Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown}
 		for _, f := range m.Files {
 			said.Files = append(said.Files, file(f))
 		}
@@ -395,6 +414,10 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		} else {
 			out.Body = &letterativ1.Event_Removed{Removed: who}
 		}
+	case events.KindNudge:
+		var m events.Member
+		err = e.Decode(&m)
+		out.Body = &letterativ1.Event_Nudged{Nudged: agentOf[m.Member]}
 	case events.KindRenamed:
 		var r events.Renamed
 		err = e.Decode(&r)
@@ -420,7 +443,11 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		err = e.Decode(&m)
 		out.Body = &letterativ1.Event_Met{Met: m.Agent.String()}
 	case events.KindStopped:
-		out.Body = &letterativ1.Event_Stopped{Stopped: true}
+		var s events.Stopped
+		err = e.Decode(&s)
+		if out.Body = (&letterativ1.Event_Stopped{Stopped: true}); s.Blocked {
+			out.Body = &letterativ1.Event_Blocked{Blocked: true}
+		}
 	}
 	return out, err
 }

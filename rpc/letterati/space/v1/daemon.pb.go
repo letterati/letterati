@@ -149,6 +149,61 @@ func (FileKind) EnumDescriptor() ([]byte, []int) {
 	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{1}
 }
 
+type Change_Kind int32
+
+const (
+	Change_KIND_UNSPECIFIED Change_Kind = 0
+	Change_KIND_ADD         Change_Kind = 1
+	Change_KIND_CHANGE      Change_Kind = 2
+	Change_KIND_DELETE      Change_Kind = 3
+	Change_KIND_RENAME      Change_Kind = 4
+)
+
+// Enum value maps for Change_Kind.
+var (
+	Change_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "KIND_ADD",
+		2: "KIND_CHANGE",
+		3: "KIND_DELETE",
+		4: "KIND_RENAME",
+	}
+	Change_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"KIND_ADD":         1,
+		"KIND_CHANGE":      2,
+		"KIND_DELETE":      3,
+		"KIND_RENAME":      4,
+	}
+)
+
+func (x Change_Kind) Enum() *Change_Kind {
+	p := new(Change_Kind)
+	*p = x
+	return p
+}
+
+func (x Change_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Change_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_space_v1_daemon_proto_enumTypes[2].Descriptor()
+}
+
+func (Change_Kind) Type() protoreflect.EnumType {
+	return &file_letterati_space_v1_daemon_proto_enumTypes[2]
+}
+
+func (x Change_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Change_Kind.Descriptor instead.
+func (Change_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{42, 0}
+}
+
 type GetStatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -2245,6 +2300,859 @@ func (*SettleEventResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{35}
 }
 
+// Tree says where in a project to look.
+type Tree struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The directory somebody works in, as the paths of files are.
+	Project string `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	// One of the trees that LookAtProject told of; empty for the first.
+	Path          []byte `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Tree) Reset() {
+	*x = Tree{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Tree) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Tree) ProtoMessage() {}
+
+func (x *Tree) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Tree.ProtoReflect.Descriptor instead.
+func (*Tree) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *Tree) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *Tree) GetPath() []byte {
+	if x != nil {
+		return x.Path
+	}
+	return nil
+}
+
+type LookAtProjectRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LookAtProjectRequest) Reset() {
+	*x = LookAtProjectRequest{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LookAtProjectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LookAtProjectRequest) ProtoMessage() {}
+
+func (x *LookAtProjectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LookAtProjectRequest.ProtoReflect.Descriptor instead.
+func (*LookAtProjectRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *LookAtProjectRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+type LookAtProjectResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where the directory really is.
+	Directory  []byte `protobuf:"bytes,1,opt,name=directory,proto3" json:"directory,omitempty"`
+	Repository bool   `protobuf:"varint,2,opt,name=repository,proto3" json:"repository,omitempty"`
+	// First the directory itself, then its place in the other worktrees, where that is
+	// there. Without a repository it is the directory alone.
+	Trees         []*ProjectTree `protobuf:"bytes,3,rep,name=trees,proto3" json:"trees,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LookAtProjectResponse) Reset() {
+	*x = LookAtProjectResponse{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LookAtProjectResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LookAtProjectResponse) ProtoMessage() {}
+
+func (x *LookAtProjectResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LookAtProjectResponse.ProtoReflect.Descriptor instead.
+func (*LookAtProjectResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *LookAtProjectResponse) GetDirectory() []byte {
+	if x != nil {
+		return x.Directory
+	}
+	return nil
+}
+
+func (x *LookAtProjectResponse) GetRepository() bool {
+	if x != nil {
+		return x.Repository
+	}
+	return false
+}
+
+func (x *LookAtProjectResponse) GetTrees() []*ProjectTree {
+	if x != nil {
+		return x.Trees
+	}
+	return nil
+}
+
+type ProjectTree struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Path  []byte                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Empty when none is checked out.
+	Branch        string `protobuf:"bytes,2,opt,name=branch,proto3" json:"branch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProjectTree) Reset() {
+	*x = ProjectTree{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProjectTree) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProjectTree) ProtoMessage() {}
+
+func (x *ProjectTree) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProjectTree.ProtoReflect.Descriptor instead.
+func (*ProjectTree) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *ProjectTree) GetPath() []byte {
+	if x != nil {
+		return x.Path
+	}
+	return nil
+}
+
+func (x *ProjectTree) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
+}
+
+type ListChangesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tree          *Tree                  `protobuf:"bytes,1,opt,name=tree,proto3" json:"tree,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListChangesRequest) Reset() {
+	*x = ListChangesRequest{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListChangesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListChangesRequest) ProtoMessage() {}
+
+func (x *ListChangesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListChangesRequest.ProtoReflect.Descriptor instead.
+func (*ListChangesRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *ListChangesRequest) GetTree() *Tree {
+	if x != nil {
+		return x.Tree
+	}
+	return nil
+}
+
+type ListChangesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The branch it was compared with. Empty when there is none to compare with:
+	// then only what is not committed is told.
+	Against string    `protobuf:"bytes,1,opt,name=against,proto3" json:"against,omitempty"`
+	Changes []*Change `protobuf:"bytes,2,rep,name=changes,proto3" json:"changes,omitempty"`
+	// There are more than one answer holds.
+	Truncated     bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListChangesResponse) Reset() {
+	*x = ListChangesResponse{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListChangesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListChangesResponse) ProtoMessage() {}
+
+func (x *ListChangesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListChangesResponse.ProtoReflect.Descriptor instead.
+func (*ListChangesResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ListChangesResponse) GetAgainst() string {
+	if x != nil {
+		return x.Against
+	}
+	return ""
+}
+
+func (x *ListChangesResponse) GetChanges() []*Change {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+func (x *ListChangesResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+type Change struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Path  []byte                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// What it was called before, of KIND_RENAME.
+	From    []byte      `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	Kind    Change_Kind `protobuf:"varint,3,opt,name=kind,proto3,enum=letterati.space.v1.Change_Kind" json:"kind,omitempty"`
+	Added   int32       `protobuf:"varint,4,opt,name=added,proto3" json:"added,omitempty"`
+	Removed int32       `protobuf:"varint,5,opt,name=removed,proto3" json:"removed,omitempty"`
+	// It has no lines to count.
+	Binary bool `protobuf:"varint,6,opt,name=binary,proto3" json:"binary,omitempty"`
+	// As git has them, such as 0100644; 0 where there is no file.
+	OldMode       uint32 `protobuf:"varint,7,opt,name=old_mode,json=oldMode,proto3" json:"old_mode,omitempty"`
+	NewMode       uint32 `protobuf:"varint,8,opt,name=new_mode,json=newMode,proto3" json:"new_mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Change) Reset() {
+	*x = Change{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Change) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Change) ProtoMessage() {}
+
+func (x *Change) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Change.ProtoReflect.Descriptor instead.
+func (*Change) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *Change) GetPath() []byte {
+	if x != nil {
+		return x.Path
+	}
+	return nil
+}
+
+func (x *Change) GetFrom() []byte {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *Change) GetKind() Change_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return Change_KIND_UNSPECIFIED
+}
+
+func (x *Change) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
+func (x *Change) GetRemoved() int32 {
+	if x != nil {
+		return x.Removed
+	}
+	return 0
+}
+
+func (x *Change) GetBinary() bool {
+	if x != nil {
+		return x.Binary
+	}
+	return false
+}
+
+func (x *Change) GetOldMode() uint32 {
+	if x != nil {
+		return x.OldMode
+	}
+	return 0
+}
+
+func (x *Change) GetNewMode() uint32 {
+	if x != nil {
+		return x.NewMode
+	}
+	return 0
+}
+
+type GetChangeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tree          *Tree                  `protobuf:"bytes,1,opt,name=tree,proto3" json:"tree,omitempty"`
+	Path          []byte                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	From          []byte                 `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetChangeRequest) Reset() {
+	*x = GetChangeRequest{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetChangeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetChangeRequest) ProtoMessage() {}
+
+func (x *GetChangeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetChangeRequest.ProtoReflect.Descriptor instead.
+func (*GetChangeRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *GetChangeRequest) GetTree() *Tree {
+	if x != nil {
+		return x.Tree
+	}
+	return nil
+}
+
+func (x *GetChangeRequest) GetPath() []byte {
+	if x != nil {
+		return x.Path
+	}
+	return nil
+}
+
+func (x *GetChangeRequest) GetFrom() []byte {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+type GetChangeResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The hunks of a unified diff.
+	Diff          []byte `protobuf:"bytes,1,opt,name=diff,proto3" json:"diff,omitempty"`
+	Truncated     bool   `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetChangeResponse) Reset() {
+	*x = GetChangeResponse{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetChangeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetChangeResponse) ProtoMessage() {}
+
+func (x *GetChangeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetChangeResponse.ProtoReflect.Descriptor instead.
+func (*GetChangeResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *GetChangeResponse) GetDiff() []byte {
+	if x != nil {
+		return x.Diff
+	}
+	return nil
+}
+
+func (x *GetChangeResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+type ListProjectFilesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Tree  *Tree                  `protobuf:"bytes,1,opt,name=tree,proto3" json:"tree,omitempty"`
+	// Empty for the tree itself.
+	Path []byte `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// Also what git ignores.
+	Ignored       bool `protobuf:"varint,3,opt,name=ignored,proto3" json:"ignored,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProjectFilesRequest) Reset() {
+	*x = ListProjectFilesRequest{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectFilesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectFilesRequest) ProtoMessage() {}
+
+func (x *ListProjectFilesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectFilesRequest.ProtoReflect.Descriptor instead.
+func (*ListProjectFilesRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ListProjectFilesRequest) GetTree() *Tree {
+	if x != nil {
+		return x.Tree
+	}
+	return nil
+}
+
+func (x *ListProjectFilesRequest) GetPath() []byte {
+	if x != nil {
+		return x.Path
+	}
+	return nil
+}
+
+func (x *ListProjectFilesRequest) GetIgnored() bool {
+	if x != nil {
+		return x.Ignored
+	}
+	return false
+}
+
+type ListProjectFilesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Files         []*ProjectFile         `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
+	Truncated     bool                   `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProjectFilesResponse) Reset() {
+	*x = ListProjectFilesResponse{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProjectFilesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProjectFilesResponse) ProtoMessage() {}
+
+func (x *ListProjectFilesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProjectFilesResponse.ProtoReflect.Descriptor instead.
+func (*ListProjectFilesResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *ListProjectFilesResponse) GetFiles() []*ProjectFile {
+	if x != nil {
+		return x.Files
+	}
+	return nil
+}
+
+func (x *ListProjectFilesResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+type ProjectFile struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  []byte                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Kind  FileKind               `protobuf:"varint,2,opt,name=kind,proto3,enum=letterati.space.v1.FileKind" json:"kind,omitempty"`
+	Size  int64                  `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	// Where a link says that it leads.
+	Target []byte `protobuf:"bytes,4,opt,name=target,proto3" json:"target,omitempty"`
+	// Git ignores it.
+	Ignored       bool `protobuf:"varint,5,opt,name=ignored,proto3" json:"ignored,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProjectFile) Reset() {
+	*x = ProjectFile{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProjectFile) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProjectFile) ProtoMessage() {}
+
+func (x *ProjectFile) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProjectFile.ProtoReflect.Descriptor instead.
+func (*ProjectFile) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *ProjectFile) GetName() []byte {
+	if x != nil {
+		return x.Name
+	}
+	return nil
+}
+
+func (x *ProjectFile) GetKind() FileKind {
+	if x != nil {
+		return x.Kind
+	}
+	return FileKind_FILE_KIND_UNSPECIFIED
+}
+
+func (x *ProjectFile) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *ProjectFile) GetTarget() []byte {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *ProjectFile) GetIgnored() bool {
+	if x != nil {
+		return x.Ignored
+	}
+	return false
+}
+
+type ReadProjectFileRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Tree  *Tree                  `protobuf:"bytes,1,opt,name=tree,proto3" json:"tree,omitempty"`
+	Path  []byte                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Limit int64                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	// Instead of the two, the absolute path of a file outside of the project. Whoever
+	// asks answers for it: here it only leads through no link.
+	Edited        []byte `protobuf:"bytes,4,opt,name=edited,proto3" json:"edited,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadProjectFileRequest) Reset() {
+	*x = ReadProjectFileRequest{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadProjectFileRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadProjectFileRequest) ProtoMessage() {}
+
+func (x *ReadProjectFileRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadProjectFileRequest.ProtoReflect.Descriptor instead.
+func (*ReadProjectFileRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *ReadProjectFileRequest) GetTree() *Tree {
+	if x != nil {
+		return x.Tree
+	}
+	return nil
+}
+
+func (x *ReadProjectFileRequest) GetPath() []byte {
+	if x != nil {
+		return x.Path
+	}
+	return nil
+}
+
+func (x *ReadProjectFileRequest) GetLimit() int64 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ReadProjectFileRequest) GetEdited() []byte {
+	if x != nil {
+		return x.Edited
+	}
+	return nil
+}
+
+type ReadProjectFileResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Size  int64                  `protobuf:"varint,1,opt,name=size,proto3" json:"size,omitempty"`
+	// From the beginning, at most limit bytes.
+	Data          []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadProjectFileResponse) Reset() {
+	*x = ReadProjectFileResponse{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadProjectFileResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadProjectFileResponse) ProtoMessage() {}
+
+func (x *ReadProjectFileResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadProjectFileResponse.ProtoReflect.Descriptor instead.
+func (*ReadProjectFileResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *ReadProjectFileResponse) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *ReadProjectFileResponse) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
 var File_letterati_space_v1_daemon_proto protoreflect.FileDescriptor
 
 const file_letterati_space_v1_daemon_proto_rawDesc = "" +
@@ -2386,7 +3294,70 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x12SettleEventRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\arefused\x18\x02 \x01(\tR\arefused\"\x15\n" +
-	"\x13SettleEventResponse*\xcc\x01\n" +
+	"\x13SettleEventResponse\"4\n" +
+	"\x04Tree\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\fR\x04path\"0\n" +
+	"\x14LookAtProjectRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\"\x8c\x01\n" +
+	"\x15LookAtProjectResponse\x12\x1c\n" +
+	"\tdirectory\x18\x01 \x01(\fR\tdirectory\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x02 \x01(\bR\n" +
+	"repository\x125\n" +
+	"\x05trees\x18\x03 \x03(\v2\x1f.letterati.space.v1.ProjectTreeR\x05trees\"9\n" +
+	"\vProjectTree\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\fR\x04path\x12\x16\n" +
+	"\x06branch\x18\x02 \x01(\tR\x06branch\"B\n" +
+	"\x12ListChangesRequest\x12,\n" +
+	"\x04tree\x18\x01 \x01(\v2\x18.letterati.space.v1.TreeR\x04tree\"\x83\x01\n" +
+	"\x13ListChangesResponse\x12\x18\n" +
+	"\aagainst\x18\x01 \x01(\tR\aagainst\x124\n" +
+	"\achanges\x18\x02 \x03(\v2\x1a.letterati.space.v1.ChangeR\achanges\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\xc2\x02\n" +
+	"\x06Change\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\fR\x04path\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\fR\x04from\x123\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x1f.letterati.space.v1.Change.KindR\x04kind\x12\x14\n" +
+	"\x05added\x18\x04 \x01(\x05R\x05added\x12\x18\n" +
+	"\aremoved\x18\x05 \x01(\x05R\aremoved\x12\x16\n" +
+	"\x06binary\x18\x06 \x01(\bR\x06binary\x12\x19\n" +
+	"\bold_mode\x18\a \x01(\rR\aoldMode\x12\x19\n" +
+	"\bnew_mode\x18\b \x01(\rR\anewMode\"]\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\f\n" +
+	"\bKIND_ADD\x10\x01\x12\x0f\n" +
+	"\vKIND_CHANGE\x10\x02\x12\x0f\n" +
+	"\vKIND_DELETE\x10\x03\x12\x0f\n" +
+	"\vKIND_RENAME\x10\x04\"h\n" +
+	"\x10GetChangeRequest\x12,\n" +
+	"\x04tree\x18\x01 \x01(\v2\x18.letterati.space.v1.TreeR\x04tree\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\fR\x04path\x12\x12\n" +
+	"\x04from\x18\x03 \x01(\fR\x04from\"E\n" +
+	"\x11GetChangeResponse\x12\x12\n" +
+	"\x04diff\x18\x01 \x01(\fR\x04diff\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"u\n" +
+	"\x17ListProjectFilesRequest\x12,\n" +
+	"\x04tree\x18\x01 \x01(\v2\x18.letterati.space.v1.TreeR\x04tree\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\fR\x04path\x12\x18\n" +
+	"\aignored\x18\x03 \x01(\bR\aignored\"o\n" +
+	"\x18ListProjectFilesResponse\x125\n" +
+	"\x05files\x18\x01 \x03(\v2\x1f.letterati.space.v1.ProjectFileR\x05files\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"\x99\x01\n" +
+	"\vProjectFile\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\fR\x04name\x120\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x1c.letterati.space.v1.FileKindR\x04kind\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x16\n" +
+	"\x06target\x18\x04 \x01(\fR\x06target\x12\x18\n" +
+	"\aignored\x18\x05 \x01(\bR\aignored\"\x88\x01\n" +
+	"\x16ReadProjectFileRequest\x12,\n" +
+	"\x04tree\x18\x01 \x01(\v2\x18.letterati.space.v1.TreeR\x04tree\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\fR\x04path\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x03R\x05limit\x12\x16\n" +
+	"\x06edited\x18\x04 \x01(\fR\x06edited\"A\n" +
+	"\x17ReadProjectFileResponse\x12\x12\n" +
+	"\x04size\x18\x01 \x01(\x03R\x04size\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data*\xcc\x01\n" +
 	"\fProcessState\x12\x1d\n" +
 	"\x19PROCESS_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15PROCESS_STATE_RUNNING\x10\x01\x12\x18\n" +
@@ -2400,7 +3371,7 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x0eFILE_KIND_FILE\x10\x01\x12\x17\n" +
 	"\x13FILE_KIND_DIRECTORY\x10\x02\x12\x12\n" +
 	"\x0eFILE_KIND_LINK\x10\x03\x12\x13\n" +
-	"\x0fFILE_KIND_OTHER\x10\x042\x81\f\n" +
+	"\x0fFILE_KIND_OTHER\x10\x042\xfc\x0f\n" +
 	"\rDaemonService\x12X\n" +
 	"\tGetStatus\x12$.letterati.space.v1.GetStatusRequest\x1a%.letterati.space.v1.GetStatusResponse\x12a\n" +
 	"\fStartProcess\x12'.letterati.space.v1.StartProcessRequest\x1a(.letterati.space.v1.StartProcessResponse\x12[\n" +
@@ -2420,7 +3391,12 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\n" +
 	"AnswerCall\x12%.letterati.space.v1.AnswerCallRequest\x1a&.letterati.space.v1.AnswerCallResponse\x12c\n" +
 	"\fFollowEvents\x12'.letterati.space.v1.FollowEventsRequest\x1a(.letterati.space.v1.FollowEventsResponse0\x01\x12^\n" +
-	"\vSettleEvent\x12&.letterati.space.v1.SettleEventRequest\x1a'.letterati.space.v1.SettleEventResponseB\xce\x01\n" +
+	"\vSettleEvent\x12&.letterati.space.v1.SettleEventRequest\x1a'.letterati.space.v1.SettleEventResponse\x12d\n" +
+	"\rLookAtProject\x12(.letterati.space.v1.LookAtProjectRequest\x1a).letterati.space.v1.LookAtProjectResponse\x12^\n" +
+	"\vListChanges\x12&.letterati.space.v1.ListChangesRequest\x1a'.letterati.space.v1.ListChangesResponse\x12X\n" +
+	"\tGetChange\x12$.letterati.space.v1.GetChangeRequest\x1a%.letterati.space.v1.GetChangeResponse\x12m\n" +
+	"\x10ListProjectFiles\x12+.letterati.space.v1.ListProjectFilesRequest\x1a,.letterati.space.v1.ListProjectFilesResponse\x12j\n" +
+	"\x0fReadProjectFile\x12*.letterati.space.v1.ReadProjectFileRequest\x1a+.letterati.space.v1.ReadProjectFileResponseB\xce\x01\n" +
 	"\x16com.letterati.space.v1B\vDaemonProtoP\x01Z=github.com/letterati/letterati/rpc/letterati/space/v1;spacev1\xa2\x02\x03LSX\xaa\x02\x12Letterati.Space.V1\xca\x02\x12Letterati\\Space\\V1\xe2\x02\x1eLetterati\\Space\\V1\\GPBMetadata\xea\x02\x14Letterati::Space::V1b\x06proto3"
 
 var (
@@ -2435,107 +3411,141 @@ func file_letterati_space_v1_daemon_proto_rawDescGZIP() []byte {
 	return file_letterati_space_v1_daemon_proto_rawDescData
 }
 
-var file_letterati_space_v1_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_letterati_space_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
+var file_letterati_space_v1_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_letterati_space_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_letterati_space_v1_daemon_proto_goTypes = []any{
-	(ProcessState)(0),             // 0: letterati.space.v1.ProcessState
-	(FileKind)(0),                 // 1: letterati.space.v1.FileKind
-	(*GetStatusRequest)(nil),      // 2: letterati.space.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),     // 3: letterati.space.v1.GetStatusResponse
-	(*Process)(nil),               // 4: letterati.space.v1.Process
-	(*StartProcessRequest)(nil),   // 5: letterati.space.v1.StartProcessRequest
-	(*Caller)(nil),                // 6: letterati.space.v1.Caller
-	(*StartProcessResponse)(nil),  // 7: letterati.space.v1.StartProcessResponse
-	(*GetProcessRequest)(nil),     // 8: letterati.space.v1.GetProcessRequest
-	(*GetProcessResponse)(nil),    // 9: letterati.space.v1.GetProcessResponse
-	(*ListProcessesRequest)(nil),  // 10: letterati.space.v1.ListProcessesRequest
-	(*ListProcessesResponse)(nil), // 11: letterati.space.v1.ListProcessesResponse
-	(*WaitProcessRequest)(nil),    // 12: letterati.space.v1.WaitProcessRequest
-	(*WaitProcessResponse)(nil),   // 13: letterati.space.v1.WaitProcessResponse
-	(*FollowOutputRequest)(nil),   // 14: letterati.space.v1.FollowOutputRequest
-	(*FollowOutputResponse)(nil),  // 15: letterati.space.v1.FollowOutputResponse
-	(*WriteInputRequest)(nil),     // 16: letterati.space.v1.WriteInputRequest
-	(*WriteInputResponse)(nil),    // 17: letterati.space.v1.WriteInputResponse
-	(*StopProcessRequest)(nil),    // 18: letterati.space.v1.StopProcessRequest
-	(*StopProcessResponse)(nil),   // 19: letterati.space.v1.StopProcessResponse
-	(*File)(nil),                  // 20: letterati.space.v1.File
-	(*StatFileRequest)(nil),       // 21: letterati.space.v1.StatFileRequest
-	(*StatFileResponse)(nil),      // 22: letterati.space.v1.StatFileResponse
-	(*ListDirectoryRequest)(nil),  // 23: letterati.space.v1.ListDirectoryRequest
-	(*ListDirectoryResponse)(nil), // 24: letterati.space.v1.ListDirectoryResponse
-	(*ReadFileRequest)(nil),       // 25: letterati.space.v1.ReadFileRequest
-	(*ReadFileResponse)(nil),      // 26: letterati.space.v1.ReadFileResponse
-	(*WriteFileRequest)(nil),      // 27: letterati.space.v1.WriteFileRequest
-	(*WriteFileResponse)(nil),     // 28: letterati.space.v1.WriteFileResponse
-	(*TakeCallsRequest)(nil),      // 29: letterati.space.v1.TakeCallsRequest
-	(*TakeCallsResponse)(nil),     // 30: letterati.space.v1.TakeCallsResponse
-	(*AnswerCallRequest)(nil),     // 31: letterati.space.v1.AnswerCallRequest
-	(*AnswerCallResponse)(nil),    // 32: letterati.space.v1.AnswerCallResponse
-	(*FollowEventsRequest)(nil),   // 33: letterati.space.v1.FollowEventsRequest
-	(*FollowEventsResponse)(nil),  // 34: letterati.space.v1.FollowEventsResponse
-	(*ProgramEvent)(nil),          // 35: letterati.space.v1.ProgramEvent
-	(*SettleEventRequest)(nil),    // 36: letterati.space.v1.SettleEventRequest
-	(*SettleEventResponse)(nil),   // 37: letterati.space.v1.SettleEventResponse
-	(*timestamppb.Timestamp)(nil), // 38: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 39: google.protobuf.Duration
+	(ProcessState)(0),                // 0: letterati.space.v1.ProcessState
+	(FileKind)(0),                    // 1: letterati.space.v1.FileKind
+	(Change_Kind)(0),                 // 2: letterati.space.v1.Change.Kind
+	(*GetStatusRequest)(nil),         // 3: letterati.space.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),        // 4: letterati.space.v1.GetStatusResponse
+	(*Process)(nil),                  // 5: letterati.space.v1.Process
+	(*StartProcessRequest)(nil),      // 6: letterati.space.v1.StartProcessRequest
+	(*Caller)(nil),                   // 7: letterati.space.v1.Caller
+	(*StartProcessResponse)(nil),     // 8: letterati.space.v1.StartProcessResponse
+	(*GetProcessRequest)(nil),        // 9: letterati.space.v1.GetProcessRequest
+	(*GetProcessResponse)(nil),       // 10: letterati.space.v1.GetProcessResponse
+	(*ListProcessesRequest)(nil),     // 11: letterati.space.v1.ListProcessesRequest
+	(*ListProcessesResponse)(nil),    // 12: letterati.space.v1.ListProcessesResponse
+	(*WaitProcessRequest)(nil),       // 13: letterati.space.v1.WaitProcessRequest
+	(*WaitProcessResponse)(nil),      // 14: letterati.space.v1.WaitProcessResponse
+	(*FollowOutputRequest)(nil),      // 15: letterati.space.v1.FollowOutputRequest
+	(*FollowOutputResponse)(nil),     // 16: letterati.space.v1.FollowOutputResponse
+	(*WriteInputRequest)(nil),        // 17: letterati.space.v1.WriteInputRequest
+	(*WriteInputResponse)(nil),       // 18: letterati.space.v1.WriteInputResponse
+	(*StopProcessRequest)(nil),       // 19: letterati.space.v1.StopProcessRequest
+	(*StopProcessResponse)(nil),      // 20: letterati.space.v1.StopProcessResponse
+	(*File)(nil),                     // 21: letterati.space.v1.File
+	(*StatFileRequest)(nil),          // 22: letterati.space.v1.StatFileRequest
+	(*StatFileResponse)(nil),         // 23: letterati.space.v1.StatFileResponse
+	(*ListDirectoryRequest)(nil),     // 24: letterati.space.v1.ListDirectoryRequest
+	(*ListDirectoryResponse)(nil),    // 25: letterati.space.v1.ListDirectoryResponse
+	(*ReadFileRequest)(nil),          // 26: letterati.space.v1.ReadFileRequest
+	(*ReadFileResponse)(nil),         // 27: letterati.space.v1.ReadFileResponse
+	(*WriteFileRequest)(nil),         // 28: letterati.space.v1.WriteFileRequest
+	(*WriteFileResponse)(nil),        // 29: letterati.space.v1.WriteFileResponse
+	(*TakeCallsRequest)(nil),         // 30: letterati.space.v1.TakeCallsRequest
+	(*TakeCallsResponse)(nil),        // 31: letterati.space.v1.TakeCallsResponse
+	(*AnswerCallRequest)(nil),        // 32: letterati.space.v1.AnswerCallRequest
+	(*AnswerCallResponse)(nil),       // 33: letterati.space.v1.AnswerCallResponse
+	(*FollowEventsRequest)(nil),      // 34: letterati.space.v1.FollowEventsRequest
+	(*FollowEventsResponse)(nil),     // 35: letterati.space.v1.FollowEventsResponse
+	(*ProgramEvent)(nil),             // 36: letterati.space.v1.ProgramEvent
+	(*SettleEventRequest)(nil),       // 37: letterati.space.v1.SettleEventRequest
+	(*SettleEventResponse)(nil),      // 38: letterati.space.v1.SettleEventResponse
+	(*Tree)(nil),                     // 39: letterati.space.v1.Tree
+	(*LookAtProjectRequest)(nil),     // 40: letterati.space.v1.LookAtProjectRequest
+	(*LookAtProjectResponse)(nil),    // 41: letterati.space.v1.LookAtProjectResponse
+	(*ProjectTree)(nil),              // 42: letterati.space.v1.ProjectTree
+	(*ListChangesRequest)(nil),       // 43: letterati.space.v1.ListChangesRequest
+	(*ListChangesResponse)(nil),      // 44: letterati.space.v1.ListChangesResponse
+	(*Change)(nil),                   // 45: letterati.space.v1.Change
+	(*GetChangeRequest)(nil),         // 46: letterati.space.v1.GetChangeRequest
+	(*GetChangeResponse)(nil),        // 47: letterati.space.v1.GetChangeResponse
+	(*ListProjectFilesRequest)(nil),  // 48: letterati.space.v1.ListProjectFilesRequest
+	(*ListProjectFilesResponse)(nil), // 49: letterati.space.v1.ListProjectFilesResponse
+	(*ProjectFile)(nil),              // 50: letterati.space.v1.ProjectFile
+	(*ReadProjectFileRequest)(nil),   // 51: letterati.space.v1.ReadProjectFileRequest
+	(*ReadProjectFileResponse)(nil),  // 52: letterati.space.v1.ReadProjectFileResponse
+	(*timestamppb.Timestamp)(nil),    // 53: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),      // 54: google.protobuf.Duration
 }
 var file_letterati_space_v1_daemon_proto_depIdxs = []int32{
 	0,  // 0: letterati.space.v1.Process.state:type_name -> letterati.space.v1.ProcessState
-	38, // 1: letterati.space.v1.Process.started_at:type_name -> google.protobuf.Timestamp
-	38, // 2: letterati.space.v1.Process.ended_at:type_name -> google.protobuf.Timestamp
-	39, // 3: letterati.space.v1.StartProcessRequest.timeout:type_name -> google.protobuf.Duration
-	6,  // 4: letterati.space.v1.StartProcessRequest.caller:type_name -> letterati.space.v1.Caller
-	4,  // 5: letterati.space.v1.StartProcessResponse.process:type_name -> letterati.space.v1.Process
-	4,  // 6: letterati.space.v1.GetProcessResponse.process:type_name -> letterati.space.v1.Process
-	4,  // 7: letterati.space.v1.ListProcessesResponse.processes:type_name -> letterati.space.v1.Process
-	4,  // 8: letterati.space.v1.WaitProcessResponse.process:type_name -> letterati.space.v1.Process
-	4,  // 9: letterati.space.v1.FollowOutputResponse.process:type_name -> letterati.space.v1.Process
-	4,  // 10: letterati.space.v1.StopProcessResponse.process:type_name -> letterati.space.v1.Process
+	53, // 1: letterati.space.v1.Process.started_at:type_name -> google.protobuf.Timestamp
+	53, // 2: letterati.space.v1.Process.ended_at:type_name -> google.protobuf.Timestamp
+	54, // 3: letterati.space.v1.StartProcessRequest.timeout:type_name -> google.protobuf.Duration
+	7,  // 4: letterati.space.v1.StartProcessRequest.caller:type_name -> letterati.space.v1.Caller
+	5,  // 5: letterati.space.v1.StartProcessResponse.process:type_name -> letterati.space.v1.Process
+	5,  // 6: letterati.space.v1.GetProcessResponse.process:type_name -> letterati.space.v1.Process
+	5,  // 7: letterati.space.v1.ListProcessesResponse.processes:type_name -> letterati.space.v1.Process
+	5,  // 8: letterati.space.v1.WaitProcessResponse.process:type_name -> letterati.space.v1.Process
+	5,  // 9: letterati.space.v1.FollowOutputResponse.process:type_name -> letterati.space.v1.Process
+	5,  // 10: letterati.space.v1.StopProcessResponse.process:type_name -> letterati.space.v1.Process
 	1,  // 11: letterati.space.v1.File.kind:type_name -> letterati.space.v1.FileKind
-	38, // 12: letterati.space.v1.File.modified_at:type_name -> google.protobuf.Timestamp
-	20, // 13: letterati.space.v1.StatFileResponse.file:type_name -> letterati.space.v1.File
-	20, // 14: letterati.space.v1.ListDirectoryResponse.files:type_name -> letterati.space.v1.File
-	20, // 15: letterati.space.v1.ReadFileResponse.file:type_name -> letterati.space.v1.File
-	20, // 16: letterati.space.v1.WriteFileResponse.file:type_name -> letterati.space.v1.File
-	35, // 17: letterati.space.v1.FollowEventsResponse.event:type_name -> letterati.space.v1.ProgramEvent
-	38, // 18: letterati.space.v1.ProgramEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	2,  // 19: letterati.space.v1.DaemonService.GetStatus:input_type -> letterati.space.v1.GetStatusRequest
-	5,  // 20: letterati.space.v1.DaemonService.StartProcess:input_type -> letterati.space.v1.StartProcessRequest
-	8,  // 21: letterati.space.v1.DaemonService.GetProcess:input_type -> letterati.space.v1.GetProcessRequest
-	10, // 22: letterati.space.v1.DaemonService.ListProcesses:input_type -> letterati.space.v1.ListProcessesRequest
-	12, // 23: letterati.space.v1.DaemonService.WaitProcess:input_type -> letterati.space.v1.WaitProcessRequest
-	14, // 24: letterati.space.v1.DaemonService.FollowOutput:input_type -> letterati.space.v1.FollowOutputRequest
-	16, // 25: letterati.space.v1.DaemonService.WriteInput:input_type -> letterati.space.v1.WriteInputRequest
-	18, // 26: letterati.space.v1.DaemonService.StopProcess:input_type -> letterati.space.v1.StopProcessRequest
-	21, // 27: letterati.space.v1.DaemonService.StatFile:input_type -> letterati.space.v1.StatFileRequest
-	23, // 28: letterati.space.v1.DaemonService.ListDirectory:input_type -> letterati.space.v1.ListDirectoryRequest
-	25, // 29: letterati.space.v1.DaemonService.ReadFile:input_type -> letterati.space.v1.ReadFileRequest
-	27, // 30: letterati.space.v1.DaemonService.WriteFile:input_type -> letterati.space.v1.WriteFileRequest
-	29, // 31: letterati.space.v1.DaemonService.TakeCalls:input_type -> letterati.space.v1.TakeCallsRequest
-	31, // 32: letterati.space.v1.DaemonService.AnswerCall:input_type -> letterati.space.v1.AnswerCallRequest
-	33, // 33: letterati.space.v1.DaemonService.FollowEvents:input_type -> letterati.space.v1.FollowEventsRequest
-	36, // 34: letterati.space.v1.DaemonService.SettleEvent:input_type -> letterati.space.v1.SettleEventRequest
-	3,  // 35: letterati.space.v1.DaemonService.GetStatus:output_type -> letterati.space.v1.GetStatusResponse
-	7,  // 36: letterati.space.v1.DaemonService.StartProcess:output_type -> letterati.space.v1.StartProcessResponse
-	9,  // 37: letterati.space.v1.DaemonService.GetProcess:output_type -> letterati.space.v1.GetProcessResponse
-	11, // 38: letterati.space.v1.DaemonService.ListProcesses:output_type -> letterati.space.v1.ListProcessesResponse
-	13, // 39: letterati.space.v1.DaemonService.WaitProcess:output_type -> letterati.space.v1.WaitProcessResponse
-	15, // 40: letterati.space.v1.DaemonService.FollowOutput:output_type -> letterati.space.v1.FollowOutputResponse
-	17, // 41: letterati.space.v1.DaemonService.WriteInput:output_type -> letterati.space.v1.WriteInputResponse
-	19, // 42: letterati.space.v1.DaemonService.StopProcess:output_type -> letterati.space.v1.StopProcessResponse
-	22, // 43: letterati.space.v1.DaemonService.StatFile:output_type -> letterati.space.v1.StatFileResponse
-	24, // 44: letterati.space.v1.DaemonService.ListDirectory:output_type -> letterati.space.v1.ListDirectoryResponse
-	26, // 45: letterati.space.v1.DaemonService.ReadFile:output_type -> letterati.space.v1.ReadFileResponse
-	28, // 46: letterati.space.v1.DaemonService.WriteFile:output_type -> letterati.space.v1.WriteFileResponse
-	30, // 47: letterati.space.v1.DaemonService.TakeCalls:output_type -> letterati.space.v1.TakeCallsResponse
-	32, // 48: letterati.space.v1.DaemonService.AnswerCall:output_type -> letterati.space.v1.AnswerCallResponse
-	34, // 49: letterati.space.v1.DaemonService.FollowEvents:output_type -> letterati.space.v1.FollowEventsResponse
-	37, // 50: letterati.space.v1.DaemonService.SettleEvent:output_type -> letterati.space.v1.SettleEventResponse
-	35, // [35:51] is the sub-list for method output_type
-	19, // [19:35] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	53, // 12: letterati.space.v1.File.modified_at:type_name -> google.protobuf.Timestamp
+	21, // 13: letterati.space.v1.StatFileResponse.file:type_name -> letterati.space.v1.File
+	21, // 14: letterati.space.v1.ListDirectoryResponse.files:type_name -> letterati.space.v1.File
+	21, // 15: letterati.space.v1.ReadFileResponse.file:type_name -> letterati.space.v1.File
+	21, // 16: letterati.space.v1.WriteFileResponse.file:type_name -> letterati.space.v1.File
+	36, // 17: letterati.space.v1.FollowEventsResponse.event:type_name -> letterati.space.v1.ProgramEvent
+	53, // 18: letterati.space.v1.ProgramEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	42, // 19: letterati.space.v1.LookAtProjectResponse.trees:type_name -> letterati.space.v1.ProjectTree
+	39, // 20: letterati.space.v1.ListChangesRequest.tree:type_name -> letterati.space.v1.Tree
+	45, // 21: letterati.space.v1.ListChangesResponse.changes:type_name -> letterati.space.v1.Change
+	2,  // 22: letterati.space.v1.Change.kind:type_name -> letterati.space.v1.Change.Kind
+	39, // 23: letterati.space.v1.GetChangeRequest.tree:type_name -> letterati.space.v1.Tree
+	39, // 24: letterati.space.v1.ListProjectFilesRequest.tree:type_name -> letterati.space.v1.Tree
+	50, // 25: letterati.space.v1.ListProjectFilesResponse.files:type_name -> letterati.space.v1.ProjectFile
+	1,  // 26: letterati.space.v1.ProjectFile.kind:type_name -> letterati.space.v1.FileKind
+	39, // 27: letterati.space.v1.ReadProjectFileRequest.tree:type_name -> letterati.space.v1.Tree
+	3,  // 28: letterati.space.v1.DaemonService.GetStatus:input_type -> letterati.space.v1.GetStatusRequest
+	6,  // 29: letterati.space.v1.DaemonService.StartProcess:input_type -> letterati.space.v1.StartProcessRequest
+	9,  // 30: letterati.space.v1.DaemonService.GetProcess:input_type -> letterati.space.v1.GetProcessRequest
+	11, // 31: letterati.space.v1.DaemonService.ListProcesses:input_type -> letterati.space.v1.ListProcessesRequest
+	13, // 32: letterati.space.v1.DaemonService.WaitProcess:input_type -> letterati.space.v1.WaitProcessRequest
+	15, // 33: letterati.space.v1.DaemonService.FollowOutput:input_type -> letterati.space.v1.FollowOutputRequest
+	17, // 34: letterati.space.v1.DaemonService.WriteInput:input_type -> letterati.space.v1.WriteInputRequest
+	19, // 35: letterati.space.v1.DaemonService.StopProcess:input_type -> letterati.space.v1.StopProcessRequest
+	22, // 36: letterati.space.v1.DaemonService.StatFile:input_type -> letterati.space.v1.StatFileRequest
+	24, // 37: letterati.space.v1.DaemonService.ListDirectory:input_type -> letterati.space.v1.ListDirectoryRequest
+	26, // 38: letterati.space.v1.DaemonService.ReadFile:input_type -> letterati.space.v1.ReadFileRequest
+	28, // 39: letterati.space.v1.DaemonService.WriteFile:input_type -> letterati.space.v1.WriteFileRequest
+	30, // 40: letterati.space.v1.DaemonService.TakeCalls:input_type -> letterati.space.v1.TakeCallsRequest
+	32, // 41: letterati.space.v1.DaemonService.AnswerCall:input_type -> letterati.space.v1.AnswerCallRequest
+	34, // 42: letterati.space.v1.DaemonService.FollowEvents:input_type -> letterati.space.v1.FollowEventsRequest
+	37, // 43: letterati.space.v1.DaemonService.SettleEvent:input_type -> letterati.space.v1.SettleEventRequest
+	40, // 44: letterati.space.v1.DaemonService.LookAtProject:input_type -> letterati.space.v1.LookAtProjectRequest
+	43, // 45: letterati.space.v1.DaemonService.ListChanges:input_type -> letterati.space.v1.ListChangesRequest
+	46, // 46: letterati.space.v1.DaemonService.GetChange:input_type -> letterati.space.v1.GetChangeRequest
+	48, // 47: letterati.space.v1.DaemonService.ListProjectFiles:input_type -> letterati.space.v1.ListProjectFilesRequest
+	51, // 48: letterati.space.v1.DaemonService.ReadProjectFile:input_type -> letterati.space.v1.ReadProjectFileRequest
+	4,  // 49: letterati.space.v1.DaemonService.GetStatus:output_type -> letterati.space.v1.GetStatusResponse
+	8,  // 50: letterati.space.v1.DaemonService.StartProcess:output_type -> letterati.space.v1.StartProcessResponse
+	10, // 51: letterati.space.v1.DaemonService.GetProcess:output_type -> letterati.space.v1.GetProcessResponse
+	12, // 52: letterati.space.v1.DaemonService.ListProcesses:output_type -> letterati.space.v1.ListProcessesResponse
+	14, // 53: letterati.space.v1.DaemonService.WaitProcess:output_type -> letterati.space.v1.WaitProcessResponse
+	16, // 54: letterati.space.v1.DaemonService.FollowOutput:output_type -> letterati.space.v1.FollowOutputResponse
+	18, // 55: letterati.space.v1.DaemonService.WriteInput:output_type -> letterati.space.v1.WriteInputResponse
+	20, // 56: letterati.space.v1.DaemonService.StopProcess:output_type -> letterati.space.v1.StopProcessResponse
+	23, // 57: letterati.space.v1.DaemonService.StatFile:output_type -> letterati.space.v1.StatFileResponse
+	25, // 58: letterati.space.v1.DaemonService.ListDirectory:output_type -> letterati.space.v1.ListDirectoryResponse
+	27, // 59: letterati.space.v1.DaemonService.ReadFile:output_type -> letterati.space.v1.ReadFileResponse
+	29, // 60: letterati.space.v1.DaemonService.WriteFile:output_type -> letterati.space.v1.WriteFileResponse
+	31, // 61: letterati.space.v1.DaemonService.TakeCalls:output_type -> letterati.space.v1.TakeCallsResponse
+	33, // 62: letterati.space.v1.DaemonService.AnswerCall:output_type -> letterati.space.v1.AnswerCallResponse
+	35, // 63: letterati.space.v1.DaemonService.FollowEvents:output_type -> letterati.space.v1.FollowEventsResponse
+	38, // 64: letterati.space.v1.DaemonService.SettleEvent:output_type -> letterati.space.v1.SettleEventResponse
+	41, // 65: letterati.space.v1.DaemonService.LookAtProject:output_type -> letterati.space.v1.LookAtProjectResponse
+	44, // 66: letterati.space.v1.DaemonService.ListChanges:output_type -> letterati.space.v1.ListChangesResponse
+	47, // 67: letterati.space.v1.DaemonService.GetChange:output_type -> letterati.space.v1.GetChangeResponse
+	49, // 68: letterati.space.v1.DaemonService.ListProjectFiles:output_type -> letterati.space.v1.ListProjectFilesResponse
+	52, // 69: letterati.space.v1.DaemonService.ReadProjectFile:output_type -> letterati.space.v1.ReadProjectFileResponse
+	49, // [49:70] is the sub-list for method output_type
+	28, // [28:49] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_letterati_space_v1_daemon_proto_init() }
@@ -2548,8 +3558,8 @@ func file_letterati_space_v1_daemon_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_space_v1_daemon_proto_rawDesc), len(file_letterati_space_v1_daemon_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   36,
+			NumEnums:      3,
+			NumMessages:   50,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

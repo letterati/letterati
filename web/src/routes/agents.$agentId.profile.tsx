@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { AgentPage } from "@/agent-page"
 import { AgentSelf } from "@/agent-self"
 import { SpacesPart } from "@/agent-spaces"
+import { ContactsPart } from "@/contacts"
 import { HandlePart } from "@/agent-handle"
 import { useAddressed } from "@/lib/addressed"
 import { MessagingPart } from "@/messaging"
@@ -28,6 +29,7 @@ function One() {
           <HandlePart agent={agent} />
           <SpacesPart agent={agent} give={give} />
           <MessagingPart agent={agent} />
+          <ContactsPart agent={agent} />
           <Leaving agent={agent} />
         </>
       )}

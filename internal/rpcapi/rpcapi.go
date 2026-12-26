@@ -77,6 +77,7 @@ func Handler(o Options) http.Handler {
 	with := connect.WithHandlerOptions(connect.WithReadMaxBytes(maxRequest), connect.WithInterceptors(plainErrors{o.Log}))
 	mux := http.NewServeMux()
 	mux.Handle(letterativ1connect.NewAgentServiceHandler(&agentService{o}, with))
+	mux.Handle(letterativ1connect.NewContactServiceHandler(&contactService{o}, with))
 	mux.Handle(letterativ1connect.NewConversationServiceHandler(&conversationService{o}, with))
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
 	mux.Handle(letterativ1connect.NewCodingAgentServiceHandler(&codingAgentService{o}, with))
@@ -88,6 +89,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewRoomServiceHandler(&roomService{o}, with))
 	mux.Handle(letterativ1connect.NewSpaceServiceHandler(&spaceService{o}, with))
 	mux.Handle(letterativ1connect.NewSystemServiceHandler(&system{o}, with))
+	mux.Handle(letterativ1connect.NewWorkplaceServiceHandler(&workplaceService{o}, with))
 	mux.Handle(letterativ1connect.NewTimelineServiceHandler(&timelineService{o}, with))
 	return http.StripPrefix(Prefix, &guard{Options: o, next: mux, errors: connect.NewErrorWriter()})
 }

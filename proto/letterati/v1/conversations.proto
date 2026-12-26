@@ -40,12 +40,16 @@ message SayRequest {
   // The IANA name of the zone it is written in.
   string time_zone = 4;
   // The agents and coding agents it is for, by their ids: only they hear it
-  // now. When it names none, it is for whom Room.hears says. Those that are not
+  // now. When it names none, it is for whom Room.recipient says. Those that are not
   // there are left out; it fails when none of them is.
   repeated string to = 5;
   // The files that go along, by the ids they were given when they were uploaded.
   // With some, the text may be empty.
   repeated string file_ids = 6;
+  // It is for everybody in the room. Nobody is named then.
+  bool to_all = 7;
+  // The line of a file that it is about. There have to be words or files as well.
+  Quote quote = 8;
 }
 
 message SayResponse {}
@@ -56,6 +60,17 @@ message MarkReadRequest {
 }
 
 message MarkReadResponse {}
+
+// Quote is a line of a file where a coding agent works, as the user saw it.
+message Quote {
+  // From the coding agent's directory if it is below it, or else absolute.
+  string path = 1;
+  int32 line = 2;
+  // What is on the line; its beginning when it is long.
+  string text = 3;
+  // The line was in the file before it was changed, and line counts there.
+  bool removed = 4;
+}
 
 // File is one that is part of a message. It is served at /files/ and its id.
 message File {
@@ -85,7 +100,8 @@ message Heard {
 
 message Message {
   string text = 1;
-  // The agents and coding agents it names, by their ids.
+  // The agents and coding agents it is for, by their ids. The user's words have none
+  // where only one was there to hear them.
   repeated string to = 2;
   // Whether it names the user.
   bool to_user = 3;
@@ -96,6 +112,23 @@ message Message {
   // arrived there IMService.ListUndelivered tells.
   string via = 5;
   repeated File files = 6;
+  // This and the next two are only in private chats. A whisper is between the user and the agent, and
+  // the external person does not see it.
+  bool whisper = 7;
+  // Files that came along and were not fetched, and whether it was something that is
+  // neither words nor a file.
+  repeated NamedFile named = 8;
+  bool unshown = 9;
+  // Whether the user said it to everybody in a room with several.
+  bool to_all = 10;
+  // The line of a file that it is about.
+  Quote quote = 11;
+}
+
+// NamedFile is one of which nothing is known but its name, if it has one.
+message NamedFile {
+  string name = 1;
+  bool voice = 2;
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.
@@ -116,7 +149,8 @@ message Named {
 
 message Event {
   int64 id = 1;
-  // The agent or the coding agent it is by; empty when it is by the user.
+  // The agent or the coding agent it is by, or in a private chat the external person; empty
+  // when it is by the user.
   string agent_id = 2;
   google.protobuf.Timestamp at = 3;
   // The IANA name of the zone it happened in; empty when that is unknown.
@@ -143,7 +177,11 @@ message Event {
     string renamed = 11;
     // The user stopped the room; always true.
     bool stopped = 12;
+    // The user blocked the external person in a private chat; always true.
+    bool blocked = 20;
     Pass pass = 13;
+    // The agent or the coding agent the user nudged, without a word.
+    string nudged = 21;
   }
   // What the page that sent it gave as its id; empty when it is not a message
   // from the user.

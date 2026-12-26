@@ -1,8 +1,10 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 
-import type { Event } from "@rpc/letterati/v1/conversations_pb"
+import { m } from "@/paraglide/messages"
+import type { Event, Message } from "@rpc/letterati/v1/conversations_pb"
 
 import { isKept, type Kept, keptOf } from "./files"
+import { type Quote, quoteOf } from "./quote"
 
 /** Something the user said that the core has not shown yet. */
 export interface Sent {
@@ -10,8 +12,12 @@ export interface Sent {
   conversationId: string
   text: string
   files: Kept[]
-  /** The agents it names, by their ids; none when it is for everybody. */
+  /** Whom it is for, by their ids; none where there is only one. */
   to: string[]
+  /** It is for everybody. */
+  toAll: boolean
+  /** The line of a file it is about. */
+  quote?: Quote
   at: number
   failed: boolean
   /** It never will be sent: the core has a file of it no more. */
@@ -36,6 +42,8 @@ export function readOutbox(kept: string | null): Sent[] {
               text: s.text,
               files: Array.isArray(s.files) ? s.files.filter(isKept) : [],
               to: Array.isArray(s.to) ? s.to.filter((id) => typeof id === "string") : [],
+              toAll: s.toAll === true,
+              quote: quoteOf(s.quote),
               at: s.at,
               failed: true,
             },
@@ -60,9 +68,17 @@ export interface Line {
    * something else that happened: nobody said it, and it is only noted. */
   text?: string
   files: Kept[]
-  /** The agents it names, by their ids. */
+  /** The line of a file it is about. */
+  quote?: Quote
+  /** Whom it is for, by their ids. */
   to: string[]
+  toAll: boolean
   toUser: boolean
+  /** Between the user and the agent alone, while somebody else is there. */
+  whisper: boolean
+  /** What came along and is not here: files by their names, or something that is
+   * neither words nor a file. */
+  lacks: string[]
   /** The one before it is by the same and for the same, which stands above it,
    * went to the same place, and nobody spoke in between. */
   follows: boolean
@@ -78,14 +94,23 @@ export const turnOf = ({ event }: Pick<Line, "event">) =>
 export const viaOf = ({ event }: Pick<Line, "event">) =>
   event?.body.case === "message" ? event.body.value.via : ""
 
+/** In words, what a message had that is not here. */
+export const lacking = ({ named, unshown }: Pick<Message, "named" | "unshown">) => [
+  ...named.map(({ name, voice }) =>
+    voice ? m.contact_named_voice() : name ? m.contact_named({ name }) : m.contact_named_file(),
+  ),
+  ...(unshown ? [m.contact_unshown()] : []),
+]
+
 type Bare = Omit<Line, "follows" | "last">
 
 function bare(event: Event): Bare | undefined {
   const { body, agentId: by } = event
   const said = body.case === "letter" || body.case === "message" ? body.value.text : undefined
   const files = body.case === "message" ? body.value.files.map(keptOf) : []
+  const lacks = body.case === "message" ? lacking(body.value) : []
   // Without words or files there is nothing to show.
-  if ((said === "" && files.length === 0) || !body.case) return undefined
+  if ((said === "" && files.length === 0 && lacks.length === 0) || !body.case) return undefined
   return {
     // What was sent keeps its place on the page when it arrives.
     key: event.sentId || String(event.id),
@@ -95,8 +120,12 @@ function bare(event: Event): Bare | undefined {
     event,
     text: said,
     files,
+    quote: body.case === "message" ? body.value.quote : undefined,
     to: body.case === "message" ? body.value.to : [],
+    toAll: body.case === "message" && body.value.toAll,
     toUser: body.case === "message" && body.value.toUser,
+    whisper: body.case === "message" && body.value.whisper,
+    lacks,
   }
 }
 
@@ -111,8 +140,12 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       sent: s,
       text: s.text,
       files: s.files,
+      quote: s.quote,
       to: s.to,
+      toAll: s.toAll,
       toUser: false,
+      whisper: false,
+      lacks: [],
     })),
   ]
   const follows = all.map((line, i) => {
@@ -127,6 +160,7 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       !turnOf(before) &&
       line.to.join() === before.to.join() &&
       line.toUser === before.toUser &&
+      line.whisper === before.whisper &&
       // Where it went stands beside the time, once for all that follow.
       viaOf(line) === viaOf(before)
     )

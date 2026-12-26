@@ -63,7 +63,7 @@ func TestTheUserChangesAnAgent(t *testing.T) {
 
 	h.known("Ferney", "Ada")
 	h.tells(home, "Hello.")
-	h.tells(room, "Hello.")
+	h.asks(room, "Hello.")
 	h.passed()
 	ada := h.asked("Ada")
 	i := len(ada) - 1

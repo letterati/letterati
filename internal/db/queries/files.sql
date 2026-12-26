@@ -22,6 +22,10 @@ SELECT f.* FROM files f JOIN events e ON e.id = f.event_id
 WHERE f.number = @number AND f.state = 'kept'
   AND EXISTS (SELECT 1 FROM members m WHERE m.conversation_id = e.conversation_id AND m.person_id = @agent_id::uuid AND m.left_at IS NULL);
 
+-- name: FileOfConversation :one
+SELECT f.* FROM files f JOIN events e ON e.id = f.event_id
+WHERE f.number = @number AND f.state = 'kept' AND e.conversation_id = @conversation_id::uuid;
+
 -- name: GiveUpFile :exec
 UPDATE files SET state = 'gone' WHERE id = @id AND state IN ('arriving', 'ready');
 

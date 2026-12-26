@@ -45,6 +45,8 @@ type Route struct {
 	Stuck bool
 
 	account, agent uuid.UUID
+	// peer is whom it is to; nil for the user.
+	peer *string
 }
 
 const (
@@ -135,7 +137,7 @@ func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, event int64, t
 	}
 	q, limits := dbq.New(tx), s.Adapters[to.Via.Platform].Limits()
 	add := func(key, text string, file *uuid.UUID) error {
-		if err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: to.account, EventID: &event, Key: key, Text: text, FileID: file, Now: s.Clock.Now()}); err != nil {
+		if err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: to.account, EventID: &event, Key: key, PeerID: to.peer, Text: text, FileID: file, Now: s.Clock.Now()}); err != nil {
 			return fmt.Errorf("write down what is to be sent: %w", err)
 		}
 		return nil
@@ -288,6 +290,21 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 	return s.write(ctx, func(tx pgx.Tx, q *dbq.Queries) error {
 		now := s.Clock.Now()
 		if a.Outcome == NotNow || a.Outcome == Unknown && now.Sub(*o.AskedAt) < repeat {
+			if o.PeerID != nil && o.EventID != nil {
+				// The user may have shut them out while it was on its way, and it must not be
+				// tried again then.
+				shut, err := q.IsShutFor(ctx, *o.EventID)
+				if err != nil {
+					return err
+				}
+				if shut {
+					e := dbq.EndOutgoingParams{ID: o.ID, State: "failed", Reason: ReasonShut}
+					if o.AskedAt != nil {
+						e.Reason = ReasonUnknown
+					}
+					return q.EndOutgoing(ctx, e)
+				}
+			}
 			wait := lastWait
 			if o.Tries < 10 { // 2 s doubled nine times is more than ten minutes
 				wait = min(wait, firstWait<<max(o.Tries-1, 0))
@@ -320,7 +337,11 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 			}
 			about.File, key = f.Name, o.Key
 		}
-		return rooms.About(ctx, tx, r.AgentID, "im:"+events.IMNotArrived+":"+key, about, now)
+		key = "im:" + events.IMNotArrived + ":" + key
+		if o.PeerID != nil {
+			return s.notThere(ctx, tx, q, *o.EventID, key, about)
+		}
+		return rooms.About(ctx, tx, r.AgentID, key, about, now)
 	})
 }
 

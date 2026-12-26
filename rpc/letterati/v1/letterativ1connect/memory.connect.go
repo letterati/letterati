@@ -39,6 +39,11 @@ const (
 	// MemoryServiceListMemoryVersionsProcedure is the fully-qualified name of the MemoryService's
 	// ListMemoryVersions RPC.
 	MemoryServiceListMemoryVersionsProcedure = "/letterati.v1.MemoryService/ListMemoryVersions"
+	// MemoryServiceListNotesProcedure is the fully-qualified name of the MemoryService's ListNotes RPC.
+	MemoryServiceListNotesProcedure = "/letterati.v1.MemoryService/ListNotes"
+	// MemoryServiceListNotesVersionsProcedure is the fully-qualified name of the MemoryService's
+	// ListNotesVersions RPC.
+	MemoryServiceListNotesVersionsProcedure = "/letterati.v1.MemoryService/ListNotesVersions"
 )
 
 // MemoryServiceClient is a client for the letterati.v1.MemoryService service.
@@ -48,6 +53,11 @@ type MemoryServiceClient interface {
 	// ListMemoryVersions returns all there were of the list or of a document,
 	// the newest first, though the document is gone.
 	ListMemoryVersions(context.Context, *connect.Request[v1.ListMemoryVersionsRequest]) (*connect.Response[v1.ListMemoryVersionsResponse], error)
+	// ListNotes returns what an agent keeps about each person it has a private chat with,
+	// what it changed last first. It is not among its documents.
+	ListNotes(context.Context, *connect.Request[v1.ListNotesRequest]) (*connect.Response[v1.ListNotesResponse], error)
+	// ListNotesVersions returns all there were on one of them, the newest first.
+	ListNotesVersions(context.Context, *connect.Request[v1.ListNotesVersionsRequest]) (*connect.Response[v1.ListNotesVersionsResponse], error)
 }
 
 // NewMemoryServiceClient constructs a client for the letterati.v1.MemoryService service. By
@@ -73,6 +83,18 @@ func NewMemoryServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(memoryServiceMethods.ByName("ListMemoryVersions")),
 			connect.WithClientOptions(opts...),
 		),
+		listNotes: connect.NewClient[v1.ListNotesRequest, v1.ListNotesResponse](
+			httpClient,
+			baseURL+MemoryServiceListNotesProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("ListNotes")),
+			connect.WithClientOptions(opts...),
+		),
+		listNotesVersions: connect.NewClient[v1.ListNotesVersionsRequest, v1.ListNotesVersionsResponse](
+			httpClient,
+			baseURL+MemoryServiceListNotesVersionsProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("ListNotesVersions")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -80,6 +102,8 @@ func NewMemoryServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 type memoryServiceClient struct {
 	listMemories       *connect.Client[v1.ListMemoriesRequest, v1.ListMemoriesResponse]
 	listMemoryVersions *connect.Client[v1.ListMemoryVersionsRequest, v1.ListMemoryVersionsResponse]
+	listNotes          *connect.Client[v1.ListNotesRequest, v1.ListNotesResponse]
+	listNotesVersions  *connect.Client[v1.ListNotesVersionsRequest, v1.ListNotesVersionsResponse]
 }
 
 // ListMemories calls letterati.v1.MemoryService.ListMemories.
@@ -92,6 +116,16 @@ func (c *memoryServiceClient) ListMemoryVersions(ctx context.Context, req *conne
 	return c.listMemoryVersions.CallUnary(ctx, req)
 }
 
+// ListNotes calls letterati.v1.MemoryService.ListNotes.
+func (c *memoryServiceClient) ListNotes(ctx context.Context, req *connect.Request[v1.ListNotesRequest]) (*connect.Response[v1.ListNotesResponse], error) {
+	return c.listNotes.CallUnary(ctx, req)
+}
+
+// ListNotesVersions calls letterati.v1.MemoryService.ListNotesVersions.
+func (c *memoryServiceClient) ListNotesVersions(ctx context.Context, req *connect.Request[v1.ListNotesVersionsRequest]) (*connect.Response[v1.ListNotesVersionsResponse], error) {
+	return c.listNotesVersions.CallUnary(ctx, req)
+}
+
 // MemoryServiceHandler is an implementation of the letterati.v1.MemoryService service.
 type MemoryServiceHandler interface {
 	// ListMemories returns an agent's list and its documents as they are now.
@@ -99,6 +133,11 @@ type MemoryServiceHandler interface {
 	// ListMemoryVersions returns all there were of the list or of a document,
 	// the newest first, though the document is gone.
 	ListMemoryVersions(context.Context, *connect.Request[v1.ListMemoryVersionsRequest]) (*connect.Response[v1.ListMemoryVersionsResponse], error)
+	// ListNotes returns what an agent keeps about each person it has a private chat with,
+	// what it changed last first. It is not among its documents.
+	ListNotes(context.Context, *connect.Request[v1.ListNotesRequest]) (*connect.Response[v1.ListNotesResponse], error)
+	// ListNotesVersions returns all there were on one of them, the newest first.
+	ListNotesVersions(context.Context, *connect.Request[v1.ListNotesVersionsRequest]) (*connect.Response[v1.ListNotesVersionsResponse], error)
 }
 
 // NewMemoryServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -120,12 +159,28 @@ func NewMemoryServiceHandler(svc MemoryServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(memoryServiceMethods.ByName("ListMemoryVersions")),
 		connect.WithHandlerOptions(opts...),
 	)
+	memoryServiceListNotesHandler := connect.NewUnaryHandler(
+		MemoryServiceListNotesProcedure,
+		svc.ListNotes,
+		connect.WithSchema(memoryServiceMethods.ByName("ListNotes")),
+		connect.WithHandlerOptions(opts...),
+	)
+	memoryServiceListNotesVersionsHandler := connect.NewUnaryHandler(
+		MemoryServiceListNotesVersionsProcedure,
+		svc.ListNotesVersions,
+		connect.WithSchema(memoryServiceMethods.ByName("ListNotesVersions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.MemoryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MemoryServiceListMemoriesProcedure:
 			memoryServiceListMemoriesHandler.ServeHTTP(w, r)
 		case MemoryServiceListMemoryVersionsProcedure:
 			memoryServiceListMemoryVersionsHandler.ServeHTTP(w, r)
+		case MemoryServiceListNotesProcedure:
+			memoryServiceListNotesHandler.ServeHTTP(w, r)
+		case MemoryServiceListNotesVersionsProcedure:
+			memoryServiceListNotesVersionsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -141,4 +196,12 @@ func (UnimplementedMemoryServiceHandler) ListMemories(context.Context, *connect.
 
 func (UnimplementedMemoryServiceHandler) ListMemoryVersions(context.Context, *connect.Request[v1.ListMemoryVersionsRequest]) (*connect.Response[v1.ListMemoryVersionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.MemoryService.ListMemoryVersions is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) ListNotes(context.Context, *connect.Request[v1.ListNotesRequest]) (*connect.Response[v1.ListNotesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.MemoryService.ListNotes is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) ListNotesVersions(context.Context, *connect.Request[v1.ListNotesVersionsRequest]) (*connect.Response[v1.ListNotesVersionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.MemoryService.ListNotesVersions is not implemented"))
 }

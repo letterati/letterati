@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -60,6 +61,11 @@ const (
 	// KindMet is a Met, by the user, who meets an agent again. It is told in its main
 	// conversation, and wakes.
 	KindMet = "met"
+	// KindNudge is a Member, by the user, who asks that one to look at what it has
+	// not seen. Of all who are there it alone is told, and wakes.
+	KindNudge = "nudge"
+	// KindAccess is an Access, of the agent. Only that agent is told.
+	KindAccess = "access"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -80,11 +86,75 @@ type Message struct {
 	// To are the members it is for, where it names any. Whom it wakes goes by
 	// that, and never by what the text says.
 	To []uuid.UUID `json:"to,omitempty"`
+	// All says that the user meant everybody in a room with several, and To is empty
+	// then. A message of the user's with neither is from a room where only one was to
+	// hear it, or from before there was this.
+	All bool `json:"all,omitempty"`
+	// Quote is the line of a file that the user speaks of.
+	Quote *Quote `json:"quote,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
 	// Via is where the user wrote it, or where it is sent as well when an agent
 	// said it; nil for the web alone.
 	Via *Via `json:"via,omitempty"`
+
+	// The rest is only in private chats. Whisper means that the user said it to the
+	// agent, or the agent to the user, and that the external person does not see it. It is left
+	// out when it is not so, and the queries ask whether it is there.
+	Whisper bool `json:"whisper,omitempty"`
+	// Named are files that came along and were not fetched, and Unshown means that it
+	// was something that is neither words nor a file.
+	Named   []NamedFile `json:"named,omitempty"`
+	Unshown bool        `json:"unshown,omitempty"`
+}
+
+// NamedFile is a file of which nothing is known but its name, which is empty when it
+// has none.
+type NamedFile struct {
+	Name  string `json:"name"`
+	Voice bool   `json:"voice,omitempty"`
+}
+
+// Quote is a line of a file where a coding agent works, as the user saw it. Path is
+// from the directory of that one if it is below it, or else absolute.
+type Quote struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Text string `json:"text,omitempty"`
+	// Removed says that the line was in the file before it was changed, and that
+	// Line counts there.
+	Removed bool `json:"removed,omitempty"`
+}
+
+const (
+	// maxQuotedPath and maxQuoted are how much there is of each, in characters.
+	maxQuotedPath = 1000
+	maxQuoted     = 500
+)
+
+// Clean makes a quote fit to be kept and to stand on one line, and reports whether
+// it is one. A long line is cut short.
+func (q *Quote) Clean() bool {
+	q.Path, q.Text = oneLine(q.Path), strings.TrimRight(oneLine(q.Text), " \t")
+	if r := []rune(q.Text); len(r) > maxQuoted {
+		q.Text = string(r[:maxQuoted]) + "…"
+	}
+	return q.Path != "" && utf8.RuneCountInString(q.Path) <= maxQuotedPath && q.Line > 0
+}
+
+// oneLine leaves out what ends a line and what cannot be seen but moves the rest.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return r
+		case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp):
+			return ' '
+		case unicode.Is(unicode.Cf, r) && r != '\u200d': // that one holds emoji together
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "\uFFFD"))
 }
 
 // Via is a messaging platform. Its name is kept along with what was said, since
@@ -229,7 +299,7 @@ type TurnFile struct {
 // TurnUnbegun means that the coding agent could not even begin.
 const TurnUnbegun = "unbegun"
 
-// Member is who came into a room or went out of it.
+// Member is who came into a room, went out of it or was nudged there.
 type Member struct {
 	Member uuid.UUID `json:"member"`
 }
@@ -239,8 +309,13 @@ type Renamed struct {
 	Topic string `json:"topic"`
 }
 
-// Stopped says that nobody wakes in a room until the user speaks there again.
-type Stopped struct{}
+// Stopped says that nobody wakes in a room until the user speaks there again. In a
+// private chat, which Private says, it goes on when either says something; with Blocked
+// the user blocked the external person.
+type Stopped struct {
+	Private bool `json:"private,omitempty"`
+	Blocked bool `json:"blocked,omitempty"`
+}
 
 // Pass is what an agent tells itself from one of its conversations in another.
 // It is an event of the room, whichever way it goes.
@@ -252,6 +327,22 @@ type Pass struct {
 	// Topic is what the room was called then, so that a request stays the same
 	// when it is renamed.
 	Topic string `json:"topic"`
+	// Private means that it is no room but a private chat, and Topic the external person's name.
+	Private bool `json:"private,omitempty"`
+}
+
+// Access tells an agent what the user decided on who may talk with it in private.
+type Access struct {
+	// Chat is the short id of the private chat that it is about, and Name and Platform
+	// say with whom that is. They are empty when it is about everybody on whom nothing
+	// is decided.
+	Chat     string `json:"chat,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Platform string `json:"platform,omitempty"`
+	// Open says whether they may talk with the agent from now on, and Blocked that
+	// the agent cannot write to them either.
+	Open    bool `json:"open,omitempty"`
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 // Command is how a command of an agent's ended in a Space, after the call that
@@ -501,9 +592,11 @@ type Event struct {
 	// Author is the person or the coding agent who did it; Nil when nobody
 	// did.
 	Author uuid.UUID
-	// ByUser is told by After, Before and internal/timeline only.
-	ByUser  bool
-	Payload json.RawMessage
+	// ByUser, and ByExternal for somebody who is not the user (internal/rooms), are told
+	// by After, Before and internal/timeline only.
+	ByUser     bool
+	ByExternal bool
+	Payload    json.RawMessage
 	// RequestID is what whoever did it called it.
 	RequestID string
 	At        time.Time
@@ -526,7 +619,7 @@ func (e Event) Members() ([]uuid.UUID, error) {
 		var m Message
 		err := e.Decode(&m)
 		return m.To, err
-	case KindJoined, KindRemoved:
+	case KindJoined, KindRemoved, KindNudge:
 		var m Member
 		err := e.Decode(&m)
 		return []uuid.UUID{m.Member}, err
@@ -667,7 +760,7 @@ func After(ctx context.Context, db dbq.DBTX, id int64, most int) ([]Event, error
 	out := make([]Event, len(rows))
 	for i, r := range rows {
 		out[i] = FromRow(r.Event, r.Author)
-		out[i].ByUser = r.ByUser
+		out[i].ByUser, out[i].ByExternal = r.ByUser, r.ByExternal
 	}
 	return out, nil
 }
@@ -685,7 +778,7 @@ func Before(ctx context.Context, db dbq.DBTX, conversation uuid.UUID, id int64, 
 	out := make([]Event, len(rows))
 	for i, r := range rows {
 		e := FromRow(r.Event, r.Author)
-		e.ByUser = r.ByUser
+		e.ByUser, e.ByExternal = r.ByUser, r.ByExternal
 		out[len(rows)-1-i] = e
 	}
 	return out, more, nil

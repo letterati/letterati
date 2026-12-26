@@ -192,7 +192,7 @@ func TestACommandInARoom(t *testing.T) {
 	history := call("room_history", map[string]any{"before": nil})
 	w.mind("Ada", "room: Look back.", history)
 	w.mind("Bea", "room: Look back.", history)
-	w.tells(room, "Look back.")
+	w.asks(room, "Look back.")
 	w.passed()
 	for name, sees := range map[string]bool{"Ada": true, "Bea": false} {
 		got := all(latest(w.asked(name)))

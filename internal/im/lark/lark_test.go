@@ -59,6 +59,7 @@ type ear struct {
 	mu     sync.Mutex
 	seen   []string
 	came   []string
+	people map[string]im.Person // by what they said
 	cursor string
 	fail   error
 	takes  int
@@ -82,7 +83,7 @@ func listen(t *testing.T, l *Lark, c im.Connection, fail error) *ear {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
-	e := &ear{cursor: c.Cursor, fail: fail, done: make(chan error, 1), stop: stop}
+	e := &ear{people: map[string]im.Person{}, cursor: c.Cursor, fail: fail, done: make(chan error, 1), stop: stop}
 	go func() {
 		e.done <- l.Receive(ctx, c, func(_ context.Context, came []im.Incoming, cursor string) error {
 			e.mu.Lock()
@@ -96,7 +97,7 @@ func listen(t *testing.T, l *Lark, c im.Connection, fail error) *ear {
 					continue
 				}
 				e.seen = append(e.seen, m.ID)
-				e.came = append(e.came, m.Text)
+				e.came, e.people[m.Text] = append(e.came, m.Text), m.From
 			}
 			if cursor != "" {
 				e.cursor = cursor
@@ -142,7 +143,8 @@ func TestReceive(t *testing.T) {
 	if want := fmt.Sprintf("%s %d", a.Chat(), start.Add(time.Minute).UnixMilli()); e.at() != want {
 		t.Errorf("it is at %q", e.at())
 	}
-	// Those that are not for it are answered too, or they would come again.
+	// Those that are not for it are answered too, or they would come again. In the chat
+	// with the user only the user is heard.
 	group := a.Keep(larktest.Message{ID: "om_group", Type: "text", Content: `{"text":"To all."}`})
 	a.Push(group, "group", 1)
 	stranger := a.Keep(larktest.Message{ID: "om_stranger", Type: "text", Content: `{"text":"Who is this?"}`, From: "ou_other"})
@@ -608,5 +610,106 @@ func TestHosts(t *testing.T) {
 	}
 	if tr, ok := l.http.Transport.(*http.Transport); !ok || tr.Proxy == nil {
 		t.Error("the proxy of the environment is not used")
+	}
+}
+
+// Whoever is not the user is heard as somebody else, each in a chat of their own. They
+// are told apart by an id that is the same for all apps, which the history of a chat
+// does not have.
+func TestPeopleFromOutsideWrite(t *testing.T) {
+	for _, brand := range []string{larktest.Feishu, larktest.Lark} {
+		t.Run(brand, func(t *testing.T) {
+			s, l, c := served(t)
+			a := s.Add(brand, "Ferney")
+			at := connection(a)
+			// They wrote while no socket was open, which is found once they write again; but
+			// not what is long ago.
+			a.KeepOf("ou_mira", "Mira", "Long ago.")
+			c.Advance(48 * time.Hour)
+			a.KeepOf("ou_mira", "Mira", "Is anybody there?")
+			c.Advance(time.Hour)
+			e := listen(t, l, at, nil)
+			ready(t, a, e)
+			a.WriteAs("ou_mira", "Mira", "Hello?")
+			until(t, "she is heard", func() bool { return e.heard() == "Is anybody there?|Hello?" })
+			e.mu.Lock()
+			if want := (im.Person{ID: "ou_mira", Key: "on_mira"}); e.people["Hello?"] != want || e.people["Is anybody there?"] != want {
+				t.Errorf("by %+v", e.people)
+			}
+			e.mu.Unlock()
+			// What the agent says to her does not become the chat with the user.
+			if got := l.Send(t.Context(), at, im.Outgoing{To: "ou_mira", Key: "k", Text: "Yes."}); got.Outcome != im.Sent || got.Cursor != "" {
+				t.Errorf("%+v", got)
+			}
+			c.Advance(time.Minute)
+			a.Write("It is me.")
+			until(t, "the user is heard", func() bool { return strings.HasSuffix(e.heard(), "|It is me.") })
+			e.mu.Lock()
+			if e.people["It is me."] != (im.Person{ID: a.User}) {
+				t.Errorf("by %+v", e.people["It is me."])
+			}
+			e.mu.Unlock()
+			e.stop()
+			if err := <-e.done; !errors.Is(err, context.Canceled) {
+				t.Errorf("it ended with %v", err)
+			}
+
+			// Both chats are read after a break, and by then the app may know names.
+			at.Cursor = e.at()
+			c.Advance(time.Hour)
+			a.Knows()
+			a.KeepOf("ou_mira", "Mira", "Later.")
+			a.Keep(larktest.Message{Type: "text", Content: `{"text":"I too."}`})
+			e = listen(t, l, at, nil)
+			until(t, "what was missed is heard", func() bool { return e.heard() == "It is me.|I too.|Hello?|Later." }) // with a little of what it had
+			e.mu.Lock()
+			if want := (im.Person{ID: "ou_mira", Name: "Mira", Key: "on_mira"}); e.people["Later."] != want {
+				t.Errorf("by %+v", e.people["Later."])
+			}
+			e.mu.Unlock()
+		})
+	}
+}
+
+// A chat with somebody else that cannot be read is not in the user's way, and however
+// many of them there are, the user's own is always read.
+func TestManyFromOutsideWrite(t *testing.T) {
+	s, l, c := served(t)
+	a := s.Add(larktest.Feishu, "Ferney")
+	at := connection(a)
+	e := listen(t, l, at, nil)
+	ready(t, a, e)
+	a.Write("Hello.")
+	for n := range maxExternal + 5 {
+		c.Advance(time.Second)
+		a.WriteAs(fmt.Sprintf("ou_%d", n), "", fmt.Sprintf("From %d.", n))
+	}
+	until(t, "all are heard", func() bool { return strings.HasSuffix(e.heard(), fmt.Sprintf("|From %d.", maxExternal+4)) })
+	e.stop()
+	if err := <-e.done; !errors.Is(err, context.Canceled) {
+		t.Errorf("it ended with %v", err)
+	}
+	at.Cursor = e.at()
+	p, err := readPlaces(at.Cursor)
+	if err != nil || p.String() != at.Cursor || p.chat != a.Chat() || len(p.external) != maxExternal || p.external[0].open != "ou_5" {
+		t.Fatalf("%v, at %s", err, at.Cursor)
+	}
+	c.Advance(time.Minute)
+	a.Keep(larktest.Message{Type: "text", Content: `{"text":"Still me."}`})
+	a.KeepOf("ou_6", "", "Still here.")
+	asked := s.Asked(messages)
+	s.Next(messages, func(w http.ResponseWriter, r *http.Request) { // the user's comes first
+		s.ServeHTTP(w, r)
+		s.Next(messages, larktest.Refuse(400, 230002, "The bot can not be outside the group."))
+	})
+	e = listen(t, l, at, nil)
+	until(t, "the rest is heard", func() bool {
+		return strings.Contains(e.heard(), "Still me.|") && strings.Contains(e.heard(), "|Still here.")
+	})
+	until(t, "each is asked for once", func() bool { return s.Asked(messages) == asked+maxExternal+2 }) // one of them twice, by this test
+	for _, bad := range []string{"no place", "oc_1", "oc_1 1,oc_2 2", "oc_1 1,oc_2 x ou_1 on_1", "oc_1 1 ou_1 on_1"} {
+		if _, err := readPlaces(bad); err == nil {
+			t.Errorf("%q is a place", bad)
+		}
 	}
 }

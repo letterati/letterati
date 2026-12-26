@@ -5,14 +5,18 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
 
 import { nameOf, showRead } from "./agents"
+import { showContactRead } from "./contacts"
 import { listen, transport } from "./core"
 import type { Kept } from "./files"
 import { readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
-import { showRoomRead } from "./rooms"
+import { putBackQuote, type Quote } from "./quote"
+import { api as rooms, showRoomRead } from "./rooms"
 import type { Heard } from "./steps"
 import { type Store, store } from "./store"
+import { putBack } from "./uploads"
 import { uuid } from "./uuid"
+import { setCameBack, setWords } from "./words"
 
 const talk = createClient(ConversationService, transport)
 export const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -143,12 +147,21 @@ export const isGone = (error: unknown) => ConnectError.from(error).code === Code
 /** As the core counts it. */
 const longest = 50_000
 
-/** Says something, to those it names or to everybody, and reports false when
- * it is too long for that. Until it has arrived it stands in the outbox. */
-export function say(conversationId: string, words: string, to: string[], files: Kept[]) {
+/** Says something, and to whom where there are several: to some of them, or with
+ * `toAll` to everybody. It reports false when it is too long for that. Until it has
+ * arrived it stands in the outbox. */
+export function say(
+  conversationId: string,
+  words: string,
+  to: string[],
+  files: Kept[],
+  toAll = false,
+  quote?: Quote,
+) {
   const text = words.trim()
   if ([...text].length > longest) return false
-  void send({ id: uuid(), conversationId, text, files, to, at: Date.now(), failed: false })
+  const at = Date.now()
+  void send({ id: uuid(), conversationId, text, files, to, toAll, quote, at, failed: false })
   return true
 }
 
@@ -158,14 +171,31 @@ export async function send(s: Sent) {
   const others = outbox.get().filter((o) => o.id !== s.id)
   put([...others, { ...s, failed: false }])
   try {
-    const { conversationId, id, text, to } = s
+    const { conversationId, id, text, to, toAll, quote } = s
     const fileIds = s.files.map((f) => f.id)
-    await talk.say({ conversationId, id, text, to, fileIds, timeZone: zone })
+    await talk.say({ conversationId, id, text, to, toAll, fileIds, quote, timeZone: zone })
   } catch (error) {
+    if (s.to.length > 0 && ConnectError.from(error).code === Code.FailedPrecondition)
+      return comesBack(s)
     const gone = isGone(error)
     put(outbox.get().map((o) => (o.id === s.id ? { ...o, failed: true, gone } : o)))
   }
 }
+
+/** Whoever it was for has left meanwhile. It goes back to where it was written, so
+ * that the user can say it to somebody else. */
+function comesBack({ id, conversationId, text, files, quote }: Sent) {
+  const draft = `rooms/${conversationId}`
+  discard(id)
+  setWords(draft, (now) => [text, now].filter(Boolean).join("\n"))
+  putBack(draft, files)
+  if (quote) putBackQuote(draft, quote)
+  setCameBack(draft, true)
+}
+
+/** Has somebody in a room look now at what they have not seen. */
+export const nudge = (roomId: string, memberId: string) =>
+  rooms.nudge({ roomId, memberId, id: uuid(), timeZone: zone })
 
 export const discard = (id: string) => put(outbox.get().filter((s) => s.id !== id))
 
@@ -176,6 +206,7 @@ const read = new Map<string, bigint>()
 export function markRead(conversationId: string, eventId: bigint) {
   showRead(conversationId)
   showRoomRead(conversationId)
+  showContactRead(conversationId)
   // Told already; what the core said last was on its way before that.
   if ((read.get(conversationId) ?? 0n) >= eventId) return
   read.set(conversationId, eventId)

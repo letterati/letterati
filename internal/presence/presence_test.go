@@ -325,16 +325,19 @@ func TestWhatMakesASound(t *testing.T) {
 	happens("message", "Ada")
 	before := asks()
 
-	var running sync.WaitGroup
-	ctx, cancel := context.WithCancel(t.Context())
-	defer running.Wait()
-	defer cancel()
 	page := w.tab()
 	page.use()
-	running.Go(func() { w.Run(ctx) })
-	for w.clock.Waiters() == 0 {
-		time.Sleep(time.Millisecond)
+	// Each time it listens is one call here. Run listens once more after each sound,
+	// since that rings the bell too, and nobody can tell from outside which round has
+	// seen what.
+	h := &heard{asked: map[uuid.UUID]bool{}}
+	listen := func() {
+		t.Helper()
+		if err := w.listen(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
 	}
+	listen()
 	if w.Sound().Number != 0 {
 		t.Fatal("what was there before makes a sound")
 	}
@@ -354,18 +357,9 @@ func TestWhatMakesASound(t *testing.T) {
 		"several things happen":           {func() { happens("message", "Bea"); happens("message", "Ada"); asks() }, true},
 	} {
 		w.passes(apart, page)
-		last, waiters := w.Sound().Number, w.clock.Waiters()
+		last := w.Sound().Number
 		c.happens()
-		w.Bell.Ring()
-		if c.sound {
-			for deadline := time.Now().Add(10 * time.Second); w.Sound().Number == last && time.Now().Before(deadline); {
-				time.Sleep(time.Millisecond)
-			}
-		}
-		// It has listened once more when it waits again.
-		for w.clock.Waiters() <= waiters {
-			time.Sleep(time.Millisecond)
-		}
+		listen()
 		want := last
 		if c.sound {
 			want++
@@ -374,4 +368,53 @@ func TestWhatMakesASound(t *testing.T) {
 			t.Errorf("%s: %d sounds", what, got-last)
 		}
 	}
+
+	// Run does so when the bell rings.
+	var running sync.WaitGroup
+	ctx, cancel := context.WithCancel(t.Context())
+	defer running.Wait()
+	defer cancel()
+	running.Go(func() { w.Run(ctx) })
+	for w.clock.Waiters() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	w.passes(apart, page)
+	last := w.Sound().Number
+	happens("message", "Ada")
+	w.Bell.Ring()
+	for deadline := time.Now().Add(10 * time.Second); w.Sound().Number == last; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no sound when the bell rings")
+		}
+	}
+}
+
+// Whoever has a conversation open is at that, though they do nothing, and at no other.
+func TestWhoHasAConversationOpen(t *testing.T) {
+	w := newWorld(t, nil)
+	chat := uuid.New()
+	at := func(want bool, when string) {
+		t.Helper()
+		if w.At(chat) != want {
+			t.Errorf("there %v %s", !want, when)
+		}
+	}
+	one, two := w.tab(), w.tab()
+	one.report()
+	at(false, "with another page")
+	two.r.Open = chat
+	two.report()
+	at(true, "when one shows it")
+	w.is(false, "for that")
+	w.clock.Advance(3*time.Minute - time.Second)
+	at(true, "while it may only be out of reach")
+	w.clock.Advance(time.Second)
+	at(false, "after three minutes without a word")
+	two.report()
+	two.r.Visible = false
+	two.report()
+	at(false, "behind another tab")
+	two.r.Visible, two.r.Open = true, uuid.New()
+	two.report()
+	at(false, "with another conversation")
 }

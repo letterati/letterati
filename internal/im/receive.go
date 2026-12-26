@@ -13,6 +13,7 @@ import (
 
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
@@ -199,6 +200,9 @@ func (s *Service) trouble(ctx context.Context, log *slog.Logger, r dbq.ImAccount
 type taken struct {
 	Incoming
 	files []uuid.UUID
+	// named are the names of those that were not fetched, of somebody who is not the
+	// user.
+	named []events.NamedFile
 	// voice is what became of a voice message, as events.File has it.
 	voice string
 	// instead is what the user is told when they did not get here: then nothing of
@@ -279,8 +283,9 @@ func (s *Service) record(ctx context.Context, log *slog.Logger, r dbq.ImAccount,
 // keyOf makes a message count once.
 func keyOf(r dbq.ImAccount, id string) string { return "im:" + r.Platform + ":" + r.Account + ":" + id }
 
-// hear takes in one message. Only the user is heard, and only whoever opens a
-// link that was made here is answered: anybody can write to a bot.
+// hear takes in one message. The user is heard in the main conversation, and others
+// in private chats of their own. Only the user is answered, and whoever opens a link
+// that was made here: anybody can write to a bot.
 func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
 	key, now := keyOf(r, m.ID), s.Clock.Now()
 	if m.Secret != "" {
@@ -293,6 +298,9 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 		}
 		say := sayPaired
 		if l.UsedAt != nil || !l.ExpiresAt.After(now) {
+			if l.UsedAt != nil && r.PeerID != nil && *r.PeerID != m.From.ID {
+				return nil // the user has handed it on
+			}
 			say = sayLinkOver
 		} else {
 			if err := q.UseIMLink(ctx, dbq.UseIMLinkParams{SecretHash: l.SecretHash, Now: now}); err != nil {
@@ -304,8 +312,11 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 		}
 		return s.tell(ctx, q, r, key, &m.From.ID, say)
 	}
-	if r.PeerID == nil || *r.PeerID != m.From.ID {
-		return nil
+	if r.PeerID == nil {
+		return nil // it may be the user, who has yet to show it
+	}
+	if *r.PeerID != m.From.ID {
+		return s.hearExternal(ctx, tx, q, r, m)
 	}
 	a, err := q.AgentOnIM(ctx, r.AgentID)
 	if err != nil {

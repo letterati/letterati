@@ -34,10 +34,13 @@ const (
 	// Search is that of searching the web for an agent. It need not have a model;
 	// see SearchTarget.
 	Search = "search"
+	// Outside is that of private chats with people who are not the user. It need not
+	// have a model either: then it is that of Chat.
+	Outside = "outside"
 )
 
 // Usages are all the uses there are.
-var Usages = []string{Chat, Search}
+var Usages = []string{Chat, Search, Outside}
 
 // ErrUnknown means that there is no such provider, use or agent.
 var ErrUnknown = errors.New("no such provider, use or agent")
@@ -218,6 +221,16 @@ func (s *Service) Target(ctx context.Context, agent uuid.UUID, usage string) (ll
 	return llm.Target{Provider: r.Provider, Model: r.Model, Context: Length{Listed: int(r.Listed), Said: int(r.Said)}.context()}, nil
 }
 
+// talks is the model an agent talks with for a use, which is that of Chat where none is
+// chosen for Outside.
+func (s *Service) talks(ctx context.Context, agent uuid.UUID, usage string) (llm.Target, error) {
+	t, err := s.Target(ctx, agent, usage)
+	if err != nil || t.Provider != "" || usage == Chat {
+		return t, err
+	}
+	return s.Target(ctx, agent, Chat)
+}
+
 // SearchTarget is the model that searches the web for an agent: the one chosen for
 // that, or else the one the agent talks with, if that can. Its Provider is empty
 // when there is neither. chosen tells the first from the second.
@@ -315,19 +328,17 @@ func (s *Service) Targets(ctx context.Context) (map[string]llm.Target, error) {
 }
 
 // SetTarget chooses the default model of a use. Its provider has to be
-// connected, and a compatible one's model is tried first. For Search there may be
-// none, which an empty target says.
+// connected, and a compatible one's model is tried first. For Search and Outside
+// there may be none, which an empty target says.
 func (s *Service) SetTarget(ctx context.Context, usage string, t llm.Target) error {
-	if usage == Search {
-		if t == (llm.Target{}) {
-			if err := dbq.New(s.pool).DeleteUsage(ctx, usage); err != nil {
-				return fmt.Errorf("choose no model: %w", err)
-			}
-			return nil
+	if (usage == Search || usage == Outside) && t == (llm.Target{}) {
+		if err := dbq.New(s.pool).DeleteUsage(ctx, usage); err != nil {
+			return fmt.Errorf("choose no model: %w", err)
 		}
-		if !t.Searches() {
-			return ErrNoSearch
-		}
+		return nil
+	}
+	if usage == Search && !t.Searches() {
+		return ErrNoSearch
 	}
 	if !slices.Contains(Usages, usage) || t.Model == "" {
 		return ErrUnknown
