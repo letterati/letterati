@@ -71,12 +71,12 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	for _, c := range coding {
 		res.CodingSounds = append(res.CodingSounds, &letterativ1.CodingSound{Id: c.ID.String(), NeedsUser: c.NeedsUser})
 	}
-	backups, err := s.Models.Backups(ctx)
+	lists, err := s.Models.Lists(ctx)
 	if err != nil {
 		return err
 	}
 	for _, a := range list {
-		res.Agents = append(res.Agents, s.agent(a, backups.Own[a.ID]))
+		res.Agents = append(res.Agents, s.agent(a, lists.Own[a.ID]))
 	}
 	if res.Rooms, err = s.rooms(ctx, false); err != nil {
 		return err

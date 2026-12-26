@@ -54,8 +54,8 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
   useEffect(() => {
     if (!lost || !sent) return
     const { to: name, text, sign, place } = sent
-    const { about, model } = agent
-    pen(id, { name, text, sign, place, about, model })
+    const { about, chat } = agent
+    pen(id, { name, text, sign, place, about, model: chat?.models[0] })
   }, [lost, sent, id, agent])
 
   if (lost) return null
@@ -205,7 +205,7 @@ function Writing({
   const draft = useDraft(id) ?? empty
   // The only agent has the default, which is chosen here. Another's model is
   // its own affair, and nobody else's changes.
-  const own = useOwnModel(draft.model, !alone || !!agent?.model)
+  const own = useOwnModel(draft.model, !alone || !!agent?.chat)
   const { data: spaces, isPending: looking } = useSpaces()
   // One that came with a letter that came back is still there.
   const has = !!spaces?.spaces.some((s) => isMade(s) && s.grants.some((g) => g.agentId === id))

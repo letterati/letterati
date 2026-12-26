@@ -57,11 +57,11 @@ type wake struct {
 	// mark is the last event that ended the member's work in its conversation
 	// before this wake. One after it ends this.
 	mark int64
-	// model is the one it thinks with now, and main the one it should: serve sees to
+	// model is the one it thinks with now, and first that of its list: serve sees to
 	// both. served is the one that answered last in this wake, and absent why that was
-	// not main.
-	model, main, served llm.Target
-	absent              *llm.Error
+	// not the first.
+	model, first, served llm.Target
+	absent               *llm.Error
 	// tried says that a summary was asked for in vain; once in a wake is
 	// enough.
 	tried bool
@@ -96,12 +96,12 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 			return err
 		}
 	}
-	if r.Searcher != nil && !a.Private {
-		searcher, _, err := r.Searcher(ctx, a.ID)
+	if r.Searchers != nil && !a.Private {
+		list, _, err := r.Searchers(ctx, a.ID)
 		if err != nil {
 			return err
 		}
-		w.voice.Search = searcher.Provider != ""
+		w.voice.Search, w.voice.Searchers = len(list) > 0, searchers(list)
 	}
 	if err := w.meet(); err != nil {
 		return err
@@ -113,7 +113,9 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	w.model = line[0]
+	if len(line) > 0 {
+		w.model = line[0]
+	}
 	w.syncSkills()
 	if err := w.look(); err != nil {
 		return err
@@ -647,20 +649,18 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 			}
 		}
 		now := w.r.Clock.Now()
-		if w.agent.Private { // that it is awake at all, the user learns from what it says to them
-			_, err = dbq.New(tx).ClearProblem(w.ctx, w.agent.Member)
-			return err
-		}
-		woke, err := dbq.New(tx).SetAwake(w.ctx, dbq.SetAwakeParams{PersonID: w.agent.ID, Now: &now})
-		if err != nil {
-			return err
-		}
-		if woke > 0 {
-			if err := reminders.Preset(w.ctx, tx, w.agent.ID, w.agent.Member, now, now); err != nil {
+		if !w.agent.Private { // that it is awake at all, the user learns from what it says to them
+			woke, err := dbq.New(tx).SetAwake(w.ctx, dbq.SetAwakeParams{PersonID: w.agent.ID, Now: &now})
+			if err != nil {
 				return err
 			}
+			if woke > 0 {
+				if err := reminders.Preset(w.ctx, tx, w.agent.ID, w.agent.Member, now, now); err != nil {
+					return err
+				}
+			}
 		}
-		if err := w.tellStandIn(tx); err != nil {
+		if err := w.tellReplaced(tx, seq); err != nil {
 			return err
 		}
 		_, err = dbq.New(tx).ClearProblem(w.ctx, w.agent.Member)

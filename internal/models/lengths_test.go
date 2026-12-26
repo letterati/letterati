@@ -3,6 +3,7 @@ package models_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,14 +25,20 @@ func TestHowMuchAModelTakes(t *testing.T) {
 		list := fmt.Sprintf(`{"data":[{"id":"calls","context_length":%s},{"id":"other","context_length":64000}]}`, length)
 		o.list.Store(&list)
 	}
-	choose := func() error { return s.SetTarget(ctx, models.Chat, llm.Target{Provider: id, Model: "calls"}) }
+	choose := func() error { // as if it were new to the list each time
+		t1 := llm.Target{Provider: id, Model: "calls"}
+		if err := s.Try(ctx, t1); err != nil {
+			return err
+		}
+		return s.SetList(ctx, nil, models.Chat, []llm.Target{t1})
+	}
 	expect := func(when string, listed, said, used int) {
 		t.Helper()
 		got, err := s.Lengths(ctx)
 		if want := (models.Length{Provider: id, Model: "calls", Listed: listed, Said: said}); err != nil || len(got) != 1 || got[0] != want {
 			t.Errorf("%s: known are %+v %v", when, got, err)
 		}
-		if target, err := s.Target(ctx, uuid.New(), models.Chat); err != nil || target != (llm.Target{Provider: id, Model: "calls", Context: used}) {
+		if target, err := s.Line(ctx, uuid.New(), models.Chat); err != nil || !slices.Equal(target, []llm.Target{{Provider: id, Model: "calls", Context: used}}) {
 			t.Errorf("%s: %+v %v", when, target, err)
 		}
 	}
@@ -148,22 +155,25 @@ func TestTheLengthOfAModelOfItsOwn(t *testing.T) {
 	}
 	own := llm.Target{Provider: id, Model: "calls"}
 	for name, choose := range map[string]func() error{
-		"its own": func() error { return s.SetOwn(ctx, agent, models.Chat, &own) },
+		"its own": func() error { return s.SetList(ctx, &agent, models.Chat, []llm.Target{own}) },
 		"with a first letter": func() error {
 			if err := s.Tried(ctx, own); err != nil {
 				return err
 			}
-			return models.SetOwn(ctx, pool, agent, models.Chat, &own)
+			return models.PutFirst(ctx, pool, agent, &own)
 		},
 	} {
 		if err := choose(); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := s.Target(ctx, agent, models.Chat); err != nil || got.Context != 40_000 {
+		if got, err := s.Line(ctx, agent, models.Chat); err != nil || len(got) != 1 || got[0].Context != 40_000 {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 		// Changing the provider has the next one tried again.
 		if _, err := pool.Exec(ctx, "DELETE FROM model_lengths"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Follow(ctx, agent, models.Chat); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.ConnectCompatible(ctx, models.Compatible{ID: id, Name: "Rack", BaseURL: o.URL + "/v1"}); err != nil {

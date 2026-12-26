@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 
-import { administer } from "./admin"
+import { administer, modelsFor } from "./admin"
 import { visit } from "./front"
 import { connected } from "./openrouter"
 import { telegram } from "./telegram"
@@ -254,28 +254,24 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   provider.close()
 })
 
-test("private chats can have a model of their own", async ({ page }) => {
+test("private chats can have models of their own", async ({ page }) => {
   const provider = await connected(page)
-  const choice = page.getByRole("combobox", { name: "Private chats with others" })
+  const { list, rows, add, press } = modelsFor(page, "Private chats with others")
   await page.goto("/admin/models")
-  await expect(choice).toHaveValue("Same as otherwise")
-  await choice.click()
-  await page.getByRole("option", { name: "swift-2" }).click()
-  await expect(choice).toHaveValue("swift-2")
+  await expect(list.getByText("go to the same models as conversations")).toBeVisible()
+  await add("swift-2")
   await administer(page, "Ferney")
-  await expect(choice).toHaveValue("Default (swift-2)")
-  await choice.click()
-  await page.getByRole("option", { name: "swift-1", exact: true }).click()
-  await expect(choice).toHaveValue("swift-1")
-  await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue(
-    "Default (swift-1)",
-  )
-  // The others go on with one model for everything.
-  await choice.click()
-  await page.getByRole("option", { name: "Default (swift-2)" }).click()
+  await expect(list.getByText("swift-2")).toBeVisible()
+  await press("Its own").click()
+  await add("swift-1")
+  await press("Remove swift-2").click()
+  await expect(rows).toHaveText([/swift-1/])
+  await expect(modelsFor(page, "Conversations").list.getByText("swift-1")).toBeVisible()
+  // The others go on with the same models for everything.
+  await press("Default").click()
+  await expect(rows).toHaveCount(0)
   await page.goto("/admin/models")
-  await choice.click()
-  await page.getByRole("option", { name: "Same as otherwise" }).click()
-  await expect(choice).toHaveValue("Same as otherwise")
+  await press("Remove swift-2").click()
+  await expect(list.getByText("go to the same models as conversations")).toBeVisible()
   provider.close()
 })

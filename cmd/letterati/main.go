@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -216,12 +217,12 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	})
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
-	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Target: providers.HearingTarget})
+	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers, Dir: filepath.Dir(cfg.Secrets.KeyFile)})
 	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
 	scans := lark.NewScans(larks, messaging, log)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
-		Line: providers.Line, Outages: providers.Outages, Searcher: providers.SearchTarget,
+		Line: providers.Line, Outages: providers.Outages, Searchers: providers.Searchers,
 		Spaces: tools, Skills: ways, Coding: coding, IM: messaging, Files: attached, Sees: providers.Sees,
 	})
 	var awake sync.WaitGroup

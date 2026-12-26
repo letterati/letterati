@@ -141,13 +141,13 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 -- name: History :many
 -- What happened in a conversation before an event, the latest first; before
 -- is 0 for the end. What another agent told itself or was reminded of, and how
--- its commands ended, is not for this one, nor what did not arrive elsewhere, and
+-- its commands ended, is not for this one, nor what did not arrive elsewhere or which model answers, and
 -- whom the user nudged is for nobody but that one, who was told then. With missed_by
 -- it is only what was said without that member, or was not handed to it because the user had said goodbye.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND e.kind NOT IN ('nudge', 'im') AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = @agent_id::uuid)
+  AND e.kind NOT IN ('nudge', 'im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = @agent_id::uuid)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by) AND d.state <> 'unheard'))
 ORDER BY e.id DESC

@@ -6,9 +6,9 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/letterati/letterati/internal/events"
-	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
@@ -174,8 +174,9 @@ func TestAnAgentHasAModelForPrivateChats(t *testing.T) {
 	if _, err := c.pool.Exec(ctx, "INSERT INTO providers (id, credential, connected_at) VALUES ('openai', '', now())"); err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range []*letterativ1.ChatModel{{Provider: "openai", Model: "m"}, nil} {
-		if _, err := api.SetModel(ctx, connect.NewRequest(&letterativ1.SetModelRequest{AgentId: ferney.String(), Outside: true, Model: m})); err != nil {
+	settings, id := letterativ1connect.NewModelServiceClient(h, c.URL+rpcapi.Prefix), ferney.String()
+	for _, own := range []*letterativ1.ModelList{{Models: []*letterativ1.ChosenModel{{Provider: "openai", Model: "m"}}}, nil} {
+		if _, err := settings.SetModels(ctx, connect.NewRequest(&letterativ1.SetModelsRequest{AgentId: &id, Usage: "outside", List: own})); err != nil {
 			t.Fatal(err)
 		}
 		watched := c.watch(t, h)
@@ -183,11 +184,8 @@ func TestAnAgentHasAModelForPrivateChats(t *testing.T) {
 			t.Fatal(watched.Err())
 		}
 		a := watched.Msg().GetAgents()[0]
-		if a.GetModel() != nil || a.GetOutsideModel().GetModel() != m.GetModel() {
-			t.Errorf("its models are %v and %v", a.GetModel(), a.GetOutsideModel())
-		}
-		if to, err := c.models.Target(ctx, ferney, models.Outside); err != nil || to.Model != m.GetModel() {
-			t.Errorf("%v %v", to, err)
+		if a.Chat != nil || !proto.Equal(a.Outside, own) {
+			t.Errorf("its models are %v and %v", a.Chat, a.Outside)
 		}
 	}
 }
