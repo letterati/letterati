@@ -7,7 +7,8 @@ import type { ReactNode } from "react"
 import { isParted, useAgents } from "@/lib/agents"
 import { m } from "@/paraglide/messages"
 import { Away } from "@/pausing"
-import { row, SideOf } from "@/side"
+import { SideOf } from "@/side"
+import { row } from "@/side-row"
 
 const shared = [
   { to: "/admin/providers", icon: Plug, name: m.providers_title },

@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/rooms.proto.
  */
 export const file_letterati_v1_rooms: GenFile = /*@__PURE__*/
-  fileDesc("ChhsZXR0ZXJhdGkvdjEvcm9vbXMucHJvdG8SDGxldHRlcmF0aS52MSLXAwoEUm9vbRIKCgJpZBgBIAEoCRINCgV0b3BpYxgCIAEoCRIpCgdtZW1iZXJzGAMgAygLMhgubGV0dGVyYXRpLnYxLlJvb21NZW1iZXISDgoGdW5yZWFkGAUgASgFEjMKD2xhc3RfbWVzc2FnZV9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHbmV4dF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoMY29kaW5nX2FnZW50GAggASgLMhkubGV0dGVyYXRpLnYxLkNvZGluZ0FnZW50EhEKCXJlY2lwaWVudBgJIAEoCRIuCgZ1bnNlZW4YCiADKAsyHi5sZXR0ZXJhdGkudjEuUm9vbS5VbnNlZW5FbnRyeRImCgVwbGFjZRgLIAEoCzIXLmxldHRlcmF0aS52MS5Sb29tUGxhY2USPQoUZm9ybWVyX2NvZGluZ19hZ2VudHMYDCADKAsyHy5sZXR0ZXJhdGkudjEuRm9ybWVyQ29kaW5nQWdlbnQaLQoLVW5zZWVuRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4AUoECAQQBVIHc3RvcHBlZCJECglSb29tUGxhY2USEAoIc3BhY2VfaWQYASABKAkSEgoKc3BhY2VfbmFtZRgCIAEoCRIRCglkaXJlY3RvcnkYAyABKAkitQEKClJvb21NZW1iZXISEAoIYWdlbnRfaWQYASABKAkSMQoNd29ya2luZ19zaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgDIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SEgoKd29ya2luZ19pbhgEIAEoCRIRCglzZWFyY2hpbmcYBSABKAhKBAgGEAdSCHN0YW5kX2luIoQBCgtPcGVuUmVxdWVzdBIKCgJpZBgBIAEoCRIRCglhZ2VudF9pZHMYAiADKAkSDAoEdGV4dBgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkSEAoIZmlsZV9pZHMYBSADKAkSEAoIc3BhY2VfaWQYBiABKAkSEQoJZGlyZWN0b3J5GAcgASgJIg4KDE9wZW5SZXNwb25zZSIyCg1JbnZpdGVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkiEAoOSW52aXRlUmVzcG9uc2UiMwoNUmVtb3ZlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhEKCW1lbWJlcl9pZBgCIAEoCSIQCg5SZW1vdmVSZXNwb25zZSI5ChNTZXRSZWNpcGllbnRSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEQoJbWVtYmVyX2lkGAIgASgJIhYKFFNldFJlY2lwaWVudFJlc3BvbnNlIlEKDE51ZGdlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhEKCW1lbWJlcl9pZBgCIAEoCRIKCgJpZBgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkiDwoNTnVkZ2VSZXNwb25zZSIvCg1SZW5hbWVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSDQoFdG9waWMYAiABKAkiEAoOUmVuYW1lUmVzcG9uc2UiHgoLU3RvcFJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCSIOCgxTdG9wUmVzcG9uc2UiIQoOQXJjaGl2ZVJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCSIRCg9BcmNoaXZlUmVzcG9uc2UiFQoTTGlzdEFyY2hpdmVkUmVxdWVzdCI5ChRMaXN0QXJjaGl2ZWRSZXNwb25zZRIhCgVyb29tcxgBIAMoCzISLmxldHRlcmF0aS52MS5Sb29tIkcKD1NldFBsYWNlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhAKCHNwYWNlX2lkGAIgASgJEhEKCWRpcmVjdG9yeRgDIAEoCSISChBTZXRQbGFjZVJlc3BvbnNlMt0FCgtSb29tU2VydmljZRI9CgRPcGVuEhkubGV0dGVyYXRpLnYxLk9wZW5SZXF1ZXN0GhoubGV0dGVyYXRpLnYxLk9wZW5SZXNwb25zZRJDCgZJbnZpdGUSGy5sZXR0ZXJhdGkudjEuSW52aXRlUmVxdWVzdBocLmxldHRlcmF0aS52MS5JbnZpdGVSZXNwb25zZRJDCgZSZW1vdmUSGy5sZXR0ZXJhdGkudjEuUmVtb3ZlUmVxdWVzdBocLmxldHRlcmF0aS52MS5SZW1vdmVSZXNwb25zZRJVCgxTZXRSZWNpcGllbnQSIS5sZXR0ZXJhdGkudjEuU2V0UmVjaXBpZW50UmVxdWVzdBoiLmxldHRlcmF0aS52MS5TZXRSZWNpcGllbnRSZXNwb25zZRJACgVOdWRnZRIaLmxldHRlcmF0aS52MS5OdWRnZVJlcXVlc3QaGy5sZXR0ZXJhdGkudjEuTnVkZ2VSZXNwb25zZRJDCgZSZW5hbWUSGy5sZXR0ZXJhdGkudjEuUmVuYW1lUmVxdWVzdBocLmxldHRlcmF0aS52MS5SZW5hbWVSZXNwb25zZRI9CgRTdG9wEhkubGV0dGVyYXRpLnYxLlN0b3BSZXF1ZXN0GhoubGV0dGVyYXRpLnYxLlN0b3BSZXNwb25zZRJGCgdBcmNoaXZlEhwubGV0dGVyYXRpLnYxLkFyY2hpdmVSZXF1ZXN0Gh0ubGV0dGVyYXRpLnYxLkFyY2hpdmVSZXNwb25zZRJVCgxMaXN0QXJjaGl2ZWQSIS5sZXR0ZXJhdGkudjEuTGlzdEFyY2hpdmVkUmVxdWVzdBoiLmxldHRlcmF0aS52MS5MaXN0QXJjaGl2ZWRSZXNwb25zZRJJCghTZXRQbGFjZRIdLmxldHRlcmF0aS52MS5TZXRQbGFjZVJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuU2V0UGxhY2VSZXNwb25zZUKsAQoQY29tLmxldHRlcmF0aS52MUIKUm9vbXNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_coding_agents, file_letterati_v1_models]);
+  fileDesc("ChhsZXR0ZXJhdGkvdjEvcm9vbXMucHJvdG8SDGxldHRlcmF0aS52MSKoBAoEUm9vbRIKCgJpZBgBIAEoCRINCgV0b3BpYxgCIAEoCRIpCgdtZW1iZXJzGAMgAygLMhgubGV0dGVyYXRpLnYxLlJvb21NZW1iZXISDgoGdW5yZWFkGAUgASgFEjMKD2xhc3RfbWVzc2FnZV9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHbmV4dF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoMY29kaW5nX2FnZW50GAggASgLMhkubGV0dGVyYXRpLnYxLkNvZGluZ0FnZW50EhEKCXJlY2lwaWVudBgJIAEoCRIuCgZ1bnNlZW4YCiADKAsyHi5sZXR0ZXJhdGkudjEuUm9vbS5VbnNlZW5FbnRyeRImCgVwbGFjZRgLIAEoCzIXLmxldHRlcmF0aS52MS5Sb29tUGxhY2USPQoUZm9ybWVyX2NvZGluZ19hZ2VudHMYDCADKAsyHy5sZXR0ZXJhdGkudjEuRm9ybWVyQ29kaW5nQWdlbnQSDgoGcGlubmVkGA0gASgIEikKCXVuZGVyX3dheRgOIAEoCzIWLmxldHRlcmF0aS52MS5VbmRlcldheRIUCgxsYXN0X21lc3NhZ2UYDyABKAMaLQoLVW5zZWVuRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4AUoECAQQBVIHc3RvcHBlZCJECglSb29tUGxhY2USEAoIc3BhY2VfaWQYASABKAkSEgoKc3BhY2VfbmFtZRgCIAEoCRIRCglkaXJlY3RvcnkYAyABKAkitQEKClJvb21NZW1iZXISEAoIYWdlbnRfaWQYASABKAkSMQoNd29ya2luZ19zaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgDIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SEgoKd29ya2luZ19pbhgEIAEoCRIRCglzZWFyY2hpbmcYBSABKAhKBAgGEAdSCHN0YW5kX2luIoQBCgtPcGVuUmVxdWVzdBIKCgJpZBgBIAEoCRIRCglhZ2VudF9pZHMYAiADKAkSDAoEdGV4dBgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkSEAoIZmlsZV9pZHMYBSADKAkSEAoIc3BhY2VfaWQYBiABKAkSEQoJZGlyZWN0b3J5GAcgASgJIg4KDE9wZW5SZXNwb25zZSIyCg1JbnZpdGVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkiEAoOSW52aXRlUmVzcG9uc2UiMwoNUmVtb3ZlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhEKCW1lbWJlcl9pZBgCIAEoCSIQCg5SZW1vdmVSZXNwb25zZSI5ChNTZXRSZWNpcGllbnRSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEQoJbWVtYmVyX2lkGAIgASgJIhYKFFNldFJlY2lwaWVudFJlc3BvbnNlIlEKDE51ZGdlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhEKCW1lbWJlcl9pZBgCIAEoCRIKCgJpZBgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkiDwoNTnVkZ2VSZXNwb25zZSIvCg1SZW5hbWVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSDQoFdG9waWMYAiABKAkiEAoOUmVuYW1lUmVzcG9uc2UiHgoLU3RvcFJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCSIOCgxTdG9wUmVzcG9uc2UiIQoOQXJjaGl2ZVJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCSIRCg9BcmNoaXZlUmVzcG9uc2UiFQoTTGlzdEFyY2hpdmVkUmVxdWVzdCI5ChRMaXN0QXJjaGl2ZWRSZXNwb25zZRIhCgVyb29tcxgBIAMoCzISLmxldHRlcmF0aS52MS5Sb29tIkcKD1NldFBsYWNlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhAKCHNwYWNlX2lkGAIgASgJEhEKCWRpcmVjdG9yeRgDIAEoCSISChBTZXRQbGFjZVJlc3BvbnNlIjMKEFNldFBpbm5lZFJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCRIOCgZwaW5uZWQYAiABKAgiEwoRU2V0UGlubmVkUmVzcG9uc2UiSQoIVW5kZXJXYXkSDQoFdHVybnMYASABKAUSEQoJc3ViYWdlbnRzGAIgASgFEhsKE2JhY2tncm91bmRfY29tbWFuZHMYAyABKAUyqwYKC1Jvb21TZXJ2aWNlEj0KBE9wZW4SGS5sZXR0ZXJhdGkudjEuT3BlblJlcXVlc3QaGi5sZXR0ZXJhdGkudjEuT3BlblJlc3BvbnNlEkMKBkludml0ZRIbLmxldHRlcmF0aS52MS5JbnZpdGVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLkludml0ZVJlc3BvbnNlEkMKBlJlbW92ZRIbLmxldHRlcmF0aS52MS5SZW1vdmVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLlJlbW92ZVJlc3BvbnNlElUKDFNldFJlY2lwaWVudBIhLmxldHRlcmF0aS52MS5TZXRSZWNpcGllbnRSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLlNldFJlY2lwaWVudFJlc3BvbnNlEkAKBU51ZGdlEhoubGV0dGVyYXRpLnYxLk51ZGdlUmVxdWVzdBobLmxldHRlcmF0aS52MS5OdWRnZVJlc3BvbnNlEkMKBlJlbmFtZRIbLmxldHRlcmF0aS52MS5SZW5hbWVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLlJlbmFtZVJlc3BvbnNlEj0KBFN0b3ASGS5sZXR0ZXJhdGkudjEuU3RvcFJlcXVlc3QaGi5sZXR0ZXJhdGkudjEuU3RvcFJlc3BvbnNlEkYKB0FyY2hpdmUSHC5sZXR0ZXJhdGkudjEuQXJjaGl2ZVJlcXVlc3QaHS5sZXR0ZXJhdGkudjEuQXJjaGl2ZVJlc3BvbnNlElUKDExpc3RBcmNoaXZlZBIhLmxldHRlcmF0aS52MS5MaXN0QXJjaGl2ZWRSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkxpc3RBcmNoaXZlZFJlc3BvbnNlEkkKCFNldFBsYWNlEh0ubGV0dGVyYXRpLnYxLlNldFBsYWNlUmVxdWVzdBoeLmxldHRlcmF0aS52MS5TZXRQbGFjZVJlc3BvbnNlEkwKCVNldFBpbm5lZBIeLmxldHRlcmF0aS52MS5TZXRQaW5uZWRSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLlNldFBpbm5lZFJlc3BvbnNlQqwBChBjb20ubGV0dGVyYXRpLnYxQgpSb29tc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_coding_agents, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.Room
@@ -105,6 +105,26 @@ export type Room = Message<"letterati.v1.Room"> & {
    * @generated from field: repeated letterati.v1.FormerCodingAgent former_coding_agents = 12;
    */
   formerCodingAgents: FormerCodingAgent[];
+
+  /**
+   * Whether the user keeps it at the top of the list.
+   *
+   * @generated from field: bool pinned = 13;
+   */
+  pinned: boolean;
+
+  /**
+   * @generated from field: letterati.v1.UnderWay under_way = 14;
+   */
+  underWay?: UnderWay | undefined;
+
+  /**
+   * The event of what was said last, to mark all of it as read with; 0 when nothing
+   * was said.
+   *
+   * @generated from field: int64 last_message = 15;
+   */
+  lastMessage: bigint;
 };
 
 /**
@@ -533,7 +553,7 @@ export const ListArchivedRequestSchema: GenMessage<ListArchivedRequest> = /*@__P
  */
 export type ListArchivedResponse = Message<"letterati.v1.ListArchivedResponse"> & {
   /**
-   * The latest talk first.
+   * The ones archived last come first.
    *
    * @generated from field: repeated letterati.v1.Room rooms = 1;
    */
@@ -588,6 +608,78 @@ export type SetPlaceResponse = Message<"letterati.v1.SetPlaceResponse"> & {
  */
 export const SetPlaceResponseSchema: GenMessage<SetPlaceResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_rooms, 22);
+
+/**
+ * @generated from message letterati.v1.SetPinnedRequest
+ */
+export type SetPinnedRequest = Message<"letterati.v1.SetPinnedRequest"> & {
+  /**
+   * @generated from field: string room_id = 1;
+   */
+  roomId: string;
+
+  /**
+   * @generated from field: bool pinned = 2;
+   */
+  pinned: boolean;
+};
+
+/**
+ * Describes the message letterati.v1.SetPinnedRequest.
+ * Use `create(SetPinnedRequestSchema)` to create a new message.
+ */
+export const SetPinnedRequestSchema: GenMessage<SetPinnedRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 23);
+
+/**
+ * @generated from message letterati.v1.SetPinnedResponse
+ */
+export type SetPinnedResponse = Message<"letterati.v1.SetPinnedResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.SetPinnedResponse.
+ * Use `create(SetPinnedResponseSchema)` to create a new message.
+ */
+export const SetPinnedResponseSchema: GenMessage<SetPinnedResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 24);
+
+/**
+ * UnderWay is what goes on in a room that ends for good when it is archived, by how
+ * many there are of each. What an agent does there is not counted: it comes back to it
+ * with the next word.
+ *
+ * @generated from message letterati.v1.UnderWay
+ */
+export type UnderWay = Message<"letterati.v1.UnderWay"> & {
+  /**
+   * Turns of the coding agent: one at most.
+   *
+   * @generated from field: int32 turns = 1;
+   */
+  turns: number;
+
+  /**
+   * Its subagents that are at work, in that turn or after it.
+   *
+   * @generated from field: int32 subagents = 2;
+   */
+  subagents: number;
+
+  /**
+   * The commands it left running and does not wait for.
+   *
+   * @generated from field: int32 background_commands = 3;
+   */
+  backgroundCommands: number;
+};
+
+/**
+ * Describes the message letterati.v1.UnderWay.
+ * Use `create(UnderWaySchema)` to create a new message.
+ */
+export const UnderWaySchema: GenMessage<UnderWay> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 25);
 
 /**
  * RoomService is about the rooms: conversations the user has with one agent or
@@ -717,6 +809,17 @@ export const RoomService: GenService<{
     methodKind: "unary";
     input: typeof SetPlaceRequestSchema;
     output: typeof SetPlaceResponseSchema;
+  },
+  /**
+   * SetPinned keeps a room at the top of the list, or does so no longer. It fails
+   * with FailedPrecondition in an archived room; archiving one takes it from there.
+   *
+   * @generated from rpc letterati.v1.RoomService.SetPinned
+   */
+  setPinned: {
+    methodKind: "unary";
+    input: typeof SetPinnedRequestSchema;
+    output: typeof SetPinnedResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_letterati_v1_rooms, 0);

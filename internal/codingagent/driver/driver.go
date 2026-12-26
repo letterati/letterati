@@ -143,6 +143,8 @@ type Session interface {
 	// Busy says that a turn runs, or something in the background, so that the
 	// process must not be ended to save memory.
 	Busy() bool
+	// InBackground is how many commands go on that it does not wait for.
+	InBackground() int
 	// Unanswered is what was written and has had no sign of having arrived. The
 	// caller asks after it has read all there is. If that lasts, the line to
 	// the program was cut in the middle of a write: the caller ends the process

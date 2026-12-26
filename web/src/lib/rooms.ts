@@ -2,6 +2,7 @@ import { createClient } from "@connectrpc/connect"
 import { useQuery } from "@tanstack/react-query"
 
 import { type Room, RoomService } from "@rpc/letterati/v1/rooms_pb"
+import type { ArchivedStanding } from "@rpc/letterati/v1/system_pb"
 
 import { listen, transport } from "./core"
 import { queries } from "./models"
@@ -9,7 +10,10 @@ import { store } from "./store"
 
 export const api = createClient(RoomService, transport)
 
-/** Those that are not archived, the latest talk first. Not known until the
+/** As the core counts it. */
+export const longestTopic = 80
+
+/** Those that are not archived, the ones opened last first. Not known until the
  * core has answered. */
 const rooms = store<Room[] | undefined>(undefined)
 export const useRooms = rooms.use
@@ -18,10 +22,20 @@ const archived = ["rooms", "archived"]
 /** Asks again what is archived, once that may have changed. */
 export const refreshArchived = () => queries.invalidateQueries({ queryKey: archived })
 
+/** What there is to see to in the archived ones. */
+const standing = store<ArchivedStanding | undefined>(undefined)
+export const useArchivedStanding = standing.use
+
 const waiting = new Map<string, () => void>()
-listen(({ rooms: next }) => {
+listen(({ rooms: next, archived: now }) => {
   const were = rooms.get()
   rooms.set(next)
+  const was = standing.get()
+  const same = (["unread", "working", "waiting"] as const).every((k) => was?.[k] === now?.[k])
+  if (!same) {
+    standing.set(now)
+    if (was) void refreshArchived()
+  }
   for (const { id } of next) {
     waiting.get(id)?.()
     waiting.delete(id)

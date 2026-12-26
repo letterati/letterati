@@ -248,6 +248,8 @@ func (s *claudeSession) Ended(errors string) Result {
 	return s.take()
 }
 
+func (s *claudeSession) InBackground() int { return len(s.Background) }
+
 func (s *claudeSession) Busy() bool {
 	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Tasks) > 0
 }

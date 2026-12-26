@@ -927,7 +927,7 @@
   "plan_done": "done",
   "reason_yours": "You said: {reason}",
   "table_label": "Table",
-  "nav_waiting": "Waits for you",
+  "nav_waiting": "Waiting",
   "coding_was_working": "At work when last connected",
   "models_type": "Type the model’s name in full",
   "models_unlisted": "{provider} has no list of its models. Type the name of one in full where you choose a model.",
@@ -1298,17 +1298,6 @@
   "terminal_key_down": "Down",
   "terminal_key_enter": "Enter",
   "terminal_key_more": "More keys",
-  "room_archive_ask": "Archive the room?",
-  "terminal_archive_text": [
-    {
-      "declarations": ["input count", "local n = count: plural"],
-      "selectors": ["n"],
-      "match": {
-        "n=one": "{count} terminal ends, with all that runs in it.",
-        "n=other": "{count} terminals end, with all that runs in them."
-      }
-    }
-  ],
   "reply": "Reply",
   "reply_you": "You",
   "reply_to": "In reply to {name}",
@@ -1317,5 +1306,57 @@
   "reply_gone": "The original message was not found.",
   "reply_remove": "Remove the reply",
   "im_lost_original": "Not delivered on {platform}: the message it replies to is not there any more.",
-  "im_lost_needs": "Not delivered on {platform}: the reply it followed was not delivered."
+  "im_lost_needs": "Not delivered on {platform}: the reply it followed was not delivered.",
+  "nav_pinned": "Pinned",
+  "nav_new_room_in": "Open a room in {place}",
+  "nav_background": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} command running in the background",
+        "n=other": "{count} commands running in the background"
+      }
+    }
+  ],
+  "room_pin": "Pin",
+  "room_unpin": "Unpin",
+  "room_mark_read": "Mark as read",
+  "room_more": "More for “{topic}”",
+  "room_archive_name": "Archive “{topic}”",
+  "archive_ask": "Archive “{topic}”?",
+  "archive_ends": "This stops {what}.",
+  "archive_ends_turn": "what {name} is doing",
+  "archive_ends_subagents": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} subagent",
+        "n=other": "{count} subagents"
+      }
+    }
+  ],
+  "archive_ends_commands": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} background command",
+        "n=other": "{count} background commands"
+      }
+    }
+  ],
+  "archive_ends_terminals": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} terminal",
+        "n=other": "{count} terminals"
+      }
+    }
+  ],
+  "archive_stop": "Stop and archive",
+  "archive_not": "Keep it"
 }

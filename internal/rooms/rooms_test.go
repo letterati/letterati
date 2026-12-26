@@ -584,14 +584,20 @@ func TestARoomIsOpenedOnceAndPutAway(t *testing.T) {
 	w.clock.Advance(time.Minute)
 	other := w.open("Later.", "Bea")
 	w.want("the latest first", listed(w, false), "Later.|Which colour shall we paint the kitchen…")
+	w.must(w.rooms.SetPinned(t.Context(), other, true))
+	w.want("pinned", fmt.Sprint(w.room(other).Pinned), "true")
 	w.must(w.rooms.Archive(t.Context(), other))
 	w.must(w.rooms.Archive(t.Context(), other))
+	if err := w.rooms.SetPinned(t.Context(), other, true); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("an archived room is pinned: %v", err)
+	}
 	w.want("listed", listed(w, false), "Which colour shall we paint the kitchen…")
 	w.want("archived", listed(w, true), "Later.")
 	w.want("nobody wakes there", w.wakes(other), "")
 	w.must(w.user(other, "Now."))
 	w.want("back", listed(w, false), "Later.|Which colour shall we paint the kitchen…")
 	w.want("and awake", w.wakes(other), "Bea 3s")
+	w.want("not pinned again", fmt.Sprint(w.room(other).Pinned), "false")
 }
 
 func TestAgentsOpenRoomsButNotWithoutEnd(t *testing.T) {
@@ -617,7 +623,9 @@ func TestAgentsOpenRoomsButNotWithoutEnd(t *testing.T) {
 			t.Errorf("%q with %v: %+v", topic, with, res)
 		}
 	}
+	w.clock.Advance(time.Second)
 	w.opens("Ada", "Two", "Bea")
+	w.clock.Advance(time.Second)
 	w.opens("Ada", "Three", "Bea")
 	if res := w.opens("Ada", "Four", "Bea"); !res.Refused || res.Say != "room_too_many" {
 		t.Errorf("the fourth: %+v", res)
