@@ -41,21 +41,24 @@ const (
 	ModelProblem_KIND_NO_TOOLS ModelProblem_Kind = 8
 	// By the provider's list the model takes less than an agent needs.
 	ModelProblem_KIND_TOO_SMALL ModelProblem_Kind = 9
+	// The model does not take the effort that is set for it.
+	ModelProblem_KIND_EFFORT ModelProblem_Kind = 10
 )
 
 // Enum value maps for ModelProblem_Kind.
 var (
 	ModelProblem_Kind_name = map[int32]string{
-		0: "KIND_UNSPECIFIED",
-		1: "KIND_NOT_CONNECTED",
-		2: "KIND_AUTH",
-		3: "KIND_LIMIT",
-		4: "KIND_RATE_LIMITED",
-		5: "KIND_UNAVAILABLE",
-		6: "KIND_BAD_REQUEST",
-		7: "KIND_NO_MODEL",
-		8: "KIND_NO_TOOLS",
-		9: "KIND_TOO_SMALL",
+		0:  "KIND_UNSPECIFIED",
+		1:  "KIND_NOT_CONNECTED",
+		2:  "KIND_AUTH",
+		3:  "KIND_LIMIT",
+		4:  "KIND_RATE_LIMITED",
+		5:  "KIND_UNAVAILABLE",
+		6:  "KIND_BAD_REQUEST",
+		7:  "KIND_NO_MODEL",
+		8:  "KIND_NO_TOOLS",
+		9:  "KIND_TOO_SMALL",
+		10: "KIND_EFFORT",
 	}
 	ModelProblem_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED":   0,
@@ -68,6 +71,7 @@ var (
 		"KIND_NO_MODEL":      7,
 		"KIND_NO_TOOLS":      8,
 		"KIND_TOO_SMALL":     9,
+		"KIND_EFFORT":        10,
 	}
 )
 
@@ -294,9 +298,15 @@ func (x *ModelList) GetModels() []*ChosenModel {
 }
 
 type ChosenModel struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	Model         string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Provider string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Model    string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	// How hard it is asked to think: "none", "minimal", "low", "medium", "high", "xhigh" or
+	// "max", or empty for the model's own default. It belongs to the place in this list.
+	// An answer always has it. In a request it may be absent, and then the model keeps the
+	// one it has in the list, or in the default list that an agent's own begins with: nobody
+	// takes it away by adding or moving another. There is none for "hearing".
+	Effort        *string `protobuf:"bytes,3,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -345,6 +355,13 @@ func (x *ChosenModel) GetModel() string {
 	return ""
 }
 
+func (x *ChosenModel) GetEffort() string {
+	if x != nil && x.Effort != nil {
+		return *x.Effort
+	}
+	return ""
+}
+
 type ModelOutage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Why, and with it whose model it is.
@@ -352,7 +369,9 @@ type ModelOutage struct {
 	// Empty where it is the same with all of the provider's models.
 	Model string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
 	// When it is asked again. Without it that time is over, and nobody has asked since.
-	Until         *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=until,proto3" json:"until,omitempty"`
+	Until *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=until,proto3" json:"until,omitempty"`
+	// Where the model only does not take this effort, and can be asked with another.
+	Effort        string `protobuf:"bytes,4,opt,name=effort,proto3" json:"effort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -408,6 +427,13 @@ func (x *ModelOutage) GetUntil() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ModelOutage) GetEffort() string {
+	if x != nil {
+		return x.Effort
+	}
+	return ""
+}
+
 type Provider struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// "chatgpt", "anthropic", "openai", "gemini" or "openrouter", or the id that
@@ -420,7 +446,10 @@ type Provider struct {
 	BaseUrl    string `protobuf:"bytes,4,opt,name=base_url,json=baseUrl,proto3" json:"base_url,omitempty"`
 	Compatible bool   `protobuf:"varint,5,opt,name=compatible,proto3" json:"compatible,omitempty"`
 	// What the user calls it. Only a compatible one has this.
-	Name          string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	// The efforts to offer for its models that are not in its list, or as long as that is
+	// not to be had.
+	Efforts       []string `protobuf:"bytes,8,rep,name=efforts,proto3" json:"efforts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -495,6 +524,13 @@ func (x *Provider) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *Provider) GetEfforts() []string {
+	if x != nil {
+		return x.Efforts
+	}
+	return nil
 }
 
 // How many tokens a model takes; 0 where it is not known.
@@ -1468,7 +1504,9 @@ type ListProviderModelsResponse_Model struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// Whether it can search the web.
-	Searches      bool `protobuf:"varint,3,opt,name=searches,proto3" json:"searches,omitempty"`
+	Searches bool `protobuf:"varint,3,opt,name=searches,proto3" json:"searches,omitempty"`
+	// The efforts to offer for it, the least first; none where it takes none.
+	Efforts       []string `protobuf:"bytes,4,rep,name=efforts,proto3" json:"efforts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1524,6 +1562,13 @@ func (x *ListProviderModelsResponse_Model) GetSearches() bool {
 	return false
 }
 
+func (x *ListProviderModelsResponse_Model) GetEfforts() []string {
+	if x != nil {
+		return x.Efforts
+	}
+	return nil
+}
+
 var File_letterati_v1_models_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_models_proto_rawDesc = "" +
@@ -1541,14 +1586,17 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	" \x01(\v2\x17.letterati.v1.ModelListR\aoutside\x121\n" +
 	"\ahearing\x18\t \x01(\v2\x17.letterati.v1.ModelListR\ahearingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06R\x06usagesR\abackups\">\n" +
 	"\tModelList\x121\n" +
-	"\x06models\x18\x01 \x03(\v2\x19.letterati.v1.ChosenModelR\x06models\"?\n" +
+	"\x06models\x18\x01 \x03(\v2\x19.letterati.v1.ChosenModelR\x06models\"g\n" +
 	"\vChosenModel\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
-	"\x05model\x18\x02 \x01(\tR\x05model\"\x8b\x01\n" +
+	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1b\n" +
+	"\x06effort\x18\x03 \x01(\tH\x00R\x06effort\x88\x01\x01B\t\n" +
+	"\a_effort\"\xa3\x01\n" +
 	"\vModelOutage\x124\n" +
 	"\aproblem\x18\x01 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x120\n" +
-	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"\xb7\x01\n" +
+	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x16\n" +
+	"\x06effort\x18\x04 \x01(\tR\x06effort\"\xd1\x01\n" +
 	"\bProvider\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tconnected\x18\x02 \x01(\bR\tconnected\x12\x18\n" +
@@ -1557,7 +1605,8 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\n" +
 	"compatible\x18\x05 \x01(\bR\n" +
 	"compatible\x12\x12\n" +
-	"\x04name\x18\x06 \x01(\tR\x04nameJ\x04\b\a\x10\bR\x0econtext_length\"k\n" +
+	"\x04name\x18\x06 \x01(\tR\x04name\x12\x18\n" +
+	"\aefforts\x18\b \x03(\tR\aeffortsJ\x04\b\a\x10\bR\x0econtext_length\"k\n" +
 	"\vModelLength\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +
@@ -1586,13 +1635,14 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\"\x14\n" +
 	"\x12DisconnectResponse\"7\n" +
 	"\x19ListProviderModelsRequest\x12\x1a\n" +
-	"\bprovider\x18\x01 \x01(\tR\bprovider\"\xad\x01\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\"\xc7\x01\n" +
 	"\x1aListProviderModelsResponse\x12F\n" +
-	"\x06models\x18\x01 \x03(\v2..letterati.v1.ListProviderModelsResponse.ModelR\x06models\x1aG\n" +
+	"\x06models\x18\x01 \x03(\v2..letterati.v1.ListProviderModelsResponse.ModelR\x06models\x1aa\n" +
 	"\x05Model\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
-	"\bsearches\x18\x03 \x01(\bR\bsearches\"\x82\x01\n" +
+	"\bsearches\x18\x03 \x01(\bR\bsearches\x12\x18\n" +
+	"\aefforts\x18\x04 \x03(\tR\aefforts\"\x82\x01\n" +
 	"\x10SetModelsRequest\x12\x1e\n" +
 	"\bagent_id\x18\x01 \x01(\tH\x00R\aagentId\x88\x01\x01\x12\x14\n" +
 	"\x05usage\x18\x02 \x01(\tR\x05usage\x12+\n" +
@@ -1607,12 +1657,12 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x12\n" +
 	"\x04said\x18\x03 \x01(\x05R\x04said\"\x18\n" +
-	"\x16SetModelLengthResponse\"\xef\x02\n" +
+	"\x16SetModelLengthResponse\"\x80\x03\n" +
 	"\fModelProblem\x123\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1f.letterati.v1.ModelProblem.KindR\x04kind\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12#\n" +
-	"\rprovider_name\x18\x04 \x01(\tR\fproviderName\"\xd0\x01\n" +
+	"\rprovider_name\x18\x04 \x01(\tR\fproviderName\"\xe1\x01\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12KIND_NOT_CONNECTED\x10\x01\x12\r\n" +
@@ -1624,7 +1674,9 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\x10KIND_BAD_REQUEST\x10\x06\x12\x11\n" +
 	"\rKIND_NO_MODEL\x10\a\x12\x11\n" +
 	"\rKIND_NO_TOOLS\x10\b\x12\x12\n" +
-	"\x0eKIND_TOO_SMALL\x10\t2\x89\a\n" +
+	"\x0eKIND_TOO_SMALL\x10\t\x12\x0f\n" +
+	"\vKIND_EFFORT\x10\n" +
+	"2\x89\a\n" +
 	"\fModelService\x12L\n" +
 	"\tGetModels\x12\x1e.letterati.v1.GetModelsRequest\x1a\x1f.letterati.v1.GetModelsResponse\x12F\n" +
 	"\aConnect\x12\x1c.letterati.v1.ConnectRequest\x1a\x1d.letterati.v1.ConnectResponse\x12d\n" +
@@ -1730,6 +1782,7 @@ func file_letterati_v1_models_proto_init() {
 	if File_letterati_v1_models_proto != nil {
 		return
 	}
+	file_letterati_v1_models_proto_msgTypes[3].OneofWrappers = []any{}
 	file_letterati_v1_models_proto_msgTypes[9].OneofWrappers = []any{}
 	file_letterati_v1_models_proto_msgTypes[19].OneofWrappers = []any{}
 	type x struct{}

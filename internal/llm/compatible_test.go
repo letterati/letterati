@@ -109,12 +109,12 @@ func TestTheListOfACompatibleServer(t *testing.T) {
 		body, wanted string
 		kind         llm.ErrorKind
 	}{
-		"as OpenAI's":    {200, `{"object":"list","data":[{"id":"b","created":1},{"id":"embed"},{"id":"a","name":"A"}]}`, `[{"ID":"b","Name":"b","Blind":false,"Context":0},{"ID":"embed","Name":"embed","Blind":false,"Context":0},{"ID":"a","Name":"A","Blind":false,"Context":0}]`, ""},
-		"nothing around": {200, `[{"id":"a"}]`, `[{"ID":"a","Name":"a","Blind":false,"Context":0}]`, ""},
+		"as OpenAI's":    {200, `{"object":"list","data":[{"id":"b","created":1},{"id":"embed"},{"id":"a","name":"A"}]}`, `[{"ID":"b","Name":"b","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]},{"ID":"embed","Name":"embed","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]},{"ID":"a","Name":"A","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]}]`, ""},
+		"nothing around": {200, `[{"id":"a"}]`, `[{"ID":"a","Name":"a","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]}]`, ""},
 		"how much they take": {200, `{"data":[{"id":"a","context_length":131072},{"id":"b","max_model_len":32768},{"id":"c","context_window":8192},{"id":"d","max_context_length":262144}]}`,
-			`[{"ID":"a","Name":"a","Blind":false,"Context":131072},{"ID":"b","Name":"b","Blind":false,"Context":32768},{"ID":"c","Name":"c","Blind":false,"Context":8192},{"ID":"d","Name":"d","Blind":false,"Context":262144}]`, ""},
+			`[{"ID":"a","Name":"a","Blind":false,"Context":131072,"Efforts":["none","low","medium","high"]},{"ID":"b","Name":"b","Blind":false,"Context":32768,"Efforts":["none","low","medium","high"]},{"ID":"c","Name":"c","Blind":false,"Context":8192,"Efforts":["none","low","medium","high"]},{"ID":"d","Name":"d","Blind":false,"Context":262144,"Efforts":["none","low","medium","high"]}]`, ""},
 		"what is no such number": {200, `{"data":[{"id":"a","context_length":"lots","max_model_len":4096},{"id":"b","max_model_len":null},{"id":"c","context_window":-1},{"id":"d","max_context_length":1e300},{"id":"e","context_length":{"max":1}},{"id":"f","meta":{"n_ctx_train":131072}}]}`,
-			`[{"ID":"a","Name":"a","Blind":false,"Context":4096},{"ID":"b","Name":"b","Blind":false,"Context":0},{"ID":"c","Name":"c","Blind":false,"Context":0},{"ID":"d","Name":"d","Blind":false,"Context":0},{"ID":"e","Name":"e","Blind":false,"Context":0},{"ID":"f","Name":"f","Blind":false,"Context":0}]`, ""},
+			`[{"ID":"a","Name":"a","Blind":false,"Context":4096,"Efforts":["none","low","medium","high"]},{"ID":"b","Name":"b","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]},{"ID":"c","Name":"c","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]},{"ID":"d","Name":"d","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]},{"ID":"e","Name":"e","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]},{"ID":"f","Name":"f","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]}]`, ""},
 		"empty":         {200, `{"object":"list","data":null}`, `null`, ""},
 		"none":          {404, `404 page not found`, `null`, ""},
 		"a refused key": {401, `{"error":"no key-12345 here"}`, `null`, llm.KindAuth},

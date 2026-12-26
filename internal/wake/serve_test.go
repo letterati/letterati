@@ -156,6 +156,7 @@ func TestWhichFailuresTheNextOneHelpsWith(t *testing.T) {
 		llm.KindRateLimited:  {1, true, false, false},
 		llm.KindUnavailable:  {2, true, false, false}, // most of these are over the moment they happen
 		llm.KindNoModel:      {1, true, true, false},
+		llm.KindEffort:       {1, true, true, false},
 		llm.KindNoTools:      {1, true, false, false},
 		llm.KindTooSmall:     {1, true, false, false},
 		llm.KindUnknown:      {1, true, false, false},
@@ -234,6 +235,45 @@ func TestTheyAreAskedInTheirOrderAndTheFirstComesBack(t *testing.T) {
 	if got := l.replaced(); got != told+"|head by "+one.Model+", limit" {
 		t.Errorf("told %s", got)
 	}
+}
+
+// Another effort holds from the next request on, within a wake too, and what was refused
+// with one says nothing of the same model with another.
+func TestAnEffortIsChangedWithinAWake(t *testing.T) {
+	hard, less := head, head
+	hard.Effort, less.Effort = "max", "low"
+	var l *line
+	set := func(to llm.Target, then reply) reply {
+		return func(ctx context.Context, req llm.Request) (llm.Result, error) {
+			l.mu.Lock()
+			l.target = to
+			l.mu.Unlock()
+			return then(ctx, req)
+		}
+	}
+	l = inLine(t, map[string][]reply{"head": {set(less, calls(say("One."))), set(head, calls(say("Two."))), rests}}, hard, one)
+	l.hears("Are you there?")
+	l.wereAsked(head, head, head)
+	var efforts string
+	if err := l.pool.QueryRow(t.Context(), "SELECT string_agg(COALESCE(body->>'effort', 'none set'), '|' ORDER BY seq) FROM timeline WHERE kind = 'step'").Scan(&efforts); err != nil {
+		t.Fatal(err)
+	}
+	if efforts != "max|max|max|low|none set" {
+		t.Errorf("the steps had %s", efforts)
+	}
+
+	l.mu.Lock()
+	l.target = hard
+	l.mu.Unlock()
+	l.plays(map[string][]reply{"head": {breaks(hard, llm.KindEffort)}, one.Model: {rests}})
+	l.hears("And now?")
+	l.wereAsked(head, one)
+	l.mu.Lock()
+	l.target = less
+	l.mu.Unlock()
+	l.plays(map[string][]reply{"head": {rests}})
+	l.hears("And with less?")
+	l.wereAsked(head)
 }
 
 func TestAProviderSaysWhenItMayBeAskedAgain(t *testing.T) {

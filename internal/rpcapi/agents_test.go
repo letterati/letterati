@@ -205,7 +205,7 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	if _, err := c.pool.Exec(ctx, "INSERT INTO providers (id, credential, connected_at) VALUES ('openai', '', now())"); err != nil {
 		t.Fatal(err)
 	}
-	own := &letterativ1.ChosenModel{Provider: "openai", Model: "m-1"}
+	own := &letterativ1.ChosenModel{Provider: "openai", Model: "m-1", Effort: proto.String("low")}
 	first, second := uuid.NewString(), uuid.NewString()
 	names := map[string]string{first: "Ferney", second: "Vera"}
 	write := func(id string, model *letterativ1.ChosenModel) error {

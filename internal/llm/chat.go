@@ -65,12 +65,10 @@ func chatBody(t Target, req Request, turns []turn) object {
 		"stream": true, "stream_options": object{"include_usage": true}, "usage": object{"include": true},
 	}
 	chatTools(body, req)
-	switch {
-	case thinkingOff(t.Effort) && strings.HasPrefix(t.Model, "deepseek/"):
-		// DeepSeek has a switch of its own.
-		body["thinking"] = object{"type": "disabled"}
-	case t.Effort != "":
-		body["reasoning_effort"] = t.Effort
+	if t.Effort != "" {
+		// OpenRouter's own member for it, which has every level and turns it into what the
+		// model's host knows. reasoning_effort there is OpenAI's, and lacks the highest.
+		body["reasoning"] = object{"effort": t.Effort}
 	}
 	if req.Search {
 		// It searches before the model is asked, and gives it what was found.

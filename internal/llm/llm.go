@@ -305,6 +305,8 @@ const (
 	// and KindNoTools that the model calls no tools.
 	KindNoModel ErrorKind = "no_model"
 	KindNoTools ErrorKind = "no_tools"
+	// KindEffort means that the model does not take the effort that was asked for.
+	KindEffort ErrorKind = "effort"
 	// KindTooSmall means that the model takes less than an agent needs, by the
 	// provider's list. Only internal/models tells it.
 	KindTooSmall ErrorKind = "too_small"
@@ -367,7 +369,7 @@ func (k ErrorKind) Passes() bool {
 }
 
 // NeedsUser reports whether it stays so until the user does something about it.
-func (k ErrorKind) NeedsUser() bool { return k.OfProvider() || k == KindNoModel }
+func (k ErrorKind) NeedsUser() bool { return k.OfProvider() || k == KindNoModel || k == KindEffort }
 
 // Client calls the providers, each in its own wire format.
 type Client struct {
@@ -420,7 +422,11 @@ func (c *Client) Generate(ctx context.Context, t Target, req Request) (Result, e
 		res, err = e.compatible(ctx, t, req, turns)
 	}
 	if err != nil {
-		return Result{}, access.classify(t.Provider, err)
+		err = access.classify(t.Provider, err)
+		if e, ok := errors.AsType[*Error](err); ok && e.Kind == KindBadRequest && t.Effort != "" && refusesEffort(e) {
+			e.Kind = KindEffort
+		}
+		return Result{}, err
 	}
 	return res, nil
 }

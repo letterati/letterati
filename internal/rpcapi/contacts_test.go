@@ -175,7 +175,7 @@ func TestAnAgentHasAModelForPrivateChats(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings, id := letterativ1connect.NewModelServiceClient(h, c.URL+rpcapi.Prefix), ferney.String()
-	for _, own := range []*letterativ1.ModelList{{Models: []*letterativ1.ChosenModel{{Provider: "openai", Model: "m"}}}, nil} {
+	for _, own := range []*letterativ1.ModelList{{Models: []*letterativ1.ChosenModel{{Provider: "openai", Model: "m", Effort: proto.String("low")}}}, nil} {
 		if _, err := settings.SetModels(ctx, connect.NewRequest(&letterativ1.SetModelsRequest{AgentId: &id, Usage: "outside", List: own})); err != nil {
 			t.Fatal(err)
 		}

@@ -20,7 +20,7 @@ SELECT * FROM model_lists ORDER BY agent_id NULLS FIRST, usage, place;
 
 -- name: ModelsOf :many
 -- An agent's own list for a use, or the default when it has none.
-SELECT l.provider, l.model, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
+SELECT l.provider, l.model, l.effort, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
 FROM model_lists l LEFT JOIN providers p ON p.id = l.provider LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
 WHERE l.usage = @usage AND l.agent_id IS NOT DISTINCT FROM (SELECT o.agent_id FROM model_lists o WHERE o.agent_id = @agent_id AND o.usage = @usage LIMIT 1)
 ORDER BY l.place;
@@ -29,7 +29,7 @@ ORDER BY l.place;
 DELETE FROM model_lists WHERE agent_id IS NOT DISTINCT FROM sqlc.narg(agent_id)::uuid AND usage = @usage;
 
 -- name: AddModel :exec
-INSERT INTO model_lists (agent_id, usage, place, provider, model) VALUES (sqlc.narg(agent_id), @usage, @place, sqlc.narg(provider), sqlc.narg(model));
+INSERT INTO model_lists (agent_id, usage, place, provider, model, effort) VALUES (sqlc.narg(agent_id), @usage, @place, sqlc.narg(provider), sqlc.narg(model), @effort);
 
 -- name: AddModelIfNone :exec
 -- Puts one at the end of a default list of which none is connected, if there is room.

@@ -44,6 +44,16 @@ func TestWhatIsKnownOfOutages(t *testing.T) {
 	fails(gpt, llm.KindRateLimited, 0)
 	lasts("it begins anew", gpt, time.Minute)
 
+	o.Worked(gpt)
+	hard := gpt
+	hard.Effort = "max"
+	fails(hard, llm.KindEffort, 0)
+	lasts("it does not take the effort", hard, time.Minute)
+	lasts("and can be asked without", gpt, 0)
+	if list := o.List(); len(list) != 1 || list[0].Effort != "max" {
+		t.Errorf("told of %+v", list)
+	}
+	o.Worked(hard)
 	// The rest is the same with all of a provider's models.
 	fails(mini, llm.KindAuth, 0)
 	lasts("the key is refused", llm.Target{Provider: llm.ProviderOpenAI, Model: "m-9"}, time.Minute)

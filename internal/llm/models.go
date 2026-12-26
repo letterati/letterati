@@ -23,6 +23,9 @@ type Model struct {
 	// Context is how many tokens it takes, as a compatible provider's list says;
 	// 0 where that does not, and with every other provider.
 	Context int
+	// Efforts are the levels of reasoning effort to offer for it, the least first. There
+	// are none where the provider says that it takes none.
+	Efforts []string
 }
 
 // listTimeout bounds one request for a list: someone is waiting for it.
@@ -122,6 +125,7 @@ func (l lister) chatGPT(ctx context.Context) ([]Model, error) {
 			Slug       string `json:"slug"`
 			Name       string `json:"display_name"`
 			Visibility string `json:"visibility"`
+			Levels     levels `json:"supported_reasoning_levels"`
 		} `json:"models"`
 	}
 	if err := l.get(ctx, "/models", nil, &list); err != nil {
@@ -130,7 +134,7 @@ func (l lister) chatGPT(ctx context.Context) ([]Model, error) {
 	var models []Model
 	for _, m := range list.Models {
 		if m.Visibility == "list" {
-			models = append(models, Model{ID: m.Slug, Name: cmp.Or(m.Name, m.Slug)})
+			models = append(models, Model{ID: m.Slug, Name: cmp.Or(m.Name, m.Slug), Efforts: m.Levels.or(Efforts(l.provider))})
 		}
 	}
 	return models, nil
@@ -144,6 +148,10 @@ func (l lister) anthropic(ctx context.Context) ([]Model, error) {
 			Data []struct {
 				ID   string `json:"id"`
 				Name string `json:"display_name"`
+				Can  struct {
+					// Whether it takes one at all, and each of the levels.
+					Effort map[string]json.RawMessage `json:"effort"`
+				} `json:"capabilities"`
 			} `json:"data"`
 			HasMore bool   `json:"has_more"`
 			LastID  string `json:"last_id"`
@@ -152,7 +160,16 @@ func (l lister) anthropic(ctx context.Context) ([]Model, error) {
 			return nil, err
 		}
 		for _, m := range page.Data {
-			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID)})
+			takes := Efforts(l.provider)
+			if m.Can.Effort != nil {
+				takes = slices.DeleteFunc(slices.Clone(efforts), func(level string) bool {
+					var is struct {
+						Supported bool `json:"supported"`
+					}
+					return json.Unmarshal(m.Can.Effort[level], &is) != nil || !is.Supported
+				})
+			}
+			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Efforts: takes})
 		}
 		if !page.HasMore || page.LastID == "" || page.LastID == query.Get("after_id") {
 			break
@@ -191,7 +208,11 @@ func (l lister) openAI(ctx context.Context) ([]Model, error) {
 		// The list has everything OpenAI sells and says no more about it.
 		// Behind another address there may be models of any name.
 		if forText(m.ID) && (l.access.BaseURL != "" || strings.HasPrefix(m.ID, "gpt-")) {
-			models = append(models, Model{ID: m.ID, Name: m.ID})
+			takes := Efforts(l.provider)
+			if l.access.BaseURL == "" && (strings.HasPrefix(m.ID, "gpt-3") || strings.HasPrefix(m.ID, "gpt-4")) {
+				takes = nil // reasoning came with GPT-5
+			}
+			models = append(models, Model{ID: m.ID, Name: m.ID, Efforts: takes})
 		}
 	}
 	return models, nil
@@ -206,6 +227,8 @@ func (l lister) gemini(ctx context.Context) ([]Model, error) {
 				Name    string   `json:"name"` // "models/<id>"
 				Display string   `json:"displayName"`
 				Methods []string `json:"supportedGenerationMethods"`
+				// It is left out where it is not so.
+				Thinks bool `json:"thinking"`
 			} `json:"models"`
 			Next string `json:"nextPageToken"`
 		}
@@ -215,7 +238,11 @@ func (l lister) gemini(ctx context.Context) ([]Model, error) {
 		for _, m := range page.Models {
 			id := strings.TrimPrefix(m.Name, "models/")
 			if slices.Contains(m.Methods, "generateContent") && forText(id) {
-				models = append(models, Model{ID: id, Name: cmp.Or(m.Display, id)})
+				var takes []string
+				if m.Thinks || l.access.BaseURL != "" { // another address may not say it
+					takes = Efforts(l.provider)
+				}
+				models = append(models, Model{ID: id, Name: cmp.Or(m.Display, id), Efforts: takes})
 			}
 		}
 		if page.Next == "" || page.Next == query.Get("pageToken") {
@@ -240,6 +267,9 @@ func (l lister) openRouter(ctx context.Context) ([]Model, error) {
 			Takes      struct {
 				Input []string `json:"input_modalities"`
 			} `json:"architecture"`
+			Reasoning *struct {
+				Efforts levels `json:"supported_efforts"`
+			} `json:"reasoning"`
 		} `json:"data"`
 	}
 	if err := l.get(ctx, "/models", nil, &list); err != nil {
@@ -248,7 +278,15 @@ func (l lister) openRouter(ctx context.Context) ([]Model, error) {
 	var models []Model
 	for _, m := range list.Data {
 		if slices.Contains(m.Parameters, "tools") {
-			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Blind: !slices.Contains(m.Takes.Input, "image")})
+			var takes []string
+			// With null it takes any level, and without the member none.
+			if r := m.Reasoning; r != nil && r.Efforts.there || r == nil && slices.Contains(m.Parameters, "reasoning_effort") {
+				takes = Efforts(l.provider)
+				if r != nil {
+					takes = r.Efforts.or(takes)
+				}
+			}
+			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Blind: !slices.Contains(m.Takes.Input, "image"), Efforts: takes})
 		}
 	}
 	return models, nil
