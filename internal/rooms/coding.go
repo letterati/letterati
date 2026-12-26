@@ -130,17 +130,31 @@ type TurnEnd struct {
 
 // EndTurn tells the room of the end of a turn. That answers whoever's words went
 // into it: an agent among them is named, and wakes, and the user is named beside
-// it when they asked too. Without a last word it is told only where an agent is.
+// it when they asked too. Without a last word it is told only where an agent is. An
+// agent that ended the turn by taking the coding agent out knows of it, and is not
+// woken.
 func EndTurn(ctx context.Context, tx pgx.Tx, e TurnEnd) error {
 	p, err := enter(ctx, tx, e.Conversation)
 	if err != nil {
 		return err
 	}
-	if err := Halted(ctx, tx, p.ID, e.Turn.State, cmp.Or(e.Text, e.Turn.Detail), e.Now); err != nil {
+	var by, agent uuid.UUID
+	if c := p.coding(); c == nil || c.ID != e.Member {
+		author, err := dbq.New(tx).RemovedBy(ctx, dbq.RemovedByParams{ConversationID: &p.ID, Member: e.Member.String()})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("who took coding agent %s out: %w", e.Member, err)
+		}
+		if i := slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return author != nil && m.ID == *author }); i >= 0 {
+			by, agent = p.members[i].ID, p.members[i].Who
+		}
+	}
+	if err := halted(ctx, tx, p.ID, agent, e.Turn.State, cmp.Or(e.Text, e.Turn.Detail), e.Now); err != nil {
 		return err
 	}
 	there := p.agents()
-	to := slices.DeleteFunc(slices.Clone(there), func(one uuid.UUID) bool { return !slices.Contains(e.For, one) || p.ArchivedAt != nil })
+	to := slices.DeleteFunc(slices.Clone(there), func(one uuid.UUID) bool {
+		return one == by || !slices.Contains(e.For, one) || p.ArchivedAt != nil
+	})
 	if len(to) > 0 && slices.Contains(e.For, p.user()) {
 		to = append(to, p.user())
 	}

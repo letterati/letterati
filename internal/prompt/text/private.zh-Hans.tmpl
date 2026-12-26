@@ -60,7 +60,7 @@
 {{define "unshown"}}发来的不是文字也不是文件，这里显示不出来{{end}}
 {{define "unfetched"}}{{template "named" .Named}}{{if .Unshown}} [{{template "unshown"}}]{{end}}{{end}}
 
-{{define "private/pass"}}[{{.When}}，你从主对话传给自己的话，对方看不到]
+{{define "private/pass"}}[{{.When}}，你从{{if .Line.Other}}一个聊天室{{else}}主对话{{end}}传给自己的话，对方看不到]
 {{.Line.Text}}{{end}}
 {{define "private/im"}}[{{.When}}，Letterati 的说明，不是这里哪个人说的话]
 {{with .IM}}{{if eq .Reason "unknown"}}你对对方说过的一条话，不确定有没有发到 {{template "platform" .Via.Name}}，或者有没有发全{{else}}你对对方说过的一条话没有发到 {{template "platform" .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」。{{template "im_reason" .}}{{if .Rest}}和它一次说的后面几条也没有发过去。{{end}}要是现在还要紧，下次说话时再提。{{end}}{{end}}

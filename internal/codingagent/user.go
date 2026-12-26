@@ -489,20 +489,12 @@ type Maker func(ctx context.Context, own bool) rooms.Coming
 // unless its program cannot be let free there. ErrNoDirectory means that there is
 // no such directory.
 func (h *Host) Prepare(ctx context.Context, p Place) (Standing, Maker, error) {
-	in, directory := p.Space, p.Directory
-	as, by := h.Spaces.ForUser(), looker{space: in}
+	in, by := p.Space, looker{space: p.Space}
+	as := h.Spaces.ForUser()
 	if p.Own {
 		as, by.agent = h.Spaces.ForOwn(p.Agent), p.Agent
 	}
-	if directory != "" && !strings.HasPrefix(directory, "/") && !strings.HasPrefix(directory, "~") {
-		directory = "~/" + directory
-	}
-	asking, cancel := context.WithTimeout(ctx, callWithin)
-	defer cancel()
-	at, err := h.directory(asking, as, in, directory)
-	if errors.Is(err, ErrInvalid) {
-		err = ErrNoDirectory
-	}
+	directory, err := h.Find(ctx, p)
 	if err != nil {
 		return Standing{}, nil, err
 	}
@@ -523,16 +515,35 @@ func (h *Host) Prepare(ctx context.Context, p Place) (Standing, Maker, error) {
 		}
 	}
 	return stands, func(ctx context.Context, own bool) rooms.Coming {
-		id, o := uuid.New(), Opening{Space: in, Vendor: p.Vendor, Directory: at.Path, Language: p.Language}
+		id, o := uuid.New(), Opening{Space: in, Vendor: p.Vendor, Directory: directory, Language: p.Language}
 		var has *Standing
 		if own {
 			o.Free, has = stands.NotFree == "", &stands
 		}
 		return rooms.Coming{
-			ID: id, Place: rooms.Place{Space: in, Directory: at.Path},
+			ID: id, Place: rooms.Place{Space: in, Directory: directory},
 			Make: func(tx pgx.Tx) error { return h.make(ctx, tx, id, o, has) },
 		}
 	}, nil
+}
+
+// Find looks for the directory of a place, with or without a program that is to work
+// there, and returns its absolute path. ErrNoDirectory means that there is none.
+func (h *Host) Find(ctx context.Context, p Place) (string, error) {
+	as, directory := h.Spaces.ForUser(), p.Directory
+	if p.Own {
+		as = h.Spaces.ForOwn(p.Agent)
+	}
+	if directory != "" && !strings.HasPrefix(directory, "/") && !strings.HasPrefix(directory, "~") {
+		directory = "~/" + directory
+	}
+	ctx, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	at, err := h.directory(ctx, as, p.Space, directory)
+	if errors.Is(err, ErrInvalid) {
+		err = ErrNoDirectory
+	}
+	return at.Path, err
 }
 
 // Change changes what the one in a room works with from its next turn on. Whether

@@ -23,21 +23,20 @@ import (
 	"github.com/letterati/letterati/internal/timeline"
 )
 
-// workplace is where a coding agent could go to work, with what makes it one, or
-// no more than why there is none.
+// workplace is where a room could work, with what makes a coding agent one there if one
+// is wanted, or no more than why it cannot.
 type workplace struct {
-	space   uuid.UUID
-	name    string
+	rooms.Place
 	make    codingagent.Maker
 	refused string
 }
 
-// bringCoding brings a coding agent into a room it opens, or into the one the agent
-// is in. It reports false when the call names none and is for run. The machine is
-// asked first, without a transaction. That changes nothing there, so a core killed
-// before the coding agent is written down has brought none, and the agent is told
-// that nothing was done.
-func (w *wake) bringCoding(step int64, i int, c llm.ToolCall) (bool, error) {
+// toWork does those calls for which a machine is asked first: it brings a coding agent
+// into a room that the agent opens, or into the one it is in, or says where a room
+// works. It reports false when the call wants neither and is for run. The machine is
+// asked without a transaction. That changes nothing there, so a core killed before the
+// rest is written down has done none of it, and the agent is told that nothing was done.
+func (w *wake) toWork(step int64, i int, c llm.ToolCall) (bool, error) {
 	var a struct {
 		Topic     string `json:"topic"`
 		With      texts  `json:"with"`
@@ -45,37 +44,58 @@ func (w *wake) bringCoding(step int64, i int, c llm.ToolCall) (bool, error) {
 		Text      string `json:"text"`
 		Space     string `json:"space"`
 		Directory string `json:"directory"`
+		Room      string `json:"room"`
+		Action    string `json:"action"`
 	}
 	if json.Unmarshal(c.Args, &a) != nil {
 		return false, nil
 	}
 	call := w.call(step, i)
-	invite := c.Name == toolInvite
+	invite, change := c.Name == toolInvite, c.Name == toolChangeRoom
 	if invite {
 		a.With = texts{a.Name}
 	}
-	vendor, alone, err := call.Brings(w.ctx, w.r.Pool, a.With)
-	if err != nil || vendor == "" {
-		return false, err
+	var vendor string
+	alone := true
+	if !change {
+		var err error
+		if vendor, alone, err = call.Brings(w.ctx, w.r.Pool, a.With); err != nil {
+			return false, err
+		}
+	}
+	if vendor != "" && !invite && !w.voice.MeetsCoders {
+		return false, nil // it knows of none, and is told that there is no such agent
+	}
+	// Whoever names no place wants none, but for a coding agent.
+	if vendor == "" && (invite || change && a.Action != roomPlace || !change && strings.TrimSpace(a.Space+a.Directory) == "") {
+		return false, nil
 	}
 	text := events.Clean(a.Text)
 	var at workplace
 	var no *rooms.Result
 	var placed rooms.Place
-	if invite {
-		if no, err = call.NoCoding(w.ctx, w.r.Pool); err != nil {
-			return true, err
+	var err error
+	switch {
+	case invite:
+		if no, err = call.NoCoding(w.ctx, w.r.Pool); err == nil {
+			placed, err = rooms.PlaceOf(w.ctx, w.r.Pool, w.agent.Conversation)
 		}
-		if placed, err = rooms.PlaceOf(w.ctx, w.r.Pool, w.agent.Conversation); err != nil {
-			return true, err
-		}
+	case change:
+		// Before a machine is started for nothing.
+		err = pgx.BeginFunc(w.ctx, w.r.Pool, func(tx pgx.Tx) (err error) {
+			no, err = call.CanPlace(w.ctx, tx, a.Room)
+			return err
+		})
+	}
+	if err != nil {
+		return true, err
 	}
 	switch {
 	case no != nil:
 		at.refused = w.voice.Room(*no)
-	case !alone:
+	case vendor != "" && !alone:
 		at.refused = w.voice.Say("coding_with_others")
-	case !invite && (text == "" || utf8.RuneCountInString(text) > maxSay):
+	case !invite && !change && (text == "" || utf8.RuneCountInString(text) > maxSay):
 		at.refused = w.voice.Say("room_empty")
 	default:
 		if at, err = w.workplace(vendor, a.Space, a.Directory, placed); err != nil {
@@ -92,26 +112,35 @@ func (w *wake) bringCoding(step int64, i int, c llm.ToolCall) (bool, error) {
 		if err := q.LockInstallation(w.ctx); err != nil {
 			return "", false, err
 		}
-		mode, err := q.HoldGrant(w.ctx, dbq.HoldGrantParams{SpaceID: at.space, AgentID: w.agent.ID})
+		mode, err := q.HoldGrant(w.ctx, dbq.HoldGrantParams{SpaceID: at.Space, AgentID: w.agent.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return w.voice.Space(spacetools.Result{Say: "space_gone", Space: at.name}), false, nil
+			return w.voice.Space(spacetools.Result{Say: "space_gone", Space: at.Name}), false, nil
 		}
 		if err != nil {
 			return "", false, err
 		}
-		coming := at.make(w.ctx, mode == string(space.Exclusive))
+		var coming rooms.Coming
+		if vendor != "" {
+			coming = at.make(w.ctx, mode == string(space.Exclusive))
+		}
 		var res rooms.Result
-		if invite {
+		switch {
+		case invite:
 			res, err = call.InviteCoding(w.ctx, tx, vendor, coming)
-		} else {
+		case change:
+			res, err = call.SetPlace(w.ctx, tx, a.Room, at.Place)
+		case vendor != "":
 			res, err = call.OpenCoding(w.ctx, tx, a.Topic, vendor, text, coming)
+		default:
+			call.Coding = w.voice.MeetsCoders
+			res, err = call.Open(w.ctx, tx, a.Topic, a.With, text, at.Place)
 		}
 		return w.voice.Room(res), !res.Refused, err
 	})
 }
 
-// workplace looks for the Space that is meant and the directory in it, and
-// whether the program can work there. What is not named is where the room works, if it
+// workplace looks for the Space that is meant and the directory in it, and, with a
+// vendor, whether its program can work there. What is not named is where the room works, if it
 // has a place. It tells nothing of a Space that the agent does not have.
 func (w *wake) workplace(vendor, name, directory string, placed rooms.Place) (workplace, error) {
 	all, err := w.r.Coding.Spaces.As(w.agent.ID).Spaces(w.ctx)
@@ -161,9 +190,14 @@ func (w *wake) workplace(vendor, name, directory string, placed rooms.Place) (wo
 	if in.State != space.StateConnected {
 		return no(spacetools.Result{Say: "space_away", Space: told.Space, State: in.State})
 	}
-	stands, maker, err := w.r.Coding.Prepare(w.ctx, codingagent.Place{
-		Agent: w.agent.ID, Space: in.ID, Own: told.Own, Directory: directory, Vendor: vendor, Language: w.agent.Language,
-	})
+	place := codingagent.Place{Agent: w.agent.ID, Space: in.ID, Own: told.Own, Directory: directory, Vendor: vendor, Language: w.agent.Language}
+	out := workplace{Place: rooms.Place{Space: in.ID, Name: told.Space}}
+	var stands codingagent.Standing
+	if vendor == "" {
+		out.Directory, err = w.r.Coding.Find(w.ctx, place)
+	} else {
+		stands, out.make, err = w.r.Coding.Prepare(w.ctx, place)
+	}
 	if err != nil {
 		if w.ctx.Err() != nil {
 			return workplace{}, w.ctx.Err()
@@ -181,6 +215,9 @@ func (w *wake) workplace(vendor, name, directory string, placed rooms.Place) (wo
 			return no(spacetools.Result{Say: "space_away", Space: told.Space, State: in.State})
 		}
 		return workplace{}, err
+	}
+	if vendor == "" {
+		return out, nil
 	}
 	setup, err := w.r.Coding.Setup(w.ctx, in.ID, vendor)
 	if err != nil {
@@ -200,7 +237,7 @@ func (w *wake) workplace(vendor, name, directory string, placed rooms.Place) (wo
 		told.Command = setup.SignIn
 		return wrong("coding_signed_out")
 	}
-	return workplace{space: in.ID, name: told.Space, make: maker}, nil
+	return out, nil
 }
 
 // history reads a room: what was said there, and how a coding agent there stands

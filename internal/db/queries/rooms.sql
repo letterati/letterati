@@ -1,5 +1,5 @@
 -- name: OpenRoom :execrows
-INSERT INTO conversations (id, topic, created_at) VALUES (@id, @topic, @now) ON CONFLICT (id) DO NOTHING;
+INSERT INTO conversations (id, topic, created_at, opened_from) VALUES (@id, @topic, @now, sqlc.narg(opened_from)) ON CONFLICT (id) DO NOTHING;
 
 -- name: GetConversation :one
 -- private is that of an agent with somebody from outside, and shut says that they are not to
@@ -51,10 +51,10 @@ UPDATE conversations SET pinned = @pinned WHERE id = @id;
 UPDATE conversations SET archived_at = NULL WHERE id = @id AND archived_at IS NOT NULL;
 
 -- name: DropWakesOf :execrows
--- Nobody wakes in a conversation any more, nor tries again, but for what is still a
--- reason to.
+-- Nobody but one wakes in a conversation any more, nor tries again, but for what is still
+-- a reason to.
 DELETE FROM wakes w USING members m
-WHERE m.id = w.member_id AND m.conversation_id = @conversation_id
+WHERE m.id = w.member_id AND m.conversation_id = @conversation_id AND m.id <> @but
   AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes);
 
 -- name: SettleWakesOf :exec
@@ -71,23 +71,34 @@ UPDATE members m SET problem = NULL
 WHERE conversation_id = @conversation_id AND problem IS NOT NULL AND NOT EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id);
 
 -- name: Standing :many
--- Whether members are in their conversation, whether that is archived, whether
--- they are agents that nothing wakes there, and the last event that ended what they
--- were doing there: 0 when none did. One that is saying goodbye is awake for that
--- in its main conversation alone.
-SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.archived_at IS NOT NULL)::boolean AS archived,
+-- Whether members are in their conversation, whether they are agents that nothing
+-- wakes there, and the last event that ended what they were doing there: 0 when none
+-- did. One that archived the room goes on with that. One that is saying goodbye is
+-- awake for that in its main conversation alone.
+SELECT m.id, (m.left_at IS NULL)::boolean AS present,
     (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL AND m.conversation_id <> a.main_conversation_id)::boolean AS dormant,
     COALESCE(last.id, 0)::bigint AS halted, COALESCE(last.kind = 'paused', false)::boolean AS paused
 FROM members m
-JOIN conversations c ON c.id = m.conversation_id
 LEFT JOIN agents a ON a.person_id = m.person_id
 LEFT JOIN LATERAL (
     SELECT e.id, e.kind FROM events e
     WHERE e.conversation_id = m.conversation_id AND e.kind IN ('stopped', 'removed', 'paused', 'parted')
-      AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind IN ('paused', 'parted') AND e.payload->>'agent' = m.person_id::text)
+      AND (e.kind = 'stopped' AND e.payload->>'but' IS DISTINCT FROM m.id::text OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind IN ('paused', 'parted') AND e.payload->>'agent' = m.person_id::text)
     ORDER BY e.id DESC LIMIT 1
 ) last ON true
 WHERE m.id = ANY(@ids::uuid[]);
+
+-- name: CountPasses :one
+-- How often an agent told itself something in one of two conversations from the other. A
+-- pass is an event of the room that it goes to or, to the main conversation, comes from.
+SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id
+WHERE e.kind = 'pass' AND NOT e.payload ? 'out' AND m.person_id = @agent_id::uuid AND e.occurred_at > @since
+  AND ARRAY[e.conversation_id::text, COALESCE(e.payload->'other'->>'id', @main::text)] <@ ARRAY[@one::text, @other::text];
+
+-- name: RemovedBy :one
+-- Who took a member out of its conversation, the last time.
+SELECT author_id FROM events
+WHERE conversation_id = @conversation_id AND kind = 'removed' AND payload->>'member' = @member::text ORDER BY id DESC LIMIT 1;
 
 -- name: CountUnnamed :one
 -- How many messages before an event the user has said there that name nobody:
@@ -104,7 +115,7 @@ WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'mess
 SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = @conversation_id AND c.coding_agent_id IS NOT NULL AND c.left_at IS NULL) AS coding
 FROM events e
 WHERE e.conversation_id = @conversation_id AND e.id <= @upto
-  AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
+  AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main' AND NOT e.payload ? 'out')
   AND NOT e.payload ? 'continues'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
@@ -113,7 +124,8 @@ WHERE e.conversation_id = @conversation_id AND e.id <= @upto
 
 -- name: CountOpened :one
 -- How many rooms an agent has opened since the user last said anything to
--- anybody, or nudged one. A room's first message is recorded as "open:" and who opened it.
+-- anybody, or nudged one. A room's first message is recorded as "open:" and who opened it,
+-- when there are other agents in it.
 SELECT count(*) FROM events e
 WHERE e.request_id LIKE 'open:' || @agent_id::uuid || ':%'
   AND e.id > COALESCE((

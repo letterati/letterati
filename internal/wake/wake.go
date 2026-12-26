@@ -72,8 +72,10 @@ type wake struct {
 	// watched says that the user has the private chat open that this wake is in, as it was
 	// before the step that comes, and heard that the agent was told so in this wake.
 	watched, heard bool
-	// pictures are those that the call being answered shows.
+	// pictures are those that the call being answered shows, and archived is the room
+	// that it archived.
 	pictures []events.File
+	archived uuid.UUID
 }
 
 func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
@@ -86,6 +88,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		return err
 	}
 	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a), mark: -1}
+	w.voice.RoomsAt = strings.TrimSuffix(r.Address, "/") + "/rooms/"
 	w.voice.Taken, w.voice.MaxFile = taken(all, a), r.Files.Max
 	if r.Spaces != nil && !a.Private {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {

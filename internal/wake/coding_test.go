@@ -34,7 +34,7 @@ func newForge(t *testing.T) *workshop {
 }
 
 func openWith(topic, text string, in, directory any, with ...string) llm.ToolCall {
-	return call("open_room", map[string]any{"topic": topic, "with": with, "text": text, "space": in, "directory": directory})
+	return call("open_room", map[string]any{"topic": topic, "with": append([]string{}, with...), "text": text, "space": in, "directory": directory})
 }
 
 func history(args map[string]any) llm.ToolCall { return call("room_history", args) }
@@ -100,7 +100,7 @@ func TestAnAgentGivesWorkToACodingAgent(t *testing.T) {
 			if got := last(first); !regexp.MustCompile(`^\[2026-12-23 Wed 17:\d\d, ` + name + ` → you\]\n\[Turn [0-9a-f]{8}, done after [\dms.]+\. Commands run: 1, failed: 1\. Files changed: a\.txt \(new, \+1 −0\)\.\]\nHalf done\.$`).MatchString(got) {
 				t.Errorf("she wakes for %s", got)
 			}
-			if tools := toolNames(first); strings.Contains(tools, "invite") || !strings.Contains(first.System, "# Working with "+name) || !strings.Contains(first.System, "at work in "+w.Machine.Home+"/work in the Space “Test”") {
+			if tools := toolNames(first); strings.Contains(tools, "invite") || !strings.Contains(first.System, "# Working with "+name) || !strings.Contains(first.System, "It works in "+w.Machine.Home+"/work in the Space “Test”") {
 				t.Errorf("there she can %s, and is told %s", tools, first.System)
 			}
 			read := last(ada[i+1])
@@ -180,6 +180,43 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 	wants(tries(openWith("The door", "say Done.", "Test", nil, "Codex")), "Opened the room “The door”")
 	// Other agents are brought as before.
 	wants(tries(openWith("Paint", "Which colour?", nil, nil, "Bea")), "with Bea, and said your message there")
+}
+
+// It goes on alone in a room of its own: there its tools begin in the directory of the
+// room. Archived, that is quiet until it is taken up again.
+func TestAnAgentGoesOnInARoomOfItsOwn(t *testing.T) {
+	w := newForge(t)
+	w.Machine.Root("mkdir " + w.Machine.Home + "/work && chown " + w.Machine.User + " " + w.Machine.Home + "/work")
+	archive := call("change_room", map[string]any{"action": "archive", "room": nil, "space": nil, "directory": nil})
+	w.mind("Ada", "home: Fix the door.", openWith("The door", "Look at the hinges.", nil, "work"), say("I go there."))
+	w.mind("Ada", "room: Look at the hinges.", command("pwd > here", nil),
+		call("read_file", map[string]any{"path": "here", "from": nil, "lines": nil, "space": nil}), archive, sayTo("They creak.", "Kim"))
+	home := w.home("Ada").Conversation
+	w.tells(home, "Fix the door.")
+	w.coded()
+	list, err := w.rooms.List(t.Context(), true)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("archived %+v %v", list, err)
+	}
+	room := list[0].ID
+	if got := w.talk(room); got != "Ada pass|Ada: They creak." {
+		t.Errorf("in the room %s", got)
+	}
+	if got := all(latest(slices.DeleteFunc(w.asked("Ada"), inRoom))); !strings.Contains(got, "/rooms/"+room.String()+")") {
+		t.Errorf("she is told %s", got)
+	}
+
+	w.mind("Ada", "home: And oil them.", call("pass_on", map[string]any{"room": room.String()[:8], "text": "Oil them."}))
+	w.mind("Ada", "room: Oil them.", sayTo("Oiled.", "Kim"))
+	w.tells(home, "And oil them.")
+	w.coded()
+	if got := w.talk(w.onlyRoom()); got != "Ada pass|Ada: They creak.|Ada pass|Ada: Oiled." {
+		t.Errorf("then %s", got)
+	}
+	work := w.Machine.Home + "/work"
+	if there := latest(w.asked("Ada")); !strings.Contains(there.System, "It works in "+work+" in the Space “Test”") || !strings.Contains(all(there), "\t"+work) {
+		t.Errorf("there she reads %s", all(there))
+	}
 }
 
 func invites(name string, in any) llm.ToolCall {
