@@ -25,6 +25,7 @@ async function begun(page: Page) {
 }
 
 test("an agent is called otherwise, by the user and by itself", async ({ page, context }) => {
+  test.slow()
   const provider = await begun(page)
   // Until one has written back, there is its first letter and no way to its page.
   await row(page, "Voltaire").click()

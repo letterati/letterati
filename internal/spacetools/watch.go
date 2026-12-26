@@ -116,7 +116,7 @@ func (t *Tools) background(ctx context.Context) ([]job, error) {
 	jobs := make([]job, len(rows))
 	for i, row := range rows {
 		b := row.BackgroundCommand
-		h := here{t.Spaces.As(row.AgentID), t, b.SpaceID, b.SpaceName}
+		h := here{Agent: t.Spaces.As(row.AgentID), t: t, id: b.SpaceID, name: b.SpaceName}
 		jobs[i] = job{key{b.SpaceID, b.ProcessID}, b.ProcessID, func(ctx context.Context) error { return t.finish(ctx, h, b) }}
 	}
 	return jobs, err

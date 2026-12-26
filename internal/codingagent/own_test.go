@@ -41,6 +41,9 @@ func (d *desk) bringsTo(directory string, own bool, text string) codingagent.Sta
 		d.T.Fatal(err)
 	}
 	c := rooms.Call{Agent: d.Agent, ID: uuid.NewString(), Now: d.clock.Now(), User: "Kim", Self: "you"}
+	if err := d.Pool.QueryRow(ctx, "SELECT main_conversation_id FROM agents WHERE person_id = $1", d.Agent).Scan(&c.Conversation); err != nil {
+		d.T.Fatal(err)
+	}
 	if err := pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
 		res, err := c.OpenCoding(ctx, tx, "The door", d.vendor, text, maker(ctx, own))
 		if err == nil && res.Refused {

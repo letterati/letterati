@@ -76,9 +76,9 @@ WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND e.id = d.e
         WHERE o.event_id = e.id AND o.wakes AND c.process_id <> '' AND c.state->'given' ? split_part(e.request_id, ':', 2))));
 
 -- name: HandleSeenIn :execrows
--- What the agents in a conversation were at is over.
+-- What the agents in a conversation but one were at is over.
 UPDATE deliveries d SET state = 'handled' FROM members m
-WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND m.person_id IS NOT NULL AND d.state = 'seen'
+WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND m.person_id IS NOT NULL AND m.id <> @but AND d.state = 'seen'
   AND EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id);
 
 -- name: LeaveUnheard :exec

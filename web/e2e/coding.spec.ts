@@ -231,13 +231,15 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   await expect(step(page, /sleep 600/)).toBeVisible()
   expect(root(`pgrep -u ${user} -x sleep || true`)).toBe("")
   // The user's own terminal goes on.
-  await expect(details.getByRole("tab")).toHaveText(["Terminal", "Details"])
+  await expect(details.getByRole("tab")).toHaveText(["Files", "Terminal", "Details"])
   await aside.open(page, "Terminal")
   await expect(terminal).toBeVisible()
   await aside.open(page, "Details")
 
   // The next one works where the room does, which is not asked again.
-  await expect(details.getByText(/code\/plants$/)).toBeVisible()
+  await expect(
+    details.getByRole("tabpanel", { name: "Details" }).getByText(/code\/plants$/),
+  ).toBeVisible()
   await box(page).fill("@Claude Code\nsay Here now.")
   await expect(page.getByText("Claude Code will join")).toBeVisible()
   await expect(place(page)).toHaveCount(0)

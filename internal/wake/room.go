@@ -20,12 +20,13 @@ func (w *wake) call(step int64, i int) rooms.Call {
 		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation,
 		ID: fmt.Sprintf("%s:%d:%d", w.agent.ID, step, i), Now: w.r.Clock.Now(),
 		User: w.voice.Say("user"), Self: w.voice.Say("you"), Coding: w.voice.Coders,
+		Rooms: w.voice.RoomsAt,
 	}
 }
 
-// meet finds out whom the agent can bring together, and whether rooms concern
-// it at all. A coding agent it can bring when it has a Space for it, and into the
-// room it is in when that takes one.
+// meet finds out whom the agent can bring together, and where the room works that it
+// is in. A coding agent it can bring when it has a Space for it, and into the room it is
+// in when that takes one.
 func (w *wake) meet() error {
 	call := w.call(0, 0)
 	if w.agent.Private {
@@ -38,26 +39,34 @@ func (w *wake) meet() error {
 		return err
 	}
 	w.voice.Others = others
-	places := w.r.Coding != nil && len(w.voice.Spaces) > 0
+	w.voice.MeetsCoders = w.r.Coding != nil && len(w.voice.Spaces) > 0
+	all, err := rooms.People(w.ctx, w.r.Pool, "", "")
+	if err != nil {
+		return err
+	}
+	w.voice.MeetsOthers = slices.ContainsFunc(all, func(p rooms.Person) bool { return !p.User && !p.Dormant && p.ID != w.agent.ID })
 	if w.agent.Room {
+		if w.voice.Works, err = call.Works(w.ctx, w.r.Pool); err != nil {
+			return err
+		}
 		if w.voice.Beside, err = call.Beside(w.ctx, w.r.Pool); err != nil {
 			return err
 		}
-		w.voice.KnowsCoding = w.voice.Beside != ""
-		if places {
+		if w.voice.MeetsCoders {
 			no, err := call.NoCoding(w.ctx, w.r.Pool)
-			w.voice.Coders = err == nil && no == nil
-			return err
+			if err != nil {
+				return err
+			}
+			w.voice.Coders = no == nil
 		}
-		return nil
+	} else {
+		w.voice.Coders = w.voice.MeetsCoders
 	}
-	w.voice.Coders = places
 	if w.voice.Outside, err = call.Outside(w.ctx, w.r.Pool); err != nil {
 		return err
 	}
 	listed, err := call.List(w.ctx, w.r.Pool, false)
-	w.voice.Rooms = len(others) > 0 || len(listed.Listed) > 0 || w.voice.Coders
-	w.voice.KnowsCoding = w.voice.Coders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
+	w.voice.KnowsCoding = w.voice.MeetsCoders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
 	return err
 }
 

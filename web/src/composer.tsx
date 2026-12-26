@@ -72,8 +72,8 @@ export function Composer({
   near: string[]
   /** Whom they go to when nobody is named. */
   name: string
-  /** The colour of whoever is at work. While nobody is, and there are several, it is
-   * that of the one they go to. */
+  /** The colour of whoever is at work. While nobody is, it is that of the one they
+   * go to. */
   hue?: number
   working?: boolean
   /** Those who are there. */
@@ -371,9 +371,9 @@ export function Composer({
         hideTo
         hue={
           hue ??
-          (!(several || joins.length > 0) || all || whom.length > 1
+          (all || whom.length > 1
             ? undefined
-            : (whom[0] ?? speaksTo)?.hue)
+            : (whom[0] ?? speaksTo ?? (several ? undefined : people[0]))?.hue)
         }
         working={working}
         value={text}
