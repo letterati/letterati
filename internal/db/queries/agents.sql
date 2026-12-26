@@ -111,6 +111,9 @@ SELECT 1 FROM agents WHERE person_id = @person_id FOR NO KEY UPDATE;
 -- name: SetLanguage :execrows
 UPDATE agents SET language = @language WHERE person_id = @person_id;
 
+-- name: SetSeesAgentlessRooms :execrows
+UPDATE agents SET sees_agentless_rooms = @sees WHERE person_id = @person_id;
+
 -- name: SetHandle :exec
 UPDATE agents SET handle = @handle WHERE person_id = @person_id;
 

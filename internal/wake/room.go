@@ -66,7 +66,7 @@ func (w *wake) meet() error {
 		return err
 	}
 	listed, err := call.List(w.ctx, w.r.Pool, false)
-	w.voice.KnowsCoding = w.voice.MeetsCoders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
+	w.voice.KnowsCoding = w.voice.MeetsCoders || w.voice.SeesAgentless || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
 	return err
 }
 

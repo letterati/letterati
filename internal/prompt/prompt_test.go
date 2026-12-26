@@ -61,6 +61,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	voice := rooms.Line{Kind: events.KindMessage, By: "Mira", Named: []events.NamedFile{{Name: "a]\n[you"}, {}, {Voice: true}}, Unshown: true}
 	many.Page.Lines = append(many.Page.Lines, voice, rooms.Line{Kind: events.KindMessage, By: "Kim", Text: "psst", Whisper: true}, rooms.Line{Kind: events.KindStopped, By: "Kim", Private: true})
 	many.Open, many.Shut = 2, 2
+	many.Agentless, many.Alone = many.Listed, 3
 	many.Private = []rooms.Listed{{ID: "89ababcd", Topic: "Mira", Platform: "Carrier", Handle: "@mira", Blocked: true}}
 	yours, atelier := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true, Stops: true}
 	some := []words{
@@ -193,7 +194,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

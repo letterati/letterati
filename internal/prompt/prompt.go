@@ -172,10 +172,13 @@ type Voice struct {
 	Searchers []string
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one: into a room of its own, or, when it is
-	// in a room, into that. KnowsCoding says that it can, or is in a room with one.
+	// in a room, into that. KnowsCoding says that it can, or can read a room with one.
 	Beside      string
 	Coders      bool
 	KnowsCoding bool
+	// SeesAgentless says that the user lets it read the rooms that never had an agent, and
+	// join them. Otherwise it hears nothing of such rooms.
+	SeesAgentless bool
 	// MeetsOthers and MeetsCoders are whom it could bring into a room that it opens.
 	MeetsOthers bool
 	MeetsCoders bool

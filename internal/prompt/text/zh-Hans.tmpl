@@ -636,7 +636,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{define "stopped"}}[{{.When}}：{{template "user" .}}叫停了你。你在这里正做的事停在了那里，不会自己接着做。{{template "user" .}}在那之前说的、你现在才看到的话仍然算数。{{if .Spaces}}当时在等的命令也结束了，后台的还在运行。{{end}}]{{end}}
 {{define "happened"}}[{{.When}}：{{template "change" .Line}}]{{end}}
-{{define "change"}}{{if eq .Kind "joined"}}{{.By}}把{{.Whom}}拉进了聊天室{{else if eq .Kind "removed"}}{{.By}}把{{.Whom}}移出了聊天室{{else if eq .Kind "renamed"}}{{.By}}把聊天室改名为「{{.Text}}」{{else if eq .Kind "named"}}{{.Whom}}现在叫{{.Text}}了{{else if eq .Kind "paused"}}{{.By}}让{{.Whom}}休眠了{{else if eq .Kind "resumed"}}{{.By}}结束了{{.Whom}}的休眠{{else if eq .Kind "parted"}}{{.By}}和{{.Whom}}道别了{{else if eq .Kind "met"}}{{.By}}和{{.Whom}}重逢了{{else if .Blocked}}{{.By}}屏蔽了对方，那时还没发出去的话不会再发{{else if .Private}}{{.By}}让你在这里停下了{{else}}{{.By}}让聊天室停下了{{end}}{{end}}
+{{define "change"}}{{if eq .Kind "joined"}}{{if eq .By .Whom}}{{.By}}进了聊天室{{else}}{{.By}}把{{.Whom}}拉进了聊天室{{end}}{{else if eq .Kind "removed"}}{{.By}}把{{.Whom}}移出了聊天室{{else if eq .Kind "renamed"}}{{.By}}把聊天室改名为「{{.Text}}」{{else if eq .Kind "named"}}{{.Whom}}现在叫{{.Text}}了{{else if eq .Kind "paused"}}{{.By}}让{{.Whom}}休眠了{{else if eq .Kind "resumed"}}{{.By}}结束了{{.Whom}}的休眠{{else if eq .Kind "parted"}}{{.By}}和{{.Whom}}道别了{{else if eq .Kind "met"}}{{.By}}和{{.Whom}}重逢了{{else if .Blocked}}{{.By}}屏蔽了对方，那时还没发出去的话不会再发{{else if .Private}}{{.By}}让你在这里停下了{{else}}{{.By}}让聊天室停下了{{end}}{{end}}
 
 {{define "towards"}}{{if .All}} → 所有人{{else if .To}} → {{join .To "、"}}{{end}}{{end}}
 {{define "nudge"}}[{{.When}}：{{.Line.By}}拍了拍你，没有说什么，是请你看看这里之前说过、你还没看到的话。有要你做的就去做，有要说的就说。没有的话就直接结束，什么也不写。]{{end}}
@@ -699,14 +699,14 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "room_too_many"}}没有开：{{template "user" .}}上次说话以后，你已经开了 {{.Room.Max}} 个有别的 Agent 的聊天室。等{{template "user" .}}再说话，才能再开。先在已经有的里面说。{{end}}
 {{define "room_empty"}}什么都没有做：text 是空的，或者太长。{{end}}
 
-{{define "list_rooms"}}列出你在的聊天室，还有谁在里面{{if .Outside}}；也列出和你私聊的人{{end}}。最近说过话的在前。{{end}}
+{{define "list_rooms"}}列出你在的聊天室，还有谁在里面{{if .Outside}}；也列出和你私聊的人{{end}}{{if .SeesAgentless}}；还有没有 Agent 的，你能读，能用 change_room 加入{{end}}。最近说过话的在前。{{end}}
 {{define "rooms_none"}}你现在不在任何聊天室里。{{end}}
 {{define "rooms_listed"}}{{with .Room}}{{if .Size}}你在 {{.Size}} 个聊天室里{{if lt (len .Listed) .Size}}，这里是最近说过话的 {{len .Listed}} 个{{end}}。每行是聊天室的 id、聊的是什么、除了你和{{template "user" $}}还有谁、最后一次有人说话的时间，时间是 {{.Page.Zone}} 的。
 {{- range .Listed}}
-{{.ID}}「{{.Topic}}」：{{if .Names}}{{join .Names "、"}}{{else}}没有别人{{end}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}；已归档{{end}}{{with .From}}{{if or .Main .ID}}；从{{template "origin" ($.Opened .)}}里开出来的{{end}}{{end}}{{with .Works}}{{if .Directory}}；在{{with .Name}} Space「{{.}}」的{{end}} {{.Directory}} 里干活{{end}}{{end}}{{if .Here}}；就是现在这个{{end}}{{end}}{{end}}{{end}}{{template "private_listed" .}}{{end}}
+{{.ID}}「{{.Topic}}」：{{if .Names}}{{join .Names "、"}}{{else}}没有别人{{end}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}；已归档{{end}}{{with .From}}{{if or .Main .ID}}；从{{template "origin" ($.Opened .)}}里开出来的{{end}}{{end}}{{with .Works}}{{if .Directory}}；在{{with .Name}} Space「{{.}}」的{{end}} {{.Directory}} 里干活{{end}}{{end}}{{if .Here}}；就是现在这个{{end}}{{end}}{{end}}{{end}}{{template "agentless_listed" .}}{{template "private_listed" .}}{{end}}
 {{define "room_none"}}什么都没有做：没有 id 是这个、你又在里面的聊天室或者私聊。有哪些用 list_rooms 看。{{end}}
 
-{{define "room_history"}}读你在的一个聊天室{{if .Outside}}，或者你的一个私聊{{end}}里说过的原话，先给最近的一段。{{if .InRoom}}你不在的时候说的也有。{{end}}{{end}}
+{{define "room_history"}}读{{if not .SeesAgentless}}你在的{{end}}一个聊天室{{if .Outside}}，或者你的一个私聊{{end}}里说过的原话，先给最近的一段。{{if .InRoom}}你不在的时候说的也有。{{end}}{{end}}
 {{define "room_history_room"}}{{template "room_id" .}}{{if .InRoom}}；null 是这里{{end}}。{{end}}
 {{define "room_history_before"}}往前接着读，写上次结果里给的数字；null 是读最近的。{{end}}
 {{define "room_history_turn"}}null 是读说过的话。写一轮的 id，说到那一轮的那行里有，就读 Coding Agent 在那一轮里做了什么：它的命令和结果、对文件的改动、中途说的话，先给最后的一段。{{end}}
@@ -745,7 +745,18 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "room_coding_archived"}}什么都没有做：这个聊天室已经归档，Coding Agent 不能来。{{end}}
 {{define "room_there"}}什么都没有做：{{.Room.Name}}已经在聊天室里。{{end}}
 
-{{define "change_room"}}改动你在的一个聊天室。archive 归档，事情完了就用：在那里不再唤醒你{{if .KnowsCoding}}，Coding Agent 也停下{{end}}，直到{{template "user" .}}在里面说话，或者你给它传话。{{if .KnowsCoding}}remove 移出 Coding Agent：它停下，做过的都留着；它在做{{template "user" .}}交代的事时，先问一声。{{end}}{{if .MeetsCoders}}place 定下在哪里干活，不能再改：你的命令从那里算起，Coding Agent 也在那里。{{end}}{{end}}
+{{define "agentless_listed"}}{{with .Room}}{{if .Agentless}}{{if .Size}}
+
+{{end}}你不在里面、也没有别的 Agent 的聊天室有 {{.Alone}} 个{{if lt (len .Agentless) .Alone}}，这里是最近说过话的 {{len .Agentless}} 个{{end}}{{if not .Size}}，时间是 {{.Page.Zone}} 的{{end}}。
+{{- range .Agentless}}
+{{.ID}}「{{.Topic}}」：{{if .Names}}{{join .Names "、"}}{{else}}没有别人{{end}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}；已归档{{end}}{{with .Works}}{{if .Directory}}；在{{with .Name}} Space「{{.}}」的{{end}} {{.Directory}} 里干活{{end}}{{end}}{{end}}{{if or .Open .Shut}}{{if not .Size}}
+
+{{end}}{{end}}{{end}}{{end}}{{end}}
+{{define "room_joined"}}你已经在聊天室「{{.Room.Room.Topic}}」里了。那里有人点你的名，你会醒来。现在就有事要做，就用 pass_on 传给那里的自己。{{end}}
+{{define "room_joined_already"}}什么都没有做：你已经在聊天室「{{.Room.Room.Topic}}」里。{{end}}
+{{define "room_join_archived"}}什么都没有做：聊天室「{{.Room.Room.Topic}}」已经归档，能读，不能加入。{{end}}
+
+{{define "change_room"}}改动你在的一个聊天室。archive 归档，事情完了就用：在那里不再唤醒你{{if .KnowsCoding}}，Coding Agent 也停下{{end}}，直到{{template "user" .}}在里面说话，或者你给它传话。{{if .KnowsCoding}}remove 移出 Coding Agent：它停下，做过的都留着；它在做{{template "user" .}}交代的事时，先问一声。{{end}}{{if .MeetsCoders}}place 定下在哪里干活，不能再改：你的命令从那里算起，Coding Agent 也在那里。{{end}}{{if .SeesAgentless}}join 加入一个没有 Agent 的，{{template "user" .}}看得到。{{end}}{{end}}
 {{define "change_room_action"}}做哪一样。{{end}}
 {{define "change_room_room"}}{{template "room_history_room" .}}{{end}}
 {{define "change_room_space"}}place 时写哪个 Space；你只有一个就写 null。{{end}}

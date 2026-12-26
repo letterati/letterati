@@ -68,6 +68,9 @@ type Agent struct {
 	// Avatar is the file of the picture that stands for it; uuid.Nil while it has none.
 	// Only List tells it.
 	Avatar uuid.UUID
+	// SeesAgentless says that it may read the rooms in which no agent ever was, and join
+	// them. Only the user says so.
+	SeesAgentless bool
 	// Awake is false until a model first answered as this agent.
 	Awake bool
 	// DormantSince is since when nothing wakes it, and GoodbyeAt when the user said
@@ -380,6 +383,7 @@ func fromRow(p dbq.Person, r dbq.Agent, version int32, member uuid.UUID, problem
 	a := Agent{
 		ID: p.ID, Member: member, Conversation: r.MainConversationID, Name: p.Name, About: r.About, Version: int(version),
 		UserName: r.UserName, Language: r.Language, Awake: r.AwakeAt != nil,
+		SeesAgentless: r.SeesAgentlessRooms,
 	}
 	if r.Handle != nil {
 		a.Handle = *r.Handle
@@ -451,6 +455,20 @@ func (s *Store) TryAgain(ctx context.Context) error {
 	if n > 0 {
 		s.bell.Ring()
 	}
+	return nil
+}
+
+// SetSeesAgentless lets an agent see the rooms in which no agent ever was, and join them,
+// or no longer. It stays in those that it has joined.
+func (s *Store) SetSeesAgentless(ctx context.Context, agent uuid.UUID, sees bool) error {
+	n, err := dbq.New(s.pool).SetSeesAgentlessRooms(ctx, dbq.SetSeesAgentlessRoomsParams{PersonID: agent, Sees: sees})
+	if err != nil {
+		return fmt.Errorf("say whether agent %s sees rooms without one: %w", agent, err)
+	}
+	if n == 0 {
+		return ErrNobody
+	}
+	s.bell.Ring()
 	return nil
 }
 

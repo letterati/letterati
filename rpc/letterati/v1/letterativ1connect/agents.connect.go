@@ -63,6 +63,9 @@ const (
 	// AgentServiceSetLanguageProcedure is the fully-qualified name of the AgentService's SetLanguage
 	// RPC.
 	AgentServiceSetLanguageProcedure = "/letterati.v1.AgentService/SetLanguage"
+	// AgentServiceSetSeesAgentlessRoomsProcedure is the fully-qualified name of the AgentService's
+	// SetSeesAgentlessRooms RPC.
+	AgentServiceSetSeesAgentlessRoomsProcedure = "/letterati.v1.AgentService/SetSeesAgentlessRooms"
 	// AgentServiceTryAgainProcedure is the fully-qualified name of the AgentService's TryAgain RPC.
 	AgentServiceTryAgainProcedure = "/letterati.v1.AgentService/TryAgain"
 )
@@ -128,6 +131,10 @@ type AgentServiceClient interface {
 	// InvalidArgument for a language there are no instructions in, and with
 	// FailedPrecondition when there is no such agent.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
+	// SetSeesAgentlessRooms lets an agent read the rooms in which no agent ever was, and
+	// join them, or no longer. It stays in those it has joined. It fails with
+	// FailedPrecondition when there is no such agent.
+	SetSeesAgentlessRooms(context.Context, *connect.Request[v1.SetSeesAgentlessRoomsRequest]) (*connect.Response[v1.SetSeesAgentlessRoomsResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
 	// later on their own, and do so at once when a model is connected or
 	// chosen.
@@ -217,6 +224,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("SetLanguage")),
 			connect.WithClientOptions(opts...),
 		),
+		setSeesAgentlessRooms: connect.NewClient[v1.SetSeesAgentlessRoomsRequest, v1.SetSeesAgentlessRoomsResponse](
+			httpClient,
+			baseURL+AgentServiceSetSeesAgentlessRoomsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SetSeesAgentlessRooms")),
+			connect.WithClientOptions(opts...),
+		),
 		tryAgain: connect.NewClient[v1.TryAgainRequest, v1.TryAgainResponse](
 			httpClient,
 			baseURL+AgentServiceTryAgainProcedure,
@@ -228,19 +241,20 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // agentServiceClient implements AgentServiceClient.
 type agentServiceClient struct {
-	writeFirstLetter *connect.Client[v1.WriteFirstLetterRequest, v1.WriteFirstLetterResponse]
-	withdrawLetter   *connect.Client[v1.WithdrawLetterRequest, v1.WithdrawLetterResponse]
-	change           *connect.Client[v1.ChangeRequest, v1.ChangeResponse]
-	listVersions     *connect.Client[v1.ListVersionsRequest, v1.ListVersionsResponse]
-	compareVersion   *connect.Client[v1.CompareVersionRequest, v1.CompareVersionResponse]
-	restoreVersion   *connect.Client[v1.RestoreVersionRequest, v1.RestoreVersionResponse]
-	setHue           *connect.Client[v1.SetHueRequest, v1.SetHueResponse]
-	pause            *connect.Client[v1.PauseRequest, v1.PauseResponse]
-	resume           *connect.Client[v1.ResumeRequest, v1.ResumeResponse]
-	sayGoodbye       *connect.Client[v1.SayGoodbyeRequest, v1.SayGoodbyeResponse]
-	meet             *connect.Client[v1.MeetRequest, v1.MeetResponse]
-	setLanguage      *connect.Client[v1.SetLanguageRequest, v1.SetLanguageResponse]
-	tryAgain         *connect.Client[v1.TryAgainRequest, v1.TryAgainResponse]
+	writeFirstLetter      *connect.Client[v1.WriteFirstLetterRequest, v1.WriteFirstLetterResponse]
+	withdrawLetter        *connect.Client[v1.WithdrawLetterRequest, v1.WithdrawLetterResponse]
+	change                *connect.Client[v1.ChangeRequest, v1.ChangeResponse]
+	listVersions          *connect.Client[v1.ListVersionsRequest, v1.ListVersionsResponse]
+	compareVersion        *connect.Client[v1.CompareVersionRequest, v1.CompareVersionResponse]
+	restoreVersion        *connect.Client[v1.RestoreVersionRequest, v1.RestoreVersionResponse]
+	setHue                *connect.Client[v1.SetHueRequest, v1.SetHueResponse]
+	pause                 *connect.Client[v1.PauseRequest, v1.PauseResponse]
+	resume                *connect.Client[v1.ResumeRequest, v1.ResumeResponse]
+	sayGoodbye            *connect.Client[v1.SayGoodbyeRequest, v1.SayGoodbyeResponse]
+	meet                  *connect.Client[v1.MeetRequest, v1.MeetResponse]
+	setLanguage           *connect.Client[v1.SetLanguageRequest, v1.SetLanguageResponse]
+	setSeesAgentlessRooms *connect.Client[v1.SetSeesAgentlessRoomsRequest, v1.SetSeesAgentlessRoomsResponse]
+	tryAgain              *connect.Client[v1.TryAgainRequest, v1.TryAgainResponse]
 }
 
 // WriteFirstLetter calls letterati.v1.AgentService.WriteFirstLetter.
@@ -301,6 +315,11 @@ func (c *agentServiceClient) Meet(ctx context.Context, req *connect.Request[v1.M
 // SetLanguage calls letterati.v1.AgentService.SetLanguage.
 func (c *agentServiceClient) SetLanguage(ctx context.Context, req *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error) {
 	return c.setLanguage.CallUnary(ctx, req)
+}
+
+// SetSeesAgentlessRooms calls letterati.v1.AgentService.SetSeesAgentlessRooms.
+func (c *agentServiceClient) SetSeesAgentlessRooms(ctx context.Context, req *connect.Request[v1.SetSeesAgentlessRoomsRequest]) (*connect.Response[v1.SetSeesAgentlessRoomsResponse], error) {
+	return c.setSeesAgentlessRooms.CallUnary(ctx, req)
 }
 
 // TryAgain calls letterati.v1.AgentService.TryAgain.
@@ -369,6 +388,10 @@ type AgentServiceHandler interface {
 	// InvalidArgument for a language there are no instructions in, and with
 	// FailedPrecondition when there is no such agent.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
+	// SetSeesAgentlessRooms lets an agent read the rooms in which no agent ever was, and
+	// join them, or no longer. It stays in those it has joined. It fails with
+	// FailedPrecondition when there is no such agent.
+	SetSeesAgentlessRooms(context.Context, *connect.Request[v1.SetSeesAgentlessRoomsRequest]) (*connect.Response[v1.SetSeesAgentlessRoomsResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
 	// later on their own, and do so at once when a model is connected or
 	// chosen.
@@ -454,6 +477,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("SetLanguage")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceSetSeesAgentlessRoomsHandler := connect.NewUnaryHandler(
+		AgentServiceSetSeesAgentlessRoomsProcedure,
+		svc.SetSeesAgentlessRooms,
+		connect.WithSchema(agentServiceMethods.ByName("SetSeesAgentlessRooms")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceTryAgainHandler := connect.NewUnaryHandler(
 		AgentServiceTryAgainProcedure,
 		svc.TryAgain,
@@ -486,6 +515,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceMeetHandler.ServeHTTP(w, r)
 		case AgentServiceSetLanguageProcedure:
 			agentServiceSetLanguageHandler.ServeHTTP(w, r)
+		case AgentServiceSetSeesAgentlessRoomsProcedure:
+			agentServiceSetSeesAgentlessRoomsHandler.ServeHTTP(w, r)
 		case AgentServiceTryAgainProcedure:
 			agentServiceTryAgainHandler.ServeHTTP(w, r)
 		default:
@@ -543,6 +574,10 @@ func (UnimplementedAgentServiceHandler) Meet(context.Context, *connect.Request[v
 
 func (UnimplementedAgentServiceHandler) SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.SetLanguage is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SetSeesAgentlessRooms(context.Context, *connect.Request[v1.SetSeesAgentlessRoomsRequest]) (*connect.Response[v1.SetSeesAgentlessRoomsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.SetSeesAgentlessRooms is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) TryAgain(context.Context, *connect.Request[v1.TryAgainRequest]) (*connect.Response[v1.TryAgainResponse], error) {
