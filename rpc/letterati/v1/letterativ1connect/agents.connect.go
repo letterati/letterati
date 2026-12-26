@@ -131,7 +131,7 @@ type AgentServiceClient interface {
 	// InvalidArgument for a language there are no instructions in, and with
 	// FailedPrecondition when there is no such agent.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
-	// SetSeesAgentlessRooms lets an agent read the rooms in which no agent ever was, and
+	// SetSeesAgentlessRooms lets an agent read the rooms in which no agent is, and
 	// join them, or no longer. It stays in those it has joined. It fails with
 	// FailedPrecondition when there is no such agent.
 	SetSeesAgentlessRooms(context.Context, *connect.Request[v1.SetSeesAgentlessRoomsRequest]) (*connect.Response[v1.SetSeesAgentlessRoomsResponse], error)
@@ -388,7 +388,7 @@ type AgentServiceHandler interface {
 	// InvalidArgument for a language there are no instructions in, and with
 	// FailedPrecondition when there is no such agent.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
-	// SetSeesAgentlessRooms lets an agent read the rooms in which no agent ever was, and
+	// SetSeesAgentlessRooms lets an agent read the rooms in which no agent is, and
 	// join them, or no longer. It stays in those it has joined. It fails with
 	// FailedPrecondition when there is no such agent.
 	SetSeesAgentlessRooms(context.Context, *connect.Request[v1.SetSeesAgentlessRoomsRequest]) (*connect.Response[v1.SetSeesAgentlessRoomsResponse], error)

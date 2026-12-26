@@ -1174,10 +1174,36 @@ func TestARoomWithoutAnAgent(t *testing.T) {
 	w.must(w.user(room, "Ada?", "Ada"))
 	w.want("a member like any", w.wakes(room), "Ada 3s")
 
-	// Only the user has it back, also when nobody is there any more.
+	// Whom the user took out may come back like any other, while no agent is there and
+	// the user lets it.
 	w.must(w.rooms.Remove(t.Context(), room, w.ids["Ada"]))
-	w.shut("taken out", "Ada", room)
-	w.shut("the last was taken out", "Bea", room)
+	w.want("taken out, it reads what was said", texts(w.history("Ada", w.main("Ada"), room.String(), 0))[:13], "Fix the door.")
+	lets("Ada", false)
+	w.shut("taken out and switched off", "Ada", room)
+	lets("Ada", true)
+	w.want("back by itself", w.joins("Ada", room).Say, "room_joined")
+	w.want("as the member it was", fmt.Sprint(w.count("SELECT count(*) FROM members WHERE conversation_id = $1 AND person_id = $2 AND left_at IS NULL", room, w.ids["Ada"])), "1")
+	w.shut("it is there again", "Bea", room)
+	w.must(w.rooms.Remove(t.Context(), room, w.ids["Ada"]))
+	w.want("another after it", w.joins("Bea", room).Say, "room_joined")
+	w.shut("another came first", "Ada", room)
+
+	// What an agent has with the user alone, or with somebody else, is no such room, whoever
+	// is still in it.
+	theirs := w.main("Bea")
+	w.exec("UPDATE members SET left_at = $1 WHERE person_id = $2", w.clock.Now(), w.ids["Bea"])
+	w.must(w.rooms.Archive(t.Context(), room))
+	w.exec("INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'external', 'Mel', $2)", room, w.clock.Now())
+	private := w.coding("Hush.")
+	w.exec("INSERT INTO private_chats (conversation_id, agent_id, person_id, platform, platform_name, peer_id, handle, last_heard_at) VALUES ($1, $2, $3, 'telegram', 'Telegram', '1', '', $4)", private, w.ids["Bea"], room, w.clock.Now())
+	for _, id := range []uuid.UUID{theirs, private} {
+		if got, want := w.joins("Ada", id), w.joins("Ada", uuid.New()); !got.Refused || !reflect.DeepEqual(got, want) {
+			t.Errorf("joins what is not hers: %+v", got)
+		}
+		if got := w.history("Ada", w.main("Ada"), id.String(), 0); !got.Refused {
+			t.Errorf("reads what is not hers: %+v", got)
+		}
+	}
 
 	room = w.coding("Oil the door.")
 	w.must(w.rooms.Archive(t.Context(), room))

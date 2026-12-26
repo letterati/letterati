@@ -176,7 +176,7 @@ type Voice struct {
 	Beside      string
 	Coders      bool
 	KnowsCoding bool
-	// SeesAgentless says that the user lets it read the rooms that never had an agent, and
+	// SeesAgentless says that the user lets it read the rooms in which no agent is, and
 	// join them. Otherwise it hears nothing of such rooms.
 	SeesAgentless bool
 	// MeetsOthers and MeetsCoders are whom it could bring into a room that it opens.

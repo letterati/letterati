@@ -68,7 +68,7 @@ type Agent struct {
 	// Avatar is the file of the picture that stands for it; uuid.Nil while it has none.
 	// Only List tells it.
 	Avatar uuid.UUID
-	// SeesAgentless says that it may read the rooms in which no agent ever was, and join
+	// SeesAgentless says that it may read the rooms in which no agent is, and join
 	// them. Only the user says so.
 	SeesAgentless bool
 	// Awake is false until a model first answered as this agent.
@@ -458,7 +458,7 @@ func (s *Store) TryAgain(ctx context.Context) error {
 	return nil
 }
 
-// SetSeesAgentless lets an agent see the rooms in which no agent ever was, and join them,
+// SetSeesAgentless lets an agent see the rooms in which no agent is, and join them,
 // or no longer. It stays in those that it has joined.
 func (s *Store) SetSeesAgentless(ctx context.Context, agent uuid.UUID, sees bool) error {
 	n, err := dbq.New(s.pool).SetSeesAgentlessRooms(ctx, dbq.SetSeesAgentlessRoomsParams{PersonID: agent, Sees: sees})
