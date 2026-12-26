@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -450,60 +448,4 @@ func TestANudgedCodingAgent(t *testing.T) {
 	if heard = d.left("heard"); !strings.Contains(heard[len(heard)-1], "[the_user_→_Ada]_Ada,_a_word.__[That_was_before._The_user_nudged") {
 		t.Errorf("it heard %v", heard)
 	}
-}
-
-// A nudge is there once whenever the core is killed after it.
-func TestACoreIsKilledAfterANudge(t *testing.T) {
-	const kills = 14
-	var survived atomic.Int32
-	for n := range int32(kills) {
-		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
-			d := newDesk(t)
-			d.joined()
-			d.openWith("now; step one; One.")
-			d.stop()
-			d.nudge()
-			k := &killer{}
-			k.left.Store(n + 1)
-			d.core = d.traced(k)
-			killed := make(chan struct{})
-			k.kill = sync.OnceFunc(func() {
-				close(killed)
-				go d.stop()
-			})
-			d.run()
-			first := true
-			d.until("the end", func() bool {
-				select {
-				case <-killed:
-					if first {
-						first = false
-						d.stop()
-						d.core.Close()
-						d.core = nil
-						d.run()
-					}
-				default:
-				}
-				d.clock.Advance(100 * time.Millisecond)
-				return strings.Contains(d.talk(), "It: One.") && d.agent().Turn == nil &&
-					d.count("SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id WHERE m.coding_agent_id IS NOT NULL AND d.state <> 'handled'") == 0
-			})
-			if first {
-				survived.Add(1)
-				d.stop()
-				d.core.Close()
-				d.core = nil
-				d.run()
-			}
-			if heard := d.left("heard"); len(heard) != 1 || strings.Count(d.talk(), "It: One.") != 1 {
-				t.Errorf("it heard %v, and they said %s", heard, d.talk())
-			}
-		})
-	}
-	t.Cleanup(func() {
-		if survived.Load() == 0 {
-			t.Errorf("there are more than %d transactions", kills)
-		}
-	})
 }

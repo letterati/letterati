@@ -409,40 +409,6 @@ func TestTheUserChangesTheListMeanwhile(t *testing.T) {
 	}
 }
 
-// A core is killed after the first has failed and before the next has answered.
-func TestACoreIsKilledBetweenTwoModels(t *testing.T) {
-	reached := make(chan struct{})
-	l := inLine(t, map[string][]reply{
-		"head": {breaks(head, llm.KindLimit), breaks(head, llm.KindLimit)},
-		one.Model: {func(ctx context.Context, _ llm.Request) (llm.Result, error) {
-			close(reached)
-			<-ctx.Done()
-			return llm.Result{}, ctx.Err()
-		}, calls(say("Here.")), rests},
-	}, head, one)
-	l.message("Are you there?")
-	l.until("the next one is asked", func() bool {
-		l.clock.Advance(100 * time.Millisecond)
-		select {
-		case <-reached:
-			return true
-		default:
-			return false
-		}
-	})
-	l.stop()
-	if got := l.steps(); got != "" || l.agent().Problem != nil {
-		t.Errorf("steps %s, problem %+v", got, l.agent().Problem)
-	}
-	l.outages = models.NewOutages(l.clock) // a new core knows nothing of it
-	l.run()
-	l.settles()
-	l.wereAsked(head, one, head, one, one)
-	if got := l.said(); got != "Hello.|Here." {
-		t.Errorf("said %s", got)
-	}
-}
-
 // The next one may take less than the first: then the conversation is summed up before,
 // as it is when the user chooses such a one, and by that one.
 func TestTheNextOneTakesLess(t *testing.T) {

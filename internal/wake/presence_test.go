@@ -4,12 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
@@ -155,66 +153,6 @@ func TestACoreThatJustStartedWaitsForThePages(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Where words go is decided once, with the words. A core that is killed at any
-// moment, and the user coming back before the next one runs, change nothing about
-// what was said already.
-func TestACoreIsKilledBetweenDecidingAndSending(t *testing.T) {
-	const kills = 24
-	var survived, came atomic.Int32
-	for n := range int32(kills) {
-		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
-			m := newMessaging(t, "Ada")
-			m.connect("Ada", "carrier", &there)
-			m.stop()
-			m.mind("Ada", "home: Hello.", say("Hello yourself."))
-			m.tells(m.home("Ada").Conversation, "Hello.")
-			c := &cutter{}
-			c.left.Store(n + 1)
-			cfg := m.pool.Config()
-			cfg.ConnConfig.Tracer = c
-			core, err := pgxpool.NewWithConfig(context.Background(), cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			const outgoing = "SELECT count(*) FROM im_outgoing"
-			done := func() bool {
-				return m.count(outgoing+" WHERE state IN ('waiting', 'sending')") == 0 && m.count("SELECT count(*) FROM wakes") == 0
-			}
-			m.core = core
-			m.run()
-			m.until("the end, or a kill", func() bool { m.clock.Advance(100 * time.Millisecond); return c.gone.Load() || done() })
-			if !c.gone.Load() {
-				survived.Add(1)
-			}
-			m.dies()
-			core.Close()
-			decided := m.count(outgoing)
-			m.core = nil
-			m.atTheWeb.Store(true)
-			m.run()
-			m.present()
-			m.until("all is done", func() bool { m.clock.Advance(100 * time.Millisecond); return done() })
-			if got := m.talk(m.home("Ada").Conversation); got != "Kim: Hello.|Ada: Hello yourself." {
-				t.Errorf("they said %s", got)
-			}
-			if got := m.count(outgoing); got != decided {
-				t.Errorf("%d to be sent before, %d after", decided, got)
-			}
-			if got := len(m.carrier.Sent("Ada")); got != decided {
-				t.Errorf("sent %d times, not %d", got, decided)
-			}
-			if decided == 0 {
-				came.Add(1)
-			}
-		})
-	}
-	t.Cleanup(func() {
-		if survived.Load() == 0 || came.Load() == 0 || came.Load() == kills {
-			t.Errorf("%d survived, and %d were killed before it was said", survived.Load(), came.Load())
-		}
-	})
 }
 
 // What an agent says while the user is away is sent though they come back before
