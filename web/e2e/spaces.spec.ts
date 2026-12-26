@@ -98,7 +98,7 @@ test("a deleted Space leaves the machine free, if it could be reached", async ({
   await settings.getByRole("button", { name: "Disconnect" }).click()
   await expect(part(page, "State").getByText("You disconnected it.")).toBeVisible()
   await settings.getByRole("button", { name: "Delete this Space" }).click()
-  await expect(settings.getByText("goes on, and files stay")).toBeVisible()
+  await expect(settings.getByText("Letterati can’t end commands and terminals there")).toBeVisible()
   await settings.getByRole("button", { name: "Delete Again" }).click()
   await expect(page.getByText("Again is deleted, but its machine was not")).toBeVisible()
 
