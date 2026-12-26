@@ -308,7 +308,7 @@ func TestTroubleIsToldOnceOnThePlatform(t *testing.T) {
 		t.Errorf("told %+v", got)
 	}
 	noted := func(where string) int {
-		return m.count("SELECT count(*) FROM notices n LEFT JOIN im_outgoing o ON o.id = n.outgoing_id WHERE n.kind = 'unanswered' AND n.details->>'error' = 'limit' AND n.agent_id IS NOT NULL AND " + where)
+		return m.count("SELECT count(*) FROM notices n LEFT JOIN im_outgoing o ON o.id = n.outgoing_id WHERE n.kind = 'unanswered' AND n.details->>'error' = 'limit' AND n.details->>'error_id' <> '' AND n.agent_id IS NOT NULL AND " + where)
 	}
 	m.until("the user can read of it", func() bool { return noted("n.count > 1 AND o.id IS NULL") == 1 })
 	m.mind("Ada", "home: Is anybody there?", say("Here I am."))

@@ -830,7 +830,9 @@ type NoticeDetails struct {
 	Tool        string `protobuf:"bytes,6,opt,name=tool,proto3" json:"tool,omitempty"`
 	WorkspaceId string `protobuf:"bytes,7,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	// Where in the program it was, the innermost first.
-	Trace         []string `protobuf:"bytes,8,rep,name=trace,proto3" json:"trace,omitempty"`
+	Trace []string `protobuf:"bytes,8,rep,name=trace,proto3" json:"trace,omitempty"`
+	// By this the log has the whole error.
+	ErrorId       string `protobuf:"bytes,9,opt,name=error_id,json=errorId,proto3" json:"error_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -919,6 +921,13 @@ func (x *NoticeDetails) GetTrace() []string {
 		return x.Trace
 	}
 	return nil
+}
+
+func (x *NoticeDetails) GetErrorId() string {
+	if x != nil {
+		return x.ErrorId
+	}
+	return ""
 }
 
 type NoticeSending struct {
@@ -1029,7 +1038,7 @@ const file_letterati_v1_notices_proto_rawDesc = "" +
 	"\x05other\x18\x03 \x01(\v2\x19.letterati.v1.NoticePlaceR\x05other\"<\n" +
 	"\vNoticePlace\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
-	"\x05topic\x18\x02 \x01(\tR\x05topic\"\xe2\x01\n" +
+	"\x05topic\x18\x02 \x01(\tR\x05topic\"\xfd\x01\n" +
 	"\rNoticeDetails\x12\x14\n" +
 	"\x05error\x18\x01 \x01(\tR\x05error\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x1f\n" +
@@ -1040,7 +1049,8 @@ const file_letterati_v1_notices_proto_rawDesc = "" +
 	"request_id\x18\x05 \x01(\tR\trequestId\x12\x12\n" +
 	"\x04tool\x18\x06 \x01(\tR\x04tool\x12!\n" +
 	"\fworkspace_id\x18\a \x01(\tR\vworkspaceId\x12\x14\n" +
-	"\x05trace\x18\b \x03(\tR\x05trace\"\xb9\x01\n" +
+	"\x05trace\x18\b \x03(\tR\x05trace\x12\x19\n" +
+	"\berror_id\x18\t \x01(\tR\aerrorId\"\xb9\x01\n" +
 	"\rNoticeSending\x127\n" +
 	"\x05state\x18\x01 \x01(\x0e2!.letterati.v1.NoticeSending.StateR\x05state\x12\x1a\n" +
 	"\bplatform\x18\x02 \x01(\tR\bplatform\"S\n" +

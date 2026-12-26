@@ -27,9 +27,7 @@ function Notices() {
   return (
     <Page title={m.notices_title()} back="/admin">
       {error && !data && <p className="ui text-stuck">{m.notices_failed()}</p>}
-      {data?.notices.length === 0 && (
-        <p className="ui text-muted-foreground">{m.notices_none()}</p>
-      )}
+      {data?.notices.length === 0 && <p className="ui text-muted-foreground">{m.notices_none()}</p>}
       {!!data?.notices.length && (
         <Card>
           {data.notices.map((notice) => (
@@ -48,14 +46,17 @@ function Entry({ of }: { of: Notice }) {
   const agent = useAgents()?.find((a) => a.id === of.agentId)
   const { title, text } = words(of)
   const { about, count } = of
+  const first = count > 1 && when(timestampMs(of.firstAt!))
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 border-t px-4.5 py-3.5 first:border-t-0">
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="ui-strong">{title}</span>
-        {/* How often there was passing on stands in the text. */}
-        {count > 1 && about.case !== "passing" && (
+        {first && (
           <span className="label text-muted-foreground tabular-nums">
-            {m.notice_count({ count })}
+            {/* How often there was passing on stands in the text. */}
+            {about.case === "passing"
+              ? m.notice_first({ time: first })
+              : m.notice_count({ count, time: first })}
           </span>
         )}
         <span className="label ml-auto text-muted-foreground">{when(timestampMs(of.lastAt!))}</span>
@@ -64,7 +65,7 @@ function Entry({ of }: { of: Notice }) {
       {about.case === "passing" && (
         <p className="ui flex flex-wrap gap-x-4 gap-y-1">
           {[about.value.one, about.value.other].map(
-            (place, i) => place && <Place key={i} of={place} agentId={of.agentId} />,
+            (place) => place && <Place key={place.roomId} of={place} agentId={of.agentId} />,
           )}
         </p>
       )}
@@ -103,7 +104,7 @@ function Place({ of: { roomId, topic }, agentId }: { of: NoticePlace; agentId: s
 }
 
 /** What helps somebody who looks into it, which is not read before. */
-function Details({ of: { details, firstAt, count } }: { of: Notice }) {
+function Details({ of: { details } }: { of: Notice }) {
   const [shown, setShown] = useState(false)
   const all: [string, ReactNode][] = [
     [m.notice_error(), details?.error],
@@ -114,7 +115,7 @@ function Details({ of: { details, firstAt, count } }: { of: Notice }) {
     [m.notice_request(), details?.requestId],
     [m.space_kibotos_id(), details?.workspaceId],
     [m.notice_trace(), details?.trace.join("\n")],
-    [m.notice_first_at(), count > 1 && when(timestampMs(firstAt!))],
+    [m.notice_error_id(), details?.errorId],
   ]
   const known = all.filter(([, value]) => value)
   if (known.length === 0) return null

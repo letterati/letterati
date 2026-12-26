@@ -120,6 +120,8 @@ message NoticeDetails {
   string workspace_id = 7;
   // Where in the program it was, the innermost first.
   repeated string trace = 8;
+  // By this the log has the whole error.
+  string error_id = 9;
 }
 
 message NoticeSending {

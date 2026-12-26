@@ -85,6 +85,8 @@ type Details struct {
 	Passes   int    `json:"passes,omitempty"`
 	// Error is what kind of error it was.
 	Error string `json:"error,omitempty"`
+	// ErrorID is what the log has all of it by.
+	ErrorID string `json:"error_id,omitempty"`
 	// Provider is that of a model, and Name what the user calls it.
 	Provider  string   `json:"provider,omitempty"`
 	Name      string   `json:"name,omitempty"`

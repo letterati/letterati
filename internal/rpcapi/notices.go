@@ -56,7 +56,7 @@ func notice(l notices.Listed) *letterativ1.Notice {
 	out := &letterativ1.Notice{
 		Id: n.ID.String(), FirstAt: timestamppb.New(n.FirstAt), LastAt: timestamppb.New(n.LastAt), Count: n.Count,
 		Details: &letterativ1.NoticeDetails{
-			Error: d.Error, Provider: d.Provider, HttpStatus: int32(d.Status), Code: d.Code, RequestId: d.Request, Tool: d.Tool, WorkspaceId: d.Workspace, Trace: d.Trace, //nolint:gosec // a status has three digits
+			Error: d.Error, Provider: d.Provider, HttpStatus: int32(d.Status), Code: d.Code, RequestId: d.Request, Tool: d.Tool, WorkspaceId: d.Workspace, Trace: d.Trace, ErrorId: d.ErrorID, //nolint:gosec // a status has three digits
 		},
 	}
 	if n.AgentID != nil {

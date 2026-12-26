@@ -10,6 +10,7 @@ package wake
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"maps"
@@ -310,9 +311,11 @@ func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
 		if failures <= 5 {
 			wait = firstRetry << (failures - 1)
 		}
-		log.Warn("a wake failed", "err", err)
+		// The user finds it in the log by this.
+		id := rand.Text()[:8]
+		log.Warn("a wake failed", "error_id", id, "err", err)
 		var again bool
-		if again, err = r.fail(ctx, row, err, wait); !again {
+		if again, err = r.fail(ctx, row, err, id, wait); !again {
 			r.mu.Lock()
 			delete(r.failed, row.MemberID)
 			r.mu.Unlock()
@@ -335,9 +338,9 @@ func (r *Runner) safely(ctx context.Context, member uuid.UUID) (err error) {
 }
 
 // fail writes down why an agent cannot go on. It tries again later, but for
-// a first letter: the user has that back, and sends it again. It reports
-// whether it will.
-func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, wait time.Duration) (bool, error) {
+// a first letter: the user has that back, and sends it again. id is what the
+// log has the cause by. It reports whether it will.
+func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, id string, wait time.Duration) (bool, error) {
 	why := agents.Problem{Kind: llm.KindUnknown}
 	n := notices.Notice{Kind: notices.Defect, Details: notices.Of(cause)}
 	if e, ok := errors.AsType[*llm.Error](cause); ok {
@@ -347,6 +350,7 @@ func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, wait time.
 	} else {
 		n.Details.What = notices.Wake
 	}
+	n.Details.ErrorID = id
 	again, err := r.Agents.Fail(ctx, row.MemberID, why, wait, func(tx pgx.Tx, a agents.Agent) (told bool, err error) {
 		if r.IM == nil || a.Room {
 			return false, nil
