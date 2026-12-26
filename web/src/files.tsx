@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { ChevronLeft, ChevronRight, Download, File as Icon, X } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 
 import { address, type Kept, sized } from "@/lib/files"
 import { locale } from "@/lib/look"
@@ -59,7 +59,7 @@ export function Files({ files }: { files: Kept[] }) {
           <Download aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         </a>
       ))}
-      <Large pictures={pictures} at={open} show={setOpen} />
+      {open !== undefined && pictures[open] && <One pictures={pictures} at={open} show={setOpen} />}
     </div>
   )
 }
@@ -101,104 +101,130 @@ function Picture({ file, alone, open }: { file: Kept; alone: boolean; open(): vo
   )
 }
 
-const corner = "max-md:size-11 pointer-coarse:size-11"
+export const corner = "max-md:size-11 pointer-coarse:size-11"
 
-/** One of them as large as the window lets it be, and the way to the others. */
-function Large({
+/** Something as large as the window lets it be, with its name over it and what can
+ * be done with it. */
+export function Large({
+  name,
+  tools,
+  close,
+  onKey,
+  children,
+}: {
+  name: string
+  tools?: ReactNode
+  close(): void
+  onKey?(key: string): void
+  children: ReactNode
+}) {
+  return (
+    <Dialog open onOpenChange={(opened) => !opened && close()}>
+      <DialogContent
+        showCloseButton={false}
+        className="h-dvh max-w-none! grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 bg-background p-0 ring-0"
+        onKeyDown={({ key }) => onKey?.(key)}
+      >
+        <div className="flex h-14 min-w-0 items-center gap-1 border-b pr-2 pl-5 max-md:pl-3.5">
+          <DialogTitle title={name} className="ui-strong min-w-0 flex-1 truncate">
+            {name}
+          </DialogTitle>
+          {tools}
+          <DialogClose
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={m.dialog_close()}
+                className={corner}
+              />
+            }
+          >
+            <X />
+          </DialogClose>
+        </div>
+        {/* Beside the picture one closes it, as under any dialog. */}
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- with keys Escape does it, and the button */}
+        <div
+          className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center p-4 max-md:p-0"
+          onClick={({ target, currentTarget }) => target === currentTarget && close()}
+        >
+          {children}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** One of the pictures, and the way to the others. */
+function One({
   pictures,
   at,
   show,
 }: {
   pictures: Kept[]
-  at?: number
+  at: number
   show(at: number | undefined): void
 }) {
-  const file = at === undefined ? undefined : pictures[at]
+  const file = pictures[at]!
   const count = pictures.length
-  const step = (by: number) => show((at! + by + count) % count)
+  const step = (by: number) => count > 1 && show((at + by + count) % count)
   return (
-    <Dialog open={!!file} onOpenChange={(opened) => !opened && show(undefined)}>
-      {file && (
-        <DialogContent
-          showCloseButton={false}
-          className="h-dvh max-w-none! grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 bg-background p-0 ring-0"
-          onKeyDown={({ key }) => {
-            if (count < 2) return
-            if (key === "ArrowLeft") step(-1)
-            else if (key === "ArrowRight") step(1)
-          }}
-        >
-          <div className="flex h-14 min-w-0 items-center gap-1 border-b pr-2 pl-5 max-md:pl-3.5">
-            <DialogTitle title={file.name} className="ui-strong min-w-0 flex-1 truncate">
-              {file.name}
-            </DialogTitle>
-            {count > 1 && (
-              <>
-                <output className="label px-1.5 whitespace-nowrap text-muted-foreground tabular-nums">
-                  {m.files_of({ at: at! + 1, count })}
-                </output>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={m.files_before()}
-                  className={corner}
-                  onClick={() => step(-1)}
-                >
-                  <ChevronLeft />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={m.files_after()}
-                  className={corner}
-                  onClick={() => step(1)}
-                >
-                  <ChevronRight />
-                </Button>
-              </>
-            )}
-            <a
-              href={address(file, "?download")}
-              download
-              aria-label={m.files_download({ name: file.name })}
-              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), corner)}
-            >
-              <Download />
-            </a>
-            <DialogClose
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={m.dialog_close()}
-                  className={corner}
-                />
-              }
-            >
-              <X />
-            </DialogClose>
-          </div>
-          {/* Beside the picture one closes it, as under any dialog. */}
-          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- with keys Escape does it, and the button */}
-          <div
-            className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center p-4 max-md:p-0"
-            onClick={({ target, currentTarget }) => target === currentTarget && show(undefined)}
+    <Large
+      name={file.name}
+      close={() => show(undefined)}
+      onKey={(key) => {
+        if (key === "ArrowLeft") step(-1)
+        else if (key === "ArrowRight") step(1)
+      }}
+      tools={
+        <>
+          {count > 1 && (
+            <>
+              <output className="label px-1.5 whitespace-nowrap text-muted-foreground tabular-nums">
+                {m.files_of({ at: at + 1, count })}
+              </output>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={m.files_before()}
+                className={corner}
+                onClick={() => step(-1)}
+              >
+                <ChevronLeft />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={m.files_after()}
+                className={corner}
+                onClick={() => step(1)}
+              >
+                <ChevronRight />
+              </Button>
+            </>
+          )}
+          <a
+            href={address(file, "?download")}
+            download
+            aria-label={m.files_download({ name: file.name })}
+            className={cn(buttonVariants({ variant: "ghost", size: "icon" }), corner)}
           >
-            <img
-              key={file.id}
-              src={address(file)}
-              alt={file.name}
-              width={file.width}
-              height={file.height}
-              className="size-auto max-h-full max-w-full bg-contain bg-center object-contain"
-              // Until all of it is there, the smaller one that is there already.
-              style={
-                file.small ? { backgroundImage: `url("${address(file, "?small")}")` } : undefined
-              }
-            />
-          </div>
-        </DialogContent>
-      )}
-    </Dialog>
+            <Download />
+          </a>
+        </>
+      }
+    >
+      <img
+        key={file.id}
+        src={address(file)}
+        alt={file.name}
+        width={file.width}
+        height={file.height}
+        className="size-auto max-h-full max-w-full bg-contain bg-center object-contain"
+        // Until all of it is there, the smaller one that is there already.
+        style={file.small ? { backgroundImage: `url("${address(file, "?small")}")` } : undefined}
+      />
+    </Large>
   )
 }

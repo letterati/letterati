@@ -44,53 +44,81 @@ func within(path, dir string) bool {
 }
 
 // worktrees are the directories in which the repository that dir is in is checked
-// out. Whoever is at work there can write into the repository, and claim that
-// anything is a worktree of it: so each has to say the same of itself.
+// out, that one first. Whoever is at work there can write into the repository, and
+// claim that anything is a worktree of it: so each has to say the same of itself.
 func worktrees(dir string) []string {
 	dir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return nil
 	}
-	git := filepath.Join(dir, ".git")
-	info, err := os.Lstat(git)
-	for err != nil {
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			break
+		}
 		if dir == filepath.Dir(dir) {
 			return nil
 		}
 		dir = filepath.Dir(dir)
-		git = filepath.Join(dir, ".git")
-		info, err = os.Lstat(git)
-	}
-	common := git
-	switch {
-	case info.IsDir():
-	case info.Mode().IsRegular(): // one that was added to a repository elsewhere
-		own := pointer(git, "gitdir: ")
-		if own == "" || pointer(filepath.Join(own, "gitdir"), "") != git {
-			return []string{dir}
-		}
-		if common = pointer(filepath.Join(own, "commondir"), ""); common == "" {
-			return []string{dir}
-		}
-	default:
-		return []string{dir}
 	}
 	out := []string{dir}
-	if filepath.Base(common) == ".git" {
-		out = append(out, filepath.Dir(common))
+	_, common := gitDirectories(dir)
+	if common == "" {
+		return out
+	}
+	if main := filepath.Dir(common); filepath.Base(common) == ".git" && main != dir {
+		out = append(out, main)
 	}
 	added, _ := os.ReadDir(filepath.Join(common, "worktrees")) // often there are none
 	for _, one := range added {
 		record := filepath.Join(common, "worktrees", one.Name())
-		if at := pointer(filepath.Join(record, "gitdir"), ""); filepath.Base(at) == ".git" && pointer(at, "gitdir: ") == record {
+		if at := pointer(filepath.Join(record, "gitdir"), ""); filepath.Base(at) == ".git" && filepath.Dir(at) != dir && pointer(at, "gitdir: ") == record {
 			out = append(out, filepath.Dir(at))
 		}
 	}
 	return out
 }
 
+// gitDirectories are where git keeps what is a worktree's own, and what all
+// worktrees of the repository share. They are empty where that does not say the
+// same of the worktree.
+func gitDirectories(tree string) (own, common string) {
+	git := filepath.Join(tree, ".git")
+	info, err := os.Lstat(git)
+	switch {
+	case err != nil:
+		return "", ""
+	case info.IsDir():
+		return git, git
+	case !info.Mode().IsRegular():
+		return "", ""
+	}
+	// One that was added to a repository elsewhere.
+	own = pointer(git, "gitdir: ")
+	if own == "" || pointer(filepath.Join(own, "gitdir"), "") != git {
+		return "", ""
+	}
+	// The repository has to know of it, too: git keeps the record in there, and
+	// anywhere else it could name any directory for a repository.
+	if common = pointer(filepath.Join(own, "commondir"), ""); common == "" || filepath.Dir(own) != filepath.Join(common, "worktrees") {
+		return "", ""
+	}
+	return own, common
+}
+
 // pointer is the path that a file of git's holds after some words, or empty.
 func pointer(file, words string) string {
+	path := after(file, words)
+	if path == "" {
+		return ""
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(file), path)
+	}
+	return filepath.Clean(path)
+}
+
+// after is what a small file of git's holds after some words, or empty.
+func after(file, words string) string {
 	info, err := os.Lstat(file)
 	if err != nil || !info.Mode().IsRegular() {
 		return ""
@@ -101,12 +129,9 @@ func pointer(file, words string) string {
 	}
 	defer func() { _ = f.Close() }()
 	b, err := io.ReadAll(io.LimitReader(f, 8<<10))
-	path, ok := strings.CutPrefix(strings.TrimRight(string(b), "\r\n"), words)
-	if err != nil || !ok || path == "" {
+	rest, ok := strings.CutPrefix(strings.TrimRight(string(b), "\r\n"), words)
+	if err != nil || !ok {
 		return ""
 	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(filepath.Dir(file), path)
-	}
-	return filepath.Clean(path)
+	return rest
 }

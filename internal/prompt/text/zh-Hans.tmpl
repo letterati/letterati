@@ -102,7 +102,7 @@
 {{.Sign}}{{end}}{{end}}
 
 {{define "platform"}}{{if eq . "Feishu"}}飞书{{else}}{{plain .}}{{end}}{{end}}
-{{define "message"}}[{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}]{{template "files" .}}{{if .Text}}
+{{define "message"}}[{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}]{{template "quoted" .Quote}}{{template "files" .}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
 {{define "file"}}文件 {{.Number}}：{{plain .Name}}，{{template "file_kind" .}}{{with .Voice}}。{{template "voice" .}}{{end}}{{end}}
@@ -110,6 +110,10 @@
 {{define "file_kind"}}{{if .Width}}图片，{{.Width}} × {{.Height}}{{else}}{{kind .Type}}{{end}}，{{size .Size}}{{end}}
 {{define "files"}}{{range .Files}}
 [{{template "file" .}}{{if .Width}}；{{if $.Shows .}}随这条消息给你看{{else}}你看不到它{{end}}{{end}}]{{end}}{{end}}
+{{/* The line of a file that the user speaks of. What is in a file is nobody's word: it stands on the line below, set in. */}}
+{{define "quoted"}}{{with .}}
+[说的是{{if .Removed}}下面这一行，它已经删去了{{else}}下面这一行{{end}}]
+> {{.Path}}:{{.Line}}:{{if .Text}} {{.Text}}{{end}}{{end}}{{end}}
 {{define "picture_unseen"}}[这张图片你看不到。]{{end}}
 {{define "pictures_lead"}}[这是上面的工具给出的图片，不是谁说的话。]{{end}}
 
@@ -512,7 +516,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "room_piled"}}更早还有 {{.Room.Size}} 条别人之间说的话没有放进来。要看就用 room_history 读，before 写成 {{.Room.Page.Before}}。{{end}}
 
 {{define "room/message"}}[{{.When}}，{{.Line.By}}{{template "towards" .Line}}]{{if .Line.Turn}}
-[{{template "turn_brief" .Line.Turn}}]{{end}}{{template "files" .}}{{if .Line.Text}}
+[{{template "turn_brief" .Line.Turn}}]{{end}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}
 
 {{/* What a coding agent did in a turn, on one line that the core sets in brackets. */}}
@@ -583,7 +587,8 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "history"}}{{with .Room}}{{if .Room.Platform}}和「{{.Room.Topic}}」在 {{template "platform" .Room.Platform}} 上的私聊里{{else}}聊天室「{{.Room.Topic}}」里{{end}}的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}前面还有，接着读就把 before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 {{define "history_cut"}}{{if .Page.Cut}}以「…」结尾的太长，没有显示完。{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
-{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（悄悄话）{{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}：{{.Text}}{{else if eq .Kind "turn"}}{{.By}}，没有留下最后的话 [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}：{{.Text}}{{else if eq .Kind "command"}}（你在 Space「{{plain .Command.Space}}」里的命令 {{.Command.ID}} {{if eq .Command.State "gone"}}没有下文了{{else}}有了结果{{end}}：{{.Command.Command}}）{{else if eq .Kind "reminder"}}（你的提醒到点：{{.Text}}）{{else}}（{{template "change" .}}）{{end}}{{end}}{{end}}
+{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（悄悄话）{{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if .Quote}}：{{template "quoted" .Quote}}
+{{else}}：{{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}，没有留下最后的话 [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}：{{.Text}}{{else if eq .Kind "command"}}（你在 Space「{{plain .Command.Space}}」里的命令 {{.Command.ID}} {{if eq .Command.State "gone"}}没有下文了{{else}}有了结果{{end}}：{{.Command.Command}}）{{else if eq .Kind "reminder"}}（你的提醒到点：{{.Text}}）{{else}}（{{template "change" .}}）{{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}这些是你不在的时候聊天室里说的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}这里是最近的，更早的用 room_history 读，before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
 {{define "pass_on"}}给你在的一个聊天室{{if .Outside}}，或者你的一个私聊{{end}}里的自己传一句话：一个决定、一个答复，或者在那里该知道的事。你会在那里醒来看到它。{{template "user" .}}在那里看得到，别的 Agent{{if .Outside}} 和私聊的对方{{end}}看不到。{{end}}
@@ -802,13 +807,13 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 - 不要给自己定时，也不要给自己安排以后的事。
 {{- end}}{{end}}
 {{/* The files of a message, each on a line below it. */}}
-{{define "coding_sent"}}{{range $i, $f := .Sent}}{{if not $i}}
-{{end}}
+{{define "coding_sent"}}{{if or .Quote .Sent}}
+{{end}}{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{end}}
 {{define "coding_file"}}{{if .Put}}{{if .Path}}随这条消息发来的文件，在这台机器上：{{.Path}}{{else}}随这条消息发来的文件：{{plain .Name}}，没能放到这台机器上{{with .Reason}}（{{plain .}}）{{end}}{{end}}{{else}}当时一起发的文件：{{plain .Name}}{{end}}，{{template "file_kind" .File}}{{end}}
 {{define "coding_background"}}[{{if eq .Room.Say "came"}}你刚来到这个聊天室。下面是这里最后说过的话，按时间排列，更早的在 room_history 里{{else}}你以前在这个聊天室里工作过，但你自己的那份记录已经没有了。下面是这里最后说过的话，按时间排列{{end}}；太长的截短了，以 … 结尾]
 {{range .Lines}}
-[{{if .By}}用户{{else}}你{{end}}]{{range .Sent}}
+[{{if .By}}用户{{else}}你{{end}}]{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}
 {{end}}
@@ -816,13 +821,13 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{.Text}}{{end}}
 {{define "coding_heard"}}{{if .Room.Page.Lines}}{{if eq .Room.Say "came"}}[你刚来到这个聊天室。下面是这里最后说过的话，按时间排列，更早的在 room_history 里。{{else if .Room.Say}}[你以前在这个聊天室里工作过，但你自己的那份记录已经没有了。下面是这里最后说过的话，按时间排列。{{else}}[上次有人对你说话以后，聊天室里说过下面这些，按时间排列。{{if ne .Line.Kind "nudge"}}写在这里是让你知道，不用你做什么。{{end}}{{end}}{{with .Room.Size}}这里是最近的，更早还有 {{.}} 条没有放进来，在 room_history 里。{{end}}{{if .Room.Page.Cut}}这里不是全部，以 … 结尾的是截短的，其余的在 room_history 里。{{end}}]
 {{range .Lines}}
-[{{template "coding_who" .}}]{{range .Sent}}
+[{{template "coding_who" .}}]{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}
 {{end}}
 [以上是之前的。{{if eq .Line.Kind "nudge"}}{{template "coding_nudged" .}}]{{else}}下面是现在对你说的]
 
-{{end}}{{else if eq .Line.Kind "nudge"}}{{template "coding_nudge" .}}{{end}}{{if ne .Line.Kind "nudge"}}[{{template "coding_who" .Line}}]{{range .Sent}}
+{{end}}{{else if eq .Line.Kind "nudge"}}{{template "coding_nudge" .}}{{end}}{{if ne .Line.Kind "nudge"}}[{{template "coding_who" .Line}}]{{template "quoted" .Line.Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}{{end}}
 {{define "coding_nudged"}}用户现在拍了拍你，没有说什么，是请你看看这个聊天室里之前说过、你还没看到的话。有要你做的就去做。没有的话，用一句话说明，然后结束这一轮。{{end}}

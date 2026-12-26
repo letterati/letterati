@@ -139,7 +139,7 @@ func (h *Host) LookAround(ctx context.Context, in uuid.UUID, again bool) ([]Stan
 
 // Found is what is known of the program of a coding agent that is in an agent's
 // own Space, and that Space: how it stood when it came. The machine is not asked,
-// since the pages may not look into that Space. ErrNone means that the room has no
+// since the pages may look for no program in that Space. ErrNone means that the room has no
 // such coding agent.
 func (h *Host) Found(ctx context.Context, room uuid.UUID) (Standing, uuid.UUID, error) {
 	var out Standing

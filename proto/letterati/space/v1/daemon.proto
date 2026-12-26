@@ -52,6 +52,18 @@ service DaemonService {
   rpc TakeCalls(TakeCallsRequest) returns (stream TakeCallsResponse);
   // AnswerCall answers one. A call that nobody waits for any more is no error.
   rpc AnswerCall(AnswerCallRequest) returns (AnswerCallResponse);
+
+  // The rest is what is looked at of a project: the directory somebody works in,
+  // and the same place in the other worktrees of the repository that it is in.
+  // Nothing outside of them is told but for one file by its name (edited), no link is followed, and nothing is written there. A path within one is
+  // relative to it, in bytes: a name need not be UTF-8. What leads out of it, or
+  // through a link or `.git`, is OutOfRange, and what is not there NotFound.
+  rpc LookAtProject(LookAtProjectRequest) returns (LookAtProjectResponse);
+  // ListChanges compares a tree as it is with where it left the default branch.
+  rpc ListChanges(ListChangesRequest) returns (ListChangesResponse);
+  rpc GetChange(GetChangeRequest) returns (GetChangeResponse);
+  rpc ListProjectFiles(ListProjectFilesRequest) returns (ListProjectFilesResponse);
+  rpc ReadProjectFile(ReadProjectFileRequest) returns (ReadProjectFileResponse);
 }
 
 message GetStatusRequest {}
@@ -281,3 +293,114 @@ message AnswerCallRequest {
 }
 
 message AnswerCallResponse {}
+
+// Tree says where in a project to look.
+message Tree {
+  // The directory somebody works in, as the paths of files are.
+  string project = 1;
+  // One of the trees that LookAtProject told of; empty for the first.
+  bytes path = 2;
+}
+
+message LookAtProjectRequest {
+  string project = 1;
+}
+
+message LookAtProjectResponse {
+  // Where the directory really is.
+  bytes directory = 1;
+  bool repository = 2;
+  // First the directory itself, then its place in the other worktrees, where that is
+  // there. Without a repository it is the directory alone.
+  repeated ProjectTree trees = 3;
+}
+
+message ProjectTree {
+  bytes path = 1;
+  // Empty when none is checked out.
+  string branch = 2;
+}
+
+message ListChangesRequest {
+  Tree tree = 1;
+}
+
+message ListChangesResponse {
+  // The branch it was compared with. Empty when there is none to compare with:
+  // then only what is not committed is told.
+  string against = 1;
+  repeated Change changes = 2;
+  // There are more than one answer holds.
+  bool truncated = 3;
+}
+
+message Change {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_ADD = 1;
+    KIND_CHANGE = 2;
+    KIND_DELETE = 3;
+    KIND_RENAME = 4;
+  }
+  bytes path = 1;
+  // What it was called before, of KIND_RENAME.
+  bytes from = 2;
+  Kind kind = 3;
+  int32 added = 4;
+  int32 removed = 5;
+  // It has no lines to count.
+  bool binary = 6;
+  // As git has them, such as 0100644; 0 where there is no file.
+  uint32 old_mode = 7;
+  uint32 new_mode = 8;
+}
+
+message GetChangeRequest {
+  Tree tree = 1;
+  bytes path = 2;
+  bytes from = 3;
+}
+
+message GetChangeResponse {
+  // The hunks of a unified diff.
+  bytes diff = 1;
+  bool truncated = 2;
+}
+
+message ListProjectFilesRequest {
+  Tree tree = 1;
+  // Empty for the tree itself.
+  bytes path = 2;
+  // Also what git ignores.
+  bool ignored = 3;
+}
+
+message ListProjectFilesResponse {
+  repeated ProjectFile files = 1;
+  bool truncated = 2;
+}
+
+message ProjectFile {
+  bytes name = 1;
+  FileKind kind = 2;
+  int64 size = 3;
+  // Where a link says that it leads.
+  bytes target = 4;
+  // Git ignores it.
+  bool ignored = 5;
+}
+
+message ReadProjectFileRequest {
+  Tree tree = 1;
+  bytes path = 2;
+  int64 limit = 3;
+  // Instead of the two, the absolute path of a file outside of the project. Whoever
+  // asks answers for it: here it only leads through no link.
+  bytes edited = 4;
+}
+
+message ReadProjectFileResponse {
+  int64 size = 1;
+  // From the beginning, at most limit bytes.
+  bytes data = 2;
+}

@@ -87,6 +87,32 @@ func TestAPageHasCodingAgents(t *testing.T) {
 		t.Errorf("a step %v %v", one, err)
 	}
 
+	// Where it works cannot be seen now; what it did there is known.
+	sight := letterativ1connect.NewWorkplaceServiceClient(h, url)
+	if w, err := sight.GetWorkplace(ctx, connect.NewRequest(&letterativ1.GetWorkplaceRequest{RoomId: room})); err != nil || w.Msg.GetSight() != letterativ1.GetWorkplaceResponse_SIGHT_AWAY || len(w.Msg.GetTrees()) != 0 {
+		t.Errorf("its workplace is %v %v", w, err)
+	}
+	if edits, err := sight.ListEdits(ctx, connect.NewRequest(&letterativ1.ListEditsRequest{RoomId: room, Path: "a"})); err != nil || len(edits.Msg.GetEdits()) != 1 ||
+		edits.Msg.GetEdits()[0].GetFile().GetDiff() != "+x\n-y" || edits.Msg.GetEdits()[0].GetStep().GetStepId() != all[0].GetId() || edits.Msg.GetEdits()[0].GetStep().GetTurnId() != turn {
+		t.Errorf("edits %v %v", edits, err)
+	}
+	for what, one := range map[string]struct {
+		want connect.Code
+		err  error
+	}{
+		"changes":      {connect.CodeFailedPrecondition, second(sight.ListChanges(ctx, connect.NewRequest(&letterativ1.ListChangesRequest{RoomId: room})))},
+		"change":       {connect.CodeFailedPrecondition, second(sight.GetChange(ctx, connect.NewRequest(&letterativ1.GetChangeRequest{RoomId: room, Path: []byte("a")})))},
+		"files":        {connect.CodeFailedPrecondition, second(sight.ListFiles(ctx, connect.NewRequest(&letterativ1.ListFilesRequest{RoomId: room})))},
+		"file":         {connect.CodeFailedPrecondition, second(sight.ReadFile(ctx, connect.NewRequest(&letterativ1.ReadFileRequest{RoomId: room, Path: []byte("a")})))},
+		"never edited": {connect.CodeNotFound, second(sight.ReadFile(ctx, connect.NewRequest(&letterativ1.ReadFileRequest{RoomId: room, Path: []byte("/etc/passwd"), Edited: true})))},
+		"nowhere":      {connect.CodeNotFound, second(sight.GetWorkplace(ctx, connect.NewRequest(&letterativ1.GetWorkplaceRequest{RoomId: uuid.NewString()})))},
+		"no id":        {connect.CodeInvalidArgument, second(sight.GetWorkplace(ctx, connect.NewRequest(&letterativ1.GetWorkplaceRequest{RoomId: "x"})))},
+	} {
+		if connect.CodeOf(one.err) != one.want {
+			t.Errorf("%s: %v", what, one.err)
+		}
+	}
+
 	// An agent comes in, and each is named by an id of its own.
 	ada, bob := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{ada, bob} {
@@ -99,12 +125,18 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	if _, err := places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: ada})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Both of you.", To: []string{ada, agent}})); err != nil {
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Both of you.", To: []string{ada, agent}, Quote: &letterativ1.Quote{Path: "a", Line: 3, Text: "y\n", Removed: true}})); err != nil {
 		t.Fatal(err)
 	}
 	said, err = talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room}))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if q := said.Msg.GetEvents()[2].GetMessage().GetQuote(); q.GetPath() != "a" || q.GetLine() != 3 || q.GetText() != "y" || !q.GetRemoved() || said.Msg.GetEvents()[0].GetMessage().GetQuote() != nil {
+		t.Errorf("it is about %v", q)
+	}
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "x", Quote: &letterativ1.Quote{Path: "a"}})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("about no line: %v", err)
 	}
 	if both := said.Msg.GetEvents()[2]; !slices.Equal(both.GetMessage().GetTo(), []string{ada, agent}) || both.GetMessage().GetToUser() || said.Msg.GetEvents()[1].GetJoined() != ada {
 		t.Errorf("events %v", said.Msg.GetEvents())

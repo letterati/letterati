@@ -117,7 +117,16 @@ On Telegram anybody can find a bot by its username. On Feishu and Lark only thos
 
 ## Coding agents
 
-Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: open “About this room” at the top. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It stays for good, and begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.
+Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: the icon at the top right opens the side pane, and “Invite” is under Details. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It stays for good, and begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.
+
+You choose its model, how hard it thinks and whether it asks first when you open the room, and later under Details in the side pane. What you change there applies from its next turn on, not to the one that is running. The line over the box you write in says what is being done just now, and the button there stops everybody in the room.
+
+The side pane also shows what it works on, only to be read:
+
+- **Changes** compares the directory with where its branch left the default branch: what is committed, what is not, and new files. If the repository has several worktrees, you can switch between them. Files it edited elsewhere are listed below. The files at the head of each turn lead here, and from a file you get to the step that changed it. Where there is no Git repository, you find its edits here instead.
+- **Files** has everything in the directory. A web page is shown as text, and runs only when you ask for it. It is then shut in: it reaches nothing of Letterati and loads nothing from the internet, so what it needs has to be in the one file. Whoever wrote it may still get hold of what you type into it, so type no password there.
+
+Both are read again after each turn. Press the number of a line to quote that line in your message. While the machine is stopped or not connected, its files cannot be read, and looking at them does not start it.
 
 An agent can bring one too, into a new room or the one you are talking in. If the agent has a Space to itself, the coding agent can work there as well. It asks nobody then, since all there is the agent's own, except where the program does not allow that. It works only while that agent is in the room and has the Space to itself. The agent can install the program by itself, but you have to sign in.
 
@@ -125,7 +134,9 @@ Pi never asks by itself, so Letterati asks for it: before each command, each cha
 
 ## Pausing and saying goodbye
 
-Both are at the end of an agent's page, and neither deletes anything.
+To end only what an agent is doing just now, press Stop in the line over the box you write in. That stops it in this conversation alone, and a room with everybody in it. Commands that run in the background go on, and whatever comes next wakes it as usual.
+
+Pausing and saying goodbye are at the end of an agent’s page, and neither deletes anything.
 
 Pause an agent to have it stand still for a while. What it does ends at once, nothing wakes it and no model is asked for it, and its own containers and cloud machines stop. What comes for it waits until you resume it.
 

@@ -1,6 +1,7 @@
 import { devices, expect, type Page, test } from "@playwright/test"
 
 import { giveModel } from "./admin"
+import { inviting, open, pane, shut } from "./aside"
 import { connected, type Step } from "./openrouter"
 import { session } from "./session"
 
@@ -10,7 +11,7 @@ test.describe.configure({ mode: "serial" })
 
 const side = (page: Page) => page.getByRole("navigation", { name: "Main" })
 const row = (page: Page, name: string) => side(page).getByRole("link", { name })
-const box = (page: Page) => page.getByRole("textbox")
+const box = (page: Page) => page.locator("form textarea")
 const log = (page: Page) => page.getByRole("log")
 const said = (page: Page, by: string) =>
   log(page).getByRole("article", { name: `Message from ${by}` })
@@ -32,7 +33,6 @@ const beside = (page: Page, name: string) =>
 /** One of the portraits at the top, by how it stands. */
 const face = (page: Page, name: string, state = "") =>
   page.getByRole("list", { name: "Members" }).getByRole("button", { name: `${name}, ${state}` })
-const about = (page: Page) => page.getByRole("button", { name: "Who is here" })
 const say = (text: string, to: string[] | null = null, after?: Promise<void>): Step => ({
   calls: [["say", { text, to }]],
   after,
@@ -50,12 +50,6 @@ async function begun(page: Page) {
     voltaire: (...steps: Step[]) => provider.willAs("birds/swift-2", ...steps),
     close: provider.close,
   }
-}
-
-/** The dialog that says who is there. */
-async function members(page: Page) {
-  await about(page).click()
-  return page.getByRole("dialog", { name: "About this room" })
 }
 
 test("a room is opened with one agent, and another is invited there", async ({ page }) => {
@@ -119,10 +113,13 @@ test("a room is opened with one agent, and another is invited there", async ({ p
   await expect(said(page, "Ferney").getByText("To the hills.")).toBeVisible()
 
   voltaire(say("To the garden."))
-  const dialog = await members(page)
-  await dialog.getByRole("button", { name: "Invite Voltaire" }).click()
-  await expect(dialog.getByRole("button", { name: "Remove Voltaire" })).toBeVisible()
-  await dialog.getByRole("button", { name: "Close" }).click()
+  const details = await open(page)
+  await inviting(page)
+  await details.getByRole("button", { name: "Invite Voltaire" }).click()
+  await expect(details.getByRole("button", { name: "Remove Voltaire" })).toBeVisible()
+  // Of what a coding agent works with there is nothing where none is.
+  await expect(details.getByRole("tab")).toHaveCount(0)
+  await shut(page)
   await expect(said(page, "Voltaire").getByText("To the garden.")).toBeVisible()
   await expect(page.getByText("is writing")).toBeHidden()
 
@@ -400,13 +397,13 @@ test("agents are taken out and invited, and the topic changes", async ({ page, c
   await row(page, "Where shall we go").click()
   const other = await context.newPage()
   await other.goto(page.url())
-  const dialog = await members(page)
-  await dialog.getByRole("button", { name: "Remove Voltaire" }).click()
-  await expect(dialog.getByText("Voltaire stops at once")).toBeVisible()
-  await dialog.getByRole("button", { name: "Keep it here" }).click()
-  await dialog.getByRole("button", { name: "Remove Voltaire" }).click()
-  await dialog.getByRole("button", { name: "Remove Voltaire" }).click()
-  await expect(dialog.getByRole("button", { name: "Invite Voltaire" })).toBeVisible()
+  const details = await open(page)
+  await details.getByRole("button", { name: "Remove Voltaire" }).click()
+  await expect(details.getByText("Voltaire stops at once")).toBeVisible()
+  await details.getByRole("button", { name: "Keep it here" }).click()
+  await details.getByRole("button", { name: "Remove Voltaire" }).click()
+  await details.getByRole("button", { name: "Remove Voltaire" }).click()
+  await expect(details.getByRole("button", { name: "Remove Voltaire" })).toHaveCount(0)
   await expect(log(other).getByText("You took Voltaire out")).toBeVisible()
   // Alone with one, there is nobody to choose from.
   await expect(other.getByRole("button", { name: "Say it to somebody" })).toHaveCount(0)
@@ -414,19 +411,19 @@ test("agents are taken out and invited, and the topic changes", async ({ page, c
   await expect(beside(other, "Ferney")).toHaveCount(0)
 
   voltaire(say("Back again."))
-  await dialog.getByRole("button", { name: "Invite Voltaire" }).click()
-  await expect(dialog.getByRole("button", { name: "Remove Voltaire" })).toBeVisible()
+  await inviting(page)
+  await details.getByRole("button", { name: "Invite Voltaire" }).click()
+  await expect(details.getByRole("button", { name: "Remove Voltaire" })).toBeVisible()
   // The first time was when the room was new.
   await expect(log(other).getByText("You brought Voltaire in")).toHaveCount(2)
   await expect(said(other, "Voltaire").getByText("Back again.")).toBeVisible()
 
-  await dialog.getByLabel("Topic").fill("Sunday")
-  await dialog.getByRole("button", { name: "Rename" }).click()
+  await details.getByRole("textbox", { name: "Topic" }).fill("Sunday")
+  await details.getByRole("button", { name: "Rename" }).click()
   await expect(row(other, "Sunday")).toBeVisible()
   await expect(other.getByRole("heading", { name: "Sunday" })).toBeVisible()
   await expect(log(other).getByText("You changed the topic to “Sunday”")).toBeVisible()
-  await dialog.getByRole("button", { name: "Close" }).click()
-  await expect(dialog).toBeHidden()
+  await shut(page)
   close()
 })
 
@@ -443,7 +440,7 @@ test("a room is stopped, archived, and comes back with the next word", async ({ 
   await expect(page.getByRole("button", { name: "Stop" })).toBeHidden()
   never.resolve()
 
-  await about(page).click()
+  await open(page)
   await page.getByRole("button", { name: "Archive", exact: true }).click()
   await expect(row(page, "Sunday")).toHaveCount(0)
   await expect(page).not.toHaveURL(/rooms/)
@@ -532,10 +529,17 @@ test("on a phone a room is opened, named in and left by touch", async ({ browser
   await beside(page, "Voltaire").tap()
   await beside(page, "Voltaire").tap()
   await expect(log(page).getByText("You nudged Voltaire")).toHaveCount(before + 1)
-  await about(page).tap()
+  await page.getByRole("button", { name: "Side pane" }).tap()
   await expect(page.getByRole("button", { name: "Remove Ferney" })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Archive", exact: true })).toBeInViewport()
-  await page.getByRole("button", { name: "Close" }).tap()
+  // It covers the conversation, and the way back is the browser's as well.
+  expect((await pane(page).boundingBox())!.width).toBe(page.viewportSize()!.width)
+  await page.getByRole("button", { name: "Back to the conversation" }).tap()
+  await expect(pane(page)).toBeHidden()
+  await page.goForward()
+  await expect(pane(page)).toBeVisible()
+  await page.goBack()
+  await expect(pane(page)).toBeHidden()
   await page.getByRole("link", { name: "Back" }).tap()
   await row(page, "New room").tap()
   await expect(page.getByRole("button", { name: "Ferney" })).toBeInViewport()
