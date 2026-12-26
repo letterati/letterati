@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
 import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
+import { Forwards } from "@/agent-forwards"
 import { isHere } from "@/lib/agents"
 import {
   api,
@@ -160,6 +161,7 @@ function Held({ space, grant, agent }: { space: Space; grant: SpaceGrant; agent:
       {note && open !== "change" && (
         <p className="ui wrap-anywhere whitespace-pre-wrap text-muted-foreground">{note}</p>
       )}
+      {!open && <Forwards spaceId={space.id} agent={agent} />}
       {open === "change" && (
         <GrantForm agent={agent} spaces={[space]} grant={grant} close={close} />
       )}

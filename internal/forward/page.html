@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.Title}}</title>
+<style nonce="{{.Nonce}}">
+:root { color-scheme: light dark; --paper: #f6f7f4; --ink: #17212b; --soft: #4a5864; --rule: #c8d2d7; --action: #0b3a5e; }
+@media (prefers-color-scheme: dark) { :root { --paper: #0c1a27; --ink: #eceee9; --soft: #a5b4be; --rule: #26394a; --action: #b9cdd8; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.7 "Libre Franklin", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; }
+main { box-sizing: border-box; max-width: 40rem; margin: 0 auto; padding: 18vh 24px 48px; overflow-wrap: anywhere; }
+main.list { padding-top: 48px; }
+h1 { margin: 0 0 12px; font: 400 28px/1.35 "Baskervville", "Libre Baskerville", Baskerville, "Songti SC", "Noto Serif SC", serif; }
+p { margin: 0; color: var(--soft); }
+p + p { margin-top: 24px; }
+a { color: var(--action); text-underline-offset: 3px; }
+ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+ul + p { margin-top: 16px; }
+li { border-bottom: 1px solid var(--rule); }
+li a { display: block; padding: 8px 0; text-decoration: none; }
+li a:hover, li a:focus-visible { text-decoration: underline; }
+</style>
+</head>
+<body>
+<main{{if .Entries}} class="list"{{end}}>
+<h1>{{.Title}}</h1>
+{{- if .Entries}}
+<ul>
+{{- range .Entries}}
+<li><a href="{{.Link}}">{{.Name}}</a></li>
+{{- end}}
+</ul>
+{{- end}}
+{{- if .Text}}
+<p>{{.Text}}</p>
+{{- end}}
+{{- if .SignIn}}
+<p><a href="{{.SignIn}}">{{.SignInText}}</a></p>
+{{- end}}
+</main>
+</body>
+</html>

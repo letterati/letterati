@@ -1,0 +1,19 @@
+{
+  "none": { "title": "No such link", "text": "This port forward does not exist, or it has been closed." },
+  "missing": { "title": "No such file", "text": "There is no file or directory at this address." },
+  "read_only": { "title": "Read only", "text": "This link leads to files, which can only be read." },
+  "foreign": { "title": "Request refused", "text": "A page at another address made this request. This link can only be opened by itself." },
+  "signed_out": { "title": "Not signed in", "text": "Open this link anew and sign in to Letterati." },
+  "ticket": { "title": "Sign-in not completed", "text": "The sign-in has expired or was already used. Open the link again." },
+  "cut": { "title": "Access ended", "text": "The port forward was closed or changed, or the session has ended. Open the link again." },
+  "away": { "title": "Not available now", "text": "This page cannot be opened at present. Try again later." },
+  "starting": { "title": "The machine is starting", "text": "It was stopped while nobody used it. This page opens by itself once it is running." },
+  "silent": { "title": "Nothing listens at this port", "text": "The port forward is open, but no program listens at port {port} in the Space “{space}”." },
+  "no_answer": { "title": "No valid response", "text": "The program at port {port} in the Space “{space}” did not give a valid HTTP response." },
+  "unreadable": { "title": "The file cannot be read", "text": "The Space “{space}” reports: {reason}" },
+  "disconnected": { "title": "The Space is not connected", "text": "The Space “{space}” is not connected, so this link cannot be opened at present." },
+  "failed": { "title": "An error occurred", "text": "Letterati could not handle the request. Its log has more under the ID {id}." },
+  "sign_in": { "title": "", "text": "Sign in to Letterati for details" },
+  "empty": { "title": "", "text": "This directory is empty." },
+  "more": { "title": "", "text": "Only the first {count} entries are listed." }
+}

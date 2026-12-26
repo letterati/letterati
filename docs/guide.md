@@ -118,6 +118,35 @@ On a machine that several agents share, `--agent` only tells them apart. All of 
 
 No two agents have the same name, whether or not you have said goodbye to one of them. On an agent's page you can also give it a handle, such as `ada`. With an `@` before it, it names the agent in a room as the name does, and it stands in the address of the agent's page, `/agents/ada`. An address with the agent's ID always works, that of an old handle does not. Programs which an agent started under its old handle are refused until it starts them again; Letterati tells it so.
 
+## Port forwards
+
+An agent can give you a link to what it has in a Space: a program that listens at a port there, or a file or directory. The machine opens nothing to the outside for that. Each link is a subdomain of a domain that you set aside for them, so that what an agent made never runs at Letterati's own address. Until there is such a domain, agents are told that they cannot make links.
+
+1. Choose the domain. Best is one you use for nothing else, such as `links.example.net`: pages below it can set cookies for the whole of `example.net`. It must not be the one Letterati is at, nor one that Letterati is below.
+2. In the DNS, have `*.links.example.net` lead to your reverse proxy, and get a certificate for `*.links.example.net` there. Certificate authorities usually give one with an asterisk only to whoever proves it by an entry in the DNS.
+3. Have the proxy pass both on to Letterati, with the `Host` header as it came and with WebSockets. Caddy does so by itself:
+
+   ```
+   letterati.example.com {
+     reverse_proxy 127.0.0.1:7880
+   }
+   *.links.example.net {
+     tls /etc/caddy/links.pem /etc/caddy/links.key
+     reverse_proxy 127.0.0.1:7880
+   }
+   ```
+
+4. Set both addresses under `[server]` in [`letterati.toml`](../letterati.toml), and run `docker compose restart core`:
+
+   ```toml
+   public_url = "https://letterati.example.com"
+   forward_url = "https://links.example.net"
+   ```
+
+At first a link opens for you alone, once you have logged in to Letterati, and stops doing so when you log out. You find the links on the agent's page, under the Space they lead to, and can close each there. You can also make one public: then anybody opens it without logging in, whoever guesses its name as well. An agent cannot do that, but it is told. Behind a port there is a program, and through a flaw in it others may get into the Space and the network it is in.
+
+A link to a file also opens what is beside it. Nothing whose name begins with a dot is ever read, and a public link reads nothing outside its directory. Links stay while an agent is paused. They end when you take the Space back, give it in another way or delete it, and when you say goodbye to the agent. A stopped machine of Kibotos Cloud starts when you open a link to it, but not when somebody else does.
+
 ## Skills
 
 When an agent has worked out how something is done, it can write that down as a Skill: a directory in `~/skills/` of its main Space, in the [Agent Skills](https://agentskills.io) format, with a `SKILL.md` in it and whatever scripts belong to that. It has the names and descriptions of all of them before it, and reads the rest when it needs it. Only an agent with a main Space of its own has Skills; on a machine of yours that it may use as a guest, Letterati does not look for any.
