@@ -150,6 +150,8 @@ To {{.To}}
 {{- end}}{{if .Unsent}} Of what you said, {{.Unsent}} {{if eq .Unsent 1}}message was{{else}}messages were{{end}} still to be sent there, and {{if eq .Unsent 1}}stands{{else}}stand{{end}} on the web only.{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
 The Space “{{plain .Rebuilt.Space}}” {{if .Rebuilt.Empty}}is a new machine now, since the one before was gone. Nothing of that is left: no files, nothing you installed, and nothing that was running there.{{else}}was made anew. Its home directory is as it was. All else is gone: what was installed or changed outside of it, and whatever was running there.{{end}}{{end}}
+{{define "terminal"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
+{{template "user" .}} opened the terminal of your Space “{{plain .Terminal.Space}}”.{{end}}
 {{define "forward"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
 {{with .Forward}}{{if eq .About "ended"}}The Space “{{plain .Space}}” was taken back, deleted or given to you in another way. With that your port forwards there were closed: {{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}}. Their links do not open any more.
 {{- else if eq .About "closed"}}{{template "user" $}} closed your port forward {{index .Names 0}}. Its link does not open any more.

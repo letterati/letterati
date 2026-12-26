@@ -186,6 +186,8 @@ Both are read again after each turn. Press the number of a line to quote that li
 
 A terminal ends when you end it or archive the room, when the machine restarts, and before the machine becomes one agent's alone, is taken back from an agent that had it alone, or is deleted. If it can't be ended then, nothing changes, and Letterati says so. Programs that have detached from it, such as services, go on. What you type and see passes through Letterati and is not kept there, but whatever has administrator rights on the machine could read it.
 
+Every Space also has one terminal of its own, whether an agent has it or not: press “Terminal” on its page under Settings → Administration → Spaces, or beside it on the page of an agent that has it. It begins in the home directory. An agent that has the Space to itself is told when you open it, or come back after more than half an hour, without being woken for that. It is not told what you do there, though with administrator rights on that machine it could find out.
+
 An agent can bring one too, into a new room or the one you are talking in. If the agent has a Space to itself, the coding agent can work there as well. It asks nobody then, since all there is the agent's own, except where the program does not allow that. It works only while that agent is in the room and has the Space to itself. The agent can install the program by itself, but you have to sign in.
 
 Pi never asks by itself, so Letterati asks for it: before each command, each change to a file and every other tool, but not before it reads files. That is a question and no sandbox. What you allow can do whatever your account on the machine can. Extensions you have put into Pi run there too, and what they do by themselves nobody asks about.

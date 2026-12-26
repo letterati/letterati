@@ -276,6 +276,8 @@ type words struct {
 	Avatars Avatars
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
+	// Terminal is the Space at whose terminal the user is.
+	Terminal events.Terminal
 	// Access is what the user decided on who may talk with it in private. Most is how
 	// often somebody can wake it there, and Present says that the user has the private chat open.
 	Access  events.Access
@@ -708,6 +710,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("forward", w)}, nil
+	}
+	if e.Kind == events.KindTerminal {
+		if err := e.Decode(&w.Terminal); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("terminal", w)}, nil
 	}
 	if e.Kind == events.KindAccess {
 		if err := e.Decode(&w.Access); err != nil {
