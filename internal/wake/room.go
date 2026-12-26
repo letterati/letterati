@@ -43,7 +43,7 @@ func (w *wake) meet() error {
 		if w.voice.Beside, err = call.Beside(w.ctx, w.r.Pool); err != nil {
 			return err
 		}
-		w.turns = w.voice.Beside != ""
+		w.voice.KnowsCoding = w.voice.Beside != ""
 		if places {
 			no, err := call.NoCoding(w.ctx, w.r.Pool)
 			w.voice.Coders = err == nil && no == nil
@@ -57,7 +57,7 @@ func (w *wake) meet() error {
 	}
 	listed, err := call.List(w.ctx, w.r.Pool, false)
 	w.voice.Rooms = len(others) > 0 || len(listed.Listed) > 0 || w.voice.Coders
-	w.turns = w.voice.Coders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
+	w.voice.KnowsCoding = w.voice.Coders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
 	return err
 }
 

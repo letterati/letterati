@@ -66,8 +66,6 @@ type wake struct {
 	// reminded says that the agent was told once in this wake that somebody
 	// waits for its answer.
 	reminded bool
-	// turns says that there may be turns of a coding agent for it to read.
-	turns bool
 	// looked says that the core has looked after the agent's Skills in this wake, or
 	// tried to on a machine that was there.
 	looked bool

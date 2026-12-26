@@ -242,7 +242,7 @@ func TestRoomsComeAndGo(t *testing.T) {
 		`INSERT INTO events (id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz) OVERRIDING SYSTEM VALUE VALUES
 			(101, '1', 'message', '`+room+`', '`+there+`', '{"text":"Hello."}', now(), ''), (102, '2', 'pass', '`+room+`', '`+inside+`', '{"text":"Blue.","to_main":true}', now(), '')`,
 		"INSERT INTO deliveries VALUES (101, '"+inside+"', 'pending', true), (102, '"+member+"', 'handled', true)",
-		"INSERT INTO wakes VALUES ('"+inside+"', now(), now())",
+		"INSERT INTO wakes VALUES ('"+inside+"', now())",
 		"INSERT INTO timeline (agent_id, seq, kind, known_at, context_id, event_id) VALUES ('"+agent+"', 2, 'heard', now(), '"+talks+"', 101), ('"+agent+"', 3, 'heard', now(), '"+thinks+"', 102)",
 		"INSERT INTO context_items VALUES ('"+talks+"', 1, '"+agent+"', 2), ('"+thinks+"', 2, '"+agent+"', 3)")
 	if _, err := m.DownTo(ctx, 8); err != nil {
@@ -857,7 +857,7 @@ func TestPrivateChatsOnBothWays(t *testing.T) {
 		"INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) SELECT 'private ' || right(id::text, 1), 'message', conversation_id, id, '{\"text\":\"Hush.\"}', now(), '' FROM members WHERE conversation_id = "+zero+"7'",
 		"INSERT INTO events (request_id, kind, conversation_id, payload, occurred_at, tz) VALUES ('access', 'access', "+zero+"3', '{}', now(), '')",
 		"INSERT INTO deliveries (event_id, member_id, wakes, state) SELECT e.id, m.id, true, 'pending' FROM events e JOIN members m ON m.conversation_id = e.conversation_id AND m.person_id = "+zero+"2'",
-		"INSERT INTO wakes (member_id, due_at, since) SELECT id, now(), now() FROM members WHERE person_id = "+zero+"2'",
+		"INSERT INTO wakes (member_id, due_at) SELECT id, now() FROM members WHERE person_id = "+zero+"2'",
 		"UPDATE members SET read_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = members.conversation_id) WHERE person_id = "+zero+"1'",
 		"INSERT INTO contexts (id, member_id, system, memory, tools, created_at) SELECT id, id, '', '', '[]', now() FROM members WHERE person_id = "+zero+"2'",
 		"INSERT INTO timeline (agent_id, seq, kind, context_id, event_id, known_at) SELECT "+zero+"2', row_number() OVER (ORDER BY e.id), 'heard', m.id, e.id, now() FROM events e JOIN members m ON m.conversation_id = e.conversation_id AND m.person_id = "+zero+"2'",

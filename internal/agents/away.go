@@ -163,6 +163,9 @@ func part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, now time.Time) error 
 	if ended.Reminders, err = reminders.CancelAll(ctx, tx, agent, now); err != nil {
 		return err
 	}
+	if ended.Awaits, err = q.EndAwaitsOf(ctx, agent); err != nil {
+		return err
+	}
 	shared, err := q.DeleteSharedGrants(ctx, agent)
 	if err != nil {
 		return fmt.Errorf("take back what agent %s shares: %w", agent, err)

@@ -837,7 +837,8 @@ func (w *worker) write(ctx context.Context, ch change, process string, f *finish
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		// Whoever says something in a room holds this first and then the row.
-		if f != nil || has[driver.TurnEnded](ch) || has[driver.TurnBegan](ch) {
+		// So does whoever tells an agent what it waited for.
+		if f != nil || has[driver.TurnEnded](ch) || has[driver.TurnBegan](ch) || has[driver.Asked](ch) {
 			if err := q.LockInstallation(ctx); err != nil {
 				return err
 			}

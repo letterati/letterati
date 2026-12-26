@@ -119,8 +119,18 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	if len(some) < len(about) || len(some) < len(found) {
 		t.Fatalf("only %d of %d are read", len(some), len(about))
 	}
+	ruled := []rooms.Rules{{Nap: 120}, {Own: []rooms.Rule{
+		{On: events.OnMessage, Conversation: uuid.New(), Topic: "Paint", Waking: events.Waking{How: events.WakeNever}}, {Conversation: uuid.New(), Topic: "Mira", Private: true, Waking: events.Waking{How: events.WakeNow}},
+		{Place: rooms.InRooms, Waking: events.Waking{How: events.WakeQuiet, Quiet: time.Minute}}, {Waking: events.Waking{How: events.WakeNow}},
+	}}}
+	awaits := []rooms.Await{{Number: 3, Room: rooms.Listed{ID: "89ababcd", Topic: "Paint"}, Text: "Look at it."}, {Number: 4, Room: rooms.Listed{ID: "89ababcd", Topic: "Paint"}, Quiet: 90 * time.Minute, Every: true, Until: soon.Due, Text: "Go\non."}}
+	come := []events.Await{
+		{Number: 3, Text: "Look at it.", How: "done", Last: "All\ndone.", By: "Codex"}, {Number: 4, Text: "Go on.", QuietMS: 5_400_000, Every: true, Last: "Well.", Cut: true, Room: "Doors"},
+		{Number: 5, Text: "Go on.", QuietMS: 60_000, How: events.AwaitExpired}, {Number: 6, Text: "Go on.", How: events.AwaitAsks, Last: "make"}, {Number: 7, Text: "Go on.", How: "stopped"},
+	}
 	for i := range some {
 		w := &some[i]
+		w.Room.Rules, w.Room.Awaits, w.Room.Zone, w.Await = ruled[i%2], awaits[i%2:], "UTC", come[i%len(come)]
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found = found[i%len(found)]
 		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
@@ -163,7 +173,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "named_file", "unshown", "unfetched", "private_one", "private_listed", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "named_file", "unshown", "unfetched", "private_one", "private_listed", "await_one", "rule_how", "rule_place", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -178,6 +188,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					}
 					if n == "web_search_found" && w.Found.Text == "" {
 						continue // then it failed
+					}
+					if n == "await_set" && len(w.Room.Awaits) == 0 {
+						continue // it is of one
 					}
 					if n == "turn" && w.Line.Turn == nil {
 						continue // it is of one

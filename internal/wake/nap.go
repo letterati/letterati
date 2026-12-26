@@ -17,16 +17,11 @@ import (
 	"github.com/letterati/letterati/internal/timeline"
 )
 
-const (
-	// napAfter is how long nobody has said anything when an agent may take a
-	// nap.
-	napAfter = 2 * time.Hour
-	// keepNap is how many tokens of the latest it sees in full after one. A
-	// new day needs less of what was said than the middle of a conversation.
-	keepNap = 6_000
-)
+// keepNap is how many tokens of the latest it sees in full after a nap. A new day
+// needs less of what was said than the middle of a conversation.
+const keepNap = 6_000
 
-// callNaps tells the agents that have had quiet for long enough that they may
+// callNaps tells the agents that have had quiet for as long as they want that they may
 // take a nap, once until the user says something again. It returns when to
 // look again.
 func (r *Runner) callNaps(ctx context.Context) (time.Duration, error) {
@@ -36,7 +31,7 @@ func (r *Runner) callNaps(ctx context.Context) (time.Duration, error) {
 	}
 	now, sleep := r.Clock.Now(), longestSleep
 	for _, q := range quiet {
-		if wait := q.Since.Add(napAfter).Sub(now); wait > 0 {
+		if wait := q.DueAt.Sub(now); wait > 0 {
 			sleep = min(sleep, wait)
 		} else if e := r.callNap(ctx, q); e != nil {
 			err = errors.Join(err, fmt.Errorf("call a nap for member %s: %w", q.MemberID, e))
@@ -64,7 +59,9 @@ func (r *Runner) callNap(ctx context.Context, was dbq.ListQuietRow) error {
 			return err
 		}
 		quiet, err := q.ListQuiet(ctx)
-		if err != nil || !slices.ContainsFunc(quiet, func(q dbq.ListQuietRow) bool { return q.MemberID == was.MemberID && q.HeardID == was.HeardID }) {
+		if err != nil || !slices.ContainsFunc(quiet, func(q dbq.ListQuietRow) bool {
+			return q.MemberID == was.MemberID && q.HeardID == was.HeardID && !q.DueAt.After(r.Clock.Now())
+		}) {
 			return err
 		}
 		list, err := memory.List(ctx, tx, a.ID)
@@ -79,7 +76,7 @@ func (r *Runner) callNap(ctx context.Context, was dbq.ListQuietRow) error {
 		if err != nil || !fresh {
 			return err
 		}
-		return events.Wake(ctx, tx, id, was.MemberID, now, now)
+		return events.Wake(ctx, tx, id, was.MemberID, now)
 	})
 }
 

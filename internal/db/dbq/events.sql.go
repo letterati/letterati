@@ -13,50 +13,58 @@ import (
 )
 
 const bringWake = `-- name: BringWake :exec
-INSERT INTO wakes (member_id, due_at, since) VALUES ($1, $2, $3)
+INSERT INTO wakes (member_id, due_at) VALUES ($1, $2)
 ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(wakes.due_at, excluded.due_at)
 `
 
 type BringWakeParams struct {
 	MemberID uuid.UUID
 	DueAt    time.Time
-	Now      time.Time
 }
 
-// One that comes earlier takes this reason along. One that is due already may
-// be going on, and stays due: a core that starts again goes on with it.
+// One that comes earlier stays.
 func (q *Queries) BringWake(ctx context.Context, arg BringWakeParams) error {
-	_, err := q.db.Exec(ctx, bringWake, arg.MemberID, arg.DueAt, arg.Now)
+	_, err := q.db.Exec(ctx, bringWake, arg.MemberID, arg.DueAt)
 	return err
 }
 
 const delayWake = `-- name: DelayWake :exec
-UPDATE wakes SET due_at = $1, since = $2 WHERE member_id = $3
+UPDATE wakes SET due_at = $1 WHERE member_id = $2
 `
 
 type DelayWakeParams struct {
 	DueAt    time.Time
-	Now      time.Time
 	MemberID uuid.UUID
 }
 
 func (q *Queries) DelayWake(ctx context.Context, arg DelayWakeParams) error {
-	_, err := q.db.Exec(ctx, delayWake, arg.DueAt, arg.Now, arg.MemberID)
+	_, err := q.db.Exec(ctx, delayWake, arg.DueAt, arg.MemberID)
 	return err
 }
 
 const deliver = `-- name: Deliver :exec
-INSERT INTO deliveries (event_id, member_id, wakes) VALUES ($1, $2, $3)
+INSERT INTO deliveries (event_id, member_id, wakes, due_at, quiet_seconds, latest_at)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type DeliverParams struct {
-	EventID  int64
-	MemberID uuid.UUID
-	Wakes    bool
+	EventID      int64
+	MemberID     uuid.UUID
+	Wakes        bool
+	DueAt        *time.Time
+	QuietSeconds *int32
+	LatestAt     *time.Time
 }
 
 func (q *Queries) Deliver(ctx context.Context, arg DeliverParams) error {
-	_, err := q.db.Exec(ctx, deliver, arg.EventID, arg.MemberID, arg.Wakes)
+	_, err := q.db.Exec(ctx, deliver,
+		arg.EventID,
+		arg.MemberID,
+		arg.Wakes,
+		arg.DueAt,
+		arg.QuietSeconds,
+		arg.LatestAt,
+	)
 	return err
 }
 
@@ -81,7 +89,7 @@ func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) erro
 const eventsAfter = `-- name: EventsAfter :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
+WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access', 'await')
 ORDER BY e.id
 LIMIT $2
 `
@@ -100,8 +108,8 @@ type EventsAfterRow struct {
 
 // With who wrote each, a person or a coding agent. This and the next are what
 // the user is shown: how an agent's command ended, and what it reminded itself
-// of or was told of its messaging accounts, its Spaces, itself, a goodbye and who
-// may talk with it, is for that agent alone, and a coding agent's turn is shown by itself.
+// of or was told of its messaging accounts, its Spaces, itself, a goodbye, who
+// may talk with it and what it waited for, is for that agent alone, and a coding agent's turn is shown by itself.
 func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]EventsAfterRow, error) {
 	rows, err := q.db.Query(ctx, eventsAfter, arg.After, arg.Most)
 	if err != nil {
@@ -137,7 +145,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 const eventsBefore = `-- name: EventsBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
+WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access', 'await')
 ORDER BY e.id DESC
 LIMIT $3
 `
@@ -227,7 +235,7 @@ func (q *Queries) HasWake(ctx context.Context, memberID uuid.UUID) (bool, error)
 }
 
 const hurryWakes = `-- name: HurryWakes :execrows
-UPDATE wakes w SET due_at = $1, since = $1
+UPDATE wakes w SET due_at = $1
 FROM members m
 WHERE m.id = w.member_id AND m.problem IS NOT NULL AND w.due_at > $1
 `
@@ -242,7 +250,7 @@ func (q *Queries) HurryWakes(ctx context.Context, now time.Time) (int64, error) 
 }
 
 const hurryWakesOf = `-- name: HurryWakesOf :exec
-UPDATE wakes w SET due_at = $1, since = $1
+UPDATE wakes w SET due_at = $1
 FROM members m
 WHERE m.id = w.member_id AND m.person_id = $2::uuid AND m.problem IS NOT NULL AND w.due_at > $1
 `
@@ -366,16 +374,16 @@ func (q *Queries) LeaveUnheard(ctx context.Context, personID uuid.UUID) error {
 }
 
 const listQuiet = `-- name: ListQuiet :many
-SELECT m.id AS member_id, heard.id AS heard_id, last.occurred_at AS since
+SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interval(mins => a.nap_minutes))::timestamptz AS due_at
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im', 'rebuilt', 'named', 'changed', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im', 'rebuilt', 'named', 'changed', 'access', 'replaced', 'await') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped') ORDER BY e.id DESC LIMIT 1
 ) heard
-WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
+WHERE a.nap_minutes IS NOT NULL AND a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id)
 `
@@ -383,12 +391,12 @@ WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NUL
 type ListQuietRow struct {
 	MemberID uuid.UUID
 	HeardID  int64
-	Since    time.Time
+	DueAt    time.Time
 }
 
 // The agents that rest and have not taken a nap since the user last said
-// something in their main conversation, with that and the time of the last
-// thing either of them said. That the user stopped one is nothing they said.
+// something in their main conversation, with that and when they may, counted from the
+// last thing either of them said. That the user stopped one is nothing they said.
 func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 	rows, err := q.db.Query(ctx, listQuiet)
 	if err != nil {
@@ -398,7 +406,7 @@ func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 	var items []ListQuietRow
 	for rows.Next() {
 		var i ListQuietRow
-		if err := rows.Scan(&i.MemberID, &i.HeardID, &i.Since); err != nil {
+		if err := rows.Scan(&i.MemberID, &i.HeardID, &i.DueAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -410,7 +418,7 @@ func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 }
 
 const listWakes = `-- name: ListWakes :many
-SELECT w.member_id, w.due_at, w.since, m.conversation_id
+SELECT w.member_id, w.due_at, m.conversation_id
 FROM wakes w
 JOIN members m ON m.id = w.member_id
 JOIN agents a ON a.person_id = m.person_id
@@ -435,12 +443,7 @@ func (q *Queries) ListWakes(ctx context.Context) ([]ListWakesRow, error) {
 	var items []ListWakesRow
 	for rows.Next() {
 		var i ListWakesRow
-		if err := rows.Scan(
-			&i.Wake.MemberID,
-			&i.Wake.DueAt,
-			&i.Wake.Since,
-			&i.ConversationID,
-		); err != nil {
+		if err := rows.Scan(&i.Wake.MemberID, &i.Wake.DueAt, &i.ConversationID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -474,8 +477,31 @@ func (q *Queries) MarkSeen(ctx context.Context, arg MarkSeenParams) error {
 	return err
 }
 
+const putOff = `-- name: PutOff :exec
+UPDATE deliveries SET due_at = LEAST($1, latest_at)
+WHERE member_id = $2 AND state = 'pending' AND wakes AND quiet_seconds = $3::integer AND due_at > $4
+`
+
+type PutOffParams struct {
+	DueAt        *time.Time
+	MemberID     uuid.UUID
+	QuietSeconds int32
+	Now          *time.Time
+}
+
+// More has come of what waits until it is quiet for as long.
+func (q *Queries) PutOff(ctx context.Context, arg PutOffParams) error {
+	_, err := q.db.Exec(ctx, putOff,
+		arg.DueAt,
+		arg.MemberID,
+		arg.QuietSeconds,
+		arg.Now,
+	)
+	return err
+}
+
 const reasons = `-- name: Reasons :many
-SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
+SELECT e.id, e.kind, e.conversation_id, COALESCE(d.due_at, e.occurred_at)::timestamptz AS due_at, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
@@ -488,13 +514,12 @@ type ReasonsRow struct {
 	ID             int64
 	Kind           string
 	ConversationID *uuid.UUID
-	OccurredAt     time.Time
-	ByUser         bool
+	DueAt          time.Time
 	ByExternal     bool
 }
 
-// What a member has not seen and has to wake for, and whether the user did it, or
-// somebody from outside.
+// What a member has not seen and has to wake for, when, and whether somebody from
+// outside said it.
 func (q *Queries) Reasons(ctx context.Context, memberID uuid.UUID) ([]ReasonsRow, error) {
 	rows, err := q.db.Query(ctx, reasons, memberID)
 	if err != nil {
@@ -508,8 +533,7 @@ func (q *Queries) Reasons(ctx context.Context, memberID uuid.UUID) ([]ReasonsRow
 			&i.ID,
 			&i.Kind,
 			&i.ConversationID,
-			&i.OccurredAt,
-			&i.ByUser,
+			&i.DueAt,
 			&i.ByExternal,
 		); err != nil {
 			return nil, err
@@ -543,32 +567,20 @@ func (q *Queries) RewriteEvent(ctx context.Context, arg RewriteEventParams) erro
 	return err
 }
 
-const scheduleWake = `-- name: ScheduleWake :exec
-INSERT INTO wakes (member_id, due_at, since) VALUES ($1, $2, $3)
-ON CONFLICT (member_id) DO UPDATE
-SET since = CASE WHEN wakes.due_at <= $3 OR wakes.since + make_interval(secs => $4::float8) <= $3 THEN $3 ELSE wakes.since END,
-    due_at = LEAST(excluded.due_at, make_interval(secs => $4::float8)
-        + CASE WHEN wakes.due_at <= $3 OR wakes.since + make_interval(secs => $4::float8) <= $3 THEN $3 ELSE wakes.since END)
+const settleWake = `-- name: SettleWake :exec
+INSERT INTO wakes (member_id, due_at)
+SELECT d.member_id, min(d.due_at) FROM deliveries d
+WHERE d.member_id = $1 AND d.state = 'pending' AND d.wakes GROUP BY d.member_id
+ON CONFLICT (member_id) DO UPDATE SET due_at = CASE
+    WHEN EXISTS (SELECT FROM deliveries o WHERE o.member_id = $1 AND o.state = 'seen') THEN LEAST(wakes.due_at, excluded.due_at)
+    ELSE excluded.due_at END
 `
 
-type ScheduleWakeParams struct {
-	MemberID    uuid.UUID
-	DueAt       time.Time
-	Now         time.Time
-	MaxWaitSecs float64
-}
-
-// Another reason puts the wake off to due_at, but not past max_wait after
-// the first one. A wake that is due already may be going on, and one that
-// waits for longer waits for something else, such as another try: then what
-// comes now is the first reason.
-func (q *Queries) ScheduleWake(ctx context.Context, arg ScheduleWakeParams) error {
-	_, err := q.db.Exec(ctx, scheduleWake,
-		arg.MemberID,
-		arg.DueAt,
-		arg.Now,
-		arg.MaxWaitSecs,
-	)
+// A member wakes for the first of what it has not seen and has to wake for. Whatever it
+// has seen that is not over yet means that it is awake, or tries again: that is
+// never put off.
+func (q *Queries) SettleWake(ctx context.Context, memberID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, settleWake, memberID)
 	return err
 }
 
@@ -595,7 +607,7 @@ func (q *Queries) ShelveDeliveries(ctx context.Context, arg ShelveDeliveriesPara
 const shelveDeliveriesIn = `-- name: ShelveDeliveriesIn :execrows
 UPDATE deliveries d SET wakes = false FROM members m, events e
 WHERE m.id = d.member_id AND m.conversation_id = $1 AND e.id = d.event_id AND d.state = 'pending' AND d.wakes
-  AND ($2::boolean OR e.kind NOT IN ('reminder', 'command') AND NOT (
+  AND ($2::boolean OR e.kind NOT IN ('reminder', 'command', 'await') AND NOT (
     e.kind IN ('letter', 'message', 'nudge')
     AND EXISTS (SELECT FROM members a JOIN persons p ON p.id = a.person_id WHERE a.id = e.author_id AND p.kind IN ('user', 'external'))
     AND NOT EXISTS (SELECT FROM deliveries o WHERE o.event_id = e.id AND o.wakes AND o.state IN ('seen', 'handled'))
@@ -608,11 +620,11 @@ type ShelveDeliveriesInParams struct {
 	Everything     bool
 }
 
-// The same for everybody in a conversation. Unless it is everything, three things
-// stay a reason to wake: a reminder, the end of a command, and what the user or
-// somebody from outside said while nobody whom it was to wake has seen it: that
-// another read it in passing does not count. A coding agent has seen what its
-// process was given, though that has not said so yet.
+// The same for everybody in a conversation. Unless it is everything, four things
+// stay a reason to wake: a reminder, the end of a command, what an agent waited
+// for, and what the user or somebody from outside said while nobody whom it was to
+// wake has seen it: that another read it in passing does not count. A coding agent
+// has seen what its process was given, though that has not said so yet.
 func (q *Queries) ShelveDeliveriesIn(ctx context.Context, arg ShelveDeliveriesInParams) (int64, error) {
 	result, err := q.db.Exec(ctx, shelveDeliveriesIn, arg.ConversationID, arg.Everything)
 	if err != nil {

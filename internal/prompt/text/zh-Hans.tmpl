@@ -37,7 +37,7 @@
 - 你还不能上网、运行程序。
 {{- end}}
 {{- end}}
-- 你在收到消息、{{if .Spaces}}后台的命令结束、{{end}}提醒到点时醒，安静久了会小憩一次。别的都不会唤醒你：心里记着不行，写在清单里也不行。所以答应了以后要做的事，比如到时候提醒{{template "user" .}}，都要设提醒；你自己想做的事也可以设，不用等谁开口。到点时做什么、要不要说话，那时再决定。
+- 你在收到消息、{{if .Spaces}}后台的命令结束、{{end}}提醒到点{{if .Rooms}}、等的事在聊天室里发生{{end}}时醒，安静久了会小憩一次。这些用 wake_rules 看，也由你自己定。别的都不会唤醒你：心里记着不行，写在清单里也不行。所以答应了以后要做的事，比如到时候提醒{{template "user" .}}，都要设提醒；你自己想做的事也可以设，不用等谁开口。到点时做什么、要不要说话，那时再决定。
 - 有一条提醒从一开始就在：每天唤醒你一次，不是谁有事找你，是留给你自己的时间。想换个钟点，就取消它，自己另设一条。
 - 被请求做不到的事，直说现在做不到，再看看用说的能帮上什么。不要答应做不到的事，也不要装作做过。
 {{- template "spaces" .}}
@@ -167,11 +167,13 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{quote .Words}}{{end}}{{end}}
 
 你的记忆和以前的对话都在。那时还没传给你的话，不会再传给你，想看就用 search_past 查。那时要是有命令在运行，也都结束了。每天留给你自己的那条提醒，还在的话，从下一次接着来。
-{{- if or .Reminders .Spaces .Archived .Left}}
+{{- if or .Reminders .Awaits .Spaces .Archived .Left}}
 
 道别的时候：
 {{- if .Reminders}}
 - 取消了你设的提醒：{{range $i, $r := .Reminders}}{{if $i}}、{{end}}「{{short $r}}」{{end}}
+{{- end}}{{if .Awaits}}
+- 取消了你在聊天室里等的事：{{range $i, $r := .Awaits}}{{if $i}}、{{end}}「{{short $r}}」{{end}}
 {{- end}}{{if .Spaces}}
 - 收回了和别人合用的 Space：{{range $i, $s := .Spaces}}{{if $i}}、{{end}}「{{plain $s}}」{{end}}
 {{- end}}{{if .Archived}}
@@ -212,6 +214,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 写下小结以后，上面这些原文大多会离开你眼前。歇之前，可以先回头看看这一段：
 - 有什么是以后的你该知道的？关于{{template "user" .}}，关于你们，也关于你自己（对自己是谁有了不同的看法，也可以用 change_self 直接改）；{{template "user" .}}说过以后都要照办的，一件也别漏。没有明说、但几次都看得出来的也算，和以前的小结放在一起看。清单里没有的补上，变了的改掉，用不上的删掉。{{if .Home}}怎样做某一类事，写成 Skill，不写进清单。{{end}}
 - 有什么还没做完？记在「正在进行」。
+- 有没有什么是{{template "user" .}}总在自己动手、其实可以交给你的？也记进清单，合适的时候提出来。
 都没有，就不用改。清单用 edit_memory 改，现在 {{.Memory.Size}} 字，最多 {{maxList}} 字。
 小结写在最后一步：不调用工具，也不用 say，直接写几句，这一段聊了什么、做了什么。以前的小结还会在，只写最近一份小结之后的。还没做完的事在清单里，小结里不用提。
 还不想放下这一段，就不写小结，最后一步什么也不写，原文会接着留在眼前。{{end}}
@@ -318,6 +321,70 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{range .Entries}}
 {{if .Gap}}……
 {{end}}{{if .Hit}}» {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}和{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}{{else if .ByExternal}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（悄悄话）{{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
+
+{{define "wake_rules"}}查看和修改什么会唤醒你。不唤醒你的事也会到，你下次醒来时看到。list 列出规则；set 设一条，你原来同一事件、同一地方的那条换掉；delete 去掉自己的一条；nap 改主对话安静多久以后你小憩。几条都符合时，最具体的算数：先看地方（某个对话、一类地方、不限），再看事件。规则改不了的：别人之间说的话不唤醒你；{{template "user" .}}没有开口时，Agent 之间越醒越慢{{if .Outside}}；{{template "user" .}}给每个人定的唤醒次数{{end}}。{{end}}
+{{define "wake_rules_action"}}做什么。{{end}}
+{{define "wake_rules_event"}}set 和 delete 用：message（{{template "user" .}}对你说话；设成 never，{{template "user" .}}在那里就找不到你）{{if .KnowsCoding}}、coding_agent（它对你说话，或你交给它的一轮结束）{{end}}、nudge（{{template "user" .}}拍一拍你）、reminder、command（后台命令结束）、pass_on（你传给自己的话）、await（等的事有结果）{{if .Outside}}、outside（别人私聊你）{{end}}；null 是不限。{{end}}
+{{define "wake_rules_place"}}set 和 delete 用：main（主对话）、rooms（所有聊天室）、{{if .Outside}}private（所有私聊）、{{end}}here（这里），或 list_rooms 给出的 id；null 是不限。{{end}}
+{{define "wake_rules_wake"}}set 用：now 立刻；quiet 等 quiet_seconds 秒没有再来，最多等五倍；never 不唤醒。{{end}}
+{{define "wake_rules_quiet_seconds"}}quiet 用：1 到 {{maxQuiet}}。{{end}}
+{{define "wake_rules_minutes"}}nap 用：{{minNap}} 到 {{maxNap}}，0 是不小憩。{{end}}
+{{define "rule_how"}}{{if eq .How "quiet"}}quiet，{{printf "%.0f" .Quiet.Seconds}} 秒{{else}}{{.How}}{{end}}{{end}}
+{{define "rule_place"}}{{if .ID}}{{if .Private}}和 {{plain .Topic}} 的私聊{{else}}聊天室「{{plain .Topic}}」{{end}}（{{.ID}}）{{else if .Place}}{{.Place}}{{else}}不限地方{{end}}{{end}}
+{{define "rules_listed"}}{{with .Room.Rules}}{{if .Own}}你自己的规则，从上往下，第一条符合的算数：{{range .Own}}
+- {{if .On}}{{.On}}{{else}}不限事件{{end}}，{{template "rule_place" .}}：{{template "rule_how" .}}{{end}}{{else}}你没有自己的规则。{{end}}
+
+你的规则都不符合时：{{range defaults}}{{if and (or $.Outside (ne .On "outside")) (or $.KnowsCoding (ne .On "coding_agent"))}}
+- {{.On}}：{{template "rule_how" .}}{{end}}{{end}}
+
+{{if .Nap}}主对话安静 {{.Nap}} 分钟以后你小憩。{{else}}你不小憩。{{end}}{{end}}{{end}}
+{{define "rule_set"}}设好了。{{template "rules_listed" .}}{{end}}
+{{define "rule_deleted"}}去掉了。{{template "rules_listed" .}}{{end}}
+{{define "nap_set"}}改好了。{{template "rules_listed" .}}{{end}}
+{{define "rule_unknown"}}没有做：你没有正好是这个事件和地方的规则。你的规则用 list 看；本来就有的去不掉，要设一条自己的。{{end}}
+{{define "rule_no_event"}}没有做：没有「{{plain .Room.Name}}」这种事件。{{end}}
+{{define "rule_no_place"}}没有做：你不在这个 id 的聊天室{{if .Outside}}或私聊{{end}}里。place 可以是 main、rooms、{{if .Outside}}private、{{end}}here、一个 id，或者 null，不限地方。{{end}}
+{{define "rule_no_wake"}}没有设：wake 只能是 now、quiet 或 never。{{end}}
+{{define "rule_no_quiet"}}没有设：quiet 要写 quiet_seconds，1 到 {{.Room.Max}}。{{end}}
+{{define "nap_no_minutes"}}没有改：minutes 要在 {{minNap}} 到 {{maxNap}} 之间，或者写 0，不再小憩。{{end}}
+{{define "rule_what"}}没有做：action 只能是 list、set、delete 或 nap。{{end}}
+
+{{define "await"}}等你在的聊天室里发生一件事，不用反复去看。到时候在设它的地方唤醒你，给你看写下的话和结果；那是聊天室而已经归档，或者你不在里面了，就在主对话。set 要写 condition 和 text；list 列出在等的；cancel 要写 number。{{end}}
+{{define "await_action"}}做什么。{{end}}
+{{define "await_room"}}set 用：list_rooms 给出的 id{{if .InRoom}}；null 是这里{{end}}。{{end}}
+{{define "await_condition"}}set 用：{{if .KnowsCoding}}stopped，那里的 Coding Agent 做完、出错、被叫停，或者在等{{template "user" .}}批准；你自己交给它的一轮结束时，本来就会唤醒你。或者 {{end}}quiet，除你以外 quiet_minutes 分钟没有人在那里说话。{{end}}
+{{define "await_quiet_minutes"}}quiet 用：1 到 {{maxStill}}。{{end}}
+{{define "await_every"}}set 用：true 每次都等，直到取消；null 只等一次。{{end}}
+{{define "await_max_minutes"}}set 用：最多等多少分钟，到了也告诉你，不超过 {{maxAwaited}}；null 是一直等。{{end}}
+{{define "await_text"}}set 用：到时候做什么，为什么。那时你不一定记得现在的对话。最多 {{maxAwaitText}} 字。{{end}}
+{{define "await_number"}}cancel 用：编号。{{end}}
+{{define "await_one"}}{{.Number}}：聊天室「{{plain .Room.Topic}}」（{{.Room.ID}}），{{if .Quiet}}别人有{{template "in_time" (duration .Quiet)}}没有说话{{else}}Coding Agent 停下{{end}}{{if .Every}}，每次都等{{end}}{{end}}
+{{define "await_set"}}{{with index .Room.Awaits 0}}开始等了。{{template "await_one" .}}{{if not .Until.IsZero}}，最晚等到 {{$.Time .Until $.Room.Zone}}{{end}}。{{end}}{{end}}
+{{define "awaits_listed"}}{{if .Room.Awaits}}你在等：{{range .Room.Awaits}}
+- {{template "await_one" .}}{{if not .Until.IsZero}}，最晚等到 {{$.Time .Until $.Room.Zone}}{{end}}。你写的是：{{indent .Text}}{{end}}{{else}}你没有在等什么。{{end}}{{end}}
+{{define "await_cancelled"}}取消了，{{.Room.Number}} 不再等。{{end}}
+{{define "await_unknown"}}没有做：你没有在等 {{.Room.Number}}。用 list 看你在等什么。{{end}}
+{{define "await_what"}}没有做：action 只能是 set、list 或 cancel。{{end}}
+{{define "await_no_room"}}没有设：只能等聊天室里的事。写聊天室的 id，list_rooms 会给出。{{end}}
+{{define "await_archived"}}没有设：聊天室「{{plain .Room.Room.Topic}}」已经归档。{{end}}
+{{define "await_no_coding"}}没有设：聊天室「{{plain .Room.Room.Topic}}」里没有能做事的 Coding Agent。{{end}}
+{{define "await_no_condition"}}没有设：condition 只能是 stopped 或 quiet。{{end}}
+{{define "await_no_quiet"}}没有设：quiet 要写 quiet_minutes，1 到 {{.Room.Max}}。{{end}}
+{{define "await_no_within"}}没有设：max_minutes 可以是 1 到 {{.Room.Max}}，或者 null。{{end}}
+{{define "await_no_text"}}没有设：text 是空的，到时候你会不知道要做什么。{{end}}
+{{define "await_text_long"}}没有设：text 有 {{.Room.Size}} 字，最多 {{.Room.Max}} 字。{{end}}
+{{define "await_full"}}没有设：你已经在等 {{.Room.Max}} 件事了，最多就是这些。先取消用不上的。{{end}}
+{{define "await_due"}}{{with .Await}}[{{$.When}}，等待 {{.Number}}，你自己在 {{$.Time .SetAt $.Zone}} 设的{{if .Room}}，在聊天室「{{plain .Room}}」里；那里已经归档，或者你已经不在里面了{{end}}。{{if $.InRoom}}这里的别人看不到{{else}}不是{{template "user" $}}说的话{{end}}]
+[聊天室「{{plain .Topic}}」（{{.ID}}）：{{if eq .How "expired"}}到了你定的时间，事情没有发生。不再等了。{{else if .QuietMS}}别人已经有{{template "in_time" (duration $.Still)}}没有说话。{{else}}Coding Agent {{if eq .How "done"}}做完了这一轮{{else if eq .How "stopped"}}被叫停了{{else if eq .How "asks"}}在等{{template "user" $}}批准一件事，只有{{template "user" $}}能批准{{else if eq .How "unbegun"}}没能开始{{else}}这一轮失败了{{end}}。{{end}}]
+{{- if .Every}}
+[接着等下一次。用不上了就取消它。]
+{{- end}}
+{{quote .Text}}
+{{- if .Last}}
+
+[{{if .QuietMS}}那里最后一句是{{if .By}} {{.By}} {{else}}{{template "user" $}}{{end}}说的{{else if eq .How "asks"}}它要做的事{{else}}它最后说的话{{end}}{{if .Cut}}，后面还有{{if ne .How "asks"}}，用 room_history 看完整的{{end}}{{end}}：]
+{{quote .Last}}
+{{- end}}{{end}}{{end}}
 
 {{define "reminder"}}给自己设提醒。到点会唤醒你，给你看当时写下的话；那时做什么、要不要说话，由你那时决定。答应了以后要做的事、你自己想到时候做的事，都要设：别的都不会为它唤醒你。在哪里设的，到点就回到哪里；要是那是聊天室，到时候已经归档，或者你已经不在里面，就回到主对话。set 要写 time 和 text；list 列出所有还没到的，不管在哪里设的；cancel 要写 number。想改，就取消了重新设。{{end}}
 {{define "reminder_action"}}要做什么。{{end}}
@@ -590,7 +657,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "history_cut"}}{{if .Page.Cut}}以「…」结尾的太长，没有显示完。{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
 {{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（悄悄话）{{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if .Quote}}：{{template "quoted" .Quote}}
-{{else}}：{{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}，没有留下最后的话 [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}：{{.Text}}{{else if eq .Kind "command"}}（你在 Space「{{plain .Command.Space}}」里的命令 {{.Command.ID}} {{if eq .Command.State "gone"}}没有下文了{{else}}有了结果{{end}}：{{.Command.Command}}）{{else if eq .Kind "reminder"}}（你的提醒到点：{{.Text}}）{{else}}（{{template "change" .}}）{{end}}{{end}}{{end}}
+{{else}}：{{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}，没有留下最后的话 [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}：{{.Text}}{{else if eq .Kind "command"}}（你在 Space「{{plain .Command.Space}}」里的命令 {{.Command.ID}} {{if eq .Command.State "gone"}}没有下文了{{else}}有了结果{{end}}：{{.Command.Command}}）{{else if eq .Kind "reminder"}}（你的提醒到点：{{.Text}}）{{else if eq .Kind "await"}}（你在聊天室「{{plain .Topic}}」等的事有了结果：{{.Text}}）{{else}}（{{template "change" .}}）{{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}这些是你不在的时候聊天室里说的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}这里是最近的，更早的用 room_history 读，before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
 {{define "pass_on"}}给你在的一个聊天室{{if .Outside}}，或者你的一个私聊{{end}}里的自己传一句话：一个决定、一个答复，或者在那里该知道的事。你会在那里醒来看到它。{{template "user" .}}在那里看得到，别的 Agent{{if .Outside}} 和私聊的对方{{end}}看不到。{{end}}
