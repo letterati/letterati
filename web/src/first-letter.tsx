@@ -5,7 +5,6 @@ import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowLeft, Settings, Undo2, UserRound } from "lucide-react"
 import {
-  Fragment,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -25,14 +24,14 @@ import { Files } from "@/files"
 import { date, type Sheet, Written } from "@/letter"
 import { api, write } from "@/lib/agents"
 import { type Draft, isBlank, pen, useDraft } from "@/lib/draft"
-import { keptOf } from "@/lib/files"
+import { type Kept, keptOf } from "@/lib/files"
 import { locale, touch } from "@/lib/look"
 import { explain, type Reason, reason } from "@/lib/models"
 import { isMade, useSpaces } from "@/lib/spaces"
 import { say, useTalk, zone } from "@/lib/talk"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
-import { ReadToHere } from "@/read"
+import { useSeen } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
 
 /** An agent is woken by a letter, whose form already asks for all that is
@@ -127,19 +126,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
               className="mt-9 grid max-w-[min(34em,100%)] justify-items-center gap-8 text-center text-[20px] max-md:mt-7 max-md:text-[18px]"
             >
               {said.length > 0 && (
-                <div className="message relative grid gap-4 text-[1em]! leading-[1.7]! text-balance break-words whitespace-pre-line">
-                  {said.map(({ key, text, files }) => (
-                    <Fragment key={key}>
-                      {text && <p>{text}</p>}
-                      {files.length > 0 && (
-                        <div className="justify-self-center text-left">
-                          <Files files={files} />
-                        </div>
-                      )}
-                    </Fragment>
-                  ))}
-                  <ReadToHere id={agent.mainConversationId} unread={agent.unread} />
-                </div>
+                <Words said={said} id={agent.mainConversationId} unread={agent.unread} />
               )}
               {trouble && (
                 <div className="grid gap-3">
@@ -164,6 +151,36 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
         </>
       )}
     </Page>
+  )
+}
+
+interface Spoken {
+  /** Its event. */
+  key: string
+  text: string
+  files: Kept[]
+}
+
+/** What it said until the user answers. */
+function Words({ said, id, unread }: { said: Spoken[]; id: string; unread: number }) {
+  const box = useRef<HTMLDivElement>(null)
+  useSeen(box, id, unread)
+  return (
+    <div
+      ref={box}
+      className="message grid gap-4 text-[1em]! leading-[1.7]! text-balance break-words whitespace-pre-line"
+    >
+      {said.map(({ key, text, files }) => (
+        <div key={key} data-news={key} className="grid gap-4">
+          {text && <p>{text}</p>}
+          {files.length > 0 && (
+            <div className="justify-self-center text-left">
+              <Files files={files} />
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
   )
 }
 

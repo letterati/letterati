@@ -84,8 +84,3 @@ export async function speakTo(roomId: string, memberId: string) {
     switching.set(others)
   }
 }
-
-/** Shows a room's words as read before the core has said so: they were never
- * news on this page. */
-export const showRoomRead = (id: string) =>
-  rooms.set(rooms.get()?.map((r) => (r.id === id ? { ...r, unread: 0 } : r)))

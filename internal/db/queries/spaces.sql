@@ -1,6 +1,21 @@
 -- name: ListSpaces :many
 SELECT * FROM spaces ORDER BY created_at, id;
 
+-- name: ListConnectors :many
+-- What holds in each Space, chosen or not.
+SELECT id, coding_connectors(id, 'codex')::text AS codex, coding_connectors(id, 'claude')::text AS claude FROM spaces;
+
+-- name: SetConnectors :execrows
+UPDATE spaces SET
+    codex_connectors = CASE WHEN @vendor::text = 'codex' THEN @connectors::text ELSE codex_connectors END,
+    claude_connectors = CASE WHEN @vendor = 'claude' THEN @connectors ELSE claude_connectors END
+WHERE id = @id;
+
+-- name: ForgetConnectors :exec
+-- What the user chose for a machine of their own is not for one that an agent has to
+-- itself.
+UPDATE spaces SET codex_connectors = NULL, claude_connectors = NULL WHERE id = @id;
+
 -- name: GetSpace :one
 SELECT * FROM spaces WHERE id = @id;
 

@@ -1,5 +1,6 @@
 // Package presence knows whether the user is at a page of the Web UI, and has
-// one page make a sound when there is something new for them.
+// one page make a sound when an agent spoke to them, or a coding agent is done or
+// needs them.
 //
 // A page tells of itself every few seconds while it can be seen. All of it is
 // kept in memory: it is only true for some seconds anyway, and after a start of
@@ -46,14 +47,16 @@ type Report struct {
 	// long ago the last time was. With 0 uses it means nothing.
 	Uses int64
 	Idle time.Duration
-	// Reading is the conversation that the user has the end of before them, in the
-	// window they are at; Nil when there is none.
-	Reading uuid.UUID
+	// Focused says that the window it is in has the focus.
+	Focused bool
+	// InAdministration says that it is a page of the administration, where nobody sees
+	// what agents say.
+	InAdministration bool
 	// Open is the conversation the page shows, whatever the user does; Nil when it
 	// shows none.
 	Open uuid.UUID
-	// Sounds says that the page may make a sound, and can.
-	Sounds bool
+	// MessageSounds says that the page may make the sound of a new message, and can.
+	MessageSounds bool
 }
 
 type page struct {
@@ -81,8 +84,9 @@ type Service struct {
 	// elsewhere is when the user last spoke on a messaging platform.
 	elsewhere time.Time
 	sound     Sound
-	// sounded is when the last sound was made.
+	// sounded is when the last sound of a message was made.
 	sounded time.Time
+	coding  codingSounds
 }
 
 // New returns a service that knows of no page yet.
@@ -128,8 +132,9 @@ func (s *Service) Elsewhere(at time.Time) {
 	}
 }
 
-// Present reports whether the user is at any page now: they can see it, and did
-// something there not long ago, and later than they spoke elsewhere.
+// Present reports whether the user is at any page now where they talk with agents:
+// they can see it, and did something there not long ago, and later than they spoke
+// elsewhere.
 func (s *Service) Present() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -140,7 +145,7 @@ func (s *Service) present() []page {
 	now := s.Clock.Now()
 	var out []page
 	for _, p := range s.pages {
-		if p.Visible && now.Sub(p.at) < lease && p.used.After(s.elsewhere) && now.Sub(p.used) < inUse {
+		if p.Visible && !p.InAdministration && now.Sub(p.at) < lease && p.used.After(s.elsewhere) && now.Sub(p.used) < inUse {
 			out = append(out, p)
 		}
 	}
