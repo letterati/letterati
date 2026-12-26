@@ -134,6 +134,9 @@ func (s *Service) follow(ctx context.Context, log *slog.Logger, r dbq.ImAccount,
 			if a.Outcome == Sent {
 				n, err := f.given(ctx, q, wants)
 				s.wrote(ctx, log, f.what, n, err) // which rings, so that it is seen to be so
+				if err == nil && n > 0 {
+					tried = "" // that is over: should it be wanted again, it is not one more try
+				}
 			} else {
 				log.Warn("a messaging account could not be changed", "what", f.what, "said", a.Detail)
 			}
