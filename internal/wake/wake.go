@@ -67,6 +67,9 @@ type wake struct {
 	// reminded says that the agent was told once in this wake that somebody
 	// waits for its answer.
 	reminded bool
+	// lastBut says that after the call that is at work now the agent may only say
+	// something once more by itself.
+	lastBut bool
 	// looked says that the core has looked after the agent's Skills in this wake, or
 	// tried to on a machine that was there.
 	looked bool
@@ -145,7 +148,9 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		if cuts == maxCuts {
 			w.r.Notices.Post(w.ctx, notices.Notice{Kind: notices.Defect, Agent: w.agent.ID, Details: notices.Details{What: notices.Cut, Provider: s.Provider}})
 		}
+		before := onlySaid(w.items)
 		for i, c := range s.Calls {
+			w.lastBut = saysOnly(s) && before+i+1 == mostSaid-1
 			if err := w.act(step, i, c); err != nil {
 				return w.toolFailed(c.Name, err)
 			}
@@ -463,9 +468,75 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 }
 
 // unanswered reports whether something came after the last step, which the
-// model has not seen.
+// model has not seen. What came of the last of mostSaid is nothing to it.
 func unanswered(items []timeline.Entry) bool {
-	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep
+	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep && onlySaid(items) < mostSaid
+}
+
+// mostSaid is how often in a row an agent may call say and do nothing else, with nothing
+// new having come. Some models say the same over and over in other words, or call say
+// without a word, though they are told to end. The last call is carried out like any
+// other, and the wake is over then. What an agent does besides has no limit.
+const mostSaid = 3
+
+// onlySaid is how often in a row that was. One call is one, however many messages it
+// says. A call that was refused does not count, since it is to be made again, unless it
+// had no words or those of one before.
+func onlySaid(items []timeline.Entry) (n int) {
+	from := len(items)
+	for from > 0 {
+		it := items[from-1]
+		if it.Kind != timeline.KindResult && it.Kind != timeline.KindSaid && (it.Kind != timeline.KindStep || !onlySays(it)) {
+			break
+		}
+		from--
+	}
+	var said []string
+	var step timeline.Step
+	for _, it := range items[from:] {
+		switch it.Kind {
+		case timeline.KindStep:
+			step = timeline.Step{}
+			_ = it.Decode(&step) // onlySays has done so
+		case timeline.KindResult:
+			var r timeline.Result
+			i := -1
+			if it.Decode(&r) == nil {
+				i = slices.IndexFunc(step.Calls, func(c llm.ToolCall) bool { return c.ID == r.CallID })
+			}
+			if i < 0 {
+				continue
+			}
+			words := sayWords(step.Calls[i])
+			if !r.Error || words == "" || slices.Contains(said, words) {
+				said = append(said, words)
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// onlySays reports whether all that a step did was to call say.
+func onlySays(it timeline.Entry) bool {
+	var s timeline.Step
+	return it.Decode(&s) == nil && saysOnly(s)
+}
+
+func saysOnly(s timeline.Step) bool {
+	return len(s.Calls) > 0 && !slices.ContainsFunc(s.Calls, func(c llm.ToolCall) bool { return c.Name != toolSay })
+}
+
+// sayWords is what a call of say was to say, with its files; empty for nothing at all.
+func sayWords(c llm.ToolCall) string {
+	var args struct {
+		Text  texts    `json:"text"`
+		Files []string `json:"files"`
+	}
+	if c.Raw != "" || json.Unmarshal(c.Args, &args) != nil {
+		return "\x00" // nobody can tell
+	}
+	return strings.TrimSpace(events.Clean(strings.Join(args.Text, "\n")) + "\n" + strings.Join(args.Files, "\n"))
 }
 
 // answer is what a model said, and how it was asked.

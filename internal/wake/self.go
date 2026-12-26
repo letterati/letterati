@@ -142,13 +142,18 @@ func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string
 	case err != nil:
 		return "", false, err
 	}
+	changed := w.voice.Say("self_changed")
+	if edit.Restored > 0 {
+		// It may have meant another one, and would otherwise take this for that.
+		changed = w.voice.Restored(prompt.Version{Number: earlier.Version, When: w.voice.Time(earlier.At, w.zone), BySelf: earlier.BySelf, Began: rooms.Plain(earlier.About, mostDiffers)})
+	}
 	stale := to.Name != w.agent.Name && w.agent.Handle == "" && len(w.voice.Spaces) > 0
 	w.agent.Name, w.agent.About, w.agent.UserName = to.Name, to.About, to.UserName
 	w.agent.Version++
 	if stale {
-		return w.voice.Say("self_changed") + "\n" + w.voice.Say("programs_stale"), true, nil
+		return changed + "\n" + w.voice.Say("programs_stale"), true, nil
 	}
-	return w.voice.Say("self_changed"), true, nil
+	return changed, true, nil
 }
 
 // known is what an inbox has but for what the user has changed about the agent

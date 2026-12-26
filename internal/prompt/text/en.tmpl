@@ -286,7 +286,9 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{- else}}Said, on the web only: you have no bot on {{template "platform" .Platform}} any more.
 {{- end}}{{end}} {{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "say_again"}}Not said again: you have just said exactly this, and {{template "user" .}} can see it. When there is nothing else to do, just end, without a word.{{end}}
-{{define "say_empty"}}Nothing was said: text is empty or too long.{{end}}
+{{define "say_empty"}}Nothing was said: text is empty. When there is nothing else to do, just end, without a word and without a call.{{end}}
+{{define "say_last"}}That was the second time in a row. After a third with nothing else done in between, this wake is over. What else there is to do, do first.{{end}}
+{{define "say_long"}}Nothing was said: text is too long.{{end}}
 
 {{define "view_picture"}}Look again at a picture that was sent in a conversation you are in, once it has gone out of your sight. You find its number with search_past or room_history.{{end}}
 {{define "view_picture_number"}}The number of the file.{{end}}
@@ -308,11 +310,15 @@ The words on who you are change by old_text and new_text, as with edit_memory.{{
 {{define "change_self_new_text"}}What takes its place, or what to add; null when the words stay.{{end}}
 {{define "change_self_restore"}}The version to go back to, with all three; 0 only to see which there are and how they differ from now; null otherwise.{{end}}
 {{define "self_no_version"}}Nothing changed: there is no such version. With 0 for restore you see which there are.{{end}}
+{{define "version_by"}}{{with index .Versions 0}}{{if eq .Number 1}}from the letter you first met with{{else if .BySelf}}by yourself{{else}}by {{template "user" $}}{{end}}{{end}}{{end}}
 {{define "self_versions"}}What you have been, the newest first. After each stands what has changed from then until now.{{with .Most}} There are {{.}} older ones, which you can go back to as well.{{end}}{{range .Versions}}
 
-Version {{.Number}}, {{.When}}, {{if eq .Number 1}}from the letter you first met with{{else if .BySelf}}by yourself{{else}}by {{template "user" $}}{{end}}{{with .Restored}}, going back to version {{.}}{{end}}{{if .Same}}: as you are now.{{else}}:{{template "differs" ($.Differs .Since)}}{{with .Began}}
+Version {{.Number}}, {{.When}}, {{template "version_by" ($.By .)}}{{with .Restored}}, going back to version {{.}}{{end}}{{if .Same}}: as you are now.{{else}}:{{template "differs" ($.Differs .Since)}}{{with .Began}}
   Then they began: {{indent .}}{{end}}{{end}}{{end}}{{end}}
 {{define "self_changed"}}Written down. It counts from your next wake: until you rest, you see yourself above as you were.{{end}}
+{{define "self_restored"}}{{with index .Versions 0}}You went back to version {{.Number}}, {{.When}}, {{template "version_by" ($.By .)}}.{{with .Began}} The words on who you are begin:
+  {{indent .}}
+{{else}} {{end}}{{end}}{{template "self_changed" .}}{{end}}
 {{define "self_same"}}Nothing changed: that is how it is already.{{end}}
 {{define "self_invalid"}}Nothing changed: a name has to fit on one line and may have {{maxName}} characters.{{end}}
 {{define "self_taken"}}Nothing changed: another agent is called that already. Take another name.{{end}}

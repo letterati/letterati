@@ -286,7 +286,9 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- else}}已经说了，只在网页上：你在 {{template "platform" .Platform}} 上已经没有 bot 了。
 {{- end}}{{end}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_again"}}没有再说：这句话你刚才已经说了，{{template "user" .}}看得到。没有别的事就直接结束，什么也不写。{{end}}
-{{define "say_empty"}}什么都没有说：text 是空的，或者太长。{{end}}
+{{define "say_empty"}}什么都没有说：text 是空的。没有别的事就直接结束，什么也不写，也不调用工具。{{end}}
+{{define "say_last"}}你已经连着说了两次。中间不做别的、再说一次，这次醒来就到此结束。还有别的事要做，先做。{{end}}
+{{define "say_long"}}什么都没有说：text 太长。{{end}}
 
 {{define "view_picture"}}你在的对话里发过的图片，不在眼前了，用它再看一次。编号用 search_past 或 room_history 找。{{end}}
 {{define "view_picture_number"}}文件的编号。{{end}}
@@ -308,11 +310,15 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "change_self_new_text"}}换成的，或者要加的内容；不改这段话写 null。{{end}}
 {{define "change_self_restore"}}换回第几版，三样一起换；0 是只看有哪些版本、和现在差在哪里；不换写 null。{{end}}
 {{define "self_no_version"}}没有改动：没有这一版。restore 写 0，看有哪些。{{end}}
+{{define "version_by"}}{{with index .Versions 0}}{{if eq .Number 1}}初次相遇的信带来的{{else if .BySelf}}你自己改的{{else}}{{template "user" $}}改的{{end}}{{end}}{{end}}
 {{define "self_versions"}}你有过的版本，新的在前，每一版后面是从那时到现在变了什么。{{with .Most}}更早的还有 {{.}} 版，也能换回。{{end}}{{range .Versions}}
 
-第 {{.Number}} 版，{{.When}}，{{if eq .Number 1}}初次相遇的信带来的{{else if .BySelf}}你自己改的{{else}}{{template "user" $}}改的{{end}}{{with .Restored}}，换回了第 {{.}} 版{{end}}{{if .Same}}：和现在一样。{{else}}：{{template "differs" ($.Differs .Since)}}{{with .Began}}
+第 {{.Number}} 版，{{.When}}，{{template "version_by" ($.By .)}}{{with .Restored}}，换回了第 {{.}} 版{{end}}{{if .Same}}：和现在一样。{{else}}：{{template "differs" ($.Differs .Since)}}{{with .Began}}
   那时的开头是：{{indent .}}{{end}}{{end}}{{end}}{{end}}
 {{define "self_changed"}}改好了，从你下次醒来起算数。歇下来之前，你在上面看到的还是原来的样子。{{end}}
+{{define "self_restored"}}{{with index .Versions 0}}换回了第 {{.Number}} 版，{{.When}}，{{template "version_by" ($.By .)}}。{{with .Began}}「你是谁」的开头是：
+  {{indent .}}
+{{end}}{{end}}{{template "self_changed" .}}{{end}}
 {{define "self_same"}}没有改动：现在就是这样。{{end}}
 {{define "self_invalid"}}没有改动：名字和称呼只能有一行，最多 {{maxName}} 字。{{end}}
 {{define "self_taken"}}没有改动：已经有别的 Agent 这样叫了，请换一个名字。{{end}}
