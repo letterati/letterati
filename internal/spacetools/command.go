@@ -3,11 +3,13 @@ package spacetools
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/space"
 )
@@ -44,13 +46,17 @@ func (t *Tools) run(ctx context.Context, c Call, a args) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	by, err := t.caller(ctx, c)
+	if err != nil {
+		return Result{}, err
+	}
 	id := processID(c.ID)
 	on := &command{id, h.id, h.name, line(a.Command, maxCommand), c.Member}
 
 	starting, started := within(ctx, answerWithin)
 	defer started()
 	err = h.start(starting, c, a, space.Command{
-		ID: id, Command: a.Command, Directory: a.Directory, InitialInput: []byte(a.Input), KeepInput: a.KeepInput,
+		ID: id, Command: a.Command, Directory: a.Directory, InitialInput: []byte(a.Input), KeepInput: a.KeepInput, Caller: by,
 		Timeout: time.Duration(min(a.Timeout, int64(longest/time.Second))) * time.Second,
 	})
 	if errors.Is(err, space.ErrUncertain) && ctx.Err() == nil {
@@ -100,6 +106,19 @@ func (t *Tools) run(ctx context.Context, c Call, a args) (Result, error) {
 		}
 	}
 	return res, ctx.Err()
+}
+
+// caller is what the command finds in its environment, and with it `letterati`.
+func (t *Tools) caller(ctx context.Context, c Call) (*space.Caller, error) {
+	one, err := dbq.New(t.Pool).GetAgentOfMember(ctx, c.Member)
+	if err != nil {
+		return nil, fmt.Errorf("for whom a command runs: %w", err)
+	}
+	by := &space.Caller{Agent: one.Person.Name, Conversation: one.ConversationID, Language: one.Agent.Language}
+	if one.Agent.Handle != nil {
+		by.Agent = *one.Agent.Handle
+	}
+	return by, nil
 }
 
 // ended is the result of a command that is over.

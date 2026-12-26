@@ -246,6 +246,8 @@ type words struct {
 	IM        events.IM
 	Platforms []im.Platform
 	Route     im.Route
+	// Program is what a program told the agent.
+	Program events.Program
 	// Rebuilt is the Space that is a new container.
 	Rebuilt events.Rebuilt
 	// Changed is what the user changed about the agent.
@@ -322,6 +324,10 @@ func (v Voice) NotThere(r im.Route, number int64) string {
 func (v Voice) Space(r spacetools.Result) string {
 	return v.write(r.Say, words{Space: r, Command: r.Command, Files: r.Files})
 }
+
+// Asked tells whoever called `letterati` in a Space why nothing was done. said is
+// the part of what they said that this is about.
+func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
 
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
@@ -555,6 +561,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			w.There = v.Time(e.At, w.Due.Zone)
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("reminder_due", w)}, nil
+	}
+	if e.Kind == events.KindProgram {
+		if err := e.Decode(&w.Program); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("program", w)}, nil
 	}
 	if e.Kind == events.KindIM {
 		if err := e.Decode(&w.IM); err != nil {

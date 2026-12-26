@@ -590,6 +590,15 @@ func Reminded(ctx context.Context, tx pgx.Tx, member uuid.UUID, r events.Reminde
 	})
 }
 
+// FromProgram tells an agent what a program said that it started as a member, as
+// Reminded does of a reminder.
+func FromProgram(ctx context.Context, tx pgx.Tx, member uuid.UUID, request string, p events.Program, at, now time.Time) error {
+	return alone(ctx, tx, member, true, false, now, func(_ uuid.UUID, room string) events.New {
+		p.Room = room
+		return events.New{RequestID: request, Kind: events.KindProgram, Payload: p, At: at}
+	})
+}
+
 // About tells an agent of its messaging accounts, in its main conversation. It
 // is no reason to wake.
 func About(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, m events.IM, now time.Time) error {
@@ -604,10 +613,11 @@ func Rebuilt(ctx context.Context, tx pgx.Tx, agent uuid.UUID, machine, space str
 	})
 }
 
-// Changed tells an agent what the user has changed about it, as About does.
-func Changed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, c events.Changed, now time.Time) error {
+// Changed tells an agent what the user has changed about it, as About does. change is
+// like no other of that agent.
+func Changed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, c events.Changed, now time.Time) error {
 	return note(ctx, tx, agent, events.New{
-		RequestID: fmt.Sprintf("changed:%s:%d", agent, c.Version), Kind: events.KindChanged, Payload: c, At: now,
+		RequestID: "changed:" + agent.String() + ":" + change, Kind: events.KindChanged, Payload: c, At: now,
 	})
 }
 
@@ -711,7 +721,7 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error
 	}
 	var due time.Time
 	for _, r := range reasons {
-		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand || r.Kind == events.KindReminder {
+		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand || r.Kind == events.KindReminder || r.Kind == events.KindProgram {
 			return nil // it has a time of its own already
 		}
 		if r.ByExternal {
@@ -767,9 +777,10 @@ type Person struct {
 	User bool
 	// Coding means a coding agent, which is no person: People does not have it.
 	Coding bool
-	// Name is what an agent calls them. No two have the same.
-	Name  string
-	About string
+	// Name is what an agent calls them. No two have the same. Handle is what else an
+	// agent can be called by; it may be empty.
+	Name, Handle string
+	About        string
 	// Directory is where a coding agent works, and Space where that is, if the
 	// one that asks has it too. Only Call.Here says so.
 	Directory, Space string
@@ -805,7 +816,7 @@ func People(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error
 	taken = append(taken, self)
 	var out []Person
 	for _, r := range rows {
-		p := Person{ID: r.ID, User: r.Kind == "user", Name: Plain(r.Name, maxShown), About: Plain(r.About, maxAbout), Dormant: r.Dormant, Parted: r.Parted}
+		p := Person{ID: r.ID, User: r.Kind == "user", Name: Plain(r.Name, maxShown), Handle: r.Handle, About: Plain(r.About, maxAbout), Dormant: r.Dormant, Parted: r.Parted}
 		if p.User {
 			p.Name = Plain(user, maxShown)
 		} else if !r.Awake {
@@ -843,7 +854,7 @@ func (p place) people(ctx context.Context, q dbq.DBTX, user, self string) ([]Per
 func Find(people []Person, name string) *Person {
 	name = strings.TrimPrefix(Plain(name, maxShown+10), "@")
 	for i := range people {
-		if strings.EqualFold(people[i].Name, name) {
+		if strings.EqualFold(people[i].Name, name) || people[i].Handle != "" && strings.EqualFold(people[i].Handle, name) {
 			return &people[i]
 		}
 	}

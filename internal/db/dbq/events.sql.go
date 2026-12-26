@@ -30,6 +30,19 @@ func (q *Queries) BringWake(ctx context.Context, arg BringWakeParams) error {
 	return err
 }
 
+const countUnheardPrograms = `-- name: CountUnheardPrograms :one
+SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id JOIN members m ON m.id = d.member_id
+WHERE m.person_id = $1::uuid AND d.state = 'pending' AND e.kind = 'program'
+`
+
+// How much programs told an agent that it has not seen, wherever it is.
+func (q *Queries) CountUnheardPrograms(ctx context.Context, personID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnheardPrograms, personID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const delayWake = `-- name: DelayWake :exec
 UPDATE wakes SET due_at = $1, since = $2 WHERE member_id = $3
 `
@@ -81,7 +94,7 @@ func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) erro
 const eventsAfter = `-- name: EventsAfter :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
+WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id
 LIMIT $2
 `
@@ -100,7 +113,7 @@ type EventsAfterRow struct {
 
 // With who wrote each, a person or a coding agent. This and the next are what
 // the user is shown: how an agent's command ended, and what it reminded itself
-// of or was told of its messaging accounts, its Spaces, itself, a goodbye and who
+// of, heard from a program or was told of its messaging accounts, its Spaces, itself, a goodbye and who
 // may talk with it, is for that agent alone, and a coding agent's turn is shown by itself.
 func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]EventsAfterRow, error) {
 	rows, err := q.db.Query(ctx, eventsAfter, arg.After, arg.Most)
@@ -137,7 +150,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 const eventsBefore = `-- name: EventsBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
+WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id DESC
 LIMIT $3
 `
@@ -343,7 +356,7 @@ SELECT m.id AS member_id, heard.id AS heard_id, last.occurred_at AS since
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im', 'rebuilt', 'named', 'changed', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'im', 'rebuilt', 'named', 'changed', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind <> 'named' ORDER BY e.id DESC LIMIT 1
@@ -597,7 +610,7 @@ SELECT DISTINCT d.member_id, $1::timestamptz, $2::timestamptz
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 JOIN members m ON m.id = d.member_id
-WHERE m.conversation_id = $3 AND m.left_at IS NULL AND e.kind IN ('command', 'reminder') AND d.state = 'pending' AND d.wakes
+WHERE m.conversation_id = $3 AND m.left_at IS NULL AND e.kind IN ('command', 'reminder', 'program') AND d.state = 'pending' AND d.wakes
 ON CONFLICT DO NOTHING
 `
 
@@ -607,7 +620,7 @@ type WakeForHeldParams struct {
 	ConversationID uuid.UUID
 }
 
-// Whoever a command's end or a reminder has waited for in a conversation that
+// Whoever a command's end, a reminder or a program has waited for in a conversation that
 // was stopped wakes now that it goes on, unless it does so for something else.
 func (q *Queries) WakeForHeld(ctx context.Context, arg WakeForHeldParams) error {
 	_, err := q.db.Exec(ctx, wakeForHeld, arg.DueAt, arg.Now, arg.ConversationID)

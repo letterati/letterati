@@ -1,6 +1,7 @@
 package rpcapi_test
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -206,8 +207,9 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	}
 	own := &letterativ1.ChosenModel{Provider: "openai", Model: "m-1", Effort: proto.String("low")}
 	first, second := uuid.NewString(), uuid.NewString()
+	names := map[string]string{first: "Ferney", second: "Vera"}
 	write := func(id string, model *letterativ1.ChosenModel) error {
-		_, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en", Model: model}))
+		_, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: cmp.Or(names[id], "ferney"), Text: "Hello."}, Language: "en", Model: model}))
 		return err
 	}
 	if err := write("nobody", nil); connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -220,6 +222,9 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 		if err := write(id, model); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := write(uuid.NewString(), nil); connect.CodeOf(err) != connect.CodeAlreadyExists {
+		t.Errorf("another one who is called so: %v", err)
 	}
 	watched := c.watch(t, h)
 	see := func(what string, true func(a, b *letterativ1.Agent) bool) {
@@ -327,6 +332,26 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	} else if last := said.Msg.GetEvents()[len(said.Msg.GetEvents())-1]; last.GetNamed().GetFrom() != "Ferney" || last.GetNamed().GetTo() != "Voltaire" || last.GetAgentId() != "" {
 		t.Errorf("the page hears %v", last)
 	}
+
+	if code := change(first, "vera", 2); code != connect.CodeAlreadyExists {
+		t.Errorf("another's name: %v", code)
+	}
+	handle := func(id, handle string) connect.Code {
+		_, err := people.Change(ctx, connect.NewRequest(&letterativ1.ChangeRequest{AgentId: id, Name: "Voltaire", About: "Dry wit.", UserName: "Wren", Version: 2, Handle: &handle}))
+		if err == nil {
+			return 0
+		}
+		return connect.CodeOf(err)
+	}
+	if a, b, c, d, e := handle("nobody", "a"), handle(second, "a"), handle(first, "a b"), handle(first, "new"), handle(first, "vera"); a != connect.CodeInvalidArgument || b != connect.CodeFailedPrecondition || c != connect.CodeInvalidArgument || d != connect.CodeOutOfRange || e != connect.CodeAlreadyExists {
+		t.Errorf("a handle for nobody %v, asleep %v, of two words %v, reserved %v, another's name %v", a, b, c, d, e)
+	}
+	if code := handle(first, "volt"); code != 0 {
+		t.Errorf("a handle: %v", code)
+	}
+	see("a handle", func(a, b *letterativ1.Agent) bool {
+		return a.GetHandle() == "volt" && b.GetHandle() == "" && a.GetVersion() == 2
+	})
 
 	pause := func(id string) connect.Code {
 		_, err := people.Pause(ctx, connect.NewRequest(&letterativ1.PauseRequest{AgentId: id}))

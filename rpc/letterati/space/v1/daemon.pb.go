@@ -201,7 +201,7 @@ func (x Change_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Change_Kind.Descriptor instead.
 func (Change_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{36, 0}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{42, 0}
 }
 
 type GetStatusRequest struct {
@@ -497,7 +497,10 @@ type StartProcessRequest struct {
 	Timeout *durationpb.Duration `protobuf:"bytes,6,opt,name=timeout,proto3" json:"timeout,omitempty"`
 	// Kept beside the command for `letterati-spaced mcp`, readable only to the
 	// user: internal/space/daemon.Tools as JSON.
-	Tools         []byte `protobuf:"bytes,7,opt,name=tools,proto3" json:"tools,omitempty"`
+	Tools []byte `protobuf:"bytes,7,opt,name=tools,proto3" json:"tools,omitempty"`
+	// Set for a command that an agent runs, and for no other: it finds
+	// `letterati` first on its PATH, and what this says in its environment.
+	Caller        *Caller `protobuf:"bytes,8,opt,name=caller,proto3" json:"caller,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -581,6 +584,77 @@ func (x *StartProcessRequest) GetTools() []byte {
 	return nil
 }
 
+func (x *StartProcessRequest) GetCaller() *Caller {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
+}
+
+// Caller is who a command runs for, and whoever that command starts.
+type Caller struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The agent's handle, or its name where it has none.
+	Agent string `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
+	// The id of the conversation that it was started in.
+	Conversation string `protobuf:"bytes,2,opt,name=conversation,proto3" json:"conversation,omitempty"`
+	// The language that the agent reads, as the Web UI names it.
+	Language      string `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Caller) Reset() {
+	*x = Caller{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Caller) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Caller) ProtoMessage() {}
+
+func (x *Caller) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Caller.ProtoReflect.Descriptor instead.
+func (*Caller) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Caller) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *Caller) GetConversation() string {
+	if x != nil {
+		return x.Conversation
+	}
+	return ""
+}
+
+func (x *Caller) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
 type StartProcessResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Process       *Process               `protobuf:"bytes,1,opt,name=process,proto3" json:"process,omitempty"`
@@ -590,7 +664,7 @@ type StartProcessResponse struct {
 
 func (x *StartProcessResponse) Reset() {
 	*x = StartProcessResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[4]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -602,7 +676,7 @@ func (x *StartProcessResponse) String() string {
 func (*StartProcessResponse) ProtoMessage() {}
 
 func (x *StartProcessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[4]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -615,7 +689,7 @@ func (x *StartProcessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartProcessResponse.ProtoReflect.Descriptor instead.
 func (*StartProcessResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{4}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *StartProcessResponse) GetProcess() *Process {
@@ -634,7 +708,7 @@ type GetProcessRequest struct {
 
 func (x *GetProcessRequest) Reset() {
 	*x = GetProcessRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[5]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -646,7 +720,7 @@ func (x *GetProcessRequest) String() string {
 func (*GetProcessRequest) ProtoMessage() {}
 
 func (x *GetProcessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[5]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -659,7 +733,7 @@ func (x *GetProcessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProcessRequest.ProtoReflect.Descriptor instead.
 func (*GetProcessRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{5}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetProcessRequest) GetId() string {
@@ -678,7 +752,7 @@ type GetProcessResponse struct {
 
 func (x *GetProcessResponse) Reset() {
 	*x = GetProcessResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[6]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -690,7 +764,7 @@ func (x *GetProcessResponse) String() string {
 func (*GetProcessResponse) ProtoMessage() {}
 
 func (x *GetProcessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[6]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -703,7 +777,7 @@ func (x *GetProcessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProcessResponse.ProtoReflect.Descriptor instead.
 func (*GetProcessResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{6}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetProcessResponse) GetProcess() *Process {
@@ -723,7 +797,7 @@ type ListProcessesRequest struct {
 
 func (x *ListProcessesRequest) Reset() {
 	*x = ListProcessesRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[7]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -735,7 +809,7 @@ func (x *ListProcessesRequest) String() string {
 func (*ListProcessesRequest) ProtoMessage() {}
 
 func (x *ListProcessesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[7]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -748,7 +822,7 @@ func (x *ListProcessesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProcessesRequest.ProtoReflect.Descriptor instead.
 func (*ListProcessesRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{7}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListProcessesRequest) GetIds() []string {
@@ -768,7 +842,7 @@ type ListProcessesResponse struct {
 
 func (x *ListProcessesResponse) Reset() {
 	*x = ListProcessesResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[8]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -780,7 +854,7 @@ func (x *ListProcessesResponse) String() string {
 func (*ListProcessesResponse) ProtoMessage() {}
 
 func (x *ListProcessesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[8]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -793,7 +867,7 @@ func (x *ListProcessesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProcessesResponse.ProtoReflect.Descriptor instead.
 func (*ListProcessesResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{8}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListProcessesResponse) GetProcesses() []*Process {
@@ -812,7 +886,7 @@ type WaitProcessRequest struct {
 
 func (x *WaitProcessRequest) Reset() {
 	*x = WaitProcessRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[9]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -824,7 +898,7 @@ func (x *WaitProcessRequest) String() string {
 func (*WaitProcessRequest) ProtoMessage() {}
 
 func (x *WaitProcessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[9]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -837,7 +911,7 @@ func (x *WaitProcessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WaitProcessRequest.ProtoReflect.Descriptor instead.
 func (*WaitProcessRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{9}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *WaitProcessRequest) GetId() string {
@@ -856,7 +930,7 @@ type WaitProcessResponse struct {
 
 func (x *WaitProcessResponse) Reset() {
 	*x = WaitProcessResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[10]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +942,7 @@ func (x *WaitProcessResponse) String() string {
 func (*WaitProcessResponse) ProtoMessage() {}
 
 func (x *WaitProcessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[10]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +955,7 @@ func (x *WaitProcessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WaitProcessResponse.ProtoReflect.Descriptor instead.
 func (*WaitProcessResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{10}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *WaitProcessResponse) GetProcess() *Process {
@@ -904,7 +978,7 @@ type FollowOutputRequest struct {
 
 func (x *FollowOutputRequest) Reset() {
 	*x = FollowOutputRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[11]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -916,7 +990,7 @@ func (x *FollowOutputRequest) String() string {
 func (*FollowOutputRequest) ProtoMessage() {}
 
 func (x *FollowOutputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[11]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -929,7 +1003,7 @@ func (x *FollowOutputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FollowOutputRequest.ProtoReflect.Descriptor instead.
 func (*FollowOutputRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{11}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *FollowOutputRequest) GetId() string {
@@ -964,7 +1038,7 @@ type FollowOutputResponse struct {
 
 func (x *FollowOutputResponse) Reset() {
 	*x = FollowOutputResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[12]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -976,7 +1050,7 @@ func (x *FollowOutputResponse) String() string {
 func (*FollowOutputResponse) ProtoMessage() {}
 
 func (x *FollowOutputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[12]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -989,7 +1063,7 @@ func (x *FollowOutputResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FollowOutputResponse.ProtoReflect.Descriptor instead.
 func (*FollowOutputResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{12}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *FollowOutputResponse) GetData() []byte {
@@ -1018,7 +1092,7 @@ type WriteInputRequest struct {
 
 func (x *WriteInputRequest) Reset() {
 	*x = WriteInputRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[13]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1030,7 +1104,7 @@ func (x *WriteInputRequest) String() string {
 func (*WriteInputRequest) ProtoMessage() {}
 
 func (x *WriteInputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[13]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1043,7 +1117,7 @@ func (x *WriteInputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteInputRequest.ProtoReflect.Descriptor instead.
 func (*WriteInputRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{13}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *WriteInputRequest) GetId() string {
@@ -1075,7 +1149,7 @@ type WriteInputResponse struct {
 
 func (x *WriteInputResponse) Reset() {
 	*x = WriteInputResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[14]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1087,7 +1161,7 @@ func (x *WriteInputResponse) String() string {
 func (*WriteInputResponse) ProtoMessage() {}
 
 func (x *WriteInputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[14]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1100,7 +1174,7 @@ func (x *WriteInputResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteInputResponse.ProtoReflect.Descriptor instead.
 func (*WriteInputResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{14}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{15}
 }
 
 type StopProcessRequest struct {
@@ -1112,7 +1186,7 @@ type StopProcessRequest struct {
 
 func (x *StopProcessRequest) Reset() {
 	*x = StopProcessRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[15]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1124,7 +1198,7 @@ func (x *StopProcessRequest) String() string {
 func (*StopProcessRequest) ProtoMessage() {}
 
 func (x *StopProcessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[15]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1137,7 +1211,7 @@ func (x *StopProcessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopProcessRequest.ProtoReflect.Descriptor instead.
 func (*StopProcessRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{15}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *StopProcessRequest) GetId() string {
@@ -1156,7 +1230,7 @@ type StopProcessResponse struct {
 
 func (x *StopProcessResponse) Reset() {
 	*x = StopProcessResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[16]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1168,7 +1242,7 @@ func (x *StopProcessResponse) String() string {
 func (*StopProcessResponse) ProtoMessage() {}
 
 func (x *StopProcessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[16]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1181,7 +1255,7 @@ func (x *StopProcessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopProcessResponse.ProtoReflect.Descriptor instead.
 func (*StopProcessResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{16}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *StopProcessResponse) GetProcess() *Process {
@@ -1205,7 +1279,7 @@ type File struct {
 
 func (x *File) Reset() {
 	*x = File{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[17]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1217,7 +1291,7 @@ func (x *File) String() string {
 func (*File) ProtoMessage() {}
 
 func (x *File) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[17]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1230,7 +1304,7 @@ func (x *File) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use File.ProtoReflect.Descriptor instead.
 func (*File) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{17}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *File) GetPath() string {
@@ -1277,7 +1351,7 @@ type StatFileRequest struct {
 
 func (x *StatFileRequest) Reset() {
 	*x = StatFileRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[18]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1289,7 +1363,7 @@ func (x *StatFileRequest) String() string {
 func (*StatFileRequest) ProtoMessage() {}
 
 func (x *StatFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[18]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1302,7 +1376,7 @@ func (x *StatFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatFileRequest.ProtoReflect.Descriptor instead.
 func (*StatFileRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{18}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *StatFileRequest) GetPath() string {
@@ -1322,7 +1396,7 @@ type StatFileResponse struct {
 
 func (x *StatFileResponse) Reset() {
 	*x = StatFileResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[19]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1334,7 +1408,7 @@ func (x *StatFileResponse) String() string {
 func (*StatFileResponse) ProtoMessage() {}
 
 func (x *StatFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[19]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1347,7 +1421,7 @@ func (x *StatFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatFileResponse.ProtoReflect.Descriptor instead.
 func (*StatFileResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{19}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *StatFileResponse) GetFile() *File {
@@ -1366,7 +1440,7 @@ type ListDirectoryRequest struct {
 
 func (x *ListDirectoryRequest) Reset() {
 	*x = ListDirectoryRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[20]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1378,7 +1452,7 @@ func (x *ListDirectoryRequest) String() string {
 func (*ListDirectoryRequest) ProtoMessage() {}
 
 func (x *ListDirectoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[20]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1391,7 +1465,7 @@ func (x *ListDirectoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDirectoryRequest.ProtoReflect.Descriptor instead.
 func (*ListDirectoryRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{20}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListDirectoryRequest) GetPath() string {
@@ -1413,7 +1487,7 @@ type ListDirectoryResponse struct {
 
 func (x *ListDirectoryResponse) Reset() {
 	*x = ListDirectoryResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[21]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1425,7 +1499,7 @@ func (x *ListDirectoryResponse) String() string {
 func (*ListDirectoryResponse) ProtoMessage() {}
 
 func (x *ListDirectoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[21]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1438,7 +1512,7 @@ func (x *ListDirectoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDirectoryResponse.ProtoReflect.Descriptor instead.
 func (*ListDirectoryResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{21}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListDirectoryResponse) GetFiles() []*File {
@@ -1471,7 +1545,7 @@ type ReadFileRequest struct {
 
 func (x *ReadFileRequest) Reset() {
 	*x = ReadFileRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[22]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1483,7 +1557,7 @@ func (x *ReadFileRequest) String() string {
 func (*ReadFileRequest) ProtoMessage() {}
 
 func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[22]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1496,7 +1570,7 @@ func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileRequest.ProtoReflect.Descriptor instead.
 func (*ReadFileRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{22}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ReadFileRequest) GetPath() string {
@@ -1541,7 +1615,7 @@ type ReadFileResponse struct {
 
 func (x *ReadFileResponse) Reset() {
 	*x = ReadFileResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[23]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1553,7 +1627,7 @@ func (x *ReadFileResponse) String() string {
 func (*ReadFileResponse) ProtoMessage() {}
 
 func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[23]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1566,7 +1640,7 @@ func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileResponse.ProtoReflect.Descriptor instead.
 func (*ReadFileResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{23}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ReadFileResponse) GetFile() *File {
@@ -1609,7 +1683,7 @@ type WriteFileRequest struct {
 
 func (x *WriteFileRequest) Reset() {
 	*x = WriteFileRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[24]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1621,7 +1695,7 @@ func (x *WriteFileRequest) String() string {
 func (*WriteFileRequest) ProtoMessage() {}
 
 func (x *WriteFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[24]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1634,7 +1708,7 @@ func (x *WriteFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteFileRequest.ProtoReflect.Descriptor instead.
 func (*WriteFileRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{24}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *WriteFileRequest) GetPath() string {
@@ -1681,7 +1755,7 @@ type WriteFileResponse struct {
 
 func (x *WriteFileResponse) Reset() {
 	*x = WriteFileResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[25]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1693,7 +1767,7 @@ func (x *WriteFileResponse) String() string {
 func (*WriteFileResponse) ProtoMessage() {}
 
 func (x *WriteFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[25]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1706,7 +1780,7 @@ func (x *WriteFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteFileResponse.ProtoReflect.Descriptor instead.
 func (*WriteFileResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{25}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *WriteFileResponse) GetFile() *File {
@@ -1724,7 +1798,7 @@ type TakeCallsRequest struct {
 
 func (x *TakeCallsRequest) Reset() {
 	*x = TakeCallsRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[26]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1736,7 +1810,7 @@ func (x *TakeCallsRequest) String() string {
 func (*TakeCallsRequest) ProtoMessage() {}
 
 func (x *TakeCallsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[26]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1749,7 +1823,7 @@ func (x *TakeCallsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TakeCallsRequest.ProtoReflect.Descriptor instead.
 func (*TakeCallsRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{26}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{27}
 }
 
 type TakeCallsResponse struct {
@@ -1762,14 +1836,20 @@ type TakeCallsResponse struct {
 	Id   string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
 	Tool string `protobuf:"bytes,4,opt,name=tool,proto3" json:"tool,omitempty"`
 	// JSON, if the program kept to that.
-	Arguments     []byte `protobuf:"bytes,5,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	Arguments []byte `protobuf:"bytes,5,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	// Set for what `letterati` asks for, instead of credential and tool: the
+	// subcommand, and what the command says of who calls. Each of the other two
+	// may be empty.
+	Command       string `protobuf:"bytes,6,opt,name=command,proto3" json:"command,omitempty"`
+	Agent         string `protobuf:"bytes,7,opt,name=agent,proto3" json:"agent,omitempty"`
+	Conversation  string `protobuf:"bytes,8,opt,name=conversation,proto3" json:"conversation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TakeCallsResponse) Reset() {
 	*x = TakeCallsResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[27]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1781,7 +1861,7 @@ func (x *TakeCallsResponse) String() string {
 func (*TakeCallsResponse) ProtoMessage() {}
 
 func (x *TakeCallsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[27]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1794,7 +1874,7 @@ func (x *TakeCallsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TakeCallsResponse.ProtoReflect.Descriptor instead.
 func (*TakeCallsResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{27}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *TakeCallsResponse) GetRef() string {
@@ -1832,18 +1912,42 @@ func (x *TakeCallsResponse) GetArguments() []byte {
 	return nil
 }
 
+func (x *TakeCallsResponse) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *TakeCallsResponse) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *TakeCallsResponse) GetConversation() string {
+	if x != nil {
+		return x.Conversation
+	}
+	return ""
+}
+
 type AnswerCallRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           string                 `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
-	Failed        bool                   `protobuf:"varint,3,opt,name=failed,proto3" json:"failed,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Ref    string                 `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Text   string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Failed bool                   `protobuf:"varint,3,opt,name=failed,proto3" json:"failed,omitempty"`
+	// Nobody can say whether it was done. Only what `letterati` asked for is
+	// answered so.
+	Unknown       bool `protobuf:"varint,4,opt,name=unknown,proto3" json:"unknown,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AnswerCallRequest) Reset() {
 	*x = AnswerCallRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[28]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1855,7 +1959,7 @@ func (x *AnswerCallRequest) String() string {
 func (*AnswerCallRequest) ProtoMessage() {}
 
 func (x *AnswerCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[28]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1868,7 +1972,7 @@ func (x *AnswerCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerCallRequest.ProtoReflect.Descriptor instead.
 func (*AnswerCallRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{28}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *AnswerCallRequest) GetRef() string {
@@ -1892,6 +1996,13 @@ func (x *AnswerCallRequest) GetFailed() bool {
 	return false
 }
 
+func (x *AnswerCallRequest) GetUnknown() bool {
+	if x != nil {
+		return x.Unknown
+	}
+	return false
+}
+
 type AnswerCallResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1900,7 +2011,7 @@ type AnswerCallResponse struct {
 
 func (x *AnswerCallResponse) Reset() {
 	*x = AnswerCallResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[29]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1912,7 +2023,7 @@ func (x *AnswerCallResponse) String() string {
 func (*AnswerCallResponse) ProtoMessage() {}
 
 func (x *AnswerCallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[29]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1925,7 +2036,268 @@ func (x *AnswerCallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerCallResponse.ProtoReflect.Descriptor instead.
 func (*AnswerCallResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{29}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{30}
+}
+
+type FollowEventsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FollowEventsRequest) Reset() {
+	*x = FollowEventsRequest{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FollowEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FollowEventsRequest) ProtoMessage() {}
+
+func (x *FollowEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FollowEventsRequest.ProtoReflect.Descriptor instead.
+func (*FollowEventsRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{31}
+}
+
+type FollowEventsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Not set in the first message, which only says that the stream is open.
+	Event         *ProgramEvent `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FollowEventsResponse) Reset() {
+	*x = FollowEventsResponse{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FollowEventsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FollowEventsResponse) ProtoMessage() {}
+
+func (x *FollowEventsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FollowEventsResponse.ProtoReflect.Descriptor instead.
+func (*FollowEventsResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *FollowEventsResponse) GetEvent() *ProgramEvent {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+// ProgramEvent is what a program there wants an agent to know.
+type ProgramEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Made by the command, and the same when the event comes again.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// By the machine's clock.
+	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	Text       string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// As in TakeCallsResponse.
+	Agent        string `protobuf:"bytes,4,opt,name=agent,proto3" json:"agent,omitempty"`
+	Conversation string `protobuf:"bytes,5,opt,name=conversation,proto3" json:"conversation,omitempty"`
+	// It lay there when the stream began, so whoever left it may have been told that
+	// it is kept.
+	Kept          bool `protobuf:"varint,6,opt,name=kept,proto3" json:"kept,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProgramEvent) Reset() {
+	*x = ProgramEvent{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProgramEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProgramEvent) ProtoMessage() {}
+
+func (x *ProgramEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProgramEvent.ProtoReflect.Descriptor instead.
+func (*ProgramEvent) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ProgramEvent) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ProgramEvent) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
+}
+
+func (x *ProgramEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *ProgramEvent) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *ProgramEvent) GetConversation() string {
+	if x != nil {
+		return x.Conversation
+	}
+	return ""
+}
+
+func (x *ProgramEvent) GetKept() bool {
+	if x != nil {
+		return x.Kept
+	}
+	return false
+}
+
+type SettleEventRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Why the agent does not get it, for the command that left it; empty when it
+	// does.
+	Refused       string `protobuf:"bytes,2,opt,name=refused,proto3" json:"refused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettleEventRequest) Reset() {
+	*x = SettleEventRequest{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettleEventRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettleEventRequest) ProtoMessage() {}
+
+func (x *SettleEventRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettleEventRequest.ProtoReflect.Descriptor instead.
+func (*SettleEventRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *SettleEventRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SettleEventRequest) GetRefused() string {
+	if x != nil {
+		return x.Refused
+	}
+	return ""
+}
+
+type SettleEventResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettleEventResponse) Reset() {
+	*x = SettleEventResponse{}
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettleEventResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettleEventResponse) ProtoMessage() {}
+
+func (x *SettleEventResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettleEventResponse.ProtoReflect.Descriptor instead.
+func (*SettleEventResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{35}
 }
 
 // Tree says where in a project to look.
@@ -1941,7 +2313,7 @@ type Tree struct {
 
 func (x *Tree) Reset() {
 	*x = Tree{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[30]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1953,7 +2325,7 @@ func (x *Tree) String() string {
 func (*Tree) ProtoMessage() {}
 
 func (x *Tree) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[30]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1966,7 +2338,7 @@ func (x *Tree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tree.ProtoReflect.Descriptor instead.
 func (*Tree) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{30}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *Tree) GetProject() string {
@@ -1992,7 +2364,7 @@ type LookAtProjectRequest struct {
 
 func (x *LookAtProjectRequest) Reset() {
 	*x = LookAtProjectRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[31]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2004,7 +2376,7 @@ func (x *LookAtProjectRequest) String() string {
 func (*LookAtProjectRequest) ProtoMessage() {}
 
 func (x *LookAtProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[31]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2017,7 +2389,7 @@ func (x *LookAtProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookAtProjectRequest.ProtoReflect.Descriptor instead.
 func (*LookAtProjectRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{31}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *LookAtProjectRequest) GetProject() string {
@@ -2041,7 +2413,7 @@ type LookAtProjectResponse struct {
 
 func (x *LookAtProjectResponse) Reset() {
 	*x = LookAtProjectResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[32]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2053,7 +2425,7 @@ func (x *LookAtProjectResponse) String() string {
 func (*LookAtProjectResponse) ProtoMessage() {}
 
 func (x *LookAtProjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[32]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2066,7 +2438,7 @@ func (x *LookAtProjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookAtProjectResponse.ProtoReflect.Descriptor instead.
 func (*LookAtProjectResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{32}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *LookAtProjectResponse) GetDirectory() []byte {
@@ -2101,7 +2473,7 @@ type ProjectTree struct {
 
 func (x *ProjectTree) Reset() {
 	*x = ProjectTree{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[33]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2113,7 +2485,7 @@ func (x *ProjectTree) String() string {
 func (*ProjectTree) ProtoMessage() {}
 
 func (x *ProjectTree) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[33]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2126,7 +2498,7 @@ func (x *ProjectTree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectTree.ProtoReflect.Descriptor instead.
 func (*ProjectTree) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{33}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ProjectTree) GetPath() []byte {
@@ -2152,7 +2524,7 @@ type ListChangesRequest struct {
 
 func (x *ListChangesRequest) Reset() {
 	*x = ListChangesRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[34]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2164,7 +2536,7 @@ func (x *ListChangesRequest) String() string {
 func (*ListChangesRequest) ProtoMessage() {}
 
 func (x *ListChangesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[34]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2177,7 +2549,7 @@ func (x *ListChangesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChangesRequest.ProtoReflect.Descriptor instead.
 func (*ListChangesRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{34}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListChangesRequest) GetTree() *Tree {
@@ -2201,7 +2573,7 @@ type ListChangesResponse struct {
 
 func (x *ListChangesResponse) Reset() {
 	*x = ListChangesResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[35]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2213,7 +2585,7 @@ func (x *ListChangesResponse) String() string {
 func (*ListChangesResponse) ProtoMessage() {}
 
 func (x *ListChangesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[35]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2226,7 +2598,7 @@ func (x *ListChangesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChangesResponse.ProtoReflect.Descriptor instead.
 func (*ListChangesResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{35}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListChangesResponse) GetAgainst() string {
@@ -2269,7 +2641,7 @@ type Change struct {
 
 func (x *Change) Reset() {
 	*x = Change{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[36]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2281,7 +2653,7 @@ func (x *Change) String() string {
 func (*Change) ProtoMessage() {}
 
 func (x *Change) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[36]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2294,7 +2666,7 @@ func (x *Change) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Change.ProtoReflect.Descriptor instead.
 func (*Change) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{36}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *Change) GetPath() []byte {
@@ -2364,7 +2736,7 @@ type GetChangeRequest struct {
 
 func (x *GetChangeRequest) Reset() {
 	*x = GetChangeRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[37]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2376,7 +2748,7 @@ func (x *GetChangeRequest) String() string {
 func (*GetChangeRequest) ProtoMessage() {}
 
 func (x *GetChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[37]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2389,7 +2761,7 @@ func (x *GetChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangeRequest.ProtoReflect.Descriptor instead.
 func (*GetChangeRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{37}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GetChangeRequest) GetTree() *Tree {
@@ -2424,7 +2796,7 @@ type GetChangeResponse struct {
 
 func (x *GetChangeResponse) Reset() {
 	*x = GetChangeResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[38]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2436,7 +2808,7 @@ func (x *GetChangeResponse) String() string {
 func (*GetChangeResponse) ProtoMessage() {}
 
 func (x *GetChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[38]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2449,7 +2821,7 @@ func (x *GetChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangeResponse.ProtoReflect.Descriptor instead.
 func (*GetChangeResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{38}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GetChangeResponse) GetDiff() []byte {
@@ -2479,7 +2851,7 @@ type ListProjectFilesRequest struct {
 
 func (x *ListProjectFilesRequest) Reset() {
 	*x = ListProjectFilesRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[39]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2491,7 +2863,7 @@ func (x *ListProjectFilesRequest) String() string {
 func (*ListProjectFilesRequest) ProtoMessage() {}
 
 func (x *ListProjectFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[39]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2504,7 +2876,7 @@ func (x *ListProjectFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectFilesRequest.ProtoReflect.Descriptor instead.
 func (*ListProjectFilesRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{39}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ListProjectFilesRequest) GetTree() *Tree {
@@ -2538,7 +2910,7 @@ type ListProjectFilesResponse struct {
 
 func (x *ListProjectFilesResponse) Reset() {
 	*x = ListProjectFilesResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[40]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2550,7 +2922,7 @@ func (x *ListProjectFilesResponse) String() string {
 func (*ListProjectFilesResponse) ProtoMessage() {}
 
 func (x *ListProjectFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[40]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2563,7 +2935,7 @@ func (x *ListProjectFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectFilesResponse.ProtoReflect.Descriptor instead.
 func (*ListProjectFilesResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{40}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ListProjectFilesResponse) GetFiles() []*ProjectFile {
@@ -2595,7 +2967,7 @@ type ProjectFile struct {
 
 func (x *ProjectFile) Reset() {
 	*x = ProjectFile{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[41]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2607,7 +2979,7 @@ func (x *ProjectFile) String() string {
 func (*ProjectFile) ProtoMessage() {}
 
 func (x *ProjectFile) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[41]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2620,7 +2992,7 @@ func (x *ProjectFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectFile.ProtoReflect.Descriptor instead.
 func (*ProjectFile) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{41}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ProjectFile) GetName() []byte {
@@ -2672,7 +3044,7 @@ type ReadProjectFileRequest struct {
 
 func (x *ReadProjectFileRequest) Reset() {
 	*x = ReadProjectFileRequest{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[42]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2684,7 +3056,7 @@ func (x *ReadProjectFileRequest) String() string {
 func (*ReadProjectFileRequest) ProtoMessage() {}
 
 func (x *ReadProjectFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[42]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2697,7 +3069,7 @@ func (x *ReadProjectFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadProjectFileRequest.ProtoReflect.Descriptor instead.
 func (*ReadProjectFileRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{42}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ReadProjectFileRequest) GetTree() *Tree {
@@ -2739,7 +3111,7 @@ type ReadProjectFileResponse struct {
 
 func (x *ReadProjectFileResponse) Reset() {
 	*x = ReadProjectFileResponse{}
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[43]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2751,7 +3123,7 @@ func (x *ReadProjectFileResponse) String() string {
 func (*ReadProjectFileResponse) ProtoMessage() {}
 
 func (x *ReadProjectFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_space_v1_daemon_proto_msgTypes[43]
+	mi := &file_letterati_space_v1_daemon_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2764,7 +3136,7 @@ func (x *ReadProjectFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadProjectFileResponse.ProtoReflect.Descriptor instead.
 func (*ReadProjectFileResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{43}
+	return file_letterati_space_v1_daemon_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ReadProjectFileResponse) GetSize() int64 {
@@ -2812,7 +3184,7 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\foutput_bytes\x18\t \x01(\x03R\voutputBytes\x12\x1f\n" +
 	"\voutput_path\x18\n" +
 	" \x01(\tR\n" +
-	"outputPath\"\xe3\x01\n" +
+	"outputPath\"\x97\x02\n" +
 	"\x13StartProcessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acommand\x18\x02 \x01(\tR\acommand\x12\x1c\n" +
@@ -2820,7 +3192,12 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\rinitial_input\x18\x04 \x01(\fR\finitialInput\x12\x14\n" +
 	"\x05input\x18\x05 \x01(\bR\x05input\x123\n" +
 	"\atimeout\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\atimeout\x12\x14\n" +
-	"\x05tools\x18\a \x01(\fR\x05tools\"M\n" +
+	"\x05tools\x18\a \x01(\fR\x05tools\x122\n" +
+	"\x06caller\x18\b \x01(\v2\x1a.letterati.space.v1.CallerR\x06caller\"^\n" +
+	"\x06Caller\x12\x14\n" +
+	"\x05agent\x18\x01 \x01(\tR\x05agent\x12\"\n" +
+	"\fconversation\x18\x02 \x01(\tR\fconversation\x12\x1a\n" +
+	"\blanguage\x18\x03 \x01(\tR\blanguage\"M\n" +
 	"\x14StartProcessResponse\x125\n" +
 	"\aprocess\x18\x01 \x01(\v2\x1b.letterati.space.v1.ProcessR\aprocess\"#\n" +
 	"\x11GetProcessRequest\x12\x0e\n" +
@@ -2885,7 +3262,7 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x04done\x18\x05 \x01(\bR\x04done\"A\n" +
 	"\x11WriteFileResponse\x12,\n" +
 	"\x04file\x18\x01 \x01(\v2\x18.letterati.space.v1.FileR\x04file\"\x12\n" +
-	"\x10TakeCallsRequest\"\x87\x01\n" +
+	"\x10TakeCallsRequest\"\xdb\x01\n" +
 	"\x11TakeCallsResponse\x12\x10\n" +
 	"\x03ref\x18\x01 \x01(\tR\x03ref\x12\x1e\n" +
 	"\n" +
@@ -2893,12 +3270,31 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"credential\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x12\n" +
 	"\x04tool\x18\x04 \x01(\tR\x04tool\x12\x1c\n" +
-	"\targuments\x18\x05 \x01(\fR\targuments\"Q\n" +
+	"\targuments\x18\x05 \x01(\fR\targuments\x12\x18\n" +
+	"\acommand\x18\x06 \x01(\tR\acommand\x12\x14\n" +
+	"\x05agent\x18\a \x01(\tR\x05agent\x12\"\n" +
+	"\fconversation\x18\b \x01(\tR\fconversation\"k\n" +
 	"\x11AnswerCallRequest\x12\x10\n" +
 	"\x03ref\x18\x01 \x01(\tR\x03ref\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
-	"\x06failed\x18\x03 \x01(\bR\x06failed\"\x14\n" +
-	"\x12AnswerCallResponse\"4\n" +
+	"\x06failed\x18\x03 \x01(\bR\x06failed\x12\x18\n" +
+	"\aunknown\x18\x04 \x01(\bR\aunknown\"\x14\n" +
+	"\x12AnswerCallResponse\"\x15\n" +
+	"\x13FollowEventsRequest\"N\n" +
+	"\x14FollowEventsResponse\x126\n" +
+	"\x05event\x18\x01 \x01(\v2 .letterati.space.v1.ProgramEventR\x05event\"\xbd\x01\n" +
+	"\fProgramEvent\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12;\n" +
+	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAt\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x14\n" +
+	"\x05agent\x18\x04 \x01(\tR\x05agent\x12\"\n" +
+	"\fconversation\x18\x05 \x01(\tR\fconversation\x12\x12\n" +
+	"\x04kept\x18\x06 \x01(\bR\x04kept\">\n" +
+	"\x12SettleEventRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\arefused\x18\x02 \x01(\tR\arefused\"\x15\n" +
+	"\x13SettleEventResponse\"4\n" +
 	"\x04Tree\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\fR\x04path\"0\n" +
@@ -2975,7 +3371,7 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x0eFILE_KIND_FILE\x10\x01\x12\x17\n" +
 	"\x13FILE_KIND_DIRECTORY\x10\x02\x12\x12\n" +
 	"\x0eFILE_KIND_LINK\x10\x03\x12\x13\n" +
-	"\x0fFILE_KIND_OTHER\x10\x042\xb7\x0e\n" +
+	"\x0fFILE_KIND_OTHER\x10\x042\xfc\x0f\n" +
 	"\rDaemonService\x12X\n" +
 	"\tGetStatus\x12$.letterati.space.v1.GetStatusRequest\x1a%.letterati.space.v1.GetStatusResponse\x12a\n" +
 	"\fStartProcess\x12'.letterati.space.v1.StartProcessRequest\x1a(.letterati.space.v1.StartProcessResponse\x12[\n" +
@@ -2993,7 +3389,9 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\tWriteFile\x12$.letterati.space.v1.WriteFileRequest\x1a%.letterati.space.v1.WriteFileResponse(\x01\x12Z\n" +
 	"\tTakeCalls\x12$.letterati.space.v1.TakeCallsRequest\x1a%.letterati.space.v1.TakeCallsResponse0\x01\x12[\n" +
 	"\n" +
-	"AnswerCall\x12%.letterati.space.v1.AnswerCallRequest\x1a&.letterati.space.v1.AnswerCallResponse\x12d\n" +
+	"AnswerCall\x12%.letterati.space.v1.AnswerCallRequest\x1a&.letterati.space.v1.AnswerCallResponse\x12c\n" +
+	"\fFollowEvents\x12'.letterati.space.v1.FollowEventsRequest\x1a(.letterati.space.v1.FollowEventsResponse0\x01\x12^\n" +
+	"\vSettleEvent\x12&.letterati.space.v1.SettleEventRequest\x1a'.letterati.space.v1.SettleEventResponse\x12d\n" +
 	"\rLookAtProject\x12(.letterati.space.v1.LookAtProjectRequest\x1a).letterati.space.v1.LookAtProjectResponse\x12^\n" +
 	"\vListChanges\x12&.letterati.space.v1.ListChangesRequest\x1a'.letterati.space.v1.ListChangesResponse\x12X\n" +
 	"\tGetChange\x12$.letterati.space.v1.GetChangeRequest\x1a%.letterati.space.v1.GetChangeResponse\x12m\n" +
@@ -3014,7 +3412,7 @@ func file_letterati_space_v1_daemon_proto_rawDescGZIP() []byte {
 }
 
 var file_letterati_space_v1_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_letterati_space_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
+var file_letterati_space_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_letterati_space_v1_daemon_proto_goTypes = []any{
 	(ProcessState)(0),                // 0: letterati.space.v1.ProcessState
 	(FileKind)(0),                    // 1: letterati.space.v1.FileKind
@@ -3023,118 +3421,131 @@ var file_letterati_space_v1_daemon_proto_goTypes = []any{
 	(*GetStatusResponse)(nil),        // 4: letterati.space.v1.GetStatusResponse
 	(*Process)(nil),                  // 5: letterati.space.v1.Process
 	(*StartProcessRequest)(nil),      // 6: letterati.space.v1.StartProcessRequest
-	(*StartProcessResponse)(nil),     // 7: letterati.space.v1.StartProcessResponse
-	(*GetProcessRequest)(nil),        // 8: letterati.space.v1.GetProcessRequest
-	(*GetProcessResponse)(nil),       // 9: letterati.space.v1.GetProcessResponse
-	(*ListProcessesRequest)(nil),     // 10: letterati.space.v1.ListProcessesRequest
-	(*ListProcessesResponse)(nil),    // 11: letterati.space.v1.ListProcessesResponse
-	(*WaitProcessRequest)(nil),       // 12: letterati.space.v1.WaitProcessRequest
-	(*WaitProcessResponse)(nil),      // 13: letterati.space.v1.WaitProcessResponse
-	(*FollowOutputRequest)(nil),      // 14: letterati.space.v1.FollowOutputRequest
-	(*FollowOutputResponse)(nil),     // 15: letterati.space.v1.FollowOutputResponse
-	(*WriteInputRequest)(nil),        // 16: letterati.space.v1.WriteInputRequest
-	(*WriteInputResponse)(nil),       // 17: letterati.space.v1.WriteInputResponse
-	(*StopProcessRequest)(nil),       // 18: letterati.space.v1.StopProcessRequest
-	(*StopProcessResponse)(nil),      // 19: letterati.space.v1.StopProcessResponse
-	(*File)(nil),                     // 20: letterati.space.v1.File
-	(*StatFileRequest)(nil),          // 21: letterati.space.v1.StatFileRequest
-	(*StatFileResponse)(nil),         // 22: letterati.space.v1.StatFileResponse
-	(*ListDirectoryRequest)(nil),     // 23: letterati.space.v1.ListDirectoryRequest
-	(*ListDirectoryResponse)(nil),    // 24: letterati.space.v1.ListDirectoryResponse
-	(*ReadFileRequest)(nil),          // 25: letterati.space.v1.ReadFileRequest
-	(*ReadFileResponse)(nil),         // 26: letterati.space.v1.ReadFileResponse
-	(*WriteFileRequest)(nil),         // 27: letterati.space.v1.WriteFileRequest
-	(*WriteFileResponse)(nil),        // 28: letterati.space.v1.WriteFileResponse
-	(*TakeCallsRequest)(nil),         // 29: letterati.space.v1.TakeCallsRequest
-	(*TakeCallsResponse)(nil),        // 30: letterati.space.v1.TakeCallsResponse
-	(*AnswerCallRequest)(nil),        // 31: letterati.space.v1.AnswerCallRequest
-	(*AnswerCallResponse)(nil),       // 32: letterati.space.v1.AnswerCallResponse
-	(*Tree)(nil),                     // 33: letterati.space.v1.Tree
-	(*LookAtProjectRequest)(nil),     // 34: letterati.space.v1.LookAtProjectRequest
-	(*LookAtProjectResponse)(nil),    // 35: letterati.space.v1.LookAtProjectResponse
-	(*ProjectTree)(nil),              // 36: letterati.space.v1.ProjectTree
-	(*ListChangesRequest)(nil),       // 37: letterati.space.v1.ListChangesRequest
-	(*ListChangesResponse)(nil),      // 38: letterati.space.v1.ListChangesResponse
-	(*Change)(nil),                   // 39: letterati.space.v1.Change
-	(*GetChangeRequest)(nil),         // 40: letterati.space.v1.GetChangeRequest
-	(*GetChangeResponse)(nil),        // 41: letterati.space.v1.GetChangeResponse
-	(*ListProjectFilesRequest)(nil),  // 42: letterati.space.v1.ListProjectFilesRequest
-	(*ListProjectFilesResponse)(nil), // 43: letterati.space.v1.ListProjectFilesResponse
-	(*ProjectFile)(nil),              // 44: letterati.space.v1.ProjectFile
-	(*ReadProjectFileRequest)(nil),   // 45: letterati.space.v1.ReadProjectFileRequest
-	(*ReadProjectFileResponse)(nil),  // 46: letterati.space.v1.ReadProjectFileResponse
-	(*timestamppb.Timestamp)(nil),    // 47: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),      // 48: google.protobuf.Duration
+	(*Caller)(nil),                   // 7: letterati.space.v1.Caller
+	(*StartProcessResponse)(nil),     // 8: letterati.space.v1.StartProcessResponse
+	(*GetProcessRequest)(nil),        // 9: letterati.space.v1.GetProcessRequest
+	(*GetProcessResponse)(nil),       // 10: letterati.space.v1.GetProcessResponse
+	(*ListProcessesRequest)(nil),     // 11: letterati.space.v1.ListProcessesRequest
+	(*ListProcessesResponse)(nil),    // 12: letterati.space.v1.ListProcessesResponse
+	(*WaitProcessRequest)(nil),       // 13: letterati.space.v1.WaitProcessRequest
+	(*WaitProcessResponse)(nil),      // 14: letterati.space.v1.WaitProcessResponse
+	(*FollowOutputRequest)(nil),      // 15: letterati.space.v1.FollowOutputRequest
+	(*FollowOutputResponse)(nil),     // 16: letterati.space.v1.FollowOutputResponse
+	(*WriteInputRequest)(nil),        // 17: letterati.space.v1.WriteInputRequest
+	(*WriteInputResponse)(nil),       // 18: letterati.space.v1.WriteInputResponse
+	(*StopProcessRequest)(nil),       // 19: letterati.space.v1.StopProcessRequest
+	(*StopProcessResponse)(nil),      // 20: letterati.space.v1.StopProcessResponse
+	(*File)(nil),                     // 21: letterati.space.v1.File
+	(*StatFileRequest)(nil),          // 22: letterati.space.v1.StatFileRequest
+	(*StatFileResponse)(nil),         // 23: letterati.space.v1.StatFileResponse
+	(*ListDirectoryRequest)(nil),     // 24: letterati.space.v1.ListDirectoryRequest
+	(*ListDirectoryResponse)(nil),    // 25: letterati.space.v1.ListDirectoryResponse
+	(*ReadFileRequest)(nil),          // 26: letterati.space.v1.ReadFileRequest
+	(*ReadFileResponse)(nil),         // 27: letterati.space.v1.ReadFileResponse
+	(*WriteFileRequest)(nil),         // 28: letterati.space.v1.WriteFileRequest
+	(*WriteFileResponse)(nil),        // 29: letterati.space.v1.WriteFileResponse
+	(*TakeCallsRequest)(nil),         // 30: letterati.space.v1.TakeCallsRequest
+	(*TakeCallsResponse)(nil),        // 31: letterati.space.v1.TakeCallsResponse
+	(*AnswerCallRequest)(nil),        // 32: letterati.space.v1.AnswerCallRequest
+	(*AnswerCallResponse)(nil),       // 33: letterati.space.v1.AnswerCallResponse
+	(*FollowEventsRequest)(nil),      // 34: letterati.space.v1.FollowEventsRequest
+	(*FollowEventsResponse)(nil),     // 35: letterati.space.v1.FollowEventsResponse
+	(*ProgramEvent)(nil),             // 36: letterati.space.v1.ProgramEvent
+	(*SettleEventRequest)(nil),       // 37: letterati.space.v1.SettleEventRequest
+	(*SettleEventResponse)(nil),      // 38: letterati.space.v1.SettleEventResponse
+	(*Tree)(nil),                     // 39: letterati.space.v1.Tree
+	(*LookAtProjectRequest)(nil),     // 40: letterati.space.v1.LookAtProjectRequest
+	(*LookAtProjectResponse)(nil),    // 41: letterati.space.v1.LookAtProjectResponse
+	(*ProjectTree)(nil),              // 42: letterati.space.v1.ProjectTree
+	(*ListChangesRequest)(nil),       // 43: letterati.space.v1.ListChangesRequest
+	(*ListChangesResponse)(nil),      // 44: letterati.space.v1.ListChangesResponse
+	(*Change)(nil),                   // 45: letterati.space.v1.Change
+	(*GetChangeRequest)(nil),         // 46: letterati.space.v1.GetChangeRequest
+	(*GetChangeResponse)(nil),        // 47: letterati.space.v1.GetChangeResponse
+	(*ListProjectFilesRequest)(nil),  // 48: letterati.space.v1.ListProjectFilesRequest
+	(*ListProjectFilesResponse)(nil), // 49: letterati.space.v1.ListProjectFilesResponse
+	(*ProjectFile)(nil),              // 50: letterati.space.v1.ProjectFile
+	(*ReadProjectFileRequest)(nil),   // 51: letterati.space.v1.ReadProjectFileRequest
+	(*ReadProjectFileResponse)(nil),  // 52: letterati.space.v1.ReadProjectFileResponse
+	(*timestamppb.Timestamp)(nil),    // 53: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),      // 54: google.protobuf.Duration
 }
 var file_letterati_space_v1_daemon_proto_depIdxs = []int32{
 	0,  // 0: letterati.space.v1.Process.state:type_name -> letterati.space.v1.ProcessState
-	47, // 1: letterati.space.v1.Process.started_at:type_name -> google.protobuf.Timestamp
-	47, // 2: letterati.space.v1.Process.ended_at:type_name -> google.protobuf.Timestamp
-	48, // 3: letterati.space.v1.StartProcessRequest.timeout:type_name -> google.protobuf.Duration
-	5,  // 4: letterati.space.v1.StartProcessResponse.process:type_name -> letterati.space.v1.Process
-	5,  // 5: letterati.space.v1.GetProcessResponse.process:type_name -> letterati.space.v1.Process
-	5,  // 6: letterati.space.v1.ListProcessesResponse.processes:type_name -> letterati.space.v1.Process
-	5,  // 7: letterati.space.v1.WaitProcessResponse.process:type_name -> letterati.space.v1.Process
-	5,  // 8: letterati.space.v1.FollowOutputResponse.process:type_name -> letterati.space.v1.Process
-	5,  // 9: letterati.space.v1.StopProcessResponse.process:type_name -> letterati.space.v1.Process
-	1,  // 10: letterati.space.v1.File.kind:type_name -> letterati.space.v1.FileKind
-	47, // 11: letterati.space.v1.File.modified_at:type_name -> google.protobuf.Timestamp
-	20, // 12: letterati.space.v1.StatFileResponse.file:type_name -> letterati.space.v1.File
-	20, // 13: letterati.space.v1.ListDirectoryResponse.files:type_name -> letterati.space.v1.File
-	20, // 14: letterati.space.v1.ReadFileResponse.file:type_name -> letterati.space.v1.File
-	20, // 15: letterati.space.v1.WriteFileResponse.file:type_name -> letterati.space.v1.File
-	36, // 16: letterati.space.v1.LookAtProjectResponse.trees:type_name -> letterati.space.v1.ProjectTree
-	33, // 17: letterati.space.v1.ListChangesRequest.tree:type_name -> letterati.space.v1.Tree
-	39, // 18: letterati.space.v1.ListChangesResponse.changes:type_name -> letterati.space.v1.Change
-	2,  // 19: letterati.space.v1.Change.kind:type_name -> letterati.space.v1.Change.Kind
-	33, // 20: letterati.space.v1.GetChangeRequest.tree:type_name -> letterati.space.v1.Tree
-	33, // 21: letterati.space.v1.ListProjectFilesRequest.tree:type_name -> letterati.space.v1.Tree
-	44, // 22: letterati.space.v1.ListProjectFilesResponse.files:type_name -> letterati.space.v1.ProjectFile
-	1,  // 23: letterati.space.v1.ProjectFile.kind:type_name -> letterati.space.v1.FileKind
-	33, // 24: letterati.space.v1.ReadProjectFileRequest.tree:type_name -> letterati.space.v1.Tree
-	3,  // 25: letterati.space.v1.DaemonService.GetStatus:input_type -> letterati.space.v1.GetStatusRequest
-	6,  // 26: letterati.space.v1.DaemonService.StartProcess:input_type -> letterati.space.v1.StartProcessRequest
-	8,  // 27: letterati.space.v1.DaemonService.GetProcess:input_type -> letterati.space.v1.GetProcessRequest
-	10, // 28: letterati.space.v1.DaemonService.ListProcesses:input_type -> letterati.space.v1.ListProcessesRequest
-	12, // 29: letterati.space.v1.DaemonService.WaitProcess:input_type -> letterati.space.v1.WaitProcessRequest
-	14, // 30: letterati.space.v1.DaemonService.FollowOutput:input_type -> letterati.space.v1.FollowOutputRequest
-	16, // 31: letterati.space.v1.DaemonService.WriteInput:input_type -> letterati.space.v1.WriteInputRequest
-	18, // 32: letterati.space.v1.DaemonService.StopProcess:input_type -> letterati.space.v1.StopProcessRequest
-	21, // 33: letterati.space.v1.DaemonService.StatFile:input_type -> letterati.space.v1.StatFileRequest
-	23, // 34: letterati.space.v1.DaemonService.ListDirectory:input_type -> letterati.space.v1.ListDirectoryRequest
-	25, // 35: letterati.space.v1.DaemonService.ReadFile:input_type -> letterati.space.v1.ReadFileRequest
-	27, // 36: letterati.space.v1.DaemonService.WriteFile:input_type -> letterati.space.v1.WriteFileRequest
-	29, // 37: letterati.space.v1.DaemonService.TakeCalls:input_type -> letterati.space.v1.TakeCallsRequest
-	31, // 38: letterati.space.v1.DaemonService.AnswerCall:input_type -> letterati.space.v1.AnswerCallRequest
-	34, // 39: letterati.space.v1.DaemonService.LookAtProject:input_type -> letterati.space.v1.LookAtProjectRequest
-	37, // 40: letterati.space.v1.DaemonService.ListChanges:input_type -> letterati.space.v1.ListChangesRequest
-	40, // 41: letterati.space.v1.DaemonService.GetChange:input_type -> letterati.space.v1.GetChangeRequest
-	42, // 42: letterati.space.v1.DaemonService.ListProjectFiles:input_type -> letterati.space.v1.ListProjectFilesRequest
-	45, // 43: letterati.space.v1.DaemonService.ReadProjectFile:input_type -> letterati.space.v1.ReadProjectFileRequest
-	4,  // 44: letterati.space.v1.DaemonService.GetStatus:output_type -> letterati.space.v1.GetStatusResponse
-	7,  // 45: letterati.space.v1.DaemonService.StartProcess:output_type -> letterati.space.v1.StartProcessResponse
-	9,  // 46: letterati.space.v1.DaemonService.GetProcess:output_type -> letterati.space.v1.GetProcessResponse
-	11, // 47: letterati.space.v1.DaemonService.ListProcesses:output_type -> letterati.space.v1.ListProcessesResponse
-	13, // 48: letterati.space.v1.DaemonService.WaitProcess:output_type -> letterati.space.v1.WaitProcessResponse
-	15, // 49: letterati.space.v1.DaemonService.FollowOutput:output_type -> letterati.space.v1.FollowOutputResponse
-	17, // 50: letterati.space.v1.DaemonService.WriteInput:output_type -> letterati.space.v1.WriteInputResponse
-	19, // 51: letterati.space.v1.DaemonService.StopProcess:output_type -> letterati.space.v1.StopProcessResponse
-	22, // 52: letterati.space.v1.DaemonService.StatFile:output_type -> letterati.space.v1.StatFileResponse
-	24, // 53: letterati.space.v1.DaemonService.ListDirectory:output_type -> letterati.space.v1.ListDirectoryResponse
-	26, // 54: letterati.space.v1.DaemonService.ReadFile:output_type -> letterati.space.v1.ReadFileResponse
-	28, // 55: letterati.space.v1.DaemonService.WriteFile:output_type -> letterati.space.v1.WriteFileResponse
-	30, // 56: letterati.space.v1.DaemonService.TakeCalls:output_type -> letterati.space.v1.TakeCallsResponse
-	32, // 57: letterati.space.v1.DaemonService.AnswerCall:output_type -> letterati.space.v1.AnswerCallResponse
-	35, // 58: letterati.space.v1.DaemonService.LookAtProject:output_type -> letterati.space.v1.LookAtProjectResponse
-	38, // 59: letterati.space.v1.DaemonService.ListChanges:output_type -> letterati.space.v1.ListChangesResponse
-	41, // 60: letterati.space.v1.DaemonService.GetChange:output_type -> letterati.space.v1.GetChangeResponse
-	43, // 61: letterati.space.v1.DaemonService.ListProjectFiles:output_type -> letterati.space.v1.ListProjectFilesResponse
-	46, // 62: letterati.space.v1.DaemonService.ReadProjectFile:output_type -> letterati.space.v1.ReadProjectFileResponse
-	44, // [44:63] is the sub-list for method output_type
-	25, // [25:44] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	53, // 1: letterati.space.v1.Process.started_at:type_name -> google.protobuf.Timestamp
+	53, // 2: letterati.space.v1.Process.ended_at:type_name -> google.protobuf.Timestamp
+	54, // 3: letterati.space.v1.StartProcessRequest.timeout:type_name -> google.protobuf.Duration
+	7,  // 4: letterati.space.v1.StartProcessRequest.caller:type_name -> letterati.space.v1.Caller
+	5,  // 5: letterati.space.v1.StartProcessResponse.process:type_name -> letterati.space.v1.Process
+	5,  // 6: letterati.space.v1.GetProcessResponse.process:type_name -> letterati.space.v1.Process
+	5,  // 7: letterati.space.v1.ListProcessesResponse.processes:type_name -> letterati.space.v1.Process
+	5,  // 8: letterati.space.v1.WaitProcessResponse.process:type_name -> letterati.space.v1.Process
+	5,  // 9: letterati.space.v1.FollowOutputResponse.process:type_name -> letterati.space.v1.Process
+	5,  // 10: letterati.space.v1.StopProcessResponse.process:type_name -> letterati.space.v1.Process
+	1,  // 11: letterati.space.v1.File.kind:type_name -> letterati.space.v1.FileKind
+	53, // 12: letterati.space.v1.File.modified_at:type_name -> google.protobuf.Timestamp
+	21, // 13: letterati.space.v1.StatFileResponse.file:type_name -> letterati.space.v1.File
+	21, // 14: letterati.space.v1.ListDirectoryResponse.files:type_name -> letterati.space.v1.File
+	21, // 15: letterati.space.v1.ReadFileResponse.file:type_name -> letterati.space.v1.File
+	21, // 16: letterati.space.v1.WriteFileResponse.file:type_name -> letterati.space.v1.File
+	36, // 17: letterati.space.v1.FollowEventsResponse.event:type_name -> letterati.space.v1.ProgramEvent
+	53, // 18: letterati.space.v1.ProgramEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	42, // 19: letterati.space.v1.LookAtProjectResponse.trees:type_name -> letterati.space.v1.ProjectTree
+	39, // 20: letterati.space.v1.ListChangesRequest.tree:type_name -> letterati.space.v1.Tree
+	45, // 21: letterati.space.v1.ListChangesResponse.changes:type_name -> letterati.space.v1.Change
+	2,  // 22: letterati.space.v1.Change.kind:type_name -> letterati.space.v1.Change.Kind
+	39, // 23: letterati.space.v1.GetChangeRequest.tree:type_name -> letterati.space.v1.Tree
+	39, // 24: letterati.space.v1.ListProjectFilesRequest.tree:type_name -> letterati.space.v1.Tree
+	50, // 25: letterati.space.v1.ListProjectFilesResponse.files:type_name -> letterati.space.v1.ProjectFile
+	1,  // 26: letterati.space.v1.ProjectFile.kind:type_name -> letterati.space.v1.FileKind
+	39, // 27: letterati.space.v1.ReadProjectFileRequest.tree:type_name -> letterati.space.v1.Tree
+	3,  // 28: letterati.space.v1.DaemonService.GetStatus:input_type -> letterati.space.v1.GetStatusRequest
+	6,  // 29: letterati.space.v1.DaemonService.StartProcess:input_type -> letterati.space.v1.StartProcessRequest
+	9,  // 30: letterati.space.v1.DaemonService.GetProcess:input_type -> letterati.space.v1.GetProcessRequest
+	11, // 31: letterati.space.v1.DaemonService.ListProcesses:input_type -> letterati.space.v1.ListProcessesRequest
+	13, // 32: letterati.space.v1.DaemonService.WaitProcess:input_type -> letterati.space.v1.WaitProcessRequest
+	15, // 33: letterati.space.v1.DaemonService.FollowOutput:input_type -> letterati.space.v1.FollowOutputRequest
+	17, // 34: letterati.space.v1.DaemonService.WriteInput:input_type -> letterati.space.v1.WriteInputRequest
+	19, // 35: letterati.space.v1.DaemonService.StopProcess:input_type -> letterati.space.v1.StopProcessRequest
+	22, // 36: letterati.space.v1.DaemonService.StatFile:input_type -> letterati.space.v1.StatFileRequest
+	24, // 37: letterati.space.v1.DaemonService.ListDirectory:input_type -> letterati.space.v1.ListDirectoryRequest
+	26, // 38: letterati.space.v1.DaemonService.ReadFile:input_type -> letterati.space.v1.ReadFileRequest
+	28, // 39: letterati.space.v1.DaemonService.WriteFile:input_type -> letterati.space.v1.WriteFileRequest
+	30, // 40: letterati.space.v1.DaemonService.TakeCalls:input_type -> letterati.space.v1.TakeCallsRequest
+	32, // 41: letterati.space.v1.DaemonService.AnswerCall:input_type -> letterati.space.v1.AnswerCallRequest
+	34, // 42: letterati.space.v1.DaemonService.FollowEvents:input_type -> letterati.space.v1.FollowEventsRequest
+	37, // 43: letterati.space.v1.DaemonService.SettleEvent:input_type -> letterati.space.v1.SettleEventRequest
+	40, // 44: letterati.space.v1.DaemonService.LookAtProject:input_type -> letterati.space.v1.LookAtProjectRequest
+	43, // 45: letterati.space.v1.DaemonService.ListChanges:input_type -> letterati.space.v1.ListChangesRequest
+	46, // 46: letterati.space.v1.DaemonService.GetChange:input_type -> letterati.space.v1.GetChangeRequest
+	48, // 47: letterati.space.v1.DaemonService.ListProjectFiles:input_type -> letterati.space.v1.ListProjectFilesRequest
+	51, // 48: letterati.space.v1.DaemonService.ReadProjectFile:input_type -> letterati.space.v1.ReadProjectFileRequest
+	4,  // 49: letterati.space.v1.DaemonService.GetStatus:output_type -> letterati.space.v1.GetStatusResponse
+	8,  // 50: letterati.space.v1.DaemonService.StartProcess:output_type -> letterati.space.v1.StartProcessResponse
+	10, // 51: letterati.space.v1.DaemonService.GetProcess:output_type -> letterati.space.v1.GetProcessResponse
+	12, // 52: letterati.space.v1.DaemonService.ListProcesses:output_type -> letterati.space.v1.ListProcessesResponse
+	14, // 53: letterati.space.v1.DaemonService.WaitProcess:output_type -> letterati.space.v1.WaitProcessResponse
+	16, // 54: letterati.space.v1.DaemonService.FollowOutput:output_type -> letterati.space.v1.FollowOutputResponse
+	18, // 55: letterati.space.v1.DaemonService.WriteInput:output_type -> letterati.space.v1.WriteInputResponse
+	20, // 56: letterati.space.v1.DaemonService.StopProcess:output_type -> letterati.space.v1.StopProcessResponse
+	23, // 57: letterati.space.v1.DaemonService.StatFile:output_type -> letterati.space.v1.StatFileResponse
+	25, // 58: letterati.space.v1.DaemonService.ListDirectory:output_type -> letterati.space.v1.ListDirectoryResponse
+	27, // 59: letterati.space.v1.DaemonService.ReadFile:output_type -> letterati.space.v1.ReadFileResponse
+	29, // 60: letterati.space.v1.DaemonService.WriteFile:output_type -> letterati.space.v1.WriteFileResponse
+	31, // 61: letterati.space.v1.DaemonService.TakeCalls:output_type -> letterati.space.v1.TakeCallsResponse
+	33, // 62: letterati.space.v1.DaemonService.AnswerCall:output_type -> letterati.space.v1.AnswerCallResponse
+	35, // 63: letterati.space.v1.DaemonService.FollowEvents:output_type -> letterati.space.v1.FollowEventsResponse
+	38, // 64: letterati.space.v1.DaemonService.SettleEvent:output_type -> letterati.space.v1.SettleEventResponse
+	41, // 65: letterati.space.v1.DaemonService.LookAtProject:output_type -> letterati.space.v1.LookAtProjectResponse
+	44, // 66: letterati.space.v1.DaemonService.ListChanges:output_type -> letterati.space.v1.ListChangesResponse
+	47, // 67: letterati.space.v1.DaemonService.GetChange:output_type -> letterati.space.v1.GetChangeResponse
+	49, // 68: letterati.space.v1.DaemonService.ListProjectFiles:output_type -> letterati.space.v1.ListProjectFilesResponse
+	52, // 69: letterati.space.v1.DaemonService.ReadProjectFile:output_type -> letterati.space.v1.ReadProjectFileResponse
+	49, // [49:70] is the sub-list for method output_type
+	28, // [28:49] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_letterati_space_v1_daemon_proto_init() }
@@ -3148,7 +3559,7 @@ func file_letterati_space_v1_daemon_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_space_v1_daemon_proto_rawDesc), len(file_letterati_space_v1_daemon_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   44,
+			NumMessages:   50,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

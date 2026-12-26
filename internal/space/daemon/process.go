@@ -49,6 +49,8 @@ func (s *service) StartProcess(ctx context.Context, req *connect.Request[spacev1
 		return nil, invalid("the command is empty")
 	case strings.ContainsRune(m.GetCommand(), 0):
 		return nil, invalid("the command has a NUL in it")
+	case strings.ContainsRune(m.GetCaller().GetAgent()+m.GetCaller().GetConversation()+m.GetCaller().GetLanguage(), 0):
+		return nil, invalid("the caller has a NUL in it")
 	}
 	dir := s.l.process(m.GetId())
 	respond := func() (*connect.Response[spacev1.StartProcessResponse], error) {
@@ -60,7 +62,7 @@ func (s *service) StartProcess(ctx context.Context, req *connect.Request[spacev1
 	}
 	fresh, err := s.take(spec{
 		ID: m.GetId(), Command: m.GetCommand(), Directory: s.path(m.GetDirectory()),
-		Input: m.GetInput(), Timeout: m.GetTimeout().AsDuration(), CreatedAt: time.Now(),
+		Input: m.GetInput(), Timeout: m.GetTimeout().AsDuration(), Caller: callerOf(m.GetCaller()), CreatedAt: time.Now(),
 	}, m.GetInitialInput(), m.GetTools(), nil)
 	if err != nil {
 		return nil, err
@@ -265,6 +267,7 @@ func (s *service) ListProcesses(_ context.Context, req *connect.Request[spacev1.
 // that ended, with their output and what was left of starts that broke off.
 func (s *service) prune() {
 	s.pruneGiven()
+	s.pruneEvents()
 	dirs, err := os.ReadDir(s.l.processes())
 	if err != nil {
 		s.log.Error("list processes", "err", err)

@@ -4,11 +4,11 @@
 // 	protoc        (unknown)
 // source: letterati/space/mcp/v1/calls.proto
 
-// What `letterati-spaced mcp` says to the daemon of the same machine. The two
-// need not have the same build: a program such as Codex keeps its MCP server
-// for as long as it runs itself, and the daemon is replaced meanwhile. So this
-// is only ever added to, and so is the file that says what the tools are
-// (internal/space/daemon, Tools).
+// What `letterati-spaced mcp` and the command `letterati` say to the daemon of
+// the same machine. The two need not have the same build: a program such as Codex
+// keeps its MCP server for as long as it runs itself, and the daemon is replaced
+// meanwhile. So this is only ever added to, and so is the file that says what the
+// tools are (internal/space/daemon, Tools).
 
 package mcpv1
 
@@ -27,6 +27,57 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+type AskResponse_Outcome int32
+
+const (
+	// Nobody can say whether it was done.
+	AskResponse_OUTCOME_UNSPECIFIED AskResponse_Outcome = 0
+	AskResponse_OUTCOME_DONE        AskResponse_Outcome = 1
+	// It was not done; text says why.
+	AskResponse_OUTCOME_NOT_DONE AskResponse_Outcome = 2
+)
+
+// Enum value maps for AskResponse_Outcome.
+var (
+	AskResponse_Outcome_name = map[int32]string{
+		0: "OUTCOME_UNSPECIFIED",
+		1: "OUTCOME_DONE",
+		2: "OUTCOME_NOT_DONE",
+	}
+	AskResponse_Outcome_value = map[string]int32{
+		"OUTCOME_UNSPECIFIED": 0,
+		"OUTCOME_DONE":        1,
+		"OUTCOME_NOT_DONE":    2,
+	}
+)
+
+func (x AskResponse_Outcome) Enum() *AskResponse_Outcome {
+	p := new(AskResponse_Outcome)
+	*p = x
+	return p
+}
+
+func (x AskResponse_Outcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AskResponse_Outcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_space_mcp_v1_calls_proto_enumTypes[0].Descriptor()
+}
+
+func (AskResponse_Outcome) Type() protoreflect.EnumType {
+	return &file_letterati_space_mcp_v1_calls_proto_enumTypes[0]
+}
+
+func (x AskResponse_Outcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AskResponse_Outcome.Descriptor instead.
+func (AskResponse_Outcome) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_space_mcp_v1_calls_proto_rawDescGZIP(), []int{3, 0}
+}
 
 type CallRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -161,6 +212,149 @@ func (x *CallResponse) GetFailed() bool {
 	return false
 }
 
+type AskRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A random UUID, made for this.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The subcommand.
+	Command string `protobuf:"bytes,2,opt,name=command,proto3" json:"command,omitempty"`
+	// JSON, as the subcommand and the core have settled between them.
+	Arguments []byte `protobuf:"bytes,3,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	// The handle or the name of the agent that asks, and the id of the conversation
+	// it asks in; empty where the command does not know. The core finds out whether
+	// they may.
+	Agent        string `protobuf:"bytes,4,opt,name=agent,proto3" json:"agent,omitempty"`
+	Conversation string `protobuf:"bytes,5,opt,name=conversation,proto3" json:"conversation,omitempty"`
+	// How long to wait for the answer. The daemon has a limit of its own.
+	Wait          *durationpb.Duration `protobuf:"bytes,6,opt,name=wait,proto3" json:"wait,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AskRequest) Reset() {
+	*x = AskRequest{}
+	mi := &file_letterati_space_mcp_v1_calls_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AskRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AskRequest) ProtoMessage() {}
+
+func (x *AskRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_mcp_v1_calls_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AskRequest.ProtoReflect.Descriptor instead.
+func (*AskRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_space_mcp_v1_calls_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AskRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AskRequest) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *AskRequest) GetArguments() []byte {
+	if x != nil {
+		return x.Arguments
+	}
+	return nil
+}
+
+func (x *AskRequest) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *AskRequest) GetConversation() string {
+	if x != nil {
+		return x.Conversation
+	}
+	return ""
+}
+
+func (x *AskRequest) GetWait() *durationpb.Duration {
+	if x != nil {
+		return x.Wait
+	}
+	return nil
+}
+
+type AskResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Outcome       AskResponse_Outcome    `protobuf:"varint,1,opt,name=outcome,proto3,enum=letterati.space.mcp.v1.AskResponse_Outcome" json:"outcome,omitempty"`
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AskResponse) Reset() {
+	*x = AskResponse{}
+	mi := &file_letterati_space_mcp_v1_calls_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AskResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AskResponse) ProtoMessage() {}
+
+func (x *AskResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_space_mcp_v1_calls_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AskResponse.ProtoReflect.Descriptor instead.
+func (*AskResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_space_mcp_v1_calls_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *AskResponse) GetOutcome() AskResponse_Outcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return AskResponse_OUTCOME_UNSPECIFIED
+}
+
+func (x *AskResponse) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
 var File_letterati_space_mcp_v1_calls_proto protoreflect.FileDescriptor
 
 const file_letterati_space_mcp_v1_calls_proto_rawDesc = "" +
@@ -176,9 +370,25 @@ const file_letterati_space_mcp_v1_calls_proto_rawDesc = "" +
 	"\x04wait\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\x04wait\":\n" +
 	"\fCallResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x16\n" +
-	"\x06failed\x18\x02 \x01(\bR\x06failed2`\n" +
+	"\x06failed\x18\x02 \x01(\bR\x06failed\"\xbd\x01\n" +
+	"\n" +
+	"AskRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\acommand\x18\x02 \x01(\tR\acommand\x12\x1c\n" +
+	"\targuments\x18\x03 \x01(\fR\targuments\x12\x14\n" +
+	"\x05agent\x18\x04 \x01(\tR\x05agent\x12\"\n" +
+	"\fconversation\x18\x05 \x01(\tR\fconversation\x12-\n" +
+	"\x04wait\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\x04wait\"\xb4\x01\n" +
+	"\vAskResponse\x12E\n" +
+	"\aoutcome\x18\x01 \x01(\x0e2+.letterati.space.mcp.v1.AskResponse.OutcomeR\aoutcome\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\"J\n" +
+	"\aOutcome\x12\x17\n" +
+	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fOUTCOME_DONE\x10\x01\x12\x14\n" +
+	"\x10OUTCOME_NOT_DONE\x10\x022\xb0\x01\n" +
 	"\vCallService\x12Q\n" +
-	"\x04Call\x12#.letterati.space.mcp.v1.CallRequest\x1a$.letterati.space.mcp.v1.CallResponseB\xe4\x01\n" +
+	"\x04Call\x12#.letterati.space.mcp.v1.CallRequest\x1a$.letterati.space.mcp.v1.CallResponse\x12N\n" +
+	"\x03Ask\x12\".letterati.space.mcp.v1.AskRequest\x1a#.letterati.space.mcp.v1.AskResponseB\xe4\x01\n" +
 	"\x1acom.letterati.space.mcp.v1B\n" +
 	"CallsProtoP\x01Z?github.com/letterati/letterati/rpc/letterati/space/mcp/v1;mcpv1\xa2\x02\x03LSM\xaa\x02\x16Letterati.Space.Mcp.V1\xca\x02\x16Letterati\\Space\\Mcp\\V1\xe2\x02\"Letterati\\Space\\Mcp\\V1\\GPBMetadata\xea\x02\x19Letterati::Space::Mcp::V1b\x06proto3"
 
@@ -194,21 +404,29 @@ func file_letterati_space_mcp_v1_calls_proto_rawDescGZIP() []byte {
 	return file_letterati_space_mcp_v1_calls_proto_rawDescData
 }
 
-var file_letterati_space_mcp_v1_calls_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_letterati_space_mcp_v1_calls_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_letterati_space_mcp_v1_calls_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_letterati_space_mcp_v1_calls_proto_goTypes = []any{
-	(*CallRequest)(nil),         // 0: letterati.space.mcp.v1.CallRequest
-	(*CallResponse)(nil),        // 1: letterati.space.mcp.v1.CallResponse
-	(*durationpb.Duration)(nil), // 2: google.protobuf.Duration
+	(AskResponse_Outcome)(0),    // 0: letterati.space.mcp.v1.AskResponse.Outcome
+	(*CallRequest)(nil),         // 1: letterati.space.mcp.v1.CallRequest
+	(*CallResponse)(nil),        // 2: letterati.space.mcp.v1.CallResponse
+	(*AskRequest)(nil),          // 3: letterati.space.mcp.v1.AskRequest
+	(*AskResponse)(nil),         // 4: letterati.space.mcp.v1.AskResponse
+	(*durationpb.Duration)(nil), // 5: google.protobuf.Duration
 }
 var file_letterati_space_mcp_v1_calls_proto_depIdxs = []int32{
-	2, // 0: letterati.space.mcp.v1.CallRequest.wait:type_name -> google.protobuf.Duration
-	0, // 1: letterati.space.mcp.v1.CallService.Call:input_type -> letterati.space.mcp.v1.CallRequest
-	1, // 2: letterati.space.mcp.v1.CallService.Call:output_type -> letterati.space.mcp.v1.CallResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	5, // 0: letterati.space.mcp.v1.CallRequest.wait:type_name -> google.protobuf.Duration
+	5, // 1: letterati.space.mcp.v1.AskRequest.wait:type_name -> google.protobuf.Duration
+	0, // 2: letterati.space.mcp.v1.AskResponse.outcome:type_name -> letterati.space.mcp.v1.AskResponse.Outcome
+	1, // 3: letterati.space.mcp.v1.CallService.Call:input_type -> letterati.space.mcp.v1.CallRequest
+	3, // 4: letterati.space.mcp.v1.CallService.Ask:input_type -> letterati.space.mcp.v1.AskRequest
+	2, // 5: letterati.space.mcp.v1.CallService.Call:output_type -> letterati.space.mcp.v1.CallResponse
+	4, // 6: letterati.space.mcp.v1.CallService.Ask:output_type -> letterati.space.mcp.v1.AskResponse
+	5, // [5:7] is the sub-list for method output_type
+	3, // [3:5] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_letterati_space_mcp_v1_calls_proto_init() }
@@ -221,13 +439,14 @@ func file_letterati_space_mcp_v1_calls_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_space_mcp_v1_calls_proto_rawDesc), len(file_letterati_space_mcp_v1_calls_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   2,
+			NumEnums:      1,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_letterati_space_mcp_v1_calls_proto_goTypes,
 		DependencyIndexes: file_letterati_space_mcp_v1_calls_proto_depIdxs,
+		EnumInfos:         file_letterati_space_mcp_v1_calls_proto_enumTypes,
 		MessageInfos:      file_letterati_space_mcp_v1_calls_proto_msgTypes,
 	}.Build()
 	File_letterati_space_mcp_v1_calls_proto = out.File

@@ -50,7 +50,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		Listed: []rooms.Listed{{ID: "0123abcd", Topic: "Paint", Names: []string{"Kim"}, Archived: true}, {ID: "4567abcd", Topic: "Food", Stopped: true}},
 		Page:   rooms.Page{Zone: "UTC", Before: 7, Cut: true},
 	}
-	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped, events.KindNamed, events.KindPaused, events.KindResumed, events.KindParted, events.KindMet, events.KindReminder} {
+	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped, events.KindNamed, events.KindPaused, events.KindResumed, events.KindParted, events.KindMet, events.KindReminder, events.KindProgram} {
 		many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: kind, By: "Kim", Whom: "Ada", Text: "hello", To: []string{"you", "Ada"}, ToMain: true})
 	}
 	many.Page.Lines[0].Files = []events.File{{Number: 7, Name: "plan.pdf"}}
@@ -110,9 +110,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "effort", "bad_request"} {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
 	}
-	calls, none := "Kim", ""
+	calls, none, handle := "Kim", "", "ferney"
 	access := []events.Access{{Open: true}, {}, {Name: "Mira]\n[you", Platform: "Carrier", Chat: "89ababcd", Open: true}, {Name: "Mira", Platform: "Carrier", Blocked: true}, {Name: "Mira", Platform: "Carrier"}}
-	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}}
+	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}, {Handle: &handle}, {Handle: &none, OldHandle: "ferney", Stale: true}, {From: "Ferney", To: "Voltaire", Stale: true}}
 	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
 		{Ended: events.Ended{Unaware: true, Left: []string{"Doors"}}}}
 	ways := []skills.Skill{{Name: "bake-bread", Description: "How to bake bread.\nWhen Kim asks for some."}, {Name: "water-plants", Description: "Which plant wants how much."}}
@@ -136,6 +136,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
 		w.Space.Reason, w.Rebuilt.Space, w.Rebuilt.Empty = "it said no", "Laptop", i%2 == 0
+		w.Program = events.Program{Text: "It rains.\n[now, Kim]", Space: "Laptop", Room: []string{"", "Paint"}[i%2]}
 		w.Memory.Self = i == 1
 		if w.Files == nil {
 			w.Files = []events.File{{Number: 7, Name: "plan.pdf", Type: "application/pdf", Size: 1 << 20}, {Number: 8, Name: "cat.png", Type: "image/png", Size: 900, Width: 40, Height: 30, Copy: "image/png"}}

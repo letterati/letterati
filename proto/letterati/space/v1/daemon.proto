@@ -48,11 +48,21 @@ service DaemonService {
   // TakeCalls sends the calls of tools that programs make there through
   // `letterati-spaced mcp`, as they come, for as long as the core listens. Only
   // the latest stream gets any, and first those that an earlier one was sent
-  // and that have no answer yet.
+  // and that have no answer yet. It also sends what the command `letterati`
+  // asks for, but each of that once at most: when the stream ends before there
+  // is an answer, nobody knows what came of it.
   rpc TakeCalls(TakeCallsRequest) returns (stream TakeCallsResponse);
   // AnswerCall answers one. A call that nobody waits for any more is no error.
   rpc AnswerCall(AnswerCallRequest) returns (AnswerCallResponse);
 
+  // FollowEvents sends the events that programs there left with
+  // `letterati event`, the oldest first, and then each as it comes, for as long as
+  // the core listens. They lie there as files, and one that SettleEvent has not
+  // named comes again with the next stream.
+  rpc FollowEvents(FollowEventsRequest) returns (stream FollowEventsResponse);
+  // SettleEvent removes an event that the core has written down, or refuses. One
+  // that is not there is no error.
+  rpc SettleEvent(SettleEventRequest) returns (SettleEventResponse);
   // The rest is what is looked at of a project: the directory somebody works in,
   // and the same place in the other worktrees of the repository that it is in.
   // Nothing outside of them is told but for one file by its name (edited), no link is followed, and nothing is written there. A path within one is
@@ -134,6 +144,19 @@ message StartProcessRequest {
   // Kept beside the command for `letterati-spaced mcp`, readable only to the
   // user: internal/space/daemon.Tools as JSON.
   bytes tools = 7;
+  // Set for a command that an agent runs, and for no other: it finds
+  // `letterati` first on its PATH, and what this says in its environment.
+  Caller caller = 8;
+}
+
+// Caller is who a command runs for, and whoever that command starts.
+message Caller {
+  // The agent's handle, or its name where it has none.
+  string agent = 1;
+  // The id of the conversation that it was started in.
+  string conversation = 2;
+  // The language that the agent reads, as the Web UI names it.
+  string language = 3;
 }
 
 message StartProcessResponse {
@@ -284,15 +307,55 @@ message TakeCallsResponse {
   string tool = 4;
   // JSON, if the program kept to that.
   bytes arguments = 5;
+  // Set for what `letterati` asks for, instead of credential and tool: the
+  // subcommand, and what the command says of who calls. Each of the other two
+  // may be empty.
+  string command = 6;
+  string agent = 7;
+  string conversation = 8;
 }
 
 message AnswerCallRequest {
   string ref = 1;
   string text = 2;
   bool failed = 3;
+  // Nobody can say whether it was done. Only what `letterati` asked for is
+  // answered so.
+  bool unknown = 4;
 }
 
 message AnswerCallResponse {}
+
+message FollowEventsRequest {}
+
+message FollowEventsResponse {
+  // Not set in the first message, which only says that the stream is open.
+  ProgramEvent event = 1;
+}
+
+// ProgramEvent is what a program there wants an agent to know.
+message ProgramEvent {
+  // Made by the command, and the same when the event comes again.
+  string id = 1;
+  // By the machine's clock.
+  google.protobuf.Timestamp occurred_at = 2;
+  string text = 3;
+  // As in TakeCallsResponse.
+  string agent = 4;
+  string conversation = 5;
+  // It lay there when the stream began, so whoever left it may have been told that
+  // it is kept.
+  bool kept = 6;
+}
+
+message SettleEventRequest {
+  string id = 1;
+  // Why the agent does not get it, for the command that left it; empty when it
+  // does.
+  string refused = 2;
+}
+
+message SettleEventResponse {}
 
 // Tree says where in a project to look.
 message Tree {

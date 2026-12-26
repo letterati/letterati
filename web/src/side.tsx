@@ -7,6 +7,7 @@ import type { ReactNode } from "react"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
+import { addressOf } from "@/lib/address"
 import { isHere, isShown, standingOf, useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
@@ -136,7 +137,7 @@ function RoomRow({ room, agents }: { room: Room; agents: Agent[] }) {
 
 function Row({ agent }: { agent: Agent }) {
   return (
-    <Link to="/agents/$agentId" params={{ agentId: agent.id }} className={row}>
+    <Link to="/agents/$agentId" params={{ agentId: addressOf(agent) }} className={row}>
       <Seal name={agent.name} hue={agent.hue} size={24} />
       <span className="min-w-0 flex-1 truncate">{agent.name}</span>
       <Away agent={agent} />

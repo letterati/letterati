@@ -65,7 +65,8 @@ type AgentServiceClient interface {
 	// model could be reached for it, the agent has a problem and is not awake;
 	// writing to it again then replaces the letter. It fails with
 	// InvalidArgument for a letter without a name or a word, or one that is too
-	// long, and with FailedPrecondition when the agent has read its letter or is
+	// long, with AlreadyExists when another agent is called so, and with
+	// FailedPrecondition when the agent has read its letter or is
 	// reading it, so a letter that is sent twice makes one agent. A model whose
 	// provider is not connected fails as in ModelService.SetModels, with a
 	// ModelProblem.
@@ -76,10 +77,13 @@ type AgentServiceClient interface {
 	// reading it.
 	WithdrawLetter(context.Context, *connect.Request[v1.WithdrawLetterRequest]) (*connect.Response[v1.WithdrawLetterResponse], error)
 	// Change makes an agent another: its name, who it is and what it calls the
-	// user, all as given. It counts from the agent's next wake. It fails with
-	// InvalidArgument as WriteFirstLetter does, with FailedPrecondition when the
-	// agent has not woken yet, and with Aborted when it has changed since the
-	// version the page knows.
+	// user, all as given, and its handle. The agent is told, but does not wake, and it
+	// counts from its next wake. All of it is done or nothing. It fails with
+	// InvalidArgument and AlreadyExists as WriteFirstLetter does, and also for a handle
+	// that has something else than lowercase letters, digits and hyphens or more than
+	// 32 of them, or that another agent is called by; with OutOfRange for a handle that
+	// is reserved; with FailedPrecondition when the agent has not woken yet; and with
+	// Aborted when it has changed since the version the page knows.
 	Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error)
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.
@@ -254,7 +258,8 @@ type AgentServiceHandler interface {
 	// model could be reached for it, the agent has a problem and is not awake;
 	// writing to it again then replaces the letter. It fails with
 	// InvalidArgument for a letter without a name or a word, or one that is too
-	// long, and with FailedPrecondition when the agent has read its letter or is
+	// long, with AlreadyExists when another agent is called so, and with
+	// FailedPrecondition when the agent has read its letter or is
 	// reading it, so a letter that is sent twice makes one agent. A model whose
 	// provider is not connected fails as in ModelService.SetModels, with a
 	// ModelProblem.
@@ -265,10 +270,13 @@ type AgentServiceHandler interface {
 	// reading it.
 	WithdrawLetter(context.Context, *connect.Request[v1.WithdrawLetterRequest]) (*connect.Response[v1.WithdrawLetterResponse], error)
 	// Change makes an agent another: its name, who it is and what it calls the
-	// user, all as given. It counts from the agent's next wake. It fails with
-	// InvalidArgument as WriteFirstLetter does, with FailedPrecondition when the
-	// agent has not woken yet, and with Aborted when it has changed since the
-	// version the page knows.
+	// user, all as given, and its handle. The agent is told, but does not wake, and it
+	// counts from its next wake. All of it is done or nothing. It fails with
+	// InvalidArgument and AlreadyExists as WriteFirstLetter does, and also for a handle
+	// that has something else than lowercase letters, digits and hyphens or more than
+	// 32 of them, or that another agent is called by; with OutOfRange for a handle that
+	// is reserved; with FailedPrecondition when the agent has not woken yet; and with
+	// Aborted when it has changed since the version the page knows.
 	Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error)
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.

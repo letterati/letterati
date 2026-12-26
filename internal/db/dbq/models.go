@@ -23,6 +23,7 @@ type Agent struct {
 	GoodbyeAt          *time.Time
 	PrivateOpen        bool
 	PrivateLimit       int32
+	Handle             *string
 }
 
 type AgentVersion struct {
