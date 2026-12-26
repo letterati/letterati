@@ -718,7 +718,7 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   await expect(step(page, /sleep 600/)).toBeVisible()
   expect(root(`pgrep -u ${user} -x sleep || true`)).toBe("")
   // The user's own terminal goes on.
-  await expect(details.getByRole("tab")).toHaveText(["Terminal", "Details"])
+  await expect(details.getByRole("tab")).toHaveText(["Files", "Terminal", "Details"])
   await aside.open(page, "Terminal")
   await expect(terminal).toBeVisible()
   await aside.open(page, "Details")
