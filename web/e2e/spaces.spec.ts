@@ -4,7 +4,6 @@ import { randomBytes } from "node:crypto"
 import { devices, expect, type Page, test } from "@playwright/test"
 
 import { ofMachine } from "./admin"
-import { machine } from "./coding"
 import { give, visit } from "./front"
 import { connected } from "./openrouter"
 import { session } from "./session"
@@ -19,10 +18,10 @@ const user = `ws${randomBytes(4).toString("hex")}`
 const long = "WWWW MMMM ".repeat(4).trim()
 
 const root = (script: string) =>
-  execFileSync("docker", ["exec", machine, "sh", "-c", script], { encoding: "utf8" })
+  execFileSync("docker", ["exec", "letterati-test-ssh", "sh", "-c", script], { encoding: "utf8" })
 /** Runs what the page says is to be run there. */
 const run = (command: string) =>
-  execFileSync("docker", ["exec", machine, "su", "-", user, "-c", command], {
+  execFileSync("docker", ["exec", "letterati-test-ssh", "su", "-", user, "-c", command], {
     encoding: "utf8",
   })
 

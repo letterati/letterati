@@ -5,7 +5,7 @@ import { devices, expect, type Page, test } from "@playwright/test"
 
 import { ofMachine } from "./admin"
 import * as aside from "./aside"
-import { installCodingAgents, machine, removeCodingAgents, setCodingAgents } from "./coding"
+import { installCodingAgents, removeCodingAgents, setCodingAgents } from "./coding"
 import { give, visit } from "./front"
 import { connected, type Step } from "./openrouter"
 import { session } from "./session"
@@ -19,9 +19,9 @@ const { hostname: host, port } = new URL(process.env.LETTERATI_TEST_SSH_URL!)
 const user = `wc${randomBytes(4).toString("hex")}`
 
 const root = (script: string) =>
-  execFileSync("docker", ["exec", machine, "sh", "-c", script], { encoding: "utf8" })
+  execFileSync("docker", ["exec", "letterati-test-ssh", "sh", "-c", script], { encoding: "utf8" })
 const run = (command: string) =>
-  execFileSync("docker", ["exec", machine, "su", "-", user, "-c", command], {
+  execFileSync("docker", ["exec", "letterati-test-ssh", "su", "-", user, "-c", command], {
     encoding: "utf8",
   })
 
@@ -475,7 +475,7 @@ async function inviteCodex(page: Page) {
   await work(page, "~/code/plants")
   await button(page, "Invite Codex").click()
   // From now on there is more to see beside the room.
-  await expect(details.getByRole("tab")).toHaveText(["Changes", "Files", "Details"])
+  await expect(details.getByRole("tab")).toHaveText(["Edits", "Files", "Details"])
   await aside.shut(page)
 }
 
@@ -645,7 +645,7 @@ test("a coding agent comes into a room that is open, and knows what was said", a
 
   // The page has all of it at once, and nothing that was typed is lost.
   await expect(log(page).getByText("You brought Codex in")).toBeVisible()
-  await expect(details.getByRole("tab")).toHaveText(["Changes", "Files", "Details"])
+  await expect(details.getByRole("tab")).toHaveText(["Edits", "Files", "Details"])
   await expect(box(page)).toHaveValue("And the")
   await expect(box(page)).toBeFocused()
   await page.keyboard.type(" lilies?")
@@ -662,7 +662,9 @@ test("a coding agent comes into a room that is open, and knows what was said", a
 
   await aside.open(page, "Details")
   await expect(details.getByRole("link", { name: "Workshop" })).toBeVisible()
-  await expect(details.getByText(/^\/home\/.*\/code\/plants$|^~\/code\/plants$/)).toBeVisible()
+  await expect(
+    aside.panel(page).getByText(/^\/home\/.*\/code\/plants$|^~\/code\/plants$/),
+  ).toBeVisible()
   await expect(details.getByText("Nobody else can come")).toBeVisible()
   await expect(details.getByRole("button", { name: "Invite", exact: true })).toHaveCount(0)
   close()
@@ -734,7 +736,9 @@ ln -s /etc/hostname outside
 `
 
 test("what a coding agent changed is seen beside the room", async ({ page }) => {
-  execFileSync("docker", ["exec", "-i", machine, "su", "-", user, "-c", "bash"], { input: garden })
+  execFileSync("docker", ["exec", "-i", "letterati-test-ssh", "su", "-", user, "-c", "bash"], {
+    input: garden,
+  })
   await open(
     page,
     "Codex",
@@ -756,39 +760,39 @@ test("what a coding agent changed is seen beside the room", async ({ page }) => 
   // What was committed since the branch began, what was not, and what is new.
   const file = (name: string | RegExp) => pane.getByRole("heading").getByRole("button", { name })
   const beds = pane.getByRole("region", { name: "beds" })
-  await expect(pane.getByText(/^Against main/)).toBeVisible()
+  await expect(aside.panel(page).getByText(/^Against main/)).toBeVisible()
   await expect(beds.getByRole("button")).toHaveText([/^ferns.txt/, /^old.txt/, /^roses.txt/])
-  await expect(file(/^ferns.txt.*Created/)).toBeVisible()
-  await expect(file(/^old.txt.*Deleted/)).toBeVisible()
-  await expect(pane.getByText("moss.txt")).toHaveCount(0)
+  await expect(file(/^ferns.txt.*new/)).toBeVisible()
+  await expect(file(/^old.txt.*deleted/)).toBeVisible()
+  await expect(aside.panel(page).getByText("moss.txt")).toHaveCount(0)
   // What it edited elsewhere stands apart.
   await expect(
     pane.getByRole("region", { name: "Other files Codex edited" }).getByRole("button"),
   ).toHaveText([/notes.txt/])
 
   await file(/^roses.txt/).click()
-  await expect(pane.getByText("peony 20")).toBeVisible()
-  await expect(pane.getByText("rose 20", { exact: true })).toBeVisible()
-  await expect(pane.getByText("rose 40", { exact: true })).toHaveCount(0)
+  await expect(aside.panel(page).getByText("peony 20")).toBeVisible()
+  await expect(aside.panel(page).getByText("rose 20", { exact: true })).toBeVisible()
+  await expect(aside.panel(page).getByText("rose 40", { exact: true })).toHaveCount(0)
   await pane.getByRole("button", { name: "Whole file" }).click()
-  await expect(pane.getByText("rose 40", { exact: true })).toBeAttached()
-  await expect(pane.getByText("rose 20", { exact: true })).toHaveCount(0)
+  await expect(aside.panel(page).getByText("rose 40", { exact: true })).toBeAttached()
+  await expect(aside.panel(page).getByText("rose 20", { exact: true })).toHaveCount(0)
   await pane.getByRole("button", { name: "Diff", exact: true }).click()
-  await expect(pane.getByText("rose 40", { exact: true })).toHaveCount(0)
+  await expect(aside.panel(page).getByText("rose 40", { exact: true })).toHaveCount(0)
 
   // After a turn it is read again, and what is open stays so.
   await say(page, "run sed -i s/peony/lily/ beds/roses.txt && echo new > top.txt")
-  await expect(pane.getByText("lily 20")).toBeVisible()
+  await expect(aside.panel(page).getByText("lily 20")).toBeVisible()
   await expect(pane.getByRole("region", { name: "Top directory" })).toContainText("top.txt")
   await file(/^roses.txt/).click()
-  await expect(pane.getByText("lily 20")).toHaveCount(0)
+  await expect(aside.panel(page).getByText("lily 20")).toHaveCount(0)
   // Without one, once somebody asks.
   run("rm code/garden/top.txt")
   await pane.getByRole("button", { name: "Read again" }).click()
-  await expect(pane.getByText("top.txt")).toHaveCount(0)
+  await expect(aside.panel(page).getByText("top.txt")).toHaveCount(0)
 
   // From a file one gets to where it was made.
-  const made = step(page, /^Created beds\/ferns.txt/)
+  const made = step(page, /^Created ferns.txt/)
   await expect(made).toHaveCount(0)
   await file(/^ferns.txt/).click()
   await pane.getByRole("button", { name: "Go to the step" }).click()
@@ -815,14 +819,19 @@ test("the files where it works are read, and a page there runs shut in", async (
   await entry(/^build/).click()
   await expect(entry(/^made.txt/)).toBeVisible()
   // Where a link leads is said, and it is not gone after.
-  await expect(pane.getByText("/etc/hostname")).toBeVisible()
+  await expect(aside.panel(page).getByText("/etc/hostname")).toBeVisible()
   await expect(entry(/^outside/)).toHaveCount(0)
 
   await entry(/^beds/).focus()
   await page.keyboard.press("Enter")
   await entry(/^roses.txt.*Changed/).click()
-  await expect(pane.getByText("rose 40", { exact: true })).toBeAttached()
-  await expect(pane.getByText(/^Read at/).last()).toBeVisible()
+  await expect(aside.panel(page).getByText("rose 40", { exact: true })).toBeAttached()
+  await expect(
+    aside
+      .panel(page)
+      .getByText(/^Read at/)
+      .last(),
+  ).toBeVisible()
   await pane.getByRole("button", { name: "Back to the files" }).click()
   await expect(entry(/^roses.txt/)).toBeFocused()
 
@@ -834,7 +843,7 @@ test("the files where it works are read, and a page there runs shut in", async (
   await pane.getByRole("button", { name: "Back to the files" }).click()
 
   await entry(/^page.html/).click()
-  await expect(pane.getByText("<h1>Before</h1>")).toBeVisible()
+  await expect(aside.panel(page).getByText("<h1>Before</h1>")).toBeVisible()
   const frame = pane.locator("iframe")
   await expect(frame).toHaveCount(0)
   await pane.getByRole("button", { name: "Run", exact: true }).click()
@@ -847,7 +856,7 @@ test("the files where it works are read, and a page there runs shut in", async (
   // One that is gone meanwhile says so.
   run("mv code/garden/page.html code/garden/other.html")
   await pane.getByRole("button", { name: "Read again" }).last().click()
-  await expect(pane.getByText("This file is no longer there.")).toBeVisible()
+  await expect(aside.panel(page).getByText("This file is no longer there.")).toBeVisible()
   run("mv code/garden/other.html code/garden/page.html")
 })
 
@@ -921,7 +930,7 @@ test("where no repository is, its edits are kept, and the pane is as wide as one
   await page.keyboard.press("Enter")
   await expect(tab("Edits")).toHaveAttribute("aria-selected", "true")
   await pane.getByRole("button", { name: /^seeds.txt.*2 edits/ }).click()
-  await expect(pane.getByText("basil, mint").last()).toBeVisible()
+  await expect(aside.panel(page).getByText("basil, mint").last()).toBeVisible()
 
   const edge = pane.getByRole("separator", { name: "Resize the side pane" })
   const width = async () => Math.round((await pane.boundingBox())!.width)
@@ -988,7 +997,7 @@ test("an agent brings one into its own Space, where it asks nobody", async ({ pa
   await expect(turns(page)).toHaveCount(1)
   // What there is in it is not to be seen meanwhile.
   await aside.open(page, "Files")
-  await expect(details.getByText("Codex can no longer work here")).toBeVisible()
+  await expect(aside.panel(page).getByText("Codex can no longer work here")).toBeVisible()
   await aside.open(page, "Details")
   await button(page, "Invite Ferney").click()
   await expect(log(page).getByText("Back at it.", { exact: true })).toBeVisible()

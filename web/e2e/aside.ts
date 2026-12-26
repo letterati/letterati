@@ -5,6 +5,9 @@ type Tab = "Changes" | "Edits" | "Files" | "Details"
 const icon = (page: Page) => page.getByRole("button", { name: "Side pane", exact: true })
 export const pane = (page: Page) => page.getByRole("complementary", { name: "Side pane" })
 
+/** What its chosen tab shows. The others keep what they had, unseen. */
+export const panel = (page: Page) => pane(page).getByRole("tabpanel")
+
 /** Opens the pane beside the room, where it is not open yet, and turns to one of
  * its tabs. */
 export async function open(page: Page, tab?: Tab): Promise<Locator> {
