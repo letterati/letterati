@@ -15,6 +15,7 @@ import (
 
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/notices"
 	spacev1 "github.com/letterati/letterati/rpc/letterati/space/v1"
 	"github.com/letterati/letterati/rpc/letterati/space/v1/spacev1connect"
 )
@@ -241,6 +242,9 @@ func (m *Manager) keep(ctx context.Context, id uuid.UUID, mc *machine) {
 				retry = lastRetry
 			}
 			m.o.Log.Warn("space connection", "space", id, "err", err, "retry_in", retry)
+			if mc.overdue != "" && retry == lastRetry {
+				m.mayCost(ctx, id, notices.Stopping, mc.overdue, err)
+			}
 			if why.Kind == ProblemKeeper && m.o.Keeper != nil {
 				m.setIn(round, mc, live{state: StateFailed, problem: why})
 				m.awaitKeeper(round)

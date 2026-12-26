@@ -41,6 +41,7 @@ import (
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/keeper"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/vault"
 )
 
@@ -213,6 +214,8 @@ type Options struct {
 	Log   *slog.Logger
 	// Bell rings when something about the Spaces changed.
 	Bell *bell.Bell
+	// Notices are told of machines that may go on costing; nil when nobody keeps any.
+	Notices *notices.Box
 	// Daemon returns the daemon the core carries, for a GOARCH.
 	Daemon func(arch string) ([]byte, error)
 	// Keeper makes the Spaces that are containers; nil when there is none.
@@ -258,6 +261,9 @@ type machine struct {
 	using           int
 	usedAt, notedAt time.Time
 	wake            chan struct{}
+	// overdue is Kibotos' id of it while it was to be stopped and is not known to have.
+	// Only its loop reads and writes that.
+	overdue string
 }
 
 // live is the part of a Space's state that is not stored.

@@ -23,6 +23,8 @@ const (
 	// one they have said goodbye to.
 	sayPaused = "paused"
 	sayParted = "parted"
+	// sayToAndFro is of an agent that keeps passing on between two of its conversations.
+	sayToAndFro = "to_and_fro"
 	// sayFiles is followed by the names of the files, with sayAnd between them.
 	sayFiles = "files"
 	sayAnd   = "and"
@@ -40,6 +42,7 @@ var said = map[string]map[string]string{
 		sayLost:       "This was not passed on to {agent}: the file could not be fetched. Please send it again.",
 		sayPaused:     "This is Letterati, not {agent}, who is paused. What you write here is kept, and {agent} sees it once you press Resume in Letterati on the web.",
 		sayParted:     "This is Letterati, not {agent}: the two of you have said goodbye. What you write here does not reach {agent} and is not kept. You can meet again in Letterati on the web, under Administration → {agent}.",
+		sayToAndFro:   "{agent} has been passing messages on between two of its conversations for over half an hour, and has not stopped. Letterati does not stop it by itself. Letterati on the web shows more, under Administration → System messages.",
 		sayFiles:      "Sent by {agent}, to be seen in Letterati on the web: ",
 		sayAnd:        ", ",
 
@@ -59,6 +62,7 @@ var said = map[string]map[string]string{
 		sayLost:       "这条没有传给 {agent}：文件没能取到，请再发一次。",
 		sayPaused:     "这是 Letterati，不是 {agent}：{agent} 正在休眠。你在这里写的都会留着，在 Letterati 的网页上结束休眠以后，它会看到。",
 		sayParted:     "这是 Letterati，不是 {agent}：你们已经道别了。你在这里写的不会传给它，也不会留着。想重逢，请到 Letterati 网页的「管理后台 → {agent}」。",
+		sayToAndFro:   "{agent} 在自己的两个对话之间来回传话，已经超过半小时，还没有停。Letterati 不会自动拦下它。详细情况在 Letterati 网页的「管理后台 → 系统消息」里。",
 		sayFiles:      "{agent} 发了文件，在 Letterati 的网页上看：",
 		sayAnd:        "、",
 

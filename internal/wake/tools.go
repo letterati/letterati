@@ -400,8 +400,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return no("room_empty")
 		}
 		res, err := call.Pass(w.ctx, tx, args.Room, text)
-		if res.Passed.Often > rooms.MostPasses {
-			w.r.Log.Warn("an agent keeps passing on between two conversations", "agent", w.agent.ID, "from", res.Passed.From, "to", res.Passed.To, "passes", res.Passed.Often)
+		if err == nil {
+			w.passed(tx, res.Passed)
 		}
 		return told(res, err)
 	case toolListRooms:
