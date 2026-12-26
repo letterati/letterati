@@ -10,6 +10,10 @@ UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = @tz WHERE
 -- name: HasEvent :one
 SELECT EXISTS (SELECT FROM events WHERE request_id = @request_id);
 
+-- name: MessageIn :one
+-- One of the messages in a conversation, for a reply to it.
+SELECT * FROM events WHERE id = @id AND conversation_id = @conversation_id::uuid AND kind IN ('letter', 'message');
+
 -- name: LastEvent :one
 SELECT COALESCE(max(id), 0)::bigint FROM events;
 

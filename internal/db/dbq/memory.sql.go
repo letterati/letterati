@@ -135,21 +135,21 @@ const pastAround = `-- name: PastAround :many
 WITH past AS (
     SELECT t.seq, t.kind, COALESCE(e.occurred_at, t.known_at) AS happened, COALESCE(e.payload, t.body)->>'text' AS words, e.payload->'files' AS files, e.payload->'named' AS named, e.payload ? 'whisper' AS whisper, e.payload->'forwarded_from' AS forwarded_from,
            x.member_id, e.author_id, e.kind = 'pass' AS passed, COALESCE(e.payload ? 'to_main', false) AS to_main,
-           COALESCE(e.conversation_id, m.conversation_id) AS conversation_id
+           COALESCE(e.conversation_id, m.conversation_id) AS conversation_id, CASE WHEN e.kind <> 'pass' THEN e.id END AS number
     FROM timeline t
     JOIN contexts x ON x.id = t.context_id
     JOIN members m ON m.id = x.member_id
     LEFT JOIN events e ON e.id = t.event_id
     WHERE t.agent_id = $3 AND (t.kind = 'summary' OR e.kind IN ('letter', 'message', 'pass'))
     UNION ALL
-    SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', e.payload->'files', e.payload->'named', e.payload ? 'whisper', e.payload->'forwarded_from', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id
+    SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', e.payload->'files', e.payload->'named', e.payload ? 'whisper', e.payload->'forwarded_from', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id, CASE WHEN e.kind <> 'pass' THEN e.id END
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
     WHERE m.person_id = $3::uuid AND d.state IN ('pending', 'unheard') AND e.kind IN ('letter', 'message', 'pass')
 ), placed AS (
-    SELECT p.seq, p.kind, p.happened, p.words, p.files, p.named, p.whisper, p.forwarded_from, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL OR p.named IS NOT NULL
+    SELECT p.seq, p.kind, p.happened, p.words, p.files, p.named, p.whisper, p.forwarded_from, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, p.number, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL OR p.named IS NOT NULL
 )
 SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files, COALESCE(n.named, '[]')::jsonb AS named, COALESCE(n.whisper, false)::boolean AS whisper, COALESCE(n.forwarded_from, 'null')::jsonb AS forwarded_from,
-       COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM person_accounts o WHERE o.person_id = a.person_id) AS by_external, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic,
+       COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM person_accounts o WHERE o.person_id = a.person_id) AS by_external, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic, c.id AS conversation_id, COALESCE(n.number, 0)::bigint AS number,
        EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main,
        EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
 FROM placed h
@@ -167,24 +167,26 @@ type PastAroundParams struct {
 }
 
 type PastAroundRow struct {
-	Hit           int64
-	Seq           int64
-	Kind          string
-	Nth           int64
-	MemberID      uuid.UUID
-	Happened      time.Time
-	Words         string
-	Files         []byte
-	Named         []byte
-	Whisper       bool
-	ForwardedFrom []byte
-	Author        *uuid.UUID
-	ByExternal    bool
-	Passed        bool
-	ToMain        bool
-	Topic         string
-	Main          bool
-	Private       bool
+	Hit            int64
+	Seq            int64
+	Kind           string
+	Nth            int64
+	MemberID       uuid.UUID
+	Happened       time.Time
+	Words          string
+	Files          []byte
+	Named          []byte
+	Whisper        bool
+	ForwardedFrom  []byte
+	Author         *uuid.UUID
+	ByExternal     bool
+	Passed         bool
+	ToMain         bool
+	Topic          string
+	ConversationID uuid.UUID
+	Number         int64
+	Main           bool
+	Private        bool
 }
 
 // Some entries, and what was said right before and after each in the same
@@ -218,6 +220,8 @@ func (q *Queries) PastAround(ctx context.Context, arg PastAroundParams) ([]PastA
 			&i.Passed,
 			&i.ToMain,
 			&i.Topic,
+			&i.ConversationID,
+			&i.Number,
 			&i.Main,
 			&i.Private,
 		); err != nil {

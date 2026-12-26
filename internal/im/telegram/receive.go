@@ -199,6 +199,28 @@ func (o *origin) of() *im.Origin {
 	return &im.Origin{Kind: events.OriginPerson, Name: o.SenderName}
 }
 
+// plain is what stands in a rich text, which is a string, a list of such texts, or one
+// with something about how it looks.
+func plain(rich any) string {
+	switch r := rich.(type) {
+	case string:
+		return r
+	case []any:
+		var b strings.Builder
+		for _, one := range r {
+			b.WriteString(plain(one))
+		}
+		return b.String()
+	case map[string]any:
+		for _, field := range []string{"text", "alternative_text", "expression"} {
+			if s := plain(r[field]); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
 // incoming reads a message that somebody wrote to the bot alone. It reports false
 // for everything else.
 func (t *Telegram) incoming(token string, raw json.RawMessage) (im.Incoming, bool) {
@@ -214,6 +236,20 @@ func (t *Telegram) incoming(token string, raw json.RawMessage) (im.Incoming, boo
 		Caption string  `json:"caption"`
 		Group   string  `json:"media_group_id"`
 		Forward *origin `json:"forward_origin"`
+		ReplyTo *struct {
+			ID      int64   `json:"message_id"`
+			From    user    `json:"from"`
+			Text    string  `json:"text"`
+			Caption string  `json:"caption"`
+			Forward *origin `json:"forward_origin"`
+		} `json:"reply_to_message"`
+		Quote struct {
+			Text string `json:"text"`
+			// Rich is it instead where it is of a rich message, as all is that an agent says.
+			Rich any `json:"rich_texts"`
+			// Manual is whether the user picked it, and not Telegram.
+			Manual bool `json:"is_manual"`
+		} `json:"quote"`
 	}
 	var has map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil || json.Unmarshal(raw, &has) != nil || m.Chat.Type != "private" || m.From.ID == 0 || m.Chat.ID != m.From.ID {
@@ -226,6 +262,15 @@ func (t *Telegram) incoming(token string, raw json.RawMessage) (im.Incoming, boo
 	}
 	if m.Forward != nil {
 		in.Forwarded = m.Forward.of()
+	}
+	if to := m.ReplyTo; to != nil {
+		in.ReplyTo = &im.Replied{ID: fmt.Sprintf("%d:%d", m.Chat.ID, to.ID), Text: cmp.Or(to.Text, to.Caption), Own: !to.From.IsBot}
+		if m.Quote.Manual {
+			in.ReplyTo.Part = cmp.Or(m.Quote.Text, plain(m.Quote.Rich))
+		}
+		if to.Forward != nil {
+			in.ReplyTo.Forwarded = to.Forward.of()
+		}
 	}
 	if m.Text == "" {
 		if in.Files = t.of(token, has); in.Files != nil {

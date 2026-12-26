@@ -94,7 +94,7 @@ func TestAnAgentGivesWorkToACodingAgent(t *testing.T) {
 			ada := w.asked("Ada")
 			i := slices.IndexFunc(ada, inRoom)
 			first := ada[i]
-			if !strings.HasPrefix(first.Messages[0].Text, "[2026-12-23 Wed 17:00, you → "+name+"]\nsay I look.") {
+			if !strings.HasPrefix(unnumbered(first.Messages[0].Text), "[2026-12-23 Wed 17:00, you → "+name+"]\nsay I look.") {
 				t.Errorf("she wakes there with %s", first.Messages[0].Text)
 			}
 			if got := last(first); !regexp.MustCompile(`^\[2026-12-23 Wed 17:\d\d, ` + name + ` → you\]\n\[Turn [0-9a-f]{8}, done after [\dms.]+\. Commands run: 1, failed: 1\. Files changed: a\.txt \(new, \+1 −0\)\.\]\nHalf done\.$`).MatchString(got) {

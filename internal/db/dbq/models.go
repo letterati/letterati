@@ -220,6 +220,8 @@ type ImOutgoing struct {
 	AskedAt    *time.Time
 	PlatformID string
 	FileID     *uuid.UUID
+	ReplyTo    *int64
+	NeedsID    *int64
 }
 
 type Installation struct {

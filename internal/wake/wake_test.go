@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -296,10 +297,16 @@ func (w *world) message(text string) {
 func last(req llm.Request) string {
 	m := req.Messages[req.History-1]
 	if m.Result != nil {
-		return m.Result.Text
+		return unnumbered(m.Result.Text)
 	}
-	return m.Text
+	return unnumbered(m.Text)
 }
+
+var numbers = regexp.MustCompile(`(?m)^(\s*\[)#\d+, |(?:It is message|These are messages) #\d+(?:, #\d+)*\. `)
+
+// unnumbered is a text without the numbers of the messages in it, which depend on all
+// that a test did before. TestAReplyOfAnAgent is about them.
+func unnumbered(text string) string { return numbers.ReplaceAllString(text, "$1") }
 
 func TestALetterWakesAnAgent(t *testing.T) {
 	w := newWorld(t, calls(color("30"), color("250"), say("Good morning.")), rests)

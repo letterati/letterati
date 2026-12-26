@@ -280,6 +280,7 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 			} `json:"sender"`
 			Message struct {
 				ID       string `json:"message_id"`
+				Parent   string `json:"parent_id"`
 				Created  string `json:"create_time"`
 				Chat     string `json:"chat_id"`
 				ChatType string `json:"chat_type"`
@@ -320,7 +321,7 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 			return err
 		}
 	}
-	msg := message{ID: m.ID, Created: m.Created, Type: m.Type, Content: m.Content}
+	msg := message{ID: m.ID, Parent: m.Parent, Created: m.Created, Type: m.Type, Content: m.Content}
 	for _, who := range m.Mentions {
 		msg.Mentions = append(msg.Mentions, mention{Key: who.Key, ID: who.ID.Open, Name: who.Name})
 	}
@@ -353,6 +354,9 @@ func (r *receiver) hear(ctx context.Context, p *place, all []message) error {
 			in.Files = files
 		}
 		in.ID, in.At, in.From = m.ID, r.l.clock.Now(), from
+		if m.Parent != "" {
+			in.ReplyTo = &im.Replied{ID: m.Parent}
+		}
 		if at > 0 {
 			in.At = time.UnixMilli(at)
 		}

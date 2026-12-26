@@ -20,15 +20,19 @@ import { touch } from "@/lib/look"
 import { mention, named, type Person } from "@/lib/mention"
 import { insert } from "@/lib/speech"
 import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
-import { type Quote, setQuote, useQuote } from "@/lib/quote"
+import { setQuote, useQuote } from "@/lib/quote"
+import { setReply, useReply } from "@/lib/reply"
+import type { About } from "@/lib/talk"
 import { setCameBack, setWords, useCameBack, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
 import { Quoted } from "@/quoted"
 import { Recipient } from "@/recipient"
+import { Replied, saidBy } from "@/replied"
 import { Microphone, Recorded, useSpeaking } from "@/speak"
 import { Button } from "@/ui/button"
 
 const nobody: Person[] = []
+const unknown = (id: string): Person => ({ id, name: "" })
 const unnamed = { to: nobody, all: false, bare: false }
 
 /** What was just tried cannot be: the words are too long, there are too many
@@ -45,6 +49,7 @@ export function Composer({
   hue,
   working = false,
   people = nobody,
+  called = unknown,
   recipient,
   speakTo,
   nudge,
@@ -69,6 +74,8 @@ export function Composer({
   working?: boolean
   /** Those who are there, where there are several. */
   people?: Person[]
+  /** Everybody who has ever spoken there, by their ids: one can reply to them all. */
+  called?(id: string): Person
   /** The one of them the words go to when nobody is named. */
   recipient?: string
   /** Has them go to another one from now on. */
@@ -90,13 +97,7 @@ export function Composer({
   /** Says whether the words are on their way. False means that they are too
    * long, and nothing that they stay where they are. Whom they are for is told
    * where there are several, and it may be all of them. */
-  send(
-    text: string,
-    to: string[],
-    files: Kept[],
-    toAll: boolean,
-    quote?: Quote,
-  ): boolean | undefined
+  send(text: string, to: string[], files: Kept[], toAll: boolean, about: About): boolean | undefined
 }) {
   const own = useRef<HTMLTextAreaElement>(null)
   const field = fieldRef ?? own
@@ -105,11 +106,15 @@ export function Composer({
   const several = people.length > 1
   // With one alone there is nobody to tell apart, and an @ is only a sign.
   const { to, all, bare } = several ? named(text, people) : unnamed
-  const names = all || to.length > 0
   const speaksTo = people.find((p) => p.id === recipient)
   const back = useCameBack(draft)
   const uploads = useUploads(draft)
   const quote = useQuote(draft)
+  const reply = useReply(draft)
+  // A reply is for whoever said what it answers, as if it named them.
+  const answered = several ? people.find((p) => p.id === reply?.who) : undefined
+  const whom = answered && !to.includes(answered) ? [...to, answered] : to
+  const names = all || whom.length > 0
   const [tried, setTried] = useState<Hitch>()
   const waits = uploads.some((u) => !u.kept && !u.failed)
   const failed = uploads.some((u) => u.failed)
@@ -120,7 +125,7 @@ export function Composer({
     ? [...people, { id: "all", name: m.room_everyone(), mark: <Users /> }]
     : nobody
   // Who is only nudged, since nothing is said to them.
-  const only = bare && uploads.length === 0 && !quote
+  const only = bare && uploads.length === 0 && !quote && !reply
   const nudged = (all ? people : to).filter((p) => !p.away)
 
   const list = useId()
@@ -203,14 +208,14 @@ export function Composer({
   function go(words: string) {
     if (failed || waits) return setTried(failed ? "failed" : "wait")
     if (!only) {
-      const whom = names || !several ? to : [speaksTo ?? []].flat()
+      const those = names || !several ? whom : [speaksTo ?? []].flat()
       const files = uploads.flatMap((u) => u.kept ?? [])
       const gone = send(
         words,
-        whom.map((p) => p.id),
+        those.map((p) => p.id),
         files,
         all,
-        quote,
+        { quote, reply },
       )
       setTried(gone === false ? "long" : undefined)
       if (!gone) return
@@ -221,13 +226,17 @@ export function Composer({
     }
     setWords(draft, "")
     setQuote(draft)
+    setReply(draft)
     setCameBack(draft, false)
     clear(draft)
   }
 
   function keys(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return
-    if (!open) return
+    if (!open) {
+      if (event.key === "Escape" && reply) setReply(draft)
+      return
+    }
     const count = open.found.length
     if (event.key === "ArrowDown") setMarked((at + 1) % count)
     else if (event.key === "ArrowUp") setMarked((at + count - 1) % count)
@@ -338,9 +347,9 @@ export function Composer({
         fieldRef={field}
         list={open && { id: list, active: `${list}-${at}` }}
         from={from}
-        to={all ? m.room_everyone() : to.length > 0 ? to.map((p) => p.name) : name}
+        to={all ? m.room_everyone() : names ? whom.map((p) => p.name) : name}
         hideTo
-        hue={hue ?? (!several || all || to.length > 1 ? undefined : (to[0] ?? speaksTo)?.hue)}
+        hue={hue ?? (!several || all || whom.length > 1 ? undefined : (whom[0] ?? speaksTo)?.hue)}
         working={working}
         value={text}
         onChange={wrote}
@@ -348,25 +357,18 @@ export function Composer({
         onSend={go}
         enterSends
         above={
-          (several && !names) || uploads.length > 0 || speaking.now || quote ? (
+          (several && !names) || uploads.length > 0 || speaking.now || quote || reply ? (
             <>
               {above}
+              {reply && (
+                <Subject name={m.reply_remove()} remove={() => setReply(draft)} back={refocus}>
+                  <Replied of={reply} by={saidBy(reply, called)} agent={name} className="flex-1" />
+                </Subject>
+              )}
               {quote && (
-                <div className="flex min-w-0 items-center gap-1">
+                <Subject name={m.quote_remove()} remove={() => setQuote(draft)} back={refocus}>
                   <Quoted of={quote} className="flex-1" />
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={m.quote_remove()}
-                    className="text-muted-foreground max-md:size-11 pointer-coarse:size-11"
-                    onClick={() => {
-                      setQuote(draft)
-                      refocus()
-                    }}
-                  >
-                    <X />
-                  </Button>
-                </div>
+                </Subject>
               )}
               {uploads.length > 0 && <Attached draft={draft} uploads={uploads} />}
               <Recorded of={speaking} back={refocus} />
@@ -378,7 +380,7 @@ export function Composer({
             above
           )
         }
-        placeholder={placeholder}
+        placeholder={answered ? m.chat_say({ name: answered.name }) : placeholder}
         tools={
           <>
             <Attach chosen={attach} />
@@ -401,6 +403,35 @@ export function Composer({
     </div>
   )
 }
+
+/** What the words are about, with a button that takes it away. */
+const Subject = ({
+  name,
+  remove,
+  back,
+  children,
+}: {
+  name: string
+  remove(): void
+  back(): void
+  children: ReactNode
+}) => (
+  <div className="flex min-w-0 items-center gap-1">
+    {children}
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={name}
+      className="text-muted-foreground max-md:size-11 pointer-coarse:size-11"
+      onClick={() => {
+        remove()
+        back()
+      }}
+    >
+      <X />
+    </Button>
+  </div>
+)
 
 const hitches: Record<Hitch, () => string> = {
   long: m.chat_too_long,

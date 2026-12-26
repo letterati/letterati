@@ -44,13 +44,10 @@ func (w *worker) inputID(m dbq.CodingInboxRow) string {
 func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before []events.Event) ([]driver.Input, error) {
 	shared := func(m dbq.CodingInboxRow) bool { return m.Shared }
 	remembered := slices.ContainsFunc(before, func(e events.Event) bool { return !e.ByUser && e.Author != w.id }) // by an agent
-	var called map[uuid.UUID]string
-	if remembered || slices.ContainsFunc(inbox, shared) {
-		var err error
-		user, self := prompt.CodingNames(w.row.CodingAgent.Language)
-		if called, err = rooms.Names(ctx, w.Pool, w.row.ConversationID, w.id, user, self); err != nil {
-			return nil, err
-		}
+	user, self := prompt.CodingNames(w.row.CodingAgent.Language)
+	called, err := rooms.Names(ctx, w.Pool, w.row.ConversationID, w.id, user, self)
+	if err != nil {
+		return nil, err
 	}
 	give := func(m dbq.CodingInboxRow, text string, sent []prompt.Sent) driver.Input {
 		return driver.Input{ID: w.inputID(m), Text: text, Pictures: pictures(sent)}
@@ -95,11 +92,10 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 						return nil, err
 					}
 					sent = w.sent(said.Files)
-					text = prompt.CodingSaid(w.row.CodingAgent.Language, said.Text, said.Quote, sent)
+					text = prompt.CodingSaid(w.row.CodingAgent.Language, lineOf(said, called), sent)
 				}
 				if len(before) > 0 {
-					var err error
-					if text, err = w.reminded(before, text); err != nil {
+					if text, err = w.reminded(before, called, text); err != nil {
 						return nil, err
 					}
 					before = nil
@@ -125,20 +121,29 @@ func (w *worker) recalls(before []events.Event) prompt.Recalls {
 
 // reminded is what the user says to one that does not have in mind what was said
 // in the room before, with that.
-func (w *worker) reminded(before []events.Event, text string) (string, error) {
+func (w *worker) reminded(before []events.Event, called map[uuid.UUID]string, text string) (string, error) {
 	var lines []rooms.Line
 	for _, e := range before {
 		var m events.Message
 		if err := e.Decode(&m); err != nil {
 			return "", err
 		}
-		l := rooms.Line{Text: m.Text, Files: m.Files, Quote: m.Quote}
+		l := lineOf(m, called)
 		if e.ByUser {
 			l.By = "user"
 		}
 		lines = append(lines, l)
 	}
 	return prompt.CodingBackground(w.row.CodingAgent.Language, lines, text, w.recalls(before)), nil
+}
+
+// lineOf is a message where the coding agent is alone with the user, in their very words.
+func lineOf(m events.Message, called map[uuid.UUID]string) rooms.Line {
+	l := rooms.Line{Text: m.Text, Files: m.Files, Quote: m.Quote, ReplyTo: m.ReplyTo}
+	if m.ReplyTo != nil {
+		l.ReplyBy = called[m.ReplyTo.By]
+	}
+	return l
 }
 
 // takenWith are the messages that an input told of, as far as they are pending

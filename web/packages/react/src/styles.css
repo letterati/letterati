@@ -699,6 +699,7 @@
   max-width: 100%;
 }
 .lt-message-line {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--lt-space-2);
@@ -773,22 +774,46 @@
 .lt-message-quote strong {
   color: var(--lt-ink);
 }
+/* beside the words, in the margin, so that these keep their width */
 .lt-message-actions {
+  position: absolute;
+  top: 0;
+  left: 100%;
   display: flex;
-  flex: none;
   align-items: center;
-  min-height: 26px;
+  min-height: 24px;
 }
-/* with a finger they stand beneath, so that the words keep their width */
-@media (hover: none) {
-  .lt-message-line {
-    flex-wrap: wrap;
+.lt-message--own .lt-message-actions {
+  right: 100%;
+  left: auto;
+  min-height: 38px;
+}
+@media (max-width: 640px) {
+  .lt-message--own .lt-message-line {
+    max-width: 100%;
+  }
+}
+/* where the margin is narrower than they are, they have a strip of their own */
+@media (max-width: 767px) {
+  .lt-message-line:has(> .lt-message-actions) {
+    padding-right: 26px;
   }
   .lt-message-actions {
-    flex-basis: 100%;
+    right: 0;
+    left: auto;
+  }
+  .lt-message--own .lt-message-line:has(> .lt-message-actions) {
+    padding-right: 0;
+    padding-left: 26px;
   }
   .lt-message--own .lt-message-actions {
-    justify-content: end;
+    right: auto;
+    left: 0;
+  }
+}
+@media (hover: none) {
+  .lt-message-actions {
+    opacity: 0.6;
   }
 }
 @media (hover: hover) {
@@ -796,13 +821,8 @@
     opacity: 0;
     transition: opacity 0.16s ease-out;
   }
-  .lt-message:is(:hover, :focus-within) .lt-message-actions {
+  :is(.lt-message, .lt-message-line):is(:hover, :focus-within) .lt-message-actions {
     opacity: 1;
-  }
-}
-@media (max-width: 640px) {
-  .lt-message--own .lt-message-line {
-    max-width: 100%;
   }
 }
 

@@ -1093,5 +1093,14 @@
   "coding_change_failed": "无法更改，已恢复为原来的选择。{why}",
   "coding_change_refused": "该机器上的{name}不接受这项设置。",
   "coding_change_gone": "{name}已不在此聊天室。",
-  "coding_change_lost": "请再试一次。"
+  "coding_change_lost": "请再试一次。",
+  "reply": "回复",
+  "reply_you": "你",
+  "reply_to": "回复{name}",
+  "reply_to_message": "回复一条消息",
+  "reply_original": "跳转到原消息",
+  "reply_gone": "未找到原消息。",
+  "reply_remove": "取消回复",
+  "im_lost_original": "未送达{platform}：所回复的消息已不在该平台上。",
+  "im_lost_needs": "未送达{platform}：它之前的那条回复未送达。"
 }
