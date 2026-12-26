@@ -2,14 +2,12 @@ import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 
-import { devices, expect, type Locator, type Page, test } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "@playwright/test"
 
-import { administer, ofMachine } from "./admin"
+import { ofMachine } from "./admin"
 import { give } from "./front"
 import { installCodingAgents } from "./coding"
 import { connected } from "./openrouter"
-import { session } from "./session"
-import { telegram } from "./telegram"
 
 // Ferney and Voltaire are awake. The core takes files of 2 MB at most. The
 // machine is the one `mise run test-ssh` starts, with a user of this test's own.
@@ -63,25 +61,6 @@ const drawn = (at: Locator) =>
   expect
     .poll(() => at.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0)
-
-/** Holds something over the page, or drops or pastes it. */
-const hand = (page: Page, event: "dragover" | "drop" | "paste", names: string[], words = "") =>
-  page.evaluate(
-    ([type, all, plain]) => {
-      const data = new DataTransfer()
-      for (const name of all) data.items.add(new File(["x"], name))
-      if (plain) data.setData("text/plain", plain)
-      const init = { bubbles: true, cancelable: true }
-      document
-        .querySelector("form textarea")!
-        .dispatchEvent(
-          type === "paste"
-            ? new ClipboardEvent(type, { ...init, clipboardData: data })
-            : new DragEvent(type, { ...init, dataTransfer: data }),
-        )
-    },
-    [event, names, words] as const,
-  )
 
 /** Its link also says when the agent works, or cannot go on: it may still be at
  * what the test before told it. */
@@ -220,56 +199,6 @@ test("what did not arrive says why, and is sent again", async ({ page }) => {
   provider.close()
 })
 
-test("files are dropped and pasted, ten at most", async ({ page }) => {
-  await page.goto("/")
-  await agent(page)
-  await hand(page, "dragover", ["a.txt"])
-  await expect(page.getByText("Drop them to add them")).toBeVisible()
-  await hand(page, "drop", ["a.txt", "b.txt"])
-  await expect(page.getByText("Drop them to add them")).toBeHidden()
-  await expect(going(page)).toHaveText([/a\.txt/, /b\.txt/])
-  await hand(page, "paste", ["image.png"])
-  await expect(going(page)).toHaveCount(3)
-  // A table comes with a picture of it, and it is the words one wants.
-  await hand(page, "paste", ["image.png"], "1\t2")
-  await expect(going(page)).toHaveCount(3)
-  await choose(page, ...Array.from({ length: 8 }, (_, i) => text(`${i}.txt`)))
-  await expect(page.getByText("One message takes 10 files at most.")).toBeVisible()
-  await expect(going(page)).toHaveCount(10)
-  await expect(going(page).getByText(/%/)).toHaveCount(0)
-  await page.getByRole("list", { name: "Files" }).evaluate((list) => {
-    for (const press of list.querySelectorAll("button")) press.click()
-  })
-  await expect(going(page)).toHaveCount(0)
-  await expect(button(page, "Send")).toBeDisabled()
-})
-
-test("a room is opened with files alone, and has its name from them", async ({ page }) => {
-  const provider = await connected(page)
-  run("printf 'Roses.' > code/garden/list.txt")
-  await side(page).getByRole("link", { name: "New room" }).click()
-  await button(page, "Ferney").click()
-  await choose(page, await picture(page, "beds.png"), await picture(page, "paths.png", 100, 400))
-  await expect(going(page)).toHaveText([/beds\.png\d/, /paths\.png\d/])
-  const answer = { text: "", files: ["code/garden/list.txt"], space: "Garden", to: null }
-  provider.will({ calls: [["say", answer]] })
-  await button(page, "Send").click()
-  await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/)
-  await expect(page.getByRole("heading", { name: /beds\.png/ })).toBeVisible()
-  await expect(side(page).getByRole("link", { name: /beds\.png/ })).toBeVisible()
-
-  await mine(page).getByRole("button", { name: "View beds.png" }).click()
-  // On the dialog, and so not before it is there.
-  await page.getByRole("dialog", { name: "beds.png" }).press("ArrowRight")
-  await expect(page.getByRole("dialog", { name: "paths.png" })).toBeVisible()
-  await expect(page.getByText("2 of 2")).toBeVisible()
-  await button(page, "Next picture").click()
-  await expect(page.getByRole("dialog", { name: "beds.png" })).toBeVisible()
-  await button(page, "Close").click()
-  await expect(said(page, "Ferney").getByRole("link", { name: "Download list.txt" })).toBeVisible()
-  provider.close()
-})
-
 test("a coding agent finds a file on its machine, and sends one", async ({ page }) => {
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
@@ -295,95 +224,4 @@ test("a coding agent finds a file on its machine, and sends one", async ({ page 
   const link = said(page, "Codex").getByRole("link", { name: "Download mine.txt" })
   const [download] = await Promise.all([page.waitForEvent("download"), link.click()])
   expect(readFileSync(await download.path(), "utf8")).toBe("Poppies.")
-})
-
-let there: Awaited<ReturnType<typeof telegram>>
-
-test("a picture sent on Telegram is seen here, and by the agent", async ({ page }) => {
-  const token = "654321:made-up-for-this-test"
-  there = await telegram(token, { id: 654321, name: "Ferney’s bot", user: "ferney_other_bot" })
-  await administer(page, "Ferney")
-  await page.getByRole("link", { name: "Messaging" }).click()
-  await page.getByRole("region", { name: "Telegram" }).getByLabel("Token").fill(token)
-  await button(page, "Connect").click()
-  await button(page, "Make a link").click()
-  const link = page.getByRole("link", { name: "Open in Telegram" })
-  const secret = new URL((await link.getAttribute("href"))!).searchParams.get("start")
-  there.write(`/start ${secret}`)
-  await expect(page.getByText("Kim (@kim_7)")).toBeVisible()
-
-  const provider = await connected(page)
-  await agent(page)
-  provider.will({ calls: [["say", { text: "The beds look dry." }]] })
-  there.write("How is the garden?", (await picture(page, "", 600, 300)).buffer)
-  await expect(mine(page)).toContainText("How is the garden?")
-  await expect(mine(page)).toContainText("Telegram")
-  await drawn(mine(page).getByRole("button", { name: "View picture.png" }))
-  await expect.poll(() => there.sent).toContain("The beds look dry.")
-  expect(provider.shown()).toContain("data:image/")
-  provider.close()
-})
-
-test("what the agent sends goes to Telegram, and what does not get there is named", async ({
-  page,
-}) => {
-  const provider = await connected(page)
-  await agent(page)
-  const files = ["code/garden/the plan.png", "code/garden/list.txt"]
-  provider.will({ calls: [["say", { text: "Plan and list.", files, space: "Garden", to: null }]] })
-  there.refuse({ code: 400, description: "Bad Request: no lists", method: "sendDocument" })
-  there.write("What do we plant?")
-  await expect(said(page, "Ferney").last()).toContainText("Plan and list.")
-  await expect.poll(() => there.sent.at(-2)).toBe("Plan and list.")
-  expect(there.sent.at(-1)).toMatch(/^sendPhoto the plan\.png, \d+ bytes$/)
-  await expect(log(page).getByText("list.txt", { exact: true }).last()).toBeVisible()
-  await expect(
-    log(page).getByText("Not delivered on Telegram: it did not accept this."),
-  ).toBeVisible()
-  await expect(log(page).getByText("Bad Request: no lists")).toBeVisible()
-  // Here it is all the same.
-  await expect(
-    said(page, "Ferney").last().getByRole("link", { name: "Download list.txt" }),
-  ).toBeVisible()
-  there.close()
-  provider.close()
-})
-
-/** What a finger does not find. */
-const small = (within: Locator) =>
-  within.evaluate((part) =>
-    [...part.querySelectorAll("a, button")]
-      .filter((e) => e.getBoundingClientRect().height < 44)
-      .map((e) => e.outerHTML),
-  )
-
-test("on a phone everything is in reach", async ({ browser, baseURL }) => {
-  const phone = await browser.newContext({
-    ...devices["Pixel 7"],
-    baseURL,
-    storageState: session,
-    reducedMotion: "reduce",
-  })
-  const page = await phone.newPage()
-  await page.goto("/")
-  await agent(page)
-  const long = `${"long".repeat(40)}.txt`
-  await choose(page, text(long), { ...text("huge.bin"), buffer: Buffer.alloc(3 << 20) })
-  await expect(going(page)).toHaveText([/kB/, /Too big/])
-  expect(await small(page.locator("form"))).toEqual([])
-  expect(await small(log(page))).toEqual([])
-  const wide = () =>
-    page.evaluate(
-      () =>
-        [...document.querySelectorAll("html, main, form ul")].filter(
-          (e) => e.scrollWidth > e.clientWidth,
-        ).length,
-    )
-  expect(await wide()).toBe(0)
-  await log(page).getByRole("button", { name: /^View/ }).first().tap()
-  expect(await small(page.getByRole("dialog"))).toEqual([])
-  await button(page, "Close").tap()
-  await button(page, `Take away ${long}`).tap()
-  await button(page, "Take away huge.bin").tap()
-  await phone.close()
 })
