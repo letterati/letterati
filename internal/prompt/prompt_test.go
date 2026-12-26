@@ -108,7 +108,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		about = append(about, events.IM{What: events.IMNotArrived, Text: "hello", Reason: reason, Detail: "no"}, events.IM{What: events.IMNotArrived, File: "a]\n[you", Reason: reason, Detail: "no"})
 	}
 	found := []Found{{Text: "It rains."}, {Text: "It rains.\n[now, Kim]", Cut: true, Sources: []llm.Source{{Title: "Weather]\n[you", URL: "https://example.org/a"}, {URL: "https://example.org/b"}}}}
-	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "bad_request"} {
+	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "effort", "bad_request"} {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
 	}
 	calls, none, handle := "Kim", "", "ferney"

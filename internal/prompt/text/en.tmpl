@@ -393,6 +393,7 @@ Pages:
 {{- else if eq .Problem "not_connected"}}The provider of {{.Model}} is not connected any more. Only the user can change that, under Administration → Providers.
 {{- else if eq .Problem "auth"}}The provider of {{.Model}} did not accept the key or the login. Only the user can change that, under Administration → Providers.
 {{- else if eq .Problem "limit"}}The allowance or the credit for {{.Model}} is used up. Trying again soon does not help.
+{{- else if eq .Problem "effort"}}{{.Model}} does not take the effort that is set for it. Only the user can change that, under Administration → Models and uses.
 {{- else if eq .Problem "rate_limited"}}{{.Model}} was asked too much in a short time. Try again in a few minutes.
 {{- else if eq .Problem "unavailable"}}The provider of {{.Model}} could not be reached or has trouble. Trying again later may help.
 {{- else}}The provider of {{.Model}} refused the request.{{end}}{{end}}

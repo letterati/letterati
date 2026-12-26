@@ -70,18 +70,28 @@ export interface Model {
   id: string
   /** Whether it can search the web. */
   searches: boolean
+  /** The efforts it takes, or, without them, nobody has said. */
+  efforts?: string[]
 }
 
-export const model = (provider: string, id: string, name = id, searches = false): Model => ({
+export const model = (
+  provider: string,
+  id: string,
+  name = id,
+  searches = false,
+  efforts?: string[],
+): Model => ({
   value: `${provider}/${id}`,
   label: name || id,
   provider,
   id,
   searches,
+  efforts,
 })
 
-/** Which model of which provider: all there is to know of one in use. */
-export type Target = Pick<ChosenModel, "provider" | "model">
+/** Which model of which provider, and in a list with which effort: empty for the model's
+ * own. Without one it has what it had in the list. */
+export type Target = Pick<ChosenModel, "provider" | "model" | "effort">
 
 export const same = (a?: Target, b?: Target) => a?.provider === b?.provider && a?.model === b?.model
 
@@ -110,13 +120,28 @@ export const setModels = (use: Use, list?: Target[], agentId?: string) =>
   api.setModels({
     usage: use,
     agentId,
-    list: list && { models: list.map(({ provider, model: of }) => ({ provider, model: of })) },
+    list: list && {
+      models: list.map(({ provider, model: of, effort }) => ({ provider, model: of, effort })),
+    },
   })
 
 /** Whether a model's provider is connected. One that is not is passed over, and keeps its
  * place. */
 export const isConnected = (of: Target, all: GetModelsResponse) =>
   !!all.providers.find((p) => p.id === of.provider)?.connected
+
+/** Which efforts there are to choose for a model in a list, its own default aside: those
+ * it takes, as far as its provider's list says, and in any case the one that is set. */
+export function effortsOf(
+  { provider, model: id, effort }: Target,
+  all: GetModelsResponse,
+  offer?: { data?: Model[]; isPending: boolean },
+) {
+  const listed = offer?.data?.find((o) => o.id === id)
+  const usual = all.providers.find((p) => p.id === provider)?.efforts
+  const takes = (listed ? listed.efforts : offer?.isPending ? undefined : usual) ?? []
+  return effort && !takes.includes(effort) ? [effort, ...takes] : takes
+}
 
 /** Which model everyone begins with who has none of their own. */
 export const firstOf = (all: GetModelsResponse | undefined) =>
@@ -159,6 +184,7 @@ const lasting = new Set([
   ModelProblem_Kind.AUTH,
   ModelProblem_Kind.LIMIT,
   ModelProblem_Kind.NO_MODEL,
+  ModelProblem_Kind.EFFORT,
 ])
 
 /** What is wrong with a model now, as far as the core knows, or without one with all of
@@ -167,7 +193,10 @@ const lasting = new Set([
 export function troubleOf(of: Target, all: GetModelsResponse): Trouble | undefined {
   if (!isConnected(of, all)) return { kind: ModelProblem_Kind.NOT_CONNECTED, stuck: true }
   const about = all.outages.filter(
-    (o) => o.problem?.provider === of.provider && (!o.model || o.model === of.model),
+    (o) =>
+      o.problem?.provider === of.provider &&
+      (!o.model || o.model === of.model) &&
+      (!o.effort || o.effort === of.effort),
   )
   const found = about
     .map((o) => {
@@ -191,7 +220,7 @@ export const tryModel = async (to: { provider: string; model: string }) => {
 
 const offered = async (provider: string, signal?: AbortSignal) => {
   const { models } = await api.listProviderModels({ provider }, { signal })
-  return models.map((o) => model(provider, o.id, o.name, o.searches))
+  return models.map((o) => model(provider, o.id, o.name, o.searches, o.efforts))
 }
 
 /** Chooses what a provider suggests. */
@@ -241,7 +270,8 @@ export const isAboutModel = ({ kind }: ModelProblem) =>
   kind === ModelProblem_Kind.BAD_REQUEST ||
   kind === ModelProblem_Kind.NO_MODEL ||
   kind === ModelProblem_Kind.NO_TOOLS ||
-  kind === ModelProblem_Kind.TOO_SMALL
+  kind === ModelProblem_Kind.TOO_SMALL ||
+  kind === ModelProblem_Kind.EFFORT
 
 /** Why a model does not answer, in as few words as go beside its name. */
 export const briefly = (kind: ModelProblem_Kind) =>
@@ -256,6 +286,7 @@ export const briefly = (kind: ModelProblem_Kind) =>
     [ModelProblem_Kind.NO_MODEL]: m.why_no_model,
     [ModelProblem_Kind.NO_TOOLS]: m.why_no_tools,
     [ModelProblem_Kind.TOO_SMALL]: m.why_too_small,
+    [ModelProblem_Kind.EFFORT]: m.why_effort,
   })[kind]()
 
 export function explain({
@@ -280,6 +311,7 @@ export function explain({
     [ModelProblem_Kind.NO_MODEL]: m.problem_no_model_there,
     [ModelProblem_Kind.NO_TOOLS]: m.problem_no_tools,
     [ModelProblem_Kind.TOO_SMALL]: m.problem_too_small,
+    [ModelProblem_Kind.EFFORT]: m.problem_effort,
   }[kind]
   const words = {
     provider: called || providerName(id),

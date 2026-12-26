@@ -1087,7 +1087,9 @@ type ModelCall struct {
 	OutputTokens *int64 `protobuf:"varint,5,opt,name=output_tokens,json=outputTokens,proto3,oneof" json:"output_tokens,omitempty"`
 	CachedTokens *int64 `protobuf:"varint,6,opt,name=cached_tokens,json=cachedTokens,proto3,oneof" json:"cached_tokens,omitempty"`
 	// The first model of the list, if it answered in place of that.
-	For           *AbsentModel `protobuf:"bytes,7,opt,name=for,proto3" json:"for,omitempty"`
+	For *AbsentModel `protobuf:"bytes,7,opt,name=for,proto3" json:"for,omitempty"`
+	// Empty where none was set for the model.
+	Effort        string `protobuf:"bytes,8,opt,name=effort,proto3" json:"effort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1169,6 +1171,13 @@ func (x *ModelCall) GetFor() *AbsentModel {
 		return x.For
 	}
 	return nil
+}
+
+func (x *ModelCall) GetEffort() string {
+	if x != nil {
+		return x.Effort
+	}
+	return ""
 }
 
 type AbsentModel struct {
@@ -1659,7 +1668,7 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\aunshown\x18\b \x01(\bR\aunshown\x12)\n" +
 	"\x05quote\x18\t \x01(\v2\x13.letterati.v1.QuoteR\x05quote\x12;\n" +
 	"\x0eforwarded_from\x18\n" +
-	" \x01(\v2\x14.letterati.v1.OriginR\rforwardedFrom\"\xb4\x02\n" +
+	" \x01(\v2\x14.letterati.v1.OriginR\rforwardedFrom\"\xcc\x02\n" +
 	"\tModelCall\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x17\n" +
@@ -1667,7 +1676,8 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\finput_tokens\x18\x04 \x01(\x03H\x00R\vinputTokens\x88\x01\x01\x12(\n" +
 	"\routput_tokens\x18\x05 \x01(\x03H\x01R\foutputTokens\x88\x01\x01\x12(\n" +
 	"\rcached_tokens\x18\x06 \x01(\x03H\x02R\fcachedTokens\x88\x01\x01\x12+\n" +
-	"\x03for\x18\a \x01(\v2\x19.letterati.v1.AbsentModelR\x03forB\x0f\n" +
+	"\x03for\x18\a \x01(\v2\x19.letterati.v1.AbsentModelR\x03for\x12\x16\n" +
+	"\x06effort\x18\b \x01(\tR\x06effortB\x0f\n" +
 	"\r_input_tokensB\x10\n" +
 	"\x0e_output_tokensB\x10\n" +
 	"\x0e_cached_tokens\"r\n" +

@@ -1,7 +1,7 @@
 import { Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowUp, ChevronDown, ChevronRight } from "lucide-react"
+import { ArrowUp, ChevronRight } from "lucide-react"
 import {
   createContext,
   Fragment,
@@ -35,6 +35,7 @@ import {
   useWhole,
 } from "@/lib/timeline"
 import { when } from "@/lib/when"
+import { OneOf } from "@/one-of"
 import { Card, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -55,13 +56,6 @@ import {
 } from "@rpc/letterati/v1/timeline_pb"
 import { Quoted } from "@/quoted"
 import { Button } from "@/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu"
 import { Input } from "@/ui/input"
 
 /** What an agent went through, to look at: what woke it, and what it thought, did
@@ -114,7 +108,7 @@ function Filters({
   const { conversationId, kind = Kind.UNSPECIFIED, until } = filter
   return (
     <div className="-mx-2 flex items-center gap-1">
-      <Choice
+      <OneOf
         label={m.timeline_where()}
         value={conversationId ?? all}
         choices={[
@@ -124,7 +118,7 @@ function Filters({
         ]}
         choose={(to) => change({ ...filter, conversationId: to === all ? undefined : to })}
       />
-      <Choice
+      <OneOf
         label={m.timeline_what()}
         value={String(kind)}
         choices={kinds.map(([one, name]) => [String(one), name()])}
@@ -132,44 +126,6 @@ function Filters({
       />
       <Until until={until} change={(to) => change({ ...filter, until: to })} />
     </div>
-  )
-}
-
-function Choice({
-  label,
-  value,
-  choices,
-  choose,
-}: {
-  label: string
-  value: string
-  choices: [value: string, name: string][]
-  choose(value: string): void
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            className="min-w-0 shrink gap-1.5 px-2 font-normal max-md:h-11 pointer-coarse:h-11"
-          />
-        }
-      >
-        <span className="sr-only">{label}</span>
-        <span className="truncate">{choices.find(([one]) => one === value)?.[1]}</span>
-        <ChevronDown className="size-3.5 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-auto max-w-72 min-w-40">
-        <DropdownMenuRadioGroup value={value} onValueChange={choose}>
-          {choices.map(([one, name]) => (
-            <DropdownMenuRadioItem key={one} value={one} closeOnClick>
-              <span className="truncate">{name}</span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 
@@ -652,7 +608,7 @@ const count = (tokens?: bigint) => (tokens === undefined ? "—" : written(Numbe
 
 /** What one call of a model was, and what it took. */
 const Cost = ({
-  of: { provider, model, tookMs, inputTokens, cachedTokens, outputTokens, for: absent },
+  of: { provider, model, effort, tookMs, inputTokens, cachedTokens, outputTokens, for: absent },
   entry,
   children,
 }: {
@@ -666,6 +622,7 @@ const Cost = ({
   >
     <span className="wrap-anywhere">
       {providerName(provider)} · {plain(model)}
+      {effort && ` · ${plain(effort)}`}
     </span>
     {absent?.model && (
       <span className="wrap-anywhere">
