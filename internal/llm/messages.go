@@ -134,6 +134,11 @@ func messagesBody(t Target, req Request, turns []turn) object {
 	}
 	if t.Effort != "" {
 		body["output_config"] = object{"effort": t.Effort}
+		if t.Effort == "xhigh" || t.Effort == "max" {
+			// Anthropic's advice for these, or the thinking takes all there is. Every model
+			// that has them can write as much.
+			body["max_tokens"] = 2 * anthropicMaxTokens
+		}
 	}
 	if len(req.Tools) > 0 {
 		var tools []object
