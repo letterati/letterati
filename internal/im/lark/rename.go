@@ -21,8 +21,11 @@ var reviewed = []int{210010, 210302}
 // Lark's documents say that this is only for apps made in its developer console. For
 // others the answer says so, and the user can still change the name there themselves.
 //
-// The name is set in one language, the one that is usual at the host: an app has the
-// others only if somebody has added them, and those are theirs.
+// Lark, as opposed to Feishu, has nothing for this at all: its API answers that there is
+// no such page.
+//
+// The name is set in Chinese alone: an app has other languages only if somebody has added
+// them, and those are theirs.
 func (l *Lark) Rename(ctx context.Context, c im.Connection, name string) im.Answer {
 	a, err := l.app(c)
 	if err != nil {
@@ -36,13 +39,13 @@ func (l *Lark) Rename(ctx context.Context, c im.Connection, name string) im.Answ
 	if is == name {
 		return im.Answer{Outcome: im.Sent}
 	}
-	language, why := "zh_cn", "机器人改名"
 	if a.Brand == larks {
-		language, why = "en_us", "The bot has a new name"
+		return im.Answer{Outcome: im.Refused}
 	}
+	const why = "机器人改名"
 	at := "/open-apis/application/v7/applications/" + url.PathEscape(a.id)
 	var done struct{}
-	err = l.call(ctx, a, http.MethodPatch, at+"/base", nil, map[string]any{"i18ns": []map[string]string{{"i18n_key": language, "name": name}}}, &done)
+	err = l.call(ctx, a, http.MethodPatch, at+"/base", nil, map[string]any{"i18ns": []map[string]string{{"i18n_key": "zh_cn", "name": name}}}, &done)
 	if err == nil {
 		err = l.call(ctx, a, http.MethodPost, at+"/publish", nil, map[string]string{"mobile_default_ability": "bot", "pc_default_ability": "bot", "remark": why, "changelog": why}, &done)
 	}

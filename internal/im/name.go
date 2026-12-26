@@ -54,7 +54,8 @@ func (s *Service) rename(ctx context.Context, log *slog.Logger, adapter Adapter,
 			if a.Outcome == Refused {
 				wait = lastRename
 			}
-			if a.Outcome == Refused || a.Detail != "" {
+			// Trouble that passes is not worth a word, but this has lasted for an hour.
+			if a.Outcome == Refused || a.Detail != "" || wait == lastRename {
 				s.unnamed(ctx, log, r, a.Detail)
 			}
 			due = s.Clock.Now().Add(max(wait, a.After))
