@@ -203,10 +203,13 @@ func TestABotOnLark(t *testing.T) {
 	if err := begins(); err != nil {
 		t.Fatal(err)
 	}
-	app := c.larks.Agree(larktest.Lark)
-	ends(func(p *letterativ1.IMPlatform) bool { return p.GetAccount().GetPairedAt() != nil && p.GetScan() == nil })
+	c.larks.Agree(larktest.Lark)
+	// The bot is soon called as the agent is, whatever it was called when it was made.
+	ends(func(p *letterativ1.IMPlatform) bool {
+		return p.GetAccount().GetPairedAt() != nil && p.GetScan() == nil && p.GetAccount().GetName() == "Ferney"
+	})
 	p, _ := look()
-	if a := p.GetAccount(); p.GetName() != "Lark" || a.GetName() != app.Name || a.GetPeer() == nil || a.GetPeer().GetName()+a.GetPeer().GetHandle() != "" {
+	if a := p.GetAccount(); p.GetName() != "Lark" || a.GetPeer() == nil || a.GetPeer().GetName()+a.GetPeer().GetHandle() != "" {
 		t.Errorf("%v", a)
 	}
 	if err := chooses("telegram"); connect.CodeOf(err) != connect.CodeNotFound {

@@ -19,7 +19,7 @@ import { span } from "@/elapsed"
 import { Files } from "@/files"
 import { isSpoken, keptOf } from "@/lib/files"
 import { platformName } from "@/lib/im"
-import { lacking } from "@/lib/lines"
+import { forwarded, lacking } from "@/lib/lines"
 import { locale } from "@/lib/look"
 import { briefly, providerName, useModels, written } from "@/lib/models"
 import { plain } from "@/lib/plain"
@@ -579,8 +579,9 @@ const pickHeard: Pick = ({ body }) => (body.case === "heard" ? body.value.text :
 /** What somebody wrote stands there. What the core told is for the agent, and long:
  * it is folded, and needs no name where the wake has it already. */
 function Heard({ entry, of }: Shown<TimelineHeard>) {
-  const { what, by, text, files, via, whisper, quote } = of
+  const { what, by, text, files, via, whisper, quote, forwardedFrom } = of
   const { why: title } = use(Around)
+  const { name } = use(Whose)
   if (what !== Occasion.MESSAGE && what !== Occasion.LETTER)
     return (
       <Aside label={what === title ? m.timeline_note() : why(what, by)} text={text} id={entry.id}>
@@ -596,6 +597,7 @@ function Heard({ entry, of }: Shown<TimelineHeard>) {
         <p className="label flex flex-wrap gap-x-3 text-muted-foreground">
           <span className="wrap-anywhere">{who}</span>
           {whisper && <span>{m.contact_whispered()}</span>}
+          {forwardedFrom && <span className="wrap-anywhere">{forwarded(forwardedFrom, name)}</span>}
           {via && <span>{platformName(via)}</span>}
           <Time of={entry} />
         </p>

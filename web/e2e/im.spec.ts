@@ -33,7 +33,8 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   await connect(page, "123456:of-nobody-at-all")
   await expect(part(page).getByText(/^Telegram doesn’t know this token/)).toBeVisible()
   await connect(page, token)
-  await expect(part(page).getByText("Ferney’s bot (@ferney_test_bot)")).toBeVisible()
+  // It is called as the agent is from then on.
+  await expect(part(page).getByText("Ferney (@ferney_test_bot)")).toBeVisible()
   await expect(part(page).getByText("Connected", { exact: true })).toBeVisible()
   await expect(page.locator("body")).not.toContainText(token)
 
@@ -55,7 +56,7 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   // nothing to choose.
   await visit(page, "Ferney")
   const own = page.getByRole("region", { name: "Messaging" }).getByRole("link")
-  await expect(own).toHaveText(["TelegramFerney’s bot (@ferney_test_bot)"])
+  await expect(own).toHaveText(["TelegramFerney (@ferney_test_bot)"])
   await expect(page.getByRole("region", { name: "Where it writes on its own" })).toHaveCount(0)
   await own.click()
   await expect(part(page).getByText("Kim (@kim_7)")).toBeVisible()
@@ -68,11 +69,18 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   await page.getByRole("link", { name: "Back to chat" }).click()
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
   await expect(page.getByRole("textbox")).toBeVisible()
-  provider.will({ calls: [["say", { text: "Then take an umbrella." }]] })
+  provider.will({ calls: [["say", { text: ["Then take an umbrella.", "And a hat."] }]] })
   there.write("It rains where I am.")
   await expect(said(page, "It rains where I am.")).toContainText("Telegram")
-  await expect(said(page, "Then take an umbrella.")).toContainText("Telegram")
-  await expect.poll(() => there.sent).toContain("Then take an umbrella.")
+  // Of several in a row only the last says when and where.
+  await expect(said(page, "Then take an umbrella.")).toBeVisible()
+  await expect(said(page, "And a hat.")).toContainText("Telegram")
+  await expect.poll(() => there.sent.slice(-2)).toEqual(["Then take an umbrella.", "And a hat."])
+
+  provider.will({ calls: [["say", { text: "Then she needs one too." }]] })
+  there.write("It rains here as well.", undefined, undefined, undefined, "Lee")
+  await expect(said(page, "It rains here as well.")).toContainText("Forwarded from Lee")
+  await expect(said(page, "Then she needs one too.")).toBeVisible()
 
   // What is said here is answered here.
   provider.will({ calls: [["say", { text: "Only here." }]] })

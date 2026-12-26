@@ -171,7 +171,7 @@ func TestACodingAgentSendsFiles(t *testing.T) {
 			"link": "outside your project", "../.ssh/key": "outside your project", "~/.ssh/key": "outside your project", "/etc/passwd": "outside your project",
 			"none": "There is no such file", "out": "is not a regular file", "": "path is empty",
 		} {
-			if a := call(uuid.NewString(), "out/a.txt", path); !a.Failed || !strings.HasPrefix(a.Text, "Not said, since a message goes only with all of its files. ") || !strings.Contains(a.Text, why) {
+			if a := call(uuid.NewString(), "out/a.txt", path); !a.Failed || !strings.HasPrefix(a.Text, "Nothing was said, since a message goes only with all of its files. ") || !strings.Contains(a.Text, why) {
 				t.Errorf("%q: %+v", path, a)
 			}
 		}

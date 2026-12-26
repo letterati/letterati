@@ -15,6 +15,7 @@ interface Asked {
   offset?: number
   timeout?: number
   text?: string
+  name?: string
   rich_message?: { markdown: string }
   file_id?: string
   photo?: File
@@ -55,11 +56,16 @@ export async function telegram(token: string, bot: Bot) {
       return void res.end(files[Number(req.url!.split("/").at(-1))])
     const [, whose, method] = req.url!.split("/")
     if (whose !== `bot${token}`) return void no(res, 401, "Unauthorized")
-    if (method!.startsWith("send") && refused && (refused.method ?? method) === method)
+    if (refused && (refused.method ? refused.method === method : method!.startsWith("send")))
       return void no(res, refused.code, refused.description)
     switch (method) {
       case "getMe":
         return ok({ id: bot.id, is_bot: true, first_name: bot.name, username: bot.user })
+      case "getMyName":
+        return ok({ name: bot.name })
+      case "setMyName":
+        bot.name = asked.name!
+        return ok(true)
       case "getUpdates": {
         const next = () => updates.filter((u) => u.update_id >= offset)
         if (next().length === 0 && timeout > 0)
@@ -91,18 +97,25 @@ export async function telegram(token: string, bot: Bot) {
     /** What the bot said. */
     sent,
     /** Kim writes to the bot, or sends it a photo or a voice message with a caption. So
-     * does anybody else who is given. */
-    write(text: string, photo?: Buffer, voice?: Buffer, who = kim) {
+     * does anybody else who is given. What is from somebody was theirs first, and is
+     * only forwarded. */
+    write(text: string, photo?: Buffer, voice?: Buffer, who = kim, from?: string) {
       const id = updates.length + 1
-      const from = { id: who.id, is_bot: false, first_name: who.name, username: who.user }
+      const by = { id: who.id, is_bot: false, first_name: who.name, username: who.user }
       const date = Math.floor(Date.now() / 1000)
-      const chat = { id: from.id, type: "private" }
+      const chat = { id: by.id, type: "private" }
       const said = voice
         ? { caption: text, voice: { file_id: `${files.push(voice) - 1}`, duration: 4 } }
         : photo
           ? { caption: text, photo: [{ file_id: `${files.push(photo) - 1}`, width: 9, height: 9 }] }
           : { text }
-      updates.push({ update_id: id, message: { message_id: id, date, from, chat, ...said } })
+      const origin = from && {
+        forward_origin: { type: "hidden_user", sender_user_name: from, date },
+      }
+      updates.push({
+        update_id: id,
+        message: { message_id: id, date, from: by, chat, ...said, ...origin },
+      })
       wake()
     },
     /** The bot's messages are refused from now on, all or those of one method, or

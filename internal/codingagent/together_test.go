@@ -53,7 +53,7 @@ func (d *desk) ada(text string, to ...string) rooms.Result {
 		if err = tx.QueryRow(d.T.Context(), "SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2", d.room, d.Agent).Scan(&c.Member); err != nil {
 			return err
 		}
-		res, err = c.Say(d.T.Context(), tx, text, to, nil)
+		res, err = c.Say(d.T.Context(), tx, []rooms.Saying{{Text: text}}, to)
 		return err
 	}); err != nil {
 		d.T.Fatal(err)

@@ -73,6 +73,8 @@ type Past struct {
 	// Files are what came along with it, and Named those that were not fetched.
 	Files []events.File
 	Named []events.NamedFile
+	// ForwardedFrom is where it was first, when it was only passed on.
+	ForwardedFrom *events.Origin
 	// By is the person who said it; Nil for a summary. ByExternal means that it is who the
 	// private chat is with, and Whisper that they do not see it.
 	By                  uuid.UUID
@@ -159,7 +161,7 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain, ByExternal: r.ByExternal, Whisper: r.Whisper,
 			seq: r.Seq, member: r.MemberID, nth: r.Nth, near: []int64{r.Hit},
 		}
-		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Named, &e.Named)); err != nil {
+		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Named, &e.Named), json.Unmarshal(r.ForwardedFrom, &e.ForwardedFrom)); err != nil {
 			return Result{}, fmt.Errorf("read what was found: %w", err)
 		}
 		if r.Author != nil {

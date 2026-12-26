@@ -148,11 +148,11 @@ func (h *house) say(agent uuid.UUID, text string, with ...events.File) {
 		if err != nil {
 			return err
 		}
-		res, err := rooms.Call{Agent: agent, Member: h.member[agent], Conversation: h.home[agent], ID: uuid.NewString(), Now: h.clock.Now(), Via: r.Via}.Say(h.t.Context(), tx, text, nil, with)
+		res, err := rooms.Call{Agent: agent, Member: h.member[agent], Conversation: h.home[agent], ID: uuid.NewString(), Now: h.clock.Now(), Via: r.Via}.Say(h.t.Context(), tx, []rooms.Saying{{Text: text, Files: with}}, nil)
 		if err != nil {
 			return err
 		}
-		_, err = h.im.Queue(h.t.Context(), tx, r, res.Event, text, with)
+		_, err = h.im.Queue(h.t.Context(), tx, r, res.Events[0], text, with)
 		return err
 	})
 	if err != nil {
