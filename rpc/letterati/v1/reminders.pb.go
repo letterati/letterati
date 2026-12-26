@@ -79,6 +79,184 @@ func (Repeat) EnumDescriptor() ([]byte, []int) {
 	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{0}
 }
 
+type WakeEvent int32
+
+const (
+	WakeEvent_WAKE_EVENT_UNSPECIFIED WakeEvent = 0
+	// The user says something to it.
+	WakeEvent_WAKE_EVENT_MESSAGE WakeEvent = 1
+	// An external person says something to it.
+	WakeEvent_WAKE_EVENT_OUTSIDE WakeEvent = 2
+	// A coding agent says something to it, or ends a turn it gave it.
+	WakeEvent_WAKE_EVENT_CODING_AGENT WakeEvent = 3
+	WakeEvent_WAKE_EVENT_NUDGE        WakeEvent = 4
+	WakeEvent_WAKE_EVENT_REMINDER     WakeEvent = 5
+	// A command in the background ends.
+	WakeEvent_WAKE_EVENT_COMMAND WakeEvent = 6
+	// It passed something on to itself from another conversation.
+	WakeEvent_WAKE_EVENT_PASS_ON WakeEvent = 7
+	// What it waited for in a room has come.
+	WakeEvent_WAKE_EVENT_AWAIT WakeEvent = 8
+)
+
+// Enum value maps for WakeEvent.
+var (
+	WakeEvent_name = map[int32]string{
+		0: "WAKE_EVENT_UNSPECIFIED",
+		1: "WAKE_EVENT_MESSAGE",
+		2: "WAKE_EVENT_OUTSIDE",
+		3: "WAKE_EVENT_CODING_AGENT",
+		4: "WAKE_EVENT_NUDGE",
+		5: "WAKE_EVENT_REMINDER",
+		6: "WAKE_EVENT_COMMAND",
+		7: "WAKE_EVENT_PASS_ON",
+		8: "WAKE_EVENT_AWAIT",
+	}
+	WakeEvent_value = map[string]int32{
+		"WAKE_EVENT_UNSPECIFIED":  0,
+		"WAKE_EVENT_MESSAGE":      1,
+		"WAKE_EVENT_OUTSIDE":      2,
+		"WAKE_EVENT_CODING_AGENT": 3,
+		"WAKE_EVENT_NUDGE":        4,
+		"WAKE_EVENT_REMINDER":     5,
+		"WAKE_EVENT_COMMAND":      6,
+		"WAKE_EVENT_PASS_ON":      7,
+		"WAKE_EVENT_AWAIT":        8,
+	}
+)
+
+func (x WakeEvent) Enum() *WakeEvent {
+	p := new(WakeEvent)
+	*p = x
+	return p
+}
+
+func (x WakeEvent) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WakeEvent) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_reminders_proto_enumTypes[1].Descriptor()
+}
+
+func (WakeEvent) Type() protoreflect.EnumType {
+	return &file_letterati_v1_reminders_proto_enumTypes[1]
+}
+
+func (x WakeEvent) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WakeEvent.Descriptor instead.
+func (WakeEvent) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{1}
+}
+
+type WakePlace int32
+
+const (
+	WakePlace_WAKE_PLACE_UNSPECIFIED WakePlace = 0
+	WakePlace_WAKE_PLACE_MAIN        WakePlace = 1
+	WakePlace_WAKE_PLACE_ROOMS       WakePlace = 2
+	WakePlace_WAKE_PLACE_PRIVATE     WakePlace = 3
+)
+
+// Enum value maps for WakePlace.
+var (
+	WakePlace_name = map[int32]string{
+		0: "WAKE_PLACE_UNSPECIFIED",
+		1: "WAKE_PLACE_MAIN",
+		2: "WAKE_PLACE_ROOMS",
+		3: "WAKE_PLACE_PRIVATE",
+	}
+	WakePlace_value = map[string]int32{
+		"WAKE_PLACE_UNSPECIFIED": 0,
+		"WAKE_PLACE_MAIN":        1,
+		"WAKE_PLACE_ROOMS":       2,
+		"WAKE_PLACE_PRIVATE":     3,
+	}
+)
+
+func (x WakePlace) Enum() *WakePlace {
+	p := new(WakePlace)
+	*p = x
+	return p
+}
+
+func (x WakePlace) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WakePlace) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_reminders_proto_enumTypes[2].Descriptor()
+}
+
+func (WakePlace) Type() protoreflect.EnumType {
+	return &file_letterati_v1_reminders_proto_enumTypes[2]
+}
+
+func (x WakePlace) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WakePlace.Descriptor instead.
+func (WakePlace) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{2}
+}
+
+type Waking int32
+
+const (
+	Waking_WAKING_UNSPECIFIED Waking = 0
+	Waking_WAKING_NOW         Waking = 1
+	// Once nothing more has come for a while.
+	Waking_WAKING_QUIET Waking = 2
+	Waking_WAKING_NEVER Waking = 3
+)
+
+// Enum value maps for Waking.
+var (
+	Waking_name = map[int32]string{
+		0: "WAKING_UNSPECIFIED",
+		1: "WAKING_NOW",
+		2: "WAKING_QUIET",
+		3: "WAKING_NEVER",
+	}
+	Waking_value = map[string]int32{
+		"WAKING_UNSPECIFIED": 0,
+		"WAKING_NOW":         1,
+		"WAKING_QUIET":       2,
+		"WAKING_NEVER":       3,
+	}
+)
+
+func (x Waking) Enum() *Waking {
+	p := new(Waking)
+	*p = x
+	return p
+}
+
+func (x Waking) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Waking) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_reminders_proto_enumTypes[3].Descriptor()
+}
+
+func (Waking) Type() protoreflect.EnumType {
+	return &file_letterati_v1_reminders_proto_enumTypes[3]
+}
+
+func (x Waking) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Waking.Descriptor instead.
+func (Waking) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{3}
+}
+
 type ListRemindersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
@@ -329,6 +507,211 @@ func (x *Reminder) GetPrivate() bool {
 	return false
 }
 
+type GetWakeRulesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWakeRulesRequest) Reset() {
+	*x = GetWakeRulesRequest{}
+	mi := &file_letterati_v1_reminders_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWakeRulesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWakeRulesRequest) ProtoMessage() {}
+
+func (x *GetWakeRulesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_reminders_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWakeRulesRequest.ProtoReflect.Descriptor instead.
+func (*GetWakeRulesRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetWakeRulesRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+type GetWakeRulesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Those the agent set, of which the first counts that matches.
+	Own []*WakeRule `protobuf:"bytes,1,rep,name=own,proto3" json:"own,omitempty"`
+	// What holds where none of them matches.
+	Defaults []*WakeRule `protobuf:"bytes,2,rep,name=defaults,proto3" json:"defaults,omitempty"`
+	// After how many minutes of quiet in its main conversation it takes a nap; 0 when it
+	// takes none.
+	NapMinutes    int32 `protobuf:"varint,3,opt,name=nap_minutes,json=napMinutes,proto3" json:"nap_minutes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWakeRulesResponse) Reset() {
+	*x = GetWakeRulesResponse{}
+	mi := &file_letterati_v1_reminders_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWakeRulesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWakeRulesResponse) ProtoMessage() {}
+
+func (x *GetWakeRulesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_reminders_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWakeRulesResponse.ProtoReflect.Descriptor instead.
+func (*GetWakeRulesResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetWakeRulesResponse) GetOwn() []*WakeRule {
+	if x != nil {
+		return x.Own
+	}
+	return nil
+}
+
+func (x *GetWakeRulesResponse) GetDefaults() []*WakeRule {
+	if x != nil {
+		return x.Defaults
+	}
+	return nil
+}
+
+func (x *GetWakeRulesResponse) GetNapMinutes() int32 {
+	if x != nil {
+		return x.NapMinutes
+	}
+	return 0
+}
+
+type WakeRule struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Unspecified when it is for every event.
+	Event WakeEvent `protobuf:"varint,1,opt,name=event,proto3,enum=letterati.v1.WakeEvent" json:"event,omitempty"`
+	// Unspecified when it is for everywhere or for one conversation.
+	Place WakePlace `protobuf:"varint,2,opt,name=place,proto3,enum=letterati.v1.WakePlace" json:"place,omitempty"`
+	// The one conversation it is for, if it is, with what that is about or, when it is a
+	// private chat, what the external person is called.
+	ConversationId string `protobuf:"bytes,3,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	Topic          string `protobuf:"bytes,4,opt,name=topic,proto3" json:"topic,omitempty"`
+	Private        bool   `protobuf:"varint,5,opt,name=private,proto3" json:"private,omitempty"`
+	Waking         Waking `protobuf:"varint,6,opt,name=waking,proto3,enum=letterati.v1.Waking" json:"waking,omitempty"`
+	// How long nothing more may have come, when that is what it waits for.
+	QuietSeconds  int32 `protobuf:"varint,7,opt,name=quiet_seconds,json=quietSeconds,proto3" json:"quiet_seconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WakeRule) Reset() {
+	*x = WakeRule{}
+	mi := &file_letterati_v1_reminders_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WakeRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WakeRule) ProtoMessage() {}
+
+func (x *WakeRule) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_reminders_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WakeRule.ProtoReflect.Descriptor instead.
+func (*WakeRule) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *WakeRule) GetEvent() WakeEvent {
+	if x != nil {
+		return x.Event
+	}
+	return WakeEvent_WAKE_EVENT_UNSPECIFIED
+}
+
+func (x *WakeRule) GetPlace() WakePlace {
+	if x != nil {
+		return x.Place
+	}
+	return WakePlace_WAKE_PLACE_UNSPECIFIED
+}
+
+func (x *WakeRule) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *WakeRule) GetTopic() string {
+	if x != nil {
+		return x.Topic
+	}
+	return ""
+}
+
+func (x *WakeRule) GetPrivate() bool {
+	if x != nil {
+		return x.Private
+	}
+	return false
+}
+
+func (x *WakeRule) GetWaking() Waking {
+	if x != nil {
+		return x.Waking
+	}
+	return Waking_WAKING_UNSPECIFIED
+}
+
+func (x *WakeRule) GetQuietSeconds() int32 {
+	if x != nil {
+		return x.QuietSeconds
+	}
+	return 0
+}
+
 var File_letterati_v1_reminders_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_reminders_proto_rawDesc = "" +
@@ -354,15 +737,52 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	" \x01(\tR\troomTopic\x125\n" +
 	"\bended_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x1c\n" +
 	"\tcancelled\x18\f \x01(\bR\tcancelled\x12\x18\n" +
-	"\aprivate\x18\r \x01(\bR\aprivate*n\n" +
+	"\aprivate\x18\r \x01(\bR\aprivate\"0\n" +
+	"\x13GetWakeRulesRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\x95\x01\n" +
+	"\x14GetWakeRulesResponse\x12(\n" +
+	"\x03own\x18\x01 \x03(\v2\x16.letterati.v1.WakeRuleR\x03own\x122\n" +
+	"\bdefaults\x18\x02 \x03(\v2\x16.letterati.v1.WakeRuleR\bdefaults\x12\x1f\n" +
+	"\vnap_minutes\x18\x03 \x01(\x05R\n" +
+	"napMinutes\"\x94\x02\n" +
+	"\bWakeRule\x12-\n" +
+	"\x05event\x18\x01 \x01(\x0e2\x17.letterati.v1.WakeEventR\x05event\x12-\n" +
+	"\x05place\x18\x02 \x01(\x0e2\x17.letterati.v1.WakePlaceR\x05place\x12'\n" +
+	"\x0fconversation_id\x18\x03 \x01(\tR\x0econversationId\x12\x14\n" +
+	"\x05topic\x18\x04 \x01(\tR\x05topic\x12\x18\n" +
+	"\aprivate\x18\x05 \x01(\bR\aprivate\x12,\n" +
+	"\x06waking\x18\x06 \x01(\x0e2\x14.letterati.v1.WakingR\x06waking\x12#\n" +
+	"\rquiet_seconds\x18\a \x01(\x05R\fquietSeconds*n\n" +
 	"\x06Repeat\x12\x16\n" +
 	"\x12REPEAT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fREPEAT_DAILY\x10\x01\x12\x13\n" +
 	"\x0fREPEAT_WEEKDAYS\x10\x02\x12\x11\n" +
 	"\rREPEAT_WEEKLY\x10\x03\x12\x12\n" +
-	"\x0eREPEAT_MONTHLY\x10\x042k\n" +
+	"\x0eREPEAT_MONTHLY\x10\x04*\xe9\x01\n" +
+	"\tWakeEvent\x12\x1a\n" +
+	"\x16WAKE_EVENT_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12WAKE_EVENT_MESSAGE\x10\x01\x12\x16\n" +
+	"\x12WAKE_EVENT_OUTSIDE\x10\x02\x12\x1b\n" +
+	"\x17WAKE_EVENT_CODING_AGENT\x10\x03\x12\x14\n" +
+	"\x10WAKE_EVENT_NUDGE\x10\x04\x12\x17\n" +
+	"\x13WAKE_EVENT_REMINDER\x10\x05\x12\x16\n" +
+	"\x12WAKE_EVENT_COMMAND\x10\x06\x12\x16\n" +
+	"\x12WAKE_EVENT_PASS_ON\x10\a\x12\x14\n" +
+	"\x10WAKE_EVENT_AWAIT\x10\b*j\n" +
+	"\tWakePlace\x12\x1a\n" +
+	"\x16WAKE_PLACE_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fWAKE_PLACE_MAIN\x10\x01\x12\x14\n" +
+	"\x10WAKE_PLACE_ROOMS\x10\x02\x12\x16\n" +
+	"\x12WAKE_PLACE_PRIVATE\x10\x03*T\n" +
+	"\x06Waking\x12\x16\n" +
+	"\x12WAKING_UNSPECIFIED\x10\x00\x12\x0e\n" +
+	"\n" +
+	"WAKING_NOW\x10\x01\x12\x10\n" +
+	"\fWAKING_QUIET\x10\x02\x12\x10\n" +
+	"\fWAKING_NEVER\x10\x032\xc2\x01\n" +
 	"\x0fReminderService\x12X\n" +
-	"\rListReminders\x12\".letterati.v1.ListRemindersRequest\x1a#.letterati.v1.ListRemindersResponseB\xb0\x01\n" +
+	"\rListReminders\x12\".letterati.v1.ListRemindersRequest\x1a#.letterati.v1.ListRemindersResponse\x12U\n" +
+	"\fGetWakeRules\x12!.letterati.v1.GetWakeRulesRequest\x1a\".letterati.v1.GetWakeRulesResponseB\xb0\x01\n" +
 	"\x10com.letterati.v1B\x0eRemindersProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
 var (
@@ -377,28 +797,41 @@ func file_letterati_v1_reminders_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_reminders_proto_rawDescData
 }
 
-var file_letterati_v1_reminders_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_letterati_v1_reminders_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_letterati_v1_reminders_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_letterati_v1_reminders_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_letterati_v1_reminders_proto_goTypes = []any{
 	(Repeat)(0),                   // 0: letterati.v1.Repeat
-	(*ListRemindersRequest)(nil),  // 1: letterati.v1.ListRemindersRequest
-	(*ListRemindersResponse)(nil), // 2: letterati.v1.ListRemindersResponse
-	(*Reminder)(nil),              // 3: letterati.v1.Reminder
-	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
+	(WakeEvent)(0),                // 1: letterati.v1.WakeEvent
+	(WakePlace)(0),                // 2: letterati.v1.WakePlace
+	(Waking)(0),                   // 3: letterati.v1.Waking
+	(*ListRemindersRequest)(nil),  // 4: letterati.v1.ListRemindersRequest
+	(*ListRemindersResponse)(nil), // 5: letterati.v1.ListRemindersResponse
+	(*Reminder)(nil),              // 6: letterati.v1.Reminder
+	(*GetWakeRulesRequest)(nil),   // 7: letterati.v1.GetWakeRulesRequest
+	(*GetWakeRulesResponse)(nil),  // 8: letterati.v1.GetWakeRulesResponse
+	(*WakeRule)(nil),              // 9: letterati.v1.WakeRule
+	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
 }
 var file_letterati_v1_reminders_proto_depIdxs = []int32{
-	3, // 0: letterati.v1.ListRemindersResponse.pending:type_name -> letterati.v1.Reminder
-	3, // 1: letterati.v1.ListRemindersResponse.ended:type_name -> letterati.v1.Reminder
-	4, // 2: letterati.v1.Reminder.due_at:type_name -> google.protobuf.Timestamp
-	0, // 3: letterati.v1.Reminder.repeat:type_name -> letterati.v1.Repeat
-	4, // 4: letterati.v1.Reminder.ended_at:type_name -> google.protobuf.Timestamp
-	1, // 5: letterati.v1.ReminderService.ListReminders:input_type -> letterati.v1.ListRemindersRequest
-	2, // 6: letterati.v1.ReminderService.ListReminders:output_type -> letterati.v1.ListRemindersResponse
-	6, // [6:7] is the sub-list for method output_type
-	5, // [5:6] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	6,  // 0: letterati.v1.ListRemindersResponse.pending:type_name -> letterati.v1.Reminder
+	6,  // 1: letterati.v1.ListRemindersResponse.ended:type_name -> letterati.v1.Reminder
+	10, // 2: letterati.v1.Reminder.due_at:type_name -> google.protobuf.Timestamp
+	0,  // 3: letterati.v1.Reminder.repeat:type_name -> letterati.v1.Repeat
+	10, // 4: letterati.v1.Reminder.ended_at:type_name -> google.protobuf.Timestamp
+	9,  // 5: letterati.v1.GetWakeRulesResponse.own:type_name -> letterati.v1.WakeRule
+	9,  // 6: letterati.v1.GetWakeRulesResponse.defaults:type_name -> letterati.v1.WakeRule
+	1,  // 7: letterati.v1.WakeRule.event:type_name -> letterati.v1.WakeEvent
+	2,  // 8: letterati.v1.WakeRule.place:type_name -> letterati.v1.WakePlace
+	3,  // 9: letterati.v1.WakeRule.waking:type_name -> letterati.v1.Waking
+	4,  // 10: letterati.v1.ReminderService.ListReminders:input_type -> letterati.v1.ListRemindersRequest
+	7,  // 11: letterati.v1.ReminderService.GetWakeRules:input_type -> letterati.v1.GetWakeRulesRequest
+	5,  // 12: letterati.v1.ReminderService.ListReminders:output_type -> letterati.v1.ListRemindersResponse
+	8,  // 13: letterati.v1.ReminderService.GetWakeRules:output_type -> letterati.v1.GetWakeRulesResponse
+	12, // [12:14] is the sub-list for method output_type
+	10, // [10:12] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_reminders_proto_init() }
@@ -411,8 +844,8 @@ func file_letterati_v1_reminders_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_reminders_proto_rawDesc), len(file_letterati_v1_reminders_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   3,
+			NumEnums:      4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

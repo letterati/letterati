@@ -28,3 +28,19 @@ export function clockIn(at: number, timeZone: string, alone = false) {
     return undefined
   }
 }
+
+/** How long something takes, in the largest units that say it exactly. */
+export function span(seconds: number) {
+  const parts = [
+    ["day", Math.floor(seconds / 86_400)],
+    ["hour", Math.floor(seconds / 3_600) % 24],
+    ["minute", Math.floor(seconds / 60) % 60],
+    ["second", seconds % 60],
+  ] as const
+  return parts
+    .filter(([, count]) => count > 0)
+    .map(([unit, count]) =>
+      count.toLocaleString(locale.get(), { style: "unit", unit, unitDisplay: "long" }),
+    )
+    .join(" ")
+}

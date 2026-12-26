@@ -161,6 +161,8 @@ enum Occasion {
   OCCASION_GOODBYE = 15;
   // The user nudged it in a room.
   OCCASION_NUDGE = 16;
+  // What it waited for in a room has come.
+  OCCASION_AWAIT = 17;
 }
 
 message TimelineHeard {

@@ -174,6 +174,8 @@ const (
 	Occasion_OCCASION_GOODBYE Occasion = 15
 	// The user nudged it in a room.
 	Occasion_OCCASION_NUDGE Occasion = 16
+	// What it waited for in a room has come.
+	Occasion_OCCASION_AWAIT Occasion = 17
 )
 
 // Enum value maps for Occasion.
@@ -196,6 +198,7 @@ var (
 		14: "OCCASION_RESUMED",
 		15: "OCCASION_GOODBYE",
 		16: "OCCASION_NUDGE",
+		17: "OCCASION_AWAIT",
 	}
 	Occasion_value = map[string]int32{
 		"OCCASION_UNSPECIFIED": 0,
@@ -215,6 +218,7 @@ var (
 		"OCCASION_RESUMED":     14,
 		"OCCASION_GOODBYE":     15,
 		"OCCASION_NUDGE":       16,
+		"OCCASION_AWAIT":       17,
 	}
 )
 
@@ -1699,7 +1703,7 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x10WAKE_STATE_GOING\x10\x01\x12\x16\n" +
 	"\x12WAKE_STATE_WAITING\x10\x02\x12\x16\n" +
 	"\x12WAKE_STATE_STOPPED\x10\x03\x12\x13\n" +
-	"\x0fWAKE_STATE_OVER\x10\x04*\xeb\x02\n" +
+	"\x0fWAKE_STATE_OVER\x10\x04*\xff\x02\n" +
 	"\bOccasion\x12\x18\n" +
 	"\x14OCCASION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fOCCASION_LETTER\x10\x01\x12\x14\n" +
@@ -1718,7 +1722,8 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\rOCCASION_SELF\x10\r\x12\x14\n" +
 	"\x10OCCASION_RESUMED\x10\x0e\x12\x14\n" +
 	"\x10OCCASION_GOODBYE\x10\x0f\x12\x12\n" +
-	"\x0eOCCASION_NUDGE\x10\x102\xcb\x01\n" +
+	"\x0eOCCASION_NUDGE\x10\x10\x12\x12\n" +
+	"\x0eOCCASION_AWAIT\x10\x112\xcb\x01\n" +
 	"\x0fTimelineService\x12U\n" +
 	"\fListTimeline\x12!.letterati.v1.ListTimelineRequest\x1a\".letterati.v1.ListTimelineResponse\x12a\n" +
 	"\x10GetTimelineEntry\x12%.letterati.v1.GetTimelineEntryRequest\x1a&.letterati.v1.GetTimelineEntryResponseB\xaf\x01\n" +

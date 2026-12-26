@@ -519,6 +519,8 @@ function why(what: Occasion, by: string) {
       return m.timeline_why_met()
     case Occasion.NUDGE:
       return m.timeline_why_nudge()
+    case Occasion.AWAIT:
+      return m.timeline_why_await()
     case Occasion.SELF:
       return m.timeline_why_self()
     default:

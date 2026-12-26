@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/reminders.proto.
  */
 export const file_letterati_v1_reminders: GenFile = /*@__PURE__*/
-  fileDesc("ChxsZXR0ZXJhdGkvdjEvcmVtaW5kZXJzLnByb3RvEgxsZXR0ZXJhdGkudjEiKAoUTGlzdFJlbWluZGVyc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiZwoVTGlzdFJlbWluZGVyc1Jlc3BvbnNlEicKB3BlbmRpbmcYASADKAsyFi5sZXR0ZXJhdGkudjEuUmVtaW5kZXISJQoFZW5kZWQYAiADKAsyFi5sZXR0ZXJhdGkudjEuUmVtaW5kZXIitAIKCFJlbWluZGVyEg4KBm51bWJlchgBIAEoBRIOCgZwcmVzZXQYAiABKAgSDAoEdGV4dBgDIAEoCRIqCgZkdWVfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiQKBnJlcGVhdBgFIAEoDjIULmxldHRlcmF0aS52MS5SZXBlYXQSDQoFdW50aWwYBiABKAkSEQoJdGltZV96b25lGAcgASgJEg8KB292ZXJkdWUYCCABKAgSDwoHcm9vbV9pZBgJIAEoCRISCgpyb29tX3RvcGljGAogASgJEiwKCGVuZGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgljYW5jZWxsZWQYDCABKAgSDwoHcHJpdmF0ZRgNIAEoCCpuCgZSZXBlYXQSFgoSUkVQRUFUX1VOU1BFQ0lGSUVEEAASEAoMUkVQRUFUX0RBSUxZEAESEwoPUkVQRUFUX1dFRUtEQVlTEAISEQoNUkVQRUFUX1dFRUtMWRADEhIKDlJFUEVBVF9NT05USExZEAQyawoPUmVtaW5kZXJTZXJ2aWNlElgKDUxpc3RSZW1pbmRlcnMSIi5sZXR0ZXJhdGkudjEuTGlzdFJlbWluZGVyc1JlcXVlc3QaIy5sZXR0ZXJhdGkudjEuTGlzdFJlbWluZGVyc1Jlc3BvbnNlQrABChBjb20ubGV0dGVyYXRpLnYxQg5SZW1pbmRlcnNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChxsZXR0ZXJhdGkvdjEvcmVtaW5kZXJzLnByb3RvEgxsZXR0ZXJhdGkudjEiKAoUTGlzdFJlbWluZGVyc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiZwoVTGlzdFJlbWluZGVyc1Jlc3BvbnNlEicKB3BlbmRpbmcYASADKAsyFi5sZXR0ZXJhdGkudjEuUmVtaW5kZXISJQoFZW5kZWQYAiADKAsyFi5sZXR0ZXJhdGkudjEuUmVtaW5kZXIitAIKCFJlbWluZGVyEg4KBm51bWJlchgBIAEoBRIOCgZwcmVzZXQYAiABKAgSDAoEdGV4dBgDIAEoCRIqCgZkdWVfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiQKBnJlcGVhdBgFIAEoDjIULmxldHRlcmF0aS52MS5SZXBlYXQSDQoFdW50aWwYBiABKAkSEQoJdGltZV96b25lGAcgASgJEg8KB292ZXJkdWUYCCABKAgSDwoHcm9vbV9pZBgJIAEoCRISCgpyb29tX3RvcGljGAogASgJEiwKCGVuZGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgljYW5jZWxsZWQYDCABKAgSDwoHcHJpdmF0ZRgNIAEoCCInChNHZXRXYWtlUnVsZXNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJInoKFEdldFdha2VSdWxlc1Jlc3BvbnNlEiMKA293bhgBIAMoCzIWLmxldHRlcmF0aS52MS5XYWtlUnVsZRIoCghkZWZhdWx0cxgCIAMoCzIWLmxldHRlcmF0aS52MS5XYWtlUnVsZRITCgtuYXBfbWludXRlcxgDIAEoBSLQAQoIV2FrZVJ1bGUSJgoFZXZlbnQYASABKA4yFy5sZXR0ZXJhdGkudjEuV2FrZUV2ZW50EiYKBXBsYWNlGAIgASgOMhcubGV0dGVyYXRpLnYxLldha2VQbGFjZRIXCg9jb252ZXJzYXRpb25faWQYAyABKAkSDQoFdG9waWMYBCABKAkSDwoHcHJpdmF0ZRgFIAEoCBIkCgZ3YWtpbmcYBiABKA4yFC5sZXR0ZXJhdGkudjEuV2FraW5nEhUKDXF1aWV0X3NlY29uZHMYByABKAUqbgoGUmVwZWF0EhYKElJFUEVBVF9VTlNQRUNJRklFRBAAEhAKDFJFUEVBVF9EQUlMWRABEhMKD1JFUEVBVF9XRUVLREFZUxACEhEKDVJFUEVBVF9XRUVLTFkQAxISCg5SRVBFQVRfTU9OVEhMWRAEKukBCglXYWtlRXZlbnQSGgoWV0FLRV9FVkVOVF9VTlNQRUNJRklFRBAAEhYKEldBS0VfRVZFTlRfTUVTU0FHRRABEhYKEldBS0VfRVZFTlRfT1VUU0lERRACEhsKF1dBS0VfRVZFTlRfQ09ESU5HX0FHRU5UEAMSFAoQV0FLRV9FVkVOVF9OVURHRRAEEhcKE1dBS0VfRVZFTlRfUkVNSU5ERVIQBRIWChJXQUtFX0VWRU5UX0NPTU1BTkQQBhIWChJXQUtFX0VWRU5UX1BBU1NfT04QBxIUChBXQUtFX0VWRU5UX0FXQUlUEAgqagoJV2FrZVBsYWNlEhoKFldBS0VfUExBQ0VfVU5TUEVDSUZJRUQQABITCg9XQUtFX1BMQUNFX01BSU4QARIUChBXQUtFX1BMQUNFX1JPT01TEAISFgoSV0FLRV9QTEFDRV9QUklWQVRFEAMqVAoGV2FraW5nEhYKEldBS0lOR19VTlNQRUNJRklFRBAAEg4KCldBS0lOR19OT1cQARIQCgxXQUtJTkdfUVVJRVQQAhIQCgxXQUtJTkdfTkVWRVIQAzLCAQoPUmVtaW5kZXJTZXJ2aWNlElgKDUxpc3RSZW1pbmRlcnMSIi5sZXR0ZXJhdGkudjEuTGlzdFJlbWluZGVyc1JlcXVlc3QaIy5sZXR0ZXJhdGkudjEuTGlzdFJlbWluZGVyc1Jlc3BvbnNlElUKDEdldFdha2VSdWxlcxIhLmxldHRlcmF0aS52MS5HZXRXYWtlUnVsZXNSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkdldFdha2VSdWxlc1Jlc3BvbnNlQrABChBjb20ubGV0dGVyYXRpLnYxQg5SZW1pbmRlcnNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message letterati.v1.ListRemindersRequest
@@ -157,6 +157,113 @@ export const ReminderSchema: GenMessage<Reminder> = /*@__PURE__*/
   messageDesc(file_letterati_v1_reminders, 2);
 
 /**
+ * @generated from message letterati.v1.GetWakeRulesRequest
+ */
+export type GetWakeRulesRequest = Message<"letterati.v1.GetWakeRulesRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+};
+
+/**
+ * Describes the message letterati.v1.GetWakeRulesRequest.
+ * Use `create(GetWakeRulesRequestSchema)` to create a new message.
+ */
+export const GetWakeRulesRequestSchema: GenMessage<GetWakeRulesRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_reminders, 3);
+
+/**
+ * @generated from message letterati.v1.GetWakeRulesResponse
+ */
+export type GetWakeRulesResponse = Message<"letterati.v1.GetWakeRulesResponse"> & {
+  /**
+   * Those the agent set, of which the first counts that matches.
+   *
+   * @generated from field: repeated letterati.v1.WakeRule own = 1;
+   */
+  own: WakeRule[];
+
+  /**
+   * What holds where none of them matches.
+   *
+   * @generated from field: repeated letterati.v1.WakeRule defaults = 2;
+   */
+  defaults: WakeRule[];
+
+  /**
+   * After how many minutes of quiet in its main conversation it takes a nap; 0 when it
+   * takes none.
+   *
+   * @generated from field: int32 nap_minutes = 3;
+   */
+  napMinutes: number;
+};
+
+/**
+ * Describes the message letterati.v1.GetWakeRulesResponse.
+ * Use `create(GetWakeRulesResponseSchema)` to create a new message.
+ */
+export const GetWakeRulesResponseSchema: GenMessage<GetWakeRulesResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_reminders, 4);
+
+/**
+ * @generated from message letterati.v1.WakeRule
+ */
+export type WakeRule = Message<"letterati.v1.WakeRule"> & {
+  /**
+   * Unspecified when it is for every event.
+   *
+   * @generated from field: letterati.v1.WakeEvent event = 1;
+   */
+  event: WakeEvent;
+
+  /**
+   * Unspecified when it is for everywhere or for one conversation.
+   *
+   * @generated from field: letterati.v1.WakePlace place = 2;
+   */
+  place: WakePlace;
+
+  /**
+   * The one conversation it is for, if it is, with what that is about or, when it is a
+   * private chat, what the external person is called.
+   *
+   * @generated from field: string conversation_id = 3;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string topic = 4;
+   */
+  topic: string;
+
+  /**
+   * @generated from field: bool private = 5;
+   */
+  private: boolean;
+
+  /**
+   * @generated from field: letterati.v1.Waking waking = 6;
+   */
+  waking: Waking;
+
+  /**
+   * How long nothing more may have come, when that is what it waits for.
+   *
+   * @generated from field: int32 quiet_seconds = 7;
+   */
+  quietSeconds: number;
+};
+
+/**
+ * Describes the message letterati.v1.WakeRule.
+ * Use `create(WakeRuleSchema)` to create a new message.
+ */
+export const WakeRuleSchema: GenMessage<WakeRule> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_reminders, 5);
+
+/**
  * @generated from enum letterati.v1.Repeat
  */
 export enum Repeat {
@@ -197,8 +304,140 @@ export const RepeatSchema: GenEnum<Repeat> = /*@__PURE__*/
   enumDesc(file_letterati_v1_reminders, 0);
 
 /**
+ * @generated from enum letterati.v1.WakeEvent
+ */
+export enum WakeEvent {
+  /**
+   * @generated from enum value: WAKE_EVENT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The user says something to it.
+   *
+   * @generated from enum value: WAKE_EVENT_MESSAGE = 1;
+   */
+  MESSAGE = 1,
+
+  /**
+   * An external person says something to it.
+   *
+   * @generated from enum value: WAKE_EVENT_OUTSIDE = 2;
+   */
+  OUTSIDE = 2,
+
+  /**
+   * A coding agent says something to it, or ends a turn it gave it.
+   *
+   * @generated from enum value: WAKE_EVENT_CODING_AGENT = 3;
+   */
+  CODING_AGENT = 3,
+
+  /**
+   * @generated from enum value: WAKE_EVENT_NUDGE = 4;
+   */
+  NUDGE = 4,
+
+  /**
+   * @generated from enum value: WAKE_EVENT_REMINDER = 5;
+   */
+  REMINDER = 5,
+
+  /**
+   * A command in the background ends.
+   *
+   * @generated from enum value: WAKE_EVENT_COMMAND = 6;
+   */
+  COMMAND = 6,
+
+  /**
+   * It passed something on to itself from another conversation.
+   *
+   * @generated from enum value: WAKE_EVENT_PASS_ON = 7;
+   */
+  PASS_ON = 7,
+
+  /**
+   * What it waited for in a room has come.
+   *
+   * @generated from enum value: WAKE_EVENT_AWAIT = 8;
+   */
+  AWAIT = 8,
+}
+
+/**
+ * Describes the enum letterati.v1.WakeEvent.
+ */
+export const WakeEventSchema: GenEnum<WakeEvent> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_reminders, 1);
+
+/**
+ * @generated from enum letterati.v1.WakePlace
+ */
+export enum WakePlace {
+  /**
+   * @generated from enum value: WAKE_PLACE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: WAKE_PLACE_MAIN = 1;
+   */
+  MAIN = 1,
+
+  /**
+   * @generated from enum value: WAKE_PLACE_ROOMS = 2;
+   */
+  ROOMS = 2,
+
+  /**
+   * @generated from enum value: WAKE_PLACE_PRIVATE = 3;
+   */
+  PRIVATE = 3,
+}
+
+/**
+ * Describes the enum letterati.v1.WakePlace.
+ */
+export const WakePlaceSchema: GenEnum<WakePlace> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_reminders, 2);
+
+/**
+ * @generated from enum letterati.v1.Waking
+ */
+export enum Waking {
+  /**
+   * @generated from enum value: WAKING_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: WAKING_NOW = 1;
+   */
+  NOW = 1,
+
+  /**
+   * Once nothing more has come for a while.
+   *
+   * @generated from enum value: WAKING_QUIET = 2;
+   */
+  QUIET = 2,
+
+  /**
+   * @generated from enum value: WAKING_NEVER = 3;
+   */
+  NEVER = 3,
+}
+
+/**
+ * Describes the enum letterati.v1.Waking.
+ */
+export const WakingSchema: GenEnum<Waking> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_reminders, 3);
+
+/**
  * ReminderService shows what the agents want to be woken for, and when. They
- * set and cancel their reminders themselves, so there is no call that does.
+ * decide that themselves, so there is no call that changes it.
  *
  * @generated from service letterati.v1.ReminderService
  */
@@ -210,6 +449,14 @@ export const ReminderService: GenService<{
     methodKind: "unary";
     input: typeof ListRemindersRequestSchema;
     output: typeof ListRemindersResponseSchema;
+  },
+  /**
+   * @generated from rpc letterati.v1.ReminderService.GetWakeRules
+   */
+  getWakeRules: {
+    methodKind: "unary";
+    input: typeof GetWakeRulesRequestSchema;
+    output: typeof GetWakeRulesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_letterati_v1_reminders, 0);

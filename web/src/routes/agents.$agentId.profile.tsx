@@ -6,6 +6,7 @@ import { SpacesPart } from "@/agent-spaces"
 import { ContactsPart } from "@/contacts"
 import { MessagingPart } from "@/messaging"
 import { Leaving } from "@/pausing"
+import { WakeRulesPart } from "@/wake-rules"
 
 export const Route = createFileRoute("/agents/$agentId/profile")({
   component: One,
@@ -27,6 +28,7 @@ function One() {
           <SpacesPart agent={agent} give={give} />
           <MessagingPart agent={agent} />
           <ContactsPart agent={agent} />
+          <WakeRulesPart agent={agent} />
           <Leaving agent={agent} />
         </>
       )}
