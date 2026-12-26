@@ -414,7 +414,9 @@ func TestASpaceThatIsSwitchedOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := <-waiting
-	if got.Say != "command_background" || got.State != space.StateDisabled || got.Refused {
+	// The command may run before the answer to its start has arrived. Then it is not
+	// certain, and looked after all the same.
+	if certain := got.Say == "command_background" && !got.Refused; !certain && got.Say != "command_uncertain" || got.State != space.StateDisabled {
 		t.Fatalf("switched off while a call waits: %+v", got)
 	}
 	b.Machine.Root("touch " + b.Machine.Home + "/go")
