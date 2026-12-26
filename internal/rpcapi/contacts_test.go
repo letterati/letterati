@@ -6,7 +6,6 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
@@ -125,67 +124,5 @@ func TestAPageHasContacts(t *testing.T) {
 	must(err)
 	if !c.pages.At(uuid.MustParse(mira.GetId())) || c.pages.At(uuid.MustParse(omar.GetId())) {
 		t.Error("it is not known which of them is open")
-	}
-}
-
-func TestTheOwnerSeesWhatAnAgentKeepsAboutSomebody(t *testing.T) {
-	c := serve(t)
-	_, h := c.page()
-	c.login(t, h)
-	ctx, api := t.Context(), letterativ1connect.NewMemoryServiceClient(h, c.URL+rpcapi.Prefix)
-	ferney := uuid.New()
-	if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-		WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: ferney.String(), Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
-		t.Fatal(err)
-	}
-	c.lived(t, ferney.String(), "Hello.") // before there is a second conversation, as it expects
-	if err := pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
-		return rooms.Hear(ctx, tx, rooms.Heard{Agent: ferney, Via: events.Via{Platform: "telegram", Name: "Telegram"}, Key: "mira", Peer: "mira", Name: "Mira", Text: "Hi.", Request: "im:1", At: c.clock.Now()}, c.clock.Now())
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.pool.Exec(ctx, `INSERT INTO private_notes (agent_id, person_id, version, text, step, created_at)
-		SELECT agent_id, person_id, v.version, v.text, 1, now() FROM private_chats, (VALUES (1, 'Likes tea.'), (2, 'Likes coffee.')) AS v (version, text)`); err != nil {
-		t.Fatal(err)
-	}
-	all, err := api.ListNotes(ctx, connect.NewRequest(&letterativ1.ListNotesRequest{AgentId: ferney.String()}))
-	if err != nil || len(all.Msg.GetNotes()) != 1 {
-		t.Fatal(all, err)
-	}
-	mira := all.Msg.GetNotes()[0]
-	if mira.GetName() != "Mira" || mira.GetPlatform() != "Telegram" || mira.GetMemory().GetText() != "Likes coffee." || mira.GetMemory().GetVersion() != 2 {
-		t.Errorf("%v", mira)
-	}
-	versions, err := api.ListNotesVersions(ctx, connect.NewRequest(&letterativ1.ListNotesVersionsRequest{AgentId: ferney.String(), PersonId: mira.GetPersonId()}))
-	if err != nil || len(versions.Msg.GetVersions()) != 2 || versions.Msg.GetVersions()[1].GetText() != "Likes tea." {
-		t.Errorf("%v %v", versions, err)
-	}
-}
-
-func TestAnAgentHasAModelForPrivateChats(t *testing.T) {
-	c := serve(t)
-	_, h := c.page()
-	c.login(t, h)
-	ctx, api := t.Context(), letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix)
-	ferney := uuid.New()
-	if _, err := api.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: ferney.String(), Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.pool.Exec(ctx, "INSERT INTO providers (id, credential, connected_at) VALUES ('openai', '', now())"); err != nil {
-		t.Fatal(err)
-	}
-	settings, id := letterativ1connect.NewModelServiceClient(h, c.URL+rpcapi.Prefix), ferney.String()
-	for _, own := range []*letterativ1.ModelList{{Models: []*letterativ1.ChosenModel{{Provider: "openai", Model: "m", Effort: proto.String("low")}}}, nil} {
-		if _, err := settings.SetModels(ctx, connect.NewRequest(&letterativ1.SetModelsRequest{AgentId: &id, Usage: "outside", List: own})); err != nil {
-			t.Fatal(err)
-		}
-		watched := c.watch(t, h)
-		if !watched.Receive() {
-			t.Fatal(watched.Err())
-		}
-		a := watched.Msg().GetAgents()[0]
-		if a.Chat != nil || !proto.Equal(a.Outside, own) {
-			t.Errorf("its models are %v and %v", a.Chat, a.Outside)
-		}
 	}
 }

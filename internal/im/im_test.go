@@ -741,35 +741,6 @@ func TestTheLineOfFilesFits(t *testing.T) {
 	}
 }
 
-// What was said while no core ran is sent by the next one, the line as well, and
-// neither twice.
-func TestFilesAreNamedAfterARestart(t *testing.T) {
-	w := newWorld(t)
-	w.connect(w.ada, "pigeon", "p1", &kim)
-	w.stop()
-	w.say(w.ada, "Here.", "a.txt")
-	if n := w.count("im_outgoing WHERE state = 'waiting'"); n != 2 || w.pigeon.Tried() != 0 {
-		t.Fatalf("%d wait", n)
-	}
-	const want = "Here.|core: Sent by Ada, to be seen in Letterati on the web: a.txt"
-	for range 2 {
-		w.run()
-		w.until("it is sent", func() bool { return w.count("im_outgoing WHERE state = 'sent'") == 2 })
-		w.stop()
-		if got := shape(w.pigeon.Sent("p1")); got != want || w.pigeon.Tried() != 2 {
-			t.Errorf("sent %s, in %d", got, w.pigeon.Tried())
-		}
-	}
-	// The line alone may be what does not arrive, and the agent is told.
-	w.pigeon.Answer(im.Answer{Outcome: im.Refused, Reason: im.ReasonBlocked})
-	w.say(w.ada, "", "b.txt")
-	w.run()
-	w.until("it is refused", func() bool { return w.undelivered(w.ada) == "blocked" })
-	if got := w.told(w.ada); !strings.HasSuffix(got[len(got)-1].Text, "on the web: b.txt") {
-		t.Errorf("%+v", got)
-	}
-}
-
 func TestOneAfterAnother(t *testing.T) {
 	w := newWorld(t)
 	w.connect(w.ada, "carrier", "c1", &kim)

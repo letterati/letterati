@@ -681,7 +681,13 @@ func TestStartUncertain(t *testing.T) {
 	if p, err := f.me().Start(t.Context(), f.ID, c); err != nil || p.State != space.ProcessRunning {
 		t.Errorf("once more: %+v, %v", p, err)
 	}
-	if n := f.Machine.Root("pgrep -c -u " + f.Machine.User + " -x sleep || true"); n != "1" {
+	// It is written down as running before the shell has come to what it is to do.
+	count := func() string { return f.Machine.Root("pgrep -c -u " + f.Machine.User + " -x sleep || true") }
+	n := count()
+	for deadline := time.Now().Add(30 * time.Second); n == "0" && time.Now().Before(deadline); n = count() {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n != "1" {
 		t.Errorf("%s of them run", n)
 	}
 }

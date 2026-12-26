@@ -216,6 +216,8 @@ func (a Agent) mayOwn(ctx context.Context, q *dbq.Queries, space uuid.UUID) erro
 	var shut string
 	var err error
 	switch {
+	case a.user:
+		return nil // everywhere
 	case a.room != uuid.Nil:
 		shut, err = q.MayWorkForRoom(ctx, dbq.MayWorkForRoomParams{ID: a.room, SpaceID: space})
 		may = shut == ""

@@ -2,9 +2,12 @@
  * may WebAssembly run. These are the way to it, and what it and the pane that frames it
  * say to each other. */
 
+/** What a terminal belongs to: a room, which may have several, or a Space, which has one
+ * of its own. */
+export type Place = { room: string; id: string } | { space: string }
+
 export interface Target {
-  room: string
-  id: string
+  place: Place
   /** Within the pane, which has the rest: no name, no way back, no end. */
   embed: boolean
   /** Opened from the pane in a tab of its own: it takes the terminal over from there. */
@@ -18,17 +21,20 @@ export function hrefOf(room: string, id: string, back?: string) {
   return `/terminal/rooms/${encodeURIComponent(room)}/${encodeURIComponent(id)}?${how}`
 }
 
+export const hrefOfSpace = (space: string, back: string) =>
+  `/terminal/spaces/${encodeURIComponent(space)}?${new URLSearchParams({ back })}`
+
 const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
-const address = new RegExp(`^/terminal/rooms/(${uuid})/(${uuid})/?$`)
+const address = new RegExp(`^/terminal/(?:rooms/(${uuid})/(${uuid})|spaces/(${uuid}))/?$`)
 
 /** What such an address names; nothing when it is none. */
 export function targetOf(href: string): Target | undefined {
   const { pathname, searchParams, origin } = new URL(href)
-  const [, room, id] = address.exec(pathname) ?? []
-  if (!room || !id) return undefined
+  const [, room, id, space] = address.exec(pathname) ?? []
+  const place = room && id ? { room, id } : space ? { space } : undefined
+  if (!place) return undefined
   return {
-    room,
-    id,
+    place,
     embed: searchParams.get("embed") === "1",
     take: searchParams.get("take") === "1",
     back: ownPath(searchParams.get("back") ?? "", origin),

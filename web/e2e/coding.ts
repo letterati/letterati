@@ -9,8 +9,7 @@ const root = (script: string, input?: Buffer) =>
 /**
  * Puts coding agents on the test machine for one user there, where the
  * vendors' own installers put them. They ask no model and do what they are
- * told: internal/codingagent/driver/fake says how. It can be done again while
- * they run.
+ * told: internal/codingagent/driver/fake says how.
  */
 export function installCodingAgents(
   user: string,
@@ -23,27 +22,4 @@ export function installCodingAgents(
       `cat > ${bin}/.new && chmod 755 ${bin}/.new && mv ${bin}/.new ${bin}/${name}`,
       readFileSync("../bin/fake-coding"),
     )
-}
-
-/** Takes them away again. */
-export function removeCodingAgents(user: string) {
-  root(`cd /home/${user}/.local/bin && rm -f codex claude agy pi`)
-}
-
-/** What the vendors would say of the account and of the machine; what is left
- * out is as usual. */
-export function setCodingAgents(
-  user: string,
-  settings: Partial<
-    Record<
-      "codex" | "claude" | "antigravity" | "pi",
-      { signed_out?: boolean; model?: string; effort?: string; not_free?: boolean }
-    >
-  >,
-) {
-  const dir = `/home/${user}/.fake-coding`
-  root(
-    `install -d -o ${user} -g ${user} ${dir} && cat > ${dir}/settings.json`,
-    Buffer.from(JSON.stringify(settings)),
-  )
 }

@@ -27,6 +27,7 @@ import {
   SpaceState,
 } from "@rpc/letterati/v1/spaces_pb"
 import { Word } from "@/space-state"
+import { TerminalLink } from "@/space-terminal"
 import { Button, buttonVariants } from "@/ui/button"
 import { Field, FieldError, FieldLabel } from "@/ui/field"
 import { Textarea } from "@/ui/textarea"
@@ -138,6 +139,7 @@ function Held({ space, grant, agent }: { space: Space; grant: SpaceGrant; agent:
         </div>
         {!open && (
           <Actions>
+            <TerminalLink space={space} />
             {mode === EXCLUSIVE && !grant.main && (
               <Button
                 variant="ghost"

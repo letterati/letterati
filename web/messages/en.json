@@ -1261,6 +1261,7 @@
   "terminal_recent": "Used last",
   "terminal_over": "Ended",
   "terminal_starts": "{space} is stopped. It starts when you open a terminal.",
+  "terminal_none": "No terminal is open.",
   "terminal_starting": "Starting {space}",
   "terminal_open_failed": "The terminal couldn’t be opened. Please try again.",
   "terminal_shut": "This room can no longer use {space}, so there is no terminal.",

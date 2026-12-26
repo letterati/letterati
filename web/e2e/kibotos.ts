@@ -24,14 +24,12 @@ export async function kibotos() {
     return res.text()
   }
   return {
-    /** An API key, with all that is needed unless scopes are named. */
-    key: (scopes = "") => tell("key", { scopes }),
+    /** An API key, with all that is needed. */
+    key: () => tell("key"),
     kill: (key: string) => tell("kill", { key }),
     /** Keeps machines in a status, such as creating, until go. */
     hold: (status: string) => tell("hold", { status }),
     go: () => tell("go"),
-    /** Somebody deletes a machine there. */
-    lose: (id: string) => tell("lose", { id }),
     close: () => server.kill(),
   }
 }

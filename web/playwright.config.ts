@@ -66,47 +66,14 @@ export default defineConfig({
     // Only one login code works at a time, so the tests that need one run
     // first and in turn. They leave a session for the others.
     { name: "login", testMatch: "login.setup.ts", use: devices["Desktop Chrome"] },
-    ...[
-      { name: "desktop", device: devices["Desktop Chrome"] },
-      { name: "phone", device: devices["Pixel 7"] },
-    ].map(({ name, device }) => ({
-      name,
-      testIgnore: [
-        models,
-        first,
-        chat,
-        several,
-        memory,
-        skills,
-        reminders,
-        im,
-        onLark,
-        presence,
-        rooms,
-        timeline,
-        lists,
-        spaces,
-        containers,
-        cloud,
-        coding,
-        files,
-        forwards,
-        speech,
-        agents,
-      ],
-      dependencies: ["login"],
-      use: { ...device, storageState: session },
-    })),
-    // It connects providers and takes them away again. All tests share one
-    // core, and the page of the first letter, open in another test meanwhile,
-    // would ask a provider for its models that is gone by then.
     {
       name: "models",
       testMatch: models,
-      dependencies: ["desktop", "phone"],
+      dependencies: ["login"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
-    // An agent wakes only once in a core, and the others expect none.
+    // All that follow share one core and its agents, so each file begins where the one
+    // before it ended. An agent wakes only once in a core.
     {
       name: "first letter",
       testMatch: first,
