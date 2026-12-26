@@ -226,7 +226,7 @@ func TestAnAgentInvitesACodingAgent(t *testing.T) {
 					}
 				}
 				// From the next wake on she knows how to work with it, and remembers.
-				if tools := toolNames(then); strings.Contains(tools, "invite") || !strings.Contains(toolsOf(then), "To read what a coding agent did in one turn") || !strings.Contains(then.System, "# Working with "+name) {
+				if tools := toolNames(then); strings.Contains(tools, "invite") || !strings.Contains(toolsOf(then), "to read what a coding agent did in that turn") || !strings.Contains(then.System, "# Working with "+name) {
 					t.Errorf("she can %s, and is told %s", tools, then.System)
 				}
 				if got := all(then); !strings.Contains(got, "The door creaks.") || !strings.Contains(got, "has nothing to do yet") || !strings.HasSuffix(last(then), "]\nOiled.") {

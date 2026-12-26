@@ -15,3 +15,12 @@ export const useReminders = (agentId: string) =>
     // They come while the page is open.
     refetchInterval: 30_000,
   })
+
+/** What wakes an agent. */
+export const useWakeRules = (agentId: string) =>
+  useQuery({
+    queryKey: ["wake-rules", agentId],
+    queryFn: ({ signal }) => api.getWakeRules({ agentId }, { signal }),
+    // The agent may change them while the page is open.
+    refetchInterval: 30_000,
+  })

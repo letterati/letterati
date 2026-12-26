@@ -65,7 +65,7 @@ func TestWhatTheUserRepliesTo(t *testing.T) {
 	w.until("it is heard", func() bool { return w.heard(w.ada) != "" })
 	w.wakes(w.ada)
 	w.sends(w.ada, "Blue.\nOr green.")
-	w.until("it is sent", func() bool { return len(w.carrier.Sent("c1")) == 1 })
+	w.until("it is sent, and by which id is known", func() bool { return w.count("im_outgoing WHERE platform_id <> ''") == 1 })
 	w.carrier.Write("c1",
 		reply("Why?", im.Replied{ID: "0", Text: "not what it says"}),
 		reply("Green.", im.Replied{ID: "0", Part: "Or green."}),

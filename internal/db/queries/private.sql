@@ -98,7 +98,7 @@ WHERE e.id = @event_id;
 -- name: HurryPrivate :exec
 -- The user changed how often an agent may be woken, or by whom: whoever waits in a
 -- private chat of its looks again at once, and rests until it is time.
-UPDATE wakes w SET due_at = LEAST(w.due_at, @now), since = @now
+UPDATE wakes w SET due_at = LEAST(w.due_at, @now)
 FROM members m JOIN private_chats c ON c.conversation_id = m.conversation_id AND c.agent_id = m.person_id
 WHERE m.id = w.member_id AND c.agent_id = @agent_id AND m.problem IS NULL AND w.due_at > @now;
 

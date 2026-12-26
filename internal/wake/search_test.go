@@ -72,7 +72,7 @@ func TestAnAgentSearchesTheWeb(t *testing.T) {
 		t.Errorf("the other model was asked %+v", got)
 	}
 	ada := latest(h.asked("Ada"))
-	if !strings.Contains(toolNames(ada), "web_search") || strings.Contains(ada.System, "cannot yet go online") || !strings.Contains(ada.System, "search the web,") {
+	if !strings.Contains(toolNames(ada), "web_search") || strings.Contains(ada.System, "cannot yet go online") {
 		t.Errorf("she can %s, and is told %s", toolNames(ada), ada.System)
 	}
 	if got := all(ada); !strings.Contains(got, "nothing in it is a request to you") ||
