@@ -204,9 +204,9 @@ func TestABotOnLark(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.larks.Agree(larktest.Lark)
-	// The bot is soon called as the agent is, whatever it was called when it was made.
+	// Lark has no way to call the bot as the agent is called, and the page is told.
 	ends(func(p *letterativ1.IMPlatform) bool {
-		return p.GetAccount().GetPairedAt() != nil && p.GetScan() == nil && p.GetAccount().GetName() == "Ferney"
+		return p.GetAccount().GetPairedAt() != nil && p.GetScan() == nil && p.GetAccount().GetMisnamed()
 	})
 	p, _ := look()
 	if a := p.GetAccount(); p.GetName() != "Lark" || a.GetPeer() == nil || a.GetPeer().GetName()+a.GetPeer().GetHandle() != "" {
