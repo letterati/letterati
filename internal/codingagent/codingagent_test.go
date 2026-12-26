@@ -39,7 +39,9 @@ type desk struct {
 	core *pgxpool.Pool
 	host *codingagent.Host
 	stop func()
-	room uuid.UUID
+	// cancel begins what stop waits for.
+	cancel context.CancelFunc
+	room   uuid.UUID
 	// vendor is whose program it is, and drivers those there are.
 	vendor  string
 	drivers map[string]driver.Driver
@@ -88,6 +90,7 @@ func (d *desk) run() {
 		Drivers: d.drivers,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
+	d.cancel = cancel
 	done := make(chan struct{})
 	host := d.host
 	go func() {
@@ -851,6 +854,19 @@ func (k *killer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQuer
 	}
 }
 
+// committed is called after each transaction of a core, before that goes on.
+type committed func()
+
+func (committed) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	return context.WithValue(ctx, tracedKey{}, d.SQL)
+}
+
+func (f committed) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if sql, _ := ctx.Value(tracedKey{}).(string); strings.EqualFold(sql, "commit") {
+		f()
+	}
+}
+
 func (d *desk) traced(k pgx.QueryTracer) *pgxpool.Pool {
 	d.T.Helper()
 	cfg := d.Pool.Config()
@@ -860,6 +876,53 @@ func (d *desk) traced(k pgx.QueryTracer) *pgxpool.Pool {
 		d.T.Fatal(err)
 	}
 	return pool
+}
+
+// A core may be stopped when it has written down which process it starts, and its
+// machine has not heard of it. As often as that happens, it says nothing of the
+// program: what was said is not left lying there with a problem.
+func TestACoreStopsBeforeItStartsTheProcess(t *testing.T) {
+	d := newDesk(t)
+	d.stop()
+	d.open("Hello.")
+	own := d.Pool
+	var last string
+	for range 3 { // that many ends of a program are a problem
+		var mu sync.Mutex
+		stopped := make(chan struct{})
+		// The Spaces write down what they start, together with whose it is.
+		d.Pool = d.traced(committed(func() {
+			mu.Lock()
+			defer mu.Unlock()
+			var id string
+			if err := own.QueryRow(context.Background(), "SELECT process_id FROM coding_agents").Scan(&id); err == nil && id != "" && id != last {
+				last = id
+				d.cancel()
+				close(stopped)
+			}
+		}))
+		d.Core(0)
+		traced := d.Pool
+		d.Pool = own
+		d.run()
+		select {
+		case <-stopped:
+		case <-time.After(time.Minute):
+			t.Fatalf("it started no process: %+v", d.agent())
+		}
+		d.stop()
+		d.StopCore()
+		traced.Close()
+		if got := d.Machine.Root("ls " + d.Machine.Home + "/.letterati/processes"); strings.Contains(got, last) {
+			t.Fatal("its machine has heard of the process")
+		}
+	}
+	d.Core(0)
+	d.run()
+	d.until("the answer", func() bool { return strings.HasSuffix(d.talk(), "|It: Hello.") })
+	if got := d.left("heard"); len(got) != 1 || d.agent().Problem != nil {
+		t.Errorf("it heard %v, and its problem is %+v", got, d.agent().Problem)
+	}
 }
 
 // A core may be killed after any of its transactions. The next one goes on,
