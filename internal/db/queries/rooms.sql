@@ -54,6 +54,14 @@ DELETE FROM wakes w USING members m
 WHERE m.id = w.member_id AND m.conversation_id = @conversation_id
   AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes);
 
+-- name: SettleWakesOf :exec
+-- Those who still wake there wake when it is time for what is left. Whoever is to try
+-- again does so when that is due.
+UPDATE wakes w SET due_at = d.due_at
+FROM members m
+JOIN LATERAL (SELECT min(due_at) AS due_at FROM deliveries WHERE member_id = m.id AND state = 'pending' AND wakes) d ON d.due_at IS NOT NULL
+WHERE m.id = w.member_id AND m.conversation_id = @conversation_id AND m.problem IS NULL;
+
 -- name: ClearProblemsOf :exec
 -- Whoever still wakes there is still to try again.
 UPDATE members m SET problem = NULL
@@ -163,7 +171,7 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND e.kind NOT IN ('nudge', 'im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program') OR m.person_id = @agent_id::uuid)
+  AND e.kind NOT IN ('nudge', 'im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await') OR m.person_id = @agent_id::uuid)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by) AND d.state <> 'unheard'))
 ORDER BY e.id DESC

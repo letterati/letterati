@@ -468,7 +468,7 @@ func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) e
 			return err
 		}
 		if nudged && one.Kind == kindAgent {
-			return q.BringWake(ctx, dbq.BringWakeParams{MemberID: one.ID, DueAt: now, Now: now})
+			return q.BringWake(ctx, dbq.BringWakeParams{MemberID: one.ID, DueAt: now})
 		}
 		if nudged {
 			return nil
@@ -483,7 +483,11 @@ func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) e
 		if one.Kind == kindCoding {
 			return events.Hold(ctx, tx, event, one.ID)
 		}
-		return events.Wake(ctx, tx, event, one.ID, now, now)
+		how, err := p.waking(ctx, tx, events.OnNudge)
+		if err != nil {
+			return err
+		}
+		return events.Bring(ctx, tx, event, one.ID, how(one.ID), now, now, 0)
 	})
 }
 
@@ -557,6 +561,9 @@ func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, now time.T
 	if err != nil {
 		return 0, err
 	}
+	if err := q.SettleWakesOf(ctx, p.ID); err != nil {
+		return 0, err
+	}
 	return going + unseen + seen + dropped, q.ClearProblemsOf(ctx, p.ID)
 }
 
@@ -576,8 +583,16 @@ func (s *Store) Archive(ctx context.Context, room uuid.UUID) error {
 				return err
 			}
 		}
-		return dbq.New(tx).SetArchived(ctx, dbq.SetArchivedParams{ID: p.ID, Now: now})
+		return archive(ctx, tx, p.ID, now)
 	})
+}
+
+// archive takes a room off the list, and nobody waits any more for what happens there.
+func archive(ctx context.Context, tx pgx.Tx, room uuid.UUID, now time.Time) error {
+	if err := dbq.New(tx).EndAwaitsIn(ctx, dbq.EndAwaitsInParams{ConversationID: room}); err != nil {
+		return err
+	}
+	return dbq.New(tx).SetArchived(ctx, dbq.SetArchivedParams{ID: room, Now: now})
 }
 
 // Room is a room as the user sees it.

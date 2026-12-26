@@ -36,11 +36,15 @@ const (
 	// ReminderServiceListRemindersProcedure is the fully-qualified name of the ReminderService's
 	// ListReminders RPC.
 	ReminderServiceListRemindersProcedure = "/letterati.v1.ReminderService/ListReminders"
+	// ReminderServiceGetWakeRulesProcedure is the fully-qualified name of the ReminderService's
+	// GetWakeRules RPC.
+	ReminderServiceGetWakeRulesProcedure = "/letterati.v1.ReminderService/GetWakeRules"
 )
 
 // ReminderServiceClient is a client for the letterati.v1.ReminderService service.
 type ReminderServiceClient interface {
 	ListReminders(context.Context, *connect.Request[v1.ListRemindersRequest]) (*connect.Response[v1.ListRemindersResponse], error)
+	GetWakeRules(context.Context, *connect.Request[v1.GetWakeRulesRequest]) (*connect.Response[v1.GetWakeRulesResponse], error)
 }
 
 // NewReminderServiceClient constructs a client for the letterati.v1.ReminderService service. By
@@ -60,12 +64,19 @@ func NewReminderServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(reminderServiceMethods.ByName("ListReminders")),
 			connect.WithClientOptions(opts...),
 		),
+		getWakeRules: connect.NewClient[v1.GetWakeRulesRequest, v1.GetWakeRulesResponse](
+			httpClient,
+			baseURL+ReminderServiceGetWakeRulesProcedure,
+			connect.WithSchema(reminderServiceMethods.ByName("GetWakeRules")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // reminderServiceClient implements ReminderServiceClient.
 type reminderServiceClient struct {
 	listReminders *connect.Client[v1.ListRemindersRequest, v1.ListRemindersResponse]
+	getWakeRules  *connect.Client[v1.GetWakeRulesRequest, v1.GetWakeRulesResponse]
 }
 
 // ListReminders calls letterati.v1.ReminderService.ListReminders.
@@ -73,9 +84,15 @@ func (c *reminderServiceClient) ListReminders(ctx context.Context, req *connect.
 	return c.listReminders.CallUnary(ctx, req)
 }
 
+// GetWakeRules calls letterati.v1.ReminderService.GetWakeRules.
+func (c *reminderServiceClient) GetWakeRules(ctx context.Context, req *connect.Request[v1.GetWakeRulesRequest]) (*connect.Response[v1.GetWakeRulesResponse], error) {
+	return c.getWakeRules.CallUnary(ctx, req)
+}
+
 // ReminderServiceHandler is an implementation of the letterati.v1.ReminderService service.
 type ReminderServiceHandler interface {
 	ListReminders(context.Context, *connect.Request[v1.ListRemindersRequest]) (*connect.Response[v1.ListRemindersResponse], error)
+	GetWakeRules(context.Context, *connect.Request[v1.GetWakeRulesRequest]) (*connect.Response[v1.GetWakeRulesResponse], error)
 }
 
 // NewReminderServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -91,10 +108,18 @@ func NewReminderServiceHandler(svc ReminderServiceHandler, opts ...connect.Handl
 		connect.WithSchema(reminderServiceMethods.ByName("ListReminders")),
 		connect.WithHandlerOptions(opts...),
 	)
+	reminderServiceGetWakeRulesHandler := connect.NewUnaryHandler(
+		ReminderServiceGetWakeRulesProcedure,
+		svc.GetWakeRules,
+		connect.WithSchema(reminderServiceMethods.ByName("GetWakeRules")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.ReminderService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ReminderServiceListRemindersProcedure:
 			reminderServiceListRemindersHandler.ServeHTTP(w, r)
+		case ReminderServiceGetWakeRulesProcedure:
+			reminderServiceGetWakeRulesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -106,4 +131,8 @@ type UnimplementedReminderServiceHandler struct{}
 
 func (UnimplementedReminderServiceHandler) ListReminders(context.Context, *connect.Request[v1.ListRemindersRequest]) (*connect.Response[v1.ListRemindersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ReminderService.ListReminders is not implemented"))
+}
+
+func (UnimplementedReminderServiceHandler) GetWakeRules(context.Context, *connect.Request[v1.GetWakeRulesRequest]) (*connect.Response[v1.GetWakeRulesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ReminderService.GetWakeRules is not implemented"))
 }
