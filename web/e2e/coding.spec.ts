@@ -252,6 +252,14 @@ test("the next room begins where the last one did", async ({ page, context }) =>
   await expect(place(page)).toHaveText(/letters.*Workshop$/)
   await place(page).click()
   await expect(directory(page)).toHaveValue("~/code/letters")
+
+  // One opened from a directory in the side begins there, whatever was last.
+  await page.evaluate(() => localStorage.removeItem("letterati.coding"))
+  await page.goto("/settings")
+  await side(page).getByRole("link", { name: "Open a room in letters · Workshop" }).click()
+  await expect(place(page)).toHaveText(/letters.*Workshop$/)
+  await place(page).click()
+  await expect(directory(page)).toHaveValue(/^\/.*\/code\/letters$/)
 })
 
 for (const who of ["Codex", "Claude Code", "Antigravity", "Pi"])
@@ -270,7 +278,7 @@ for (const who of ["Codex", "Claude Code", "Antigravity", "Pi"])
     })
     await expect(asks.locator("pre", { hasText: "echo watered > a.txt" })).toBeVisible()
     await expect(page.locator("form").getByText("Waits for you")).toBeVisible()
-    await expect(side(page).getByText("Waits for you")).toBeVisible()
+    await expect(side(page).getByText("Waiting")).toBeVisible()
     expect(run("ls code/plants")).toBe("")
     await button(page, "Approve").click()
 
@@ -283,7 +291,7 @@ for (const who of ["Codex", "Claude Code", "Antigravity", "Pi"])
     await button(page, "Approve").click()
     // Codex is told the reason as if the user had said it, and answers that.
     await expect(log(page).getByRole("article", { name: `Message from ${who}` })).toBeVisible()
-    await expect(side(page).getByText("Waits for you")).toHaveCount(0)
+    await expect(side(page).getByText("Waiting")).toHaveCount(0)
     expect(run("cd code/plants && cat a.txt c.txt && ls && rm *")).toBe(
       "watered\ngrown\na.txt\nc.txt\n",
     )

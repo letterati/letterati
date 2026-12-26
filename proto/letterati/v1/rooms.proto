@@ -51,6 +51,9 @@ service RoomService {
   // that Space is not connected. A coding agent whose Space was deleted leaves the room
   // with it.
   rpc SetPlace(SetPlaceRequest) returns (SetPlaceResponse);
+  // SetPinned keeps a room at the top of the list, or does so no longer. It fails
+  // with FailedPrecondition in an archived room; archiving one takes it from there.
+  rpc SetPinned(SetPinnedRequest) returns (SetPinnedResponse);
 }
 
 message Room {
@@ -85,6 +88,12 @@ message Room {
   RoomPlace place = 11;
   // The coding agents that were taken out, in the order they came.
   repeated FormerCodingAgent former_coding_agents = 12;
+  // Whether the user keeps it at the top of the list.
+  bool pinned = 13;
+  UnderWay under_way = 14;
+  // The event of what was said last, to mark all of it as read with; 0 when nothing
+  // was said.
+  int64 last_message = 15;
 }
 
 message RoomPlace {
@@ -183,7 +192,7 @@ message ArchiveResponse {}
 message ListArchivedRequest {}
 
 message ListArchivedResponse {
-  // The latest talk first.
+  // The ones archived last come first.
   repeated Room rooms = 1;
 }
 
@@ -195,3 +204,22 @@ message SetPlaceRequest {
 }
 
 message SetPlaceResponse {}
+
+message SetPinnedRequest {
+  string room_id = 1;
+  bool pinned = 2;
+}
+
+message SetPinnedResponse {}
+
+// UnderWay is what goes on in a room that ends for good when it is archived, by how
+// many there are of each. What an agent does there is not counted: it comes back to it
+// with the next word.
+message UnderWay {
+  // Turns of the coding agent: one at most.
+  int32 turns = 1;
+  // Its subagents that are at work, in that turn or after it.
+  int32 subagents = 2;
+  // The commands it left running and does not wait for.
+  int32 background_commands = 3;
+}

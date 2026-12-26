@@ -41,7 +41,10 @@ WHERE c.id = ANY(@ids::uuid[]) AND c.directory <> '';
 UPDATE conversations SET topic = @topic WHERE id = @id;
 
 -- name: SetArchived :exec
-UPDATE conversations SET archived_at = COALESCE(archived_at, @now::timestamptz) WHERE id = @id;
+UPDATE conversations SET archived_at = COALESCE(archived_at, @now::timestamptz), pinned = false WHERE id = @id;
+
+-- name: SetPinned :exec
+UPDATE conversations SET pinned = @pinned WHERE id = @id;
 
 -- name: Reopen :exec
 -- The user said something there.
@@ -135,10 +138,11 @@ WHERE p.kind <> 'external'
 ORDER BY p.kind <> 'user', a.awake_at, p.created_at, p.id;
 
 -- name: ListRooms :many
--- The latest talk first. unread is how much of it the user has not read, and
--- next_at when the next wake there is due: the year 1, Go's zero, when none is.
+-- Those opened last come first, whatever is said in them, and of those that are archived
+-- the ones archived last. unread is how much the user has not read, last_message the event
+-- of what was said last, or 0, and next_at when the next wake there is due: the year 1, Go's zero, when none is.
 -- Nobody waits for one that is dormant, or is saying goodbye.
-SELECT sqlc.embed(c), COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at,
+SELECT sqlc.embed(c), COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at, COALESCE(last.id, 0)::bigint AS last_message,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread,
@@ -153,7 +157,23 @@ LEFT JOIN LATERAL (
 WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
   AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
   AND (c.archived_at IS NOT NULL) = @archived::boolean
-ORDER BY last.id DESC NULLS LAST, c.id;
+ORDER BY c.archived_at DESC, c.created_at DESC, c.id DESC;
+
+-- name: ArchivedStanding :one
+-- What there is to see to in the rooms that are archived, all together: how much the user
+-- has not read, whether a coding agent is still at work, and whether one waits for them.
+SELECT COALESCE(sum((SELECT count(*) FROM events e
+        WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
+          AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)), 0)::integer AS unread,
+    COALESCE(bool_or(EXISTS (SELECT FROM members m JOIN coding_turns t ON t.coding_agent_id = m.coding_agent_id
+        WHERE m.conversation_id = c.id AND (t.state = 'running'
+            OR EXISTS (SELECT FROM coding_steps s WHERE s.turn_id = t.id AND s.state = 'running' AND s.kind = 'agent')))), false)::boolean AS working,
+    COALESCE(bool_or(EXISTS (SELECT FROM members m JOIN coding_requests r ON r.coding_agent_id = m.coding_agent_id
+        WHERE m.conversation_id = c.id AND r.state = 'waiting')), false)::boolean AS waiting
+FROM conversations c
+JOIN persons you ON you.kind = 'user'
+JOIN members u ON u.conversation_id = c.id AND u.person_id = you.id
+WHERE c.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id);
 
 -- name: RoomsOf :many
 -- The rooms an agent is in, those with the latest talk first.

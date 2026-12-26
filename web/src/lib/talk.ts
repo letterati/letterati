@@ -3,6 +3,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
+import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
 import { nameOf } from "./agents"
 import { wholly } from "./coding"
@@ -242,6 +243,10 @@ export function markRead(conversationId: string, eventId: bigint) {
   // Whoever sees it next tries again.
   talk.markRead({ conversationId, eventId }).catch(() => read.delete(conversationId))
 }
+
+/** Has all that was said in a room up to now count as read. */
+export const readAll = ({ id, lastMessage }: Pick<Room, "id" | "lastMessage">) =>
+  talk.markRead({ conversationId: id, eventId: lastMessage })
 
 /** Whether an agent's page still is its first letter: until the user answers
  * its first words, or pauses it or says goodbye. So it is while there is no agent

@@ -9,6 +9,16 @@
 @import "@letterati/react/styles.css" layer(components);
 @import "@letterati/shadcn/theme.css";
 
+/* What a row of the list of rooms shows once it is used: the pointer is over it, the
+   keyboard is in it, or a menu of it is open. Without a pointer that can hover, never. */
+@custom-variant room-used {
+  @media (hover: hover) {
+    &:is(:where(.group\/room):is(:hover, :has(:focus-visible), :has([data-popup-open])) *) {
+      @slot;
+    }
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -1,5 +1,5 @@
-import { createClient } from "@connectrpc/connect"
-import { useQuery } from "@tanstack/react-query"
+import { Code, ConnectError, createClient } from "@connectrpc/connect"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import {
   type Terminal as Told,
@@ -34,19 +34,33 @@ listen(({ spaces }) => {
   void refresh()
 })
 
-export const useTerminals = (room: string, enabled: boolean) =>
-  useQuery({
+const listed = (room: string) =>
+  queryOptions({
     queryKey: [...queryKey, room],
-    enabled,
     queryFn: async ({ signal }) =>
       (await api.listTerminals({ place: { roomId: room } }, { signal })).terminals.map(
         ({ id, state, directory }): Terminal => ({ id, state, directory: read(directory) }),
       ),
   })
 
+export const useTerminals = (room: string, enabled: boolean) =>
+  useQuery({ ...listed(room), enabled })
+
 /** It may still run. */
 export const isAlive = ({ state }: Pick<Terminal, "state">) =>
   state === State.RUNNING || state === State.AWAY
+
+/** How many may still run in a room at this moment. Where nobody may work there any more
+ * there are none: they end with that. */
+export async function countAlive(room: string) {
+  try {
+    return (await queries.fetchQuery({ ...listed(room), staleTime: 0 })).filter(isAlive).length
+  } catch (error) {
+    const { code } = ConnectError.from(error)
+    if (code === Code.NotFound || code === Code.FailedPrecondition) return 0
+    throw error
+  }
+}
 
 /** The size that one begins with. The page that shows it tells its own at once. */
 const size = { columns: 80, rows: 24 }

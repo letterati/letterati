@@ -589,6 +589,26 @@ func (p place) archive(ctx context.Context, tx pgx.Tx, by uuid.UUID, now time.Ti
 	return archive(ctx, tx, p.ID, now)
 }
 
+// SetPinned keeps a room at the top of the list, or does so no longer. ErrNobody means
+// that it is archived.
+func (s *Store) SetPinned(ctx context.Context, room uuid.UUID, pinned bool) error {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, _ time.Time) error {
+		if p.ArchivedAt != nil {
+			return ErrNobody
+		}
+		return dbq.New(tx).SetPinned(ctx, dbq.SetPinnedParams{ID: p.ID, Pinned: pinned})
+	})
+}
+
+// Archived says what there is to see to in the rooms that are archived.
+func (s *Store) Archived(ctx context.Context) (dbq.ArchivedStandingRow, error) {
+	out, err := dbq.New(s.pool).ArchivedStanding(ctx)
+	if err != nil {
+		return out, fmt.Errorf("what goes on in archived rooms: %w", err)
+	}
+	return out, nil
+}
+
 // archive takes a room off the list, and nobody waits any more for what happens there.
 func archive(ctx context.Context, tx pgx.Tx, room uuid.UUID, now time.Time) error {
 	if err := dbq.New(tx).EndAwaitsIn(ctx, dbq.EndAwaitsInParams{ConversationID: room}); err != nil {
@@ -611,6 +631,9 @@ type Room struct {
 	Unseen map[uuid.UUID]int
 	Unread int
 	LastAt time.Time
+	// LastMessage is the event of what was said last, or 0.
+	LastMessage int64
+	Pinned      bool
 	// NextAt is when somebody wakes there next, or since when somebody is to:
 	// zero when nobody is.
 	NextAt time.Time
@@ -626,8 +649,8 @@ type Member struct {
 	Problem []byte
 }
 
-// List returns the rooms, or those that are archived, with the latest talk
-// first.
+// List returns the rooms, those opened last first, or those that are archived, the ones
+// archived last first.
 func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
 	q := dbq.New(s.pool)
 	rows, err := q.ListRooms(ctx, archived)
@@ -640,6 +663,7 @@ func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
 		out[i] = Room{
 			ID: r.Conversation.ID, Topic: r.Conversation.Topic,
 			Unread: int(r.Unread), LastAt: r.LastAt, NextAt: r.NextAt,
+			LastMessage: r.LastMessage, Pinned: r.Conversation.Pinned,
 		}
 	}
 	there, err := members(ctx, s.pool, ids...)

@@ -48,7 +48,7 @@ message WatchResponse {
   // about what agents did there, is not as it was: a page that shows them asks
   // SpaceService again.
   int64 spaces = 6;
-  // All that are not archived, the latest talk first.
+  // All that are not archived. Those opened last come first, whatever is said in them.
   repeated Room rooms = 7;
   // The number of the last migration the database has.
   int64 migration = 8;
@@ -62,6 +62,18 @@ message WatchResponse {
   int64 max_file_size = 11;
   // The sounds there are to make for coding agents since the last answer.
   repeated CodingSound coding_sounds = 12;
+  ArchivedStanding archived = 13;
+}
+
+// ArchivedStanding is what there is to see to in the rooms that are archived, all
+// together.
+message ArchivedStanding {
+  // How many messages the user has not read.
+  int32 unread = 1;
+  // Whether something is still being done in one.
+  bool working = 2;
+  // Whether one waits for the user to approve something.
+  bool waiting = 3;
 }
 
 // CodingSound says that something the user waits for from a coding agent came about.

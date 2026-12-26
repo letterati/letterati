@@ -36,7 +36,7 @@ import { Card, lineOf, Onward, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
 import { Return, since } from "@/pausing"
 import { doingOf } from "@/room"
-import { Unread } from "@/side"
+import { Unread } from "@/side-row"
 import { Button } from "@/ui/button"
 import {
   Dialog,

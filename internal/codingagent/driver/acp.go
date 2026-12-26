@@ -374,6 +374,8 @@ func (s *acpSession) Ended(errors string) Result {
 	return s.take()
 }
 
+func (s *acpSession) InBackground() int { return len(s.Background) }
+
 func (s *acpSession) Busy() bool {
 	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Background) > 0
 }
