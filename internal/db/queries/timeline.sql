@@ -49,9 +49,11 @@ SELECT EXISTS (
       AND h.seq > (SELECT COALESCE(max(o.seq), 0) FROM here o WHERE o.kind = 'heard')
 );
 
--- name: LastZone :one
--- Where the user last was, as far as anybody knows; empty when nobody does.
-SELECT COALESCE((
+-- name: UserZone :one
+-- The zone that times are told to an agent in: the one the user lives in, or until they
+-- have said that, the one they last were in as far as anybody knows; empty when nobody
+-- does.
+SELECT COALESCE((SELECT home_time_zone FROM persons WHERE kind = 'user'), (
     SELECT e.tz FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
     WHERE p.kind = 'user' AND e.tz <> '' ORDER BY e.id DESC LIMIT 1
 ), '')::text;
@@ -135,7 +137,7 @@ ORDER BY e.id;
 -- Whether a member is still to rest, and whether it does so for now: it could not
 -- go on and tries again, or the agent is dormant, or is saying goodbye elsewhere.
 SELECT (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL AND m.conversation_id <> a.main_conversation_id OR m.problem IS NOT NULL AND w.due_at > @now)::boolean AS waits
-FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
+FROM pending_wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
 WHERE w.member_id = @member_id;
 
 -- name: AwakeIn :many

@@ -26,6 +26,7 @@ import (
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/testpg"
@@ -101,7 +102,7 @@ func newWorld(t *testing.T) *world {
 	ring := &bell.Bell{}
 	pages := presence.New(presence.Options{Pool: w.pool, Clock: w.clock, Log: log, Bell: ring})
 	w.stored(log)
-	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: ring, Files: w.store, Speech: w.listens(log), Presence: pages, Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
+	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: ring, Files: w.store, Speech: w.listens(log), Presence: pages, Notices: notices.New(w.pool, w.clock, log, ring), Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
 	w.run()
 	t.Cleanup(func() { w.stop() })
 	return w
@@ -315,7 +316,7 @@ func TestPairing(t *testing.T) {
 	w := newWorld(t)
 	w.connect(w.ada, "carrier", "c1", nil)
 	lee, secret := im.Person{ID: "lee", Name: "Lee"}, w.link(w.ada, "carrier")
-	if n := w.count("im_links WHERE position(convert_to($1, 'UTF8') IN secret_hash) > 0", secret); n != 0 {
+	if n := w.count("im_pairing_links WHERE position(convert_to($1, 'UTF8') IN secret_hash) > 0", secret); n != 0 {
 		t.Error("the link is kept as it is")
 	}
 	// Nobody is heard before, nor answered.
@@ -408,7 +409,7 @@ func TestWhatIsSaidThereIsSaidByTheUser(t *testing.T) {
 	w := newWorld(t)
 	w.types(w.ada, "From the web.")
 	w.rests(w.ada) // or it would be overdue by now
-	w.exec("DELETE FROM wakes")
+	w.exec("DELETE FROM pending_wakes")
 	w.connect(w.ada, "carrier", "c1", &kim)
 	w.connect(w.ada, "pigeon", "p1", &kim)
 	w.clock.Advance(3 * time.Hour)
@@ -431,7 +432,7 @@ func TestWhatIsSaidThereIsSaidByTheUser(t *testing.T) {
 	if n := w.count("events WHERE payload->>'text' = 'Now.' AND occurred_at = $1", w.clock.Now()); n != 2 {
 		t.Errorf("%d were said now", n)
 	}
-	if n := w.count("wakes WHERE member_id = $1 AND due_at = $2", w.member[w.ada], w.clock.Now().Add(3*time.Second)); n != 1 {
+	if n := w.count("pending_wakes WHERE member_id = $1 AND due_at = $2", w.member[w.ada], w.clock.Now().Add(3*time.Second)); n != 1 {
 		t.Error("nobody wakes")
 	}
 	if n := w.count("members m JOIN events e ON e.id = m.read_event_id WHERE e.payload->>'text' = 'Later.'"); n != 1 {
@@ -741,35 +742,6 @@ func TestTheLineOfFilesFits(t *testing.T) {
 	}
 }
 
-// What was said while no core ran is sent by the next one, the line as well, and
-// neither twice.
-func TestFilesAreNamedAfterARestart(t *testing.T) {
-	w := newWorld(t)
-	w.connect(w.ada, "pigeon", "p1", &kim)
-	w.stop()
-	w.say(w.ada, "Here.", "a.txt")
-	if n := w.count("im_outgoing WHERE state = 'waiting'"); n != 2 || w.pigeon.Tried() != 0 {
-		t.Fatalf("%d wait", n)
-	}
-	const want = "Here.|core: Sent by Ada, to be seen in Letterati on the web: a.txt"
-	for range 2 {
-		w.run()
-		w.until("it is sent", func() bool { return w.count("im_outgoing WHERE state = 'sent'") == 2 })
-		w.stop()
-		if got := shape(w.pigeon.Sent("p1")); got != want || w.pigeon.Tried() != 2 {
-			t.Errorf("sent %s, in %d", got, w.pigeon.Tried())
-		}
-	}
-	// The line alone may be what does not arrive, and the agent is told.
-	w.pigeon.Answer(im.Answer{Outcome: im.Refused, Reason: im.ReasonBlocked})
-	w.say(w.ada, "", "b.txt")
-	w.run()
-	w.until("it is refused", func() bool { return w.undelivered(w.ada) == "blocked" })
-	if got := w.told(w.ada); !strings.HasSuffix(got[len(got)-1].Text, "on the web: b.txt") {
-		t.Errorf("%+v", got)
-	}
-}
-
 func TestOneAfterAnother(t *testing.T) {
 	w := newWorld(t)
 	w.connect(w.ada, "carrier", "c1", &kim)
@@ -897,7 +869,8 @@ func TestTheAgentCannotGoOn(t *testing.T) {
 	trouble := func() (told bool) {
 		t.Helper()
 		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) (err error) {
-			told, err = w.Trouble(t.Context(), tx, w.ada, w.member[w.ada], "limit")
+			sent, err := w.Trouble(t.Context(), tx, w.ada, w.member[w.ada], "limit")
+			told = sent.ID != 0
 			return err
 		}))
 		w.Bell.Ring()

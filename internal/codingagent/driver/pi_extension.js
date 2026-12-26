@@ -42,6 +42,19 @@ export default function (pi) {
   // send at any time without being answered.
   const tell = (ctx, what) => ctx.ui.setStatus(mark, JSON.stringify(what))
 
+  // How long the conversation is, as Pi counts it, and where Pi makes it shorter by
+  // itself. It does not know the first right after it did.
+  const measure = (ctx) => {
+    const is = ctx.getContextUsage()
+    if (!is) return
+    const { enabled, reserveTokens, modelOverrides } = pi.getSettings().compaction ?? {}
+    const reserve = modelOverrides?.[`${ctx.model?.provider}/${ctx.model?.id}`]?.reserveTokens ?? reserveTokens ?? 16384
+    const limit = enabled === false ? 0 : is.contextWindow - reserve
+    tell(ctx, { context: { tokens: Math.round(is.tokens ?? 0), window: is.contextWindow, limit } })
+  }
+  pi.on("turn_end", (_event, ctx) => measure(ctx))
+  pi.on("session_compact", (_event, ctx) => measure(ctx))
+
   pi.on("session_start", (_event, ctx) => {
     free = false
     waiting = []

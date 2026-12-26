@@ -593,6 +593,12 @@
   color: var(--lt-party-ink);
   border-color: color-mix(in oklab, currentColor 55%, transparent);
 }
+/* The ring tells whose the picture is, down to the smallest. */
+.lt-seal.party:has(img):not(.lt-seal--filled) {
+  border-width: clamp(1.5px, 0.1em, 3px);
+  border-color: currentColor;
+  padding: clamp(1px, 0.06em, 2px);
+}
 .lt-seal img {
   width: 100%;
   height: 100%;

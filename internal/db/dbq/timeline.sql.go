@@ -287,21 +287,6 @@ func (q *Queries) HasSaid(ctx context.Context, arg HasSaidParams) (bool, error) 
 	return exists, err
 }
 
-const lastZone = `-- name: LastZone :one
-SELECT COALESCE((
-    SELECT e.tz FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
-    WHERE p.kind = 'user' AND e.tz <> '' ORDER BY e.id DESC LIMIT 1
-), '')::text
-`
-
-// Where the user last was, as far as anybody knows; empty when nobody does.
-func (q *Queries) LastZone(ctx context.Context) (string, error) {
-	row := q.db.QueryRow(ctx, lastZone)
-	var column_1 string
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const openContext = `-- name: OpenContext :one
 SELECT id, member_id, follows, system, tools, created_at, closed_at, memory, room, skills, skills_known FROM contexts WHERE member_id = $1 AND closed_at IS NULL
 `
@@ -657,9 +642,26 @@ func (q *Queries) TimelineSpan(ctx context.Context, arg TimelineSpanParams) (Tim
 	return i, err
 }
 
+const userZone = `-- name: UserZone :one
+SELECT COALESCE((SELECT home_time_zone FROM persons WHERE kind = 'user'), (
+    SELECT e.tz FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
+    WHERE p.kind = 'user' AND e.tz <> '' ORDER BY e.id DESC LIMIT 1
+), '')::text
+`
+
+// The zone that times are told to an agent in: the one the user lives in, or until they
+// have said that, the one they last were in as far as anybody knows; empty when nobody
+// does.
+func (q *Queries) UserZone(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, userZone)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const wakeOf = `-- name: WakeOf :one
 SELECT (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL AND m.conversation_id <> a.main_conversation_id OR m.problem IS NOT NULL AND w.due_at > $1)::boolean AS waits
-FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
+FROM pending_wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
 WHERE w.member_id = $2
 `
 

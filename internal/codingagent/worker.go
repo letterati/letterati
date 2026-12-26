@@ -36,6 +36,11 @@ const (
 	// stopsWithin is how long a turn has to end once the program was told to
 	// stop.
 	stopsWithin = 15 * time.Second
+	// endsWithin is how long one of its tasks has to end once that was asked for,
+	// before the user may try again.
+	endsWithin = 15 * time.Second
+	// maxTasks is how many of them are kept.
+	maxTasks = 100
 	// callWithin is how long a machine has to answer.
 	callWithin = 30 * time.Second
 	// tries is how many processes in a row may end without having taken what
@@ -62,6 +67,10 @@ type memory struct {
 	// does not wait for any more; only the reason of a refusal, which Codex is
 	// told as something said, it may then read twice in the same turn.
 	Owed []byte `json:"owed,omitempty"`
+	// Ending are the tasks the session was told to end, by the step, and when.
+	Ending map[int64]time.Time `json:"ending,omitempty"`
+	// Stops is what the user ended that the next process has to say.
+	Stops []string `json:"stops,omitempty"`
 	// Turn is the one that runs. Begun says that it has what it began with:
 	// what is taken after that was said while it worked.
 	Turn  string `json:"turn,omitempty"`
@@ -79,6 +88,8 @@ type memory struct {
 	// ones in a row that ended without.
 	Lively bool `json:"lively,omitempty"`
 	Failed int  `json:"failed,omitempty"`
+	// Core is the Host.self of the core that started the process.
+	Core uuid.UUID `json:"core,omitzero"`
 	// Lost says that the session was gone, and that no turn tells of it yet.
 	// Useless says it of this very process.
 	Lost    bool `json:"lost,omitempty"`
@@ -107,9 +118,16 @@ type worker struct {
 	moving sync.WaitGroup
 	// came says that the process begins with what one is told that has just come.
 	came bool
+	// cutOff says that the call that was to start the process got no answer in
+	// time, so that its machine may never have heard of it.
+	cutOff bool
 	// ending says that the process has been told to end, and outdated that it has to,
 	// for the next one to begin with what was said.
 	ending, outdated bool
+	// listed are the tasks as the database has them, as far as is known.
+	listed []task
+	// news says that the last change had something that is shown.
+	news bool
 	// These are when something is over; zero when nothing is waited for.
 	stopBy, answerBy, idleAt time.Time
 }
@@ -203,7 +221,7 @@ func (w *worker) load() error {
 		return nil
 	}
 	w.detach()
-	w.mem, w.session, w.loaded, w.offset, w.ending = memory{}, nil, "", c.ReadOffset, false
+	w.mem, w.session, w.loaded, w.offset, w.ending, w.listed = memory{}, nil, "", c.ReadOffset, false, nil
 	w.stopBy, w.answerBy, w.idleAt = time.Time{}, time.Time{}, time.Time{}
 	if err := json.Unmarshal(c.State, &w.mem); err != nil {
 		return err
@@ -241,6 +259,7 @@ func permission(free bool) string {
 type change struct {
 	write []byte
 	what  []happened
+	run   []string
 }
 
 // happened is a happening with the settings the session had then.
@@ -251,6 +270,7 @@ type happened struct {
 
 func (c *change) add(r driver.Result, s driver.Settings) {
 	c.write = append(c.write, r.Write...)
+	c.run = append(c.run, r.Run...)
 	for _, h := range r.What {
 		c.what = append(c.what, happened{h, s})
 	}
@@ -267,7 +287,7 @@ var errMoved = errors.New("not wanted any more")
 func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	c := w.row.CodingAgent
 	w.detach()
-	w.loaded = ""
+	w.loaded, w.cutOff = "", false
 	unwanted := func(r dbq.GetCodingAgentRow) bool {
 		return r.Archived || r.Shut != "" || r.CodingAgent.Problem != nil
 	}
@@ -320,14 +340,14 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	w.came = !begun
 	var was memory
 	_ = json.Unmarshal(c.State, &was) // else nothing is known of the ones before
-	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Connectors: driver.Connectors(w.row.Connectors), Blank: was.Blank || c.SessionID == "" || w.came}
+	w.mem = memory{Core: w.self, Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Connectors: driver.Connectors(w.row.Connectors), Blank: was.Blank || c.SessionID == "" || w.came}
 	with, err := w.beside(ctx)
 	if err != nil {
 		return time.Time{}, err
 	}
 	open := driver.Open{
 		Session: c.SessionID, Directory: c.Directory, Settings: w.mem.Settings, Connectors: w.mem.Connectors,
-		Instructions: prompt.CodingAgent(c.Language, with), Phrases: prompt.CodingPhrases(c.Language),
+		Instructions: prompt.CodingAgent(c.Language, with), Phrases: prompt.CodingPhrases(c.Language), Stops: was.Stops,
 	}
 	if err := json.Unmarshal(c.Grants, &open.Grants); err != nil {
 		return time.Time{}, fmt.Errorf("read the grants: %w", err)
@@ -394,6 +414,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 		w.Bell.Ring()
 	case recorded:
 		// Whether it runs is found out like after a restart of the core.
+		w.cutOff = errors.Is(err, context.DeadlineExceeded)
 		w.Log.Warn("start a coding agent", "coding_agent", w.id, "err", err)
 	case refused:
 		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: bad.Reason}, known, all)
@@ -603,6 +624,7 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 			}
 		}
 	}
+	w.runs(ctx, in, ch.run)
 	over, until := w.due(ctx, in, len(ch.write) > 0, len(ch.write) > 0 || len(lines) > 0)
 	if over || w.mem.Useless || w.row.Archived {
 		// That is no use of its machine, which is to stop when nobody uses it.
@@ -614,6 +636,80 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 		return time.Time{}, nil // the reader hears of it
 	}
 	return until, nil
+}
+
+// runs has some commands run beside the program. Whether they came to anything shows in
+// what the program says.
+func (w *worker) runs(ctx context.Context, in uuid.UUID, commands []string) {
+	for _, one := range commands {
+		starting, started := context.WithTimeout(ctx, callWithin)
+		_, err := w.as.Start(starting, in, space.Command{Command: one, Timeout: callWithin})
+		started()
+		if err != nil {
+			w.Log.Warn("run a command beside a coding agent", "coding_agent", w.id, "err", err)
+		}
+	}
+}
+
+// task is one of a session's, with its turn and its key as the database has them.
+type task struct {
+	driver.Task
+	turn uuid.UUID
+	key  string
+}
+
+func (w *worker) tasks() []task {
+	all := w.session.Tasks()
+	out := make([]task, 0, min(len(all), maxTasks))
+	for _, t := range all[:min(len(all), maxTasks)] {
+		out = append(out, task{t, w.uid(t.Turn), stepKey(t.Key)})
+	}
+	return out
+}
+
+// length is how long the conversation is: as the process says, or as it was known
+// before that.
+func (w *worker) length() driver.Context {
+	if w.session != nil {
+		if now := w.session.Context(); now != nil {
+			return *now
+		}
+	}
+	return contextOf(w.row.CodingAgent)
+}
+
+func contextOf(c dbq.CodingAgent) driver.Context {
+	return driver.Context{Tokens: c.ContextTokens, Window: c.ContextWindow, Limit: c.ContextLimit}
+}
+
+// ends tells the session what the user wants ended, each once.
+func (w *worker) ends(ctx context.Context, q *dbq.Queries, ch *change) error {
+	tasks := w.tasks()
+	if len(tasks) == 0 {
+		w.mem.Ending = nil
+		return nil
+	}
+	rows, err := q.CodingTasksToEnd(ctx, w.id)
+	if err != nil {
+		return fmt.Errorf("read what the user wants ended: %w", err)
+	}
+	now, told := w.Clock.Now(), map[int64]time.Time{}
+	for _, r := range rows {
+		i := slices.IndexFunc(tasks, func(t task) bool { return t.turn == r.TurnID && t.key == r.Key })
+		if i < 0 {
+			continue // it has ended by now
+		}
+		at, ok := w.mem.Ending[r.StepID]
+		if !ok {
+			at = now
+			ch.add(w.session.End(tasks[i].Key), w.mem.Settings)
+		} else if now.Sub(at) >= endsWithin {
+			ch.add(driver.Result{What: []driver.Happening{driver.Resisted{Turn: tasks[i].Turn, Key: tasks[i].Key}}}, w.mem.Settings)
+		}
+		told[r.StepID] = at
+	}
+	w.mem.Ending = told
+	return nil
 }
 
 // heed has the session make sense of what the program printed.
@@ -643,6 +739,9 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 		if w.stopBy.IsZero() {
 			w.stopBy = now.Add(stopsWithin)
 		}
+	}
+	if err := w.ends(ctx, q, ch); err != nil {
+		return err
 	}
 	if len(w.mem.Asked) > 0 {
 		ids := make([]uuid.UUID, 0, len(w.mem.Asked))
@@ -744,7 +843,11 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 	if len(w.mem.Owed) > 0 {
 		until = now.Add(pause)
 	}
-	for _, t := range []time.Time{w.answerBy, w.stopBy} {
+	times := []time.Time{w.answerBy, w.stopBy}
+	for _, told := range w.mem.Ending {
+		times = append(times, told.Add(endsWithin))
+	}
+	for _, t := range times {
 		if !t.IsZero() && t.Before(until) {
 			until = t
 		}
@@ -823,7 +926,13 @@ func (w *worker) finish(ctx context.Context, ch change, end *space.Process) erro
 		ch.add(w.session.Ended(said), w.mem.Settings)
 	}
 	f := &finished{problem: driver.Problem{Kind: driver.ProblemOther, Detail: said}}
+	// A core that was stopped may not have come to start the process, or to write
+	// to it, and neither may one whose line to the machine was cut. That is no
+	// fault of the program's. It is not enough that the machine does not know the
+	// process: one whose disk is full never will.
+	f.chance = w.mem.Core != w.self
 	if end != nil {
+		f.chance = f.chance || w.cutOff && end.State == ""
 		f.taken = end.State == space.ProcessStopped && !w.ending
 		// 127 is what a shell says of a command that is not there.
 		if f.missing = end.State == space.ProcessExited && end.ExitCode == 127; f.missing {
@@ -846,14 +955,13 @@ func (w *worker) quiet() bool {
 
 // commit writes down what happened while the process goes on, if anything did.
 func (w *worker) commit(ctx context.Context, ch change, read bool) error {
-	if !read && !w.quiet() && len(ch.what) == 0 && len(ch.write) == 0 {
+	if !read && !w.quiet() && len(ch.what) == 0 && len(ch.write) == 0 && len(ch.run) == 0 && slices.Equal(w.tasks(), w.listed) && w.length() == contextOf(w.row.CodingAgent) {
 		return nil
 	}
 	return w.write(ctx, ch, w.loaded, nil)
 }
 
 func (w *worker) write(ctx context.Context, ch change, process string, f *finished) error {
-	quiet := w.quiet()
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		// Whoever says something in a room holds this first and then the row.
@@ -871,7 +979,7 @@ func (w *worker) write(ctx context.Context, ch change, process string, f *finish
 	if err != nil {
 		return fmt.Errorf("write down what a coding agent did: %w", err)
 	}
-	if f != nil || len(ch.what) > 0 || quiet {
+	if w.news {
 		w.Bell.Ring()
 	}
 	return nil

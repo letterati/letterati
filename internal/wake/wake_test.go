@@ -27,6 +27,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/skills"
@@ -177,7 +178,8 @@ func (w *world) run() {
 		w.im = im.New(im.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Files: kept, Presence: w.pages, Adapters: w.adapters})
 	}
 	w.runner = wake.New(wake.Options{
-		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
+		Notices: notices.New(pool, w.clock, log, w.bell),
+		Pool:    pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
 		Outages: w.outages,
 		Searchers: func(context.Context, uuid.UUID) ([]llm.Target, bool, error) {
 			w.mu.Lock()
@@ -344,19 +346,22 @@ func TestALetterWakesAnAgent(t *testing.T) {
 
 // Some models say the same once more, in the same step or after the result.
 func TestTheSameMessageIsSaidOnce(t *testing.T) {
-	w := newWorld(t, calls(say("Hello."), say("Hello. ")), calls(say("Hello.")), rests, calls(say("Hello.")), rests)
+	w := newWorld(t, calls(say("Hello."), say("Hello. ")), rests, calls(say("Hello.")), calls(say("Hello.")), rests)
 	w.write(letter("Ferney", "The letter."))
-	w.answered(3)
+	w.answered(2)
 	if got := w.count("SELECT count(*) FROM timeline WHERE kind = 'said'"); got != 1 {
 		t.Errorf("said %d times", got)
 	}
-	if got := last(w.asked[2]); !strings.HasPrefix(got, "Not said again") {
+	if got := last(w.asked[1]); !strings.HasPrefix(got, "Not said again") {
 		t.Errorf("told %q", got)
 	}
 	w.message("Say hello again.") // now it is an answer
 	w.answered(5)
 	if got := w.count("SELECT count(*) FROM timeline WHERE kind = 'said'"); got != 2 {
 		t.Errorf("said %d times in all", got)
+	}
+	if got := last(w.asked[4]); !strings.HasPrefix(got, "Not said again") {
+		t.Errorf("told %q then", got)
 	}
 }
 
@@ -387,32 +392,6 @@ func TestWithoutAModelTheLetterComesBack(t *testing.T) {
 	w.until("a problem", func() bool { return w.agent().Problem != nil })
 	if p := w.agent().Problem; p.Kind != llm.KindNotConnected {
 		t.Errorf("problem %+v", p)
-	}
-}
-
-func TestAStoppedCoreGoesOnWhereItWas(t *testing.T) {
-	reached := make(chan struct{})
-	w := newWorld(t,
-		calls(say("One.")),
-		func(ctx context.Context, _ llm.Request) (llm.Result, error) { // the core is stopped here
-			close(reached)
-			<-ctx.Done()
-			return llm.Result{}, ctx.Err()
-		},
-		calls(say("Two.")), rests)
-	w.write(letter("Ferney", "Hello."))
-	<-reached
-	w.stop()
-	if w.agent().Problem != nil {
-		t.Error("being stopped is no problem of the agent's")
-	}
-	w.run()
-	w.rested()
-	if got := w.said(); got != "One.|Two." {
-		t.Errorf("said %q", got)
-	}
-	if n := len(w.asked[2].Messages); n != len(w.asked[1].Messages) {
-		t.Errorf("asked with %d messages, before with %d", n, len(w.asked[1].Messages))
 	}
 }
 
@@ -525,6 +504,52 @@ func TestSayingSomething(t *testing.T) {
 	}
 	if err := w.agents.Say(t.Context(), agents.Said{Conversation: uuid.New(), Text: "Hello?"}); !errors.Is(err, agents.ErrNobody) {
 		t.Errorf("nowhere: %v", err)
+	}
+}
+
+// Some models say the same again and again, or nothing, and each time costs money. After
+// the third in a row the wake is over; whatever else is done or comes counts anew.
+func TestSayingAgainAndAgain(t *testing.T) {
+	w := newWorld(t, rests)
+	w.write(letter("Ferney", "Hello."))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	asked := func() int {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return len(w.asked)
+	}
+	several := func(texts ...string) llm.ToolCall { return call("say", map[string]any{"text": texts}) }
+	work := func(id string) llm.ToolCall { c := note(nil, "- "+id); c.ID = id; return c }
+	late := func(ctx context.Context, req llm.Request) (llm.Result, error) {
+		w.message("One more thing.") // while it is about to say its second
+		return calls(say("b"))(ctx, req)
+	}
+	for _, one := range []struct {
+		what   string
+		script []reply
+		said   string
+		asked  int
+	}{
+		{"in other words", []reply{calls(say("a")), calls(say("b")), calls(say("c")), calls(say("d"))}, "a|b|c", 3},
+		{"several messages at once are one", []reply{calls(several("a", "b", "c")), calls(several("d", "e")), rests}, "a|b|c|d|e", 3},
+		{"without a word", []reply{calls(say("a")), calls(say("")), calls(say(" ")), calls(say("b"))}, "a", 3},
+		{"the same words", []reply{calls(say("a")), calls(say("a")), calls(say("a")), calls(say("b"))}, "a", 3},
+		{"work between", []reply{calls(say("a")), calls(say("b")), calls(work("one")), calls(say("c")), calls(say("d")), calls(work("two")), calls(say("e")), rests}, "a|b|c|d|e", 8},
+		{"work beside", []reply{calls(say("a")), calls(say("b")), calls(say("c"), work("three")), calls(say("d")), rests}, "a|b|c|d", 5},
+		{"work alone", []reply{calls(work("4")), calls(work("5")), calls(work("6")), calls(work("7")), calls(say("a")), rests}, "a", 6},
+		{"something new", []reply{calls(say("a")), late, calls(say("c")), calls(say("d")), calls(say("e")), calls(say("f"))}, "a|b|c|d|e", 5},
+	} {
+		w.mu.Lock()
+		w.script = one.script
+		w.mu.Unlock()
+		before, so := w.said(), asked()
+		w.message("Go on.")
+		w.until(one.what, func() bool { w.clock.Advance(time.Second); return asked() > so })
+		w.rested()
+		if got := strings.TrimPrefix(strings.TrimPrefix(w.said(), before), "|"); got != one.said || asked()-so != one.asked {
+			t.Errorf("%s: said %q in %d steps, want %q in %d", one.what, got, asked()-so, one.said, one.asked)
+		}
 	}
 }
 

@@ -1,5 +1,5 @@
-import type { StepPlace } from "./workplace"
 import { shared, visit } from "./preference"
+import type { StepAt } from "./steps"
 import { store } from "./store"
 
 /** Whether the pane beside a room stands open on this device, and how wide. */
@@ -76,6 +76,4 @@ export const toggled = (all: string[], one: string) =>
   all.includes(one) ? all.filter((o) => o !== one) : [...all, one]
 
 /** The step that is to be shown in the conversation of a room. */
-export const wanted = store<({ room: string } & Pick<StepPlace, "turnId" | "stepId">) | undefined>(
-  undefined,
-)
+export const wanted = store<({ room: string } & StepAt) | undefined>(undefined)

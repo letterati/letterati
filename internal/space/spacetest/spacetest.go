@@ -25,6 +25,7 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/keeper"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/kibotostest"
 	"github.com/letterati/letterati/internal/testdocker"
@@ -301,7 +302,7 @@ func (f *Fixture) Core(build int) {
 		cloud = f.Cloud.URL
 	}
 	f.Manager = space.New(space.Options{
-		Keeper: kept, Pool: f.Pool, Vault: v, Clock: f.Clock, Kibotos: cloud, Log: log, Bell: f.Bell,
+		Keeper: kept, Pool: f.Pool, Vault: v, Clock: f.Clock, Kibotos: cloud, Log: log, Bell: f.Bell, Notices: notices.New(f.Pool, f.Clock, log, f.Bell),
 		Daemon: func(arch string) ([]byte, error) {
 			if arch != runtime.GOARCH {
 				return nil, errors.New("another architecture")

@@ -1,0 +1,139 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/models.proto";
+
+// NoticeService shows what went wrong and the user has to know of. No agent is told of
+// any of it. That there is a new one is told by WatchResponse.notices.
+service NoticeService {
+  // The latest hundred, the last one first.
+  rpc ListNotices(ListNoticesRequest) returns (ListNoticesResponse);
+  // SeeNotices says that the user has some before them now. They count as seen from
+  // then on, also when the same thing happens again and is counted there.
+  rpc SeeNotices(SeeNoticesRequest) returns (SeeNoticesResponse);
+}
+
+message ListNoticesRequest {}
+
+message ListNoticesResponse {
+  repeated Notice notices = 1;
+}
+
+message SeeNoticesRequest {
+  // Those that the page shows, all of them.
+  repeated string notice_ids = 1;
+}
+
+message SeeNoticesResponse {}
+
+// Notice is one thing that happened, once or several times within six hours.
+message Notice {
+  string id = 1;
+  google.protobuf.Timestamp first_at = 2;
+  google.protobuf.Timestamp last_at = 3;
+  int32 count = 4;
+  // Whom it is about; empty when it is about no agent.
+  string agent_id = 5;
+  oneof about {
+    // No model does what the agent asks, for this of the first one. Without a provider,
+    // none is chosen.
+    ModelProblem unanswered = 6;
+    Defect defect = 7;
+    UnsavedFile unsaved_file = 8;
+    LeftMachine left_machine = 9;
+    Passing passing = 10;
+  }
+  NoticeDetails details = 11;
+  // What was sent of it to the user on a messaging platform; none when it stands here
+  // alone.
+  NoticeSending sending = 12;
+}
+
+// Defect is that Letterati itself failed.
+message Defect {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // The agent was awake, and will be woken again.
+    KIND_WAKE = 1;
+    // So it was, while a tool was at work, which NoticeDetails names.
+    KIND_TOOL = 2;
+    // What the model wrote was cut off for its length several times in a row, and the
+    // agent rests.
+    KIND_CUT = 3;
+  }
+  Kind kind = 1;
+}
+
+// UnsavedFile is one that the user sent from a messaging platform.
+message UnsavedFile {
+  enum Why {
+    WHY_UNSPECIFIED = 0;
+    // The platform does not give it out, for its size.
+    WHY_PLATFORM_LIMIT = 1;
+    // It is bigger than Letterati takes.
+    WHY_OWN_LIMIT = 2;
+    // It could not be fetched.
+    WHY_NOT_FETCHED = 3;
+  }
+  Why why = 1;
+  // What the platform is called.
+  string platform = 2;
+}
+
+// LeftMachine is one of Kibotos Cloud that may go on costing. It is tried again.
+message LeftMachine {
+  // It was to be deleted, and otherwise to be stopped.
+  bool deleting = 1;
+  // The Space it is of; both are empty when that is gone.
+  string space_id = 2;
+  string space_name = 3;
+}
+
+// Passing is that an agent passes on between two of its conversations again and again.
+message Passing {
+  // How often it did in the last ten minutes, the last time it did.
+  int32 passes = 1;
+  NoticePlace one = 2;
+  NoticePlace other = 3;
+}
+
+// NoticePlace is a conversation of the agent's.
+message NoticePlace {
+  // Empty for its main conversation.
+  string room_id = 1;
+  string topic = 2;
+  // It is no room but a private chat, and topic what the external person is called.
+  bool private = 3;
+}
+
+// NoticeDetails is what helps to find out more. What is not known is empty. It never has
+// the words of an error in it.
+message NoticeDetails {
+  // What kind of error it was.
+  string error = 1;
+  string provider = 2;
+  int32 http_status = 3;
+  // The provider's own code and its id for the request.
+  string code = 4;
+  string request_id = 5;
+  string tool = 6;
+  string workspace_id = 7;
+  // Where in the program it was, the innermost first.
+  repeated string trace = 8;
+  // By this the log has the whole error.
+  string error_id = 9;
+}
+
+message NoticeSending {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_WAITING = 1;
+    STATE_SENT = 2;
+    STATE_FAILED = 3;
+  }
+  State state = 1;
+  // What the platform is called.
+  string platform = 2;
+}

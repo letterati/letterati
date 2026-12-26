@@ -10,7 +10,7 @@ DELETE FROM kibotos_account;
 
 -- name: CountKibotosMachines :one
 -- What needs the account: Spaces, and machines that are still to be deleted.
-SELECT (SELECT count(*) FROM spaces WHERE kind = 'kibotos') AS spaces, (SELECT count(*) FROM leaving_workspaces) AS leaving;
+SELECT (SELECT count(*) FROM spaces WHERE kind = 'kibotos') AS spaces, (SELECT count(*) FROM workspace_cleanups) AS leaving;
 
 -- name: GetFirstMachine :one
 -- A container until something else is chosen.
@@ -33,7 +33,7 @@ UPDATE spaces SET used_at = @at::timestamptz WHERE id = @id AND (used_at IS NULL
 -- yet to be ended, or a coding agent was at work or waited for the user.
 SELECT (COALESCE(s.config -> 'kibotos' ->> 'always', 'false') = 'true' OR COALESCE(s.used_at > @since::timestamptz, false)
     OR EXISTS (SELECT FROM background_commands b WHERE b.space_id = s.id)
-    OR EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id AND (p.ending OR p.stopping OR p.agent_id IS NULL AND NOT p.by_user))
+    OR EXISTS (SELECT FROM space_commands p WHERE p.space_id = s.id AND (p.ending OR p.stopping OR p.agent_id IS NULL AND NOT p.by_user))
     OR EXISTS (SELECT FROM coding_agents c JOIN coding_turns t ON t.coding_agent_id = c.id
         WHERE c.space_id = s.id AND (t.state = 'running' OR t.ended_at > @since::timestamptz))
     OR EXISTS (SELECT FROM coding_agents c JOIN coding_requests r ON r.coding_agent_id = c.id WHERE c.space_id = s.id AND r.state = 'waiting'))::boolean
@@ -41,21 +41,21 @@ FROM spaces s WHERE s.id = @id;
 
 -- name: ForgetEndedProcesses :exec
 -- After the machine has stopped, whatever was to be ended there has.
-DELETE FROM space_processes WHERE space_id = @space_id AND (ending OR agent_id IS NULL AND NOT by_user);
+DELETE FROM space_commands WHERE space_id = @space_id AND (ending OR agent_id IS NULL AND NOT by_user);
 
 -- name: MarkAllStopped :exec
-UPDATE space_processes SET stopping = false WHERE space_id = @space_id AND stopping;
+UPDATE space_commands SET stopping = false WHERE space_id = @space_id AND stopping;
 
--- name: LeaveWorkspace :exec
--- What a deleted Space has left, until ForgetLeavingWorkspace.
-INSERT INTO leaving_workspaces (space_id, workspace_id, account_id, since) VALUES (@space_id, @workspace_id, @account_id, @now);
+-- name: AddWorkspaceCleanup :exec
+-- What a deleted Space has left, until ForgetWorkspaceCleanup.
+INSERT INTO workspace_cleanups (space_id, workspace_id, account_id, since) VALUES (@space_id, @workspace_id, @account_id, @now);
 
--- name: ListLeavingWorkspaces :many
-SELECT * FROM leaving_workspaces ORDER BY since, space_id;
+-- name: ListWorkspaceCleanups :many
+SELECT * FROM workspace_cleanups ORDER BY since, space_id;
 
--- name: ForgetLeavingWorkspace :exec
-DELETE FROM leaving_workspaces WHERE space_id = @space_id;
+-- name: ForgetWorkspaceCleanup :exec
+DELETE FROM workspace_cleanups WHERE space_id = @space_id;
 
--- name: ForgetLeavingWorkspaces :exec
+-- name: ForgetWorkspaceCleanups :exec
 -- All of them: the user gives them up with the account.
-DELETE FROM leaving_workspaces;
+DELETE FROM workspace_cleanups;

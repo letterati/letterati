@@ -197,7 +197,13 @@ func (s *toySession) Ended(said string) driver.Result {
 	return driver.Result{What: []driver.Happening{h}}
 }
 
-func (*toySession) InBackground() int { return 0 }
+func (*toySession) Tasks() []driver.Task { return nil }
+
+func (*toySession) End(string) driver.Result { return driver.Result{} }
+
+func (*toySession) Untold() []string { return nil }
+
+func (*toySession) Context() *driver.Context { return nil }
 
 func (s *toySession) Busy() bool       { return s.Turn != "" }
 func (s *toySession) Unanswered() bool { return len(s.Unread) > 0 }

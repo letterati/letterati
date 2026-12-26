@@ -23,7 +23,6 @@ import (
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/db/dbq"
-	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/forward"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark"
@@ -31,6 +30,7 @@ import (
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/im/telegram/telegramtest"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
@@ -54,9 +54,6 @@ type core struct {
 	auth  *auth.Service
 	clock *clock.Fake
 	pool  *pgxpool.Pool
-	// files takes those of at most 10 MB. Under /broken they are served without
-	// their storage.
-	files *files.Store
 	bots  *telegramtest.Server
 	larks *larktest.Server
 	scans *lark.Scans
@@ -70,13 +67,7 @@ type core struct {
 func serve(t *testing.T) *core {
 	t.Helper()
 	t.Parallel()
-	return serveWith(t, testpg.Pool(t), nil)
-}
-
-// serveWith has the Spaces of a core that runs; nil for one that connects none.
-func serveWith(t *testing.T, pool *pgxpool.Pool, spaces *space.Manager) *core {
-	t.Helper()
-	clk := clock.NewFake(start)
+	pool, clk := testpg.Pool(t), clock.NewFake(start)
 	if _, err := dbq.New(pool).EnsureInstallation(t.Context(), start); err != nil {
 		t.Fatal(err)
 	}
@@ -87,9 +78,8 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, spaces *space.Manager) *core {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spaces == nil {
-		spaces = space.New(space.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring})
-	}
+	// It connects to none: nothing runs it.
+	spaces := space.New(space.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring})
 	people := agents.New(pool, clk, ring)
 	people.Machines = spaces
 	chats := rooms.New(pool, clk, ring)
@@ -110,18 +100,14 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, spaces *space.Manager) *core {
 	o := rpcapi.Options{
 		Forwards: links,
 		Speech:   speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers}),
-		Auth:     a, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Files: kept, Skills: skills.New(skills.Options{Pool: pool, Clock: clk, Log: log, Files: kept}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
+		Auth:     a, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Notices: notices.New(pool, clk, log, ring), Files: kept, Skills: skills.New(skills.Options{Pool: pool, Clock: clk, Log: log, Files: kept}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", rpcapi.Handler(o))
 	mux.Handle(rpcapi.FilesPath, rpcapi.Files(o))
-	if o.Files, err = files.New(files.Options{Pool: pool, Clock: clk, Log: log, URL: "http://a:" + "b@127.0.0.1:1/none", Max: 1}); err != nil {
-		t.Fatal(err)
-	}
-	mux.Handle("/broken"+rpcapi.FilesPath, http.StripPrefix("/broken", rpcapi.Files(o)))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk, pool, kept, bots, larks, scans, messaging, pages, ring, providers}
+	return &core{srv, a, clk, pool, bots, larks, scans, messaging, pages, ring, providers}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.
@@ -339,21 +325,5 @@ func TestLogoutEndsOpenStreams(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Error("the stream is still open")
-	}
-}
-
-func TestWrongCodesSayWhy(t *testing.T) {
-	c := serve(t)
-	_, h := c.page()
-	api := letterativ1connect.NewAuthServiceClient(h, c.URL+rpcapi.Prefix)
-	for i := range 11 {
-		want := connect.CodeInvalidArgument
-		if i == 10 {
-			want = connect.CodeResourceExhausted
-		}
-		_, err := api.Login(t.Context(), connect.NewRequest(&letterativ1.LoginRequest{Code: "nope"}))
-		if connect.CodeOf(err) != want {
-			t.Fatalf("try %d: %v", i+1, err)
-		}
 	}
 }

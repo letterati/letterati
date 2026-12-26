@@ -15,7 +15,8 @@ service TerminalService {
   // ListTerminals returns those that were not ended, the oldest first. It starts no
   // machine.
   rpc ListTerminals(ListTerminalsRequest) returns (ListTerminalsResponse);
-  // OpenTerminal starts a new one, and before that the machine if it is stopped.
+  // OpenTerminal starts a new one, and before that the machine if it is stopped. Of a
+  // Space it returns the one that is there already.
   rpc OpenTerminal(OpenTerminalRequest) returns (OpenTerminalResponse);
   // RestartTerminal begins one again that is over, where it began before.
   rpc RestartTerminal(RestartTerminalRequest) returns (RestartTerminalResponse);
@@ -33,10 +34,13 @@ service TerminalService {
   rpc EndTerminal(EndTerminalRequest) returns (EndTerminalResponse);
 }
 
-// TerminalPlace is what terminals belong to.
+// TerminalPlace is what terminals belong to: one of these.
 message TerminalPlace {
   // A room that has a place. They are there, with a coding agent in the room or without.
   string room_id = 1;
+  // A Space, whichever agent has it. It has one terminal of its own. An agent that has
+  // the Space to itself is told when the user opens it, or comes back after half an hour.
+  string space_id = 2;
 }
 
 enum TerminalState {
@@ -68,13 +72,18 @@ message ListTerminalsRequest {
 
 message ListTerminalsResponse {
   repeated Terminal terminals = 1;
+  // Of the place of a Space, what it is called, and whether its machine is stopped until
+  // somebody uses it.
+  string space = 2;
+  bool stopped = 3;
 }
 
 message OpenTerminalRequest {
   TerminalPlace place = 1;
   uint32 columns = 2;
   uint32 rows = 3;
-  // Where it begins; without one, in the worktree that the coding agent worked in last.
+  // Where it begins; without one, in the worktree that the coding agent worked in
+  // last. That of a Space always begins in the home directory.
   bytes directory = 4;
 }
 
@@ -103,6 +112,8 @@ message FollowTerminalRequest {
   bool take = 6;
   // Where the output that the page has ends.
   int64 offset = 7;
+  // The user came here just now, as against a page that is loaded anew or connects again.
+  bool entered = 8;
 }
 
 message FollowTerminalResponse {

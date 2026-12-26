@@ -78,7 +78,8 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 }
 
 func underWay(c *codingagent.Agent) *letterativ1.UnderWay {
-	out := &letterativ1.UnderWay{Subagents: int32(c.Subagents), BackgroundCommands: int32(c.BackgroundCommands)} //nolint:gosec // counted in 32 bits
+	subagents, commands := c.UnderWay()
+	out := &letterativ1.UnderWay{Subagents: count(subagents), BackgroundCommands: count(commands)}
 	if c.Turn != nil {
 		out.Turns = 1
 	}

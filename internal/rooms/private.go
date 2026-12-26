@@ -133,7 +133,7 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if now.Sub(m.At) > late {
 		n.At = m.At
 	}
-	if n.TZ, err = q.LastZone(ctx); err != nil {
+	if n.TZ, err = q.UserZone(ctx); err != nil {
 		return err
 	}
 	event, _, err := events.Record(ctx, tx, n)
@@ -454,7 +454,7 @@ func (s *Store) SetAccess(ctx context.Context, chat uuid.UUID, access string) er
 			return err
 		}
 		if access == Blocked {
-			if _, err := p.quiet(ctx, tx, true, now); err != nil {
+			if _, err := p.quiet(ctx, tx, true, uuid.Nil, now); err != nil {
 				return err
 			}
 			if err := p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: true, Blocked: true}, p.user(), uuid.Nil, now); err != nil {

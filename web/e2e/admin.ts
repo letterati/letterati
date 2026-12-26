@@ -10,12 +10,9 @@ export async function administer(page: Page, name: string) {
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
 }
 
-/** The list of models for a use, on the page of all or on an agent's. */
-export function modelsFor(
-  page: Page,
-  use: "Conversations" | "Private chats with others" | "Web search" | "Voice to text",
-) {
-  const list = page.getByRole("region", { name: use, exact: true })
+/** The list of models to talk with, on the page of all or on an agent's. */
+export function modelsFor(page: Page) {
+  const list = page.getByRole("region", { name: "Conversations", exact: true })
   const adder = list.getByRole("combobox", { name: "Add a model" })
   const rows = list.getByRole("listitem")
   return {
@@ -43,7 +40,7 @@ export async function giveModel(page: Page, name: string, model?: string) {
     usage: "chat",
     list: model && { models: [{ provider: "openrouter", model: `birds/${model}` }] },
   })
-  const { list, rows } = modelsFor(page, "Conversations")
+  const { list, rows } = modelsFor(page)
   if (model) await expect(rows).toHaveText([new RegExp(model)])
   else
     await expect(list.getByRole("button", { name: "Default", exact: true })).toHaveAttribute(

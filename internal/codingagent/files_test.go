@@ -138,7 +138,10 @@ func TestACoreStopsWhileAFileIsOnItsWay(t *testing.T) {
 	}
 	d.Core(0)
 	d.run()
-	d.hears()
+	// One that was stopped may have written down that it tells it, and not have come
+	// to do so. Nobody can know, so it gets some time to answer before another
+	// process is told.
+	d.passing(100*time.Millisecond, "what it heard", func() bool { return strings.Contains(d.talk(), "It: heard: ") && d.agent().Turn == nil })
 	if n := strings.Count(d.talk(), "It: heard: Look. ["); n != 1 {
 		t.Errorf("it was told %d times: %s", n, d.talk())
 	}

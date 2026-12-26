@@ -139,6 +139,9 @@ type Voice struct {
 	// Name and About are the agent's. User is what it calls the user;
 	// empty when they did not say.
 	Name, About, User string
+	// UserFullName and HomeZone are what the user says of themselves; each is empty until
+	// they do.
+	UserFullName, HomeZone string
 	// Taken are the hues others use, as a list.
 	Taken string
 
@@ -153,22 +156,32 @@ type Voice struct {
 	// Outside says that somebody who is not the user ever wrote to the agent, which
 	// it is told of in its main conversation.
 	Outside bool
-	// Others are the other agents that are awake, and Rooms says that there
-	// are any, or that the agent is in some room.
+	// Others are the other agents that are awake, or, in a room, those of them that it
+	// could bring there.
 	Others []rooms.Person
-	Rooms  bool
 	// Spaces are those the agent has.
 	Spaces []spacetools.Place
+	// Works is where the room works, if that was said. Its Space has a name when the
+	// agent has it, too: then its tools begin there.
+	Works rooms.Place
+	// RoomsAt is what the address of a room begins with, before its id.
+	RoomsAt string
 	// Search says that the agent can search the web, and Searchers are the models that
 	// may do it, the one that does by default first, where it can choose one.
 	Search    bool
 	Searchers []string
 	// Beside is what the coding agent in this room is called, if one is there, and
-	// Coders says that the agent can bring one into a room it opens.
-	// KnowsCoding that it can, or is in a room with one.
+	// Coders says that the agent can bring one: into a room of its own, or, when it is
+	// in a room, into that. KnowsCoding says that it can, or can read a room with one.
 	Beside      string
 	Coders      bool
 	KnowsCoding bool
+	// SeesAgentless says that the user lets it read the rooms in which no agent is, and
+	// join them. Otherwise it hears nothing of such rooms.
+	SeesAgentless bool
+	// MeetsOthers and MeetsCoders are whom it could bring into a room that it opens.
+	MeetsOthers bool
+	MeetsCoders bool
 	// Names are what everybody is called, by their id as a person and as a
 	// member of the conversation.
 	Names map[uuid.UUID]string
@@ -193,6 +206,14 @@ func (v Voice) Home() (spacetools.Place, bool) {
 		return spacetools.Place{}, false
 	}
 	return v.Spaces[i], true
+}
+
+// Begins reports whether the agent's tools work in a Space when it names none.
+func (v Voice) Begins(p spacetools.Place) bool {
+	if v.Works.Name != "" {
+		return p.ID == v.Works.Space
+	}
+	return p.Default
 }
 
 // Shows reports whether the agent sees a picture.
@@ -224,6 +245,7 @@ type words struct {
 	Memory                      memory.Result
 	Room                        rooms.Result
 	Line                        rooms.Line
+	RoomLink                    string // to the room that a pass is from
 	Space                       spacetools.Result
 	Command                     events.Command
 	Coding                      Coding
@@ -261,11 +283,20 @@ type words struct {
 	Program events.Program
 	// Rebuilt is the Space that is a new container.
 	Rebuilt events.Rebuilt
-	// Changed is what the user changed about the agent.
-	Changed events.Changed
-	Link    Links
+	// Changed is what the user changed about the agent, Profile what they changed about
+	// themselves, and Versions are what the agent has been.
+	Changed  events.Changed
+	Profile  events.Profile
+	Versions []Version
+	Link     Links
+	// Avatar is what the user changed about its avatar or their own, and Avatars what
+	// it asked for itself.
+	Avatar  events.Avatar
+	Avatars Avatars
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
+	// Terminal is the Space at whose terminal the user is.
+	Terminal events.Terminal
 	// Access is what the user decided on who may talk with it in private. Most is how
 	// often somebody can wake it there, and Present says that the user has the private chat open.
 	Access  events.Access
@@ -276,9 +307,45 @@ type words struct {
 	News   skills.News
 }
 
+// Version is what an agent was from some time on, for it to look back at.
+type Version struct {
+	Number int
+	When   string
+	BySelf bool
+	// Restored is the version it was taken from, if it was.
+	Restored int
+	// Since is what is different by now.
+	Since events.Changed
+	// Began is how the words on who it is began then, where hardly any of them are left.
+	Began string
+}
+
+// Same is whether nothing is different by now.
+func (v Version) Same() bool {
+	return v.Since.To == "" && v.Since.About == "" && v.Since.UserName == nil
+}
+
+// By speaks of who made a version.
+func (w words) By(v Version) words {
+	w.Versions = []Version{v}
+	return w
+}
+
+// Differs speaks of what is different between two versions.
+func (w words) Differs(c events.Changed) words {
+	w.Changed = c
+	return w
+}
+
 // Of speaks of one among the reminders.
 func (w words) Of(r reminders.Reminder) words {
 	w.Reminder.One = r
+	return w
+}
+
+// Opened speaks of where a room was opened.
+func (w words) Opened(from rooms.Origin) words {
+	w.Room.Room.From = from
 	return w
 }
 
@@ -346,6 +413,17 @@ func (v Voice) Space(r spacetools.Result) string {
 // the part of what they said that this is about.
 func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
 
+// Versions tells the agent what it has been, the newest first, and how many there were
+// before those.
+func (v Voice) Versions(all []Version, more int) string {
+	return v.write("self_versions", words{Versions: all, Most: more})
+}
+
+// Restored tells the agent which version it has gone back to.
+func (v Voice) Restored(to Version) string {
+	return v.write("self_restored", words{Versions: []Version{to}})
+}
+
 // Links is what `letterati forward` speaks of: links, or one, or what was wanted and
 // could not be had, and why.
 type Links struct {
@@ -356,6 +434,36 @@ type Links struct {
 
 // Link tells whoever called `letterati forward` what became of it.
 func (v Voice) Link(name string, l Links) string { return v.write(name, words{Link: l}) }
+
+// Avatars is what `letterati self avatar` speaks of: the agent's or the user's, one of
+// them or all, or what was wanted and could not be had, and why.
+type Avatars struct {
+	OfUser bool
+	// One is what is there now, or was wanted; its Version is 0 when there is none.
+	One  AvatarVersion
+	All  []AvatarVersion
+	Bots []AvatarBot
+	// Path is that of a file in the Space.
+	Path, Reason string
+}
+
+// AvatarVersion is one that somebody has had. From is the version it brought back, or 0.
+type AvatarVersion struct {
+	Version, From int
+	BySelf        bool
+}
+
+// AvatarBot is an account of the agent's on a messaging platform. Has says that it was
+// given the newest avatar, and Refused that the platform did not take it, for what it
+// said in Detail, if anything. Otherwise that is still to come. Reviewed says that
+// somebody else may have to allow it before it is seen.
+type AvatarBot struct {
+	Platform, Detail       string
+	Has, Refused, Reviewed bool
+}
+
+// Avatar tells whoever called `letterati self avatar` what became of it.
+func (v Voice) Avatar(name string, a Avatars) string { return v.write(name, words{Avatars: a}) }
 
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
@@ -621,11 +729,29 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
 	}
+	if e.Kind == events.KindAvatar {
+		if err := e.Decode(&w.Avatar); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("avatar", w), Pictures: v.pictures(pictured(w.Avatar))}, nil
+	}
+	if e.Kind == events.KindProfile {
+		if err := e.Decode(&w.Profile); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("profile", w)}, nil
+	}
 	if e.Kind == events.KindForward {
 		if err := e.Decode(&w.Forward); err != nil {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("forward", w)}, nil
+	}
+	if e.Kind == events.KindTerminal {
+		if err := e.Decode(&w.Terminal); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("terminal", w)}, nil
 	}
 	if e.Kind == events.KindAccess {
 		if err := e.Decode(&w.Access); err != nil {
@@ -650,6 +776,13 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
 		w.ReplyTo, w.ReplyBy = line.ReplyTo, line.ReplyBy
+		if e.Kind == events.KindPass && !line.Private {
+			if from := e.Conversation; line.ToMain {
+				w.RoomLink = v.RoomsAt + from.String()
+			} else if from, err = uuid.Parse(line.OtherID); err == nil {
+				w.To, w.RoomLink = rooms.Short(from), v.RoomsAt+from.String()
+			}
+		}
 		name := "happened"
 		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge {
 			name = e.Kind
@@ -787,8 +920,20 @@ func shown(it timeline.Entry) []events.File {
 		var m events.Message
 		_ = it.Event.Decode(&m)
 		return m.Files
+	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindAvatar:
+		var a events.Avatar
+		_ = it.Event.Decode(&a)
+		return pictured(a)
 	}
 	return nil
+}
+
+// pictured is the picture of an avatar, if there is one.
+func pictured(a events.Avatar) []events.File {
+	if a.File == nil {
+		return nil
+	}
+	return []events.File{*a.File}
 }
 
 // Pictures counts the pictures the agent sees in some entries, and their bytes.

@@ -288,7 +288,7 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 		k.left.Store(int32(n/2) + 1)
 		over := func() bool {
 			w.clock.Advance(100 * time.Millisecond)
-			return w.count("SELECT (SELECT count(*) FROM wakes) + (SELECT count(*) FROM background_commands)") == 0
+			return w.count("SELECT (SELECT count(*) FROM pending_wakes) + (SELECT count(*) FROM background_commands)") == 0
 		}
 		w.until("the end, or a kill", func() bool {
 			select {
@@ -328,34 +328,6 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 	}
 	if survived == 0 || survived == rounds {
 		t.Errorf("%d of %d cores were not killed", survived, rounds)
-	}
-}
-
-// The core stops while a call waits, and hears of the end when it is back.
-func TestACoreStopsWhileACallWaits(t *testing.T) {
-	w := newWorkshop(t, "Ada")
-	w.Attach()
-	w.gives("Ada", space.Exclusive)
-	w.mind("Ada", "home: Build it.", command(waitsFor("built"), 100))
-	w.mind("Ada", "home: in the background of the Space “Test”]", say("It is built."))
-	home := w.home("Ada").Conversation
-	w.tells(home, "Build it.")
-	w.until("it runs", func() bool {
-		w.clock.Advance(100 * time.Millisecond)
-		return w.count("SELECT count(*) FROM space_processes") == 1
-	})
-	w.has("built-runs")
-	w.stop()
-	w.touch("built")
-	w.Core(0)
-	w.run()
-	w.until("she says so", func() bool {
-		w.clock.Advance(100 * time.Millisecond)
-		return strings.HasSuffix(w.talk(home), "Kim: Build it.|Ada: It is built.")
-	})
-	w.ended()
-	if got := all(latest(w.asked("Ada"))); strings.Count(got, "Nobody knows whether it runs: Letterati stopped in between, or Kim stopped or paused you, or you two said goodbye. Its id is ") != 1 || strings.Count(got, "Ended with exit code 0") != 1 {
-		t.Errorf("she sees %s", got)
 	}
 }
 

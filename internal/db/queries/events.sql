@@ -1,11 +1,12 @@
 -- name: InsertEvent :one
+-- The user's own zone goes before the one a page or a platform says they are in.
 INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
-VALUES (@request_id, @kind, @conversation_id, @author_id, @payload, @occurred_at, @tz)
+VALUES (@request_id, @kind, @conversation_id, @author_id, @payload, @occurred_at, COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), @tz::text))
 ON CONFLICT (request_id) DO NOTHING
 RETURNING id;
 
 -- name: RewriteEvent :exec
-UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = @tz WHERE request_id = @request_id;
+UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), @tz::text) WHERE request_id = @request_id;
 
 -- name: HasEvent :one
 SELECT EXISTS (SELECT FROM events WHERE request_id = @request_id);
@@ -24,7 +25,7 @@ SELECT COALESCE(max(id), 0)::bigint FROM events;
 -- may talk with it and what it waited for, is for that agent alone, and a coding agent's turn is shown by itself.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'forward', 'goodbye', 'access')
+WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access')
 ORDER BY e.id
 LIMIT @most;
 
@@ -32,7 +33,7 @@ LIMIT @most;
 -- The latest first; before is 0 for the end of the conversation.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'forward', 'goodbye', 'access')
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -75,19 +76,19 @@ WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND e.id = d.e
         WHERE o.event_id = e.id AND o.wakes AND c.process_id <> '' AND c.state->'given' ? split_part(e.request_id, ':', 2))));
 
 -- name: HandleSeenIn :execrows
--- What the agents in a conversation were at is over.
+-- What the agents in a conversation but one were at is over.
 UPDATE deliveries d SET state = 'handled' FROM members m
-WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND m.person_id IS NOT NULL AND d.state = 'seen'
-  AND EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id);
+WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND m.person_id IS NOT NULL AND m.id <> @but AND d.state = 'seen'
+  AND EXISTS (SELECT FROM pending_wakes w WHERE w.member_id = m.id);
 
 -- name: LeaveUnheard :exec
 -- What an agent has not seen by the time that it parts from the user is not handed
--- to it any more, but for what became of itself, its Spaces, its links, its messaging accounts
+-- to it any more, but for what became of itself, the user's profile, the avatars, its Spaces, its links, its messaging accounts
 -- and who may talk with it: that holds when they meet again. What it has seen is over.
 UPDATE deliveries d SET state = CASE d.state WHEN 'seen' THEN 'handled' ELSE 'unheard' END
 FROM events e, members m
 WHERE e.id = d.event_id AND m.id = d.member_id AND m.person_id = @person_id::uuid
-  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'forward', 'access'));
+  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access'));
 
 -- name: CountUnheardPrograms :one
 -- How much programs told an agent that it has not seen, wherever it is.
@@ -106,28 +107,28 @@ WHERE member_id = @member_id AND state = 'pending' AND wakes AND quiet_seconds =
 -- A member wakes for the first of what it has not seen and has to wake for. Whatever it
 -- has seen that is not over yet means that it is awake, or tries again: that is
 -- never put off.
-INSERT INTO wakes (member_id, due_at)
+INSERT INTO pending_wakes (member_id, due_at)
 SELECT d.member_id, min(d.due_at) FROM deliveries d
 WHERE d.member_id = @member_id AND d.state = 'pending' AND d.wakes GROUP BY d.member_id
 ON CONFLICT (member_id) DO UPDATE SET due_at = CASE
-    WHEN EXISTS (SELECT FROM deliveries o WHERE o.member_id = @member_id AND o.state = 'seen') THEN LEAST(wakes.due_at, excluded.due_at)
+    WHEN EXISTS (SELECT FROM deliveries o WHERE o.member_id = @member_id AND o.state = 'seen') THEN LEAST(pending_wakes.due_at, excluded.due_at)
     ELSE excluded.due_at END;
 
 -- name: BringWake :exec
 -- One that comes earlier stays.
-INSERT INTO wakes (member_id, due_at) VALUES (@member_id, @due_at)
-ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(wakes.due_at, excluded.due_at);
+INSERT INTO pending_wakes (member_id, due_at) VALUES (@member_id, @due_at)
+ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(pending_wakes.due_at, excluded.due_at);
 
 -- name: HasWake :one
 -- Whether a member still has something to do: whoever stops it takes that away.
-SELECT EXISTS (SELECT FROM wakes WHERE member_id = @member_id);
+SELECT EXISTS (SELECT FROM pending_wakes WHERE member_id = @member_id);
 
 -- name: ListWakes :many
 -- Every wake begins here, whatever it is for. So this is the one place where
 -- those that are dormant are left out: theirs wait until they are back. One that is
 -- saying goodbye wakes in its main conversation alone.
 SELECT sqlc.embed(w), m.conversation_id
-FROM wakes w
+FROM pending_wakes w
 JOIN members m ON m.id = w.member_id
 JOIN agents a ON a.person_id = m.person_id
 WHERE a.dormant_since IS NULL AND (a.goodbye_at IS NULL OR m.conversation_id = a.main_conversation_id)
@@ -145,25 +146,25 @@ WHERE d.member_id = @member_id AND d.state = 'pending' AND d.wakes
 ORDER BY e.id;
 
 -- name: DelayWake :exec
-UPDATE wakes SET due_at = @due_at WHERE member_id = @member_id;
+UPDATE pending_wakes SET due_at = @due_at WHERE member_id = @member_id;
 
 -- name: HurryWakes :execrows
 -- Agents that failed try again now and not later.
-UPDATE wakes w SET due_at = @now
+UPDATE pending_wakes w SET due_at = @now
 FROM members m
 WHERE m.id = w.member_id AND m.problem IS NOT NULL AND w.due_at > @now;
 
 -- name: HurryWakesOf :exec
 -- The same for one agent, wherever it is.
-UPDATE wakes w SET due_at = @now
+UPDATE pending_wakes w SET due_at = @now
 FROM members m
 WHERE m.id = w.member_id AND m.person_id = @person_id::uuid AND m.problem IS NOT NULL AND w.due_at > @now;
 
 -- name: DropWakesOfAgent :exec
-DELETE FROM wakes w USING members m WHERE m.id = w.member_id AND m.person_id = @person_id::uuid;
+DELETE FROM pending_wakes w USING members m WHERE m.id = w.member_id AND m.person_id = @person_id::uuid;
 
 -- name: DropWake :exec
-DELETE FROM wakes WHERE member_id = @member_id;
+DELETE FROM pending_wakes WHERE member_id = @member_id;
 
 -- name: ListQuiet :many
 -- The agents that rest and have not taken a nap since the user last said
@@ -173,11 +174,11 @@ SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interva
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'forward', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped') ORDER BY e.id DESC LIMIT 1
 ) heard
 WHERE a.nap_minutes IS NOT NULL AND a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
-  AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
+  AND NOT EXISTS (SELECT 1 FROM pending_wakes w WHERE w.member_id = m.id)
   AND NOT EXISTS (SELECT 1 FROM events n WHERE n.request_id = 'nap:' || m.id || ':' || heard.id);

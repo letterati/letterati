@@ -70,7 +70,7 @@ func eventually(t *testing.T, what string, so func() bool) {
 // leaving is how many containers are still to be taken away.
 func (f *fixture) leaving() (n int) {
 	f.T.Helper()
-	if err := f.Pool.QueryRow(f.T.Context(), "SELECT count(*) FROM leaving_containers").Scan(&n); err != nil {
+	if err := f.Pool.QueryRow(f.T.Context(), "SELECT count(*) FROM container_cleanups").Scan(&n); err != nil {
 		f.T.Fatal(err)
 	}
 	return n

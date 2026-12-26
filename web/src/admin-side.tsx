@@ -1,10 +1,12 @@
 import { Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowLeft, Box, HardDrive, Info, Plug } from "lucide-react"
+import { ArrowLeft, Bell, Box, HardDrive, Info, Plug } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { isParted, useAgents } from "@/lib/agents"
+import { useUnseen } from "@/lib/notices"
+import { portraitOf } from "@/lib/portrait"
 import { m } from "@/paraglide/messages"
 import { Away } from "@/pausing"
 import { SideOf } from "@/side"
@@ -14,6 +16,7 @@ const shared = [
   { to: "/admin/providers", icon: Plug, name: m.providers_title },
   { to: "/admin/models", icon: Box, name: m.models_title },
   { to: "/admin/spaces", icon: HardDrive, name: m.spaces_title },
+  { to: "/admin/notices", icon: Bell, name: m.notices_title },
   { to: "/admin/core", icon: Info, name: m.core_title },
 ] as const
 
@@ -42,7 +45,7 @@ export function AdminSide() {
                 params={{ agentId: agent.id }}
                 className={row}
               >
-                <Seal name={agent.name} hue={agent.hue} size={24} />
+                <Seal {...portraitOf(agent)} size={24} />
                 <span className="min-w-0 flex-1 truncate">{agent.name}</span>
                 <Away agent={agent} />
               </Link>
@@ -56,6 +59,7 @@ export function AdminSide() {
                 <Icon className="size-4.25" />
               </span>
               <span className="truncate">{name()}</span>
+              {to === "/admin/notices" && <Unseen />}
             </Link>
           ))}
         </Group>
@@ -63,6 +67,15 @@ export function AdminSide() {
     </SideOf>
   )
 }
+
+/** That there are notices the user has not seen, and no more: each of them stands on the
+ * page. */
+const Unseen = () =>
+  useUnseen() && (
+    <span className="mr-1 ml-auto size-2 shrink-0 rounded-full bg-primary">
+      <span className="sr-only">{m.notices_unseen()}</span>
+    </span>
+  )
 
 const Group = ({ title, children }: { title: string; children: ReactNode }) => (
   <section aria-label={title} className="grid grid-cols-[minmax(0,1fr)] gap-px">

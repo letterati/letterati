@@ -27,7 +27,8 @@ func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
 		Language: a.Language, UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
-		Unread: int32(a.Unread), //nolint:gosec // counted in 32 bits
+		Unread:             int32(a.Unread), //nolint:gosec // counted in 32 bits
+		SeesAgentlessRooms: a.SeesAgentless,
 	}
 	if list, is := own[models.Chat]; is {
 		out.Chat = modelList(list)
@@ -37,6 +38,9 @@ func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1
 	}
 	if list, is := own[models.Outside]; is {
 		out.Outside = modelList(list)
+	}
+	if a.Avatar != uuid.Nil {
+		out.AvatarFileId = a.Avatar.String()
 	}
 	if a.Hue != nil {
 		hue := int32(*a.Hue) //nolint:gosec // 0 to 359
@@ -113,6 +117,59 @@ func (s *agentService) Change(ctx context.Context, req *connect.Request[letterat
 	return connect.NewResponse(&letterativ1.ChangeResponse{}), nil
 }
 
+func (s *agentService) CompareVersion(ctx context.Context, req *connect.Request[letterativ1.CompareVersionRequest]) (*connect.Response[letterativ1.CompareVersionResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	all, err := s.Agents.Versions(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(all, func(v agents.Version) bool { return v.Version == int(req.Msg.GetVersion()) })
+	if i < 0 {
+		return nil, agentError(agents.ErrNoVersion)
+	}
+	res := &letterativ1.CompareVersionResponse{}
+	for _, p := range agents.Pieces(all[i].About, all[0].About) {
+		one := &letterativ1.TextPiece{Text: p.Text}
+		if p.Gone {
+			one.Kind = letterativ1.TextPiece_KIND_REMOVED
+		} else if p.New {
+			one.Kind = letterativ1.TextPiece_KIND_ADDED
+		}
+		res.About = append(res.About, one)
+	}
+	return connect.NewResponse(res), nil
+}
+
+func (s *agentService) RestoreVersion(ctx context.Context, req *connect.Request[letterativ1.RestoreVersionRequest]) (*connect.Response[letterativ1.RestoreVersionResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.Restore(ctx, id, int(req.Msg.GetVersion()), int(req.Msg.GetCurrentVersion())); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.RestoreVersionResponse{}), nil
+}
+
+func (s *agentService) SetHue(ctx context.Context, req *connect.Request[letterativ1.SetHueRequest]) (*connect.Response[letterativ1.SetHueResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	var hue *int
+	if req.Msg.Hue != nil {
+		one := int(req.Msg.GetHue())
+		hue = &one
+	}
+	if err := s.Agents.Recolour(ctx, id, hue); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.SetHueResponse{}), nil
+}
+
 func (s *agentService) Pause(ctx context.Context, req *connect.Request[letterativ1.PauseRequest]) (*connect.Response[letterativ1.PauseResponse], error) {
 	id, err := uuid.Parse(req.Msg.GetAgentId())
 	if err != nil {
@@ -169,7 +226,7 @@ func (s *agentService) ListVersions(ctx context.Context, req *connect.Request[le
 	res := &letterativ1.ListVersionsResponse{}
 	for _, v := range all {
 		res.Versions = append(res.Versions, &letterativ1.AgentVersion{
-			Version: int32(v.Version), Name: v.Name, About: v.About, UserName: v.UserName, BySelf: v.BySelf, At: timestamppb.New(v.At), //nolint:gosec // stored in 32 bits
+			Version: int32(v.Version), Name: v.Name, About: v.About, UserName: v.UserName, BySelf: v.BySelf, At: timestamppb.New(v.At), RestoredVersion: int32(v.Restored), //nolint:gosec // stored in 32 bits
 		})
 	}
 	return connect.NewResponse(res), nil
@@ -180,6 +237,17 @@ func target(m *letterativ1.ChosenModel) *llm.Target {
 		return nil
 	}
 	return &llm.Target{Provider: m.GetProvider(), Model: m.GetModel(), Effort: m.GetEffort()}
+}
+
+func (s *agentService) SetSeesAgentlessRooms(ctx context.Context, req *connect.Request[letterativ1.SetSeesAgentlessRoomsRequest]) (*connect.Response[letterativ1.SetSeesAgentlessRoomsResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.SetSeesAgentless(ctx, id, req.Msg.GetSees()); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.SetSeesAgentlessRoomsResponse{}), nil
 }
 
 func (s *agentService) SetLanguage(ctx context.Context, req *connect.Request[letterativ1.SetLanguageRequest]) (*connect.Response[letterativ1.SetLanguageResponse], error) {
@@ -206,10 +274,12 @@ func agentError(err error) error {
 		return connect.NewError(connect.CodeAborted, err)
 	case errors.Is(err, agents.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, agents.ErrReserved):
+	case errors.Is(err, agents.ErrReserved), errors.Is(err, agents.ErrRed):
 		return connect.NewError(connect.CodeOutOfRange, err)
 	case errors.Is(err, agents.ErrTaken):
 		return connect.NewError(connect.CodeAlreadyExists, err)
+	case errors.Is(err, agents.ErrNoVersion):
+		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, agents.ErrExists), errors.Is(err, agents.ErrNobody):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
@@ -417,7 +487,11 @@ func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.W
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)
-		out.Body = &letterativ1.Event_Pass{Pass: &letterativ1.Pass{Text: p.Text, ToMain: p.ToMain}}
+		pass := &letterativ1.Pass{Text: p.Text, ToMain: p.ToMain, Out: p.Out}
+		if p.Other != nil {
+			pass.Other = &letterativ1.Pass_Room{Id: p.Other.ID.String(), Topic: p.Other.Topic}
+		}
+		out.Body = &letterativ1.Event_Pass{Pass: pass}
 	case events.KindJoined, events.KindRemoved:
 		var m events.Member
 		err = e.Decode(&m)

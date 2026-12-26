@@ -150,7 +150,7 @@ type state struct {
 	refused []Refused
 }
 
-func decode(row dbq.SkillState) (state, error) {
+func decode(row dbq.SkillSync) (state, error) {
 	var st state
 	if err := json.Unmarshal(row.Machine, &st.machine); err != nil {
 		return st, fmt.Errorf("the machine of the skills of %s: %w", row.AgentID, err)
@@ -162,7 +162,7 @@ func decode(row dbq.SkillState) (state, error) {
 }
 
 func read(ctx context.Context, db dbq.DBTX, agent uuid.UUID) (state, error) {
-	row, err := dbq.New(db).GetSkillState(ctx, agent)
+	row, err := dbq.New(db).GetSkillSync(ctx, agent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return state{}, nil
 	}

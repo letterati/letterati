@@ -259,7 +259,7 @@ func TestNamesAndHandlesAreTaken(t *testing.T) {
 	want("another way to write it", s.Change(ctx, old, agents.Self{Name: "Bea", About: "Dry wit."}, nil, 2), agents.ErrTaken)
 
 	// She is told, does not wake, and hears of her programs where she has any.
-	exec("DELETE FROM wakes")
+	exec("DELETE FROM pending_wakes")
 	exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, 'Laptop', 'ssh', '{}', '', $2)", old, clk.Now())
 	exec("INSERT INTO space_grants (space_id, agent_id, mode, note, main, created_at) VALUES ($1, $2, 'authorized', '', false, $3)", old, bea, clk.Now())
 	want("another handle", handle(bea, "beatrix"), nil)
@@ -290,7 +290,7 @@ func TestNamesAndHandlesAreTaken(t *testing.T) {
 		t.Errorf("Bea is told %q %v", got, err)
 	}
 	var wakes int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM wakes").Scan(&wakes); err != nil || wakes != 0 {
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pending_wakes").Scan(&wakes); err != nil || wakes != 0 {
 		t.Errorf("%d wakes, %v", wakes, err)
 	}
 }
@@ -390,7 +390,7 @@ func TestPausingAnAgent(t *testing.T) {
 	}
 	exec("UPDATE agents SET awake_at = $1", clk.Now())
 	exec(`UPDATE members SET problem = '{"kind":"limit"}' WHERE person_id = $1`, id)
-	exec("UPDATE wakes SET due_at = $1", clk.Now().Add(time.Hour))
+	exec("UPDATE pending_wakes SET due_at = $1", clk.Now().Add(time.Hour))
 	if a := list(t, s)[0]; a.Problem == nil {
 		t.Fatalf("it has no problem: %+v", a)
 	}
@@ -427,7 +427,7 @@ func TestPausingAnAgent(t *testing.T) {
 	}
 	// What was in its way does not keep it waiting.
 	var due time.Time
-	if err := pool.QueryRow(ctx, "SELECT max(due_at) FROM wakes").Scan(&due); err != nil || due.After(clk.Now()) {
+	if err := pool.QueryRow(ctx, "SELECT max(due_at) FROM pending_wakes").Scan(&due); err != nil || due.After(clk.Now()) {
 		t.Errorf("it wakes at %s, %v", due, err)
 	}
 }

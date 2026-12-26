@@ -626,7 +626,7 @@ func TestDeletedForGood(t *testing.T) {
 		})
 		eventually(f.T, "nothing is left to delete", func() bool {
 			f.Moving.Advance(time.Second)
-			return f.count("SELECT count(*) FROM leaving_workspaces") == 0
+			return f.count("SELECT count(*) FROM workspace_cleanups") == 0
 		})
 	}
 	kept := func(f *fixture) {
@@ -660,6 +660,10 @@ func TestDeletedForGood(t *testing.T) {
 			_, err := f.Delete(f.T.Context(), f.ID)
 			f.do("delete it", err)
 			kept(f)
+			eventually(f.T, "the user can read of it", func() bool {
+				f.Moving.Advance(time.Second)
+				return f.count("SELECT count(*) FROM notices WHERE kind = 'machine' AND space_id = $1 AND details @> '{\"what\": \"deleting\", \"error\": \"api_key\"}' AND details->>'workspace' <> ''", f.ID) == 1
+			})
 			f.do("enter another", f.SetAccount(f.T.Context(), f.Cloud.AddKey(spacetest.Organisation)))
 		},
 		"the key is another organisation's": func(f *fixture) {
@@ -721,11 +725,11 @@ func TestGivenUp(t *testing.T) {
 	if a, err := f.Account(ctx); err != nil || a.Spaces != 0 || a.Leaving != 1 {
 		t.Fatalf("the account has %+v, %v", a, err)
 	}
-	if err := f.RemoveAccount(ctx, 0); !errors.Is(err, space.ErrAccountInUse) || f.count("SELECT count(*) FROM leaving_workspaces") != 1 {
+	if err := f.RemoveAccount(ctx, 0); !errors.Is(err, space.ErrAccountInUse) || f.count("SELECT count(*) FROM workspace_cleanups") != 1 {
 		t.Errorf("without a word it goes: %v", err)
 	}
 	f.do("give it up", f.RemoveAccount(ctx, 1))
-	if a, err := f.Account(ctx); err != nil || !a.Since.IsZero() || f.count("SELECT count(*) FROM leaving_workspaces") != 0 {
+	if a, err := f.Account(ctx); err != nil || !a.Since.IsZero() || f.count("SELECT count(*) FROM workspace_cleanups") != 0 {
 		t.Errorf("then there is %+v, %v", a, err)
 	}
 	if first, err := f.FirstInCloud(ctx); err != nil || first {
@@ -958,7 +962,7 @@ func TestAMachineRestsWithItsAgent(t *testing.T) {
 	f.do("take it back", f.Revoke(ctx, f.ID, f.Agent))
 	f.Core(0)
 	f.sleeps()
-	if n := f.count("SELECT count(*) FROM space_processes WHERE process_id = $1", p.ID); n != 0 || f.machine().Runs != runs {
+	if n := f.count("SELECT count(*) FROM space_commands WHERE process_id = $1", p.ID); n != 0 || f.machine().Runs != runs {
 		t.Errorf("%d rows are left of the command, and it was started %d times", n, f.machine().Runs-runs)
 	}
 }
@@ -997,6 +1001,6 @@ func TestTheFirstMachine(t *testing.T) {
 	in(func(tx pgx.Tx) error { return f.TakeOwn(ctx, tx, f.Agent) })
 	eventually(t, "it is deleted there", func() bool {
 		f.Moving.Advance(time.Second)
-		return len(f.Cloud.All()) == 0 && f.count("SELECT count(*) FROM leaving_workspaces") == 0
+		return len(f.Cloud.All()) == 0 && f.count("SELECT count(*) FROM workspace_cleanups") == 0
 	})
 }

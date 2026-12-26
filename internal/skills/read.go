@@ -151,7 +151,7 @@ func (s *Store) All(ctx context.Context, agent uuid.UUID) (All, error) {
 		return All{}, fmt.Errorf("read the skills of %s: %w", agent, err)
 	}
 	out := All{Skills: versions(rows)}
-	row, err := q.GetSkillState(ctx, agent)
+	row, err := q.GetSkillSync(ctx, agent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, nil
 	}

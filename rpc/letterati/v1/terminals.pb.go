@@ -88,11 +88,14 @@ func (TerminalState) EnumDescriptor() ([]byte, []int) {
 	return file_letterati_v1_terminals_proto_rawDescGZIP(), []int{0}
 }
 
-// TerminalPlace is what terminals belong to.
+// TerminalPlace is what terminals belong to: one of these.
 type TerminalPlace struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// A room that has a place. They are there, with a coding agent in the room or without.
-	RoomId        string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	RoomId string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	// A Space, whichever agent has it. It has one terminal of its own. An agent that has
+	// the Space to itself is told when the user opens it, or comes back after half an hour.
+	SpaceId       string `protobuf:"bytes,2,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -130,6 +133,13 @@ func (*TerminalPlace) Descriptor() ([]byte, []int) {
 func (x *TerminalPlace) GetRoomId() string {
 	if x != nil {
 		return x.RoomId
+	}
+	return ""
+}
+
+func (x *TerminalPlace) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
 	}
 	return ""
 }
@@ -248,8 +258,12 @@ func (x *ListTerminalsRequest) GetPlace() *TerminalPlace {
 }
 
 type ListTerminalsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Terminals     []*Terminal            `protobuf:"bytes,1,rep,name=terminals,proto3" json:"terminals,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Terminals []*Terminal            `protobuf:"bytes,1,rep,name=terminals,proto3" json:"terminals,omitempty"`
+	// Of the place of a Space, what it is called, and whether its machine is stopped until
+	// somebody uses it.
+	Space         string `protobuf:"bytes,2,opt,name=space,proto3" json:"space,omitempty"`
+	Stopped       bool   `protobuf:"varint,3,opt,name=stopped,proto3" json:"stopped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -291,12 +305,27 @@ func (x *ListTerminalsResponse) GetTerminals() []*Terminal {
 	return nil
 }
 
+func (x *ListTerminalsResponse) GetSpace() string {
+	if x != nil {
+		return x.Space
+	}
+	return ""
+}
+
+func (x *ListTerminalsResponse) GetStopped() bool {
+	if x != nil {
+		return x.Stopped
+	}
+	return false
+}
+
 type OpenTerminalRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Place   *TerminalPlace         `protobuf:"bytes,1,opt,name=place,proto3" json:"place,omitempty"`
 	Columns uint32                 `protobuf:"varint,2,opt,name=columns,proto3" json:"columns,omitempty"`
 	Rows    uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
-	// Where it begins; without one, in the worktree that the coding agent worked in last.
+	// Where it begins; without one, in the worktree that the coding agent worked in
+	// last. That of a Space always begins in the home directory.
 	Directory     []byte `protobuf:"bytes,4,opt,name=directory,proto3" json:"directory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -520,7 +549,9 @@ type FollowTerminalRequest struct {
 	// Take it over from another page that uses it.
 	Take bool `protobuf:"varint,6,opt,name=take,proto3" json:"take,omitempty"`
 	// Where the output that the page has ends.
-	Offset        int64 `protobuf:"varint,7,opt,name=offset,proto3" json:"offset,omitempty"`
+	Offset int64 `protobuf:"varint,7,opt,name=offset,proto3" json:"offset,omitempty"`
+	// The user came here just now, as against a page that is loaded anew or connects again.
+	Entered       bool `protobuf:"varint,8,opt,name=entered,proto3" json:"entered,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -602,6 +633,13 @@ func (x *FollowTerminalRequest) GetOffset() int64 {
 		return x.Offset
 	}
 	return 0
+}
+
+func (x *FollowTerminalRequest) GetEntered() bool {
+	if x != nil {
+		return x.Entered
+	}
+	return false
 }
 
 type FollowTerminalResponse struct {
@@ -1271,18 +1309,21 @@ var File_letterati_v1_terminals_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_terminals_proto_rawDesc = "" +
 	"\n" +
-	"\x1cletterati/v1/terminals.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"(\n" +
+	"\x1cletterati/v1/terminals.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"C\n" +
 	"\rTerminalPlace\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\"\xa4\x01\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x19\n" +
+	"\bspace_id\x18\x02 \x01(\tR\aspaceId\"\xa4\x01\n" +
 	"\bTerminal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x121\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1b.letterati.v1.TerminalStateR\x05state\x12\x1c\n" +
 	"\tdirectory\x18\x03 \x01(\fR\tdirectory\x127\n" +
 	"\topened_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bopenedAt\"I\n" +
 	"\x14ListTerminalsRequest\x121\n" +
-	"\x05place\x18\x01 \x01(\v2\x1b.letterati.v1.TerminalPlaceR\x05place\"M\n" +
+	"\x05place\x18\x01 \x01(\v2\x1b.letterati.v1.TerminalPlaceR\x05place\"}\n" +
 	"\x15ListTerminalsResponse\x124\n" +
-	"\tterminals\x18\x01 \x03(\v2\x16.letterati.v1.TerminalR\tterminals\"\x94\x01\n" +
+	"\tterminals\x18\x01 \x03(\v2\x16.letterati.v1.TerminalR\tterminals\x12\x14\n" +
+	"\x05space\x18\x02 \x01(\tR\x05space\x12\x18\n" +
+	"\astopped\x18\x03 \x01(\bR\astopped\"\x94\x01\n" +
 	"\x13OpenTerminalRequest\x121\n" +
 	"\x05place\x18\x01 \x01(\v2\x1b.letterati.v1.TerminalPlaceR\x05place\x12\x18\n" +
 	"\acolumns\x18\x02 \x01(\rR\acolumns\x12\x12\n" +
@@ -1295,7 +1336,7 @@ const file_letterati_v1_terminals_proto_rawDesc = "" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x18\n" +
 	"\acolumns\x18\x03 \x01(\rR\acolumns\x12\x12\n" +
 	"\x04rows\x18\x04 \x01(\rR\x04rows\"\x19\n" +
-	"\x17RestartTerminalResponse\"\xc8\x01\n" +
+	"\x17RestartTerminalResponse\"\xe2\x01\n" +
 	"\x15FollowTerminalRequest\x121\n" +
 	"\x05place\x18\x01 \x01(\v2\x1b.letterati.v1.TerminalPlaceR\x05place\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
@@ -1303,7 +1344,8 @@ const file_letterati_v1_terminals_proto_rawDesc = "" +
 	"\x06stream\x18\x04 \x01(\tR\x06stream\x12\x14\n" +
 	"\x05count\x18\x05 \x01(\x03R\x05count\x12\x12\n" +
 	"\x04take\x18\x06 \x01(\bR\x04take\x12\x16\n" +
-	"\x06offset\x18\a \x01(\x03R\x06offset\"\xe4\x01\n" +
+	"\x06offset\x18\a \x01(\x03R\x06offset\x12\x18\n" +
+	"\aentered\x18\b \x01(\bR\aentered\"\xe4\x01\n" +
 	"\x16FollowTerminalResponse\x126\n" +
 	"\x06output\x18\x01 \x01(\v2\x1c.letterati.v1.TerminalOutputH\x00R\x06output\x12\x1d\n" +
 	"\tcaught_up\x18\x02 \x01(\bH\x00R\bcaughtUp\x12\x17\n" +

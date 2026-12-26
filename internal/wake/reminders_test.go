@@ -63,7 +63,7 @@ func (h *house) at(when string) {
 	})
 	h.until("rest", func() bool {
 		rows, err := dbq.New(h.pool).ListWakes(context.Background())
-		return err == nil && !slices.ContainsFunc(rows, func(r dbq.ListWakesRow) bool { return !r.Wake.DueAt.After(h.clock.Now()) })
+		return err == nil && !slices.ContainsFunc(rows, func(r dbq.ListWakesRow) bool { return !r.PendingWake.DueAt.After(h.clock.Now()) })
 	})
 }
 

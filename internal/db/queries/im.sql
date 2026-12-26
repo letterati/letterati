@@ -19,7 +19,7 @@ INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credenti
 VALUES (@id, @agent_id, @platform, @account, @name, @handle, @credential, @now);
 
 -- name: RenewIMAccount :exec
-UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '', name_problem = NULL WHERE id = @id;
+UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '', name_problem = NULL, avatar_problem = NULL WHERE id = @id;
 
 -- name: DeleteIMAccount :exec
 DELETE FROM im_accounts WHERE id = @id;
@@ -57,16 +57,31 @@ UPDATE im_accounts SET name = @name, name_problem = NULL WHERE id = @id AND cred
 UPDATE im_accounts SET name_problem = @problem::text
 WHERE id = @id AND credential = @credential AND name_problem IS DISTINCT FROM @problem::text;
 
--- name: AddIMLink :exec
+-- name: IMAccountAvatar :one
+-- The avatar an account was given last, and the one it is to have, which is none while
+-- its agent has none.
+SELECT i.avatar_file_id AS given, i.avatar_problem, v.file_id AS agent
+FROM im_accounts i
+LEFT JOIN avatars v ON v.person_id = i.agent_id AND v.version = (SELECT max(l.version) FROM avatars l WHERE l.person_id = i.agent_id)
+WHERE i.id = @id;
+
+-- name: SetIMAvatar :execrows
+UPDATE im_accounts SET avatar_file_id = @avatar_file_id, avatar_problem = NULL WHERE id = @id AND credential = @credential;
+
+-- name: SetIMAvatarProblem :execrows
+UPDATE im_accounts SET avatar_problem = @problem::text
+WHERE id = @id AND credential = @credential AND avatar_problem IS DISTINCT FROM @problem::text;
+
+-- name: AddIMPairingLink :exec
 -- The ones before it do not work any more.
-WITH old AS (UPDATE im_links SET expires_at = @now WHERE account_id = @account_id AND used_at IS NULL AND expires_at > @now)
-INSERT INTO im_links (secret_hash, account_id, expires_at) VALUES (@secret_hash, @account_id, @expires_at);
+WITH old AS (UPDATE im_pairing_links SET expires_at = @now WHERE account_id = @account_id AND used_at IS NULL AND expires_at > @now)
+INSERT INTO im_pairing_links (secret_hash, account_id, expires_at) VALUES (@secret_hash, @account_id, @expires_at);
 
--- name: GetIMLink :one
-SELECT * FROM im_links WHERE secret_hash = @secret_hash AND account_id = @account_id;
+-- name: GetIMPairingLink :one
+SELECT * FROM im_pairing_links WHERE secret_hash = @secret_hash AND account_id = @account_id;
 
--- name: UseIMLink :exec
-UPDATE im_links SET used_at = @now::timestamptz WHERE secret_hash = @secret_hash;
+-- name: UseIMPairingLink :exec
+UPDATE im_pairing_links SET used_at = @now::timestamptz WHERE secret_hash = @secret_hash;
 
 -- name: UserSpokeFrom :one
 -- Where the latest came from that the user said, among what an agent has seen in

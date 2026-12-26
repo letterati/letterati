@@ -40,6 +40,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/speech"
@@ -70,6 +71,10 @@ type Adapter interface {
 	// it is asked again. With a Detail the user is told that it has not worked so far,
 	// also when it is NotNow.
 	Rename(ctx context.Context, c Connection, name string) Answer
+	// SetAvatar gives the account another picture, a square JPEG, and answers as Rename
+	// does. It cannot tell which one the account has, so it is only called for one that
+	// the platform was not given yet, or of which nobody knows whether it was.
+	SetAvatar(ctx context.Context, c Connection, picture Upload) Answer
 }
 
 // Take is given what came, in order, and what Connection.Cursor is to be from
@@ -305,6 +310,8 @@ type Options struct {
 	Speech *speech.Service
 	// Presence knows whether the user is at the web.
 	Presence *presence.Service
+	// Notices are told of what did not get here; nil when nobody keeps any.
+	Notices *notices.Box
 	// Adapters are those there are, by the platform's name in the database.
 	Adapters map[string]Adapter
 }

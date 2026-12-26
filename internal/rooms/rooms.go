@@ -139,14 +139,14 @@ func pick(people []Person, want func(Person) bool) []Person {
 // open makes a room with somebody in it, where the user speaks to one of them at
 // first, by their own id; Nil leaves that to who comes first. It reports false when
 // there is a room with that id already.
-func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, topic string, people []Person, to uuid.UUID, now time.Time) (place, bool, error) {
-	if n, err := dbq.New(tx).OpenRoom(ctx, dbq.OpenRoomParams{ID: id, Topic: topic, Now: now}); err != nil || n == 0 {
+func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, topic string, from *uuid.UUID, people []Person, to uuid.UUID, now time.Time) (place, bool, error) {
+	if n, err := dbq.New(tx).OpenRoom(ctx, dbq.OpenRoomParams{ID: id, Topic: topic, Now: now, OpenedFrom: from}); err != nil || n == 0 {
 		return place{}, false, err
 	}
 	if !mayMeet(people) {
 		return place{}, false, ErrNobody
 	}
-	p := place{Conversation: dbq.Conversation{ID: id, Topic: topic, CreatedAt: now}}
+	p := place{Conversation: dbq.Conversation{ID: id, Topic: topic, CreatedAt: now, OpenedFrom: from}}
 	for _, one := range people {
 		if _, err := p.bring(ctx, tx, one, now); err != nil {
 			return place{}, false, err
@@ -331,6 +331,9 @@ type words struct {
 // it, together with the rest (internal/codingagent).
 func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 	there, wait := p.agents(), time.Duration(0)
+	if p.ArchivedAt != nil && !w.byUser {
+		w.all, w.to = false, nil // it wakes nobody any more, and is there to be read
+	}
 	q := dbq.New(tx)
 	if err := q.PutOffAwaits(ctx, dbq.PutOffAwaitsParams{ConversationID: p.ID, By: w.by, Now: w.at}); err != nil {
 		return fmt.Errorf("put off who waits for quiet: %w", err)
@@ -412,7 +415,7 @@ func slowness(ctx context.Context, tx pgx.Tx, room uuid.UUID, event int64) (time
 // spread records what happened in a conversation and tells the agents there, but
 // for some of them. It is no reason to wake.
 func (p place) spread(ctx context.Context, tx pgx.Tx, kind string, payload any, by uuid.UUID, now time.Time, but ...uuid.UUID) (int64, error) {
-	zone, err := dbq.New(tx).LastZone(ctx)
+	zone, err := dbq.New(tx).UserZone(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -539,7 +542,7 @@ func Part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, ended events.Ended, n
 			err = p.part(ctx, tx, p.of(agent), now)
 		} else {
 			ended.Archived = append(ended.Archived, p.Topic)
-			if _, err = p.quiet(ctx, tx, true, now); err == nil {
+			if _, err = p.quiet(ctx, tx, true, uuid.Nil, now); err == nil {
 				err = archive(ctx, tx, p.ID, now)
 			}
 		}
@@ -636,10 +639,29 @@ func Changed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, c e
 	})
 }
 
+// AvatarChanged tells an agent that the user has changed its avatar or their own, as
+// About does. change is like no other.
+func AvatarChanged(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, a events.Avatar, now time.Time) error {
+	return note(ctx, tx, agent, events.New{RequestID: "avatar:" + agent.String() + ":" + change, Kind: events.KindAvatar, Payload: a, At: now})
+}
+
+// ToldOfUser tells an agent what the user has changed about themselves, as Changed does.
+func ToldOfUser(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, p events.Profile, now time.Time) error {
+	return note(ctx, tx, agent, events.New{
+		RequestID: "profile:" + agent.String() + ":" + change, Kind: events.KindProfile, Payload: p, At: now,
+	})
+}
+
 // Forwarded tells an agent what the user has done about its port forwards, as About
 // does.
 func Forwarded(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, f events.Forward, now time.Time) error {
 	return note(ctx, tx, agent, events.New{RequestID: "forward:" + request, Kind: events.KindForward, Payload: f, At: now})
+}
+
+// AtTerminal tells an agent that the user is at the terminal of a Space of its own, as
+// About does.
+func AtTerminal(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request, space string, now time.Time) error {
+	return note(ctx, tx, agent, events.New{RequestID: "terminal:" + request, Kind: events.KindTerminal, Payload: events.Terminal{Space: space}, At: now})
 }
 
 func note(ctx context.Context, tx pgx.Tx, agent uuid.UUID, n events.New) error {
@@ -683,7 +705,7 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, on string, now time
 	}
 	n := what(was.Person.ID, room)
 	n.Conversation, n.Author = p.ID, member
-	if n.TZ, err = q.LastZone(ctx); err != nil {
+	if n.TZ, err = q.UserZone(ctx); err != nil {
 		return err
 	}
 	id, fresh, err := events.Record(ctx, tx, n)
@@ -776,9 +798,10 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error
 
 // Standing is how a member stands in its conversation.
 type Standing struct {
-	// Out means that it is not there, or that the room is archived. Dormant is
-	// apart from that: an agent that is wakes nowhere, or, while it is saying
-	// goodbye, not there.
+	// Out means that it is not there. That the room is archived is no part of it:
+	// whatever that ended has no wake any more, and an agent that archived the room it
+	// is in goes on. Dormant is apart from that: an agent that is wakes nowhere, or,
+	// while it is saying goodbye, not there.
 	Out, Dormant bool
 	// Halted is the last event that ended whatever it was doing there; 0 when
 	// none did. What it thought of before that has no effect any more. Paused
@@ -795,7 +818,7 @@ func Stand(ctx context.Context, q dbq.DBTX, members ...uuid.UUID) (map[uuid.UUID
 	}
 	out := make(map[uuid.UUID]Standing, len(rows))
 	for _, r := range rows {
-		out[r.ID] = Standing{Out: !r.Present || r.Archived, Dormant: r.Dormant, Halted: r.Halted, Paused: r.Paused}
+		out[r.ID] = Standing{Out: !r.Present, Dormant: r.Dormant, Halted: r.Halted, Paused: r.Paused}
 	}
 	return out, nil
 }
@@ -810,9 +833,6 @@ type Person struct {
 	// agent can be called by; it may be empty.
 	Name, Handle string
 	About        string
-	// Directory is where a coding agent works, and Space where that is, if the
-	// one that asks has it too. Only Call.Here says so.
-	Directory, Space string
 	// Dormant means that the user has paused the agent or said goodbye to it, and
 	// Parted that it was the second: it hears nothing, and nobody can bring it
 	// anywhere. What is said to one that is paused waits for it.

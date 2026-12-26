@@ -50,10 +50,58 @@ func Antigravity() Driver {
 			}
 			return conversation
 		},
-		Idle:   "/usage",
+		Idle: "/usage",
+		Stays: func(input json.RawMessage) bool {
+			var in struct {
+				Stays bool `json:"IsDaemon"`
+			}
+			return understood(input, &in) && in.Stays
+		},
+		End:    agyEnd,
 		Stands: agyStands,
 	}}
 }
+
+// agyEnd ends the processes of a command. Antigravity itself has a way to do that for
+// its model only; but it runs each command with a variable that names the tool call,
+// and what the command starts belongs to it even if it has cleaned its environment.
+// All of them are asked at once, for a shell goes on with what follows what has ended.
+// What does not end when asked to is killed.
+func agyEnd(call string) string {
+	if conversation, own, below := strings.Cut(call, ":"); below && conversation != "" {
+		call = own
+	}
+	if !agyCall.MatchString(call) {
+		return ""
+	}
+	return strings.Replace(agyKill, "CALL", call, 1)
+}
+
+var agyCall = regexp.MustCompile(`^[\w.-]{4,200}$`)
+
+const agyKill = `all() {
+	found=
+	for p in /proc/[0-9]*; do
+		{ tr '\0' '\n' <"$p/environ" | grep '^ANTIGRAVITY_SOURCE_METADATA=' | grep -qF '"CALL"'; } 2>/dev/null && found="$found ${p#/proc/}"
+	done
+	more=$found
+	while [ -n "$more" ]; do
+		more=
+		for p in /proc/[0-9]*; do
+			id=${p#/proc/} by=$(sed 's/^.*) . //; s/ .*//' "$p/stat" 2>/dev/null)
+			case " $found " in *" $id "*) continue ;; esac
+			case " $found " in *" ${by:-none} "*) more=1 found="$found $id" ;; esac
+		done
+	done
+}
+all
+[ -z "$found" ] || kill $found
+for i in 1 2 3 4 5; do
+	sleep 1
+	all
+	[ -n "$found" ] || exit 0
+done
+kill -9 $found`
 
 // agySignedIn exits with 0 when it is signed in, and leaves the environment in
 // which it is. In what it takes for a session over SSH it looks for that in a

@@ -17,6 +17,7 @@ import { useComers } from "@/joining"
 import { wasLeft } from "@/lib/archived"
 import { personOf } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
+import { portraitOf } from "@/lib/portrait"
 import { speakTo } from "@/lib/rooms"
 import { nudge, say } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
@@ -123,6 +124,7 @@ export function RoomTalk({
         place={working?.workingIn}
         searching={working?.searching}
         room
+        pair={people.length === 1}
         told
         nudge={nudging}
         head={
@@ -194,11 +196,11 @@ export function Faces({ of, className }: { of: Person[]; className?: string }) {
   const [one, two] = of
   if (!one)
     return <MessageCircle className={cn("size-6 p-0.75 text-muted-foreground", className)} />
-  if (!two) return <Seal {...one} size={24} className={className} />
+  if (!two) return <Seal {...portraitOf(one)} size={24} className={className} />
   return (
     <span className={cn("relative block size-6 shrink-0", className)}>
-      <Seal {...one} size={17} className="absolute! top-0 left-0" />
-      <Seal {...two} size={17} className="absolute! right-0 bottom-0" />
+      <Seal {...portraitOf(one)} size={17} className="absolute! top-0 left-0" />
+      <Seal {...portraitOf(two)} size={17} className="absolute! right-0 bottom-0" />
     </span>
   )
 }

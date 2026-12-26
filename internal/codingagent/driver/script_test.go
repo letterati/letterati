@@ -24,6 +24,10 @@ func say(id, text string, st driver.Settings) act {
 
 func stop(s driver.Session) driver.Result { return s.Stop() }
 
+func endOne(key string) act {
+	return func(s driver.Session) driver.Result { return s.End(key) }
+}
+
 func ended(s driver.Session) driver.Result { return s.Ended("cut off") }
 
 var (
@@ -60,6 +64,9 @@ func (c told) play(t *testing.T, d driver.Driver, o driver.Open, each func(drive
 				asked["<"+method+">"], asked[fmt.Sprintf("<%s/%d>", method, count[method])] = id, id
 			}
 			out.WriteString("> " + line)
+		}
+		for range r.Run {
+			out.WriteString("$ a command\n")
 		}
 		for _, h := range r.What {
 			b, err := json.Marshal(h)
@@ -111,8 +118,8 @@ func (c told) check(t *testing.T, d driver.Driver, o driver.Open, want string) {
 	if other := c.play(t, d, o, func(s driver.Session) driver.Session { return again(t, d, s) }); other != got {
 		t.Errorf("written down and read again it differs:\n%s\ninstead of\n%s", other, got)
 	}
-	if _, rest, ok := strings.Cut(got, "# from here\n"); ok {
-		got = rest
+	if i := strings.LastIndex(got, "# from here\n"); i >= 0 {
+		got = got[i+len("# from here\n"):]
 	}
 	if got, want = strings.TrimSpace(got), strings.TrimSpace(want); got != want {
 		t.Errorf("got\n%s\n\nwant\n%s", got, want)

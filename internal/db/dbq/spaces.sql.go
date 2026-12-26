@@ -13,7 +13,7 @@ import (
 )
 
 const abandonProcess = `-- name: AbandonProcess :exec
-UPDATE space_processes SET ending = true WHERE space_id = $1 AND process_id = $2 AND by_user
+UPDATE space_commands SET ending = true WHERE space_id = $1 AND process_id = $2 AND by_user
 `
 
 type AbandonProcessParams struct {
@@ -23,6 +23,21 @@ type AbandonProcessParams struct {
 
 func (q *Queries) AbandonProcess(ctx context.Context, arg AbandonProcessParams) error {
 	_, err := q.db.Exec(ctx, abandonProcess, arg.SpaceID, arg.ProcessID)
+	return err
+}
+
+const addContainerCleanup = `-- name: AddContainerCleanup :exec
+INSERT INTO container_cleanups (space_id, since) VALUES ($1, $2)
+`
+
+type AddContainerCleanupParams struct {
+	SpaceID uuid.UUID
+	Now     time.Time
+}
+
+// What a deleted Space has left, until ForgetContainerCleanup.
+func (q *Queries) AddContainerCleanup(ctx context.Context, arg AddContainerCleanupParams) error {
+	_, err := q.db.Exec(ctx, addContainerCleanup, arg.SpaceID, arg.Now)
 	return err
 }
 
@@ -85,7 +100,7 @@ func (q *Queries) ClearMain(ctx context.Context, agentID uuid.UUID) error {
 }
 
 const countEndingProcesses = `-- name: CountEndingProcesses :many
-SELECT space_id, count(*)::integer AS ending FROM space_processes
+SELECT space_id, count(*)::integer AS ending FROM space_commands
 WHERE ending OR agent_id IS NULL AND NOT by_user
 GROUP BY space_id
 `
@@ -219,7 +234,7 @@ func (q *Queries) EndAction(ctx context.Context, arg EndActionParams) (int64, er
 }
 
 const endProcessesOf = `-- name: EndProcessesOf :exec
-UPDATE space_processes SET ending = true WHERE space_id = $1 AND agent_id = $2::uuid
+UPDATE space_commands SET ending = true WHERE space_id = $1 AND agent_id = $2::uuid
 `
 
 type EndProcessesOfParams struct {
@@ -233,7 +248,7 @@ func (q *Queries) EndProcessesOf(ctx context.Context, arg EndProcessesOfParams) 
 }
 
 const endUserProcesses = `-- name: EndUserProcesses :exec
-UPDATE space_processes SET ending = true WHERE space_id = $1 AND by_user
+UPDATE space_commands SET ending = true WHERE space_id = $1 AND by_user
 `
 
 func (q *Queries) EndUserProcesses(ctx context.Context, spaceID uuid.UUID) error {
@@ -263,17 +278,17 @@ func (q *Queries) ForgetConnectors(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const forgetLeavingContainer = `-- name: ForgetLeavingContainer :exec
-DELETE FROM leaving_containers WHERE space_id = $1
+const forgetContainerCleanup = `-- name: ForgetContainerCleanup :exec
+DELETE FROM container_cleanups WHERE space_id = $1
 `
 
-func (q *Queries) ForgetLeavingContainer(ctx context.Context, spaceID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, forgetLeavingContainer, spaceID)
+func (q *Queries) ForgetContainerCleanup(ctx context.Context, spaceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetContainerCleanup, spaceID)
 	return err
 }
 
 const forgetProcesses = `-- name: ForgetProcesses :exec
-DELETE FROM space_processes WHERE space_id = $1 AND process_id = ANY ($2::text[])
+DELETE FROM space_commands WHERE space_id = $1 AND process_id = ANY ($2::text[])
 `
 
 type ForgetProcessesParams struct {
@@ -539,7 +554,7 @@ func (q *Queries) IsResting(ctx context.Context, id uuid.UUID) (bool, error) {
 }
 
 const isUserProcess = `-- name: IsUserProcess :one
-SELECT EXISTS (SELECT FROM space_processes WHERE space_id = $1 AND process_id = $2 AND by_user)
+SELECT EXISTS (SELECT FROM space_commands WHERE space_id = $1 AND process_id = $2 AND by_user)
 `
 
 type IsUserProcessParams struct {
@@ -565,21 +580,6 @@ UPDATE coding_agents c SET space_name = s.name FROM spaces s WHERE s.id = $1 AND
 // Before a Space is deleted, for the rooms that stay.
 func (q *Queries) KeepSpaceName(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, keepSpaceName, id)
-	return err
-}
-
-const leaveContainer = `-- name: LeaveContainer :exec
-INSERT INTO leaving_containers (space_id, since) VALUES ($1, $2)
-`
-
-type LeaveContainerParams struct {
-	SpaceID uuid.UUID
-	Now     time.Time
-}
-
-// What a deleted Space has left, until ForgetLeavingContainer.
-func (q *Queries) LeaveContainer(ctx context.Context, arg LeaveContainerParams) error {
-	_, err := q.db.Exec(ctx, leaveContainer, arg.SpaceID, arg.Now)
 	return err
 }
 
@@ -743,8 +743,32 @@ func (q *Queries) ListConnectors(ctx context.Context) ([]ListConnectorsRow, erro
 	return items, nil
 }
 
+const listContainerCleanups = `-- name: ListContainerCleanups :many
+SELECT space_id FROM container_cleanups ORDER BY since, space_id
+`
+
+func (q *Queries) ListContainerCleanups(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listContainerCleanups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var space_id uuid.UUID
+		if err := rows.Scan(&space_id); err != nil {
+			return nil, err
+		}
+		items = append(items, space_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEndingProcesses = `-- name: ListEndingProcesses :many
-SELECT process_id FROM space_processes WHERE space_id = $1 AND (ending OR agent_id IS NULL AND NOT by_user)
+SELECT process_id FROM space_commands WHERE space_id = $1 AND (ending OR agent_id IS NULL AND NOT by_user)
 `
 
 func (q *Queries) ListEndingProcesses(ctx context.Context, spaceID uuid.UUID) ([]string, error) {
@@ -829,36 +853,12 @@ func (q *Queries) ListGrantsOf(ctx context.Context, spaceID uuid.UUID) ([]SpaceG
 	return items, nil
 }
 
-const listLeavingContainers = `-- name: ListLeavingContainers :many
-SELECT space_id FROM leaving_containers ORDER BY since, space_id
-`
-
-func (q *Queries) ListLeavingContainers(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listLeavingContainers)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var space_id uuid.UUID
-		if err := rows.Scan(&space_id); err != nil {
-			return nil, err
-		}
-		items = append(items, space_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listMachinesOfLetter = `-- name: ListMachinesOfLetter :many
 SELECT s.id FROM spaces s
 WHERE COALESCE(s.config -> 'container', s.config -> 'kibotos') ->> 'letter' = ($1::uuid)::text
   AND EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id = $1)
   AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id <> $1)
-  AND NOT EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id)
+  AND NOT EXISTS (SELECT FROM space_commands p WHERE p.space_id = s.id)
   AND NOT EXISTS (SELECT FROM coding_agents c WHERE c.space_id = s.id)
   AND NOT EXISTS (SELECT FROM conversations v WHERE v.space_id = s.id)
 ORDER BY s.created_at
@@ -888,7 +888,7 @@ func (q *Queries) ListMachinesOfLetter(ctx context.Context, agentID uuid.UUID) (
 }
 
 const listOldProcesses = `-- name: ListOldProcesses :many
-SELECT process_id FROM space_processes WHERE space_id = $1 AND started_at < $2
+SELECT process_id FROM space_commands WHERE space_id = $1 AND started_at < $2
 `
 
 type ListOldProcessesParams struct {
@@ -917,7 +917,7 @@ func (q *Queries) ListOldProcesses(ctx context.Context, arg ListOldProcessesPara
 }
 
 const listProcessesIn = `-- name: ListProcessesIn :many
-SELECT process_id FROM space_processes WHERE space_id = $1
+SELECT process_id FROM space_commands WHERE space_id = $1
 `
 
 func (q *Queries) ListProcessesIn(ctx context.Context, spaceID uuid.UUID) ([]string, error) {
@@ -941,7 +941,7 @@ func (q *Queries) ListProcessesIn(ctx context.Context, spaceID uuid.UUID) ([]str
 }
 
 const listProcessesOf = `-- name: ListProcessesOf :many
-SELECT process_id FROM space_processes
+SELECT process_id FROM space_commands
 WHERE space_id = $1 AND agent_id = $2::uuid AND NOT ending
 `
 
@@ -1095,7 +1095,7 @@ func (q *Queries) ListSpacesOf(ctx context.Context, agentID uuid.UUID) ([]ListSp
 }
 
 const listStoppingProcesses = `-- name: ListStoppingProcesses :many
-SELECT process_id FROM space_processes WHERE space_id = $1 AND stopping AND NOT ending
+SELECT process_id FROM space_commands WHERE space_id = $1 AND stopping AND NOT ending
 `
 
 func (q *Queries) ListStoppingProcesses(ctx context.Context, spaceID uuid.UUID) ([]string, error) {
@@ -1119,7 +1119,7 @@ func (q *Queries) ListStoppingProcesses(ctx context.Context, spaceID uuid.UUID) 
 }
 
 const listUserProcessesIn = `-- name: ListUserProcessesIn :many
-SELECT process_id FROM space_processes WHERE space_id = $1 AND by_user AND NOT ending
+SELECT process_id FROM space_commands WHERE space_id = $1 AND by_user AND NOT ending
 `
 
 func (q *Queries) ListUserProcessesIn(ctx context.Context, spaceID uuid.UUID) ([]string, error) {
@@ -1206,7 +1206,7 @@ func (q *Queries) LogAction(ctx context.Context, arg LogActionParams) (int64, er
 }
 
 const markStopped = `-- name: MarkStopped :exec
-UPDATE space_processes SET stopping = false WHERE space_id = $1 AND process_id = ANY ($2::text[])
+UPDATE space_commands SET stopping = false WHERE space_id = $1 AND process_id = ANY ($2::text[])
 `
 
 type MarkStoppedParams struct {
@@ -1221,7 +1221,7 @@ func (q *Queries) MarkStopped(ctx context.Context, arg MarkStoppedParams) error 
 
 const ownsProcess = `-- name: OwnsProcess :one
 SELECT EXISTS (
-    SELECT FROM space_processes
+    SELECT FROM space_commands
     WHERE space_id = $1 AND process_id = $2 AND agent_id = $3::uuid AND NOT ending
 )
 `
@@ -1264,7 +1264,7 @@ func (q *Queries) PresentIn(ctx context.Context, arg PresentInParams) (PresentIn
 }
 
 const processOf = `-- name: ProcessOf :one
-SELECT p.space_id, s.name, p.ending FROM space_processes p JOIN spaces s ON s.id = p.space_id
+SELECT p.space_id, s.name, p.ending FROM space_commands p JOIN spaces s ON s.id = p.space_id
 WHERE p.process_id = $1 AND p.agent_id = $2::uuid
 ORDER BY p.started_at DESC
 LIMIT 1
@@ -1345,7 +1345,7 @@ func (q *Queries) PutInBackground(ctx context.Context, arg PutInBackgroundParams
 }
 
 const recordProcess = `-- name: RecordProcess :exec
-INSERT INTO space_processes (space_id, process_id, agent_id, started_at)
+INSERT INTO space_commands (space_id, process_id, agent_id, started_at)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT DO NOTHING
 `
@@ -1368,7 +1368,7 @@ func (q *Queries) RecordProcess(ctx context.Context, arg RecordProcessParams) er
 }
 
 const recordUserProcess = `-- name: RecordUserProcess :exec
-INSERT INTO space_processes (space_id, process_id, by_user, started_at)
+INSERT INTO space_commands (space_id, process_id, by_user, started_at)
 VALUES ($1, $2, true, $3)
 ON CONFLICT DO NOTHING
 `
@@ -1440,7 +1440,7 @@ func (q *Queries) SetMain(ctx context.Context, arg SetMainParams) error {
 }
 
 const stopProcessesOf = `-- name: StopProcessesOf :exec
-UPDATE space_processes SET stopping = true WHERE agent_id = $1::uuid AND NOT ending
+UPDATE space_commands SET stopping = true WHERE agent_id = $1::uuid AND NOT ending
 `
 
 // Those of an agent that are over are among them: only their machines know.

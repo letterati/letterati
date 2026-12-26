@@ -47,8 +47,14 @@ const (
 	KindNamed = "named"
 	// KindChanged is a Changed, of the agent. Only that agent is told.
 	KindChanged = "changed"
+	// KindAvatar is an Avatar, of the agent. Only that agent is told.
+	KindAvatar = "avatar"
+	// KindProfile is a Profile, of the agent that is told.
+	KindProfile = "profile"
 	// KindForward is a Forward, of the agent. Only that agent is told.
 	KindForward = "forward"
+	// KindTerminal is a Terminal, of the agent. Only that agent is told.
+	KindTerminal = "terminal"
 	// KindPaused is a Paused, by the user, who pauses an agent, and KindResumed a
 	// Resumed, when it goes on. The other agents there are told too. The agent
 	// itself is told of the second in its main conversation, and wakes.
@@ -415,14 +421,17 @@ type Renamed struct {
 }
 
 // Stopped says that the user stopped whatever went on in a conversation just then.
-// Private is a private chat; with Blocked the user blocked the external person.
+// Private is a private chat; with Blocked the user blocked the external person. But is the
+// member that archived the room it is in, which goes on with what it is at.
 type Stopped struct {
-	Private bool `json:"private,omitempty"`
-	Blocked bool `json:"blocked,omitempty"`
+	Private bool       `json:"private,omitempty"`
+	Blocked bool       `json:"blocked,omitempty"`
+	But     *uuid.UUID `json:"but,omitempty"`
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.
-// It is an event of the room, whichever way it goes.
+// Between the main conversation and a room it is an event of the room, whichever way it
+// goes.
 type Pass struct {
 	Text string `json:"text"`
 	// ToMain means that it goes from the room to the main conversation. It is
@@ -433,6 +442,18 @@ type Pass struct {
 	Topic string `json:"topic"`
 	// Private means that it is no room but a private chat, and Topic the external person's name.
 	Private bool `json:"private,omitempty"`
+	// Other is the room or private chat at the other end, when that is not the main
+	// conversation. Such a pass is an event of both: this one is of the room that it goes
+	// to, or with Out of the one that it comes from, and that is delivered to nobody. The
+	// queries ask whether these are there.
+	Other *Other `json:"other,omitempty"`
+	Out   bool   `json:"out,omitempty"`
+}
+
+// Other is another room, and what it was called then.
+type Other struct {
+	ID    uuid.UUID `json:"id"`
+	Topic string    `json:"topic"`
 }
 
 // Access tells an agent what the user decided on who may talk with it in private.
@@ -627,6 +648,13 @@ const (
 	ForwardsEnded = "ended"
 )
 
+// Terminal tells an agent that the user is at the terminal of a Space that it has to
+// itself: they opened it, or came back after a while. What they do there it is not told.
+type Terminal struct {
+	// Space is what the Space is called.
+	Space string `json:"space"`
+}
+
 // Changed tells an agent what the user has changed about it, and nothing of what
 // stays.
 type Changed struct {
@@ -636,12 +664,19 @@ type Changed struct {
 	// From and To are what it was called and is called; empty when that stays.
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
-	// About is what became of the words on who it is: ChangedAnew, ChangedNone, or
-	// empty when they stay. The words themselves stand where they always do.
+	// About is what became of the words on who it is: ChangedPartly, ChangedAnew,
+	// ChangedNone, or empty when they stay. The words themselves stand where they always
+	// do, and Edits are the parts that changed, if only some did.
 	About string `json:"about,omitempty"`
+	Edits []Edit `json:"edits,omitempty"`
 	// UserName is what it calls the user from then on, and may be empty; nil when
-	// that stays.
-	UserName *string `json:"user_name,omitempty"`
+	// that stays. OldUserName is what it called them before.
+	UserName    *string `json:"user_name,omitempty"`
+	OldUserName string  `json:"old_user_name,omitempty"`
+	// Restored is the version that the user took this from; 0 when they wrote it.
+	Restored int `json:"restored,omitempty"`
+	// Hue is the colour it has from then on; nil when that stays.
+	Hue *Recoloured `json:"hue,omitempty"`
 	// Handle is the new one, and empty when there is none any more; nil when that
 	// stays. OldHandle is the one before.
 	Handle    *string `json:"handle,omitempty"`
@@ -649,6 +684,25 @@ type Changed struct {
 	// Stale says that programs the agent started in its Spaces go by a name or handle
 	// that is not its own any more.
 	Stale bool `json:"stale,omitempty"`
+}
+
+// Edit is a part of a text that was another one, or that came or went: then the first or
+// the second is empty.
+type Edit struct {
+	Was string `json:"was,omitempty"`
+	Now string `json:"now,omitempty"`
+}
+
+// Recoloured is a change of colour, by its hue; nil is none.
+type Recoloured struct {
+	From *int `json:"from"`
+	To   *int `json:"to"`
+}
+
+// Profile tells an agent what the user has changed about themselves. What stays is nil.
+type Profile struct {
+	Name     *Edit `json:"name,omitempty"`
+	TimeZone *Edit `json:"time_zone,omitempty"`
 }
 
 // Calls is what the agent calls the user from then on, where that changed.
@@ -668,9 +722,21 @@ func (c Changed) NewHandle() string {
 }
 
 const (
-	ChangedAnew = "anew"
-	ChangedNone = "none"
+	ChangedPartly = "partly"
+	ChangedAnew   = "anew"
+	ChangedNone   = "none"
 )
+
+// Avatar tells an agent that the user has changed its avatar, or their own.
+type Avatar struct {
+	// OfUser says that it is the user's own.
+	OfUser  bool `json:"of_user,omitempty"`
+	Version int  `json:"version"`
+	// RestoredFrom is the earlier version that was brought back; 0 when it is a new one.
+	RestoredFrom int `json:"restored_from,omitempty"`
+	// File is the picture; nil when there is none any more.
+	File *File `json:"file,omitempty"`
+}
 
 // Paused says whom the user has paused.
 type Paused struct {

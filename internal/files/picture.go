@@ -16,9 +16,11 @@ import (
 	"math"
 
 	"github.com/google/uuid"
+	scale "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
 )
 
 // The copy of a picture that a model is shown fits what every vendor takes, and
@@ -127,6 +129,97 @@ func (s *Store) picture(ctx context.Context, id uuid.UUID, f dbq.FinishFileParam
 			return p, nil
 		}
 	}
+}
+
+// Square is how many pixels each side of an avatar has: as many as Telegram keeps, and
+// more than the 240 that Feishu asks for.
+const (
+	Square        = 640
+	squareQuality = 90
+	// MaxAvatar is the biggest file that an avatar is made of, in bytes.
+	MaxAvatar = 20 << 20
+)
+
+var (
+	// ErrKind means that an avatar cannot be made of a file, since it is none of the
+	// kinds of still pictures, and ErrShut that this one cannot be opened: it is
+	// damaged, or too big for that.
+	ErrKind = errors.New("this is no PNG, JPEG or WebP picture")
+	ErrShut = errors.New("this picture is damaged or too big")
+)
+
+// Avatar makes of a file the picture that stands for somebody, and keeps it as Take
+// does: the square in its middle, upright, on white where it lets something through,
+// and always as a JPEG of the same size. So nothing of the file itself is shown to
+// anybody or handed on. Of a picture that moves it is the first one.
+func (s *Store) Avatar(ctx context.Context, id uuid.UUID) (events.File, error) {
+	f, err := s.Get(ctx, id)
+	switch {
+	case err != nil:
+		return events.File{}, err
+	case f.Type != "image/png" && f.Type != "image/jpeg" && f.Type != "image/webp":
+		return events.File{}, ErrKind
+	case f.Width == nil || f.Height == nil || f.Size > MaxAvatar || int64(*f.Width)*int64(*f.Height) > maxPixels:
+		return events.File{}, ErrShut
+	}
+	made, err := s.square(ctx, f)
+	if err != nil {
+		return events.File{}, err
+	}
+	return s.Take(ctx, "avatar.jpg", int64(len(made)), bytes.NewReader(made))
+}
+
+func (s *Store) square(ctx context.Context, f dbq.File) ([]byte, error) {
+	o, err := s.object(ctx, f.ID.String())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = o.Close() }()
+	turn := 1
+	if f.Type == "image/jpeg" {
+		head, err := io.ReadAll(io.LimitReader(o, maxCopy))
+		if err == nil {
+			_, err = o.Seek(0, io.SeekStart)
+		}
+		if err != nil {
+			return nil, broken(err)
+		}
+		turn = orientation(head)
+	}
+	select {
+	case s.open <- struct{}{}:
+		defer func() { <-s.open }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	from := &source{r: o, left: f.Size}
+	img, _, err := image.Decode(bufio.NewReader(from))
+	if err != nil {
+		if from.err != nil && !errors.Is(from.err, io.EOF) {
+			return nil, broken(from.err)
+		}
+		return nil, ErrShut
+	}
+	b := img.Bounds()
+	side := min(b.Dx(), b.Dy())
+	corner := image.Pt(b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2)
+	whole, ok := img.(interface {
+		SubImage(r image.Rectangle) image.Image
+	})
+	if !ok || side <= 0 {
+		return nil, ErrShut // whatever is decoded here has parts
+	}
+	small := shrink(whole.SubImage(image.Rectangle{Min: corner, Max: corner.Add(image.Pt(side, side))}), Square)
+	if side < Square {
+		large := image.NewRGBA(image.Rect(0, 0, Square, Square))
+		scale.CatmullRom.Scale(large, large.Bounds(), small, small.Bounds(), scale.Src, nil)
+		small = large
+	}
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, upright(small, turn), &jpeg.Options{Quality: squareQuality}); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
 }
 
 // shrink makes a picture fit a square, on white where it lets something through.

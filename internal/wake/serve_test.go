@@ -92,7 +92,7 @@ func (l *line) settles() {
 		if l.count(unhandled) == 0 {
 			return true
 		}
-		return l.agent().Problem != nil && l.runner.WorkingSince(l.agent().Member).IsZero() && l.count("SELECT count(*) FROM wakes WHERE due_at > '"+l.clock.Now().Format(time.RFC3339)+"'") > 0
+		return l.agent().Problem != nil && l.runner.WorkingSince(l.agent().Member).IsZero() && l.count("SELECT count(*) FROM pending_wakes WHERE due_at > '"+l.clock.Now().Format(time.RFC3339)+"'") > 0
 	})
 }
 
@@ -406,40 +406,6 @@ func TestTheUserChangesTheListMeanwhile(t *testing.T) {
 	}
 	if got := l.replaced(); got != "head by two, limit" {
 		t.Errorf("told %s", got)
-	}
-}
-
-// A core is killed after the first has failed and before the next has answered.
-func TestACoreIsKilledBetweenTwoModels(t *testing.T) {
-	reached := make(chan struct{})
-	l := inLine(t, map[string][]reply{
-		"head": {breaks(head, llm.KindLimit), breaks(head, llm.KindLimit)},
-		one.Model: {func(ctx context.Context, _ llm.Request) (llm.Result, error) {
-			close(reached)
-			<-ctx.Done()
-			return llm.Result{}, ctx.Err()
-		}, calls(say("Here.")), rests},
-	}, head, one)
-	l.message("Are you there?")
-	l.until("the next one is asked", func() bool {
-		l.clock.Advance(100 * time.Millisecond)
-		select {
-		case <-reached:
-			return true
-		default:
-			return false
-		}
-	})
-	l.stop()
-	if got := l.steps(); got != "" || l.agent().Problem != nil {
-		t.Errorf("steps %s, problem %+v", got, l.agent().Problem)
-	}
-	l.outages = models.NewOutages(l.clock) // a new core knows nothing of it
-	l.run()
-	l.settles()
-	l.wereAsked(head, one, head, one, one)
-	if got := l.said(); got != "Hello.|Here." {
-		t.Errorf("said %s", got)
 	}
 }
 

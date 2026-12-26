@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/im/imtest"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/vault"
@@ -116,12 +117,12 @@ func TestATalkOnAPlatform(t *testing.T) {
 	before := len(m.asked("Ada"))
 	m.carrier.Write("Ada", im.Incoming{From: there, Secret: secret})
 	m.until("Ada is paired", func() bool { return len(m.carrier.Sent("Ada")) == 1 })
-	if m.count("SELECT count(*) FROM wakes") != 0 {
+	if m.count("SELECT count(*) FROM pending_wakes") != 0 {
 		t.Error("it is a reason to wake")
 	}
 	m.carrier.Write("Ada", incoming("1", "Hello from afar."))
 	m.carrier.Write("Bea", incoming("1", "Hello from afar."))
-	m.until("both hear", func() bool { return m.count("SELECT count(*) FROM wakes") == 2 })
+	m.until("both hear", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 2 })
 	m.passed()
 	m.until("both answer there", func() bool {
 		return strings.HasSuffix(sent(m.carrier.Sent("Ada")), "|Hello yourself.") && sent(m.carrier.Sent("Bea")) == "I am Bea."
@@ -165,9 +166,9 @@ func TestSeveralMessagesAtOnce(t *testing.T) {
 	m := newMessaging(t, "Ada")
 	m.connect("Ada", "carrier", &there)
 	several := func(texts ...string) llm.ToolCall { return call("say", map[string]any{"text": texts}) }
-	m.mind("Ada", "home: Tell me.", several("One.", " ", "Two\nlines.", "Three."), several("One.", "Two\nlines.", "Three."), several("Three.", "Four."), several(" "))
+	m.mind("Ada", "home: Tell me.", several("One.", " ", "Two\nlines.", "Three."), several("One.", "Two\nlines.", "Three."), note(nil, "- Kim asks."), several("Three.", "Four."), several(" "))
 	m.carrier.Write("Ada", incoming("1", "Tell me."))
-	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
+	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 1 })
 	m.passed()
 	m.until("all is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
 	if got := sent(m.carrier.Sent("Ada")); got != "One.|Two\nlines.|Three.|Three.|Four." {
@@ -182,7 +183,7 @@ func TestSeveralMessagesAtOnce(t *testing.T) {
 			results = append(results, one.Result.Text)
 		}
 	}
-	for i, want := range []string{"Said.", "Not said again", "Said.", "Nothing was said: text is empty"} {
+	for i, want := range []string{"Said.", "Not said again", "", "Said.", "Nothing was said: text is empty"} {
 		if i >= len(results) || !strings.HasPrefix(results[i], want) {
 			t.Fatalf("told %q", results)
 		}
@@ -206,7 +207,7 @@ func TestFilesOnAPlatform(t *testing.T) {
 		before := len(m.pigeon.Sent("Ada"))
 		m.mind("Ada", "home: "+asked, sayWith(text, files...))
 		ask()
-		m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
+		m.until("she hears", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 1 })
 		m.passed()
 		m.until("it is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
 		got := ""
@@ -239,7 +240,7 @@ func TestFilesOnAPlatform(t *testing.T) {
 	one := incoming("picture", "Look.")
 	one.Files = []im.Attachment{imtest.File("", string(tests3.PNG(6, 4)))}
 	m.pigeon.Write("Ada", one)
-	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
+	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 1 })
 	m.passed()
 	n := len(m.asked("Ada")) - 2
 	if got := all(m.asked("Ada")[n]); !strings.Contains(got, "Kim, on Pigeon") || !strings.Contains(got, "picture.png") {
@@ -307,6 +308,10 @@ func TestTroubleIsToldOnceOnThePlatform(t *testing.T) {
 	if got := m.carrier.Sent("Ada"); len(got) != 0 {
 		t.Errorf("told %+v", got)
 	}
+	noted := func(where string) int {
+		return m.count("SELECT count(*) FROM notices n LEFT JOIN im_outgoing o ON o.id = n.outgoing_id WHERE n.kind = 'unanswered' AND n.details->>'error' = 'limit' AND n.details->>'error_id' <> '' AND n.agent_id IS NOT NULL AND " + where)
+	}
+	m.until("the user can read of it", func() bool { return noted("n.count > 1 AND o.id IS NULL") == 1 })
 	m.mind("Ada", "home: Is anybody there?", say("Here I am."))
 	m.carrier.Write("Ada", incoming("1", "Is anybody there?"))
 	m.until("it is told", func() bool { m.clock.Advance(time.Minute); return len(m.carrier.Sent("Ada")) == 1 })
@@ -315,12 +320,61 @@ func TestTroubleIsToldOnceOnThePlatform(t *testing.T) {
 	if got := m.carrier.Sent("Ada"); len(got) != 1 || !got[0].System || !strings.Contains(got[0].Text, "used up") {
 		t.Errorf("told %+v", got)
 	}
+	if noted("o.state = 'sent' AND n.platform_name = 'Carrier'") != 1 {
+		t.Error("nobody can read that it was told")
+	}
 	broken.Store(false)
 	m.until("she answers", func() bool { m.clock.Advance(time.Minute); return len(m.carrier.Sent("Ada")) == 2 })
 	m.passed()
 	broken.Store(true)
 	m.carrier.Write("Ada", incoming("2", "And now?"))
 	m.until("another trouble is told", func() bool { m.clock.Advance(time.Minute); return len(m.carrier.Sent("Ada")) == 3 })
+}
+
+// Passing on that does not stop is told the user, once for each time that it begins.
+func TestPassingWithoutEndIsToldOnce(t *testing.T) {
+	m := newMessaging(t, "Ada")
+	m.connect("Ada", "carrier", &there)
+	pass := make([]llm.ToolCall, rooms.MostPasses+1)
+	for i := range pass {
+		pass[i] = call("pass_on", map[string]any{"text": "And now?"})
+	}
+	m.mind("Ada", "room: Go on.", pass...)
+	room := m.open("Wait.", "Ada")
+	m.passed()
+	rounds := func(n int) {
+		for range n {
+			m.tells(room, "Go on.")
+			m.passed()
+			m.clock.Advance(8 * time.Minute)
+		}
+	}
+	told := func(want int) {
+		t.Helper()
+		m.passed()
+		if got := m.count("SELECT count(*) FROM im_outgoing WHERE key LIKE 'im:passing:%'"); got != want {
+			t.Fatalf("told %d times, not %d", got, want)
+		}
+	}
+	rounds(4)
+	told(0)
+	if got := m.count("SELECT sum(count) FROM notices WHERE kind = 'passing' AND outgoing_id IS NULL"); got < 4 {
+		t.Errorf("%d are written down", got)
+	}
+	rounds(3)
+	told(1)
+	m.until("it is sent", func() bool { return len(m.carrier.Sent("Ada")) == 1 })
+	if got := m.carrier.Sent("Ada")[0]; !got.System || !strings.Contains(got.Text, "over half an hour") {
+		t.Errorf("told %+v", got)
+	}
+	if got := m.count("SELECT count(*) FROM notices n JOIN im_outgoing o ON o.id = n.outgoing_id WHERE n.kind = 'passing' AND n.platform_name = 'Carrier'"); got != 1 {
+		t.Errorf("%d say that it was told", got)
+	}
+	m.clock.Advance(10 * time.Minute)
+	rounds(4)
+	told(1)
+	rounds(1)
+	told(2)
 }
 
 func TestWhatDidNotArriveIsTold(t *testing.T) {
@@ -431,7 +485,7 @@ func TestACoreIsKilledWhileItReceivesAndSends(t *testing.T) {
 			}
 			done := func() bool {
 				return m.count("SELECT count(*) FROM events WHERE kind = 'message' AND payload->>'text' LIKE 'three%'") == 2 &&
-					m.count("SELECT count(*) FROM im_outgoing WHERE state IN ('waiting', 'sending')") == 0 && m.count("SELECT count(*) FROM wakes") == 0
+					m.count("SELECT count(*) FROM im_outgoing WHERE state IN ('waiting', 'sending')") == 0 && m.count("SELECT count(*) FROM pending_wakes") == 0
 			}
 			m.core = core
 			m.run()

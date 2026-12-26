@@ -74,7 +74,7 @@ func (f *fixture) has(agent uuid.UUID) *space.Granted {
 func (f *fixture) left() int {
 	f.T.Helper()
 	var n int
-	if err := f.Pool.QueryRow(f.T.Context(), "SELECT count(*) FROM space_processes").Scan(&n); err != nil {
+	if err := f.Pool.QueryRow(f.T.Context(), "SELECT count(*) FROM space_commands").Scan(&n); err != nil {
 		f.T.Fatal(err)
 	}
 	return n
@@ -518,7 +518,10 @@ func TestRevokeOffline(t *testing.T) {
 			}
 			// Before anybody can use it.
 			s := f.Await(space.StateConnected)
-			if f.runs("offline") || f.runs("theirs") || s.Ending != 0 || f.left() != 0 {
+			if f.runs("offline") || f.runs("theirs") {
+				t.Error("connected, and a command of before still runs")
+			}
+			if s.Ending != 0 || f.left() != 0 {
 				t.Errorf("connected, and left: %d to end, %d written down", s.Ending, f.left())
 			}
 			if f.has(f.Agent) != nil {
@@ -583,7 +586,7 @@ func TestCoreKilledMeanwhile(t *testing.T) {
 	ctx := t.Context()
 	record := func(id string) {
 		t.Helper()
-		if _, err := f.Pool.Exec(ctx, "INSERT INTO space_processes (space_id, process_id, agent_id, started_at) VALUES ($1, $2, $3, now())", f.ID, id, f.Agent); err != nil {
+		if _, err := f.Pool.Exec(ctx, "INSERT INTO space_commands (space_id, process_id, agent_id, started_at) VALUES ($1, $2, $3, now())", f.ID, id, f.Agent); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -681,7 +684,13 @@ func TestStartUncertain(t *testing.T) {
 	if p, err := f.me().Start(t.Context(), f.ID, c); err != nil || p.State != space.ProcessRunning {
 		t.Errorf("once more: %+v, %v", p, err)
 	}
-	if n := f.Machine.Root("pgrep -c -u " + f.Machine.User + " -x sleep || true"); n != "1" {
+	// It is written down as running before the shell has come to what it is to do.
+	count := func() string { return f.Machine.Root("pgrep -c -u " + f.Machine.User + " -x sleep || true") }
+	n := count()
+	for deadline := time.Now().Add(30 * time.Second); n == "0" && time.Now().Before(deadline); n = count() {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n != "1" {
 		t.Errorf("%s of them run", n)
 	}
 }
@@ -752,10 +761,10 @@ func TestForgetOldCommands(t *testing.T) {
 	f.Connect()
 	ctx := t.Context()
 	running := f.start(f.marked("old"))
-	if _, err := f.Pool.Exec(ctx, "INSERT INTO space_processes (space_id, process_id, agent_id, started_at) VALUES ($1, 'forgotten', $2, now())", f.ID, f.Agent); err != nil {
+	if _, err := f.Pool.Exec(ctx, "INSERT INTO space_commands (space_id, process_id, agent_id, started_at) VALUES ($1, 'forgotten', $2, now())", f.ID, f.Agent); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Pool.Exec(ctx, "UPDATE space_processes SET started_at = now() - interval '8 days'"); err != nil {
+	if _, err := f.Pool.Exec(ctx, "UPDATE space_commands SET started_at = now() - interval '8 days'"); err != nil {
 		t.Fatal(err)
 	}
 	f.Core(0)

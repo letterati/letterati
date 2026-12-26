@@ -308,7 +308,7 @@ func SkipMissed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, now time.Time) 
 	if err != nil {
 		return fmt.Errorf("read the daily reminder of agent %s: %w", agent, err)
 	}
-	tz, err := q.LastZone(ctx)
+	tz, err := q.UserZone(ctx)
 	if err != nil {
 		return err
 	}
@@ -328,7 +328,7 @@ func end(ctx context.Context, tx pgx.Tx, r dbq.Reminder, state string, now time.
 // this holds the agent's timeline and knows that it never had it.
 func Preset(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID, at, now time.Time) error {
 	q := dbq.New(tx)
-	tz, err := q.LastZone(ctx)
+	tz, err := q.UserZone(ctx)
 	if err != nil {
 		return err
 	}
@@ -365,7 +365,7 @@ func Tell(ctx context.Context, tx pgx.Tx, d Due, preset string, now time.Time) e
 	if err != nil {
 		return err
 	}
-	tz, err := q.LastZone(ctx)
+	tz, err := q.UserZone(ctx)
 	if err != nil {
 		return err
 	}

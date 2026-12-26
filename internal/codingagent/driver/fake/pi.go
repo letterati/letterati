@@ -296,6 +296,14 @@ func (p *piAgent) fails(f *failure) {
 func (p *piAgent) says(part obj) {
 	put(obj{"type": "message_start", "message": obj{"role": "assistant", "content": []obj{}}})
 	put(obj{"type": "message_end", "message": obj{"role": "assistant", "content": []obj{part}, "stopReason": "stop"}})
+	if n := length.Load(); n > 0 {
+		p.uses(n)
+	}
+}
+
+// uses is what the extension tells at the end of each answer.
+func (p *piAgent) uses(tokens int64) {
+	p.tell(obj{"context": obj{"tokens": tokens, "window": window, "limit": limit}})
 }
 
 func (p *piAgent) say(_ *agent, text string)   { p.says(obj{"type": "text", "text": text}) }
@@ -422,6 +430,7 @@ func (p *piAgent) tools() string { return p.server.has() }
 func (p *piAgent) compact(*agent) {
 	put(obj{"type": "compaction_start", "reason": "threshold"})
 	put(obj{"type": "compaction_end", "reason": "threshold", "aborted": false, "willRetry": false})
+	p.uses(0) // it does not know before the next answer
 }
 
 // It has none of these.

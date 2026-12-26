@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react"
 
 import { Block } from "@/code"
 import { Elapsed, span } from "@/elapsed"
+import { portraitOf } from "@/lib/portrait"
 import { outcome, useEntry, useLog } from "@/lib/space-log"
 import { when } from "@/lib/when"
 import { Actions } from "@/models"
@@ -115,7 +116,7 @@ function Entry({ action, agent, connected }: Shown) {
         />
         {agent && (
           <span className="flex max-w-32 shrink-0 items-center gap-2 max-md:max-w-[calc(100%-1.75rem)]">
-            <Seal name={agent.name} hue={agent.hue} size={24} />
+            <Seal {...portraitOf(agent)} size={24} />
             <span className="truncate">{agent.name}</span>
           </span>
         )}

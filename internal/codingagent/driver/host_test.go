@@ -129,6 +129,9 @@ func (h *host) do(r driver.Result) {
 	if len(r.Write) > 0 {
 		_, _ = h.in.Write(r.Write) // when it has ended, that shows elsewhere
 	}
+	for _, one := range r.Run {
+		go func() { _ = exec.Command("sh", "-c", one).Run() }() //nolint:gosec,noctx // the driver's own, and it ends by itself
+	}
 }
 
 func again(t *testing.T, d driver.Driver, s driver.Session) driver.Session {

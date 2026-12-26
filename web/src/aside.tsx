@@ -271,8 +271,8 @@ function Edge({
   )
 }
 
-/** What there is beside a room: what its coding agent does, if one is there, the user's
- * terminals where the room works, and what there is to say and to set about the room
+/** What there is beside a room: the files where it works and what changed there, the
+ * user's terminals in that place, and what there is to say and to set about the room
  * itself. */
 export function Aside({
   room,
@@ -294,7 +294,7 @@ export function Aside({
   const { shown, covers, close, leave, talk } = pane
   const view = useView(roomId)
   const work = useWork(room, shown)
-  useAgain(roomId, turns, coding?.away)
+  useAgain(room, turns)
   const hasTerminals = !!room.place?.spaceId && !archived
   function toggleTerminals() {
     if (shown && view.tab === "terminal") return close()
@@ -304,20 +304,22 @@ export function Aside({
   useKeys(hasTerminals, toggleTerminals)
 
   const bare = work.place && !work.place.repository
+  const hasFiles = !!coding || !!room.place?.spaceId
+  // Without a repository there are only the edits of a coding agent to show.
+  const hasChanges = !!coding || !!work.place?.repository
   const tabs: [Tab, string][] = [
-    ...(coding
-      ? ([
-          ["changes", bare ? m.aside_edits() : m.aside_changes()],
-          ["files", m.aside_files()],
-        ] satisfies [Tab, string][])
+    ...(hasChanges
+      ? [["changes", bare ? m.aside_edits() : m.aside_changes()] satisfies [Tab, string]]
       : []),
+    ...(hasFiles ? [["files", m.aside_files()] satisfies [Tab, string]] : []),
     ...(hasTerminals ? [["terminal", m.terminal()] satisfies [Tab, string]] : []),
     ["details", m.aside_details()],
   ]
   // What one sees first is not to change under the hand: until it is known what
   // there is, nothing is chosen.
   const known = work.sight !== undefined || !!work.error
-  const first = !coding ? "details" : known ? (bare ? "files" : "changes") : null
+  const seen = bare || !hasChanges ? "files" : "changes"
+  const first = !hasFiles ? "details" : known ? seen : null
   const tab = tabs.some(([one]) => one === view.tab) ? view.tab! : first
 
   const head = "flex h-14 shrink-0 items-center gap-1 border-b px-3 max-md:px-1.5"
@@ -333,6 +335,8 @@ export function Aside({
       <ArrowLeft />
     </Button>
   )
+  const toStep = ({ turnId, stepId }: StepPlace) =>
+    leave(() => wanted.set({ room: roomId, turnId, stepId }))
   const details = (
     <Details
       room={room}
@@ -340,6 +344,7 @@ export function Aside({
       people={people}
       agents={agents}
       shown={shown && tab === "details"}
+      toStep={toStep}
     />
   )
   if (tabs.length === 1)
@@ -359,9 +364,7 @@ export function Aside({
       setQuote(`rooms/${roomId}`, quote)
       leave(() => !touch && talk.current?.querySelector("textarea")?.focus({ preventScroll: true }))
     },
-    toStep({ turnId, stepId }: StepPlace) {
-      leave(() => wanted.set({ room: roomId, turnId, stepId }))
-    },
+    toStep,
   }
   const panel = "flex min-h-0 flex-1 flex-col outline-none"
   return (
@@ -385,15 +388,15 @@ export function Aside({
         </Tabs.List>
       </div>
       <Work value={on}>
-        {coding && (
-          <>
-            <Tabs.Panel value="changes" keepMounted className={panel}>
-              <Changes shown={shown && tab === "changes"} />
-            </Tabs.Panel>
-            <Tabs.Panel value="files" keepMounted className={panel}>
-              <Files shown={shown && tab === "files"} />
-            </Tabs.Panel>
-          </>
+        {hasChanges && (
+          <Tabs.Panel value="changes" keepMounted className={panel}>
+            <Changes shown={shown && tab === "changes"} />
+          </Tabs.Panel>
+        )}
+        {hasFiles && (
+          <Tabs.Panel value="files" keepMounted className={panel}>
+            <Files shown={shown && tab === "files"} />
+          </Tabs.Panel>
         )}
         {hasTerminals && (
           <Tabs.Panel value="terminal" keepMounted className={panel}>
@@ -422,10 +425,15 @@ function useKeys(on: boolean, toggle: () => void) {
   }, [on])
 }
 
-/** Reads what is shown again once a turn has ended, or the machine is back. Not
- * while the page is hidden: then it waits until somebody looks. */
-function useAgain(room: string, turns: Turns | undefined, away: boolean | undefined) {
-  const sign = turns && `${turns.turns.findLast((t) => t.endedAt)?.id} ${away}`
+/** Reads what is shown again once a turn or what an agent was at has ended, or the
+ * machine is back. Not while the page is hidden: then it waits until somebody looks. */
+function useAgain({ id: room, members, codingAgent: coding }: Room, turns: Turns | undefined) {
+  const busy = members.some((one) => one.workingSince)
+  const [rests, setRests] = useState({ busy, times: 0 })
+  if (rests.busy !== busy) setRests({ busy, times: rests.times + (busy ? 0 : 1) })
+  const ended = turns?.turns.findLast((t) => t.endedAt)?.id
+  // What a coding agent did is not known at once.
+  const sign = coding && !turns ? undefined : `${ended} ${coding?.away} ${rests.times}`
   const was = useRef(sign)
   useEffect(() => {
     was.current ??= sign

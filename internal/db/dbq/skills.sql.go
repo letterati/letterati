@@ -49,13 +49,13 @@ func (q *Queries) GetSkillFiles(ctx context.Context, arg GetSkillFilesParams) ([
 	return items, nil
 }
 
-const getSkillState = `-- name: GetSkillState :one
-SELECT agent_id, machine, refused, problem, tried_at, done_at FROM skill_states WHERE agent_id = $1
+const getSkillSync = `-- name: GetSkillSync :one
+SELECT agent_id, machine, refused, problem, tried_at, done_at FROM skill_syncs WHERE agent_id = $1
 `
 
-func (q *Queries) GetSkillState(ctx context.Context, agentID uuid.UUID) (SkillState, error) {
-	row := q.db.QueryRow(ctx, getSkillState, agentID)
-	var i SkillState
+func (q *Queries) GetSkillSync(ctx context.Context, agentID uuid.UUID) (SkillSync, error) {
+	row := q.db.QueryRow(ctx, getSkillSync, agentID)
+	var i SkillSync
 	err := row.Scan(
 		&i.AgentID,
 		&i.Machine,
@@ -210,7 +210,7 @@ func (q *Queries) LatestSkills(ctx context.Context, agentID uuid.UUID) ([]Skill,
 }
 
 const setSkillMachine = `-- name: SetSkillMachine :exec
-INSERT INTO skill_states (agent_id, machine, tried_at) VALUES ($1, $2, $3)
+INSERT INTO skill_syncs (agent_id, machine, tried_at) VALUES ($1, $2, $3)
 ON CONFLICT (agent_id) DO UPDATE SET machine = excluded.machine
 `
 
@@ -263,7 +263,7 @@ func (q *Queries) SkillVersions(ctx context.Context, arg SkillVersionsParams) ([
 }
 
 const skillsDone = `-- name: SkillsDone :exec
-UPDATE skill_states SET machine = $1, refused = $2, problem = '', tried_at = $3, done_at = $3 WHERE agent_id = $4
+UPDATE skill_syncs SET machine = $1, refused = $2, problem = '', tried_at = $3, done_at = $3 WHERE agent_id = $4
 `
 
 type SkillsDoneParams struct {
@@ -284,7 +284,7 @@ func (q *Queries) SkillsDone(ctx context.Context, arg SkillsDoneParams) error {
 }
 
 const skillsFailed = `-- name: SkillsFailed :exec
-INSERT INTO skill_states (agent_id, problem, tried_at) VALUES ($1, $2, $3)
+INSERT INTO skill_syncs (agent_id, problem, tried_at) VALUES ($1, $2, $3)
 ON CONFLICT (agent_id) DO UPDATE SET problem = excluded.problem, tried_at = excluded.tried_at
 `
 

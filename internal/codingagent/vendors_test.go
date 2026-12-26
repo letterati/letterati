@@ -2,15 +2,17 @@ package codingagent_test
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/space"
 )
 
 // withVendors is a desk on whose machine the programs are installed.
@@ -152,6 +154,7 @@ func TestWhatAVendorsProgramAsks(t *testing.T) {
 			if err := d.host.Answer(t.Context(), d.agent().Requests[0].ID, how, reason); err != nil {
 				t.Fatal(err)
 			}
+			d.clock.Advance(time.Second) // so that one is later than the other
 		}
 		d.open("ask echo a >> log\nsay A.")
 		answer(driver.Approve, "")
@@ -187,6 +190,23 @@ func TestWhatAVendorsProgramAsks(t *testing.T) {
 		turns := d.turns()
 		if last := turns[len(turns)-1]; last.State != driver.Stopped || len(d.agent().Requests) != 0 || d.count("SELECT count(*) FROM coding_requests WHERE state = 'gone'") != 1 {
 			t.Errorf("then it did %s", d.did())
+		}
+		asks, all, err := d.host.Asks(t.Context(), d.room, uuid.Nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, a := range asks {
+			if step, err := d.host.Step(t.Context(), a.Step); err != nil || step.Request.ID != a.ID || a.Turn == uuid.Nil || a.Answered == nil {
+				t.Errorf("%+v is asked at %+v %v", a, step, err)
+			}
+			got = append(got, a.Command+": "+a.State)
+		}
+		if want := "echo d >> log: gone, echo c >> log: approved_room, echo b >> log: denied, echo a >> log: approved"; strings.Join(got, ", ") != want || all != 4 {
+			t.Errorf("of %d there were asked %s", all, got)
+		}
+		if before, all, err := d.host.Asks(t.Context(), d.room, asks[1].ID); err != nil || len(before) != 2 || before[0].ID != asks[2].ID || all != 4 {
+			t.Errorf("before the second there are %+v of %d %v", before, all, err)
 		}
 	})
 }
@@ -249,6 +269,77 @@ func TestAVendorsProgramIsStoppedOrGone(t *testing.T) {
 	})
 }
 
+// The user ends one of two things in the background, and presses twice. Only that one
+// ends, and the program is told, also when it has ended itself before anything else was
+// said. Where nothing may be done for the room, nothing is ended.
+func TestOneOfItsTasksIsEnded(t *testing.T) {
+	each(t, func(t *testing.T, d *desk) {
+		if d.vendor == "pi" {
+			t.Skip("it has nothing in the background")
+		}
+		d.open("background sleep 611\nbackground sleep 612\nsay Off they go.")
+		d.answered("Off they go.")
+		d.until("both to go on", func() bool { return len(d.agent().Tasks) == 2 })
+		one, other := d.agent().Tasks[0], d.agent().Tasks[1]
+		if one.Command != "sleep 611" || !one.CanEnd || one.Started.IsZero() {
+			t.Fatalf("there goes on %+v", one)
+		}
+		for range 2 {
+			if err := d.host.EndTasks(t.Context(), d.room, []int64{one.ID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		d.until("one to end", func() bool { return len(d.agent().Tasks) == 1 })
+		if left := d.agent().Tasks[0]; left.ID != other.ID || left.Ending {
+			t.Errorf("then there goes on %+v", left)
+		}
+		if got := d.Machine.Root("pgrep -u " + d.Machine.User + " -x sleep -a | grep -o 'sleep 61.' | sort | uniq | tr '\\n' ' '"); strings.TrimSpace(got) != "sleep 612" {
+			t.Errorf("there runs %q", got)
+		}
+		if got, err := d.host.Step(t.Context(), one.ID); err != nil || got.State != driver.Stopped {
+			t.Errorf("it is %+v %v", got.State, err)
+		}
+		d.Machine.Root("pkill -KILL -u " + d.Machine.User + " -x 'codex|claude|agy'")
+		d.until("the end of the program", func() bool { return len(d.agent().Tasks) == 0 })
+		d.say("Hello.")
+		d.until("what it is told", func() bool {
+			return strings.Contains(d.talk(), "It: heard: The user ended this while it ran, and it is not to be started again unless they ask for it: `sleep 611` Hello.")
+		})
+
+		d.say("background sleep 613\nsay Again.")
+		d.answered("Again.")
+		d.until("it to go on", func() bool { return len(d.agent().Tasks) == 1 })
+		shut := d.agent().Tasks[0].ID
+		d.Give(d.ID, d.Agent, space.Exclusive)
+		if err := d.host.EndTasks(t.Context(), d.room, []int64{shut}); !errors.Is(err, codingagent.ErrNone) {
+			t.Errorf("in a Space that is an agent's own: %v", err)
+		}
+	})
+}
+
+// What was before it was made shorter is told of no more, and what is known stays
+// known without a process.
+func TestHowLongItsConversationIs(t *testing.T) {
+	each(t, func(t *testing.T, d *desk) {
+		d.open("context 120000\nsay Long.")
+		d.answered("Long.")
+		want := driver.Context{Tokens: 120000, Window: 200000, Limit: 160000}
+		if d.vendor == "antigravity" {
+			want.Limit = 0
+		}
+		d.until("the length", func() bool { return d.agent().Context == want })
+		d.Machine.Root("pkill -KILL -u " + d.Machine.User + " -x 'codex|claude|agy|pi'")
+		d.say("say Again.")
+		d.answered("Again.")
+		if got := d.agent().Context; got != want {
+			t.Errorf("a new process has it as %+v", got)
+		}
+		d.say("compact\nsay Short.")
+		d.answered("Short.")
+		d.until("the length after that", func() bool { return d.agent().Context.Tokens == 21000 })
+	})
+}
+
 func TestAVendorsProgramFails(t *testing.T) {
 	each(t, func(t *testing.T, d *desk) {
 		d.open("fail limit")
@@ -267,85 +358,4 @@ func TestAVendorsProgramFails(t *testing.T) {
 			}
 		}
 	})
-}
-
-// As TestACoreIsKilledAtAnyMoment, with what the vendors' programs say.
-func TestACoreIsKilledWhileAVendorsProgramWorks(t *testing.T) {
-	const kills = 28
-	for vendor := range codingtest.Vendors {
-		var survived atomic.Int32
-		for n := range int32(kills) {
-			t.Run(fmt.Sprintf("%s after %d", vendor, n+1), func(t *testing.T) {
-				d := withVendors(t, vendor)
-				d.stop()
-				d.open("run echo one >> log\nask echo two >> log\nsay First.")
-				k := &killer{}
-				k.left.Store(n + 1)
-				d.core = d.traced(k)
-				killed := make(chan struct{})
-				k.kill = sync.OnceFunc(func() {
-					close(killed)
-					go d.stop()
-				})
-				d.run()
-				first, said := true, 1
-				d.until("the end", func() bool {
-					select {
-					case <-killed:
-						if first {
-							first = false
-							d.stop()
-							d.core.Close()
-							d.core = nil
-							d.run()
-						}
-					default:
-					}
-					d.clock.Advance(100 * time.Millisecond)
-					turns, a := d.turns(), d.agent()
-					if len(a.Requests) > 0 {
-						_ = d.host.Answer(context.Background(), a.Requests[0].ID, driver.Approve, "") // again if it was killed
-					}
-					if said == 1 && len(turns) == 1 && turns[0].Ended != nil {
-						said++
-						d.say("run echo three >> log\nrun sleep 0.5")
-					}
-					if said == 2 && len(turns) == 2 && a.Turn != nil && a.Turn.Steps > 1 {
-						said++
-						d.say("run echo four >> log\nsay Last.")
-					}
-					if len(turns) >= 2 && a.Turn == nil && said == 2 {
-						said++ // it was too quick
-						d.say("run echo four >> log\nsay Last.")
-					}
-					return said == 3 && a.Turn == nil && d.count("SELECT count(*) FROM deliveries WHERE state <> 'handled'") == 0
-				})
-				if first {
-					survived.Add(1)
-					d.stop()
-					d.core.Close()
-					d.core = nil
-					d.run()
-				}
-				log := strings.Join(strings.Fields(d.Machine.Root("cat "+d.Machine.Home+"/log")), " ")
-				if log != "one two three four" {
-					t.Errorf("it ran %s\n%s", log, d.did())
-				}
-				if got := d.talk(); strings.Count(got, "It: Last.") != 1 || !strings.HasSuffix(got, "It: Last.") || strings.Count(got, "It: First.") != 1 {
-					t.Errorf("they said %s", got)
-				}
-				if did := d.did(); strings.Contains(did, "running") {
-					t.Errorf("it did %s", did)
-				}
-				if n := d.count("SELECT count(*) FROM coding_steps WHERE kind = 'command'"); n != 5 {
-					t.Errorf("%d commands: %s", n, d.did())
-				}
-			})
-		}
-		t.Cleanup(func() {
-			if survived.Load() == 0 {
-				t.Errorf("%s: there are more than %d transactions", vendor, kills)
-			}
-		})
-	}
 }

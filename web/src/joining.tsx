@@ -7,6 +7,7 @@ import { vendors } from "@/lib/coding"
 import type { Joining } from "@/lib/joining"
 import { comers, mayJoin } from "@/lib/members"
 import { named, type Person } from "@/lib/mention"
+import { portraitOf } from "@/lib/portrait"
 import { useSpaces } from "@/lib/spaces"
 import { uuid } from "@/lib/uuid"
 import { useWords } from "@/lib/words"
@@ -78,7 +79,7 @@ function Joins({
       <div className="flex min-h-8 flex-wrap items-center gap-x-1 max-md:min-h-11">
         <span className="ui mr-1 flex min-w-0 items-center gap-2">
           {who.map((p) => (
-            <Seal key={p.id} name={p.name} hue={p.hue} mark={p.mark} size={20} />
+            <Seal key={p.id} {...portraitOf(p)} size={20} />
           ))}
           <span className="truncate">{m.room_joins({ names })}</span>
         </span>

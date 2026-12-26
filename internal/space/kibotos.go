@@ -167,7 +167,7 @@ func (m *Manager) SetAccount(ctx context.Context, key string) error {
 func (m *Manager) sameAccount(ctx context.Context, c *kibotos.Client) (uuid.UUID, error) {
 	q := dbq.New(m.o.Pool)
 	known := map[string]uuid.UUID{}
-	left, err := q.ListLeavingWorkspaces(ctx)
+	left, err := q.ListWorkspaceCleanups(ctx)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -212,7 +212,7 @@ func (m *Manager) RemoveAccount(ctx context.Context, givenUp int) error {
 		} else if n.Spaces > 0 || n.Leaving > int64(givenUp) {
 			return ErrAccountInUse
 		}
-		if err := q.ForgetLeavingWorkspaces(ctx); err != nil {
+		if err := q.ForgetWorkspaceCleanups(ctx); err != nil {
 			return err
 		}
 		if err := q.SetFirstMachine(ctx, kindContainer); err != nil {

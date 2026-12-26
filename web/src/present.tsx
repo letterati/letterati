@@ -6,6 +6,7 @@ import { type PointerEvent, useRef, useState } from "react"
 import type { Nudges } from "@/conversation"
 import { usePhone } from "@/lib/look"
 import type { Person } from "@/lib/mention"
+import { portraitOf } from "@/lib/portrait"
 import { useNudge } from "@/nudge"
 import { m } from "@/paraglide/messages"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
@@ -162,7 +163,7 @@ function Face({
         }
       >
         <span className="relative flex">
-          <Seal {...who} size={named ? 32 : 24} />
+          <Seal {...portraitOf(who)} size={named ? 32 : 24} />
           {count > 0 && (
             <span
               aria-hidden

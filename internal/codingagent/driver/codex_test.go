@@ -189,6 +189,36 @@ Did {"Turn":"#5","Step":{"key":"S","kind":"agent","state":"done","name":"look","
 Did {"Turn":"#5","Step":{"key":"N","parent":"S","kind":"agent","state":"stopped","name":"deeper"}}
 Did {"Turn":"#5","Step":{"key":"A","parent":"S","kind":"command","state":"done","command":"serve","directory":"/w","exit_code":0}}
 `},
+		"one of several is ended": {
+			told: runs(
+				began("T", "V", command("A", "1", "serve")), began("T", "V", command("B", "2", "watch")), used("T"),
+				began("T", "V", `"type":"subAgentActivity","id":"s1","kind":"started","agentThreadId":"S","agentPath":"/root/look"`),
+				`{"method":"turn/started","params":{"threadId":"S","turn":{"id":"SV"}}}`,
+				"# from here",
+				endOne("A"),
+				listed,
+				over("T", "V", command("A", "1", "serve")+`,"status":"failed","exitCode":-1`),
+				"# with the turn over",
+				turnOver("T", "V", `"status":"completed"`),
+				endOne("S"),
+				`{"id":"<turn/interrupt>","result":{}}`,
+				turnOver("S", "SV", `"status":"interrupted"`),
+				endOne("B"),
+				`{"id":"<thread/backgroundTerminals/list>","result":{"data":[]}}`,
+			), want: `
+> {"id":"#6","method":"thread/backgroundTerminals/list","params":{"threadId":"T"}}
+> {"id":"#7","method":"thread/backgroundTerminals/terminate","params":{"processId":"1","threadId":"T"}}
+> {"id":"#8","method":"turn/steer","params":{"clientUserMessageId":"#9","expectedTurnId":"V","input":[{"text":"STOPPED 'serve'","text_elements":[],"type":"text"}],"threadId":"T"}}
+Did {"Turn":"#5","Step":{"key":"A","kind":"command","state":"stopped","command":"serve","directory":"/w"}}
+# with the turn over
+Did {"Turn":"#5","Step":{"key":"B","kind":"command","state":"done","command":"watch","directory":"/w"}}
+TurnEnded {"Turn":"#5","State":"done","Say":"","Problem":null}
+> {"id":"#10","method":"turn/interrupt","params":{"threadId":"S","turnId":"SV"}}
+> {"id":"#11","method":"thread/backgroundTerminals/list","params":{"threadId":"S"}}
+Did {"Turn":"#5","Step":{"key":"S","kind":"agent","state":"stopped","name":"look"}}
+> {"id":"#12","method":"thread/backgroundTerminals/list","params":{"threadId":"T"}}
+Did {"Turn":"#5","Step":{"key":"B","kind":"command","state":"stopped","command":"watch","directory":"/w"}}
+`},
 		"requests": {
 			open: driver.Open{Grants: []json.RawMessage{json.RawMessage(`{"server":"mail","tool":"send"}`), json.RawMessage(`7`)}},
 			told: runs(

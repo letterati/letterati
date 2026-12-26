@@ -11,6 +11,7 @@ import { isShown, standingOf, useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
 import { type Theme, theme, themes } from "@/lib/look"
+import { portraitOf } from "@/lib/portrait"
 import { m } from "@/paraglide/messages"
 import { Away } from "@/pausing"
 import { Rooms } from "@/side-rooms"
@@ -69,7 +70,7 @@ function Agents() {
 function Row({ agent }: { agent: Agent }) {
   return (
     <Link to="/agents/$agentId" params={{ agentId: addressOf(agent) }} className={row}>
-      <Seal name={agent.name} hue={agent.hue} size={24} />
+      <Seal {...portraitOf(agent)} size={24} />
       <span className="min-w-0 flex-1 truncate">{agent.name}</span>
       <Away agent={agent} />
       <State

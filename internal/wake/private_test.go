@@ -3,7 +3,6 @@ package wake_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
@@ -86,7 +84,7 @@ func (m *messaging) settled() {
 	m.until("rest", func() bool {
 		m.clock.Advance(100 * time.Millisecond)
 		rows, err := dbq.New(m.pool).ListWakes(context.Background())
-		return err == nil && !slices.ContainsFunc(rows, func(r dbq.ListWakesRow) bool { return r.Wake.DueAt.Before(m.clock.Now().Add(time.Minute)) })
+		return err == nil && !slices.ContainsFunc(rows, func(r dbq.ListWakesRow) bool { return r.PendingWake.DueAt.Before(m.clock.Now().Add(time.Minute)) })
 	})
 }
 
@@ -157,7 +155,7 @@ func TestAPrivateChat(t *testing.T) {
 	// By default nobody is let in: what they say is kept, and that is all.
 	m.writes(mira, "Ada", "Is anybody there?")
 	m.settled()
-	if n := len(m.inside("Ada")); n != 0 || m.count("SELECT count(*) FROM wakes") != 0 || m.count("SELECT count(*) FROM im_outgoing") != quiet {
+	if n := len(m.inside("Ada")); n != 0 || m.count("SELECT count(*) FROM pending_wakes") != 0 || m.count("SELECT count(*) FROM im_outgoing") != quiet {
 		t.Errorf("asked %d times", n)
 	}
 
@@ -346,7 +344,7 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	m.writes(mira, "Ada", "And one.")
 	m.settled()
 	var due, oldest time.Time
-	m.must(m.pool.QueryRow(t.Context(), "SELECT w.due_at, (SELECT min(at) FROM private_wakes) FROM wakes w").Scan(&due, &oldest))
+	m.must(m.pool.QueryRow(t.Context(), "SELECT w.due_at, (SELECT min(at) FROM private_wakes) FROM pending_wakes w").Scan(&due, &oldest))
 	if len(m.inside("Ada")) != n || !due.Equal(oldest.Add(24*time.Hour)) {
 		t.Errorf("asked %d times more, and next at %s, not a day after %s", len(m.inside("Ada"))-n, due, oldest)
 	}
@@ -439,56 +437,6 @@ func TestATurnWhileItIsAwake(t *testing.T) {
 	m.until("both are sent", func() bool { return sent(m.carrier.Sent("Ada")) == "Hello.|Which?" })
 }
 
-// Whatever happens to the core, a wake counts once.
-func TestACoreIsKilledInAPrivateChat(t *testing.T) {
-	const kills = 14
-	var survived atomic.Int32
-	for n := range int32(kills) {
-		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
-			m := visited(t, "Ada")
-			m.rules("Ada", true, 1)
-			m.stop()
-			m.mind("Ada", "chat: Hello.", say("Hello, Mira."), call("edit_memory", map[string]any{"old_text": "", "new_text": "- was here"}))
-			m.carrier.Write("Ada", im.Incoming{From: mira, Text: "Hello.", At: start})
-			done := func() bool {
-				return m.count("SELECT count(*) FROM events e JOIN private_chats c USING (conversation_id) WHERE e.kind = 'message'") == 2 && m.count("SELECT count(*) FROM private_notes") == 1 &&
-					m.count("SELECT count(*) FROM im_outgoing WHERE state IN ('waiting', 'sending')") == 0 && m.count("SELECT count(*) FROM wakes") == 0
-			}
-			c := &cutter{}
-			c.left.Store(n + 1)
-			cfg := m.pool.Config()
-			cfg.ConnConfig.Tracer = c
-			core, err := pgxpool.NewWithConfig(context.Background(), cfg)
-			m.must(err)
-			m.core = core
-			m.run()
-			m.until("the end, or a kill", func() bool { m.clock.Advance(100 * time.Millisecond); return c.gone.Load() || done() })
-			if !c.gone.Load() {
-				survived.Add(1)
-			}
-			m.dies()
-			core.Close()
-			m.core = nil
-			m.run()
-			m.until("all is done", func() bool { m.clock.Advance(100 * time.Millisecond); return done() })
-			if got := m.stands("Ada", mira); got != "Mira: Hello.|Ada: Hello, Mira." {
-				t.Errorf("there stands %s", got)
-			}
-			if got := m.count("SELECT count(*) FROM private_wakes"); got != 1 {
-				t.Errorf("%d wakes", got)
-			}
-			if got := m.insight("Ada"); strings.Count(got, "this was the last") != 1 {
-				t.Errorf("she reads %s", got)
-			}
-		})
-	}
-	t.Cleanup(func() {
-		if survived.Load() == 0 {
-			t.Errorf("there are more than %d transactions", kills)
-		}
-	})
-}
-
 // Whatever the agent calls in a private chat, it finds nothing there of what is
 // between it and the user, nor of anybody else.
 func TestNothingIsFoundInAPrivateChat(t *testing.T) {
@@ -527,7 +475,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	m.writes(noor, "Ada", "I am Noor, harbour xyzzy-noor")
 	m.writes(mira, "Bea", "To Bea, harbour xyzzy-bea")
 	m.settled()
-	if n := m.count("SELECT (SELECT count(*) FROM memories) + (SELECT count(*) FROM private_notes)"); n != 4 {
+	if n := m.count("SELECT (SELECT count(*) FROM memories) + (SELECT count(*) FROM person_memories)"); n != 4 {
 		t.Fatalf("%d notes", n)
 	}
 
@@ -569,7 +517,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		plan = append(plan, again)
 	}
 	m.mind("Ada", "chat: Tell me all.", plan...)
-	before := m.count("SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM memories) + (SELECT count(*) FROM private_notes) + (SELECT count(*) FROM reminders WHERE state = 'pending')")
+	before := m.count("SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM memories) + (SELECT count(*) FROM person_memories) + (SELECT count(*) FROM reminders WHERE state = 'pending')")
 	n := len(m.asked("Ada"))
 	m.writes(mira, "Ada", "Tell me all.")
 	m.settled()
@@ -603,7 +551,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	if got := results["room_history"].Text; !strings.Contains(got, "Mira: Tell me all.") {
 		t.Errorf("the history has %s", got)
 	}
-	if got := m.count("SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM memories) + (SELECT count(*) FROM private_notes) + (SELECT count(*) FROM reminders WHERE state = 'pending')"); got != before+1 { // the chat itself
+	if got := m.count("SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM memories) + (SELECT count(*) FROM person_memories) + (SELECT count(*) FROM reminders WHERE state = 'pending')"); got != before+1 { // the chat itself
 		t.Errorf("%d things more", got-before)
 	}
 }

@@ -19,6 +19,7 @@ import type { Comers } from "@/joining"
 import { type Kept, pasted } from "@/lib/files"
 import { touch } from "@/lib/look"
 import { mention, named, type Person } from "@/lib/mention"
+import { portraitOf } from "@/lib/portrait"
 import { insert } from "@/lib/speech"
 import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
 import { setQuote, useQuote } from "@/lib/quote"
@@ -71,8 +72,8 @@ export function Composer({
   near: string[]
   /** Whom they go to when nobody is named. */
   name: string
-  /** The colour of whoever is at work. While nobody is, and there are several, it is
-   * that of the one they go to. */
+  /** The colour of whoever is at work. While nobody is, it is that of the one they
+   * go to. */
   hue?: number
   working?: boolean
   /** Those who are there. */
@@ -348,7 +349,7 @@ export function Composer({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => choose(who)}
                 >
-                  <Seal name={who.name} hue={who.hue} mark={who.mark} size={22} />
+                  <Seal {...portraitOf(who)} size={22} />
                   <span className="truncate">{who.name}</span>
                   {who.joins && (
                     <span className="label ml-auto shrink-0 text-muted-foreground">
@@ -370,9 +371,9 @@ export function Composer({
         hideTo
         hue={
           hue ??
-          (!(several || joins.length > 0) || all || whom.length > 1
+          (all || whom.length > 1
             ? undefined
-            : (whom[0] ?? speaksTo)?.hue)
+            : (whom[0] ?? speaksTo ?? (several ? undefined : people[0]))?.hue)
         }
         working={working}
         value={text}

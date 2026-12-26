@@ -35,16 +35,16 @@ WHERE f.agent_id = @agent_id AND f.name = @name AND f.version = @version AND f.p
 WITH left_over AS (DELETE FROM skill_files WHERE agent_id = @agent_id RETURNING file_id)
 UPDATE files SET state = 'gone' WHERE id IN (SELECT file_id FROM left_over);
 
--- name: GetSkillState :one
-SELECT * FROM skill_states WHERE agent_id = @agent_id;
+-- name: GetSkillSync :one
+SELECT * FROM skill_syncs WHERE agent_id = @agent_id;
 
 -- name: SetSkillMachine :exec
-INSERT INTO skill_states (agent_id, machine, tried_at) VALUES (@agent_id, @machine, @now)
+INSERT INTO skill_syncs (agent_id, machine, tried_at) VALUES (@agent_id, @machine, @now)
 ON CONFLICT (agent_id) DO UPDATE SET machine = excluded.machine;
 
 -- name: SkillsDone :exec
-UPDATE skill_states SET machine = @machine, refused = @refused, problem = '', tried_at = @now, done_at = @now WHERE agent_id = @agent_id;
+UPDATE skill_syncs SET machine = @machine, refused = @refused, problem = '', tried_at = @now, done_at = @now WHERE agent_id = @agent_id;
 
 -- name: SkillsFailed :exec
-INSERT INTO skill_states (agent_id, problem, tried_at) VALUES (@agent_id, @problem, @now)
+INSERT INTO skill_syncs (agent_id, problem, tried_at) VALUES (@agent_id, @problem, @now)
 ON CONFLICT (agent_id) DO UPDATE SET problem = excluded.problem, tried_at = excluded.tried_at;

@@ -1,11 +1,13 @@
 import { Code, ConnectError } from "@connectrpc/connect"
-import { useMutation, useQuery } from "@tanstack/react-query"
-import { type SubmitEvent, useId, useState } from "react"
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query"
+import { type ReactNode, type SubmitEvent, useId, useState } from "react"
 
 import type { Agent, AgentVersion } from "@rpc/letterati/v1/agents_pb"
 
 import { Fold } from "@/fold"
-import { api, change } from "@/lib/agents"
+import { Hue } from "@/hue"
+import { api, change, restoreVersion } from "@/lib/agents"
+import { useProfile } from "@/lib/profile"
 import { begin, changed, follow, isPast, touched } from "@/lib/self"
 import { Actions, Why } from "@/models"
 import { Card } from "@/page"
@@ -15,6 +17,7 @@ import { Field, FieldLabel } from "@/ui/field"
 import { Input } from "@/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/ui/input-group"
 import { Textarea } from "@/ui/textarea"
+import { Compared, twoOf, Versions } from "@/versions"
 
 /** As the core counts it. */
 const longestName = 60
@@ -53,6 +56,7 @@ export function AgentSelf({ agent }: { agent: Agent }) {
   const code = save.error && ConnectError.from(save.error).code
   const moved = code === Code.Aborted
   const why = code && reasons[code]
+  const you = useProfile()
   const name = useId()
   const handle = useId()
   const user = useId()
@@ -103,6 +107,7 @@ export function AgentSelf({ agent }: { agent: Agent }) {
             <Input
               id={user}
               value={to.userName}
+              placeholder={you?.name}
               maxLength={longestName}
               autoComplete="off"
               className="max-md:h-11"
@@ -139,9 +144,10 @@ export function AgentSelf({ agent }: { agent: Agent }) {
           </Button>
         </Actions>
       </form>
+      <Hue agent={agent} />
       {agent.version > 1 && (
         <Fold label={m.all_versions()}>
-          <Versions agent={agent} />
+          <Been agent={agent} />
         </Fold>
       )}
     </Card>
@@ -155,32 +161,81 @@ const by = ({ version, bySelf }: AgentVersion) =>
       ? m.agent_version_self({ version })
       : m.agent_version_you({ version })
 
-function Versions({ agent: { id: agentId, version } }: { agent: Agent }) {
+function Been({ agent: { id: agentId, version } }: { agent: Agent }) {
   const { data, error } = useQuery({
     // There are others once there is a newer one.
     queryKey: ["agent", agentId, version],
     queryFn: ({ signal }) => api.listVersions({ agentId }, { signal }),
+    // Those one has open stay open.
+    placeholderData: keepPreviousData,
   })
   if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
+  const now = data?.versions[0]
   return (
-    <div className="pl-6">
-      {data?.versions.map((v) => (
-        <Fold key={v.version} label={by(v)} at={v.at}>
-          <dl className="ui grid gap-3 px-4.5 py-3.5 wrap-anywhere">
-            <Was label={m.first_name()} text={v.name} />
-            <Was label={m.agent_calls_you()} text={v.userName} />
-            <Was label={m.first_who()} text={v.about} />
-          </dl>
-        </Fold>
-      ))}
-    </div>
+    now && (
+      <Versions
+        versions={data.versions}
+        by={by}
+        same={(v) => v.name === now.name && v.userName === now.userName && v.about === now.about}
+        restore={(v) => restoreVersion(agentId, v.version, now.version)}
+        why={(code) => (code === Code.AlreadyExists ? m.agent_taken() : undefined)}
+      >
+        {(v, view) =>
+          view === "whole" ? <Whole was={v} /> : <Since agentId={agentId} was={v} now={now} />
+        }
+      </Versions>
+    )
   )
 }
 
-const Was = ({ label, text }: { label: string; text: string }) =>
-  text && (
-    <div className="grid gap-0.5">
-      <dt className="caption text-muted-foreground">{label}</dt>
-      <dd className="whitespace-pre-wrap">{text}</dd>
-    </div>
+const Whole = ({ was }: { was: AgentVersion }) => (
+  <dl className="ui grid gap-3 wrap-anywhere">
+    {was.name && <Was label={m.first_name()}>{was.name}</Was>}
+    {was.userName && <Was label={m.agent_calls_you()}>{was.userName}</Was>}
+    {was.about && (
+      <Was label={m.first_who()}>
+        <p className="whitespace-pre-wrap">{was.about}</p>
+      </Was>
+    )}
+  </dl>
+)
+
+/** What has changed from one version until now. */
+function Since({ agentId, was, now }: { agentId: string; was: AgentVersion; now: AgentVersion }) {
+  const other = was.about !== now.about
+  const { data, error } = useQuery({
+    queryKey: ["agent", agentId, now.version, "since", was.version],
+    queryFn: ({ signal }) => api.compareVersion({ agentId, version: was.version }, { signal }),
+    enabled: other,
+  })
+  return (
+    <dl className="ui grid gap-3 wrap-anywhere">
+      {was.name !== now.name && (
+        <Was label={m.first_name()}>
+          <Compared pieces={twoOf(was.name, now.name)} />
+        </Was>
+      )}
+      {was.userName !== now.userName && (
+        <Was label={m.agent_calls_you()}>
+          <Compared pieces={twoOf(was.userName, now.userName)} />
+        </Was>
+      )}
+      {other && (data || error) && (
+        <Was label={m.first_who()}>
+          {data ? (
+            <Compared pieces={data.about} />
+          ) : (
+            <p className="text-stuck">{m.read_failed()}</p>
+          )}
+        </Was>
+      )}
+    </dl>
   )
+}
+
+const Was = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="grid gap-0.5">
+    <dt className="caption text-muted-foreground">{label}</dt>
+    <dd>{children}</dd>
+  </div>
+)

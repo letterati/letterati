@@ -34,7 +34,7 @@ func (q *Queries) CountPrivate(ctx context.Context, agentID uuid.UUID) (CountPri
 
 const currentNotes = `-- name: CurrentNotes :many
 SELECT n.agent_id, n.person_id, n.version, n.text, n.step, n.created_at, c.conversation_id, v.topic, c.platform_name, c.handle FROM (
-    SELECT DISTINCT ON (l.person_id) l.agent_id, l.person_id, l.version, l.text, l.step, l.created_at FROM private_notes l WHERE l.agent_id = $1 ORDER BY l.person_id, l.version DESC
+    SELECT DISTINCT ON (l.person_id) l.agent_id, l.person_id, l.version, l.text, l.step, l.created_at FROM person_memories l WHERE l.agent_id = $1 ORDER BY l.person_id, l.version DESC
 ) n
 JOIN private_chats c ON c.agent_id = n.agent_id AND c.person_id = n.person_id
 JOIN conversations v ON v.id = c.conversation_id
@@ -87,7 +87,7 @@ func (q *Queries) CurrentNotes(ctx context.Context, agentID uuid.UUID) ([]Curren
 }
 
 const findPrivate = `-- name: FindPrivate :many
-SELECT v.id, v.created_at, v.topic, v.archived_at, v.recipient_id, v.space_id, v.space_name, v.directory, v.pinned, c.agent_id, c.person_id, m.id AS member_id, (c.access = 'allowed' OR c.access = '' AND a.private_open)::boolean AS open, c.access
+SELECT v.id, v.created_at, v.topic, v.archived_at, v.recipient_id, v.space_id, v.space_name, v.directory, v.pinned, v.opened_from, c.agent_id, c.person_id, m.id AS member_id, (c.access = 'allowed' OR c.access = '' AND a.private_open)::boolean AS open, c.access
 FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id
 JOIN agents a ON a.person_id = c.agent_id
@@ -133,6 +133,7 @@ func (q *Queries) FindPrivate(ctx context.Context, arg FindPrivateParams) ([]Fin
 			&i.Conversation.SpaceName,
 			&i.Conversation.Directory,
 			&i.Conversation.Pinned,
+			&i.Conversation.OpenedFrom,
 			&i.AgentID,
 			&i.PersonID,
 			&i.MemberID,
@@ -187,7 +188,7 @@ func (q *Queries) HeardPrivate(ctx context.Context, arg HeardPrivateParams) erro
 }
 
 const hurryPrivate = `-- name: HurryPrivate :exec
-UPDATE wakes w SET due_at = LEAST(w.due_at, $1)
+UPDATE pending_wakes w SET due_at = LEAST(w.due_at, $1)
 FROM members m JOIN private_chats c ON c.conversation_id = m.conversation_id AND c.agent_id = m.person_id
 WHERE m.id = w.member_id AND c.agent_id = $2 AND m.problem IS NULL AND w.due_at > $1
 `
@@ -205,7 +206,7 @@ func (q *Queries) HurryPrivate(ctx context.Context, arg HurryPrivateParams) erro
 }
 
 const insertNotes = `-- name: InsertNotes :exec
-INSERT INTO private_notes (agent_id, person_id, version, text, step, created_at) VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO person_memories (agent_id, person_id, version, text, step, created_at) VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertNotesParams struct {
@@ -244,7 +245,7 @@ func (q *Queries) IsShutFor(ctx context.Context, eventID int64) (bool, error) {
 }
 
 const latestNotes = `-- name: LatestNotes :one
-SELECT agent_id, person_id, version, text, step, created_at FROM private_notes WHERE agent_id = $1 AND person_id = $2 ORDER BY version DESC LIMIT 1
+SELECT agent_id, person_id, version, text, step, created_at FROM person_memories WHERE agent_id = $1 AND person_id = $2 ORDER BY version DESC LIMIT 1
 `
 
 type LatestNotesParams struct {
@@ -252,9 +253,9 @@ type LatestNotesParams struct {
 	PersonID uuid.UUID
 }
 
-func (q *Queries) LatestNotes(ctx context.Context, arg LatestNotesParams) (PrivateNote, error) {
+func (q *Queries) LatestNotes(ctx context.Context, arg LatestNotesParams) (PersonMemory, error) {
 	row := q.db.QueryRow(ctx, latestNotes, arg.AgentID, arg.PersonID)
-	var i PrivateNote
+	var i PersonMemory
 	err := row.Scan(
 		&i.AgentID,
 		&i.PersonID,
@@ -271,9 +272,9 @@ SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platf
     (SELECT count(*) FROM events e JOIN members b ON b.id = e.author_id JOIN persons p ON p.id = b.person_id
      WHERE e.conversation_id = c.conversation_id AND e.id > COALESCE(u.read_event_id, 0) AND e.kind = 'message' AND p.kind <> 'user'
        AND (p.kind <> 'external' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,
-    COALESCE((SELECT n.text <> '' FROM private_notes n WHERE n.agent_id = c.agent_id AND n.person_id = c.person_id ORDER BY n.version DESC LIMIT 1), false)::boolean AS noted,
+    COALESCE((SELECT n.text <> '' FROM person_memories n WHERE n.agent_id = c.agent_id AND n.person_id = c.person_id ORDER BY n.version DESC LIMIT 1), false)::boolean AS noted,
     m.id AS member_id, m.problem,
-    COALESCE((SELECT w.due_at FROM wakes w WHERE w.member_id = m.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
+    COALESCE((SELECT w.due_at FROM pending_wakes w WHERE w.member_id = m.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
 FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id
 JOIN agents a ON a.person_id = c.agent_id
@@ -356,7 +357,7 @@ func (q *Queries) ListPrivate(ctx context.Context, arg ListPrivateParams) ([]Lis
 }
 
 const notesVersions = `-- name: NotesVersions :many
-SELECT agent_id, person_id, version, text, step, created_at FROM private_notes WHERE agent_id = $1 AND person_id = $2 ORDER BY version DESC
+SELECT agent_id, person_id, version, text, step, created_at FROM person_memories WHERE agent_id = $1 AND person_id = $2 ORDER BY version DESC
 `
 
 type NotesVersionsParams struct {
@@ -365,15 +366,15 @@ type NotesVersionsParams struct {
 }
 
 // The newest first.
-func (q *Queries) NotesVersions(ctx context.Context, arg NotesVersionsParams) ([]PrivateNote, error) {
+func (q *Queries) NotesVersions(ctx context.Context, arg NotesVersionsParams) ([]PersonMemory, error) {
 	rows, err := q.db.Query(ctx, notesVersions, arg.AgentID, arg.PersonID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []PrivateNote
+	var items []PersonMemory
 	for rows.Next() {
-		var i PrivateNote
+		var i PersonMemory
 		if err := rows.Scan(
 			&i.AgentID,
 			&i.PersonID,

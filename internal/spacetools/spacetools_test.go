@@ -414,7 +414,9 @@ func TestASpaceThatIsSwitchedOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := <-waiting
-	if got.Say != "command_background" || got.State != space.StateDisabled || got.Refused {
+	// The command may run before the answer to its start has arrived. Then it is not
+	// certain, and looked after all the same.
+	if certain := got.Say == "command_background" && !got.Refused; !certain && got.Say != "command_uncertain" || got.State != space.StateDisabled {
 		t.Fatalf("switched off while a call waits: %+v", got)
 	}
 	b.Machine.Root("touch " + b.Machine.Home + "/go")
@@ -508,7 +510,7 @@ func TestACallWithoutAResult(t *testing.T) {
 		}
 	}
 	// The machine forgot, or never knew.
-	if _, err := b.Pool.Exec(t.Context(), `INSERT INTO space_processes (space_id, process_id, agent_id, started_at) VALUES ($1, 'lost2345', $2, now())`, b.ID, b.Agent); err != nil {
+	if _, err := b.Pool.Exec(t.Context(), `INSERT INTO space_commands (space_id, process_id, agent_id, started_at) VALUES ($1, 'lost2345', $2, now())`, b.ID, b.Agent); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Pool.Exec(t.Context(), `INSERT INTO background_commands (process_id, space_id, space_name, command, member_id, started_at) VALUES ('lost2345', $1, 'Test', 'make', $2, now())`, b.ID, b.agent.Member); err != nil {

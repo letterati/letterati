@@ -100,7 +100,7 @@ func TestWhoMayTalk(t *testing.T) {
 	if mira.Person != bea.Person || mira.ID == bea.ID {
 		t.Errorf("%+v and %+v", mira, bea)
 	}
-	if n := w.count("SELECT count(*) FROM wakes"); n != 0 {
+	if n := w.count("SELECT count(*) FROM pending_wakes"); n != 0 {
 		t.Errorf("%d wake", n)
 	}
 	w.must(w.rooms.SetAccess(t.Context(), mira.ID, rooms.Allowed))
@@ -123,11 +123,11 @@ func TestWhoMayTalk(t *testing.T) {
 	w.must(w.rooms.SetRules(t.Context(), w.ids["Ada"], true, 48))
 	open("mira noor nobody")
 	w.writes("Ada", "omar", "Omar", "Hello?")
-	if n := w.count("SELECT count(*) FROM wakes"); n != 0 {
+	if n := w.count("SELECT count(*) FROM pending_wakes"); n != 0 {
 		t.Errorf("%d wake for somebody who is blocked", n)
 	}
 	w.writes("Ada", "noor", "Noor", "Hello?")
-	if n := w.count("SELECT count(*) FROM wakes"); n != 1 {
+	if n := w.count("SELECT count(*) FROM pending_wakes"); n != 1 {
 		t.Errorf("%d wake", n)
 	}
 	// Those who may talk come first, and among them the latest.
@@ -208,7 +208,7 @@ func TestAPrivateChatIsReadAndStopped(t *testing.T) {
 
 	wake := func(want int) {
 		t.Helper()
-		if n := w.count("SELECT count(*) FROM wakes"); n != want {
+		if n := w.count("SELECT count(*) FROM pending_wakes"); n != want {
 			t.Errorf("%d wake, and not %d", n, want)
 		}
 	}

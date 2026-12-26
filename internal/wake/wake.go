@@ -20,6 +20,7 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
@@ -50,7 +51,7 @@ type wake struct {
 	// now is the context in use, and items what it shows.
 	now   timeline.Context
 	items []timeline.Entry
-	// zone is where the user last was, as far as anybody knows.
+	// zone is the user's, as far as anybody knows.
 	zone string
 	// mark is the last event that ended the member's work in its conversation
 	// before this wake. One after it ends this.
@@ -66,14 +67,19 @@ type wake struct {
 	// reminded says that the agent was told once in this wake that somebody
 	// waits for its answer.
 	reminded bool
+	// lastBut says that after the call that is at work now the agent may only say
+	// something once more by itself.
+	lastBut bool
 	// looked says that the core has looked after the agent's Skills in this wake, or
 	// tried to on a machine that was there.
 	looked bool
 	// watched says that the user has the private chat open that this wake is in, as it was
 	// before the step that comes, and heard that the agent was told so in this wake.
 	watched, heard bool
-	// pictures are those that the call being answered shows.
+	// pictures are those that the call being answered shows, and archived is the room
+	// that it archived.
 	pictures []events.File
+	archived uuid.UUID
 }
 
 func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
@@ -86,6 +92,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		return err
 	}
 	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a), mark: -1}
+	w.voice.RoomsAt = strings.TrimSuffix(r.Address, "/") + "/rooms/"
 	w.voice.Taken, w.voice.MaxFile = taken(all, a), r.Files.Max
 	if r.Spaces != nil && !a.Private {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
@@ -138,9 +145,14 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		if cuts++; !s.Cut {
 			cuts = 0
 		}
+		if cuts == maxCuts {
+			w.r.Notices.Post(w.ctx, notices.Notice{Kind: notices.Defect, Agent: w.agent.ID, Details: notices.Details{What: notices.Cut, Provider: s.Provider}})
+		}
+		before := onlySaid(w.items)
 		for i, c := range s.Calls {
+			w.lastBut = saysOnly(s) && before+i+1 == mostSaid-1
 			if err := w.act(step, i, c); err != nil {
-				return err
+				return w.toolFailed(c.Name, err)
 			}
 		}
 		if err := w.look(); err != nil {
@@ -153,6 +165,37 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	return w.rest()
 }
 
+// toolError is what a wake failed for while a tool was at work.
+type toolError struct {
+	tool string
+	error
+}
+
+func (e *toolError) Unwrap() error { return e.error }
+
+// toolFailed names the tool. A model may call one that there is not by any words.
+func (w *wake) toolFailed(name string, err error) error {
+	if !w.offered(name) {
+		return err
+	}
+	return &toolError{name, err}
+}
+
+// passed writes down for the user that the agent passes on between two conversations again
+// and again, with the pass that is one too many. It is not held up.
+func (w *wake) passed(tx pgx.Tx, p rooms.Passed) {
+	if p.Often <= rooms.MostPasses {
+		return
+	}
+	n := notices.Notice{Kind: notices.Passing, Agent: w.agent.ID, Between: [2]uuid.UUID{p.From, p.To}, Details: notices.Details{Passes: p.Often}}
+	if w.r.IM != nil {
+		n.Remind = func(ctx context.Context, tx pgx.Tx, since time.Time) (notices.Sent, error) {
+			return w.r.IM.KeepsPassing(ctx, tx, w.agent.ID, n.Between, since)
+		}
+	}
+	w.r.Notices.PostIn(w.ctx, tx, n)
+}
+
 // usage is what the agent's model is for.
 func usage(a agents.Agent) string {
 	if a.Private {
@@ -162,7 +205,7 @@ func usage(a agents.Agent) string {
 }
 
 func voice(a agents.Agent) prompt.Voice {
-	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserName, InRoom: a.Room}
+	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), UserFullName: a.User.Name, HomeZone: a.User.TimeZone, InRoom: a.Room, SeesAgentless: a.SeesAgentless && !a.Private}
 }
 
 func taken(all []agents.Agent, but agents.Agent) string {
@@ -203,7 +246,7 @@ func (w *wake) look() error {
 			return err
 		}
 		q := dbq.New(tx)
-		if w.zone, err = q.LastZone(w.ctx); err != nil {
+		if w.zone, err = q.UserZone(w.ctx); err != nil {
 			return err
 		}
 		if w.voice.Names, err = rooms.Names(w.ctx, tx, w.agent.Conversation, w.agent.ID, w.voice.Say("user"), w.voice.Say("you")); err != nil {
@@ -425,9 +468,75 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 }
 
 // unanswered reports whether something came after the last step, which the
-// model has not seen.
+// model has not seen. What came of the last of mostSaid is nothing to it.
 func unanswered(items []timeline.Entry) bool {
-	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep
+	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep && onlySaid(items) < mostSaid
+}
+
+// mostSaid is how often in a row an agent may call say and do nothing else, with nothing
+// new having come. Some models say the same over and over in other words, or call say
+// without a word, though they are told to end. The last call is carried out like any
+// other, and the wake is over then. What an agent does besides has no limit.
+const mostSaid = 3
+
+// onlySaid is how often in a row that was. One call is one, however many messages it
+// says. A call that was refused does not count, since it is to be made again, unless it
+// had no words or those of one before.
+func onlySaid(items []timeline.Entry) (n int) {
+	from := len(items)
+	for from > 0 {
+		it := items[from-1]
+		if it.Kind != timeline.KindResult && it.Kind != timeline.KindSaid && (it.Kind != timeline.KindStep || !onlySays(it)) {
+			break
+		}
+		from--
+	}
+	var said []string
+	var step timeline.Step
+	for _, it := range items[from:] {
+		switch it.Kind {
+		case timeline.KindStep:
+			step = timeline.Step{}
+			_ = it.Decode(&step) // onlySays has done so
+		case timeline.KindResult:
+			var r timeline.Result
+			i := -1
+			if it.Decode(&r) == nil {
+				i = slices.IndexFunc(step.Calls, func(c llm.ToolCall) bool { return c.ID == r.CallID })
+			}
+			if i < 0 {
+				continue
+			}
+			words := sayWords(step.Calls[i])
+			if !r.Error || words == "" || slices.Contains(said, words) {
+				said = append(said, words)
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// onlySays reports whether all that a step did was to call say.
+func onlySays(it timeline.Entry) bool {
+	var s timeline.Step
+	return it.Decode(&s) == nil && saysOnly(s)
+}
+
+func saysOnly(s timeline.Step) bool {
+	return len(s.Calls) > 0 && !slices.ContainsFunc(s.Calls, func(c llm.ToolCall) bool { return c.Name != toolSay })
+}
+
+// sayWords is what a call of say was to say, with its files; empty for nothing at all.
+func sayWords(c llm.ToolCall) string {
+	var args struct {
+		Text  texts    `json:"text"`
+		Files []string `json:"files"`
+	}
+	if c.Raw != "" || json.Unmarshal(c.Args, &args) != nil {
+		return "\x00" // nobody can tell
+	}
+	return strings.TrimSpace(events.Clean(strings.Join(args.Text, "\n")) + "\n" + strings.Join(args.Files, "\n"))
 }
 
 // answer is what a model said, and how it was asked.

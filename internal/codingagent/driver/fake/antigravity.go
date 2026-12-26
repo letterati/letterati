@@ -42,6 +42,8 @@ type agy struct {
 	// ended are the commands in the background that began no turn yet.
 	ended []string
 	below sync.WaitGroup // the subagents
+	// subs end one of them, by its conversation.
+	subs map[string]context.CancelFunc
 }
 
 func agyMain(args []string) {
@@ -74,7 +76,7 @@ func agyMain(args []string) {
 		os.Exit(2)
 	}
 	// It does not begin with the model of its configuration.
-	g := &agy{model: models[0], effort: "low", waiting: map[string]chan bool{}}
+	g := &agy{model: models[0], effort: "low", waiting: map[string]chan bool{}, subs: map[string]context.CancelFunc{}}
 	g.ctx, g.stop = context.WithCancel(context.Background())
 	lines(g.line)
 	g.mu.Lock()
@@ -172,6 +174,11 @@ func (g *agy) line(raw []byte) {
 		g.prompt(in.ID, p.Prompt[0].Text)
 	case "session/cancel":
 		g.mu.Lock()
+		if end := g.subs[p.Session]; end != nil {
+			end()
+			g.mu.Unlock()
+			return
+		}
 		g.stop() // what runs in the background too
 		g.ctx, g.stop = context.WithCancel(context.Background())
 		for id, ch := range g.waiting {
@@ -307,7 +314,7 @@ func (g *agy) wake() {
 // used.
 func (g *agy) answer(a *agent) {
 	if a.tool == "" {
-		g.update("usage_update", obj{"used": 1, "size": 1000})
+		g.update("usage_update", obj{"used": length.Load(), "size": window})
 	}
 }
 
@@ -439,7 +446,7 @@ func agyRan(out string, code int) (string, obj) {
 const agyMost = 10 << 10
 
 func (u *agyUse) ran(ctx context.Context, out string, code int) {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || code < 0 {
 		text := "Command was terminated by signal or canceled.\n\nNo output from the command."
 		u.end("failed", text, obj{"rawOutput": obj{"output": text, "exit_code": -1}})
 		return
@@ -459,18 +466,28 @@ func (g *agy) command(a *agent, command string, ask bool) {
 	if ask && !u.allow(nil) {
 		return
 	}
-	out, code := shell(a.ctx, command)
+	out, code := shell(a.ctx, command, u.env()...)
 	u.ran(a.ctx, out, code)
+}
+
+// env says whose a command is.
+func (u *agyUse) env() []string {
+	call := asString(u.call["toolCallId"])
+	if u.a.tool != "" {
+		call = strings.TrimPrefix(call, u.a.id+":")
+	}
+	source, _ := json.Marshal(obj{"tool": obj{"toolCall": obj{"id": call, "name": "run_command"}}})
+	return []string{"ANTIGRAVITY_SOURCE_METADATA=" + string(source)}
 }
 
 func (g *agy) background(a *agent, command string) {
 	u := g.use(a, "run_command", "execute", command, obj{"CommandLine": command, "IsDaemon": true, "WaitMsBeforeAsync": 500, "toolSummary": "Run " + command})
 	go func() {
-		out, code := shell(a.ctx, command)
+		out, code := shell(a.ctx, command, u.env()...)
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		u.ran(a.ctx, out, code)
-		if a.ctx.Err() == nil {
+		if a.ctx.Err() == nil && code >= 0 { // else somebody ended it
 			g.ended = append(g.ended, command)
 			g.wake()
 		}
@@ -552,9 +569,16 @@ func (g *agy) plan(_ *agent, items []item) {
 
 func (g *agy) subagent(a *agent, steps []string, _ bool) {
 	u := g.use(a, "invoke_subagent", "other", "Run invoke_subagent", obj{"Role": "subagent", "TypeName": "self", "Prompt": strings.Join(steps, "\n")})
-	sub := &agent{id: uuid(), tool: asString(u.call["toolCallId"]), ctx: a.ctx}
+	ctx, end := context.WithCancel(a.ctx)
+	sub := &agent{id: uuid(), tool: asString(u.call["toolCallId"]), ctx: ctx}
+	g.mu.Lock()
+	g.subs[sub.id] = end
+	g.mu.Unlock()
 	u.told("tool_call_update", "completed", nil)
-	g.below.Go(func() { play(g, sub, steps, none) })
+	g.below.Go(func() {
+		play(g, sub, steps, none)
+		end()
+	})
 }
 
 // compact is done without a word.

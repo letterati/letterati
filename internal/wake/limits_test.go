@@ -21,10 +21,11 @@ import (
 func TestTheSmallestContextHoldsAnAgent(t *testing.T) {
 	t.Parallel()
 	for _, language := range prompt.Languages {
-		for _, room := range []bool{false, true} {
+		for _, of := range []struct{ room, sees bool }{{}, {room: true}, {sees: true}, {room: true, sees: true}} {
+			room := of.room
 			w := &wake{agent: agents.Agent{Room: room}, voice: prompt.Voice{
-				KnowsCoding: true,
-				Language:    language, Name: "Ferney", User: "Kim", About: strings.Repeat("Dry wit. ", 50), InRoom: room, Rooms: true, Coders: true, Search: true, MaxFile: 1 << 30,
+				KnowsCoding: true, SeesAgentless: of.sees,
+				Language: language, Name: "Ferney", User: "Kim", UserFullName: "Kim Lee", HomeZone: "Asia/Shanghai", About: strings.Repeat("Dry wit. ", 50), InRoom: room, Coders: true, MeetsOthers: true, MeetsCoders: true, Search: true, MaxFile: 1 << 30,
 				Others: []rooms.Person{{Name: "Ada", About: "Paints."}, {Name: "Voltaire", About: "Writes letters."}},
 				Spaces: []spacetools.Place{{Name: "Laptop", Default: true}, {Name: "Atelier", Own: true}},
 			}, model: llm.Target{Context: models.SmallestContext}}
@@ -37,7 +38,7 @@ func TestTheSmallestContextHoldsAnAgent(t *testing.T) {
 			if most+w.model.Reply() > models.SmallestContext*9/10 {
 				t.Errorf("no room for what is longer than it was taken for: %d and %d", most, w.model.Reply())
 			}
-			t.Logf("%s, room %v: %d fixed, of them %d the list", language, room, fixed, memory.MaxList)
+			t.Logf("%s, room %v, sees rooms without an agent %v: %d fixed, of them %d the list; %d left", language, room, of.sees, fixed, memory.MaxList, most-fixed-keep-keep/2)
 		}
 	}
 }

@@ -96,7 +96,7 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 		case toolSay:
 			all, ok := sayings(args.Text, nil)
 			if !ok {
-				return no("say_empty")
+				return no(unsaid(args.Text))
 			}
 			if refused, bad, err := w.reply(tx, call, all, args.ReplyTo, args.Whisper); err != nil || bad {
 				return refused, false, err
@@ -127,7 +127,11 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 			if wordless {
 				return no("room_empty")
 			}
-			return told(call.Pass(w.ctx, tx, "", text))
+			res, err := call.Pass(w.ctx, tx, "", text)
+			if err == nil {
+				w.passed(tx, res.Passed)
+			}
+			return told(res, err)
 		}
 		return no("unknown_tool")
 	})

@@ -3,11 +3,14 @@ package wake_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/reminders"
 )
 
 // becomes is a call of an agent that changes who it is; nil stays.
@@ -234,10 +237,127 @@ func TestWhatAnAgentCannotBecome(t *testing.T) {
 	if n := h.count("SELECT count(*) FROM agent_versions"); n != 1 {
 		t.Errorf("%d versions", n)
 	}
-	// While there is one agent, what it calls the user is their name.
+	// What an agent calls the user is between the two: their name is their own.
 	h.changes("Ada", agents.Self{Name: "Ada", UserName: "Wren"})
-	h.changes("Ada", agents.Self{Name: "Ada"})
-	if n := h.count("SELECT count(*) FROM persons WHERE kind = 'user' AND name = 'Wren'"); n != 1 {
+	if n := h.count("SELECT count(*) FROM persons WHERE kind = 'user' AND name = 'Kim'"); n != 1 {
 		t.Error("the user has another name")
+	}
+}
+
+// Going back is a change like any other: it has a version of its own, writes over nothing
+// that whoever does it has not seen, and the agent hears what is different by it.
+func TestAnAgentIsWhatItWas(t *testing.T) {
+	h := newHouse(t, "Ada")
+	a := h.home("Ada")
+	home := a.Conversation
+	h.changes("Ada", agents.Self{Name: "Ada", About: "About Ada. I like rain.", UserName: "Wren"})
+	if err := h.agents.Restore(t.Context(), a.ID, 1, 1); !errors.Is(err, agents.ErrMoved) {
+		t.Errorf("from another version: %v", err)
+	}
+	if err := h.agents.Restore(t.Context(), a.ID, 7, 2); !errors.Is(err, agents.ErrNoVersion) {
+		t.Errorf("to no version: %v", err)
+	}
+	if err := h.agents.Restore(t.Context(), a.ID, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if now := h.home("Ada"); now.Self() != a.Self() || now.Version != 3 {
+		t.Errorf("she is %+v", now)
+	}
+
+	back := func(id string, to int) llm.ToolCall {
+		c := call("change_self", map[string]any{"name": nil, "user_name": nil, "old_text": nil, "new_text": nil, "restore": to})
+		c.ID = id
+		return c
+	}
+	h.mind("Ada", "home: Who were you?", back("look", 0), back("none", 9), back("back", 2), say("Somebody."))
+	h.tells(home, "Who were you?")
+	h.passed()
+	req := latest(h.asked("Ada"))
+	if got := all(req); !strings.Contains(got, "Kim has changed this about you, by going back to version 1:\n- The words on who you are changed here:\n  - Taken out: I like rain.\n- You call the user Kim now. It was Wren before.") {
+		t.Errorf("she sees %s", got)
+	}
+	got := results(req, "change_self")
+	if len(got) != 3 || !strings.Contains(got[0], "Version 3, ") || !strings.Contains(got[0], "by Kim, going back to version 1: as you are now.") || !strings.Contains(got[0], "\n  - Taken out: I like rain.") ||
+		!strings.HasPrefix(got[1], "Nothing changed: there is no such version.") || !strings.HasPrefix(got[2], "You went back to version 2, ") || !strings.Contains(got[2], ", by Kim. The words on who you are begin:\n  About Ada. I like rain.\n") {
+		t.Errorf("she is answered %q", got)
+	}
+	versions, err := h.agents.Versions(t.Context(), a.ID)
+	if err != nil || len(versions) != 4 || !versions[0].BySelf || versions[0].Restored != 2 || versions[0].UserName != "Wren" || versions[1].Restored != 1 || versions[1].BySelf {
+		t.Errorf("versions %+v %v", versions, err)
+	}
+}
+
+func TestTheUserChoosesAColour(t *testing.T) {
+	h := newHouse(t, "Ada")
+	a, before := h.home("Ada"), len(h.asked("Ada"))
+	is := func(hue int) bool {
+		return h.count("SELECT count(*) FROM agents WHERE COALESCE(hue, -1) = "+strconv.Itoa(hue)) == 1
+	}
+	red, blue, much := 45, 250, 360
+	if err := h.agents.Recolour(t.Context(), a.ID, &red); !errors.Is(err, agents.ErrRed) {
+		t.Errorf("red: %v", err)
+	}
+	if err := h.agents.Recolour(t.Context(), a.ID, &much); !errors.Is(err, agents.ErrInvalid) {
+		t.Errorf("no hue: %v", err)
+	}
+	for range 2 {
+		if err := h.agents.Recolour(t.Context(), a.ID, &blue); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.passed()
+	if n := len(h.asked("Ada")); n != before || !is(blue) {
+		t.Errorf("%d calls to a model for it, or not blue", n-before)
+	}
+	h.mind("Ada", "home: Without, please.", call("choose_color", map[string]any{"hue": nil}))
+	h.tells(a.Conversation, "Without, please.")
+	h.passed()
+	if got := all(latest(h.asked("Ada"))); strings.Count(got, "- Your colour is hue 250 now.") != 1 || !is(-1) {
+		t.Errorf("she has a colour, or sees %s", got)
+	}
+}
+
+// What the user says of themselves every agent hears once and nobody wakes for. Times go
+// by their home from then on, but what is set already comes when it was to come.
+func TestTheUserSaysWhoTheyAre(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	asked := func() int { return len(h.asked("Ada")) + len(h.asked("Bea")) }
+	due := func() (at time.Time) {
+		if err := h.pool.QueryRow(t.Context(), "SELECT due_at FROM reminders WHERE preset AND agent_id = $1", h.ids["Ada"]).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	before, daily := asked(), due()
+	name, zone := "Kim Lee", "Europe/Berlin"
+	for _, bad := range []string{"", "Local", "Atlantis/Port"} {
+		if err := h.agents.ChangeProfile(t.Context(), nil, &bad); !errors.Is(err, agents.ErrZone) {
+			t.Errorf("zone %q: %v", bad, err)
+		}
+	}
+	for range 2 {
+		if err := h.agents.ChangeProfile(t.Context(), &name, &zone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.passed()
+	if n := h.count("SELECT count(*) FROM events WHERE kind = 'profile'"); n != 2 || asked() != before || !due().Equal(daily) {
+		t.Errorf("%d are told, %d calls to a model, due %s and before %s", n, asked()-before, due(), daily)
+	}
+	h.changes("Bea", agents.Self{Name: "Bea"})
+	h.tells(h.home("Bea").Conversation, "Hello again.")
+	h.passed()
+	bea := latest(h.asked("Bea"))
+	if got := all(bea); strings.Count(got, "has changed their profile:\n- Their name is “Kim Lee” now. It was “Kim” before.\n- They live in the time zone Europe/Berlin.") != 1 || !strings.Contains(got, "2026-12-23 Wed 10:") {
+		t.Errorf("Bea sees %s", got)
+	}
+	if !strings.Contains(bea.System, "their name is “Kim Lee”, and they live in the time zone Europe/Berlin") || !strings.Contains(bea.System, "set up by Kim Lee") {
+		t.Errorf("Bea is told %.600s", bea.System)
+	}
+	clock := func(in string) string { return daily.In(reminders.Place(in)).Format("15:04") }
+	h.at(daily.In(reminders.Place("Asia/Shanghai")).Format("2006-01-02 15:04"))
+	h.passed()
+	if got := due().In(reminders.Place(zone)).Format("15:04"); got != clock("Asia/Shanghai") {
+		t.Errorf("then it comes at %s", got)
 	}
 }

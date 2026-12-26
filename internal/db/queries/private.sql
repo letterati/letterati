@@ -32,9 +32,9 @@ SELECT sqlc.embed(c), v.topic, a.private_open, COALESCE(last.occurred_at, c.last
     (SELECT count(*) FROM events e JOIN members b ON b.id = e.author_id JOIN persons p ON p.id = b.person_id
      WHERE e.conversation_id = c.conversation_id AND e.id > COALESCE(u.read_event_id, 0) AND e.kind = 'message' AND p.kind <> 'user'
        AND (p.kind <> 'external' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,
-    COALESCE((SELECT n.text <> '' FROM private_notes n WHERE n.agent_id = c.agent_id AND n.person_id = c.person_id ORDER BY n.version DESC LIMIT 1), false)::boolean AS noted,
+    COALESCE((SELECT n.text <> '' FROM person_memories n WHERE n.agent_id = c.agent_id AND n.person_id = c.person_id ORDER BY n.version DESC LIMIT 1), false)::boolean AS noted,
     m.id AS member_id, m.problem,
-    COALESCE((SELECT w.due_at FROM wakes w WHERE w.member_id = m.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
+    COALESCE((SELECT w.due_at FROM pending_wakes w WHERE w.member_id = m.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
 FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id
 JOIN agents a ON a.person_id = c.agent_id
@@ -98,7 +98,7 @@ WHERE e.id = @event_id;
 -- name: HurryPrivate :exec
 -- The user changed how often an agent may be woken, or by whom: whoever waits in a
 -- private chat of its looks again at once, and rests until it is time.
-UPDATE wakes w SET due_at = LEAST(w.due_at, @now)
+UPDATE pending_wakes w SET due_at = LEAST(w.due_at, @now)
 FROM members m JOIN private_chats c ON c.conversation_id = m.conversation_id AND c.agent_id = m.person_id
 WHERE m.id = w.member_id AND c.agent_id = @agent_id AND m.problem IS NULL AND w.due_at > @now;
 
@@ -119,15 +119,15 @@ FROM private_chats c JOIN agents a ON a.person_id = c.agent_id
 WHERE c.conversation_id = @conversation_id;
 
 -- name: LatestNotes :one
-SELECT * FROM private_notes WHERE agent_id = @agent_id AND person_id = @person_id ORDER BY version DESC LIMIT 1;
+SELECT * FROM person_memories WHERE agent_id = @agent_id AND person_id = @person_id ORDER BY version DESC LIMIT 1;
 
 -- name: InsertNotes :exec
-INSERT INTO private_notes (agent_id, person_id, version, text, step, created_at) VALUES (@agent_id, @person_id, @version, @text, @step, @now);
+INSERT INTO person_memories (agent_id, person_id, version, text, step, created_at) VALUES (@agent_id, @person_id, @version, @text, @step, @now);
 
 -- name: CurrentNotes :many
 -- What an agent keeps about each person, those it changed last first.
 SELECT n.*, c.conversation_id, v.topic, c.platform_name, c.handle FROM (
-    SELECT DISTINCT ON (l.person_id) l.* FROM private_notes l WHERE l.agent_id = @agent_id ORDER BY l.person_id, l.version DESC
+    SELECT DISTINCT ON (l.person_id) l.* FROM person_memories l WHERE l.agent_id = @agent_id ORDER BY l.person_id, l.version DESC
 ) n
 JOIN private_chats c ON c.agent_id = n.agent_id AND c.person_id = n.person_id
 JOIN conversations v ON v.id = c.conversation_id
@@ -135,7 +135,7 @@ ORDER BY n.created_at DESC, n.person_id;
 
 -- name: NotesVersions :many
 -- The newest first.
-SELECT * FROM private_notes WHERE agent_id = @agent_id AND person_id = @person_id ORDER BY version DESC;
+SELECT * FROM person_memories WHERE agent_id = @agent_id AND person_id = @person_id ORDER BY version DESC;
 
 -- name: WhoSaid :one
 SELECT author_id::uuid FROM events WHERE id = @id;

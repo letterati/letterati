@@ -74,7 +74,7 @@ func (c Call) Await(ctx context.Context, tx pgx.Tx, w Awaiting) (Result, error) 
 	if err != nil {
 		return Result{}, fmt.Errorf("what agent %s waits for: %w", c.Agent, err)
 	}
-	if res.Zone, err = q.LastZone(ctx); err != nil {
+	if res.Zone, err = q.UserZone(ctx); err != nil {
 		return Result{}, err
 	}
 	switch w.Action {
@@ -219,12 +219,23 @@ func Awaited(ctx context.Context, tx pgx.Tx, d AwaitDue, now time.Time) error {
 // Halted tells those who wait for the coding agent in a room to stop that it has: how is
 // the state of the turn that ended, or events.AwaitAsks, and last what it said or asks for.
 func Halted(ctx context.Context, tx pgx.Tx, room uuid.UUID, how, last string, now time.Time) error {
+	return halted(ctx, tx, room, uuid.Nil, how, last, now)
+}
+
+// halted is Halted, but one agent made it stop itself: what that waited for once is
+// over, and it is not told.
+func halted(ctx context.Context, tx pgx.Tx, room, by uuid.UUID, how, last string, now time.Time) error {
 	all, err := dbq.New(tx).AwaitsStop(ctx, room)
 	if err != nil {
 		return fmt.Errorf("who waits for the coding agent in %s: %w", room, err)
 	}
 	for _, a := range all {
-		if err := met(ctx, tx, a, events.Await{How: how, Last: last}, now); err != nil {
+		if a.AgentID == by {
+			err = dbq.New(tx).MeetAwait(ctx, dbq.MeetAwaitParams{AgentID: a.AgentID, Number: a.Number})
+		} else {
+			err = met(ctx, tx, a, events.Await{How: how, Last: last}, now)
+		}
+		if err != nil {
 			return err
 		}
 	}

@@ -143,7 +143,7 @@ func TestSkillsOfTheUsersOwnMachine(t *testing.T) {
 	if got := all(latest(w.asked("Ada"))); strings.Contains(got, "Skill") || strings.Contains(got, "private-things") {
 		t.Errorf("she is told %s", got)
 	}
-	if n := w.count("SELECT count(*) FROM skills") + w.count("SELECT count(*) FROM skill_states"); n != 0 {
+	if n := w.count("SELECT count(*) FROM skills") + w.count("SELECT count(*) FROM skill_syncs"); n != 0 {
 		t.Error("something was read there")
 	}
 	if got := w.as("ls -a ~/.letterati"); strings.Contains(got, "skills") {
