@@ -287,6 +287,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- end}}{{end}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_again"}}没有再说：这句话你刚才已经说了，{{template "user" .}}看得到。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_empty"}}什么都没有说：text 是空的。没有别的事就直接结束，什么也不写，也不调用工具。{{end}}
+{{define "say_last"}}你已经连着说了两次。中间不做别的、再说一次，这次醒来就到此结束。还有别的事要做，先做。{{end}}
 {{define "say_long"}}什么都没有说：text 太长。{{end}}
 
 {{define "view_picture"}}你在的对话里发过的图片，不在眼前了，用它再看一次。编号用 search_past 或 room_history 找。{{end}}

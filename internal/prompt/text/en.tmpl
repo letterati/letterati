@@ -287,6 +287,7 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{- end}}{{end}} {{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "say_again"}}Not said again: you have just said exactly this, and {{template "user" .}} can see it. When there is nothing else to do, just end, without a word.{{end}}
 {{define "say_empty"}}Nothing was said: text is empty. When there is nothing else to do, just end, without a word and without a call.{{end}}
+{{define "say_last"}}That was the second time in a row. After a third with nothing else done in between, this wake is over. What else there is to do, do first.{{end}}
 {{define "say_long"}}Nothing was said: text is too long.{{end}}
 
 {{define "view_picture"}}Look again at a picture that was sent in a conversation you are in, once it has gone out of your sight. You find its number with search_past or room_history.{{end}}

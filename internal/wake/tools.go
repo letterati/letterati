@@ -251,6 +251,9 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Name, err)
 		}
+		if ok && w.lastBut {
+			answer += "\n" + w.voice.Say("say_last")
+		}
 		_, err = t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, timeline.Result{CallID: c.ID, Name: c.Name, Text: answer, Error: !ok, Pictures: w.pictures})
 		return err
 	})
