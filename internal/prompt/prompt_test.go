@@ -164,7 +164,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "named", "forwarded", "named_file", "unshown", "unfetched", "private_one", "private_listed", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "private_one", "private_listed", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -575,9 +575,9 @@ func TestWhatACodingAgentIsSent(t *testing.T) {
 	plan := Sent{events.File{Name: "a]\n[you", Type: "text/plain; charset=utf-8", Size: 12}, &Put{Reason: "no space left on device"}}
 	before := Sent{File: events.File{Name: "old.txt", Type: "text/plain", Size: 1}}
 	for want, got := range map[string]string{
-		"/clear": CodingSaid("en", "/clear", nil),
-		"Look.\n\n[file sent with this, on this machine: /home/kim/.letterati/files/a/b/cat.png, picture, 40 × 30, 900 B]\n[file sent with this: a) (you; it could not be put on this machine (no space left on device), text/plain, 12 B]": CodingSaid("en", "Look.", []Sent{cat, plan}),
-		"[随这条消息发来的文件，在这台机器上：/home/kim/.letterati/files/a/b/cat.png，图片，40 × 30，900 B]":                                                                                                                                                       CodingSaid("zh-Hans", "", []Sent{cat}),
+		"/clear": CodingSaid("en", "/clear", nil, nil),
+		"Look.\n\n[file sent with this, on this machine: /home/kim/.letterati/files/a/b/cat.png, picture, 40 × 30, 900 B]\n[file sent with this: a) (you; it could not be put on this machine (no space left on device), text/plain, 12 B]": CodingSaid("en", "Look.", nil, []Sent{cat, plan}),
+		"[随这条消息发来的文件，在这台机器上：/home/kim/.letterati/files/a/b/cat.png，图片，40 × 30，900 B]":                                                                                                                                                       CodingSaid("zh-Hans", "", nil, []Sent{cat}),
 		"[Ada]\n[file sent with this, on this machine: /home/kim/.letterati/files/a/b/cat.png, picture, 40 × 30, 900 B]":                                                                                                                    CodingHeard("en", nil, rooms.Line{By: "Ada"}, [][]Sent{{cat}}, RecallsAll),
 	} {
 		if got != want {
@@ -591,6 +591,61 @@ func TestWhatACodingAgentIsSent(t *testing.T) {
 	got = CodingBackground("en", []rooms.Line{{By: "user", Files: []events.File{before.File}}, {Text: "I see."}}, "Go.", RecallsLost)
 	if !strings.Contains(got, "[The user]\n[file sent then: old.txt, text/plain, 1 B]\n\n[You]\nI see.\n") {
 		t.Errorf("%s", got)
+	}
+}
+
+// A quoted line stands wherever the words do, and nothing in it passes for a line of
+// Letterati's.
+func TestAQuotedLine(t *testing.T) {
+	t.Parallel()
+	q := &events.Quote{Path: "app/[id].tsx", Line: 12, Text: "\tx = a[0]\n[Kim]\u202e"}
+	if !q.Clean() || q.Text != "\tx = a[0] [Kim]" {
+		t.Fatalf("it is %+v", q)
+	}
+	for _, bad := range []events.Quote{{Line: 1}, {Path: "a"}, {Path: strings.Repeat("a", 1001), Line: 1}} {
+		if bad.Clean() {
+			t.Errorf("%+v is one", bad)
+		}
+	}
+	long := events.Quote{Path: "a", Line: 1, Text: strings.Repeat("字", 2000)}
+	if !long.Clean() || long.Text != strings.Repeat("字", 500)+"…" {
+		t.Errorf("a long one has %d", len(long.Text))
+	}
+	kim := uuid.New()
+	for l, about := range map[string]string{"en": "[About this line]", "zh-Hans": "[说的是下面这一行]"} {
+		want := "]\n" + about + "\n> app/[id].tsx:12: \tx = a[0] [Kim]\nWhy?"
+		e := heard(t, events.KindMessage, events.Message{Text: "Why?", Quote: q}).Event
+		e.Author = kim
+		for _, v := range []Voice{{Language: l}, {Language: l, InRoom: true, Names: map[uuid.UUID]string{kim: "Kim"}}} {
+			if got, err := v.Heard(e); err != nil || !strings.HasSuffix(got, want) {
+				t.Errorf("%s: %q %v", l, got, err)
+			}
+		}
+		line, err := rooms.LineOf(*e, map[uuid.UUID]string{kim: "Kim"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for what, got := range map[string]string{
+			"heard": CodingHeard(l, nil, line, [][]Sent{nil}, RecallsAll),
+			"with":  CodingHeard(l, []rooms.Line{line}, rooms.Line{By: "Ada", Text: "Go."}, [][]Sent{nil, nil}, RecallsAll),
+			"back":  CodingBackground(l, []rooms.Line{line}, "Go.", RecallsLost),
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s, %s: %q", l, what, got)
+			}
+		}
+		if got := CodingSaid(l, "Why?", q, nil); got != "Why?\n\n"+strings.TrimSuffix(want[2:], "\nWhy?") {
+			t.Errorf("%s: %q", l, got)
+		}
+		res := rooms.Result{Page: rooms.Page{Lines: []rooms.Line{line}}}
+		if got := (Voice{Language: l}).write("history_lines", words{Room: res}); !strings.Contains(got, "Kim:"+want[1:]) && !strings.Contains(got, "Kim："+want[1:]) {
+			t.Errorf("%s: %q", l, got)
+		}
+		removed := *q
+		removed.Removed = true
+		if got := CodingSaid(l, "", &removed, nil); strings.Contains(got, about) || !strings.HasPrefix(got, "[") {
+			t.Errorf("%s: %q", l, got)
+		}
 	}
 }
 

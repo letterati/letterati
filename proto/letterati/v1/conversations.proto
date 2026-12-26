@@ -48,6 +48,8 @@ message SayRequest {
   repeated string file_ids = 6;
   // It is for everybody in the room. Nobody is named then.
   bool to_all = 7;
+  // The line of a file that it is about. There have to be words or files as well.
+  Quote quote = 8;
 }
 
 message SayResponse {}
@@ -58,6 +60,17 @@ message MarkReadRequest {
 }
 
 message MarkReadResponse {}
+
+// Quote is a line of a file where a coding agent works, as the user saw it.
+message Quote {
+  // From the coding agent's directory if it is below it, or else absolute.
+  string path = 1;
+  int32 line = 2;
+  // What is on the line; its beginning when it is long.
+  string text = 3;
+  // The line was in the file before it was changed, and line counts there.
+  bool removed = 4;
+}
 
 // File is one that is part of a message. It is served at /files/ and its id.
 message File {
@@ -108,8 +121,10 @@ message Message {
   bool unshown = 9;
   // Whether the user said it to everybody in a room with several.
   bool to_all = 10;
+  // The line of a file that it is about.
+  Quote quote = 11;
   // Where it was first, when whoever sent it only passed it on; not there otherwise.
-  Origin forwarded_from = 11;
+  Origin forwarded_from = 12;
 }
 
 // Origin is where a forwarded message was first, as far as the platform tells. When

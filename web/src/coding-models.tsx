@@ -1,7 +1,9 @@
 import { Combobox } from "@base-ui/react/combobox"
+import { Radio } from "@base-ui/react/radio"
+import { RadioGroup } from "@base-ui/react/radio-group"
 import { cn } from "cn"
 import { Check, ChevronRight, Search } from "lucide-react"
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 
 import { arrange, type Group, many, type Model, providerName, type Row } from "@/lib/coding-models"
 import { touch } from "@/lib/look"
@@ -16,6 +18,8 @@ export function Models({
   recent,
   chosen,
   usual,
+  listed,
+  open,
   choose,
 }: {
   models: Model[]
@@ -25,6 +29,10 @@ export function Models({
   chosen: string
   /** The one that applies when none is chosen. */
   usual: string
+  /** Whether the one that applies is among those the machine told of. */
+  listed: boolean
+  /** They stand on a page, and nobody opened them just now. */
+  open: boolean
   choose(model: Model): void
 }) {
   const [typed, setTyped] = useState("")
@@ -39,6 +47,47 @@ export function Models({
     [models, typed, lately, unfolded],
   )
   const none = groups.length === 0
+  /** What there is to say of one besides its name. */
+  const about = (o: Row, from: boolean) =>
+    [
+      // The others stand below whom they are reached through.
+      from && o.provider && providerName(o.provider),
+      o.id === usual && m.coding_usual(),
+      o.id === chosen && !listed && m.coding_model_unlisted(),
+    ]
+      .filter(Boolean)
+      .join(" · ")
+
+  // The keys of the list below are those of the field one searches in, or of what
+  // it was opened in. On a page a short one has neither.
+  if (open && !long && !none)
+    return (
+      <RadioGroup
+        aria-label={m.coding_model()}
+        value={chosen}
+        onValueChange={(id) => choose(models.find((o) => o.id === id)!)}
+        className="grid py-1"
+      >
+        {groups.map((group) => (
+          <Fragment key={group.value}>
+            {group.label && groups.length > 1 && (
+              <span aria-hidden className="label px-3 pt-2.5 pb-1 text-muted-foreground">
+                {group.label}
+              </span>
+            )}
+            {group.items.map((o) => (
+              <Radio.Root
+                key={o.id}
+                value={o.id}
+                className={cn(line, "text-left hover:bg-accent focus-visible:bg-accent")}
+              >
+                <Inside of={o} about={about(o, false)} chosen={o.id === chosen} />
+              </Radio.Root>
+            ))}
+          </Fragment>
+        ))}
+      </RadioGroup>
+    )
 
   return (
     <Combobox.Root
@@ -72,7 +121,7 @@ export function Models({
               // One has just asked for it. With a finger the keyboard would cover
               // what one came to see.
               // oxlint-disable-next-line jsx-a11y/no-autofocus
-              autoFocus={!touch}
+              autoFocus={!touch && !open}
               placeholder={m.coding_model_search()}
               aria-label={m.coding_model_search()}
               autoCapitalize="none"
@@ -112,29 +161,13 @@ export function Models({
                   <Combobox.Item
                     key={o.id}
                     value={o}
-                    className="ui flex min-h-8 cursor-default items-center gap-2 px-3 py-1.5 outline-none data-highlighted:bg-accent max-md:min-h-11 scroll-mt-8"
+                    className={cn(line, "scroll-mt-8 data-highlighted:bg-accent")}
                   >
-                    <span className="min-w-0 flex-1 truncate" title={plain(o.name || o.id)}>
-                      {plain(o.name || o.id)}
-                    </span>
-                    <span className="label shrink-0 text-muted-foreground">
-                      {o.folded
-                        ? m.coding_model_count({ count: o.folded })
-                        : [
-                            // The others stand below whom they are reached through.
-                            group.value === "lately" && o.provider && providerName(o.provider),
-                            o.id === usual && m.coding_usual(),
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                    </span>
-                    {o.folded ? (
-                      <ChevronRight className="size-4 text-muted-foreground" />
-                    ) : (
-                      <span className="size-4 shrink-0">
-                        {o.id === chosen && <Check className="size-4" />}
-                      </span>
-                    )}
+                    <Inside
+                      of={o}
+                      about={about(o, group.value === "lately")}
+                      chosen={o.id === chosen}
+                    />
                   </Combobox.Item>
                 )}
               </Combobox.Collection>
@@ -145,5 +178,32 @@ export function Models({
     </Combobox.Root>
   )
 }
+
+const line =
+  "ui flex min-h-8 cursor-default items-center gap-2 px-3 py-1.5 outline-none max-md:min-h-11 pointer-coarse:min-h-11"
+
+const Inside = ({
+  of: { id, name, folded },
+  about,
+  chosen,
+}: {
+  of: Row
+  about: string
+  chosen: boolean
+}) => (
+  <>
+    <span className="min-w-0 flex-1 truncate" title={plain(name || id)}>
+      {plain(name || id)}
+    </span>
+    <span className="label shrink-0 text-muted-foreground">
+      {folded ? m.coding_model_count({ count: folded }) : about}
+    </span>
+    {folded ? (
+      <ChevronRight className="size-4 text-muted-foreground" />
+    ) : (
+      <span className="size-4 shrink-0">{chosen && <Check className="size-4" />}</span>
+    )}
+  </>
+)
 
 const toTop = (group: HTMLElement | null) => group?.scrollIntoView({ block: "start" })

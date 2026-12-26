@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -87,6 +88,8 @@ type Message struct {
 	// then. A message of the user's with neither is from a room where only one was to
 	// hear it, or from before there was this.
 	All bool `json:"all,omitempty"`
+	// Quote is the line of a file that the user speaks of.
+	Quote *Quote `json:"quote,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
 	// Continues says that an agent said this at once with the message before it, so
@@ -140,6 +143,48 @@ const (
 type NamedFile struct {
 	Name  string `json:"name"`
 	Voice bool   `json:"voice,omitempty"`
+}
+
+// Quote is a line of a file where a coding agent works, as the user saw it. Path is
+// from the directory of that one if it is below it, or else absolute.
+type Quote struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Text string `json:"text,omitempty"`
+	// Removed says that the line was in the file before it was changed, and that
+	// Line counts there.
+	Removed bool `json:"removed,omitempty"`
+}
+
+const (
+	// maxQuotedPath and maxQuoted are how much there is of each, in characters.
+	maxQuotedPath = 1000
+	maxQuoted     = 500
+)
+
+// Clean makes a quote fit to be kept and to stand on one line, and reports whether
+// it is one. A long line is cut short.
+func (q *Quote) Clean() bool {
+	q.Path, q.Text = oneLine(q.Path), strings.TrimRight(oneLine(q.Text), " \t")
+	if r := []rune(q.Text); len(r) > maxQuoted {
+		q.Text = string(r[:maxQuoted]) + "…"
+	}
+	return q.Path != "" && utf8.RuneCountInString(q.Path) <= maxQuotedPath && q.Line > 0
+}
+
+// oneLine leaves out what ends a line and what cannot be seen but moves the rest.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return r
+		case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp):
+			return ' '
+		case unicode.Is(unicode.Cf, r) && r != '\u200d': // that one holds emoji together
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "\uFFFD"))
 }
 
 // Via is a messaging platform. Its name is kept along with what was said, since

@@ -446,6 +446,11 @@ func (c *connection) failed(err error) error {
 	if err == nil {
 		return nil
 	}
+	if connect.CodeOf(err) == connect.CodeUnimplemented {
+		// There is a daemon of another version for as long as it takes to replace it.
+		c.check()
+		return &InvalidError{Reason: "the program of Letterati on the machine is of another version"}
+	}
 	if broken(err) {
 		c.check()
 		return fmt.Errorf("%w: %w", ErrNotConnected, err)

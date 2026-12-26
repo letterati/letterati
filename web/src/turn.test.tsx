@@ -120,3 +120,12 @@ test("a diff is drawn in runs of one kind", () => {
     [" ", 1],
   ])
 })
+
+test("its files lead to what changed, apart from its steps", () => {
+  const over = { state: State.DONE, steps: 2, files: 1, added: 3, removed: 1 }
+  const buttons = (props?: object) =>
+    [...turn(over, props).matchAll(/<button.*?<\/button>/g)].map(([one]) => text(one).trim())
+  expect(buttons({ onFiles: () => {} })).toEqual(["Codex 2 steps", "1 file +3 −1"])
+  expect(buttons()).toEqual(["Codex 2 steps"])
+  expect(text(turn(over))).toContain("1 file +3 −1")
+})

@@ -25,6 +25,8 @@ import (
 //	stubborn      it does not stop when it is told to
 //	later         after the turn it begins another by itself
 //	nul           a step with a NUL in it, as a vendor may pass one on
+//	edit <path>   a file that it changed, and one it could not with "fails"
+//	runs <text>   a command that it ran in its directory
 //
 // The last of what it is told is its answer. In its home directory it keeps
 // its sessions, all it has heard, and the answers it got.
@@ -50,6 +52,9 @@ obey() {
 		"step "*) echo "did $turn $$-$key done ${one#step }" ;;
 		"big "*) echo "big $turn $$-$key $(head -c ${one#big } /dev/zero | tr '\0' x)" ;;
 		"nul") echo "nul $turn $$-$key" ;;
+		"edit "*) echo "edited $turn $$-$key done ${one#edit }" ;;
+		"fails "*) echo "edited $turn $$-$key failed ${one#fails }" ;;
+		"runs "*) echo "ran $turn $$-$key ${one#runs }" ;;
 		"hold") hold=1; echo "did $turn $$-$key running holding" ;;
 		"ask "*) hold=1; asked=$(uuid); echo "asked $turn $asked ${one#ask }" ;;
 		"die") echo "it hurts" >&2; exit 3 ;;
@@ -127,13 +132,18 @@ func (s *toySession) Line(line []byte) driver.Result {
 	case "taken":
 		s.Unread = slices.DeleteFunc(s.Unread, func(i string) bool { return i == id })
 		h = driver.Taken{Input: id, Turn: rest}
-	case "did", "big", "nul":
+	case "did", "big", "nul", "edited", "ran":
 		key, text, _ := strings.Cut(rest, " ")
 		step := driver.Step{Key: key, Kind: driver.Command, State: driver.Done, Command: "cat", Output: text}
 		switch what {
 		case "did":
 			state, words, _ := strings.Cut(text, " ")
 			step = driver.Step{Key: key, Kind: driver.Words, State: driver.State(state), Text: words}
+		case "edited":
+			state, file, _ := strings.Cut(text, " ")
+			step = driver.Step{Key: key, Kind: driver.Edit, State: driver.State(state), Files: []driver.File{{Path: file, Kind: "change", Diff: "@@ -1 +1,2 @@\n-a\n+b\n+c\n", Added: 2, Removed: 1}}}
+		case "ran":
+			step.Command = text
 		case "nul":
 			step.Output, step.Input = "a\x00\x1b[1mb", json.RawMessage(`{"a":"\u0000"}`)
 		}

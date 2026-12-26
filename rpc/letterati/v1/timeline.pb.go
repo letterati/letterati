@@ -961,10 +961,12 @@ type TimelineHeard struct {
 	// The messaging platform it was written on; empty for the web.
 	Via string `protobuf:"bytes,5,opt,name=via,proto3" json:"via,omitempty"`
 	// As in Message.
-	Whisper       bool         `protobuf:"varint,6,opt,name=whisper,proto3" json:"whisper,omitempty"`
-	Named         []*NamedFile `protobuf:"bytes,7,rep,name=named,proto3" json:"named,omitempty"`
-	Unshown       bool         `protobuf:"varint,8,opt,name=unshown,proto3" json:"unshown,omitempty"`
-	ForwardedFrom *Origin      `protobuf:"bytes,9,opt,name=forwarded_from,json=forwardedFrom,proto3" json:"forwarded_from,omitempty"`
+	Whisper bool         `protobuf:"varint,6,opt,name=whisper,proto3" json:"whisper,omitempty"`
+	Named   []*NamedFile `protobuf:"bytes,7,rep,name=named,proto3" json:"named,omitempty"`
+	Unshown bool         `protobuf:"varint,8,opt,name=unshown,proto3" json:"unshown,omitempty"`
+	// The line of a file that it is about.
+	Quote         *Quote  `protobuf:"bytes,9,opt,name=quote,proto3" json:"quote,omitempty"`
+	ForwardedFrom *Origin `protobuf:"bytes,10,opt,name=forwarded_from,json=forwardedFrom,proto3" json:"forwarded_from,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1053,6 +1055,13 @@ func (x *TimelineHeard) GetUnshown() bool {
 		return x.Unshown
 	}
 	return false
+}
+
+func (x *TimelineHeard) GetQuote() *Quote {
+	if x != nil {
+		return x.Quote
+	}
+	return nil
 }
 
 func (x *TimelineHeard) GetForwardedFrom() *Origin {
@@ -1634,7 +1643,7 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x04body\"5\n" +
 	"\aPassage\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x16\n" +
-	"\x06length\x18\x02 \x01(\x05R\x06length\"\xd2\x02\n" +
+	"\x06length\x18\x02 \x01(\x05R\x06length\"\xfd\x02\n" +
 	"\rTimelineHeard\x12*\n" +
 	"\x04what\x18\x01 \x01(\x0e2\x16.letterati.v1.OccasionR\x04what\x12\x0e\n" +
 	"\x02by\x18\x02 \x01(\tR\x02by\x12)\n" +
@@ -1643,8 +1652,10 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x03via\x18\x05 \x01(\tR\x03via\x12\x18\n" +
 	"\awhisper\x18\x06 \x01(\bR\awhisper\x12-\n" +
 	"\x05named\x18\a \x03(\v2\x17.letterati.v1.NamedFileR\x05named\x12\x18\n" +
-	"\aunshown\x18\b \x01(\bR\aunshown\x12;\n" +
-	"\x0eforwarded_from\x18\t \x01(\v2\x14.letterati.v1.OriginR\rforwardedFrom\"\xb4\x02\n" +
+	"\aunshown\x18\b \x01(\bR\aunshown\x12)\n" +
+	"\x05quote\x18\t \x01(\v2\x13.letterati.v1.QuoteR\x05quote\x12;\n" +
+	"\x0eforwarded_from\x18\n" +
+	" \x01(\v2\x14.letterati.v1.OriginR\rforwardedFrom\"\xb4\x02\n" +
 	"\tModelCall\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x17\n" +
@@ -1760,8 +1771,9 @@ var file_letterati_v1_timeline_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil),    // 19: google.protobuf.Timestamp
 	(*File)(nil),                     // 20: letterati.v1.File
 	(*NamedFile)(nil),                // 21: letterati.v1.NamedFile
-	(*Origin)(nil),                   // 22: letterati.v1.Origin
-	(ModelProblem_Kind)(0),           // 23: letterati.v1.ModelProblem.Kind
+	(*Quote)(nil),                    // 22: letterati.v1.Quote
+	(*Origin)(nil),                   // 23: letterati.v1.Origin
+	(ModelProblem_Kind)(0),           // 24: letterati.v1.ModelProblem.Kind
 }
 var file_letterati_v1_timeline_proto_depIdxs = []int32{
 	0,  // 0: letterati.v1.ListTimelineRequest.kind:type_name -> letterati.v1.TimelineKind
@@ -1784,30 +1796,31 @@ var file_letterati_v1_timeline_proto_depIdxs = []int32{
 	10, // 17: letterati.v1.TimelineHeard.text:type_name -> letterati.v1.Passage
 	20, // 18: letterati.v1.TimelineHeard.files:type_name -> letterati.v1.File
 	21, // 19: letterati.v1.TimelineHeard.named:type_name -> letterati.v1.NamedFile
-	22, // 20: letterati.v1.TimelineHeard.forwarded_from:type_name -> letterati.v1.Origin
-	13, // 21: letterati.v1.ModelCall.for:type_name -> letterati.v1.AbsentModel
-	23, // 22: letterati.v1.AbsentModel.why:type_name -> letterati.v1.ModelProblem.Kind
-	12, // 23: letterati.v1.TimelineStep.model:type_name -> letterati.v1.ModelCall
-	10, // 24: letterati.v1.TimelineStep.text:type_name -> letterati.v1.Passage
-	10, // 25: letterati.v1.TimelineStep.reasoning:type_name -> letterati.v1.Passage
-	15, // 26: letterati.v1.TimelineStep.open:type_name -> letterati.v1.TimelineCall
-	16, // 27: letterati.v1.TimelineCall.arguments:type_name -> letterati.v1.Argument
-	10, // 28: letterati.v1.TimelineCall.result:type_name -> letterati.v1.Passage
-	20, // 29: letterati.v1.TimelineCall.pictures:type_name -> letterati.v1.File
-	10, // 30: letterati.v1.Argument.value:type_name -> letterati.v1.Passage
-	10, // 31: letterati.v1.TimelineSaid.text:type_name -> letterati.v1.Passage
-	20, // 32: letterati.v1.TimelineSaid.files:type_name -> letterati.v1.File
-	10, // 33: letterati.v1.TimelineSummary.text:type_name -> letterati.v1.Passage
-	12, // 34: letterati.v1.TimelineSummary.model:type_name -> letterati.v1.ModelCall
-	3,  // 35: letterati.v1.TimelineService.ListTimeline:input_type -> letterati.v1.ListTimelineRequest
-	5,  // 36: letterati.v1.TimelineService.GetTimelineEntry:input_type -> letterati.v1.GetTimelineEntryRequest
-	4,  // 37: letterati.v1.TimelineService.ListTimeline:output_type -> letterati.v1.ListTimelineResponse
-	6,  // 38: letterati.v1.TimelineService.GetTimelineEntry:output_type -> letterati.v1.GetTimelineEntryResponse
-	37, // [37:39] is the sub-list for method output_type
-	35, // [35:37] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	22, // 20: letterati.v1.TimelineHeard.quote:type_name -> letterati.v1.Quote
+	23, // 21: letterati.v1.TimelineHeard.forwarded_from:type_name -> letterati.v1.Origin
+	13, // 22: letterati.v1.ModelCall.for:type_name -> letterati.v1.AbsentModel
+	24, // 23: letterati.v1.AbsentModel.why:type_name -> letterati.v1.ModelProblem.Kind
+	12, // 24: letterati.v1.TimelineStep.model:type_name -> letterati.v1.ModelCall
+	10, // 25: letterati.v1.TimelineStep.text:type_name -> letterati.v1.Passage
+	10, // 26: letterati.v1.TimelineStep.reasoning:type_name -> letterati.v1.Passage
+	15, // 27: letterati.v1.TimelineStep.open:type_name -> letterati.v1.TimelineCall
+	16, // 28: letterati.v1.TimelineCall.arguments:type_name -> letterati.v1.Argument
+	10, // 29: letterati.v1.TimelineCall.result:type_name -> letterati.v1.Passage
+	20, // 30: letterati.v1.TimelineCall.pictures:type_name -> letterati.v1.File
+	10, // 31: letterati.v1.Argument.value:type_name -> letterati.v1.Passage
+	10, // 32: letterati.v1.TimelineSaid.text:type_name -> letterati.v1.Passage
+	20, // 33: letterati.v1.TimelineSaid.files:type_name -> letterati.v1.File
+	10, // 34: letterati.v1.TimelineSummary.text:type_name -> letterati.v1.Passage
+	12, // 35: letterati.v1.TimelineSummary.model:type_name -> letterati.v1.ModelCall
+	3,  // 36: letterati.v1.TimelineService.ListTimeline:input_type -> letterati.v1.ListTimelineRequest
+	5,  // 37: letterati.v1.TimelineService.GetTimelineEntry:input_type -> letterati.v1.GetTimelineEntryRequest
+	4,  // 38: letterati.v1.TimelineService.ListTimeline:output_type -> letterati.v1.ListTimelineResponse
+	6,  // 39: letterati.v1.TimelineService.GetTimelineEntry:output_type -> letterati.v1.GetTimelineEntryResponse
+	38, // [38:40] is the sub-list for method output_type
+	36, // [36:38] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_timeline_proto_init() }

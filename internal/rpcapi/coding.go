@@ -346,12 +346,14 @@ func codingStep(s *codingagent.Shown) *letterativ1.CodingStep {
 	return out
 }
 
+func codingFile(f driver.File) *letterativ1.CodingFile {
+	return &letterativ1.CodingFile{Path: f.Path, From: f.From, Diff: f.Diff, Added: count(f.Added), Removed: count(f.Removed), Kind: fileKinds[f.Kind]}
+}
+
 func codingFiles(files []driver.File) []*letterativ1.CodingFile {
 	out := make([]*letterativ1.CodingFile, len(files))
 	for i, f := range files {
-		out[i] = &letterativ1.CodingFile{Path: f.Path, From: f.From, Diff: f.Diff, Added: count(f.Added), Removed: count(f.Removed), Kind: map[string]letterativ1.CodingFile_Kind{
-			"create": letterativ1.CodingFile_KIND_CREATE, "change": letterativ1.CodingFile_KIND_CHANGE, "delete": letterativ1.CodingFile_KIND_DELETE,
-		}[f.Kind]}
+		out[i] = codingFile(f)
 	}
 	return out
 }

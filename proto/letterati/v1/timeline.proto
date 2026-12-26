@@ -178,7 +178,9 @@ message TimelineHeard {
   bool whisper = 6;
   repeated NamedFile named = 7;
   bool unshown = 8;
-  Origin forwarded_from = 9;
+  // The line of a file that it is about.
+  Quote quote = 9;
+  Origin forwarded_from = 10;
 }
 
 // ModelCall is what a call to a model cost. What the provider did not report is

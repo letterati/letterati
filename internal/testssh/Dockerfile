@@ -1,8 +1,8 @@
-# A machine for the Space tests: what a fresh Debian server offers. It
+# A machine for the Space tests: what a fresh Debian server offers, and git. It
 # runs on the test host's loopback only, so root's password is no secret.
 FROM debian:13-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-server sudo procps \
+ && apt-get install -y --no-install-recommends git openssh-server sudo procps \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /run/sshd \
  && echo 'root:letterati-test' | chpasswd \

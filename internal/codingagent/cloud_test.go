@@ -1,12 +1,14 @@
 package codingagent_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	kibotos "github.com/felinics/kibotos-sdk/sdks/go"
 
+	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/spacetest"
 	"github.com/letterati/letterati/internal/testdocker"
@@ -52,6 +54,12 @@ func TestAMachineThatStops(t *testing.T) {
 	// A page that is opened starts nothing.
 	if found, _, err := d.host.LookAround(t.Context(), d.ID, false); err != nil || len(found) == 0 {
 		t.Errorf("found %+v, %v", found, err)
+	}
+	if w, err := d.host.Workplace(t.Context(), d.room); err != nil || w.Sight != codingagent.SightStopped {
+		t.Errorf("its workplace is %+v, %v", w, err)
+	}
+	if _, _, err := d.host.Browse(t.Context(), d.room, "", "", false); !errors.Is(err, space.ErrNotConnected) {
+		t.Errorf("its files: %v", err)
 	}
 	stands("the machine to be left alone", 1, kibotos.WorkspaceStatusStopped)
 	d.say("two")

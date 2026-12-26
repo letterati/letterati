@@ -51,6 +51,8 @@ type Said struct {
 	All bool
 	// Files are sent along, and may be all there is to it.
 	Files []uuid.UUID
+	// Quote is the line of a file that it is about, if it is about one.
+	Quote *events.Quote
 
 	// Via is the messaging platform it was said on; nil for the web. Request then
 	// stands for ID, and At is when it was said there, which may be long ago.
@@ -66,7 +68,7 @@ type Said struct {
 
 func (m *Said) clean() error {
 	m.Text, m.TZ = events.Clean(m.Text), events.Zone(m.TZ)
-	if m.Text == "" && len(m.Files) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText {
+	if m.Text == "" && len(m.Files) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText || m.Quote != nil && !m.Quote.Clean() {
 		return ErrInvalid
 	}
 	return nil
@@ -120,7 +122,7 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = []uuid.UUID{one.ID}
 		}
 	}
-	msg := events.Message{Text: m.Text, Files: sent, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.private}
+	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.private}
 	// Whom it is for is a matter only where there are several.
 	if len(p.others()) > 1 || len(named) > 0 {
 		msg.To, msg.All = w.to, w.all
