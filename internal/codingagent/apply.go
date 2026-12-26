@@ -92,10 +92,22 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 			return err
 		}
 	}
-	quiet, background := f != nil || w.quiet(), 0
+	quiet, tasks := f != nil || w.quiet(), []task(nil)
 	if f == nil {
-		background = w.session.InBackground()
+		tasks = w.tasks()
 	}
+	length := w.length()
+	if a.session == "" {
+		length = driver.Context{} // nothing of the one before goes on
+	}
+	news := f != nil || !slices.Equal(tasks, w.listed) || length != contextOf(w.row.CodingAgent)
+	if f != nil || !slices.Equal(tasks, w.listed) {
+		if err := a.goOn(ctx, tasks); err != nil {
+			return err
+		}
+	}
+	w.news = quiet || news || len(ch.what) > 0
+	w.row.CodingAgent.ContextTokens, w.row.CodingAgent.ContextWindow, w.row.CodingAgent.ContextLimit = length.Tokens, length.Window, length.Limit
 	// The next change may come before the row is read again.
 	w.row.CodingAgent.SessionID, w.row.CodingAgent.Grants = a.session, db.CleanJSON(encode(a.grants), "\uFFFD")
 	if quiet {
@@ -104,9 +116,22 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 	return a.q.SaveCodingAgent(ctx, dbq.SaveCodingAgentParams{
 		ID: w.id, SessionID: a.session, ProcessID: process, ReadOffset: w.offset,
 		State: db.CleanJSON(encode(w.mem), "\uFFFD"), Grants: w.row.CodingAgent.Grants,
-		BackgroundCommands: int32(background), //nolint:gosec // of one program
-		Stopped:            quiet, Shown: quiet || len(ch.what) > 0,
+		Stopped: quiet, Shown: w.news,
+		ContextTokens: length.Tokens, ContextWindow: length.Window, ContextLimit: length.Limit,
 	})
+}
+
+// goOn writes down what goes on beside the turns.
+func (a *applying) goOn(ctx context.Context, tasks []task) error {
+	p := dbq.PutCodingTasksParams{CodingAgentID: a.id, Turns: []uuid.UUID{}, Keys: []string{}, CanEnd: []bool{}}
+	for _, t := range tasks {
+		p.Turns, p.Keys, p.CanEnd = append(p.Turns, t.turn), append(p.Keys, t.key), append(p.CanEnd, t.CanEnd)
+	}
+	if err := a.q.PutCodingTasks(ctx, p); err != nil {
+		return fmt.Errorf("write down what goes on: %w", err)
+	}
+	a.listed = tasks
+	return nil
 }
 
 // uid is the UUID a driver's name for something stands for.
@@ -144,6 +169,8 @@ func (a *applying) happened(ctx context.Context, one happened) error {
 				return err
 			}
 		}
+	case driver.Resisted:
+		return a.q.CodingTaskResisted(ctx, dbq.CodingTaskResistedParams{CodingAgentID: a.id, TurnID: a.uid(h.Turn), Key: stepKey(h.Key)})
 	case driver.Granted:
 		a.grants = append(a.grants, h.Grant)
 	case driver.TurnEnded:
@@ -210,9 +237,14 @@ func (a *applying) taken(ctx context.Context, h driver.Taken) error {
 	return a.did(ctx, h.Turn, Step{Step: driver.Step{Key: "heard:" + strconv.FormatInt(event, 10), Kind: Heard, State: driver.Done}, Event: event})
 }
 
+// stepKey is a driver's name for a step as it is kept.
+func stepKey(key string) string {
+	key, _ = clip(key, maxKey)
+	return key
+}
+
 func (a *applying) did(ctx context.Context, turn string, s Step) error {
-	s.Key, _ = clip(s.Key, maxKey)
-	s.Parent, _ = clip(s.Parent, maxKey)
+	s.Key, s.Parent = stepKey(s.Key), stepKey(s.Parent)
 	if err := a.q.PutCodingStep(ctx, dbq.PutCodingStepParams{
 		TurnID: a.uid(turn), CodingAgentID: a.id, Key: s.Key, Parent: s.Parent, Kind: string(s.Kind), State: string(s.State),
 		Body: encode(s), Brief: encode(brief(s)), Now: a.Clock.Now(),
@@ -391,7 +423,11 @@ func (a *applying) finish(ctx context.Context, f finished) error {
 			}
 		}
 	}
-	a.mem = memory{Failed: failed, Lost: a.mem.Lost, For: a.mem.For, Blank: a.mem.Blank}
+	untold := a.mem.Stops
+	if a.worker.session != nil {
+		untold = a.worker.session.Untold()
+	}
+	a.mem = memory{Failed: failed, Lost: a.mem.Lost, For: a.mem.For, Blank: a.mem.Blank, Stops: untold}
 	a.offset = 0
 	return nil
 }

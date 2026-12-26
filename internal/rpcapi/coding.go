@@ -264,6 +264,49 @@ func (s *codingAgentService) Answer(ctx context.Context, req *connect.Request[le
 	return connect.NewResponse(&letterativ1.AnswerResponse{}), nil
 }
 
+func (s *codingAgentService) ListAsks(ctx context.Context, req *connect.Request[letterativ1.ListAsksRequest]) (*connect.Response[letterativ1.ListAsksResponse], error) {
+	room, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	var before uuid.UUID
+	if req.Msg.GetBefore() != "" {
+		ids, err := parse(req.Msg.GetBefore())
+		if err != nil {
+			return nil, err
+		}
+		before = ids[0]
+	}
+	asks, all, err := s.Coding.Asks(ctx, room[0], before)
+	if err != nil {
+		return nil, codingError(err)
+	}
+	res := &letterativ1.ListAsksResponse{Count: int32(all)} //nolint:gosec // counted by the database as such
+	for i := range asks {
+		a := &asks[i]
+		one := &letterativ1.ListAsksResponse_Ask{Request: codingRequest(&a.Request), StepId: a.Step}
+		if a.Step != 0 {
+			one.TurnId = a.Turn.String()
+		}
+		if a.Answered != nil {
+			one.AnsweredAt = timestamppb.New(*a.Answered)
+		}
+		res.Asks = append(res.Asks, one)
+	}
+	return connect.NewResponse(res), nil
+}
+
+func (s *codingAgentService) EndCodingTasks(ctx context.Context, req *connect.Request[letterativ1.EndCodingTasksRequest]) (*connect.Response[letterativ1.EndCodingTasksResponse], error) {
+	room, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Coding.EndTasks(ctx, room[0], req.Msg.GetStepIds()); err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.EndCodingTasksResponse{}), nil
+}
+
 func codingAgent(a *codingagent.Agent) *letterativ1.CodingAgent {
 	out := &letterativ1.CodingAgent{
 		Id: a.ID.String(), Vendor: vendors[a.Vendor], SpaceName: a.SpaceName, Directory: a.Directory, Settings: codingSettings(a.Settings),
@@ -277,6 +320,13 @@ func codingAgent(a *codingagent.Agent) *letterativ1.CodingAgent {
 	}
 	for i := range a.Requests {
 		out.Requests = append(out.Requests, codingRequest(&a.Requests[i]))
+	}
+	if a.Context.Tokens > 0 {
+		out.Context = &letterativ1.CodingContext{Tokens: a.Context.Tokens, Window: a.Context.Window, Limit: a.Context.Limit}
+	}
+	for i := range a.Tasks {
+		t := &a.Tasks[i]
+		out.Tasks = append(out.Tasks, &letterativ1.CodingTask{Step: codingStep(&t.Shown), TurnId: t.Turn.String(), By: t.By, CanEnd: t.CanEnd, Ending: t.Ending, Resisted: t.Resisted})
 	}
 	return out
 }

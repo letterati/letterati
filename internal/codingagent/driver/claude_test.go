@@ -102,6 +102,29 @@ Did {"Turn":"#3","Step":{"key":"D","kind":"command","state":"unanswered","comman
 TurnEnded {"Turn":"#3","State":"done","Say":"","Problem":null}
 Did {"Turn":"#3","Step":{"key":"C","kind":"command","state":"failed","command":"serve","exit_code":7,"cut":true,"more":"/tmp/serve"}}
 `},
+		"one of several is ended": {ready(
+			`{"type":"assistant","uuid":"u1","message":{"id":"m1","content":[{"type":"tool_use","id":"A","name":"Bash","input":{"command":"serve"}},{"type":"tool_use","id":"B","name":"Agent","input":{"description":"look","prompt":"Look."}},{"type":"tool_use","id":"C","name":"Bash","input":{"command":"watch"}}]}}`,
+			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"A","content":"x"}]},"tool_use_result":{"stdout":"","stderr":"","backgroundTaskId":"T"}}`,
+			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"C","content":"x"}]},"tool_use_result":{"stdout":"","stderr":"","backgroundTaskId":"W"}}`,
+			endOne("B"), // nobody knows yet what it is called
+			`{"type":"system","subtype":"task_started","task_id":"S","tool_use_id":"B"}`,
+			"# from here",
+			endOne("A"), endOne("B"),
+			`{"type":"system","subtype":"task_notification","task_id":"T","tool_use_id":"A","status":"stopped","summary":"serve","output_file":"/tmp/serve"}`,
+			`{"type":"control_response","response":{"subtype":"success","request_id":"<stop_task/1>"}}`,
+			`{"type":"control_response","response":{"subtype":"error","request_id":"<stop_task/2>","error":"No task found with ID: S"}}`,
+			"# told nothing but that it was done",
+			endOne("C"),
+			`{"type":"control_response","response":{"subtype":"success","request_id":"<stop_task>"}}`,
+		), `
+> {"request":{"subtype":"stop_task","task_id":"T"},"request_id":"#4","type":"control_request"}
+> {"request":{"subtype":"stop_task","task_id":"S"},"request_id":"#5","type":"control_request"}
+Did {"Turn":"#3","Step":{"key":"A","kind":"command","state":"stopped","command":"serve","cut":true,"more":"/tmp/serve"}}
+Resisted {"Turn":"#3","Key":"B"}
+# told nothing but that it was done
+> {"request":{"subtype":"stop_task","task_id":"W"},"request_id":"#6","type":"control_request"}
+Did {"Turn":"#3","Step":{"key":"C","kind":"command","state":"stopped","command":"watch"}}
+`},
 		"tools of the vendor's": {ready(
 			`{"type":"assistant","uuid":"u1","message":{"id":"m1","content":[{"type":"server_tool_use","id":"A","name":"web_search","input":{"query":"q"}}]}}`,
 			`{"type":"assistant","uuid":"u2","message":{"id":"m1","content":[{"type":"web_search_tool_result","tool_use_id":"A","content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}}]}}`,
@@ -115,8 +138,10 @@ Did {"Turn":"#3","Step":{"key":"A","kind":"web","state":"running","name":"web_se
 Did {"Turn":"#3","Step":{"key":"A","kind":"web","state":"failed","name":"web_search","detail":"q","output":"max_uses_exceeded"}}
 Did {"Turn":"#3","Step":{"key":"B","kind":"web","state":"running","name":"web_fetch","detail":"https://example.com"}}
 Did {"Turn":"#3","Step":{"key":"B","kind":"web","state":"unanswered","name":"web_fetch","detail":"https://example.com"}}
+> {"request":{"subtype":"get_context_usage"},"request_id":"#4","type":"control_request"}
 Did {"Turn":"#3","Step":{"key":"u4:0","kind":"words","state":"done","text":"One.\n\nTwo."}}
 Did {"Turn":"#3","Step":{"key":"u6","kind":"compact","state":"done"}}
+> {"request":{"subtype":"get_context_usage"},"request_id":"#5","type":"control_request"}
 TurnEnded {"Turn":"#3","State":"failed","Say":"","Problem":{"kind":"other","detail":"Reached the limit"}}
 `},
 		"requests": {ready(

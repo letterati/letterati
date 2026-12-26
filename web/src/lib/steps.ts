@@ -9,8 +9,10 @@ import {
   CodingState as State,
   type CodingStep,
   CodingStep_Kind as Kind,
+  type CodingTask,
   type CodingTurn,
 } from "@rpc/letterati/v1/coding_agents_pb"
+import type { StepPlace } from "@rpc/letterati/v1/workplace_pb"
 
 import { last } from "./path"
 import { firstLine, plain } from "./plain"
@@ -35,7 +37,7 @@ export interface Heard {
 type Of = Pick<CodingRequest, "kind" | "command" | "files" | "name">
 
 /** What was asked for: a command, changes to files, or a tool. */
-function asked({ kind, command, files, name }: Of): Pick<Words, "what" | "code"> {
+export function asked({ kind, command, files, name }: Of): Pick<Words, "what" | "code"> {
   if (kind === Kind.COMMAND) return { what: firstLine(command), code: true }
   if (kind === Kind.EDIT)
     return files.length === 1
@@ -209,3 +211,23 @@ const over = ({ state }: CodingStep) => state !== State.RUNNING
 
 /** What each subagent did, by the step it is, and what was done without one. */
 export const byParent = (steps: CodingStep[]) => Map.groupBy(steps, (s) => s.parent)
+
+/** Where a step is in the conversation of its room. */
+export type StepAt = Pick<StepPlace, "turnId" | "stepId">
+
+/** Whether a subagent, or one that it sent out, did a step. */
+export const holds = (all: Map<bigint, CodingStep[]>, agent: bigint, step: bigint): boolean =>
+  !!all.get(agent)?.some(({ id }) => id === step || holds(all, id, step))
+
+/** What goes on, each under the subagent that began it, if that is still at work. */
+export function nested(tasks: CodingTask[]) {
+  const parts = Map.groupBy(tasks, ({ step }) =>
+    tasks.some((t) => t.step!.id === step!.parent) ? step!.parent : 0n,
+  )
+  const under = (parent: bigint, depth: number): { task: CodingTask; depth: number }[] =>
+    (parts.get(parent) ?? []).flatMap((task) => [
+      { task, depth },
+      ...under(task.step!.id, depth + 1),
+    ])
+  return under(0n, 0)
+}

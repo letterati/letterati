@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,9 +42,14 @@ type base struct {
 	// what waits for the user.
 	Open     []open
 	Requests []pending
+	// Ending are the steps the user wants ended, each for as long as it goes on,
+	// and Stops what they ended that the model is to be told of.
+	Ending, Stops []string
 	// Held are the last words of each agent, by the key of its step: whether
 	// they are the last is only known when something else comes, or the end.
 	Held map[string]held
+	// Length is how long the conversation is, once this process has said so.
+	Length *Context
 
 	out Result
 }
@@ -91,7 +97,7 @@ type pending struct {
 }
 
 func begun(o Open) base {
-	b := base{Seed: uuid.New(), Phrases: o.Phrases, Name: o.Session, Opened: o.Session, Settings: o.Settings, Held: map[string]held{}}
+	b := base{Seed: uuid.New(), Phrases: o.Phrases, Name: o.Session, Opened: o.Session, Settings: o.Settings, Stops: o.Stops, Held: map[string]held{}}
 	if o.Tools != nil {
 		b.Room = o.Tools.Name
 	}
@@ -214,6 +220,116 @@ func (b *base) start(o open) {
 	}
 }
 
+// ends notes that the user wants a step ended.
+func (b *base) ends(key string) {
+	if !slices.Contains(b.Ending, key) {
+		b.Ending = append(b.Ending, key)
+	}
+}
+
+// settled is told of a step before its end is. One that the user wanted ended was
+// stopped, unless it was quicker and came to a good end by itself.
+func (b *base) settled(step *Step) {
+	i := slices.Index(b.Ending, step.Key)
+	if i < 0 {
+		return
+	}
+	b.Ending = slices.Delete(b.Ending, i, i+1)
+	if step.Kind != Agent && step.ExitCode != nil && *step.ExitCode == 0 {
+		return
+	}
+	step.State = Stopped
+	b.stopped(*step)
+}
+
+// resisted says that a step goes on that was to be ended.
+func (b *base) resisted(o open) {
+	if i := slices.Index(b.Ending, o.Step.Key); i >= 0 {
+		b.Ending = slices.Delete(b.Ending, i, i+1)
+		b.tell(Resisted{o.Turn, o.Step.Key})
+	}
+}
+
+// mostStops is how much is told of what the user ended, the latest, and mostStop how
+// much of each, in characters.
+const (
+	mostStops = 20
+	mostStop  = 300
+)
+
+// stopped notes what the model is to be told of.
+func (b *base) stopped(step Step) {
+	what := cmp.Or(step.Name, "subagent")
+	if step.Kind != Agent {
+		what = "`" + cmp.Or(step.Command, step.Detail) + "`"
+	}
+	if r := []rune(what); len(r) > mostStop {
+		what = string(r[:mostStop]) + "…"
+	}
+	b.Stops = append(b.Stops, what)
+	b.Stops = b.Stops[max(0, len(b.Stops)-mostStops):]
+}
+
+func (b *base) Untold() []string { return b.Stops }
+
+func (b *base) Context() *Context { return b.Length }
+
+// mostTokens is more than any model takes. What a program says beyond that is not
+// so.
+const mostTokens = 1_000_000_000
+
+// measured takes in how long the conversation is, as the program says; with 0 nobody
+// knows.
+func (b *base) measured(c Context) {
+	for _, n := range []*int64{&c.Tokens, &c.Window, &c.Limit} {
+		if *n < 0 || *n > mostTokens {
+			*n = 0
+		}
+	}
+	b.Length = &c
+}
+
+// shortened says that the conversation is not as long any more as was said before.
+func (b *base) shortened() {
+	if b.Length == nil {
+		b.Length = &Context{}
+	}
+	b.Length.Tokens = 0
+}
+
+// informing is what the model is told of what the user ended, once, and before what
+// they say; without anything to tell it is that alone.
+func (b *base) informing(text string) string {
+	if len(b.Stops) == 0 {
+		return text
+	}
+	what := phrase(b.Phrases.Stopped, strings.Join(b.Stops, ", "))
+	b.Stops = nil
+	return strings.TrimSpace(what + "\n\n" + text)
+}
+
+// leaves tells that a turn does not wait for a command any more, which goes on. It is
+// told of again when it ends.
+func (b *base) leaves(key string) open {
+	i := slices.IndexFunc(b.Open, func(o open) bool { return o.Step.Key == key })
+	o := b.Open[i]
+	b.Open = slices.Delete(b.Open, i, i+1)
+	told := o.Step
+	told.State = Done
+	b.tell(Did{o.Turn, told})
+	return o
+}
+
+// lost tells of what was to be ended in the background, and has with the process.
+func (b *base) lost(background map[string]open) {
+	for _, name := range slices.Sorted(maps.Keys(background)) {
+		if o := background[name]; slices.Contains(b.Ending, o.Step.Key) {
+			b.settled(&o.Step)
+			b.tell(Did{o.Turn, o.Step})
+		}
+	}
+}
+
 // end ends a step, and with an agent all that it does.
 func (b *base) end(key string, state State, change func(*Step)) {
 	i := slices.IndexFunc(b.Open, func(o open) bool { return o.Step.Key == key })
@@ -222,11 +338,15 @@ func (b *base) end(key string, state State, change func(*Step)) {
 	}
 	o := b.Open[i]
 	b.Open = slices.Delete(b.Open, i, i+1)
+	if o.Step.Kind == Agent && slices.Contains(b.Ending, key) {
+		state = Stopped
+	}
 	b.over(key, state)
 	o.Step.State = state
 	if change != nil {
 		change(&o.Step)
 	}
+	b.settled(&o.Step)
 	if h, ok := b.Held[key]; ok && strings.TrimSpace(h.Text) == strings.TrimSpace(o.Step.Output) {
 		delete(b.Held, key) // its report is what it said last
 	}

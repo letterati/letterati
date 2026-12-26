@@ -127,8 +127,16 @@ test("a coding agent asks, and is approved or refused", async ({ page }) => {
   expect(run("cd code/plants && cat a.txt c.txt && ls && rm *")).toBe(
     "watered\ngrown\na.txt\nc.txt\n",
   )
-  await turns(page).click()
-  await step(page, /^You refused echo cut/).click()
+  // All of it stands beside the room, the latest first, and leads to its step.
+  const details = await aside.open(page, "Details")
+  const asked = details.getByRole("region", { name: "Approvals (3)" }).getByRole("listitem")
+  await expect(asked).toHaveText([
+    /c\.txt.*Approved/,
+    /echo cut.*Refused/,
+    /echo watered.*Approved/,
+  ])
+  await asked.nth(1).getByRole("button").click()
+  await expect(step(page, /^You refused echo cut/)).toBeVisible()
   await expect(log(page).getByText("Let it grow").first()).toBeVisible()
 })
 
@@ -361,6 +369,27 @@ test("what a coding agent changed is seen beside the room", async ({ page }) => 
   await expect(file(/^roses.txt/)).toHaveCount(0)
   await pane.getByRole("tab", { name: "Files" }).click()
   await expect(pane.getByRole("button", { name: "Worktree shade" })).toBeVisible()
+})
+
+test("one of the things that go on is ended from beside the room", async ({ page }) => {
+  await open(
+    page,
+    "Claude Code",
+    "~/code/plants",
+    "background sleep 7001",
+    "background sleep 7002",
+    "say Both run.",
+  )
+  await expect(log(page).getByText("Both run.", { exact: true })).toBeVisible()
+  await expect(page.getByText("2 things still running in the background")).toBeVisible()
+  await button(page, "Show").click()
+  const running = aside.pane(page).getByRole("region", { name: /^Running/ })
+  await running.getByRole("button", { name: "Stop sleep 7001" }).click()
+  await expect(running).toHaveAccessibleName("Running (1)")
+  await expect(running.getByRole("listitem")).toHaveText(/^sleep 7002/)
+  expect(run("pgrep -af '^sleep 700' || true")).toMatch(/^\d+ sleep 7002\n$/)
+  await running.getByRole("button", { name: "Stop sleep 7002" }).click()
+  await expect(running).toHaveCount(0)
 })
 
 test("the files where it works are read, and a page there runs shut in", async ({ page }) => {

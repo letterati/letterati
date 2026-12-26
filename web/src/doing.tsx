@@ -8,6 +8,9 @@ import { api } from "@/lib/rooms"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 
+/** A line over the words in the box one writes in. */
+export const line = "ui -mt-1 flex min-h-8 min-w-0 items-center gap-3 border-b pb-1 max-md:min-h-11"
+
 /** What is being done in a room and since when, over the words in the box one writes
  * in, and the button that has everybody there stop. */
 export function Doing({
@@ -15,6 +18,7 @@ export function Doing({
   since,
   left,
   stops = false,
+  more,
   children,
 }: {
   room: string
@@ -23,11 +27,13 @@ export function Doing({
   left?: number
   /** They are being stopped already. */
   stops?: boolean
+  /** What else is going on. */
+  more?: ReactNode
   children: ReactNode
 }) {
   const stop = useMutation({ mutationFn: () => api.stop({ roomId: room }) })
   return (
-    <div className="ui -mt-1 flex min-h-8 min-w-0 items-center gap-3 border-b pb-1 max-md:min-h-11">
+    <div className={line}>
       <output className="min-w-0 flex-1 truncate">{children}</output>
       {stop.error && (
         <span role="alert" className="label shrink-0 text-stuck">
@@ -45,6 +51,7 @@ export function Doing({
           {span(left)}
         </span>
       )}
+      {more}
       {!stops && (
         <Button
           variant="outline"

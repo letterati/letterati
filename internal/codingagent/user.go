@@ -608,3 +608,32 @@ func (h *Host) Answer(ctx context.Context, request uuid.UUID, how driver.Verdict
 	h.Bell.Ring()
 	return nil
 }
+
+// EndTasks ends some of what goes on beside the turns of the one in a room, by their
+// steps, and nothing else. What has ended, or is about to, is left alone. Whoever looks
+// after it tells the program.
+func (h *Host) EndTasks(ctx context.Context, room uuid.UUID, steps []int64) error {
+	err := db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		at, err := q.CodingAgentAt(ctx, room)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && at.Shut != "" {
+			return ErrNone
+		}
+		if err != nil {
+			return err
+		}
+		if err := q.LockCodingAgent(ctx, at.ID); err != nil {
+			return err
+		}
+		n, err := q.EndCodingTasks(ctx, dbq.EndCodingTasksParams{CodingAgentID: at.ID, Steps: steps, Now: h.Clock.Now()})
+		if err != nil || n == 0 {
+			return err
+		}
+		return q.ShowCodingChange(ctx, at.ID)
+	})
+	if err != nil {
+		return fmt.Errorf("end something in room %s: %w", room, err)
+	}
+	h.Bell.Ring()
+	return nil
+}

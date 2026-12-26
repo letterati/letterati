@@ -256,7 +256,10 @@ func (s *piSession) Ended(errors string) Result {
 	return s.take()
 }
 
-func (*piSession) InBackground() int { return 0 }
+// Tasks are none: it has no subagents, and waits for every command.
+func (*piSession) Tasks() []Task { return nil }
+
+func (*piSession) End(string) Result { return Result{} }
 
 func (s *piSession) Busy() bool {
 	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests) > 0
@@ -536,6 +539,7 @@ func (s *piSession) hears(said []byte) {
 			Efforts  map[string]string
 		}
 		Took, Had string
+		Context   *Context
 
 		Call, Text string
 		Old        json.RawMessage
@@ -557,6 +561,8 @@ func (s *piSession) hears(said []byte) {
 		s.Efforts = h.Efforts
 	case told.Took != "":
 		s.took(told.Took)
+	case told.Context != nil:
+		s.measured(*told.Context)
 	case told.Had != "":
 		if i := slices.IndexFunc(s.Written, func(in written) bool { return in.ID == told.Had }); i >= 0 {
 			s.Written = slices.Delete(s.Written, i, i+1)

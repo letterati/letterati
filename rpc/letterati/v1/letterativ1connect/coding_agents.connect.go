@@ -60,6 +60,12 @@ const (
 	// CodingAgentServiceAnswerProcedure is the fully-qualified name of the CodingAgentService's Answer
 	// RPC.
 	CodingAgentServiceAnswerProcedure = "/letterati.v1.CodingAgentService/Answer"
+	// CodingAgentServiceEndCodingTasksProcedure is the fully-qualified name of the CodingAgentService's
+	// EndCodingTasks RPC.
+	CodingAgentServiceEndCodingTasksProcedure = "/letterati.v1.CodingAgentService/EndCodingTasks"
+	// CodingAgentServiceListAsksProcedure is the fully-qualified name of the CodingAgentService's
+	// ListAsks RPC.
+	CodingAgentServiceListAsksProcedure = "/letterati.v1.CodingAgentService/ListAsks"
 )
 
 // CodingAgentServiceClient is a client for the letterati.v1.CodingAgentService service.
@@ -98,6 +104,13 @@ type CodingAgentServiceClient interface {
 	// Answer decides a request. It fails with FailedPrecondition when the
 	// request does not wait any more.
 	Answer(context.Context, *connect.Request[v1.AnswerRequest]) (*connect.Response[v1.AnswerResponse], error)
+	// EndCodingTasks ends some of CodingAgent.tasks and nothing else, whether a turn runs
+	// or not. What has ended by now, or is ending, is left alone. That they are gone from
+	// there tells of the end.
+	EndCodingTasks(context.Context, *connect.Request[v1.EndCodingTasksRequest]) (*connect.Response[v1.EndCodingTasksResponse], error)
+	// ListAsks returns what the coding agents that are or were in a room asked the user
+	// to approve, and what they answered, the latest first.
+	ListAsks(context.Context, *connect.Request[v1.ListAsksRequest]) (*connect.Response[v1.ListAsksResponse], error)
 }
 
 // NewCodingAgentServiceClient constructs a client for the letterati.v1.CodingAgentService service.
@@ -165,6 +178,18 @@ func NewCodingAgentServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(codingAgentServiceMethods.ByName("Answer")),
 			connect.WithClientOptions(opts...),
 		),
+		endCodingTasks: connect.NewClient[v1.EndCodingTasksRequest, v1.EndCodingTasksResponse](
+			httpClient,
+			baseURL+CodingAgentServiceEndCodingTasksProcedure,
+			connect.WithSchema(codingAgentServiceMethods.ByName("EndCodingTasks")),
+			connect.WithClientOptions(opts...),
+		),
+		listAsks: connect.NewClient[v1.ListAsksRequest, v1.ListAsksResponse](
+			httpClient,
+			baseURL+CodingAgentServiceListAsksProcedure,
+			connect.WithSchema(codingAgentServiceMethods.ByName("ListAsks")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -179,6 +204,8 @@ type codingAgentServiceClient struct {
 	listSteps         *connect.Client[v1.ListStepsRequest, v1.ListStepsResponse]
 	getStep           *connect.Client[v1.GetStepRequest, v1.GetStepResponse]
 	answer            *connect.Client[v1.AnswerRequest, v1.AnswerResponse]
+	endCodingTasks    *connect.Client[v1.EndCodingTasksRequest, v1.EndCodingTasksResponse]
+	listAsks          *connect.Client[v1.ListAsksRequest, v1.ListAsksResponse]
 }
 
 // LookAround calls letterati.v1.CodingAgentService.LookAround.
@@ -226,6 +253,16 @@ func (c *codingAgentServiceClient) Answer(ctx context.Context, req *connect.Requ
 	return c.answer.CallUnary(ctx, req)
 }
 
+// EndCodingTasks calls letterati.v1.CodingAgentService.EndCodingTasks.
+func (c *codingAgentServiceClient) EndCodingTasks(ctx context.Context, req *connect.Request[v1.EndCodingTasksRequest]) (*connect.Response[v1.EndCodingTasksResponse], error) {
+	return c.endCodingTasks.CallUnary(ctx, req)
+}
+
+// ListAsks calls letterati.v1.CodingAgentService.ListAsks.
+func (c *codingAgentServiceClient) ListAsks(ctx context.Context, req *connect.Request[v1.ListAsksRequest]) (*connect.Response[v1.ListAsksResponse], error) {
+	return c.listAsks.CallUnary(ctx, req)
+}
+
 // CodingAgentServiceHandler is an implementation of the letterati.v1.CodingAgentService service.
 type CodingAgentServiceHandler interface {
 	// LookAround says which of them can be opened in a Space, which takes some
@@ -262,6 +299,13 @@ type CodingAgentServiceHandler interface {
 	// Answer decides a request. It fails with FailedPrecondition when the
 	// request does not wait any more.
 	Answer(context.Context, *connect.Request[v1.AnswerRequest]) (*connect.Response[v1.AnswerResponse], error)
+	// EndCodingTasks ends some of CodingAgent.tasks and nothing else, whether a turn runs
+	// or not. What has ended by now, or is ending, is left alone. That they are gone from
+	// there tells of the end.
+	EndCodingTasks(context.Context, *connect.Request[v1.EndCodingTasksRequest]) (*connect.Response[v1.EndCodingTasksResponse], error)
+	// ListAsks returns what the coding agents that are or were in a room asked the user
+	// to approve, and what they answered, the latest first.
+	ListAsks(context.Context, *connect.Request[v1.ListAsksRequest]) (*connect.Response[v1.ListAsksResponse], error)
 }
 
 // NewCodingAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -325,6 +369,18 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 		connect.WithSchema(codingAgentServiceMethods.ByName("Answer")),
 		connect.WithHandlerOptions(opts...),
 	)
+	codingAgentServiceEndCodingTasksHandler := connect.NewUnaryHandler(
+		CodingAgentServiceEndCodingTasksProcedure,
+		svc.EndCodingTasks,
+		connect.WithSchema(codingAgentServiceMethods.ByName("EndCodingTasks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	codingAgentServiceListAsksHandler := connect.NewUnaryHandler(
+		CodingAgentServiceListAsksProcedure,
+		svc.ListAsks,
+		connect.WithSchema(codingAgentServiceMethods.ByName("ListAsks")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.CodingAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case CodingAgentServiceLookAroundProcedure:
@@ -345,6 +401,10 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 			codingAgentServiceGetStepHandler.ServeHTTP(w, r)
 		case CodingAgentServiceAnswerProcedure:
 			codingAgentServiceAnswerHandler.ServeHTTP(w, r)
+		case CodingAgentServiceEndCodingTasksProcedure:
+			codingAgentServiceEndCodingTasksHandler.ServeHTTP(w, r)
+		case CodingAgentServiceListAsksProcedure:
+			codingAgentServiceListAsksHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -388,4 +448,12 @@ func (UnimplementedCodingAgentServiceHandler) GetStep(context.Context, *connect.
 
 func (UnimplementedCodingAgentServiceHandler) Answer(context.Context, *connect.Request[v1.AnswerRequest]) (*connect.Response[v1.AnswerResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.Answer is not implemented"))
+}
+
+func (UnimplementedCodingAgentServiceHandler) EndCodingTasks(context.Context, *connect.Request[v1.EndCodingTasksRequest]) (*connect.Response[v1.EndCodingTasksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.EndCodingTasks is not implemented"))
+}
+
+func (UnimplementedCodingAgentServiceHandler) ListAsks(context.Context, *connect.Request[v1.ListAsksRequest]) (*connect.Response[v1.ListAsksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.ListAsks is not implemented"))
 }

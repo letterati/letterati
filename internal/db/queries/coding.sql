@@ -113,7 +113,7 @@ SELECT 1 FROM coding_agents WHERE id = @id FOR NO KEY UPDATE;
 -- name: SaveCodingAgent :exec
 -- All that only its host changes. shown says that a page has something new.
 UPDATE coding_agents SET session_id = @session_id, process_id = @process_id, read_offset = @read_offset, state = @state, grants = @grants,
-    background_commands = @background_commands,
+    context_tokens = @context_tokens, context_window = @context_window, context_limit = @context_limit,
     stopping_at = CASE WHEN @stopped::boolean THEN NULL ELSE stopping_at END,
     revision = CASE WHEN @shown::boolean THEN nextval('coding_revision') ELSE revision END
 WHERE id = @id;
@@ -170,6 +170,49 @@ GROUP BY 1 ORDER BY min(s.id), 1 LIMIT @most;
 UPDATE coding_steps s SET state = @state, ended_at = @now::timestamptz, revision = nextval('coding_revision')
 FROM coding_turns t WHERE t.id = s.turn_id AND t.coding_agent_id = @coding_agent_id AND s.state = 'running';
 
+-- name: PutCodingTasks :exec
+-- All that goes on beside its turns now, by the steps. One that is not there is left
+-- out.
+WITH goes AS (
+    SELECT s.id, bool_and(g.can_end) AS can_end
+    FROM (SELECT unnest(@turns::uuid[]) AS turn_id, unnest(@keys::text[]) AS key, unnest(@can_end::boolean[]) AS can_end) g
+    JOIN coding_steps s ON s.turn_id = g.turn_id AND s.key = g.key
+    JOIN coding_turns t ON t.id = s.turn_id AND t.coding_agent_id = @coding_agent_id
+    GROUP BY s.id
+), over AS (
+    DELETE FROM coding_tasks k WHERE k.coding_agent_id = @coding_agent_id AND k.step_id NOT IN (SELECT id FROM goes)
+)
+INSERT INTO coding_tasks (step_id, coding_agent_id, can_end) SELECT id, @coding_agent_id, can_end FROM goes
+ON CONFLICT (step_id) DO UPDATE SET can_end = excluded.can_end;
+
+-- name: CodingTasksToEnd :many
+-- What the user wants ended.
+SELECT k.step_id, s.turn_id, s.key FROM coding_tasks k JOIN coding_steps s ON s.id = k.step_id
+WHERE k.coding_agent_id = @coding_agent_id AND k.ending_at IS NOT NULL ORDER BY k.ending_at, k.step_id;
+
+-- name: CodingTaskResisted :exec
+UPDATE coding_tasks k SET ending_at = NULL, resisted = true
+FROM coding_steps s WHERE s.id = k.step_id AND k.coding_agent_id = @coding_agent_id AND s.turn_id = @turn_id AND s.key = @key;
+
+-- name: CodingAgentAt :one
+-- The one in a room, and why nothing can be done for that where it works, if so.
+SELECT m.coding_agent_id::uuid AS id, COALESCE(place_shut(m.conversation_id), 'gone')::text AS shut
+FROM members m WHERE m.conversation_id = @conversation_id AND m.coding_agent_id IS NOT NULL AND m.left_at IS NULL;
+
+-- name: EndCodingTasks :execrows
+-- Once, however often it is asked for.
+UPDATE coding_tasks SET ending_at = @now::timestamptz, resisted = false
+WHERE coding_agent_id = @coding_agent_id AND step_id = ANY(@steps::bigint[]) AND can_end AND ending_at IS NULL;
+
+-- name: CodingTasksOf :many
+-- What goes on, in the order it began. by_name is the subagent that began it, and
+-- parent_id its step.
+SELECT k.coding_agent_id, k.step_id, k.can_end, (k.ending_at IS NOT NULL)::boolean AS ending, k.resisted, s.turn_id, s.brief, s.started_at,
+    COALESCE(p.id, 0)::bigint AS parent_id, COALESCE(p.brief->>'name', '')::text AS by_name
+FROM coding_tasks k JOIN coding_steps s ON s.id = k.step_id
+LEFT JOIN coding_steps p ON p.turn_id = s.turn_id AND p.key = s.parent AND s.parent <> ''
+WHERE k.coding_agent_id = ANY(@ids::uuid[]) ORDER BY k.step_id;
+
 -- name: PutCodingRequest :exec
 INSERT INTO coding_requests (id, coding_agent_id, turn_id, body, asked_at)
 VALUES (@id, @coding_agent_id, (SELECT t.id FROM coding_turns t WHERE t.id = @turn_id AND t.coding_agent_id = @coding_agent_id), @body, @now)
@@ -209,11 +252,9 @@ SELECT directory FROM (
 
 -- name: CodingAgentsIn :many
 -- The coding agents in some conversations, for whoever watches those: one at most in
--- each, and how many subagents of it are at work. Those that were taken out are not
--- among them.
+-- each. Those that were taken out are not among them.
 SELECT sqlc.embed(c), m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
-    coding_shut(c.id) AS shut, (SELECT count(*) FROM coding_turns t JOIN coding_steps p ON p.turn_id = t.id
-        WHERE t.coding_agent_id = c.id AND p.state = 'running' AND p.kind = 'agent')::integer AS subagents
+    coding_shut(c.id) AS shut
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
 WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NULL;
 
@@ -227,6 +268,17 @@ WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NOT NULL ORDER BY m
 SELECT sqlc.embed(r), COALESCE(s.id, 0)::bigint AS step_id
 FROM coding_requests r LEFT JOIN coding_steps s ON s.turn_id = r.turn_id AND s.key = 'asked:' || r.id
 WHERE r.coding_agent_id = ANY(@ids::uuid[]) AND r.state = 'waiting' ORDER BY r.asked_at, r.id;
+
+-- name: AskedRequests :many
+-- What some coding agents asked, the latest first: what is before one when it is named.
+-- With the step each is in its turn, or 0, and how many there are of all.
+SELECT sqlc.embed(r), COALESCE(s.id, 0)::bigint AS step_id,
+    (SELECT count(*) FROM coding_requests a WHERE a.coding_agent_id = ANY(@ids::uuid[]))::integer AS asked
+FROM coding_requests r LEFT JOIN coding_steps s ON s.turn_id = r.turn_id AND s.key = 'asked:' || r.id
+WHERE r.coding_agent_id = ANY(@ids::uuid[])
+  AND (sqlc.narg(before)::uuid IS NULL OR (r.asked_at, r.id) < (SELECT b.asked_at, b.id FROM coding_requests b WHERE b.id = sqlc.narg(before)))
+ORDER BY r.asked_at DESC, r.id DESC
+LIMIT @most;
 
 -- name: CodingTurns :many
 -- The latest first: those before one when it is named, or only those that run.

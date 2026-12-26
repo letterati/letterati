@@ -46,6 +46,8 @@ type Open struct {
 	Grants []json.RawMessage
 	// Instructions are what the core tells it, besides its own.
 	Instructions string
+	// Stops is what the process before left Untold.
+	Stops []string
 	// Given is the directory in which files lie that were sent to it. It is
 	// outside its own, and reading there needs nobody's approval.
 	Given string
@@ -93,7 +95,8 @@ type Phrases struct {
 	// asked: what they would have allowed could not be shown.
 	Unasked string
 	// Stopped is that the user ended what is listed, and that it is not to be
-	// begun again by itself. It comes with the next thing the user says.
+	// begun again by itself. It is said in the turn that runs, or comes with the
+	// next thing the user says.
 	Stopped string
 	// HeardBefore is a Notice: the program had this input already when it was
 	// ended, so it was not told again and may have been left half done.
@@ -140,16 +143,39 @@ type Session interface {
 	// printed as errors. Whatever ran is over.
 	Ended(errors string) Result
 
+	// Tasks are what goes on beside the turn, or after it.
+	Tasks() []Task
+	// End ends one of Tasks, by its Key, and nothing else but what that has begun
+	// itself. Did follows once it has ended, or Resisted. It needs no turn that
+	// runs, and the program is told of it. It is safe to repeat.
+	End(key string) Result
+	// Untold is what the user ended that the model does not know yet, for the
+	// next process to say.
+	Untold() []string
+
+	// Context is how long the conversation is for the model. It is nil until the
+	// process says so: what was known from the one before holds until then.
+	Context() *Context
+
 	// Busy says that a turn runs, or something in the background, so that the
 	// process must not be ended to save memory.
 	Busy() bool
-	// InBackground is how many commands go on that it does not wait for.
-	InBackground() int
 	// Unanswered is what was written and has had no sign of having arrived. The
 	// caller asks after it has read all there is. If that lasts, the line to
 	// the program was cut in the middle of a write: the caller ends the process
 	// and begins again, and gives again every input that was not Taken.
 	Unanswered() bool
+}
+
+// Context is the length of a conversation, in tokens, without those of its subagents.
+// What is 0 is not known.
+type Context struct {
+	// Tokens is what the last call to the model had. Nobody knows it when the
+	// program has made the conversation shorter since.
+	Tokens int64
+	// Window is what the model can take, and Limit where the program makes the
+	// conversation shorter by itself.
+	Window, Limit int64
 }
 
 // Input is something said to it.
@@ -167,6 +193,17 @@ type Input struct {
 type Result struct {
 	Write []byte
 	What  []Happening
+	// Run are commands for a shell on the machine, beside the program. Nobody
+	// waits for what comes of them.
+	Run []string
+}
+
+// Task is something that goes on beside a turn, or after it: a subagent, or a
+// command that nobody waits for. Turn and Key are those of its step.
+type Task struct {
+	Turn, Key string
+	// CanEnd says that there is a way to end this one alone.
+	CanEnd bool
 }
 
 // Happening is one of the types below.
@@ -202,6 +239,8 @@ type (
 	// Withdrawn says that a request does not wait any more, though nobody
 	// answered it.
 	Withdrawn struct{ Request string }
+	// Resisted says that one of the Tasks was to be ended, and goes on.
+	Resisted struct{ Turn, Key string }
 	// Granted is something to put into Open.Grants from now on.
 	Granted struct{ Grant json.RawMessage }
 	// TurnEnded ends a turn, once. All its own steps have ended before it.
@@ -223,6 +262,7 @@ func (TurnBegan) happening() {}
 func (Did) happening()       {}
 func (Asked) happening()     {}
 func (Withdrawn) happening() {}
+func (Resisted) happening()  {}
 func (Granted) happening()   {}
 func (TurnEnded) happening() {}
 

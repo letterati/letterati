@@ -185,7 +185,7 @@ func (s *codexServer) call(method string, raw json.RawMessage) (any, func(), err
 		}
 		return obj{"account": obj{"type": "chatgpt", "email": "someone@example.com", "planType": "pro", "workspaceName": "Example"}, "requiresOpenaiAuth": true}, nil, nil
 	case "config/read":
-		config := obj{"model": nil, "model_reasoning_effort": nil, "approval_policy": nil, "sandbox_mode": nil}
+		config := obj{"model": nil, "model_reasoning_effort": nil, "approval_policy": nil, "sandbox_mode": nil, "model_auto_compact_token_limit": limit}
 		if how.Model != "" {
 			config["model"] = how.Model
 		}
@@ -434,7 +434,13 @@ func (t *codexThread) item(what, turn string, item, more obj) {
 
 // returned tells that all calls of the model's have returned.
 func (t *codexThread) returned(turn string) {
-	t.s.notify("thread/tokenUsage/updated", obj{"threadId": t.ID, "turnId": turn, "tokenUsage": obj{"total": obj{"totalTokens": 100}, "last": obj{"totalTokens": 100}, "modelContextWindow": 100000}})
+	t.uses(turn, length.Load())
+}
+
+// uses tells how long its context is. Its guess of what is left has no input.
+func (t *codexThread) uses(turn string, input int64) {
+	last := obj{"inputTokens": input, "totalTokens": length.Load()}
+	t.s.notify("thread/tokenUsage/updated", obj{"threadId": t.ID, "turnId": turn, "tokenUsage": obj{"total": obj{"totalTokens": 2000000}, "last": last, "modelContextWindow": window}})
 }
 
 // ask asks for an approval, and waits for the answer.
@@ -479,6 +485,9 @@ func (t *codexThread) say(a *agent, text string) {
 	t.item("started", a.turn, item, nil)
 	t.s.notify("item/agentMessage/delta", obj{"threadId": t.ID, "turnId": a.turn, "itemId": item["id"], "delta": text})
 	t.item("completed", a.turn, item, obj{"text": text})
+	if n := length.Load(); n > 0 {
+		t.uses(a.turn, n)
+	}
 }
 
 func (t *codexThread) think(a *agent, text string) {
@@ -697,6 +706,7 @@ func (t *codexThread) subagent(a *agent, steps []string, background bool) {
 func (t *codexThread) compact(a *agent) {
 	item := obj{"type": "contextCompaction", "id": uuid()}
 	t.item("started", a.turn, item, nil)
+	t.uses(a.turn, 0)
 	t.item("completed", a.turn, item, nil)
 }
 

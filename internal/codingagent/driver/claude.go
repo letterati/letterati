@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -78,6 +79,7 @@ func (claude) Command(o Open, errors string) string {
 
 func (claude) Begin(o Open) (Session, Result) {
 	s := &claudeSession{base: begun(o), Controls: map[string]claudeControl{}, Background: map[string]open{}}
+	s.Past, s.Stops = s.Stops, nil
 	s.control("initialize", "", map[string]any{"subtype": "initialize"})
 	s.control("settings", "", map[string]any{"subtype": "get_settings"})
 	return s, s.take()
@@ -109,10 +111,17 @@ type claudeSession struct {
 	Fresh bool
 	// Failure is why its last call to a model failed.
 	Failure *Problem
-	// Background are the commands it does not wait for, by task, and Tasks all
+	// Background are the commands it does not wait for, by task, and Listed all
 	// that goes on there.
 	Background map[string]open
-	Tasks      []string
+	Listed     []string
+	// Past is what the user ended in another process. Of what they end in this one
+	// it tells its model by itself, with what that hears next.
+	Past []string
+	// Measuring is the request for where its conversation is made shorter that it
+	// has not answered. Nothing waits for that, and an older one may never answer.
+	// Measured is the turn in which it was asked last.
+	Measuring, Measured string
 	// Todo is its list, where it changes one entry at a time.
 	Todo []claudeTodo
 }
@@ -154,6 +163,12 @@ func (s *claudeSession) give() {
 	for _, in := range s.Waiting {
 		if strings.HasPrefix(in.Text, "/") {
 			in.Text = " " + in.Text // else it is a command of the program's: /clear
+		}
+		if len(s.Past) > 0 {
+			now := s.Stops
+			s.Stops, s.Past = s.Past, nil
+			in.Text = s.informing(in.Text)
+			s.Stops = now
 		}
 		s.Written = append(s.Written, written{Input: Input{ID: in.ID}})
 		s.write(map[string]any{
@@ -213,6 +228,43 @@ func (s *claudeSession) Stop() Result {
 	return s.take()
 }
 
+func (s *claudeSession) Tasks() []Task {
+	var out []Task
+	for _, o := range s.Open {
+		if o.Step.Kind == Agent {
+			out = append(out, Task{o.Turn, o.Step.Key, o.Task != ""})
+		}
+	}
+	for _, task := range slices.Sorted(maps.Keys(s.Background)) {
+		o := s.Background[task]
+		out = append(out, Task{o.Turn, o.Step.Key, true})
+	}
+	return out
+}
+
+// task is one of Tasks, with the vendor's name for it.
+func (s *claudeSession) task(key string) (o open, task string) {
+	for task, o := range s.Background {
+		if o.Step.Key == key {
+			return o, task
+		}
+	}
+	if o := s.step(key); o != nil && o.Step.Kind == Agent {
+		return *o, o.Task
+	}
+	return open{}, ""
+}
+
+func (s *claudeSession) End(key string) Result {
+	if _, task := s.task(key); task != "" && !s.Lost {
+		s.ends(key)
+		s.control("end", key, map[string]any{"subtype": "stop_task", "task_id": task})
+	}
+	return s.take()
+}
+
+func (s *claudeSession) Untold() []string { return append(slices.Clone(s.Past), s.Stops...) }
+
 func (s *claudeSession) Answer(request string, d Decision) Result {
 	p, ok := s.answer(request)
 	if !ok {
@@ -244,14 +296,13 @@ func (s *claudeSession) reply(key json.RawMessage, answer any) {
 
 func (s *claudeSession) Ended(errors string) Result {
 	s.gone(errors)
-	s.Tasks, s.Background, s.Controls = nil, nil, nil
+	s.lost(s.Background)
+	s.Listed, s.Background, s.Controls = nil, nil, nil
 	return s.take()
 }
 
-func (s *claudeSession) InBackground() int { return len(s.Background) }
-
 func (s *claudeSession) Busy() bool {
-	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Tasks) > 0
+	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Listed) > 0
 }
 
 func (s *claudeSession) Unanswered() bool {
@@ -287,6 +338,11 @@ type claudeLine struct {
 	Message struct {
 		ID      string          `json:"id"`
 		Content json.RawMessage `json:"content"`
+		Usage   struct {
+			Input   int64 `json:"input_tokens"`
+			Written int64 `json:"cache_creation_input_tokens"`
+			Read    int64 `json:"cache_read_input_tokens"`
+		} `json:"usage"`
 	} `json:"message"`
 	Rich json.RawMessage `json:"tool_use_result"`
 	Meta []struct {
@@ -386,6 +442,11 @@ func (s *claudeSession) Line(line []byte) Result {
 
 // answered takes in the answer to a request about the program itself.
 func (s *claudeSession) answered(l *claudeLine) {
+	if id := l.Response.RequestID; id != "" && id == s.Measuring {
+		s.Measuring = ""
+		s.limited(l.Response.Response)
+		return
+	}
 	c, ok := s.Controls[l.Response.RequestID]
 	if !ok {
 		return
@@ -401,6 +462,12 @@ func (s *claudeSession) answered(l *claudeLine) {
 			}
 		case "mode":
 			p.Kind = ProblemNotFree
+		case "end":
+			if o, task := s.task(c.Value); task != "" {
+				s.resisted(o)
+			}
+			s.ready()
+			return
 		case "effort":
 		default:
 			// An older one may not know the request. What it does not tell of
@@ -424,8 +491,46 @@ func (s *claudeSession) answered(l *claudeLine) {
 		s.Applied.Effort = c.Value
 	case "mode":
 		s.Applied.Free = c.Value == "true"
+	case "end":
+		// It may tell nothing more of it.
+		if o, task := s.task(c.Value); s.Background[task].Turn != "" {
+			delete(s.Background, task)
+			o.Step.State = Stopped
+			s.settled(&o.Step)
+			s.tell(Did{o.Turn, o.Step})
+		} else {
+			s.end(c.Value, Stopped, nil)
+		}
 	}
 	s.ready()
+}
+
+// measure asks how long the conversation is and where it is made shorter, which asks
+// no model.
+func (s *claudeSession) measure() {
+	s.Measuring, s.Measured = s.id(), s.Turn
+	s.write(map[string]any{"type": "control_request", "request_id": s.Measuring, "request": map[string]any{"subtype": "get_context_usage"}})
+}
+
+// limited takes in the answer to that. What a call to the model had since says better
+// how long it is.
+func (s *claudeSession) limited(answer json.RawMessage) {
+	var is struct {
+		Tokens int64 `json:"totalTokens"`
+		Window int64 `json:"maxTokens"`
+		Limit  int64 `json:"autoCompactThreshold"`
+		Auto   bool  `json:"isAutoCompactEnabled"`
+	}
+	if !understood(answer, &is) || is.Window <= 0 {
+		return // an older one does not know the request
+	}
+	if s.Length != nil && s.Length.Tokens > 0 {
+		is.Tokens = s.Length.Tokens
+	}
+	if !is.Auto {
+		is.Limit = 0
+	}
+	s.measured(Context{is.Tokens, is.Window, is.Limit})
 }
 
 func (s *claudeSession) ready() {
@@ -485,8 +590,13 @@ func (s *claudeSession) came(id string) {
 func (s *claudeSession) system(l *claudeLine) {
 	switch l.Subtype {
 	case "init":
-		s.Fresh = true
+		s.Fresh, s.Stops = true, nil
 	case "compact_boundary":
+		if l.Parent == "" {
+			// What it says itself is left leaves out much of it.
+			s.shortened()
+			s.measure()
+		}
 		if s.Turn != "" && l.Parent == "" {
 			s.words("")
 			s.tell(Did{s.Turn, Step{Key: cmp.Or(l.UUID, s.id()), Kind: Compact, State: Done}})
@@ -496,9 +606,9 @@ func (s *claudeSession) system(l *claudeLine) {
 			o.Task = l.Task
 		}
 	case "background_tasks_changed":
-		s.Tasks = nil
+		s.Listed = nil
 		for _, t := range l.Tasks {
-			s.Tasks = append(s.Tasks, t.ID)
+			s.Listed = append(s.Listed, t.ID)
 		}
 	case "task_notification":
 		s.finished(l)
@@ -521,6 +631,7 @@ func (s *claudeSession) finished(l *claudeLine) {
 		if l.File != "" {
 			o.Step.Cut, o.Step.More = true, l.File
 		}
+		s.settled(&o.Step)
 		s.tell(Did{o.Turn, o.Step})
 		return
 	}
@@ -570,6 +681,18 @@ func (s *claudeSession) assistant(l *claudeLine) {
 			s.Failure = claudeProblem(l.Error, claudeText(l.Message.Content))
 		}
 		return
+	}
+	if u := l.Message.Usage; l.Parent == "" && u.Input+u.Written+u.Read > 0 {
+		now := Context{Tokens: u.Input + u.Written + u.Read}
+		if s.Length != nil {
+			now.Window, now.Limit = s.Length.Window, s.Length.Limit
+		}
+		s.measured(now)
+		if s.Measured != s.Turn {
+			// It only knows them once the model has answered, and may be wrong
+			// until the end of the turn.
+			s.measure()
+		}
 	}
 	// A tool on the vendor's own server has its result in the same message, or
 	// not at all.
@@ -955,6 +1078,9 @@ func (s *claudeSession) result(l *claudeLine) {
 	if s.Turn == "" {
 		s.next() // of something that ended while no process ran: no turn
 		return
+	}
+	if s.Measured == s.Turn {
+		s.measure()
 	}
 	failure := s.Failure
 	s.Failure = nil
