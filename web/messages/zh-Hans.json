@@ -1131,6 +1131,7 @@
   "terminal_paste_text": "要粘贴的文字",
   "terminal_link": "打开{host}",
   "terminal_link_close": "关闭链接",
+  "terminal_leave": "按Escape后再按Tab离开终端，按Shift+Tab返回上一项。",
   "terminal_keys": "按键",
   "terminal_key_left": "左",
   "terminal_key_right": "右",

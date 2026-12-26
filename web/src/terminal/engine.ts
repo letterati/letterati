@@ -2,6 +2,8 @@ import { WTerm } from "@wterm/dom"
 import { GhosttyCore } from "@wterm/ghostty"
 import wasm from "@wterm/ghostty/ghostty-vt.wasm?url"
 
+import { m } from "@/paraglide/messages"
+
 const family = '"JetBrains Mono Variable"'
 const scrollback = 10_000
 
@@ -79,6 +81,8 @@ export class Engine {
       true,
     )
     await term.init()
+    // wterm says it in English alone.
+    host.querySelector("textarea")?.setAttribute("aria-description", m.terminal_leave())
     // Left to itself it asks whether it was at the bottom only after a keyboard on the
     // screen has made it shorter, when the answer is always no. So the answer is
     // remembered here, and the terminal is fitted here. Look at this again with every new

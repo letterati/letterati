@@ -482,7 +482,7 @@ async function inviteCodex(page: Page) {
   await work(page, "~/code/plants")
   await button(page, "Invite Codex").click()
   // From now on there is more to see beside the room.
-  await expect(details.getByRole("tab")).toHaveText(["Edits", "Files", "Details"])
+  await expect(details.getByRole("tab")).toHaveText(["Edits", "Files", "Terminal", "Details"])
   await aside.shut(page)
 }
 
@@ -652,7 +652,7 @@ test("a coding agent comes into a room that is open, and knows what was said", a
 
   // The page has all of it at once, and nothing that was typed is lost.
   await expect(log(page).getByText("You brought Codex in")).toBeVisible()
-  await expect(details.getByRole("tab")).toHaveText(["Edits", "Files", "Details"])
+  await expect(details.getByRole("tab")).toHaveText(["Edits", "Files", "Terminal", "Details"])
   await expect(box(page)).toHaveValue("And the")
   await expect(box(page)).toBeFocused()
   await page.keyboard.type(" lilies?")
@@ -933,7 +933,7 @@ test("where no repository is, its edits are kept, and the pane is as wide as one
   const pane = await aside.open(page)
   const tab = (name: string) => pane.getByRole("tab", { name })
   await expect(tab("Files")).toHaveAttribute("aria-selected", "true")
-  await expect(pane.getByRole("tab")).toHaveText(["Edits", "Files", "Details"])
+  await expect(pane.getByRole("tab")).toHaveText(["Edits", "Files", "Terminal", "Details"])
   await expect(pane.getByRole("button", { name: /^seeds.txt/ })).toBeVisible()
   await tab("Files").press("ArrowLeft")
   await page.keyboard.press("Enter")

@@ -1230,6 +1230,7 @@
   "terminal_paste_text": "Text to paste",
   "terminal_link": "Open {host}",
   "terminal_link_close": "Dismiss the link",
+  "terminal_leave": "Press Escape, then Tab to leave the terminal, or Shift+Tab to go back.",
   "terminal_keys": "Keys",
   "terminal_key_left": "Left",
   "terminal_key_right": "Right",
