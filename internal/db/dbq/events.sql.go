@@ -102,7 +102,7 @@ func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) erro
 const eventsAfter = `-- name: EventsAfter :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'forward', 'terminal', 'goodbye', 'access')
+WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'forward', 'terminal', 'goodbye', 'access')
 ORDER BY e.id
 LIMIT $2
 `
@@ -158,7 +158,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 const eventsBefore = `-- name: EventsBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'forward', 'terminal', 'goodbye', 'access')
+WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'forward', 'terminal', 'goodbye', 'access')
 ORDER BY e.id DESC
 LIMIT $3
 `
@@ -335,7 +335,7 @@ func (q *Queries) Inbox(ctx context.Context, memberID uuid.UUID) ([]InboxRow, er
 
 const insertEvent = `-- name: InsertEvent :one
 INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES ($1, $2, $3, $4, $5, $6, COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), $7::text))
 ON CONFLICT (request_id) DO NOTHING
 RETURNING id
 `
@@ -350,6 +350,7 @@ type InsertEventParams struct {
 	Tz             string
 }
 
+// The user's own zone goes before the one a page or a platform says they are in.
 func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64, error) {
 	row := q.db.QueryRow(ctx, insertEvent,
 		arg.RequestID,
@@ -380,11 +381,11 @@ const leaveUnheard = `-- name: LeaveUnheard :exec
 UPDATE deliveries d SET state = CASE d.state WHEN 'seen' THEN 'handled' ELSE 'unheard' END
 FROM events e, members m
 WHERE e.id = d.event_id AND m.id = d.member_id AND m.person_id = $1::uuid
-  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'forward', 'terminal', 'access'))
+  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'profile', 'forward', 'terminal', 'access'))
 `
 
 // What an agent has not seen by the time that it parts from the user is not handed
-// to it any more, but for what became of itself, its Spaces, its links, its messaging accounts
+// to it any more, but for what became of itself, the user's profile, its Spaces, its links, its messaging accounts
 // and who may talk with it: that holds when they meet again. What it has seen is over.
 func (q *Queries) LeaveUnheard(ctx context.Context, personID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, leaveUnheard, personID)
@@ -396,7 +397,7 @@ SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interva
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'forward', 'terminal', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'profile', 'forward', 'terminal', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped') ORDER BY e.id DESC LIMIT 1
@@ -591,7 +592,7 @@ func (q *Queries) Reasons(ctx context.Context, memberID uuid.UUID) ([]ReasonsRow
 }
 
 const rewriteEvent = `-- name: RewriteEvent :exec
-UPDATE events SET payload = $1, occurred_at = $2, tz = $3 WHERE request_id = $4
+UPDATE events SET payload = $1, occurred_at = $2, tz = COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), $3::text) WHERE request_id = $4
 `
 
 type RewriteEventParams struct {

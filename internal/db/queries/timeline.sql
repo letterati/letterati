@@ -49,9 +49,11 @@ SELECT EXISTS (
       AND h.seq > (SELECT COALESCE(max(o.seq), 0) FROM here o WHERE o.kind = 'heard')
 );
 
--- name: LastZone :one
--- Where the user last was, as far as anybody knows; empty when nobody does.
-SELECT COALESCE((
+-- name: UserZone :one
+-- The zone that times are told to an agent in: the one the user lives in, or until they
+-- have said that, the one they last were in as far as anybody knows; empty when nobody
+-- does.
+SELECT COALESCE((SELECT home_time_zone FROM persons WHERE kind = 'user'), (
     SELECT e.tz FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
     WHERE p.kind = 'user' AND e.tz <> '' ORDER BY e.id DESC LIMIT 1
 ), '')::text;

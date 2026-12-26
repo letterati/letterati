@@ -28,13 +28,14 @@ type Agent struct {
 }
 
 type AgentVersion struct {
-	AgentID   uuid.UUID
-	Version   int32
-	Name      string
-	About     string
-	UserName  string
-	BySelf    bool
-	CreatedAt time.Time
+	AgentID         uuid.UUID
+	Version         int32
+	Name            string
+	About           string
+	UserName        string
+	BySelf          bool
+	CreatedAt       time.Time
+	RestoredVersion *int32
 }
 
 type Await struct {
@@ -338,10 +339,11 @@ type Notice struct {
 }
 
 type Person struct {
-	ID        uuid.UUID
-	Kind      string
-	Name      string
-	CreatedAt time.Time
+	ID           uuid.UUID
+	Kind         string
+	Name         string
+	CreatedAt    time.Time
+	HomeTimeZone *string
 }
 
 type PersonAccount struct {

@@ -94,6 +94,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewNoticeServiceHandler(&noticeService{o}, with))
 	mux.Handle(letterativ1connect.NewReminderServiceHandler(&reminderService{o}, with))
 	mux.Handle(letterativ1connect.NewModelServiceHandler(&modelService{o}, with))
+	mux.Handle(letterativ1connect.NewProfileServiceHandler(&profileService{o}, with))
 	mux.Handle(letterativ1connect.NewRoomServiceHandler(&roomService{o}, with))
 	mux.Handle(letterativ1connect.NewSpaceServiceHandler(&spaceService{o}, with))
 	mux.Handle(letterativ1connect.NewSystemServiceHandler(&system{o}, with))

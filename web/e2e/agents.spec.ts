@@ -25,6 +25,7 @@ async function begun(page: Page) {
 }
 
 test("an agent is called otherwise, by the user and by itself", async ({ page, context }) => {
+  test.slow()
   const provider = await begun(page)
   // Until one has written back, there is its first letter and no way to its page.
   await row(page, "Voltaire").click()
@@ -102,13 +103,38 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await expect(row(page, "Voltaire")).toBeVisible()
   await expect(other.getByLabel("Its name")).toHaveValue("Pangloss")
   await expect(other.getByLabel("Who it is")).toHaveValue("Tends two gardens.\n*Mostly.*")
-  await expect(other.getByRole("alert")).toContainText(
-    "Voltaire has changed this itself meanwhile.",
-  )
+  await expect(other.getByRole("alert")).toContainText("Voltaire was changed meanwhile")
   await button(other, "All versions").click()
   await expect(other.getByRole("button", { name: "Version 3, by itself" })).toBeVisible()
   await other.getByLabel("Its name").fill("Voltaire")
   await expect(button(other, "Save")).toBeDisabled()
+
+  // One sees what is different, goes back to what it was, and gives it a colour.
+  await other.getByRole("button", { name: "Version 2, by you" }).click()
+  await expect(other.locator("del", { hasText: "Tends a garden." })).toBeVisible()
+  await expect(other.locator("ins", { hasText: "Tends two gardens." })).toBeVisible()
+  await button(other, "Restore this version").click()
+  await expect(other.getByRole("heading", { name: "Candide" })).toBeVisible()
+  await expect(other.getByLabel("Who it is")).toHaveValue("Tends a garden.\n*Mostly.*")
+  await button(other, "Blue").click()
+  await expect(button(other, "Blue")).toHaveAttribute("aria-pressed", "true")
+  await other.getByRole("button", { name: "Version 3, by itself" }).click()
+  await button(other, "Restore this version").click()
+  await expect(other.getByRole("heading", { name: "Voltaire" })).toBeVisible()
+
+  // What one says of oneself is read by all of them, without a word to any.
+  await other.goto("/settings")
+  await other.getByLabel("Name").fill("Wren Hill")
+  await button(other, "Save").first().click()
+  await expect(button(other, "Save")).toHaveCount(1)
+  await button(other, "Save").click()
+  await expect(button(other, "Save")).toHaveCount(0)
+  provider.willAs("birds/swift-2", say("So I see."))
+  await box(page).fill("Do you know my name?")
+  await box(page).press("Enter")
+  await expect(log(page).getByText("So I see.")).toBeVisible()
+  expect(provider.shown()).toContain("Their name is “Wren Hill” now.")
+  expect(provider.shown()).toContain("by going back to version 3")
   provider.close()
 })
 

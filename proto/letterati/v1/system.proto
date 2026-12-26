@@ -5,6 +5,7 @@ package letterati.v1;
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/agents.proto";
 import "letterati/v1/conversations.proto";
+import "letterati/v1/profile.proto";
 import "letterati/v1/rooms.proto";
 
 // SystemService reports on the running core.
@@ -64,6 +65,7 @@ message WatchResponse {
   repeated CodingSound coding_sounds = 12;
   ArchivedStanding archived = 13;
   NoticesStanding notices = 14;
+  Profile profile = 15;
 }
 
 // NoticesStanding is how it stands with what NoticeService shows.

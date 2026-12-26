@@ -4,6 +4,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,6 +58,8 @@ type Agent struct {
 	Version int
 	// UserName is what it calls the user; empty when they did not say.
 	UserName string
+	// User is what the user says of themselves.
+	User Profile
 	// Language is what its instructions are in, and what is said on its behalf on
 	// messaging platforms. It may speak any other.
 	Language string
@@ -78,8 +81,12 @@ type Agent struct {
 	Unread int
 }
 
-// self is who the agent is, as far as that can be changed.
-func (a Agent) self() Self { return Self{Name: a.Name, About: a.About, UserName: a.UserName} }
+// Calls is what the agent calls the user: their own name where it has none for them, and
+// nothing where they gave none either.
+func (a Agent) Calls() string { return cmp.Or(a.UserName, a.User.Name) }
+
+// Self is who the agent is, as far as that can be changed.
+func (a Agent) Self() Self { return Self{Name: a.Name, About: a.About, UserName: a.UserName} }
 
 // asleep says that nobody has read its letter, nor is reading it: a wake that
 // goes on or is still to come has no problem yet.
@@ -169,8 +176,11 @@ func (s *Store) Write(ctx context.Context, f First) error {
 		if (i < 0 || have[i].Name != f.To) && taken(have, f.Agent, f.To) {
 			return ErrTaken
 		}
-		alone := len(have) == 0 || i >= 0 && len(have) == 1
-		user, err := q.PutUser(ctx, dbq.PutUserParams{ID: uuid.New(), Name: f.Sign, Alone: alone, Now: now})
+		before := ""
+		if i >= 0 && len(have) == 1 {
+			before = have[i].UserName
+		}
+		user, err := q.PutUser(ctx, dbq.PutUserParams{ID: uuid.New(), Name: f.Sign, Before: before, Now: now})
 		if err != nil {
 			return err
 		}
@@ -343,7 +353,7 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 		if out[i], err = fromRow(r.Person, r.Agent, r.Version, r.MemberID, r.Problem); err != nil {
 			return nil, err
 		}
-		out[i].Unread = int(r.Unread)
+		out[i].Unread, out[i].User = int(r.Unread), Profile{Name: r.UserFullName, TimeZone: r.HomeTimeZone}
 	}
 	return out, nil
 }
@@ -356,6 +366,7 @@ func (s *Store) OfMember(ctx context.Context, member uuid.UUID) (Agent, error) {
 	}
 	a, err := fromRow(r.Person, r.Agent, r.Version, member, r.Problem)
 	a.Conversation, a.Room, a.Private = r.ConversationID, r.ConversationID != a.Conversation, r.Private
+	a.User = Profile{Name: r.UserFullName, TimeZone: r.HomeTimeZone}
 	return a, err
 }
 

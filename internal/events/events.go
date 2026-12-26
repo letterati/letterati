@@ -47,6 +47,8 @@ const (
 	KindNamed = "named"
 	// KindChanged is a Changed, of the agent. Only that agent is told.
 	KindChanged = "changed"
+	// KindProfile is a Profile, of the agent that is told.
+	KindProfile = "profile"
 	// KindForward is a Forward, of the agent. Only that agent is told.
 	KindForward = "forward"
 	// KindTerminal is a Terminal, of the agent. Only that agent is told.
@@ -660,12 +662,19 @@ type Changed struct {
 	// From and To are what it was called and is called; empty when that stays.
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
-	// About is what became of the words on who it is: ChangedAnew, ChangedNone, or
-	// empty when they stay. The words themselves stand where they always do.
+	// About is what became of the words on who it is: ChangedPartly, ChangedAnew,
+	// ChangedNone, or empty when they stay. The words themselves stand where they always
+	// do, and Edits are the parts that changed, if only some did.
 	About string `json:"about,omitempty"`
+	Edits []Edit `json:"edits,omitempty"`
 	// UserName is what it calls the user from then on, and may be empty; nil when
-	// that stays.
-	UserName *string `json:"user_name,omitempty"`
+	// that stays. OldUserName is what it called them before.
+	UserName    *string `json:"user_name,omitempty"`
+	OldUserName string  `json:"old_user_name,omitempty"`
+	// Restored is the version that the user took this from; 0 when they wrote it.
+	Restored int `json:"restored,omitempty"`
+	// Hue is the colour it has from then on; nil when that stays.
+	Hue *Recoloured `json:"hue,omitempty"`
 	// Handle is the new one, and empty when there is none any more; nil when that
 	// stays. OldHandle is the one before.
 	Handle    *string `json:"handle,omitempty"`
@@ -673,6 +682,25 @@ type Changed struct {
 	// Stale says that programs the agent started in its Spaces go by a name or handle
 	// that is not its own any more.
 	Stale bool `json:"stale,omitempty"`
+}
+
+// Edit is a part of a text that was another one, or that came or went: then the first or
+// the second is empty.
+type Edit struct {
+	Was string `json:"was,omitempty"`
+	Now string `json:"now,omitempty"`
+}
+
+// Recoloured is a change of colour, by its hue; nil is none.
+type Recoloured struct {
+	From *int `json:"from"`
+	To   *int `json:"to"`
+}
+
+// Profile tells an agent what the user has changed about themselves. What stays is nil.
+type Profile struct {
+	Name     *Edit `json:"name,omitempty"`
+	TimeZone *Edit `json:"time_zone,omitempty"`
 }
 
 // Calls is what the agent calls the user from then on, where that changed.
@@ -692,8 +720,9 @@ func (c Changed) NewHandle() string {
 }
 
 const (
-	ChangedAnew = "anew"
-	ChangedNone = "none"
+	ChangedPartly = "partly"
+	ChangedAnew   = "anew"
+	ChangedNone   = "none"
 )
 
 // Paused says whom the user has paused.

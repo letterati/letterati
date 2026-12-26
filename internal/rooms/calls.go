@@ -239,7 +239,7 @@ type Saying struct {
 func (c Call) say(ctx context.Context, tx pgx.Tx, p place, request string, m events.Message) (words, error) {
 	w := words{by: c.Member, to: m.To, at: c.Now}
 	m.Via, m.Whisper = c.Via, c.whisper
-	zone, err := dbq.New(tx).LastZone(ctx)
+	zone, err := dbq.New(tx).UserZone(ctx)
 	if err != nil {
 		return w, err
 	}
@@ -675,7 +675,7 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 // pass wakes the agent in one of its conversations with what it tells itself there, and
 // returns whether a rule of its own keeps that from waking it.
 func (c Call) pass(ctx context.Context, tx pgx.Tx, here, to place, text string) (bool, error) {
-	zone, err := dbq.New(tx).LastZone(ctx)
+	zone, err := dbq.New(tx).UserZone(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -782,7 +782,7 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) 
 		return Result{}, err
 	}
 	var err error
-	if res.Page.Zone, err = dbq.New(tx).LastZone(ctx); err != nil {
+	if res.Page.Zone, err = dbq.New(tx).UserZone(ctx); err != nil {
 		return Result{}, err
 	}
 	if shut {
@@ -889,7 +889,7 @@ func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID,
 		res.Say = "history_none"
 		return res, nil
 	}
-	if res.Page.Zone, err = dbq.New(tx).LastZone(ctx); err != nil {
+	if res.Page.Zone, err = dbq.New(tx).UserZone(ctx); err != nil {
 		return Result{}, err
 	}
 	n := 0
@@ -921,7 +921,7 @@ func (c Call) Before(ctx context.Context, tx pgx.Tx, event int64) (Result, error
 		return res, nil
 	}
 	res.Say = "caught_up"
-	if res.Page.Zone, err = dbq.New(tx).LastZone(ctx); err != nil {
+	if res.Page.Zone, err = dbq.New(tx).UserZone(ctx); err != nil {
 		return Result{}, err
 	}
 	n := min(len(lines), latest)
