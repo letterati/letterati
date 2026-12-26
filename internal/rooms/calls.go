@@ -71,9 +71,9 @@ type Result struct {
 	Open, Shut int
 	People     []Person
 	Page       Page
-	// Event is what the call said in the conversation it was made in; 0 when it
-	// said nothing there.
-	Event int64
+	// Events are what the call said in the conversation it was made in, one for each
+	// message.
+	Events []int64
 }
 
 // Listed is a room among others.
@@ -125,10 +125,12 @@ type Line struct {
 	ToMain           bool
 	Topic            string
 	Private, Blocked bool
-	// Whisper, Named and Unshown are as a message has them (events.Message).
-	Whisper bool
-	Named   []events.NamedFile
-	Unshown bool
+	// Whisper, Named, Unshown and ForwardedFrom are as a message has them
+	// (events.Message).
+	Whisper       bool
+	Named         []events.NamedFile
+	Unshown       bool
+	ForwardedFrom *events.Origin
 	// Command is how one of the agent's own commands ended.
 	Command events.Command
 	// Files are what was sent along with a message.
@@ -170,22 +172,51 @@ type Call struct {
 	whisper bool
 }
 
-func (c Call) say(ctx context.Context, tx pgx.Tx, p place, prefix, text string, to []uuid.UUID, files []events.File) (words, error) {
-	w := words{by: c.Member, to: to, at: c.Now}
+// Saying is one of the messages that an agent says at once: words, files, or both.
+type Saying struct {
+	Text string
+	// Files have been taken (events.Take).
+	Files []events.File
+}
+
+// say records one message, which counts once for each request.
+func (c Call) say(ctx context.Context, tx pgx.Tx, p place, request string, m events.Message) (words, error) {
+	w := words{by: c.Member, to: m.To, at: c.Now}
+	m.Via, m.Whisper = c.Via, c.whisper
 	zone, err := dbq.New(tx).LastZone(ctx)
 	if err != nil {
 		return w, err
 	}
 	w.event, _, err = events.Record(ctx, tx, events.New{
-		RequestID: prefix + ":" + c.ID, Kind: events.KindMessage, Conversation: p.ID, Author: c.Member,
-		Payload: events.Message{Text: text, To: to, Files: files, Via: c.Via, Whisper: c.whisper}, At: c.Now, TZ: zone,
+		RequestID: request, Kind: events.KindMessage, Conversation: p.ID, Author: c.Member, Payload: m, At: c.Now, TZ: zone,
 	})
 	return w, err
 }
 
-// Say says something in the conversation the agent is in: to those it names,
-// or to whoever is there. files have been taken (events.Take).
-func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string, files []events.File) (Result, error) {
+// sayAll records several messages said at once, in their order, and tells whoever is
+// there of each, unless nobody but the user is to hear them. It returns their events.
+func (c Call) sayAll(ctx context.Context, tx pgx.Tx, p place, all []Saying, to []uuid.UUID, tell bool) ([]int64, error) {
+	var out []int64
+	for i, one := range all {
+		request := "say:" + c.ID
+		if i > 0 {
+			request += fmt.Sprintf(":%d", i)
+		}
+		w, err := c.say(ctx, tx, p, request, events.Message{Text: one.Text, To: to, Files: one.Files, Continues: i > 0})
+		if err == nil && tell {
+			err = p.tell(ctx, tx, w)
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, w.event)
+	}
+	return out, nil
+}
+
+// Say says something in the conversation the agent is in, one message after
+// another: to those it names, or to whoever is there.
+func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Result, error) {
 	p, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
 		return Result{}, err
@@ -215,12 +246,8 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, text string, to []string, file
 			}
 		}
 	}
-	w, err := c.say(ctx, tx, p, "say", text, named, files)
-	if err != nil {
-		return Result{}, err
-	}
-	res.Event = w.event
-	return res, p.tell(ctx, tx, w)
+	res.Events, err = c.sayAll(ctx, tx, p, all, named, true)
+	return res, err
 }
 
 // named are the members that names stand for, or what to answer when one of them
@@ -410,7 +437,7 @@ func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, who func(
 	if coding := p.coding(); coding != nil {
 		brought = append(brought, coding.ID)
 	}
-	w, err := c.say(ctx, tx, p, "open", text, brought, nil)
+	w, err := c.say(ctx, tx, p, "open:"+c.ID, events.Message{Text: text, To: brought})
 	if err != nil {
 		return Result{}, nil, err
 	}
@@ -838,7 +865,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var m events.Message
 		err = e.Decode(&m)
 		l.Text, l.Files, l.Quote, l.Turn = Quote(m.Text), m.Files, m.Quote, m.Turn
-		l.Whisper, l.Named, l.Unshown = m.Whisper, m.Named, m.Unshown
+		l.Whisper, l.Named, l.Unshown, l.ForwardedFrom = m.Whisper, m.Named, m.Unshown, m.ForwardedFrom
 		for _, id := range m.To {
 			l.To = append(l.To, called[id])
 		}

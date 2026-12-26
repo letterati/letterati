@@ -73,12 +73,14 @@ WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'mess
 -- name: CountAgentsWords :one
 -- How much agents have said in a room since the user last did, or nudged one of
 -- them, or since somebody from outside last said something, up to an event:
--- messages, what an agent told itself from its main conversation, and turns of
--- a coding agent that ended without a word. And whether one is there.
+-- messages, where several that one said at once are one, what an agent told
+-- itself from its main conversation, and turns of a coding agent that ended
+-- without a word. And whether one is there.
 SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = @conversation_id AND c.coding_agent_id IS NOT NULL) AS coding
 FROM events e
 WHERE e.conversation_id = @conversation_id AND e.id <= @upto
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
+  AND NOT e.payload ? 'continues'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
     WHERE u.conversation_id = @conversation_id AND u.kind IN ('message', 'nudge') AND p.kind IN ('user', 'external')

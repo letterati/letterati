@@ -216,11 +216,11 @@ func (w *world) sends(agent uuid.UUID, text string, files ...events.File) im.Rou
 		if r, err = w.Route(w.t.Context(), tx, agent, w.member[agent]); err != nil {
 			return err
 		}
-		res, err := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.Say(w.t.Context(), tx, text, nil, files)
+		res, err := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.Say(w.t.Context(), tx, []rooms.Saying{{Text: text, Files: files}}, nil)
 		if err != nil {
 			return err
 		}
-		_, err = w.Queue(w.t.Context(), tx, r, res.Event, text, files)
+		_, err = w.Queue(w.t.Context(), tx, r, res.Events[0], text, files)
 		return err
 	}))
 	w.Bell.Ring()

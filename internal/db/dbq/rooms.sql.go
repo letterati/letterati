@@ -65,6 +65,7 @@ SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = $1 AN
 FROM events e
 WHERE e.conversation_id = $1 AND e.id <= $2
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
+  AND NOT e.payload ? 'continues'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
     WHERE u.conversation_id = $1 AND u.kind IN ('message', 'nudge') AND p.kind IN ('user', 'external')
@@ -83,8 +84,9 @@ type CountAgentsWordsRow struct {
 
 // How much agents have said in a room since the user last did, or nudged one of
 // them, or since somebody from outside last said something, up to an event:
-// messages, what an agent told itself from its main conversation, and turns of
-// a coding agent that ended without a word. And whether one is there.
+// messages, where several that one said at once are one, what an agent told
+// itself from its main conversation, and turns of a coding agent that ended
+// without a word. And whether one is there.
 func (q *Queries) CountAgentsWords(ctx context.Context, arg CountAgentsWordsParams) (CountAgentsWordsRow, error) {
 	row := q.db.QueryRow(ctx, countAgentsWords, arg.ConversationID, arg.Upto)
 	var i CountAgentsWordsRow

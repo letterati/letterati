@@ -43,6 +43,10 @@ type Account struct {
 	PairedAt time.Time
 	// Problem is what is in the way of receiving; empty when nothing is.
 	Problem, Detail string
+	// Misnamed says that the platform did not take the agent's name for it, and
+	// NameDetail what it said.
+	Misnamed   bool
+	NameDetail string
 }
 
 // called is what a person or an account is called, as an agent or the user reads
@@ -71,6 +75,9 @@ func (a Account) User() string {
 
 func account(r dbq.ImAccount) *Account {
 	a := &Account{Name: r.Name, Handle: r.Handle, Problem: r.Problem, Detail: r.ProblemDetail}
+	if r.NameProblem != nil {
+		a.Misnamed, a.NameDetail = true, *r.NameProblem
+	}
 	if r.PeerID != nil {
 		a.Peer = &Person{ID: *r.PeerID, Name: r.PeerName, Handle: r.PeerHandle}
 		a.PairedAt = *r.PairedAt
