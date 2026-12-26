@@ -201,6 +201,8 @@ type Space struct {
 	// Ending is how many commands may still run there that have to end,
 	// because the Space was taken back from whoever started them.
 	Ending int
+	// Terminals is how many of the user's may be open there.
+	Terminals int
 }
 
 // Options configures a Manager.
@@ -357,6 +359,10 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 	if err != nil {
 		return nil, fmt.Errorf("count what has to end: %w", err)
 	}
+	terminals, err := q.CountOpenTerminals(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("count the terminals: %w", err)
+	}
 	out := make([]Space, 0, len(rows))
 	for _, row := range rows {
 		s, err := m.space(row)
@@ -376,6 +382,11 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 		for _, e := range ending {
 			if e.SpaceID == s.ID {
 				s.Ending = int(e.Ending)
+			}
+		}
+		for _, t := range terminals {
+			if t.SpaceID == s.ID {
+				s.Terminals = int(t.Open)
 			}
 		}
 		out = append(out, s)
