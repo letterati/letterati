@@ -1,5 +1,5 @@
 -- name: OpenRoom :execrows
-INSERT INTO conversations (id, topic, created_at) VALUES (@id, @topic, @now) ON CONFLICT (id) DO NOTHING;
+INSERT INTO conversations (id, topic, created_at, opened_from) VALUES (@id, @topic, @now, sqlc.narg(opened_from)) ON CONFLICT (id) DO NOTHING;
 
 -- name: GetConversation :one
 -- private is that of an agent with somebody from outside, and shut says that they are not to
@@ -51,10 +51,10 @@ UPDATE conversations SET pinned = @pinned WHERE id = @id;
 UPDATE conversations SET archived_at = NULL WHERE id = @id AND archived_at IS NOT NULL;
 
 -- name: DropWakesOf :execrows
--- Nobody wakes in a conversation any more, nor tries again, but for what is still a
--- reason to.
+-- Nobody but one wakes in a conversation any more, nor tries again, but for what is still
+-- a reason to.
 DELETE FROM wakes w USING members m
-WHERE m.id = w.member_id AND m.conversation_id = @conversation_id
+WHERE m.id = w.member_id AND m.conversation_id = @conversation_id AND m.id <> @but
   AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes);
 
 -- name: SettleWakesOf :exec
@@ -89,6 +89,13 @@ LEFT JOIN LATERAL (
 ) last ON true
 WHERE m.id = ANY(@ids::uuid[]);
 
+-- name: CountPasses :one
+-- How often an agent told itself something in one of two conversations from the other. A
+-- pass is an event of the room that it goes to or, to the main conversation, comes from.
+SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id
+WHERE e.kind = 'pass' AND NOT e.payload ? 'out' AND m.person_id = @agent_id::uuid AND e.occurred_at > @since
+  AND ARRAY[e.conversation_id::text, COALESCE(e.payload->'other'->>'id', @main::text)] <@ ARRAY[@one::text, @other::text];
+
 -- name: RemovedBy :one
 -- Who took a member out of its conversation, the last time.
 SELECT author_id FROM events
@@ -109,7 +116,7 @@ WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'mess
 SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = @conversation_id AND c.coding_agent_id IS NOT NULL AND c.left_at IS NULL) AS coding
 FROM events e
 WHERE e.conversation_id = @conversation_id AND e.id <= @upto
-  AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
+  AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main' AND NOT e.payload ? 'out')
   AND NOT e.payload ? 'continues'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id

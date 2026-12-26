@@ -197,9 +197,15 @@ message Pass {
   // It goes from the room to the agent's main conversation, and not the other
   // way round.
   bool to_main = 2;
-  // What the other room was called in which it opened this one with that; empty
-  // when that was in its main conversation.
-  string from = 3;
+  // The room at the other end, and what it was called then; not set when that is its
+  // main conversation.
+  message Room {
+    string id = 1;
+    string topic = 2;
+  }
+  Room other = 3;
+  // It went from here to that room, and did not come from there.
+  bool out = 4;
 }
 
 // Named is what an agent is called from then on. It was done by whoever the

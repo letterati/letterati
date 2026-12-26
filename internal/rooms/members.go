@@ -243,8 +243,7 @@ func (c Call) Dismiss(ctx context.Context, tx pgx.Tx, room string) (Result, erro
 }
 
 // Archive archives a room of the agent's, as Store.Archive does for the user, and
-// returns which that was. When it is the one the agent is in, its work there is over
-// with this.
+// returns which that was. In the one it is in it goes on with what it is at.
 func (c Call) Archive(ctx context.Context, tx pgx.Tx, room string) (Result, uuid.UUID, error) {
 	p, no, err := c.mine(ctx, tx, room)
 	if err != nil {
@@ -253,16 +252,7 @@ func (c Call) Archive(ctx context.Context, tx pgx.Tx, room string) (Result, uuid
 	if no != nil {
 		return *no, uuid.Nil, nil
 	}
-	self := p.of(c.Agent)
-	if self == c.Member {
-		// That it is awake to do this is nothing that is stopped.
-		q := dbq.New(tx)
-		if err := q.MarkHandled(ctx, self); err != nil {
-			return Result{}, uuid.Nil, fmt.Errorf("write down what was dealt with: %w", err)
-		}
-		if err := q.DropWake(ctx, self); err != nil {
-			return Result{}, uuid.Nil, err
-		}
-	}
-	return Result{Say: "room_archived", Room: listed(p.Conversation)}, p.ID, p.archive(ctx, tx, self, c.Now)
+	res := Result{Say: "room_archived", Room: listed(p.Conversation)}
+	res.Room.Here = p.ID == c.Conversation
+	return res, p.ID, p.archive(ctx, tx, p.of(c.Agent), c.Member, c.Now)
 }

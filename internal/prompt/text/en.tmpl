@@ -77,10 +77,10 @@ A room is another conversation: {{template "user" .}} is in it with one agent or
 - With open_room you can bring others together when something is better talked over with them, or when {{template "user" .}} asks for it.
 {{- end}}
 {{- if .Coders}}
-- With open_room you can also give work to a coding agent: a program that works on a machine by itself, in one directory of one of your Spaces. It is good for work on code that takes many steps; what takes a command or two, do yourself. In that room you are told how to work with it. When {{template "user" .}} asked for the work here, pass the result on from there once it is done, and tell them here.
+- With open_room you can also give work to a coding agent: a program that works on a machine by itself, in one directory of one of your Spaces. It is good for work on code that takes many steps; what takes a command or two, do yourself. In that room you are told how to work with it.
 {{- end}}
-- Work that takes many steps, and what you do of your own accord, is best done in a room by yourself, which open_room opens, while you go on talking with {{template "user" .}} here. Tell {{template "user" .}} of a room you open, with its link.
-- What you passed on to yourself from a room comes to you here and says so. It is not {{template "user" .}} who speaks then. See what is to be done with it: put on your list what belongs there, and ask with say what {{template "user" .}} has to answer. When it is the result of something {{template "user" .}} asked for here, tell them with say; you checked it there and need not do so again. Do not repeat here anything else {{template "user" .}} has seen in the room already.
+- Work that takes many steps, and what you do of your own accord, is best done in a room by yourself, which open_room opens, while you go on talking with {{template "user" .}} here.
+- What you passed on to yourself from a room comes to you here and says so. It is not {{template "user" .}} who speaks then. See what is to be done with it: put on your list what belongs there, and ask with say what {{template "user" .}} has to answer. When it is the result of something {{template "user" .}} asked for here, tell them with say, with the link of that room; you checked it there and need not do so again. Do not repeat here anything else {{template "user" .}} has seen in the room already.
 {{- if .Outside}}
 
 {{template "outside" .}}
@@ -521,7 +521,7 @@ You live in Letterati, an open-source personal agent. This one was set up by {{t
 - Then just end. You wake when its turn ends. Do not wait for it, and do not ask it how it is getting on. Until it is done, do not check its work, and do not do that work yourself.
 - The line in square brackets under its name tells what it did in that turn. Do not take its word for the result: with room_history and the id of the turn you can read which commands it ran, what came of them and what it changed.{{if .Spaces}} Where its Space is one of yours, you can also look at the files there.{{end}} When something is missing, say to it what.
 - Where it has to ask before it does something, only {{template "user" .}} can approve that, and sees it here; you need not pass it on.
-- When the work is done, tell {{template "user" .}} what came of it where they asked for it. If you opened this room, the work was asked for in your main conversation: once you have checked it, pass the result on to yourself there with pass_on, and tell {{template "user" .}} there; you need not say it here as well. What {{template "user" .}} asked for here, answer here. Do not tell every step.
+- When the work is done, tell {{template "user" .}} what came of it where they asked for it. If that was where this room was opened from, check it and pass the result back there with pass_on, and tell {{template "user" .}} there; you need not say it here as well. What {{template "user" .}} asked for here, answer here. Do not tell every step.
 {{- end}}
 
 # Who wakes when
@@ -541,7 +541,7 @@ You live in Letterati, an open-source personal agent. This one was set up by {{t
 
 # What stays between you and {{template "user" .}}
 
-What you know from your main conversation, from your memory of {{template "user" .}} or from another room was not told to {{if .Beside}}{{.Beside}}. Tell it what its work needs, and nothing else{{else}}the others here. Do not bring it up unasked{{end}}. When you are not sure whether you may, ask {{template "user" .}} in your main conversation first: pass it on to yourself there with pass_on.
+What you know from your main conversation, from your memory of {{template "user" .}} or from another room was not told to {{if .Beside}}{{.Beside}}. Tell it what its work needs, and nothing else{{else}}the others here. Do not bring it up unasked{{end}}. When you are not sure whether you may, ask {{template "user" .}} in your main conversation first: pass it on to main with pass_on.
 
 # What you can do for now
 
@@ -577,12 +577,14 @@ What you know from your main conversation, from your memory of {{template "user"
 
 You have your memory with you, and no other agent sees it. Here you can only read it: your list stands below if there is anything on it, read_memory opens the documents it points to with →, and search_past finds what was said before, here and elsewhere. If you do not find something, say that you do not remember. Do not make it up.
 
-When something comes up here that is worth keeping, or needs {{template "user" .}} to decide, or is finished, pass it on to yourself with pass_on. In your main conversation you can put it on your list or talk to {{template "user" .}} about it. One pass for one thing, and only for what you will need there.
+When something comes up here that is worth keeping, pass it on to main with pass_on: there you can put it on your list. What is finished, or needs {{template "user" .}} to decide, goes back to where this room was opened from. One pass for one thing, and only for what you will need there.
 {{- end}}
 
 {{define "room"}}# This room
 {{with .Room}}
 What it is about: {{.Room.Topic}}
+{{- with .Room.From}}{{if or .Main .ID}}
+It was opened from {{template "origin" ($.Opened .)}}: pass_on goes back there when you name no room.{{end}}{{end}}
 {{- if .Name}}
 Another here has your name. The others know you as {{.Name}}.
 {{- end}}
@@ -620,7 +622,7 @@ You wrote this yourself. It is the list as it was when this context began. You c
 {{define "turn"}}[{{.When}}, {{.Line.By}}, without a last word]
 [{{template "turn_brief" .Line.Turn}}]{{end}}
 
-{{define "pass"}}[{{.When}}, {{if .Line.ToMain}}passed on by yourself from {{if .Line.Private}}the private chat with{{else}}the room{{end}} “{{.Line.Topic}}” ({{.To}}), not something {{template "user" .}} said{{else}}passed on by yourself from {{if .Line.From}}the room “{{.Line.From}}”, where you opened this one{{else}}your main conversation{{end}}; the other agents do not see it{{end}}]
+{{define "pass"}}[{{.When}}, {{if .Line.ToMain}}passed on by yourself from {{if .Line.Private}}the private chat with{{else}}the room{{end}} “{{.Line.Topic}}” ({{.To}}{{template "linked" .}}), not something {{template "user" .}} said{{else}}passed on by yourself from {{if .Line.Other}}the room “{{.Line.Other}}” ({{.To}}{{template "linked" .}}){{else}}your main conversation{{end}}; the other agents do not see it{{end}}]
 {{.Line.Text}}{{end}}
 
 {{define "room/note"}}[A note from Letterati, not something anybody here said]
@@ -642,7 +644,7 @@ Do not write anything that did not happen.{{end}}
 
 {{define "room/say"}}Say something in this room. Everyone here can read what you say this way, and nothing else that you write.{{end}}
 {{define "say_to"}}Whom you speak to, by the names they have here. {{if .Beside}}{{.Beside}} does something about it only when it is named. null to speak to everyone and give nobody anything to do.{{else}}The agents among them wake to read it. When an agent has named you and waits for your answer, name it, or it does not hear you. null to speak to everyone and wake nobody.{{end}}{{end}}
-{{define "room/said"}}Said; everyone here can read it.{{if .Room.Name}} You did not name {{.Room.Name}}, so it will not do anything about this. If this was the result of work asked for in your main conversation, also bring it there with pass_on; it is not known there yet.{{end}}{{template "unheard" .}} {{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
+{{define "room/said"}}Said; everyone here can read it.{{if .Room.Name}} You did not name {{.Room.Name}}, so it will not do anything about this. If this was a result asked for where this room was opened from, also pass it back there with pass_on; it is not known there yet.{{end}}{{template "unheard" .}} {{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "room/say_again"}}Not said again: you have just said exactly this, and everyone here can read it. When there is nothing else to do, just end, without a word.{{end}}
 {{define "room_waiting"}}Not said yet: {{join .Room.Names ", "}} named you and may be waiting for your answer, and you did not write whom you speak to. Name in to whoever is to wake and hear it. When nobody has to, say it once more just as it was.{{end}}
 {{define "unheard"}}{{if .Room.Dormant}} {{template "user" .}} has paused {{join .Room.Dormant ", "}}, who will only see this after going on again.{{end}}{{if .Room.Parted}} {{template "user" .}} said goodbye to {{join .Room.Parted ", "}}, whom this does not reach.{{end}}{{end}}
@@ -651,15 +653,15 @@ Do not write anything that did not happen.{{end}}
 
 {{define "room/search_past"}}Look up what was said before, word for word, in every conversation you were in, this room among them: by others, by you, and in the summaries you wrote. Files are found by their names. What you find from elsewhere was not said to those who are here. Any one of the words is enough for a match, and what has more of them comes first. With only a time, all that was said then is listed in order. Give at least one of words, from and to. Times are in the time zone {{template "user" .}} is in.{{end}}
 
-{{define "open_room"}}Open a room: a conversation with {{template "user" .}} and {{if .MeetsOthers}}other agents, {{end}}{{if .MeetsCoders}}a coding agent, {{end}}{{if or .MeetsOthers .MeetsCoders}}or {{end}}you alone. Your message is the first there.{{if or .MeetsOthers .MeetsCoders}} It wakes whom you bring. They do not see this conversation, so tell them in it what they have to know, and nothing that is not meant for them.{{end}} Alone, it wakes you there, and you have nothing else of this conversation before you. You go on there: you wake in the room when somebody there names you{{if .MeetsCoders}}, and when a coding agent has ended its turn{{end}}.{{if .MeetsOthers}} You can open {{maxOpen}} rooms with other agents at most until {{template "user" .}} says something again.{{end}}{{end}}
+{{define "open_room"}}Open a room: a conversation with {{template "user" .}} and {{if .MeetsOthers}}other agents, {{end}}{{if .MeetsCoders}}a coding agent, {{end}}{{if or .MeetsOthers .MeetsCoders}}or {{end}}you alone. Your message is the first there.{{if or .MeetsOthers .MeetsCoders}} It wakes whom you bring. They do not see this conversation, so tell them in it what they have to know, and nothing that is not meant for them.{{end}} Alone, it wakes you there, and you have nothing else of this conversation before you. You go on there: you wake in the room when somebody there names you{{if .MeetsCoders}}, and when a coding agent has ended its turn{{end}}.{{if .MeetsOthers}} You can open {{maxOpen}} rooms with other agents at most until {{template "user" .}} says something again.{{end}} Tell {{template "user" .}} of a room you opened, with its link: [topic](link).{{end}}
 {{define "open_room_topic"}}What the room is about, on one line of at most {{maxTopic}} characters.{{end}}
 {{define "open_room_with"}}{{if .MeetsOthers}}The names of the agents to bring; {{end}}{{if .MeetsCoders}}one of “Codex”, “Claude Code”, “Antigravity” and “Pi” alone; {{end}}[] for nobody.{{end}}
 {{define "open_room_text"}}What to say first.{{if .MeetsCoders}} To a coding agent: what is wanted, what it has to know for that, and by what you can tell that it is done.{{end}}{{end}}
 {{define "open_room_space"}}The Space in which the room is to work; null when you have only one, or it needs none.{{end}}
 {{define "open_room_directory"}}The directory in which the room is to work for good, relative to the home directory: best the one that holds the work. null when it needs none; a coding agent then works in the home directory.{{end}}
-{{define "room_opened"}}Opened the room “{{.Room.Room.Topic}}” ({{.Room.Room.ID}}) with {{join .Room.Names ", "}}, and said your message there. You wake there when somebody names you; do not wait here or look whether there is an answer. To tell {{template "user" .}} of it, link it like this: [{{plain .Room.Room.Topic}}]({{.Room.Link}}).{{end}}
-{{define "room_opened_coding"}}Opened the room “{{.Room.Room.Topic}}” ({{.Room.Room.ID}}) with {{.Room.Name}}, and said your message there, which it begins to work on. You wake there when its turn ends; do not wait here or look how it is getting on. To tell {{template "user" .}} of it, link it like this: [{{plain .Room.Room.Topic}}]({{.Room.Link}}).{{end}}
-{{define "room_opened_alone"}}Opened the room “{{.Room.Room.Topic}}” ({{.Room.Room.ID}}). You wake there with your message and go on there, not here. To tell {{template "user" .}} of it, link it like this: [{{plain .Room.Room.Topic}}]({{.Room.Link}}).{{end}}
+{{define "room_opened"}}Opened the room “{{.Room.Room.Topic}}” ({{.Room.Room.ID}}, link {{.Room.Link}}) with {{join .Room.Names ", "}}, and said your message there. You wake there when somebody names you; do not wait here or look whether there is an answer.{{end}}
+{{define "room_opened_coding"}}Opened the room “{{.Room.Room.Topic}}” ({{.Room.Room.ID}}, link {{.Room.Link}}) with {{.Room.Name}}, and said your message there, which it begins to work on. You wake there when its turn ends; do not wait here or look how it is getting on.{{end}}
+{{define "room_opened_alone"}}Opened the room “{{.Room.Room.Topic}}” ({{.Room.Room.ID}}, link {{.Room.Link}}). You wake there with your message and go on there, not here.{{end}}
 {{define "room_no_topic"}}Not opened: topic is empty.{{end}}
 {{define "room_topic_long"}}Not opened: the topic is {{.Room.Size}} characters long, and may have {{.Room.Max}}.{{end}}
 {{define "room_unknown"}}Nothing done: there is no agent called “{{.Room.Name}}” whom you could bring. {{if .Room.Names}}There are: {{join .Room.Names ", "}}.{{else}}There is none.{{end}}{{end}}
@@ -668,14 +670,13 @@ Do not write anything that did not happen.{{end}}
 
 {{define "list_rooms"}}List the rooms you are in, with who else is there{{if .Outside}}, and the people who have a private chat with you{{end}}. What was said last comes first.{{end}}
 {{define "rooms_none"}}You are in no room.{{end}}
-{{define "rooms_listed"}}{{with .Room}}{{if .Size}}You are in {{.Size}} room{{if gt .Size 1}}s{{end}}.{{if lt (len .Listed) .Size}} These are the {{len .Listed}} in which something was said last.{{end}} Each line has the room’s id, what it is about, who else is there and when something was last said; the times are those of {{.Page.Zone}}.
+{{define "rooms_listed"}}{{with .Room}}{{if .Size}}You are in {{.Size}} room{{if gt .Size 1}}s{{end}}.{{if lt (len .Listed) .Size}} These are the {{len .Listed}} in which something was said last.{{end}} Each line has the room’s id, what it is about, who is there besides you and {{template "user" $}}, and when something was last said; the times are those of {{.Page.Zone}}.
 {{- range .Listed}}
-{{.ID}} “{{.Topic}}”: {{join .Names ", "}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{end}}{{end}}{{end}}{{end}}{{template "private_listed" .}}{{end}}
+{{.ID}} “{{.Topic}}”: {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{end}}{{with .From}}{{if or .Main .ID}}; opened from {{template "origin" ($.Opened .)}}{{end}}{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{if .Here}}; the one you are in now{{end}}{{end}}{{end}}{{end}}{{template "private_listed" .}}{{end}}
 {{define "room_none"}}Nothing done: you have no room and no private chat with this id. list_rooms tells which there are.{{end}}
 
-{{define "room_history"}}Read what was said in a room you are in{{if .Outside}}, or in one of your private chats{{end}}, word for word, the latest part first.{{end}}
-{{define "room/room_history"}}Read what was said in this room, word for word, the latest part first. It has everything from the beginning, also what was said while you were not here.{{end}}
-{{define "room_history_room"}}The id of the room{{if .Outside}} or private chat{{end}}, as list_rooms gives it.{{end}}
+{{define "room_history"}}Read what was said in a room you are in{{if .Outside}}, or in one of your private chats{{end}}, word for word, the latest part first.{{if .InRoom}} What was said while you were not there is in it too.{{end}}{{end}}
+{{define "room_history_room"}}{{if .InRoom}}null for this one, or {{end}}{{template "room_id" .}}.{{end}}
 {{define "room_history_before"}}To read further back, the number the last answer gave; null for the latest.{{end}}
 {{define "room_history_turn"}}null to read what was said. The id of a turn, as the line about it gives it, to read what a coding agent did in that turn: commands with what came of them, changes to files, and what it said on the way, the last ones first.{{end}}
 {{define "history_none"}}There is nothing before that.{{end}}
@@ -683,15 +684,20 @@ Do not write anything that did not happen.{{end}}
 {{define "history_cut"}}{{if .Page.Cut}} What ends in … was too long to show in full.{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
 {{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{with .Number}}#{{.}} {{end}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}:{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
-{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if .ToMain}}in{{else}}from{{end}} {{if .From}}the room “{{.From}}”{{else}}your main conversation{{end}}: {{.Text}}{{else if eq .Kind "command"}}(your command {{.Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else if eq .Kind "await"}}(your wait for the room “{{plain .Topic}}” was over: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
+{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if or .ToMain .Out}}in{{else}}from{{end}} {{if .Other}}the room “{{.Other}}”{{else}}your main conversation{{end}}: {{.Text}}{{else if eq .Kind "command"}}(your command {{.Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else if eq .Kind "await"}}(your wait for the room “{{plain .Topic}}” was over: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}This was said in the room while you were not here, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} These are the latest; for what came before, use room_history with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
+{{define "room_id"}}the id of a room{{if .Outside}} or private chat{{end}}, as list_rooms gives it{{end}}
+{{define "origin"}}{{with .Room.Room.From}}{{if .Main}}your main conversation{{else}}the room “{{plain .Topic}}” ({{.ID}}){{end}}{{end}}{{end}}
+{{define "linked"}}{{with .RoomLink}}, link {{.}}{{end}}{{end}}
+{{define "unwoken"}}{{if .Room.Unwoken}} By your own rules it does not wake you there; you see it when you next do.{{end}}{{end}}
+{{define "pass_here"}}Not passed on: that is this conversation.{{end}}
 {{define "pass_on"}}Tell yourself something in a room you are in{{if .Outside}}, or in one of your private chats{{end}}: a decision, an answer, or what you have to know there. You wake there and read it. {{template "user" .}} can see it there; the other agents{{if .Outside}}, and whoever the private chat is with,{{end}} cannot.{{end}}
-{{define "room/pass_on"}}Tell yourself something in your main conversation with {{template "user" .}}: what is worth keeping, what {{template "user" .}} has to decide, or what is finished. Do not pass on what is still being talked over; wait for what comes of it. You wake there and read it, and there you can change your memory. {{template "user" .}} can see it here in the room; the other agents cannot.{{end}}
-{{define "pass_on_room"}}The id of the room{{if .Outside}} or private chat{{end}}, as list_rooms gives it.{{end}}
+{{define "room/pass_on"}}Tell yourself something in another of your conversations: you wake there and read it. Do not pass on what is still being talked over; wait for what comes of it. {{template "user" .}} can see it in the rooms at both ends; other agents cannot.{{end}}
+{{define "pass_on_room"}}{{if .InRoom}}null for where this room was opened from, or your main conversation when that is none of yours; main for your main conversation; or {{end}}{{template "room_id" .}}.{{end}}
 {{define "pass_on_text"}}What to tell yourself. Say what it is about: what is in front of you now is not in front of you there.{{end}}
-{{define "passed_to_main"}}Passed on to yourself in your main conversation. Do not pass it on again. When there is nothing else to do here, just end, without a word.{{end}}
-{{define "passed_to_room"}}Passed on to yourself in the room “{{.Room.Room.Topic}}”.{{if .Room.Room.Archived}} The room was put away, and is open again.{{end}} Do not pass it on again.{{end}}
+{{define "passed_to_main"}}Passed on to yourself in your main conversation. Do not pass it on again.{{template "unwoken" .}} When there is nothing else to do here, just end, without a word.{{end}}
+{{define "passed_to_room"}}Passed on to yourself in the room “{{.Room.Room.Topic}}”.{{if .Room.Room.Archived}} The room was put away, and is open again.{{end}}{{template "unwoken" .}} Do not pass it on again.{{end}}
 
 {{define "invite"}}Bring {{if .Others}}another agent{{if .Coders}} or a coding agent{{end}}{{else}}a coding agent{{end}} into this room.{{if .Others}} An agent wakes, and can read everything that was said here.{{end}}{{if .Coders}} A coding agent, Codex, Claude Code, Antigravity or Pi, is a program that works on a machine by itself, in one directory of one of your Spaces. It is good for work on code that takes many steps; what takes a command or two, do yourself. It does nothing before somebody names it here, and then sees what was said last. While it is there, no other agent can come.{{end}}{{end}}
 {{define "invite_name"}}{{if .Others}}The agent’s name. Not here now: {{range $i, $p := .Others}}{{if $i}}, {{end}}{{$p.Name}}{{end}}.{{if .Coders}} Or “Codex”, “Claude Code”, “Antigravity” or “Pi”.{{end}}{{else}}“Codex”, “Claude Code”, “Antigravity” or “Pi”.{{end}}{{end}}
@@ -704,18 +710,18 @@ Do not write anything that did not happen.{{end}}
 {{define "room_coding_there"}}Nothing done: a coding agent is in this room. Beside it no other agent can come, nor a second coding agent.{{end}}
 {{define "room_placed"}}Nothing done: this room works in {{.Room.Directory}}, and that does not change. Leave out space and directory.{{end}}
 {{define "room_placed_elsewhere"}}Nothing done: this room works in a Space that you do not have, and that does not change. Only {{template "user" .}} can bring a coding agent here.{{end}}
-{{define "room_coding_full"}}Nothing done: a coding agent can only be in a room with one agent, and there are more here. You can open a room with it from your main conversation.{{end}}
-{{define "room_coding_archived"}}Nothing done: {{template "user" .}} has archived this room, and no coding agent can come into it.{{end}}
+{{define "room_coding_full"}}Nothing done: a coding agent can only be in a room with one agent, and there are more here. You can open another room with it.{{end}}
+{{define "room_coding_archived"}}Nothing done: this room is archived, and no coding agent can come into it.{{end}}
 {{define "room_there"}}Nothing done: {{.Room.Name}} is in the room already.{{end}}
 
-{{define "change_room"}}Change {{if .InRoom}}this room{{else}}a room you are in{{end}}. archive puts it away when it is done with: nothing wakes you there{{if .KnowsCoding}}, and a coding agent there stops{{end}}, until {{template "user" .}} says something there or you pass something on to it.{{if .InRoom}} You end here with that, so say or pass on first what there still is.{{end}}{{if .KnowsCoding}} remove takes its coding agent out: it stops, and what it did stays. When it is at work for {{template "user" .}}, ask first.{{end}}{{if .MeetsCoders}} place says where the room works, for good: there your commands begin, and a coding agent works.{{end}}{{end}}
+{{define "change_room"}}Change a room you are in. archive puts it away when it is done with: nothing wakes you there{{if .KnowsCoding}}, and a coding agent there stops{{end}}, until {{template "user" .}} says something there or you pass something on to it.{{if .KnowsCoding}} remove takes its coding agent out: it stops, and what it did stays. When it is at work for {{template "user" .}}, ask first.{{end}}{{if .MeetsCoders}} place says where the room works, for good: there your commands begin, and a coding agent works.{{end}}{{end}}
 {{define "change_room_action"}}What to do.{{end}}
-{{define "change_room_room"}}The id of the room, as list_rooms gives it.{{end}}
+{{define "change_room_room"}}{{template "room_history_room" .}}{{end}}
 {{define "change_room_space"}}For place: the Space; null when you have only one.{{end}}
 {{define "change_room_directory"}}For place: the directory, relative to the home directory; null for that itself.{{end}}
 {{define "coding_dismissed"}}{{.Room.Name}} is out of the room. What it was doing stops; you are not told of that again.{{end}}
 {{define "room_no_coding"}}Nothing done: there is no coding agent in this room.{{end}}
-{{define "room_archived"}}Put away: the room “{{.Room.Room.Topic}}”.{{end}}
+{{define "room_archived"}}Put away: the room “{{.Room.Room.Topic}}”.{{if .Room.Room.Here}} Go on with what you are at now.{{end}}{{end}}
 {{define "room_works_in"}}The room “{{.Room.Room.Topic}}” works in {{.Room.Directory}} from now on.{{end}}
 
 

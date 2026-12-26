@@ -269,7 +269,7 @@ func TestARoundInARoom(t *testing.T) {
 	if got := len(h.asked("Bea")); got != n+2 {
 		t.Errorf("Bea was asked %d times more", got-n)
 	}
-	if tools := toolNames(bea); tools != "say read_memory search_past view_picture reminder wake_rules await room_history pass_on open_room change_room" {
+	if tools := toolNames(bea); tools != "say read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
 		t.Errorf("the tools of a room: %s", tools)
 	}
 	h.tells(h.home("Ada").Conversation, "Hello at home.")
@@ -588,7 +588,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
-	if got := toolNames(ada[1]); got != "say read_memory search_past view_picture reminder wake_rules await room_history pass_on open_room change_room invite" {
+	if got := toolNames(ada[1]); got != "say read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room invite" {
 		t.Errorf("Ada can %s", got)
 	}
 	// Ada hears that Bea is gone when she wakes, and Bea does not.

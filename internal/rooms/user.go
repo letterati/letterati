@@ -323,7 +323,7 @@ func (s *Store) open(ctx context.Context, o Opening, who func(pgx.Tx) ([]Person,
 			to = o.With[0]
 		}
 		now := s.clock.Now()
-		p, _, err := open(ctx, tx, o.ID, topic, there, to, now)
+		p, _, err := open(ctx, tx, o.ID, topic, nil, there, to, now)
 		if err != nil {
 			return err
 		}
@@ -518,7 +518,7 @@ func (s *Store) Stop(ctx context.Context, conversation uuid.UUID) error {
 		if p.main && slices.ContainsFunc(p.others(), func(m *dbq.MembersOfRow) bool { return away(*m) }) {
 			return ErrNobody
 		}
-		if n, err := p.quiet(ctx, tx, false, now); err != nil || n == 0 {
+		if n, err := p.quiet(ctx, tx, false, uuid.Nil, now); err != nil || n == 0 {
 			return err
 		}
 		return p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: p.private}, p.user(), uuid.Nil, now)
@@ -527,8 +527,8 @@ func (s *Store) Stop(ctx context.Context, conversation uuid.UUID) error {
 
 // quiet stops everybody in a conversation, and returns 0 when nobody had anything
 // under way, nor was to wake for what does not wake them any more. With everything
-// that is all there is, and otherwise as Stop says.
-func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, now time.Time) (int64, error) {
+// that is all there is, and otherwise as Stop says. One agent may go on with what it is at.
+func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, but uuid.UUID, now time.Time) (int64, error) {
 	q := dbq.New(tx)
 	var going int64
 	c := p.coding()
@@ -553,11 +553,11 @@ func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, now time.T
 			return 0, err
 		}
 	}
-	seen, err := q.HandleSeenIn(ctx, p.ID)
+	seen, err := q.HandleSeenIn(ctx, dbq.HandleSeenInParams{ConversationID: p.ID, But: but})
 	if err != nil {
 		return 0, err
 	}
-	dropped, err := q.DropWakesOf(ctx, p.ID)
+	dropped, err := q.DropWakesOf(ctx, dbq.DropWakesOfParams{ConversationID: p.ID, But: but})
 	if err != nil {
 		return 0, err
 	}
@@ -570,14 +570,15 @@ func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, now time.T
 // Archive stops a room and takes it off the list. It is said that it was
 // stopped only when something went on there.
 func (s *Store) Archive(ctx context.Context, room uuid.UUID) error {
-	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error { return p.archive(ctx, tx, p.user(), now) })
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error { return p.archive(ctx, tx, p.user(), uuid.Nil, now) })
 }
 
-func (p place) archive(ctx context.Context, tx pgx.Tx, by uuid.UUID, now time.Time) error {
+// archive is Archive, by one of those there. but goes on with what it is at.
+func (p place) archive(ctx context.Context, tx pgx.Tx, by, but uuid.UUID, now time.Time) error {
 	if p.ArchivedAt != nil {
 		return nil
 	}
-	n, err := p.quiet(ctx, tx, true, now)
+	n, err := p.quiet(ctx, tx, true, but, now)
 	if err != nil {
 		return err
 	}

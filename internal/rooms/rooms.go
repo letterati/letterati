@@ -139,14 +139,14 @@ func pick(people []Person, want func(Person) bool) []Person {
 // open makes a room with somebody in it, where the user speaks to one of them at
 // first, by their own id; Nil leaves that to who comes first. It reports false when
 // there is a room with that id already.
-func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, topic string, people []Person, to uuid.UUID, now time.Time) (place, bool, error) {
-	if n, err := dbq.New(tx).OpenRoom(ctx, dbq.OpenRoomParams{ID: id, Topic: topic, Now: now}); err != nil || n == 0 {
+func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, topic string, from *uuid.UUID, people []Person, to uuid.UUID, now time.Time) (place, bool, error) {
+	if n, err := dbq.New(tx).OpenRoom(ctx, dbq.OpenRoomParams{ID: id, Topic: topic, Now: now, OpenedFrom: from}); err != nil || n == 0 {
 		return place{}, false, err
 	}
 	if !mayMeet(people) {
 		return place{}, false, ErrNobody
 	}
-	p := place{Conversation: dbq.Conversation{ID: id, Topic: topic, CreatedAt: now}}
+	p := place{Conversation: dbq.Conversation{ID: id, Topic: topic, CreatedAt: now, OpenedFrom: from}}
 	for _, one := range people {
 		if _, err := p.bring(ctx, tx, one, now); err != nil {
 			return place{}, false, err
@@ -331,6 +331,9 @@ type words struct {
 // it, together with the rest (internal/codingagent).
 func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 	there, wait := p.agents(), time.Duration(0)
+	if p.ArchivedAt != nil && !w.byUser {
+		w.all, w.to = false, nil // it wakes nobody any more, and is there to be read
+	}
 	q := dbq.New(tx)
 	if err := q.PutOffAwaits(ctx, dbq.PutOffAwaitsParams{ConversationID: p.ID, By: w.by, Now: w.at}); err != nil {
 		return fmt.Errorf("put off who waits for quiet: %w", err)
@@ -539,7 +542,7 @@ func Part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, ended events.Ended, n
 			err = p.part(ctx, tx, p.of(agent), now)
 		} else {
 			ended.Archived = append(ended.Archived, p.Topic)
-			if _, err = p.quiet(ctx, tx, true, now); err == nil {
+			if _, err = p.quiet(ctx, tx, true, uuid.Nil, now); err == nil {
 				err = archive(ctx, tx, p.ID, now)
 			}
 		}

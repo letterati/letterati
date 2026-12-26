@@ -163,7 +163,8 @@ func (w *wake) definitions() []llm.Tool {
 	if w.agent.Room {
 		tools := []llm.Tool{
 			tool(toolSay, say...), read, search, view, remind, rules, await,
-			tool(toolRoomHistory, history...), tool(toolPassOn, param{"text", typeText}), open, change(),
+			open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeTextOrNull}}, history...)...),
+			tool(toolPassOn, param{"room", typeTextOrNull}, param{"text", typeText}), change(param{"room", typeTextOrNull}),
 		}
 		if len(w.voice.Others) > 0 || w.voice.Coders {
 			tools = append(tools, tool(toolInvite, append([]param{{"name", typeText}}, coding...)...))
@@ -398,7 +399,11 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if wordless {
 			return no("room_empty")
 		}
-		return told(call.Pass(w.ctx, tx, args.Room, text))
+		res, err := call.Pass(w.ctx, tx, args.Room, text)
+		if res.Passed.Often > rooms.MostPasses {
+			w.r.Log.Warn("an agent keeps passing on between two conversations", "agent", w.agent.ID, "from", res.Passed.From, "to", res.Passed.To, "passes", res.Passed.Often)
+		}
+		return told(res, err)
 	case toolListRooms:
 		return told(call.List(w.ctx, tx, args.Refused))
 	case toolRoomHistory:

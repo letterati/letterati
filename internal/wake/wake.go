@@ -88,6 +88,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		return err
 	}
 	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a), mark: -1}
+	w.voice.RoomsAt = strings.TrimSuffix(r.Address, "/") + "/rooms/"
 	w.voice.Taken, w.voice.MaxFile = taken(all, a), r.Files.Max
 	if r.Spaces != nil && !a.Private {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {

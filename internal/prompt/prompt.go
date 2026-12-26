@@ -161,6 +161,8 @@ type Voice struct {
 	// Works is where the room works, if that was said. Its Space has a name when the
 	// agent has it, too: then its tools begin there.
 	Works rooms.Place
+	// RoomsAt is what the address of a room begins with, before its id.
+	RoomsAt string
 	// Search says that the agent can search the web, and Searchers are the models that
 	// may do it, the one that does by default first, where it can choose one.
 	Search    bool
@@ -237,6 +239,7 @@ type words struct {
 	Memory                      memory.Result
 	Room                        rooms.Result
 	Line                        rooms.Line
+	RoomLink                    string // to the room that a pass is from
 	Space                       spacetools.Result
 	Command                     events.Command
 	Coding                      Coding
@@ -292,6 +295,12 @@ type words struct {
 // Of speaks of one among the reminders.
 func (w words) Of(r reminders.Reminder) words {
 	w.Reminder.One = r
+	return w
+}
+
+// Opened speaks of where a room was opened.
+func (w words) Opened(from rooms.Origin) words {
+	w.Room.Room.From = from
 	return w
 }
 
@@ -663,6 +672,13 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
 		w.ReplyTo, w.ReplyBy = line.ReplyTo, line.ReplyBy
+		if e.Kind == events.KindPass && !line.Private {
+			if from := e.Conversation; line.ToMain {
+				w.RoomLink = v.RoomsAt + from.String()
+			} else if from, err = uuid.Parse(line.OtherID); err == nil {
+				w.To, w.RoomLink = rooms.Short(from), v.RoomsAt+from.String()
+			}
+		}
 		name := "happened"
 		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge {
 			name = e.Kind

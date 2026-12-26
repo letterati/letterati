@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -21,7 +20,7 @@ func (w *wake) call(step int64, i int) rooms.Call {
 		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation,
 		ID: fmt.Sprintf("%s:%d:%d", w.agent.ID, step, i), Now: w.r.Clock.Now(),
 		User: w.voice.Say("user"), Self: w.voice.Say("you"), Coding: w.voice.Coders,
-		Rooms: strings.TrimSuffix(w.r.Address, "/") + "/rooms/",
+		Rooms: w.voice.RoomsAt,
 	}
 }
 
@@ -53,20 +52,21 @@ func (w *wake) meet() error {
 		if w.voice.Beside, err = call.Beside(w.ctx, w.r.Pool); err != nil {
 			return err
 		}
-		w.voice.KnowsCoding = w.voice.Beside != ""
 		if w.voice.MeetsCoders {
 			no, err := call.NoCoding(w.ctx, w.r.Pool)
-			w.voice.Coders = err == nil && no == nil
-			return err
+			if err != nil {
+				return err
+			}
+			w.voice.Coders = no == nil
 		}
-		return nil
+	} else {
+		w.voice.Coders = w.voice.MeetsCoders
 	}
-	w.voice.Coders = w.voice.MeetsCoders
 	if w.voice.Outside, err = call.Outside(w.ctx, w.r.Pool); err != nil {
 		return err
 	}
 	listed, err := call.List(w.ctx, w.r.Pool, false)
-	w.voice.KnowsCoding = w.voice.Coders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
+	w.voice.KnowsCoding = w.voice.MeetsCoders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
 	return err
 }
 
