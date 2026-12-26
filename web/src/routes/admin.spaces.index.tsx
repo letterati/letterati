@@ -8,6 +8,7 @@ import { Command } from "@/command"
 import { useAgents } from "@/lib/agents"
 import { address } from "@/lib/place"
 import { AddKibotos, KibotosPart, type NewMachine } from "@/kibotos"
+import { portraitOf } from "@/lib/portrait"
 import { api, refresh, standing, useAct, useSpaces, useSteady } from "@/lib/spaces"
 import { Actions } from "@/models"
 import { Card, lineOf, pressable, Page } from "@/page"
@@ -114,7 +115,7 @@ function Row({ space }: { space: Space }) {
           <span className="flex flex-wrap justify-end gap-1">
             {holders.map((a) => (
               <span key={a.id}>
-                <Seal name={a.name} hue={a.hue} size={24} />
+                <Seal {...portraitOf(a)} size={24} />
                 <span className="sr-only">{a.name}</span>
               </span>
             ))}

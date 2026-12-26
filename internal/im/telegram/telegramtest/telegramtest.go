@@ -36,6 +36,8 @@ type Bot struct {
 	updates []update
 	last    int64
 	Sent    []Call
+	// Photo is what is in the picture that it was given.
+	Photo string
 }
 
 type update struct {
@@ -250,6 +252,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		b.Name = name
+		s.mu.Unlock()
+		ok(true)
+	case "setMyProfilePhoto":
+		var photo struct{ Type, Photo string }
+		field, _ := params["photo"].(string)
+		_ = json.Unmarshal([]byte(field), &photo)
+		if at, ok := strings.CutPrefix(photo.Photo, "attach://"); !ok || photo.Type != "static" || params[at] != true || !strings.HasPrefix(call.File, "\xff\xd8") {
+			Refuse(http.StatusBadRequest, "Bad Request: photo must be a JPEG image", 0)(w)
+			return
+		}
+		s.mu.Lock()
+		b.Photo = call.File
 		s.mu.Unlock()
 		ok(true)
 	case "getWebhookInfo":

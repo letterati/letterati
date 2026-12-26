@@ -8,6 +8,7 @@ import { Conversation, Trouble } from "@/conversation"
 import { Doing } from "@/doing"
 import { addressOf } from "@/lib/address"
 import { standingOf } from "@/lib/agents"
+import { portraitOf } from "@/lib/portrait"
 import { say } from "@/lib/talk"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
@@ -39,7 +40,7 @@ export function Chat({ agent }: { agent: Agent }) {
           aria-label={m.agent_page({ name })}
           className="-mx-1.5 flex h-11 min-w-0 items-center gap-2.5 px-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Seal name={name} hue={hue} size={30} />
+          <Seal {...portraitOf(agent)} size={30} />
           <h1 className="ui-strong truncate">{name}</h1>
         </Link>
       }

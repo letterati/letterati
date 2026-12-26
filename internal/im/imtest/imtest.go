@@ -30,12 +30,15 @@ type Platform struct {
 	// Renames says that bots can be given another name. Otherwise that is for later,
 	// and nothing is said about it.
 	Renames bool
+	// Pictures says the same of another avatar.
+	Pictures bool
 
 	mu      sync.Mutex
 	bots    map[string]*bot
 	trouble error
 	answers []im.Answer
 	refuses string
+	dislike string
 	tried   int
 	ring    chan struct{}
 }
@@ -47,6 +50,7 @@ type bot struct {
 	files map[string]string // what was in those sent, by key
 	used  []string          // the credentials it received with
 	names []string          // those it was given
+	faces []string          // what was in the avatars it was given
 }
 
 // Name is what it is called.
@@ -208,6 +212,39 @@ func (p *Platform) Names(account string) []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return append([]string(nil), p.of(account).names...)
+}
+
+// SetAvatar gives a bot another picture, if it can have one.
+func (p *Platform) SetAvatar(ctx context.Context, c im.Connection, f im.Upload) im.Answer {
+	if !p.Pictures {
+		return im.Answer{Outcome: im.NotNow}
+	}
+	body, err := f.Open(ctx)
+	if err != nil {
+		return im.Answer{Outcome: im.NotNow}
+	}
+	raw, err := io.ReadAll(body)
+	if _ = body.Close(); err != nil {
+		return im.Answer{Outcome: im.NotNow}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.dislike != "" {
+		return im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected, Detail: p.dislike}
+	}
+	b := p.of(c.Account)
+	b.faces = append(b.faces, string(raw))
+	return im.Answer{Outcome: im.Sent}
+}
+
+// RefuseAvatars is to avatars what RefuseNames is to names.
+func (p *Platform) RefuseAvatars(why string) { p.change(func() { p.dislike = why }) }
+
+// Avatars is what was in those a bot was given, in order.
+func (p *Platform) Avatars(account string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.of(account).faces...)
 }
 
 // Write has somebody write to a bot. An id is made where there is none.

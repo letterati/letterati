@@ -47,6 +47,12 @@ type Account struct {
 	// NameDetail what it said.
 	Misnamed   bool
 	NameDetail string
+	// AvatarBehind says that the platform did not take the agent's avatar for it, and
+	// AvatarDetail what it said. AvatarGiven is the file of the one that it was given
+	// last; uuid.Nil when there was none.
+	AvatarBehind bool
+	AvatarDetail string
+	AvatarGiven  uuid.UUID
 }
 
 // called is what a person or an account is called, as an agent or the user reads
@@ -77,6 +83,12 @@ func account(r dbq.ImAccount) *Account {
 	a := &Account{Name: r.Name, Handle: r.Handle, Problem: r.Problem, Detail: r.ProblemDetail}
 	if r.NameProblem != nil {
 		a.Misnamed, a.NameDetail = true, *r.NameProblem
+	}
+	if r.AvatarProblem != nil {
+		a.AvatarBehind, a.AvatarDetail = true, *r.AvatarProblem
+	}
+	if r.AvatarFileID != nil {
+		a.AvatarGiven = *r.AvatarFileID
 	}
 	if r.PeerID != nil {
 		a.Peer = &Person{ID: *r.PeerID, Name: r.PeerName, Handle: r.PeerHandle}

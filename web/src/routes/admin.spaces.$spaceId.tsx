@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react"
 
 import { isHere, useAgents } from "@/lib/agents"
 import { size } from "@/lib/place"
+import { portraitOf } from "@/lib/portrait"
 import { grantText, useSpaces } from "@/lib/spaces"
 import { locale } from "@/lib/look"
 import { Missing } from "@/missing"
@@ -74,7 +75,7 @@ function HoldersPart({ space: { id, grants }, agents }: { space: Space; agents: 
               className={cn(lineOf, pressable, "flex-nowrap")}
             >
               <span className="flex min-w-0 items-center gap-2.5">
-                <Seal name={agent.name} hue={agent.hue} size={24} />
+                <Seal {...portraitOf(agent)} size={24} />
                 <span className="truncate">{agent.name}</span>
               </span>
               <span className="flex shrink-0 items-center gap-2.5 text-muted-foreground">

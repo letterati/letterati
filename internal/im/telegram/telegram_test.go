@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/telegram/telegramtest"
 	"github.com/letterati/letterati/internal/im/wire"
@@ -294,6 +295,31 @@ func TestRename(t *testing.T) {
 	s.Change(token, nil)
 	if a := tg.Rename(t.Context(), c, "Ada"); a.Outcome != im.NotNow || a.Detail != "" {
 		t.Errorf("without a token: %+v", a)
+	}
+}
+
+func TestSetAvatar(t *testing.T) {
+	s, tg, c := served(t)
+	give := func(content string) im.Answer {
+		return tg.SetAvatar(t.Context(), c, im.Upload{File: events.File{Name: "avatar.jpg", Type: "image/jpeg", Size: int64(len(content))}, Open: func(context.Context) (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader(content)), nil
+		}})
+	}
+	const jpeg = "\xff\xd8 a face"
+	if a := give(jpeg); a.Outcome != im.Sent {
+		t.Errorf("%+v", a)
+	}
+	s.Change(token, func(b *telegramtest.Bot) {
+		if b.Photo != jpeg {
+			t.Errorf("it has %q", b.Photo)
+		}
+	})
+	if a := give("no JPEG"); a.Outcome != im.Refused || !strings.Contains(a.Detail, "must be a JPEG") {
+		t.Errorf("one that it does not want: %+v", a)
+	}
+	s.Next("setMyProfilePhoto", telegramtest.Refuse(429, "Too Many Requests: retry after 7200", 7200))
+	if a := give(jpeg); a.Outcome != im.NotNow || a.After != 2*time.Hour || a.Detail == "" {
+		t.Errorf("too often: %+v", a)
 	}
 }
 

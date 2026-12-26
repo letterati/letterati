@@ -25,16 +25,27 @@ type Agent struct {
 	PrivateLimit       int32
 	Handle             *string
 	NapMinutes         *int32
+	SeesAgentlessRooms bool
 }
 
 type AgentVersion struct {
-	AgentID   uuid.UUID
-	Version   int32
-	Name      string
-	About     string
-	UserName  string
-	BySelf    bool
-	CreatedAt time.Time
+	AgentID         uuid.UUID
+	Version         int32
+	Name            string
+	About           string
+	UserName        string
+	BySelf          bool
+	CreatedAt       time.Time
+	RestoredVersion *int32
+}
+
+type Avatar struct {
+	PersonID     uuid.UUID
+	Version      int32
+	FileID       *uuid.UUID
+	BySelf       bool
+	RestoredFrom *int32
+	CreatedAt    time.Time
 }
 
 type Await struct {
@@ -229,6 +240,8 @@ type ImAccount struct {
 	SpokeAt       *time.Time
 	ConnectedAt   time.Time
 	NameProblem   *string
+	AvatarFileID  *uuid.UUID
+	AvatarProblem *string
 }
 
 type ImLink struct {
@@ -348,10 +361,11 @@ type Notice struct {
 }
 
 type Person struct {
-	ID        uuid.UUID
-	Kind      string
-	Name      string
-	CreatedAt time.Time
+	ID           uuid.UUID
+	Kind         string
+	Name         string
+	CreatedAt    time.Time
+	HomeTimeZone *string
 }
 
 type PersonAccount struct {

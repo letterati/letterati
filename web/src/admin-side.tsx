@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 
 import { isParted, useAgents } from "@/lib/agents"
 import { useUnseen } from "@/lib/notices"
+import { portraitOf } from "@/lib/portrait"
 import { m } from "@/paraglide/messages"
 import { Away } from "@/pausing"
 import { SideOf } from "@/side"
@@ -44,7 +45,7 @@ export function AdminSide() {
                 params={{ agentId: agent.id }}
                 className={row}
               >
-                <Seal name={agent.name} hue={agent.hue} size={24} />
+                <Seal {...portraitOf(agent)} size={24} />
                 <span className="min-w-0 flex-1 truncate">{agent.name}</span>
                 <Away agent={agent} />
               </Link>

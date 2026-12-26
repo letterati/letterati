@@ -415,7 +415,7 @@ func slowness(ctx context.Context, tx pgx.Tx, room uuid.UUID, event int64) (time
 // spread records what happened in a conversation and tells the agents there, but
 // for some of them. It is no reason to wake.
 func (p place) spread(ctx context.Context, tx pgx.Tx, kind string, payload any, by uuid.UUID, now time.Time, but ...uuid.UUID) (int64, error) {
-	zone, err := dbq.New(tx).LastZone(ctx)
+	zone, err := dbq.New(tx).UserZone(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -639,6 +639,19 @@ func Changed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, c e
 	})
 }
 
+// AvatarChanged tells an agent that the user has changed its avatar or their own, as
+// About does. change is like no other.
+func AvatarChanged(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, a events.Avatar, now time.Time) error {
+	return note(ctx, tx, agent, events.New{RequestID: "avatar:" + agent.String() + ":" + change, Kind: events.KindAvatar, Payload: a, At: now})
+}
+
+// ToldOfUser tells an agent what the user has changed about themselves, as Changed does.
+func ToldOfUser(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, p events.Profile, now time.Time) error {
+	return note(ctx, tx, agent, events.New{
+		RequestID: "profile:" + agent.String() + ":" + change, Kind: events.KindProfile, Payload: p, At: now,
+	})
+}
+
 // Forwarded tells an agent what the user has done about its port forwards, as About
 // does.
 func Forwarded(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, f events.Forward, now time.Time) error {
@@ -692,7 +705,7 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, on string, now time
 	}
 	n := what(was.Person.ID, room)
 	n.Conversation, n.Author = p.ID, member
-	if n.TZ, err = q.LastZone(ctx); err != nil {
+	if n.TZ, err = q.UserZone(ctx); err != nil {
 		return err
 	}
 	id, fresh, err := events.Record(ctx, tx, n)

@@ -49,14 +49,9 @@ const (
 // What change_room does.
 const (
 	roomArchive = "archive"
+	roomJoin    = "join"
 	roomRemove  = "remove"
 	roomPlace   = "place"
-)
-
-// Red is what waits for a person, so nobody has it for their own.
-const (
-	redFrom = 10
-	redTo   = 45
 )
 
 // param is a parameter of a tool: its name and the type it has. Each has to
@@ -158,6 +153,9 @@ func (w *wake) definitions() []llm.Tool {
 		if w.voice.MeetsCoders {
 			does = append(does, roomPlace)
 		}
+		if w.voice.SeesAgentless {
+			does = append(does, roomJoin)
+		}
 		return tool(toolChangeRoom, slices.Concat([]param{{"action", `"string","enum":["` + strings.Join(does, `","`) + `"]`}}, which, works)...)
 	}
 	if w.agent.Room {
@@ -173,8 +171,9 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	tools := []llm.Tool{
 		tool(toolSay, say...),
-		tool(toolChooseColor, param{"hue", typeNumber}),
-		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"old_text", typeTextOrNull}, param{"new_text", typeTextOrNull}),
+		tool(toolChooseColor, param{"hue", typeNumberOrNull}),
+		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"old_text", typeTextOrNull}, param{"new_text", typeTextOrNull},
+			param{"restore", typeNumberOrNull}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
 		read, search, view, remind, rules, await, open,
 		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
@@ -264,14 +263,13 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolCall, sent []uuid.UUID) (string, bool, error) {
 	var args struct {
 		// Text is one in all tools but say, which takes several.
-		Text  texts       `json:"text"`
-		Hue   json.Number `json:"hue"`
-		Name  string      `json:"name"`
-		Old   string      `json:"old_text"`
-		New   string      `json:"new_text"`
-		Start int         `json:"start_line"`
-		Words string      `json:"words"`
-		From  string      `json:"from"`
+		Text  texts  `json:"text"`
+		Name  string `json:"name"`
+		Old   string `json:"old_text"`
+		New   string `json:"new_text"`
+		Start int    `json:"start_line"`
+		Words string `json:"words"`
+		From  string `json:"from"`
 		// To is a time in one tool and names in another.
 		To      json.RawMessage `json:"to"`
 		ReplyTo json.RawMessage `json:"reply_to"`
@@ -393,6 +391,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return told(res, err)
 		case roomRemove:
 			return told(call.Dismiss(w.ctx, tx, args.Room))
+		case roomJoin:
+			return told(call.Join(w.ctx, tx, args.Room))
 		}
 		return no("bad_arguments") // place is a matter of the machine (coding.go)
 	case toolPassOn:
@@ -425,15 +425,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolViewPicture:
 		return w.picture(w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number)))
 	case toolChooseColor:
-		hue, err := args.Hue.Int64()
-		if err != nil || hue < 0 || hue > 359 {
-			return no("color_invalid")
-		}
-		if hue >= redFrom && hue <= redTo {
-			return no("color_reserved")
-		}
-		small := int16(hue)
-		return w.voice.Say("color_chosen"), true, dbq.New(tx).SetHue(w.ctx, dbq.SetHueParams{PersonID: w.agent.ID, Hue: &small})
+		return w.chooseColor(tx, c.Args)
 	case toolChangeSelf:
 		return w.changeSelf(tx, c.Args, call.Now)
 	case toolEditMemory:

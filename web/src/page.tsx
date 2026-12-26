@@ -65,8 +65,10 @@ export const Part = ({ title, children }: { title: string; children: ReactNode }
   </section>
 )
 
-export const Card = ({ children }: { children: ReactNode }) => (
-  <section className="border bg-card">{children}</section>
+export const Card = ({ label, children }: { label?: string; children: ReactNode }) => (
+  <section aria-label={label} className="border bg-card">
+    {children}
+  </section>
 )
 
 export const lineOf =

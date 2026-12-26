@@ -139,6 +139,9 @@ type Voice struct {
 	// Name and About are the agent's. User is what it calls the user;
 	// empty when they did not say.
 	Name, About, User string
+	// UserFullName and HomeZone are what the user says of themselves; each is empty until
+	// they do.
+	UserFullName, HomeZone string
 	// Taken are the hues others use, as a list.
 	Taken string
 
@@ -169,10 +172,13 @@ type Voice struct {
 	Searchers []string
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one: into a room of its own, or, when it is
-	// in a room, into that. KnowsCoding says that it can, or is in a room with one.
+	// in a room, into that. KnowsCoding says that it can, or can read a room with one.
 	Beside      string
 	Coders      bool
 	KnowsCoding bool
+	// SeesAgentless says that the user lets it read the rooms that never had an agent, and
+	// join them. Otherwise it hears nothing of such rooms.
+	SeesAgentless bool
 	// MeetsOthers and MeetsCoders are whom it could bring into a room that it opens.
 	MeetsOthers bool
 	MeetsCoders bool
@@ -277,9 +283,16 @@ type words struct {
 	Program events.Program
 	// Rebuilt is the Space that is a new container.
 	Rebuilt events.Rebuilt
-	// Changed is what the user changed about the agent.
-	Changed events.Changed
-	Link    Links
+	// Changed is what the user changed about the agent, Profile what they changed about
+	// themselves, and Versions are what the agent has been.
+	Changed  events.Changed
+	Profile  events.Profile
+	Versions []Version
+	Link     Links
+	// Avatar is what the user changed about its avatar or their own, and Avatars what
+	// it asked for itself.
+	Avatar  events.Avatar
+	Avatars Avatars
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
 	// Terminal is the Space at whose terminal the user is.
@@ -292,6 +305,30 @@ type words struct {
 	// Skills are those the agent has, and News is what has changed of them.
 	Skills []skills.Skill
 	News   skills.News
+}
+
+// Version is what an agent was from some time on, for it to look back at.
+type Version struct {
+	Number int
+	When   string
+	BySelf bool
+	// Restored is the version it was taken from, if it was.
+	Restored int
+	// Since is what is different by now.
+	Since events.Changed
+	// Began is how the words on who it is began then, where hardly any of them are left.
+	Began string
+}
+
+// Same is whether nothing is different by now.
+func (v Version) Same() bool {
+	return v.Since.To == "" && v.Since.About == "" && v.Since.UserName == nil
+}
+
+// Differs speaks of what is different between two versions.
+func (w words) Differs(c events.Changed) words {
+	w.Changed = c
+	return w
 }
 
 // Of speaks of one among the reminders.
@@ -370,6 +407,12 @@ func (v Voice) Space(r spacetools.Result) string {
 // the part of what they said that this is about.
 func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
 
+// Versions tells the agent what it has been, the newest first, and how many there were
+// before those.
+func (v Voice) Versions(all []Version, more int) string {
+	return v.write("self_versions", words{Versions: all, Most: more})
+}
+
 // Links is what `letterati forward` speaks of: links, or one, or what was wanted and
 // could not be had, and why.
 type Links struct {
@@ -380,6 +423,36 @@ type Links struct {
 
 // Link tells whoever called `letterati forward` what became of it.
 func (v Voice) Link(name string, l Links) string { return v.write(name, words{Link: l}) }
+
+// Avatars is what `letterati self avatar` speaks of: the agent's or the user's, one of
+// them or all, or what was wanted and could not be had, and why.
+type Avatars struct {
+	OfUser bool
+	// One is what is there now, or was wanted; its Version is 0 when there is none.
+	One  AvatarVersion
+	All  []AvatarVersion
+	Bots []AvatarBot
+	// Path is that of a file in the Space.
+	Path, Reason string
+}
+
+// AvatarVersion is one that somebody has had. From is the version it brought back, or 0.
+type AvatarVersion struct {
+	Version, From int
+	BySelf        bool
+}
+
+// AvatarBot is an account of the agent's on a messaging platform. Has says that it was
+// given the newest avatar, and Refused that the platform did not take it, for what it
+// said in Detail, if anything. Otherwise that is still to come. Reviewed says that
+// somebody else may have to allow it before it is seen.
+type AvatarBot struct {
+	Platform, Detail       string
+	Has, Refused, Reviewed bool
+}
+
+// Avatar tells whoever called `letterati self avatar` what became of it.
+func (v Voice) Avatar(name string, a Avatars) string { return v.write(name, words{Avatars: a}) }
 
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
@@ -645,6 +718,18 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
 	}
+	if e.Kind == events.KindAvatar {
+		if err := e.Decode(&w.Avatar); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("avatar", w), Pictures: v.pictures(pictured(w.Avatar))}, nil
+	}
+	if e.Kind == events.KindProfile {
+		if err := e.Decode(&w.Profile); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("profile", w)}, nil
+	}
 	if e.Kind == events.KindForward {
 		if err := e.Decode(&w.Forward); err != nil {
 			return llm.Message{}, err
@@ -824,8 +909,20 @@ func shown(it timeline.Entry) []events.File {
 		var m events.Message
 		_ = it.Event.Decode(&m)
 		return m.Files
+	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindAvatar:
+		var a events.Avatar
+		_ = it.Event.Decode(&a)
+		return pictured(a)
 	}
 	return nil
+}
+
+// pictured is the picture of an avatar, if there is one.
+func pictured(a events.Avatar) []events.File {
+	if a.File == nil {
+		return nil
+	}
+	return []events.File{*a.File}
 }
 
 // Pictures counts the pictures the agent sees in some entries, and their bytes.

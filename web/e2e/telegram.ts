@@ -50,6 +50,8 @@ export async function telegram(token: string, bot: Bot) {
       case "setMyName":
         bot.name = asked.name!
         return ok(true)
+      case "setMyProfilePhoto":
+        return ok(true)
       case "getUpdates": {
         const next = () => updates.filter((u) => u.update_id >= offset)
         if (next().length === 0 && timeout > 0)

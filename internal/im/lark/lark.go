@@ -134,6 +134,9 @@ type app struct {
 	// calls it: when nobody knows whether it arrived, the same has to be sent with
 	// that key. Only Send uses them.
 	sending, uploaded string
+
+	// publishing is held while the settings of the app are changed.
+	publishing sync.Mutex
 }
 
 func (a *app) know(chat string) {

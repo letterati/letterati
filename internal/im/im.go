@@ -71,6 +71,10 @@ type Adapter interface {
 	// it is asked again. With a Detail the user is told that it has not worked so far,
 	// also when it is NotNow.
 	Rename(ctx context.Context, c Connection, name string) Answer
+	// SetAvatar gives the account another picture, a square JPEG, and answers as Rename
+	// does. It cannot tell which one the account has, so it is only called for one that
+	// the platform was not given yet, or of which nobody knows whether it was.
+	SetAvatar(ctx context.Context, c Connection, picture Upload) Answer
 }
 
 // Take is given what came, in order, and what Connection.Cursor is to be from

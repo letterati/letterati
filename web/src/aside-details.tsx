@@ -30,6 +30,7 @@ import {
 } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
 import { whole } from "@/lib/path"
+import { portraitOf } from "@/lib/portrait"
 import { api, longestTopic, refreshArchived } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
 import type { StepAt } from "@/lib/steps"
@@ -135,7 +136,7 @@ const Someone = ({
   children?: ReactNode
 }) => (
   <div className="ui flex min-h-10 items-center gap-2.5 max-md:min-h-12">
-    <Seal name={person.name} hue={person.hue} mark={person.mark} size={28} />
+    <Seal {...portraitOf(person)} size={28} />
     <span className="grid min-w-0 flex-1 text-left">
       <span className="truncate">{person.name}</span>
       {agent && <Away agent={agent} />}

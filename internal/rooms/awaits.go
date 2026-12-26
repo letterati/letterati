@@ -74,7 +74,7 @@ func (c Call) Await(ctx context.Context, tx pgx.Tx, w Awaiting) (Result, error) 
 	if err != nil {
 		return Result{}, fmt.Errorf("what agent %s waits for: %w", c.Agent, err)
 	}
-	if res.Zone, err = q.LastZone(ctx); err != nil {
+	if res.Zone, err = q.UserZone(ctx); err != nil {
 		return Result{}, err
 	}
 	switch w.Action {

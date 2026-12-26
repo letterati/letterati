@@ -29,6 +29,7 @@ import { platformName, useUndelivered } from "@/lib/im"
 import { wanted } from "@/lib/aside"
 import { forwarded, type Line, lines, originOf, turnOf, viaOf } from "@/lib/lines"
 import { named, type Person } from "@/lib/mention"
+import { portraitOf } from "@/lib/portrait"
 import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { attending } from "@/lib/presence"
@@ -513,7 +514,7 @@ function Said({
             i === cut ? [<FromHere key="new" />, drawn(row, i)] : [drawn(row, i)],
           )}
           {working && lit < 0 && (
-            <Message from={working} unnamed={!room} portraitRef={live}>
+            <Message from={portraitOf(working)} unnamed={!room} portraitRef={live}>
               {/* Its line, so that the page does not move when the words come. */}
               <p aria-hidden>{"\u00a0"}</p>
             </Message>
@@ -620,6 +621,7 @@ function Happened({
       case "met":
         return m.agent_has_met({ name: who(body.value).name })
       case "joined":
+        if (by && by === body.value) return m.room_came({ name: who(by).name })
         return by
           ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })
           : m.room_joined({ name: who(body.value).name })
@@ -738,7 +740,9 @@ function Row({
       className={cn("relative outline-none", follows && "-mt-3", marks, marked && mark)}
     >
       <Message
-        {...(own ? {} : { from: who(line.by), follows, unnamed: !room, portraitRef: live })}
+        {...(own
+          ? {}
+          : { from: portraitOf(who(line.by)), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
         whisper={line.whisper || (own && whispers)}
         date={dated ? when(line.at) : undefined}

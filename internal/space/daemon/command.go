@@ -85,6 +85,7 @@ func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + 
 var subcommands = []subcommand{
 	{"event", (*cli).event},
 	{"forward", (*cli).forward},
+	{"self", (*cli).self},
 }
 
 type subcommand struct {
@@ -185,6 +186,20 @@ func (c *cli) flags(fs *flag.FlagSet, args []string) ([]string, bool) {
 		return nil, false
 	}
 	return fs.Args(), true
+}
+
+// words reads flags that may stand anywhere and returns what is between them: whoever
+// has a path at hand adds a flag after it. When it cannot, it has said why.
+func (c *cli) words(fs *flag.FlagSet, args []string) (words []string, ok bool) {
+	for len(args) > 0 {
+		if args, ok = c.flags(fs, args); !ok {
+			return nil, false
+		}
+		if len(args) > 0 {
+			words, args = append(words, args[0]), args[1:]
+		}
+	}
+	return words, true
 }
 
 // about is what a text may speak of.

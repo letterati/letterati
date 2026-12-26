@@ -12,6 +12,58 @@ import (
 	"github.com/google/uuid"
 )
 
+const agentlessRooms = `-- name: AgentlessRooms :many
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.space_id, c.space_name, c.directory, c.pinned, c.opened_from, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
+FROM conversations c
+LEFT JOIN LATERAL (
+    SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
+) last ON true
+WHERE EXISTS (SELECT FROM agents a WHERE a.person_id = $1::uuid AND a.sees_agentless_rooms)
+  AND NOT EXISTS (SELECT FROM members m JOIN agents a ON a.person_id = m.person_id WHERE m.conversation_id = c.id)
+ORDER BY last.id DESC NULLS LAST, c.id
+`
+
+type AgentlessRoomsRow struct {
+	Conversation Conversation
+	LastAt       time.Time
+}
+
+// The rooms that an agent may read and join without being in them, those with the latest
+// talk first: none unless the user lets it, and then those in which no agent ever was.
+// One that the user took an agent out of stays shut to it and to all others. This is the
+// only place that says so.
+func (q *Queries) AgentlessRooms(ctx context.Context, agentID uuid.UUID) ([]AgentlessRoomsRow, error) {
+	rows, err := q.db.Query(ctx, agentlessRooms, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentlessRoomsRow
+	for rows.Next() {
+		var i AgentlessRoomsRow
+		if err := rows.Scan(
+			&i.Conversation.ID,
+			&i.Conversation.CreatedAt,
+			&i.Conversation.Topic,
+			&i.Conversation.ArchivedAt,
+			&i.Conversation.RecipientID,
+			&i.Conversation.SpaceID,
+			&i.Conversation.SpaceName,
+			&i.Conversation.Directory,
+			&i.Conversation.Pinned,
+			&i.Conversation.OpenedFrom,
+			&i.LastAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const allPlacesOf = `-- name: AllPlacesOf :many
 SELECT m.conversation_id, EXISTS (
     SELECT 1 FROM members o LEFT JOIN persons p ON p.id = o.person_id

@@ -5,13 +5,20 @@
 SELECT 1 FROM installation FOR UPDATE;
 
 -- name: PutUser :one
--- The user is made with the first agent. A signature is what one agent calls
--- them. It is their name as well while that is the only one there is, or
--- while they have none; an empty one changes nothing.
+-- The user is made with the first agent, or when they say something of themselves. What
+-- they sign a letter with is their name as well while they have none, or while it is only
+-- from the letter that is written again.
 INSERT INTO persons (id, kind, name, created_at) VALUES (@id, 'user', @name, @now)
 ON CONFLICT (kind) WHERE kind = 'user'
-DO UPDATE SET name = CASE WHEN excluded.name <> '' AND (@alone::boolean OR persons.name = '') THEN excluded.name ELSE persons.name END
+DO UPDATE SET name = CASE WHEN persons.name IN ('', @before::text) THEN excluded.name ELSE persons.name END
 RETURNING id;
+
+-- name: GetProfile :one
+-- What the user says of themselves. There is no row before there is anybody.
+SELECT name, COALESCE(home_time_zone, '')::text AS home_time_zone FROM persons WHERE kind = 'user';
+
+-- name: PutProfile :exec
+UPDATE persons SET name = @name, home_time_zone = NULLIF(@home_time_zone::text, '') WHERE kind = 'user';
 
 -- name: PutPerson :exec
 INSERT INTO persons (id, kind, name, created_at) VALUES (@id, 'agent', @name, @now)
@@ -56,17 +63,22 @@ ON CONFLICT (agent_id, version) DO UPDATE
 SET name = excluded.name, about = excluded.about, user_name = excluded.user_name, created_at = excluded.created_at;
 
 -- name: PutVersion :exec
-INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, created_at)
-VALUES (@agent_id, @version, @name, @about, @user_name, @by_self, @now);
+INSERT INTO agent_versions (agent_id, version, name, about, user_name, by_self, restored_version, created_at)
+VALUES (@agent_id, @version, @name, @about, @user_name, @by_self, NULLIF(@restored_version::integer, 0), @now);
 
 -- name: AgentVersions :many
 -- The newest first.
 SELECT * FROM agent_versions WHERE agent_id = @agent_id ORDER BY version DESC;
 
+-- name: AgentVersion :one
+SELECT * FROM agent_versions WHERE agent_id = @agent_id AND version = @version;
+
 -- name: ListAgents :many
 -- With how much of what was said in its main conversation the user has not read.
 SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem,
+    you.name AS user_full_name, COALESCE(you.home_time_zone, '')::text AS home_time_zone,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version,
+    v.file_id AS avatar_file_id,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -75,10 +87,13 @@ JOIN persons p ON p.id = a.person_id
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 JOIN persons you ON you.kind = 'user'
 JOIN members u ON u.conversation_id = a.main_conversation_id AND u.person_id = you.id
+LEFT JOIN avatars v ON v.person_id = a.person_id AND v.version = (SELECT max(l.version) FROM avatars l WHERE l.person_id = a.person_id)
 ORDER BY p.created_at, p.id;
 
 -- name: GetAgentOfMember :one
 SELECT sqlc.embed(p), sqlc.embed(a), m.conversation_id, m.problem,
+    COALESCE((SELECT you.name FROM persons you WHERE you.kind = 'user'), '')::text AS user_full_name,
+    COALESCE((SELECT you.home_time_zone FROM persons you WHERE you.kind = 'user'), '')::text AS home_time_zone,
     EXISTS (SELECT 1 FROM private_chats c WHERE c.conversation_id = m.conversation_id) AS private,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
@@ -95,6 +110,9 @@ SELECT 1 FROM agents WHERE person_id = @person_id FOR NO KEY UPDATE;
 
 -- name: SetLanguage :execrows
 UPDATE agents SET language = @language WHERE person_id = @person_id;
+
+-- name: SetSeesAgentlessRooms :execrows
+UPDATE agents SET sees_agentless_rooms = @sees WHERE person_id = @person_id;
 
 -- name: SetHandle :exec
 UPDATE agents SET handle = @handle WHERE person_id = @person_id;

@@ -22,13 +22,65 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type TextPiece_Kind int32
+
+const (
+	// It is in both.
+	TextPiece_KIND_UNSPECIFIED TextPiece_Kind = 0
+	// It was only in the earlier one.
+	TextPiece_KIND_REMOVED TextPiece_Kind = 1
+	// It is only in the later one.
+	TextPiece_KIND_ADDED TextPiece_Kind = 2
+)
+
+// Enum value maps for TextPiece_Kind.
+var (
+	TextPiece_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "KIND_REMOVED",
+		2: "KIND_ADDED",
+	}
+	TextPiece_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"KIND_REMOVED":     1,
+		"KIND_ADDED":       2,
+	}
+)
+
+func (x TextPiece_Kind) Enum() *TextPiece_Kind {
+	p := new(TextPiece_Kind)
+	*p = x
+	return p
+}
+
+func (x TextPiece_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TextPiece_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_agents_proto_enumTypes[0].Descriptor()
+}
+
+func (TextPiece_Kind) Type() protoreflect.EnumType {
+	return &file_letterati_v1_agents_proto_enumTypes[0]
+}
+
+func (x TextPiece_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TextPiece_Kind.Descriptor instead.
+func (TextPiece_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{21, 0}
+}
+
 type Agent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// Who it is, in words.
 	About string `protobuf:"bytes,3,opt,name=about,proto3" json:"about,omitempty"`
-	// The colour it chose for itself, 0 to 359.
+	// Its colour, 0 to 359; none until it chooses one or the user does.
 	Hue *int32 `protobuf:"varint,4,opt,name=hue,proto3,oneof" json:"hue,omitempty"`
 	// Whether a model has ever answered as this agent. Until then there is
 	// only the letter.
@@ -63,9 +115,13 @@ type Agent struct {
 	// when they have set none.
 	Handle string `protobuf:"bytes,22,opt,name=handle,proto3" json:"handle,omitempty"`
 	// What its instructions are in: "en" or "zh-Hans". It may speak any other.
-	Language      string `protobuf:"bytes,23,opt,name=language,proto3" json:"language,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Language string `protobuf:"bytes,23,opt,name=language,proto3" json:"language,omitempty"`
+	// The picture that stands for it, at /files/; empty while the first letter of its name does.
+	AvatarFileId string `protobuf:"bytes,24,opt,name=avatar_file_id,json=avatarFileId,proto3" json:"avatar_file_id,omitempty"`
+	// Whether it may read the rooms in which no agent ever was, and join them.
+	SeesAgentlessRooms bool `protobuf:"varint,25,opt,name=sees_agentless_rooms,json=seesAgentlessRooms,proto3" json:"sees_agentless_rooms,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Agent) Reset() {
@@ -238,6 +294,20 @@ func (x *Agent) GetLanguage() string {
 	return ""
 }
 
+func (x *Agent) GetAvatarFileId() string {
+	if x != nil {
+		return x.AvatarFileId
+	}
+	return ""
+}
+
+func (x *Agent) GetSeesAgentlessRooms() bool {
+	if x != nil {
+		return x.SeesAgentlessRooms
+	}
+	return false
+}
+
 type AgentVersion struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Version  int32                  `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
@@ -245,10 +315,12 @@ type AgentVersion struct {
 	About    string                 `protobuf:"bytes,3,opt,name=about,proto3" json:"about,omitempty"`
 	UserName string                 `protobuf:"bytes,4,opt,name=user_name,json=userName,proto3" json:"user_name,omitempty"`
 	// The agent wrote it itself, and not the user.
-	BySelf        bool                   `protobuf:"varint,5,opt,name=by_self,json=bySelf,proto3" json:"by_self,omitempty"`
-	At            *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=at,proto3" json:"at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	BySelf bool                   `protobuf:"varint,5,opt,name=by_self,json=bySelf,proto3" json:"by_self,omitempty"`
+	At     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=at,proto3" json:"at,omitempty"`
+	// The earlier version it was taken from; 0 when somebody wrote it.
+	RestoredVersion int32 `protobuf:"varint,7,opt,name=restored_version,json=restoredVersion,proto3" json:"restored_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AgentVersion) Reset() {
@@ -321,6 +393,13 @@ func (x *AgentVersion) GetAt() *timestamppb.Timestamp {
 		return x.At
 	}
 	return nil
+}
+
+func (x *AgentVersion) GetRestoredVersion() int32 {
+	if x != nil {
+		return x.RestoredVersion
+	}
+	return 0
 }
 
 type Letter struct {
@@ -1155,6 +1234,343 @@ func (x *ListVersionsResponse) GetVersions() []*AgentVersion {
 	return nil
 }
 
+type CompareVersionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Version       int32                  `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompareVersionRequest) Reset() {
+	*x = CompareVersionRequest{}
+	mi := &file_letterati_v1_agents_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareVersionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareVersionRequest) ProtoMessage() {}
+
+func (x *CompareVersionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_agents_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompareVersionRequest.ProtoReflect.Descriptor instead.
+func (*CompareVersionRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *CompareVersionRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *CompareVersionRequest) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+type CompareVersionResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Put together, they are both texts at once.
+	About         []*TextPiece `protobuf:"bytes,1,rep,name=about,proto3" json:"about,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompareVersionResponse) Reset() {
+	*x = CompareVersionResponse{}
+	mi := &file_letterati_v1_agents_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareVersionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareVersionResponse) ProtoMessage() {}
+
+func (x *CompareVersionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_agents_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompareVersionResponse.ProtoReflect.Descriptor instead.
+func (*CompareVersionResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *CompareVersionResponse) GetAbout() []*TextPiece {
+	if x != nil {
+		return x.About
+	}
+	return nil
+}
+
+// TextPiece is a part of a text that may have changed.
+type TextPiece struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          TextPiece_Kind         `protobuf:"varint,1,opt,name=kind,proto3,enum=letterati.v1.TextPiece_Kind" json:"kind,omitempty"`
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TextPiece) Reset() {
+	*x = TextPiece{}
+	mi := &file_letterati_v1_agents_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TextPiece) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TextPiece) ProtoMessage() {}
+
+func (x *TextPiece) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_agents_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TextPiece.ProtoReflect.Descriptor instead.
+func (*TextPiece) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *TextPiece) GetKind() TextPiece_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return TextPiece_KIND_UNSPECIFIED
+}
+
+func (x *TextPiece) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type RestoreVersionRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	AgentId string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	// The one to go back to.
+	Version int32 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	// The one the agent has now, as far as the page knows.
+	CurrentVersion int32 `protobuf:"varint,3,opt,name=current_version,json=currentVersion,proto3" json:"current_version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RestoreVersionRequest) Reset() {
+	*x = RestoreVersionRequest{}
+	mi := &file_letterati_v1_agents_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreVersionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreVersionRequest) ProtoMessage() {}
+
+func (x *RestoreVersionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_agents_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreVersionRequest.ProtoReflect.Descriptor instead.
+func (*RestoreVersionRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *RestoreVersionRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *RestoreVersionRequest) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *RestoreVersionRequest) GetCurrentVersion() int32 {
+	if x != nil {
+		return x.CurrentVersion
+	}
+	return 0
+}
+
+type RestoreVersionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreVersionResponse) Reset() {
+	*x = RestoreVersionResponse{}
+	mi := &file_letterati_v1_agents_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreVersionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreVersionResponse) ProtoMessage() {}
+
+func (x *RestoreVersionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_agents_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreVersionResponse.ProtoReflect.Descriptor instead.
+func (*RestoreVersionResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{23}
+}
+
+type SetHueRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	AgentId string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	// Left out for no colour.
+	Hue           *int32 `protobuf:"varint,2,opt,name=hue,proto3,oneof" json:"hue,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetHueRequest) Reset() {
+	*x = SetHueRequest{}
+	mi := &file_letterati_v1_agents_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetHueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetHueRequest) ProtoMessage() {}
+
+func (x *SetHueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_agents_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetHueRequest.ProtoReflect.Descriptor instead.
+func (*SetHueRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *SetHueRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *SetHueRequest) GetHue() int32 {
+	if x != nil && x.Hue != nil {
+		return *x.Hue
+	}
+	return 0
+}
+
+type SetHueResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetHueResponse) Reset() {
+	*x = SetHueResponse{}
+	mi := &file_letterati_v1_agents_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetHueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetHueResponse) ProtoMessage() {}
+
+func (x *SetHueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_agents_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetHueResponse.ProtoReflect.Descriptor instead.
+func (*SetHueResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{25}
+}
+
 type SetLanguageRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// "en" or "zh-Hans".
@@ -1166,7 +1582,7 @@ type SetLanguageRequest struct {
 
 func (x *SetLanguageRequest) Reset() {
 	*x = SetLanguageRequest{}
-	mi := &file_letterati_v1_agents_proto_msgTypes[19]
+	mi := &file_letterati_v1_agents_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1178,7 +1594,7 @@ func (x *SetLanguageRequest) String() string {
 func (*SetLanguageRequest) ProtoMessage() {}
 
 func (x *SetLanguageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_agents_proto_msgTypes[19]
+	mi := &file_letterati_v1_agents_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1191,7 +1607,7 @@ func (x *SetLanguageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLanguageRequest.ProtoReflect.Descriptor instead.
 func (*SetLanguageRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{19}
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SetLanguageRequest) GetLanguage() string {
@@ -1216,7 +1632,7 @@ type SetLanguageResponse struct {
 
 func (x *SetLanguageResponse) Reset() {
 	*x = SetLanguageResponse{}
-	mi := &file_letterati_v1_agents_proto_msgTypes[20]
+	mi := &file_letterati_v1_agents_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1228,7 +1644,7 @@ func (x *SetLanguageResponse) String() string {
 func (*SetLanguageResponse) ProtoMessage() {}
 
 func (x *SetLanguageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_agents_proto_msgTypes[20]
+	mi := &file_letterati_v1_agents_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1241,7 +1657,95 @@ func (x *SetLanguageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLanguageResponse.ProtoReflect.Descriptor instead.
 func (*SetLanguageResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{20}
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{27}
+}
+
+type SetSeesAgentlessRoomsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Sees          bool                   `protobuf:"varint,2,opt,name=sees,proto3" json:"sees,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetSeesAgentlessRoomsRequest) Reset() {
+	*x = SetSeesAgentlessRoomsRequest{}
+	mi := &file_letterati_v1_agents_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSeesAgentlessRoomsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSeesAgentlessRoomsRequest) ProtoMessage() {}
+
+func (x *SetSeesAgentlessRoomsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_agents_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSeesAgentlessRoomsRequest.ProtoReflect.Descriptor instead.
+func (*SetSeesAgentlessRoomsRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *SetSeesAgentlessRoomsRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *SetSeesAgentlessRoomsRequest) GetSees() bool {
+	if x != nil {
+		return x.Sees
+	}
+	return false
+}
+
+type SetSeesAgentlessRoomsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetSeesAgentlessRoomsResponse) Reset() {
+	*x = SetSeesAgentlessRoomsResponse{}
+	mi := &file_letterati_v1_agents_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSeesAgentlessRoomsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSeesAgentlessRoomsResponse) ProtoMessage() {}
+
+func (x *SetSeesAgentlessRoomsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_agents_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSeesAgentlessRoomsResponse.ProtoReflect.Descriptor instead.
+func (*SetSeesAgentlessRoomsResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{29}
 }
 
 type TryAgainRequest struct {
@@ -1252,7 +1756,7 @@ type TryAgainRequest struct {
 
 func (x *TryAgainRequest) Reset() {
 	*x = TryAgainRequest{}
-	mi := &file_letterati_v1_agents_proto_msgTypes[21]
+	mi := &file_letterati_v1_agents_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1264,7 +1768,7 @@ func (x *TryAgainRequest) String() string {
 func (*TryAgainRequest) ProtoMessage() {}
 
 func (x *TryAgainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_agents_proto_msgTypes[21]
+	mi := &file_letterati_v1_agents_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1277,7 +1781,7 @@ func (x *TryAgainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryAgainRequest.ProtoReflect.Descriptor instead.
 func (*TryAgainRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{21}
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{30}
 }
 
 type TryAgainResponse struct {
@@ -1288,7 +1792,7 @@ type TryAgainResponse struct {
 
 func (x *TryAgainResponse) Reset() {
 	*x = TryAgainResponse{}
-	mi := &file_letterati_v1_agents_proto_msgTypes[22]
+	mi := &file_letterati_v1_agents_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1300,7 +1804,7 @@ func (x *TryAgainResponse) String() string {
 func (*TryAgainResponse) ProtoMessage() {}
 
 func (x *TryAgainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_agents_proto_msgTypes[22]
+	mi := &file_letterati_v1_agents_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1313,14 +1817,14 @@ func (x *TryAgainResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryAgainResponse.ProtoReflect.Descriptor instead.
 func (*TryAgainResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{22}
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{31}
 }
 
 var File_letterati_v1_agents_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\x98\x06\n" +
+	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\xf0\x06\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -1344,16 +1848,19 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x06search\x18\x14 \x01(\v2\x17.letterati.v1.ModelListR\x06search\x121\n" +
 	"\aoutside\x18\x15 \x01(\v2\x17.letterati.v1.ModelListR\aoutside\x12\x16\n" +
 	"\x06handle\x18\x16 \x01(\tR\x06handle\x12\x1a\n" +
-	"\blanguage\x18\x17 \x01(\tR\blanguageB\x06\n" +
+	"\blanguage\x18\x17 \x01(\tR\blanguage\x12$\n" +
+	"\x0eavatar_file_id\x18\x18 \x01(\tR\favatarFileId\x120\n" +
+	"\x14sees_agentless_rooms\x18\x19 \x01(\bR\x12seesAgentlessRoomsB\x06\n" +
 	"\x04_hueJ\x04\b\t\x10\n" +
-	"J\x04\b\x11\x10\x12J\x04\b\x12\x10\x13R\x05modelR\abackupsR\bstand_in\"\xb4\x01\n" +
+	"J\x04\b\x11\x10\x12J\x04\b\x12\x10\x13R\x05modelR\abackupsR\bstand_in\"\xdf\x01\n" +
 	"\fAgentVersion\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x05R\aversion\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
 	"\x05about\x18\x03 \x01(\tR\x05about\x12\x1b\n" +
 	"\tuser_name\x18\x04 \x01(\tR\buserName\x12\x17\n" +
 	"\aby_self\x18\x05 \x01(\bR\x06bySelf\x12*\n" +
-	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"V\n" +
+	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12)\n" +
+	"\x10restored_version\x18\a \x01(\x05R\x0frestoredVersion\"V\n" +
 	"\x06Letter\x12\x0e\n" +
 	"\x02to\x18\x01 \x01(\tR\x02to\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x12\n" +
@@ -1397,24 +1904,55 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x13ListVersionsRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"N\n" +
 	"\x14ListVersionsResponse\x126\n" +
-	"\bversions\x18\x01 \x03(\v2\x1a.letterati.v1.AgentVersionR\bversions\"K\n" +
+	"\bversions\x18\x01 \x03(\v2\x1a.letterati.v1.AgentVersionR\bversions\"L\n" +
+	"\x15CompareVersionRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\x05R\aversion\"G\n" +
+	"\x16CompareVersionResponse\x12-\n" +
+	"\x05about\x18\x01 \x03(\v2\x17.letterati.v1.TextPieceR\x05about\"\x91\x01\n" +
+	"\tTextPiece\x120\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1c.letterati.v1.TextPiece.KindR\x04kind\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\">\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fKIND_REMOVED\x10\x01\x12\x0e\n" +
+	"\n" +
+	"KIND_ADDED\x10\x02\"u\n" +
+	"\x15RestoreVersionRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\x05R\aversion\x12'\n" +
+	"\x0fcurrent_version\x18\x03 \x01(\x05R\x0ecurrentVersion\"\x18\n" +
+	"\x16RestoreVersionResponse\"I\n" +
+	"\rSetHueRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x15\n" +
+	"\x03hue\x18\x02 \x01(\x05H\x00R\x03hue\x88\x01\x01B\x06\n" +
+	"\x04_hue\"\x10\n" +
+	"\x0eSetHueResponse\"K\n" +
 	"\x12SetLanguageRequest\x12\x1a\n" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\"\x15\n" +
-	"\x13SetLanguageResponse\"\x11\n" +
+	"\x13SetLanguageResponse\"M\n" +
+	"\x1cSetSeesAgentlessRoomsRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
+	"\x04sees\x18\x02 \x01(\bR\x04sees\"\x1f\n" +
+	"\x1dSetSeesAgentlessRoomsResponse\"\x11\n" +
 	"\x0fTryAgainRequest\"\x12\n" +
-	"\x10TryAgainResponse2\xa0\x06\n" +
+	"\x10TryAgainResponse2\x91\t\n" +
 	"\fAgentService\x12a\n" +
 	"\x10WriteFirstLetter\x12%.letterati.v1.WriteFirstLetterRequest\x1a&.letterati.v1.WriteFirstLetterResponse\x12[\n" +
 	"\x0eWithdrawLetter\x12#.letterati.v1.WithdrawLetterRequest\x1a$.letterati.v1.WithdrawLetterResponse\x12C\n" +
 	"\x06Change\x12\x1b.letterati.v1.ChangeRequest\x1a\x1c.letterati.v1.ChangeResponse\x12U\n" +
-	"\fListVersions\x12!.letterati.v1.ListVersionsRequest\x1a\".letterati.v1.ListVersionsResponse\x12@\n" +
+	"\fListVersions\x12!.letterati.v1.ListVersionsRequest\x1a\".letterati.v1.ListVersionsResponse\x12[\n" +
+	"\x0eCompareVersion\x12#.letterati.v1.CompareVersionRequest\x1a$.letterati.v1.CompareVersionResponse\x12[\n" +
+	"\x0eRestoreVersion\x12#.letterati.v1.RestoreVersionRequest\x1a$.letterati.v1.RestoreVersionResponse\x12C\n" +
+	"\x06SetHue\x12\x1b.letterati.v1.SetHueRequest\x1a\x1c.letterati.v1.SetHueResponse\x12@\n" +
 	"\x05Pause\x12\x1a.letterati.v1.PauseRequest\x1a\x1b.letterati.v1.PauseResponse\x12C\n" +
 	"\x06Resume\x12\x1b.letterati.v1.ResumeRequest\x1a\x1c.letterati.v1.ResumeResponse\x12O\n" +
 	"\n" +
 	"SayGoodbye\x12\x1f.letterati.v1.SayGoodbyeRequest\x1a .letterati.v1.SayGoodbyeResponse\x12=\n" +
 	"\x04Meet\x12\x19.letterati.v1.MeetRequest\x1a\x1a.letterati.v1.MeetResponse\x12R\n" +
-	"\vSetLanguage\x12 .letterati.v1.SetLanguageRequest\x1a!.letterati.v1.SetLanguageResponse\x12I\n" +
+	"\vSetLanguage\x12 .letterati.v1.SetLanguageRequest\x1a!.letterati.v1.SetLanguageResponse\x12p\n" +
+	"\x15SetSeesAgentlessRooms\x12*.letterati.v1.SetSeesAgentlessRoomsRequest\x1a+.letterati.v1.SetSeesAgentlessRoomsResponse\x12I\n" +
 	"\bTryAgain\x12\x1d.letterati.v1.TryAgainRequest\x1a\x1e.letterati.v1.TryAgainResponseB\xad\x01\n" +
 	"\x10com.letterati.v1B\vAgentsProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
@@ -1430,73 +1968,94 @@ func file_letterati_v1_agents_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_agents_proto_rawDescData
 }
 
-var file_letterati_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_letterati_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_letterati_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_letterati_v1_agents_proto_goTypes = []any{
-	(*Agent)(nil),                    // 0: letterati.v1.Agent
-	(*AgentVersion)(nil),             // 1: letterati.v1.AgentVersion
-	(*Letter)(nil),                   // 2: letterati.v1.Letter
-	(*WriteFirstLetterRequest)(nil),  // 3: letterati.v1.WriteFirstLetterRequest
-	(*WriteFirstLetterResponse)(nil), // 4: letterati.v1.WriteFirstLetterResponse
-	(*WithdrawLetterRequest)(nil),    // 5: letterati.v1.WithdrawLetterRequest
-	(*WithdrawLetterResponse)(nil),   // 6: letterati.v1.WithdrawLetterResponse
-	(*ChangeRequest)(nil),            // 7: letterati.v1.ChangeRequest
-	(*ChangeResponse)(nil),           // 8: letterati.v1.ChangeResponse
-	(*PauseRequest)(nil),             // 9: letterati.v1.PauseRequest
-	(*PauseResponse)(nil),            // 10: letterati.v1.PauseResponse
-	(*ResumeRequest)(nil),            // 11: letterati.v1.ResumeRequest
-	(*ResumeResponse)(nil),           // 12: letterati.v1.ResumeResponse
-	(*SayGoodbyeRequest)(nil),        // 13: letterati.v1.SayGoodbyeRequest
-	(*SayGoodbyeResponse)(nil),       // 14: letterati.v1.SayGoodbyeResponse
-	(*MeetRequest)(nil),              // 15: letterati.v1.MeetRequest
-	(*MeetResponse)(nil),             // 16: letterati.v1.MeetResponse
-	(*ListVersionsRequest)(nil),      // 17: letterati.v1.ListVersionsRequest
-	(*ListVersionsResponse)(nil),     // 18: letterati.v1.ListVersionsResponse
-	(*SetLanguageRequest)(nil),       // 19: letterati.v1.SetLanguageRequest
-	(*SetLanguageResponse)(nil),      // 20: letterati.v1.SetLanguageResponse
-	(*TryAgainRequest)(nil),          // 21: letterati.v1.TryAgainRequest
-	(*TryAgainResponse)(nil),         // 22: letterati.v1.TryAgainResponse
-	(*timestamppb.Timestamp)(nil),    // 23: google.protobuf.Timestamp
-	(*ModelProblem)(nil),             // 24: letterati.v1.ModelProblem
-	(*ModelList)(nil),                // 25: letterati.v1.ModelList
-	(*ChosenModel)(nil),              // 26: letterati.v1.ChosenModel
+	(TextPiece_Kind)(0),                   // 0: letterati.v1.TextPiece.Kind
+	(*Agent)(nil),                         // 1: letterati.v1.Agent
+	(*AgentVersion)(nil),                  // 2: letterati.v1.AgentVersion
+	(*Letter)(nil),                        // 3: letterati.v1.Letter
+	(*WriteFirstLetterRequest)(nil),       // 4: letterati.v1.WriteFirstLetterRequest
+	(*WriteFirstLetterResponse)(nil),      // 5: letterati.v1.WriteFirstLetterResponse
+	(*WithdrawLetterRequest)(nil),         // 6: letterati.v1.WithdrawLetterRequest
+	(*WithdrawLetterResponse)(nil),        // 7: letterati.v1.WithdrawLetterResponse
+	(*ChangeRequest)(nil),                 // 8: letterati.v1.ChangeRequest
+	(*ChangeResponse)(nil),                // 9: letterati.v1.ChangeResponse
+	(*PauseRequest)(nil),                  // 10: letterati.v1.PauseRequest
+	(*PauseResponse)(nil),                 // 11: letterati.v1.PauseResponse
+	(*ResumeRequest)(nil),                 // 12: letterati.v1.ResumeRequest
+	(*ResumeResponse)(nil),                // 13: letterati.v1.ResumeResponse
+	(*SayGoodbyeRequest)(nil),             // 14: letterati.v1.SayGoodbyeRequest
+	(*SayGoodbyeResponse)(nil),            // 15: letterati.v1.SayGoodbyeResponse
+	(*MeetRequest)(nil),                   // 16: letterati.v1.MeetRequest
+	(*MeetResponse)(nil),                  // 17: letterati.v1.MeetResponse
+	(*ListVersionsRequest)(nil),           // 18: letterati.v1.ListVersionsRequest
+	(*ListVersionsResponse)(nil),          // 19: letterati.v1.ListVersionsResponse
+	(*CompareVersionRequest)(nil),         // 20: letterati.v1.CompareVersionRequest
+	(*CompareVersionResponse)(nil),        // 21: letterati.v1.CompareVersionResponse
+	(*TextPiece)(nil),                     // 22: letterati.v1.TextPiece
+	(*RestoreVersionRequest)(nil),         // 23: letterati.v1.RestoreVersionRequest
+	(*RestoreVersionResponse)(nil),        // 24: letterati.v1.RestoreVersionResponse
+	(*SetHueRequest)(nil),                 // 25: letterati.v1.SetHueRequest
+	(*SetHueResponse)(nil),                // 26: letterati.v1.SetHueResponse
+	(*SetLanguageRequest)(nil),            // 27: letterati.v1.SetLanguageRequest
+	(*SetLanguageResponse)(nil),           // 28: letterati.v1.SetLanguageResponse
+	(*SetSeesAgentlessRoomsRequest)(nil),  // 29: letterati.v1.SetSeesAgentlessRoomsRequest
+	(*SetSeesAgentlessRoomsResponse)(nil), // 30: letterati.v1.SetSeesAgentlessRoomsResponse
+	(*TryAgainRequest)(nil),               // 31: letterati.v1.TryAgainRequest
+	(*TryAgainResponse)(nil),              // 32: letterati.v1.TryAgainResponse
+	(*timestamppb.Timestamp)(nil),         // 33: google.protobuf.Timestamp
+	(*ModelProblem)(nil),                  // 34: letterati.v1.ModelProblem
+	(*ModelList)(nil),                     // 35: letterati.v1.ModelList
+	(*ChosenModel)(nil),                   // 36: letterati.v1.ChosenModel
 }
 var file_letterati_v1_agents_proto_depIdxs = []int32{
-	23, // 0: letterati.v1.Agent.working_since:type_name -> google.protobuf.Timestamp
-	24, // 1: letterati.v1.Agent.problem:type_name -> letterati.v1.ModelProblem
-	23, // 2: letterati.v1.Agent.dormant_since:type_name -> google.protobuf.Timestamp
-	23, // 3: letterati.v1.Agent.goodbye_at:type_name -> google.protobuf.Timestamp
-	25, // 4: letterati.v1.Agent.chat:type_name -> letterati.v1.ModelList
-	25, // 5: letterati.v1.Agent.search:type_name -> letterati.v1.ModelList
-	25, // 6: letterati.v1.Agent.outside:type_name -> letterati.v1.ModelList
-	23, // 7: letterati.v1.AgentVersion.at:type_name -> google.protobuf.Timestamp
-	2,  // 8: letterati.v1.WriteFirstLetterRequest.letter:type_name -> letterati.v1.Letter
-	26, // 9: letterati.v1.WriteFirstLetterRequest.model:type_name -> letterati.v1.ChosenModel
-	1,  // 10: letterati.v1.ListVersionsResponse.versions:type_name -> letterati.v1.AgentVersion
-	3,  // 11: letterati.v1.AgentService.WriteFirstLetter:input_type -> letterati.v1.WriteFirstLetterRequest
-	5,  // 12: letterati.v1.AgentService.WithdrawLetter:input_type -> letterati.v1.WithdrawLetterRequest
-	7,  // 13: letterati.v1.AgentService.Change:input_type -> letterati.v1.ChangeRequest
-	17, // 14: letterati.v1.AgentService.ListVersions:input_type -> letterati.v1.ListVersionsRequest
-	9,  // 15: letterati.v1.AgentService.Pause:input_type -> letterati.v1.PauseRequest
-	11, // 16: letterati.v1.AgentService.Resume:input_type -> letterati.v1.ResumeRequest
-	13, // 17: letterati.v1.AgentService.SayGoodbye:input_type -> letterati.v1.SayGoodbyeRequest
-	15, // 18: letterati.v1.AgentService.Meet:input_type -> letterati.v1.MeetRequest
-	19, // 19: letterati.v1.AgentService.SetLanguage:input_type -> letterati.v1.SetLanguageRequest
-	21, // 20: letterati.v1.AgentService.TryAgain:input_type -> letterati.v1.TryAgainRequest
-	4,  // 21: letterati.v1.AgentService.WriteFirstLetter:output_type -> letterati.v1.WriteFirstLetterResponse
-	6,  // 22: letterati.v1.AgentService.WithdrawLetter:output_type -> letterati.v1.WithdrawLetterResponse
-	8,  // 23: letterati.v1.AgentService.Change:output_type -> letterati.v1.ChangeResponse
-	18, // 24: letterati.v1.AgentService.ListVersions:output_type -> letterati.v1.ListVersionsResponse
-	10, // 25: letterati.v1.AgentService.Pause:output_type -> letterati.v1.PauseResponse
-	12, // 26: letterati.v1.AgentService.Resume:output_type -> letterati.v1.ResumeResponse
-	14, // 27: letterati.v1.AgentService.SayGoodbye:output_type -> letterati.v1.SayGoodbyeResponse
-	16, // 28: letterati.v1.AgentService.Meet:output_type -> letterati.v1.MeetResponse
-	20, // 29: letterati.v1.AgentService.SetLanguage:output_type -> letterati.v1.SetLanguageResponse
-	22, // 30: letterati.v1.AgentService.TryAgain:output_type -> letterati.v1.TryAgainResponse
-	21, // [21:31] is the sub-list for method output_type
-	11, // [11:21] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	33, // 0: letterati.v1.Agent.working_since:type_name -> google.protobuf.Timestamp
+	34, // 1: letterati.v1.Agent.problem:type_name -> letterati.v1.ModelProblem
+	33, // 2: letterati.v1.Agent.dormant_since:type_name -> google.protobuf.Timestamp
+	33, // 3: letterati.v1.Agent.goodbye_at:type_name -> google.protobuf.Timestamp
+	35, // 4: letterati.v1.Agent.chat:type_name -> letterati.v1.ModelList
+	35, // 5: letterati.v1.Agent.search:type_name -> letterati.v1.ModelList
+	35, // 6: letterati.v1.Agent.outside:type_name -> letterati.v1.ModelList
+	33, // 7: letterati.v1.AgentVersion.at:type_name -> google.protobuf.Timestamp
+	3,  // 8: letterati.v1.WriteFirstLetterRequest.letter:type_name -> letterati.v1.Letter
+	36, // 9: letterati.v1.WriteFirstLetterRequest.model:type_name -> letterati.v1.ChosenModel
+	2,  // 10: letterati.v1.ListVersionsResponse.versions:type_name -> letterati.v1.AgentVersion
+	22, // 11: letterati.v1.CompareVersionResponse.about:type_name -> letterati.v1.TextPiece
+	0,  // 12: letterati.v1.TextPiece.kind:type_name -> letterati.v1.TextPiece.Kind
+	4,  // 13: letterati.v1.AgentService.WriteFirstLetter:input_type -> letterati.v1.WriteFirstLetterRequest
+	6,  // 14: letterati.v1.AgentService.WithdrawLetter:input_type -> letterati.v1.WithdrawLetterRequest
+	8,  // 15: letterati.v1.AgentService.Change:input_type -> letterati.v1.ChangeRequest
+	18, // 16: letterati.v1.AgentService.ListVersions:input_type -> letterati.v1.ListVersionsRequest
+	20, // 17: letterati.v1.AgentService.CompareVersion:input_type -> letterati.v1.CompareVersionRequest
+	23, // 18: letterati.v1.AgentService.RestoreVersion:input_type -> letterati.v1.RestoreVersionRequest
+	25, // 19: letterati.v1.AgentService.SetHue:input_type -> letterati.v1.SetHueRequest
+	10, // 20: letterati.v1.AgentService.Pause:input_type -> letterati.v1.PauseRequest
+	12, // 21: letterati.v1.AgentService.Resume:input_type -> letterati.v1.ResumeRequest
+	14, // 22: letterati.v1.AgentService.SayGoodbye:input_type -> letterati.v1.SayGoodbyeRequest
+	16, // 23: letterati.v1.AgentService.Meet:input_type -> letterati.v1.MeetRequest
+	27, // 24: letterati.v1.AgentService.SetLanguage:input_type -> letterati.v1.SetLanguageRequest
+	29, // 25: letterati.v1.AgentService.SetSeesAgentlessRooms:input_type -> letterati.v1.SetSeesAgentlessRoomsRequest
+	31, // 26: letterati.v1.AgentService.TryAgain:input_type -> letterati.v1.TryAgainRequest
+	5,  // 27: letterati.v1.AgentService.WriteFirstLetter:output_type -> letterati.v1.WriteFirstLetterResponse
+	7,  // 28: letterati.v1.AgentService.WithdrawLetter:output_type -> letterati.v1.WithdrawLetterResponse
+	9,  // 29: letterati.v1.AgentService.Change:output_type -> letterati.v1.ChangeResponse
+	19, // 30: letterati.v1.AgentService.ListVersions:output_type -> letterati.v1.ListVersionsResponse
+	21, // 31: letterati.v1.AgentService.CompareVersion:output_type -> letterati.v1.CompareVersionResponse
+	24, // 32: letterati.v1.AgentService.RestoreVersion:output_type -> letterati.v1.RestoreVersionResponse
+	26, // 33: letterati.v1.AgentService.SetHue:output_type -> letterati.v1.SetHueResponse
+	11, // 34: letterati.v1.AgentService.Pause:output_type -> letterati.v1.PauseResponse
+	13, // 35: letterati.v1.AgentService.Resume:output_type -> letterati.v1.ResumeResponse
+	15, // 36: letterati.v1.AgentService.SayGoodbye:output_type -> letterati.v1.SayGoodbyeResponse
+	17, // 37: letterati.v1.AgentService.Meet:output_type -> letterati.v1.MeetResponse
+	28, // 38: letterati.v1.AgentService.SetLanguage:output_type -> letterati.v1.SetLanguageResponse
+	30, // 39: letterati.v1.AgentService.SetSeesAgentlessRooms:output_type -> letterati.v1.SetSeesAgentlessRoomsResponse
+	32, // 40: letterati.v1.AgentService.TryAgain:output_type -> letterati.v1.TryAgainResponse
+	27, // [27:41] is the sub-list for method output_type
+	13, // [13:27] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_agents_proto_init() }
@@ -1507,18 +2066,20 @@ func file_letterati_v1_agents_proto_init() {
 	file_letterati_v1_models_proto_init()
 	file_letterati_v1_agents_proto_msgTypes[0].OneofWrappers = []any{}
 	file_letterati_v1_agents_proto_msgTypes[7].OneofWrappers = []any{}
+	file_letterati_v1_agents_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_agents_proto_rawDesc), len(file_letterati_v1_agents_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   23,
+			NumEnums:      1,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_letterati_v1_agents_proto_goTypes,
 		DependencyIndexes: file_letterati_v1_agents_proto_depIdxs,
+		EnumInfos:         file_letterati_v1_agents_proto_enumTypes,
 		MessageInfos:      file_letterati_v1_agents_proto_msgTypes,
 	}.Build()
 	File_letterati_v1_agents_proto = out.File

@@ -6,6 +6,7 @@ import { type Heard, play, setSound, useSound } from "@/lib/sound"
 import { languages, Options } from "@/options"
 import { Card, Line, Onward, Page } from "@/page"
 import { m } from "@/paraglide/messages"
+import { Profile } from "@/profile"
 import { themeNames } from "@/side"
 import { Button } from "@/ui/button"
 
@@ -15,47 +16,50 @@ function Settings() {
   const core = useCore()
   return (
     <Page title={m.nav_settings()} back="/">
-      <Card>
-        <Line label={m.settings_appearance()}>
-          <Options
-            label={m.settings_appearance()}
-            value={theme.use()}
-            options={themes.map((t) => [t, themeNames[t]()])}
-            onChange={theme.set}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+        <Profile />
+        <Card>
+          <Line label={m.settings_appearance()}>
+            <Options
+              label={m.settings_appearance()}
+              value={theme.use()}
+              options={themes.map((t) => [t, themeNames[t]()])}
+              onChange={theme.set}
+            />
+          </Line>
+          <Line label={m.settings_language()}>
+            <Options
+              label={m.settings_language()}
+              value={locale.use()}
+              options={languages}
+              onChange={locale.set}
+            />
+          </Line>
+          <SoundLine
+            of="messages"
+            sounds={["message"]}
+            label={m.settings_sound_messages()}
+            note={m.settings_sound_messages_note()}
           />
-        </Line>
-        <Line label={m.settings_language()}>
-          <Options
-            label={m.settings_language()}
-            value={locale.use()}
-            options={languages}
-            onChange={locale.set}
+          <SoundLine
+            of="codingAgents"
+            sounds={["done", "needsUser"]}
+            label={m.settings_sound_coding_agents()}
+            note={m.settings_sound_coding_agents_note()}
           />
-        </Line>
-        <SoundLine
-          of="messages"
-          sounds={["message"]}
-          label={m.settings_sound_messages()}
-          note={m.settings_sound_messages_note()}
-        />
-        <SoundLine
-          of="codingAgents"
-          sounds={["done", "needsUser"]}
-          label={m.settings_sound_coding_agents()}
-          note={m.settings_sound_coding_agents_note()}
-        />
-        <Line label={m.settings_login()}>
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            disabled={core.state !== "connected"}
-            onClick={() => void logout()}
-          >
-            {m.settings_logout()}
-          </Button>
-        </Line>
-        <Onward to="/admin" label={m.nav_admin()} />
-      </Card>
+          <Line label={m.settings_login()}>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              disabled={core.state !== "connected"}
+              onClick={() => void logout()}
+            >
+              {m.settings_logout()}
+            </Button>
+          </Line>
+          <Onward to="/admin" label={m.nav_admin()} />
+        </Card>
+      </div>
     </Page>
   )
 }

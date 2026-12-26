@@ -23,6 +23,7 @@ import { forwarded, lacking } from "@/lib/lines"
 import { locale } from "@/lib/look"
 import { briefly, providerName, useModels, written } from "@/lib/models"
 import { plain } from "@/lib/plain"
+import { portraitOf } from "@/lib/portrait"
 import {
   at,
   byWake,
@@ -588,10 +589,11 @@ function Answers({ of, agent }: { of: Reply; agent: string }) {
 }
 
 function Said({ entry, of: { text, files, via, whisper, replyTo } }: Shown<TimelineSaid>) {
-  const { name, hue } = use(Whose)
+  const whose = use(Whose)
+  const { name } = whose
   return (
     <div data-still className={cn(row, "py-1.5")}>
-      <Seal name={name} hue={hue} size={24} />
+      <Seal {...portraitOf(whose)} size={24} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
         <span className="sr-only">{name}</span>
         {replyTo && <Answers of={replyTo} agent={name} />}

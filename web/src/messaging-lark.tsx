@@ -9,6 +9,7 @@ import {
   Entry,
   Misnamed,
   type Of,
+  OtherAvatar,
   Outside,
   State,
   Stuck,
@@ -119,6 +120,7 @@ function Connected({
     >
       <Stuck of={account} troubles={troubles} />
       <Misnamed agent={agent} platform={platform} of={account} />
+      <OtherAvatar agent={agent} platform={platform} of={account} />
       {leaving ? (
         <Disconnect agent={agent} platform={platform} close={() => setLeaving(false)}>
           <p className="ui text-pretty">{m.lark_disconnect_text()}</p>

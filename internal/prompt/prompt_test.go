@@ -61,6 +61,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	voice := rooms.Line{Kind: events.KindMessage, By: "Mira", Named: []events.NamedFile{{Name: "a]\n[you"}, {}, {Voice: true}}, Unshown: true}
 	many.Page.Lines = append(many.Page.Lines, voice, rooms.Line{Kind: events.KindMessage, By: "Kim", Text: "psst", Whisper: true}, rooms.Line{Kind: events.KindStopped, By: "Kim", Private: true})
 	many.Open, many.Shut = 2, 2
+	many.Agentless, many.Alone = many.Listed, 3
 	many.Private = []rooms.Listed{{ID: "89ababcd", Topic: "Mira", Platform: "Carrier", Handle: "@mira", Blocked: true}}
 	yours, atelier := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true, Stops: true}
 	some := []words{
@@ -111,9 +112,18 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "effort", "bad_request"} {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
 	}
-	calls, none, handle := "Kim", "", "ferney"
+	calls, none, handle, hue := "Kim", "", "ferney", 250
 	access := []events.Access{{Open: true}, {}, {Name: "Mira]\n[you", Platform: "Carrier", Chat: "89ababcd", Open: true}, {Name: "Mira", Platform: "Carrier", Blocked: true}, {Name: "Mira", Platform: "Carrier"}}
-	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}, {Handle: &handle}, {Handle: &none, OldHandle: "ferney", Stale: true}, {From: "Ferney", To: "Voltaire", Stale: true}}
+	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}, {Handle: &handle}, {Handle: &none, OldHandle: "ferney", Stale: true}, {From: "Ferney", To: "Voltaire", Stale: true},
+		{Restored: 1, About: events.ChangedPartly, Edits: []events.Edit{{Was: "Dry.", Now: "Dry\nwit."}, {Was: "Old."}, {Now: "New."}}, UserName: &calls, OldUserName: "Wren"}, {Hue: &events.Recoloured{To: &hue}}, {Hue: &events.Recoloured{From: &hue}}}
+	profiles := []events.Profile{{Name: &events.Edit{Now: "Kim"}, TimeZone: &events.Edit{Now: "Asia/Tokyo"}}, {Name: &events.Edit{Was: "Kim", Now: "Wren"}}, {Name: &events.Edit{Was: "Kim"}}, {TimeZone: &events.Edit{Was: "Asia/Tokyo", Now: "Europe/Berlin"}}}
+	been := []Version{{Number: 3, When: "now", BySelf: true, Restored: 1}, {Number: 2, When: "now", Since: changed[5]}, {Number: 1, When: "now", Since: changed[0], Began: "Dry."}}
+	face := &events.File{ID: uuid.New(), Name: "avatar.jpg", Type: "image/jpeg", Size: 900, Width: 640, Height: 640, Copy: "image/jpeg"}
+	avatar := []events.Avatar{{Version: 2, File: face}, {Version: 3, RestoredFrom: 1, File: &events.File{Type: "image/jpeg"}}, {OfUser: true, Version: 1, File: face}, {OfUser: true, Version: 2}, {OfUser: true, Version: 3, RestoredFrom: 1, File: face}}
+	avatars := []Avatars{{Path: "/a", Reason: "no"}, {
+		One: AvatarVersion{Version: 3, From: 1, BySelf: true}, All: []AvatarVersion{{Version: 3, From: 1}, {Version: 1, BySelf: true}}, Path: "/b\nc", Reason: "no",
+		Bots: []AvatarBot{{Platform: "Telegram", Has: true}, {Platform: "Feishu", Has: true, Reviewed: true}, {Platform: "Lark", Refused: true}, {Platform: "Carrier", Refused: true, Detail: "too\nlarge"}, {Platform: "Pigeon"}},
+	}, {OfUser: true, Path: "/a", Reason: "no"}}
 	forwards := []events.Forward{{About: events.ForwardClosed, Names: []string{"app"}}, {About: events.ForwardPublic, Names: []string{"app"}}, {About: events.ForwardPrivate, Names: []string{"app"}}, {About: events.ForwardsEnded, Names: []string{"app", "notes"}, Space: "Laptop"}}
 	app := forward.Forward{Name: "app", To: space.ForwardTo{Port: 3000}, Link: "https://app.links.example/"}
 	site := forward.Forward{Name: "site", To: space.ForwardTo{Path: "/home/a/site"}, Public: true}
@@ -142,7 +152,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
 		w.Skills, w.News = ways, news[i%len(news)]
 		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
+		w.Avatar, w.Avatars = avatar[i%len(avatar)], avatars[i%len(avatars)]
 		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
+		w.Profile, w.Versions = profiles[i%len(profiles)], been[i%len(been):]
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
 		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}, {Name: "Heron", Account: &im.Account{Name: "Ferney", Peer: &im.Person{ID: "7"}}}}
 		if i > 1 {
@@ -172,7 +184,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Others: many.People, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Private: &rooms.PrivateChat{Person: uuid.New(), PlatformName: "Feishu"}},
 			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Private: &rooms.PrivateChat{PlatformName: "Carrier", Handle: "@mira"}},
-			{Language: l, Name: "Ferney", User: "Kim", Outside: true},
+			{Language: l, Name: "Ferney", User: "Kim", Outside: true, UserFullName: "Kim Lee"},
+			{Language: l, Name: "Ferney", InRoom: true, UserFullName: "Kim Lee", HomeZone: "Asia/Tokyo"},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
 			{Language: l, Name: "Ferney", Spaces: []spacetools.Place{yours}, Coders: true},
@@ -181,7 +194,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -350,6 +363,24 @@ func TestARequestTellsTheContextInOrder(t *testing.T) {
 	}
 	if req.Messages[1].Text != "" || req.History != 4 {
 		t.Errorf("text %q, history %d", req.Messages[1].Text, req.History)
+	}
+}
+
+// An avatar that the user changed goes with the words on it, and counts as a picture.
+func TestAnAvatarIsShown(t *testing.T) {
+	t.Parallel()
+	face := events.File{ID: uuid.New(), Type: "image/jpeg", Width: 640, Height: 640, Copy: "image/jpeg", CopySize: 90_000}
+	items := []timeline.Entry{heard(t, events.KindAvatar, events.Avatar{Version: 2, File: &face})}
+	for blind, words := range map[bool]string{false: "This is it now.", true: "You cannot see it."} {
+		v := Voice{Language: "en", Blind: blind}
+		req, err := v.Request(timeline.Context{}, items, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := v.Pictures(items)
+		if m := req.Messages[0]; !strings.Contains(m.Text, words) || len(m.Pictures) != n || (n == 1) == blind {
+			t.Errorf("blind %v: %q with %d pictures, of %d", blind, m.Text, len(m.Pictures), n)
+		}
 	}
 }
 
