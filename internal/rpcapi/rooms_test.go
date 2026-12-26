@@ -130,7 +130,7 @@ func TestAPageHasRooms(t *testing.T) {
 	if _, err := places.Rename(ctx, connect.NewRequest(&letterativ1.RenameRequest{RoomId: id, Topic: strings.Repeat("x", 81)})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("a long name: %v", err)
 	}
-	if _, err := places.Remove(ctx, connect.NewRequest(&letterativ1.RemoveRequest{RoomId: id, AgentId: bea})); err != nil {
+	if _, err := places.Remove(ctx, connect.NewRequest(&letterativ1.RemoveRequest{RoomId: id, MemberId: bea})); err != nil {
 		t.Fatal(err)
 	}
 	see("who is out", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {

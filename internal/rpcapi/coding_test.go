@@ -29,7 +29,7 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	}
 	exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, 'Laptop', 'ssh', '{}', '', $2)", machine, start)
 	exec("INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'user', 'Kim', $2)", user, start)
-	exec("INSERT INTO conversations (id, topic, created_at) VALUES ($1, 'The door', $2)", room, start)
+	exec("INSERT INTO conversations (id, topic, created_at, space_id, space_name, directory) VALUES ($1, 'The door', $2, $3, 'Laptop', '/work')", room, start, machine)
 	exec("INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at) VALUES ($1, 'claude', $2, 'Old name', '/work', 'm', '', 'open', 'en', $3)", agent, machine, start)
 	exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (gen_random_uuid(), $1, $2, $3)", room, user, start)
 	exec("INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES ($1, $2, $3, $4)", member, room, agent, start)
@@ -186,7 +186,6 @@ func TestAPageHasCodingAgents(t *testing.T) {
 		"no such step":      {connect.CodeNotFound, second(coding.GetStep(ctx, connect.NewRequest(&letterativ1.GetStepRequest{Id: 1 << 40})))},
 		"an agent invited":  {connect.CodeFailedPrecondition, second(places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: uuid.NewString()})))},
 		"a second agent":    {connect.CodeFailedPrecondition, second(places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: bob})))},
-		"it is taken out":   {connect.CodeInvalidArgument, second(places.Remove(ctx, connect.NewRequest(&letterativ1.RemoveRequest{RoomId: room, AgentId: agent})))},
 		"said to nobody":    {connect.CodeFailedPrecondition, second(talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Bob?", To: []string{bob}})))},
 	}
 	for name, f := range failures {

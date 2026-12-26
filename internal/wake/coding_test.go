@@ -220,7 +220,7 @@ func TestAnAgentInvitesACodingAgent(t *testing.T) {
 				if got := toolsOf(first); !strings.Contains(toolNames(first), "invite") || !strings.Contains(got, "Bring another agent or a coding agent into this room.") || !strings.Contains(got, "Not here now: Bea. Or “Codex”") {
 					t.Errorf("she could do %s", got)
 				}
-				for _, want := range []string{name + " is in the room now, and has nothing to do yet.", "a coding agent is in this room, and stays. Beside it no other agent can come"} {
+				for _, want := range []string{name + " is in the room now, and has nothing to do yet.", "a coding agent is in this room. Beside it no other agent can come"} {
 					if !strings.Contains(told, want) {
 						t.Errorf("she is told %s\nand not %s", told, want)
 					}

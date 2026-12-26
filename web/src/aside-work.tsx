@@ -27,7 +27,7 @@ import { isGone, readAgain, saidWhy, Sight, type StepPlace, useWorkplace } from 
 import { m } from "@/paraglide/messages"
 import { Path } from "@/quoted"
 import { Rows } from "@/rows"
-import type { CodingAgent } from "@rpc/letterati/v1/coding_agents_pb"
+import type { Room } from "@rpc/letterati/v1/rooms_pb"
 import type { ReadFileResponse } from "@rpc/letterati/v1/workplace_pb"
 import { Button } from "@/ui/button"
 import {
@@ -41,9 +41,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 
 type Place = NonNullable<ReturnType<typeof useWorkplace>["data"]>
 
-/** Where the coding agent of a room works, as far as it can be seen. */
+/** Where a room works, as far as it can be seen. */
 interface At {
   room: string
+  /** Of its coding agent; empty without one. */
   name: string
   space: string
   /** The directory of the room, as it is known there. */
@@ -62,8 +63,8 @@ interface At {
 /** Asks where that is, and which of its trees is looked at: the one that was
  * chosen, or else the one it worked in last when the pane was opened. What one is
  * reading does not change by itself. */
-export function useWork(room: string, coding: CodingAgent | undefined, shown: boolean): At {
-  const { data, error, isFetching } = useWorkplace(room, shown && !!coding)
+export function useWork({ id: room, codingAgent: coding, place: at }: Room, shown: boolean): At {
+  const { data, error, isFetching } = useWorkplace(room, shown && (!!coding || !!at?.spaceId))
   const { tree: chosen } = useView(room)
   const [place, setPlace] = useState<Place>()
   const [first, setFirst] = useState<string>()
@@ -76,8 +77,8 @@ export function useWork(room: string, coding: CodingAgent | undefined, shown: bo
   return {
     room,
     name: coding ? personOf(coding).name : "",
-    space: coding?.spaceName ?? "",
-    directory: coding?.directory ?? "",
+    space: at?.spaceName ?? "",
+    directory: at?.directory ?? "",
     place: now,
     tree: there(chosen) ?? there(first) ?? there(now?.recent) ?? now?.trees[0]?.path,
     open,

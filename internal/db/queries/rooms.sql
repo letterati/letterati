@@ -24,6 +24,19 @@ UPDATE members SET left_at = @now::timestamptz, problem = NULL WHERE id = @id;
 -- name: SetRecipient :exec
 UPDATE conversations SET recipient_id = @recipient_id::uuid WHERE id = @id;
 
+-- name: PlaceRoom :execrows
+-- Once: none when the room has a place in a Space that is still there, or when the
+-- Space is gone.
+UPDATE conversations c SET space_id = s.id, space_name = s.name, directory = @directory
+FROM spaces s WHERE c.id = @id AND c.space_id IS NULL AND s.id = @space_id::uuid;
+
+-- name: PlacesOfRooms :many
+-- Where some rooms work, those that have a place. space_id is that of no Space any
+-- more once it was deleted.
+SELECT c.id, c.space_id, COALESCE(s.name, c.space_name)::text AS space_name, c.directory
+FROM conversations c LEFT JOIN spaces s ON s.id = c.space_id
+WHERE c.id = ANY(@ids::uuid[]) AND c.directory <> '';
+
 -- name: SetTopic :exec
 UPDATE conversations SET topic = @topic WHERE id = @id;
 
@@ -80,19 +93,19 @@ SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id JOIN persons 
 WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'message' AND p.kind = 'user' AND NOT e.payload ? 'to';
 
 -- name: CountAgentsWords :one
--- How much agents have said in a room since the user last did, or nudged one of
--- them, or since somebody from outside last said something, up to an event:
+-- How much agents have said in a room since the user last did, nudged one of them or
+-- took one out, or since somebody from outside last said something, up to an event:
 -- messages, where several that one said at once are one, what an agent told
 -- itself from its main conversation, and turns of a coding agent that ended
 -- without a word. And whether one is there.
-SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = @conversation_id AND c.coding_agent_id IS NOT NULL) AS coding
+SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = @conversation_id AND c.coding_agent_id IS NOT NULL AND c.left_at IS NULL) AS coding
 FROM events e
 WHERE e.conversation_id = @conversation_id AND e.id <= @upto
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
   AND NOT e.payload ? 'continues'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE u.conversation_id = @conversation_id AND u.kind IN ('message', 'nudge') AND p.kind IN ('user', 'external')
+    WHERE u.conversation_id = @conversation_id AND u.kind IN ('message', 'nudge', 'removed') AND p.kind IN ('user', 'external')
   ), 0);
 
 -- name: CountOpened :one

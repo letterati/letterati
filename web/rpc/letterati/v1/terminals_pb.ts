@@ -22,7 +22,7 @@ export const file_letterati_v1_terminals: GenFile = /*@__PURE__*/
  */
 export type TerminalPlace = Message<"letterati.v1.TerminalPlace"> & {
   /**
-   * A room with a coding agent. They are where that one works.
+   * A room that has a place. They are there, with a coding agent in the room or without.
    *
    * @generated from field: string room_id = 1;
    */

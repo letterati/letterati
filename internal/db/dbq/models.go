@@ -156,6 +156,9 @@ type Conversation struct {
 	Topic       string
 	ArchivedAt  *time.Time
 	RecipientID *uuid.UUID
+	SpaceID     *uuid.UUID
+	SpaceName   string
+	Directory   string
 }
 
 type Delivery struct {

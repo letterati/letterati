@@ -50,7 +50,7 @@ export const nameOf = (vendor: CodingVendor) =>
   Object.values(vendors).find((v) => v.vendor === vendor)!.id
 
 /** The one in a room, by the id its words have. */
-export const personOf = ({ id, vendor }: CodingAgent): Person => ({
+export const personOf = ({ id, vendor }: Pick<CodingAgent, "id" | "vendor">): Person => ({
   ...vendors[nameOf(vendor)]!,
   id,
 })
@@ -202,7 +202,11 @@ export const useStandings = (spaceId: string, enabled: boolean) =>
 
 /** How the one in a room stands where it works. An agent's own Space is not
  * looked into for a page: of one there, it is told how it stood when it came. */
-export function useStanding(roomId: string, coding: CodingAgent, enabled: boolean) {
+export function useStanding(
+  roomId: string,
+  coding: Pick<CodingAgent, "own" | "spaceId" | "vendor">,
+  enabled: boolean,
+) {
   const { own, spaceId, vendor } = coding
   const inOwn = useQuery({
     queryKey: ["coding", "standings", "room", roomId],
@@ -234,7 +238,8 @@ export const useDirectory = (spaceId: string, path: string, enabled: boolean) =>
 export const isMissing = (error: unknown) =>
   !!error && ConnectError.from(error).code === Code.NotFound
 
-/** Where one is to work, and with what. */
+/** Where one is to work, and with what. There is no Space and no directory where the
+ * room says that. */
 export interface Work {
   spaceId: string
   directory: string
@@ -243,7 +248,8 @@ export interface Work {
 }
 
 /** The core wants a whole path, and says what is not there. */
-const wholly = async <T extends Work>(work: T): Promise<T> => {
+export const wholly = async <T extends Work>(work: T): Promise<T> => {
+  if (!work.spaceId) return work
   const { path } = await queries.fetchQuery(listing(work.spaceId, work.directory))
   return { ...work, directory: path }
 }

@@ -57,9 +57,10 @@ type Agent struct {
 	m  *Manager
 	id uuid.UUID
 	// user looks at everything, and own is what no agent runs: the user, or the
-	// core in the Space that the agent id has to itself, or a coding agent.
-	user, own bool
-	coding    uuid.UUID
+	// core in the Space that the agent id has to itself, or a coding agent, or the
+	// user where a room works.
+	user, own    bool
+	coding, room uuid.UUID
 	// quiet does nothing that counts as a use of the Space.
 	quiet bool
 }
@@ -89,9 +90,15 @@ func (m *Manager) ForUser() Agent { return Agent{m: m, own: true} }
 // ForCoding is what a coding agent does, and the core for it. It is as ForUser,
 // but in the one Space where it works, and only for as long as it may work there:
 // one that an agent put into its own Space may there, while that agent is in its
-// room. Otherwise there is no such Space (ErrNotFound). What a page shows of where
-// it works goes the same way, and only through what reads a Project.
+// room. Otherwise there is no such Space (ErrNotFound).
 func (m *Manager) ForCoding(id uuid.UUID) Agent { return Agent{m: m, own: true, coding: id} }
+
+// ForRoom is what the user does and sees where a room works, with a coding agent there
+// or without: their terminals, and what a page shows, which goes only through what reads
+// a Project. It is as ForUser, but in that one Space, and otherwise there is none
+// (ErrNotFound). In one that an agent has to itself it is only for as long as a coding
+// agent of the room could work there.
+func (m *Manager) ForRoom(id uuid.UUID) Agent { return Agent{m: m, own: true, room: id} }
 
 // ForOwn is what the core looks for in a Space that an agent has to itself, when
 // the agent wants a coding agent there. It is as ForUser, so that the agent does
@@ -206,12 +213,15 @@ func (a Agent) check(ctx context.Context, space uuid.UUID, process string) error
 // is for.
 func (a Agent) mayOwn(ctx context.Context, q *dbq.Queries, space uuid.UUID) error {
 	var may bool
+	var shut string
 	var err error
 	switch {
 	case a.user:
 		return nil // everywhere
+	case a.room != uuid.Nil:
+		shut, err = q.MayWorkForRoom(ctx, dbq.MayWorkForRoomParams{ID: a.room, SpaceID: space})
+		may = shut == ""
 	case a.coding != uuid.Nil:
-		var shut string
 		shut, err = q.MayCodeIn(ctx, dbq.MayCodeInParams{ID: a.coding, SpaceID: space})
 		may = shut == ""
 	case a.id != uuid.Nil:

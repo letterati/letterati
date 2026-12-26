@@ -253,6 +253,15 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 	if a.mem.Turn == h.Turn {
 		a.mem.Turn, a.mem.Begun, a.mem.Owed = "", false, nil
 	}
+	stands, err := a.q.GetCodingAgent(ctx, a.id)
+	if err != nil {
+		return err
+	}
+	if stands.Shut == ProblemRemoved {
+		// It ended when it was taken out, whatever it came to since. Nobody says
+		// anything in a room they are not in.
+		h.State, h.Problem, h.Say = driver.Stopped, nil, ""
+	}
 	if a.byUser && h.State == driver.Failed && h.Problem != nil && h.Problem.Kind == driver.ProblemEnded {
 		h.State, h.Problem = driver.Stopped, nil
 	}
@@ -278,10 +287,6 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 	}
 	if err := a.q.MarkHandled(ctx, a.row.MemberID); err != nil {
 		return fmt.Errorf("write down what was dealt with: %w", err)
-	}
-	stands, err := a.q.GetCodingAgent(ctx, a.id)
-	if err != nil {
-		return err
 	}
 	end := rooms.TurnEnd{Conversation: a.row.ConversationID, Member: a.row.MemberID, Request: TurnRequest + id.String(), Text: events.Clean(kept(h.Say)), For: a.mem.For, Now: now}
 	if stands.CodingAgent.StoppingAt != nil {

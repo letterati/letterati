@@ -23,10 +23,12 @@ service CodingAgentService {
   // Sent twice it opens one. It fails with NotFound when there is no such
   // directory, and with FailedPrecondition as LookAround does.
   rpc OpenCodingRoom(OpenCodingRoomRequest) returns (OpenCodingRoomResponse);
-  // InviteCodingAgent brings one into a room that is there, for good. It does
-  // nothing until somebody says something to it. Sent twice it brings one. It
-  // fails as OpenCodingRoom does, and with FailedPrecondition too when the room
-  // cannot take one: it is archived, or has one already, or two agents or more.
+  // InviteCodingAgent brings one into a room that is there. It does nothing until
+  // somebody says something to it. Sent twice it brings one. It fails as
+  // OpenCodingRoom does, with FailedPrecondition too when the room cannot take one:
+  // it is archived, or has one already, or two agents or more, and with
+  // AlreadyExists when the room has another place. SayRequest brings one together
+  // with a message.
   rpc InviteCodingAgent(InviteCodingAgentRequest) returns (InviteCodingAgentResponse);
   // ChangeCodingAgent changes what applies from its next turn on. It fails with
   // InvalidArgument when settings.free would change of one in an agent's own
@@ -153,6 +155,8 @@ message InviteCodingAgentRequest {
   // A UUID the page makes: the id the coding agent has from then on.
   string id = 1;
   string room_id = 2;
+  // Where it works. Both are empty for Room.place, and become that when the room
+  // has none.
   string space_id = 3;
   string directory = 4;
   CodingVendor vendor = 5;
@@ -197,6 +201,15 @@ message CodingAgent {
   // An agent brought it into its own Space. It works while that agent is in the
   // room and has the Space to itself, and the user cannot change settings.free.
   bool own = 13;
+}
+
+// FormerCodingAgent is one that was taken out of a room. What it said and did there
+// can still be read; it never works again.
+message FormerCodingAgent {
+  string id = 1;
+  CodingVendor vendor = 2;
+  // As CodingAgent.revision: what it was at is ended soon after it was taken out.
+  int64 revision = 3;
 }
 
 message CodingProblem {
@@ -260,6 +273,8 @@ message CodingTurn {
   int32 removed = 11;
   // The step it is at, as in a list; not set when it is at none.
   CodingStep at = 12;
+  // Whose it is: the coding agent in the room, or one that was there before.
+  string coding_agent_id = 13;
 }
 
 message ListTurnsRequest {

@@ -135,13 +135,12 @@ func (q *Queries) InsertRoomTerminal(ctx context.Context, arg InsertRoomTerminal
 
 const listEndingTerminals = `-- name: ListEndingTerminals :many
 SELECT t.id FROM terminals t JOIN conversations c ON c.id = t.conversation_id
-WHERE t.space_id = $1 AND (c.archived_at IS NOT NULL OR NOT EXISTS (
-    SELECT FROM members m JOIN coding_agents a ON a.id = m.coding_agent_id
-    WHERE m.conversation_id = c.id AND a.space_id = t.space_id AND coding_shut(a.id) = ''))
+WHERE t.space_id = $1
+  AND (c.archived_at IS NOT NULL OR c.space_id IS DISTINCT FROM t.space_id OR place_shut(c.id) <> '')
 `
 
-// Those of rooms that were archived since, or whose coding agent may not work there
-// any more.
+// Those of rooms that were archived since, or that work elsewhere, or for which nothing
+// may be done there any more.
 func (q *Queries) ListEndingTerminals(ctx context.Context, spaceID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listEndingTerminals, spaceID)
 	if err != nil {

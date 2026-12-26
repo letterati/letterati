@@ -55,6 +55,8 @@ type Result struct {
 	Names []string
 	// Problem is why a coding agent cannot work, by its kind.
 	Problem string
+	// Directory is where the room works, for good.
+	Directory string
 	// Dormant are those a message names who are paused, and see it only once they go
 	// on. Parted are those who do not see it: the user has said goodbye to them, as
 	// to Name when that is so.
@@ -349,7 +351,7 @@ func (c Call) Others(ctx context.Context, q dbq.DBTX) ([]Person, error) {
 // Open opens a room with other agents, whom the first message wakes there. The
 // agent itself and the user are always in it.
 func (c Call) Open(ctx context.Context, tx pgx.Tx, topic string, with []string, text string) (Result, error) {
-	res, there, err := c.open(ctx, tx, topic, text, func(there, others []Person) ([]Person, *Result, error) {
+	res, there, err := c.open(ctx, tx, topic, text, Place{}, func(there, others []Person) ([]Person, *Result, error) {
 		could := names(pick(others, func(p Person) bool { return !p.Dormant }))
 		if c.Coding {
 			could = append(could, slices.Sorted(maps.Values(CodingNames))...)
@@ -401,12 +403,11 @@ func (c Call) Brings(ctx context.Context, q dbq.DBTX, with []string) (vendor str
 	return vendor, alone, err
 }
 
-// OpenCoding opens a room with a coding agent, whom the first message is for.
-// bring makes the coding agent, in the same transaction.
-func (c Call) OpenCoding(ctx context.Context, tx pgx.Tx, topic, vendor, text string, bring func(pgx.Tx) (uuid.UUID, error)) (Result, error) {
-	res, _, err := c.open(ctx, tx, topic, text, func(there, _ []Person) ([]Person, *Result, error) {
-		id, err := bring(tx)
-		return append(there, Person{ID: id, Coding: true}), nil, err
+// OpenCoding opens a room with a coding agent, whom the first message is for, and
+// whose place becomes the room's.
+func (c Call) OpenCoding(ctx context.Context, tx pgx.Tx, topic, vendor, text string, coding Coming) (Result, error) {
+	res, _, err := c.open(ctx, tx, topic, text, coding.Place, func(there, _ []Person) ([]Person, *Result, error) {
+		return append(there, Person{ID: coding.ID, Coding: true}), nil, coding.Make(tx)
 	})
 	if err == nil && !res.Refused {
 		res.Say, res.Name = "room_opened_coding", CodingNames[vendor]
@@ -417,7 +418,7 @@ func (c Call) OpenCoding(ctx context.Context, tx pgx.Tx, topic, vendor, text str
 // open opens a room and says the first message there, which is for everybody the
 // agent brings. who is asked for all who are to be there, last of all that could
 // be against it; it is given the agent and the user, and all other agents.
-func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, who func(there, others []Person) ([]Person, *Result, error)) (Result, []Person, error) {
+func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, at Place, who func(there, others []Person) ([]Person, *Result, error)) (Result, []Person, error) {
 	if err := dbq.New(tx).LockInstallation(ctx); err != nil {
 		return Result{}, nil, err
 	}
@@ -449,6 +450,9 @@ func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, who func(
 	}
 	p, _, err := open(ctx, tx, uuid.New(), topic, there, c.Agent, c.Now)
 	if err != nil {
+		return Result{}, nil, err
+	}
+	if err := p.put(ctx, tx, at); err != nil {
 		return Result{}, nil, err
 	}
 	// In there it is another member than here, and is shown its own words when
@@ -603,9 +607,8 @@ func (c Call) Invite(ctx context.Context, tx pgx.Tx, name string) (Result, error
 	return res, nil
 }
 
-// InviteCoding brings a coding agent into the room the agent is in. bring makes it,
-// in the same transaction.
-func (c Call) InviteCoding(ctx context.Context, tx pgx.Tx, vendor string, bring func(pgx.Tx) (uuid.UUID, error)) (Result, error) {
+// InviteCoding brings a coding agent into the room the agent is in.
+func (c Call) InviteCoding(ctx context.Context, tx pgx.Tx, vendor string, coding Coming) (Result, error) {
 	p, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
 		return Result{}, err
@@ -613,7 +616,11 @@ func (c Call) InviteCoding(ctx context.Context, tx pgx.Tx, vendor string, bring 
 	if no := p.noCoding(); no != "" {
 		return Result{Say: no, Refused: true}, nil
 	}
-	return Result{Say: "invited_coding", Name: CodingNames[vendor]}, p.inviteCoding(ctx, tx, bring, c.Member, c.Now)
+	err = p.inviteCoding(ctx, tx, coding, c.Member, c.Now)
+	if errors.Is(err, ErrPlaced) {
+		return Result{Say: "room_placed", Refused: true, Directory: Plain(p.Directory, maxPlace)}, nil
+	}
+	return Result{Say: "invited_coding", Name: CodingNames[vendor]}, err
 }
 
 // NoCoding is why no coding agent can come into the room the agent is in, as a
