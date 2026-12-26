@@ -256,9 +256,17 @@ type SayRequest struct {
 	// The event of the message that it is a reply to; 0 when it is none. In a room it is
 	// then for whoever said that as well. When there is no such message, it is said all the
 	// same.
-	ReplyTo       int64 `protobuf:"varint,9,opt,name=reply_to,json=replyTo,proto3" json:"reply_to,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ReplyTo int64 `protobuf:"varint,9,opt,name=reply_to,json=replyTo,proto3" json:"reply_to,omitempty"`
+	// Agents that are not in the room and come into it with the message, which is for
+	// them as well: it is said, and they are there, or neither. It fails with
+	// FailedPrecondition when one of them is not awake or the room cannot take them all.
+	JoiningAgentIds []string `protobuf:"bytes,10,rep,name=joining_agent_ids,json=joiningAgentIds,proto3" json:"joining_agent_ids,omitempty"`
+	// The same with a coding agent. room_id is that of the conversation, and may be
+	// empty. It fails as InviteCodingAgent does, but for an archived room, which the
+	// message brings back.
+	JoiningCodingAgent *InviteCodingAgentRequest `protobuf:"bytes,11,opt,name=joining_coding_agent,json=joiningCodingAgent,proto3" json:"joining_coding_agent,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *SayRequest) Reset() {
@@ -352,6 +360,20 @@ func (x *SayRequest) GetReplyTo() int64 {
 		return x.ReplyTo
 	}
 	return 0
+}
+
+func (x *SayRequest) GetJoiningAgentIds() []string {
+	if x != nil {
+		return x.JoiningAgentIds
+	}
+	return nil
+}
+
+func (x *SayRequest) GetJoiningCodingAgent() *InviteCodingAgentRequest {
+	if x != nil {
+		return x.JoiningCodingAgent
+	}
+	return nil
 }
 
 type SayResponse struct {
@@ -1639,13 +1661,13 @@ var File_letterati_v1_conversations_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\n" +
-	" letterati/v1/conversations.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a\x19letterati/v1/models.proto\"T\n" +
+	" letterati/v1/conversations.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/coding_agents.proto\x1a\x19letterati/v1/models.proto\"T\n" +
 	"\x11ListEventsRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x16\n" +
 	"\x06before\x18\x02 \x01(\x03R\x06before\"U\n" +
 	"\x12ListEventsResponse\x12+\n" +
 	"\x06events\x18\x01 \x03(\v2\x13.letterati.v1.EventR\x06events\x12\x12\n" +
-	"\x04more\x18\x02 \x01(\bR\x04more\"\xfe\x01\n" +
+	"\x04more\x18\x02 \x01(\bR\x04more\"\x84\x03\n" +
 	"\n" +
 	"SayRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x0e\n" +
@@ -1656,7 +1678,10 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\bfile_ids\x18\x06 \x03(\tR\afileIds\x12\x15\n" +
 	"\x06to_all\x18\a \x01(\bR\x05toAll\x12)\n" +
 	"\x05quote\x18\b \x01(\v2\x13.letterati.v1.QuoteR\x05quote\x12\x19\n" +
-	"\breply_to\x18\t \x01(\x03R\areplyTo\"\r\n" +
+	"\breply_to\x18\t \x01(\x03R\areplyTo\x12*\n" +
+	"\x11joining_agent_ids\x18\n" +
+	" \x03(\tR\x0fjoiningAgentIds\x12X\n" +
+	"\x14joining_coding_agent\x18\v \x01(\v2&.letterati.v1.InviteCodingAgentRequestR\x12joiningCodingAgent\"\r\n" +
 	"\vSayResponse\"U\n" +
 	"\x0fMarkReadRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x19\n" +
@@ -1777,59 +1802,61 @@ func file_letterati_v1_conversations_proto_rawDescGZIP() []byte {
 var file_letterati_v1_conversations_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_letterati_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_letterati_v1_conversations_proto_goTypes = []any{
-	(Reply_By)(0),                 // 0: letterati.v1.Reply.By
-	(Origin_By)(0),                // 1: letterati.v1.Origin.By
-	(*ListEventsRequest)(nil),     // 2: letterati.v1.ListEventsRequest
-	(*ListEventsResponse)(nil),    // 3: letterati.v1.ListEventsResponse
-	(*SayRequest)(nil),            // 4: letterati.v1.SayRequest
-	(*SayResponse)(nil),           // 5: letterati.v1.SayResponse
-	(*MarkReadRequest)(nil),       // 6: letterati.v1.MarkReadRequest
-	(*MarkReadResponse)(nil),      // 7: letterati.v1.MarkReadResponse
-	(*Quote)(nil),                 // 8: letterati.v1.Quote
-	(*File)(nil),                  // 9: letterati.v1.File
-	(*Heard)(nil),                 // 10: letterati.v1.Heard
-	(*Message)(nil),               // 11: letterati.v1.Message
-	(*Reply)(nil),                 // 12: letterati.v1.Reply
-	(*Origin)(nil),                // 13: letterati.v1.Origin
-	(*NamedFile)(nil),             // 14: letterati.v1.NamedFile
-	(*Pass)(nil),                  // 15: letterati.v1.Pass
-	(*Named)(nil),                 // 16: letterati.v1.Named
-	(*Replaced)(nil),              // 17: letterati.v1.Replaced
-	(*Event)(nil),                 // 18: letterati.v1.Event
-	(*ModelProblem)(nil),          // 19: letterati.v1.ModelProblem
-	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
-	(*Letter)(nil),                // 21: letterati.v1.Letter
+	(Reply_By)(0),                    // 0: letterati.v1.Reply.By
+	(Origin_By)(0),                   // 1: letterati.v1.Origin.By
+	(*ListEventsRequest)(nil),        // 2: letterati.v1.ListEventsRequest
+	(*ListEventsResponse)(nil),       // 3: letterati.v1.ListEventsResponse
+	(*SayRequest)(nil),               // 4: letterati.v1.SayRequest
+	(*SayResponse)(nil),              // 5: letterati.v1.SayResponse
+	(*MarkReadRequest)(nil),          // 6: letterati.v1.MarkReadRequest
+	(*MarkReadResponse)(nil),         // 7: letterati.v1.MarkReadResponse
+	(*Quote)(nil),                    // 8: letterati.v1.Quote
+	(*File)(nil),                     // 9: letterati.v1.File
+	(*Heard)(nil),                    // 10: letterati.v1.Heard
+	(*Message)(nil),                  // 11: letterati.v1.Message
+	(*Reply)(nil),                    // 12: letterati.v1.Reply
+	(*Origin)(nil),                   // 13: letterati.v1.Origin
+	(*NamedFile)(nil),                // 14: letterati.v1.NamedFile
+	(*Pass)(nil),                     // 15: letterati.v1.Pass
+	(*Named)(nil),                    // 16: letterati.v1.Named
+	(*Replaced)(nil),                 // 17: letterati.v1.Replaced
+	(*Event)(nil),                    // 18: letterati.v1.Event
+	(*InviteCodingAgentRequest)(nil), // 19: letterati.v1.InviteCodingAgentRequest
+	(*ModelProblem)(nil),             // 20: letterati.v1.ModelProblem
+	(*timestamppb.Timestamp)(nil),    // 21: google.protobuf.Timestamp
+	(*Letter)(nil),                   // 22: letterati.v1.Letter
 }
 var file_letterati_v1_conversations_proto_depIdxs = []int32{
 	18, // 0: letterati.v1.ListEventsResponse.events:type_name -> letterati.v1.Event
 	8,  // 1: letterati.v1.SayRequest.quote:type_name -> letterati.v1.Quote
-	9,  // 2: letterati.v1.Message.files:type_name -> letterati.v1.File
-	14, // 3: letterati.v1.Message.named:type_name -> letterati.v1.NamedFile
-	8,  // 4: letterati.v1.Message.quote:type_name -> letterati.v1.Quote
-	13, // 5: letterati.v1.Message.forwarded_from:type_name -> letterati.v1.Origin
-	12, // 6: letterati.v1.Message.reply_to:type_name -> letterati.v1.Reply
-	0,  // 7: letterati.v1.Reply.by:type_name -> letterati.v1.Reply.By
-	13, // 8: letterati.v1.Reply.forwarded_from:type_name -> letterati.v1.Origin
-	1,  // 9: letterati.v1.Origin.by:type_name -> letterati.v1.Origin.By
-	19, // 10: letterati.v1.Replaced.problem:type_name -> letterati.v1.ModelProblem
-	20, // 11: letterati.v1.Event.at:type_name -> google.protobuf.Timestamp
-	21, // 12: letterati.v1.Event.letter:type_name -> letterati.v1.Letter
-	11, // 13: letterati.v1.Event.message:type_name -> letterati.v1.Message
-	20, // 14: letterati.v1.Event.daily:type_name -> google.protobuf.Timestamp
-	16, // 15: letterati.v1.Event.named:type_name -> letterati.v1.Named
-	17, // 16: letterati.v1.Event.replaced:type_name -> letterati.v1.Replaced
-	15, // 17: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
-	2,  // 18: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
-	4,  // 19: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
-	6,  // 20: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
-	3,  // 21: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
-	5,  // 22: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
-	7,  // 23: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
-	21, // [21:24] is the sub-list for method output_type
-	18, // [18:21] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	19, // 2: letterati.v1.SayRequest.joining_coding_agent:type_name -> letterati.v1.InviteCodingAgentRequest
+	9,  // 3: letterati.v1.Message.files:type_name -> letterati.v1.File
+	14, // 4: letterati.v1.Message.named:type_name -> letterati.v1.NamedFile
+	8,  // 5: letterati.v1.Message.quote:type_name -> letterati.v1.Quote
+	13, // 6: letterati.v1.Message.forwarded_from:type_name -> letterati.v1.Origin
+	12, // 7: letterati.v1.Message.reply_to:type_name -> letterati.v1.Reply
+	0,  // 8: letterati.v1.Reply.by:type_name -> letterati.v1.Reply.By
+	13, // 9: letterati.v1.Reply.forwarded_from:type_name -> letterati.v1.Origin
+	1,  // 10: letterati.v1.Origin.by:type_name -> letterati.v1.Origin.By
+	20, // 11: letterati.v1.Replaced.problem:type_name -> letterati.v1.ModelProblem
+	21, // 12: letterati.v1.Event.at:type_name -> google.protobuf.Timestamp
+	22, // 13: letterati.v1.Event.letter:type_name -> letterati.v1.Letter
+	11, // 14: letterati.v1.Event.message:type_name -> letterati.v1.Message
+	21, // 15: letterati.v1.Event.daily:type_name -> google.protobuf.Timestamp
+	16, // 16: letterati.v1.Event.named:type_name -> letterati.v1.Named
+	17, // 17: letterati.v1.Event.replaced:type_name -> letterati.v1.Replaced
+	15, // 18: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
+	2,  // 19: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
+	4,  // 20: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
+	6,  // 21: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
+	3,  // 22: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
+	5,  // 23: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
+	7,  // 24: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
+	22, // [22:25] is the sub-list for method output_type
+	19, // [19:22] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_conversations_proto_init() }
@@ -1838,6 +1865,7 @@ func file_letterati_v1_conversations_proto_init() {
 		return
 	}
 	file_letterati_v1_agents_proto_init()
+	file_letterati_v1_coding_agents_proto_init()
 	file_letterati_v1_models_proto_init()
 	file_letterati_v1_conversations_proto_msgTypes[16].OneofWrappers = []any{
 		(*Event_Letter)(nil),

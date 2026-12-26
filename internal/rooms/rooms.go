@@ -809,7 +809,7 @@ const (
 
 // CodingNames are what coding agents are called, by their vendor, wherever an
 // agent or one of them reads of them. There is never more than one in a room, and
-// nobody else is called so.
+// nobody else is called so, but for one of the same vendor that was there before.
 var CodingNames = map[string]string{"codex": "Codex", "claude": "Claude Code", "antigravity": "Antigravity", "pi": "Pi"}
 
 // People are the user, whom the one that asks calls by a name of its own, and
@@ -888,6 +888,9 @@ func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, s
 	}
 	out[one] = self
 	for _, m := range there {
+		if _, known := out[m.Who]; !known && m.Kind == kindCoding {
+			out[m.Who] = CodingNames[m.Vendor] // it was taken out since
+		}
 		if m.Kind == kindExternal {
 			// They call themselves what they want, and may want to pass for the user.
 			out[m.Who] = unlike(Plain(m.Called, MaxTopic), slices.Collect(maps.Values(out)))

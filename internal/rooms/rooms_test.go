@@ -773,17 +773,22 @@ func (w *world) coding(text string, with ...string) uuid.UUID {
 	w.t.Helper()
 	room, coding, machine := uuid.New(), uuid.New(), uuid.New()
 	w.exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, $2, 'ssh', '{}', '', $3)", machine, machine.String(), start)
-	bring := func(tx pgx.Tx) (uuid.UUID, error) {
-		_, err := tx.Exec(w.t.Context(), `INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at)
-			VALUES ($1, 'codex', $2, 'Laptop', '/', '', '', 'config', 'en', $3)`, coding, machine, start)
-		return coding, err
-	}
+	bring := w.codex(coding, rooms.Place{Space: machine, Directory: "/"})
 	o := rooms.Opening{ID: room, With: w.of(with...), Text: text, TZ: "Asia/Shanghai"}
 	w.must(w.rooms.OpenCoding(w.t.Context(), o, bring))
 	o.Text = "Not said."
 	w.must(w.rooms.OpenCoding(w.t.Context(), o, bring)) // once
 	w.ids["Codex"] = coding
 	return room
+}
+
+// codex is a coding agent that comes to work somewhere.
+func (w *world) codex(id uuid.UUID, at rooms.Place) rooms.Coming {
+	return rooms.Coming{ID: id, Place: at, Make: func(tx pgx.Tx) error {
+		_, err := tx.Exec(w.t.Context(), `INSERT INTO coding_agents (id, vendor, space_id, space_name, directory, model, effort, permission, language, created_at)
+			VALUES ($1, 'codex', $2, 'Laptop', $3, '', '', 'config', 'en', $4)`, id, at.Space, at.Directory, start)
+		return err
+	}}
 }
 
 // hears is what the coding agent has not taken; what is not for it is in
@@ -854,9 +859,6 @@ func TestARoomWithACodingAgent(t *testing.T) {
 	if n := w.count("SELECT count(*) FROM wakes"); n != 0 {
 		t.Errorf("%d agents wake", n)
 	}
-	if err := w.rooms.Remove(ctx, room, w.ids["Codex"]); !errors.Is(err, rooms.ErrInvalid) {
-		t.Errorf("removed it: %v", err)
-	}
 	if got := w.history("Ada", w.main("Ada"), room.String()[:8], 0); len(got.Page.Lines) != 0 {
 		t.Errorf("an agent read %+v", got)
 	}
@@ -892,14 +894,92 @@ func TestARoomWithACodingAgent(t *testing.T) {
 	w.must(w.rooms.Archive(ctx, room))
 }
 
+// Whoever is named and is not there comes with the message, or neither does. Where the
+// room works is said once.
+func TestWhoIsNamedComesWithTheMessage(t *testing.T) {
+	w := newWorld(t, "Ada", "Bob", "Cy")
+	ctx, room := t.Context(), w.coding("Fix the door.")
+	first := w.listed().Place
+	here, elsewhere := rooms.Place{Space: first.Space, Directory: first.Directory}, rooms.Place{Space: first.Space, Directory: "/srv"}
+	stands := func(what, who string, said int) {
+		t.Helper()
+		var there []string
+		rows, err := w.pool.Query(ctx, `SELECT COALESCE(p.name, c.vendor) FROM members m LEFT JOIN persons p ON p.id = m.person_id LEFT JOIN coding_agents c ON c.id = m.coding_agent_id
+			WHERE m.conversation_id = $1 AND m.left_at IS NULL AND p.kind IS DISTINCT FROM 'user' ORDER BY 1`, room)
+		w.must(err)
+		there, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		w.must(err)
+		w.want(what+" there are", strings.Join(there, " "), who)
+		if n := w.count("SELECT count(*) FROM events WHERE conversation_id = '" + room.String() + "' AND kind = 'message'"); n != said {
+			t.Errorf("%s %d things were said, want %d", what, n, said)
+		}
+	}
+	id := uuid.New()
+	says := func(m rooms.Said) error {
+		m.Conversation, m.Text = room, "Look."
+		if m.ID == uuid.Nil {
+			m.ID = uuid.New()
+		}
+		return pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error { return rooms.Say(ctx, tx, m, w.clock.Now()) })
+	}
+	w.clock.Advance(time.Minute)
+	for name, m := range map[string]rooms.Said{
+		"two agents beside a coding agent": {Joining: w.of("Ada", "Bob")},
+		"somebody unknown":                 {Joining: []uuid.UUID{uuid.New()}},
+		"no file":                          {Joining: w.of("Ada"), Files: []uuid.UUID{uuid.New()}},
+	} {
+		if err := says(m); err == nil {
+			t.Errorf("%s: it was said", name)
+		}
+		stands(name, "codex", 1)
+	}
+	for range 2 { // sent twice it is said once
+		w.must(says(rooms.Said{ID: id, Joining: w.of("Ada")}))
+	}
+	stands("after she is named", "Ada codex", 2)
+	w.want("she", w.wakes(room), "Ada 3s")
+	w.want("the coding agent hears", w.hears(), "Fix the door. (Look.)")
+
+	// With all of them gone the user speaks to nobody, until they name somebody.
+	w.must(w.rooms.Remove(ctx, room, w.ids["Codex"]))
+	w.must(w.rooms.Remove(ctx, room, w.ids["Ada"]))
+	if err := says(rooms.Said{}); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("said to nobody: %v", err)
+	}
+	w.must(w.rooms.Archive(ctx, room))
+	bad := w.codex(uuid.New(), elsewhere)
+	if err := says(rooms.Said{Joining: w.of("Ada"), JoiningCoding: &bad}); !errors.Is(err, rooms.ErrPlaced) {
+		t.Errorf("one that works elsewhere: %v", err)
+	}
+	stands("after that", "", 2)
+	good := w.codex(uuid.New(), here)
+	w.must(says(rooms.Said{Joining: w.of("Ada"), JoiningCoding: &good}))
+	stands("in the end", "Ada codex", 3)
+	if r := w.listed(); r.Place != first || r.Recipient != w.ids["Ada"] {
+		t.Errorf("the room is %+v", r)
+	}
+
+	// Only once its Space is gone can the room work elsewhere.
+	other := uuid.New()
+	w.exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, 'Other', 'ssh', '{}', '', $2)", other, start)
+	if err := w.rooms.SetPlace(ctx, room, rooms.Place{Space: other, Directory: "/"}); !errors.Is(err, rooms.ErrPlaced) {
+		t.Errorf("another place: %v", err)
+	}
+	w.exec("DELETE FROM spaces WHERE id = $1", here.Space)
+	w.must(w.rooms.SetPlace(ctx, room, rooms.Place{Space: other, Directory: "/new"}))
+	if at := w.listed().Place; at.Name != "Other" || at.Directory != "/new" {
+		t.Errorf("it works at %+v", at)
+	}
+}
+
 // Who may meet, and whom the user speaks to without naming anybody.
 func TestAnAgentJoinsACodingAgent(t *testing.T) {
 	w := newWorld(t, "Ada", "Bob")
 	ctx := t.Context()
-	if err := w.rooms.OpenCoding(ctx, rooms.Opening{ID: uuid.New(), Text: "All of you.", With: w.of("Ada", "Bob")}, func(tx pgx.Tx) (uuid.UUID, error) { return uuid.New(), nil }); err == nil {
+	if err := w.rooms.OpenCoding(ctx, rooms.Opening{ID: uuid.New(), Text: "All of you.", With: w.of("Ada", "Bob")}, w.codex(uuid.New(), rooms.Place{})); err == nil {
 		t.Error("a room with two agents and a coding agent")
 	}
-	if err := w.rooms.OpenCoding(ctx, rooms.Opening{ID: uuid.New(), Text: "Hello.", With: []uuid.UUID{uuid.New()}}, nil); !errors.Is(err, rooms.ErrNobody) {
+	if err := w.rooms.OpenCoding(ctx, rooms.Opening{ID: uuid.New(), Text: "Hello.", With: []uuid.UUID{uuid.New()}}, rooms.Coming{}); !errors.Is(err, rooms.ErrNobody) {
 		t.Errorf("opened with nobody: %v", err)
 	}
 

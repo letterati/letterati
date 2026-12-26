@@ -46,6 +46,7 @@ WHERE COALESCE(s.config -> 'container', s.config -> 'kibotos') ->> 'letter' = (@
   AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id <> @agent_id)
   AND NOT EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id)
   AND NOT EXISTS (SELECT FROM coding_agents c WHERE c.space_id = s.id)
+  AND NOT EXISTS (SELECT FROM conversations v WHERE v.space_id = s.id)
 ORDER BY s.created_at
 FOR NO KEY UPDATE;
 
@@ -213,6 +214,9 @@ UPDATE space_processes SET ending = true WHERE space_id = @space_id AND process_
 
 -- name: KeepSpaceName :exec
 -- Before a Space is deleted, for the rooms that stay.
+WITH rooms AS (
+    UPDATE conversations v SET space_name = s.name FROM spaces s WHERE s.id = @id AND v.space_id = s.id
+)
 UPDATE coding_agents c SET space_name = s.name FROM spaces s WHERE s.id = @id AND c.space_id = s.id;
 
 -- name: ProcessOf :one

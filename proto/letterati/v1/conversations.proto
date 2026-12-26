@@ -4,6 +4,7 @@ package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/agents.proto";
+import "letterati/v1/coding_agents.proto";
 import "letterati/v1/models.proto";
 
 // ConversationService is about what is said.
@@ -55,6 +56,14 @@ message SayRequest {
   // then for whoever said that as well. When there is no such message, it is said all the
   // same.
   int64 reply_to = 9;
+  // Agents that are not in the room and come into it with the message, which is for
+  // them as well: it is said, and they are there, or neither. It fails with
+  // FailedPrecondition when one of them is not awake or the room cannot take them all.
+  repeated string joining_agent_ids = 10;
+  // The same with a coding agent. room_id is that of the conversation, and may be
+  // empty. It fails as InviteCodingAgent does, but for an archived room, which the
+  // message brings back.
+  InviteCodingAgentRequest joining_coding_agent = 11;
 }
 
 message SayResponse {}

@@ -173,10 +173,11 @@ func (w *worker) act(ctx context.Context) (time.Time, error) {
 		return w.Clock.Now(), w.finish(ctx, change{}, nil)
 	}
 	if w.row.Shut != "" {
-		// What it did until just now is told still, as far as it was read.
-		// Nothing else can be asked of the machine for it any more.
+		// What it did until just now is told still, as far as it was read, but for
+		// one that was taken out: that says nothing more. Nothing else can be asked of
+		// the machine for it any more.
 		ch := change{}
-		if w.out != nil {
+		if w.out != nil && w.row.Shut != ProblemRemoved {
 			lines, _ := w.out.take()
 			w.heed(&ch, lines)
 		}
@@ -471,15 +472,18 @@ func away(r dbq.GetCodingAgentRow) *driver.Problem {
 	return &driver.Problem{Kind: r.Shut}
 }
 
-// turnDown tells an agent that its Space was taken away before it could begin.
-// What the agent said does not start it any more, should the Space come back;
-// what the user said does, and they see how it stands.
+// turnDown tells an agent that its Space was taken away, or it out of the room, before
+// it could begin. What the agent said does not start it any more, should the Space
+// come back; what the user said does, and they see how it stands.
 func (w *worker) turnDown(ctx context.Context, inbox []dbq.CodingInboxRow) error {
 	var by []uuid.UUID
 	var ids []int64
 	for _, m := range inbox {
-		if isFor(m) && m.Author != nil && *m.Author == w.row.AgentID {
-			by, ids = []uuid.UUID{*m.Event.AuthorID}, append(ids, m.Event.ID)
+		if isFor(m) && m.ByAgent {
+			ids = append(ids, m.Event.ID)
+			if !slices.Contains(by, *m.Event.AuthorID) {
+				by = append(by, *m.Event.AuthorID)
+			}
 		}
 	}
 	if len(by) == 0 {
@@ -496,7 +500,7 @@ func (w *worker) turnDown(ctx context.Context, inbox []dbq.CodingInboxRow) error
 		return w.told(ctx, tx, *away(w.row), by)
 	})
 	if err != nil {
-		return fmt.Errorf("tell that a coding agent has no Space: %w", err)
+		return fmt.Errorf("tell that a coding agent cannot work: %w", err)
 	}
 	w.Bell.Ring()
 	return errRests

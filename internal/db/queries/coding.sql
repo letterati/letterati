@@ -34,10 +34,10 @@ FROM spaces s WHERE s.id = @space_id::uuid;
 -- decides that but the machine. No row comes back without one in the room.
 WITH changed AS (
     UPDATE coding_agents c SET model = @model, effort = @effort, permission = @permission
-    FROM members m WHERE m.coding_agent_id = c.id AND m.conversation_id = @conversation_id AND (NOT c.own OR c.permission = @permission)
+    FROM members m WHERE m.coding_agent_id = c.id AND m.conversation_id = @conversation_id AND m.left_at IS NULL AND (NOT c.own OR c.permission = @permission)
     RETURNING c.id
 )
-SELECT EXISTS (SELECT FROM changed) FROM members m WHERE m.conversation_id = @conversation_id AND m.coding_agent_id IS NOT NULL;
+SELECT EXISTS (SELECT FROM changed) FROM members m WHERE m.conversation_id = @conversation_id AND m.coding_agent_id IS NOT NULL AND m.left_at IS NULL;
 
 -- name: AskInstead :exec
 -- One in an agent's own Space whose program cannot be let free there any more.
@@ -60,7 +60,7 @@ SELECT EXISTS (SELECT FROM deliveries d JOIN members m ON m.id = d.member_id WHE
 -- How the program of the one in a room stood in an agent's own Space when it came,
 -- and that Space; none for every other.
 SELECT standing, space_id FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id
-WHERE m.conversation_id = @conversation_id AND c.own;
+WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL AND c.own;
 
 -- name: ListCodingDue :many
 -- Those whose process has to be looked after, or that something is said to and
@@ -75,13 +75,14 @@ WHERE c.process_id <> '' OR (c.problem IS NULL AND v.archived_at IS NULL AND EXI
         OR EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id WHERE a.id = e.author_id AND a.left_at IS NULL))));
 
 -- name: GetCodingAgent :one
--- With the room it is in, why it cannot work there, if it cannot, whether it has the
--- connectors of its account there, and the agent that is there with it, or the UUID
--- that is all zeros.
+-- With the room it is in or was, why it cannot work there, if it cannot, whether it
+-- has the connectors of its account there, and the agent that is there with it, or the
+-- UUID that is all zeros. Beside one that was taken out there may be several, and of
+-- these it is the first.
 SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
-        WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
+        WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL ORDER BY o.joined_at, o.id LIMIT 1), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
@@ -89,9 +90,11 @@ WHERE c.id = @id;
 
 -- name: CodingInbox :many
 -- What was said that it has not taken, and by whom. Only what wakes is for it;
--- the rest it is given along with that. shared means that an agent said it, or
--- was told too: then the user and the coding agent were not alone.
+-- the rest it is given along with that. by_agent means that an agent said it, and
+-- shared that one did or was told too: then the user and the coding agent were not
+-- alone.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, d.wakes,
+    EXISTS (SELECT FROM agents g WHERE g.person_id = m.person_id) AS by_agent,
     EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id
         WHERE a.id = e.author_id OR a.id IN (SELECT o.member_id FROM deliveries o WHERE o.event_id = e.id)) AS shared
 FROM deliveries d JOIN events e ON e.id = d.event_id LEFT JOIN members m ON m.id = e.author_id
@@ -189,15 +192,27 @@ UPDATE coding_agents SET revision = nextval('coding_revision') WHERE id = @id;
 SELECT id, state, reason FROM coding_requests WHERE id = ANY(@ids::uuid[]) AND state <> 'waiting' ORDER BY answered_at, id;
 
 -- name: RecentDirectories :many
--- Those an agent chose in its own Space are not for the user to see.
-SELECT directory FROM coding_agents WHERE space_id = @space_id::uuid AND NOT own GROUP BY directory ORDER BY max(created_at) DESC LIMIT 20;
+-- Those of coding agents, and of rooms where none has been. Those an agent chose in
+-- its own Space are not for the user to see.
+SELECT directory FROM (
+    SELECT c.directory, c.created_at FROM coding_agents c WHERE c.space_id = @space_id::uuid AND NOT c.own
+    UNION ALL
+    SELECT v.directory, v.created_at FROM conversations v
+    WHERE v.space_id = @space_id::uuid AND NOT EXISTS (SELECT FROM members m WHERE m.conversation_id = v.id AND m.coding_agent_id IS NOT NULL)
+) d GROUP BY directory ORDER BY max(created_at) DESC LIMIT 20;
 
 -- name: CodingAgentsIn :many
--- The coding agents in some conversations, for whoever watches those.
+-- The coding agents in some conversations, for whoever watches those: one at most in
+-- each. Those that were taken out are not among them.
 SELECT sqlc.embed(c), m.conversation_id, COALESCE(s.name, c.space_name)::text AS space,
     coding_shut(c.id) AS shut
 FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id LEFT JOIN spaces s ON s.id = c.space_id
-WHERE m.conversation_id = ANY(@ids::uuid[]);
+WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NULL;
+
+-- name: FormerCodingAgents :many
+-- Those that were taken out of some conversations, in the order they came.
+SELECT m.conversation_id, c.id, c.vendor, c.revision FROM members m JOIN coding_agents c ON c.id = m.coding_agent_id
+WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NOT NULL ORDER BY m.joined_at, m.id;
 
 -- name: WaitingRequests :many
 -- With the step each is in its turn, or 0.

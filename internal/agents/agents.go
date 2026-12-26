@@ -402,7 +402,7 @@ type Said = rooms.Said
 // that failed tries again with it.
 func (s *Store) Say(ctx context.Context, m Said) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return rooms.Say(ctx, tx, m, s.clock.Now()) })
-	if errors.Is(err, ErrNobody) || errors.Is(err, ErrInvalid) || errors.Is(err, rooms.ErrFiles) {
+	if errors.Is(err, ErrNobody) || errors.Is(err, ErrInvalid) || errors.Is(err, rooms.ErrFiles) || errors.Is(err, rooms.ErrPlaced) {
 		return err
 	}
 	if err != nil {

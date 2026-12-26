@@ -87,7 +87,7 @@ func (q *Queries) CurrentNotes(ctx context.Context, agentID uuid.UUID) ([]Curren
 }
 
 const findPrivate = `-- name: FindPrivate :many
-SELECT v.id, v.created_at, v.topic, v.archived_at, v.recipient_id, c.agent_id, c.person_id, m.id AS member_id, (c.access = 'allowed' OR c.access = '' AND a.private_open)::boolean AS open, c.access
+SELECT v.id, v.created_at, v.topic, v.archived_at, v.recipient_id, v.space_id, v.space_name, v.directory, c.agent_id, c.person_id, m.id AS member_id, (c.access = 'allowed' OR c.access = '' AND a.private_open)::boolean AS open, c.access
 FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id
 JOIN agents a ON a.person_id = c.agent_id
@@ -129,6 +129,9 @@ func (q *Queries) FindPrivate(ctx context.Context, arg FindPrivateParams) ([]Fin
 			&i.Conversation.Topic,
 			&i.Conversation.ArchivedAt,
 			&i.Conversation.RecipientID,
+			&i.Conversation.SpaceID,
+			&i.Conversation.SpaceName,
+			&i.Conversation.Directory,
 			&i.AgentID,
 			&i.PersonID,
 			&i.MemberID,

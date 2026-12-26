@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/coding_agents.proto.
  */
 export const file_letterati_v1_coding_agents: GenFile = /*@__PURE__*/
-  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29kaW5nX2FnZW50cy5wcm90bxIMbGV0dGVyYXRpLnYxIj0KDkNvZGluZ1NldHRpbmdzEg0KBW1vZGVsGAEgASgJEg4KBmVmZm9ydBgCIAEoCRIMCgRmcmVlGAMgASgIIkoKC0NvZGluZ01vZGVsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHZWZmb3J0cxgDIAMoCRIQCghwcm92aWRlchgEIAEoCSKSAgoOQ29kaW5nU3RhbmRpbmcSKgoGdmVuZG9yGAEgASgOMhoubGV0dGVyYXRpLnYxLkNvZGluZ1ZlbmRvchIRCglpbnN0YWxsZWQYAiABKAgSDwoHdmVyc2lvbhgDIAEoCRIRCglzaWduZWRfaW4YBCABKAgSKQoGbW9kZWxzGAUgAygLMhkubGV0dGVyYXRpLnYxLkNvZGluZ01vZGVsEg0KBW1vZGVsGAYgASgJEg4KBmVmZm9ydBgHIAEoCRIQCghub3RfZnJlZRgIIAEoCRIXCg9pbnN0YWxsX2NvbW1hbmQYCSABKAkSFwoPc2lnbl9pbl9jb21tYW5kGAogASgJEg8KB2ZhaWx1cmUYCyABKAkiRQoRTG9va0Fyb3VuZFJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSDwoHcm9vbV9pZBgDIAEoCRINCgVhZ2FpbhgCIAEoCCJVChJMb29rQXJvdW5kUmVzcG9uc2USLwoJc3RhbmRpbmdzGAEgAygLMhwubGV0dGVyYXRpLnYxLkNvZGluZ1N0YW5kaW5nEg4KBnJlY2VudBgCIAMoCSI4ChZMaXN0RGlyZWN0b3JpZXNSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJEgwKBHBhdGgYAiABKAkiWAoXTGlzdERpcmVjdG9yaWVzUmVzcG9uc2USDAoEcGF0aBgBIAEoCRINCgVuYW1lcxgCIAMoCRIMCgRtb3JlGAMgASgIEhIKCnJlcG9zaXRvcnkYBCABKAgi+wEKFU9wZW5Db2RpbmdSb29tUmVxdWVzdBIKCgJpZBgBIAEoCRIQCghzcGFjZV9pZBgCIAEoCRIRCglkaXJlY3RvcnkYAyABKAkSKgoGdmVuZG9yGAQgASgOMhoubGV0dGVyYXRpLnYxLkNvZGluZ1ZlbmRvchIuCghzZXR0aW5ncxgFIAEoCzIcLmxldHRlcmF0aS52MS5Db2RpbmdTZXR0aW5ncxIMCgR0ZXh0GAYgASgJEhEKCXRpbWVfem9uZRgHIAEoCRIQCghsYW5ndWFnZRgIIAEoCRIQCghhZ2VudF9pZBgJIAEoCRIQCghmaWxlX2lkcxgKIAMoCSIYChZPcGVuQ29kaW5nUm9vbVJlc3BvbnNlIsoBChhJbnZpdGVDb2RpbmdBZ2VudFJlcXVlc3QSCgoCaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCRIQCghzcGFjZV9pZBgDIAEoCRIRCglkaXJlY3RvcnkYBCABKAkSKgoGdmVuZG9yGAUgASgOMhoubGV0dGVyYXRpLnYxLkNvZGluZ1ZlbmRvchIuCghzZXR0aW5ncxgGIAEoCzIcLmxldHRlcmF0aS52MS5Db2RpbmdTZXR0aW5ncxIQCghsYW5ndWFnZRgHIAEoCSIbChlJbnZpdGVDb2RpbmdBZ2VudFJlc3BvbnNlIlsKGENoYW5nZUNvZGluZ0FnZW50UmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEi4KCHNldHRpbmdzGAIgASgLMhwubGV0dGVyYXRpLnYxLkNvZGluZ1NldHRpbmdzIhsKGUNoYW5nZUNvZGluZ0FnZW50UmVzcG9uc2Ui8gIKC0NvZGluZ0FnZW50EgoKAmlkGAEgASgJEioKBnZlbmRvchgCIAEoDjIaLmxldHRlcmF0aS52MS5Db2RpbmdWZW5kb3ISEAoIc3BhY2VfaWQYAyABKAkSEgoKc3BhY2VfbmFtZRgEIAEoCRIRCglkaXJlY3RvcnkYBSABKAkSLgoIc2V0dGluZ3MYBiABKAsyHC5sZXR0ZXJhdGkudjEuQ29kaW5nU2V0dGluZ3MSJgoEdHVybhgHIAEoCzIYLmxldHRlcmF0aS52MS5Db2RpbmdUdXJuEi0KCHJlcXVlc3RzGAggAygLMhsubGV0dGVyYXRpLnYxLkNvZGluZ1JlcXVlc3QSEAoIc3RvcHBpbmcYCSABKAgSLAoHcHJvYmxlbRgKIAEoCzIbLmxldHRlcmF0aS52MS5Db2RpbmdQcm9ibGVtEhAKCHJldmlzaW9uGAsgASgDEgwKBGF3YXkYDCABKAgSCwoDb3duGA0gASgIIr4CCg1Db2RpbmdQcm9ibGVtEi4KBGtpbmQYASABKA4yIC5sZXR0ZXJhdGkudjEuQ29kaW5nUHJvYmxlbS5LaW5kEg4KBmRldGFpbBgCIAEoCSLsAQoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASEwoPS0lORF9TSUdORURfT1VUEAESEAoMS0lORF9NSVNTSU5HEAISDgoKS0lORF9MSU1JVBADEg4KCktJTkRfTU9ERUwQBBINCglLSU5EX0JVU1kQBRISCg5LSU5EX0RJUkVDVE9SWRAGEhEKDUtJTkRfTk9UX0ZSRUUQBxIOCgpLSU5EX0VOREVEEAgSEgoOS0lORF9FWENMVVNJVkUQCRIOCgpLSU5EX09USEVSEAoSDQoJS0lORF9MRUZUEAsSDgoKS0lORF9UQUtFThAMIvcCCgpDb2RpbmdUdXJuEgoKAmlkGAEgASgJEigKBXN0YXRlGAIgASgOMhkubGV0dGVyYXRpLnYxLkNvZGluZ1N0YXRlEi4KCHNldHRpbmdzGAMgASgLMhwubGV0dGVyYXRpLnYxLkNvZGluZ1NldHRpbmdzEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCgdwcm9ibGVtGAYgASgLMhsubGV0dGVyYXRpLnYxLkNvZGluZ1Byb2JsZW0SEwoLYWZ0ZXJfZXZlbnQYByABKAMSDQoFc3RlcHMYCCABKAUSDQoFZmlsZXMYCSABKAUSDQoFYWRkZWQYCiABKAUSDwoHcmVtb3ZlZBgLIAEoBRIkCgJhdBgMIAEoCzIYLmxldHRlcmF0aS52MS5Db2RpbmdTdGVwIjMKEExpc3RUdXJuc1JlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAkiSgoRTGlzdFR1cm5zUmVzcG9uc2USJwoFdHVybnMYASADKAsyGC5sZXR0ZXJhdGkudjEuQ29kaW5nVHVybhIMCgRtb3JlGAIgASgIIjsKEExpc3RTdGVwc1JlcXVlc3QSDwoHdHVybl9pZBgBIAEoCRIWCg5hZnRlcl9yZXZpc2lvbhgCIAEoAyJOChFMaXN0U3RlcHNSZXNwb25zZRInCgVzdGVwcxgBIAMoCzIYLmxldHRlcmF0aS52MS5Db2RpbmdTdGVwEhAKCHJldmlzaW9uGAIgASgDIhwKDkdldFN0ZXBSZXF1ZXN0EgoKAmlkGAEgASgDIjkKD0dldFN0ZXBSZXNwb25zZRImCgRzdGVwGAEgASgLMhgubGV0dGVyYXRpLnYxLkNvZGluZ1N0ZXAilwYKCkNvZGluZ1N0ZXASCgoCaWQYASABKAMSKwoEa2luZBgCIAEoDjIdLmxldHRlcmF0aS52MS5Db2RpbmdTdGVwLktpbmQSKAoFc3RhdGUYAyABKA4yGS5sZXR0ZXJhdGkudjEuQ29kaW5nU3RhdGUSDgoGcGFyZW50GAQgASgDEi4KCnN0YXJ0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVicmllZhgHIAEoCBIMCgRuYW1lGAggASgJEg4KBmRldGFpbBgJIAEoCRIMCgR0ZXh0GAogASgJEg8KB2NvbW1hbmQYCyABKAkSEQoJZGlyZWN0b3J5GAwgASgJEhYKCWV4aXRfY29kZRgNIAEoBUgAiAEBEg0KBWlucHV0GA4gASgJEg4KBm91dHB1dBgPIAEoCRISCgpvdXRwdXRfY3V0GBAgASgIEicKBWZpbGVzGBEgAygLMhgubGV0dGVyYXRpLnYxLkNvZGluZ0ZpbGUSKgoEcGxhbhgSIAMoCzIcLmxldHRlcmF0aS52MS5Db2RpbmdQbGFuSXRlbRINCgVldmVudBgTIAEoAxIsCgdyZXF1ZXN0GBQgASgLMhsubGV0dGVyYXRpLnYxLkNvZGluZ1JlcXVlc3Qi7QEKBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEg4KCktJTkRfV09SRFMQARIQCgxLSU5EX1RIT1VHSFQQAhIQCgxLSU5EX0NPTU1BTkQQAxINCglLSU5EX0VESVQQBBINCglLSU5EX0xPT0sQBRIMCghLSU5EX1dFQhAGEg0KCUtJTkRfVE9PTBAHEg4KCktJTkRfQUdFTlQQCBINCglLSU5EX1BMQU4QCRIQCgxLSU5EX0NPTVBBQ1QQChIPCgtLSU5EX05PVElDRRALEg4KCktJTkRfSEVBUkQQDBIOCgpLSU5EX0FTS0VEEA1CDAoKX2V4aXRfY29kZSLUAQoKQ29kaW5nRmlsZRIMCgRwYXRoGAEgASgJEgwKBGZyb20YAiABKAkSKwoEa2luZBgDIAEoDjIdLmxldHRlcmF0aS52MS5Db2RpbmdGaWxlLktpbmQSDAoEZGlmZhgEIAEoCRINCgVhZGRlZBgFIAEoBRIPCgdyZW1vdmVkGAYgASgFIk8KBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEg8KC0tJTkRfQ1JFQVRFEAESDwoLS0lORF9DSEFOR0UQAhIPCgtLSU5EX0RFTEVURRADIqIBCg5Db2RpbmdQbGFuSXRlbRIMCgR0ZXh0GAEgASgJEjEKBXN0YXRlGAIgASgOMiIubGV0dGVyYXRpLnYxLkNvZGluZ1BsYW5JdGVtLlN0YXRlIk8KBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASDgoKU1RBVEVfT1BFThABEg8KC1NUQVRFX0RPSU5HEAISDgoKU1RBVEVfRE9ORRADItwDCg1Db2RpbmdSZXF1ZXN0EgoKAmlkGAEgASgJEjAKBXN0YXRlGAIgASgOMiEubGV0dGVyYXRpLnYxLkNvZGluZ1JlcXVlc3QuU3RhdGUSKwoEa2luZBgDIAEoDjIdLmxldHRlcmF0aS52MS5Db2RpbmdTdGVwLktpbmQSDwoHY29tbWFuZBgEIAEoCRIRCglkaXJlY3RvcnkYBSABKAkSJwoFZmlsZXMYBiADKAsyGC5sZXR0ZXJhdGkudjEuQ29kaW5nRmlsZRIMCgRuYW1lGAcgASgJEg0KBWlucHV0GAggASgJEgsKA2N1dBgOIAEoCBILCgN3aHkYCSABKAkSDQoFc2NvcGUYCiABKAkSDgoGcmVhc29uGAsgASgJEiwKCGFza2VkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRzdGVwGA0gASgDIoABCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhEKDVNUQVRFX1dBSVRJTkcQARISCg5TVEFURV9BUFBST1ZFRBACEhcKE1NUQVRFX0FQUFJPVkVEX1JPT00QAxIQCgxTVEFURV9ERU5JRUQQBBIOCgpTVEFURV9HT05FEAUizgEKDUFuc3dlclJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRI0Cgd2ZXJkaWN0GAIgASgOMiMubGV0dGVyYXRpLnYxLkFuc3dlclJlcXVlc3QuVmVyZGljdBIOCgZyZWFzb24YAyABKAkiYwoHVmVyZGljdBIXChNWRVJESUNUX1VOU1BFQ0lGSUVEEAASEwoPVkVSRElDVF9BUFBST1ZFEAESGAoUVkVSRElDVF9BUFBST1ZFX1JPT00QAhIQCgxWRVJESUNUX0RFTlkQAyIQCg5BbnN3ZXJSZXNwb25zZSqVAQoMQ29kaW5nVmVuZG9yEh0KGUNPRElOR19WRU5ET1JfVU5TUEVDSUZJRUQQABIXChNDT0RJTkdfVkVORE9SX0NPREVYEAESGAoUQ09ESU5HX1ZFTkRPUl9DTEFVREUQAhIdChlDT0RJTkdfVkVORE9SX0FOVElHUkFWSVRZEAMSFAoQQ09ESU5HX1ZFTkRPUl9QSRAEKqwBCgtDb2RpbmdTdGF0ZRIcChhDT0RJTkdfU1RBVEVfVU5TUEVDSUZJRUQQABIYChRDT0RJTkdfU1RBVEVfUlVOTklORxABEhUKEUNPRElOR19TVEFURV9ET05FEAISFwoTQ09ESU5HX1NUQVRFX0ZBSUxFRBADEhgKFENPRElOR19TVEFURV9TVE9QUEVEEAQSGwoXQ09ESU5HX1NUQVRFX1VOQU5TV0VSRUQQBTKXBgoSQ29kaW5nQWdlbnRTZXJ2aWNlEk8KCkxvb2tBcm91bmQSHy5sZXR0ZXJhdGkudjEuTG9va0Fyb3VuZFJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuTG9va0Fyb3VuZFJlc3BvbnNlEl4KD0xpc3REaXJlY3RvcmllcxIkLmxldHRlcmF0aS52MS5MaXN0RGlyZWN0b3JpZXNSZXF1ZXN0GiUubGV0dGVyYXRpLnYxLkxpc3REaXJlY3Rvcmllc1Jlc3BvbnNlElsKDk9wZW5Db2RpbmdSb29tEiMubGV0dGVyYXRpLnYxLk9wZW5Db2RpbmdSb29tUmVxdWVzdBokLmxldHRlcmF0aS52MS5PcGVuQ29kaW5nUm9vbVJlc3BvbnNlEmQKEUludml0ZUNvZGluZ0FnZW50EiYubGV0dGVyYXRpLnYxLkludml0ZUNvZGluZ0FnZW50UmVxdWVzdBonLmxldHRlcmF0aS52MS5JbnZpdGVDb2RpbmdBZ2VudFJlc3BvbnNlEmQKEUNoYW5nZUNvZGluZ0FnZW50EiYubGV0dGVyYXRpLnYxLkNoYW5nZUNvZGluZ0FnZW50UmVxdWVzdBonLmxldHRlcmF0aS52MS5DaGFuZ2VDb2RpbmdBZ2VudFJlc3BvbnNlEkwKCUxpc3RUdXJucxIeLmxldHRlcmF0aS52MS5MaXN0VHVybnNSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLkxpc3RUdXJuc1Jlc3BvbnNlEkwKCUxpc3RTdGVwcxIeLmxldHRlcmF0aS52MS5MaXN0U3RlcHNSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLkxpc3RTdGVwc1Jlc3BvbnNlEkYKB0dldFN0ZXASHC5sZXR0ZXJhdGkudjEuR2V0U3RlcFJlcXVlc3QaHS5sZXR0ZXJhdGkudjEuR2V0U3RlcFJlc3BvbnNlEkMKBkFuc3dlchIbLmxldHRlcmF0aS52MS5BbnN3ZXJSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLkFuc3dlclJlc3BvbnNlQrMBChBjb20ubGV0dGVyYXRpLnYxQhFDb2RpbmdBZ2VudHNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29kaW5nX2FnZW50cy5wcm90bxIMbGV0dGVyYXRpLnYxIj0KDkNvZGluZ1NldHRpbmdzEg0KBW1vZGVsGAEgASgJEg4KBmVmZm9ydBgCIAEoCRIMCgRmcmVlGAMgASgIIkoKC0NvZGluZ01vZGVsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHZWZmb3J0cxgDIAMoCRIQCghwcm92aWRlchgEIAEoCSKSAgoOQ29kaW5nU3RhbmRpbmcSKgoGdmVuZG9yGAEgASgOMhoubGV0dGVyYXRpLnYxLkNvZGluZ1ZlbmRvchIRCglpbnN0YWxsZWQYAiABKAgSDwoHdmVyc2lvbhgDIAEoCRIRCglzaWduZWRfaW4YBCABKAgSKQoGbW9kZWxzGAUgAygLMhkubGV0dGVyYXRpLnYxLkNvZGluZ01vZGVsEg0KBW1vZGVsGAYgASgJEg4KBmVmZm9ydBgHIAEoCRIQCghub3RfZnJlZRgIIAEoCRIXCg9pbnN0YWxsX2NvbW1hbmQYCSABKAkSFwoPc2lnbl9pbl9jb21tYW5kGAogASgJEg8KB2ZhaWx1cmUYCyABKAkiRQoRTG9va0Fyb3VuZFJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSDwoHcm9vbV9pZBgDIAEoCRINCgVhZ2FpbhgCIAEoCCJVChJMb29rQXJvdW5kUmVzcG9uc2USLwoJc3RhbmRpbmdzGAEgAygLMhwubGV0dGVyYXRpLnYxLkNvZGluZ1N0YW5kaW5nEg4KBnJlY2VudBgCIAMoCSI4ChZMaXN0RGlyZWN0b3JpZXNSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJEgwKBHBhdGgYAiABKAkiWAoXTGlzdERpcmVjdG9yaWVzUmVzcG9uc2USDAoEcGF0aBgBIAEoCRINCgVuYW1lcxgCIAMoCRIMCgRtb3JlGAMgASgIEhIKCnJlcG9zaXRvcnkYBCABKAgi+wEKFU9wZW5Db2RpbmdSb29tUmVxdWVzdBIKCgJpZBgBIAEoCRIQCghzcGFjZV9pZBgCIAEoCRIRCglkaXJlY3RvcnkYAyABKAkSKgoGdmVuZG9yGAQgASgOMhoubGV0dGVyYXRpLnYxLkNvZGluZ1ZlbmRvchIuCghzZXR0aW5ncxgFIAEoCzIcLmxldHRlcmF0aS52MS5Db2RpbmdTZXR0aW5ncxIMCgR0ZXh0GAYgASgJEhEKCXRpbWVfem9uZRgHIAEoCRIQCghsYW5ndWFnZRgIIAEoCRIQCghhZ2VudF9pZBgJIAEoCRIQCghmaWxlX2lkcxgKIAMoCSIYChZPcGVuQ29kaW5nUm9vbVJlc3BvbnNlIsoBChhJbnZpdGVDb2RpbmdBZ2VudFJlcXVlc3QSCgoCaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCRIQCghzcGFjZV9pZBgDIAEoCRIRCglkaXJlY3RvcnkYBCABKAkSKgoGdmVuZG9yGAUgASgOMhoubGV0dGVyYXRpLnYxLkNvZGluZ1ZlbmRvchIuCghzZXR0aW5ncxgGIAEoCzIcLmxldHRlcmF0aS52MS5Db2RpbmdTZXR0aW5ncxIQCghsYW5ndWFnZRgHIAEoCSIbChlJbnZpdGVDb2RpbmdBZ2VudFJlc3BvbnNlIlsKGENoYW5nZUNvZGluZ0FnZW50UmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEi4KCHNldHRpbmdzGAIgASgLMhwubGV0dGVyYXRpLnYxLkNvZGluZ1NldHRpbmdzIhsKGUNoYW5nZUNvZGluZ0FnZW50UmVzcG9uc2Ui8gIKC0NvZGluZ0FnZW50EgoKAmlkGAEgASgJEioKBnZlbmRvchgCIAEoDjIaLmxldHRlcmF0aS52MS5Db2RpbmdWZW5kb3ISEAoIc3BhY2VfaWQYAyABKAkSEgoKc3BhY2VfbmFtZRgEIAEoCRIRCglkaXJlY3RvcnkYBSABKAkSLgoIc2V0dGluZ3MYBiABKAsyHC5sZXR0ZXJhdGkudjEuQ29kaW5nU2V0dGluZ3MSJgoEdHVybhgHIAEoCzIYLmxldHRlcmF0aS52MS5Db2RpbmdUdXJuEi0KCHJlcXVlc3RzGAggAygLMhsubGV0dGVyYXRpLnYxLkNvZGluZ1JlcXVlc3QSEAoIc3RvcHBpbmcYCSABKAgSLAoHcHJvYmxlbRgKIAEoCzIbLmxldHRlcmF0aS52MS5Db2RpbmdQcm9ibGVtEhAKCHJldmlzaW9uGAsgASgDEgwKBGF3YXkYDCABKAgSCwoDb3duGA0gASgIIl0KEUZvcm1lckNvZGluZ0FnZW50EgoKAmlkGAEgASgJEioKBnZlbmRvchgCIAEoDjIaLmxldHRlcmF0aS52MS5Db2RpbmdWZW5kb3ISEAoIcmV2aXNpb24YAyABKAMivgIKDUNvZGluZ1Byb2JsZW0SLgoEa2luZBgBIAEoDjIgLmxldHRlcmF0aS52MS5Db2RpbmdQcm9ibGVtLktpbmQSDgoGZGV0YWlsGAIgASgJIuwBCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABITCg9LSU5EX1NJR05FRF9PVVQQARIQCgxLSU5EX01JU1NJTkcQAhIOCgpLSU5EX0xJTUlUEAMSDgoKS0lORF9NT0RFTBAEEg0KCUtJTkRfQlVTWRAFEhIKDktJTkRfRElSRUNUT1JZEAYSEQoNS0lORF9OT1RfRlJFRRAHEg4KCktJTkRfRU5ERUQQCBISCg5LSU5EX0VYQ0xVU0lWRRAJEg4KCktJTkRfT1RIRVIQChINCglLSU5EX0xFRlQQCxIOCgpLSU5EX1RBS0VOEAwikAMKCkNvZGluZ1R1cm4SCgoCaWQYASABKAkSKAoFc3RhdGUYAiABKA4yGS5sZXR0ZXJhdGkudjEuQ29kaW5nU3RhdGUSLgoIc2V0dGluZ3MYAyABKAsyHC5sZXR0ZXJhdGkudjEuQ29kaW5nU2V0dGluZ3MSLgoKc3RhcnRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKB3Byb2JsZW0YBiABKAsyGy5sZXR0ZXJhdGkudjEuQ29kaW5nUHJvYmxlbRITCgthZnRlcl9ldmVudBgHIAEoAxINCgVzdGVwcxgIIAEoBRINCgVmaWxlcxgJIAEoBRINCgVhZGRlZBgKIAEoBRIPCgdyZW1vdmVkGAsgASgFEiQKAmF0GAwgASgLMhgubGV0dGVyYXRpLnYxLkNvZGluZ1N0ZXASFwoPY29kaW5nX2FnZW50X2lkGA0gASgJIjMKEExpc3RUdXJuc1JlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAkiSgoRTGlzdFR1cm5zUmVzcG9uc2USJwoFdHVybnMYASADKAsyGC5sZXR0ZXJhdGkudjEuQ29kaW5nVHVybhIMCgRtb3JlGAIgASgIIjsKEExpc3RTdGVwc1JlcXVlc3QSDwoHdHVybl9pZBgBIAEoCRIWCg5hZnRlcl9yZXZpc2lvbhgCIAEoAyJOChFMaXN0U3RlcHNSZXNwb25zZRInCgVzdGVwcxgBIAMoCzIYLmxldHRlcmF0aS52MS5Db2RpbmdTdGVwEhAKCHJldmlzaW9uGAIgASgDIhwKDkdldFN0ZXBSZXF1ZXN0EgoKAmlkGAEgASgDIjkKD0dldFN0ZXBSZXNwb25zZRImCgRzdGVwGAEgASgLMhgubGV0dGVyYXRpLnYxLkNvZGluZ1N0ZXAilwYKCkNvZGluZ1N0ZXASCgoCaWQYASABKAMSKwoEa2luZBgCIAEoDjIdLmxldHRlcmF0aS52MS5Db2RpbmdTdGVwLktpbmQSKAoFc3RhdGUYAyABKA4yGS5sZXR0ZXJhdGkudjEuQ29kaW5nU3RhdGUSDgoGcGFyZW50GAQgASgDEi4KCnN0YXJ0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVicmllZhgHIAEoCBIMCgRuYW1lGAggASgJEg4KBmRldGFpbBgJIAEoCRIMCgR0ZXh0GAogASgJEg8KB2NvbW1hbmQYCyABKAkSEQoJZGlyZWN0b3J5GAwgASgJEhYKCWV4aXRfY29kZRgNIAEoBUgAiAEBEg0KBWlucHV0GA4gASgJEg4KBm91dHB1dBgPIAEoCRISCgpvdXRwdXRfY3V0GBAgASgIEicKBWZpbGVzGBEgAygLMhgubGV0dGVyYXRpLnYxLkNvZGluZ0ZpbGUSKgoEcGxhbhgSIAMoCzIcLmxldHRlcmF0aS52MS5Db2RpbmdQbGFuSXRlbRINCgVldmVudBgTIAEoAxIsCgdyZXF1ZXN0GBQgASgLMhsubGV0dGVyYXRpLnYxLkNvZGluZ1JlcXVlc3Qi7QEKBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEg4KCktJTkRfV09SRFMQARIQCgxLSU5EX1RIT1VHSFQQAhIQCgxLSU5EX0NPTU1BTkQQAxINCglLSU5EX0VESVQQBBINCglLSU5EX0xPT0sQBRIMCghLSU5EX1dFQhAGEg0KCUtJTkRfVE9PTBAHEg4KCktJTkRfQUdFTlQQCBINCglLSU5EX1BMQU4QCRIQCgxLSU5EX0NPTVBBQ1QQChIPCgtLSU5EX05PVElDRRALEg4KCktJTkRfSEVBUkQQDBIOCgpLSU5EX0FTS0VEEA1CDAoKX2V4aXRfY29kZSLUAQoKQ29kaW5nRmlsZRIMCgRwYXRoGAEgASgJEgwKBGZyb20YAiABKAkSKwoEa2luZBgDIAEoDjIdLmxldHRlcmF0aS52MS5Db2RpbmdGaWxlLktpbmQSDAoEZGlmZhgEIAEoCRINCgVhZGRlZBgFIAEoBRIPCgdyZW1vdmVkGAYgASgFIk8KBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEg8KC0tJTkRfQ1JFQVRFEAESDwoLS0lORF9DSEFOR0UQAhIPCgtLSU5EX0RFTEVURRADIqIBCg5Db2RpbmdQbGFuSXRlbRIMCgR0ZXh0GAEgASgJEjEKBXN0YXRlGAIgASgOMiIubGV0dGVyYXRpLnYxLkNvZGluZ1BsYW5JdGVtLlN0YXRlIk8KBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASDgoKU1RBVEVfT1BFThABEg8KC1NUQVRFX0RPSU5HEAISDgoKU1RBVEVfRE9ORRADItwDCg1Db2RpbmdSZXF1ZXN0EgoKAmlkGAEgASgJEjAKBXN0YXRlGAIgASgOMiEubGV0dGVyYXRpLnYxLkNvZGluZ1JlcXVlc3QuU3RhdGUSKwoEa2luZBgDIAEoDjIdLmxldHRlcmF0aS52MS5Db2RpbmdTdGVwLktpbmQSDwoHY29tbWFuZBgEIAEoCRIRCglkaXJlY3RvcnkYBSABKAkSJwoFZmlsZXMYBiADKAsyGC5sZXR0ZXJhdGkudjEuQ29kaW5nRmlsZRIMCgRuYW1lGAcgASgJEg0KBWlucHV0GAggASgJEgsKA2N1dBgOIAEoCBILCgN3aHkYCSABKAkSDQoFc2NvcGUYCiABKAkSDgoGcmVhc29uGAsgASgJEiwKCGFza2VkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRzdGVwGA0gASgDIoABCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhEKDVNUQVRFX1dBSVRJTkcQARISCg5TVEFURV9BUFBST1ZFRBACEhcKE1NUQVRFX0FQUFJPVkVEX1JPT00QAxIQCgxTVEFURV9ERU5JRUQQBBIOCgpTVEFURV9HT05FEAUizgEKDUFuc3dlclJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRI0Cgd2ZXJkaWN0GAIgASgOMiMubGV0dGVyYXRpLnYxLkFuc3dlclJlcXVlc3QuVmVyZGljdBIOCgZyZWFzb24YAyABKAkiYwoHVmVyZGljdBIXChNWRVJESUNUX1VOU1BFQ0lGSUVEEAASEwoPVkVSRElDVF9BUFBST1ZFEAESGAoUVkVSRElDVF9BUFBST1ZFX1JPT00QAhIQCgxWRVJESUNUX0RFTlkQAyIQCg5BbnN3ZXJSZXNwb25zZSqVAQoMQ29kaW5nVmVuZG9yEh0KGUNPRElOR19WRU5ET1JfVU5TUEVDSUZJRUQQABIXChNDT0RJTkdfVkVORE9SX0NPREVYEAESGAoUQ09ESU5HX1ZFTkRPUl9DTEFVREUQAhIdChlDT0RJTkdfVkVORE9SX0FOVElHUkFWSVRZEAMSFAoQQ09ESU5HX1ZFTkRPUl9QSRAEKqwBCgtDb2RpbmdTdGF0ZRIcChhDT0RJTkdfU1RBVEVfVU5TUEVDSUZJRUQQABIYChRDT0RJTkdfU1RBVEVfUlVOTklORxABEhUKEUNPRElOR19TVEFURV9ET05FEAISFwoTQ09ESU5HX1NUQVRFX0ZBSUxFRBADEhgKFENPRElOR19TVEFURV9TVE9QUEVEEAQSGwoXQ09ESU5HX1NUQVRFX1VOQU5TV0VSRUQQBTKXBgoSQ29kaW5nQWdlbnRTZXJ2aWNlEk8KCkxvb2tBcm91bmQSHy5sZXR0ZXJhdGkudjEuTG9va0Fyb3VuZFJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuTG9va0Fyb3VuZFJlc3BvbnNlEl4KD0xpc3REaXJlY3RvcmllcxIkLmxldHRlcmF0aS52MS5MaXN0RGlyZWN0b3JpZXNSZXF1ZXN0GiUubGV0dGVyYXRpLnYxLkxpc3REaXJlY3Rvcmllc1Jlc3BvbnNlElsKDk9wZW5Db2RpbmdSb29tEiMubGV0dGVyYXRpLnYxLk9wZW5Db2RpbmdSb29tUmVxdWVzdBokLmxldHRlcmF0aS52MS5PcGVuQ29kaW5nUm9vbVJlc3BvbnNlEmQKEUludml0ZUNvZGluZ0FnZW50EiYubGV0dGVyYXRpLnYxLkludml0ZUNvZGluZ0FnZW50UmVxdWVzdBonLmxldHRlcmF0aS52MS5JbnZpdGVDb2RpbmdBZ2VudFJlc3BvbnNlEmQKEUNoYW5nZUNvZGluZ0FnZW50EiYubGV0dGVyYXRpLnYxLkNoYW5nZUNvZGluZ0FnZW50UmVxdWVzdBonLmxldHRlcmF0aS52MS5DaGFuZ2VDb2RpbmdBZ2VudFJlc3BvbnNlEkwKCUxpc3RUdXJucxIeLmxldHRlcmF0aS52MS5MaXN0VHVybnNSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLkxpc3RUdXJuc1Jlc3BvbnNlEkwKCUxpc3RTdGVwcxIeLmxldHRlcmF0aS52MS5MaXN0U3RlcHNSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLkxpc3RTdGVwc1Jlc3BvbnNlEkYKB0dldFN0ZXASHC5sZXR0ZXJhdGkudjEuR2V0U3RlcFJlcXVlc3QaHS5sZXR0ZXJhdGkudjEuR2V0U3RlcFJlc3BvbnNlEkMKBkFuc3dlchIbLmxldHRlcmF0aS52MS5BbnN3ZXJSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLkFuc3dlclJlc3BvbnNlQrMBChBjb20ubGV0dGVyYXRpLnYxQhFDb2RpbmdBZ2VudHNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * CodingSettings are what one works with.
@@ -388,6 +388,9 @@ export type InviteCodingAgentRequest = Message<"letterati.v1.InviteCodingAgentRe
   roomId: string;
 
   /**
+   * Where it works. Both are empty for Room.place, and become that when the room
+   * has none.
+   *
    * @generated from field: string space_id = 3;
    */
   spaceId: string;
@@ -571,6 +574,38 @@ export const CodingAgentSchema: GenMessage<CodingAgent> = /*@__PURE__*/
   messageDesc(file_letterati_v1_coding_agents, 13);
 
 /**
+ * FormerCodingAgent is one that was taken out of a room. What it said and did there
+ * can still be read; it never works again.
+ *
+ * @generated from message letterati.v1.FormerCodingAgent
+ */
+export type FormerCodingAgent = Message<"letterati.v1.FormerCodingAgent"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: letterati.v1.CodingVendor vendor = 2;
+   */
+  vendor: CodingVendor;
+
+  /**
+   * As CodingAgent.revision: what it was at is ended soon after it was taken out.
+   *
+   * @generated from field: int64 revision = 3;
+   */
+  revision: bigint;
+};
+
+/**
+ * Describes the message letterati.v1.FormerCodingAgent.
+ * Use `create(FormerCodingAgentSchema)` to create a new message.
+ */
+export const FormerCodingAgentSchema: GenMessage<FormerCodingAgent> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_coding_agents, 14);
+
+/**
  * @generated from message letterati.v1.CodingProblem
  */
 export type CodingProblem = Message<"letterati.v1.CodingProblem"> & {
@@ -592,7 +627,7 @@ export type CodingProblem = Message<"letterati.v1.CodingProblem"> & {
  * Use `create(CodingProblemSchema)` to create a new message.
  */
 export const CodingProblemSchema: GenMessage<CodingProblem> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 14);
+  messageDesc(file_letterati_v1_coding_agents, 15);
 
 /**
  * @generated from enum letterati.v1.CodingProblem.Kind
@@ -690,7 +725,7 @@ export enum CodingProblem_Kind {
  * Describes the enum letterati.v1.CodingProblem.Kind.
  */
 export const CodingProblem_KindSchema: GenEnum<CodingProblem_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_coding_agents, 14, 0);
+  enumDesc(file_letterati_v1_coding_agents, 15, 0);
 
 /**
  * CodingTurn is what it does from when it is spoken to until it rests.
@@ -766,6 +801,13 @@ export type CodingTurn = Message<"letterati.v1.CodingTurn"> & {
    * @generated from field: letterati.v1.CodingStep at = 12;
    */
   at?: CodingStep | undefined;
+
+  /**
+   * Whose it is: the coding agent in the room, or one that was there before.
+   *
+   * @generated from field: string coding_agent_id = 13;
+   */
+  codingAgentId: string;
 };
 
 /**
@@ -773,7 +815,7 @@ export type CodingTurn = Message<"letterati.v1.CodingTurn"> & {
  * Use `create(CodingTurnSchema)` to create a new message.
  */
 export const CodingTurnSchema: GenMessage<CodingTurn> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 15);
+  messageDesc(file_letterati_v1_coding_agents, 16);
 
 /**
  * @generated from message letterati.v1.ListTurnsRequest
@@ -797,7 +839,7 @@ export type ListTurnsRequest = Message<"letterati.v1.ListTurnsRequest"> & {
  * Use `create(ListTurnsRequestSchema)` to create a new message.
  */
 export const ListTurnsRequestSchema: GenMessage<ListTurnsRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 16);
+  messageDesc(file_letterati_v1_coding_agents, 17);
 
 /**
  * @generated from message letterati.v1.ListTurnsResponse
@@ -819,7 +861,7 @@ export type ListTurnsResponse = Message<"letterati.v1.ListTurnsResponse"> & {
  * Use `create(ListTurnsResponseSchema)` to create a new message.
  */
 export const ListTurnsResponseSchema: GenMessage<ListTurnsResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 17);
+  messageDesc(file_letterati_v1_coding_agents, 18);
 
 /**
  * @generated from message letterati.v1.ListStepsRequest
@@ -841,7 +883,7 @@ export type ListStepsRequest = Message<"letterati.v1.ListStepsRequest"> & {
  * Use `create(ListStepsRequestSchema)` to create a new message.
  */
 export const ListStepsRequestSchema: GenMessage<ListStepsRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 18);
+  messageDesc(file_letterati_v1_coding_agents, 19);
 
 /**
  * @generated from message letterati.v1.ListStepsResponse
@@ -865,7 +907,7 @@ export type ListStepsResponse = Message<"letterati.v1.ListStepsResponse"> & {
  * Use `create(ListStepsResponseSchema)` to create a new message.
  */
 export const ListStepsResponseSchema: GenMessage<ListStepsResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 19);
+  messageDesc(file_letterati_v1_coding_agents, 20);
 
 /**
  * @generated from message letterati.v1.GetStepRequest
@@ -882,7 +924,7 @@ export type GetStepRequest = Message<"letterati.v1.GetStepRequest"> & {
  * Use `create(GetStepRequestSchema)` to create a new message.
  */
 export const GetStepRequestSchema: GenMessage<GetStepRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 20);
+  messageDesc(file_letterati_v1_coding_agents, 21);
 
 /**
  * @generated from message letterati.v1.GetStepResponse
@@ -899,7 +941,7 @@ export type GetStepResponse = Message<"letterati.v1.GetStepResponse"> & {
  * Use `create(GetStepResponseSchema)` to create a new message.
  */
 export const GetStepResponseSchema: GenMessage<GetStepResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 21);
+  messageDesc(file_letterati_v1_coding_agents, 22);
 
 /**
  * CodingStep is one thing it did. In a list, long texts are cut to their
@@ -1020,7 +1062,7 @@ export type CodingStep = Message<"letterati.v1.CodingStep"> & {
  * Use `create(CodingStepSchema)` to create a new message.
  */
 export const CodingStepSchema: GenMessage<CodingStep> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 22);
+  messageDesc(file_letterati_v1_coding_agents, 23);
 
 /**
  * @generated from enum letterati.v1.CodingStep.Kind
@@ -1127,7 +1169,7 @@ export enum CodingStep_Kind {
  * Describes the enum letterati.v1.CodingStep.Kind.
  */
 export const CodingStep_KindSchema: GenEnum<CodingStep_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_coding_agents, 22, 0);
+  enumDesc(file_letterati_v1_coding_agents, 23, 0);
 
 /**
  * @generated from message letterati.v1.CodingFile
@@ -1173,7 +1215,7 @@ export type CodingFile = Message<"letterati.v1.CodingFile"> & {
  * Use `create(CodingFileSchema)` to create a new message.
  */
 export const CodingFileSchema: GenMessage<CodingFile> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 23);
+  messageDesc(file_letterati_v1_coding_agents, 24);
 
 /**
  * @generated from enum letterati.v1.CodingFile.Kind
@@ -1204,7 +1246,7 @@ export enum CodingFile_Kind {
  * Describes the enum letterati.v1.CodingFile.Kind.
  */
 export const CodingFile_KindSchema: GenEnum<CodingFile_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_coding_agents, 23, 0);
+  enumDesc(file_letterati_v1_coding_agents, 24, 0);
 
 /**
  * @generated from message letterati.v1.CodingPlanItem
@@ -1226,7 +1268,7 @@ export type CodingPlanItem = Message<"letterati.v1.CodingPlanItem"> & {
  * Use `create(CodingPlanItemSchema)` to create a new message.
  */
 export const CodingPlanItemSchema: GenMessage<CodingPlanItem> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 24);
+  messageDesc(file_letterati_v1_coding_agents, 25);
 
 /**
  * @generated from enum letterati.v1.CodingPlanItem.State
@@ -1257,7 +1299,7 @@ export enum CodingPlanItem_State {
  * Describes the enum letterati.v1.CodingPlanItem.State.
  */
 export const CodingPlanItem_StateSchema: GenEnum<CodingPlanItem_State> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_coding_agents, 24, 0);
+  enumDesc(file_letterati_v1_coding_agents, 25, 0);
 
 /**
  * CodingRequest is something it asks the user to approve.
@@ -1361,7 +1403,7 @@ export type CodingRequest = Message<"letterati.v1.CodingRequest"> & {
  * Use `create(CodingRequestSchema)` to create a new message.
  */
 export const CodingRequestSchema: GenMessage<CodingRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 25);
+  messageDesc(file_letterati_v1_coding_agents, 26);
 
 /**
  * @generated from enum letterati.v1.CodingRequest.State
@@ -1404,7 +1446,7 @@ export enum CodingRequest_State {
  * Describes the enum letterati.v1.CodingRequest.State.
  */
 export const CodingRequest_StateSchema: GenEnum<CodingRequest_State> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_coding_agents, 25, 0);
+  enumDesc(file_letterati_v1_coding_agents, 26, 0);
 
 /**
  * @generated from message letterati.v1.AnswerRequest
@@ -1433,7 +1475,7 @@ export type AnswerRequest = Message<"letterati.v1.AnswerRequest"> & {
  * Use `create(AnswerRequestSchema)` to create a new message.
  */
 export const AnswerRequestSchema: GenMessage<AnswerRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 26);
+  messageDesc(file_letterati_v1_coding_agents, 27);
 
 /**
  * @generated from enum letterati.v1.AnswerRequest.Verdict
@@ -1464,7 +1506,7 @@ export enum AnswerRequest_Verdict {
  * Describes the enum letterati.v1.AnswerRequest.Verdict.
  */
 export const AnswerRequest_VerdictSchema: GenEnum<AnswerRequest_Verdict> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_coding_agents, 26, 0);
+  enumDesc(file_letterati_v1_coding_agents, 27, 0);
 
 /**
  * @generated from message letterati.v1.AnswerResponse
@@ -1477,7 +1519,7 @@ export type AnswerResponse = Message<"letterati.v1.AnswerResponse"> & {
  * Use `create(AnswerResponseSchema)` to create a new message.
  */
 export const AnswerResponseSchema: GenMessage<AnswerResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_coding_agents, 27);
+  messageDesc(file_letterati_v1_coding_agents, 28);
 
 /**
  * @generated from enum letterati.v1.CodingVendor
@@ -1606,10 +1648,12 @@ export const CodingAgentService: GenService<{
     output: typeof OpenCodingRoomResponseSchema;
   },
   /**
-   * InviteCodingAgent brings one into a room that is there, for good. It does
-   * nothing until somebody says something to it. Sent twice it brings one. It
-   * fails as OpenCodingRoom does, and with FailedPrecondition too when the room
-   * cannot take one: it is archived, or has one already, or two agents or more.
+   * InviteCodingAgent brings one into a room that is there. It does nothing until
+   * somebody says something to it. Sent twice it brings one. It fails as
+   * OpenCodingRoom does, with FailedPrecondition too when the room cannot take one:
+   * it is archived, or has one already, or two agents or more, and with
+   * AlreadyExists when the room has another place. SayRequest brings one together
+   * with a message.
    *
    * @generated from rpc letterati.v1.CodingAgentService.InviteCodingAgent
    */
