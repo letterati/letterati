@@ -91,7 +91,13 @@ func TestOnlyTheLetterThatIsNamedIsRewritten(t *testing.T) {
 		}
 		return id, name
 	}
-	own := &llm.Target{Provider: "openai", Model: "m-1"}
+	own := func(id uuid.UUID) (models string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, "SELECT COALESCE(string_agg(model, ' ' ORDER BY place), '') FROM model_lists WHERE agent_id = $1", id).Scan(&models); err != nil {
+			t.Fatal(err)
+		}
+		return models
+	}
 	write := func(f agents.First) {
 		t.Helper()
 		if err := s.Write(ctx, f); err != nil {
@@ -119,19 +125,19 @@ func TestOnlyTheLetterThatIsNamedIsRewritten(t *testing.T) {
 	fail(first)
 	clk.Advance(time.Minute)
 	f := letter(second, "Voltaire", "W.")
-	f.Model = own
+	f.Model = &llm.Target{Provider: "openai", Model: "m-1"}
 	write(f)
 	if _, name := user(); name != "Wren" {
 		t.Errorf("after another letter the user is %q", name)
 	}
 	all := list(t, s)
-	if all[0].UserName != "Wren" || all[1].UserName != "W." || all[0].Model != nil || !reflect.DeepEqual(all[1].Model, own) {
+	if all[0].UserName != "Wren" || all[1].UserName != "W." || own(first) != "" || own(second) != "m-1" {
 		t.Errorf("agents %+v", all)
 	}
 	fail(second)
 
 	write(letter(second, "Candide", "W."))
-	if now := list(t, s); !reflect.DeepEqual(now[0], all[0]) || now[1].Name != "Candide" || now[1].Problem != nil || now[1].Model != nil {
+	if now := list(t, s); !reflect.DeepEqual(now[0], all[0]) || now[1].Name != "Candide" || now[1].Problem != nil || own(second) != "" {
 		t.Errorf("agents %+v", now)
 	}
 	id, _ := user()

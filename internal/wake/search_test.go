@@ -3,6 +3,7 @@ package wake_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func search(question string) llm.ToolCall {
 func (w *world) finds(r reply) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.searcher = llm.Target{Provider: "gemini", Model: "finder"}
+	w.searchers = []llm.Target{{Provider: "gemini", Model: "finder"}}
 	if w.others == nil {
 		w.others = map[string]reply{}
 	}
@@ -84,7 +85,7 @@ func TestAnAgentSearchesTheWeb(t *testing.T) {
 
 	// Without such a model she has nothing of it any more.
 	h.world.mu.Lock()
-	h.searcher = llm.Target{}
+	h.searchers = nil
 	h.world.mu.Unlock()
 	h.mind("Ada", "home: And tomorrow?", search("Does it rain in Kyoto on 25 December 2026?"))
 	h.tells(home.Conversation, "And tomorrow?")
@@ -125,6 +126,63 @@ func TestASearchThatFails(t *testing.T) {
 				t.Errorf("asked %d times, problem %+v", asked, w.agent().Problem)
 			}
 		})
+	}
+}
+
+// The agent is told of the others only where there are any, and which one searches is up
+// to it.
+func TestAnAgentChoosesWhoSearches(t *testing.T) {
+	with := func(model any) llm.ToolCall {
+		return call("web_search", map[string]any{"question": "Why?", "model": model})
+	}
+	w := newWorld(t, calls(with(nil)), calls(with("openai:seeker")), calls(with("openai:gone")), rests, calls(with("openai:seeker")), rests)
+	var asked []string
+	finds := func(name string, do reply) reply {
+		return func(ctx context.Context, req llm.Request) (llm.Result, error) {
+			asked = append(asked, name)
+			return do(ctx, req)
+		}
+	}
+	w.finds(finds("finder", fails(llm.KindLimit)))
+	w.mu.Lock()
+	w.searchers = append(w.searchers, llm.Target{Provider: "openai", Model: "seeker"}, llm.Target{Provider: "openai", Model: "looker"})
+	w.others["seeker"] = finds("seeker", writes("Because."))
+	w.mu.Unlock()
+	w.write(letter("Ferney", "Hello."))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	tool := func(req llm.Request) string {
+		i := slices.IndexFunc(req.Tools, func(t llm.Tool) bool { return t.Name == "web_search" })
+		return req.Tools[i].Description + string(req.Tools[i].Parameters)
+	}
+	if got := tool(w.asked[0]); !strings.Contains(got, "It is done by gemini:finder, unless you name another model: openai:seeker, openai:looker.") || !strings.Contains(got, `"required":["question","model"]`) {
+		t.Errorf("the tool is %s", got)
+	}
+	for i, want := range []string{
+		"No other model was asked instead. You can search again and name one of these as model: openai:seeker, openai:looker. Do not act",
+		"Because.",
+		"Nothing came of this search. There is no model “openai:gone” that you can have search. You can search again and name one of these as model: gemini:finder, openai:seeker, openai:looker. Do not act",
+	} {
+		if got := last(w.asked[i+1]); !strings.Contains(got, want) {
+			t.Errorf("told %q, not %q", got, want)
+		}
+	}
+
+	// The user has taken the others out since, and with a single one there is nothing to say.
+	w.mu.Lock()
+	w.searchers = w.searchers[1:2]
+	w.mu.Unlock()
+	w.message("Why?")
+	w.until("it has looked", func() bool { w.clock.Advance(100 * time.Millisecond); return w.count(unhandled) == 0 })
+	w.rested()
+	if got := tool(w.asked[4]); strings.Contains(got, "openai:") || strings.Contains(got, `"model"`) {
+		t.Errorf("the tool is %s", got)
+	}
+	if got := last(w.asked[5]); !strings.Contains(got, "Because.") {
+		t.Errorf("told %q", got)
+	}
+	if got := strings.Join(asked, " "); got != "finder seeker seeker" {
+		t.Errorf("asked %s", got)
 	}
 }
 

@@ -64,6 +64,8 @@ const (
 	KindNudge = "nudge"
 	// KindAccess is an Access, of the agent. Only that agent is told.
 	KindAccess = "access"
+	// KindReplaced is a Replaced, of the agent. Only the user is told.
+	KindReplaced = "replaced"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -491,6 +493,20 @@ type Resumed struct {
 	Agent uuid.UUID `json:"agent"`
 	// Since is when it was paused.
 	Since time.Time `json:"since"`
+}
+
+// Replaced says that another model than the first of an agent's list answers from then
+// on, since the first one needs the user.
+type Replaced struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	// Kind is why, as internal/llm calls it, and Name what the user calls the provider, if
+	// it is a compatible one.
+	Kind string `json:"kind"`
+	Name string `json:"name,omitempty"`
+	// By is the model that answers, and ByProvider whose it is.
+	By         string `json:"by"`
+	ByProvider string `json:"by_provider"`
 }
 
 // GoodbyeWithin is how long an agent has at most between the user saying goodbye

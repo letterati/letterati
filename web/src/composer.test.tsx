@@ -10,7 +10,7 @@ vi.mock("@/lib/words", () => ({
   setCameBack: () => {},
 }))
 vi.mock("@/lib/look", () => ({ touch: false }))
-vi.mock("@/lib/models", () => ({ useModels: () => ({}) }))
+vi.mock("@/lib/models", () => ({ useModels: () => ({}), listOf: () => [] }))
 vi.mock("@/lib/uploads", () => ({ useUploads: () => [] }))
 const { Composer } = await import("./composer")
 

@@ -163,9 +163,7 @@ type RoomMember struct {
 	// The Space it is at work in at the moment, by name, if it is in one.
 	WorkingIn string `protobuf:"bytes,4,opt,name=working_in,json=workingIn,proto3" json:"working_in,omitempty"`
 	// Whether it is searching the web at the moment.
-	Searching bool `protobuf:"varint,5,opt,name=searching,proto3" json:"searching,omitempty"`
-	// Who answers there for its model, if that needs the user.
-	StandIn       *StandIn `protobuf:"bytes,6,opt,name=stand_in,json=standIn,proto3" json:"stand_in,omitempty"`
+	Searching     bool `protobuf:"varint,5,opt,name=searching,proto3" json:"searching,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -233,13 +231,6 @@ func (x *RoomMember) GetSearching() bool {
 		return x.Searching
 	}
 	return false
-}
-
-func (x *RoomMember) GetStandIn() *StandIn {
-	if x != nil {
-		return x.StandIn
-	}
-	return nil
 }
 
 type OpenRequest struct {
@@ -1077,7 +1068,7 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	" \x03(\v2\x1e.letterati.v1.Room.UnseenEntryR\x06unseen\x1a9\n" +
 	"\vUnseenEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\x8d\x02\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xeb\x01\n" +
 	"\n" +
 	"RoomMember\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12?\n" +
@@ -1085,8 +1076,7 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\aproblem\x18\x03 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x1d\n" +
 	"\n" +
 	"working_in\x18\x04 \x01(\tR\tworkingIn\x12\x1c\n" +
-	"\tsearching\x18\x05 \x01(\bR\tsearching\x120\n" +
-	"\bstand_in\x18\x06 \x01(\v2\x15.letterati.v1.StandInR\astandIn\"\x86\x01\n" +
+	"\tsearching\x18\x05 \x01(\bR\tsearchingJ\x04\b\x06\x10\aR\bstand_in\"\x86\x01\n" +
 	"\vOpenRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tagent_ids\x18\x02 \x03(\tR\bagentIds\x12\x12\n" +
@@ -1176,7 +1166,6 @@ var file_letterati_v1_rooms_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
 	(*CodingAgent)(nil),           // 22: letterati.v1.CodingAgent
 	(*ModelProblem)(nil),          // 23: letterati.v1.ModelProblem
-	(*StandIn)(nil),               // 24: letterati.v1.StandIn
 }
 var file_letterati_v1_rooms_proto_depIdxs = []int32{
 	1,  // 0: letterati.v1.Room.members:type_name -> letterati.v1.RoomMember
@@ -1186,31 +1175,30 @@ var file_letterati_v1_rooms_proto_depIdxs = []int32{
 	20, // 4: letterati.v1.Room.unseen:type_name -> letterati.v1.Room.UnseenEntry
 	21, // 5: letterati.v1.RoomMember.working_since:type_name -> google.protobuf.Timestamp
 	23, // 6: letterati.v1.RoomMember.problem:type_name -> letterati.v1.ModelProblem
-	24, // 7: letterati.v1.RoomMember.stand_in:type_name -> letterati.v1.StandIn
-	0,  // 8: letterati.v1.ListArchivedResponse.rooms:type_name -> letterati.v1.Room
-	2,  // 9: letterati.v1.RoomService.Open:input_type -> letterati.v1.OpenRequest
-	4,  // 10: letterati.v1.RoomService.Invite:input_type -> letterati.v1.InviteRequest
-	6,  // 11: letterati.v1.RoomService.Remove:input_type -> letterati.v1.RemoveRequest
-	8,  // 12: letterati.v1.RoomService.SetRecipient:input_type -> letterati.v1.SetRecipientRequest
-	10, // 13: letterati.v1.RoomService.Nudge:input_type -> letterati.v1.NudgeRequest
-	12, // 14: letterati.v1.RoomService.Rename:input_type -> letterati.v1.RenameRequest
-	14, // 15: letterati.v1.RoomService.Stop:input_type -> letterati.v1.StopRequest
-	16, // 16: letterati.v1.RoomService.Archive:input_type -> letterati.v1.ArchiveRequest
-	18, // 17: letterati.v1.RoomService.ListArchived:input_type -> letterati.v1.ListArchivedRequest
-	3,  // 18: letterati.v1.RoomService.Open:output_type -> letterati.v1.OpenResponse
-	5,  // 19: letterati.v1.RoomService.Invite:output_type -> letterati.v1.InviteResponse
-	7,  // 20: letterati.v1.RoomService.Remove:output_type -> letterati.v1.RemoveResponse
-	9,  // 21: letterati.v1.RoomService.SetRecipient:output_type -> letterati.v1.SetRecipientResponse
-	11, // 22: letterati.v1.RoomService.Nudge:output_type -> letterati.v1.NudgeResponse
-	13, // 23: letterati.v1.RoomService.Rename:output_type -> letterati.v1.RenameResponse
-	15, // 24: letterati.v1.RoomService.Stop:output_type -> letterati.v1.StopResponse
-	17, // 25: letterati.v1.RoomService.Archive:output_type -> letterati.v1.ArchiveResponse
-	19, // 26: letterati.v1.RoomService.ListArchived:output_type -> letterati.v1.ListArchivedResponse
-	18, // [18:27] is the sub-list for method output_type
-	9,  // [9:18] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	0,  // 7: letterati.v1.ListArchivedResponse.rooms:type_name -> letterati.v1.Room
+	2,  // 8: letterati.v1.RoomService.Open:input_type -> letterati.v1.OpenRequest
+	4,  // 9: letterati.v1.RoomService.Invite:input_type -> letterati.v1.InviteRequest
+	6,  // 10: letterati.v1.RoomService.Remove:input_type -> letterati.v1.RemoveRequest
+	8,  // 11: letterati.v1.RoomService.SetRecipient:input_type -> letterati.v1.SetRecipientRequest
+	10, // 12: letterati.v1.RoomService.Nudge:input_type -> letterati.v1.NudgeRequest
+	12, // 13: letterati.v1.RoomService.Rename:input_type -> letterati.v1.RenameRequest
+	14, // 14: letterati.v1.RoomService.Stop:input_type -> letterati.v1.StopRequest
+	16, // 15: letterati.v1.RoomService.Archive:input_type -> letterati.v1.ArchiveRequest
+	18, // 16: letterati.v1.RoomService.ListArchived:input_type -> letterati.v1.ListArchivedRequest
+	3,  // 17: letterati.v1.RoomService.Open:output_type -> letterati.v1.OpenResponse
+	5,  // 18: letterati.v1.RoomService.Invite:output_type -> letterati.v1.InviteResponse
+	7,  // 19: letterati.v1.RoomService.Remove:output_type -> letterati.v1.RemoveResponse
+	9,  // 20: letterati.v1.RoomService.SetRecipient:output_type -> letterati.v1.SetRecipientResponse
+	11, // 21: letterati.v1.RoomService.Nudge:output_type -> letterati.v1.NudgeResponse
+	13, // 22: letterati.v1.RoomService.Rename:output_type -> letterati.v1.RenameResponse
+	15, // 23: letterati.v1.RoomService.Stop:output_type -> letterati.v1.StopResponse
+	17, // 24: letterati.v1.RoomService.Archive:output_type -> letterati.v1.ArchiveResponse
+	19, // 25: letterati.v1.RoomService.ListArchived:output_type -> letterati.v1.ListArchivedResponse
+	17, // [17:26] is the sub-list for method output_type
+	8,  // [8:17] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_rooms_proto_init() }

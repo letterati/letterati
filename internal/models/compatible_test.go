@@ -92,7 +92,7 @@ func TestCompatibleProvidersSideBySide(t *testing.T) {
 	if list, err := s.Models(ctx, first); err != nil || len(list) != 0 {
 		t.Errorf("offers %v %v", list, err)
 	}
-	if targets, _ := s.Targets(ctx); len(targets) != 0 {
+	if targets := lists(t, s); len(targets) != 0 {
 		t.Errorf("chosen by itself: %v", targets)
 	}
 	got, err := s.Providers(ctx)
@@ -104,20 +104,20 @@ func TestCompatibleProvidersSideBySide(t *testing.T) {
 
 	// What does not work is not chosen.
 	for model, why := range map[string]llm.ErrorKind{"speaks": llm.KindNoTools, "gone": llm.KindNoModel} {
-		err := s.SetTarget(ctx, models.Chat, llm.Target{Provider: first, Model: model})
+		err := s.SetList(ctx, nil, models.Chat, []llm.Target{{Provider: first, Model: model}})
 		if e, _ := errors.AsType[*llm.Error](err); e == nil || e.Kind != why || e.Name != "My computer" {
 			t.Errorf("%s: %v", model, err)
 		}
 	}
-	if targets, _ := s.Targets(ctx); len(targets) != 0 {
+	if targets := lists(t, s); len(targets) != 0 {
 		t.Errorf("chosen: %v", targets)
 	}
 	works := llm.Target{Provider: first, Model: "calls"}
-	if err := s.SetTarget(ctx, models.Chat, works); err != nil {
+	if err := s.SetList(ctx, nil, models.Chat, []llm.Target{works}); err != nil {
 		t.Fatal(err)
 	}
-	if targets, _ := s.Targets(ctx); targets[models.Chat] != (llm.Target{Provider: first, Model: "calls"}) {
-		t.Errorf("chosen: %v", targets)
+	if list := lists(t, s)[models.Chat]; !slices.Equal(list, []llm.Target{{Provider: first, Model: "calls"}}) {
+		t.Errorf("chosen: %v", list)
 	}
 
 	// Its name and address change without the key, and it stays what is chosen.
@@ -134,7 +134,7 @@ func TestCompatibleProvidersSideBySide(t *testing.T) {
 	if err := s.Disconnect(ctx, first); err != nil {
 		t.Fatal(err)
 	}
-	if targets, _ := s.Targets(ctx); len(targets) != 0 {
+	if targets := lists(t, s); len(targets) != 0 {
 		t.Errorf("chosen, though it is gone: %v", targets)
 	}
 	if _, err := s.ConnectCompatible(ctx, models.Compatible{ID: first, Name: "My computer", BaseURL: open.URL}); kind(err) != llm.KindNotConnected {
@@ -178,9 +178,9 @@ func TestChoosingAModelThatTakesLong(t *testing.T) {
 		t.Fatal(err)
 	}
 	chosen := make(chan error)
-	go func() { chosen <- s.SetTarget(ctx, models.Chat, llm.Target{Provider: id, Model: "calls"}) }()
+	go func() { chosen <- s.SetList(ctx, nil, models.Chat, []llm.Target{{Provider: id, Model: "calls"}}) }()
 	for o.asked.Load() == 0 {
-		if _, err := s.Targets(ctx); err != nil {
+		if _, err := s.Lists(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -191,8 +191,8 @@ func TestChoosingAModelThatTakesLong(t *testing.T) {
 	if err := <-chosen; err != nil {
 		t.Fatal(err)
 	}
-	if targets, _ := s.Targets(ctx); targets[models.Chat].Provider != id {
-		t.Errorf("chosen %v", targets)
+	if list := lists(t, s)[models.Chat]; len(list) != 1 || list[0].Provider != id {
+		t.Errorf("chosen %v", list)
 	}
 	// It need not show it twice, but for one who chooses it.
 	if err := s.Tried(ctx, llm.Target{Provider: id, Model: "calls"}); err != nil || o.asked.Load() != 1 {
@@ -202,7 +202,7 @@ func TestChoosingAModelThatTakesLong(t *testing.T) {
 	if err := s.Disconnect(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTarget(ctx, models.Chat, llm.Target{Provider: id, Model: "calls"}); kind(err) != llm.KindNotConnected {
+	if err := s.SetList(ctx, nil, models.Chat, []llm.Target{{Provider: id, Model: "calls"}}); kind(err) != llm.KindNotConnected {
 		t.Errorf("chosen, though it is gone: %v", err)
 	}
 }

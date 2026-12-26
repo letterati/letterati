@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -68,14 +69,14 @@ func newWorld(t *testing.T, within time.Duration, steps ...step) *world {
 		do(rw, r)
 	}))
 	t.Cleanup(srv.Close)
-	target := llm.Transcribers[1]
+	list := llm.Transcribers[1:2]
 	if len(steps) == 0 {
-		target = llm.Target{}
+		list = nil
 	}
 	w.Service = speech.New(speech.Options{
 		Pool: w.pool, Clock: w.clock, Log: slog.New(slog.NewTextHandler(&w.log, nil)), Within: within,
 		Access: func(context.Context, string) (llm.Access, error) { return llm.Access{Key: "k", BaseURL: srv.URL}, nil },
-		Target: func(context.Context) (llm.Target, error) { return target, nil },
+		Models: func(context.Context) ([]llm.Target, error) { return list, nil }, Dir: t.TempDir(),
 	})
 	return w
 }
@@ -149,6 +150,144 @@ func TestWhatBecomesOfAVoiceMessage(t *testing.T) {
 				t.Errorf("the log has what was said: %s", log)
 			}
 		})
+	}
+}
+
+// several is a service with the models of a script, in their order: each does its steps
+// in turn, the last one again and again. asked is who was, with what.
+type several struct {
+	*world
+	asked []string
+	heard map[string]string
+}
+
+type model struct {
+	of    llm.Target
+	steps []step
+}
+
+func inOrder(t *testing.T, within time.Duration, models ...model) *several {
+	t.Helper()
+	s := &several{world: newWorld(t, within), heard: map[string]string{}}
+	at := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			return // it is given up while it comes
+		}
+		content, _ := io.ReadAll(file)
+		name := r.FormValue("model")
+		i := slices.IndexFunc(models, func(m model) bool { return m.of.Model == name })
+		s.mu.Lock()
+		s.asked, s.heard[name] = append(s.asked, name), string(content)
+		do := models[i].steps[min(at[name], len(models[i].steps)-1)]
+		at[name]++
+		s.mu.Unlock()
+		do(rw, r)
+	}))
+	t.Cleanup(srv.Close)
+	var list []llm.Target
+	for _, m := range models {
+		list = append(list, m.of)
+	}
+	s.Access = func(_ context.Context, provider string) (llm.Access, error) {
+		if provider == "compatible:lost" {
+			return llm.Access{}, &llm.Error{Kind: llm.KindNotConnected, Provider: provider}
+		}
+		return llm.Access{Key: "k", BaseURL: srv.URL}, nil
+	}
+	s.Models = func(context.Context) ([]llm.Target, error) { return list, nil }
+	o := s.Options
+	s.Service = speech.New(o)
+	return s
+}
+
+func (s *several) wereAsked(t *testing.T, want string) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if got := strings.Join(s.asked, " "); got != want {
+		t.Errorf("asked %q, not %q", got, want)
+	}
+	for name, content := range s.heard {
+		if content != ogg {
+			t.Errorf("%s got %q", name, content)
+		}
+	}
+	if log := s.log.String(); strings.Contains(log, secret) || strings.Contains(log, "morning") {
+		t.Errorf("the log has what was said: %s", log)
+	}
+}
+
+func TestOneModelAfterAnother(t *testing.T) {
+	t.Parallel()
+	good := says("Good morning.")
+	a, b, lost := llm.Target{Provider: "compatible:1", Model: "a"}, llm.Target{Provider: "compatible:2", Model: "b"}, llm.Target{Provider: "compatible:lost", Model: "lost"}
+	for name, c := range map[string]struct {
+		models []model
+		words  string
+		became string
+		asked  string
+		// page is what a page gets, and pageAsked who is asked for it.
+		page, pageAsked string
+	}{
+		"the first does":            {[]model{{a, []step{good}}, {b, []step{good}}}, "Good morning.", events.VoiceHeard, "a", "", "a"},
+		"its key is refused":        {[]model{{a, []step{fails(401)}}, {b, []step{good}}}, "Good morning.", events.VoiceHeard, "a b", "", "a b"},
+		"it refuses the request":    {[]model{{a, []step{fails(400)}}, {b, []step{good}}}, "Good morning.", events.VoiceHeard, "a b", "", "a b"},
+		"it is not connected":       {[]model{{lost, nil}, {b, []step{good}}}, "Good morning.", events.VoiceHeard, "b", "", "b"},
+		"it hears nobody":           {[]model{{a, []step{says(" ")}}, {b, []step{good}}}, "", events.VoiceSilent, "a", "", "a"},
+		"it never answers":          {[]model{{a, []step{hangs}}, {b, []step{good}}}, "Good morning.", events.VoiceHeard, "a b", "", "a b"},
+		"neither does":              {[]model{{a, []step{fails(401)}}, {b, []step{fails(402)}}}, "", string(llm.KindAuth), "a b", string(llm.KindAuth), "a b"},
+		"one does the second time":  {[]model{{a, []step{fails(401)}}, {b, []step{fails(503), good}}}, "Good morning.", events.VoiceHeard, "a b b", string(llm.KindAuth), "a b"},
+		"none does the second time": {[]model{{a, []step{fails(503), fails(402)}}, {b, []step{fails(401)}}}, "", string(llm.KindLimit), "a b a", string(llm.KindUnavailable), "a b"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := inOrder(t, 4*time.Second, c.models...)
+			s.passes(func() {
+				words, became, err := s.Message(t.Context(), recorded(ogg), s.home)
+				if words != c.words || became != c.became || err != nil {
+					t.Errorf("%.50q, %s, %v", words, became, err)
+				}
+			})
+			s.wereAsked(t, c.asked)
+
+			// A page sends its recording only once, however many have to read it.
+			s = inOrder(t, 4*time.Second, c.models...)
+			once := recorded(ogg)
+			sent := 0
+			open := once.Open
+			once.Open = func(ctx context.Context) (io.ReadCloser, error) { sent++; return open(ctx) }
+			words, err := s.Hear(t.Context(), once)
+			e, _ := errors.AsType[*llm.Error](err)
+			if c.page == "" && (err != nil || words != c.words) || c.page != "" && (e == nil || string(e.Kind) != c.page) || sent != 1 {
+				t.Errorf("a page gets %q, %v, and sent it %d times", words, err, sent)
+			}
+			s.wereAsked(t, c.pageAsked)
+			if left, err := os.ReadDir(s.Dir); err != nil || len(left) > 0 {
+				t.Errorf("%v is kept, %v", left, err)
+			}
+		})
+	}
+}
+
+// One takes less than another, and a recording is too long only when it is for all.
+func TestARecordingThatIsTooLongForOne(t *testing.T) {
+	t.Parallel()
+	gemini, b := llm.Transcribers[0], llm.Target{Provider: "compatible:2", Model: "b"}
+	long := speech.Recording{Size: 15 << 20, Open: func(context.Context) (io.ReadCloser, error) {
+		return io.NopCloser(io.MultiReader(strings.NewReader("OggS"), strings.NewReader(strings.Repeat("a", 15<<20-4)))), nil
+	}}
+	s := inOrder(t, 0, model{gemini, []step{says("No.")}}, model{b, []step{says("Hello."), fails(402)}})
+	if words, err := s.Hear(t.Context(), long); words != "Hello." || err != nil {
+		t.Errorf("%q %v", words, err)
+	}
+	// What another one says of it is worth more than that it is too long for the first.
+	if _, became, err := s.Message(t.Context(), long, s.home); became != string(llm.KindLimit) || err != nil {
+		t.Errorf("%s %v", became, err)
+	}
+	if _, err := inOrder(t, 0, model{gemini, []step{says("No.")}}).Hear(t.Context(), long); !errors.Is(err, speech.ErrTooLong) {
+		t.Error(err)
 	}
 }
 

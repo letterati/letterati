@@ -4,7 +4,7 @@ import { AgentPage } from "@/agent-page"
 import { isParted } from "@/lib/agents"
 import { usePlatforms } from "@/lib/im"
 import { useReminders } from "@/lib/reminders"
-import { AgentModel } from "@/models"
+import { AgentModels } from "@/models"
 import { Card, Onward } from "@/page"
 import { m } from "@/paraglide/messages"
 import { Gone } from "@/pausing"
@@ -20,7 +20,7 @@ function One() {
       {(agent) => (
         <>
           {isParted(agent) && <Gone agent={agent} />}
-          <AgentModel agent={agent} />
+          <AgentModels agent={agent} />
           <Rest agentId={agentId} />
         </>
       )}
