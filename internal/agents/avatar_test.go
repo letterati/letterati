@@ -31,7 +31,7 @@ func TestAvatars(t *testing.T) {
 		}
 	}
 	exec("UPDATE agents SET awake_at = $1 WHERE person_id <> $2", clk.Now(), asleep)
-	exec("DELETE FROM wakes")
+	exec("DELETE FROM pending_wakes")
 	picture := func(state string) *uuid.UUID {
 		t.Helper()
 		id := uuid.New()
@@ -126,7 +126,7 @@ func TestAvatars(t *testing.T) {
 		t.Errorf("not told %v", want)
 	}
 	var wakes int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM wakes").Scan(&wakes); err != nil || wakes != 0 {
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pending_wakes").Scan(&wakes); err != nil || wakes != 0 {
 		t.Errorf("%d wakes, %v", wakes, err)
 	}
 }

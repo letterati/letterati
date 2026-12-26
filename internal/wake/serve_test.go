@@ -92,7 +92,7 @@ func (l *line) settles() {
 		if l.count(unhandled) == 0 {
 			return true
 		}
-		return l.agent().Problem != nil && l.runner.WorkingSince(l.agent().Member).IsZero() && l.count("SELECT count(*) FROM wakes WHERE due_at > '"+l.clock.Now().Format(time.RFC3339)+"'") > 0
+		return l.agent().Problem != nil && l.runner.WorkingSince(l.agent().Member).IsZero() && l.count("SELECT count(*) FROM pending_wakes WHERE due_at > '"+l.clock.Now().Format(time.RFC3339)+"'") > 0
 	})
 }
 

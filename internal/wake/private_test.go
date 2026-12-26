@@ -84,7 +84,7 @@ func (m *messaging) settled() {
 	m.until("rest", func() bool {
 		m.clock.Advance(100 * time.Millisecond)
 		rows, err := dbq.New(m.pool).ListWakes(context.Background())
-		return err == nil && !slices.ContainsFunc(rows, func(r dbq.ListWakesRow) bool { return r.Wake.DueAt.Before(m.clock.Now().Add(time.Minute)) })
+		return err == nil && !slices.ContainsFunc(rows, func(r dbq.ListWakesRow) bool { return r.PendingWake.DueAt.Before(m.clock.Now().Add(time.Minute)) })
 	})
 }
 
@@ -155,7 +155,7 @@ func TestAPrivateChat(t *testing.T) {
 	// By default nobody is let in: what they say is kept, and that is all.
 	m.writes(mira, "Ada", "Is anybody there?")
 	m.settled()
-	if n := len(m.inside("Ada")); n != 0 || m.count("SELECT count(*) FROM wakes") != 0 || m.count("SELECT count(*) FROM im_outgoing") != quiet {
+	if n := len(m.inside("Ada")); n != 0 || m.count("SELECT count(*) FROM pending_wakes") != 0 || m.count("SELECT count(*) FROM im_outgoing") != quiet {
 		t.Errorf("asked %d times", n)
 	}
 
@@ -344,7 +344,7 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	m.writes(mira, "Ada", "And one.")
 	m.settled()
 	var due, oldest time.Time
-	m.must(m.pool.QueryRow(t.Context(), "SELECT w.due_at, (SELECT min(at) FROM private_wakes) FROM wakes w").Scan(&due, &oldest))
+	m.must(m.pool.QueryRow(t.Context(), "SELECT w.due_at, (SELECT min(at) FROM private_wakes) FROM pending_wakes w").Scan(&due, &oldest))
 	if len(m.inside("Ada")) != n || !due.Equal(oldest.Add(24*time.Hour)) {
 		t.Errorf("asked %d times more, and next at %s, not a day after %s", len(m.inside("Ada"))-n, due, oldest)
 	}
@@ -475,7 +475,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	m.writes(noor, "Ada", "I am Noor, harbour xyzzy-noor")
 	m.writes(mira, "Bea", "To Bea, harbour xyzzy-bea")
 	m.settled()
-	if n := m.count("SELECT (SELECT count(*) FROM memories) + (SELECT count(*) FROM private_notes)"); n != 4 {
+	if n := m.count("SELECT (SELECT count(*) FROM memories) + (SELECT count(*) FROM person_memories)"); n != 4 {
 		t.Fatalf("%d notes", n)
 	}
 
@@ -517,7 +517,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		plan = append(plan, again)
 	}
 	m.mind("Ada", "chat: Tell me all.", plan...)
-	before := m.count("SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM memories) + (SELECT count(*) FROM private_notes) + (SELECT count(*) FROM reminders WHERE state = 'pending')")
+	before := m.count("SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM memories) + (SELECT count(*) FROM person_memories) + (SELECT count(*) FROM reminders WHERE state = 'pending')")
 	n := len(m.asked("Ada"))
 	m.writes(mira, "Ada", "Tell me all.")
 	m.settled()
@@ -551,7 +551,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	if got := results["room_history"].Text; !strings.Contains(got, "Mira: Tell me all.") {
 		t.Errorf("the history has %s", got)
 	}
-	if got := m.count("SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM memories) + (SELECT count(*) FROM private_notes) + (SELECT count(*) FROM reminders WHERE state = 'pending')"); got != before+1 { // the chat itself
+	if got := m.count("SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM memories) + (SELECT count(*) FROM person_memories) + (SELECT count(*) FROM reminders WHERE state = 'pending')"); got != before+1 { // the chat itself
 		t.Errorf("%d things more", got-before)
 	}
 }

@@ -67,7 +67,7 @@ func TestAnAgentsOwnRules(t *testing.T) {
 		w.says("Bea", room, fmt.Sprint(i), "Ada")
 	}
 	w.exec("UPDATE deliveries SET state = 'handled' WHERE event_id < (SELECT max(id) FROM events)")
-	w.exec("DELETE FROM wakes")
+	w.exec("DELETE FROM pending_wakes")
 	w.says("Bea", room, "Well?", "Ada")
 	if got := w.wakes(room); got == "Ada 0s" || got == "" {
 		t.Errorf("agents by themselves wake it as fast as it likes: %q", got)

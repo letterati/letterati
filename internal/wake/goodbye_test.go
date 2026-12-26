@@ -305,7 +305,7 @@ func TestAGoodbyeEnds(t *testing.T) {
 				t.Errorf("what happened: %s", got)
 			}
 			h.passes(time.Hour)
-			if n := h.count("SELECT count(*) FROM wakes"); n != 0 {
+			if n := h.count("SELECT count(*) FROM pending_wakes"); n != 0 {
 				t.Errorf("she is still to wake %d times", n)
 			}
 			h.mu.Lock()
@@ -503,7 +503,7 @@ func TestGoodbyeAgainAndAgain(t *testing.T) {
 			t.Fatalf("not in turn: %s", h.talk(home))
 		}
 	}
-	if n := h.count("SELECT count(*) FROM wakes"); n != 0 {
+	if n := h.count("SELECT count(*) FROM pending_wakes"); n != 0 {
 		t.Errorf("%d are left", n)
 	}
 }
@@ -553,13 +553,13 @@ func TestACoreIsKilledDuringAGoodbye(t *testing.T) {
 				t.Fatal(err)
 			}
 			until("they have parted", func() bool { return h.count("SELECT count(*) FROM agents WHERE dormant_since IS NOT NULL") == 1 })
-			if a := h.count("SELECT count(*) FROM wakes w JOIN members m ON m.id = w.member_id JOIN persons p ON p.id = m.person_id WHERE p.name = 'Ada'"); a != 0 {
+			if a := h.count("SELECT count(*) FROM pending_wakes w JOIN members m ON m.id = w.member_id JOIN persons p ON p.id = m.person_id WHERE p.name = 'Ada'"); a != 0 {
 				t.Errorf("she is still to wake %d times", a)
 			}
 			if err := people.Meet(t.Context(), h.ids["Ada"]); err != nil {
 				t.Fatal(err)
 			}
-			until("the end", func() bool { return h.count("SELECT count(*) FROM wakes") == 0 })
+			until("the end", func() bool { return h.count("SELECT count(*) FROM pending_wakes") == 0 })
 			if !gone.Load() {
 				survived.Add(1)
 			}

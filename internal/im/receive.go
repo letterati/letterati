@@ -291,7 +291,7 @@ func keyOf(r dbq.ImAccount, id string) string { return "im:" + r.Platform + ":" 
 func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
 	key, now := keyOf(r, m.ID), s.Clock.Now()
 	if m.Secret != "" {
-		l, err := q.GetIMLink(ctx, dbq.GetIMLinkParams{SecretHash: hashed(m.Secret), AccountID: r.ID})
+		l, err := q.GetIMPairingLink(ctx, dbq.GetIMPairingLinkParams{SecretHash: hashed(m.Secret), AccountID: r.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -305,7 +305,7 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 			}
 			say = sayLinkOver
 		} else {
-			if err := q.UseIMLink(ctx, dbq.UseIMLinkParams{SecretHash: l.SecretHash, Now: now}); err != nil {
+			if err := q.UseIMPairingLink(ctx, dbq.UseIMPairingLinkParams{SecretHash: l.SecretHash, Now: now}); err != nil {
 				return err
 			}
 			if err := s.pair(ctx, tx, q, r, m.From); err != nil {

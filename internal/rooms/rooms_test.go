@@ -80,7 +80,7 @@ func (w *world) count(sql string, args ...any) (n int) {
 // rest is as if everybody had woken and seen everything.
 func (w *world) rest() {
 	w.t.Helper()
-	w.exec("DELETE FROM wakes")
+	w.exec("DELETE FROM pending_wakes")
 	w.exec("UPDATE deliveries SET state = 'handled'")
 }
 
@@ -160,7 +160,7 @@ func (w *world) lines(name string, room uuid.UUID) []string {
 // wakes are who wakes in a conversation, in order, and after how long.
 func (w *world) wakes(room uuid.UUID) string {
 	w.t.Helper()
-	rows, err := w.pool.Query(w.t.Context(), `SELECT p.name, w.due_at FROM wakes w JOIN members m ON m.id = w.member_id JOIN persons p ON p.id = m.person_id
+	rows, err := w.pool.Query(w.t.Context(), `SELECT p.name, w.due_at FROM pending_wakes w JOIN members m ON m.id = w.member_id JOIN persons p ON p.id = m.person_id
 		WHERE m.conversation_id = $1 ORDER BY w.due_at`, room)
 	w.must(err)
 	var out []string
@@ -943,7 +943,7 @@ func TestARoomWithACodingAgent(t *testing.T) {
 	w.must(w.user(room, "And the window."))
 	w.must(w.user(room, "Both.", "Codex"))
 	w.want("it hears", w.hears(), "Fix the door. And the window. Both.")
-	if n := w.count("SELECT count(*) FROM wakes"); n != 0 {
+	if n := w.count("SELECT count(*) FROM pending_wakes"); n != 0 {
 		t.Errorf("%d agents wake", n)
 	}
 	if got := w.history("Ada", w.main("Ada"), room.String()[:8], 0); len(got.Page.Lines) != 0 {
@@ -1529,7 +1529,7 @@ func TestANudge(t *testing.T) {
 	w.want("a new one", fmt.Sprint(w.count(nudges)), "2")
 
 	// One that waits for something else, such as a model, tries again.
-	w.exec("UPDATE wakes SET due_at = due_at + interval '1 hour'")
+	w.exec("UPDATE pending_wakes SET due_at = due_at + interval '1 hour'")
 	w.must(w.nudge(room, "Bea"))
 	w.want("it tries again", w.wakes(room)+fmt.Sprint(w.count(nudges)), "Bea 0s2")
 

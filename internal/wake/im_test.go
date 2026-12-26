@@ -117,12 +117,12 @@ func TestATalkOnAPlatform(t *testing.T) {
 	before := len(m.asked("Ada"))
 	m.carrier.Write("Ada", im.Incoming{From: there, Secret: secret})
 	m.until("Ada is paired", func() bool { return len(m.carrier.Sent("Ada")) == 1 })
-	if m.count("SELECT count(*) FROM wakes") != 0 {
+	if m.count("SELECT count(*) FROM pending_wakes") != 0 {
 		t.Error("it is a reason to wake")
 	}
 	m.carrier.Write("Ada", incoming("1", "Hello from afar."))
 	m.carrier.Write("Bea", incoming("1", "Hello from afar."))
-	m.until("both hear", func() bool { return m.count("SELECT count(*) FROM wakes") == 2 })
+	m.until("both hear", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 2 })
 	m.passed()
 	m.until("both answer there", func() bool {
 		return strings.HasSuffix(sent(m.carrier.Sent("Ada")), "|Hello yourself.") && sent(m.carrier.Sent("Bea")) == "I am Bea."
@@ -168,7 +168,7 @@ func TestSeveralMessagesAtOnce(t *testing.T) {
 	several := func(texts ...string) llm.ToolCall { return call("say", map[string]any{"text": texts}) }
 	m.mind("Ada", "home: Tell me.", several("One.", " ", "Two\nlines.", "Three."), several("One.", "Two\nlines.", "Three."), note(nil, "- Kim asks."), several("Three.", "Four."), several(" "))
 	m.carrier.Write("Ada", incoming("1", "Tell me."))
-	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
+	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 1 })
 	m.passed()
 	m.until("all is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
 	if got := sent(m.carrier.Sent("Ada")); got != "One.|Two\nlines.|Three.|Three.|Four." {
@@ -207,7 +207,7 @@ func TestFilesOnAPlatform(t *testing.T) {
 		before := len(m.pigeon.Sent("Ada"))
 		m.mind("Ada", "home: "+asked, sayWith(text, files...))
 		ask()
-		m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
+		m.until("she hears", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 1 })
 		m.passed()
 		m.until("it is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
 		got := ""
@@ -240,7 +240,7 @@ func TestFilesOnAPlatform(t *testing.T) {
 	one := incoming("picture", "Look.")
 	one.Files = []im.Attachment{imtest.File("", string(tests3.PNG(6, 4)))}
 	m.pigeon.Write("Ada", one)
-	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
+	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 1 })
 	m.passed()
 	n := len(m.asked("Ada")) - 2
 	if got := all(m.asked("Ada")[n]); !strings.Contains(got, "Kim, on Pigeon") || !strings.Contains(got, "picture.png") {
@@ -485,7 +485,7 @@ func TestACoreIsKilledWhileItReceivesAndSends(t *testing.T) {
 			}
 			done := func() bool {
 				return m.count("SELECT count(*) FROM events WHERE kind = 'message' AND payload->>'text' LIKE 'three%'") == 2 &&
-					m.count("SELECT count(*) FROM im_outgoing WHERE state IN ('waiting', 'sending')") == 0 && m.count("SELECT count(*) FROM wakes") == 0
+					m.count("SELECT count(*) FROM im_outgoing WHERE state IN ('waiting', 'sending')") == 0 && m.count("SELECT count(*) FROM pending_wakes") == 0
 			}
 			m.core = core
 			m.run()

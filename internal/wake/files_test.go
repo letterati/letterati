@@ -329,7 +329,7 @@ func TestACoreIsKilledWhileFilesAreSent(t *testing.T) {
 				return true
 			default:
 				w.clock.Advance(100 * time.Millisecond)
-				return w.count("SELECT count(*) FROM wakes") == 0
+				return w.count("SELECT count(*) FROM pending_wakes") == 0
 			}
 		})
 		select {

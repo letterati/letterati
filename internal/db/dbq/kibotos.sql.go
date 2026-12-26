@@ -12,8 +12,30 @@ import (
 	"github.com/google/uuid"
 )
 
+const addWorkspaceCleanup = `-- name: AddWorkspaceCleanup :exec
+INSERT INTO workspace_cleanups (space_id, workspace_id, account_id, since) VALUES ($1, $2, $3, $4)
+`
+
+type AddWorkspaceCleanupParams struct {
+	SpaceID     uuid.UUID
+	WorkspaceID string
+	AccountID   uuid.UUID
+	Now         time.Time
+}
+
+// What a deleted Space has left, until ForgetWorkspaceCleanup.
+func (q *Queries) AddWorkspaceCleanup(ctx context.Context, arg AddWorkspaceCleanupParams) error {
+	_, err := q.db.Exec(ctx, addWorkspaceCleanup,
+		arg.SpaceID,
+		arg.WorkspaceID,
+		arg.AccountID,
+		arg.Now,
+	)
+	return err
+}
+
 const countKibotosMachines = `-- name: CountKibotosMachines :one
-SELECT (SELECT count(*) FROM spaces WHERE kind = 'kibotos') AS spaces, (SELECT count(*) FROM leaving_workspaces) AS leaving
+SELECT (SELECT count(*) FROM spaces WHERE kind = 'kibotos') AS spaces, (SELECT count(*) FROM workspace_cleanups) AS leaving
 `
 
 type CountKibotosMachinesRow struct {
@@ -39,7 +61,7 @@ func (q *Queries) DeleteKibotosAccount(ctx context.Context) error {
 }
 
 const forgetEndedProcesses = `-- name: ForgetEndedProcesses :exec
-DELETE FROM space_processes WHERE space_id = $1 AND (ending OR agent_id IS NULL AND NOT by_user)
+DELETE FROM space_commands WHERE space_id = $1 AND (ending OR agent_id IS NULL AND NOT by_user)
 `
 
 // After the machine has stopped, whatever was to be ended there has.
@@ -48,22 +70,22 @@ func (q *Queries) ForgetEndedProcesses(ctx context.Context, spaceID uuid.UUID) e
 	return err
 }
 
-const forgetLeavingWorkspace = `-- name: ForgetLeavingWorkspace :exec
-DELETE FROM leaving_workspaces WHERE space_id = $1
+const forgetWorkspaceCleanup = `-- name: ForgetWorkspaceCleanup :exec
+DELETE FROM workspace_cleanups WHERE space_id = $1
 `
 
-func (q *Queries) ForgetLeavingWorkspace(ctx context.Context, spaceID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, forgetLeavingWorkspace, spaceID)
+func (q *Queries) ForgetWorkspaceCleanup(ctx context.Context, spaceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetWorkspaceCleanup, spaceID)
 	return err
 }
 
-const forgetLeavingWorkspaces = `-- name: ForgetLeavingWorkspaces :exec
-DELETE FROM leaving_workspaces
+const forgetWorkspaceCleanups = `-- name: ForgetWorkspaceCleanups :exec
+DELETE FROM workspace_cleanups
 `
 
 // All of them: the user gives them up with the account.
-func (q *Queries) ForgetLeavingWorkspaces(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, forgetLeavingWorkspaces)
+func (q *Queries) ForgetWorkspaceCleanups(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetWorkspaceCleanups)
 	return err
 }
 
@@ -124,7 +146,7 @@ func (q *Queries) InsertKibotosSpace(ctx context.Context, arg InsertKibotosSpace
 const isSpaceNeeded = `-- name: IsSpaceNeeded :one
 SELECT (COALESCE(s.config -> 'kibotos' ->> 'always', 'false') = 'true' OR COALESCE(s.used_at > $1::timestamptz, false)
     OR EXISTS (SELECT FROM background_commands b WHERE b.space_id = s.id)
-    OR EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id AND (p.ending OR p.stopping OR p.agent_id IS NULL AND NOT p.by_user))
+    OR EXISTS (SELECT FROM space_commands p WHERE p.space_id = s.id AND (p.ending OR p.stopping OR p.agent_id IS NULL AND NOT p.by_user))
     OR EXISTS (SELECT FROM coding_agents c JOIN coding_turns t ON t.coding_agent_id = c.id
         WHERE c.space_id = s.id AND (t.state = 'running' OR t.ended_at > $1::timestamptz))
     OR EXISTS (SELECT FROM coding_agents c JOIN coding_requests r ON r.coding_agent_id = c.id WHERE c.space_id = s.id AND r.state = 'waiting'))::boolean
@@ -146,41 +168,19 @@ func (q *Queries) IsSpaceNeeded(ctx context.Context, arg IsSpaceNeededParams) (b
 	return column_1, err
 }
 
-const leaveWorkspace = `-- name: LeaveWorkspace :exec
-INSERT INTO leaving_workspaces (space_id, workspace_id, account_id, since) VALUES ($1, $2, $3, $4)
+const listWorkspaceCleanups = `-- name: ListWorkspaceCleanups :many
+SELECT space_id, workspace_id, account_id, since FROM workspace_cleanups ORDER BY since, space_id
 `
 
-type LeaveWorkspaceParams struct {
-	SpaceID     uuid.UUID
-	WorkspaceID string
-	AccountID   uuid.UUID
-	Now         time.Time
-}
-
-// What a deleted Space has left, until ForgetLeavingWorkspace.
-func (q *Queries) LeaveWorkspace(ctx context.Context, arg LeaveWorkspaceParams) error {
-	_, err := q.db.Exec(ctx, leaveWorkspace,
-		arg.SpaceID,
-		arg.WorkspaceID,
-		arg.AccountID,
-		arg.Now,
-	)
-	return err
-}
-
-const listLeavingWorkspaces = `-- name: ListLeavingWorkspaces :many
-SELECT space_id, workspace_id, account_id, since FROM leaving_workspaces ORDER BY since, space_id
-`
-
-func (q *Queries) ListLeavingWorkspaces(ctx context.Context) ([]LeavingWorkspace, error) {
-	rows, err := q.db.Query(ctx, listLeavingWorkspaces)
+func (q *Queries) ListWorkspaceCleanups(ctx context.Context) ([]WorkspaceCleanup, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceCleanups)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []LeavingWorkspace
+	var items []WorkspaceCleanup
 	for rows.Next() {
-		var i LeavingWorkspace
+		var i WorkspaceCleanup
 		if err := rows.Scan(
 			&i.SpaceID,
 			&i.WorkspaceID,
@@ -198,7 +198,7 @@ func (q *Queries) ListLeavingWorkspaces(ctx context.Context) ([]LeavingWorkspace
 }
 
 const markAllStopped = `-- name: MarkAllStopped :exec
-UPDATE space_processes SET stopping = false WHERE space_id = $1 AND stopping
+UPDATE space_commands SET stopping = false WHERE space_id = $1 AND stopping
 `
 
 func (q *Queries) MarkAllStopped(ctx context.Context, spaceID uuid.UUID) error {

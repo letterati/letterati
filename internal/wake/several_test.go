@@ -95,7 +95,7 @@ func TestTwoAgentsAreAwakeAtOnce(t *testing.T) {
 // nothingLeft checks that there is no agent, nor anything of one.
 func (w *world) nothingLeft() {
 	w.t.Helper()
-	for _, table := range []string{"agents", "conversations", "members", "events", "deliveries", "wakes", "contexts", "timeline", "context_items"} {
+	for _, table := range []string{"agents", "conversations", "members", "events", "deliveries", "pending_wakes", "contexts", "timeline", "context_items"} {
 		var n int
 		if err := w.pool.QueryRow(w.t.Context(), "SELECT count(*) FROM "+table).Scan(&n); err != nil || n != 0 {
 			w.t.Errorf("%d left in %s, %v", n, table, err)

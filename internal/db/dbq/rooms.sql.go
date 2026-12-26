@@ -135,7 +135,7 @@ func (q *Queries) ArchivedStanding(ctx context.Context) (ArchivedStandingRow, er
 
 const clearProblemsOf = `-- name: ClearProblemsOf :exec
 UPDATE members m SET problem = NULL
-WHERE conversation_id = $1 AND problem IS NOT NULL AND NOT EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id)
+WHERE conversation_id = $1 AND problem IS NOT NULL AND NOT EXISTS (SELECT FROM pending_wakes w WHERE w.member_id = m.id)
 `
 
 // Whoever still wakes there is still to try again.
@@ -246,7 +246,7 @@ func (q *Queries) CountUnnamed(ctx context.Context, arg CountUnnamedParams) (int
 }
 
 const dropWakesOf = `-- name: DropWakesOf :execrows
-DELETE FROM wakes w USING members m
+DELETE FROM pending_wakes w USING members m
 WHERE m.id = w.member_id AND m.conversation_id = $1 AND m.id <> $2
   AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes)
 `
@@ -514,7 +514,7 @@ SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.space_id, c
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread,
-    COALESCE((SELECT min(w.due_at) FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
+    COALESCE((SELECT min(w.due_at) FROM pending_wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
      WHERE m.conversation_id = c.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
 FROM conversations c
 JOIN persons you ON you.kind = 'user'
@@ -841,7 +841,7 @@ func (q *Queries) SetTopic(ctx context.Context, arg SetTopicParams) error {
 }
 
 const settleWakesOf = `-- name: SettleWakesOf :exec
-UPDATE wakes w SET due_at = d.due_at
+UPDATE pending_wakes w SET due_at = d.due_at
 FROM members m
 JOIN LATERAL (SELECT min(due_at) AS due_at FROM deliveries WHERE member_id = m.id AND state = 'pending' AND wakes) d ON d.due_at IS NOT NULL
 WHERE m.id = w.member_id AND m.conversation_id = $1 AND m.problem IS NULL

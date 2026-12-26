@@ -196,7 +196,7 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 		busy[s.conversation] = true
 	}
 	for _, each := range rows {
-		row := each.Wake
+		row := each.PendingWake
 		if busy[each.ConversationID] {
 			continue
 		}
@@ -260,7 +260,7 @@ func (r *Runner) began(member uuid.UUID, mark int64) {
 
 // run is one wake and what becomes of it. awake is its own context, within
 // that of the core.
-func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
+func (r *Runner) run(ctx, awake context.Context, row dbq.PendingWake) {
 	log := r.Log.With("member", row.MemberID)
 	err := r.safely(awake, row.MemberID)
 	if ctx.Err() != nil {
@@ -343,7 +343,7 @@ func (r *Runner) safely(ctx context.Context, member uuid.UUID) (err error) {
 // fail writes down why an agent cannot go on. It tries again later, but for
 // a first letter: the user has that back, and sends it again. id is what the
 // log has the cause by. It reports whether it will.
-func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, id string, wait time.Duration) (bool, error) {
+func (r *Runner) fail(ctx context.Context, row dbq.PendingWake, cause error, id string, wait time.Duration) (bool, error) {
 	why := agents.Problem{Kind: llm.KindUnknown}
 	n := notices.Notice{Kind: notices.Defect, Details: notices.Of(cause)}
 	if e, ok := errors.AsType[*llm.Error](cause); ok {

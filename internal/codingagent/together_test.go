@@ -309,7 +309,7 @@ func TestACodingAgentIsTakenOut(t *testing.T) {
 		t.Errorf("she was told of %d", n)
 	}
 	d.Wire.Silence(false)
-	d.until("its process to end", func() bool { return d.count("SELECT count(*) FROM space_processes") == 0 })
+	d.until("its process to end", func() bool { return d.count("SELECT count(*) FROM space_commands") == 0 })
 
 	d.clock.Advance(time.Minute)
 	second := uuid.New()

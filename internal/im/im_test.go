@@ -316,7 +316,7 @@ func TestPairing(t *testing.T) {
 	w := newWorld(t)
 	w.connect(w.ada, "carrier", "c1", nil)
 	lee, secret := im.Person{ID: "lee", Name: "Lee"}, w.link(w.ada, "carrier")
-	if n := w.count("im_links WHERE position(convert_to($1, 'UTF8') IN secret_hash) > 0", secret); n != 0 {
+	if n := w.count("im_pairing_links WHERE position(convert_to($1, 'UTF8') IN secret_hash) > 0", secret); n != 0 {
 		t.Error("the link is kept as it is")
 	}
 	// Nobody is heard before, nor answered.
@@ -409,7 +409,7 @@ func TestWhatIsSaidThereIsSaidByTheUser(t *testing.T) {
 	w := newWorld(t)
 	w.types(w.ada, "From the web.")
 	w.rests(w.ada) // or it would be overdue by now
-	w.exec("DELETE FROM wakes")
+	w.exec("DELETE FROM pending_wakes")
 	w.connect(w.ada, "carrier", "c1", &kim)
 	w.connect(w.ada, "pigeon", "p1", &kim)
 	w.clock.Advance(3 * time.Hour)
@@ -432,7 +432,7 @@ func TestWhatIsSaidThereIsSaidByTheUser(t *testing.T) {
 	if n := w.count("events WHERE payload->>'text' = 'Now.' AND occurred_at = $1", w.clock.Now()); n != 2 {
 		t.Errorf("%d were said now", n)
 	}
-	if n := w.count("wakes WHERE member_id = $1 AND due_at = $2", w.member[w.ada], w.clock.Now().Add(3*time.Second)); n != 1 {
+	if n := w.count("pending_wakes WHERE member_id = $1 AND due_at = $2", w.member[w.ada], w.clock.Now().Add(3*time.Second)); n != 1 {
 		t.Error("nobody wakes")
 	}
 	if n := w.count("members m JOIN events e ON e.id = m.read_event_id WHERE e.payload->>'text' = 'Later.'"); n != 1 {

@@ -101,7 +101,7 @@ func (s *Service) Try(ctx context.Context, t llm.Target) error {
 	if tooSmall(listed) {
 		if l, err := s.length(ctx, t.Provider, t.Model); err != nil {
 			return err
-		} else if l.Said == 0 {
+		} else if l.CustomContextLength == 0 {
 			return &llm.Error{Kind: llm.KindTooSmall, Provider: t.Provider, Name: access.Name}
 		}
 	}
@@ -112,7 +112,7 @@ func (s *Service) Try(ctx context.Context, t llm.Target) error {
 		return err
 	}
 	if known {
-		err := dbq.New(s.pool).PutListedLength(ctx, dbq.PutListedLengthParams{Provider: t.Provider, Model: t.Model, Listed: listed})
+		err := dbq.New(s.pool).PutListedContextLength(ctx, dbq.PutListedContextLengthParams{Provider: t.Provider, Model: t.Model, ListedContextLength: listed})
 		if err := chosen(t.Provider, err); err != nil {
 			return err
 		}

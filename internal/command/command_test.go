@@ -66,7 +66,7 @@ func (b *bench) somebody(name, handle string) agents.Agent {
 		b.t.Fatal(err)
 	}
 	b.exec("UPDATE agents SET awake_at = now(), handle = NULLIF($2, '') WHERE person_id = $1", id, handle)
-	b.exec("DELETE FROM wakes")
+	b.exec("DELETE FROM pending_wakes")
 	all, err := b.agents.List(b.t.Context())
 	for _, a := range all {
 		if a.ID == id {

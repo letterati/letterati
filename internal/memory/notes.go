@@ -36,7 +36,7 @@ func NotesOn(ctx context.Context, q dbq.DBTX, agent, person uuid.UUID) (string, 
 	return n.Text, err
 }
 
-func latestNotes(ctx context.Context, q dbq.DBTX, agent, person uuid.UUID) (dbq.PrivateNote, error) {
+func latestNotes(ctx context.Context, q dbq.DBTX, agent, person uuid.UUID) (dbq.PersonMemory, error) {
 	n, err := dbq.New(q).LatestNotes(ctx, dbq.LatestNotesParams{AgentID: agent, PersonID: person})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return n, fmt.Errorf("read the notes on %s: %w", person, err)

@@ -20,8 +20,8 @@ SELECT * FROM model_lists ORDER BY agent_id NULLS FIRST, usage, place;
 
 -- name: ModelsOf :many
 -- An agent's own list for a use, or the default when it has none.
-SELECT l.provider, l.model, l.effort, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
-FROM model_lists l LEFT JOIN providers p ON p.id = l.provider LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
+SELECT l.provider, l.model, l.effort, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed_context_length, 0)::integer AS listed_context_length, COALESCE(n.custom_context_length, 0)::integer AS custom_context_length
+FROM model_lists l LEFT JOIN providers p ON p.id = l.provider LEFT JOIN provider_models n ON n.provider = l.provider AND n.model = l.model
 WHERE l.usage = @usage AND l.agent_id IS NOT DISTINCT FROM (SELECT o.agent_id FROM model_lists o WHERE o.agent_id = @agent_id AND o.usage = @usage LIMIT 1)
 ORDER BY l.place;
 
@@ -42,19 +42,19 @@ HAVING count(p.id) = 0 AND count(*) < @most::integer;
 -- name: DeleteModelsOfProvider :exec
 DELETE FROM model_lists WHERE provider = @provider::text;
 
--- name: ListLengths :many
-SELECT * FROM model_lengths ORDER BY provider, model;
+-- name: ListProviderModels :many
+SELECT * FROM provider_models ORDER BY provider, model;
 
--- name: GetLength :one
-SELECT * FROM model_lengths WHERE provider = @provider AND model = @model;
+-- name: GetProviderModel :one
+SELECT * FROM provider_models WHERE provider = @provider AND model = @model;
 
--- name: PutListedLength :exec
-INSERT INTO model_lengths (provider, model, listed) VALUES (@provider, @model, @listed)
-ON CONFLICT (provider, model) DO UPDATE SET listed = excluded.listed;
+-- name: PutListedContextLength :exec
+INSERT INTO provider_models (provider, model, listed_context_length) VALUES (@provider, @model, @listed_context_length)
+ON CONFLICT (provider, model) DO UPDATE SET listed_context_length = excluded.listed_context_length;
 
--- name: PutSaidLength :exec
-INSERT INTO model_lengths (provider, model, said) VALUES (@provider, @model, @said)
-ON CONFLICT (provider, model) DO UPDATE SET said = excluded.said;
+-- name: PutCustomContextLength :exec
+INSERT INTO provider_models (provider, model, custom_context_length) VALUES (@provider, @model, @custom_context_length)
+ON CONFLICT (provider, model) DO UPDATE SET custom_context_length = excluded.custom_context_length;
 
 -- name: LockProvider :one
 SELECT * FROM providers WHERE id = @id FOR UPDATE;

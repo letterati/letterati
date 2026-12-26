@@ -288,7 +288,7 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 		k.left.Store(int32(n/2) + 1)
 		over := func() bool {
 			w.clock.Advance(100 * time.Millisecond)
-			return w.count("SELECT (SELECT count(*) FROM wakes) + (SELECT count(*) FROM background_commands)") == 0
+			return w.count("SELECT (SELECT count(*) FROM pending_wakes) + (SELECT count(*) FROM background_commands)") == 0
 		}
 		w.until("the end, or a kill", func() bool {
 			select {

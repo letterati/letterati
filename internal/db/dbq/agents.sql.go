@@ -132,7 +132,7 @@ WITH gone AS (DELETE FROM agents WHERE agents.person_id = $1 RETURNING main_conv
      away AS (DELETE FROM conversations c USING gone WHERE c.id = gone.main_conversation_id RETURNING c.id),
      left_there AS (DELETE FROM members m USING away WHERE m.conversation_id = away.id RETURNING m.id),
      said AS (DELETE FROM events e USING away WHERE e.conversation_id = away.id),
-     due AS (DELETE FROM wakes w USING left_there l WHERE w.member_id = l.id),
+     due AS (DELETE FROM pending_wakes w USING left_there l WHERE w.member_id = l.id),
      sent AS (DELETE FROM deliveries d USING left_there l WHERE d.member_id = l.id)
 DELETE FROM persons p USING gone WHERE p.id = $1
 `

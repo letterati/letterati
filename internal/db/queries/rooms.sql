@@ -53,14 +53,14 @@ UPDATE conversations SET archived_at = NULL WHERE id = @id AND archived_at IS NO
 -- name: DropWakesOf :execrows
 -- Nobody but one wakes in a conversation any more, nor tries again, but for what is still
 -- a reason to.
-DELETE FROM wakes w USING members m
+DELETE FROM pending_wakes w USING members m
 WHERE m.id = w.member_id AND m.conversation_id = @conversation_id AND m.id <> @but
   AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes);
 
 -- name: SettleWakesOf :exec
 -- Those who still wake there wake when it is time for what is left. Whoever is to try
 -- again does so when that is due.
-UPDATE wakes w SET due_at = d.due_at
+UPDATE pending_wakes w SET due_at = d.due_at
 FROM members m
 JOIN LATERAL (SELECT min(due_at) AS due_at FROM deliveries WHERE member_id = m.id AND state = 'pending' AND wakes) d ON d.due_at IS NOT NULL
 WHERE m.id = w.member_id AND m.conversation_id = @conversation_id AND m.problem IS NULL;
@@ -68,7 +68,7 @@ WHERE m.id = w.member_id AND m.conversation_id = @conversation_id AND m.problem 
 -- name: ClearProblemsOf :exec
 -- Whoever still wakes there is still to try again.
 UPDATE members m SET problem = NULL
-WHERE conversation_id = @conversation_id AND problem IS NOT NULL AND NOT EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id);
+WHERE conversation_id = @conversation_id AND problem IS NOT NULL AND NOT EXISTS (SELECT FROM pending_wakes w WHERE w.member_id = m.id);
 
 -- name: Standing :many
 -- Whether members are in their conversation, whether they are agents that nothing
@@ -152,7 +152,7 @@ SELECT sqlc.embed(c), COALESCE(last.occurred_at, c.created_at)::timestamptz AS l
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread,
-    COALESCE((SELECT min(w.due_at) FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
+    COALESCE((SELECT min(w.due_at) FROM pending_wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
      WHERE m.conversation_id = c.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
 FROM conversations c
 JOIN persons you ON you.kind = 'user'

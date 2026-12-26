@@ -44,21 +44,21 @@ SELECT s.id FROM spaces s
 WHERE COALESCE(s.config -> 'container', s.config -> 'kibotos') ->> 'letter' = (@agent_id::uuid)::text
   AND EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id = @agent_id)
   AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id <> @agent_id)
-  AND NOT EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id)
+  AND NOT EXISTS (SELECT FROM space_commands p WHERE p.space_id = s.id)
   AND NOT EXISTS (SELECT FROM coding_agents c WHERE c.space_id = s.id)
   AND NOT EXISTS (SELECT FROM conversations v WHERE v.space_id = s.id)
 ORDER BY s.created_at
 FOR NO KEY UPDATE;
 
--- name: LeaveContainer :exec
--- What a deleted Space has left, until ForgetLeavingContainer.
-INSERT INTO leaving_containers (space_id, since) VALUES (@space_id, @now);
+-- name: AddContainerCleanup :exec
+-- What a deleted Space has left, until ForgetContainerCleanup.
+INSERT INTO container_cleanups (space_id, since) VALUES (@space_id, @now);
 
--- name: ListLeavingContainers :many
-SELECT space_id FROM leaving_containers ORDER BY since, space_id;
+-- name: ListContainerCleanups :many
+SELECT space_id FROM container_cleanups ORDER BY since, space_id;
 
--- name: ForgetLeavingContainer :exec
-DELETE FROM leaving_containers WHERE space_id = @space_id;
+-- name: ForgetContainerCleanup :exec
+DELETE FROM container_cleanups WHERE space_id = @space_id;
 
 -- name: UpdateSpace :exec
 UPDATE spaces SET name = @name, enabled = @enabled, config = @config, private_key = @private_key WHERE id = @id;
@@ -132,40 +132,40 @@ UPDATE space_grants SET main = false WHERE agent_id = @agent_id AND main;
 UPDATE space_grants SET main = true WHERE space_id = @space_id AND agent_id = @agent_id;
 
 -- name: RecordProcess :exec
-INSERT INTO space_processes (space_id, process_id, agent_id, started_at)
+INSERT INTO space_commands (space_id, process_id, agent_id, started_at)
 VALUES (@space_id, @process_id, @agent_id, @now)
 ON CONFLICT DO NOTHING;
 
 -- name: OwnsProcess :one
 SELECT EXISTS (
-    SELECT FROM space_processes
+    SELECT FROM space_commands
     WHERE space_id = @space_id AND process_id = @process_id AND agent_id = @agent_id::uuid AND NOT ending
 );
 
 -- name: ListProcessesOf :many
-SELECT process_id FROM space_processes
+SELECT process_id FROM space_commands
 WHERE space_id = @space_id AND agent_id = @agent_id::uuid AND NOT ending;
 
 -- name: ListProcessesIn :many
-SELECT process_id FROM space_processes WHERE space_id = @space_id;
+SELECT process_id FROM space_commands WHERE space_id = @space_id;
 
 -- name: ListEndingProcesses :many
-SELECT process_id FROM space_processes WHERE space_id = @space_id AND (ending OR agent_id IS NULL AND NOT by_user);
+SELECT process_id FROM space_commands WHERE space_id = @space_id AND (ending OR agent_id IS NULL AND NOT by_user);
 
 -- name: CountEndingProcesses :many
-SELECT space_id, count(*)::integer AS ending FROM space_processes
+SELECT space_id, count(*)::integer AS ending FROM space_commands
 WHERE ending OR agent_id IS NULL AND NOT by_user
 GROUP BY space_id;
 
 -- name: ListOldProcesses :many
-SELECT process_id FROM space_processes WHERE space_id = @space_id AND started_at < @before;
+SELECT process_id FROM space_commands WHERE space_id = @space_id AND started_at < @before;
 
 -- name: EndProcessesOf :exec
-UPDATE space_processes SET ending = true WHERE space_id = @space_id AND agent_id = @agent_id::uuid;
+UPDATE space_commands SET ending = true WHERE space_id = @space_id AND agent_id = @agent_id::uuid;
 
 -- name: StopProcessesOf :exec
 -- Those of an agent that are over are among them: only their machines know.
-UPDATE space_processes SET stopping = true WHERE agent_id = @agent_id::uuid AND NOT ending;
+UPDATE space_commands SET stopping = true WHERE agent_id = @agent_id::uuid AND NOT ending;
 
 -- name: ForgetBackgroundOf :exec
 -- Nobody tells an agent any more how these end: it is told of all of them at once
@@ -173,13 +173,13 @@ UPDATE space_processes SET stopping = true WHERE agent_id = @agent_id::uuid AND 
 DELETE FROM background_commands b USING members m WHERE m.id = b.member_id AND m.person_id = @agent_id::uuid;
 
 -- name: ListStoppingProcesses :many
-SELECT process_id FROM space_processes WHERE space_id = @space_id AND stopping AND NOT ending;
+SELECT process_id FROM space_commands WHERE space_id = @space_id AND stopping AND NOT ending;
 
 -- name: MarkStopped :exec
-UPDATE space_processes SET stopping = false WHERE space_id = @space_id AND process_id = ANY (@process_ids::text[]);
+UPDATE space_commands SET stopping = false WHERE space_id = @space_id AND process_id = ANY (@process_ids::text[]);
 
 -- name: ForgetProcesses :exec
-DELETE FROM space_processes WHERE space_id = @space_id AND process_id = ANY (@process_ids::text[]);
+DELETE FROM space_commands WHERE space_id = @space_id AND process_id = ANY (@process_ids::text[]);
 
 -- name: HoldSpace :one
 -- Whoever changes who has the Space waits until this transaction is over.
@@ -195,22 +195,22 @@ SELECT EXISTS (SELECT FROM space_grants g JOIN agents a ON a.person_id = g.agent
     WHERE g.space_id = @space_id AND g.agent_id = @agent_id AND g.mode = 'exclusive' AND a.dormant_since IS NULL);
 
 -- name: RecordUserProcess :exec
-INSERT INTO space_processes (space_id, process_id, by_user, started_at)
+INSERT INTO space_commands (space_id, process_id, by_user, started_at)
 VALUES (@space_id, @process_id, true, @now)
 ON CONFLICT DO NOTHING;
 
 -- name: IsUserProcess :one
 -- Also of one that has to end: nobody else waits for that.
-SELECT EXISTS (SELECT FROM space_processes WHERE space_id = @space_id AND process_id = @process_id AND by_user);
+SELECT EXISTS (SELECT FROM space_commands WHERE space_id = @space_id AND process_id = @process_id AND by_user);
 
 -- name: ListUserProcessesIn :many
-SELECT process_id FROM space_processes WHERE space_id = @space_id AND by_user AND NOT ending;
+SELECT process_id FROM space_commands WHERE space_id = @space_id AND by_user AND NOT ending;
 
 -- name: EndUserProcesses :exec
-UPDATE space_processes SET ending = true WHERE space_id = @space_id AND by_user;
+UPDATE space_commands SET ending = true WHERE space_id = @space_id AND by_user;
 
 -- name: AbandonProcess :exec
-UPDATE space_processes SET ending = true WHERE space_id = @space_id AND process_id = @process_id AND by_user;
+UPDATE space_commands SET ending = true WHERE space_id = @space_id AND process_id = @process_id AND by_user;
 
 -- name: KeepSpaceName :exec
 -- Before a Space is deleted, for the rooms that stay.
@@ -222,7 +222,7 @@ UPDATE coding_agents c SET space_name = s.name FROM spaces s WHERE s.id = @id AN
 -- name: ProcessOf :one
 -- Where an agent started a command. ending says that the Space was taken back
 -- since.
-SELECT p.space_id, s.name, p.ending FROM space_processes p JOIN spaces s ON s.id = p.space_id
+SELECT p.space_id, s.name, p.ending FROM space_commands p JOIN spaces s ON s.id = p.space_id
 WHERE p.process_id = @process_id AND p.agent_id = @agent_id::uuid
 ORDER BY p.started_at DESC
 LIMIT 1;

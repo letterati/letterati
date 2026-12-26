@@ -106,27 +106,6 @@ func (q *Queries) GetChatGPTClient(ctx context.Context) (string, error) {
 	return client_id, err
 }
 
-const getLength = `-- name: GetLength :one
-SELECT provider, model, listed, said FROM model_lengths WHERE provider = $1 AND model = $2
-`
-
-type GetLengthParams struct {
-	Provider string
-	Model    string
-}
-
-func (q *Queries) GetLength(ctx context.Context, arg GetLengthParams) (ModelLength, error) {
-	row := q.db.QueryRow(ctx, getLength, arg.Provider, arg.Model)
-	var i ModelLength
-	err := row.Scan(
-		&i.Provider,
-		&i.Model,
-		&i.Listed,
-		&i.Said,
-	)
-	return i, err
-}
-
 const getProvider = `-- name: GetProvider :one
 SELECT id, credential, account, base_url, connected_at, name FROM providers WHERE id = $1
 `
@@ -145,33 +124,25 @@ func (q *Queries) GetProvider(ctx context.Context, id string) (Provider, error) 
 	return i, err
 }
 
-const listLengths = `-- name: ListLengths :many
-SELECT provider, model, listed, said FROM model_lengths ORDER BY provider, model
+const getProviderModel = `-- name: GetProviderModel :one
+SELECT provider, model, listed_context_length, custom_context_length FROM provider_models WHERE provider = $1 AND model = $2
 `
 
-func (q *Queries) ListLengths(ctx context.Context) ([]ModelLength, error) {
-	rows, err := q.db.Query(ctx, listLengths)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ModelLength
-	for rows.Next() {
-		var i ModelLength
-		if err := rows.Scan(
-			&i.Provider,
-			&i.Model,
-			&i.Listed,
-			&i.Said,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type GetProviderModelParams struct {
+	Provider string
+	Model    string
+}
+
+func (q *Queries) GetProviderModel(ctx context.Context, arg GetProviderModelParams) (ProviderModel, error) {
+	row := q.db.QueryRow(ctx, getProviderModel, arg.Provider, arg.Model)
+	var i ProviderModel
+	err := row.Scan(
+		&i.Provider,
+		&i.Model,
+		&i.ListedContextLength,
+		&i.CustomContextLength,
+	)
+	return i, err
 }
 
 const listModels = `-- name: ListModels :many
@@ -195,6 +166,35 @@ func (q *Queries) ListModels(ctx context.Context) ([]ModelList, error) {
 			&i.Provider,
 			&i.Model,
 			&i.Effort,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProviderModels = `-- name: ListProviderModels :many
+SELECT provider, model, listed_context_length, custom_context_length FROM provider_models ORDER BY provider, model
+`
+
+func (q *Queries) ListProviderModels(ctx context.Context) ([]ProviderModel, error) {
+	rows, err := q.db.Query(ctx, listProviderModels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProviderModel
+	for rows.Next() {
+		var i ProviderModel
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Model,
+			&i.ListedContextLength,
+			&i.CustomContextLength,
 		); err != nil {
 			return nil, err
 		}
@@ -257,8 +257,8 @@ func (q *Queries) LockProvider(ctx context.Context, id string) (Provider, error)
 }
 
 const modelsOf = `-- name: ModelsOf :many
-SELECT l.provider, l.model, l.effort, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
-FROM model_lists l LEFT JOIN providers p ON p.id = l.provider LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
+SELECT l.provider, l.model, l.effort, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed_context_length, 0)::integer AS listed_context_length, COALESCE(n.custom_context_length, 0)::integer AS custom_context_length
+FROM model_lists l LEFT JOIN providers p ON p.id = l.provider LEFT JOIN provider_models n ON n.provider = l.provider AND n.model = l.model
 WHERE l.usage = $1 AND l.agent_id IS NOT DISTINCT FROM (SELECT o.agent_id FROM model_lists o WHERE o.agent_id = $2 AND o.usage = $1 LIMIT 1)
 ORDER BY l.place
 `
@@ -269,12 +269,12 @@ type ModelsOfParams struct {
 }
 
 type ModelsOfRow struct {
-	Provider  *string
-	Model     *string
-	Effort    string
-	Connected bool
-	Listed    int32
-	Said      int32
+	Provider            *string
+	Model               *string
+	Effort              string
+	Connected           bool
+	ListedContextLength int32
+	CustomContextLength int32
 }
 
 // An agent's own list for a use, or the default when it has none.
@@ -292,8 +292,8 @@ func (q *Queries) ModelsOf(ctx context.Context, arg ModelsOfParams) ([]ModelsOfR
 			&i.Model,
 			&i.Effort,
 			&i.Connected,
-			&i.Listed,
-			&i.Said,
+			&i.ListedContextLength,
+			&i.CustomContextLength,
 		); err != nil {
 			return nil, err
 		}
@@ -315,19 +315,35 @@ func (q *Queries) PutChatGPTClient(ctx context.Context, clientID string) error {
 	return err
 }
 
-const putListedLength = `-- name: PutListedLength :exec
-INSERT INTO model_lengths (provider, model, listed) VALUES ($1, $2, $3)
-ON CONFLICT (provider, model) DO UPDATE SET listed = excluded.listed
+const putCustomContextLength = `-- name: PutCustomContextLength :exec
+INSERT INTO provider_models (provider, model, custom_context_length) VALUES ($1, $2, $3)
+ON CONFLICT (provider, model) DO UPDATE SET custom_context_length = excluded.custom_context_length
 `
 
-type PutListedLengthParams struct {
-	Provider string
-	Model    string
-	Listed   int32
+type PutCustomContextLengthParams struct {
+	Provider            string
+	Model               string
+	CustomContextLength int32
 }
 
-func (q *Queries) PutListedLength(ctx context.Context, arg PutListedLengthParams) error {
-	_, err := q.db.Exec(ctx, putListedLength, arg.Provider, arg.Model, arg.Listed)
+func (q *Queries) PutCustomContextLength(ctx context.Context, arg PutCustomContextLengthParams) error {
+	_, err := q.db.Exec(ctx, putCustomContextLength, arg.Provider, arg.Model, arg.CustomContextLength)
+	return err
+}
+
+const putListedContextLength = `-- name: PutListedContextLength :exec
+INSERT INTO provider_models (provider, model, listed_context_length) VALUES ($1, $2, $3)
+ON CONFLICT (provider, model) DO UPDATE SET listed_context_length = excluded.listed_context_length
+`
+
+type PutListedContextLengthParams struct {
+	Provider            string
+	Model               string
+	ListedContextLength int32
+}
+
+func (q *Queries) PutListedContextLength(ctx context.Context, arg PutListedContextLengthParams) error {
+	_, err := q.db.Exec(ctx, putListedContextLength, arg.Provider, arg.Model, arg.ListedContextLength)
 	return err
 }
 
@@ -356,22 +372,6 @@ func (q *Queries) PutProvider(ctx context.Context, arg PutProviderParams) error 
 		arg.ConnectedAt,
 		arg.Name,
 	)
-	return err
-}
-
-const putSaidLength = `-- name: PutSaidLength :exec
-INSERT INTO model_lengths (provider, model, said) VALUES ($1, $2, $3)
-ON CONFLICT (provider, model) DO UPDATE SET said = excluded.said
-`
-
-type PutSaidLengthParams struct {
-	Provider string
-	Model    string
-	Said     int32
-}
-
-func (q *Queries) PutSaidLength(ctx context.Context, arg PutSaidLengthParams) error {
-	_, err := q.db.Exec(ctx, putSaidLength, arg.Provider, arg.Model, arg.Said)
 	return err
 }
 

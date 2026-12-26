@@ -65,7 +65,7 @@ func (w *world) writes(agent uuid.UUID, name string) string {
 	return strings.Join(out, "|")
 }
 
-func (w *world) wakesDue() int { return w.count("wakes") }
+func (w *world) wakesDue() int { return w.count("pending_wakes") }
 
 // Nobody is answered, listened to or fetched a file from whom the user does not let
 // talk with the agent, and the agent sleeps. What they say is kept.
@@ -82,7 +82,7 @@ func TestSomebodyElseWrites(t *testing.T) {
 			w.until("and told so", func() bool { return len(there.Sent("c1")) == 1 })
 			w.wakes(w.ada)
 			w.rests(w.ada)
-			w.exec("DELETE FROM wakes")
+			w.exec("DELETE FROM pending_wakes")
 
 			var n atomic.Int32
 			write := func(text string, f ...im.Attachment) {

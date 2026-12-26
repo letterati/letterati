@@ -130,7 +130,7 @@ func TestInAnAgentsOwnSpace(t *testing.T) {
 				if turn := d.turns()[0]; len(d.turns()) != 1 || busy && turn.State != driver.Stopped || !busy && turn.State != driver.Done {
 					t.Errorf("there was %s", d.did())
 				}
-				d.until("its commands to be forgotten", func() bool { return d.count("SELECT count(*) FROM space_processes WHERE ending") == 0 })
+				d.until("its commands to be forgotten", func() bool { return d.count("SELECT count(*) FROM space_commands WHERE ending") == 0 })
 				d.sayTo("now; Two.", "claude")
 				d.run()
 				d.passes("a while", func() bool { return d.clock.Now().Sub(start).Minutes() > 2 })
@@ -227,9 +227,9 @@ func TestThePagesSeeNothingOfAnOwnSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.until("its end there", func() bool {
-		return d.count(running) == 0 && d.count("SELECT count(*) FROM space_processes WHERE ending") == 0
+		return d.count(running) == 0 && d.count("SELECT count(*) FROM space_commands WHERE ending") == 0
 	})
-	looks := func() int { return d.count("SELECT count(*) FROM space_processes WHERE by_user") }
+	looks := func() int { return d.count("SELECT count(*) FROM space_commands WHERE by_user") }
 	before := looks()
 	_, recent, err := d.host.LookAround(t.Context(), d.ID, false)
 	if err != nil || len(recent) != 0 {
@@ -334,7 +334,7 @@ func TestItComesIntoARoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.ada("I shall remember.")
-	d.exec("DELETE FROM wakes")
+	d.exec("DELETE FROM pending_wakes")
 	id := uuid.New()
 	for range 2 { // sent twice it is one
 		if err := d.joins(id, d.room); err != nil {
@@ -357,7 +357,7 @@ func TestItComesIntoARoom(t *testing.T) {
 	// It does nothing, and nobody wakes; and what the user says to nobody is hers.
 	d.sayTo("Is it dry?", "")
 	d.run()
-	if d.count("SELECT count(*) FROM wakes") != 1 || d.count(running) != 0 || len(d.turns()) != 0 {
+	if d.count("SELECT count(*) FROM pending_wakes") != 1 || d.count(running) != 0 || len(d.turns()) != 0 {
 		t.Error("somebody began")
 	}
 	d.ada("Yes.")

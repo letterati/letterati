@@ -1011,7 +1011,7 @@ var errLeaving = errors.New("it is not gone yet")
 
 // takeWorkspace deletes what a deleted Space has left in Kibotos Cloud, and forgets
 // it once nothing is there any more.
-func (m *Manager) takeWorkspace(ctx context.Context, l dbq.LeavingWorkspace) error {
+func (m *Manager) takeWorkspace(ctx context.Context, l dbq.WorkspaceCleanup) error {
 	way, err := m.cloud(ctx)
 	if err != nil {
 		return cloudProblem(err)
@@ -1043,12 +1043,12 @@ func (m *Manager) takeWorkspace(ctx context.Context, l dbq.LeavingWorkspace) err
 	case l.WorkspaceID == "" && m.o.Clock.Now().Before(l.Since.Add(madeWithin)):
 		return errLeaving
 	}
-	return dbq.New(m.o.Pool).ForgetLeavingWorkspace(ctx, l.SpaceID)
+	return dbq.New(m.o.Pool).ForgetWorkspaceCleanup(ctx, l.SpaceID)
 }
 
 // takeWorkspaceOf does so for one Space, if it has left anything.
 func (m *Manager) takeWorkspaceOf(ctx context.Context, space uuid.UUID) error {
-	rows, err := dbq.New(m.o.Pool).ListLeavingWorkspaces(ctx)
+	rows, err := dbq.New(m.o.Pool).ListWorkspaceCleanups(ctx)
 	if err != nil {
 		return err
 	}
@@ -1063,7 +1063,7 @@ func (m *Manager) takeWorkspaceOf(ctx context.Context, space uuid.UUID) error {
 // takeWorkspaces tries once for each machine that is to go, and says how many are
 // left. late says that it has been tried for a while.
 func (m *Manager) takeWorkspaces(ctx context.Context, late bool) (left int, err error) {
-	rows, err := dbq.New(m.o.Pool).ListLeavingWorkspaces(ctx)
+	rows, err := dbq.New(m.o.Pool).ListWorkspaceCleanups(ctx)
 	if err != nil {
 		return 0, err
 	}

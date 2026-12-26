@@ -162,7 +162,7 @@ func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l in
 		if r.Provider == nil {
 			continue
 		}
-		t := llm.Target{Provider: *r.Provider, Model: *r.Model, Effort: r.Effort, Context: Length{Listed: int(r.Listed), Said: int(r.Said)}.context()}
+		t := llm.Target{Provider: *r.Provider, Model: *r.Model, Effort: r.Effort, Context: Length{Listed: int(r.ListedContextLength), Said: int(r.CustomContextLength)}.context()}
 		if l.all = append(l.all, t); r.Connected {
 			l.connected = append(l.connected, t)
 		}

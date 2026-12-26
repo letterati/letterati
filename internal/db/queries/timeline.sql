@@ -137,7 +137,7 @@ ORDER BY e.id;
 -- Whether a member is still to rest, and whether it does so for now: it could not
 -- go on and tries again, or the agent is dormant, or is saying goodbye elsewhere.
 SELECT (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL AND m.conversation_id <> a.main_conversation_id OR m.problem IS NOT NULL AND w.due_at > @now)::boolean AS waits
-FROM wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
+FROM pending_wakes w JOIN members m ON m.id = w.member_id JOIN agents a ON a.person_id = m.person_id
 WHERE w.member_id = @member_id;
 
 -- name: AwakeIn :many

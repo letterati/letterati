@@ -170,7 +170,7 @@ func TestTheLengthOfAModelOfItsOwn(t *testing.T) {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 		// Changing the provider has the next one tried again.
-		if _, err := pool.Exec(ctx, "DELETE FROM model_lengths"); err != nil {
+		if _, err := pool.Exec(ctx, "DELETE FROM provider_models"); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Follow(ctx, agent, models.Chat); err != nil {
