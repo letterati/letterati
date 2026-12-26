@@ -379,7 +379,8 @@ func spaceOut(s space.Space) *letterativ1.Space {
 		Place:   &letterativ1.SpacePlace{Name: s.Name, Host: s.Host, Port: int32(s.Port), User: s.User}, //nolint:gosec // at most 65535
 		Enabled: s.Enabled, State: spaceStates[s.State], RetryAt: at(s.RetryAt), PublicKey: s.PublicKey,
 		HostKeyFingerprint: s.HostKeyFingerprint, HostKeyChanged: s.HostKeyChanged, ConnectedAt: at(s.ConnectedAt),
-		Ending:          int32(s.Ending), //nolint:gosec // counted in 32 bits
+		Ending:          int32(s.Ending),    //nolint:gosec // counted in 32 bits
+		OpenTerminals:   int32(s.Terminals), //nolint:gosec // likewise
 		CodexConnectors: connectors[s.Connectors["codex"]], ClaudeConnectors: connectors[s.Connectors["claude"]],
 	}
 	if c := s.Container; c != nil {
@@ -436,6 +437,7 @@ var spaceErrors = []struct {
 	{space.ErrNotGranted, letterativ1.SpaceError_KIND_NOT_GRANTED, connect.CodeFailedPrecondition},
 	{space.ErrNotExclusive, letterativ1.SpaceError_KIND_NOT_EXCLUSIVE, connect.CodeFailedPrecondition},
 	{space.ErrStillRunning, letterativ1.SpaceError_KIND_STILL_RUNNING, connect.CodeFailedPrecondition},
+	{space.ErrTerminalLeft, letterativ1.SpaceError_KIND_TERMINAL_LEFT, connect.CodeFailedPrecondition},
 	{space.ErrNoAgent, letterativ1.SpaceError_KIND_NO_AGENT, connect.CodeNotFound},
 	{space.ErrNoAccount, letterativ1.SpaceError_KIND_NO_ACCOUNT, connect.CodeFailedPrecondition},
 	{space.ErrAccountKey, letterativ1.SpaceError_KIND_API_KEY, connect.CodeInvalidArgument},

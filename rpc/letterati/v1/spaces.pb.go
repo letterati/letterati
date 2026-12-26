@@ -553,6 +553,9 @@ const (
 	SpaceError_KIND_SIZE           SpaceError_Kind = 21
 	// The machine is there, or nobody knows, so that none is made in its place.
 	SpaceError_KIND_NOT_GONE SpaceError_Kind = 22
+	// A terminal of the user's there could not be ended, or may still run on a machine
+	// that is not connected, so nobody got or lost the Space.
+	SpaceError_KIND_TERMINAL_LEFT SpaceError_Kind = 23
 )
 
 // Enum value maps for SpaceError_Kind.
@@ -581,6 +584,7 @@ var (
 		20: "KIND_ACCOUNT_IN_USE",
 		21: "KIND_SIZE",
 		22: "KIND_NOT_GONE",
+		23: "KIND_TERMINAL_LEFT",
 	}
 	SpaceError_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED":     0,
@@ -606,6 +610,7 @@ var (
 		"KIND_ACCOUNT_IN_USE":  20,
 		"KIND_SIZE":            21,
 		"KIND_NOT_GONE":        22,
+		"KIND_TERMINAL_LEFT":   23,
 	}
 )
 
@@ -669,8 +674,11 @@ type Space struct {
 	// Space to itself, it is off until the user chooses something else.
 	CodexConnectors  Connectors `protobuf:"varint,16,opt,name=codex_connectors,json=codexConnectors,proto3,enum=letterati.v1.Connectors" json:"codex_connectors,omitempty"`
 	ClaudeConnectors Connectors `protobuf:"varint,17,opt,name=claude_connectors,json=claudeConnectors,proto3,enum=letterati.v1.Connectors" json:"claude_connectors,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// How many terminals of the user's may be open there. They end before the machine
+	// becomes an agent's alone, stops being that or is deleted.
+	OpenTerminals int32 `protobuf:"varint,18,opt,name=open_terminals,json=openTerminals,proto3" json:"open_terminals,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Space) Reset() {
@@ -820,6 +828,13 @@ func (x *Space) GetClaudeConnectors() Connectors {
 		return x.ClaudeConnectors
 	}
 	return Connectors_CONNECTORS_UNSPECIFIED
+}
+
+func (x *Space) GetOpenTerminals() int32 {
+	if x != nil {
+		return x.OpenTerminals
+	}
+	return 0
 }
 
 type SetConnectorsRequest struct {
@@ -3981,7 +3996,7 @@ var File_letterati_v1_spaces_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/spaces.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb3\x06\n" +
+	"\x19letterati/v1/spaces.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xda\x06\n" +
 	"\x05Space\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12.\n" +
 	"\x05place\x18\x02 \x01(\v2\x18.letterati.v1.SpacePlaceR\x05place\x12\x18\n" +
@@ -4001,7 +4016,8 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\tcontainer\x18\x0e \x01(\v2\x17.letterati.v1.ContainerR\tcontainer\x126\n" +
 	"\akibotos\x18\x0f \x01(\v2\x1c.letterati.v1.KibotosMachineR\akibotos\x12C\n" +
 	"\x10codex_connectors\x18\x10 \x01(\x0e2\x18.letterati.v1.ConnectorsR\x0fcodexConnectors\x12E\n" +
-	"\x11claude_connectors\x18\x11 \x01(\x0e2\x18.letterati.v1.ConnectorsR\x10claudeConnectors\"\x83\x01\n" +
+	"\x11claude_connectors\x18\x11 \x01(\x0e2\x18.letterati.v1.ConnectorsR\x10claudeConnectors\x12%\n" +
+	"\x0eopen_terminals\x18\x12 \x01(\x05R\ropenTerminals\"\x83\x01\n" +
 	"\x14SetConnectorsRequest\x12\x19\n" +
 	"\bspace_id\x18\x01 \x01(\tR\aspaceId\x12\x16\n" +
 	"\x06vendor\x18\x02 \x01(\tR\x06vendor\x128\n" +
@@ -4099,10 +4115,10 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\rSTATE_STOPPED\x10\x04\x12\x13\n" +
 	"\x0fSTATE_TIMED_OUT\x10\x05\x12\x10\n" +
 	"\fSTATE_FAILED\x10\x06\x12\x11\n" +
-	"\rSTATE_UNKNOWN\x10\a\"\x95\x04\n" +
+	"\rSTATE_UNKNOWN\x10\a\"\xad\x04\n" +
 	"\n" +
 	"SpaceError\x121\n" +
-	"\x04kind\x18\x01 \x01(\x0e2\x1d.letterati.v1.SpaceError.KindR\x04kind\"\xd3\x03\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1d.letterati.v1.SpaceError.KindR\x04kind\"\xeb\x03\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_NAME\x10\x01\x12\r\n" +
@@ -4127,7 +4143,8 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\x0fKIND_CLOUD_AWAY\x10\x13\x12\x17\n" +
 	"\x13KIND_ACCOUNT_IN_USE\x10\x14\x12\r\n" +
 	"\tKIND_SIZE\x10\x15\x12\x11\n" +
-	"\rKIND_NOT_GONE\x10\x16\"\x13\n" +
+	"\rKIND_NOT_GONE\x10\x16\x12\x16\n" +
+	"\x12KIND_TERMINAL_LEFT\x10\x17\"\x13\n" +
 	"\x11ListSpacesRequest\"\xbc\x01\n" +
 	"\x12ListSpacesResponse\x12+\n" +
 	"\x06spaces\x18\x01 \x03(\v2\x13.letterati.v1.SpaceR\x06spaces\x12\x1e\n" +
