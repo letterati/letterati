@@ -42,6 +42,18 @@ func TestAReplyOfAnAgent(t *testing.T) {
 		t.Errorf("told %q", got)
 	}
 
+	// The letter that everything began with is one to reply to as well.
+	var letter int64
+	if err := h.pool.QueryRow(t.Context(), "SELECT id FROM events WHERE kind = 'letter' AND conversation_id = $1", home).Scan(&letter); err != nil {
+		t.Fatal(err)
+	}
+	h.mind("Ada", "home: Did you get my letter?", sayReply(letter, "I did."))
+	h.tells(home, "Did you get my letter?")
+	h.passed()
+	if got := h.talk(home); !strings.Contains(got, "I did.") {
+		t.Errorf("at home %s", got)
+	}
+
 	// The user replies to it, and it to what was said before.
 	h.mind("Ada", "home: Why?", sayReply(fmt.Sprintf("#%d", which), "It is calm.", "And it was there."))
 	if err := h.agents.Say(t.Context(), agents.Said{Conversation: home, ID: uuid.New(), Text: "Why?", TZ: "Asia/Shanghai", ReplyTo: &rooms.ReplyTo{Event: blue}}); err != nil {
