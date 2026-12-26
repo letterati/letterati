@@ -27,6 +27,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/skills"
@@ -177,7 +178,8 @@ func (w *world) run() {
 		w.im = im.New(im.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Files: kept, Presence: w.pages, Adapters: w.adapters})
 	}
 	w.runner = wake.New(wake.Options{
-		Pool: pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
+		Notices: notices.New(pool, w.clock, log, w.bell),
+		Pool:    pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
 		Outages: w.outages,
 		Searchers: func(context.Context, uuid.UUID) ([]llm.Target, bool, error) {
 			w.mu.Lock()

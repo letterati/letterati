@@ -16,6 +16,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminCoreRouteImport } from './routes/admin.core'
 import { Route as AdminModelsRouteImport } from './routes/admin.models'
+import { Route as AdminNoticesRouteImport } from './routes/admin.notices'
 import { Route as AdminProvidersRouteImport } from './routes/admin.providers'
 import { Route as RoomsRoomIdRouteImport } from './routes/rooms.$roomId'
 import { Route as RoomsArchivedRouteImport } from './routes/rooms.archived'
@@ -66,6 +67,11 @@ const AdminCoreRoute = AdminCoreRouteImport.update({
 const AdminModelsRoute = AdminModelsRouteImport.update({
   id: '/models',
   path: '/models',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminNoticesRoute = AdminNoticesRouteImport.update({
+  id: '/notices',
+  path: '/notices',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminProvidersRoute = AdminProvidersRouteImport.update({
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
+  '/admin/notices': typeof AdminNoticesRoute
   '/admin/providers': typeof AdminProvidersRoute
   '/rooms/$roomId': typeof RoomsRoomIdRoute
   '/rooms/archived': typeof RoomsArchivedRoute
@@ -186,6 +193,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
+  '/admin/notices': typeof AdminNoticesRoute
   '/admin/providers': typeof AdminProvidersRoute
   '/rooms/$roomId': typeof RoomsRoomIdRoute
   '/rooms/archived': typeof RoomsArchivedRoute
@@ -212,6 +220,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
+  '/admin/notices': typeof AdminNoticesRoute
   '/admin/providers': typeof AdminProvidersRoute
   '/rooms/$roomId': typeof RoomsRoomIdRoute
   '/rooms/archived': typeof RoomsArchivedRoute
@@ -239,6 +248,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/admin/core'
     | '/admin/models'
+    | '/admin/notices'
     | '/admin/providers'
     | '/rooms/$roomId'
     | '/rooms/archived'
@@ -263,6 +273,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/admin/core'
     | '/admin/models'
+    | '/admin/notices'
     | '/admin/providers'
     | '/rooms/$roomId'
     | '/rooms/archived'
@@ -288,6 +299,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/admin/core'
     | '/admin/models'
+    | '/admin/notices'
     | '/admin/providers'
     | '/rooms/$roomId'
     | '/rooms/archived'
@@ -370,6 +382,13 @@ declare module '@tanstack/react-router' {
       path: '/models'
       fullPath: '/admin/models'
       preLoaderRoute: typeof AdminModelsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/notices': {
+      id: '/admin/notices'
+      path: '/notices'
+      fullPath: '/admin/notices'
+      preLoaderRoute: typeof AdminNoticesRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/providers': {
@@ -490,6 +509,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteChildren {
   AdminCoreRoute: typeof AdminCoreRoute
   AdminModelsRoute: typeof AdminModelsRoute
+  AdminNoticesRoute: typeof AdminNoticesRoute
   AdminProvidersRoute: typeof AdminProvidersRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminSpacesSpaceIdRoute: typeof AdminSpacesSpaceIdRoute
@@ -505,6 +525,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminCoreRoute: AdminCoreRoute,
   AdminModelsRoute: AdminModelsRoute,
+  AdminNoticesRoute: AdminNoticesRoute,
   AdminProvidersRoute: AdminProvidersRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminSpacesSpaceIdRoute: AdminSpacesSpaceIdRoute,

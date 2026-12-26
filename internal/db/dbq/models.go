@@ -318,6 +318,25 @@ type ModelList struct {
 	Effort   string
 }
 
+type Notice struct {
+	ID                  uuid.UUID
+	Kind                string
+	Subject             string
+	Counting            bool
+	Count               int32
+	FirstAt             time.Time
+	LastAt              time.Time
+	AgentID             *uuid.UUID
+	SpaceID             *uuid.UUID
+	ConversationID      *uuid.UUID
+	OtherConversationID *uuid.UUID
+	Details             []byte
+	GoingSince          *time.Time
+	OutgoingID          *int64
+	PlatformName        string
+	Seen                bool
+}
+
 type Person struct {
 	ID        uuid.UUID
 	Kind      string
