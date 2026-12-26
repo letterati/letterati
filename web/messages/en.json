@@ -725,7 +725,7 @@
   "coding_taken": "{space} is no longer the agent’s own.",
   "coding_taken_do": "Give it to that agent alone again, then say something.",
   "coding_other": "{name} couldn’t go on.",
-  "coding_where": "Where it works",
+  "coding_where": "Where the room works",
   "coding_archive_note": "The work here stops, and everything it runs in the background ends. The room comes back when you say something there.",
   "ask_command": "Run this command?",
   "ask_files": [

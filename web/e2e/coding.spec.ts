@@ -712,7 +712,11 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   await expect(page.getByText("Claude Code will join")).toBeVisible()
   await expect(place(page)).toHaveCount(0)
   await box(page).press("Enter")
-  await expect(log(page).getByText("Here now.", { exact: true })).toBeVisible()
+  await expect(log(page).getByText("You brought Claude Code in")).toBeVisible()
+  // It has what was said before, and the program does what it is told there too.
+  await expect(page.locator("form").getByText("Running sleep 600")).toBeVisible()
+  await button(page, "Stop").click()
+  await expect(button(page, "Stop")).toHaveCount(0)
   close()
 })
 

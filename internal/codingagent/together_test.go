@@ -313,6 +313,7 @@ func TestACodingAgentIsTakenOut(t *testing.T) {
 	d.Wire.Silence(false)
 	d.until("its process to end", func() bool { return d.count("SELECT count(*) FROM space_processes") == 0 })
 
+	d.clock.Advance(time.Minute)
 	second := uuid.New()
 	if err := d.host.Join(t.Context(), d.room, codingagent.Opening{ID: second, Vendor: d.vendor, Language: "en"}); err != nil {
 		t.Fatal(err)
