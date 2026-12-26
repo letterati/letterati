@@ -116,7 +116,8 @@ export const Compared = ({ pieces }: { pieces: Pick<TextPiece, "kind" | "text">[
       if (kind === Kind.REMOVED)
         return (
           <del key={i} className="bg-removed/10 text-removed">
-            {text}
+            {/* What took its place goes on where it stood, and not in a paragraph below. */}
+            {pieces[i + 1]?.kind === Kind.ADDED ? text.trimEnd() : text}
           </del>
         )
       if (kind === Kind.ADDED)
