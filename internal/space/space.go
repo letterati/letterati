@@ -347,6 +347,15 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the Spaces: %w", err)
 	}
+	// How each stands comes before what is counted. Whatever has to end has ended by the
+	// time that a Space is connected; the other way round, one that has just become so
+	// would be shown with something left.
+	out := make([]Space, len(rows))
+	for i, row := range rows {
+		if out[i], err = m.space(row); err != nil {
+			return nil, err
+		}
+	}
 	granted, err := q.ListGrants(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list who has the Spaces: %w", err)
@@ -363,12 +372,8 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 	if err != nil {
 		return nil, fmt.Errorf("count the terminals: %w", err)
 	}
-	out := make([]Space, 0, len(rows))
-	for _, row := range rows {
-		s, err := m.space(row)
-		if err != nil {
-			return nil, err
-		}
+	for i := range out {
+		s := &out[i]
 		for _, g := range granted {
 			if g.SpaceID == s.ID {
 				s.Grants = append(s.Grants, grant(g))
@@ -389,7 +394,6 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 				s.Terminals = int(t.Open)
 			}
 		}
-		out = append(out, s)
 	}
 	return out, nil
 }
