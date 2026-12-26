@@ -571,7 +571,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		w.Line, w.To, w.Files = line, rooms.Short(e.Conversation), line.Files
 		name := "happened"
-		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn {
+		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge {
 			name = e.Kind
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(w.Files)}, nil

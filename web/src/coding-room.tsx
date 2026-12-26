@@ -23,15 +23,16 @@ import {
 } from "@/lib/coding"
 import { last, short } from "@/lib/path"
 import { plain } from "@/lib/plain"
-import { api as rooms } from "@/lib/rooms"
+import { api as rooms, speakTo } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
 import { words } from "@/lib/steps"
-import { say, saidAt } from "@/lib/talk"
+import { nudge, say, saidAt } from "@/lib/talk"
 import { useTurns } from "@/lib/turns"
 import { Why } from "@/models"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
-import { faces, Stop, useMembers } from "@/room"
+import { faces, nudges, Stop, useMembers } from "@/room"
+import { Present } from "@/present"
 import { RoomDialog } from "@/room-dialog"
 import { type Room as Place, Sentence, Turn } from "@/turn"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -67,8 +68,8 @@ export function CodingRoom({
   const { who: agent, ...rest } = useMembers(room, agents, archived)
   const { present, working, next, stuck, status } = rest
   const anybody = (of: string) => (of === coding.id ? who : agent(of))
-  // Whom the words are for that name nobody.
-  const hears = anybody(room.hears || coding.id)
+  const speaksTo = people.find((p) => p.id === room.recipient) ?? who
+  const nudging = nudges(room, archived, people)
   const turns = useTurns(id)
   const latest = turns?.turns.at(-1)?.id
   const place = useMemo<Place>(
@@ -79,8 +80,9 @@ export function CodingRoom({
   const busy = !!turn && !request && !away
   const facts = { name: who.name, space: spaceName, directory }
 
-  const draw: Work["draw"] = (of, live, to) => (
+  const draw: Work["draw"] = (of, live, to, face) => (
     <Turn
+      face={face}
       turn={of}
       who={who}
       named={several || !!to?.length}
@@ -116,6 +118,7 @@ export function CodingRoom({
       place={working?.workingIn}
       searching={working?.searching}
       room={several}
+      nudge={nudging}
       // Where it waits for somebody else, it is not at work.
       work={{ turns, draw, by: who, busy }}
       head={
@@ -135,6 +138,7 @@ export function CodingRoom({
             </span>
           </p>
           {several && (working || next || (turn && !stopping)) && <Stop id={id} />}
+          <Present room={room} people={people} nudge={nudging} />
           <RoomDialog room={room} archived={archived} people={people} agents={agents} />
         </>
       }
@@ -165,16 +169,29 @@ export function CodingRoom({
         </>
       }
     >
-      {spaceId ? (
+      {!spaceId && (
+        <Note text={m.coding_space_gone({ space: spaceName })}>
+          <Link
+            to="/rooms/new"
+            className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
+          >
+            {m.coding_new_room()}
+          </Link>
+        </Note>
+      )}
+      {/* An agent hears the user without it. */}
+      {(spaceId || several) && (
         <Composer
           draft={`rooms/${id}`}
           near={[id]}
-          name={hears.name}
+          name={speaksTo.name}
           hue={several ? (busy ? who : working && present)?.hue : who.hue}
           working={busy || !!working}
           people={several ? people : undefined}
-          shown={several}
-          placeholder={turn && !several ? m.chat_say_more() : m.chat_say({ name: hears.name })}
+          recipient={speaksTo.id}
+          speakTo={(one) => speakTo(id, one)}
+          nudge={archived ? undefined : (one) => nudge(id, one)}
+          placeholder={turn && !several ? m.chat_say_more() : m.chat_say({ name: speaksTo.name })}
           above={
             turn && (
               <Doing
@@ -186,18 +203,9 @@ export function CodingRoom({
               />
             )
           }
-          tools={<Works room={id} coding={coding} />}
-          send={(text, to, files) => say(id, text, to, files)}
+          tools={spaceId && <Works room={id} coding={coding} />}
+          send={(text, to, files, all) => say(id, text, to, files, all)}
         />
-      ) : (
-        <Note text={m.coding_space_gone({ space: spaceName })}>
-          <Link
-            to="/rooms/new"
-            className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
-          >
-            {m.coding_new_room()}
-          </Link>
-        </Note>
       )}
     </Conversation>
   )

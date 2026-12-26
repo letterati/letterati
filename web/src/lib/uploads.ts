@@ -108,6 +108,12 @@ export function remove(draft: string, key: string) {
   setWords(keptAs(draft), (now) => written(readKept(now).filter((u) => u.key !== key)))
 }
 
+/** Puts files that did not go with the words back before the others. */
+export const putBack = (draft: string, files: Kept[]) =>
+  setWords(keptAs(draft), (now) =>
+    written([...files.map((kept, at) => ({ at, kept }) as Upload), ...readKept(now)]),
+  )
+
 /** Once they have gone with the words. */
 export const clear = (draft: string) => setWords(keptAs(draft), "")
 

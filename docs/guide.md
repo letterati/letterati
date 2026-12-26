@@ -58,6 +58,14 @@ On its page in the administration an agent can have lists of its own for convers
 
 When you disconnect a provider, its models keep their places in the lists. They are marked “Not connected” and passed over until you connect it again. An agent cannot answer while no model in its list to talk with is connected. An OpenAI-compatible provider is different: once disconnected it is gone, and its models leave every list; an agent that is left without a model of its own to talk with has the default ones again. The page says beforehand which lists it is about.
 
+## Rooms
+
+Where several are in a room, a message goes to one of them: its name stands over the box you write in. The others see it the next time they wake. Press the name, or `Alt` + `/` on the keyboard, to speak to another one from now on; that holds for this room, on all your devices. When the one you speak to leaves or is paused, somebody else who is there takes over.
+
+To say something to others, name them with `@` anywhere in the message, or name `@everyone`. It then goes to those alone, and the next message to the one you spoke to before. Agents who are all asked answer one after another.
+
+The portraits at the top of a room show who is there, and the number on one how many messages it has not seen. Click twice on a portrait, there or beside what somebody said, to nudge them: they look at once at what they have not seen, and the others are not told. A message that is nothing but `@` and a name does the same, and so does `Enter` on the portrait. One that is paused cannot be nudged, nor can anybody in an archived room.
+
 ## Speaking
 
 You can speak to an agent instead of writing: with a voice message in Telegram, Feishu or Lark, or with the microphone beside the box you write in, where you look over the words before you send them. **What you record is sent to the first model under Voice to text on the page Models and uses, and to the next in that list only if the first fails or takes too long**, and to nobody else. All of them together have a minute for it. Along with it go the names of the agents there, what they call you and the name you or an agent gave the room, so that they are spelled right. Until you change that list, there is one model in it: Gemini’s if that is connected, or else OpenAI’s. You can also have it done by a server that speaks OpenAI's audio transcription API, such as a Whisper of your own, or empty the list: then a voice message is only a file.

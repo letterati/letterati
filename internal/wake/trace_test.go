@@ -373,7 +373,7 @@ func TestTheWakesInTwoPlaces(t *testing.T) {
 		}
 		return nil
 	}
-	h.mind("Ada", "room: Say it.", sayTo("The same."))
+	h.mind("Ada", "room: Say it.", sayTo("The same.", "Bea"))
 	h.mind("Ada", "home: Say it.", say("The same."))
 	room := h.open("Say it.", "Ada", "Bea")
 	h.tells(home, "Say it.")

@@ -17,7 +17,7 @@ import type { Message as Message$1 } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/conversations.proto.
  */
 export const file_letterati_v1_conversations: GenFile = /*@__PURE__*/
-  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIjwKEUxpc3RFdmVudHNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAMiRwoSTGlzdEV2ZW50c1Jlc3BvbnNlEiMKBmV2ZW50cxgBIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBIMCgRtb3JlGAIgASgIInAKClNheVJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEgoKAmlkGAIgASgJEgwKBHRleHQYAyABKAkSEQoJdGltZV96b25lGAQgASgJEgoKAnRvGAUgAygJEhAKCGZpbGVfaWRzGAYgAygJIg0KC1NheVJlc3BvbnNlIjwKD01hcmtSZWFkUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEAoIZXZlbnRfaWQYAiABKAMiEgoQTWFya1JlYWRSZXNwb25zZSJ5CgRGaWxlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEdHlwZRgDIAEoCRIMCgRzaXplGAQgASgDEg0KBXdpZHRoGAUgASgFEg4KBmhlaWdodBgGIAEoBRINCgVzbWFsbBgHIAEoCBINCgV2b2ljZRgIIAEoCSIVCgVIZWFyZBIMCgR0ZXh0GAEgASgJIr8BCgdNZXNzYWdlEgwKBHRleHQYASABKAkSCgoCdG8YAiADKAkSDwoHdG9fdXNlchgDIAEoCBIPCgd0dXJuX2lkGAQgASgJEgsKA3ZpYRgFIAEoCRIhCgVmaWxlcxgGIAMoCzISLmxldHRlcmF0aS52MS5GaWxlEg8KB3doaXNwZXIYByABKAgSJgoFbmFtZWQYCCADKAsyFy5sZXR0ZXJhdGkudjEuTmFtZWRGaWxlEg8KB3Vuc2hvd24YCSABKAgiKAoJTmFtZWRGaWxlEgwKBG5hbWUYASABKAkSDQoFdm9pY2UYAiABKAgiJQoEUGFzcxIMCgR0ZXh0GAEgASgJEg8KB3RvX21haW4YAiABKAgiMwoFTmFtZWQSEAoIYWdlbnRfaWQYASABKAkSDAoEZnJvbRgCIAEoCRIKCgJ0bxgDIAEoCSJnCghSZXBsYWNlZBINCgVtb2RlbBgBIAEoCRIrCgdwcm9ibGVtGAIgASgLMhoubGV0dGVyYXRpLnYxLk1vZGVsUHJvYmxlbRIKCgJieRgDIAEoCRITCgtieV9wcm92aWRlchgEIAEoCSKrBAoFRXZlbnQSCgoCaWQYASABKAMSEAoIYWdlbnRfaWQYAiABKAkSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXRpbWVfem9uZRgEIAEoCRImCgZsZXR0ZXIYBSABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVySAASKAoHbWVzc2FnZRgGIAEoCzIVLmxldHRlcmF0aS52MS5NZXNzYWdlSAASKwoFZGFpbHkYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAASJAoFbmFtZWQYDyABKAsyEy5sZXR0ZXJhdGkudjEuTmFtZWRIABIQCgZwYXVzZWQYEiABKAlIABIRCgdyZXN1bWVkGBMgASgJSAASEAoGcGFydGVkGBAgASgJSAASDQoDbWV0GBEgASgJSAASKgoIcmVwbGFjZWQYFSABKAsyFi5sZXR0ZXJhdGkudjEuUmVwbGFjZWRIABIQCgZqb2luZWQYCSABKAlIABIRCgdyZW1vdmVkGAogASgJSAASEQoHcmVuYW1lZBgLIAEoCUgAEhEKB3N0b3BwZWQYDCABKAhIABIRCgdibG9ja2VkGBQgASgISAASIgoEcGFzcxgNIAEoCzISLmxldHRlcmF0aS52MS5QYXNzSAASDwoHc2VudF9pZBgHIAEoCRIXCg9jb252ZXJzYXRpb25faWQYCCABKAlCBgoEYm9keTLtAQoTQ29udmVyc2F0aW9uU2VydmljZRJPCgpMaXN0RXZlbnRzEh8ubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXNwb25zZRI6CgNTYXkSGC5sZXR0ZXJhdGkudjEuU2F5UmVxdWVzdBoZLmxldHRlcmF0aS52MS5TYXlSZXNwb25zZRJJCghNYXJrUmVhZBIdLmxldHRlcmF0aS52MS5NYXJrUmVhZFJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuTWFya1JlYWRSZXNwb25zZUK0AQoQY29tLmxldHRlcmF0aS52MUISQ29udmVyc2F0aW9uc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_models]);
+  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIjwKEUxpc3RFdmVudHNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIOCgZiZWZvcmUYAiABKAMiRwoSTGlzdEV2ZW50c1Jlc3BvbnNlEiMKBmV2ZW50cxgBIAMoCzITLmxldHRlcmF0aS52MS5FdmVudBIMCgRtb3JlGAIgASgIIoABCgpTYXlSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIKCgJpZBgCIAEoCRIMCgR0ZXh0GAMgASgJEhEKCXRpbWVfem9uZRgEIAEoCRIKCgJ0bxgFIAMoCRIQCghmaWxlX2lkcxgGIAMoCRIOCgZ0b19hbGwYByABKAgiDQoLU2F5UmVzcG9uc2UiPAoPTWFya1JlYWRSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIQCghldmVudF9pZBgCIAEoAyISChBNYXJrUmVhZFJlc3BvbnNlInkKBEZpbGUSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgR0eXBlGAMgASgJEgwKBHNpemUYBCABKAMSDQoFd2lkdGgYBSABKAUSDgoGaGVpZ2h0GAYgASgFEg0KBXNtYWxsGAcgASgIEg0KBXZvaWNlGAggASgJIhUKBUhlYXJkEgwKBHRleHQYASABKAkizwEKB01lc3NhZ2USDAoEdGV4dBgBIAEoCRIKCgJ0bxgCIAMoCRIPCgd0b191c2VyGAMgASgIEg8KB3R1cm5faWQYBCABKAkSCwoDdmlhGAUgASgJEiEKBWZpbGVzGAYgAygLMhIubGV0dGVyYXRpLnYxLkZpbGUSDwoHd2hpc3BlchgHIAEoCBImCgVuYW1lZBgIIAMoCzIXLmxldHRlcmF0aS52MS5OYW1lZEZpbGUSDwoHdW5zaG93bhgJIAEoCBIOCgZ0b19hbGwYCiABKAgiKAoJTmFtZWRGaWxlEgwKBG5hbWUYASABKAkSDQoFdm9pY2UYAiABKAgiJQoEUGFzcxIMCgR0ZXh0GAEgASgJEg8KB3RvX21haW4YAiABKAgiMwoFTmFtZWQSEAoIYWdlbnRfaWQYASABKAkSDAoEZnJvbRgCIAEoCRIKCgJ0bxgDIAEoCSJnCghSZXBsYWNlZBINCgVtb2RlbBgBIAEoCRIrCgdwcm9ibGVtGAIgASgLMhoubGV0dGVyYXRpLnYxLk1vZGVsUHJvYmxlbRIKCgJieRgDIAEoCRITCgtieV9wcm92aWRlchgEIAEoCSK9BAoFRXZlbnQSCgoCaWQYASABKAMSEAoIYWdlbnRfaWQYAiABKAkSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXRpbWVfem9uZRgEIAEoCRImCgZsZXR0ZXIYBSABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVySAASKAoHbWVzc2FnZRgGIAEoCzIVLmxldHRlcmF0aS52MS5NZXNzYWdlSAASKwoFZGFpbHkYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAASJAoFbmFtZWQYDyABKAsyEy5sZXR0ZXJhdGkudjEuTmFtZWRIABIQCgZwYXVzZWQYEiABKAlIABIRCgdyZXN1bWVkGBMgASgJSAASEAoGcGFydGVkGBAgASgJSAASDQoDbWV0GBEgASgJSAASKgoIcmVwbGFjZWQYFiABKAsyFi5sZXR0ZXJhdGkudjEuUmVwbGFjZWRIABIQCgZqb2luZWQYCSABKAlIABIRCgdyZW1vdmVkGAogASgJSAASEQoHcmVuYW1lZBgLIAEoCUgAEhEKB3N0b3BwZWQYDCABKAhIABIRCgdibG9ja2VkGBQgASgISAASIgoEcGFzcxgNIAEoCzISLmxldHRlcmF0aS52MS5QYXNzSAASEAoGbnVkZ2VkGBUgASgJSAASDwoHc2VudF9pZBgHIAEoCRIXCg9jb252ZXJzYXRpb25faWQYCCABKAlCBgoEYm9keTLtAQoTQ29udmVyc2F0aW9uU2VydmljZRJPCgpMaXN0RXZlbnRzEh8ubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXNwb25zZRI6CgNTYXkSGC5sZXR0ZXJhdGkudjEuU2F5UmVxdWVzdBoZLmxldHRlcmF0aS52MS5TYXlSZXNwb25zZRJJCghNYXJrUmVhZBIdLmxldHRlcmF0aS52MS5NYXJrUmVhZFJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuTWFya1JlYWRSZXNwb25zZUK0AQoQY29tLmxldHRlcmF0aS52MUISQ29udmVyc2F0aW9uc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.ListEventsRequest
@@ -97,7 +97,7 @@ export type SayRequest = Message$1<"letterati.v1.SayRequest"> & {
 
   /**
    * The agents and coding agents it is for, by their ids: only they hear it
-   * now. When it names none, it is for whom Room.hears says. Those that are not
+   * now. When it names none, it is for whom Room.recipient says. Those that are not
    * there are left out; it fails when none of them is.
    *
    * @generated from field: repeated string to = 5;
@@ -111,6 +111,13 @@ export type SayRequest = Message$1<"letterati.v1.SayRequest"> & {
    * @generated from field: repeated string file_ids = 6;
    */
   fileIds: string[];
+
+  /**
+   * It is for everybody in the room. Nobody is named then.
+   *
+   * @generated from field: bool to_all = 7;
+   */
+  toAll: boolean;
 };
 
 /**
@@ -265,7 +272,8 @@ export type Message = Message$1<"letterati.v1.Message"> & {
   text: string;
 
   /**
-   * The agents and coding agents it names, by their ids.
+   * The agents and coding agents it is for, by their ids. The user's words have none
+   * where only one was there to hear them.
    *
    * @generated from field: repeated string to = 2;
    */
@@ -300,7 +308,7 @@ export type Message = Message$1<"letterati.v1.Message"> & {
   files: File[];
 
   /**
-   * The rest is only in private chats. A whisper is between the user and the agent, and
+   * This and the next two are only in private chats. A whisper is between the user and the agent, and
    * the external person does not see it.
    *
    * @generated from field: bool whisper = 7;
@@ -319,6 +327,13 @@ export type Message = Message$1<"letterati.v1.Message"> & {
    * @generated from field: bool unshown = 9;
    */
   unshown: boolean;
+
+  /**
+   * Whether the user said it to everybody in a room with several.
+   *
+   * @generated from field: bool to_all = 10;
+   */
+  toAll: boolean;
 };
 
 /**
@@ -540,7 +555,7 @@ export type Event = Message$1<"letterati.v1.Event"> & {
     /**
      * Another model answers the agent from here on.
      *
-     * @generated from field: letterati.v1.Replaced replaced = 21;
+     * @generated from field: letterati.v1.Replaced replaced = 22;
      */
     value: Replaced;
     case: "replaced";
@@ -589,6 +604,14 @@ export type Event = Message$1<"letterati.v1.Event"> & {
      */
     value: Pass;
     case: "pass";
+  } | {
+    /**
+     * The agent or the coding agent the user nudged, without a word.
+     *
+     * @generated from field: string nudged = 21;
+     */
+    value: string;
+    case: "nudged";
   } | { case: undefined; value?: undefined };
 
   /**

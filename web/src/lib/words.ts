@@ -1,6 +1,7 @@
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
 import { keep, recall, shared } from "./preference"
+import { store } from "./store"
 
 /** What is being written and not sent yet: to the agents, by conversation, and
  * in the rooms, by names that begin with `rooms/`. Behind another `/` stands
@@ -56,5 +57,18 @@ export const setWords = (draft: string, to: string | ((now: string) => string)) 
 
 /** Whom those words are for: those who were chosen, by their ids. */
 export const useChosen = (draft: string) => useWords(`${draft}/to`).split(",").filter(Boolean)
+
+/** Those whose words came back, since whoever they were for is not there. */
+const back = store<ReadonlySet<string>>(new Set())
+
+export const useCameBack = (draft: string) => back.use().has(draft)
+
+export function setCameBack(draft: string, came: boolean) {
+  if (back.get().has(draft) === came) return
+  const next = new Set(back.get())
+  if (came) next.add(draft)
+  else next.delete(draft)
+  back.set(next)
+}
 
 export const setChosen = (draft: string, ids: string[]) => setWords(`${draft}/to`, ids.join(","))

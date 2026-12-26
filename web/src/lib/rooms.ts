@@ -51,10 +51,38 @@ export function useRoom(id: string) {
   const listed = useRooms()
   const here = listed?.find((r) => r.id === id)
   const { data, isFetching } = useArchived({ enabled: !!listed && !here })
+  const recipient = switching.use()[id]
   if (!listed) return undefined
   const room = here ?? data?.find((r) => r.id === id)
-  if (room) return { room, archived: !here }
+  if (room) return { room: recipient ? { ...room, recipient } : room, archived: !here }
   return isFetching ? undefined : null
+}
+
+/** Whom the user has just switched to, by the room, until the core knows. */
+const switching = store<Record<string, string>>({})
+
+/** Has the user's words in a room go to another one from now on. The page shows it
+ * at once, and of several in a row the last one counts. */
+export async function speakTo(roomId: string, memberId: string) {
+  const waits = roomId in switching.get()
+  switching.set({ ...switching.get(), [roomId]: memberId })
+  if (waits) return
+  /** Tells the core, and again when they have switched once more meanwhile. */
+  async function tell(): Promise<string> {
+    const to = switching.get()[roomId]!
+    await api.setRecipient({ roomId, memberId: to })
+    return to === switching.get()[roomId] ? to : tell()
+  }
+  try {
+    const last = await tell()
+    const here = rooms.get()?.some((r) => r.id === roomId)
+    // Of an archived one nobody tells the page.
+    if (!here) await refreshArchived()
+    else rooms.set(rooms.get()?.map((r) => (r.id === roomId ? { ...r, recipient: last } : r)))
+  } finally {
+    const { [roomId]: _, ...others } = switching.get()
+    switching.set(others)
+  }
 }
 
 /** Shows a room's words as read before the core has said so: they were never

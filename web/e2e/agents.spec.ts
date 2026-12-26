@@ -311,3 +311,77 @@ test("on a phone one pauses it, and says goodbye without a word", async ({
   provider.close()
   await phone.close()
 })
+
+test("where three are, one chooses whom one speaks to", async ({ page }) => {
+  const provider = await connected(page)
+  await page.goto("/")
+  for (const name of ["Diderot", "Rousseau"]) {
+    /* oxlint-disable no-await-in-loop -- one after another */
+    await row(page, "New agent").click()
+    await page.getByRole("textbox", { name: "Letter" }).fill("Welcome.")
+    await page.getByLabel("Its name").fill(name)
+    await page.getByText("Give it a machine of its own").click()
+    await button(page, "Send").click()
+    await expect(page.getByRole("textbox", { name: "Letter" })).toBeHidden()
+    /* oxlint-enable no-await-in-loop */
+  }
+
+  await row(page, "New room").click()
+  await button(page, "Ferney").click()
+  await box(page).fill("Shall we read?")
+  await box(page).press("Enter")
+  await expect(page.getByRole("heading", { name: "Shall we read?" })).toBeVisible()
+  await page.getByRole("button", { name: "Who is here" }).click()
+  for (const name of ["Voltaire", "Rousseau"])
+    // oxlint-disable-next-line no-await-in-loop -- one after another
+    await button(page, `Invite ${name}`).click()
+  await expect(button(page, "Remove Rousseau")).toBeVisible()
+  await button(page, "Close").click()
+
+  await button(page, "To Ferney").click()
+  const one = (name: string) => page.getByRole("menuitemradio", { name })
+  await expect(page.getByRole("menuitemradio", { checked: true })).toHaveText(/Ferney/)
+  await one("Rousseau").click()
+  await expect(button(page, "To Rousseau")).toBeVisible()
+  await expect(box(page)).toBeFocused()
+
+  // One that is paused cannot be chosen, and is passed over. Another takes its
+  // place, and keeps it.
+  // It has no model yet, so that its conversation does not lead to its page.
+  await page.goto(`${await row(page, "Rousseau").getAttribute("href")}/profile`)
+  await button(page, "Pause").click()
+  await button(page, "Pause").click()
+  await expect(button(page, "Resume")).toBeVisible()
+  await row(page, "Shall we read?").click()
+  await expect(button(page, "To Ferney")).toBeVisible()
+  await page.keyboard.press("Alt+/")
+  await expect(button(page, "To Voltaire")).toBeVisible()
+  await page.keyboard.press("Alt+/")
+  await button(page, "To Ferney").click()
+  await expect(one("Rousseau")).toBeDisabled()
+  await page.keyboard.press("Escape")
+
+  // Nor can it be nudged, and what it has not seen is not counted.
+  const top = page.getByRole("list", { name: "Members" }).getByRole("button")
+  await expect(top).toHaveCount(3)
+  await expect(button(page, "Rousseau, Paused")).toHaveText("R")
+  await button(page, "Rousseau, Paused").dblclick()
+  await expect(page.getByText("You nudged Rousseau")).toHaveCount(0)
+
+  // Where there is no place for all, the last one has the others.
+  await page.getByRole("button", { name: "Who is here" }).click()
+  await button(page, "Invite Diderot").click()
+  await expect(button(page, "Remove Diderot")).toBeVisible()
+  await button(page, "Close").click()
+  await expect(top).toHaveCount(4)
+  await page.setViewportSize({ width: 390, height: 800 })
+  await expect(top).toHaveCount(3)
+  await button(page, "2 more members").click()
+  const others = page.getByRole("dialog", { name: "Other members" })
+  await expect(others.getByRole("button")).toHaveCount(2)
+  await others.getByRole("button", { name: "Diderot" }).dblclick()
+  await expect(page.getByText("You nudged Diderot")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(others).toBeHidden()
+  provider.close()
+})

@@ -60,8 +60,8 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	if q := a.GetRequests(); len(q) != 1 || q[0].GetId() != asked || q[0].GetKind() != letterativ1.CodingStep_KIND_EDIT || q[0].GetWhy() != "To see." || q[0].GetFiles()[0].GetDiff() != "+x" || q[0].GetInput() != `{"grantRoot": "/srv"}` || !q[0].GetCut() || q[0].GetState() != letterativ1.CodingRequest_STATE_WAITING {
 		t.Errorf("requests %v", q)
 	}
-	if r.GetHears() != agent {
-		t.Errorf("the user's words are for %q", r.GetHears())
+	if r.GetRecipient() != agent {
+		t.Errorf("the user's words are for %q", r.GetRecipient())
 	}
 	said, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room}))
 	if err != nil || said.Msg.GetEvents()[0].GetAgentId() != agent || said.Msg.GetEvents()[0].GetMessage().GetTurnId() != turn {
@@ -111,7 +111,7 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	}
 	for watched.Receive() {
 		if r := watched.Msg().GetRooms()[0]; len(r.GetMembers()) > 0 {
-			if r.GetMembers()[0].GetAgentId() != ada || r.GetCodingAgent().GetId() != agent || r.GetHears() != agent {
+			if r.GetMembers()[0].GetAgentId() != ada || r.GetCodingAgent().GetId() != agent || r.GetRecipient() != agent {
 				t.Errorf("room %v", r)
 			}
 			break

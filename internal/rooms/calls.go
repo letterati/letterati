@@ -109,7 +109,9 @@ type Line struct {
 	By   string
 	// To are those a message names.
 	To []string
-	// Whom is who came in or was taken out, whom the user has paused, had go on,
+	// All says that the user means everybody with it.
+	All bool
+	// Whom is who came in, was taken out or was nudged, whom the user has paused, had go on,
 	// parted from or met again, or what an agent was called before.
 	Whom string
 	// Text is what was said, what the room or that agent is called now, or what
@@ -394,7 +396,7 @@ func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, who func(
 	if bad != nil {
 		return no(*bad)
 	}
-	p, _, err := open(ctx, tx, uuid.New(), topic, there, c.Now)
+	p, _, err := open(ctx, tx, uuid.New(), topic, there, c.Agent, c.Now)
 	if err != nil {
 		return Result{}, nil, err
 	}
@@ -837,11 +839,12 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		for _, id := range m.To {
 			l.To = append(l.To, called[id])
 		}
+		l.All = m.All
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)
 		l.Text, l.ToMain, l.Topic, l.Private = Quote(p.Text), p.ToMain, p.Topic, p.Private
-	case events.KindJoined, events.KindRemoved:
+	case events.KindJoined, events.KindRemoved, events.KindNudge:
 		var m events.Member
 		err = e.Decode(&m)
 		l.Whom = called[m.Member]

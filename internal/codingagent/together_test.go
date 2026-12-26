@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -123,7 +125,7 @@ func TestAnAgentHandsOver(t *testing.T) {
 	}
 	heard := d.left("heard")
 	if want := "[This_was_said_in_the_room_since_you_were_last_spoken_to,_in_order_of_time._It_is_here_for_you_to_know,_and_asks_nothing_of_you.]" +
-		"__[the_user]_Ada,_see_to_the_door.__[Ada]_I_will.__[That_was_before._This_is_said_to_you_now]__[Ada_→_you]_now;_step_one;_Done."; heard[0] != want {
+		"__[the_user_→_Ada]_Ada,_see_to_the_door.__[Ada]_I_will.__[That_was_before._This_is_said_to_you_now]__[Ada_→_you]_now;_step_one;_Done."; heard[0] != want {
 		t.Errorf("it heard %s", heard[0])
 	}
 	if n := d.count("SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id WHERE m.coding_agent_id IS NOT NULL AND d.state <> 'handled'"); n != 0 {
@@ -215,7 +217,7 @@ func TestATurnWithoutALastWord(t *testing.T) {
 	d.sayTo("now; Go on.", "claude")
 	d.until("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: Go on.") })
 	heard := d.left("heard")
-	if got := heard[len(heard)-1]; !strings.Contains(got, "[the_user]_Ada,_leave_it.__[Ada_→_you]_Oil_it.__[the_user]_Ada,_not") {
+	if got := heard[len(heard)-1]; !strings.Contains(got, "[the_user_→_Ada]_Ada,_leave_it.__[Ada_→_you]_Oil_it.__[the_user_→_Ada]_Ada,_not") {
 		t.Errorf("it heard %s", got)
 	}
 	d.wakes(2, "")
@@ -333,4 +335,123 @@ func TestTheAgentComesAndGoes(t *testing.T) {
 	if sessions := d.Machine.Root("ls " + d.Machine.Home + "/toy | grep -c session"); strings.TrimSpace(sessions) != "1" {
 		t.Errorf("%s sessions", sessions)
 	}
+}
+
+func (d *desk) nudge() {
+	d.T.Helper()
+	if err := d.rooms.Nudge(d.T.Context(), d.room, uuid.New(), d.agent().ID, "Asia/Shanghai"); err != nil {
+		d.T.Fatal(err)
+	}
+}
+
+// A nudge brings what was not for it, whatever it is doing, and nobody else reads
+// of it.
+func TestANudgedCodingAgent(t *testing.T) {
+	d := newDesk(t)
+	d.joined()
+	d.openWith("now; hold; step one")
+	d.rests()
+	if len(d.turns()) != 0 {
+		t.Error("it began for what is not for it")
+	}
+	d.nudge() // it has not begun yet
+	d.until("a turn", func() bool { a := d.agent(); return a.Turn != nil && a.Turn.At != nil })
+	d.sayTo("on; Two", "Ada")
+	d.nudge()
+	d.until("an answer", func() bool { return strings.Contains(d.talk(), "It: Two  [That was before.") })
+	if n := len(d.turns()); n != 1 {
+		t.Errorf("%d turns", n)
+	}
+	heard := d.left("heard")
+	if len(heard) != 2 || !strings.Contains(heard[0], "_order_of_time.]__[the_user_→_Ada]_now;_hold;_step_one__[That_was_before._The_user_nudged_you_now") ||
+		!strings.Contains(heard[1], "[the_user_→_Ada]_on;_Two__[That_was_before._The_user_nudged_you_now") {
+		t.Errorf("it heard %v", heard)
+	}
+	d.wakes(0, "") // the user asked, and is answered
+	for _, turn := range d.turns() {
+		for _, s := range d.steps(turn.ID) {
+			if s.Kind == codingagent.Heard {
+				t.Errorf("the turn tells of the nudge: %+v", s)
+			}
+		}
+	}
+
+	// With nothing to see it is told just that, and once.
+	d.Wire.Silence(true)
+	d.Wire.Cut()
+	d.until("the machine to be away", func() bool { return d.agent().Away })
+	d.nudge()
+	d.nudge()
+	d.Wire.Silence(false)
+	d.until("a second turn", func() bool { return len(d.turns()) == 2 && d.agent().Turn == nil })
+	if heard = d.left("heard"); len(heard) != 3 || !strings.HasPrefix(heard[2], "[The_user_nudged_you_now") {
+		t.Errorf("it heard %v", heard)
+	}
+
+	// What waited when the room was stopped is no reason to begin, and a nudge is.
+	d.stopRoom()
+	d.sayTo("Ada, a word.", "Ada")
+	d.rests()
+	d.stopRoom()
+	d.nudge()
+	d.until("a third turn", func() bool { return len(d.turns()) == 3 && d.agent().Turn == nil })
+	if heard = d.left("heard"); !strings.Contains(heard[len(heard)-1], "[the_user_→_Ada]_Ada,_a_word.__[That_was_before._The_user_nudged") {
+		t.Errorf("it heard %v", heard)
+	}
+}
+
+// A nudge is there once whenever the core is killed after it.
+func TestACoreIsKilledAfterANudge(t *testing.T) {
+	const kills = 14
+	var survived atomic.Int32
+	for n := range int32(kills) {
+		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
+			d := newDesk(t)
+			d.joined()
+			d.openWith("now; step one; One.")
+			d.stop()
+			d.nudge()
+			k := &killer{}
+			k.left.Store(n + 1)
+			d.core = d.traced(k)
+			killed := make(chan struct{})
+			k.kill = sync.OnceFunc(func() {
+				close(killed)
+				go d.stop()
+			})
+			d.run()
+			first := true
+			d.until("the end", func() bool {
+				select {
+				case <-killed:
+					if first {
+						first = false
+						d.stop()
+						d.core.Close()
+						d.core = nil
+						d.run()
+					}
+				default:
+				}
+				d.clock.Advance(100 * time.Millisecond)
+				return strings.Contains(d.talk(), "It: One.") && d.agent().Turn == nil &&
+					d.count("SELECT count(*) FROM deliveries d JOIN members m ON m.id = d.member_id WHERE m.coding_agent_id IS NOT NULL AND d.state <> 'handled'") == 0
+			})
+			if first {
+				survived.Add(1)
+				d.stop()
+				d.core.Close()
+				d.core = nil
+				d.run()
+			}
+			if heard := d.left("heard"); len(heard) != 1 || strings.Count(d.talk(), "It: One.") != 1 {
+				t.Errorf("it heard %v, and they said %s", heard, d.talk())
+			}
+		})
+	}
+	t.Cleanup(func() {
+		if survived.Load() == 0 {
+			t.Errorf("there are more than %d transactions", kills)
+		}
+	})
 }

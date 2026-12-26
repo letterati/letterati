@@ -58,6 +58,9 @@ const (
 	// KindMet is a Met, by the user, who meets an agent again. It is told in its main
 	// conversation, and wakes.
 	KindMet = "met"
+	// KindNudge is a Member, by the user, who asks that one to look at what it has
+	// not seen. Of all who are there it alone is told, and wakes.
+	KindNudge = "nudge"
 	// KindAccess is an Access, of the agent. Only that agent is told.
 	KindAccess = "access"
 	// KindReplaced is a Replaced, of the agent. Only the user is told.
@@ -82,6 +85,10 @@ type Message struct {
 	// To are the members it is for, where it names any. Whom it wakes goes by
 	// that, and never by what the text says.
 	To []uuid.UUID `json:"to,omitempty"`
+	// All says that the user meant everybody in a room with several, and To is empty
+	// then. A message of the user's with neither is from a room where only one was to
+	// hear it, or from before there was this.
+	All bool `json:"all,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
 	// Via is where the user wrote it, or where it is sent as well when an agent
@@ -247,7 +254,7 @@ type TurnFile struct {
 // TurnUnbegun means that the coding agent could not even begin.
 const TurnUnbegun = "unbegun"
 
-// Member is who came into a room or went out of it.
+// Member is who came into a room, went out of it or was nudged there.
 type Member struct {
 	Member uuid.UUID `json:"member"`
 }
@@ -554,7 +561,7 @@ func (e Event) Members() ([]uuid.UUID, error) {
 		var m Message
 		err := e.Decode(&m)
 		return m.To, err
-	case KindJoined, KindRemoved:
+	case KindJoined, KindRemoved, KindNudge:
 		var m Member
 		err := e.Decode(&m)
 		return []uuid.UUID{m.Member}, err

@@ -137,12 +137,14 @@ type SayRequest struct {
 	// The IANA name of the zone it is written in.
 	TimeZone string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	// The agents and coding agents it is for, by their ids: only they hear it
-	// now. When it names none, it is for whom Room.hears says. Those that are not
+	// now. When it names none, it is for whom Room.recipient says. Those that are not
 	// there are left out; it fails when none of them is.
 	To []string `protobuf:"bytes,5,rep,name=to,proto3" json:"to,omitempty"`
 	// The files that go along, by the ids they were given when they were uploaded.
 	// With some, the text may be empty.
-	FileIds       []string `protobuf:"bytes,6,rep,name=file_ids,json=fileIds,proto3" json:"file_ids,omitempty"`
+	FileIds []string `protobuf:"bytes,6,rep,name=file_ids,json=fileIds,proto3" json:"file_ids,omitempty"`
+	// It is for everybody in the room. Nobody is named then.
+	ToAll         bool `protobuf:"varint,7,opt,name=to_all,json=toAll,proto3" json:"to_all,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -217,6 +219,13 @@ func (x *SayRequest) GetFileIds() []string {
 		return x.FileIds
 	}
 	return nil
+}
+
+func (x *SayRequest) GetToAll() bool {
+	if x != nil {
+		return x.ToAll
+	}
+	return false
 }
 
 type SayResponse struct {
@@ -501,7 +510,8 @@ func (x *Heard) GetText() string {
 type Message struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	// The agents and coding agents it names, by their ids.
+	// The agents and coding agents it is for, by their ids. The user's words have none
+	// where only one was there to hear them.
 	To []string `protobuf:"bytes,2,rep,name=to,proto3" json:"to,omitempty"`
 	// Whether it names the user.
 	ToUser bool `protobuf:"varint,3,opt,name=to_user,json=toUser,proto3" json:"to_user,omitempty"`
@@ -512,13 +522,15 @@ type Message struct {
 	// arrived there IMService.ListUndelivered tells.
 	Via   string  `protobuf:"bytes,5,opt,name=via,proto3" json:"via,omitempty"`
 	Files []*File `protobuf:"bytes,6,rep,name=files,proto3" json:"files,omitempty"`
-	// The rest is only in private chats. A whisper is between the user and the agent, and
+	// This and the next two are only in private chats. A whisper is between the user and the agent, and
 	// the external person does not see it.
 	Whisper bool `protobuf:"varint,7,opt,name=whisper,proto3" json:"whisper,omitempty"`
 	// Files that came along and were not fetched, and whether it was something that is
 	// neither words nor a file.
-	Named         []*NamedFile `protobuf:"bytes,8,rep,name=named,proto3" json:"named,omitempty"`
-	Unshown       bool         `protobuf:"varint,9,opt,name=unshown,proto3" json:"unshown,omitempty"`
+	Named   []*NamedFile `protobuf:"bytes,8,rep,name=named,proto3" json:"named,omitempty"`
+	Unshown bool         `protobuf:"varint,9,opt,name=unshown,proto3" json:"unshown,omitempty"`
+	// Whether the user said it to everybody in a room with several.
+	ToAll         bool `protobuf:"varint,10,opt,name=to_all,json=toAll,proto3" json:"to_all,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -612,6 +624,13 @@ func (x *Message) GetNamed() []*NamedFile {
 func (x *Message) GetUnshown() bool {
 	if x != nil {
 		return x.Unshown
+	}
+	return false
+}
+
+func (x *Message) GetToAll() bool {
+	if x != nil {
+		return x.ToAll
 	}
 	return false
 }
@@ -884,6 +903,7 @@ type Event struct {
 	//	*Event_Stopped
 	//	*Event_Blocked
 	//	*Event_Pass
+	//	*Event_Nudged
 	Body isEvent_Body `protobuf_oneof:"body"`
 	// What the page that sent it gave as its id; empty when it is not a message
 	// from the user.
@@ -1093,6 +1113,15 @@ func (x *Event) GetPass() *Pass {
 	return nil
 }
 
+func (x *Event) GetNudged() string {
+	if x != nil {
+		if x, ok := x.Body.(*Event_Nudged); ok {
+			return x.Nudged
+		}
+	}
+	return ""
+}
+
 func (x *Event) GetSentId() string {
 	if x != nil {
 		return x.SentId
@@ -1150,7 +1179,7 @@ type Event_Met struct {
 
 type Event_Replaced struct {
 	// Another model answers the agent from here on.
-	Replaced *Replaced `protobuf:"bytes,21,opt,name=replaced,proto3,oneof"`
+	Replaced *Replaced `protobuf:"bytes,22,opt,name=replaced,proto3,oneof"`
 }
 
 type Event_Joined struct {
@@ -1180,6 +1209,11 @@ type Event_Blocked struct {
 
 type Event_Pass struct {
 	Pass *Pass `protobuf:"bytes,13,opt,name=pass,proto3,oneof"`
+}
+
+type Event_Nudged struct {
+	// The agent or the coding agent the user nudged, without a word.
+	Nudged string `protobuf:"bytes,21,opt,name=nudged,proto3,oneof"`
 }
 
 func (*Event_Letter) isEvent_Body() {}
@@ -1212,6 +1246,8 @@ func (*Event_Blocked) isEvent_Body() {}
 
 func (*Event_Pass) isEvent_Body() {}
 
+func (*Event_Nudged) isEvent_Body() {}
+
 var File_letterati_v1_conversations_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_conversations_proto_rawDesc = "" +
@@ -1222,7 +1258,7 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x06before\x18\x02 \x01(\x03R\x06before\"U\n" +
 	"\x12ListEventsResponse\x12+\n" +
 	"\x06events\x18\x01 \x03(\v2\x13.letterati.v1.EventR\x06events\x12\x12\n" +
-	"\x04more\x18\x02 \x01(\bR\x04more\"\xa1\x01\n" +
+	"\x04more\x18\x02 \x01(\bR\x04more\"\xb8\x01\n" +
 	"\n" +
 	"SayRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x0e\n" +
@@ -1230,7 +1266,8 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x1b\n" +
 	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\x12\x0e\n" +
 	"\x02to\x18\x05 \x03(\tR\x02to\x12\x19\n" +
-	"\bfile_ids\x18\x06 \x03(\tR\afileIds\"\r\n" +
+	"\bfile_ids\x18\x06 \x03(\tR\afileIds\x12\x15\n" +
+	"\x06to_all\x18\a \x01(\bR\x05toAll\"\r\n" +
 	"\vSayResponse\"U\n" +
 	"\x0fMarkReadRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x19\n" +
@@ -1246,7 +1283,7 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x05small\x18\a \x01(\bR\x05small\x12\x14\n" +
 	"\x05voice\x18\b \x01(\tR\x05voice\"\x1b\n" +
 	"\x05Heard\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\xfe\x01\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\x95\x02\n" +
 	"\aMessage\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x0e\n" +
 	"\x02to\x18\x02 \x03(\tR\x02to\x12\x17\n" +
@@ -1256,7 +1293,9 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x05files\x18\x06 \x03(\v2\x12.letterati.v1.FileR\x05files\x12\x18\n" +
 	"\awhisper\x18\a \x01(\bR\awhisper\x12-\n" +
 	"\x05named\x18\b \x03(\v2\x17.letterati.v1.NamedFileR\x05named\x12\x18\n" +
-	"\aunshown\x18\t \x01(\bR\aunshown\"5\n" +
+	"\aunshown\x18\t \x01(\bR\aunshown\x12\x15\n" +
+	"\x06to_all\x18\n" +
+	" \x01(\bR\x05toAll\"5\n" +
 	"\tNamedFile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05voice\x18\x02 \x01(\bR\x05voice\"3\n" +
@@ -1272,7 +1311,7 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\aproblem\x18\x02 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x0e\n" +
 	"\x02by\x18\x03 \x01(\tR\x02by\x12\x1f\n" +
 	"\vby_provider\x18\x04 \x01(\tR\n" +
-	"byProvider\"\xd7\x05\n" +
+	"byProvider\"\xf1\x05\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12*\n" +
@@ -1286,14 +1325,15 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\aresumed\x18\x13 \x01(\tH\x00R\aresumed\x12\x18\n" +
 	"\x06parted\x18\x10 \x01(\tH\x00R\x06parted\x12\x12\n" +
 	"\x03met\x18\x11 \x01(\tH\x00R\x03met\x124\n" +
-	"\breplaced\x18\x15 \x01(\v2\x16.letterati.v1.ReplacedH\x00R\breplaced\x12\x18\n" +
+	"\breplaced\x18\x16 \x01(\v2\x16.letterati.v1.ReplacedH\x00R\breplaced\x12\x18\n" +
 	"\x06joined\x18\t \x01(\tH\x00R\x06joined\x12\x1a\n" +
 	"\aremoved\x18\n" +
 	" \x01(\tH\x00R\aremoved\x12\x1a\n" +
 	"\arenamed\x18\v \x01(\tH\x00R\arenamed\x12\x1a\n" +
 	"\astopped\x18\f \x01(\bH\x00R\astopped\x12\x1a\n" +
 	"\ablocked\x18\x14 \x01(\bH\x00R\ablocked\x12(\n" +
-	"\x04pass\x18\r \x01(\v2\x12.letterati.v1.PassH\x00R\x04pass\x12\x17\n" +
+	"\x04pass\x18\r \x01(\v2\x12.letterati.v1.PassH\x00R\x04pass\x12\x18\n" +
+	"\x06nudged\x18\x15 \x01(\tH\x00R\x06nudged\x12\x17\n" +
 	"\asent_id\x18\a \x01(\tR\x06sentId\x12'\n" +
 	"\x0fconversation_id\x18\b \x01(\tR\x0econversationIdB\x06\n" +
 	"\x04body2\xed\x01\n" +
@@ -1384,6 +1424,7 @@ func file_letterati_v1_conversations_proto_init() {
 		(*Event_Stopped)(nil),
 		(*Event_Blocked)(nil),
 		(*Event_Pass)(nil),
+		(*Event_Nudged)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

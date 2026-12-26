@@ -25,6 +25,7 @@ const waiting: Sent = {
   text: "new",
   files: [],
   to: [],
+  toAll: false,
   at: 5,
   failed: false,
 }

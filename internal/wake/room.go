@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -89,6 +90,54 @@ func (w *wake) catchUp(tx pgx.Tx, e events.Event) (string, error) {
 		return "", err
 	}
 	return w.voice.Room(res), nil
+}
+
+// How much of what others said to each other an agent is shown at once, in
+// messages and in characters.
+const (
+	maxAside     = 50
+	maxAsideText = 30_000
+)
+
+// pile is what an agent is not shown of its inbox, by the events, and what it is
+// told of that.
+type pile struct {
+	out  []int64
+	note rooms.Result
+}
+
+// piled leaves out the oldest of what was said in the room and was not for the
+// agent, when much of it has come together since it last woke. What was said to
+// it is always shown, and so is all that is not a message. In a private chat
+// everything is said to it.
+func (w *wake) piled(inbox []dbq.InboxRow) (pile, error) {
+	var p pile
+	if w.agent.Private {
+		return p, nil
+	}
+	count, size, first := 0, 0, int64(0)
+	for _, d := range slices.Backward(inbox) {
+		if d.Wakes || d.Event.Kind != events.KindMessage || d.Event.AuthorID != nil && *d.Event.AuthorID == w.agent.Member {
+			continue
+		}
+		var m events.Message
+		if err := events.FromRow(d.Event, nil).Decode(&m); err != nil {
+			return pile{}, err
+		}
+		if m.All || slices.Contains(m.To, w.agent.Member) {
+			continue // it was, until the user stopped the room
+		}
+		// The latest is shown however long it is.
+		count, size = count+1, size+utf8.RuneCountInString(m.Text)
+		if len(p.out) == 0 && (count == 1 || count <= maxAside && size <= maxAsideText) {
+			first = d.Event.ID
+			continue
+		}
+		p.out = append(p.out, d.Event.ID)
+	}
+	slices.Reverse(p.out)
+	p.note = rooms.Result{Say: "room_piled", Size: len(p.out), Page: rooms.Page{Before: first}}
+	return p, nil
 }
 
 // names is a list of names. Some models give a single one without the list.

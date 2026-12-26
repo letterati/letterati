@@ -159,6 +159,8 @@ enum Occasion {
   OCCASION_RESUMED = 14;
   // The user came to say goodbye.
   OCCASION_GOODBYE = 15;
+  // The user nudged it in a room.
+  OCCASION_NUDGE = 16;
 }
 
 message TimelineHeard {

@@ -1,5 +1,8 @@
 import type { ReactNode } from "react"
 
+import { m } from "@/paraglide/messages"
+import { locales } from "@/paraglide/runtime"
+
 /** Somebody who can be named. */
 export interface Person {
   id: string
@@ -7,43 +10,73 @@ export interface Person {
   hue?: number
   /** Stands for its name in the portrait, instead of the first letter. */
   mark?: ReactNode
+  /** It is paused, has parted from the user, or cannot hear anything any more. */
+  away?: boolean
   /** They are neither an agent nor the user, and what they typed is no Markdown. */
   external?: boolean
 }
 
-/** What stands behind an @ that is being written. */
-export type Mention =
-  /** Those whose names begin so, to choose from. */
-  | { from: number; found: Person[] }
-  /** A whole name, and where the words go on after it. */
-  | { from: number; person: Person; end: number }
-
 const wordy = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}_]/u
 
-/** Looks for the @ before the cursor. The words behind it are not a part of
- * the name: in Chinese they follow without a space, and names may have spaces
- * within. An address of mail has an @ too, and names nobody. */
-export function mention(text: string, cursor: number, people: Person[]): Mention | undefined {
+/** Whether an @ there is one: in an address of mail it names nobody. */
+const signs = (text: string, at: number) =>
+  /[@＠]/.test(text.charAt(at)) && !wordy.test(text.charAt(at - 1))
+
+/** The @ that is being written before the cursor, and those whose names begin with
+ * what follows it. */
+export function mention(text: string, cursor: number, people: Person[]) {
   const before = text.slice(0, cursor)
   const from = Math.max(before.lastIndexOf("@"), before.lastIndexOf("＠"))
-  if (from < 0 || wordy.test(before.charAt(from - 1))) return undefined
+  if (from < 0 || !signs(text, from)) return undefined
   const typed = before.slice(from + 1).toLowerCase()
   const found = people.filter((p) => p.name.toLowerCase().startsWith(typed))
-  if (found.length > 0) return { from, found }
-  const [person] = people
-    .filter(({ name }) => typed.startsWith(name.toLowerCase()) && ends(typed, name.length))
-    .toSorted((a, b) => b.name.length - a.name.length)
-  if (!person) return undefined
-  return { from, person, end: from + 1 + person.name.length }
+  return found.length > 0 ? { from, found } : undefined
 }
 
 /** Whether a word ends there: Bea is not meant by Beatrix. */
 const ends = (text: string, at: number) =>
   !(wordy.test(text.charAt(at - 1)) && wordy.test(text.charAt(at)))
 
-/** The words once somebody is named. Whom they are for stands over them, so a
- * name they begin with is left out; within a sentence it is needed. */
-export function named(text: string, from: number, end: number, name: string) {
-  const before = text.slice(0, from)
-  return before.trim() ? before + name + text.slice(end) : text.slice(end).trimStart()
+/** Whom a message names with an @ anywhere in it. This alone decides whom it goes
+ * to and what the page shows of that. The names may have spaces within, and in
+ * Chinese the words follow without one. An @ before anything else is only a sign. */
+export function named(text: string, people: Person[]) {
+  // It may have been written while the page was in another language.
+  const everybody = locales.map((locale) => ({
+    name: m.room_everyone({}, { locale }),
+    who: undefined,
+  }))
+  const names = [
+    ...people.filter((p) => p.name).map((who) => ({ name: who.name, who })),
+    ...everybody,
+  ]
+  const to = new Set<Person>()
+  let all = false
+  let rest = ""
+  let at = 0
+  while (at < text.length) {
+    const start = at + 1
+    const [found] = signs(text, at)
+      ? names
+          .filter(({ name }) => {
+            const end = start + name.length
+            return text.slice(start, end).toLowerCase() === name.toLowerCase() && ends(text, end)
+          })
+          .toSorted((a, b) => b.name.length - a.name.length)
+      : []
+    if (!found) {
+      rest += text.charAt(at++)
+      continue
+    }
+    if (found.who) to.add(found.who)
+    else all = true
+    at = start + found.name.length
+  }
+  return {
+    /** Nobody by name where it is for all. */
+    to: all ? [] : [...to],
+    all,
+    /** It says nothing but the names. */
+    bare: (all || to.size > 0) && /^[\s,，、]*$/.test(rest),
+  }
 }
