@@ -325,6 +325,12 @@ func (v Version) Same() bool {
 	return v.Since.To == "" && v.Since.About == "" && v.Since.UserName == nil
 }
 
+// By speaks of who made a version.
+func (w words) By(v Version) words {
+	w.Versions = []Version{v}
+	return w
+}
+
 // Differs speaks of what is different between two versions.
 func (w words) Differs(c events.Changed) words {
 	w.Changed = c
@@ -411,6 +417,11 @@ func (v Voice) Asked(name, said string) string { return v.write(name, words{Text
 // before those.
 func (v Voice) Versions(all []Version, more int) string {
 	return v.write("self_versions", words{Versions: all, Most: more})
+}
+
+// Restored tells the agent which version it has gone back to.
+func (v Voice) Restored(to Version) string {
+	return v.write("self_restored", words{Versions: []Version{to}})
 }
 
 // Links is what `letterati forward` speaks of: links, or one, or what was wanted and

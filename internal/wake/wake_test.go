@@ -504,6 +504,19 @@ func TestSayingSomething(t *testing.T) {
 	}
 }
 
+// Some models end by saying nothing, and would do so again and again, each time for money.
+func TestSayingNothingAgainAndAgain(t *testing.T) {
+	w := newWorld(t, calls(say("one")), calls(say("")), calls(say(" ")), calls(say("two")), rests)
+	w.write(letter("Ferney", "Hello."))
+	w.until("awake", func() bool { return w.agent().Awake })
+	w.rested()
+	if len(w.asked) != 3 || w.said() != "one" {
+		t.Fatalf("asked %d times, said %q", len(w.asked), w.said())
+	}
+	w.message("Are you there?")
+	w.until("two", func() bool { w.clock.Advance(time.Second); return w.said() == "one|two" })
+}
+
 func TestALongConversationIsSummedUp(t *testing.T) {
 	writes := func(text string) reply {
 		return func(_ context.Context, req llm.Request) (llm.Result, error) {

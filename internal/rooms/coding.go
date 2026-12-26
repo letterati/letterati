@@ -58,8 +58,11 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if row.CodingAgent.StoppingAt != nil || p.ArchivedAt != nil {
 		return Result{Say: "coding_say_stopped", Refused: true}, nil
 	}
-	if text = events.Clean(text); text == "" && len(files) == 0 || utf8.RuneCountInString(text) > maxSaid {
+	if text = events.Clean(text); text == "" && len(files) == 0 {
 		return Result{Say: "say_empty", Refused: true}, nil
+	}
+	if utf8.RuneCountInString(text) > maxSaid {
+		return Result{Say: "say_long", Refused: true}, nil
 	}
 	people, err := p.people(ctx, tx, c.User, c.Self)
 	if err != nil {

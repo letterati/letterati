@@ -335,7 +335,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		all, ok := sayings(args.Text, with)
 		if !ok {
-			return no("say_empty")
+			return no(unsaid(args.Text))
 		}
 		if again, err := w.hasSaid(tx, all, false); err != nil {
 			return "", false, err
@@ -469,6 +469,14 @@ func sayings(all texts, with []events.File) (out []rooms.Saying, ok bool) {
 		out[len(out)-1].Files = with
 	}
 	return out, len(out) > 0 && size <= maxSay
+}
+
+// unsaid is why nothing came of some texts.
+func unsaid(all texts) string {
+	if events.Clean(strings.Join(all, "")) == "" {
+		return "say_empty"
+	}
+	return "say_long"
 }
 
 // hasSaid reports whether the agent has just said all of this. Some models say a

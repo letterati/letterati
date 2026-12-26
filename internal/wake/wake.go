@@ -463,9 +463,47 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 }
 
 // unanswered reports whether something came after the last step, which the
-// model has not seen.
+// model has not seen. What came of saying nothing at all, twice one after the other, is
+// nothing to it: that is how some models end, and they would do so again and again.
 func unanswered(items []timeline.Entry) bool {
-	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep
+	if len(items) == 0 || items[len(items)-1].Kind == timeline.KindStep {
+		return false
+	}
+	mute := 0
+	for _, it := range slices.Backward(items) {
+		switch it.Kind {
+		case timeline.KindResult, timeline.KindSaid:
+		case timeline.KindStep:
+			if !saysNothing(it) {
+				return true
+			}
+			if mute++; mute == mostMute {
+				return false
+			}
+		default:
+			return true
+		}
+	}
+	return true
+}
+
+// mostMute is how many steps in a row may say nothing before the wake is over.
+const mostMute = 2
+
+// saysNothing reports whether all that a step did was to call say without a word or a
+// file.
+func saysNothing(it timeline.Entry) bool {
+	var s timeline.Step
+	if it.Decode(&s) != nil || len(s.Calls) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(s.Calls, func(c llm.ToolCall) bool {
+		var args struct {
+			Text  texts    `json:"text"`
+			Files []string `json:"files"`
+		}
+		return c.Name != toolSay || c.Raw != "" || json.Unmarshal(c.Args, &args) != nil || len(args.Files) > 0 || events.Clean(strings.Join(args.Text, "")) != ""
+	})
 }
 
 // answer is what a model said, and how it was asked.

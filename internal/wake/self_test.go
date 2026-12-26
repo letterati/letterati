@@ -278,7 +278,7 @@ func TestAnAgentIsWhatItWas(t *testing.T) {
 	}
 	got := results(req, "change_self")
 	if len(got) != 3 || !strings.Contains(got[0], "Version 3, ") || !strings.Contains(got[0], "by Kim, going back to version 1: as you are now.") || !strings.Contains(got[0], "\n  - Taken out: I like rain.") ||
-		!strings.HasPrefix(got[1], "Nothing changed: there is no such version.") || !strings.HasPrefix(got[2], "Written down.") {
+		!strings.HasPrefix(got[1], "Nothing changed: there is no such version.") || !strings.HasPrefix(got[2], "You went back to version 2, ") || !strings.Contains(got[2], ", by yourself. The words on who you are begin:\n  ") {
 		t.Errorf("she is answered %q", got)
 	}
 	versions, err := h.agents.Versions(t.Context(), a.ID)
