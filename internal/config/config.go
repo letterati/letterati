@@ -40,8 +40,8 @@ type Config struct {
 type Server struct {
 	// Listen is the address to listen on. It defaults to loopback only.
 	Listen string `toml:"listen"`
-	// PublicURL is where the user's browser finds the Web UI. It is only needed with
-	// ForwardURL.
+	// PublicURL is where the user's browser finds the Web UI, for the links that agents
+	// send to messaging platforms. It is needed with ForwardURL.
 	PublicURL string `toml:"public_url"`
 	// ForwardURL is that of a domain for the links of port forwards: each is a
 	// subdomain of it, and all of them have to lead to Listen. Without it there are no

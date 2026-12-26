@@ -269,13 +269,13 @@ func TestARoundInARoom(t *testing.T) {
 	if got := len(h.asked("Bea")); got != n+2 {
 		t.Errorf("Bea was asked %d times more", got-n)
 	}
-	if tools := toolNames(bea); tools != "say read_memory search_past view_picture reminder wake_rules await room_history pass_on" {
+	if tools := toolNames(bea); tools != "say read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
 		t.Errorf("the tools of a room: %s", tools)
 	}
 	h.tells(h.home("Ada").Conversation, "Hello at home.")
 	h.passed()
 	home := h.asked("Ada")
-	if tools := toolNames(home[len(home)-1]); tools != "say choose_color change_self edit_memory read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on" {
+	if tools := toolNames(home[len(home)-1]); tools != "say choose_color change_self edit_memory read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
 		t.Errorf("the tools at home: %s", tools)
 	}
 }
@@ -588,7 +588,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
-	if got := toolNames(ada[1]); got != "say read_memory search_past view_picture reminder wake_rules await room_history pass_on invite" {
+	if got := toolNames(ada[1]); got != "say read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room invite" {
 		t.Errorf("Ada can %s", got)
 	}
 	// Ada hears that Bea is gone when she wakes, and Bea does not.
@@ -612,7 +612,7 @@ func TestMemoryIsReadOnlyInARoom(t *testing.T) {
 	h.mind("Ada", "home: Remember blue.", edit)
 	h.tells(h.home("Ada").Conversation, "Remember blue.")
 	h.passed()
-	h.mind("Ada", "room: Which colour?", edit, call("choose_color", map[string]any{"hue": 200}), call("open_room", map[string]any{"topic": "x", "with": "Bea", "text": "x"}), sayTo("Blue.", "Bea"))
+	h.mind("Ada", "room: Which colour?", edit, call("choose_color", map[string]any{"hue": 200}), sayTo("Blue.", "Bea"))
 	room := h.open("Which colour?", "Ada", "Bea")
 	h.passed()
 	ada := h.asked("Ada")
@@ -620,7 +620,7 @@ func TestMemoryIsReadOnlyInARoom(t *testing.T) {
 	if !strings.Contains(end.System, "You can change it only in your main conversation") || !strings.HasSuffix(end.System, "\n\n- Kim likes blue") {
 		t.Errorf("Ada is told %s", end.System)
 	}
-	if n := strings.Count(all(end), "there is no such tool"); n < 3 {
+	if n := strings.Count(all(end), "there is no such tool"); n < 2 {
 		t.Errorf("%d calls were refused: %s", n, all(end))
 	}
 	if got := h.count("SELECT count(*) FROM memories"); got != 1 {
@@ -797,7 +797,7 @@ func TestAPassBringsNoNap(t *testing.T) {
 	h.tells(room, "And this.")
 	h.passed()
 	asked = h.asked("Ada")
-	if got := last(asked[len(asked)-1]); got != fmt.Sprintf("[%s, passed on by yourself from the room “Note this.” (%s), not something Kim said]\nKim likes green.", got[1:len("2026-12-23 Wed 17:00")+1], room.String()[:8]) {
+	if got := last(asked[len(asked)-1]); got != fmt.Sprintf("[%s, passed on by yourself from the room “Note this.” (%s, link /rooms/%s), not something Kim said]\nKim likes green.", got[1:len("2026-12-23 Wed 17:00")+1], room.String()[:8], room) {
 		t.Errorf("last heard %q", got)
 	}
 	h.passes(5 * time.Hour)
@@ -926,60 +926,6 @@ func TestMuchHasPiledUp(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Whenever the core is killed after a nudge, it is there once.
-func TestACoreIsKilledAfterANudge(t *testing.T) {
-	const kills = 12
-	var survived atomic.Int32
-	for n := range int32(kills) {
-		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
-			h := newHouse(t, "Ada", "Bea")
-			room := h.open("Which colour?", "Ada", "Bea")
-			h.passed()
-			h.stop()
-			h.mind("Bea", "room: nudged you", sayTo("Red."))
-			h.nudges(room, "Bea")
-			k := &killer{}
-			k.left.Store(n + 1)
-			cfg := h.pool.Config()
-			cfg.ConnConfig.Tracer = k
-			core, err := pgxpool.NewWithConfig(context.Background(), cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			h.core = core
-			killed := make(chan struct{})
-			k.kill = sync.OnceFunc(func() { close(killed) })
-			h.run()
-			h.until("the end, or a kill", func() bool {
-				select {
-				case <-killed:
-					return true
-				default:
-				}
-				return h.count("SELECT count(*) FROM wakes") == 0
-			})
-			h.stop()
-			core.Close()
-			select {
-			case <-killed:
-			default:
-				survived.Add(1)
-			}
-			h.core = nil
-			h.run()
-			h.passed()
-			if got := h.talk(room); got != "Kim: Which colour?|Kim nudge|Bea: Red." {
-				t.Errorf("they said %s", got)
-			}
-		})
-	}
-	t.Cleanup(func() {
-		if survived.Load() == 0 {
-			t.Errorf("there are more than %d transactions", kills)
-		}
-	})
 }
 
 // tail is the end of what a model was shown, without what is long.

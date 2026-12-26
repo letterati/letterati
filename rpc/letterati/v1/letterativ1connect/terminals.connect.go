@@ -64,7 +64,8 @@ type TerminalServiceClient interface {
 	// ListTerminals returns those that were not ended, the oldest first. It starts no
 	// machine.
 	ListTerminals(context.Context, *connect.Request[v1.ListTerminalsRequest]) (*connect.Response[v1.ListTerminalsResponse], error)
-	// OpenTerminal starts a new one, and before that the machine if it is stopped.
+	// OpenTerminal starts a new one, and before that the machine if it is stopped. Of a
+	// Space it returns the one that is there already.
 	OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest]) (*connect.Response[v1.OpenTerminalResponse], error)
 	// RestartTerminal begins one again that is over, where it began before.
 	RestartTerminal(context.Context, *connect.Request[v1.RestartTerminalRequest]) (*connect.Response[v1.RestartTerminalResponse], error)
@@ -201,7 +202,8 @@ type TerminalServiceHandler interface {
 	// ListTerminals returns those that were not ended, the oldest first. It starts no
 	// machine.
 	ListTerminals(context.Context, *connect.Request[v1.ListTerminalsRequest]) (*connect.Response[v1.ListTerminalsResponse], error)
-	// OpenTerminal starts a new one, and before that the machine if it is stopped.
+	// OpenTerminal starts a new one, and before that the machine if it is stopped. Of a
+	// Space it returns the one that is there already.
 	OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest]) (*connect.Response[v1.OpenTerminalResponse], error)
 	// RestartTerminal begins one again that is over, where it began before.
 	RestartTerminal(context.Context, *connect.Request[v1.RestartTerminalRequest]) (*connect.Response[v1.RestartTerminalResponse], error)

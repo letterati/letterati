@@ -73,6 +73,9 @@ type Options struct {
 	// Coding looks after the coding agents that agents give work to; nil when
 	// there are none.
 	Coding *codingagent.Host
+	// Address is that of the Web UI, as the user's browser finds it, for links to rooms;
+	// empty when nobody has said it. Then they work only within the Web UI.
+	Address string
 	// IM carries what is said in main conversations to messaging platforms; nil
 	// when there are none.
 	IM *im.Service

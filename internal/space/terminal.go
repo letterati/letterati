@@ -12,6 +12,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/rooms"
 	spacev1 "github.com/letterati/letterati/rpc/letterati/space/v1"
 )
 
@@ -58,6 +59,8 @@ const (
 	// terminalLook is how often somebody who follows one is looked at again: whether
 	// they still may.
 	terminalLook = 15 * time.Second
+	// awayToTell is how long the user was away when an agent is told that they are back.
+	awayToTell = 30 * time.Minute
 	// maxShown is how much of a terminal is taken in one message, and maxSide how many
 	// columns or rows.
 	maxShown = 256 << 10
@@ -73,7 +76,7 @@ type Terminal struct {
 	OpenedAt  time.Time
 }
 
-// Terminals are those of one place.
+// Terminals are those of one place: of a room, or without one of a Space.
 type Terminals struct {
 	a           Agent
 	space, room uuid.UUID
@@ -84,11 +87,35 @@ func (a Agent) Terminals(space, room uuid.UUID) Terminals {
 	return Terminals{a: a, space: space, room: room}
 }
 
+// OwnTerminal is the one that a Space has of its own, for the user, who has the machine
+// whichever agent has it too. The agent that has it to itself is told.
+func (m *Manager) OwnTerminal(space uuid.UUID) Terminals {
+	return Terminals{a: Agent{m: m, user: true}, space: space}
+}
+
 func (t Terminals) q() *dbq.Queries { return dbq.New(t.a.m.o.Pool) }
+
+// in is the room in the database, or nil.
+func (t Terminals) in() *uuid.UUID {
+	if t.room == uuid.Nil {
+		return nil
+	}
+	return &t.room
+}
+
+// Space is what the Space is called.
+func (t Terminals) Space(ctx context.Context) (string, error) {
+	row, _, err := t.a.m.load(ctx, t.space)
+	return row.Name, err
+}
+
+// Stopped says whether the machine is only stopped for want of use: opening a terminal
+// starts it.
+func (t Terminals) Stopped() bool { return t.a.m.Asleep(t.space) }
 
 // row fails with ErrNotFound for the terminal of another place.
 func (t Terminals) row(ctx context.Context, id uuid.UUID) (dbq.Terminal, error) {
-	row, err := t.q().GetRoomTerminal(ctx, dbq.GetRoomTerminalParams{ID: id, ConversationID: t.room, SpaceID: t.space})
+	row, err := t.q().GetTerminalOf(ctx, dbq.GetTerminalOfParams{ID: id, ConversationID: t.in(), SpaceID: t.space})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, ErrNotFound
 	}
@@ -103,7 +130,7 @@ func (t Terminals) List(ctx context.Context) ([]Terminal, error) {
 	if err := t.a.check(ctx, t.space, ""); err != nil {
 		return nil, err
 	}
-	rows, err := t.q().ListRoomTerminals(ctx, dbq.ListRoomTerminalsParams{ConversationID: t.room, SpaceID: t.space})
+	rows, err := t.q().ListTerminalsOf(ctx, dbq.ListTerminalsOfParams{ConversationID: t.in(), SpaceID: t.space})
 	if err != nil {
 		return nil, fmt.Errorf("list the terminals: %w", err)
 	}
@@ -143,20 +170,42 @@ func (t Terminals) List(ctx context.Context) ([]Terminal, error) {
 	return out, nil
 }
 
-// Open starts a new one in the first of some directories that is there.
+// errThere is that the Space has its own terminal already.
+var errThere = errors.New("the terminal is there")
+
+// Open starts a new one in the first of some directories that is there, or else at home.
+// Of a Space's own there is only one: when it is there, that is the one.
 func (t Terminals) Open(ctx context.Context, directories []string, columns, rows uint32) (Terminal, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Terminal{}, err
 	}
 	now := t.a.m.o.Clock.Now()
-	return t.begin(ctx, id, true, directories, columns, rows, func(ctx context.Context, q *dbq.Queries) error {
+	one, err := t.begin(ctx, id, true, directories, columns, rows, func(ctx context.Context, q *dbq.Queries) error {
+		if t.room == uuid.Nil {
+			n, err := q.InsertOwnTerminal(ctx, dbq.InsertOwnTerminalParams{ID: id, SpaceID: t.space, Now: now})
+			if err == nil && n == 0 {
+				err = errThere
+			}
+			return err
+		}
 		n, err := q.InsertRoomTerminal(ctx, dbq.InsertRoomTerminalParams{ID: id, SpaceID: t.space, ConversationID: t.room, Now: now})
 		if err == nil && n == 0 {
 			err = ErrArchived
 		}
 		return err
 	})
+	if !errors.Is(err, errThere) {
+		return one, err
+	}
+	all, err := t.List(ctx)
+	if err == nil && len(all) == 0 {
+		err = ErrNotFound // ended just now
+	}
+	if err != nil {
+		return Terminal{}, err
+	}
+	return all[0], nil
 }
 
 // Restart begins one again that is over, where it began before, or else in the first of
@@ -223,8 +272,46 @@ func (t Terminals) begin(ctx context.Context, id uuid.UUID, fresh bool, director
 	}
 	t.a.m.o.Log.Info("terminal opened", "space", t.space, "terminal", id)
 	t.a.m.Notify()
+	if res.Msg.GetStarted() {
+		t.tellAgent(calls)
+	}
 	one := res.Msg.GetTerminal()
 	return Terminal{ID: id, State: TerminalRunning, Directory: path(one.GetDirectory()), OpenedAt: t.a.m.o.Clock.Now()}, nil
+}
+
+// tellAgent tells the agent that has the Space to itself that the user is at its
+// terminal. Nobody is told of a room's, nor of what is the user's own machine. They are
+// there already, so that a failure is only logged.
+func (t Terminals) tellAgent(ctx context.Context) {
+	if t.room != uuid.Nil {
+		return
+	}
+	err := db.InTx(ctx, t.a.m.o.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if _, err := q.HoldSpace(ctx, t.space); err != nil {
+			return err
+		}
+		row, err := q.GetSpace(ctx, t.space)
+		if err != nil {
+			return err
+		}
+		grants, err := q.ListGrantsOf(ctx, t.space)
+		if err != nil {
+			return err
+		}
+		for _, g := range grants {
+			if g.Mode != string(Exclusive) {
+				continue
+			}
+			if err := rooms.AtTerminal(ctx, tx, g.AgentID, uuid.NewString(), row.Name, t.a.m.o.Clock.Now()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.a.m.o.Log.Warn("tell an agent of a terminal", "space", t.space, "err", err)
+	}
 }
 
 // drop ends a terminal and forgets it. While it may still run, its row stays.
@@ -304,6 +391,8 @@ type TerminalFollow struct {
 	Take bool
 	// Offset is where the output that the page has ends.
 	Offset int64
+	// Entered is that the user came in, and not a page that connects again.
+	Entered bool
 }
 
 // TerminalEvent is what a page hears that follows a terminal: one of Output, CaughtUp,
@@ -363,6 +452,10 @@ func (t Terminals) Follow(ctx context.Context, id uuid.UUID, f TerminalFollow, e
 		}
 		var e TerminalEvent
 		switch v := stream.Msg().GetEvent().(type) {
+		case *spacev1.FollowTerminalResponse_Away:
+			if f.Entered && !f.Take && v.Away.AsDuration() > awayToTell {
+				t.tellAgent(ctx)
+			}
 		case *spacev1.FollowTerminalResponse_Output:
 			o := v.Output
 			if len(o.GetData()) > maxShown {

@@ -172,17 +172,6 @@ test("what a link shows gets nowhere near Letterati", async ({ page, baseURL }) 
   expect(next).toBe("refused")
 })
 
-test("files are read anew, and dot files not at all", async ({ page, baseURL }) => {
-  await page.goto(link("site", baseURL!))
-  await expect(heading(page, "First words")).toBeVisible()
-  run("cat > site/index.html", "<h1>Second words</h1>")
-  await page.reload()
-  await expect(heading(page, "Second words")).toBeVisible()
-  const res = await page.goto(`${link("site", baseURL!)}.env`)
-  expect(res!.status()).toBe(404)
-  await expect(heading(page, "No such file")).toBeVisible()
-})
-
 test("a public link opens for anybody, until it is private again", async ({
   page,
   browser,

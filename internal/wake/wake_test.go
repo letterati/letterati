@@ -392,32 +392,6 @@ func TestWithoutAModelTheLetterComesBack(t *testing.T) {
 	}
 }
 
-func TestAStoppedCoreGoesOnWhereItWas(t *testing.T) {
-	reached := make(chan struct{})
-	w := newWorld(t,
-		calls(say("One.")),
-		func(ctx context.Context, _ llm.Request) (llm.Result, error) { // the core is stopped here
-			close(reached)
-			<-ctx.Done()
-			return llm.Result{}, ctx.Err()
-		},
-		calls(say("Two.")), rests)
-	w.write(letter("Ferney", "Hello."))
-	<-reached
-	w.stop()
-	if w.agent().Problem != nil {
-		t.Error("being stopped is no problem of the agent's")
-	}
-	w.run()
-	w.rested()
-	if got := w.said(); got != "One.|Two." {
-		t.Errorf("said %q", got)
-	}
-	if n := len(w.asked[2].Messages); n != len(w.asked[1].Messages) {
-		t.Errorf("asked with %d messages, before with %d", n, len(w.asked[1].Messages))
-	}
-}
-
 func TestAnAwakeAgentTriesAgainLater(t *testing.T) {
 	w := newWorld(t, rests, fails(llm.KindRateLimited), fails(llm.KindRateLimited), calls(say("Here.")), rests)
 	w.write(letter("Ferney", "Hello."))

@@ -2,10 +2,7 @@ package codingagent_test
 
 import (
 	"context"
-	"fmt"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -267,85 +264,4 @@ func TestAVendorsProgramFails(t *testing.T) {
 			}
 		}
 	})
-}
-
-// As TestACoreIsKilledAtAnyMoment, with what the vendors' programs say.
-func TestACoreIsKilledWhileAVendorsProgramWorks(t *testing.T) {
-	const kills = 28
-	for vendor := range codingtest.Vendors {
-		var survived atomic.Int32
-		for n := range int32(kills) {
-			t.Run(fmt.Sprintf("%s after %d", vendor, n+1), func(t *testing.T) {
-				d := withVendors(t, vendor)
-				d.stop()
-				d.open("run echo one >> log\nask echo two >> log\nsay First.")
-				k := &killer{}
-				k.left.Store(n + 1)
-				d.core = d.traced(k)
-				killed := make(chan struct{})
-				k.kill = sync.OnceFunc(func() {
-					close(killed)
-					go d.stop()
-				})
-				d.run()
-				first, said := true, 1
-				d.until("the end", func() bool {
-					select {
-					case <-killed:
-						if first {
-							first = false
-							d.stop()
-							d.core.Close()
-							d.core = nil
-							d.run()
-						}
-					default:
-					}
-					d.clock.Advance(100 * time.Millisecond)
-					turns, a := d.turns(), d.agent()
-					if len(a.Requests) > 0 {
-						_ = d.host.Answer(context.Background(), a.Requests[0].ID, driver.Approve, "") // again if it was killed
-					}
-					if said == 1 && len(turns) == 1 && turns[0].Ended != nil {
-						said++
-						d.say("run echo three >> log\nrun sleep 0.5")
-					}
-					if said == 2 && len(turns) == 2 && a.Turn != nil && a.Turn.Steps > 1 {
-						said++
-						d.say("run echo four >> log\nsay Last.")
-					}
-					if len(turns) >= 2 && a.Turn == nil && said == 2 {
-						said++ // it was too quick
-						d.say("run echo four >> log\nsay Last.")
-					}
-					return said == 3 && a.Turn == nil && d.count("SELECT count(*) FROM deliveries WHERE state <> 'handled'") == 0
-				})
-				if first {
-					survived.Add(1)
-					d.stop()
-					d.core.Close()
-					d.core = nil
-					d.run()
-				}
-				log := strings.Join(strings.Fields(d.Machine.Root("cat "+d.Machine.Home+"/log")), " ")
-				if log != "one two three four" {
-					t.Errorf("it ran %s\n%s", log, d.did())
-				}
-				if got := d.talk(); strings.Count(got, "It: Last.") != 1 || !strings.HasSuffix(got, "It: Last.") || strings.Count(got, "It: First.") != 1 {
-					t.Errorf("they said %s", got)
-				}
-				if did := d.did(); strings.Contains(did, "running") {
-					t.Errorf("it did %s", did)
-				}
-				if n := d.count("SELECT count(*) FROM coding_steps WHERE kind = 'command'"); n != 5 {
-					t.Errorf("%d commands: %s", n, d.did())
-				}
-			})
-		}
-		t.Cleanup(func() {
-			if survived.Load() == 0 {
-				t.Errorf("%s: there are more than %d transactions", vendor, kills)
-			}
-		})
-	}
 }

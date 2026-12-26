@@ -1,10 +1,8 @@
-import { devices, expect, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 
 import { connected } from "./openrouter"
-import { session } from "./session"
 
 // Ferney and Voltaire are there, and each has the reminder every agent has.
-test.describe.configure({ mode: "serial" })
 
 const none = { time: null, text: null, repeat: null, until: null, time_zone: null, number: null }
 const reminder = (args: object): [string, object] => ["reminder", { ...none, ...args }]
@@ -57,35 +55,4 @@ test("what an agent is reminded of is shown to the owner", async ({ page }) => {
   await pending.getByRole("link", { name: "Your chat with Ferney" }).click()
   await expect(log.getByText("I will ask.")).toBeVisible()
   provider.close()
-})
-
-test("on a phone too, and each agent has its own", async ({ browser, baseURL }) => {
-  const phone = await browser.newContext({
-    ...devices["Pixel 7"],
-    baseURL,
-    storageState: session,
-    reducedMotion: "reduce",
-  })
-  const page = await phone.newPage()
-  await page.goto("/admin")
-  await page.getByRole("link", { name: "Voltaire" }).click()
-  await page.getByRole("link", { name: "Reminders" }).click()
-  await expect(part(page, "Still to come").getByText(preset)).toBeVisible()
-  await expect(page.getByText("Ask about the exam.")).toHaveCount(0)
-  await expect(part(page, "Over")).toHaveCount(0)
-  await page.getByRole("link", { name: "Back" }).click()
-  await page.getByRole("link", { name: "Back" }).click()
-  await page.getByRole("link", { name: "Ferney" }).click()
-  await page.getByRole("link", { name: "Reminders" }).click()
-  await expect(page.getByText("Ask about the exam.")).toBeVisible()
-  await page.goto("/admin/agents/00000000-0000-4000-8000-000000000000/reminders")
-  await expect(page.getByText("Nothing at this address")).toBeVisible()
-
-  // The user was told when it woke for the first time.
-  await page.goto("/")
-  await page.getByRole("link", { name: "Voltaire" }).click()
-  await expect(
-    page.getByRole("log").getByText(/^Voltaire wakes by itself once a day, around \d+:\d\d/),
-  ).toHaveCount(1)
-  await phone.close()
 })

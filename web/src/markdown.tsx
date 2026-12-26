@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { astToJSX, type MarkdownToJSX, parser } from "markdown-to-jsx/react"
 import { type ComponentProps, memo, type ReactNode } from "react"
 
@@ -18,8 +19,25 @@ const Outside = ({ href, children }: { href: string } & Inner) => (
 
 const web = (address?: string) => (address && /^https?:\/\//i.test(address) ? address : undefined)
 
-/** A file of the machine it works on, for one, is no page of this one. */
+/** An agent that opened a room links it: with the address of this page where that is
+ * known to it, and else without. */
+const room = (address = "") => {
+  const path = address.startsWith(`${globalThis.location?.origin}/`)
+    ? address.slice(globalThis.location.origin.length)
+    : address
+  return /^\/rooms\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path)?.[1]
+}
+
+/** Of this page's own addresses only a room is linked: a file of the machine it works
+ * on, for one, is no page of this one. */
 function Anchor({ href, children }: ComponentProps<"a">) {
+  const roomId = room(href)
+  if (roomId)
+    return (
+      <Link to="/rooms/$roomId" params={{ roomId }} className="text-primary underline">
+        {children}
+      </Link>
+    )
   const to = web(href)
   return to ? <Outside href={to}>{children}</Outside> : <span title={href}>{children}</span>
 }

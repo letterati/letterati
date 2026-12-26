@@ -49,6 +49,8 @@ const (
 	KindChanged = "changed"
 	// KindForward is a Forward, of the agent. Only that agent is told.
 	KindForward = "forward"
+	// KindTerminal is a Terminal, of the agent. Only that agent is told.
+	KindTerminal = "terminal"
 	// KindPaused is a Paused, by the user, who pauses an agent, and KindResumed a
 	// Resumed, when it goes on. The other agents there are told too. The agent
 	// itself is told of the second in its main conversation, and wakes.
@@ -415,14 +417,17 @@ type Renamed struct {
 }
 
 // Stopped says that the user stopped whatever went on in a conversation just then.
-// Private is a private chat; with Blocked the user blocked the external person.
+// Private is a private chat; with Blocked the user blocked the external person. But is the
+// member that archived the room it is in, which goes on with what it is at.
 type Stopped struct {
-	Private bool `json:"private,omitempty"`
-	Blocked bool `json:"blocked,omitempty"`
+	Private bool       `json:"private,omitempty"`
+	Blocked bool       `json:"blocked,omitempty"`
+	But     *uuid.UUID `json:"but,omitempty"`
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.
-// It is an event of the room, whichever way it goes.
+// Between the main conversation and a room it is an event of the room, whichever way it
+// goes.
 type Pass struct {
 	Text string `json:"text"`
 	// ToMain means that it goes from the room to the main conversation. It is
@@ -433,6 +438,18 @@ type Pass struct {
 	Topic string `json:"topic"`
 	// Private means that it is no room but a private chat, and Topic the external person's name.
 	Private bool `json:"private,omitempty"`
+	// Other is the room or private chat at the other end, when that is not the main
+	// conversation. Such a pass is an event of both: this one is of the room that it goes
+	// to, or with Out of the one that it comes from, and that is delivered to nobody. The
+	// queries ask whether these are there.
+	Other *Other `json:"other,omitempty"`
+	Out   bool   `json:"out,omitempty"`
+}
+
+// Other is another room, and what it was called then.
+type Other struct {
+	ID    uuid.UUID `json:"id"`
+	Topic string    `json:"topic"`
 }
 
 // Access tells an agent what the user decided on who may talk with it in private.
@@ -626,6 +643,13 @@ const (
 	// another way now.
 	ForwardsEnded = "ended"
 )
+
+// Terminal tells an agent that the user is at the terminal of a Space that it has to
+// itself: they opened it, or came back after a while. What they do there it is not told.
+type Terminal struct {
+	// Space is what the Space is called.
+	Space string `json:"space"`
+}
 
 // Changed tells an agent what the user has changed about it, and nothing of what
 // stays.

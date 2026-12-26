@@ -59,7 +59,7 @@ You wrote this yourself. It is as it was when this context began; for what chang
 {{define "unshown"}}something that is neither words nor a file, and cannot be shown here{{end}}
 {{define "unfetched"}}{{template "named" .Named}}{{if .Unshown}} [{{template "unshown"}}]{{end}}{{end}}
 
-{{define "private/pass"}}[{{.When}}, passed on by yourself from your main conversation; the other does not see it]
+{{define "private/pass"}}[{{.When}}, passed on by yourself from {{if .Line.Other}}a room{{else}}your main conversation{{end}}; the other does not see it]
 {{.Line.Text}}{{end}}
 {{define "private/im"}}[{{.When}}, a note from Letterati, not something anybody here said]
 {{with .IM}}{{if eq .Reason "unknown"}}It is not certain that something you said to the other got to {{template "platform" .Via.Name}}, or all of it{{else}}Something you said to the other did not get to {{template "platform" .Via.Name}}, or not all of it{{end}}: “{{.Text}}”. {{template "im_reason" .}}{{if .Rest}} What you said at once with it did not go there either.{{end}} If it still matters, bring it up when you next talk.{{end}}{{end}}

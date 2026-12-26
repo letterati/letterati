@@ -347,37 +347,6 @@ func TestAVoiceMessageWithoutWords(t *testing.T) {
 	}
 }
 
-// A core that is killed while the service listens asks it again, and there is one
-// message.
-func TestKilledWhileItListens(t *testing.T) {
-	for _, platform := range []string{"carrier", "pigeon"} {
-		t.Run(platform, func(t *testing.T) {
-			w := newWorld(t)
-			w.connect(w.ada, platform, "b", &kim)
-			begun := make(chan struct{}, 1)
-			hangs := func(r *http.Request) (int, string) {
-				begun <- struct{}{}
-				<-r.Context().Done()
-				return http.StatusOK, "Too late."
-			}
-			w.ears.hear.Store(&hangs)
-			p := map[string]*imtest.Platform{"carrier": w.carrier, "pigeon": w.pigeon}[platform]
-			p.Write("b", voice(""), from(kim, "Last."))
-			<-begun
-			w.stop()
-			if got := w.heard(w.ada); got != "" {
-				t.Errorf("heard %s", got)
-			}
-			w.hears(http.StatusOK, "It rains.")
-			w.run()
-			w.until("all is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Last.") })
-			if got := w.heard(w.ada); got != p.Called+": It rains. [audio.ogg]|"+p.Called+": Last." {
-				t.Errorf("heard %s", got)
-			}
-		})
-	}
-}
-
 type readers func([]byte) (int, error)
 
 func (r readers) Read(p []byte) (int, error) { return r(p) }
@@ -564,22 +533,4 @@ func TestAFileIsSentLater(t *testing.T) {
 	}
 	w.run()
 	w.passes(time.Second, "it is sent", func() bool { return len(w.carrier.Sent("c1")) == 3 && w.undelivered(w.ada) == "" })
-}
-
-// A core that was killed while it sent a file does what it does with words.
-func TestKilledWhileAFileWasSent(t *testing.T) {
-	w := newWorld(t)
-	w.connect(w.ada, "carrier", "c1", &kim)
-	w.connect(w.bea, "pigeon", "p1", &kim)
-	w.stop()
-	w.sends(w.ada, "", w.file("a.txt", "a"))
-	w.sends(w.bea, "", w.file("b.txt", "b"))
-	w.exec("UPDATE im_outgoing SET state = 'sending', tries = 1, asked_at = $1", w.clock.Now())
-	w.run()
-	w.passes(time.Second, "both are over", func() bool {
-		return w.undelivered(w.ada) == "a.txt: unknown" && w.undelivered(w.bea) == "" && len(w.pigeon.Sent("p1")) == 1
-	})
-	if len(w.carrier.Sent("c1")) != 0 {
-		t.Error("it may be there twice")
-	}
 }

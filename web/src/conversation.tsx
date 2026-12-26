@@ -16,7 +16,7 @@ import {
 } from "react"
 
 import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
-import type { Replaced } from "@rpc/letterati/v1/conversations_pb"
+import type { Pass, Replaced } from "@rpc/letterati/v1/conversations_pb"
 import { type Undelivered, Undelivered_Reason as Reason } from "@rpc/letterati/v1/im_pb"
 import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
@@ -98,6 +98,7 @@ export function Conversation({
   told = false,
   nudge,
   between,
+  pair = !room && !between,
   back,
   head,
   status,
@@ -126,6 +127,8 @@ export function Conversation({
   farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
+  /** Nobody is there but the user and one other. */
+  pair?: boolean
   /** What is being done stands in the box one writes in. */
   told?: boolean
   nudge?: Nudges
@@ -202,6 +205,7 @@ export function Conversation({
         who={who}
         working={since && present}
         room={room}
+        pair={pair}
         nudge={nudge}
         between={between}
         agent={(between?.agent ?? present)?.name}
@@ -317,6 +321,7 @@ function Said({
   who,
   working,
   room,
+  pair,
   nudge,
   between,
   agent = "",
@@ -332,6 +337,7 @@ function Said({
   who(id: string): Person
   working?: Person
   room: boolean
+  pair: boolean
   nudge?: Nudges
   between?: Between
   /** What the agent whose light it is is called: it alone is there where somebody can
@@ -404,7 +410,7 @@ function Said({
     if (turn) {
       const running = turn.state === CodingState.RUNNING
       const end = rows[at + 1]?.line
-      const to = end && turnOf(end) === turn.id ? names(end, who) : undefined
+      const to = end && turnOf(end) === turn.id ? names(end, who, pair) : undefined
       return (
         <Fragment key={turn.id}>
           {work!.draw(
@@ -467,6 +473,7 @@ function Said({
         face={!line.own && !follows && face(who(line.by), line.key)}
         who={who}
         room={room || !!work}
+        pair={pair}
         whispers={!!between}
         agent={agent}
         live={i === lit ? live : undefined}
@@ -527,6 +534,28 @@ function Said({
   )
 }
 
+/** Where an agent took what it told itself, or brought it from. A room is named, and
+ * one gets there by its name. */
+function Passed({ of: { toMain, other, out }, name }: { of: Pass; name: string }) {
+  if (!other) return toMain ? m.room_passed_on({ name }) : m.room_passed_in({ name })
+  // Where it stands in the sentence is for each language to say.
+  const said = { name, topic: "\u0000" }
+  const [before, after] = (out ? m.room_passed_to(said) : m.room_passed_from(said)).split("\u0000")
+  return (
+    <>
+      {before}
+      <Link
+        to="/rooms/$roomId"
+        params={{ roomId: other.id }}
+        className="text-primary underline underline-offset-3"
+      >
+        {other.topic}
+      </Link>
+      {after}
+    </>
+  )
+}
+
 /** The event of a message somebody else sent, for whoever looks what is on the screen. */
 const newsOf = (line: Line) => (isNews(line) ? String(line.event!.id) : undefined)
 
@@ -562,10 +591,8 @@ function Happened({
   if (body.case === "pass")
     return (
       <div className="grid gap-1 pl-8 text-muted-foreground">
-        <p className="label">
-          {body.value.toMain
-            ? m.room_passed_on({ name: who(by).name })
-            : m.room_passed_in({ name: who(by).name })}
+        <p className="label wrap-anywhere">
+          <Passed of={body.value} name={who(by).name} />
         </p>
         <p className="ui border-l-2 pl-3 wrap-anywhere whitespace-pre-wrap">{body.value.text}</p>
       </div>
@@ -597,7 +624,9 @@ function Happened({
           ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })
           : m.room_joined({ name: who(body.value).name })
       case "removed":
-        return m.room_removed({ name: who(body.value).name })
+        return by
+          ? m.room_removed_by({ name: who(body.value).name, by: who(by).name })
+          : m.room_removed({ name: who(body.value).name })
       case "renamed":
         return m.room_renamed({ topic: body.value })
       case "replaced":
@@ -605,6 +634,7 @@ function Happened({
       case "nudged":
         return m.room_nudged({ name: who(body.value).name })
       case "stopped":
+        if (by) return m.room_was_stopped_by({ name: who(by).name })
         return work
           ? m.coding_was_stopped()
           : between
@@ -650,11 +680,12 @@ const Answer = ({ to }: { to(): void }) => (
   </Button>
 )
 
-/** Whom a message is for, as it is written to the user. */
-const names = ({ to, toAll, toUser }: Line, who: (id: string) => Person) => [
+/** Whom a message is for, as it is written to the user. With one alone there is nobody
+ * else it could be for. */
+const names = ({ to, toAll, toUser }: Line, who: (id: string) => Person, pair: boolean) => [
   ...(toAll ? [m.room_everyone()] : []),
   ...to.map((id) => who(id).name),
-  ...(toUser ? [m.room_you()] : []),
+  ...(toUser && !pair ? [m.room_you()] : []),
 ]
 
 function Row({
@@ -662,6 +693,7 @@ function Row({
   face,
   who,
   room,
+  pair,
   whispers,
   agent,
   live,
@@ -675,6 +707,7 @@ function Row({
   face: ReactNode
   who(id: string): Person
   room: boolean
+  pair: boolean
   whispers: boolean
   agent: string
   live?: RefObject<HTMLSpanElement | null>
@@ -692,7 +725,7 @@ function Row({
   const says = own && named(line.text ?? "", line.to.map(who))
   // So does what they answer.
   const answers = own && line.to.length === 1 && line.to[0] === reply?.who
-  const to = answers || (says && (says.all || says.to.length > 0)) ? [] : names(line, who)
+  const to = answers || (says && (says.all || says.to.length > 0)) ? [] : names(line, who, pair)
   const spoken = isSpoken(line.files)
   const origin = originOf(line)
   // With a name over it, the time stands beside that.
