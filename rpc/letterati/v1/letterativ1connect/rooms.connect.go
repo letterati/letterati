@@ -96,7 +96,8 @@ type RoomServiceClient interface {
 	// SetPlace says where a room works, once and for all. It fails with AlreadyExists
 	// when the room has a place whose Space is still there, with NotFound when there is
 	// no such directory or no such Space of the user's, and with FailedPrecondition when
-	// that Space is not connected.
+	// that Space is not connected. A coding agent whose Space was deleted leaves the room
+	// with it.
 	SetPlace(context.Context, *connect.Request[v1.SetPlaceRequest]) (*connect.Response[v1.SetPlaceResponse], error)
 }
 
@@ -277,7 +278,8 @@ type RoomServiceHandler interface {
 	// SetPlace says where a room works, once and for all. It fails with AlreadyExists
 	// when the room has a place whose Space is still there, with NotFound when there is
 	// no such directory or no such Space of the user's, and with FailedPrecondition when
-	// that Space is not connected.
+	// that Space is not connected. A coding agent whose Space was deleted leaves the room
+	// with it.
 	SetPlace(context.Context, *connect.Request[v1.SetPlaceRequest]) (*connect.Response[v1.SetPlaceResponse], error)
 }
 

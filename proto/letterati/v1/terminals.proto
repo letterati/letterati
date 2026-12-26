@@ -35,7 +35,7 @@ service TerminalService {
 
 // TerminalPlace is what terminals belong to.
 message TerminalPlace {
-  // A room with a coding agent. They are where that one works.
+  // A room that has a place. They are there, with a coding agent in the room or without.
   string room_id = 1;
 }
 

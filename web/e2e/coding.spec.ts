@@ -695,7 +695,11 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   await expect(page.getByRole("option")).toHaveText([/Ferney/, /Codex/, /everyone/])
   await box(page).fill("")
 
-  const details = await aside.open(page, "Details")
+  const details = await aside.open(page, "Terminal")
+  await button(page, "New terminal").click()
+  const terminal = details.getByRole("button", { name: /^End / })
+  await expect(terminal).toBeVisible()
+  await aside.open(page, "Details")
   await button(page, "Remove Codex").click()
   await expect(details.getByText("What it said and did stays here.")).toBeVisible()
   await button(page, "Remove Codex").click()
@@ -705,6 +709,11 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   await turns(page).last().click()
   await expect(step(page, /sleep 600/)).toBeVisible()
   expect(root(`pgrep -u ${user} -x sleep || true`)).toBe("")
+  // The user's own terminal goes on.
+  await expect(details.getByRole("tab")).toHaveText(["Terminal", "Details"])
+  await aside.open(page, "Terminal")
+  await expect(terminal).toBeVisible()
+  await aside.open(page, "Details")
 
   // The next one works where the room does, which is not asked again.
   await expect(details.getByText(/code\/plants$/)).toBeVisible()

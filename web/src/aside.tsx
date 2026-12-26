@@ -271,8 +271,9 @@ function Edge({
   )
 }
 
-/** What there is beside a room: where its coding agent works, if one is there, and
- * what there is to say and to set about the room itself. */
+/** What there is beside a room: what its coding agent does, if one is there, the user's
+ * terminals where the room works, and what there is to say and to set about the room
+ * itself. */
 export function Aside({
   room,
   archived,
@@ -292,15 +293,32 @@ export function Aside({
   const { id: roomId, codingAgent: coding } = room
   const { shown, covers, close, leave, talk } = pane
   const view = useView(roomId)
-  const work = useWork(roomId, coding, shown)
+  const work = useWork(room, shown)
   useAgain(roomId, turns, coding?.away)
-  const hasTerminals = !!coding && !archived
+  const hasTerminals = !!room.place?.spaceId && !archived
   function toggleTerminals() {
     if (shown && view.tab === "terminal") return close()
     pane.open("terminal")
     if (shown) look(roomId, { tab: "terminal" })
   }
   useKeys(hasTerminals, toggleTerminals)
+
+  const bare = work.place && !work.place.repository
+  const tabs: [Tab, string][] = [
+    ...(coding
+      ? ([
+          ["changes", bare ? m.aside_edits() : m.aside_changes()],
+          ["files", m.aside_files()],
+        ] satisfies [Tab, string][])
+      : []),
+    ...(hasTerminals ? [["terminal", m.terminal()] satisfies [Tab, string]] : []),
+    ["details", m.aside_details()],
+  ]
+  // What one sees first is not to change under the hand: until it is known what
+  // there is, nothing is chosen.
+  const known = work.sight !== undefined || !!work.error
+  const first = !coding ? "details" : known ? (bare ? "files" : "changes") : null
+  const tab = tabs.some(([one]) => one === view.tab) ? view.tab! : first
 
   const head = "flex h-14 shrink-0 items-center gap-1 border-b px-3 max-md:px-1.5"
   const back = covers && (
@@ -321,10 +339,10 @@ export function Aside({
       archived={archived}
       people={people}
       agents={agents}
-      shown={shown && (!coding || view.tab === "details")}
+      shown={shown && tab === "details"}
     />
   )
-  if (!coding)
+  if (tabs.length === 1)
     return (
       <>
         <div className={head}>
@@ -335,18 +353,6 @@ export function Aside({
       </>
     )
 
-  const bare = work.place && !work.place.repository
-  // What one sees first is not to change under the hand: until it is known what
-  // there is, nothing is chosen.
-  const known = work.sight !== undefined || !!work.error
-  const first = known ? (bare ? "files" : "changes") : null
-  const tab = view.tab === "terminal" && !hasTerminals ? first : (view.tab ?? first)
-  const tabs: [Tab, string][] = [
-    ["changes", bare ? m.aside_edits() : m.aside_changes()],
-    ["files", m.aside_files()],
-    ...(hasTerminals ? [["terminal", m.terminal()] satisfies [Tab, string]] : []),
-    ["details", m.aside_details()],
-  ]
   const on = {
     ...work,
     quote(quote: Quote) {
@@ -379,12 +385,16 @@ export function Aside({
         </Tabs.List>
       </div>
       <Work value={on}>
-        <Tabs.Panel value="changes" keepMounted className={panel}>
-          <Changes shown={shown && tab === "changes"} />
-        </Tabs.Panel>
-        <Tabs.Panel value="files" keepMounted className={panel}>
-          <Files shown={shown && tab === "files"} />
-        </Tabs.Panel>
+        {coding && (
+          <>
+            <Tabs.Panel value="changes" keepMounted className={panel}>
+              <Changes shown={shown && tab === "changes"} />
+            </Tabs.Panel>
+            <Tabs.Panel value="files" keepMounted className={panel}>
+              <Files shown={shown && tab === "files"} />
+            </Tabs.Panel>
+          </>
+        )}
         {hasTerminals && (
           <Tabs.Panel value="terminal" keepMounted className={panel}>
             <Terminals shown={shown && tab === "terminal"} toggle={toggleTerminals} />

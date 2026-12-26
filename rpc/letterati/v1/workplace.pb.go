@@ -33,7 +33,7 @@ const (
 	GetWorkplaceResponse_SIGHT_AWAY GetWorkplaceResponse_Sight = 3
 	// There is no such directory any more.
 	GetWorkplaceResponse_SIGHT_GONE GetWorkplaceResponse_Sight = 4
-	// The coding agent may not work there any more, and nothing is told of it.
+	// Nothing may be done there for the room any more, and nothing is told of it.
 	GetWorkplaceResponse_SIGHT_SHUT GetWorkplaceResponse_Sight = 5
 )
 
@@ -248,7 +248,7 @@ type GetWorkplaceResponse struct {
 	Repository bool   `protobuf:"varint,3,opt,name=repository,proto3" json:"repository,omitempty"`
 	// The directory first. Without a repository there is no other.
 	Trees []*Worktree `protobuf:"bytes,4,rep,name=trees,proto3" json:"trees,omitempty"`
-	// The path of the one it worked in last.
+	// The path of the one that the coding agent worked in last. Empty without one.
 	Recent        []byte `protobuf:"bytes,5,opt,name=recent,proto3" json:"recent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -60,12 +60,21 @@ func (p *place) put(ctx context.Context, tx pgx.Tx, at Place) error {
 	return nil
 }
 
-// SetPlace says where a room works, once. The same again changes nothing.
+// SetPlace says where a room works, once. The same again changes nothing. Where the
+// Space was deleted since, a coding agent that is still there goes in the same step: it
+// can work nowhere else.
 func (s *Store) SetPlace(ctx context.Context, room uuid.UUID, at Place) error {
 	if at.Space == uuid.Nil || at.Directory == "" {
 		return ErrInvalid
 	}
-	return s.change(ctx, room, func(tx pgx.Tx, p place, _ time.Time) error { return p.put(ctx, tx, at) })
+	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		if c := p.coding(); c != nil && p.SpaceID == nil {
+			if err := p.remove(ctx, tx, *c, p.user(), now); err != nil {
+				return err
+			}
+		}
+		return p.put(ctx, tx, at)
+	})
 }
 
 // PlaceOf is where a room works; empty where nobody has said it yet.

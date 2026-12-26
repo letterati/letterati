@@ -91,7 +91,7 @@ func (TerminalState) EnumDescriptor() ([]byte, []int) {
 // TerminalPlace is what terminals belong to.
 type TerminalPlace struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// A room with a coding agent. They are where that one works.
+	// A room that has a place. They are there, with a coding agent in the room or without.
 	RoomId        string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

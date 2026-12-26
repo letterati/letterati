@@ -228,11 +228,30 @@ func TestWhereItWorksWithoutARepository(t *testing.T) {
 	d.sees(codingagent.SightShut)
 }
 
+func terminals(d *desk) error {
+	all, err := d.host.Terminals(d.T.Context(), d.room)
+	if err == nil {
+		_, err = all.List(d.T.Context())
+	}
+	return err
+}
+
 // In an agent's own Space the user sees where the coding agent works and nothing
 // beside it, for as long as that one may work there.
 func TestWhereItWorksInAnOwnSpace(t *testing.T) {
 	for name, shut := range map[string]func(*desk) error{
 		"removed": func(d *desk) error { return d.rooms.Remove(d.T.Context(), d.room, d.Agent) },
+		// What the user does there goes on without the coding agent, and ends with her.
+		"removed last": func(d *desk) error {
+			if err := d.rooms.Remove(d.T.Context(), d.room, d.agent().ID); err != nil {
+				return err
+			}
+			d.sees(codingagent.SightOpen)
+			if err := terminals(d); err != nil {
+				return err
+			}
+			return d.rooms.Remove(d.T.Context(), d.room, d.Agent)
+		},
 		"paused": func(d *desk) error {
 			d.exec("UPDATE agents SET awake_at = now(), dormant_since = now()")
 			return nil
@@ -257,7 +276,7 @@ func TestWhereItWorksInAnOwnSpace(t *testing.T) {
 				_, _, list := d.host.Browse(ctx, d.room, home+"/side", "", true)
 				_, see := d.host.See(ctx, d.room, "", "a", false)
 				_, edited := d.host.See(ctx, d.room, "", "a", true)
-				return map[string]error{"work": work, "diff": diff, "list": list, "see": see, "see edited": edited}
+				return map[string]error{"work": work, "diff": diff, "list": list, "see": see, "see edited": edited, "terminals": terminals(d)}
 			}
 			for what, err := range calls() {
 				if err != nil {
@@ -281,7 +300,7 @@ func TestWhereItWorksInAnOwnSpace(t *testing.T) {
 			}
 			d.sees(codingagent.SightShut)
 			for what, err := range calls() {
-				if !errors.Is(err, space.ErrNotFound) {
+				if !errors.Is(err, space.ErrNotFound) && !errors.Is(err, codingagent.ErrNone) {
 					t.Errorf("%s after that: %v", what, err)
 				}
 			}

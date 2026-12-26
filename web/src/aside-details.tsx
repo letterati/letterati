@@ -378,7 +378,7 @@ function Where({ room, agents }: { room: Room; agents: Agent[] }) {
   // Of whom it was before there is nothing to say.
   const owner = agents.find((a) => a.id === has)?.name
   // Without a machine of the user's there is nothing to say of it.
-  const free = !place?.spaceId && !program && offered(spaces ?? []).length > 0
+  const free = !place?.spaceId && offered(spaces ?? []).length > 0
   if (!place && !free) return null
   return (
     <Part title={m.coding_where()}>
@@ -420,6 +420,7 @@ function SetPlace({ room }: { room: Room }) {
   const [placing, setPlacing] = useState(false)
   const [wrong, setWrong] = useState<string>()
   const place = usePlace(undefined, { alone: true })
+  const { codingAgent: gone } = room
   const directory = place.directory.trim()
   const set = useMutation({
     mutationFn: () => api.setPlace({ roomId: room.id, spaceId: place.space!.id, directory }),
@@ -456,7 +457,10 @@ function SetPlace({ room }: { room: Room }) {
       <div className="-mx-2 flex">
         <Place place={place} wrong={wrong} changed={changed} open={placing} setOpen={setPlacing} />
       </div>
-      <p className="caption text-pretty text-muted-foreground">{m.room_place_once()}</p>
+      <div className="caption text-pretty text-muted-foreground">
+        <p>{m.room_place_once()}</p>
+        {gone && <p>{m.room_place_leaves({ name: personOf(gone).name })}</p>}
+      </div>
       {set.error && !wrong && (
         <Why
           reason={{
@@ -570,7 +574,7 @@ function PutAway({ room }: { room: Room }) {
     await api.archive({ roomId: room.id })
     await navigate({ to: "/" })
   })
-  const terminals = useTerminals(room.id, !!room.codingAgent)
+  const terminals = useTerminals(room.id, !!room.place?.spaceId)
   const [asking, setAsking] = useState(false)
   const running = terminals.data?.filter(isAlive).length ?? 0
   return (

@@ -10,7 +10,7 @@ import { Composer } from "@/composer"
 import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
 import { Doing } from "@/doing"
 import { useComers } from "@/joining"
-import { personOf, trouble, useStanding } from "@/lib/coding"
+import { offered, personOf, trouble, useStanding } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
 import { plain } from "@/lib/plain"
 import { speakTo } from "@/lib/rooms"
@@ -32,7 +32,7 @@ import {
   type CodingTurn,
 } from "@rpc/letterati/v1/coding_agents_pb"
 import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
-import { buttonVariants } from "@/ui/button"
+import { Button, buttonVariants } from "@/ui/button"
 
 /** A room with a coding agent, where one sees what it does, and one where it was taken
  * out, where one sees what it did. Agents may be there too, who are shown as in any
@@ -74,6 +74,7 @@ export function CodingRoom({
   const busy = !!turn && !request && !away
   const pane = usePane(id)
   const comers = useComers(room, `rooms/${id}`, people, agents)
+  const movable = offered(useSpaces().data?.spaces ?? []).length > 0
   const facts = { name: who?.name ?? "", space: spaceName, directory }
 
   const draw: Work["draw"] = (of, live, to, face) => {
@@ -181,6 +182,15 @@ export function CodingRoom({
             >
               {m.coding_new_room()}
             </Link>
+            {movable && (
+              <Button
+                variant="outline"
+                className="max-md:h-11"
+                onClick={() => pane.open("details")}
+              >
+                {m.room_place_new()}
+              </Button>
+            )}
           </Note>
         )}
         {writes && (
