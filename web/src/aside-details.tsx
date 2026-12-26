@@ -1,11 +1,12 @@
 import { Code, ConnectError } from "@connectrpc/connect"
 import { Seal } from "@letterati/react"
 import { useMutation } from "@tanstack/react-query"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Archive, ChevronDown, Plus } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 
+import { useArchive } from "@/archive"
 import { useCodingOpening } from "@/coding-opening"
 import { Asking, ModelChoice } from "@/coding-settings"
 import { isHere } from "@/lib/agents"
@@ -21,7 +22,7 @@ import {
   vendors,
 } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
-import { api, refreshArchived } from "@/lib/rooms"
+import { api, longestTopic, refreshArchived } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
 import { uuid } from "@/lib/uuid"
 import { Why } from "@/models"
@@ -33,9 +34,6 @@ import type { Room } from "@rpc/letterati/v1/rooms_pb"
 import { GrantMode } from "@rpc/letterati/v1/spaces_pb"
 import { Button } from "@/ui/button"
 import { Input } from "@/ui/input"
-
-/** As the core counts it. */
-const longestTopic = 80
 
 /** What a room is about, who is there, and what its coding agent works with and
  * where. */
@@ -466,30 +464,19 @@ function whyNot(error: unknown, name: string) {
   return m.coding_change_lost()
 }
 
-/** It comes back with the next word, so nobody is asked first. */
 function PutAway({ room }: { room: Room }) {
-  const navigate = useNavigate()
-  // This may be gone before the core has answered, since the room is archived
-  // by then, so what comes after is a part of it.
-  const archive = useChange(async () => {
-    await api.archive({ roomId: room.id })
-    await navigate({ to: "/" })
-  })
+  const { archive, pending, failed, dialog } = useArchive(room)
   return (
     <div className="grid justify-items-start gap-1.5 px-4 py-4">
-      <Button
-        variant="outline"
-        className={tall}
-        disabled={archive.isPending}
-        onClick={() => archive.mutate(undefined)}
-      >
+      <Button variant="outline" className={tall} disabled={pending} onClick={archive}>
         <Archive />
         {m.room_archive()}
       </Button>
       <p className="caption text-muted-foreground">
         {room.codingAgent ? m.coding_archive_note() : m.room_archive_note()}
       </p>
-      {archive.error && <Why reason={{ text: m.models_failed() }} />}
+      {failed && <Why reason={{ text: m.models_failed() }} />}
+      {dialog}
     </div>
   )
 }

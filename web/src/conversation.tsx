@@ -1029,7 +1029,8 @@ function useScroll(
   useLayoutEffect(() => {
     if (isOpen) follow(true)
   }, [isOpen, follow])
-  const said = last?.own ? last.key : undefined
+  // What else the user did there, such as renaming the room, is nothing to go down for.
+  const said = last?.own && last.text !== undefined ? last.key : undefined
   useEffect(() => {
     if (!said) return
     stick.current = true

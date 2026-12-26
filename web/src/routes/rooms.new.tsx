@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect"
 import { Light } from "@letterati/react"
-import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, Link, Navigate, redirect, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowLeft } from "lucide-react"
 import { type RefObject, useId, useRef, useState } from "react"
@@ -11,7 +11,7 @@ import { Choice } from "@/choice"
 import { useCodingOpening } from "@/coding-opening"
 import { Composer } from "@/composer"
 import { isHere, useAgents } from "@/lib/agents"
-import { vendors } from "@/lib/coding"
+import { choices, vendors } from "@/lib/coding"
 import type { Kept } from "@/lib/files"
 import { touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
@@ -24,7 +24,38 @@ import { setChosen, setWords, useChosen, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
 import { buttonVariants } from "@/ui/button"
 
-export const Route = createFileRoute("/rooms/new")({ component: New })
+const draft = "rooms/new"
+
+/** Where a coding agent is to work, and which, when one comes to open a room beside
+ * others there. */
+interface Beginning {
+  space?: string
+  directory?: string
+  coding?: string
+}
+const named = (value: unknown) => (typeof value === "string" && value ? value : undefined)
+
+export const Route = createFileRoute("/rooms/new")({
+  component: New,
+  validateSearch: ({ space, directory, coding }: Record<string, unknown>): Beginning => ({
+    space: named(space),
+    directory: named(directory),
+    coding: named(coding),
+  }),
+  // Chosen once, as if by hand. What one chooses instead stays when the page is loaded
+  // again.
+  beforeLoad({ search: { space, directory, coding } }) {
+    if (!space || !directory || !coding) return
+    choices.change((now) => ({
+      ...now,
+      spaceId: space,
+      directories: { ...now.directories, [space]: directory },
+    }))
+    if (vendors[coding]) setChosen(draft, [coding])
+    // oxlint-disable-next-line typescript/only-throw-error -- the router's way
+    throw redirect({ to: "/rooms/new", search: {}, replace: true })
+  },
+})
 
 function New() {
   const agents = useAgents()
@@ -37,8 +68,6 @@ function New() {
   if (!machines && awake.length === 0) return <Navigate to="/" replace />
   return <Opening agents={awake} programs={machines ? Object.values(vendors) : []} />
 }
-
-const draft = "rooms/new"
 
 /** Opens a room with an agent. */
 async function talk(agent: string, id: string, text: string, files: Kept[]) {
