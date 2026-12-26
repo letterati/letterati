@@ -5,7 +5,7 @@ In one sentence: what is written is ink, who is present is light. The ink comes 
 ## First decide
 
 - **Is this page for reading, or to be worked in all day?** The website, documents and letters follow what is written below. Conversations, steps, settings and records use the workbench: put `data-density="work"` on the outside, and read "The workbench" first.
-- **Did somebody write these words, or are they to be pressed?** What is written uses `.letter`, `.note`, `.lead`, `.heading-*`; what is pressed uses `.ui`, `.ui-strong`, `.label`, `.caption`.
+- **Did somebody write these words, or are they to be pressed?** What is written uses `.letter`, `.note`, `.lead`, `.heading-*`; what is pressed uses `.ui`, `.ui-strong`, `.label`, `.caption`, and what explains it `.remark`.
 - **Does this need a person to decide?** If so, use `Request`, at most one on a screen. Where nothing waits for a person, there must be no red.
 
 ## Colour
@@ -27,14 +27,16 @@ In one sentence: what is written is ink, who is present is light. The ink comes 
 - Use the classes as they are; do not set size, weight or line height yourself.
 - From 24px up the cut is that of titles, below it that of text; the classes already have the right one. Do not make text stand out with `font-weight`.
 - Emphasis is `<em>`; in Chinese, Japanese and Korean it turns into Kai by itself. Never slant Chinese characters.
+- `.caption` is for what stays on one line, such as a count or a state. Sentences of that size are a `.remark`, whose lines stand further apart.
+- A heading is nearer to what it heads than to what comes before it.
 - Only `.title-caps` and `.imprint` are in spaced capitals. Small letters are never spaced.
 
 ## Language
 
 - `<html lang>` must be right: `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`. For another language in one place use `<Lang value="…">`. Fonts, punctuation, line breaks and the components' own words all depend on it. What is rendered on a server needs `Lang` around it, or the components' own words are English at first.
-- Do not type spaces between Chinese and Latin; the browser adds them. Korean is written by the rules of Korean.
+- Do not type spaces between Chinese and Latin; the browser adds them. It does so only beside a letter or a digit, so a path, an address or a command such as `/login` keeps its spaces, on both sides. Korean is written by the rules of Korean.
 - A whole foreign sentence inside Chinese gets its `lang`. Single words and names do not need it.
-- Songti is never smaller than 14px; smaller text uses `.label` or `.caption`.
+- Songti is never smaller than 14px; smaller text uses `.label`, `.caption` or `.remark`.
 
 ## Day and night
 

@@ -167,7 +167,7 @@ export function ActionRow({
         </div>
       </div>
       {(act.error || rename.error || failed) && (
-        <p role="alert" className="caption px-2 py-1 text-pretty text-stuck">
+        <p role="alert" className="remark px-2 py-1 text-pretty text-stuck">
           {m.models_failed()}
         </p>
       )}

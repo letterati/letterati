@@ -112,7 +112,7 @@ export function Voice({ file }: { file: Kept }) {
         </div>
       </fieldset>
       {voice !== "heard" && (
-        <p className="caption text-muted-foreground">{(why[voice] ?? m.voice_failed)()}</p>
+        <p className="remark text-muted-foreground">{(why[voice] ?? m.voice_failed)()}</p>
       )}
     </div>
   )

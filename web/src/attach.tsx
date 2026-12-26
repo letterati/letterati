@@ -139,7 +139,7 @@ function Going({
           {name}
         </p>
         {failed ? (
-          <p role="alert" className="caption text-stuck">
+          <p role="alert" className="remark text-stuck">
             {why[failed]()}
           </p>
         ) : (

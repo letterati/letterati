@@ -121,7 +121,7 @@ export function AgentSelf({ agent }: { agent: Agent }) {
             onChange={(e) => set({ about: e.target.value })}
           />
         </Field>
-        <p className="caption text-pretty text-muted-foreground">{m.agent_counts()}</p>
+        <p className="remark text-pretty text-muted-foreground">{m.agent_counts()}</p>
         {(clash && changed(now)) || moved ? (
           <p role="alert" className="ui text-pretty text-caution">
             {m.agent_moved({ name: from.name })}

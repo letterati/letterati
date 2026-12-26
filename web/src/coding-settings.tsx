@@ -229,7 +229,7 @@ export function Asking({
               <span className="ui group-data-disabled:text-muted-foreground">{title}</span>
               <span
                 id={`${id}-${value}`}
-                className="caption text-pretty wrap-anywhere text-muted-foreground"
+                className="remark text-pretty wrap-anywhere text-muted-foreground"
               >
                 {text}
               </span>
@@ -241,7 +241,7 @@ export function Asking({
         ))}
       </RadioGroup>
       {pi && (
-        <p className="caption shrink-0 border-t px-3 py-2 text-pretty text-muted-foreground">
+        <p className="remark shrink-0 border-t px-3 py-2 text-pretty text-muted-foreground">
           {m.coding_pi_no_sandbox()}
         </p>
       )}

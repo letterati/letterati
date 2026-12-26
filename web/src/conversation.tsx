@@ -276,7 +276,7 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
             <Why reason={explain(problem)} />
           </div>
         ))}
-        <p className="caption text-muted-foreground">{m.first_tries_again()}</p>
+        <p className="remark text-muted-foreground">{m.first_tries_again()}</p>
       </div>
       <div className="flex max-w-full flex-wrap gap-2">
         {own.map(({ id, name }) => (

@@ -251,7 +251,7 @@ function Opening({
         </span>
       </div>
       {peer && (
-        <p className="caption text-pretty text-muted-foreground">{m.im_link_until({ peer })}</p>
+        <p className="remark text-pretty text-muted-foreground">{m.im_link_until({ peer })}</p>
       )}
     </>
   )

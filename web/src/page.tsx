@@ -88,7 +88,7 @@ export const Line = ({
   <div className={lineOf}>
     <span className="grid gap-0.5">
       {label}
-      {note && <span className="caption text-pretty text-muted-foreground">{note}</span>}
+      {note && <span className="remark text-pretty text-muted-foreground">{note}</span>}
     </span>
     {children}
   </div>

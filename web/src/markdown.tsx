@@ -34,14 +34,19 @@ function Picture({ src, alt }: ComponentProps<"img">) {
 const cell = "border px-2.5 py-1 align-top"
 const list = "grid grid-cols-[minmax(0,1fr)] gap-1 pl-6"
 // The page has a title of its own, over what is said there. Below the first,
-// a heading is as large as the text.
-const Title = ({ children }: Inner) => <h3 className="heading-2 not-first:pt-2">{children}</h3>
+// a heading is as large as the text. What tells whose it is, is the space: each
+// takes some of the gap below it and adds to the one above.
+const Title = ({ children }: Inner) => (
+  <h3 className="heading-2 not-first:pt-4 not-last:-mb-1">{children}</h3>
+)
 const Heading = ({ children }: Inner) => (
-  <h4 className="not-first:pt-1">
+  <h4 className="not-first:pt-2.5 not-last:-mb-1.5">
     <strong>{children}</strong>
   </h4>
 )
-const Small = ({ children }: Inner) => <h5 className="ui-strong not-first:pt-1">{children}</h5>
+const Small = ({ children }: Inner) => (
+  <h5 className="ui-strong not-first:pt-2.5 not-last:-mb-1.5">{children}</h5>
+)
 
 /** What an article may be made of. Each takes from the text only what is named
  * here: no ids, no classes, no styles. */
@@ -129,7 +134,7 @@ const options: MarkdownToJSX.Options = {
  * Markdown alone would make a space of it. */
 export const Article = memo(function Article({ children }: { children: string }) {
   return (
-    <div className="message grid grid-cols-[minmax(0,1fr)] gap-3 wrap-anywhere whitespace-pre-line *:max-w-[46em]">
+    <div className="message grid grid-cols-[minmax(0,1fr)] gap-3 text-pretty wrap-anywhere whitespace-pre-line *:max-w-[40em]">
       {astToJSX(whole(parser(eased(plain(children)), options)), options)}
     </div>
   )

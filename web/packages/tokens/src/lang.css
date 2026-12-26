@@ -42,7 +42,7 @@
 :where(.title, .title-caps, .heading-1, .heading-2) :where([lang]) {
   font-family: var(--lt-font-letter);
 }
-:where(.ui, .ui-strong, .label, .caption) :where([lang]) {
+:where(.ui, .ui-strong, .label, .caption, .remark) :where([lang]) {
   font-family: var(--lt-font-ui);
 }
 :where(.letter, .message, .note, .lead, .title, .heading-1, .heading-2):is(

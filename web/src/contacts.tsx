@@ -143,7 +143,7 @@ function Everybody({
           {m.contacts_open_ask({ name })}
         </Ask>
       ) : (
-        <output className="caption text-pretty text-muted-foreground">
+        <output className="remark text-pretty text-muted-foreground">
           {open ? m.contacts_open({ name }) : m.contacts_shut({ name })}
         </output>
       )}
@@ -258,7 +258,7 @@ function Limit({ agentId, rules: { open, wakes } }: { agentId: string; rules: Co
         />
       </div>
       {wrong && (
-        <p id={`${id}-wrong`} role="alert" className="caption text-stuck">
+        <p id={`${id}-wrong`} role="alert" className="remark text-stuck">
           {m.contacts_limit_wrong()}
         </p>
       )}

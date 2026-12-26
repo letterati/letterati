@@ -56,7 +56,7 @@ function Kept({ agentId }: { agentId: string }) {
               <div key={r.name} className={cn(lineOf, "flex-nowrap items-start max-sm:flex-col")}>
                 <span className="grid min-w-0 gap-0.5 wrap-anywhere">
                   {r.name}
-                  <span className="caption text-pretty text-muted-foreground">{why(r, data)}</span>
+                  <span className="remark text-pretty text-muted-foreground">{why(r, data)}</span>
                 </span>
                 {r.since && (
                   <span className="label shrink-0 text-muted-foreground">
@@ -185,7 +185,7 @@ function Content({ agentId, of: { name, version } }: { agentId: string; of: Skil
         </div>
       )}
       {data.truncated && (
-        <p className="caption px-4.5 pb-3.5 text-muted-foreground">{m.skills_cut()}</p>
+        <p className="remark px-4.5 pb-3.5 text-muted-foreground">{m.skills_cut()}</p>
       )}
       {data.files.length > 0 && (
         <section aria-label={m.skills_files()} className="border-t">

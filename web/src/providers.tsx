@@ -79,7 +79,7 @@ function ProviderRow({ provider, all }: { provider: Provider; all: GetModelsResp
       <div className="ui flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className={cn("min-w-0", changes && "max-md:basis-full")}>
           <div>{name}</div>
-          <div className="caption grid text-pretty wrap-anywhere text-muted-foreground">
+          <div className="remark grid text-pretty wrap-anywhere text-muted-foreground">
             <p>
               {chatgpt
                 ? m.provider_by_login()
@@ -198,7 +198,7 @@ function Lengths({ provider }: { provider: string }) {
       {[...new Set(used)].map((of) => (
         <Length key={of} provider={provider} model={of} what={id} note={`${id}-note`} />
       ))}
-      <p id={`${id}-note`} className="caption text-muted-foreground">
+      <p id={`${id}-note`} className="remark text-muted-foreground">
         {m.compatible_context_note()}
       </p>
     </div>
@@ -288,7 +288,7 @@ function NewCompatible() {
       <div className="ui flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <div>{m.compatible_new()}</div>
-          <div className="caption text-muted-foreground">{m.compatible_new_note()}</div>
+          <div className="remark text-muted-foreground">{m.compatible_new_note()}</div>
         </div>
         {!open && (
           <Button variant="outline" className="max-md:h-11" onClick={() => setOpen(true)}>

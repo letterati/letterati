@@ -50,7 +50,7 @@ export function Stuck({
   return (
     <div role="alert" className="grid gap-1">
       <p className="ui text-pretty">{trouble.text()}</p>
-      {detail && <p className="caption wrap-anywhere text-muted-foreground">{detail}</p>}
+      {detail && <p className="remark wrap-anywhere text-muted-foreground">{detail}</p>}
     </div>
   )
 }
@@ -65,7 +65,7 @@ export function Misnamed({
   return (
     <div className="grid gap-1">
       <p className="ui text-pretty">{m.im_misnamed({ name, platform })}</p>
-      {nameDetail && <p className="caption wrap-anywhere text-muted-foreground">{nameDetail}</p>}
+      {nameDetail && <p className="remark wrap-anywhere text-muted-foreground">{nameDetail}</p>}
     </div>
   )
 }
@@ -87,7 +87,7 @@ export const Entry = ({
     <div className="ui flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
         <div className="wrap-anywhere">{title}</div>
-        <div className="caption text-pretty text-muted-foreground">{text}</div>
+        <div className="remark text-pretty text-muted-foreground">{text}</div>
       </div>
       <div className="flex flex-wrap gap-2 empty:hidden">{actions}</div>
     </div>
