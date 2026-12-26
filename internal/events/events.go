@@ -70,6 +70,8 @@ const (
 	KindAccess = "access"
 	// KindReplaced is a Replaced, of the agent. Only the user is told.
 	KindReplaced = "replaced"
+	// KindAwait is an Await, by the agent that waited. Only that agent is told.
+	KindAwait = "await"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -500,6 +502,42 @@ type Reminder struct {
 	Room string `json:"room,omitempty"`
 }
 
+// Await tells an agent that something it waited for in a room has come true, or that it
+// has waited for as long as it wanted to.
+type Await struct {
+	// Number is what the agent calls it by, and Text what it wrote then.
+	Number int32     `json:"number"`
+	Text   string    `json:"text"`
+	SetAt  time.Time `json:"set_at"`
+	// QuietMS is for how long nobody was to say anything in the room; 0 when it waited
+	// for the coding agent there to stop.
+	QuietMS int64 `json:"quiet_ms,omitempty"`
+	// Every says that it waits on.
+	Every bool `json:"every,omitempty"`
+	// How is how the coding agent stopped: a state of a turn, or AwaitAsks. It is
+	// AwaitExpired when nothing came true, and else empty.
+	How string `json:"how,omitempty"`
+	// Last is what was said last there, or what the coding agent asks for, By who said
+	// it, and Cut that there is more of it. Event is that message, when the room was
+	// quiet.
+	Last  string `json:"last,omitempty"`
+	By    string `json:"by,omitempty"`
+	Cut   bool   `json:"cut,omitempty"`
+	Event int64  `json:"event,omitempty"`
+	// Topic and ID are the room's that it waited for.
+	Topic string `json:"topic"`
+	ID    string `json:"id"`
+	// Room is as in Reminder.
+	Room string `json:"room,omitempty"`
+}
+
+// How a wait ended that no state of a turn says: the coding agent waits for the user to
+// allow something, or it has taken too long.
+const (
+	AwaitAsks    = "asks"
+	AwaitExpired = "expired"
+)
+
 // Program is what a program in a Space told an agent. The text comes from outside: it
 // is never taken for something the user said.
 type Program struct {
@@ -681,10 +719,11 @@ type Met struct {
 // Ended is what came to an end when the user and an agent parted, by what it was
 // called then.
 type Ended struct {
-	// Reminders are those that were cancelled, Spaces those that were taken back,
-	// Forwards the names of the port forwards that were closed, Archived the rooms
-	// where nobody else was, and Left the others it was in.
+	// Reminders are those that were cancelled, Awaits what it waited for, Spaces those
+	// that were taken back, Forwards the names of the port forwards that were closed,
+	// Archived the rooms where nobody else was, and Left the others it was in.
 	Reminders []string `json:"reminders,omitempty"`
+	Awaits    []string `json:"awaits,omitempty"`
 	Spaces    []string `json:"spaces,omitempty"`
 	Forwards  []string `json:"forwards,omitempty"`
 	Archived  []string `json:"archived,omitempty"`
@@ -823,12 +862,18 @@ func some(id uuid.UUID) *uuid.UUID {
 // Deliver puts an event into a member's inbox, where it waits for the next
 // reason to wake.
 func Deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID) error {
-	return deliver(ctx, tx, event, member, false)
+	return deliver(ctx, tx, dbq.DeliverParams{EventID: event, MemberID: member})
 }
 
-func deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, wakes bool) error {
-	if err := dbq.New(tx).Deliver(ctx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: wakes}); err != nil {
-		return fmt.Errorf("deliver event %d: %w", event, err)
+func deliver(ctx context.Context, tx pgx.Tx, d dbq.DeliverParams) error {
+	if err := dbq.New(tx).Deliver(ctx, d); err != nil {
+		return fmt.Errorf("deliver event %d: %w", d.EventID, err)
+	}
+	if d.DueAt == nil {
+		return nil
+	}
+	if err := dbq.New(tx).SettleWake(ctx, d.MemberID); err != nil {
+		return fmt.Errorf("schedule a wake: %w", err)
 	}
 	return nil
 }
@@ -836,44 +881,41 @@ func deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, wake
 // Hold puts an event into the inbox of a coding agent that it is for. That one has no
 // wakes: whoever looks after it finds what it has to turn to there.
 func Hold(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID) error {
-	return deliver(ctx, tx, event, member, true)
+	return deliver(ctx, tx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: true})
 }
 
 // Wake delivers an event and wakes the member at a time, or with a wake that
 // comes before it.
-func Wake(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, now, at time.Time) error {
-	if err := deliver(ctx, tx, event, member, true); err != nil {
-		return err
-	}
-	if err := dbq.New(tx).BringWake(ctx, dbq.BringWakeParams{MemberID: member, DueAt: at, Now: now}); err != nil {
-		return fmt.Errorf("schedule a wake: %w", err)
-	}
-	return nil
+func Wake(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, at time.Time) error {
+	return deliver(ctx, tx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: true, DueAt: &at})
 }
 
-// People rarely say all they have to say in one message. An agent wakes
-// when they have been quiet for a moment, but does not wait for ever.
 const (
-	quiet   = 3 * time.Second
-	maxWait = 15 * time.Second
+	// longest is how many times as long as the quiet that something waits for it
+	// waits at most, or a place that is never quiet would never wake anybody.
+	longest = 5
 	// turn parts the wakes of those who take turns, so that they are due in
 	// order.
 	turn = time.Millisecond
 )
 
-// WakeWhenQuiet delivers what the user said, and wakes the member when nothing
-// more has come for a moment. Of several, each has a place in the order.
-func WakeWhenQuiet(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, now time.Time, place int) error {
-	if err := deliver(ctx, tx, event, member, true); err != nil {
-		return err
-	}
+// Bring delivers an event and wakes the member in the way that it is to, but not
+// before some time. Of several, each has a place in the order.
+func Bring(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, w Waking, now, earliest time.Time, place int) error {
 	after := time.Duration(place) * turn
-	if err := dbq.New(tx).ScheduleWake(ctx, dbq.ScheduleWakeParams{
-		MemberID: member, DueAt: now.Add(quiet + after), Now: now, MaxWaitSecs: (maxWait + after).Seconds(),
-	}); err != nil {
-		return fmt.Errorf("schedule a wake: %w", err)
+	switch {
+	case w.How == WakeNever:
+		return Deliver(ctx, tx, event, member)
+	case w.How == WakeQuiet && earliest.Before(now.Add(w.Quiet)):
+		due, latest, secs := now.Add(w.Quiet+after), now.Add(longest*w.Quiet+after), int32(w.Quiet/time.Second) //nolint:gosec // at most a day
+		if err := dbq.New(tx).PutOff(ctx, dbq.PutOffParams{MemberID: member, QuietSeconds: secs, DueAt: &due, Now: &now}); err != nil {
+			return fmt.Errorf("put a wake off: %w", err)
+		}
+		return deliver(ctx, tx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: true, DueAt: &due, QuietSeconds: &secs, LatestAt: &latest})
+	case earliest.Before(now):
+		earliest = now
 	}
-	return nil
+	return Wake(ctx, tx, event, member, earliest.Add(after))
 }
 
 // After lists the first events behind one, of all conversations, in order. Like

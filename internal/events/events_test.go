@@ -32,6 +32,9 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := list[0]
+	if _, err := q.ShelveDeliveries(ctx, dbq.ShelveDeliveriesParams{MemberID: a.Member}); err != nil { // the letter
+		t.Fatal(err)
+	}
 	if err := q.DropWake(ctx, a.Member); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +47,7 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 				t.Errorf("%s: %v %v", id, isNew, err)
 				return err
 			}
-			return events.WakeWhenQuiet(ctx, tx, event, a.Member, now, 0)
+			return events.Bring(ctx, tx, event, a.Member, events.Waking{How: events.WakeQuiet, Quiet: 3 * time.Second}, now, now, 0)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -59,9 +62,12 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 			t.Errorf("a message after %d s: due after %s", tt.at, got)
 		}
 	}
-	// The wake is on. What comes now is a reason for another, which the end
-	// of this one must not take away.
-	if got := send("during", 15*time.Second); got != 18*time.Second {
+	// The wake is on, and is not put off. What comes now is a reason for another,
+	// which the end of this one must not take away.
+	if _, err := pool.Exec(ctx, "UPDATE deliveries SET state = 'seen'"); err != nil {
+		t.Fatal(err)
+	}
+	if got := send("during", 15*time.Second); got != 15*time.Second {
 		t.Errorf("during the wake: due after %s", got)
 	}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return rooms.Rest(ctx, tx, a.Member, start.Add(15*time.Second)) }); err != nil {

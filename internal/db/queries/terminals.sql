@@ -1,0 +1,28 @@
+-- name: InsertRoomTerminal :execrows
+-- Nothing in a room that is archived.
+INSERT INTO terminals (id, space_id, conversation_id, opened_at)
+SELECT @id, @space_id, c.id, @now FROM conversations c WHERE c.id = @conversation_id AND c.archived_at IS NULL;
+
+-- name: ListRoomTerminals :many
+SELECT * FROM terminals WHERE conversation_id = @conversation_id::uuid AND space_id = @space_id ORDER BY opened_at, id;
+
+-- name: GetRoomTerminal :one
+SELECT * FROM terminals WHERE id = @id AND conversation_id = @conversation_id::uuid AND space_id = @space_id;
+
+-- name: BeginTerminal :execrows
+-- It is opened again.
+UPDATE terminals SET machine_stopped_at = NULL WHERE id = @id;
+
+-- name: DeleteTerminals :exec
+DELETE FROM terminals WHERE id = ANY(@ids::uuid[]);
+
+-- name: MarkTerminalsStopped :execrows
+UPDATE terminals SET machine_stopped_at = @now::timestamptz WHERE space_id = @space_id AND machine_stopped_at IS NULL;
+
+-- name: ListEndingTerminals :many
+-- Those of rooms that were archived since, or whose coding agent may not work there
+-- any more.
+SELECT t.id FROM terminals t JOIN conversations c ON c.id = t.conversation_id
+WHERE t.space_id = @space_id AND (c.archived_at IS NOT NULL OR NOT EXISTS (
+    SELECT FROM members m JOIN coding_agents a ON a.id = m.coding_agent_id
+    WHERE m.conversation_id = c.id AND a.space_id = t.space_id AND coding_shut(a.id) = ''));

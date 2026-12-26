@@ -359,7 +359,7 @@ func TestAWakeEndsWithTheNextOne(t *testing.T) {
 	}
 	w.want("a core that is killed goes on at once", w.wakes(room), "Bea 0s")
 	w.clock.Advance(10 * time.Second)
-	w.want("the first six were at once", end(), "Bea -10s")
+	w.want("the first six were at once", end(), "Bea -9.9s")
 	w.exec("UPDATE deliveries SET state = 'handled' WHERE event_id < (SELECT max(id) FROM events)")
 	w.want("the seventh waits", end(), "Bea 20s")
 	w.exec("UPDATE deliveries SET state = 'handled'")
@@ -652,14 +652,10 @@ func TestPassingOn(t *testing.T) {
 	}
 	for i := range 7 {
 		w.passes("Ada", home, strings.ToUpper(room.String()[:8]), fmt.Sprint("Blue ", i))
-		want := "Ada 0s"
-		if i == 6 {
-			want = "Ada 30s" // what comes in counts as said there
-		}
-		w.want(fmt.Sprint("into the room ", i), w.wakes(room), want)
+		w.want(fmt.Sprint("into the room ", i), w.wakes(room), "Ada 0s")
 		w.rest()
 	}
-	w.want("what goes out waits as long", w.passes("Bea", room, "", "Slow.").Say+" "+w.wakes(w.main("Bea")), "passed_to_main Bea 30s")
+	w.want("nor does what goes out wait", w.passes("Bea", room, "", "Slow.").Say+" "+w.wakes(w.main("Bea")), "passed_to_main Bea 0s")
 
 	if got := texts(w.history("Ada", home, room.String(), 0)); strings.Contains(got, "Slow.") || !strings.Contains(got, "Kim likes blue.") {
 		t.Errorf("Ada reads %s", got)

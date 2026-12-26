@@ -154,7 +154,7 @@ async function inviteCodex(page: Page) {
   await work(page, "~/code/plants")
   await button(page, "Invite Codex").click()
   // From now on there is more to see beside the room.
-  await expect(details.getByRole("tab")).toHaveText(["Edits", "Files", "Details"])
+  await expect(details.getByRole("tab")).toHaveText(["Edits", "Files", "Terminal", "Details"])
   await aside.shut(page)
 }
 

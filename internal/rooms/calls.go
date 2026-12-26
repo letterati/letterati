@@ -64,7 +64,8 @@ type Result struct {
 	Room Listed
 	// Size is how long a text was, and Max how long it may be.
 	Size, Max int
-	// Number is that of the message which the call wanted to reply to.
+	// Number is that of the message which the call wanted to reply to, or of what the
+	// agent waits for that it named.
 	Number int64
 	Listed []Listed
 	// Private are the agent's private chats: those that are open, or, when these were
@@ -73,6 +74,11 @@ type Result struct {
 	Open, Shut int
 	People     []Person
 	Page       Page
+	// Rules are what wakes the agent, and Awaits what it waits for, or the one it has
+	// just set. Zone is where the user is.
+	Rules  Rules
+	Awaits []Await
+	Zone   string
 	// Events are what the call said in the conversation it was made in, one for each
 	// message.
 	Events []int64
@@ -504,8 +510,8 @@ func (c Call) room(ctx context.Context, tx pgx.Tx, id string) (in, bool, error) 
 var noRoom = Result{Say: "room_none", Refused: true}
 
 // Pass tells the agent itself something in another of its conversations: from
-// a room in its main one, and from there in a room. It wakes there, as late as
-// anybody agents name in that room.
+// a room in its main one, and from there in a room. However much agents have said
+// there, that makes it wait for nothing.
 func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, error) {
 	here, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
@@ -513,7 +519,8 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 	}
 	res := Result{Say: "passed_to_main", Room: listed(here.Conversation)}
 	var to uuid.UUID
-	in, private, quiet := here.ID, here.private, false
+	// It is an event of the room, whichever way it goes, and target is where it goes.
+	in, target, private, quiet := here.ID, here.ID, here.private, false
 	if here.main {
 		there, found, err := c.room(ctx, tx, room)
 		if err != nil {
@@ -530,9 +537,14 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 			}
 			res.Say = "passed_to_private"
 		}
-		in, to, private, quiet = there.ID, there.member, there.private, there.ArchivedAt != nil
-	} else if to, err = dbq.New(tx).MainMember(ctx, c.Agent); err != nil {
-		return Result{}, fmt.Errorf("the main conversation of agent %s: %w", c.Agent, err)
+		in, target, to, private, quiet = there.ID, there.ID, there.member, there.private, there.ArchivedAt != nil
+	} else {
+		if to, err = dbq.New(tx).MainMember(ctx, c.Agent); err == nil {
+			target, err = dbq.New(tx).MainConversation(ctx, c.Agent)
+		}
+		if err != nil {
+			return Result{}, fmt.Errorf("the main conversation of agent %s: %w", c.Agent, err)
+		}
 	}
 	zone, err := dbq.New(tx).LastZone(ctx)
 	if err != nil {
@@ -548,11 +560,15 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 	if quiet {
 		return res, events.Deliver(ctx, tx, event, to)
 	}
-	wait, err := slowness(ctx, tx, in, event)
+	p, err := enter(ctx, tx, target)
 	if err != nil {
 		return Result{}, err
 	}
-	return res, events.Wake(ctx, tx, event, to, c.Now, c.Now.Add(wait))
+	how, err := p.waking(ctx, tx, events.OnPass)
+	if err != nil {
+		return Result{}, err
+	}
+	return res, events.Bring(ctx, tx, event, to, how(to), c.Now, c.Now, 0)
 }
 
 // Invite brings another agent into the room the agent is in.
@@ -910,6 +926,10 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var r events.Reminder
 		err = e.Decode(&r)
 		l.Text = Quote(r.Text)
+	case events.KindAwait:
+		var a events.Await
+		err = e.Decode(&a)
+		l.Text, l.Topic = Quote(a.Text), a.Topic
 	case events.KindProgram:
 		var p events.Program
 		err = e.Decode(&p)

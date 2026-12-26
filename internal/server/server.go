@@ -27,6 +27,18 @@ func policy(nonce string) string {
 		"base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
 
+// TerminalPath is where the pages are that show one terminal. Such a page is a document
+// of its own, since what draws a terminal is a WebAssembly program, which no other page
+// may run, and it stands within the pages of Letterati, which nothing else may frame.
+// What a coding agent made and the user runs (RunPath) has an origin of its own, so that
+// it is no such page and cannot reach into this one.
+const TerminalPath = "/terminal/"
+
+func terminalPolicy(nonce string) string {
+	p := strings.Replace(policy(nonce), "script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", 1)
+	return strings.Replace(p, "frame-ancestors 'none'", "frame-ancestors 'self'", 1)
+}
+
 // Handler assembles the routes: those given, by pattern, the health check and
 // the Web UI. health reports whether the core can serve.
 func Handler(routes map[string]http.Handler, assets fs.FS, health func(context.Context) error) http.Handler {
@@ -43,7 +55,9 @@ func Handler(routes map[string]http.Handler, assets fs.FS, health func(context.C
 		_, _ = w.Write([]byte("ok\n"))
 	})
 	mux.HandleFunc("GET "+RunPath, serveRun)
-	mux.Handle("/", spa{fs: assets})
+	pages := spa{fs: assets}
+	mux.HandleFunc("GET "+TerminalPath, func(w http.ResponseWriter, r *http.Request) { pages.servePage(w, r, "terminal.html", terminalPolicy) })
+	mux.Handle("/", pages)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
@@ -66,7 +80,7 @@ func (s spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
-	if info, err := fs.Stat(s.fs, name); err == nil && !info.IsDir() && name != "index.html" {
+	if info, err := fs.Stat(s.fs, name); err == nil && !info.IsDir() && name != "index.html" && name != "terminal.html" {
 		w.Header().Set("Cache-Control", "no-cache")
 		if strings.HasPrefix(name, "assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -85,13 +99,13 @@ func (s spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.servePage(w, r)
+	s.servePage(w, r, "index.html", policy)
 }
 
-// servePage serves index.html with a fresh nonce, in the header and in a
+// servePage serves one of the pages with a fresh nonce, in the header and in a
 // csp-nonce meta. The body differs every time, so it is never stored.
-func (s spa) servePage(w http.ResponseWriter, r *http.Request) {
-	page, err := fs.ReadFile(s.fs, "index.html")
+func (s spa) servePage(w http.ResponseWriter, r *http.Request, name string, policy func(nonce string) string) {
+	page, err := fs.ReadFile(s.fs, name)
 	if err != nil {
 		http.NotFound(w, r)
 		return

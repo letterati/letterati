@@ -145,7 +145,14 @@ func (s *roomService) Archive(ctx context.Context, req *connect.Request[letterat
 	if err != nil {
 		return nil, err
 	}
-	return changed(&letterativ1.ArchiveResponse{}, s.Rooms.Archive(ctx, id[0]))
+	res, err := changed(&letterativ1.ArchiveResponse{}, s.Rooms.Archive(ctx, id[0]))
+	if err == nil {
+		if err := s.Coding.Archived(ctx, id[0]); err != nil {
+			// They are ended all the same when the machine is looked at next.
+			s.Log.Warn("end the terminals of an archived room", "room", id[0], "err", err)
+		}
+	}
+	return res, err
 }
 
 func (s *roomService) ListArchived(ctx context.Context, _ *connect.Request[letterativ1.ListArchivedRequest]) (*connect.Response[letterativ1.ListArchivedResponse], error) {

@@ -183,7 +183,7 @@ func (q *Queries) HeardPrivate(ctx context.Context, arg HeardPrivateParams) erro
 }
 
 const hurryPrivate = `-- name: HurryPrivate :exec
-UPDATE wakes w SET due_at = LEAST(w.due_at, $1), since = $1
+UPDATE wakes w SET due_at = LEAST(w.due_at, $1)
 FROM members m JOIN private_chats c ON c.conversation_id = m.conversation_id AND c.agent_id = m.person_id
 WHERE m.id = w.member_id AND c.agent_id = $2 AND m.problem IS NULL AND w.due_at > $1
 `

@@ -1,5 +1,5 @@
 import type { StepPlace } from "./workplace"
-import { shared } from "./preference"
+import { shared, visit } from "./preference"
 import { store } from "./store"
 
 /** Whether the pane beside a room stands open on this device, and how wide. */
@@ -36,9 +36,9 @@ export const fitting = (room: number, width?: number) =>
     ),
   )
 
-export type Tab = "changes" | "files" | "details"
+export type Tab = "changes" | "files" | "terminal" | "details"
 
-/** What is open in the pane of a room, for as long as the page is. */
+/** What is open in the pane of a room, for as long as the page is there. */
 export interface View {
   /** Until one is chosen, the first there is something in. */
   tab?: Tab
@@ -56,12 +56,19 @@ export interface View {
 
 const fresh: View = { open: [], whole: [], directories: [], ignored: false }
 const views = store<Readonly<Record<string, View>>>({})
+/** The tabs alone outlast the page: whoever loads it anew at a terminal is at it again. */
+const tabs = visit<Tab>("letterati.aside.tab")
 
-export const useView = (room: string) => views.use()[room] ?? fresh
+export const useView = (room: string): View => {
+  const tab = tabs.use()[room]
+  return { ...(views.use()[room] ?? fresh), tab }
+}
 
 export function look(room: string, to: Partial<View> | ((now: View) => Partial<View>)) {
   const now = views.get()[room] ?? fresh
-  views.set({ ...views.get(), [room]: { ...now, ...(typeof to === "function" ? to(now) : to) } })
+  const next = { ...now, ...(typeof to === "function" ? to(now) : to) }
+  views.set({ ...views.get(), [room]: next })
+  if (next.tab && next.tab !== tabs.get()[room]) tabs.set(room, next.tab)
 }
 
 /** With it if it was not there, and without it if it was. */

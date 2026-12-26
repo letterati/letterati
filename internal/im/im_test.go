@@ -407,6 +407,8 @@ func TestConnecting(t *testing.T) {
 func TestWhatIsSaidThereIsSaidByTheUser(t *testing.T) {
 	w := newWorld(t)
 	w.types(w.ada, "From the web.")
+	w.rests(w.ada) // or it would be overdue by now
+	w.exec("DELETE FROM wakes")
 	w.connect(w.ada, "carrier", "c1", &kim)
 	w.connect(w.ada, "pigeon", "p1", &kim)
 	w.clock.Advance(3 * time.Hour)
