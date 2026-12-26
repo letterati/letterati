@@ -65,10 +65,14 @@ func (q *Queries) AddIMLink(ctx context.Context, arg AddIMLinkParams) error {
 	return err
 }
 
-const addOutgoing = `-- name: AddOutgoing :exec
-INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, file_id, created_at, due_at)
-VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $7)
-ON CONFLICT (key) DO NOTHING
+const addOutgoing = `-- name: AddOutgoing :one
+WITH added AS (
+    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, file_id, reply_to, needs_id, created_at, due_at)
+    VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+    ON CONFLICT (key) DO NOTHING
+    RETURNING id
+)
+SELECT COALESCE((SELECT id FROM added), 0)::bigint
 `
 
 type AddOutgoingParams struct {
@@ -78,20 +82,27 @@ type AddOutgoingParams struct {
 	PeerID    *string
 	Text      string
 	FileID    *uuid.UUID
+	ReplyTo   *int64
+	NeedsID   *int64
 	Now       time.Time
 }
 
-func (q *Queries) AddOutgoing(ctx context.Context, arg AddOutgoingParams) error {
-	_, err := q.db.Exec(ctx, addOutgoing,
+// It returns 0 for what was written down before.
+func (q *Queries) AddOutgoing(ctx context.Context, arg AddOutgoingParams) (int64, error) {
+	row := q.db.QueryRow(ctx, addOutgoing,
 		arg.AccountID,
 		arg.EventID,
 		arg.Key,
 		arg.PeerID,
 		arg.Text,
 		arg.FileID,
+		arg.ReplyTo,
+		arg.NeedsID,
 		arg.Now,
 	)
-	return err
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const agentOnIM = `-- name: AgentOnIM :one
@@ -235,6 +246,35 @@ UPDATE im_outgoing SET state = 'failed', reason = $1 WHERE state = 'sending' AND
 func (q *Queries) ForsakenOutgoing(ctx context.Context, reason string) error {
 	_, err := q.db.Exec(ctx, forsakenOutgoing, reason)
 	return err
+}
+
+const fromPlatform = `-- name: FromPlatform :one
+SELECT event_id::bigint AS event_id, text::text AS text FROM (
+    SELECT e.id AS event_id, '' AS text FROM events e WHERE e.request_id = $1::text || $2::text
+    UNION ALL
+    SELECT COALESCE(CASE WHEN o.key NOT LIKE '%:files' THEN o.event_id END, 0), o.text FROM im_outgoing o WHERE o.account_id = $3::uuid AND o.platform_id = $2 AND o.platform_id <> ''
+) found LIMIT 1
+`
+
+type FromPlatformParams struct {
+	Key       string
+	ID        string
+	AccountID uuid.UUID
+}
+
+type FromPlatformRow struct {
+	EventID int64
+	Text    string
+}
+
+// The message that a platform knows by an id: with an event when it is one of the
+// conversation, and without one when Letterati itself said the text there. key is as in
+// OnPlatform.
+func (q *Queries) FromPlatform(ctx context.Context, arg FromPlatformParams) (FromPlatformRow, error) {
+	row := q.db.QueryRow(ctx, fromPlatform, arg.Key, arg.ID, arg.AccountID)
+	var i FromPlatformRow
+	err := row.Scan(&i.EventID, &i.Text)
+	return i, err
 }
 
 const getIMLink = `-- name: GetIMLink :one
@@ -387,6 +427,24 @@ func (q *Queries) IMPlatformOf(ctx context.Context, agentID uuid.UUID) (string, 
 	return im_platform, err
 }
 
+const leaveNeeding = `-- name: LeaveNeeding :execrows
+UPDATE im_outgoing SET state = 'failed', reason = $1 WHERE needs_id = $2::bigint AND state = 'waiting'
+`
+
+type LeaveNeedingParams struct {
+	Reason string
+	ID     int64
+}
+
+// What was to follow a reply that was refused is not sent.
+func (q *Queries) LeaveNeeding(ctx context.Context, arg LeaveNeedingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, leaveNeeding, arg.Reason, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listIMAccounts = `-- name: ListIMAccounts :many
 SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem FROM im_accounts ORDER BY connected_at, id
 `
@@ -441,7 +499,7 @@ func (q *Queries) MainConversation(ctx context.Context, agentID uuid.UUID) (uuid
 }
 
 const nextOutgoing = `-- name: NextOutgoing :one
-SELECT id, account_id, event_id, key, peer_id, text, state, reason, detail, tries, created_at, due_at, asked_at, platform_id, file_id FROM im_outgoing WHERE account_id = $1::uuid AND state IN ('waiting', 'sending') ORDER BY id LIMIT 1
+SELECT id, account_id, event_id, key, peer_id, text, state, reason, detail, tries, created_at, due_at, asked_at, platform_id, file_id, reply_to, needs_id FROM im_outgoing WHERE account_id = $1::uuid AND state IN ('waiting', 'sending') ORDER BY id LIMIT 1
 `
 
 // What an account sends next. The ones behind it wait for it.
@@ -464,6 +522,8 @@ func (q *Queries) NextOutgoing(ctx context.Context, accountID uuid.UUID) (ImOutg
 		&i.AskedAt,
 		&i.PlatformID,
 		&i.FileID,
+		&i.ReplyTo,
+		&i.NeedsID,
 	)
 	return i, err
 }
@@ -514,6 +574,32 @@ func (q *Queries) NotArrived(ctx context.Context, conversationID *uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const onPlatform = `-- name: OnPlatform :one
+SELECT id::text FROM (
+    SELECT substr(e.request_id, length($1::text) + 1) AS id, 0 AS at FROM events e WHERE e.id = $2::bigint AND starts_with(e.request_id, $1)
+    UNION ALL
+    SELECT o.platform_id, o.id FROM im_outgoing o
+    WHERE o.event_id = $2 AND o.account_id = $3::uuid AND (o.state IN ('waiting', 'sending') OR o.state = 'sent' AND o.platform_id <> '')
+) found ORDER BY at LIMIT 1
+`
+
+type OnPlatformParams struct {
+	Key       string
+	EventID   int64
+	AccountID uuid.UUID
+}
+
+// The id by which a platform knows a message of a conversation, for a reply through an
+// account: what was said there to it, or what it sent, of which the first part stands for
+// all. It is empty when that is still to be sent, and there is no row when the message is
+// not there. key is how the requests of what is said to the account begin.
+func (q *Queries) OnPlatform(ctx context.Context, arg OnPlatformParams) (string, error) {
+	row := q.db.QueryRow(ctx, onPlatform, arg.Key, arg.EventID, arg.AccountID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const pairIMAccount = `-- name: PairIMAccount :exec

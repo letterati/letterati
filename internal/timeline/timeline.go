@@ -38,8 +38,10 @@ const (
 
 // Step is what one model call wrote. Its text is thought: nobody is told.
 type Step struct {
-	Provider  string          `json:"provider"`
-	Model     string          `json:"model"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	// Effort is empty where none was set, and the model's own default held.
+	Effort    string          `json:"effort,omitempty"`
 	For       *Absent         `json:"for,omitempty"`
 	Text      string          `json:"text,omitempty"`
 	Reasoning []llm.Reasoning `json:"reasoning,omitempty"`
@@ -91,6 +93,7 @@ type Summary struct {
 	TZ       string    `json:"tz,omitempty"`
 	Provider string    `json:"provider"`
 	Model    string    `json:"model"`
+	Effort   string    `json:"effort,omitempty"`
 	For      *Absent   `json:"for,omitempty"`
 	Usage    llm.Usage `json:"usage"`
 	TookMS   int64     `json:"took_ms"`

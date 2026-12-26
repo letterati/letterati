@@ -27,7 +27,7 @@ import (
 
 func (w *wake) privateTools() []llm.Tool {
 	return []llm.Tool{
-		w.tool(toolSay, param{"text", typeTexts}, param{"whisper", typeYesOrNull}),
+		w.tool(toolSay, param{"text", typeTexts}, param{"reply_to", typeNumberOrNull}, param{"whisper", typeYesOrNull}),
 		w.tool(toolReadMemory, param{"start_line", typeNumberOrNull}),
 		w.tool(toolEditMemory, param{"old_text", typeText}, param{"new_text", typeText}),
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
@@ -42,21 +42,22 @@ func (w *wake) privateTools() []llm.Tool {
 // had, only these are run.
 func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 	var args struct {
-		Text    texts  `json:"text"`
-		Whisper bool   `json:"whisper"`
-		Old     string `json:"old_text"`
-		New     string `json:"new_text"`
-		Start   int    `json:"start_line"`
-		Words   string `json:"words"`
-		From    string `json:"from"`
-		To      string `json:"to"`
-		Before  int64  `json:"before"`
-		Action  string `json:"action"`
-		Time    string `json:"time"`
-		Repeat  string `json:"repeat"`
-		Until   string `json:"until"`
-		Zone    string `json:"time_zone"`
-		Number  int64  `json:"number"`
+		Text    texts           `json:"text"`
+		Whisper bool            `json:"whisper"`
+		ReplyTo json.RawMessage `json:"reply_to"`
+		Old     string          `json:"old_text"`
+		New     string          `json:"new_text"`
+		Start   int             `json:"start_line"`
+		Words   string          `json:"words"`
+		From    string          `json:"from"`
+		To      string          `json:"to"`
+		Before  int64           `json:"before"`
+		Action  string          `json:"action"`
+		Time    string          `json:"time"`
+		Repeat  string          `json:"repeat"`
+		Until   string          `json:"until"`
+		Zone    string          `json:"time_zone"`
+		Number  int64           `json:"number"`
 	}
 	refused := ""
 	if !w.offered(c.Name) {
@@ -97,6 +98,9 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 			if !ok {
 				return no("say_empty")
 			}
+			if refused, bad, err := w.reply(tx, call, all, args.ReplyTo, args.Whisper); err != nil || bad {
+				return refused, false, err
+			}
 			return w.sayPrivate(tx, t, call, all, args.Whisper, present)
 		case toolReadMemory:
 			return remembered(memory.ReadNotes(w.ctx, tx, w.agent.ID, w.voice.Private.Person, w.voice.Private.Name, args.Start))
@@ -106,7 +110,7 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 			}))
 		case toolSearchPast:
 			return remembered(memory.Search{
-				Agent: w.agent.ID, Only: w.agent.Member, Context: w.now.ID, Words: args.Words, From: args.From, To: args.To, Zone: w.zone,
+				Agent: w.agent.ID, Only: w.agent.Member, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: args.To, Zone: w.zone,
 			}.Past(w.ctx, tx))
 		case toolReminder:
 			res, err := w.remind(tx, args.Action, int32(min(args.Number, math.MaxInt32)), //nolint:gosec // see there
@@ -155,6 +159,9 @@ func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 			return w.voice.Say("private_unreachable"), false, nil
 		}
 		call.Via = route.Via
+		if there, err := w.canReply(tx, route, all); err != nil || !there {
+			return w.notThere(route, all, err)
+		}
 	}
 	res, err := call.SayPrivate(w.ctx, tx, all, whisper)
 	if err != nil || res.Refused {
@@ -164,9 +171,9 @@ func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 		return "", false, err
 	}
 	if whisper {
-		return w.voice.Whispered(present), true, nil
+		return w.voice.Whispered(res.Events, present), true, nil
 	}
-	return w.voice.Sent(route, nil), true, nil
+	return w.voice.Sent(route, res.Events, nil), true, nil
 }
 
 // watch looks whether the user has the private chat open. Coming and going wakes nobody:

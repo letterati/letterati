@@ -235,6 +235,12 @@ type words struct {
 	Via *events.Via
 	// Origin is where a forwarded message was first.
 	Origin *events.Origin
+	// ReplyTo is what a message is a reply to, and ReplyBy who said that.
+	ReplyTo *events.Reply
+	ReplyBy string
+	// Number is that of a message, and Numbers those of what the agent just said.
+	Number  int64
+	Numbers []int64
 	// IM is what became of the agent's messaging accounts, Platforms are those it
 	// has one on, and Route is where something goes that it said.
 	IM        events.IM
@@ -265,6 +271,12 @@ func (w words) Of(r reminders.Reminder) words {
 // From speaks of where a forwarded message was first.
 func (w words) From(o *events.Origin) words {
 	w.Origin = o
+	return w
+}
+
+// Re speaks of what a message is a reply to.
+func (w words) Re(r *events.Reply, by string) words {
+	w.ReplyTo, w.ReplyBy = r, by
 	return w
 }
 
@@ -301,7 +313,12 @@ func (v Voice) Say(name string) string { return v.write(name, words{}) }
 func (v Voice) Memory(r memory.Result) string { return v.write(r.Say, words{Memory: r}) }
 
 // Room tells what became of a call about rooms, and of the room itself.
-func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r}) }
+func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r, Numbers: r.Events}) }
+
+// NotThere tells the agent that it cannot reply to a message where what it says would go.
+func (v Voice) NotThere(r im.Route, number int64) string {
+	return v.write("reply_elsewhere", words{Route: r, Number: number})
+}
 
 // Space tells what became of a call that works in a Space.
 func (v Voice) Space(r spacetools.Result) string {
@@ -325,16 +342,16 @@ func (v Voice) Messaging(on []im.Platform) string {
 	return v.write("messaging", words{Platforms: on})
 }
 
-// Sent tells the agent where something goes that it said, and which files do not,
-// since the platform does not take them.
-func (v Voice) Sent(r im.Route, files []events.File) string {
-	return v.write("said_where", words{Route: r, Files: files})
+// Sent tells the agent where the messages go that it said, by their numbers, and which
+// files do not, since the platform does not take them.
+func (v Voice) Sent(r im.Route, said []int64, files []events.File) string {
+	return v.write("said_where", words{Route: r, Numbers: said, Files: files})
 }
 
 // Whispered tells the agent in a private chat that only the user sees what it said, and
 // whether they have the chat open to do so.
-func (v Voice) Whispered(present bool) string {
-	return v.write("whispered", words{Present: present})
+func (v Voice) Whispered(said []int64, present bool) string {
+	return v.write("whispered", words{Numbers: said, Present: present})
 }
 
 // Watched tells the agent in a private chat whether the user has it open.
@@ -528,7 +545,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	if e == nil {
 		return llm.Message{}, fmt.Errorf("an event is missing")
 	}
-	w := words{When: v.Time(e.At, e.TZ)}
+	w := words{When: v.Time(e.At, e.TZ), Number: e.ID}
 	if e.Kind == events.KindCommand {
 		if err := e.Decode(&w.Command); err != nil {
 			return llm.Message{}, err
@@ -575,8 +592,8 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("access", w)}, nil
 	}
-	if e.Kind == events.KindGoodbye {
-		return llm.Message{Role: llm.RoleUser, Text: v.write("goodbye", w)}, nil
+	if e.Kind == events.KindGoodbye || e.Kind == events.KindStopped && !v.InRoom {
+		return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
 	}
 	if (e.Kind == events.KindResumed || e.Kind == events.KindMet) && !v.InRoom {
 		if err := e.Decode(&w.Met); err != nil { // the first says less
@@ -591,6 +608,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
+		w.ReplyTo, w.ReplyBy = line.ReplyTo, line.ReplyBy
 		name := "happened"
 		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge {
 			name = e.Kind
@@ -610,6 +628,9 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		w.Text, w.Files, w.Quote, w.Via, w.Origin = m.Text, m.Files, m.Quote, m.Via, m.ForwardedFrom
+		if m.ReplyTo != nil {
+			w.ReplyTo, w.ReplyBy = m.ReplyTo, v.Names[m.ReplyTo.By]
+		}
 		if w.Origin != nil {
 			w.Text = rooms.Quote(w.Text) // somebody else wrote it
 		}

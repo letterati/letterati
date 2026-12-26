@@ -527,7 +527,7 @@ func Part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, ended events.Ended, n
 			err = p.part(ctx, tx, p.of(agent), now)
 		} else {
 			ended.Archived = append(ended.Archived, p.Topic)
-			if _, err = p.quiet(ctx, tx, now); err == nil {
+			if _, err = p.quiet(ctx, tx, true, now); err == nil {
 				err = q.SetArchived(ctx, dbq.SetArchivedParams{ID: p.ID, Now: now})
 			}
 		}
@@ -557,7 +557,7 @@ func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any
 	if err != nil || brought == uuid.Nil {
 		return err
 	}
-	if p.StoppedAt != nil {
+	if p.ArchivedAt != nil {
 		return events.Deliver(ctx, tx, id, brought)
 	}
 	var wait time.Duration
@@ -569,22 +569,21 @@ func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any
 	return events.Wake(ctx, tx, id, brought, now, now.Add(wait))
 }
 
-// Ended tells an agent how a command ended that it started as a member: there,
-// or in its main conversation when it is not there any more. It wakes at once,
-// since no other agent makes it wait, but in a stopped room only once that goes
-// on. Quiet, it is no reason to wake.
+// Ended tells an agent how a command ended that it started as a member: there, or
+// in its main conversation when it is not there any more or the room is archived,
+// where nobody looks into it. It wakes at once, since no other agent makes it wait.
+// Quiet, it is no reason to wake.
 func Ended(ctx context.Context, tx pgx.Tx, member uuid.UUID, c events.Command, quiet bool, at, now time.Time) error {
-	return alone(ctx, tx, member, false, quiet, now, func(agent uuid.UUID, room string) events.New {
+	return alone(ctx, tx, member, quiet, now, func(agent uuid.UUID, room string) events.New {
 		c.Room = room
 		return events.New{RequestID: fmt.Sprintf("command:%s:%s", agent, c.ID), Kind: events.KindCommand, Payload: c, At: at}
 	})
 }
 
 // Reminded tells an agent of a reminder it set as a member that was due at a
-// time, as Ended does of a command. One that was set in a room that is archived
-// comes in the main conversation too: nobody looks into the room any more.
+// time, as Ended does of a command.
 func Reminded(ctx context.Context, tx pgx.Tx, member uuid.UUID, r events.Reminder, at, now time.Time) error {
-	return alone(ctx, tx, member, true, false, now, func(agent uuid.UUID, room string) events.New {
+	return alone(ctx, tx, member, false, now, func(agent uuid.UUID, room string) events.New {
 		r.Room = room
 		return events.New{RequestID: fmt.Sprintf("reminder:%s:%d:%d", agent, r.Number, at.UnixMicro()), Kind: events.KindReminder, Payload: r, At: at}
 	})
@@ -593,7 +592,7 @@ func Reminded(ctx context.Context, tx pgx.Tx, member uuid.UUID, r events.Reminde
 // FromProgram tells an agent what a program said that it started as a member, as
 // Reminded does of a reminder.
 func FromProgram(ctx context.Context, tx pgx.Tx, member uuid.UUID, request string, p events.Program, at, now time.Time) error {
-	return alone(ctx, tx, member, true, false, now, func(_ uuid.UUID, room string) events.New {
+	return alone(ctx, tx, member, false, now, func(_ uuid.UUID, room string) events.New {
 		p.Room = room
 		return events.New{RequestID: request, Kind: events.KindProgram, Payload: p, At: at}
 	})
@@ -626,13 +625,13 @@ func note(ctx context.Context, tx pgx.Tx, agent uuid.UUID, n events.New) error {
 	if err != nil {
 		return fmt.Errorf("the main conversation of agent %s: %w", agent, err)
 	}
-	return alone(ctx, tx, member, false, true, n.At, func(uuid.UUID, string) events.New { return n })
+	return alone(ctx, tx, member, true, n.At, func(uuid.UUID, string) events.New { return n })
 }
 
 // alone tells one agent alone of something that came of what it did as a
 // member. what is given the agent and, when it is told in its main conversation
 // instead, what the room is called.
-func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, leavesArchived, quiet bool, now time.Time, what func(agent uuid.UUID, room string) events.New) error {
+func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, quiet bool, now time.Time, what func(agent uuid.UUID, room string) events.New) error {
 	q := dbq.New(tx)
 	was, err := q.GetAgentOfMember(ctx, member)
 	if err != nil {
@@ -643,12 +642,19 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, leavesArchived, qui
 		return err
 	}
 	var room string
-	if p.of(was.Person.ID) == uuid.Nil || leavesArchived && p.ArchivedAt != nil {
+	if p.of(was.Person.ID) == uuid.Nil || p.ArchivedAt != nil {
 		room = p.Topic
 		if p, err = enter(ctx, tx, was.Agent.MainConversationID); err != nil {
 			return err
 		}
 		member = p.of(was.Person.ID)
+	}
+	if p.private && !quiet {
+		here, err := PrivateHere(ctx, tx, p.ID)
+		if err != nil {
+			return err
+		}
+		quiet = here.Access == Blocked // there is nobody to do it for
 	}
 	n := what(was.Person.ID, room)
 	n.Conversation, n.Author = p.ID, member
@@ -661,8 +667,6 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, leavesArchived, qui
 		return err
 	case quiet:
 		return events.Deliver(ctx, tx, id, member)
-	case p.StoppedAt != nil:
-		return events.Hold(ctx, tx, id, member)
 	}
 	return events.Wake(ctx, tx, id, member, now, now)
 }
@@ -747,7 +751,7 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error
 
 // Standing is how a member stands in its conversation.
 type Standing struct {
-	// Out means that it is not there, or that nobody wakes there now. Dormant is
+	// Out means that it is not there, or that the room is archived. Dormant is
 	// apart from that: an agent that is wakes nowhere, or, while it is saying
 	// goodbye, not there.
 	Out, Dormant bool
@@ -766,7 +770,7 @@ func Stand(ctx context.Context, q dbq.DBTX, members ...uuid.UUID) (map[uuid.UUID
 	}
 	out := make(map[uuid.UUID]Standing, len(rows))
 	for _, r := range rows {
-		out[r.ID] = Standing{Out: !r.Present || r.Stopped, Dormant: r.Dormant, Halted: r.Halted, Paused: r.Paused}
+		out[r.ID] = Standing{Out: !r.Present || r.Archived, Dormant: r.Dormant, Halted: r.Halted, Paused: r.Paused}
 	}
 	return out, nil
 }

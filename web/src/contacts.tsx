@@ -357,7 +357,7 @@ export function ContactPage({ agent, id }: { agent: Agent; id: string }) {
 const soon = 60_000
 
 function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
-  const { id, name, personId, stopped, open } = contact
+  const { id, name, personId, open } = contact
   const { workingSince, problem } = contact.agent!
   const external = { id: personId, name, external: true }
   const next = contact.nextAt && timestampMs(contact.nextAt)
@@ -377,12 +377,15 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
       </Doing>
     )
   else if (next && !problem) line = <Waits key={next} room={id} at={next} />
+  const who = (of: string) => (of === personId ? external : agent)
+  const writes = open && !agent.dormantSince && standingOf(agent) !== "leaving"
   return (
     <Conversation
       id={id}
+      draft={writes ? `rooms/${id}` : undefined}
       name={name}
       unread={contact.unread}
-      who={(of) => (of === personId ? external : agent)}
+      who={who}
       present={agent}
       since={workingSince}
       room
@@ -397,7 +400,6 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
           </span>
         </>
       }
-      status={stopped && open && m.contact_is_stopped({ name })}
       trouble={open && problem && !workingSince && <Trouble of={[{ id: agent.id, problem }]} />}
     >
       {agent.dormantSince ? (
@@ -409,12 +411,13 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
           <Composer
             draft={`rooms/${id}`}
             near={[id]}
+            called={who}
             name={agent.name}
             hue={agent.hue}
             working={!!workingSince}
             placeholder={m.contact_whisper({ name: agent.name })}
             above={line}
-            send={(text, to, files) => say(id, text, to, files)}
+            send={(...what) => say(id, ...what)}
           />
         )
       ) : (

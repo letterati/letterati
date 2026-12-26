@@ -30,7 +30,7 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 	out := make([]*letterativ1.Room, len(list))
 	for i, r := range list {
 		out[i] = &letterativ1.Room{
-			Id: r.ID.String(), Topic: r.Topic, Stopped: r.Stopped, LastMessageAt: timestamppb.New(r.LastAt),
+			Id: r.ID.String(), Topic: r.Topic, LastMessageAt: timestamppb.New(r.LastAt),
 			Unread: int32(r.Unread), //nolint:gosec // counted in 32 bits
 		}
 		if c := coding[r.ID]; c != nil {

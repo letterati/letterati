@@ -30,7 +30,6 @@ type Room struct {
 	// The agents that are there, in the order they first came. The user always
 	// is.
 	Members []*RoomMember `protobuf:"bytes,3,rep,name=members,proto3" json:"members,omitempty"`
-	Stopped bool          `protobuf:"varint,4,opt,name=stopped,proto3" json:"stopped,omitempty"`
 	// How many messages the user has not read.
 	Unread int32 `protobuf:"varint,5,opt,name=unread,proto3" json:"unread,omitempty"`
 	// When something was last said.
@@ -102,13 +101,6 @@ func (x *Room) GetMembers() []*RoomMember {
 		return x.Members
 	}
 	return nil
-}
-
-func (x *Room) GetStopped() bool {
-	if x != nil {
-		return x.Stopped
-	}
-	return false
 }
 
 func (x *Room) GetUnread() int32 {
@@ -809,8 +801,9 @@ func (*RenameResponse) Descriptor() ([]byte, []int) {
 }
 
 type StopRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The conversation's.
+	RoomId        string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1053,12 +1046,11 @@ var File_letterati_v1_rooms_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\n" +
-	"\x18letterati/v1/rooms.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/coding_agents.proto\x1a\x19letterati/v1/models.proto\"\xda\x03\n" +
+	"\x18letterati/v1/rooms.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/coding_agents.proto\x1a\x19letterati/v1/models.proto\"\xcf\x03\n" +
 	"\x04Room\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05topic\x18\x02 \x01(\tR\x05topic\x122\n" +
-	"\amembers\x18\x03 \x03(\v2\x18.letterati.v1.RoomMemberR\amembers\x12\x18\n" +
-	"\astopped\x18\x04 \x01(\bR\astopped\x12\x16\n" +
+	"\amembers\x18\x03 \x03(\v2\x18.letterati.v1.RoomMemberR\amembers\x12\x16\n" +
 	"\x06unread\x18\x05 \x01(\x05R\x06unread\x12B\n" +
 	"\x0flast_message_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\rlastMessageAt\x123\n" +
 	"\anext_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06nextAt\x12<\n" +
@@ -1068,7 +1060,7 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	" \x03(\v2\x1e.letterati.v1.Room.UnseenEntryR\x06unseen\x1a9\n" +
 	"\vUnseenEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xeb\x01\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01J\x04\b\x04\x10\x05R\astopped\"\xeb\x01\n" +
 	"\n" +
 	"RoomMember\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12?\n" +

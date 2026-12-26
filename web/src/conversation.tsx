@@ -2,7 +2,7 @@ import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt"
 import { Light, Message, useWords } from "@letterati/react"
 import { Link, type LinkProps } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowDown, ArrowLeft } from "lucide-react"
+import { ArrowDown, ArrowLeft, Reply } from "lucide-react"
 import {
   Fragment,
   type ReactNode,
@@ -32,6 +32,7 @@ import { named, type Person } from "@/lib/mention"
 import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { attending } from "@/lib/presence"
+import { begins, By, setReply, sought } from "@/lib/reply"
 import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
 import { firstUnread, hasUnread, isNews } from "@/lib/unread"
 import { behind, type Turns, weave } from "@/lib/weave"
@@ -42,6 +43,7 @@ import { Nudge } from "@/nudge"
 import { m } from "@/paraglide/messages"
 import { Quoted } from "@/quoted"
 import { useSeen } from "@/read"
+import { Replied, saidBy } from "@/replied"
 import { Button, buttonVariants } from "@/ui/button"
 
 /** What a coding agent did, to stand among what was said. */
@@ -83,6 +85,7 @@ export function Conversation({
   id,
   name,
   unread,
+  draft,
   who,
   present,
   since,
@@ -104,6 +107,9 @@ export function Conversation({
   /** What a screen reader calls it. */
   name: string
   unread: number
+  /** The name by which the words are kept that one writes there, while one can: only
+   * then there is something to be a reply. */
+  draft?: string
   /** Everybody who has ever spoken there. */
   who(id: string): Person
   /** The agent whose light it is: whoever is at work, or was last. */
@@ -138,6 +144,20 @@ export function Conversation({
 }) {
   const live = useRef<HTMLSpanElement>(null)
   const working = useRef<HTMLSpanElement>(null)
+  const foot = useRef<HTMLElement>(null)
+  /** Has the next words be a reply to something that was said. */
+  function answer({ event, by, own, text = "", files }: Line) {
+    setReply(draft!, {
+      event: String(event!.id),
+      by: own ? By.USER : By.MEMBER,
+      who: by,
+      text: begins(text),
+      files: files.map((f) => f.name),
+      from: originOf({ event }),
+    })
+    // A phone shows its keyboard only for what is touched itself, so not later.
+    foot.current?.querySelector("textarea")?.focus({ preventScroll: true })
+  }
   // An agent and a coding agent can be at work at once, each in its own light.
   // Once nobody is, it goes out where it was.
   const agent = (since || !work?.busy) && present
@@ -187,8 +207,12 @@ export function Conversation({
         live={live}
         turning={working}
         moved={moved}
+        answer={draft === undefined ? undefined : answer}
       />
-      <footer className="overflow-hidden bg-linear-to-t from-background from-80% px-6 pb-5 [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pb-3.5">
+      <footer
+        ref={foot}
+        className="overflow-hidden bg-linear-to-t from-background from-80% px-6 pb-5 [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pb-3.5"
+      >
         <div className={cn("mx-auto", work ? wide : narrow)}>
           <div className="flex min-h-2 items-center gap-2.5 text-muted-foreground">
             <output className="label min-w-0 flex-1 truncate text-foreground">
@@ -298,6 +322,7 @@ function Said({
   live,
   turning,
   moved,
+  answer,
 }: {
   id: string
   name: string
@@ -315,6 +340,7 @@ function Said({
   /** The portrait beside the turn that runs. */
   turning: RefObject<HTMLSpanElement | null>
   moved(): void
+  answer?(line: Line): void
 }) {
   const talk = useTalk(id)
   const sent = useOutbox(id)
@@ -340,6 +366,7 @@ function Said({
   )
   useSeen(body, id, unread)
   useWanted(id, rows, talk?.more, work?.turns?.more, leave)
+  const marked = useSought(id, all, body, talk?.events[0]?.id, talk?.more, leave)
   // A turn belongs to the words it ended with.
   const below = rows.findIndex(
     ({ line }) => from !== undefined && !!line?.event && line.event.id >= from,
@@ -394,20 +421,40 @@ function Said({
     if (line.text === undefined)
       return (
         <div key={line.key} className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3")}>
-          <Happened line={line} who={who} work={work && !room} between={between} />
+          <Happened
+            line={line}
+            who={who}
+            work={work && !room}
+            alone={work || room ? undefined : name}
+            between={between}
+          />
         </div>
       )
     if (above && turnOf(line) === above.id)
       return (
         <article
           key={line.key}
-          data-news={newsOf(line)}
           aria-label={words.messageFrom(who(line.by).name)}
+          data-event={line.event!.id}
+          data-news={newsOf(line)}
+          tabIndex={-1}
           // Close to the line of the turn that led to it, and among
           // others under the name in that.
-          className={cn("-mt-2", room && "pl-8")}
+          className={cn(
+            "lt-message-line -mt-2 outline-none",
+            room && "pl-8",
+            marks,
+            marked === String(line.event!.id) && mark,
+          )}
         >
-          <Article>{line.text}</Article>
+          <div className="min-w-0 flex-1">
+            <Article>{line.text}</Article>
+          </div>
+          {answer && (
+            <div className="lt-message-actions">
+              <Answer to={() => answer(line)} />
+            </div>
+          )}
         </article>
       )
     const follows = line.follows && !above && at !== cut
@@ -421,6 +468,9 @@ function Said({
         whispers={!!between}
         agent={agent}
         live={i === lit ? live : undefined}
+        marked={!!line.event && marked === String(line.event.id)}
+        answer={answer}
+        seek={(event) => sought.set({ conversation: id, event })}
         undelivered={line.event && undelivered?.get(line.event.id)}
       />
     )
@@ -495,12 +545,15 @@ function Happened({
   line: { event, by },
   who,
   work,
+  alone,
   between,
 }: {
   line: Line
   who(id: string): Person
   /** Only a coding agent is there. */
   work?: boolean
+  /** The one whose main conversation it is. */
+  alone?: string
   between?: Between
 }) {
   const body = event!.body
@@ -554,7 +607,9 @@ function Happened({
           ? m.coding_was_stopped()
           : between
             ? m.contact_was_stopped({ name: between.agent.name })
-            : m.room_was_stopped()
+            : alone
+              ? m.contact_was_stopped({ name: alone })
+              : m.room_was_stopped()
       case "blocked":
         return m.contact_was_blocked({ name: between?.external.name ?? "" })
       default:
@@ -574,6 +629,25 @@ function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
   })
 }
 
+/** How it looks when one has just gone to it from a reply. */
+const marks = "transition-colors duration-160"
+const mark = "bg-accent"
+
+/** Has the next words be a reply to a message, beside that. */
+const Answer = ({ to }: { to(): void }) => (
+  <Button
+    variant="ghost"
+    size="icon-xs"
+    aria-label={m.reply()}
+    // What was said is read out as it comes, and this is no part of it.
+    aria-live="off"
+    className="relative text-muted-foreground [&_svg]:size-3.5! pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
+    onClick={to}
+  >
+    <Reply />
+  </Button>
+)
+
 /** Whom a message is for, as it is written to the user. */
 const names = ({ to, toAll, toUser }: Line, who: (id: string) => Person) => [
   ...(toAll ? [m.room_everyone()] : []),
@@ -590,6 +664,9 @@ function Row({
   agent,
   live,
   undelivered,
+  marked,
+  answer,
+  seek,
 }: {
   line: Line
   /** What lies over the portrait. */
@@ -601,18 +678,30 @@ function Row({
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
   undelivered?: Undelivered[]
+  /** One has just gone to it from a reply. */
+  marked: boolean
+  answer?(line: Line): void
+  /** Goes to the message with an event. */
+  seek(event: string): void
 }) {
-  const { own, sent, event, follows } = line
+  const { own, sent, event, follows, reply } = line
   const state = sent && (sent.failed ? "failed" : "sending")
   // Words that name somebody say themselves whom they are for.
   const says = own && named(line.text ?? "", line.to.map(who))
-  const to = says && (says.all || says.to.length > 0) ? [] : names(line, who)
+  // So does what they answer.
+  const answers = own && line.to.length === 1 && line.to[0] === reply?.who
+  const to = answers || (says && (says.all || says.to.length > 0)) ? [] : names(line, who)
   const spoken = isSpoken(line.files)
   const origin = originOf(line)
   // With a name over it, the time stands beside that.
   const dated = line.last || (room && !follows)
   return (
-    <div data-news={newsOf(line)} className={cn("relative", follows && "-mt-3")}>
+    <div
+      data-event={event?.id}
+      data-news={newsOf(line)}
+      tabIndex={-1}
+      className={cn("relative outline-none", follows && "-mt-3", marks, marked && mark)}
+    >
       <Message
         {...(own ? {} : { from: who(line.by), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
@@ -620,9 +709,19 @@ function Row({
         date={dated ? when(line.at) : undefined}
         via={platformName(viaOf(line))}
         state={state}
+        actions={event && answer && <Answer to={() => answer(line)} />}
       >
         {origin && (
           <p className="caption wrap-anywhere text-muted-foreground">{forwarded(origin, agent)}</p>
+        )}
+        {reply && (
+          <Replied
+            of={reply}
+            by={saidBy(reply, who)}
+            agent={agent}
+            go={reply.event ? () => seek(reply.event) : undefined}
+            className="my-1"
+          />
         )}
         {line.quote && <Quoted of={line.quote} className="my-1" />}
         {/* What was spoken stands below the recording of it. */}
@@ -691,6 +790,8 @@ const lost: Record<Reason, ((of: { platform: string; agent: string }) => string)
   [Reason.UNALLOWED]: m.im_lost_unallowed,
   [Reason.GONE]: m.im_lost_gone,
   [Reason.SHUT]: m.im_lost_shut,
+  [Reason.ORIGINAL]: m.im_lost_original,
+  [Reason.NEEDS]: m.im_lost_needs,
 }
 
 /** Why something an agent said is not where it was sent. Most is on its way for
@@ -806,6 +907,40 @@ function useWanted(
     // The turns come after the words they stand among.
     else if (!moreTurns) wanted.set(undefined)
   }, [id, turnId, there, first, more, moreTurns, leave])
+}
+
+/** Goes to the message that is sought, and as far back as it takes. It returns the
+ * event of one that was just found, for as long as that is marked. */
+function useSought(
+  id: string,
+  all: Line[],
+  body: RefObject<HTMLElement | null>,
+  first: bigint | undefined,
+  more: boolean | undefined,
+  leave: () => void,
+) {
+  const want = sought.use()
+  const { event, found = false } = want?.conversation === id ? want : {}
+  const there = event !== undefined && all.some((line) => String(line.event?.id) === event)
+  useEffect(() => {
+    if (event === undefined || found || first === undefined) return
+    if (there) {
+      leave()
+      const row = body.current!.querySelector<HTMLElement>(`[data-event="${event}"]`)
+      row?.scrollIntoView({ block: "center" })
+      row?.focus({ preventScroll: true })
+      sought.set({ conversation: id, event, found: true })
+    } else if (more && first > BigInt(event)) {
+      leave()
+      older(id).catch(() => sought.set(undefined))
+    } else sought.set(undefined)
+  }, [id, event, found, there, first, more, body, leave])
+  useEffect(() => {
+    if (!found) return
+    const over = setTimeout(() => sought.set(undefined), 1_500)
+    return () => clearTimeout(over)
+  }, [found])
+  return found ? event : undefined
 }
 
 /** Stays with the newest words unless one has gone up to read, and fetches

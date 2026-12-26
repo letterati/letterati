@@ -11,7 +11,14 @@ import {
 } from "@rpc/letterati/v1/models_pb"
 
 vi.mock("./core", () => ({ listen: () => {}, transport: {} }))
-const { firstOf, servesNow, troubleOf, usesOf } = await import("./models")
+const {
+  effortsOf,
+  firstOf,
+  model: offered,
+  servesNow,
+  troubleOf,
+  usesOf,
+} = await import("./models")
 
 const swift = { provider: "openrouter", model: "swift" }
 const wren = { provider: "openrouter", model: "wren" }
@@ -53,6 +60,36 @@ test("what passes by itself may be over once its time is up, and the rest is not
   // What the user has to do is told before what they can only wait for.
   const both = known(outage(Kind.UNAVAILABLE, "swift", 5_000), outage(Kind.AUTH, ""))
   expect(troubleOf(swift, both)?.kind).toBe(Kind.AUTH)
+})
+
+test("a model that does not take its effort is in trouble with that one only", () => {
+  const all = known({ ...outage(Kind.EFFORT, "swift"), effort: "max" })
+  expect(troubleOf({ ...swift, effort: "max" }, all)).toMatchObject({
+    kind: Kind.EFFORT,
+    stuck: true,
+  })
+  expect(troubleOf({ ...swift, effort: "low" }, all)).toBeUndefined()
+  expect(troubleOf(swift, all)).toBeUndefined()
+})
+
+test("the efforts there are to choose are those a model takes, and the one that is set", () => {
+  const all = known()
+  all.providers[0]!.efforts = ["low", "high"]
+  const offer = {
+    data: [
+      offered("openrouter", "swift", "Swift", false, ["none", "max"]),
+      offered("openrouter", "wren", "Wren", false, []),
+    ],
+    isPending: false,
+  }
+  expect(effortsOf(swift, all, offer)).toEqual(["none", "max"])
+  expect(effortsOf({ ...swift, effort: "low" }, all, offer)).toEqual(["low", "none", "max"])
+  expect(effortsOf(wren, all, offer)).toEqual([])
+  expect(effortsOf({ ...wren, effort: "low" }, all, offer)).toEqual(["low"])
+  // Where the list says nothing of it, they are the provider's.
+  expect(effortsOf({ ...swift, model: "robin" }, all, offer)).toEqual(["low", "high"])
+  expect(effortsOf(swift, all)).toEqual(["low", "high"])
+  expect(effortsOf(swift, all, { isPending: true })).toEqual([])
 })
 
 test("what a provider is used for follows from the lists", () => {

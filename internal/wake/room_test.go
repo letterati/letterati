@@ -94,7 +94,7 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 	var plan []llm.ToolCall
 	done := map[string]bool{}
 	for _, m := range req.Messages[:req.History] {
-		if m.Result != nil && (!m.Result.IsError || inPrivate(req) && !strings.Contains(m.Result.Text, "Not run") || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "the arguments are not") || strings.Contains(m.Result.Text, "Do not just run it again") ||
+		if m.Result != nil && (!m.Result.IsError || inPrivate(req) && !strings.Contains(m.Result.Text, "Not run") || strings.Contains(m.Result.Text, "Nothing was said") || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "the arguments are not") || strings.Contains(m.Result.Text, "Do not just run it again") ||
 			(m.Result.Name == "open_room" || m.Result.Name == "pass_on" || m.Result.Name == "invite" || m.Result.Name == "room_history" || m.Result.Name == "view_picture" || m.Result.Name == "change_self") && !strings.Contains(m.Result.Text, "Not run")) {
 			done[m.Result.Name] = true
 		}
@@ -342,6 +342,7 @@ func TestStoppingWhileOneThinks(t *testing.T) {
 		return nil
 	}
 	h.mind("Ada", "room: Go on.", sayTo("Gladly."))
+	h.mind("Bea", "room: The light one.", sayTo("Sky, then."))
 	room := h.open("Hello.", "Ada", "Bea")
 	h.passed()
 	h.asks(room, "Which colour?")
@@ -367,7 +368,13 @@ func TestStoppingWhileOneThinks(t *testing.T) {
 	}
 	h.tells(room, "Go on.", "Ada")
 	h.passed()
-	if got := h.talk(room); got != "Kim: Hello.|Kim: Which colour?|Kim stopped|Kim: Go on.|Ada: Gladly." {
+	// What is said just before a stop is not taken back by it.
+	h.tells(room, "The light one.", "Bea")
+	if err := h.rooms.Stop(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	h.passed()
+	if got := h.talk(room); got != "Kim: Hello.|Kim: Which colour?|Kim stopped|Kim: Go on.|Ada: Gladly.|Kim: The light one.|Bea: Sky, then." {
 		t.Errorf("they said %s", got)
 	}
 	if asked := h.asked("Ada"); !strings.Contains(all(asked[len(asked)-1]), "Kim stopped the room]") {
@@ -409,6 +416,52 @@ func TestNoCallRunsAfterAStop(t *testing.T) {
 	h.passed()
 	if got := h.talk(room); got != "Kim: Which colour?|Kim stopped|Kim: Never mind." {
 		t.Errorf("they said %s", got)
+	}
+}
+
+// In its main conversation an agent is stopped alone, and goes on in its rooms. What
+// the user said that it had not seen yet wakes it right after, and then it knows of
+// the stop.
+func TestStoppingAtHome(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	home := h.home("Ada").Conversation
+	thinks := make(chan struct{})
+	h.before = func(ctx context.Context, name string, req llm.Request) error {
+		if name == "Ada" && !inRoom(req) && strings.HasSuffix(last(req), "Which colour?") {
+			close(thinks)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	h.mind("Ada", "home: Which colour?", say("Blue."))
+	h.mind("Ada", "home: Quickly.", say("At once."))
+	h.mind("Ada", "room: Which tree?", sayTo("An oak."))
+	h.tells(home, "Which colour?")
+	h.until("Ada thinks", func() bool {
+		h.clock.Advance(100 * time.Millisecond)
+		select {
+		case <-thinks:
+			return true
+		default:
+			return false
+		}
+	})
+	h.tells(home, "Quickly.")
+	room := h.open("Which tree?", "Ada", "Bea")
+	if err := h.rooms.Stop(t.Context(), home); err != nil {
+		t.Fatal(err)
+	}
+	h.passed()
+	h.passes(time.Hour)
+	if got := h.talk(room); got != "Kim: Which tree?|Ada: An oak." {
+		t.Errorf("in the room %s", got)
+	}
+	if got := h.talk(home); !strings.HasSuffix(got, "Kim: Which colour?|Kim: Quickly.|Kim stopped|Ada: At once.") {
+		t.Errorf("at home %s", got)
+	}
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "Kim stopped you.") || !strings.Contains(got, "you see only now still holds.") {
+		t.Errorf("Ada sees %s", tail(got))
 	}
 }
 
@@ -531,7 +584,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("they said %s", got)
 	}
 	bea := h.asked("Bea")
-	if got := all(bea[1]); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00 Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00 Ada: Hello.") {
+	if got := regexp.MustCompile(` #\d+ `).ReplaceAllString(all(bea[1]), " "); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00 Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00 Ada: Hello.") {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
@@ -720,7 +773,7 @@ func TestARoomAnAgentOpens(t *testing.T) {
 	}
 	ada := h.asked("Ada")
 	i := slices.IndexFunc(ada, inRoom)
-	if i < 0 || ada[i].Messages[0].Text != "[2026-12-23 Wed 17:00, you → Bea]\nWhich colour, Bea?" || last(ada[i]) != "[2026-12-23 Wed 17:00, Bea → you]\nGreen." {
+	if i < 0 || unnumbered(ada[i].Messages[0].Text) != "[2026-12-23 Wed 17:00, you → Bea]\nWhich colour, Bea?" || last(ada[i]) != "[2026-12-23 Wed 17:00, Bea → you]\nGreen." {
 		t.Errorf("Ada wakes in the room with %+v", ada[i].Messages)
 	}
 }
@@ -832,8 +885,10 @@ func TestMuchHasPiledUp(t *testing.T) {
 			h.passed()
 			n := len(h.asked("Bea"))
 			h.tells(room, "For Bea.", "Bea")
-			if err := h.rooms.Stop(t.Context(), room); err != nil {
-				t.Fatal(err)
+			for _, sql := range []string{"UPDATE deliveries SET wakes = false", "DELETE FROM wakes"} { // as a stop does
+				if _, err := h.pool.Exec(t.Context(), sql); err != nil {
+					t.Fatal(err)
+				}
 			}
 			h.passed()
 			for i := range c.said {

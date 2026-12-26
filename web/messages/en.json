@@ -316,7 +316,6 @@
   "room_passed_on": "{name} took this along to where you two talk alone",
   "room_passed_in": "{name} brought this from where you two talk alone",
   "room_stop": "Stop",
-  "room_is_stopped": "Stopped. They go on when you say something.",
   "room_is_archived": "Archived. It comes back when you say something.",
   "room_rests": "They pause, and go on by themselves. Say something, and they go on at once.",
   "room_nobody": "Only you are here",
@@ -897,6 +896,7 @@
   "problem_no_model_there": "{provider} has no model by this name, or its address is not complete.",
   "problem_too_small": "{provider} says this model takes fewer than {least} tokens. That leaves no room for a conversation beside an agent’s instructions and memory, so agents can’t use it.",
   "problem_no_tools": "This model did not call a tool when it was asked to. Agents need that even to speak, so they can’t use it.",
+  "problem_effort": "This model does not support the effort that is set for it. Choose another one in Administration.",
   "agents_title": "Agents",
   "agent_page": "{name}’s page",
   "agent_named": "{from} is now called {to}",
@@ -1033,6 +1033,9 @@
   "list_up": "Move {model} up",
   "list_down": "Move {model} down",
   "list_out": "Remove {model}",
+  "list_effort": "Effort of {model}",
+  "list_effort_default": "Model default",
+  "list_effort_set": "The effort of {model} is now: {effort}",
   "list_moved": "{model} is now {place} of {count}",
   "list_removed": "{model} was removed",
   "list_added": "{model} was added",
@@ -1051,6 +1054,7 @@
   "why_no_model": "No such model",
   "why_no_tools": "Can’t call tools",
   "why_too_small": "Takes too little text",
+  "why_effort": "Effort not supported",
   "timeline_instead": "instead of {model} ({why})",
   "speak_start": "Speak",
   "speak_finish": "Finish",
@@ -1102,7 +1106,6 @@
   "contact_allow_ask": "Allow {account} to talk with {agent} in private? It counts from their next message on.",
   "contact_whisper": "Only {name} sees this",
   "contact_whispered": "Whispered",
-  "contact_is_stopped": "Stopped. It goes on when you or {name} say something.",
   "contact_was_stopped": "You stopped {name}",
   "contact_was_blocked": "You blocked {name}",
   "contact_waits": "Limit reached until {time}",
@@ -1244,5 +1247,14 @@
         "n=other": "{count} terminals end, with all that runs in them."
       }
     }
-  ]
+  ],
+  "reply": "Reply",
+  "reply_you": "You",
+  "reply_to": "In reply to {name}",
+  "reply_to_message": "In reply to a message",
+  "reply_original": "Go to the original message",
+  "reply_gone": "The original message was not found.",
+  "reply_remove": "Remove the reply",
+  "im_lost_original": "Not delivered on {platform}: the message it replies to is not there any more.",
+  "im_lost_needs": "Not delivered on {platform}: the reply it followed was not delivered."
 }

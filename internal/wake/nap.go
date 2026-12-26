@@ -132,5 +132,5 @@ func (w *wake) lastWords() (timeline.Summary, error) {
 	if err := w.items[last].Decode(&s); err != nil || s.Cut || len(s.Calls) > 0 {
 		return timeline.Summary{}, err
 	}
-	return timeline.Summary{Text: strings.TrimSpace(s.Text), Nap: true, TZ: w.zone, Provider: s.Provider, Model: s.Model, For: s.For}, nil
+	return timeline.Summary{Text: strings.TrimSpace(s.Text), Nap: true, TZ: w.zone, Provider: s.Provider, Model: s.Model, Effort: s.Effort, For: s.For}, nil
 }

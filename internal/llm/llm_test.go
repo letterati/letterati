@@ -378,6 +378,58 @@ func TestReasoningOfAnotherModelStaysHere(t *testing.T) {
 }
 
 // ChatGPT answers with an error to each of these.
+func TestTheEffortInEachFormat(t *testing.T) {
+	for name, wanted := range map[string]string{
+		llm.ProviderChatGPT:    `{"reasoning":{"effort":"max"}}`,
+		llm.ProviderOpenAI:     `{"reasoning":{"effort":"max"}}`,
+		llm.ProviderAnthropic:  `{"max_tokens":64000,"output_config":{"effort":"max"}}`,
+		llm.ProviderGemini:     `{"generationConfig":{"thinkingConfig":{"includeThoughts":true,"thinkingLevel":"MAX"}}}`,
+		llm.ProviderOpenRouter: `{"reasoning":{"effort":"max"}}`,
+		local:                  `{"reasoning_effort":"max"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, hi := answering(t, http.StatusOK, answers[name]...), llm.Request{Messages: []llm.Message{{Role: llm.RoleUser, Text: "Hi"}}}
+			if _, err := p.generate(t, name, hi); err != nil {
+				t.Fatal(err)
+			}
+			without := p.body
+			if _, err := p.ask(t, llm.Target{Provider: name, Model: "m-1", Effort: "max"}, hi); err != nil {
+				t.Fatal(err)
+			}
+			// Without one nothing is said of it.
+			for member, v := range without {
+				if asJSON(t, v) == asJSON(t, p.body[member]) {
+					delete(p.body, member)
+				}
+			}
+			want(t, "what it adds", p.body, wanted)
+		})
+	}
+}
+
+// Only where one was asked for can it be the reason, and then another may be taken.
+func TestAnEffortThatIsRefused(t *testing.T) {
+	for body, provider := range map[string]string{
+		`{"error":{"message":"Unsupported value: 'max' is not supported with the 'm-1' model.","param":"reasoning.effort","code":"unsupported_value"}}`: llm.ProviderOpenAI,
+		`{"error":{"type":"invalid_request_error","message":"This model does not support the effort parameter."}}`:                                      llm.ProviderAnthropic,
+		`{"error":{"code":400,"message":"Thinking level MAX is not supported for this model.","status":"INVALID_ARGUMENT"}}`:                            llm.ProviderGemini,
+		`{"error":{"code":400,"message":"Reasoning is mandatory for this endpoint and cannot be disabled."}}`:                                           llm.ProviderOpenRouter,
+		`{"error":"\"m-1\" does not support thinking"}`:                                                                                                 local,
+	} {
+		p := answering(t, http.StatusOK)
+		p.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, body)
+		})
+		for effort, kind := range map[string]llm.ErrorKind{"max": llm.KindEffort, "": llm.KindBadRequest} {
+			_, err := p.ask(t, llm.Target{Provider: provider, Model: "m-1", Effort: effort}, llm.Request{Messages: []llm.Message{{Role: llm.RoleUser, Text: "Hi"}}})
+			if e, ok := errors.AsType[*llm.Error](err); !ok || e.Kind != kind {
+				t.Errorf("%s with %q: %v", provider, effort, err)
+			}
+		}
+	}
+}
+
 func TestChatGPTGetsNothingItRefuses(t *testing.T) {
 	p := answering(t, http.StatusOK, answers[llm.ProviderChatGPT]...)
 	if _, err := p.generate(t, llm.ProviderChatGPT, conversation(llm.ProviderChatGPT)); err != nil {
@@ -519,23 +571,23 @@ func TestACancelledCallIsNoFailureOfTheProvider(t *testing.T) {
 
 func TestModels(t *testing.T) {
 	pages := map[string]string{ //nolint:gosec // page tokens, not credentials
-		"chatgpt /models": `{"models":[{"slug":"gpt-7","visibility":"list"},{"slug":"gpt-6.1-sol","visibility":"list"},{"slug":"inner","visibility":"hide"}]}`,
+		"chatgpt /models": `{"models":[{"slug":"gpt-7","visibility":"list","supported_reasoning_levels":[{"effort":"high","description":"d"},{"effort":"low"},{"effort":"ultra"}]},{"slug":"gpt-6.1-sol","visibility":"list"},{"slug":"inner","visibility":"hide"}]}`,
 		"openai /models": `{"data":[{"id":"gpt-5","created":1},{"id":"gpt-7","created":3},{"id":"gpt-6.1-sol","created":2},` +
 			`{"id":"gpt-7-realtime","created":4},{"id":"text-embedding-9","created":5}]}`,
-		"anthropic /models?limit=1000":             `{"data":[{"id":"claude-fable-6","display_name":"Claude Fable 6"}],"has_more":true,"last_id":"x"}`,
+		"anthropic /models?limit=1000":             `{"data":[{"id":"claude-fable-6","display_name":"Claude Fable 6","capabilities":{"effort":{"supported":true,"low":{"supported":true},"high":{"supported":true},"max":{"supported":false},"xhigh":null}}},{"id":"claude-small","capabilities":{"effort":{"supported":false,"low":{"supported":false}}}}],"has_more":true,"last_id":"x"}`,
 		"anthropic /models?after_id=x&limit=1000":  `{"data":[{"id":"claude-opus-5-6-20261101","display_name":"Claude Opus 5.6"}]}`,
 		"gemini /models?pageSize=1000":             `{"models":[{"name":"models/gemini-4","displayName":"Gemini 4","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"p"}`,
 		"gemini /models?pageSize=1000&pageToken=p": `{"models":[{"name":"models/gemini-3.8-flash","supportedGenerationMethods":["generateContent"]},{"name":"models/e","supportedGenerationMethods":["embedContent"]}]}`,
 		"openrouter /key":                          `{"data":{}}`,
-		"openrouter /models":                       `{"data":[{"id":"a/new","name":"A: New","supported_parameters":["tools"]},{"id":"a/eye","supported_parameters":["tools"],"architecture":{"input_modalities":["text","image"]}},{"id":"a/paint","supported_parameters":[]}]}`,
+		"openrouter /models":                       `{"data":[{"id":"a/new","name":"A: New","supported_parameters":["tools"],"reasoning":{"mandatory":false,"supported_efforts":["max","high","none"]}},{"id":"a/eye","supported_parameters":["tools"],"architecture":{"input_modalities":["text","image"]}},{"id":"a/any","supported_parameters":["tools"],"reasoning":{"supported_efforts":null}},{"id":"a/fixed","supported_parameters":["tools","reasoning"],"reasoning":{"mandatory":true}},{"id":"a/paint","supported_parameters":[]}]}`,
 	}
 	for provider, wanted := range map[string]string{
 		// With another address in place, OpenAI's names say nothing.
-		llm.ProviderOpenAI:     `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false,"Context":0},{"ID":"gpt-7","Name":"gpt-7","Blind":false,"Context":0},{"ID":"gpt-5","Name":"gpt-5","Blind":false,"Context":0}]`,
-		llm.ProviderChatGPT:    `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false,"Context":0},{"ID":"gpt-7","Name":"gpt-7","Blind":false,"Context":0}]`,
-		llm.ProviderAnthropic:  `[{"ID":"claude-opus-5-6-20261101","Name":"Claude Opus 5.6","Blind":false,"Context":0},{"ID":"claude-fable-6","Name":"Claude Fable 6","Blind":false,"Context":0}]`,
-		llm.ProviderGemini:     `[{"ID":"gemini-3.8-flash","Name":"gemini-3.8-flash","Blind":false,"Context":0},{"ID":"gemini-4","Name":"Gemini 4","Blind":false,"Context":0}]`,
-		llm.ProviderOpenRouter: `[{"ID":"a/new","Name":"A: New","Blind":true,"Context":0},{"ID":"a/eye","Name":"a/eye","Blind":false,"Context":0}]`,
+		llm.ProviderOpenAI:     `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false,"Context":0,"Efforts":["low","medium","high","xhigh","max"]},{"ID":"gpt-7","Name":"gpt-7","Blind":false,"Context":0,"Efforts":["low","medium","high","xhigh","max"]},{"ID":"gpt-5","Name":"gpt-5","Blind":false,"Context":0,"Efforts":["low","medium","high","xhigh","max"]}]`,
+		llm.ProviderChatGPT:    `[{"ID":"gpt-6.1-sol","Name":"gpt-6.1-sol","Blind":false,"Context":0,"Efforts":["none","low","medium","high"]},{"ID":"gpt-7","Name":"gpt-7","Blind":false,"Context":0,"Efforts":["low","high"]}]`,
+		llm.ProviderAnthropic:  `[{"ID":"claude-opus-5-6-20261101","Name":"Claude Opus 5.6","Blind":false,"Context":0,"Efforts":["low","medium","high","xhigh","max"]},{"ID":"claude-fable-6","Name":"Claude Fable 6","Blind":false,"Context":0,"Efforts":["low","high"]},{"ID":"claude-small","Name":"claude-small","Blind":false,"Context":0,"Efforts":[]}]`,
+		llm.ProviderGemini:     `[{"ID":"gemini-3.8-flash","Name":"gemini-3.8-flash","Blind":false,"Context":0,"Efforts":["low","medium","high"]},{"ID":"gemini-4","Name":"Gemini 4","Blind":false,"Context":0,"Efforts":["low","medium","high"]}]`,
+		llm.ProviderOpenRouter: `[{"ID":"a/new","Name":"A: New","Blind":true,"Context":0,"Efforts":["none","high","max"]},{"ID":"a/eye","Name":"a/eye","Blind":false,"Context":0,"Efforts":null},{"ID":"a/any","Name":"a/any","Blind":true,"Context":0,"Efforts":["none","low","medium","high"]},{"ID":"a/fixed","Name":"a/fixed","Blind":true,"Context":0,"Efforts":null}]`,
 	} {
 		t.Run(provider, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

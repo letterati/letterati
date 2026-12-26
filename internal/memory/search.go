@@ -47,6 +47,9 @@ type Search struct {
 	Zone            string
 	// Only is the member of whose conversation alone it is; Nil for all there are.
 	Only uuid.UUID
+	// Here is the conversation the agent is in: only the messages of that one have their
+	// numbers with them.
+	Here uuid.UUID
 }
 
 // Found is what a search found.
@@ -70,6 +73,9 @@ type Past struct {
 	Kind string
 	At   time.Time
 	Text string
+	// Number is that of a message in the conversation the agent is in, by which it can
+	// reply to it; 0 for all else.
+	Number int64
 	// Files are what came along with it, and Named those that were not fetched.
 	Files []events.File
 	Named []events.NamedFile
@@ -163,6 +169,9 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 		}
 		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Named, &e.Named), json.Unmarshal(r.ForwardedFrom, &e.ForwardedFrom)); err != nil {
 			return Result{}, fmt.Errorf("read what was found: %w", err)
+		}
+		if r.ConversationID == s.Here {
+			e.Number = r.Number
 		}
 		if r.Author != nil {
 			e.By = *r.Author

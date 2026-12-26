@@ -32,6 +32,9 @@ func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store { return &Store
 // UserRequest is the request id of what the user said, before the page's own.
 const UserRequest = "user:"
 
+// NudgeRequest is the same of a nudge.
+const NudgeRequest = "nudge:"
+
 // late is how old something said elsewhere has to be for its own time to count.
 // Before that it is said now: other clocks are not this one, and some only know
 // seconds.
@@ -53,6 +56,9 @@ type Said struct {
 	Files []uuid.UUID
 	// Quote is the line of a file that it is about, if it is about one.
 	Quote *events.Quote
+	// ReplyTo is the message that it is a reply to, if it is one. In a room it is then for
+	// whoever said that, besides those it names.
+	ReplyTo *ReplyTo
 
 	// Via is the messaging platform it was said on; nil for the web. Request then
 	// stands for ID, and At is when it was said there, which may be long ago.
@@ -75,8 +81,8 @@ func (m *Said) clean() error {
 }
 
 // Say records what the user says, in a main conversation or in a room, and
-// delivers it. A room that was stopped or put away goes on with it, and one
-// that failed tries again. In a private chat it is a whisper to the agent, and
+// delivers it. A room that was put away is back with it, and one that failed
+// tries again. In a private chat it is a whisper to the agent, and
 // ErrNobody when the external person may not talk with it.
 func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if err := m.clean(); err != nil {
@@ -116,13 +122,20 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = append(w.to, member)
 		}
 	}
-	if len(named) == 0 {
-		w.all = m.All
-		if one := p.recipient(); one != nil && !m.All {
+	reply, err := p.replied(ctx, tx, m.ReplyTo, w.by)
+	if err != nil {
+		return err
+	}
+	w.all = m.All && len(named) == 0
+	if one := p.answers(reply, w.by); one != uuid.Nil && !w.all && !slices.Contains(w.to, one) {
+		w.to = append(w.to, one)
+	}
+	if len(named) == 0 && len(w.to) == 0 && !w.all {
+		if one := p.recipient(); one != nil {
 			w.to = []uuid.UUID{one.ID}
 		}
 	}
-	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.private}
+	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.private}
 	// Whom it is for is a matter only where there are several.
 	if len(p.others()) > 1 || len(named) > 0 {
 		msg.To, msg.All = w.to, w.all
@@ -170,30 +183,28 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if _, err := q.MarkRead(ctx, dbq.MarkReadParams{EventID: w.event, ConversationID: &p.ID}); err != nil {
 		return err
 	}
-	if err := p.tell(ctx, tx, w); err != nil || p.StoppedAt == nil {
-		return err
-	}
-	return events.Resume(ctx, tx, p.ID, now)
+	return p.tell(ctx, tx, w)
 }
 
-// change does something about a room, which a private chat is not.
+// change does something about a room, which a private chat and a main conversation
+// are not.
 func (s *Store) change(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
 	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
-		if p.private {
+		if p.private || p.main {
 			return ErrNobody
 		}
 		return fn(tx, p, now)
 	})
 }
 
-// within does something about a room or a private chat.
+// within does something about any conversation.
 func (s *Store) within(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		p, err := enter(ctx, tx, room)
 		if err != nil {
 			return err
 		}
-		if p.main || p.user() == uuid.Nil {
+		if p.user() == uuid.Nil {
 			return ErrNobody
 		}
 		return fn(tx, p, s.clock.Now())
@@ -411,16 +422,15 @@ func (p place) here(who uuid.UUID) *dbq.MembersOfRow {
 
 // Nudge asks an agent or a coding agent in a room to look now at what it has not
 // seen, without saying anything. id is the page's own for it, and it counts once.
-// Nobody else is told. It is as good as a word of the user's: a room that was
-// stopped goes on, and agents are as quick again as at first. But it brings no
-// archived room back, which ErrNobody means as well as that the one is not there or
-// is away.
+// Nobody else is told. It is as good as a word of the user's: agents are as quick
+// again as at first. But it brings no archived room back, which ErrNobody means as
+// well as that the one is not there or is away.
 //
 // While it has yet to see one, another adds nothing but that it tries again, if
-// something was in its way. In a stopped room it was not going to see the first.
+// something was in its way.
 func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) error {
 	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
-		q, request := dbq.New(tx), "nudge:"+id.String()
+		q, request := dbq.New(tx), NudgeRequest+id.String()
 		if known, err := q.HasEvent(ctx, request); err != nil || known {
 			return err
 		}
@@ -433,17 +443,15 @@ func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) e
 				return err
 			}
 		}
-		if p.StoppedAt == nil {
-			nudged, err := q.IsNudged(ctx, one.ID)
-			if err != nil {
-				return err
-			}
-			if nudged && one.Kind == kindAgent {
-				return q.BringWake(ctx, dbq.BringWakeParams{MemberID: one.ID, DueAt: now, Now: now})
-			}
-			if nudged {
-				return nil
-			}
+		nudged, err := q.IsNudged(ctx, one.ID)
+		if err != nil {
+			return err
+		}
+		if nudged && one.Kind == kindAgent {
+			return q.BringWake(ctx, dbq.BringWakeParams{MemberID: one.ID, DueAt: now, Now: now})
+		}
+		if nudged {
+			return nil
 		}
 		event, _, err := events.Record(ctx, tx, events.New{
 			RequestID: request, Kind: events.KindNudge, Conversation: p.ID, Author: p.user(),
@@ -452,18 +460,10 @@ func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) e
 		if err != nil {
 			return err
 		}
-		if err := q.Reopen(ctx, p.ID); err != nil {
-			return fmt.Errorf("open room %s again: %w", p.ID, err)
-		}
 		if one.Kind == kindCoding {
-			err = events.Hold(ctx, tx, event, one.ID)
-		} else {
-			err = events.Wake(ctx, tx, event, one.ID, now, now)
+			return events.Hold(ctx, tx, event, one.ID)
 		}
-		if err != nil || p.StoppedAt == nil {
-			return err
-		}
-		return events.Resume(ctx, tx, p.ID, now)
+		return events.Wake(ctx, tx, event, one.ID, now, now)
 	})
 }
 
@@ -483,57 +483,61 @@ func (s *Store) Rename(ctx context.Context, room uuid.UUID, topic string) error 
 	})
 }
 
-// Stop ends whatever goes on in a room. Nobody wakes there until the user
-// says something again, and what they have not seen waits until then.
-func (s *Store) Stop(ctx context.Context, room uuid.UUID) error {
-	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
-		if p.StoppedAt != nil {
-			return nil
+// Stop ends whatever goes on just now in a conversation: a room, a private chat or a
+// main one. What the user has said and nobody there has seen yet still wakes whom it
+// is for, as do reminders and the ends of commands. All else that they have not seen
+// they see with whatever wakes them next. Where nothing goes on, nothing is stopped
+// and nobody is told. ErrNobody means that it is a main conversation whose
+// agent wakes for nothing else than to say goodbye, or not at all.
+func (s *Store) Stop(ctx context.Context, conversation uuid.UUID) error {
+	return s.within(ctx, conversation, func(tx pgx.Tx, p place, now time.Time) error {
+		if p.main && slices.ContainsFunc(p.others(), func(m *dbq.MembersOfRow) bool { return away(*m) }) {
+			return ErrNobody
 		}
-		if _, err := p.quiet(ctx, tx, now); err != nil {
+		if n, err := p.quiet(ctx, tx, false, now); err != nil || n == 0 {
 			return err
 		}
 		return p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: p.private}, p.user(), uuid.Nil, now)
 	})
 }
 
-// quiet stops a room, and returns how many were to wake there, or had
-// something under way. Those that are awake are among them: a wake is written
-// down until it is over.
-func (p place) quiet(ctx context.Context, tx pgx.Tx, now time.Time) (int64, error) {
+// quiet stops everybody in a conversation, and returns 0 when nobody had anything
+// under way, nor was to wake for what does not wake them any more. With everything
+// that is all there is, and otherwise as Stop says.
+func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, now time.Time) (int64, error) {
 	q := dbq.New(tx)
-	if err := q.SetStopped(ctx, dbq.SetStoppedParams{ID: p.ID, Now: now}); err != nil {
-		return 0, err
-	}
-	if err := q.ClearProblemsOf(ctx, p.ID); err != nil {
-		return 0, err
-	}
-	going, err := q.DropWakesOf(ctx, p.ID)
-	if err != nil {
-		return 0, err
-	}
-	if c := p.coding(); c != nil {
+	var going int64
+	c := p.coding()
+	if c != nil {
 		// Its host ends what it does (internal/codingagent). What it asked is
 		// not asked any more from here on. A process that is about to start is
-		// waited for, or is told not to.
+		// waited for, or is told not to. The host holds the row whenever it takes
+		// something that was said, so this comes before that.
 		if err := q.LockCodingAgent(ctx, c.Who); err != nil {
 			return 0, err
 		}
-		n, err := q.StopCoding(ctx, dbq.StopCodingParams{ID: c.Who, Now: now})
-		if err != nil {
+	}
+	unseen, err := q.ShelveDeliveriesIn(ctx, dbq.ShelveDeliveriesInParams{ConversationID: p.ID, Everything: everything})
+	if err != nil {
+		return 0, err
+	}
+	if c != nil {
+		if going, err = q.StopCoding(ctx, dbq.StopCodingParams{ID: c.Who, Now: now}); err != nil {
 			return 0, fmt.Errorf("stop coding agent %s: %w", c.Who, err)
 		}
 		if err := q.WithdrawRequests(ctx, dbq.WithdrawRequestsParams{CodingAgentID: c.Who, Now: now}); err != nil {
 			return 0, err
 		}
-		// What it was to hear does not start it when the room goes on: it hears
-		// that with the next thing that is for it.
-		if _, err := q.ShelveDeliveries(ctx, dbq.ShelveDeliveriesParams{MemberID: c.ID}); err != nil {
-			return 0, err
-		}
-		going += n
 	}
-	return going, nil
+	seen, err := q.HandleSeenIn(ctx, p.ID)
+	if err != nil {
+		return 0, err
+	}
+	dropped, err := q.DropWakesOf(ctx, p.ID)
+	if err != nil {
+		return 0, err
+	}
+	return going + unseen + seen + dropped, q.ClearProblemsOf(ctx, p.ID)
 }
 
 // Archive stops a room and takes it off the list. It is said that it was
@@ -543,7 +547,7 @@ func (s *Store) Archive(ctx context.Context, room uuid.UUID) error {
 		if p.ArchivedAt != nil {
 			return nil
 		}
-		n, err := p.quiet(ctx, tx, now)
+		n, err := p.quiet(ctx, tx, true, now)
 		if err != nil {
 			return err
 		}
@@ -567,10 +571,9 @@ type Room struct {
 	Recipient uuid.UUID
 	// Unseen is how many messages of others each of them has not seen, where there
 	// are any.
-	Unseen  map[uuid.UUID]int
-	Stopped bool
-	Unread  int
-	LastAt  time.Time
+	Unseen map[uuid.UUID]int
+	Unread int
+	LastAt time.Time
 	// NextAt is when somebody wakes there next, or since when somebody is to:
 	// zero when nobody is.
 	NextAt time.Time
@@ -596,7 +599,7 @@ func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
 	for i, r := range rows {
 		ids[i] = r.Conversation.ID
 		out[i] = Room{
-			ID: r.Conversation.ID, Topic: r.Conversation.Topic, Stopped: r.Conversation.StoppedAt != nil,
+			ID: r.Conversation.ID, Topic: r.Conversation.Topic,
 			Unread: int(r.Unread), LastAt: r.LastAt, NextAt: r.NextAt,
 		}
 	}
