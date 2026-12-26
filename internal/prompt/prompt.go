@@ -48,6 +48,13 @@ var functions = template.FuncMap{
 	"maxOpen":        func() int { return rooms.MaxOpen },
 	"maxPending":     func() int { return reminders.MaxPending },
 	"maxReminder":    func() int { return reminders.MaxText },
+	"defaults":       func() []events.Default { return events.Defaults },
+	"maxQuiet":       func() int { return int(rooms.MaxQuiet / time.Second) },
+	"minNap":         func() int { return rooms.MinNap },
+	"maxNap":         func() int { return rooms.MaxNap },
+	"maxStill":       func() int { return rooms.MaxStill },
+	"maxAwaited":     func() int { return rooms.MaxAwaited },
+	"maxAwaitText":   func() int { return rooms.MaxAwaitText },
 	"maxYears":       func() int { return reminders.MaxYears },
 	"duration":       lengthOf,
 	"maxName":        func() int { return rooms.MaxName },
@@ -158,8 +165,10 @@ type Voice struct {
 	Searchers []string
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one into a room it opens.
-	Beside string
-	Coders bool
+	// KnowsCoding that it can, or is in a room with one.
+	Beside      string
+	Coders      bool
+	KnowsCoding bool
 	// Names are what everybody is called, by their id as a person and as a
 	// member of the conversation.
 	Names map[uuid.UUID]string
@@ -229,6 +238,7 @@ type words struct {
 	// also when the agent was paused or the user had said goodbye to it, and Away is
 	// how long ago that was. Met is what came to an end with a goodbye.
 	Due         events.Reminder
+	Await       events.Await // what it waited for has come
 	Zone, There string
 	Away        time.Duration
 	Met         events.Met
@@ -287,6 +297,9 @@ func (w words) Re(r *events.Reply, by string) words {
 // In is how long it is until the reminder comes, and Late how late it did.
 func (w words) In() time.Duration   { return w.Reminder.One.Due.Sub(w.Reminder.Now) }
 func (w words) Late() time.Duration { return time.Duration(w.Due.LateMS) * time.Millisecond }
+
+// Still is for how long nobody else had said anything where the agent waited for that.
+func (w words) Still() time.Duration { return time.Duration(w.Await.QuietMS) * time.Millisecond }
 
 // At speaks of how one Space stands.
 func (w words) At(name string, state space.State) words {
@@ -576,6 +589,13 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			w.There = v.Time(e.At, w.Due.Zone)
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("reminder_due", w)}, nil
+	}
+	if e.Kind == events.KindAwait {
+		if err := e.Decode(&w.Await); err != nil {
+			return llm.Message{}, err
+		}
+		w.Zone = e.TZ
+		return llm.Message{Role: llm.RoleUser, Text: v.write("await_due", w)}, nil
 	}
 	if e.Kind == events.KindProgram {
 		if err := e.Decode(&w.Program); err != nil {

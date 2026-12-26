@@ -176,6 +176,8 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 	sleep, napErr := r.callNaps(ctx)
 	next, remindErr := r.callReminders(ctx)
 	sleep = min(sleep, next)
+	next, awaitErr := r.callAwaits(ctx)
+	sleep = min(sleep, next)
 	next, goodbyeErr := r.callGoodbyes(ctx)
 	sleep = min(sleep, next)
 	rows, err := dbq.New(r.Pool).ListWakes(ctx)
@@ -209,7 +211,7 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 			r.Bell.Ring()
 		})
 	}
-	return sleep, errors.Join(napErr, remindErr, goodbyeErr, err)
+	return sleep, errors.Join(napErr, remindErr, awaitErr, goodbyeErr, err)
 }
 
 // How long after a wake that failed the next one comes: it doubles.

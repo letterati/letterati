@@ -2,13 +2,16 @@ package rpcapi
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/reminders"
+	"github.com/letterati/letterati/internal/rooms"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
@@ -30,6 +33,51 @@ func (s *reminderService) ListReminders(ctx context.Context, req *connect.Reques
 		}
 	}
 	return connect.NewResponse(res), nil
+}
+
+func (s *reminderService) GetWakeRules(ctx context.Context, req *connect.Request[letterativ1.GetWakeRulesRequest]) (*connect.Response[letterativ1.GetWakeRulesResponse], error) {
+	agent, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	rules, err := rooms.RulesOf(ctx, s.Pool, agent)
+	if errors.Is(err, rooms.ErrNobody) {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.GetWakeRulesResponse{NapMinutes: int32(rules.Nap)} //nolint:gosec // rooms.MaxNap at the most
+	for _, r := range rules.Own {
+		res.Own = append(res.Own, wakeRule(r))
+	}
+	return connect.NewResponse(res), nil
+}
+
+func wakeRule(r rooms.Rule) *letterativ1.WakeRule {
+	out := &letterativ1.WakeRule{
+		Event: wakeEvents[r.On], Place: wakePlaces[r.Place], Topic: r.Topic, Private: r.Private,
+		Waking: wakings[r.How], QuietSeconds: int32(r.Quiet / time.Second), //nolint:gosec // rooms.MaxQuiet at the most
+	}
+	if r.Conversation != uuid.Nil {
+		out.ConversationId = r.Conversation.String()
+	}
+	return out
+}
+
+var wakeEvents = map[string]letterativ1.WakeEvent{
+	events.OnMessage: letterativ1.WakeEvent_WAKE_EVENT_MESSAGE, events.OnOutside: letterativ1.WakeEvent_WAKE_EVENT_OUTSIDE,
+	events.OnCoding: letterativ1.WakeEvent_WAKE_EVENT_CODING_AGENT, events.OnNudge: letterativ1.WakeEvent_WAKE_EVENT_NUDGE,
+	events.OnReminder: letterativ1.WakeEvent_WAKE_EVENT_REMINDER, events.OnCommand: letterativ1.WakeEvent_WAKE_EVENT_COMMAND,
+	events.OnProgram: letterativ1.WakeEvent_WAKE_EVENT_PROGRAM, events.OnPass: letterativ1.WakeEvent_WAKE_EVENT_PASS_ON, events.OnAwait: letterativ1.WakeEvent_WAKE_EVENT_AWAIT,
+}
+
+var wakePlaces = map[string]letterativ1.WakePlace{
+	rooms.InMain: letterativ1.WakePlace_WAKE_PLACE_MAIN, rooms.InRooms: letterativ1.WakePlace_WAKE_PLACE_ROOMS, rooms.InPrivate: letterativ1.WakePlace_WAKE_PLACE_PRIVATE,
+}
+
+var wakings = map[string]letterativ1.Waking{
+	events.WakeNow: letterativ1.Waking_WAKING_NOW, events.WakeQuiet: letterativ1.Waking_WAKING_QUIET, events.WakeNever: letterativ1.Waking_WAKING_NEVER,
 }
 
 var repeats = map[string]letterativ1.Repeat{

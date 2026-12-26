@@ -268,6 +268,7 @@ func (s *service) ListProcesses(_ context.Context, req *connect.Request[spacev1.
 func (s *service) prune() {
 	s.pruneGiven()
 	s.pruneEvents()
+	s.pruneTerminals()
 	dirs, err := os.ReadDir(s.l.processes())
 	if err != nil {
 		s.log.Error("list processes", "err", err)

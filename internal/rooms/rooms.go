@@ -326,12 +326,26 @@ type words struct {
 // to everybody is for all, one after another, and each time another one begins. The
 // others see it with the next thing that is for them.
 //
-// An agent wakes for it, and the later, the more was said without the user. A
-// coding agent has no wakes: it is given what is for it as soon as it can take
+// An agent wakes for it by its own rules (waking), and the later, the more was said
+// without the user, whatever they say. A coding agent has no wakes: it is given what is for it as soon as it can take
 // it, together with the rest (internal/codingagent).
 func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 	there, wait := p.agents(), time.Duration(0)
+	q := dbq.New(tx)
+	if err := q.PutOffAwaits(ctx, dbq.PutOffAwaitsParams{ConversationID: p.ID, By: w.by, Now: w.at}); err != nil {
+		return fmt.Errorf("put off who waits for quiet: %w", err)
+	}
+	// What agents say to each other wakes them by no rule of theirs.
+	how := func(uuid.UUID) events.Waking { return events.Waking{How: events.WakeNow} }
 	var err error
+	if c := p.coding(); w.byUser {
+		how, err = p.waking(ctx, tx, events.OnMessage)
+	} else if c != nil && c.ID == w.by {
+		how, err = p.waking(ctx, tx, events.OnCoding)
+	}
+	if err != nil {
+		return err
+	}
 	if w.all {
 		there, err = p.turned(ctx, tx, there, w.event)
 	} else if !w.byUser && len(w.to) > 0 {
@@ -344,7 +358,7 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 		if !w.all && !slices.Contains(w.to, c.ID) {
 			err = events.Deliver(ctx, tx, w.event, c.ID)
 		} else if err = events.Hold(ctx, tx, w.event, c.ID); err == nil {
-			err = dbq.New(tx).ClearCodingProblem(ctx, c.Who) // it tries again
+			err = q.ClearCodingProblem(ctx, c.Who) // it tries again
 		}
 		if err != nil {
 			return err
@@ -355,10 +369,8 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 		switch {
 		case member == w.by:
 			continue
-		case w.byUser && meant:
-			err = events.WakeWhenQuiet(ctx, tx, w.event, member, w.at, i)
 		case meant:
-			err = events.Wake(ctx, tx, w.event, member, w.at, w.at.Add(wait+time.Duration(i)*time.Millisecond))
+			err = events.Bring(ctx, tx, w.event, member, how(member), w.at, w.at.Add(wait), i)
 		default:
 			err = events.Deliver(ctx, tx, w.event, member)
 		}
@@ -461,7 +473,7 @@ func Back(ctx context.Context, tx pgx.Tx, agent uuid.UUID, kind string, payload 
 	if err != nil {
 		return err
 	}
-	return events.Wake(ctx, tx, id, self, now, now)
+	return events.Wake(ctx, tx, id, self, now)
 }
 
 // Goodbye has the user say goodbye to an agent in its main conversation, with some
@@ -498,7 +510,7 @@ func Goodbye(ctx context.Context, tx pgx.Tx, agent uuid.UUID, text, tz string, n
 	if err != nil {
 		return err
 	}
-	return events.Wake(ctx, tx, id, self, now, now)
+	return events.Wake(ctx, tx, id, self, now)
 }
 
 // Part has an agent that the user has said goodbye to leave its rooms, and writes
@@ -528,7 +540,7 @@ func Part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, ended events.Ended, n
 		} else {
 			ended.Archived = append(ended.Archived, p.Topic)
 			if _, err = p.quiet(ctx, tx, true, now); err == nil {
-				err = q.SetArchived(ctx, dbq.SetArchivedParams{ID: p.ID, Now: now})
+				err = archive(ctx, tx, p.ID, now)
 			}
 		}
 		if err != nil {
@@ -566,15 +578,19 @@ func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any
 			return err
 		}
 	}
-	return events.Wake(ctx, tx, id, brought, now, now.Add(wait))
+	return events.Wake(ctx, tx, id, brought, now.Add(wait))
 }
 
 // Ended tells an agent how a command ended that it started as a member: there, or
 // in its main conversation when it is not there any more or the room is archived,
-// where nobody looks into it. It wakes at once, since no other agent makes it wait.
-// Quiet, it is no reason to wake.
+// where nobody looks into it. No other agent makes it wait. Quiet, it is no reason to
+// wake.
 func Ended(ctx context.Context, tx pgx.Tx, member uuid.UUID, c events.Command, quiet bool, at, now time.Time) error {
-	return alone(ctx, tx, member, quiet, now, func(agent uuid.UUID, room string) events.New {
+	on := events.OnCommand
+	if quiet {
+		on = ""
+	}
+	return alone(ctx, tx, member, on, now, func(agent uuid.UUID, room string) events.New {
 		c.Room = room
 		return events.New{RequestID: fmt.Sprintf("command:%s:%s", agent, c.ID), Kind: events.KindCommand, Payload: c, At: at}
 	})
@@ -583,7 +599,7 @@ func Ended(ctx context.Context, tx pgx.Tx, member uuid.UUID, c events.Command, q
 // Reminded tells an agent of a reminder it set as a member that was due at a
 // time, as Ended does of a command.
 func Reminded(ctx context.Context, tx pgx.Tx, member uuid.UUID, r events.Reminder, at, now time.Time) error {
-	return alone(ctx, tx, member, false, now, func(agent uuid.UUID, room string) events.New {
+	return alone(ctx, tx, member, events.OnReminder, now, func(agent uuid.UUID, room string) events.New {
 		r.Room = room
 		return events.New{RequestID: fmt.Sprintf("reminder:%s:%d:%d", agent, r.Number, at.UnixMicro()), Kind: events.KindReminder, Payload: r, At: at}
 	})
@@ -592,7 +608,7 @@ func Reminded(ctx context.Context, tx pgx.Tx, member uuid.UUID, r events.Reminde
 // FromProgram tells an agent what a program said that it started as a member, as
 // Reminded does of a reminder.
 func FromProgram(ctx context.Context, tx pgx.Tx, member uuid.UUID, request string, p events.Program, at, now time.Time) error {
-	return alone(ctx, tx, member, false, now, func(_ uuid.UUID, room string) events.New {
+	return alone(ctx, tx, member, events.OnProgram, now, func(_ uuid.UUID, room string) events.New {
 		p.Room = room
 		return events.New{RequestID: request, Kind: events.KindProgram, Payload: p, At: at}
 	})
@@ -631,13 +647,14 @@ func note(ctx context.Context, tx pgx.Tx, agent uuid.UUID, n events.New) error {
 	if err != nil {
 		return fmt.Errorf("the main conversation of agent %s: %w", agent, err)
 	}
-	return alone(ctx, tx, member, true, n.At, func(uuid.UUID, string) events.New { return n })
+	return alone(ctx, tx, member, "", n.At, func(uuid.UUID, string) events.New { return n })
 }
 
 // alone tells one agent alone of something that came of what it did as a
-// member. what is given the agent and, when it is told in its main conversation
-// instead, what the room is called.
-func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, quiet bool, now time.Time, what func(agent uuid.UUID, room string) events.New) error {
+// member, which wakes it by its rule for on; without one it is no reason to wake. what
+// is given the agent and, when it is told in its main conversation instead, what the
+// room is called.
+func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, on string, now time.Time, what func(agent uuid.UUID, room string) events.New) error {
 	q := dbq.New(tx)
 	was, err := q.GetAgentOfMember(ctx, member)
 	if err != nil {
@@ -655,12 +672,14 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, quiet bool, now tim
 		}
 		member = p.of(was.Person.ID)
 	}
-	if p.private && !quiet {
+	if p.private && on != "" {
 		here, err := PrivateHere(ctx, tx, p.ID)
 		if err != nil {
 			return err
 		}
-		quiet = here.Access == Blocked // there is nobody to do it for
+		if here.Access == Blocked {
+			on = "" // there is nobody to do it for
+		}
 	}
 	n := what(was.Person.ID, room)
 	n.Conversation, n.Author = p.ID, member
@@ -671,10 +690,14 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, quiet bool, now tim
 	switch {
 	case err != nil || !fresh:
 		return err
-	case quiet:
+	case on == "":
 		return events.Deliver(ctx, tx, id, member)
 	}
-	return events.Wake(ctx, tx, id, member, now, now)
+	how, err := p.waking(ctx, tx, on)
+	if err != nil {
+		return err
+	}
+	return events.Bring(ctx, tx, id, member, how(member), now, now, 0)
 }
 
 // bring makes somebody a member, or one again.
@@ -705,6 +728,10 @@ func (p *place) part(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.
 	if err := q.DropWake(ctx, member); err != nil {
 		return err
 	}
+	who := p.members[slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == member })].Who
+	if err := q.EndAwaitsIn(ctx, dbq.EndAwaitsInParams{ConversationID: p.ID, AgentID: &who}); err != nil {
+		return err
+	}
 	for i := range p.members {
 		if p.members[i].ID == member {
 			p.members[i].Present = false
@@ -714,9 +741,8 @@ func (p *place) part(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.
 }
 
 // Rest ends a member's wake. When something came that it has not seen and has
-// to wake for, it wakes again: for the user as soon as they are quiet, and for
-// what agents said no earlier than for anything else they say. What somebody from outside said
-// waits until the agent may turn to it.
+// to wake for, it wakes again when it is to wake for that. What somebody from outside
+// said waits until the agent may turn to it.
 func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error {
 	q := dbq.New(tx)
 	if err := q.LockInstallation(ctx); err != nil {
@@ -731,28 +757,21 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error
 	}
 	var due time.Time
 	for _, r := range reasons {
-		if r.ByUser || r.ConversationID == nil || r.Kind == events.KindCommand || r.Kind == events.KindReminder || r.Kind == events.KindProgram {
-			return nil // it has a time of its own already
-		}
+		at := r.DueAt
 		if r.ByExternal {
 			free, err := WakesOf(ctx, tx, *r.ConversationID, now)
-			if err != nil || free.Next.IsZero() {
-				return err // the same
+			if err != nil {
+				return err
 			}
-			if due.IsZero() || free.Next.Before(due) {
-				due = free.Next
+			if !free.Next.IsZero() {
+				at = free.Next
 			}
-			continue
 		}
-		wait, err := slowness(ctx, tx, *r.ConversationID, r.ID)
-		if err != nil {
-			return err
-		}
-		if at := r.OccurredAt.Add(wait); due.IsZero() || at.Before(due) {
+		if due.IsZero() || at.Before(due) {
 			due = at
 		}
 	}
-	return q.DelayWake(ctx, dbq.DelayWakeParams{MemberID: member, DueAt: due, Now: reasons[0].OccurredAt})
+	return q.DelayWake(ctx, dbq.DelayWakeParams{MemberID: member, DueAt: due})
 }
 
 // Standing is how a member stands in its conversation.

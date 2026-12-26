@@ -5,6 +5,7 @@ import { useState } from "react"
 import { personOf } from "@/lib/coding"
 import { locale } from "@/lib/look"
 import { api, refreshArchived } from "@/lib/rooms"
+import { countAlive } from "@/lib/terminals"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
@@ -12,13 +13,13 @@ import { Button } from "@/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/ui/dialog"
 
 /** What ends for good when a room is archived, in words. */
-function ending({ codingAgent, underWay }: Room) {
-  if (!underWay) return []
-  const { turns, subagents, backgroundCommands: commands } = underWay
+function ending({ codingAgent, underWay }: Room, terminals: number) {
+  const { turns = 0, subagents = 0, backgroundCommands: commands = 0 } = underWay ?? {}
   return [
     turns > 0 && m.archive_ends_turn({ name: codingAgent ? personOf(codingAgent).name : "" }),
     subagents > 0 && m.archive_ends_subagents({ count: subagents }),
     commands > 0 && m.archive_ends_commands({ count: commands }),
+    terminals > 0 && m.archive_ends_terminals({ count: terminals }),
   ].filter((words) => words !== false)
 }
 
@@ -27,6 +28,7 @@ function ending({ codingAgent, underWay }: Room) {
 export function useArchive(room: Room) {
   const router = useRouter()
   const [asked, setAsked] = useState(false)
+  const [terminals, setTerminals] = useState(0)
   // The row or the pane this is pressed in may be gone before the core has answered, so
   // what comes after is a part of it.
   const act = useMutation({
@@ -37,15 +39,23 @@ export function useArchive(room: Room) {
     },
     onSuccess: () => setAsked(false),
   })
-  const ends = ending(room)
+  // Which terminals still run only the machine knows, so it is asked when it matters.
+  const look = useMutation({
+    mutationFn: () => (room.codingAgent ? countAlive(room.id) : Promise.resolve(0)),
+    onSuccess(count) {
+      setTerminals(count)
+      if (ending(room, count).length > 0) setAsked(true)
+      else act.mutate()
+    },
+  })
+  const ends = ending(room, terminals)
   const list = new Intl.ListFormat(locale.get(), { type: "conjunction" })
   return {
     archive() {
-      if (ends.length > 0) setAsked(true)
-      else act.mutate()
+      if (!look.isPending && !act.isPending) look.mutate()
     },
-    pending: act.isPending,
-    failed: !!act.error && !asked,
+    pending: look.isPending || act.isPending,
+    failed: !!(look.error || act.error) && !asked,
     dialog: (
       <Dialog open={asked} onOpenChange={setAsked}>
         <DialogContent showCloseButton={false}>

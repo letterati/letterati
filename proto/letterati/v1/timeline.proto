@@ -163,6 +163,8 @@ enum Occasion {
   OCCASION_NUDGE = 16;
   // A program in a Space told it something.
   OCCASION_PROGRAM = 17;
+  // What it waited for in a room has come.
+  OCCASION_AWAIT = 18;
 }
 
 message TimelineHeard {

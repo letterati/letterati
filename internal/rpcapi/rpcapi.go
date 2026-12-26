@@ -93,6 +93,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewRoomServiceHandler(&roomService{o}, with))
 	mux.Handle(letterativ1connect.NewSpaceServiceHandler(&spaceService{o}, with))
 	mux.Handle(letterativ1connect.NewSystemServiceHandler(&system{o}, with))
+	mux.Handle(letterativ1connect.NewTerminalServiceHandler(&terminalService{o}, with))
 	mux.Handle(letterativ1connect.NewWorkplaceServiceHandler(&workplaceService{o}, with))
 	mux.Handle(letterativ1connect.NewTimelineServiceHandler(&timelineService{o}, with))
 	return http.StripPrefix(Prefix, &guard{Options: o, next: mux, errors: connect.NewErrorWriter()})

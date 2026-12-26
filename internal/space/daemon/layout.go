@@ -2,14 +2,15 @@
 // logs in as, and does what the core asks over a unix socket. The core may be
 // away for days: what runs goes on, and the core finds it again by its id.
 //
-// Six commands share the binary. start replaces a daemon of another
+// Seven commands share the binary. start replaces a daemon of another
 // version and returns once the new one answers; serve is the daemon itself;
 // join connects its input and output to the daemon's socket; supervise watches
-// one command; mcp gives a program that a command started the tools the core
-// has for it; and under the name letterati it is what the agents' own programs
-// call (command.go). Each command has its own supervisor, which
-// writes what happens to files, so commands outlive the daemon: a new daemon
-// finds them by reading those files. Those files are therefore what two
+// one command; terminal holds one of the user's terminals (terminal.go); mcp
+// gives a program that a command started the tools the core has for it; and
+// under the name letterati it is what the agents' own programs call
+// (command.go). Each command has its own supervisor, which writes what happens
+// to files, so commands outlive the daemon: a new daemon finds them by reading
+// those files. Those files are therefore what two
 // versions share: an old supervisor writes what a new daemon reads, and an
 // old daemon is told to stop by a new one, so what the files hold can be
 // added to, not changed.
@@ -61,6 +62,7 @@ func (l layout) command() string { return filepath.Join(l.bin(), Command) }
 
 func (l layout) run() string          { return filepath.Join(l.root, "run") }
 func (l layout) processes() string    { return filepath.Join(l.root, "processes") }
+func (l layout) terminals() string    { return filepath.Join(l.root, "terminals") }
 func (l layout) socket() string       { return filepath.Join(l.run(), "daemon.sock") }
 func (l layout) log() string          { return filepath.Join(l.run(), "daemon.log") }
 func (l layout) startLock() string    { return filepath.Join(l.run(), "start.lock") }
@@ -73,7 +75,7 @@ func (l layout) daemonRecord() string { return filepath.Join(l.run(), "daemon.js
 func (l layout) spaceIDFile() string { return filepath.Join(l.root, "space-id") }
 
 func (l layout) make() error {
-	for _, dir := range []string{l.root, l.bin(), l.run(), l.processes(), l.given(), l.events()} {
+	for _, dir := range []string{l.root, l.bin(), l.run(), l.processes(), l.given(), l.events(), l.terminals()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}

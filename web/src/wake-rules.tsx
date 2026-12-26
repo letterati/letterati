@@ -1,0 +1,77 @@
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
+import { WakeEvent, WakePlace, type WakeRule, Waking } from "@rpc/letterati/v1/reminders_pb"
+
+import { useWakeRules } from "@/lib/reminders"
+import { span } from "@/lib/when"
+import { Card, Line, Part } from "@/page"
+import { m } from "@/paraglide/messages"
+
+/** What an agent decided on what wakes it, to look at and not to change. So the user can
+ * tell a rule from a fault when it does not answer. */
+export function WakeRulesPart({ agent }: { agent: Agent }) {
+  const { data, error } = useWakeRules(agent.id)
+  if (!data && !error) return null
+  return (
+    <Part title={m.wake_rules_title()}>
+      {data ? (
+        <Card>
+          {data.own.map((r) => (
+            <Line
+              key={`${r.event} ${r.place} ${r.conversationId}`}
+              label={named(r)}
+              note={where(r)}
+            >
+              <How of={r} />
+            </Line>
+          ))}
+          <Line label={m.wake_nap()}>
+            <span className="text-muted-foreground">
+              {data.napMinutes
+                ? m.wake_nap_after({ time: span(data.napMinutes * 60) })
+                : m.wake_nap_off()}
+            </span>
+          </Line>
+        </Card>
+      ) : (
+        <p className="ui text-stuck">{m.read_failed()}</p>
+      )}
+    </Part>
+  )
+}
+
+const How = ({ of: { waking, quietSeconds } }: { of: WakeRule }) => (
+  <span className="text-muted-foreground">
+    {waking === Waking.NEVER
+      ? m.wake_never()
+      : waking === Waking.QUIET
+        ? m.wake_quiet({ time: span(quietSeconds) })
+        : m.wake_now()}
+  </span>
+)
+
+const names: Record<WakeEvent, () => string> = {
+  [WakeEvent.UNSPECIFIED]: m.wake_on_all,
+  [WakeEvent.MESSAGE]: m.wake_on_message,
+  [WakeEvent.OUTSIDE]: m.wake_on_outside,
+  [WakeEvent.CODING_AGENT]: m.wake_on_coding,
+  [WakeEvent.NUDGE]: m.wake_on_nudge,
+  [WakeEvent.REMINDER]: m.wake_on_reminder,
+  [WakeEvent.COMMAND]: m.wake_on_command,
+  [WakeEvent.PROGRAM]: m.wake_on_program,
+  [WakeEvent.PASS_ON]: m.wake_on_pass,
+  [WakeEvent.AWAIT]: m.wake_on_await,
+}
+
+const named = ({ event }: WakeRule) => (names[event] ?? m.timeline_why_unknown)()
+
+const places: Record<WakePlace, () => string> = {
+  [WakePlace.UNSPECIFIED]: m.wake_everywhere,
+  [WakePlace.MAIN]: m.wake_in_main,
+  [WakePlace.ROOMS]: m.wake_in_rooms,
+  [WakePlace.PRIVATE]: m.wake_in_private,
+}
+
+function where({ place, conversationId, topic, private: chat }: WakeRule) {
+  if (!conversationId) return places[place]()
+  return chat ? m.private_with({ name: topic }) : m.wake_in_room({ topic })
+}

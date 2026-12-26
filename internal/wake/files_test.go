@@ -242,7 +242,7 @@ func TestAnAgentSendsFiles(t *testing.T) {
 	if got := w.talk(home); got != "Kim: Send me both.|Ada: Here they are." || w.sent(home) != "a.txt,b.txt" {
 		t.Errorf("they said %s, with %s", got, w.sent(home))
 	}
-	if got := latest(w.asked("Ada")); !strings.HasPrefix(last(got), "Said;") || !strings.Contains(got.System, "put them in the files of say") {
+	if got := latest(w.asked("Ada")); !strings.HasPrefix(last(got), "Said;") {
 		t.Errorf("she is told %s", last(got))
 	}
 

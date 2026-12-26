@@ -288,7 +288,7 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, f First, user uuid.UUID, 
 	if err != nil {
 		return err
 	}
-	if err := events.Wake(ctx, tx, id, member, now, now); err != nil {
+	if err := events.Wake(ctx, tx, id, member, now); err != nil {
 		return err
 	}
 	return q.PutFirstVersion(ctx, first(f, now))
@@ -318,7 +318,7 @@ func (s *Store) rewrite(ctx context.Context, tx pgx.Tx, f First, a Agent, now ti
 			return q.RewriteEvent(ctx, dbq.RewriteEventParams{RequestID: requestID(a.ID), Payload: payload, OccurredAt: now, Tz: f.TZ})
 		},
 		func() error {
-			return q.ScheduleWake(ctx, dbq.ScheduleWakeParams{MemberID: a.Member, DueAt: now, Now: now})
+			return q.BringWake(ctx, dbq.BringWakeParams{MemberID: a.Member, DueAt: now})
 		},
 	} {
 		if err := step(); err != nil {
@@ -505,7 +505,7 @@ func (s *Store) Fail(ctx context.Context, member uuid.UUID, p Problem, wait time
 			return err
 		}
 		if again {
-			return q.DelayWake(ctx, dbq.DelayWakeParams{MemberID: member, DueAt: now.Add(wait), Now: now})
+			return q.DelayWake(ctx, dbq.DelayWakeParams{MemberID: member, DueAt: now.Add(wait)})
 		}
 		return q.DropWake(ctx, member)
 	})
