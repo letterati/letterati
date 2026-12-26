@@ -131,6 +131,9 @@ message Space {
   // Space to itself, it is off until the user chooses something else.
   Connectors codex_connectors = 16;
   Connectors claude_connectors = 17;
+  // How many terminals of the user's may be open there. They end before the machine
+  // becomes an agent's alone, stops being that or is deleted.
+  int32 open_terminals = 18;
 }
 
 // Connectors says whether a coding agent has what is connected to its account, such as
@@ -375,6 +378,9 @@ message SpaceError {
     KIND_SIZE = 21;
     // The machine is there, or nobody knows, so that none is made in its place.
     KIND_NOT_GONE = 22;
+    // A terminal of the user's there could not be ended, or may still run on a machine
+    // that is not connected, so nobody got or lost the Space.
+    KIND_TERMINAL_LEFT = 23;
   }
   Kind kind = 1;
 }

@@ -9,6 +9,13 @@ SELECT * FROM terminals WHERE conversation_id = @conversation_id::uuid AND space
 -- name: GetRoomTerminal :one
 SELECT * FROM terminals WHERE id = @id AND conversation_id = @conversation_id::uuid AND space_id = @space_id;
 
+-- name: ListTerminalsIn :many
+SELECT * FROM terminals WHERE space_id = @space_id ORDER BY opened_at, id;
+
+-- name: CountOpenTerminals :many
+-- As far as is known: whoever ends one by itself leaves the row to be closed.
+SELECT space_id, count(*)::integer AS open FROM terminals WHERE machine_stopped_at IS NULL GROUP BY space_id;
+
 -- name: BeginTerminal :execrows
 -- It is opened again.
 UPDATE terminals SET machine_stopped_at = NULL WHERE id = @id;

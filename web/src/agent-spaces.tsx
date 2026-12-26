@@ -193,6 +193,9 @@ function TakeBack({
             : m.space_take_away)({ name })}
       </p>
       {grant.main && <p className="ui text-pretty">{m.space_main_gone({ name })}</p>}
+      {grant.mode === EXCLUSIVE && space.openTerminals > 0 && (
+        <p className="ui text-pretty">{m.space_terminals_end()}</p>
+      )}
       {take.error && <Why reason={refusal(take.error)} />}
       <Actions>
         <Button
@@ -322,6 +325,9 @@ function GrantForm({
         <Remark>{m.space_no_admin({ user: machine.user })}</Remark>
       )}
       {mode === AUTHORIZED && grant?.main && <Remark>{m.space_main_gone({ name })}</Remark>}
+      {!!space?.openTerminals && (mode === EXCLUSIVE) !== (grant?.mode === EXCLUSIVE) && (
+        <Remark>{m.space_terminals_end()}</Remark>
+      )}
       {why && !long && <Why reason={why} />}
       <Actions>
         <Button type="submit" className="max-w-full max-md:h-11" disabled={!space || act.isPending}>

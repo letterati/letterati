@@ -111,6 +111,7 @@ export function refusal(error: unknown): { kind?: Refusal; text: string } {
     [Refusal.NOT_GRANTED]: m.space_not_granted,
     [Refusal.NOT_EXCLUSIVE]: m.space_not_exclusive,
     [Refusal.STILL_RUNNING]: m.space_still_running,
+    [Refusal.TERMINAL_LEFT]: m.space_terminal_left,
     [Refusal.NO_AGENT]: m.space_no_agent,
     [Refusal.NO_ACCOUNT]: m.kibotos_none,
     [Refusal.API_KEY]: m.kibotos_refused,
