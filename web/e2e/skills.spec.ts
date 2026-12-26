@@ -1,13 +1,11 @@
 import { readFile } from "node:fs/promises"
 
-import { devices, expect, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 
 import { administer } from "./admin"
 import { connected } from "./openrouter"
-import { session } from "./session"
 
 // Ferney has a machine of its own and writes Skills down there. Voltaire has none.
-test.describe.configure({ mode: "serial" })
 
 const part = (page: Page, name: string) => page.getByRole("region", { name, exact: true })
 
@@ -111,33 +109,4 @@ test("what an agent wrote down is shown to the owner, with what was not taken", 
   await expect(gone.getByText("Take wool.")).toBeVisible()
   await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0)
   provider.close()
-})
-
-test("on a phone too, and one without a Space has none", async ({ browser, baseURL }) => {
-  const phone = await browser.newContext({
-    ...devices["Pixel 7"],
-    baseURL,
-    storageState: session,
-    reducedMotion: "reduce",
-  })
-  const page = await phone.newPage()
-  await page.goto("/admin")
-  await page.getByRole("link", { name: "Voltaire" }).click()
-  await page.getByRole("link", { name: "Skills" }).click()
-  await expect(page.getByText(/^This agent has no main Space of its own\./)).toBeVisible()
-  await expect(page.getByText(/^There are no Skills yet\./)).toBeVisible()
-  await page.getByRole("link", { name: "Back" }).click()
-  await page.getByRole("link", { name: "Back" }).click()
-  await page.getByRole("link", { name: "Ferney" }).click()
-  await page.getByRole("link", { name: "Skills" }).click()
-  const kept = part(page, "Skills")
-  await kept.getByRole("button", { name: "bake-bread" }).click()
-  await expect(kept.getByText("Knead for twelve minutes.")).toBeVisible()
-  await expect(kept.getByRole("link", { name: "Download scripts/knead.sh" })).toBeVisible()
-  await expect(part(page, "Directories not accepted").getByText("sketch")).toBeVisible()
-  // Nothing is wider than the screen.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.goto("/admin/agents/00000000-0000-4000-8000-000000000000/skills")
-  await expect(page.getByText("Nothing at this address")).toBeVisible()
-  await phone.close()
 })

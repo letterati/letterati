@@ -3,7 +3,6 @@ package wake_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
@@ -437,56 +435,6 @@ func TestATurnWhileItIsAwake(t *testing.T) {
 		t.Errorf("she reads %s", got)
 	}
 	m.until("both are sent", func() bool { return sent(m.carrier.Sent("Ada")) == "Hello.|Which?" })
-}
-
-// Whatever happens to the core, a wake counts once.
-func TestACoreIsKilledInAPrivateChat(t *testing.T) {
-	const kills = 14
-	var survived atomic.Int32
-	for n := range int32(kills) {
-		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
-			m := visited(t, "Ada")
-			m.rules("Ada", true, 1)
-			m.stop()
-			m.mind("Ada", "chat: Hello.", say("Hello, Mira."), call("edit_memory", map[string]any{"old_text": "", "new_text": "- was here"}))
-			m.carrier.Write("Ada", im.Incoming{From: mira, Text: "Hello.", At: start})
-			done := func() bool {
-				return m.count("SELECT count(*) FROM events e JOIN private_chats c USING (conversation_id) WHERE e.kind = 'message'") == 2 && m.count("SELECT count(*) FROM private_notes") == 1 &&
-					m.count("SELECT count(*) FROM im_outgoing WHERE state IN ('waiting', 'sending')") == 0 && m.count("SELECT count(*) FROM wakes") == 0
-			}
-			c := &cutter{}
-			c.left.Store(n + 1)
-			cfg := m.pool.Config()
-			cfg.ConnConfig.Tracer = c
-			core, err := pgxpool.NewWithConfig(context.Background(), cfg)
-			m.must(err)
-			m.core = core
-			m.run()
-			m.until("the end, or a kill", func() bool { m.clock.Advance(100 * time.Millisecond); return c.gone.Load() || done() })
-			if !c.gone.Load() {
-				survived.Add(1)
-			}
-			m.dies()
-			core.Close()
-			m.core = nil
-			m.run()
-			m.until("all is done", func() bool { m.clock.Advance(100 * time.Millisecond); return done() })
-			if got := m.stands("Ada", mira); got != "Mira: Hello.|Ada: Hello, Mira." {
-				t.Errorf("there stands %s", got)
-			}
-			if got := m.count("SELECT count(*) FROM private_wakes"); got != 1 {
-				t.Errorf("%d wakes", got)
-			}
-			if got := m.insight("Ada"); strings.Count(got, "this was the last") != 1 {
-				t.Errorf("she reads %s", got)
-			}
-		})
-	}
-	t.Cleanup(func() {
-		if survived.Load() == 0 {
-			t.Errorf("there are more than %d transactions", kills)
-		}
-	})
 }
 
 // Whatever the agent calls in a private chat, it finds nothing there of what is

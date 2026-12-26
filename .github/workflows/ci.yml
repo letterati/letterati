@@ -79,8 +79,8 @@ jobs:
       # The race detector takes most of the time, so a pull request goes without it.
       - run: go test ${{ github.event_name != 'pull_request' && '-race' || '' }} -trimpath $(go list ./... | grep ${{ matrix.packages }})
 
-  # One core for all of them, each test after the other: it takes twelve minutes,
-  # and on a slow machine more than twenty.
+  # One core for all of them, each test after the other: it takes eight minutes,
+  # and longer on a slow machine.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 40
