@@ -38,6 +38,9 @@ const (
 	// SystemServiceReportPageProcedure is the fully-qualified name of the SystemService's ReportPage
 	// RPC.
 	SystemServiceReportPageProcedure = "/letterati.v1.SystemService/ReportPage"
+	// SystemServiceClaimCodingSoundProcedure is the fully-qualified name of the SystemService's
+	// ClaimCodingSound RPC.
+	SystemServiceClaimCodingSoundProcedure = "/letterati.v1.SystemService/ClaimCodingSound"
 )
 
 // SystemServiceClient is a client for the letterati.v1.SystemService service.
@@ -51,6 +54,11 @@ type SystemServiceClient interface {
 	// page can be seen and at once when that changes. What agents say goes to a
 	// messaging platform only while the user is at none.
 	ReportPage(context.Context, *connect.Request[v1.ReportPageRequest]) (*connect.Response[v1.ReportPageResponse], error)
+	// ClaimCodingSound asks whether this page is to make a sound that
+	// WatchResponse.coding_sounds told of. Every page that may and can make one asks
+	// at once, and of those that did, only the one the user did something at last is
+	// told to. The answer takes about half a second for that.
+	ClaimCodingSound(context.Context, *connect.Request[v1.ClaimCodingSoundRequest]) (*connect.Response[v1.ClaimCodingSoundResponse], error)
 }
 
 // NewSystemServiceClient constructs a client for the letterati.v1.SystemService service. By
@@ -76,13 +84,20 @@ func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(systemServiceMethods.ByName("ReportPage")),
 			connect.WithClientOptions(opts...),
 		),
+		claimCodingSound: connect.NewClient[v1.ClaimCodingSoundRequest, v1.ClaimCodingSoundResponse](
+			httpClient,
+			baseURL+SystemServiceClaimCodingSoundProcedure,
+			connect.WithSchema(systemServiceMethods.ByName("ClaimCodingSound")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // systemServiceClient implements SystemServiceClient.
 type systemServiceClient struct {
-	watch      *connect.Client[v1.WatchRequest, v1.WatchResponse]
-	reportPage *connect.Client[v1.ReportPageRequest, v1.ReportPageResponse]
+	watch            *connect.Client[v1.WatchRequest, v1.WatchResponse]
+	reportPage       *connect.Client[v1.ReportPageRequest, v1.ReportPageResponse]
+	claimCodingSound *connect.Client[v1.ClaimCodingSoundRequest, v1.ClaimCodingSoundResponse]
 }
 
 // Watch calls letterati.v1.SystemService.Watch.
@@ -93,6 +108,11 @@ func (c *systemServiceClient) Watch(ctx context.Context, req *connect.Request[v1
 // ReportPage calls letterati.v1.SystemService.ReportPage.
 func (c *systemServiceClient) ReportPage(ctx context.Context, req *connect.Request[v1.ReportPageRequest]) (*connect.Response[v1.ReportPageResponse], error) {
 	return c.reportPage.CallUnary(ctx, req)
+}
+
+// ClaimCodingSound calls letterati.v1.SystemService.ClaimCodingSound.
+func (c *systemServiceClient) ClaimCodingSound(ctx context.Context, req *connect.Request[v1.ClaimCodingSoundRequest]) (*connect.Response[v1.ClaimCodingSoundResponse], error) {
+	return c.claimCodingSound.CallUnary(ctx, req)
 }
 
 // SystemServiceHandler is an implementation of the letterati.v1.SystemService service.
@@ -106,6 +126,11 @@ type SystemServiceHandler interface {
 	// page can be seen and at once when that changes. What agents say goes to a
 	// messaging platform only while the user is at none.
 	ReportPage(context.Context, *connect.Request[v1.ReportPageRequest]) (*connect.Response[v1.ReportPageResponse], error)
+	// ClaimCodingSound asks whether this page is to make a sound that
+	// WatchResponse.coding_sounds told of. Every page that may and can make one asks
+	// at once, and of those that did, only the one the user did something at last is
+	// told to. The answer takes about half a second for that.
+	ClaimCodingSound(context.Context, *connect.Request[v1.ClaimCodingSoundRequest]) (*connect.Response[v1.ClaimCodingSoundResponse], error)
 }
 
 // NewSystemServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -127,12 +152,20 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(systemServiceMethods.ByName("ReportPage")),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemServiceClaimCodingSoundHandler := connect.NewUnaryHandler(
+		SystemServiceClaimCodingSoundProcedure,
+		svc.ClaimCodingSound,
+		connect.WithSchema(systemServiceMethods.ByName("ClaimCodingSound")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.SystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemServiceWatchProcedure:
 			systemServiceWatchHandler.ServeHTTP(w, r)
 		case SystemServiceReportPageProcedure:
 			systemServiceReportPageHandler.ServeHTTP(w, r)
+		case SystemServiceClaimCodingSoundProcedure:
+			systemServiceClaimCodingSoundHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -148,4 +181,8 @@ func (UnimplementedSystemServiceHandler) Watch(context.Context, *connect.Request
 
 func (UnimplementedSystemServiceHandler) ReportPage(context.Context, *connect.Request[v1.ReportPageRequest]) (*connect.Response[v1.ReportPageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SystemService.ReportPage is not implemented"))
+}
+
+func (UnimplementedSystemServiceHandler) ClaimCodingSound(context.Context, *connect.Request[v1.ClaimCodingSoundRequest]) (*connect.Response[v1.ClaimCodingSoundResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SystemService.ClaimCodingSound is not implemented"))
 }

@@ -124,6 +124,7 @@ type CodingTurn struct {
 	StartedAt     time.Time
 	EndedAt       *time.Time
 	AfterEventID  *int64
+	AskedByUser   bool
 }
 
 type Context struct {

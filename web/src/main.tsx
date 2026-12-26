@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client"
 
 import { locale } from "@/lib/look"
 import { queries } from "@/lib/models"
-import { watchPresence } from "@/lib/presence"
+import { moved, watchPresence } from "@/lib/presence"
 import { TooltipProvider } from "@/ui/tooltip"
 
 import { routeTree } from "./routeTree.gen"
@@ -18,6 +18,7 @@ import { routeTree } from "./routeTree.gen"
 watchPresence()
 
 const router = createRouter({ routeTree })
+router.subscribe("onResolved", moved)
 
 declare module "@tanstack/react-router" {
   interface Register {

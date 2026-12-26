@@ -99,10 +99,12 @@ type WatchResponse struct {
 	// accounts, or about what was sent there, is not as it was: a page that shows
 	// them asks IMService again.
 	Im int64 `protobuf:"varint,9,opt,name=im,proto3" json:"im,omitempty"`
-	// This page is to make a sound now, and no other.
-	Sound bool `protobuf:"varint,10,opt,name=sound,proto3" json:"sound,omitempty"`
+	// This page is to make the sound of a new message now, and no other.
+	MessageSound bool `protobuf:"varint,10,opt,name=message_sound,json=messageSound,proto3" json:"message_sound,omitempty"`
 	// The size of the biggest file that can be sent, in bytes.
-	MaxFileSize   int64 `protobuf:"varint,11,opt,name=max_file_size,json=maxFileSize,proto3" json:"max_file_size,omitempty"`
+	MaxFileSize int64 `protobuf:"varint,11,opt,name=max_file_size,json=maxFileSize,proto3" json:"max_file_size,omitempty"`
+	// The sounds there are to make for coding agents since the last answer.
+	CodingSounds  []*CodingSound `protobuf:"bytes,12,rep,name=coding_sounds,json=codingSounds,proto3" json:"coding_sounds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -200,9 +202,9 @@ func (x *WatchResponse) GetIm() int64 {
 	return 0
 }
 
-func (x *WatchResponse) GetSound() bool {
+func (x *WatchResponse) GetMessageSound() bool {
 	if x != nil {
-		return x.Sound
+		return x.MessageSound
 	}
 	return false
 }
@@ -212,6 +214,69 @@ func (x *WatchResponse) GetMaxFileSize() int64 {
 		return x.MaxFileSize
 	}
 	return 0
+}
+
+func (x *WatchResponse) GetCodingSounds() []*CodingSound {
+	if x != nil {
+		return x.CodingSounds
+	}
+	return nil
+}
+
+// CodingSound says that something the user waits for from a coding agent came about.
+type CodingSound struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What to give to ClaimCodingSound.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Whether it needs the user, because it failed or asks for approval; otherwise it
+	// is done.
+	NeedsUser     bool `protobuf:"varint,2,opt,name=needs_user,json=needsUser,proto3" json:"needs_user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CodingSound) Reset() {
+	*x = CodingSound{}
+	mi := &file_letterati_v1_system_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CodingSound) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CodingSound) ProtoMessage() {}
+
+func (x *CodingSound) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_system_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CodingSound.ProtoReflect.Descriptor instead.
+func (*CodingSound) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *CodingSound) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CodingSound) GetNeedsUser() bool {
+	if x != nil {
+		return x.NeedsUser
+	}
+	return false
 }
 
 type ReportPageRequest struct {
@@ -228,20 +293,22 @@ type ReportPageRequest struct {
 	Uses int64 `protobuf:"varint,4,opt,name=uses,proto3" json:"uses,omitempty"`
 	// How long ago the last time was.
 	IdleMs int64 `protobuf:"varint,5,opt,name=idle_ms,json=idleMs,proto3" json:"idle_ms,omitempty"`
-	// The conversation the user has the end of before them, in the window that has
-	// the focus; empty when there is none.
-	ReadingId string `protobuf:"bytes,6,opt,name=reading_id,json=readingId,proto3" json:"reading_id,omitempty"`
-	// Whether the page may make a sound, and the browser lets it.
-	Sounds bool `protobuf:"varint,7,opt,name=sounds,proto3" json:"sounds,omitempty"`
+	// Whether the window the page is in has the focus.
+	Focused bool `protobuf:"varint,6,opt,name=focused,proto3" json:"focused,omitempty"`
+	// Whether the page may make the sound of a new message, and the browser lets it.
+	MessageSounds bool `protobuf:"varint,7,opt,name=message_sounds,json=messageSounds,proto3" json:"message_sounds,omitempty"`
 	// The private chat the page shows, wherever in it; empty when it shows none.
-	OpenId        string `protobuf:"bytes,8,opt,name=open_id,json=openId,proto3" json:"open_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OpenId string `protobuf:"bytes,8,opt,name=open_id,json=openId,proto3" json:"open_id,omitempty"`
+	// Whether the page is one of the administration. Whoever is there sees nothing of
+	// what agents say, and counts as being at no page.
+	InAdministration bool `protobuf:"varint,9,opt,name=in_administration,json=inAdministration,proto3" json:"in_administration,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ReportPageRequest) Reset() {
 	*x = ReportPageRequest{}
-	mi := &file_letterati_v1_system_proto_msgTypes[2]
+	mi := &file_letterati_v1_system_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -253,7 +320,7 @@ func (x *ReportPageRequest) String() string {
 func (*ReportPageRequest) ProtoMessage() {}
 
 func (x *ReportPageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_system_proto_msgTypes[2]
+	mi := &file_letterati_v1_system_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -266,7 +333,7 @@ func (x *ReportPageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportPageRequest.ProtoReflect.Descriptor instead.
 func (*ReportPageRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_system_proto_rawDescGZIP(), []int{2}
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ReportPageRequest) GetPageId() string {
@@ -304,16 +371,16 @@ func (x *ReportPageRequest) GetIdleMs() int64 {
 	return 0
 }
 
-func (x *ReportPageRequest) GetReadingId() string {
+func (x *ReportPageRequest) GetFocused() bool {
 	if x != nil {
-		return x.ReadingId
+		return x.Focused
 	}
-	return ""
+	return false
 }
 
-func (x *ReportPageRequest) GetSounds() bool {
+func (x *ReportPageRequest) GetMessageSounds() bool {
 	if x != nil {
-		return x.Sounds
+		return x.MessageSounds
 	}
 	return false
 }
@@ -325,6 +392,13 @@ func (x *ReportPageRequest) GetOpenId() string {
 	return ""
 }
 
+func (x *ReportPageRequest) GetInAdministration() bool {
+	if x != nil {
+		return x.InAdministration
+	}
+	return false
+}
+
 type ReportPageResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -333,7 +407,7 @@ type ReportPageResponse struct {
 
 func (x *ReportPageResponse) Reset() {
 	*x = ReportPageResponse{}
-	mi := &file_letterati_v1_system_proto_msgTypes[3]
+	mi := &file_letterati_v1_system_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -345,7 +419,7 @@ func (x *ReportPageResponse) String() string {
 func (*ReportPageResponse) ProtoMessage() {}
 
 func (x *ReportPageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_system_proto_msgTypes[3]
+	mi := &file_letterati_v1_system_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -358,7 +432,104 @@ func (x *ReportPageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportPageResponse.ProtoReflect.Descriptor instead.
 func (*ReportPageResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_system_proto_rawDescGZIP(), []int{3}
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{4}
+}
+
+type ClaimCodingSoundRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// As in ReportPageRequest.
+	IdleMs        int64 `protobuf:"varint,2,opt,name=idle_ms,json=idleMs,proto3" json:"idle_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimCodingSoundRequest) Reset() {
+	*x = ClaimCodingSoundRequest{}
+	mi := &file_letterati_v1_system_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimCodingSoundRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimCodingSoundRequest) ProtoMessage() {}
+
+func (x *ClaimCodingSoundRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_system_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimCodingSoundRequest.ProtoReflect.Descriptor instead.
+func (*ClaimCodingSoundRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ClaimCodingSoundRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ClaimCodingSoundRequest) GetIdleMs() int64 {
+	if x != nil {
+		return x.IdleMs
+	}
+	return 0
+}
+
+type ClaimCodingSoundResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Granted       bool                   `protobuf:"varint,1,opt,name=granted,proto3" json:"granted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimCodingSoundResponse) Reset() {
+	*x = ClaimCodingSoundResponse{}
+	mi := &file_letterati_v1_system_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimCodingSoundResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimCodingSoundResponse) ProtoMessage() {}
+
+func (x *ClaimCodingSoundResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_system_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimCodingSoundResponse.ProtoReflect.Descriptor instead.
+func (*ClaimCodingSoundResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ClaimCodingSoundResponse) GetGranted() bool {
+	if x != nil {
+		return x.Granted
+	}
+	return false
 }
 
 var File_letterati_v1_system_proto protoreflect.FileDescriptor
@@ -369,7 +540,7 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\fWatchRequest\x12\x19\n" +
 	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01\x12\x17\n" +
 	"\apage_id\x18\x02 \x01(\tR\x06pageIdB\b\n" +
-	"\x06_after\"\x87\x03\n" +
+	"\x06_after\"\xd6\x03\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -381,25 +552,36 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\x06spaces\x18\x06 \x01(\x03R\x06spaces\x12(\n" +
 	"\x05rooms\x18\a \x03(\v2\x12.letterati.v1.RoomR\x05rooms\x12\x1c\n" +
 	"\tmigration\x18\b \x01(\x03R\tmigration\x12\x0e\n" +
-	"\x02im\x18\t \x01(\x03R\x02im\x12\x14\n" +
-	"\x05sound\x18\n" +
-	" \x01(\bR\x05sound\x12\"\n" +
-	"\rmax_file_size\x18\v \x01(\x03R\vmaxFileSize\"\xdb\x01\n" +
+	"\x02im\x18\t \x01(\x03R\x02im\x12#\n" +
+	"\rmessage_sound\x18\n" +
+	" \x01(\bR\fmessageSound\x12\"\n" +
+	"\rmax_file_size\x18\v \x01(\x03R\vmaxFileSize\x12>\n" +
+	"\rcoding_sounds\x18\f \x03(\v2\x19.letterati.v1.CodingSoundR\fcodingSounds\"<\n" +
+	"\vCodingSound\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"needs_user\x18\x02 \x01(\bR\tneedsUser\"\x92\x02\n" +
 	"\x11ReportPageRequest\x12\x17\n" +
 	"\apage_id\x18\x01 \x01(\tR\x06pageId\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x03R\x06number\x12\x18\n" +
 	"\avisible\x18\x03 \x01(\bR\avisible\x12\x12\n" +
 	"\x04uses\x18\x04 \x01(\x03R\x04uses\x12\x17\n" +
-	"\aidle_ms\x18\x05 \x01(\x03R\x06idleMs\x12\x1d\n" +
-	"\n" +
-	"reading_id\x18\x06 \x01(\tR\treadingId\x12\x16\n" +
-	"\x06sounds\x18\a \x01(\bR\x06sounds\x12\x17\n" +
-	"\aopen_id\x18\b \x01(\tR\x06openId\"\x14\n" +
-	"\x12ReportPageResponse2\xa4\x01\n" +
+	"\aidle_ms\x18\x05 \x01(\x03R\x06idleMs\x12\x18\n" +
+	"\afocused\x18\x06 \x01(\bR\afocused\x12%\n" +
+	"\x0emessage_sounds\x18\a \x01(\bR\rmessageSounds\x12\x17\n" +
+	"\aopen_id\x18\b \x01(\tR\x06openId\x12+\n" +
+	"\x11in_administration\x18\t \x01(\bR\x10inAdministration\"\x14\n" +
+	"\x12ReportPageResponse\"B\n" +
+	"\x17ClaimCodingSoundRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\aidle_ms\x18\x02 \x01(\x03R\x06idleMs\"4\n" +
+	"\x18ClaimCodingSoundResponse\x12\x18\n" +
+	"\agranted\x18\x01 \x01(\bR\agranted2\x87\x02\n" +
 	"\rSystemService\x12B\n" +
 	"\x05Watch\x12\x1a.letterati.v1.WatchRequest\x1a\x1b.letterati.v1.WatchResponse0\x01\x12O\n" +
 	"\n" +
-	"ReportPage\x12\x1f.letterati.v1.ReportPageRequest\x1a .letterati.v1.ReportPageResponseB\xad\x01\n" +
+	"ReportPage\x12\x1f.letterati.v1.ReportPageRequest\x1a .letterati.v1.ReportPageResponse\x12a\n" +
+	"\x10ClaimCodingSound\x12%.letterati.v1.ClaimCodingSoundRequest\x1a&.letterati.v1.ClaimCodingSoundResponseB\xad\x01\n" +
 	"\x10com.letterati.v1B\vSystemProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
 var (
@@ -414,31 +596,37 @@ func file_letterati_v1_system_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_system_proto_rawDescData
 }
 
-var file_letterati_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_letterati_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_letterati_v1_system_proto_goTypes = []any{
-	(*WatchRequest)(nil),          // 0: letterati.v1.WatchRequest
-	(*WatchResponse)(nil),         // 1: letterati.v1.WatchResponse
-	(*ReportPageRequest)(nil),     // 2: letterati.v1.ReportPageRequest
-	(*ReportPageResponse)(nil),    // 3: letterati.v1.ReportPageResponse
-	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
-	(*Agent)(nil),                 // 5: letterati.v1.Agent
-	(*Event)(nil),                 // 6: letterati.v1.Event
-	(*Room)(nil),                  // 7: letterati.v1.Room
+	(*WatchRequest)(nil),             // 0: letterati.v1.WatchRequest
+	(*WatchResponse)(nil),            // 1: letterati.v1.WatchResponse
+	(*CodingSound)(nil),              // 2: letterati.v1.CodingSound
+	(*ReportPageRequest)(nil),        // 3: letterati.v1.ReportPageRequest
+	(*ReportPageResponse)(nil),       // 4: letterati.v1.ReportPageResponse
+	(*ClaimCodingSoundRequest)(nil),  // 5: letterati.v1.ClaimCodingSoundRequest
+	(*ClaimCodingSoundResponse)(nil), // 6: letterati.v1.ClaimCodingSoundResponse
+	(*timestamppb.Timestamp)(nil),    // 7: google.protobuf.Timestamp
+	(*Agent)(nil),                    // 8: letterati.v1.Agent
+	(*Event)(nil),                    // 9: letterati.v1.Event
+	(*Room)(nil),                     // 10: letterati.v1.Room
 }
 var file_letterati_v1_system_proto_depIdxs = []int32{
-	4, // 0: letterati.v1.WatchResponse.started_at:type_name -> google.protobuf.Timestamp
-	5, // 1: letterati.v1.WatchResponse.agents:type_name -> letterati.v1.Agent
-	6, // 2: letterati.v1.WatchResponse.events:type_name -> letterati.v1.Event
-	7, // 3: letterati.v1.WatchResponse.rooms:type_name -> letterati.v1.Room
-	0, // 4: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
-	2, // 5: letterati.v1.SystemService.ReportPage:input_type -> letterati.v1.ReportPageRequest
-	1, // 6: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
-	3, // 7: letterati.v1.SystemService.ReportPage:output_type -> letterati.v1.ReportPageResponse
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	7,  // 0: letterati.v1.WatchResponse.started_at:type_name -> google.protobuf.Timestamp
+	8,  // 1: letterati.v1.WatchResponse.agents:type_name -> letterati.v1.Agent
+	9,  // 2: letterati.v1.WatchResponse.events:type_name -> letterati.v1.Event
+	10, // 3: letterati.v1.WatchResponse.rooms:type_name -> letterati.v1.Room
+	2,  // 4: letterati.v1.WatchResponse.coding_sounds:type_name -> letterati.v1.CodingSound
+	0,  // 5: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
+	3,  // 6: letterati.v1.SystemService.ReportPage:input_type -> letterati.v1.ReportPageRequest
+	5,  // 7: letterati.v1.SystemService.ClaimCodingSound:input_type -> letterati.v1.ClaimCodingSoundRequest
+	1,  // 8: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
+	4,  // 9: letterati.v1.SystemService.ReportPage:output_type -> letterati.v1.ReportPageResponse
+	6,  // 10: letterati.v1.SystemService.ClaimCodingSound:output_type -> letterati.v1.ClaimCodingSoundResponse
+	8,  // [8:11] is the sub-list for method output_type
+	5,  // [5:8] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_system_proto_init() }
@@ -456,7 +644,7 @@ func file_letterati_v1_system_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_system_proto_rawDesc), len(file_letterati_v1_system_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

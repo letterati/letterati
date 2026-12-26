@@ -119,7 +119,9 @@ FROM coding_turns t WHERE t.coding_agent_id = @coding_agent_id
 ON CONFLICT DO NOTHING;
 
 -- name: EndCodingTurn :execrows
+-- asked_by are the members whose words went into it.
 UPDATE coding_turns t SET state = @state, problem = @problem, ended_at = @now::timestamptz,
+    asked_by_user = EXISTS (SELECT FROM members m JOIN persons p ON p.id = m.person_id WHERE m.id = ANY(@asked_by::uuid[]) AND p.kind = 'user'),
     after_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = @conversation_id)
 WHERE t.id = @id AND t.coding_agent_id = @coding_agent_id AND t.state = 'running';
 

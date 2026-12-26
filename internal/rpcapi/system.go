@@ -30,12 +30,15 @@ func (s *system) Watch(ctx context.Context, req *connect.Request[letterativ1.Wat
 	}
 	page, _ := uuid.Parse(req.Msg.GetPageId()) // one without an id is asked for no sound
 	sounded := s.Presence.Sound()
+	_, codingSounded := s.Presence.CodingSounds(0)
 	for {
 		ring := s.Bell.Next()
 		found, err := events.After(ctx, s.Pool, last, pageSize)
 		if err == nil {
 			sound := s.Presence.Sound()
-			err = s.tell(ctx, stream, found, &last, sound != sounded && sound.Page == page)
+			var coding []presence.CodingSound
+			coding, codingSounded = s.Presence.CodingSounds(codingSounded)
+			err = s.tell(ctx, stream, found, &last, sound != sounded && sound.Page == page, coding)
 			sounded = sound
 		}
 		if ctx.Err() != nil {
@@ -56,7 +59,7 @@ func (s *system) Watch(ctx context.Context, req *connect.Request[letterativ1.Wat
 	}
 }
 
-func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterativ1.WatchResponse], found []events.Event, last *int64, sound bool) error {
+func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterativ1.WatchResponse], found []events.Event, last *int64, sound bool, coding []presence.CodingSound) error {
 	list, err := s.Agents.List(ctx)
 	if err != nil {
 		return err
@@ -64,7 +67,10 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	if len(found) > 0 {
 		*last = found[len(found)-1].ID
 	}
-	res := &letterativ1.WatchResponse{Version: s.Version, Migration: s.Migration, StartedAt: timestamppb.New(s.StartedAt), LastEvent: *last, Spaces: s.Spaces.Revision(), Im: s.IM.Revision(), Sound: sound, MaxFileSize: s.Files.Max}
+	res := &letterativ1.WatchResponse{Version: s.Version, Migration: s.Migration, StartedAt: timestamppb.New(s.StartedAt), LastEvent: *last, Spaces: s.Spaces.Revision(), Im: s.IM.Revision(), MessageSound: sound, MaxFileSize: s.Files.Max}
+	for _, c := range coding {
+		res.CodingSounds = append(res.CodingSounds, &letterativ1.CodingSound{Id: c.ID.String(), NeedsUser: c.NeedsUser})
+	}
 	backups, err := s.Models.Backups(ctx)
 	if err != nil {
 		return err
@@ -83,21 +89,14 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 
 func (s *system) ReportPage(_ context.Context, req *connect.Request[letterativ1.ReportPageRequest]) (*connect.Response[letterativ1.ReportPageResponse], error) {
 	r := presence.Report{
-		Number: req.Msg.GetNumber(), Visible: req.Msg.GetVisible(), Uses: req.Msg.GetUses(), Sounds: req.Msg.GetSounds(),
-		// Longer than a day is as good as a day, and does not overflow.
-		Idle: time.Duration(min(req.Msg.GetIdleMs(), (24*time.Hour).Milliseconds())) * time.Millisecond,
+		Number: req.Msg.GetNumber(), Visible: req.Msg.GetVisible(), Uses: req.Msg.GetUses(), Idle: idle(req.Msg.GetIdleMs()),
+		Focused: req.Msg.GetFocused(), InAdministration: req.Msg.GetInAdministration(), MessageSounds: req.Msg.GetMessageSounds(),
 	}
 	ids, err := parse(req.Msg.GetPageId())
 	if err != nil {
 		return nil, err
 	}
 	r.Page = ids[0]
-	if reading := req.Msg.GetReadingId(); reading != "" {
-		if ids, err = parse(reading); err != nil {
-			return nil, err
-		}
-		r.Reading = ids[0]
-	}
 	if open := req.Msg.GetOpenId(); open != "" {
 		if ids, err = parse(open); err != nil {
 			return nil, err
@@ -106,4 +105,19 @@ func (s *system) ReportPage(_ context.Context, req *connect.Request[letterativ1.
 	}
 	s.Presence.Report(r)
 	return connect.NewResponse(&letterativ1.ReportPageResponse{}), nil
+}
+
+// idle is how long ago a page was used. Longer than a day is as good as a day, and does
+// not overflow.
+func idle(ms int64) time.Duration {
+	return time.Duration(max(0, min(ms, (24*time.Hour).Milliseconds()))) * time.Millisecond
+}
+
+func (s *system) ClaimCodingSound(ctx context.Context, req *connect.Request[letterativ1.ClaimCodingSoundRequest]) (*connect.Response[letterativ1.ClaimCodingSoundResponse], error) {
+	ids, err := parse(req.Msg.GetId())
+	if err != nil {
+		return nil, err
+	}
+	granted := s.Presence.ClaimCodingSound(ctx, ids[0], idle(req.Msg.GetIdleMs()))
+	return connect.NewResponse(&letterativ1.ClaimCodingSoundResponse{Granted: granted}), nil
 }

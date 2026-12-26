@@ -7,7 +7,6 @@ import {
   type Contact,
   type ContactRules,
   ContactService,
-  type GetContactResponse,
 } from "@rpc/letterati/v1/contacts_pb"
 
 import { listen, transport } from "./core"
@@ -51,12 +50,6 @@ listen(() => {
     void refresh()
   }, 100)
 })
-
-/** Shows what was said there as read before the core has said so. */
-export const showContactRead = (id: string) =>
-  queries.setQueryData<GetContactResponse>(oneKey(id), (now) =>
-    now?.contact ? { ...now, contact: { ...now.contact, unread: 0 } } : now,
-  )
 
 export const useAccess = (id: string) =>
   useMutation({

@@ -221,6 +221,11 @@ func TestATurnWithoutALastWord(t *testing.T) {
 		t.Errorf("it heard %s", got)
 	}
 	d.wakes(2, "")
+	// The user waits for nothing but that.
+	d.rests()
+	if all, theirs := len(d.turns()), d.count("SELECT count(*) FROM coding_turns WHERE asked_by_user"); all != 4 || theirs != 1 {
+		t.Errorf("%d of %d turns are what the user asked for", theirs, all)
+	}
 }
 
 // What keeps it from beginning is told once, and again when it is tried again.

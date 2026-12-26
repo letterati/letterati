@@ -4,13 +4,12 @@ import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
 
-import { nameOf, showRead } from "./agents"
-import { showContactRead } from "./contacts"
+import { nameOf } from "./agents"
 import { listen, transport } from "./core"
 import type { Kept } from "./files"
 import { readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
-import { api as rooms, showRoomRead } from "./rooms"
+import { api as rooms } from "./rooms"
 import type { Heard } from "./steps"
 import { type Store, store } from "./store"
 import { putBack } from "./uploads"
@@ -199,16 +198,12 @@ export const discard = (id: string) => put(outbox.get().filter((s) => s.id !== i
 /** The last event of each conversation that this page called read. */
 const read = new Map<string, bigint>()
 
-/** Tells every page that a conversation is read up to an event. */
+/** Tells the core that a conversation is read up to an event, and that tells every
+ * page how much is left. */
 export function markRead(conversationId: string, eventId: bigint) {
-  showRead(conversationId)
-  showRoomRead(conversationId)
-  showContactRead(conversationId)
-  // Told already; what the core said last was on its way before that.
   if ((read.get(conversationId) ?? 0n) >= eventId) return
   read.set(conversationId, eventId)
-  // The core's next word counts it as unread again, and that is the time for
-  // another try.
+  // Whoever sees it next tries again.
   talk.markRead({ conversationId, eventId }).catch(() => read.delete(conversationId))
 }
 

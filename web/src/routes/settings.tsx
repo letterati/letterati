@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { api } from "@/lib/agents"
 import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
-import { chime, setSound, useSound } from "@/lib/sound"
+import { type Heard, play, setSound, useSound } from "@/lib/sound"
 import { Card, Line, Onward, Page } from "@/page"
 import { m } from "@/paraglide/messages"
 import { locales } from "@/paraglide/runtime"
@@ -42,22 +42,18 @@ function Settings() {
             }}
           />
         </Line>
-        <Line label={m.settings_sound()} note={m.settings_sound_note()}>
-          <span className="ml-auto flex gap-3">
-            <Button variant="outline" className="max-md:h-11" onClick={() => void chime()}>
-              {m.settings_sound_play()}
-            </Button>
-            <Choice
-              label={m.settings_sound()}
-              value={useSound() ? "on" : "off"}
-              options={[
-                ["on", m.settings_sound_on()],
-                ["off", m.settings_sound_off()],
-              ]}
-              onChange={(next) => setSound(next === "on")}
-            />
-          </span>
-        </Line>
+        <SoundLine
+          of="messages"
+          sounds={["message"]}
+          label={m.settings_sound_messages()}
+          note={m.settings_sound_messages_note()}
+        />
+        <SoundLine
+          of="codingAgents"
+          sounds={["done", "needsUser"]}
+          label={m.settings_sound_coding_agents()}
+          note={m.settings_sound_coding_agents_note()}
+        />
         <Line label={m.settings_login()}>
           <Button
             variant="outline"
@@ -71,6 +67,48 @@ function Settings() {
         <Onward to="/admin" label={m.nav_admin()} />
       </Card>
     </Page>
+  )
+}
+
+/** Turns the sounds for something on in this browser, and has them heard. */
+function SoundLine({
+  of,
+  sounds,
+  label,
+  note,
+}: {
+  of: Heard
+  sounds: Parameters<typeof play>[0][]
+  label: string
+  note: string
+}) {
+  const on = useSound(of)
+  async function listen() {
+    // oxlint-disable-next-line no-await-in-loop -- one after another
+    for (const sound of sounds) await play(sound)
+  }
+  return (
+    <Line label={label} note={note}>
+      <span className="ml-auto flex gap-3">
+        {on && (
+          <Button variant="outline" className="max-md:h-11" onClick={() => void listen()}>
+            {m.settings_sound_play()}
+          </Button>
+        )}
+        <Choice
+          label={label}
+          value={on ? "on" : "off"}
+          options={[
+            ["on", m.settings_sound_on()],
+            ["off", m.settings_sound_off()],
+          ]}
+          onChange={(next) => {
+            setSound(of, next === "on")
+            if (next === "on") void listen()
+          }}
+        />
+      </span>
+    </Line>
   )
 }
 
