@@ -33,7 +33,7 @@ SELECT sqlc.embed(c), v.topic, a.private_open, COALESCE(last.occurred_at, c.last
      WHERE e.conversation_id = c.conversation_id AND e.id > COALESCE(u.read_event_id, 0) AND e.kind = 'message' AND p.kind <> 'user'
        AND (p.kind <> 'external' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,
     COALESCE((SELECT n.text <> '' FROM private_notes n WHERE n.agent_id = c.agent_id AND n.person_id = c.person_id ORDER BY n.version DESC LIMIT 1), false)::boolean AS noted,
-    m.id AS member_id, m.problem, m.stand_in,
+    m.id AS member_id, m.problem,
     COALESCE((SELECT w.due_at FROM wakes w WHERE w.member_id = m.id AND a.dormant_since IS NULL AND a.goodbye_at IS NULL), '0001-01-01 00:00:00+00')::timestamptz AS next_at
 FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id

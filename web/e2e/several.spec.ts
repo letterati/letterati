@@ -1,6 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test"
 
-import { administer, giveModel } from "./admin"
+import { administer, giveModel, modelsFor } from "./admin"
 import { computer } from "./computer"
 import { connected } from "./openrouter"
 import { session } from "./session"
@@ -144,12 +144,13 @@ test("one whose model is gone gets another on its own page", async ({ page }) =>
   await box(page).press("Enter")
   await expect(page.getByText("No such model")).toBeVisible()
   const main = page.getByRole("main")
-  await expect(main.getByRole("link", { name: "Models", exact: true })).toHaveCount(0)
+  await expect(main.getByRole("link", { name: "Models and uses" })).toHaveCount(0)
   await main.getByRole("link", { name: "Voltaire’s model" }).click()
-  await expect(model(page, "Model")).toHaveValue("swift-2")
+  const { list, rows } = modelsFor(page, "Conversations")
+  await expect(rows).toHaveText([/swift-2OpenRouter/])
   provider.willAs("birds/swift-1", { calls: [["say", { text: "I am now." }]] })
-  await model(page, "Model").click()
-  await page.getByRole("option", { name: "Default (swift-1)" }).click()
+  await list.getByRole("button", { name: "Default" }).click()
+  await expect(list.getByText("swift-1")).toBeVisible()
   await page.getByRole("link", { name: "Back to chat" }).click()
   await row(page, "Voltaire").click()
   await expect(log(page).getByText("I am now.")).toBeVisible()
@@ -163,7 +164,7 @@ test("one whose model is gone gets another on its own page", async ({ page }) =>
   await box(page).press("Enter")
   await expect(page.getByText("No such model")).toBeVisible()
   await expect(main.getByRole("link", { name: "Ferney’s model" })).toHaveCount(0)
-  await expect(main.getByRole("link", { name: "Models", exact: true })).toBeVisible()
+  await expect(main.getByRole("link", { name: "Models and uses" })).toBeVisible()
   provider.willAs("birds/swift-1", { calls: [["say", { text: "Me too." }]] })
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(log(page).getByText("Me too.")).toBeVisible()
@@ -263,55 +264,40 @@ for (const [on, width] of [
     await expect(page.getByText("Nothing at this address")).toBeVisible()
   })
 
-test("there is a model for all, and one for each", async ({ page }) => {
+test("without its provider a model keeps its place, and the page says where to go", async ({
+  page,
+}) => {
   const provider = await connected(page)
-  await administer(page, "Ferney")
-  await expect(model(page, "Model")).toHaveValue("Default (swift-1)")
   await administer(page, "Voltaire")
-  await expect(model(page, "Model")).toHaveValue("swift-2")
-  await model(page, "Model").click()
-  await page.getByRole("option", { name: "Default (swift-1)" }).click()
-  await expect(model(page, "Model")).toHaveValue("Default (swift-1)")
-
-  await admin(page, "Models").click()
-  await expect(model(page, "Default")).toHaveValue("swift-1")
-  await expect(page.getByRole("main").getByText("Voltaire")).toHaveCount(0)
-  await model(page, "Default").fill("2")
-  await page.getByRole("option", { name: "swift-2" }).click()
-  await expect(model(page, "Default")).toHaveValue("swift-2")
-  await admin(page, "Voltaire").click()
-  await expect(model(page, "Model")).toHaveValue("Default (swift-2)")
-
-  await admin(page, "Ferney").click()
-  await model(page, "Model").fill("1")
-  await page.getByRole("option", { name: "swift-1", exact: true }).click()
-  await expect(model(page, "Model")).toHaveValue("swift-1")
-  await page.reload()
-  await expect(model(page, "Model")).toHaveValue("swift-1")
-  await admin(page, "Voltaire").click()
-  await expect(model(page, "Model")).toHaveValue("Default (swift-2)")
-  await admin(page, "Ferney").click()
-  await model(page, "Model").click()
-  await page.getByRole("option", { name: "Default (swift-2)" }).click()
-  await expect(model(page, "Model")).toHaveValue("Default (swift-2)")
-
-  // Without a provider there is nothing to choose, and the page says where to go.
-  await admin(page, "Models").click()
+  await expect(modelsFor(page, "Conversations").rows).toHaveText([/swift-2/])
+  await admin(page, "Providers").click()
   const service = page.getByRole("group", { name: "OpenRouter" })
+  await expect(service.getByText("Used for: Conversations, Conversations (Voltaire)")).toBeVisible()
   await service.getByRole("button", { name: "Disconnect" }).click()
+  await expect(
+    service.getByText("No connected model of its own to talk with is left to: Voltaire."),
+  ).toBeVisible()
   await service.getByRole("button", { name: "Disconnect OpenRouter" }).click()
-  await expect(page.getByText("Connect a provider first")).toBeVisible()
-  await admin(page, "Ferney").click()
-  await expect(model(page, "Model")).toHaveCount(0)
-  await page.getByRole("link", { name: "Connect a provider first" }).click()
-  await expect(page.getByRole("heading", { name: "Models", level: 1 })).toBeVisible()
+  await expect(service.getByText("Connected")).toHaveCount(0)
+  await admin(page, "Voltaire").click()
+  const { rows } = modelsFor(page, "Conversations")
+  await expect(rows).toHaveText([/swift-2OpenRouterNot connected/])
+  await expect(page.getByRole("link", { name: "Connect a provider first" })).toBeVisible()
+  await rows.getByRole("link", { name: "Connect" }).click()
+  await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible()
   provider.close()
+
+  const again = await connected(page)
+  await administer(page, "Voltaire")
+  await expect(rows).toHaveText([/swift-2OpenRouter$/])
+  await giveModel(page, "Voltaire")
+  again.close()
 })
 
 test("agents that share a model share how much it takes", async ({ page }) => {
   const provider = await connected(page)
   const rack = await computer([{ id: "goose", context_length: 131_072 }, { id: "heron" }])
-  await page.goto("/admin/models")
+  await page.goto("/admin/providers")
   const add = page.getByRole("group", { name: "OpenAI-compatible API" })
   await add.getByRole("button", { name: "Connect" }).click()
   await add.getByLabel("Provider name").fill("The rack")
@@ -319,22 +305,26 @@ test("agents that share a model share how much it takes", async ({ page }) => {
   await add.getByRole("button", { name: "Connect" }).click()
   const service = page.getByRole("group", { name: "The rack" })
   const length = page.getByLabel("Context length")
-  const choose = async (name: string, to: string) => {
+  const { list, rows, add: take, press } = modelsFor(page, "Conversations")
+  /** Has an agent talk with this one alone. */
+  const choose = async (name: string, to: string, before: string) => {
     await admin(page, name).click()
-    await model(page, "Model").fill(to)
-    await page.getByRole("option", { name: to }).click()
-    await expect(model(page, "Model")).toHaveValue(to)
-    await admin(page, "Models").click()
+    await list.getByRole("button", { name: "Its own" }).click()
+    await expect(rows).toHaveText([new RegExp(before)])
+    await take(to)
+    await press(`Remove ${before}`).click()
+    await expect(rows).toHaveText([new RegExp(to)])
+    await admin(page, "Providers").click()
   }
   await expect(service).toBeVisible()
   await expect(length).toHaveCount(0)
-  await choose("Ferney", "goose")
-  await choose("Voltaire", "heron")
+  await choose("Ferney", "goose", "swift-1")
+  await choose("Voltaire", "heron", "swift-1")
   await expect(length).toHaveCount(2)
   await expect(service.getByRole("textbox", { name: "Context length heron" })).toHaveValue("")
   const goose = service.getByRole("textbox", { name: "Context length goose" })
   await expect(goose).toHaveAttribute("placeholder", "131,072")
-  await choose("Voltaire", "goose")
+  await choose("Voltaire", "goose", "heron")
   await expect(length).toHaveCount(1)
   await expect(goose).toBeVisible()
 
@@ -343,7 +333,10 @@ test("agents that share a model share how much it takes", async ({ page }) => {
   await expect(service).toHaveCount(0)
   await expect(length).toHaveCount(0)
   await admin(page, "Voltaire").click()
-  await expect(model(page, "Model")).toHaveValue(/^Default/)
+  await expect(list.getByRole("button", { name: "Default" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
   rack.close()
   provider.close()
 })

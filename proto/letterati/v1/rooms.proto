@@ -26,8 +26,9 @@ service RoomService {
   // hear anything any more.
   rpc SetRecipient(SetRecipientRequest) returns (SetRecipientResponse);
   // Nudge has an agent or a coding agent look now at what it has not seen. Nobody
-  // else there is told. While it has yet to look, another nudge adds nothing. It fails with FailedPrecondition in an archived
-  // room, and for one that SetRecipient fails for.
+  // else there is told. While it has yet to look, another nudge adds nothing. It
+  // fails with FailedPrecondition in an archived room, and for one that
+  // SetRecipient fails for.
   rpc Nudge(NudgeRequest) returns (NudgeResponse);
   // Rename says what a room is about from now on. It fails with
   // InvalidArgument for a topic that is empty or longer than 80 characters.
@@ -83,8 +84,8 @@ message RoomMember {
   string working_in = 4;
   // Whether it is searching the web at the moment.
   bool searching = 5;
-  // Who answers there for its model, if that needs the user.
-  StandIn stand_in = 6;
+  reserved 6;
+  reserved "stand_in";
 }
 
 message OpenRequest {

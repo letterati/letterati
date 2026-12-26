@@ -9,7 +9,7 @@ import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
 
 import { Aside, Beside, PaneButton, usePane } from "@/aside"
 import { Composer } from "@/composer"
-import { Conversation, Replaced, Trouble } from "@/conversation"
+import { Conversation, Trouble } from "@/conversation"
 import { Doing } from "@/doing"
 import { useLeft } from "@/elapsed"
 import { personOf } from "@/lib/coding"
@@ -33,11 +33,6 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
   const stuck = members.flatMap(({ agentId, problem, workingSince }) =>
     problem && !workingSince ? [{ id: agentId, name: who(agentId).name, problem }] : [],
   )
-  const replaced = members.flatMap(({ agentId, problem, standIn }) =>
-    standIn && !problem && !archived && !agents.find((a) => a.id === agentId)?.dormantSince
-      ? [{ id: agentId, name: who(agentId).name, standIn }]
-      : [],
-  )
   const away = agents.filter((a) => a.dormantSince && members.some((p) => p.agentId === a.id))
   let status: ReactNode = null
   if (archived) status = m.room_is_archived()
@@ -53,7 +48,7 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
             : m.room_rests(),
         }
       : undefined
-  return { who, present, working, rests, stuck, replaced, status }
+  return { who, present, working, rests, stuck, status }
 }
 
 /** That they go on by themselves after a while, and when. */
@@ -95,11 +90,7 @@ export function RoomTalk({
   agents: Agent[]
 }) {
   const { id, topic, members } = room
-  const { who, present, working, rests, stuck, replaced, status } = useMembers(
-    room,
-    agents,
-    archived,
-  )
+  const { who, present, working, rests, stuck, status } = useMembers(room, agents, archived)
   const people = members.map(({ agentId }) => here(who(agentId)))
   const several = people.length > 1
   const speaksTo = people.find((p) => p.id === room.recipient) ?? people[0]
@@ -131,12 +122,7 @@ export function RoomTalk({
           </>
         }
         status={status}
-        trouble={
-          <>
-            <Trouble of={stuck} />
-            <Replaced of={replaced} />
-          </>
-        }
+        trouble={<Trouble of={stuck} />}
       >
         <Composer
           draft={`rooms/${id}`}

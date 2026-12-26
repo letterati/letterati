@@ -72,8 +72,9 @@ type RoomServiceClient interface {
 	// hear anything any more.
 	SetRecipient(context.Context, *connect.Request[v1.SetRecipientRequest]) (*connect.Response[v1.SetRecipientResponse], error)
 	// Nudge has an agent or a coding agent look now at what it has not seen. Nobody
-	// else there is told. While it has yet to look, another nudge adds nothing. It fails with FailedPrecondition in an archived
-	// room, and for one that SetRecipient fails for.
+	// else there is told. While it has yet to look, another nudge adds nothing. It
+	// fails with FailedPrecondition in an archived room, and for one that
+	// SetRecipient fails for.
 	Nudge(context.Context, *connect.Request[v1.NudgeRequest]) (*connect.Response[v1.NudgeResponse], error)
 	// Rename says what a room is about from now on. It fails with
 	// InvalidArgument for a topic that is empty or longer than 80 characters.
@@ -233,8 +234,9 @@ type RoomServiceHandler interface {
 	// hear anything any more.
 	SetRecipient(context.Context, *connect.Request[v1.SetRecipientRequest]) (*connect.Response[v1.SetRecipientResponse], error)
 	// Nudge has an agent or a coding agent look now at what it has not seen. Nobody
-	// else there is told. While it has yet to look, another nudge adds nothing. It fails with FailedPrecondition in an archived
-	// room, and for one that SetRecipient fails for.
+	// else there is told. While it has yet to look, another nudge adds nothing. It
+	// fails with FailedPrecondition in an archived room, and for one that
+	// SetRecipient fails for.
 	Nudge(context.Context, *connect.Request[v1.NudgeRequest]) (*connect.Response[v1.NudgeResponse], error)
 	// Rename says what a room is about from now on. It fails with
 	// InvalidArgument for a topic that is empty or longer than 80 characters.

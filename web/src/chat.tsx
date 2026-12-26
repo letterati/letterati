@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
 import { Composer } from "@/composer"
-import { Conversation, Replaced, Trouble } from "@/conversation"
+import { Conversation, Trouble } from "@/conversation"
 import { Doing } from "@/doing"
 import { standingOf } from "@/lib/agents"
 import { say } from "@/lib/talk"
@@ -15,7 +15,7 @@ import { doingOf } from "@/room"
 
 /** The conversation with an agent, once the first words are said. */
 export function Chat({ agent }: { agent: Agent }) {
-  const { mainConversationId: id, name, hue, problem, standIn, workingSince } = agent
+  const { mainConversationId: id, name, hue, problem, workingSince } = agent
   // It hears nothing more, so there is nowhere to write.
   const leaving = standingOf(agent) === "leaving"
   return (
@@ -41,13 +41,7 @@ export function Chat({ agent }: { agent: Agent }) {
           <h1 className="ui-strong truncate">{name}</h1>
         </Link>
       }
-      trouble={
-        problem ? (
-          !workingSince && <Trouble of={[{ id: agent.id, problem }]} />
-        ) : (
-          <Replaced of={standIn && !agent.dormantSince ? [{ id: agent.id, standIn }] : []} />
-        )
-      }
+      trouble={problem && !workingSince && <Trouble of={[{ id: agent.id, problem }]} />}
     >
       {agent.dormantSince ? (
         <Note text={since(agent)}>

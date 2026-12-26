@@ -14,7 +14,7 @@ import {
 } from "@rpc/letterati/v1/contacts_pb"
 
 import { Composer } from "@/composer"
-import { Conversation, Replaced, Trouble } from "@/conversation"
+import { Conversation, Trouble } from "@/conversation"
 import { Doing } from "@/doing"
 import { standingOf } from "@/lib/agents"
 import {
@@ -358,7 +358,7 @@ const soon = 60_000
 
 function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
   const { id, name, personId, open } = contact
-  const { workingSince, problem, standIn } = contact.agent!
+  const { workingSince, problem } = contact.agent!
   const external = { id: personId, name, external: true }
   const next = contact.nextAt && timestampMs(contact.nextAt)
   const [asked, setAsked] = useState<Access>()
@@ -397,14 +397,7 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
           </span>
         </>
       }
-      trouble={
-        open &&
-        (problem ? (
-          !workingSince && <Trouble of={[{ id: agent.id, problem }]} />
-        ) : (
-          <Replaced of={standIn && !agent.dormantSince ? [{ id: agent.id, standIn }] : []} />
-        ))
-      }
+      trouble={open && problem && !workingSince && <Trouble of={[{ id: agent.id, problem }]} />}
     >
       {agent.dormantSince ? (
         <Note text={since(agent)}>

@@ -22,18 +22,21 @@ import (
 
 type agentService struct{ Options }
 
-// agent is one as a page knows it. own are its backups, if it has a list of its own.
-func (o Options) agent(a agents.Agent, own []llm.Target) *letterativ1.Agent {
+// agent is one as a page knows it, with the lists of models it has of its own.
+func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1.Agent {
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
 		UserName: a.UserName, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
 		Unread: int32(a.Unread), //nolint:gosec // counted in 32 bits
 	}
-	if a.Model != nil {
-		out.Model = &letterativ1.ChatModel{Provider: a.Model.Provider, Model: a.Model.Model}
+	if list, is := own[models.Chat]; is {
+		out.Chat = modelList(list)
 	}
-	if a.Outside != nil {
-		out.OutsideModel = &letterativ1.ChatModel{Provider: a.Outside.Provider, Model: a.Outside.Model}
+	if list, is := own[models.Search]; is {
+		out.Search = modelList(list)
+	}
+	if list, is := own[models.Outside]; is {
+		out.Outside = modelList(list)
 	}
 	if a.Hue != nil {
 		hue := int32(*a.Hue) //nolint:gosec // 0 to 359
@@ -49,20 +52,8 @@ func (o Options) agent(a agents.Agent, own []llm.Target) *letterativ1.Agent {
 	if !a.GoodbyeAt.IsZero() {
 		out.GoodbyeAt = timestamppb.New(a.GoodbyeAt)
 	}
-	if a.OwnBackups {
-		out.Backups = backupsOf(own)
-	}
-	out.Problem, out.StandIn = problem(a.Problem), o.standIn(a.StandIn)
+	out.Problem = problem(a.Problem)
 	return out
-}
-
-// standIn is who answers for a model; nil when nobody does, or when that should be well
-// again by now.
-func (o Options) standIn(in *agents.StandIn) *letterativ1.StandIn {
-	if in == nil || !in.Until.IsZero() && !in.Until.After(o.Clock.Now()) {
-		return nil
-	}
-	return &letterativ1.StandIn{Provider: in.Provider, Model: in.Model, For: in.For, Problem: problem(&in.Problem)}
 }
 
 func problem(p *agents.Problem) *letterativ1.ModelProblem {
@@ -108,23 +99,6 @@ func (s *agentService) WithdrawLetter(ctx context.Context, req *connect.Request[
 	}
 	s.Spaces.Notify() // it may have had some
 	return connect.NewResponse(&letterativ1.WithdrawLetterResponse{}), nil
-}
-
-func (s *agentService) SetModel(ctx context.Context, req *connect.Request[letterativ1.SetModelRequest]) (*connect.Response[letterativ1.SetModelResponse], error) {
-	id, err := uuid.Parse(req.Msg.GetAgentId())
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	usage := models.Chat
-	if req.Msg.GetOutside() {
-		usage = models.Outside
-	}
-	if err := s.Models.SetOwn(ctx, id, usage, target(req.Msg.GetModel())); err != nil {
-		return nil, modelError(err)
-	}
-	s.Bell.Ring()
-	s.tryAgain(ctx)
-	return connect.NewResponse(&letterativ1.SetModelResponse{}), nil
 }
 
 func (s *agentService) Change(ctx context.Context, req *connect.Request[letterativ1.ChangeRequest]) (*connect.Response[letterativ1.ChangeResponse], error) {
@@ -201,7 +175,7 @@ func (s *agentService) ListVersions(ctx context.Context, req *connect.Request[le
 	return connect.NewResponse(res), nil
 }
 
-func target(m *letterativ1.ChatModel) *llm.Target {
+func target(m *letterativ1.ChosenModel) *llm.Target {
 	if m == nil {
 		return nil
 	}
@@ -433,6 +407,12 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		if out.Body = (&letterativ1.Event_Stopped{Stopped: true}); s.Blocked {
 			out.Body = &letterativ1.Event_Blocked{Blocked: true}
 		}
+	case events.KindReplaced:
+		var r events.Replaced
+		err = e.Decode(&r)
+		out.Body = &letterativ1.Event_Replaced{Replaced: &letterativ1.Replaced{
+			Model: r.Model, By: r.By, ByProvider: r.ByProvider, Problem: modelProblem(&llm.Error{Kind: llm.ErrorKind(r.Kind), Provider: r.Provider, Name: r.Name}),
+		}}
 	}
 	return out, err
 }

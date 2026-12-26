@@ -164,8 +164,9 @@ test("it says why it cannot go on, and goes on as soon as it can", async ({ page
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(page.getByText("Insufficient credits, still")).toBeVisible()
   // Another model may help, and nobody has to say so.
-  await call(page, "ModelService/SetUsage", {
-    usage: { id: "chat", provider: "openrouter", model: "birds/swift-2" },
+  await call(page, "ModelService/SetModels", {
+    usage: "chat",
+    list: { models: [{ provider: "openrouter", model: "birds/swift-2" }] },
   })
   await expect(log(page).getByText("Now I can.")).toBeVisible()
   await expect(page.getByText("Insufficient credits, still")).toBeHidden()

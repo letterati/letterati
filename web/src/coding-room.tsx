@@ -7,7 +7,7 @@ import { Aside, Beside, PaneButton, usePane } from "@/aside"
 import { Asks } from "@/coding-asks"
 import { Steps } from "@/coding-steps"
 import { Composer } from "@/composer"
-import { Conversation, Replaced, Trouble as Stuck, type Work } from "@/conversation"
+import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
 import { Doing } from "@/doing"
 import { personOf, trouble, useStanding } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
@@ -52,7 +52,7 @@ export function CodingRoom({
   const people = faces(room, agents)
   const several = people.length > 1
   const { who: agent, ...rest } = useMembers(room, agents, archived)
-  const { present, working, rests, stuck, replaced, status } = rest
+  const { present, working, rests, stuck, status } = rest
   const anybody = (of: string) => (of === coding.id ? who : agent(of))
   const speaksTo = people.find((p) => p.id === room.recipient) ?? who
   const nudging = nudges(room, archived, people)
@@ -134,7 +134,6 @@ export function CodingRoom({
         trouble={
           <>
             <Stuck of={stuck} />
-            <Replaced of={replaced} />
             {request && (
               <Asks
                 key={request.id}
