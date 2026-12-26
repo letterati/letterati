@@ -166,7 +166,9 @@ var errCut = fmt.Errorf("the stream ended before the reply did: %w", io.ErrUnexp
 type wireError struct {
 	status                        int
 	typ, code, message, requestID string
-	retryAfter                    time.Duration
+	// param is the member of the request that it is about, where it says so.
+	param      string
+	retryAfter time.Duration
 }
 
 func (e *wireError) Error() string {
@@ -187,6 +189,7 @@ type errorObject struct {
 	Type    string          `json:"type"`
 	Code    json.RawMessage `json:"code"`
 	Status  string          `json:"status"`
+	Param   json.RawMessage `json:"param"`
 	Details []struct {
 		Reason     string `json:"reason"`
 		RetryDelay string `json:"retryDelay"`
@@ -226,7 +229,7 @@ func decodeError(status int, h http.Header, body []byte) *wireError {
 	}
 	e := &wireError{
 		status: status, message: o.Message, requestID: cmp.Or(requestID(h), b.RequestID),
-		typ: cmp.Or(o.Metadata.ErrorType, o.Type, o.Status), code: plain(o.Code), retryAfter: retryAfter(h),
+		typ: cmp.Or(o.Metadata.ErrorType, o.Type, o.Status), code: plain(o.Code), param: plain(o.Param), retryAfter: retryAfter(h),
 	}
 	for _, d := range slices.Backward(o.Details) {
 		e.code = cmp.Or(d.Reason, e.code)
@@ -522,11 +525,6 @@ func functionTools(tools []Tool) []object {
 		out = append(out, f)
 	}
 	return out
-}
-
-// thinkingOff reports an effort that asks for no thinking at all.
-func thinkingOff(effort string) bool {
-	return slices.Contains([]string{"none", "disable", "disabled"}, strings.ToLower(effort))
 }
 
 // newCallID names a call the provider gave no id.

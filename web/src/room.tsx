@@ -106,6 +106,7 @@ export function RoomTalk({
         id={id}
         name={topic}
         unread={room.unread}
+        draft={`rooms/${id}`}
         who={who}
         present={present}
         since={working?.workingSince}
@@ -126,6 +127,7 @@ export function RoomTalk({
       >
         <Composer
           draft={`rooms/${id}`}
+          called={who}
           near={[id]}
           name={speaksTo?.name ?? m.room_everyone()}
           hue={working && present?.hue}
@@ -150,7 +152,7 @@ export function RoomTalk({
               rests && <Rests key={rests.until} room={id} of={rests} />
             )
           }
-          send={(text, to, files, all, quote) => say(id, text, to, files, all, quote)}
+          send={(...what) => say(id, ...what)}
         />
       </Conversation>
     </Beside>

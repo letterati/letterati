@@ -101,6 +101,7 @@ func (t *Telegram) Check(ctx context.Context, token string) (im.Bot, error) {
 
 type user struct {
 	ID        int64  `json:"id"`
+	IsBot     bool   `json:"is_bot"`
 	FirstName string `json:"first_name"`
 	LastName  string `json:"last_name"`
 	Username  string `json:"username"`

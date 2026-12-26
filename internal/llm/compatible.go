@@ -85,6 +85,9 @@ func compatibleBody(t Target, req Request, turns []turn) object {
 		"model": t.Model, "messages": msgs, "stream": true,
 		"stream_options": object{"include_usage": true}, "max_tokens": t.Reply(),
 	}
+	if t.Effort != "" {
+		body["reasoning_effort"] = t.Effort
+	}
 	chatTools(body, req)
 	return body
 }
@@ -188,6 +191,7 @@ func (l lister) compatible(ctx context.Context) ([]Model, error) {
 			models = append(models, Model{
 				ID: m.ID, Name: cmp.Or(m.Name, m.ID),
 				Context: int(cmp.Or(m.ContextLength, m.MaxModelLen, m.ContextWindow, m.MaxContextLength)),
+				Efforts: Efforts(l.provider), // which it takes has no common name either
 			})
 		}
 	}

@@ -1,9 +1,14 @@
 import { create } from "@bufbuild/protobuf"
 import { expect, test } from "vitest"
 
-import { type Event, EventSchema } from "@rpc/letterati/v1/conversations_pb"
+import {
+  type Event,
+  EventSchema,
+  Origin_By,
+  OriginSchema,
+} from "@rpc/letterati/v1/conversations_pb"
 
-import { lines, readOutbox, type Sent, viaOf } from "./lines"
+import { forwarded, lines, readOutbox, type Sent, viaOf } from "./lines"
 
 const said = (id: number, text: string, agentId = "", to: string[] = []) =>
   create(EventSchema, {
@@ -141,6 +146,8 @@ test("what an earlier page sent counts as failed", () => {
     { ...old, to: [], toAll: false, files: [], failed: true },
     { ...old, to: ["v"], toAll: true, files: [picture], failed: true },
   ])
+  const reply = { event: "12", by: 1, who: "", text: "Blue.", files: [] }
+  expect(readOutbox(JSON.stringify([{ ...old, reply }]))[0]).toMatchObject({ reply })
   for (const bad of [null, "", "{", "{}", "null"]) expect(readOutbox(bad)).toEqual([])
 })
 
@@ -155,4 +162,14 @@ test("what a turn ended with stands under the turn, and nothing goes on from it"
     [],
   )
   expect(all.map((l) => l.follows)).toEqual([false, false, false])
+})
+
+const from = (origin: object) => forwarded(create(OriginSchema, origin), "Ferney")
+
+test("a forwarded message says where it was first, as far as anybody knows", () => {
+  expect(from({ by: Origin_By.USER, name: "Kim" })).toBe("Forwarded from you")
+  expect(from({ by: Origin_By.AGENT, name: "ferney_bot" })).toBe("Forwarded from Ferney")
+  expect(from({ name: "Mira" })).toBe("Forwarded from Mira")
+  expect(from({ name: "News", signature: "Lee" })).toBe("Forwarded from News (Lee)")
+  expect(from({})).toBe("Forwarded")
 })

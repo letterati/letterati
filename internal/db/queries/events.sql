@@ -10,17 +10,21 @@ UPDATE events SET payload = @payload, occurred_at = @occurred_at, tz = @tz WHERE
 -- name: HasEvent :one
 SELECT EXISTS (SELECT FROM events WHERE request_id = @request_id);
 
+-- name: MessageIn :one
+-- One of the messages in a conversation, for a reply to it.
+SELECT * FROM events WHERE id = @id AND conversation_id = @conversation_id::uuid AND kind IN ('letter', 'message');
+
 -- name: LastEvent :one
 SELECT COALESCE(max(id), 0)::bigint FROM events;
 
 -- name: EventsAfter :many
 -- With who wrote each, a person or a coding agent. This and the next are what
 -- the user is shown: how an agent's command ended, and what it reminded itself
--- of or was told of its messaging accounts, its Spaces, itself, a goodbye, who
+-- of, heard from a program or was told of its messaging accounts, its Spaces, itself, a goodbye, who
 -- may talk with it and what it waited for, is for that agent alone, and a coding agent's turn is shown by itself.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access', 'await')
+WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id
 LIMIT @most;
 
@@ -28,7 +32,7 @@ LIMIT @most;
 -- The latest first; before is 0 for the end of the conversation.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'im', 'rebuilt', 'changed', 'goodbye', 'access', 'await')
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'goodbye', 'access')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -55,14 +59,15 @@ UPDATE deliveries SET wakes = false
 WHERE member_id = @member_id AND state = 'pending' AND wakes AND (sqlc.narg(event_ids)::bigint[] IS NULL OR event_id = ANY(sqlc.narg(event_ids)::bigint[]));
 
 -- name: ShelveDeliveriesIn :execrows
--- The same for everybody in a conversation. Unless it is everything, four things
--- stay a reason to wake: a reminder, the end of a command, what an agent waited
--- for, and what the user or somebody from outside said while nobody whom it was to
--- wake has seen it: that another read it in passing does not count. A coding agent
--- has seen what its process was given, though that has not said so yet.
+-- The same for everybody in a conversation. Unless it is everything, some things
+-- stay a reason to wake: a reminder, the end of a command, what a program told an
+-- agent, what an agent waited for, and what the user or somebody from outside said
+-- while nobody whom it was to wake has seen it: that another read it in passing does
+-- not count. A coding agent has seen what its process was given, though that has not
+-- said so yet.
 UPDATE deliveries d SET wakes = false FROM members m, events e
 WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND e.id = d.event_id AND d.state = 'pending' AND d.wakes
-  AND (@everything::boolean OR e.kind NOT IN ('reminder', 'command', 'await') AND NOT (
+  AND (@everything::boolean OR e.kind NOT IN ('reminder', 'command', 'program', 'await') AND NOT (
     e.kind IN ('letter', 'message', 'nudge')
     AND EXISTS (SELECT FROM members a JOIN persons p ON p.id = a.person_id WHERE a.id = e.author_id AND p.kind IN ('user', 'external'))
     AND NOT EXISTS (SELECT FROM deliveries o WHERE o.event_id = e.id AND o.wakes AND o.state IN ('seen', 'handled'))
@@ -83,6 +88,11 @@ UPDATE deliveries d SET state = CASE d.state WHEN 'seen' THEN 'handled' ELSE 'un
 FROM events e, members m
 WHERE e.id = d.event_id AND m.id = d.member_id AND m.person_id = @person_id::uuid
   AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'access'));
+
+-- name: CountUnheardPrograms :one
+-- How much programs told an agent that it has not seen, wherever it is.
+SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id JOIN members m ON m.id = d.member_id
+WHERE m.person_id = @person_id::uuid AND d.state = 'pending' AND e.kind = 'program';
 
 -- name: MarkHandled :exec
 UPDATE deliveries SET state = 'handled' WHERE member_id = @member_id AND state = 'seen';
@@ -163,7 +173,7 @@ SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interva
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im', 'rebuilt', 'named', 'changed', 'access', 'replaced', 'await') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped') ORDER BY e.id DESC LIMIT 1

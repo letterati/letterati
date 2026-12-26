@@ -23,6 +23,7 @@ type Agent struct {
 	GoodbyeAt          *time.Time
 	PrivateOpen        bool
 	PrivateLimit       int32
+	Handle             *string
 	NapMinutes         *int32
 }
 
@@ -125,6 +126,7 @@ type CodingTurn struct {
 	StartedAt     time.Time
 	EndedAt       *time.Time
 	AfterEventID  *int64
+	AskedByUser   bool
 }
 
 type Context struct {
@@ -210,6 +212,7 @@ type ImAccount struct {
 	PairedAt      *time.Time
 	SpokeAt       *time.Time
 	ConnectedAt   time.Time
+	NameProblem   *string
 }
 
 type ImLink struct {
@@ -235,6 +238,8 @@ type ImOutgoing struct {
 	AskedAt    *time.Time
 	PlatformID string
 	FileID     *uuid.UUID
+	ReplyTo    *int64
+	NeedsID    *int64
 }
 
 type Installation struct {
@@ -304,6 +309,7 @@ type ModelList struct {
 	Place    int32
 	Provider *string
 	Model    *string
+	Effort   string
 }
 
 type Person struct {
@@ -399,14 +405,16 @@ type SkillState struct {
 }
 
 type Space struct {
-	ID         uuid.UUID
-	Name       string
-	Kind       string
-	Enabled    bool
-	Config     []byte
-	PrivateKey []byte
-	CreatedAt  time.Time
-	UsedAt     *time.Time
+	ID               uuid.UUID
+	Name             string
+	Kind             string
+	Enabled          bool
+	Config           []byte
+	PrivateKey       []byte
+	CreatedAt        time.Time
+	UsedAt           *time.Time
+	CodexConnectors  *string
+	ClaudeConnectors *string
 }
 
 type SpaceGrant struct {

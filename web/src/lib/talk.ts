@@ -4,14 +4,14 @@ import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
 
-import { nameOf, showRead } from "./agents"
-import { showContactRead } from "./contacts"
+import { nameOf } from "./agents"
 import { listen, transport } from "./core"
 import type { Kept } from "./files"
 import { readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
 import { putBackQuote, type Quote } from "./quote"
-import { api as rooms, showRoomRead } from "./rooms"
+import { putBackReply, type Reply } from "./reply"
+import { api as rooms } from "./rooms"
 import type { Heard } from "./steps"
 import { type Store, store } from "./store"
 import { putBack } from "./uploads"
@@ -147,6 +147,12 @@ export const isGone = (error: unknown) => ConnectError.from(error).code === Code
 /** As the core counts it. */
 const longest = 50_000
 
+/** What words are about: the line of a file, and the message they are a reply to. */
+export interface About {
+  quote?: Quote
+  reply?: Reply
+}
+
 /** Says something, and to whom where there are several: to some of them, or with
  * `toAll` to everybody. It reports false when it is too long for that. Until it has
  * arrived it stands in the outbox. */
@@ -156,12 +162,12 @@ export function say(
   to: string[],
   files: Kept[],
   toAll = false,
-  quote?: Quote,
+  { quote, reply }: About = {},
 ) {
   const text = words.trim()
   if ([...text].length > longest) return false
   const at = Date.now()
-  void send({ id: uuid(), conversationId, text, files, to, toAll, quote, at, failed: false })
+  void send({ id: uuid(), conversationId, text, files, to, toAll, quote, reply, at, failed: false })
   return true
 }
 
@@ -171,9 +177,10 @@ export async function send(s: Sent) {
   const others = outbox.get().filter((o) => o.id !== s.id)
   put([...others, { ...s, failed: false }])
   try {
-    const { conversationId, id, text, to, toAll, quote } = s
+    const { conversationId, id, text, to, toAll, quote, reply } = s
+    const about = { quote, replyTo: BigInt(reply?.event ?? 0) }
     const fileIds = s.files.map((f) => f.id)
-    await talk.say({ conversationId, id, text, to, toAll, fileIds, quote, timeZone: zone })
+    await talk.say({ conversationId, id, text, to, toAll, fileIds, ...about, timeZone: zone })
   } catch (error) {
     if (s.to.length > 0 && ConnectError.from(error).code === Code.FailedPrecondition)
       return comesBack(s)
@@ -184,12 +191,13 @@ export async function send(s: Sent) {
 
 /** Whoever it was for has left meanwhile. It goes back to where it was written, so
  * that the user can say it to somebody else. */
-function comesBack({ id, conversationId, text, files, quote }: Sent) {
+function comesBack({ id, conversationId, text, files, quote, reply }: Sent) {
   const draft = `rooms/${conversationId}`
   discard(id)
   setWords(draft, (now) => [text, now].filter(Boolean).join("\n"))
   putBack(draft, files)
   if (quote) putBackQuote(draft, quote)
+  if (reply) putBackReply(draft, reply)
   setCameBack(draft, true)
 }
 
@@ -202,16 +210,12 @@ export const discard = (id: string) => put(outbox.get().filter((s) => s.id !== i
 /** The last event of each conversation that this page called read. */
 const read = new Map<string, bigint>()
 
-/** Tells every page that a conversation is read up to an event. */
+/** Tells the core that a conversation is read up to an event, and that tells every
+ * page how much is left. */
 export function markRead(conversationId: string, eventId: bigint) {
-  showRead(conversationId)
-  showRoomRead(conversationId)
-  showContactRead(conversationId)
-  // Told already; what the core said last was on its way before that.
   if ((read.get(conversationId) ?? 0n) >= eventId) return
   read.set(conversationId, eventId)
-  // The core's next word counts it as unread again, and that is the time for
-  // another try.
+  // Whoever sees it next tries again.
   talk.markRead({ conversationId, eventId }).catch(() => read.delete(conversationId))
 }
 

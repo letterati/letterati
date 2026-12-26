@@ -40,6 +40,8 @@ type Open struct {
 	Session   string
 	Directory string
 	Settings
+	// Connectors says whether it has what is connected to its account.
+	Connectors Connectors
 	// Grants are what was approved for all of the room.
 	Grants []json.RawMessage
 	// Instructions are what the core tells it, besides its own.
@@ -53,6 +55,21 @@ type Open struct {
 	// the process lives; nil for none. They need nobody's approval.
 	Tools *Tools
 }
+
+// Connectors says whether a coding agent has what is connected to the account it is
+// signed in with, such as GitHub or Google Drive. Codex and Claude Code bring that
+// along by themselves, with tools that change things there. It is said when a process
+// is started, and holds for as long as that. What is configured on the machine
+// besides, such as an MCP server, has nothing to do with it.
+type Connectors string
+
+const (
+	// ConnectorsConfigured leaves it to the vendor's configuration on the machine, as
+	// anything does that is none of the others.
+	ConnectorsConfigured Connectors = "config"
+	ConnectorsOn         Connectors = "on"
+	ConnectorsOff        Connectors = "off"
+)
 
 // Tools is an MCP server that speaks over its standard input and output.
 type Tools struct {

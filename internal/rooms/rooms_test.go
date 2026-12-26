@@ -1,6 +1,7 @@
 package rooms_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -195,7 +196,7 @@ func (w *world) as(name string, in uuid.UUID, do func(ctx context.Context, c roo
 func (w *world) says(name string, in uuid.UUID, text string, to ...string) rooms.Result {
 	w.t.Helper()
 	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
-		return c.Say(ctx, tx, text, to, nil)
+		return c.Say(ctx, tx, []rooms.Saying{{Text: text}}, to)
 	})
 }
 
@@ -283,6 +284,25 @@ func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
 	// In its main conversation it needs no names.
 	if res := w.says("Ada", w.main("Ada"), "Hello, Kim.", "Bea"); res.Refused {
 		t.Errorf("in the main conversation: %+v", res)
+	}
+}
+
+// Several messages at once are one time of speaking, however many they are.
+func TestWhatIsSaidAtOnceCountsOnce(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	who := []string{"Ada", "Bea"}
+	for i, want := range []string{"0s", "0s", "0s", "0s", "0s", "0s", "30s"} {
+		w.calls++
+		res := w.as(who[i%2], room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			return c.Say(ctx, tx, []rooms.Saying{{Text: "One."}, {Text: "Two."}, {Text: "Three."}}, []string{who[1-i%2]})
+		})
+		if len(res.Events) != 3 || !slices.IsSorted(res.Events) {
+			t.Errorf("events %v", res.Events)
+		}
+		w.want(fmt.Sprint("after ", i), w.wakes(room), who[1-i%2]+" "+want)
+		w.rest()
 	}
 }
 
@@ -575,7 +595,8 @@ func TestARoomIsOpenedOnceAndPutAway(t *testing.T) {
 }
 
 func TestAgentsOpenRoomsButNotWithoutEnd(t *testing.T) {
-	w := newWorld(t, "Ada", "Bea", "Bea")
+	w := newWorld(t, "Ada", "Bea", "Rob")
+	w.exec("UPDATE persons SET name = 'Bea' WHERE name = 'Rob'") // from before names had to differ
 	res := w.opens("Ada", " The [garden] ", "Bea", "Kim", "bea (2)")
 	if res.Refused || res.Room.Topic != "The (garden)" || !slices.Equal(res.Names, []string{"Bea", "Bea (2)"}) {
 		t.Fatalf("opened %+v", res)
@@ -721,7 +742,9 @@ func TestWhatIsWrittenLooksLikeNoLineOfTheCores(t *testing.T) {
 }
 
 func TestNobodyIsCalledLikeAnother(t *testing.T) {
-	w := newWorld(t, "Kim", "you", "Ada", " ada", "claude code")
+	w := newWorld(t, "Kim", "you", "Ada", "Rob", "claude code")
+	w.exec("UPDATE persons SET name = ' ada' WHERE name = 'Rob'") // from before names had to differ
+	w.exec("UPDATE agents SET handle = 'robin' WHERE person_id = $1", w.ids["Rob"])
 	all, err := rooms.People(t.Context(), w.pool, "Kim", "you")
 	w.must(err)
 	got := map[string]bool{}
@@ -730,6 +753,13 @@ func TestNobodyIsCalledLikeAnother(t *testing.T) {
 	}
 	if want := map[string]bool{"Kim": true, "Kim (2)": false, "you (2)": false, "Ada": false, "ada (2)": false, "claude code (2)": false}; !maps.Equal(got, want) {
 		t.Errorf("people %v", got)
+	}
+	for name, want := range map[string]string{"@Robin": "ada (2)", "ADA": "Ada", "robi": "", "": ""} {
+		one := rooms.Find(all, name)
+		if one == nil {
+			one = &rooms.Person{}
+		}
+		w.want("by "+name, one.Name, want)
 	}
 }
 
@@ -1267,5 +1297,73 @@ func TestANudgeAfterAStop(t *testing.T) {
 	w.exec("DELETE FROM spaces")
 	if err := w.nudge(room, "Codex"); !errors.Is(err, rooms.ErrNobody) {
 		t.Errorf("nudged one whose Space is gone: %v", err)
+	}
+}
+
+// replies is the user replying to a message, with the names of whom they speak to besides.
+func (w *world) replies(room uuid.UUID, text string, to int64, also ...string) error {
+	return w.people.Say(w.t.Context(), rooms.Said{Conversation: room, ID: uuid.New(), Text: text, TZ: "Asia/Shanghai", To: w.of(also...), ReplyTo: &rooms.ReplyTo{Event: to}})
+}
+
+func TestAReplyIsForWhomeverItAnswers(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room := w.open("Hello.", "Ada", "Bea", "Cy")
+	said := w.says("Bea", room, "Shall I?", "Kim").Events[0]
+	last := func() rooms.Line {
+		lines := w.history("Cy", room, "", 0).Page.Lines
+		return lines[len(lines)-1]
+	}
+	w.rest()
+	w.must(w.replies(room, "Yes.", said))
+	w.want("whoever said it wakes", w.wakes(room)+" "+w.recipient(room), "Bea 3s Ada")
+	if l := last(); l.ReplyTo == nil || l.ReplyTo.Event != said || l.ReplyTo.Text != "Shall I?" || l.ReplyBy != "Bea" || strings.Join(l.To, ", ") != "Bea" {
+		t.Errorf("it is read as %+v", l)
+	}
+	w.rest()
+	w.must(w.replies(room, "And you.", said, "Cy"))
+	w.want("and whoever is named", w.wakes(room), "Bea 3s, Cy 3s")
+	w.rest()
+	w.must(w.replies(room, "I meant that.", last().Number))
+	w.want("to oneself it goes where all does", w.wakes(room), "Ada 3s")
+	w.rest()
+
+	// What is not in this room does not hold up the words.
+	other := w.open("Elsewhere.", "Ada")
+	there := w.says("Ada", other, "Not here.", "Kim").Events[0]
+	for _, id := range []int64{there, 1 << 40} {
+		w.must(w.replies(room, "That one.", id))
+		if l := last(); l.Text != "That one." || l.ReplyTo == nil || l.ReplyTo.Event != 0 || l.ReplyTo.Text != "" {
+			t.Errorf("a reply to nothing is read as %+v", l)
+		}
+	}
+	w.must(w.rooms.Remove(t.Context(), room, w.ids["Bea"]))
+	w.rest()
+	w.must(w.replies(room, "Too late.", said))
+	w.want("whoever said it is gone", w.wakes(room), "Ada 3s")
+	w.rest()
+
+	// An agent speaks to whom it replies to, too.
+	reply := func(name string, to int64) rooms.Result {
+		return w.as(name, room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			r, no, err := c.Replied(ctx, tx, to, false)
+			if err != nil || no != nil {
+				return *cmp.Or(no, &rooms.Result{}), err
+			}
+			return c.Say(ctx, tx, []rooms.Saying{{Text: "Blue.", ReplyTo: r}, {Text: "I think."}}, nil)
+		})
+	}
+	ada := w.says("Ada", room, "Which colour?", "Kim").Events[0]
+	w.rest()
+	if res := reply("Cy", ada); res.Refused || len(res.Events) != 2 {
+		t.Fatalf("%+v", res)
+	}
+	w.want("she wakes", w.wakes(room)[:3], "Ada")
+	if l := last(); l.ReplyTo != nil || l.Text != "I think." {
+		t.Errorf("the second is a reply too: %+v", l)
+	}
+	for _, id := range []int64{there, 1 << 40} {
+		if res := reply("Cy", id); !res.Refused || res.Say != "reply_unknown" || res.Number != id {
+			t.Errorf("%+v", res)
+		}
 	}
 }

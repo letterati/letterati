@@ -2,7 +2,9 @@ package telegram
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"net/http"
 	"strconv"
@@ -17,10 +19,18 @@ import (
 // models write, with its lists, tables and code, as it is. When Telegram does not
 // want it so, it is sent once more as plain text: nothing came of the first.
 func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.Answer {
+	reply, there := replyTo(m)
+	if !there {
+		return im.Answer{Outcome: im.Refused, Reason: im.ReasonOriginal}
+	}
 	if m.File != nil {
-		return t.file(ctx, c, m.To, m.File)
+		return t.file(ctx, c, m.To, reply, m.File)
 	}
 	plain := map[string]any{"chat_id": m.To, "text": m.Text}
+	rich := map[string]any{"chat_id": m.To, "rich_message": map[string]any{"markdown": im.Paragraphs(m.Text)}}
+	if reply != nil {
+		plain["reply_parameters"], rich["reply_parameters"] = reply, reply
+	}
 	if m.System {
 		plain["text"] = "<b>Letterati</b>\n<blockquote>" + html.EscapeString(m.Text) + "</blockquote>"
 		plain["parse_mode"] = "HTML"
@@ -29,20 +39,37 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 		plain["link_preview_options"] = map[string]any{"is_disabled": true}
 		return t.send(ctx, c, "sendMessage", plain)
 	}
-	answer := t.send(ctx, c, "sendRichMessage", map[string]any{"chat_id": m.To, "rich_message": map[string]any{"markdown": im.Paragraphs(m.Text)}})
+	answer := t.send(ctx, c, "sendRichMessage", rich)
 	if rejected(answer) {
 		answer = t.send(ctx, c, "sendMessage", plain)
 	}
 	return answer
 }
 
+// replyTo names the message that one is a reply to, or is nil. Without more, Telegram
+// refuses what is to be sent when that message is not there any more. It reports false
+// when the message is in the chat with somebody else, who was paired before.
+func replyTo(m im.Outgoing) (map[string]int64, bool) {
+	if m.ReplyTo == "" {
+		return nil, true
+	}
+	chat, id, _ := strings.Cut(m.ReplyTo, ":")
+	n, err := strconv.ParseInt(id, 10, 64)
+	return map[string]int64{"message_id": n}, err == nil && chat == m.To
+}
+
 func rejected(a im.Answer) bool { return a.Outcome == im.Refused && a.Reason == im.ReasonRejected }
 
 // file sends a picture as one that is seen in the chat, or that moves there, and
 // anything else as a file; so too a picture that Telegram does not want so.
-func (t *Telegram) file(ctx context.Context, c im.Connection, to string, f *im.Upload) im.Answer {
+func (t *Telegram) file(ctx context.Context, c im.Connection, to string, reply map[string]int64, f *im.Upload) im.Answer {
+	fields := map[string]string{"chat_id": to}
+	if reply != nil {
+		raw, _ := json.Marshal(reply) // numbers always encode
+		fields["reply_parameters"] = string(raw)
+	}
 	as := func(method, field string) im.Answer {
-		return t.send(ctx, c, method, wire.Form{Fields: map[string]string{"chat_id": to}, File: field, Name: f.Name, Size: f.Size, Open: f.Open})
+		return t.send(ctx, c, method, wire.Form{Fields: fields, File: field, Name: f.Name, Size: f.Size, Open: f.Open})
 	}
 	answer := im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected}
 	long, short := max(f.Width, f.Height), min(f.Width, f.Height)
@@ -62,12 +89,44 @@ func (t *Telegram) file(ctx context.Context, c im.Connection, to string, f *im.U
 
 func (t *Telegram) send(ctx context.Context, c im.Connection, method string, params any) im.Answer {
 	var sent struct {
-		ID int64 `json:"message_id"`
+		ID   int64 `json:"message_id"`
+		Chat struct {
+			ID int64 `json:"id"`
+		} `json:"chat"`
 	}
-	err := t.call(ctx, string(c.Credential), method, params, &sent)
-	if err == nil {
-		return im.Answer{Outcome: im.Sent, ID: strconv.FormatInt(sent.ID, 10)}
+	if err := t.call(ctx, string(c.Credential), method, params, &sent); err != nil {
+		return failed(err, method)
 	}
+	return im.Answer{Outcome: im.Sent, ID: fmt.Sprintf("%d:%d", sent.Chat.ID, sent.ID)}
+}
+
+// Rename changes the name that everybody sees. One for a language of its own, if the
+// user has set any, stays.
+func (t *Telegram) Rename(ctx context.Context, c im.Connection, name string) im.Answer {
+	var is struct {
+		Name string `json:"name"`
+	}
+	// It is asked first: how often a bot may be renamed is limited, and not told.
+	err := t.call(ctx, string(c.Credential), "getMyName", nil, &is)
+	if err != nil {
+		return failed(err, "getMyName")
+	}
+	if is.Name == name {
+		return im.Answer{Outcome: im.Sent}
+	}
+	var done bool
+	if err := t.call(ctx, string(c.Credential), "setMyName", map[string]string{"name": name}, &done); err != nil {
+		answer := failed(err, "setMyName")
+		if r, ok := errors.AsType[*refusal](err); ok && answer.After > time.Minute {
+			answer.Detail = r.Description // it was renamed too often, and may be for hours
+		}
+		return answer
+	}
+	return im.Answer{Outcome: im.Sent}
+}
+
+// failed is what an error says about something that was to be done.
+func failed(err error, method string) im.Answer {
 	r, ok := errors.AsType[*refusal](err)
 	if !ok {
 		if _, never := errors.AsType[wire.Unheard](err); never {
@@ -79,6 +138,8 @@ func (t *Telegram) send(ctx context.Context, c im.Connection, method string, par
 	switch {
 	case r.Code == http.StatusForbidden, r.Code == http.StatusBadRequest && strings.Contains(r.Description, "chat not found"):
 		no.Reason = im.ReasonBlocked
+	case r.Code == http.StatusBadRequest && (strings.Contains(r.Description, "to be replied not found") || strings.Contains(r.Description, "replied message not found")):
+		return im.Answer{Outcome: im.Refused, Reason: im.ReasonOriginal}
 	case r.Code == http.StatusTooManyRequests, r.Code >= 500, r.Code == http.StatusUnauthorized:
 		return im.Answer{Outcome: im.NotNow, After: time.Duration(r.Parameters.RetryAfter) * time.Second}
 	case r.Code == http.StatusNotFound && method != "sendRichMessage":

@@ -97,6 +97,8 @@ const (
 	WakeEvent_WAKE_EVENT_PASS_ON WakeEvent = 7
 	// What it waited for in a room has come.
 	WakeEvent_WAKE_EVENT_AWAIT WakeEvent = 8
+	// A program in a Space told it something.
+	WakeEvent_WAKE_EVENT_PROGRAM WakeEvent = 9
 )
 
 // Enum value maps for WakeEvent.
@@ -111,6 +113,7 @@ var (
 		6: "WAKE_EVENT_COMMAND",
 		7: "WAKE_EVENT_PASS_ON",
 		8: "WAKE_EVENT_AWAIT",
+		9: "WAKE_EVENT_PROGRAM",
 	}
 	WakeEvent_value = map[string]int32{
 		"WAKE_EVENT_UNSPECIFIED":  0,
@@ -122,6 +125,7 @@ var (
 		"WAKE_EVENT_COMMAND":      6,
 		"WAKE_EVENT_PASS_ON":      7,
 		"WAKE_EVENT_AWAIT":        8,
+		"WAKE_EVENT_PROGRAM":      9,
 	}
 )
 
@@ -555,11 +559,9 @@ type GetWakeRulesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Those the agent set, of which the first counts that matches.
 	Own []*WakeRule `protobuf:"bytes,1,rep,name=own,proto3" json:"own,omitempty"`
-	// What holds where none of them matches.
-	Defaults []*WakeRule `protobuf:"bytes,2,rep,name=defaults,proto3" json:"defaults,omitempty"`
 	// After how many minutes of quiet in its main conversation it takes a nap; 0 when it
 	// takes none.
-	NapMinutes    int32 `protobuf:"varint,3,opt,name=nap_minutes,json=napMinutes,proto3" json:"nap_minutes,omitempty"`
+	NapMinutes    int32 `protobuf:"varint,2,opt,name=nap_minutes,json=napMinutes,proto3" json:"nap_minutes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -597,13 +599,6 @@ func (*GetWakeRulesResponse) Descriptor() ([]byte, []int) {
 func (x *GetWakeRulesResponse) GetOwn() []*WakeRule {
 	if x != nil {
 		return x.Own
-	}
-	return nil
-}
-
-func (x *GetWakeRulesResponse) GetDefaults() []*WakeRule {
-	if x != nil {
-		return x.Defaults
 	}
 	return nil
 }
@@ -739,11 +734,10 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\tcancelled\x18\f \x01(\bR\tcancelled\x12\x18\n" +
 	"\aprivate\x18\r \x01(\bR\aprivate\"0\n" +
 	"\x13GetWakeRulesRequest\x12\x19\n" +
-	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\x95\x01\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"a\n" +
 	"\x14GetWakeRulesResponse\x12(\n" +
-	"\x03own\x18\x01 \x03(\v2\x16.letterati.v1.WakeRuleR\x03own\x122\n" +
-	"\bdefaults\x18\x02 \x03(\v2\x16.letterati.v1.WakeRuleR\bdefaults\x12\x1f\n" +
-	"\vnap_minutes\x18\x03 \x01(\x05R\n" +
+	"\x03own\x18\x01 \x03(\v2\x16.letterati.v1.WakeRuleR\x03own\x12\x1f\n" +
+	"\vnap_minutes\x18\x02 \x01(\x05R\n" +
 	"napMinutes\"\x94\x02\n" +
 	"\bWakeRule\x12-\n" +
 	"\x05event\x18\x01 \x01(\x0e2\x17.letterati.v1.WakeEventR\x05event\x12-\n" +
@@ -758,7 +752,7 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\fREPEAT_DAILY\x10\x01\x12\x13\n" +
 	"\x0fREPEAT_WEEKDAYS\x10\x02\x12\x11\n" +
 	"\rREPEAT_WEEKLY\x10\x03\x12\x12\n" +
-	"\x0eREPEAT_MONTHLY\x10\x04*\xe9\x01\n" +
+	"\x0eREPEAT_MONTHLY\x10\x04*\x81\x02\n" +
 	"\tWakeEvent\x12\x1a\n" +
 	"\x16WAKE_EVENT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12WAKE_EVENT_MESSAGE\x10\x01\x12\x16\n" +
@@ -768,7 +762,8 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\x13WAKE_EVENT_REMINDER\x10\x05\x12\x16\n" +
 	"\x12WAKE_EVENT_COMMAND\x10\x06\x12\x16\n" +
 	"\x12WAKE_EVENT_PASS_ON\x10\a\x12\x14\n" +
-	"\x10WAKE_EVENT_AWAIT\x10\b*j\n" +
+	"\x10WAKE_EVENT_AWAIT\x10\b\x12\x16\n" +
+	"\x12WAKE_EVENT_PROGRAM\x10\t*j\n" +
 	"\tWakePlace\x12\x1a\n" +
 	"\x16WAKE_PLACE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fWAKE_PLACE_MAIN\x10\x01\x12\x14\n" +
@@ -819,19 +814,18 @@ var file_letterati_v1_reminders_proto_depIdxs = []int32{
 	0,  // 3: letterati.v1.Reminder.repeat:type_name -> letterati.v1.Repeat
 	10, // 4: letterati.v1.Reminder.ended_at:type_name -> google.protobuf.Timestamp
 	9,  // 5: letterati.v1.GetWakeRulesResponse.own:type_name -> letterati.v1.WakeRule
-	9,  // 6: letterati.v1.GetWakeRulesResponse.defaults:type_name -> letterati.v1.WakeRule
-	1,  // 7: letterati.v1.WakeRule.event:type_name -> letterati.v1.WakeEvent
-	2,  // 8: letterati.v1.WakeRule.place:type_name -> letterati.v1.WakePlace
-	3,  // 9: letterati.v1.WakeRule.waking:type_name -> letterati.v1.Waking
-	4,  // 10: letterati.v1.ReminderService.ListReminders:input_type -> letterati.v1.ListRemindersRequest
-	7,  // 11: letterati.v1.ReminderService.GetWakeRules:input_type -> letterati.v1.GetWakeRulesRequest
-	5,  // 12: letterati.v1.ReminderService.ListReminders:output_type -> letterati.v1.ListRemindersResponse
-	8,  // 13: letterati.v1.ReminderService.GetWakeRules:output_type -> letterati.v1.GetWakeRulesResponse
-	12, // [12:14] is the sub-list for method output_type
-	10, // [10:12] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	1,  // 6: letterati.v1.WakeRule.event:type_name -> letterati.v1.WakeEvent
+	2,  // 7: letterati.v1.WakeRule.place:type_name -> letterati.v1.WakePlace
+	3,  // 8: letterati.v1.WakeRule.waking:type_name -> letterati.v1.Waking
+	4,  // 9: letterati.v1.ReminderService.ListReminders:input_type -> letterati.v1.ListRemindersRequest
+	7,  // 10: letterati.v1.ReminderService.GetWakeRules:input_type -> letterati.v1.GetWakeRulesRequest
+	5,  // 11: letterati.v1.ReminderService.ListReminders:output_type -> letterati.v1.ListRemindersResponse
+	8,  // 12: letterati.v1.ReminderService.GetWakeRules:output_type -> letterati.v1.GetWakeRulesResponse
+	11, // [11:13] is the sub-list for method output_type
+	9,  // [9:11] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_reminders_proto_init() }

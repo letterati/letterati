@@ -11,6 +11,7 @@ const (
 	OnNudge    = "nudge"
 	OnReminder = "reminder"
 	OnCommand  = "command"
+	OnProgram  = "program"
 	OnPass     = "pass_on"
 	OnAwait    = "await"
 )
@@ -47,6 +48,7 @@ var Defaults = []Default{
 	{OnNudge, Waking{How: WakeNow}},
 	{OnReminder, Waking{How: WakeNow}},
 	{OnCommand, Waking{How: WakeNow}},
+	{OnProgram, Waking{How: WakeNow}},
 	{OnPass, Waking{How: WakeNow}},
 	{OnAwait, Waking{How: WakeNow}},
 }

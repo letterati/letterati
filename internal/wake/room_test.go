@@ -94,7 +94,7 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 	var plan []llm.ToolCall
 	done := map[string]bool{}
 	for _, m := range req.Messages[:req.History] {
-		if m.Result != nil && (!m.Result.IsError || inPrivate(req) && !strings.Contains(m.Result.Text, "Not run") || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "the arguments are not") || strings.Contains(m.Result.Text, "Do not just run it again") ||
+		if m.Result != nil && (!m.Result.IsError || inPrivate(req) && !strings.Contains(m.Result.Text, "Not run") || strings.Contains(m.Result.Text, "Nothing was said") || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "the arguments are not") || strings.Contains(m.Result.Text, "Do not just run it again") ||
 			(m.Result.Name == "open_room" || m.Result.Name == "pass_on" || m.Result.Name == "invite" || m.Result.Name == "room_history" || m.Result.Name == "view_picture" || m.Result.Name == "change_self") && !strings.Contains(m.Result.Text, "Not run")) {
 			done[m.Result.Name] = true
 		}
@@ -584,7 +584,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("they said %s", got)
 	}
 	bea := h.asked("Bea")
-	if got := all(bea[1]); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00 Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00 Ada: Hello.") {
+	if got := regexp.MustCompile(` #\d+ `).ReplaceAllString(all(bea[1]), " "); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00 Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00 Ada: Hello.") {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
@@ -773,7 +773,7 @@ func TestARoomAnAgentOpens(t *testing.T) {
 	}
 	ada := h.asked("Ada")
 	i := slices.IndexFunc(ada, inRoom)
-	if i < 0 || ada[i].Messages[0].Text != "[2026-12-23 Wed 17:00, you → Bea]\nWhich colour, Bea?" || last(ada[i]) != "[2026-12-23 Wed 17:00, Bea → you]\nGreen." {
+	if i < 0 || unnumbered(ada[i].Messages[0].Text) != "[2026-12-23 Wed 17:00, you → Bea]\nWhich colour, Bea?" || last(ada[i]) != "[2026-12-23 Wed 17:00, Bea → you]\nGreen." {
 		t.Errorf("Ada wakes in the room with %+v", ada[i].Messages)
 	}
 }

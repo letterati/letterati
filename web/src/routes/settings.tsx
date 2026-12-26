@@ -1,20 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { api } from "@/lib/agents"
 import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
-import { chime, setSound, useSound } from "@/lib/sound"
+import { type Heard, play, setSound, useSound } from "@/lib/sound"
+import { languages, Options } from "@/options"
 import { Card, Line, Onward, Page } from "@/page"
 import { m } from "@/paraglide/messages"
-import { locales } from "@/paraglide/runtime"
 import { themeNames } from "@/side"
 import { Button } from "@/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 export const Route = createFileRoute("/settings")({ component: Settings })
-
-/** Each in its own words, so that it can be found from any other. */
-const languages = { en: "English", "zh-Hans": "简体中文" }
 
 function Settings() {
   const core = useCore()
@@ -22,7 +17,7 @@ function Settings() {
     <Page title={m.nav_settings()} back="/">
       <Card>
         <Line label={m.settings_appearance()}>
-          <Choice
+          <Options
             label={m.settings_appearance()}
             value={theme.use()}
             options={themes.map((t) => [t, themeNames[t]()])}
@@ -30,34 +25,25 @@ function Settings() {
           />
         </Line>
         <Line label={m.settings_language()}>
-          <Choice
+          <Options
             label={m.settings_language()}
             value={locale.use()}
-            options={locales.map((l) => [l, languages[l], l])}
-            onChange={(next) => {
-              locale.set(next)
-              // The agents are told in this language what they can do. If
-              // that fails, they go on in the one they had.
-              api.setLanguage({ language: next }).catch(() => {})
-            }}
+            options={languages}
+            onChange={locale.set}
           />
         </Line>
-        <Line label={m.settings_sound()} note={m.settings_sound_note()}>
-          <span className="ml-auto flex gap-3">
-            <Button variant="outline" className="max-md:h-11" onClick={() => void chime()}>
-              {m.settings_sound_play()}
-            </Button>
-            <Choice
-              label={m.settings_sound()}
-              value={useSound() ? "on" : "off"}
-              options={[
-                ["on", m.settings_sound_on()],
-                ["off", m.settings_sound_off()],
-              ]}
-              onChange={(next) => setSound(next === "on")}
-            />
-          </span>
-        </Line>
+        <SoundLine
+          of="messages"
+          sounds={["message"]}
+          label={m.settings_sound_messages()}
+          note={m.settings_sound_messages_note()}
+        />
+        <SoundLine
+          of="codingAgents"
+          sounds={["done", "needsUser"]}
+          label={m.settings_sound_coding_agents()}
+          note={m.settings_sound_coding_agents_note()}
+        />
         <Line label={m.settings_login()}>
           <Button
             variant="outline"
@@ -74,30 +60,44 @@ function Settings() {
   )
 }
 
-function Choice<T extends string>({
+/** Turns the sounds for something on in this browser, and has them heard. */
+function SoundLine({
+  of,
+  sounds,
   label,
-  value,
-  options,
-  onChange,
+  note,
 }: {
+  of: Heard
+  sounds: Parameters<typeof play>[0][]
   label: string
-  value: T
-  options: (readonly [value: T, name: string, lang?: string])[]
-  onChange(value: T): void
+  note: string
 }) {
+  const on = useSound(of)
+  async function listen() {
+    // oxlint-disable-next-line no-await-in-loop -- one after another
+    for (const sound of sounds) await play(sound)
+  }
   return (
-    <ToggleGroup
-      aria-label={label}
-      variant="outline"
-      value={[value]}
-      // Pressing the chosen one again would leave none.
-      onValueChange={([next]) => next && onChange(next as T)}
-    >
-      {options.map(([v, name, lang]) => (
-        <ToggleGroupItem key={v} value={v} lang={lang} className="max-md:h-11">
-          {name}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+    <Line label={label} note={note}>
+      <span className="ml-auto flex gap-3">
+        {on && (
+          <Button variant="outline" className="max-md:h-11" onClick={() => void listen()}>
+            {m.settings_sound_play()}
+          </Button>
+        )}
+        <Options
+          label={label}
+          value={on ? "on" : "off"}
+          options={[
+            ["on", m.settings_sound_on()],
+            ["off", m.settings_sound_off()],
+          ]}
+          onChange={(next) => {
+            setSound(of, next === "on")
+            if (next === "on") void listen()
+          }}
+        />
+      </span>
+    </Line>
   )
 }

@@ -34,6 +34,8 @@ const (
 	KindTurn    = "turn"    // Turn, by the coding agent
 	// KindReminder is a Reminder, by the agent that set it.
 	KindReminder = "reminder"
+	// KindProgram is a Program, of the agent. Only that agent is told, and wakes.
+	KindProgram = "program"
 	// KindDaily is a Daily, of the agent. Only the user is told.
 	KindDaily = "daily"
 	// KindIM is an IM, of the agent. Only that agent is told.
@@ -94,8 +96,17 @@ type Message struct {
 	All bool `json:"all,omitempty"`
 	// Quote is the line of a file that the user speaks of.
 	Quote *Quote `json:"quote,omitempty"`
+	// ReplyTo is the message that this one is a reply to; nil when it is none.
+	ReplyTo *Reply `json:"reply_to,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
+	// Continues says that an agent said this at once with the message before it, so
+	// that the two count as speaking once. It is left out when it is not so, and the
+	// queries ask whether it is there.
+	Continues bool `json:"continues,omitempty"`
+	// ForwardedFrom says that whoever sent it has only passed it on; nil when it is
+	// their own.
+	ForwardedFrom *Origin `json:"forwarded_from,omitempty"`
 	// Via is where the user wrote it, or where it is sent as well when an agent
 	// said it; nil for the web alone.
 	Via *Via `json:"via,omitempty"`
@@ -109,6 +120,89 @@ type Message struct {
 	Named   []NamedFile `json:"named,omitempty"`
 	Unshown bool        `json:"unshown,omitempty"`
 }
+
+// Reply is a message that another one is a reply to, as it was when that was said. It is
+// kept with the reply and never changes, since a context must not read otherwise later.
+type Reply struct {
+	// Event is that of the message. It is 0 when the conversation has no such message,
+	// and the rest is then what a platform sent along of it, if anything.
+	Event int64 `json:"event,omitempty"`
+	// By is the member who said it: Nil when that is not known, and with System, which
+	// says that these are Letterati's own words on a platform.
+	By     uuid.UUID `json:"by,omitzero"`
+	System bool      `json:"system,omitempty"`
+	// Text is how it begins, on one line, or with Part all of what the user picked out
+	// of it. Files are the names of what came with it.
+	Text  string   `json:"text,omitempty"`
+	Part  bool     `json:"part,omitempty"`
+	Files []string `json:"files,omitempty"`
+	// Whisper and ForwardedFrom are as the message has them.
+	Whisper       bool    `json:"whisper,omitempty"`
+	ForwardedFrom *Origin `json:"forwarded_from,omitempty"`
+}
+
+const (
+	// maxReplied is how much is kept of a message that is replied to, and maxPart of a
+	// part that was picked out of it, in characters.
+	maxReplied = 200
+	maxPart    = 4000
+)
+
+// Clean makes a reply fit to be kept and its text to stand on one line.
+func (r *Reply) Clean() {
+	most := maxReplied
+	if r.Part = r.Part && strings.TrimSpace(r.Text) != ""; r.Part {
+		most = maxPart
+	}
+	r.Text = strings.Join(strings.Fields(oneLine(r.Text)), " ")
+	if all := []rune(r.Text); len(all) > most {
+		r.Text = string(all[:most]) + "…"
+	}
+}
+
+// ReplyTo is a reply to an event, which is a message or a letter.
+func ReplyTo(e Event, by uuid.UUID) (*Reply, error) {
+	var m Message // a letter has its text under the same name
+	if err := e.Decode(&m); err != nil {
+		return nil, err
+	}
+	r := &Reply{Event: e.ID, By: by, Text: m.Text, Whisper: m.Whisper, ForwardedFrom: m.ForwardedFrom}
+	for _, f := range m.Files {
+		r.Files = append(r.Files, f.Name)
+	}
+	for _, f := range m.Named {
+		if f.Name != "" {
+			r.Files = append(r.Files, f.Name)
+		}
+	}
+	r.Clean()
+	return r, nil
+}
+
+// Origin is where a forwarded message was first, as far as the platform tells: with
+// nothing in it, nobody knows. The names are chosen by whoever has them.
+type Origin struct {
+	// By is OriginUser or OriginAgent where it was one of the two in the conversation
+	// who said it; empty for anybody else.
+	By string `json:"by,omitempty"`
+	// Kind is what the account is, one of the constants below.
+	Kind string `json:"kind,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Handle is the name that finds it on the platform, and Signature who signed it, in
+	// a group or a channel.
+	Handle    string `json:"handle,omitempty"`
+	Signature string `json:"signature,omitempty"`
+}
+
+const (
+	OriginUser  = "user"
+	OriginAgent = "agent"
+
+	OriginPerson  = "person"
+	OriginBot     = "bot"
+	OriginGroup   = "group"
+	OriginChannel = "channel"
+)
 
 // NamedFile is a file of which nothing is known but its name, which is empty when it
 // has none.
@@ -422,10 +516,12 @@ type Await struct {
 	// AwaitExpired when nothing came true, and else empty.
 	How string `json:"how,omitempty"`
 	// Last is what was said last there, or what the coding agent asks for, By who said
-	// it, and Cut that there is more of it.
-	Last string `json:"last,omitempty"`
-	By   string `json:"by,omitempty"`
-	Cut  bool   `json:"cut,omitempty"`
+	// it, and Cut that there is more of it. Event is that message, when the room was
+	// quiet.
+	Last  string `json:"last,omitempty"`
+	By    string `json:"by,omitempty"`
+	Cut   bool   `json:"cut,omitempty"`
+	Event int64  `json:"event,omitempty"`
 	// Topic and ID are the room's that it waited for.
 	Topic string `json:"topic"`
 	ID    string `json:"id"`
@@ -439,6 +535,17 @@ const (
 	AwaitAsks    = "asks"
 	AwaitExpired = "expired"
 )
+
+// Program is what a program in a Space told an agent. The text comes from outside: it
+// is never taken for something the user said.
+type Program struct {
+	Text string `json:"text"`
+	// Space is what the Space was called.
+	Space string `json:"space"`
+	// Room is what the room was called that the program was started in, when the
+	// agent is told elsewhere: the room is archived.
+	Room string `json:"room,omitempty"`
+}
 
 // Daily says that an agent wakes by itself once a day from now on.
 type Daily struct {
@@ -464,6 +571,9 @@ type IM struct {
 	File   string `json:"file,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Rest says that it was a reply, and that what the agent said at once with it was
+	// not sent either.
+	Rest bool `json:"rest,omitempty"`
 }
 
 const (
@@ -492,7 +602,8 @@ type Named struct {
 // Changed tells an agent what the user has changed about it, and nothing of what
 // stays.
 type Changed struct {
-	// Version is the one of the agent that came of it.
+	// Version is the one of the agent that came of it; 0 when only the handle changed,
+	// which is no part of a version.
 	Version int `json:"version"`
 	// From and To are what it was called and is called; empty when that stays.
 	From string `json:"from,omitempty"`
@@ -503,6 +614,13 @@ type Changed struct {
 	// UserName is what it calls the user from then on, and may be empty; nil when
 	// that stays.
 	UserName *string `json:"user_name,omitempty"`
+	// Handle is the new one, and empty when there is none any more; nil when that
+	// stays. OldHandle is the one before.
+	Handle    *string `json:"handle,omitempty"`
+	OldHandle string  `json:"old_handle,omitempty"`
+	// Stale says that programs the agent started in its Spaces go by a name or handle
+	// that is not its own any more.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // Calls is what the agent calls the user from then on, where that changed.
@@ -511,6 +629,14 @@ func (c Changed) Calls() string {
 		return ""
 	}
 	return *c.UserName
+}
+
+// NewHandle is the agent's handle from then on, where that changed.
+func (c Changed) NewHandle() string {
+	if c.Handle == nil {
+		return ""
+	}
+	return *c.Handle
 }
 
 const (
@@ -641,6 +767,9 @@ func (e Event) Members() ([]uuid.UUID, error) {
 	case KindMessage:
 		var m Message
 		err := e.Decode(&m)
+		if m.ReplyTo != nil && m.ReplyTo.By != uuid.Nil {
+			return append(slices.Clone(m.To), m.ReplyTo.By), err
+		}
 		return m.To, err
 	case KindJoined, KindRemoved, KindNudge:
 		var m Member

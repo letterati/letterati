@@ -19,7 +19,7 @@ INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credenti
 VALUES (@id, @agent_id, @platform, @account, @name, @handle, @credential, @now);
 
 -- name: RenewIMAccount :exec
-UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '' WHERE id = @id;
+UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '', name_problem = NULL WHERE id = @id;
 
 -- name: DeleteIMAccount :exec
 DELETE FROM im_accounts WHERE id = @id;
@@ -46,6 +46,17 @@ UPDATE im_accounts SET spoke_at = GREATEST(spoke_at, @at::timestamptz) WHERE id 
 UPDATE im_accounts SET problem = @problem, problem_detail = @detail
 WHERE id = @id AND credential = @credential AND (problem, problem_detail) IS DISTINCT FROM (@problem::text, @detail::text);
 
+-- name: IMAccountName :one
+-- What an account is called, and what it is to be called.
+SELECT i.name, i.name_problem, p.name AS agent FROM im_accounts i JOIN persons p ON p.id = i.agent_id WHERE i.id = @id;
+
+-- name: SetIMName :execrows
+UPDATE im_accounts SET name = @name, name_problem = NULL WHERE id = @id AND credential = @credential;
+
+-- name: SetIMNameProblem :execrows
+UPDATE im_accounts SET name_problem = @problem::text
+WHERE id = @id AND credential = @credential AND name_problem IS DISTINCT FROM @problem::text;
+
 -- name: AddIMLink :exec
 -- The ones before it do not work any more.
 WITH old AS (UPDATE im_links SET expires_at = @now WHERE account_id = @account_id AND used_at IS NULL AND expires_at > @now)
@@ -71,10 +82,41 @@ WHERE d.member_id = @member_id AND d.state = 'seen' AND e.kind IN ('letter', 'me
 ORDER BY e.id DESC
 LIMIT 1;
 
--- name: AddOutgoing :exec
-INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, file_id, created_at, due_at)
-VALUES (@account_id::uuid, sqlc.narg(event_id), @key, sqlc.narg(peer_id), @text, sqlc.narg(file_id), @now, @now)
-ON CONFLICT (key) DO NOTHING;
+-- name: AddOutgoing :one
+-- It returns 0 for what was written down before.
+WITH added AS (
+    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, file_id, reply_to, needs_id, created_at, due_at)
+    VALUES (@account_id::uuid, sqlc.narg(event_id), @key, sqlc.narg(peer_id), @text, sqlc.narg(file_id), sqlc.narg(reply_to), sqlc.narg(needs_id), @now, @now)
+    ON CONFLICT (key) DO NOTHING
+    RETURNING id
+)
+SELECT COALESCE((SELECT id FROM added), 0)::bigint;
+
+-- name: OnPlatform :one
+-- The id by which a platform knows a message of a conversation, for a reply through an
+-- account: what was said there to it, or what it sent, of which the first part stands for
+-- all. It is empty when that is still to be sent, and there is no row when the message is
+-- not there. key is how the requests of what is said to the account begin.
+SELECT id::text FROM (
+    SELECT substr(e.request_id, length(@key::text) + 1) AS id, 0 AS at FROM events e WHERE e.id = @event_id::bigint AND starts_with(e.request_id, @key)
+    UNION ALL
+    SELECT o.platform_id, o.id FROM im_outgoing o
+    WHERE o.event_id = @event_id AND o.account_id = @account_id::uuid AND (o.state IN ('waiting', 'sending') OR o.state = 'sent' AND o.platform_id <> '')
+) found ORDER BY at LIMIT 1;
+
+-- name: FromPlatform :one
+-- The message that a platform knows by an id: with an event when it is one of the
+-- conversation, and without one when Letterati itself said the text there. key is as in
+-- OnPlatform.
+SELECT event_id::bigint AS event_id, text::text AS text FROM (
+    SELECT e.id AS event_id, '' AS text FROM events e WHERE e.request_id = @key::text || @id::text
+    UNION ALL
+    SELECT COALESCE(CASE WHEN o.key NOT LIKE '%:files' THEN o.event_id END, 0), o.text FROM im_outgoing o WHERE o.account_id = @account_id::uuid AND o.platform_id = @id AND o.platform_id <> ''
+) found LIMIT 1;
+
+-- name: LeaveNeeding :execrows
+-- What was to follow a reply that was refused is not sent.
+UPDATE im_outgoing SET state = 'failed', reason = @reason WHERE needs_id = @id::bigint AND state = 'waiting';
 
 -- name: HeardOnIM :one
 -- Whether a message was taken in before, or the user was told why it was not.

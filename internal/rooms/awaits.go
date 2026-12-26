@@ -69,7 +69,7 @@ func still(a dbq.Await) time.Duration {
 // Await sets, lists or cancels what the agent waits for. Whoever calls it holds the
 // agent's timeline.
 func (c Call) Await(ctx context.Context, tx pgx.Tx, w Awaiting) (Result, error) {
-	q, res := dbq.New(tx), Result{Refused: true, Number: w.Number}
+	q, res := dbq.New(tx), Result{Refused: true, Number: int64(w.Number)}
 	all, err := q.ListAwaits(ctx, c.Agent)
 	if err != nil {
 		return Result{}, fmt.Errorf("what agent %s waits for: %w", c.Agent, err)
@@ -205,7 +205,7 @@ func Awaited(ctx context.Context, tx pgx.Tx, d AwaitDue, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		e := events.Await{Last: m.Text}
+		e := events.Await{Last: m.Text, Event: last.Event.ID}
 		if !last.ByUser {
 			e.By = called[*last.Author]
 		}

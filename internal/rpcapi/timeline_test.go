@@ -65,9 +65,9 @@ func TestTheOwnerSeesWhatAnAgentWentThrough(t *testing.T) {
 	c.login(t, h)
 	ctx, api := t.Context(), letterativ1connect.NewTimelineServiceClient(h, c.URL+rpcapi.Prefix)
 	ferney, voltaire := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{ferney, voltaire} {
+	for name, id := range map[string]string{"Ferney": ferney, "Voltaire": voltaire} {
 		if _, err := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix).
-			WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ferney", Text: "Hello."}, Language: "en"})); err != nil {
+			WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: name, Text: "Hello."}, Language: "en"})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -78,7 +78,7 @@ func TestTheOwnerSeesWhatAnAgentWentThrough(t *testing.T) {
 	long := strings.Repeat("字", 2500)
 	c.lived(t, ferney,
 		"What is in the plan?", // 1
-		timeline.Step{Provider: "anthropic", Model: "m", TookMS: 1500, Text: " Let me see. ",
+		timeline.Step{Provider: "anthropic", Model: "m", Effort: "high", TookMS: 1500, Text: " Let me see. ",
 			Reasoning: reasoning(`[{"text":"The plan it is."},{"text":"","providerMetadata":{"anthropic":{"redactedData":"x"}}}]`),
 			Usage:     llm.Usage{Input: 1200, Output: 30, Cached: 0},
 			Calls:     []llm.ToolCall{{ID: "a", Name: "read_file", Args: args(`{"path":"plan.txt","lines":null,"start_line":3}`)}, {ID: "b", Name: "say", Args: args(`{"text":"One."}`)}}}, // 2
@@ -135,7 +135,7 @@ func TestTheOwnerSeesWhatAnAgentWentThrough(t *testing.T) {
 		t.Errorf("the first step is %v", s)
 	}
 	// What the provider did not count is not 0, and a 0 it counted is.
-	if m := s.GetModel(); m.InputTokens == nil || m.GetInputTokens() != 1200 || m.GetOutputTokens() != 30 || m.CachedTokens == nil || m.GetTookMs() != 1500 {
+	if m := s.GetModel(); m.InputTokens == nil || m.GetInputTokens() != 1200 || m.GetOutputTokens() != 30 || m.CachedTokens == nil || m.GetTookMs() != 1500 || m.GetEffort() != "high" {
 		t.Errorf("it cost %v", m)
 	}
 	if m := by[8].GetStep().GetModel(); m.InputTokens == nil || m.CachedTokens != nil || !by[8].GetStep().GetCut() {

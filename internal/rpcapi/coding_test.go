@@ -115,8 +115,8 @@ func TestAPageHasCodingAgents(t *testing.T) {
 
 	// An agent comes in, and each is named by an id of its own.
 	ada, bob := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{ada, bob} {
-		if _, err := letterativ1connect.NewAgentServiceClient(h, url).WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ada", Text: "Hello."}, Language: "en"})); err != nil {
+	for name, id := range map[string]string{"Ada": ada, "Bob": bob} {
+		if _, err := letterativ1connect.NewAgentServiceClient(h, url).WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: name, Text: "Hello."}, Language: "en"})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -134,6 +134,15 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	}
 	if q := said.Msg.GetEvents()[2].GetMessage().GetQuote(); q.GetPath() != "a" || q.GetLine() != 3 || q.GetText() != "y" || !q.GetRemoved() || said.Msg.GetEvents()[0].GetMessage().GetQuote() != nil {
 		t.Errorf("it is about %v", q)
+	}
+	of := said.Msg.GetEvents()[2]
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "I mean this.", ReplyTo: of.GetId()})); err != nil {
+		t.Fatal(err)
+	}
+	if replied, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room})); err != nil {
+		t.Fatal(err)
+	} else if r := replied.Msg.GetEvents()[3].GetMessage().GetReplyTo(); r.GetEventId() != of.GetId() || r.GetBy() != letterativ1.Reply_BY_USER || r.GetText() != "Both of you." || of.GetMessage().GetReplyTo() != nil {
+		t.Errorf("it is a reply to %v", r)
 	}
 	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "x", Quote: &letterativ1.Quote{Path: "a"}})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("about no line: %v", err)

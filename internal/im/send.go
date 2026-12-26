@@ -127,20 +127,72 @@ func (s *Service) route(ctx context.Context, q *dbq.Queries, agent, member uuid.
 	return Route{Why: WhyDisconnected, Platform: from.Name}, false, nil
 }
 
-// Queue writes down what is to be sent of something an agent said, in the
-// transaction that says it: its words, then its files, each by itself, and then a
-// line of the core's that names those which the platform does not take. It
-// returns these: they are on the web only.
-func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, event int64, text string, all []events.File) ([]events.File, error) {
+// CanReply reports whether a message is where something goes that an agent says now, so
+// that it can be said as a reply to that. Everything is on the web.
+func (s *Service) CanReply(ctx context.Context, tx pgx.Tx, to Route, event int64) (bool, error) {
+	if to.Via == nil {
+		return true, nil
+	}
+	r, err := dbq.New(tx).IMAccount(ctx, to.account)
+	if err != nil {
+		return false, fmt.Errorf("read account %s: %w", to.account, err)
+	}
+	_, there, err := onPlatform(ctx, dbq.New(tx), r, event)
+	return there, err
+}
+
+// onPlatform is what a platform calls a message; empty when it is yet to be sent.
+func onPlatform(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, event int64) (id string, there bool, err error) {
+	id, err = q.OnPlatform(ctx, dbq.OnPlatformParams{Key: keyOf(r, ""), EventID: event, AccountID: r.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("where message %d is: %w", event, err)
+	}
+	return id, true, nil
+}
+
+// Queue writes down what is to be sent of what an agent said at once, in the
+// transaction that says it. It returns the files that the platform does not take: they
+// are on the web only. all are the messages, and events theirs. When the first is a
+// reply, whatever is sent first shows that, and the rest needs it.
+func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, all []rooms.Saying, said []int64) ([]events.File, error) {
 	if to.Via == nil {
 		return nil, nil
 	}
-	q, limits := dbq.New(tx), s.Adapters[to.Via.Platform].Limits()
-	add := func(key, text string, file *uuid.UUID) error {
-		if err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: to.account, EventID: &event, Key: key, PeerID: to.peer, Text: text, FileID: file, Now: s.Clock.Now()}); err != nil {
+	var left []events.File
+	var reply, needs *int64
+	if r := all[0].ReplyTo; r != nil {
+		reply = &r.Event
+	}
+	add := func(o dbq.AddOutgoingParams) error {
+		o.AccountID, o.PeerID, o.ReplyTo, o.NeedsID, o.Now = to.account, to.peer, reply, needs, s.Clock.Now()
+		id, err := dbq.New(tx).AddOutgoing(ctx, o)
+		if err != nil {
 			return fmt.Errorf("write down what is to be sent: %w", err)
 		}
+		if reply != nil && id != 0 {
+			reply, needs = nil, &id
+		}
 		return nil
+	}
+	for i, one := range all {
+		some, err := s.queue(ctx, tx, to, said[i], one.Text, one.Files, add)
+		if err != nil {
+			return nil, err
+		}
+		left = append(left, some...)
+	}
+	return left, nil
+}
+
+// queue is Queue for one message: its words, then its files, each by itself, and then a
+// line of the core's that names those which the platform does not take.
+func (s *Service) queue(ctx context.Context, tx pgx.Tx, to Route, event int64, text string, all []events.File, write func(dbq.AddOutgoingParams) error) ([]events.File, error) {
+	q, limits := dbq.New(tx), s.Adapters[to.Via.Platform].Limits()
+	add := func(key, text string, file *uuid.UUID) error {
+		return write(dbq.AddOutgoingParams{EventID: &event, Key: key, Text: text, FileID: file})
 	}
 	if text != "" {
 		for i, part := range Split(text, limits) {
@@ -177,7 +229,8 @@ func (s *Service) tell(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key
 	if err != nil {
 		return err
 	}
-	return q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: r.ID, Key: key, PeerID: to, Text: words(a.Language, what, a.Name), Now: s.Clock.Now()})
+	_, err = q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: r.ID, Key: key, PeerID: to, Text: words(a.Language, what, a.Name), Now: s.Clock.Now()})
+	return err
 }
 
 // Trouble tells the user on the platform they spoke on that an agent cannot go
@@ -260,12 +313,21 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	if err != nil {
 		return 0, err
 	}
-	answer := Answer{Outcome: Refused, Reason: ReasonUnpaired}
+	answer, reply := Answer{Outcome: Refused, Reason: ReasonUnpaired}, ""
+	if o.ReplyTo != nil {
+		if reply, _, err = onPlatform(ctx, q, r, *o.ReplyTo); err != nil {
+			answer = Answer{Outcome: NotNow}
+			to = ""
+		} else if reply == "" && to != "" {
+			// It did not arrive itself.
+			answer.Reason, to = ReasonOriginal, ""
+		}
+	}
 	switch {
 	case to != "" && o.FileID != nil:
-		answer = s.sendFile(ctx, stopping, adapter, c, to, o)
+		answer = s.sendFile(ctx, stopping, adapter, c, to, reply, o)
 	case to != "":
-		answer = adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, Text: o.Text, System: o.EventID == nil || o.Key == filesKey(*o.EventID)})
+		answer = adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, ReplyTo: reply, Text: o.Text, System: o.EventID == nil || o.Key == filesKey(*o.EventID)})
 	}
 	o.Tries++
 	maybe := o.AskedAt != nil
@@ -327,6 +389,14 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 			return err
 		}
 		about, key := events.IM{What: events.IMNotArrived, Via: s.via(r), Reason: e.Reason, Detail: e.Detail}, fmt.Sprint(*o.EventID)
+		if o.ReplyTo != nil && a.Outcome == Refused {
+			// The rest would stand there without what it is about.
+			n, err := q.LeaveNeeding(ctx, dbq.LeaveNeedingParams{ID: o.ID, Reason: ReasonNeeds})
+			if err != nil {
+				return err
+			}
+			about.Rest = n > 0
+		}
 		if o.FileID == nil {
 			// Once for each thing it said, however many parts that has.
 			about.Text = rooms.Plain(o.Text, maxStart)

@@ -33,6 +33,8 @@ var (
 	ErrInvalid = rooms.ErrInvalid
 	// ErrExists means that the letter has been read, or is being read.
 	ErrExists = errors.New("the agent has its first letter already")
+	// ErrTaken means that another agent is called so, by its name or its handle.
+	ErrTaken = errors.New("another agent is called so")
 	// ErrNobody means that there is no such conversation, or nobody awake
 	// in it.
 	ErrNobody = rooms.ErrNobody
@@ -49,10 +51,14 @@ type Agent struct {
 	Room        bool
 	Private     bool
 	Name, About string
-	// Version counts how often these and UserName have changed.
+	// Handle is what else it can be called by, where the user has set one.
+	Handle string
+	// Version counts how often the name, About and UserName have changed.
 	Version int
 	// UserName is what it calls the user; empty when they did not say.
 	UserName string
+	// Language is what its instructions are in, and what is said on its behalf on
+	// messaging platforms. It may speak any other.
 	Language string
 	// Hue is the colour it chose; nil until it does.
 	Hue *int
@@ -158,6 +164,10 @@ func (s *Store) Write(ctx context.Context, f First) error {
 		i := slices.IndexFunc(have, func(a Agent) bool { return a.ID == f.Agent })
 		if i >= 0 && !have[i].asleep() {
 			return ErrExists
+		}
+		// A letter that is written again keeps the name it has.
+		if (i < 0 || have[i].Name != f.To) && taken(have, f.Agent, f.To) {
+			return ErrTaken
 		}
 		alone := len(have) == 0 || i >= 0 && len(have) == 1
 		user, err := q.PutUser(ctx, dbq.PutUserParams{ID: uuid.New(), Name: f.Sign, Alone: alone, Now: now})
@@ -354,6 +364,9 @@ func fromRow(p dbq.Person, r dbq.Agent, version int32, member uuid.UUID, problem
 		ID: p.ID, Member: member, Conversation: r.MainConversationID, Name: p.Name, About: r.About, Version: int(version),
 		UserName: r.UserName, Language: r.Language, Awake: r.AwakeAt != nil,
 	}
+	if r.Handle != nil {
+		a.Handle = *r.Handle
+	}
 	if r.Hue != nil {
 		hue := int(*r.Hue)
 		a.Hue = &hue
@@ -424,14 +437,20 @@ func (s *Store) TryAgain(ctx context.Context) error {
 	return nil
 }
 
-// SetLanguage makes the agents' instructions follow the Web UI's language.
-func (s *Store) SetLanguage(ctx context.Context, language string) error {
+// SetLanguage sets the language of an agent's instructions, from its next wake on:
+// one that goes on ends as it began.
+func (s *Store) SetLanguage(ctx context.Context, agent uuid.UUID, language string) error {
 	if !slices.Contains(prompt.Languages, language) {
 		return ErrInvalid
 	}
-	if _, err := dbq.New(s.pool).SetLanguage(ctx, language); err != nil {
-		return fmt.Errorf("set the language: %w", err)
+	n, err := dbq.New(s.pool).SetLanguage(ctx, dbq.SetLanguageParams{PersonID: agent, Language: language})
+	if err != nil {
+		return fmt.Errorf("set the language of agent %s: %w", agent, err)
 	}
+	if n == 0 {
+		return ErrNobody
+	}
+	s.bell.Ring()
 	return nil
 }
 

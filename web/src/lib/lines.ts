@@ -1,10 +1,16 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 
 import { m } from "@/paraglide/messages"
-import type { Event, Message } from "@rpc/letterati/v1/conversations_pb"
+import {
+  type Event,
+  type Message,
+  type Origin,
+  Origin_By as By,
+} from "@rpc/letterati/v1/conversations_pb"
 
 import { isKept, type Kept, keptOf } from "./files"
 import { type Quote, quoteOf } from "./quote"
+import { type Reply, replyOf, toldReply } from "./reply"
 
 /** Something the user said that the core has not shown yet. */
 export interface Sent {
@@ -18,6 +24,7 @@ export interface Sent {
   toAll: boolean
   /** The line of a file it is about. */
   quote?: Quote
+  reply?: Reply
   at: number
   failed: boolean
   /** It never will be sent: the core has a file of it no more. */
@@ -44,6 +51,7 @@ export function readOutbox(kept: string | null): Sent[] {
               to: Array.isArray(s.to) ? s.to.filter((id) => typeof id === "string") : [],
               toAll: s.toAll === true,
               quote: quoteOf(s.quote),
+              reply: replyOf(s.reply),
               at: s.at,
               failed: true,
             },
@@ -70,6 +78,8 @@ export interface Line {
   files: Kept[]
   /** The line of a file it is about. */
   quote?: Quote
+  /** What it is a reply to. */
+  reply?: Reply
   /** Whom it is for, by their ids. */
   to: string[]
   toAll: boolean
@@ -93,6 +103,20 @@ export const turnOf = ({ event }: Pick<Line, "event">) =>
 /** The messaging platform it was written on, or sent to as well. */
 export const viaOf = ({ event }: Pick<Line, "event">) =>
   event?.body.case === "message" ? event.body.value.via : ""
+
+/** Where it was first, if it was only passed on. */
+export const originOf = ({ event }: Pick<Line, "event">) =>
+  event?.body.case === "message" ? event.body.value.forwardedFrom : undefined
+
+/** In words, where a forwarded message was first. */
+export function forwarded(from: Pick<Origin, "by" | "name" | "signature">, agent: string) {
+  if (from.by === By.USER) return m.forwarded_from_you()
+  const name = from.by === By.AGENT ? agent : from.name
+  if (!name) return m.forwarded()
+  return from.signature
+    ? m.forwarded_from_signed({ name, signature: from.signature })
+    : m.forwarded_from({ name })
+}
 
 /** In words, what a message had that is not here. */
 export const lacking = ({ named, unshown }: Pick<Message, "named" | "unshown">) => [
@@ -121,6 +145,8 @@ function bare(event: Event): Bare | undefined {
     text: said,
     files,
     quote: body.case === "message" ? body.value.quote : undefined,
+    reply:
+      body.case === "message" && body.value.replyTo ? toldReply(body.value.replyTo) : undefined,
     to: body.case === "message" ? body.value.to : [],
     toAll: body.case === "message" && body.value.toAll,
     toUser: body.case === "message" && body.value.toUser,
@@ -141,6 +167,7 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       text: s.text,
       files: s.files,
       quote: s.quote,
+      reply: s.reply,
       to: s.to,
       toAll: s.toAll,
       toUser: false,

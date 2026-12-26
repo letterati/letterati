@@ -94,7 +94,10 @@ SELECT * FROM agents WHERE person_id = @person_id;
 SELECT 1 FROM agents WHERE person_id = @person_id FOR NO KEY UPDATE;
 
 -- name: SetLanguage :execrows
-UPDATE agents SET language = @language WHERE language <> @language;
+UPDATE agents SET language = @language WHERE person_id = @person_id;
+
+-- name: SetHandle :exec
+UPDATE agents SET handle = @handle WHERE person_id = @person_id;
 
 -- name: SetHue :exec
 UPDATE agents SET hue = @hue WHERE person_id = @person_id;

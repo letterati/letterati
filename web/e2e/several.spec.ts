@@ -149,7 +149,7 @@ test("one whose model is gone gets another on its own page", async ({ page }) =>
   const { list, rows } = modelsFor(page, "Conversations")
   await expect(rows).toHaveText([/swift-2OpenRouter/])
   provider.willAs("birds/swift-1", { calls: [["say", { text: "I am now." }]] })
-  await list.getByRole("button", { name: "Default" }).click()
+  await list.getByRole("button", { name: "Default", exact: true }).click()
   await expect(list.getByText("swift-1")).toBeVisible()
   await page.getByRole("link", { name: "Back to chat" }).click()
   await row(page, "Voltaire").click()
@@ -289,7 +289,7 @@ test("without its provider a model keeps its place, and the page says where to g
 
   const again = await connected(page)
   await administer(page, "Voltaire")
-  await expect(rows).toHaveText([/swift-2OpenRouter$/])
+  await expect(rows).toHaveText([/swift-2OpenRouterEffort of swift-2/])
   await giveModel(page, "Voltaire")
   again.close()
 })
@@ -333,7 +333,7 @@ test("agents that share a model share how much it takes", async ({ page }) => {
   await expect(service).toHaveCount(0)
   await expect(length).toHaveCount(0)
   await admin(page, "Voltaire").click()
-  await expect(list.getByRole("button", { name: "Default" })).toHaveAttribute(
+  await expect(list.getByRole("button", { name: "Default", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   )

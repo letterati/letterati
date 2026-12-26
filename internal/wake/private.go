@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -26,7 +27,7 @@ import (
 
 func (w *wake) privateTools() []llm.Tool {
 	return []llm.Tool{
-		w.tool(toolSay, param{"text", typeText}, param{"whisper", typeYesOrNull}),
+		w.tool(toolSay, param{"text", typeTexts}, param{"reply_to", typeNumberOrNull}, param{"whisper", typeYesOrNull}),
 		w.tool(toolReadMemory, param{"start_line", typeNumberOrNull}),
 		w.tool(toolEditMemory, param{"old_text", typeText}, param{"new_text", typeText}),
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
@@ -41,21 +42,22 @@ func (w *wake) privateTools() []llm.Tool {
 // had, only these are run.
 func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 	var args struct {
-		Text    string `json:"text"`
-		Whisper bool   `json:"whisper"`
-		Old     string `json:"old_text"`
-		New     string `json:"new_text"`
-		Start   int    `json:"start_line"`
-		Words   string `json:"words"`
-		From    string `json:"from"`
-		To      string `json:"to"`
-		Before  int64  `json:"before"`
-		Action  string `json:"action"`
-		Time    string `json:"time"`
-		Repeat  string `json:"repeat"`
-		Until   string `json:"until"`
-		Zone    string `json:"time_zone"`
-		Number  int64  `json:"number"`
+		Text    texts           `json:"text"`
+		Whisper bool            `json:"whisper"`
+		ReplyTo json.RawMessage `json:"reply_to"`
+		Old     string          `json:"old_text"`
+		New     string          `json:"new_text"`
+		Start   int             `json:"start_line"`
+		Words   string          `json:"words"`
+		From    string          `json:"from"`
+		To      string          `json:"to"`
+		Before  int64           `json:"before"`
+		Action  string          `json:"action"`
+		Time    string          `json:"time"`
+		Repeat  string          `json:"repeat"`
+		Until   string          `json:"until"`
+		Zone    string          `json:"time_zone"`
+		Number  int64           `json:"number"`
 	}
 	refused := ""
 	if !w.offered(c.Name) {
@@ -63,7 +65,7 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 	} else if c.Raw != "" || json.Unmarshal(c.Args, &args) != nil {
 		refused = "bad_arguments"
 	}
-	text := events.Clean(args.Text)
+	text := events.Clean(strings.Join(args.Text, "\n"))
 	wordless := text == "" || utf8.RuneCountInString(text) > maxSay
 	present := w.watched
 	if refused == "" && c.Name == toolSay && args.Whisper && w.r.IM != nil {
@@ -92,10 +94,14 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 		call := w.call(step, i)
 		switch c.Name {
 		case toolSay:
-			if wordless {
+			all, ok := sayings(args.Text, nil)
+			if !ok {
 				return no("say_empty")
 			}
-			return w.sayPrivate(tx, t, call, text, args.Whisper, present)
+			if refused, bad, err := w.reply(tx, call, all, args.ReplyTo, args.Whisper); err != nil || bad {
+				return refused, false, err
+			}
+			return w.sayPrivate(tx, t, call, all, args.Whisper, present)
 		case toolReadMemory:
 			return remembered(memory.ReadNotes(w.ctx, tx, w.agent.ID, w.voice.Private.Person, w.voice.Private.Name, args.Start))
 		case toolEditMemory:
@@ -104,7 +110,7 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 			}))
 		case toolSearchPast:
 			return remembered(memory.Search{
-				Agent: w.agent.ID, Only: w.agent.Member, Context: w.now.ID, Words: args.Words, From: args.From, To: args.To, Zone: w.zone,
+				Agent: w.agent.ID, Only: w.agent.Member, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: args.To, Zone: w.zone,
 			}.Past(w.ctx, tx))
 		case toolReminder:
 			res, err := w.remind(tx, args.Action, int32(min(args.Number, math.MaxInt32)), //nolint:gosec // see there
@@ -130,9 +136,8 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 // sayPrivate says something to the external person through the agent's account, or to the user
 // alone. Both the access and the account are asked in the transaction that writes it
 // down, so nothing is said to somebody it cannot get to.
-func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, text string, whisper, present bool) (string, bool, error) {
-	// Some models say a message once more after its result, as in tools.go.
-	again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: text, Files: []byte("[]"), Whisper: whisper})
+func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []rooms.Saying, whisper, present bool) (string, bool, error) {
+	again, err := w.hasSaid(tx, all, whisper)
 	if err != nil {
 		return "", false, err
 	}
@@ -154,19 +159,21 @@ func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, text s
 			return w.voice.Say("private_unreachable"), false, nil
 		}
 		call.Via = route.Via
+		if there, err := w.canReply(tx, route, all); err != nil || !there {
+			return w.notThere(route, all, err)
+		}
 	}
-	res, err := call.SayPrivate(w.ctx, tx, text, whisper)
+	res, err := call.SayPrivate(w.ctx, tx, all, whisper)
 	if err != nil || res.Refused {
 		return w.voice.Room(res), false, err
 	}
-	if _, err := t.Append(w.ctx, w.now.ID, timeline.KindSaid, res.Event, nil); err != nil {
+	if _, err := w.send(tx, t, route, res.Events, all); err != nil {
 		return "", false, err
 	}
 	if whisper {
-		return w.voice.Whispered(present), true, nil
+		return w.voice.Whispered(res.Events, present), true, nil
 	}
-	_, err = w.r.IM.Queue(w.ctx, tx, route, res.Event, text, nil)
-	return w.voice.Sent(route, nil), true, err
+	return w.voice.Sent(route, res.Events, nil), true, nil
 }
 
 // watch looks whether the user has the private chat open. Coming and going wakes nobody:

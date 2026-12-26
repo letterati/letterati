@@ -190,7 +190,7 @@ func TestAPrivateChatIsReadAndStopped(t *testing.T) {
 	}
 	for i, whisper := range []bool{false, true} {
 		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
-			_, err := call().SayPrivate(t.Context(), tx, "Yes.", whisper)
+			_, err := call().SayPrivate(t.Context(), tx, []rooms.Saying{{Text: "Yes."}}, whisper)
 			return err
 		}))
 		unread(i + 2)

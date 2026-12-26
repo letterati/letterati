@@ -96,6 +96,10 @@ message IMAccount {
   // Since when they are paired. Another one means that it was done anew, be it
   // with the same person.
   google.protobuf.Timestamp paired_at = 6;
+  // Whether the platform has not taken the agent's name for it, or not yet, and what
+  // it said about that.
+  bool misnamed = 7;
+  string name_detail = 8;
 }
 
 message IMPerson {
@@ -217,5 +221,9 @@ message Undelivered {
     REASON_GONE = 8;
     // In a private chat, the user no longer lets the external person talk with the agent.
     REASON_SHUT = 9;
+    // It was a reply, and what it is a reply to is not there any more.
+    REASON_ORIGINAL = 10;
+    // It was to follow a reply, which did not arrive.
+    REASON_NEEDS = 11;
   }
 }

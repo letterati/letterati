@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -126,13 +128,11 @@ func (s *Service) work(ctx context.Context, adapter Adapter, r dbq.ImAccount) {
 		s.trouble(ctx, log, r, &Trouble{Problem: ProblemRefused})
 		return
 	}
-	sending := make(chan struct{})
-	go func() {
-		defer close(sending)
-		s.send(ctx, log, adapter, r, c)
-	}()
+	var besides sync.WaitGroup
+	besides.Go(func() { s.send(ctx, log, adapter, r, c) })
+	besides.Go(func() { s.rename(ctx, log, adapter, r, c) })
 	s.receive(ctx, log, adapter, r, c)
-	<-sending
+	besides.Wait()
 }
 
 // receive lets the adapter receive, again and again.
@@ -344,7 +344,11 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 		return err
 	}
 	via := s.via(r)
-	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At, Voice: m.voice}, now); err != nil {
+	reply, err := repliedTo(ctx, q, r, m)
+	if err != nil {
+		return err
+	}
+	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At, Voice: m.voice, ForwardedFrom: originOf(r, m.Forwarded), ReplyTo: reply}, now); err != nil {
 		return err
 	}
 	if a.DormantSince != nil {
@@ -366,4 +370,54 @@ func (s *Service) spoke(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m 
 	}
 	s.Presence.Elsewhere(now)
 	return q.SetIMSpoke(ctx, dbq.SetIMSpokeParams{ID: r.ID, At: now})
+}
+
+// maxOrigin is how many characters are kept of what somebody is called whose message
+// was forwarded.
+const maxOrigin = 80
+
+// originOf is where a forwarded message was first, as the conversation has it: whether
+// it was one of the two who talk there is told by the accounts, never by the names,
+// which anybody can choose.
+func originOf(r dbq.ImAccount, o *Origin) *events.Origin {
+	if o == nil {
+		return nil
+	}
+	out := &events.Origin{Kind: o.Kind, Name: rooms.Plain(o.Name, maxOrigin), Handle: rooms.Plain(o.Handle, maxOrigin), Signature: rooms.Plain(o.Signature, maxOrigin)}
+	switch {
+	case o.Account == "":
+	case o.Account == r.Account:
+		out.By = events.OriginAgent
+	case r.PeerID != nil && o.Account == *r.PeerID:
+		out.By = events.OriginUser
+	}
+	return out
+}
+
+// repliedTo is the message that one is a reply to: one of the conversation, or something
+// that Letterati said there, or else as the platform tells of it.
+func repliedTo(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m taken) (*rooms.ReplyTo, error) {
+	to := m.ReplyTo
+	if to == nil {
+		return nil, nil
+	}
+	out := &rooms.ReplyTo{Text: to.Text, Own: to.Own, ForwardedFrom: originOf(r, to.Forwarded)}
+	known, err := q.FromPlatform(ctx, dbq.FromPlatformParams{Key: keyOf(r, ""), ID: to.ID, AccountID: r.ID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		// The account may have been another one of Letterati's when that was sent.
+		if text, ok := strings.CutPrefix(to.Text, "Letterati\n"); ok && !to.Own {
+			out.Text, out.System = text, true
+		}
+	case err != nil:
+		return nil, fmt.Errorf("what message is replied to: %w", err)
+	case known.EventID == 0:
+		out.Text, out.System = known.Text, true
+	default:
+		out.Event = known.EventID
+	}
+	if to.Part != "" {
+		out.Text, out.Part = to.Part, true
+	}
+	return out, nil
 }

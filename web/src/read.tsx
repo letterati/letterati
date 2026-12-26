@@ -1,35 +1,69 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { type RefObject, useEffect } from "react"
 
-import { shows } from "@/lib/presence"
-import { markRead, useTalk } from "@/lib/talk"
+import { attending, onUse } from "@/lib/presence"
+import { markRead } from "@/lib/talk"
+import { isShown } from "@/lib/unread"
 
-const onVisible = (changed: () => void) => {
-  document.addEventListener("visibilitychange", changed)
-  return () => document.removeEventListener("visibilitychange", changed)
+/** How long a page has to stand still before what is on it counts as seen. */
+const still = 120
+/** How often it looks though nothing moved: something may have lain over it, or the
+ * core may not have heard of it. */
+const every = 5_000
+
+/** The last message in a box that is on the screen, by its event. Whatever it stands in,
+ * `data-news` names it. */
+function lastSeen(root: HTMLElement) {
+  const screen = window.visualViewport
+  const above = screen?.offsetTop ?? 0
+  const box = root.getBoundingClientRect()
+  const seen = {
+    top: Math.max(box.top, above),
+    bottom: Math.min(box.bottom, above + (screen?.height ?? window.innerHeight)),
+  }
+  for (const one of [...root.querySelectorAll<HTMLElement>("[data-news]")].toReversed()) {
+    const at = one.getBoundingClientRect()
+    if (!isShown(at, seen)) continue
+    const middle = (Math.max(at.top, seen.top) + Math.min(at.bottom, seen.bottom)) / 2
+    // Something may lie over it, such as a dialog.
+    if (one.contains(document.elementFromPoint((at.left + at.right) / 2, middle)))
+      return BigInt(one.dataset.news!)
+  }
+  return undefined
 }
 
-/** Stands where the newest words end, in a box they stand in. Once somebody
- * has that before them, all of it is read. */
-export function ReadToHere({ id, unread }: { id: string; unread: number }) {
-  const end = useRef<HTMLSpanElement>(null)
-  const [seen, setSeen] = useState(false)
-  const looking = useSyncExternalStore(onVisible, () => document.visibilityState === "visible")
-  const last = useTalk(id)?.events.at(-1)?.id
-
+/** Has what the user sees in a box count as read, with all that was said before it.
+ * They see it while they are at the page, and its window has the focus. */
+export function useSeen(root: RefObject<HTMLElement | null>, id: string, unread: number) {
   useEffect(() => {
-    const watch = new IntersectionObserver((all) => setSeen(all.at(-1)!.isIntersecting))
-    watch.observe(end.current!)
-    return () => watch.disconnect()
-  }, [])
-  useEffect(() => {
-    if (seen && looking && unread > 0 && last !== undefined) markRead(id, last)
-  }, [seen, looking, id, unread, last])
-
-  useEffect(() => {
-    if (!seen) return
-    shows(id)
-    return () => shows(undefined)
-  }, [seen, id])
-
-  return <span ref={end} aria-hidden className="absolute bottom-0 left-0 size-px" />
+    if (unread === 0) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function look() {
+      timer = undefined
+      const last = attending() ? lastSeen(root.current!) : undefined
+      if (last !== undefined) markRead(id, last)
+    }
+    const soon = () => void (timer ??= setTimeout(look, still))
+    /** What only goes by is not read. */
+    function scrolled() {
+      clearTimeout(timer)
+      timer = setTimeout(look, still)
+    }
+    soon()
+    const off = onUse(soon)
+    const again = setInterval(soon, every)
+    const size = new ResizeObserver(soon)
+    size.observe(root.current!)
+    // The first words of a conversation have place in it without making it any larger.
+    const words = new MutationObserver(soon)
+    words.observe(root.current!, { childList: true, subtree: true })
+    document.addEventListener("scroll", scrolled, { capture: true, passive: true })
+    return () => {
+      clearTimeout(timer)
+      clearInterval(again)
+      off()
+      size.disconnect()
+      words.disconnect()
+      document.removeEventListener("scroll", scrolled, { capture: true })
+    }
+  }, [root, id, unread])
 }

@@ -71,6 +71,11 @@ func (s spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(name, "assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
+		if strings.HasSuffix(name, ".js") {
+			// A worker goes by the policy of its own file and not by the page's. It
+			// may load more of the scripts here, and reach nothing else.
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; frame-ancestors 'none'")
+		}
 		http.ServeFileFS(w, r, s.fs, name) //nolint:gosec // name is cleaned, and an embedded fs.FS has nothing outside it
 		return
 	}

@@ -92,7 +92,7 @@ func (w *wake) definitions() []llm.Tool {
 	inSpace := func(name string, params ...param) llm.Tool {
 		return tool(name, append(params, param{"space", typeTextOrNull})...)
 	}
-	say := []param{{"text", typeText}}
+	say := []param{{"text", typeTexts}, {"reply_to", typeNumberOrNull}}
 	if w.agent.Room {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
@@ -234,7 +234,8 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 // files that go with what it says.
 func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolCall, sent []uuid.UUID) (string, bool, error) {
 	var args struct {
-		Text  string      `json:"text"`
+		// Text is one in all tools but say, which takes several.
+		Text  texts       `json:"text"`
 		Hue   json.Number `json:"hue"`
 		Name  string      `json:"name"`
 		Old   string      `json:"old_text"`
@@ -243,18 +244,19 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Words string      `json:"words"`
 		From  string      `json:"from"`
 		// To is a time in one tool and names in another.
-		To     json.RawMessage `json:"to"`
-		Topic  string          `json:"topic"`
-		With   names           `json:"with"`
-		Room   string          `json:"room"`
-		Before int64           `json:"before"`
-		Turn   string          `json:"turn"`
-		Action string          `json:"action"`
-		Time   string          `json:"time"`
-		Repeat string          `json:"repeat"`
-		Until  string          `json:"until"`
-		Zone   string          `json:"time_zone"`
-		Number int32           `json:"number"`
+		To      json.RawMessage `json:"to"`
+		ReplyTo json.RawMessage `json:"reply_to"`
+		Topic   string          `json:"topic"`
+		With    texts           `json:"with"`
+		Room    string          `json:"room"`
+		Before  int64           `json:"before"`
+		Turn    string          `json:"turn"`
+		Action  string          `json:"action"`
+		Time    string          `json:"time"`
+		Repeat  string          `json:"repeat"`
+		Until   string          `json:"until"`
+		Zone    string          `json:"time_zone"`
+		Number  int32           `json:"number"`
 		// Of what wakes it, and what it waits for.
 		Event     string `json:"event"`
 		Place     string `json:"place"`
@@ -289,16 +291,13 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return no("bad_arguments")
 	}
 	call := w.call(step, i)
-	text := events.Clean(args.Text)
+	text := events.Clean(strings.Join(args.Text, "\n"))
 	wordless := text == "" || utf8.RuneCountInString(text) > maxSay
 	switch c.Name {
 	case toolSay:
-		var to names
+		var to texts
 		if w.agent.Room && args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
-		}
-		if wordless && (text != "" || len(sent) == 0) {
-			return no("say_empty")
 		}
 		with, there, err := events.Take(w.ctx, tx, sent)
 		if err == nil && !there {
@@ -307,26 +306,22 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if err != nil {
 			return "", false, err
 		}
-		marks := [][2]any{}
-		for _, f := range with {
-			marks = append(marks, [2]any{f.Name, f.Size})
+		all, ok := sayings(args.Text, with)
+		if !ok {
+			return no("say_empty")
 		}
-		same, err := json.Marshal(marks)
-		if err != nil {
+		if again, err := w.hasSaid(tx, all, false); err != nil {
 			return "", false, err
-		}
-		// Some models say a message once more after its result, whatever the
-		// result asks of them.
-		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: text, Files: same})
-		if err != nil {
-			return "", false, err
-		}
-		if again {
+		} else if again {
 			return no("say_again")
+		}
+		refused, bad, err := w.reply(tx, call, all, args.ReplyTo, false)
+		if err != nil || bad {
+			return refused, false, err
 		}
 		// An agent that asked another only hears the answer when it is named,
 		// and some models forget to. They are reminded once.
-		if w.agent.Room && to == nil && !w.reminded {
+		if w.agent.Room && to == nil && all[0].ReplyTo == nil && !w.reminded {
 			res, err := call.Waiting(w.ctx, tx)
 			if err != nil || len(res.Names) > 0 {
 				w.reminded = true
@@ -339,17 +334,20 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 				return "", false, err
 			}
 			call.Via = route.Via
+			if there, err := w.canReply(tx, route, all); err != nil || !there {
+				return w.notThere(route, all, err)
+			}
 		}
-		res, err := call.Say(w.ctx, tx, text, to, with)
+		res, err := call.Say(w.ctx, tx, all, to)
 		if err != nil || res.Refused {
 			return told(res, err)
 		}
-		if _, err = t.Append(w.ctx, w.now.ID, timeline.KindSaid, res.Event, nil); err != nil {
+		left, err := w.send(tx, t, route, res.Events, all)
+		if err != nil {
 			return "", false, err
 		}
 		if route != (im.Route{}) {
-			left, err := w.r.IM.Queue(w.ctx, tx, route, res.Event, text, with)
-			return w.voice.Sent(route, left), true, err
+			return w.voice.Sent(route, res.Events, left), true, nil
 		}
 		return told(res, nil)
 	case toolOpenRoom:
@@ -413,9 +411,118 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
 		}
-		return remembered(memory.Search{Agent: w.agent.ID, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
+		return remembered(memory.Search{Agent: w.agent.ID, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
 	}
 	return no("unknown_tool")
+}
+
+// sayings are the messages of one call of say: a text each, and the files with the
+// last one. It reports false when there are none, or they are too long together.
+func sayings(all texts, with []events.File) (out []rooms.Saying, ok bool) {
+	size := 0
+	for _, text := range all {
+		if text = events.Clean(text); text != "" {
+			out = append(out, rooms.Saying{Text: text})
+			size += utf8.RuneCountInString(text)
+		}
+	}
+	if len(with) > 0 {
+		if len(out) == 0 {
+			out = append(out, rooms.Saying{})
+		}
+		out[len(out)-1].Files = with
+	}
+	return out, len(out) > 0 && size <= maxSay
+}
+
+// hasSaid reports whether the agent has just said all of this. Some models say a
+// message once more after its result, whatever the result asks of them.
+func (w *wake) hasSaid(tx pgx.Tx, all []rooms.Saying, whisper bool) (bool, error) {
+	for _, one := range all {
+		marks := [][2]any{}
+		for _, f := range one.Files {
+			marks = append(marks, [2]any{f.Name, f.Size})
+		}
+		same, err := json.Marshal(marks)
+		if err != nil {
+			return false, err
+		}
+		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: one.Text, Files: same, Whisper: whisper})
+		if err != nil || !again {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// reply makes the first of some messages a reply to the one with a number, if there is a
+// number. bad means that there is no such message to reply to, and refused then says so.
+func (w *wake) reply(tx pgx.Tx, call rooms.Call, all []rooms.Saying, raw json.RawMessage, whisper bool) (refused string, bad bool, err error) {
+	n, ok := numberOf(raw)
+	if !ok {
+		return w.voice.Say("reply_invalid"), true, nil
+	}
+	if n == 0 {
+		return "", false, nil
+	}
+	to, res, err := call.Replied(w.ctx, tx, n, whisper)
+	if err != nil {
+		return "", false, err
+	}
+	if res != nil {
+		return w.voice.Room(*res), true, nil
+	}
+	all[0].ReplyTo = to
+	return "", false, nil
+}
+
+// numberOf reads the number of a message as models write it: also as a string, with the
+// sign before it, or 0 when they mean none.
+func numberOf(raw json.RawMessage) (int64, bool) {
+	text := strings.TrimSpace(string(raw))
+	var s string
+	if json.Unmarshal(raw, &s) == nil { // so it does for null
+		text = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	}
+	if text == "" {
+		return 0, true
+	}
+	n, err := strconv.ParseInt(text, 10, 64)
+	return n, err == nil && n >= 0
+}
+
+// number is that of the message which some are a reply to.
+func number(all []rooms.Saying) int64 { return all[0].ReplyTo.Event }
+
+// canReply reports whether the message that some are a reply to is where they go.
+func (w *wake) canReply(tx pgx.Tx, route im.Route, all []rooms.Saying) (bool, error) {
+	if w.r.IM == nil || all[0].ReplyTo == nil {
+		return true, nil
+	}
+	return w.r.IM.CanReply(w.ctx, tx, route, number(all))
+}
+
+// notThere is what a call is answered with whose messages are a reply to one that is not
+// where they go.
+func (w *wake) notThere(route im.Route, all []rooms.Saying, err error) (string, bool, error) {
+	if err != nil {
+		return "", false, err
+	}
+	return w.voice.NotThere(route, number(all)), false, nil
+}
+
+// send writes down that the agent has said some messages, and what is to be sent of
+// them where route says. It returns the files that do not go there.
+func (w *wake) send(tx pgx.Tx, t *timeline.Writer, route im.Route, said []int64, all []rooms.Saying) ([]events.File, error) {
+	for _, event := range said {
+		if _, err := t.Append(w.ctx, w.now.ID, timeline.KindSaid, event, nil); err != nil {
+			return nil, err
+		}
+	}
+	if route.Via == nil {
+		return nil, nil
+	}
+	return w.r.IM.Queue(w.ctx, tx, route, all, said)
 }
 
 // picture shows the agent a file that it asked for by its number.

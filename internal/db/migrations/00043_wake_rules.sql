@@ -60,27 +60,4 @@ CREATE INDEX awaits_waiting ON awaits (conversation_id) WHERE state = 'waiting';
 -- that agent alone.
 ALTER TABLE events DROP CONSTRAINT events_kind_check;
 ALTER TABLE events ADD CONSTRAINT events_kind_check
-    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met', 'access', 'nudge', 'replaced', 'await'));
-
--- +goose Down
-DELETE FROM context_items i USING timeline t, events e
-WHERE t.agent_id = i.agent_id AND t.seq = i.seq AND e.id = t.event_id AND e.kind = 'await';
-DELETE FROM timeline t USING events e WHERE e.id = t.event_id AND e.kind = 'await';
-DELETE FROM deliveries d USING events e WHERE e.id = d.event_id AND e.kind = 'await';
--- As in 00015: a turn ended behind the last event before it, and what the user has
--- read stays read.
-UPDATE coding_turns c SET after_event_id = (SELECT max(o.id) FROM events o WHERE o.conversation_id = e.conversation_id AND o.id < e.id AND o.kind <> 'await')
-FROM events e WHERE e.id = c.after_event_id AND e.kind = 'await';
-UPDATE members m SET read_event_id = (SELECT max(o.id) FROM events o WHERE o.conversation_id = e.conversation_id AND o.id < e.id AND o.kind <> 'await')
-FROM events e WHERE e.id = m.read_event_id AND e.kind = 'await';
-DELETE FROM events WHERE kind = 'await';
-ALTER TABLE events DROP CONSTRAINT events_kind_check;
-ALTER TABLE events ADD CONSTRAINT events_kind_check
-    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met', 'access', 'nudge', 'replaced'));
-DROP TABLE awaits;
-ALTER TABLE agents DROP COLUMN nap_minutes;
-ALTER TABLE wakes ADD COLUMN since timestamptz;
-UPDATE wakes SET since = due_at;
-ALTER TABLE wakes ALTER COLUMN since SET NOT NULL;
-ALTER TABLE deliveries DROP COLUMN due_at, DROP COLUMN quiet_seconds, DROP COLUMN latest_at;
-DROP TABLE wake_rules;
+    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met', 'access', 'nudge', 'replaced', 'program', 'forward', 'await'));

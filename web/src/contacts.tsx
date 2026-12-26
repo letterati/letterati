@@ -377,12 +377,15 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
       </Doing>
     )
   else if (next && !problem) line = <Waits key={next} room={id} at={next} />
+  const who = (of: string) => (of === personId ? external : agent)
+  const writes = open && !agent.dormantSince && standingOf(agent) !== "leaving"
   return (
     <Conversation
       id={id}
+      draft={writes ? `rooms/${id}` : undefined}
       name={name}
       unread={contact.unread}
-      who={(of) => (of === personId ? external : agent)}
+      who={who}
       present={agent}
       since={workingSince}
       room
@@ -408,12 +411,13 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
           <Composer
             draft={`rooms/${id}`}
             near={[id]}
+            called={who}
             name={agent.name}
             hue={agent.hue}
             working={!!workingSince}
             placeholder={m.contact_whisper({ name: agent.name })}
             above={line}
-            send={(text, to, files) => say(id, text, to, files)}
+            send={(...what) => say(id, ...what)}
           />
         )
       ) : (

@@ -51,9 +51,6 @@ func (s *reminderService) GetWakeRules(ctx context.Context, req *connect.Request
 	for _, r := range rules.Own {
 		res.Own = append(res.Own, wakeRule(r))
 	}
-	for _, d := range events.Defaults {
-		res.Defaults = append(res.Defaults, wakeRule(rooms.Rule{On: d.On, Waking: d.Waking}))
-	}
 	return connect.NewResponse(res), nil
 }
 
@@ -72,7 +69,7 @@ var wakeEvents = map[string]letterativ1.WakeEvent{
 	events.OnMessage: letterativ1.WakeEvent_WAKE_EVENT_MESSAGE, events.OnOutside: letterativ1.WakeEvent_WAKE_EVENT_OUTSIDE,
 	events.OnCoding: letterativ1.WakeEvent_WAKE_EVENT_CODING_AGENT, events.OnNudge: letterativ1.WakeEvent_WAKE_EVENT_NUDGE,
 	events.OnReminder: letterativ1.WakeEvent_WAKE_EVENT_REMINDER, events.OnCommand: letterativ1.WakeEvent_WAKE_EVENT_COMMAND,
-	events.OnPass: letterativ1.WakeEvent_WAKE_EVENT_PASS_ON, events.OnAwait: letterativ1.WakeEvent_WAKE_EVENT_AWAIT,
+	events.OnProgram: letterativ1.WakeEvent_WAKE_EVENT_PROGRAM, events.OnPass: letterativ1.WakeEvent_WAKE_EVENT_PASS_ON, events.OnAwait: letterativ1.WakeEvent_WAKE_EVENT_AWAIT,
 }
 
 var wakePlaces = map[string]letterativ1.WakePlace{

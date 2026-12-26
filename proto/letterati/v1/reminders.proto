@@ -67,11 +67,9 @@ message GetWakeRulesRequest {
 message GetWakeRulesResponse {
   // Those the agent set, of which the first counts that matches.
   repeated WakeRule own = 1;
-  // What holds where none of them matches.
-  repeated WakeRule defaults = 2;
   // After how many minutes of quiet in its main conversation it takes a nap; 0 when it
   // takes none.
-  int32 nap_minutes = 3;
+  int32 nap_minutes = 2;
 }
 
 message WakeRule {
@@ -105,6 +103,8 @@ enum WakeEvent {
   WAKE_EVENT_PASS_ON = 7;
   // What it waited for in a room has come.
   WAKE_EVENT_AWAIT = 8;
+  // A program in a Space told it something.
+  WAKE_EVENT_PROGRAM = 9;
 }
 
 enum WakePlace {

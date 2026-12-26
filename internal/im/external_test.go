@@ -221,11 +221,11 @@ func (w *world) speaks(c rooms.PrivateChat, text string) (r im.Route) {
 		if r, err = w.RoutePrivate(w.t.Context(), tx, c); err != nil || r.Via == nil {
 			return err
 		}
-		res, err := rooms.Call{Agent: c.Agent, Member: member, Conversation: c.ID, ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.SayPrivate(w.t.Context(), tx, text, false)
+		res, err := rooms.Call{Agent: c.Agent, Member: member, Conversation: c.ID, ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.SayPrivate(w.t.Context(), tx, []rooms.Saying{{Text: text}}, false)
 		if err != nil || res.Refused {
 			return err
 		}
-		_, err = w.Queue(w.t.Context(), tx, r, res.Event, text, nil)
+		_, err = w.Queue(w.t.Context(), tx, r, []rooms.Saying{{Text: text}}, res.Events)
 		return err
 	}))
 	w.Bell.Ring()

@@ -42,7 +42,7 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	}
 	for _, id := range llm.Providers {
 		if !slices.ContainsFunc(connected, func(p models.Provider) bool { return p.ID == id }) {
-			res.Providers = append(res.Providers, &letterativ1.Provider{Id: id})
+			res.Providers = append(res.Providers, &letterativ1.Provider{Id: id, Efforts: llm.Efforts(id)})
 			continue
 		}
 		res.Providers = append(res.Providers, provider(connected[0]))
@@ -61,7 +61,7 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 		})
 	}
 	for _, o := range s.Models.Outages.List() {
-		one := &letterativ1.ModelOutage{Problem: modelProblem(o.Err), Model: o.Model}
+		one := &letterativ1.ModelOutage{Problem: modelProblem(o.Err), Model: o.Model, Effort: o.Effort}
 		if o.Until.After(s.Clock.Now()) {
 			one.Until = timestamppb.New(o.Until)
 		}
@@ -73,7 +73,7 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 func modelList(list []llm.Target) *letterativ1.ModelList {
 	out := &letterativ1.ModelList{}
 	for _, t := range list {
-		out.Models = append(out.Models, &letterativ1.ChosenModel{Provider: t.Provider, Model: t.Model})
+		out.Models = append(out.Models, &letterativ1.ChosenModel{Provider: t.Provider, Model: t.Model, Effort: &t.Effort})
 	}
 	return out
 }
@@ -91,11 +91,14 @@ func (s *modelService) SetModels(ctx context.Context, req *connect.Request[lette
 	if agent != nil && req.Msg.List == nil {
 		err = s.Models.Follow(ctx, *agent, req.Msg.GetUsage())
 	} else {
-		var list []llm.Target
+		var list, keeps []llm.Target
 		for _, m := range req.Msg.GetList().GetModels() {
-			list = append(list, *target(m))
+			t := *target(m)
+			if list = append(list, t); m.Effort == nil {
+				keeps = append(keeps, t)
+			}
 		}
-		err = s.Models.SetList(ctx, agent, req.Msg.GetUsage(), list)
+		err = s.Models.SetList(ctx, agent, req.Msg.GetUsage(), list, keeps...)
 	}
 	if err != nil {
 		return nil, modelError(err)
@@ -107,7 +110,8 @@ func (s *modelService) SetModels(ctx context.Context, req *connect.Request[lette
 
 func provider(p models.Provider) *letterativ1.Provider {
 	return &letterativ1.Provider{
-		Id: p.ID, Connected: !p.Lost, Account: p.Account, BaseUrl: p.BaseURL, Compatible: llm.IsCompatible(p.ID), Name: p.Name,
+		Efforts: llm.Efforts(p.ID),
+		Id:      p.ID, Connected: !p.Lost, Account: p.Account, BaseUrl: p.BaseURL, Compatible: llm.IsCompatible(p.ID), Name: p.Name,
 	}
 }
 
@@ -193,7 +197,7 @@ func (s *modelService) ListProviderModels(ctx context.Context, req *connect.Requ
 	res := &letterativ1.ListProviderModelsResponse{}
 	for _, m := range list {
 		res.Models = append(res.Models, &letterativ1.ListProviderModelsResponse_Model{
-			Id: m.ID, Name: m.Name, Searches: llm.Target{Provider: req.Msg.GetProvider(), Model: m.ID}.Searches(),
+			Id: m.ID, Name: m.Name, Searches: llm.Target{Provider: req.Msg.GetProvider(), Model: m.ID}.Searches(), Efforts: m.Efforts,
 		})
 	}
 	return connect.NewResponse(res), nil
@@ -228,6 +232,7 @@ var kinds = map[llm.ErrorKind]struct {
 	llm.KindBadRequest:   {letterativ1.ModelProblem_KIND_BAD_REQUEST, connect.CodeInvalidArgument},
 	llm.KindNoModel:      {letterativ1.ModelProblem_KIND_NO_MODEL, connect.CodeFailedPrecondition},
 	llm.KindNoTools:      {letterativ1.ModelProblem_KIND_NO_TOOLS, connect.CodeFailedPrecondition},
+	llm.KindEffort:       {letterativ1.ModelProblem_KIND_EFFORT, connect.CodeFailedPrecondition},
 	llm.KindTooSmall:     {letterativ1.ModelProblem_KIND_TOO_SMALL, connect.CodeFailedPrecondition},
 	llm.KindUnknown:      {letterativ1.ModelProblem_KIND_UNSPECIFIED, connect.CodeUnknown},
 }
@@ -248,7 +253,7 @@ func modelError(err error) error {
 		}
 		return out
 	}
-	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrDeaf) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrList) {
+	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrDeaf) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrEffort) || errors.Is(err, models.ErrList) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, chatgpt.ErrNotCallback) {

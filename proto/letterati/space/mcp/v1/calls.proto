@@ -1,10 +1,10 @@
 syntax = "proto3";
 
-// What `letterati-spaced mcp` says to the daemon of the same machine. The two
-// need not have the same build: a program such as Codex keeps its MCP server
-// for as long as it runs itself, and the daemon is replaced meanwhile. So this
-// is only ever added to, and so is the file that says what the tools are
-// (internal/space/daemon, Tools).
+// What `letterati-spaced mcp` and the command `letterati` say to the daemon of
+// the same machine. The two need not have the same build: a program such as Codex
+// keeps its MCP server for as long as it runs itself, and the daemon is replaced
+// meanwhile. So this is only ever added to, and so is the file that says what the
+// tools are (internal/space/daemon, Tools).
 package letterati.space.mcp.v1;
 
 import "google/protobuf/duration.proto";
@@ -15,6 +15,10 @@ service CallService {
   // will. After any other failure nobody can say whether it was done; the same
   // id again does nothing twice.
   rpc Call(CallRequest) returns (CallResponse);
+  // Ask hands to the core what a subcommand of `letterati` asks for, and waits for
+  // its answer. It fails as Call does, but Unavailable comes soon: nothing waits
+  // for a core that is away. The core is given it once at most.
+  rpc Ask(AskRequest) returns (AskResponse);
 }
 
 message CallRequest {
@@ -33,4 +37,32 @@ message CallResponse {
   string text = 1;
   // It did not do what it was asked to; text says why.
   bool failed = 2;
+}
+
+message AskRequest {
+  // A random UUID, made for this.
+  string id = 1;
+  // The subcommand.
+  string command = 2;
+  // JSON, as the subcommand and the core have settled between them.
+  bytes arguments = 3;
+  // The handle or the name of the agent that asks, and the id of the conversation
+  // it asks in; empty where the command does not know. The core finds out whether
+  // they may.
+  string agent = 4;
+  string conversation = 5;
+  // How long to wait for the answer. The daemon has a limit of its own.
+  google.protobuf.Duration wait = 6;
+}
+
+message AskResponse {
+  enum Outcome {
+    // Nobody can say whether it was done.
+    OUTCOME_UNSPECIFIED = 0;
+    OUTCOME_DONE = 1;
+    // It was not done; text says why.
+    OUTCOME_NOT_DONE = 2;
+  }
+  Outcome outcome = 1;
+  string text = 2;
 }
