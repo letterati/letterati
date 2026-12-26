@@ -68,11 +68,13 @@ type Options struct {
 type Host struct {
 	Options
 	looks looks
+	// self tells this core from the ones before it.
+	self uuid.UUID
 }
 
 // New returns a Host; Run does what there is to do.
 func New(o Options) *Host {
-	h := &Host{Options: o}
+	h := &Host{Options: o, self: uuid.New()}
 	o.Spaces.OnCall(h.call)
 	return h
 }

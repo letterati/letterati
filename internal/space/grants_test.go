@@ -518,7 +518,10 @@ func TestRevokeOffline(t *testing.T) {
 			}
 			// Before anybody can use it.
 			s := f.Await(space.StateConnected)
-			if f.runs("offline") || f.runs("theirs") || s.Ending != 0 || f.left() != 0 {
+			if f.runs("offline") || f.runs("theirs") {
+				t.Error("connected, and a command of before still runs")
+			}
+			if s.Ending != 0 || f.left() != 0 {
 				t.Errorf("connected, and left: %d to end, %d written down", s.Ending, f.left())
 			}
 			if f.has(f.Agent) != nil {
