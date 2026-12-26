@@ -50,10 +50,11 @@ Connect a provider with the first letter, or under Settings → Administration �
 Under Models and uses there is a list for each use, with up to six models in your order. Drag them by their numbers, or use the arrows. Nothing is ever sent to a model that is not in the list.
 
 - **Conversations:** each time an agent wakes it begins with the first model. When that cannot be reached, refuses your key or has no quota left, the next one goes on with the conversation, which then goes to its provider. One that has just failed is left out for a while, and the page says until when. If the trouble is one that only you can end, a small line in the conversation says once which model answers now.
+- **Private chats with others:** which models answer [people other than you](#private-chats-with-others). Without a list these are the ones for conversations.
 - **Web search:** agents search with the first model, with or without a Space, and may choose another in the list. When a search fails they are told so, and which others there are. Models from ChatGPT, OpenAI, Gemini and OpenRouter can search. Without a list the first model an agent talks with does it, if it is one of these.
 - **Voice to text:** see [Speaking](#speaking).
 
-On its page in the administration an agent can have lists of its own for conversations and for searching. A list of its own takes the place of the whole default one, and does not change with that.
+On its page in the administration an agent can have lists of its own for conversations, for private chats and for searching. A list of its own takes the place of the whole default one, and does not change with that.
 
 When you disconnect a provider, its models keep their places in the lists. They are marked “Not connected” and passed over until you connect it again. An agent cannot answer while no model in its list to talk with is connected. An OpenAI-compatible provider is different: once disconnected it is gone, and its models leave every list; an agent that is left without a model of its own to talk with has the default ones again. The page says beforehand which lists it is about.
 
@@ -104,6 +105,18 @@ When an agent has worked out how something is done, it can write that down as a 
 Letterati keeps every version, in the database and the object storage, and so in the [backup](#back-up-and-restore). When the main Space is another machine, or a container that has lost its files, the Skills are put back there, but not the software they use. You find them on the agent's page in the administration, under Skills, with earlier versions, deleted ones, and what was not accepted and why.
 
 To pass on a Skill that somebody else wrote, send the agent a link or the file in your conversation. It reads that as a manual, and works what it can use into a Skill of its own.
+
+## Private chats with others
+
+Once an agent has an account on Telegram, Feishu or Lark, others can write to it there, too. **Nobody is let in until you allow it.** Under Contacts on the agent's page, which opens from its name above your conversation, you see who wrote and decide on each: allow, block, or leave it to the default. If you set the default to allow, anybody who finds the bot can talk with the agent, strangers too.
+
+- Of what somebody writes who is not allowed, Letterati keeps the text and the names of files, and fetches nothing. They get no answer, and the agent is not woken. It can look them up and may tell you that somebody asks to be let in. To somebody you blocked it cannot write even when a reminder wakes it.
+- Somebody you allowed talks with the agent alone. It keeps notes about each of them, which you find in the administration under Memory. Your conversations, its memory and Skills, its Spaces and the web are out of reach there; what it needs from you, or wants to tell you, it passes on to itself in your conversation. What they send is kept as what you send is, with voice messages turned into text as [described above](#speaking). There the agent sees pictures, if its model takes them, but opens no other files, and it answers in text alone.
+- Each of them can wake the agent 48 times within 24 hours, unless you change that. Whatever comes after that waits until there is room again.
+- **You can read all of it, and Letterati does not tell them so.** Tell them yourself. Letterati does not notify you either when somebody writes: whether you should know is for the agent to judge. What you write in such a chat only the agent sees, and it can answer you there without the other seeing it.
+- One person with accounts on two platforms is two people to Letterati.
+
+On Telegram anybody can find a bot by its username. On Feishu and Lark only those can who are in the app's availability range (可用范围). To add others, create a new version of the app with a wider range in the developer console and have it approved, or have an administrator of the organization change the range in the admin console. An app sees somebody's name only with the permissions `contact:contact.base:readonly` and `contact:user.base:readonly`, and only of those in its range of contacts data; for anybody else the end of their ID stands there instead.
 
 ## Coding agents
 

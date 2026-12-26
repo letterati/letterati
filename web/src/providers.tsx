@@ -185,7 +185,8 @@ function Lengths({ provider }: { provider: string }) {
   const id = useId()
   const { data } = useModels()
   const agents = useAgents()
-  const used = [listOf(data, "chat"), ...(agents ?? []).map((a) => a.chat?.models ?? [])]
+  const used = (["chat", "outside"] as const)
+    .flatMap((use) => [listOf(data, use), ...(agents ?? []).map((a) => a[use]?.models ?? [])])
     .flat()
     .flatMap((to) => (to.provider === provider ? [to.model] : []))
   if (used.length === 0) return null

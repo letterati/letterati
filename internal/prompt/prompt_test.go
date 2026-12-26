@@ -43,7 +43,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		Total: 9, Shown: 2, InSight: 1, Zone: "UTC", Gaps: true, Cut: true,
 		Entries: []memory.Past{{Kind: timeline.KindSaid, Files: []events.File{{Number: 7, Name: "plan.pdf"}}}, {Kind: timeline.KindSummary, Text: "a day", Gap: true}},
 	}}
-	few := rooms.Result{Name: "Voltaire", Names: []string{"Voltaire"}, Page: rooms.Page{Zone: "UTC", Lines: []rooms.Line{{Kind: events.KindMessage, By: "Kim", Text: "hello"}}}}
+	few := rooms.Result{Name: "Voltaire", Names: []string{"Voltaire"}, Size: 1, Page: rooms.Page{Zone: "UTC", Lines: []rooms.Line{{Kind: events.KindMessage, By: "Kim", Text: "hello"}}}}
 	many := rooms.Result{
 		Name: "Voltaire", Names: []string{"Voltaire", "Ada"}, Size: 2, Max: 1, Room: rooms.Listed{ID: "0123abcd", Topic: "Paint", Stopped: true},
 		People: []rooms.Person{{Name: "Kim", User: true}, {Name: "Ada", About: "Paints."}, {Name: "Voltaire", Dormant: true}, {Name: "Dora", Dormant: true, Parted: true}}, Dormant: []string{"Voltaire", "Ada"}, Parted: []string{"Dora"},
@@ -57,11 +57,20 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	many.Page.Lines[0].Turn = &events.Turn{ID: "1a2b3c4d", State: "done", TookMS: 61_000, Commands: 3, Failed: 1, Files: []events.TurnFile{{Path: "a.go", Kind: "change", Added: 2, Removed: 1}, {Path: "b.go", Kind: "create", Added: 9}}, More: 4}
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindTurn, By: "Codex", Turn: &events.Turn{State: events.TurnUnbegun, Problem: "signed_out", Detail: "it said no"}})
 	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindCommand, By: "Ada", Command: events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: events.CommandGone}})
+	voice := rooms.Line{Kind: events.KindMessage, By: "Mira", Named: []events.NamedFile{{Name: "a]\n[you"}, {}, {Voice: true}}, Unshown: true}
+	many.Page.Lines = append(many.Page.Lines, voice, rooms.Line{Kind: events.KindMessage, By: "Kim", Text: "psst", Whisper: true}, rooms.Line{Kind: events.KindStopped, By: "Kim", Private: true})
+	many.Open, many.Shut = 2, 2
+	many.Private = []rooms.Listed{{ID: "89ababcd", Topic: "Mira", Platform: "Carrier", Handle: "@mira", Blocked: true}}
 	yours, atelier := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true, Stops: true}
 	some := []words{
 		{When: "now", Memory: little, Room: few, Line: rooms.Line{By: "Kim", Text: "hello"}},
 		{When: "now", Text: "hello", To: "Ferney", Sign: "Kim", Place: "a train", Memory: much, Room: many, Line: many.Page.Lines[0]},
 	}
+	some = append(some, words{When: "now", Room: rooms.Result{Private: many.Private, Open: 1, Room: rooms.Listed{Topic: "Mira", Platform: "Feishu"}, Page: rooms.Page{Zone: "UTC", Lines: many.Page.Lines[:1]}}, Line: voice,
+		Memory: memory.Result{About: "Mira", Names: []string{"a"}, Page: little.Page, Found: memory.Found{Total: 1, Shown: 1, Zone: "UTC", Entries: []memory.Past{
+			{Kind: timeline.KindHeard, Text: "hello", Room: "Mira", Private: true, ByExternal: true, Named: voice.Named}, {Kind: timeline.KindSaid, Text: "psst", Whisper: true},
+		}}}})
+	some = append(some, words{When: "now", Room: rooms.Result{Shut: 3, Room: many.Room, Page: few.Page}, Memory: little, Line: rooms.Line{By: "Kim", Text: "psst", Whisper: true, Private: true, ToMain: true, Topic: "Mira"}})
 	some[1].Coding = Coding{
 		Name: "Codex", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Outside: true, Reason: "it said no", Zone: "UTC", Turn: *many.Page.Lines[0].Turn,
 		Waits: true, Away: true, Text: "- it did", Before: 7, Cut: true, Asked: []CodingRequest{{Request: driver.Request{Kind: driver.Tool, Name: "post"}}},
@@ -101,6 +110,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
 	}
 	calls, none := "Kim", ""
+	access := []events.Access{{Open: true}, {}, {Name: "Mira]\n[you", Platform: "Carrier", Chat: "89ababcd", Open: true}, {Name: "Mira", Platform: "Carrier", Blocked: true}, {Name: "Mira", Platform: "Carrier"}}
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}}
 	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
 		{Ended: events.Ended{Unaware: true, Left: []string{"Doors"}}}}
@@ -113,6 +123,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w := &some[i]
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found = found[i%len(found)]
+		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
 		w.Skills, w.News = ways, news[i%len(news)]
 		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
@@ -141,6 +152,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			t.Errorf("%s has %v, %s has %v", l, got, Languages[0], want)
 		}
 		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Rooms: true, Others: many.People, Search: true},
+			{Language: l, Name: "Ferney", InRoom: true, Private: &rooms.PrivateChat{Person: uuid.New(), PlatformName: "Feishu"}},
+			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Private: &rooms.PrivateChat{PlatformName: "Carrier", Handle: "@mira"}},
+			{Language: l, Name: "Ferney", User: "Kim", Outside: true},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
 			{Language: l, Name: "Ferney", Rooms: true, Spaces: []spacetools.Place{yours}, Coders: true},
@@ -149,14 +163,17 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "named", "named_file", "unshown", "unfetched", "private_one", "private_listed", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
 					continue // they always have something of all they need, see below
 				}
+				if strings.HasPrefix(n, "private/") && v.Private == nil {
+					continue // they are only written there
+				}
 				for _, w := range some {
-					if w.Text == "" && slices.Contains([]string{"letter", "message", "note", "summary", "memory"}, strings.TrimPrefix(n, "room/")) {
+					if w.Text == "" && slices.Contains([]string{"letter", "message", "note", "summary", "memory"}, n[strings.Index(n, "/")+1:]) {
 						continue // there is always one
 					}
 					if n == "web_search_found" && w.Found.Text == "" {

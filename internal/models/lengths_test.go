@@ -38,7 +38,7 @@ func TestHowMuchAModelTakes(t *testing.T) {
 		if want := (models.Length{Provider: id, Model: "calls", Listed: listed, Said: said}); err != nil || len(got) != 1 || got[0] != want {
 			t.Errorf("%s: known are %+v %v", when, got, err)
 		}
-		if target, err := s.Line(ctx, uuid.New()); err != nil || !slices.Equal(target, []llm.Target{{Provider: id, Model: "calls", Context: used}}) {
+		if target, err := s.Line(ctx, uuid.New(), models.Chat); err != nil || !slices.Equal(target, []llm.Target{{Provider: id, Model: "calls", Context: used}}) {
 			t.Errorf("%s: %+v %v", when, target, err)
 		}
 	}
@@ -166,7 +166,7 @@ func TestTheLengthOfAModelOfItsOwn(t *testing.T) {
 		if err := choose(); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := s.Line(ctx, agent); err != nil || len(got) != 1 || got[0].Context != 40_000 {
+		if got, err := s.Line(ctx, agent, models.Chat); err != nil || len(got) != 1 || got[0].Context != 40_000 {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 		// Changing the provider has the next one tried again.

@@ -2,8 +2,12 @@
 INSERT INTO conversations (id, topic, created_at) VALUES (@id, @topic, @now) ON CONFLICT (id) DO NOTHING;
 
 -- name: GetConversation :one
-SELECT sqlc.embed(c), EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main
-FROM conversations c WHERE c.id = @id;
+-- private is that of an agent with somebody from outside, and shut says that they are not to
+-- talk there now.
+SELECT sqlc.embed(c), EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main, (o.conversation_id IS NOT NULL)::boolean AS private,
+    COALESCE(NOT (o.access = 'allowed' OR o.access = '' AND a.private_open), false)::boolean AS shut
+FROM conversations c LEFT JOIN private_chats o ON o.conversation_id = c.id LEFT JOIN agents a ON a.person_id = o.agent_id
+WHERE c.id = @id;
 
 -- name: Join :one
 -- One that was there before is the same member again. Beside a coding agent it
@@ -68,7 +72,8 @@ SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id JOIN persons 
 WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'message' AND p.kind = 'user' AND NOT e.payload ? 'to';
 
 -- name: CountAgentsWords :one
--- How much agents have said in a room since the user last did, up to an event:
+-- How much agents have said in a room since the user last did, or somebody from outside, up to
+-- an event:
 -- messages, what an agent told itself from its main conversation, and turns of
 -- a coding agent that ended without a word. And whether one is there.
 SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = @conversation_id AND c.coding_agent_id IS NOT NULL) AS coding
@@ -77,7 +82,7 @@ WHERE e.conversation_id = @conversation_id AND e.id <= @upto
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE u.conversation_id = @conversation_id AND u.kind = 'message' AND p.kind = 'user'
+    WHERE u.conversation_id = @conversation_id AND u.kind = 'message' AND p.kind IN ('user', 'external')
   ), 0);
 
 -- name: CountOpened :one
@@ -92,10 +97,12 @@ WHERE e.request_id LIKE 'open:' || @agent_id::uuid || ':%'
 
 -- name: ListPeople :many
 -- The user, and the agents in the order they woke for the first time. dormant are
--- also those the user has said goodbye to, which parted tells.
+-- also those the user has said goodbye to, which parted tells. Somebody from outside is nobody
+-- to meet outside of their own private chats.
 SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL)::boolean AS dormant, (a.goodbye_at IS NOT NULL)::boolean AS parted
 FROM persons p LEFT JOIN agents a ON a.person_id = p.id
+WHERE p.kind <> 'external'
 ORDER BY p.kind <> 'user', a.awake_at, p.created_at, p.id;
 
 -- name: ListRooms :many
@@ -115,6 +122,7 @@ LEFT JOIN LATERAL (
     SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
 ) last ON true
 WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
   AND (c.archived_at IS NOT NULL) = @archived::boolean
 ORDER BY last.id DESC NULLS LAST, c.id;
 
@@ -128,17 +136,18 @@ LEFT JOIN LATERAL (
 ) last ON true
 WHERE m.person_id = @person_id::uuid AND m.left_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
 ORDER BY last.id DESC NULLS LAST, c.id;
 
 -- name: History :many
 -- What happened in a conversation before an event, the latest first; before
 -- is 0 for the end. What another agent told itself or was reminded of, and how
--- its commands ended, is not for this one, nor is which model answers. With missed_by it is only what was said
+-- its commands ended, is not for this one, nor what did not arrive elsewhere or which model answers. With missed_by it is only what was said
 -- without that member, or was not handed to it because the user had said goodbye.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = @agent_id::uuid) AND e.kind <> 'replaced'
+  AND e.kind NOT IN ('im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = @agent_id::uuid)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by) AND d.state <> 'unheard'))
 ORDER BY e.id DESC
@@ -150,9 +159,11 @@ SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who, (coding_agent_id I
 
 -- name: PlacesOf :many
 -- Where an agent is and the user may look: its main conversation and the rooms
--- it is in that are not archived.
+-- it is in that are not archived. Its private chats are no rooms: they stay
+-- whatever becomes of the agent, and there may be very many.
 SELECT m.conversation_id FROM members m JOIN conversations c ON c.id = m.conversation_id
 WHERE m.person_id = @person_id::uuid AND m.left_at IS NULL AND c.archived_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
 ORDER BY c.created_at, c.id;
 
 -- name: AllPlacesOf :many
@@ -165,6 +176,7 @@ SELECT m.conversation_id, EXISTS (
 FROM members m JOIN conversations c ON c.id = m.conversation_id
 WHERE m.person_id = @person_id::uuid AND m.left_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
 ORDER BY c.created_at, c.id;
 
 -- name: LastParting :one

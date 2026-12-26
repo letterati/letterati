@@ -42,7 +42,7 @@ func TestWhoIsAskedInWhichOrder(t *testing.T) {
 	s, ada, bea := service(t, pool), somebody(t, pool), somebody(t, pool)
 	expect := func(when string, id uuid.UUID, want ...llm.Target) {
 		t.Helper()
-		if got, err := s.Line(ctx, id); err != nil || !slices.Equal(got, want) {
+		if got, err := s.Line(ctx, id, models.Chat); err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: %v %v", when, got, err)
 		}
 	}
@@ -130,6 +130,49 @@ func TestWhoIsAskedInWhichOrder(t *testing.T) {
 	expect("in its place", bea, gpt, haiku, mini)
 }
 
+// Private chats with others have a list of their own, and without one, or with an empty
+// one, an agent talks there as it does elsewhere.
+func TestWhoIsAskedInPrivateChats(t *testing.T) {
+	t.Parallel()
+	ctx, pool, url := t.Context(), testpg.Pool(t), provider(t)
+	s, ada := service(t, pool), somebody(t, pool)
+	for _, id := range []string{llm.ProviderOpenAI, llm.ProviderAnthropic} {
+		if err := s.Connect(ctx, id, "good", url); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gpt, mini := llm.Target{Provider: llm.ProviderOpenAI, Model: "m-1"}, llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}
+	claude, haiku := llm.Target{Provider: llm.ProviderAnthropic, Model: "m-1"}, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-2"}
+	expect := func(when string, want ...llm.Target) {
+		t.Helper()
+		if got, err := s.Line(ctx, ada, models.Outside); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v %v", when, got, err)
+		}
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect("none is chosen", gpt)
+	must(s.SetList(ctx, &ada, models.Chat, []llm.Target{claude, mini}))
+	expect("its own", claude, mini)
+	must(s.SetList(ctx, nil, models.Outside, []llm.Target{gpt, haiku}))
+	expect("the default for this", gpt, haiku)
+	must(s.SetList(ctx, &ada, models.Outside, []llm.Target{haiku}))
+	expect("its own for this", haiku)
+	if got, err := s.Line(ctx, ada, models.Chat); err != nil || !slices.Equal(got, []llm.Target{claude, mini}) {
+		t.Errorf("elsewhere %v %v", got, err)
+	}
+	must(s.Disconnect(ctx, llm.ProviderAnthropic))
+	expect("not connected, and nobody takes its place", haiku)
+	must(s.SetList(ctx, &ada, models.Outside, nil))
+	expect("as elsewhere, whatever the default for this is", mini)
+	must(s.Follow(ctx, ada, models.Outside))
+	expect("the default for this again", gpt)
+}
+
 // The model that a first letter was written with comes first, and the others are asked
 // after it as they are for everybody.
 func TestAModelWithAFirstLetter(t *testing.T) {
@@ -157,7 +200,7 @@ func TestAModelWithAFirstLetter(t *testing.T) {
 		if err := models.PutFirst(ctx, pool, ada, c.first); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := s.Line(ctx, ada); err != nil || !slices.Equal(got, c.want) {
+		if got, err := s.Line(ctx, ada, models.Chat); err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("with %v: %v %v", c.first, got, err)
 		}
 	}
@@ -233,7 +276,7 @@ func TestACompatibleModelIsTriedOnce(t *testing.T) {
 			t.Errorf("tried %d times, before %d (%v)", o.asked.Load(), tried, err)
 		}
 	}
-	if got, err := s.Line(ctx, ada); err != nil || !reflect.DeepEqual(got, []llm.Target{{Provider: id, Model: "calls", Context: 64_000}, gpt}) {
+	if got, err := s.Line(ctx, ada, models.Chat); err != nil || !reflect.DeepEqual(got, []llm.Target{{Provider: id, Model: "calls", Context: 64_000}, gpt}) {
 		t.Errorf("asks %+v %v", got, err)
 	}
 }

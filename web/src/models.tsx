@@ -12,6 +12,7 @@ import {
   type Model,
   model,
   mostModels,
+  ownUses,
   providerName,
   purpose,
   type Reason,
@@ -26,6 +27,7 @@ import {
   useChange,
   useModels,
   useOffers,
+  uses,
 } from "@/lib/models"
 import { when } from "@/lib/when"
 import { Card, Onward, Part } from "@/page"
@@ -54,7 +56,6 @@ export function DefaultModels() {
   const { data, error } = useModels(looking)
   if (error && !data) return <p className="ui text-stuck">{m.models_failed()}</p>
   if (!data) return null
-  const uses = ["chat", "search", "hearing"] as const
   const none = data.providers.every((p) => !p.connected)
   // What was chosen is kept, and is there to be seen.
   if (none && uses.every((use) => listOf(data, use).length === 0)) return <ConnectFirst />
@@ -84,14 +85,13 @@ export function AgentModels({ agent }: { agent: Agent }) {
   const { data, error } = useModels(looking)
   if (error && !data) return <p className="ui text-stuck">{m.models_failed()}</p>
   if (!data) return null
-  const uses = ["chat", "search"] as const
   const none = data.providers.every((p) => !p.connected)
-  if (none && uses.every((use) => !agent[use] && listOf(data, use).length === 0))
+  if (none && ownUses.every((use) => !agent[use] && listOf(data, use).length === 0))
     return <ConnectFirst />
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {none && <ConnectFirst />}
-      {uses.map((use) => (
+      {ownUses.map((use) => (
         <Card key={use}>
           <AgentList agent={agent} use={use} all={data} />
         </Card>
@@ -111,6 +111,7 @@ const ConnectFirst = () => (
 /** How the models of a list are taken, and where with that goes what is sent. */
 function ruleOf(use: Use, list: Target[]) {
   if (use === "chat") return m.rule_chat()
+  if (use === "outside") return list.length > 0 ? m.rule_outside() : m.rule_outside_none()
   if (use === "search") return list.length > 0 ? m.rule_search() : m.rule_search_none()
   return list.length > 0 ? m.rule_hearing() : m.rule_hearing_none()
 }
@@ -121,7 +122,7 @@ function AgentList({
   all,
 }: {
   agent: Agent
-  use: "chat" | "search"
+  use: (typeof ownUses)[number]
   all: GetModelsResponse
 }) {
   const id = useId()
@@ -170,7 +171,7 @@ function AgentList({
               const { label } = named(of)
               return isConnected(of, all) ? label : m.list_unconnected({ model: label })
             })
-            .join(m.list_separator()) || (use === "search" ? m.rule_search_none() : m.agent_none())}
+            .join(m.list_separator()) || (use === "chat" ? m.agent_none() : ruleOf(use, common))}
         </p>
       ) : (
         <div className="border-t">
@@ -207,7 +208,7 @@ function State({
   const trouble = troubleOf(of, all)
   // Only to talk with is one left out for a while. The others are asked each time, and
   // what passes by itself is not worth a word there.
-  const waits = use === "chat"
+  const waits = use === "chat" || use === "outside"
   if (trouble && (waits || trouble.stuck)) {
     const why = briefly(trouble.kind)
     return (

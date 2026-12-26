@@ -67,6 +67,9 @@ message GetModelsResponse {
   // Without any, an agent searches the web with the first model it talks with, if that
   // can.
   ModelList search = 8;
+  // For private chats with people other than the user. Without any an agent talks there
+  // with the models it talks with otherwise.
+  ModelList outside = 10;
   // These turn what the user says into words, for all agents. Until the user has chosen
   // it is one of Gemini's or OpenAI's, if either is connected. Without any nothing is
   // transcribed.
@@ -179,7 +182,7 @@ message ListProviderModelsResponse {
 message SetModelsRequest {
   // Whose own list it is; without it the default one.
   optional string agent_id = 1;
-  // "chat", "search" or "hearing". No agent has a list of its own for the last.
+  // "chat", "search", "outside" or "hearing". No agent has a list of its own for the last.
   string usage = 2;
   // Without it an agent has the default list again.
   ModelList list = 3;

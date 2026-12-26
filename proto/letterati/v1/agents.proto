@@ -86,10 +86,11 @@ message Agent {
   // saying goodbye, and with both the two have parted.
   google.protobuf.Timestamp dormant_since = 15;
   google.protobuf.Timestamp goodbye_at = 16;
-  // The models it has of its own to talk with, and to search the web with. Without
-  // one of these lists it has the default one.
+  // The models it has of its own to talk with, to search the web with, and for private
+  // chats with others. Without one of these lists it has the default one.
   ModelList chat = 19;
   ModelList search = 20;
+  ModelList outside = 21;
 }
 
 message AgentVersion {

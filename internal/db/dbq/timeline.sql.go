@@ -43,15 +43,17 @@ func (q *Queries) AppendTimeline(ctx context.Context, arg AppendTimelineParams) 
 }
 
 const awakeIn = `-- name: AwakeIn :many
-SELECT v.id, v.topic FROM members m JOIN conversations v ON v.id = m.conversation_id
+SELECT v.id, v.topic, EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = v.id) AS private
+FROM members m JOIN conversations v ON v.id = m.conversation_id
 CROSS JOIN LATERAL (SELECT max(c.created_at) AS at FROM contexts c WHERE c.member_id = m.id) last
 WHERE m.person_id = $1::uuid AND last.at IS NOT NULL
 ORDER BY last.at DESC, v.id
 `
 
 type AwakeInRow struct {
-	ID    uuid.UUID
-	Topic string
+	ID      uuid.UUID
+	Topic   string
+	Private bool
 }
 
 // The conversations an agent was ever awake in, the latest first.
@@ -64,7 +66,7 @@ func (q *Queries) AwakeIn(ctx context.Context, agentID uuid.UUID) ([]AwakeInRow,
 	var items []AwakeInRow
 	for rows.Next() {
 		var i AwakeInRow
-		if err := rows.Scan(&i.ID, &i.Topic); err != nil {
+		if err := rows.Scan(&i.ID, &i.Topic, &i.Private); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -163,15 +165,16 @@ func (q *Queries) CreateContext(ctx context.Context, arg CreateContextParams) er
 }
 
 const eventsByID = `-- name: EventsByID :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id = ANY($1::bigint[])
 `
 
 type EventsByIDRow struct {
-	Event  Event
-	Author *uuid.UUID
-	ByUser bool
+	Event      Event
+	Author     *uuid.UUID
+	ByUser     bool
+	ByExternal bool
 }
 
 func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow, error) {
@@ -194,6 +197,7 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 			&i.Event.Tz,
 			&i.Author,
 			&i.ByUser,
+			&i.ByExternal,
 		); err != nil {
 			return nil, err
 		}
@@ -248,30 +252,32 @@ func (q *Queries) Halts(ctx context.Context, arg HaltsParams) ([]HaltsRow, error
 const hasSaid = `-- name: HasSaid :one
 WITH here AS (
     SELECT t.seq, t.kind, t.event_id FROM timeline t JOIN contexts c ON c.id = t.context_id
-    WHERE t.agent_id = $3 AND c.member_id = $4 AND t.kind IN ('said', 'heard')
+    WHERE t.agent_id = $4 AND c.member_id = $5 AND t.kind IN ('said', 'heard')
 )
 SELECT EXISTS (
     SELECT 1 FROM here h JOIN events e ON e.id = h.event_id
-    WHERE h.kind = 'said' AND e.payload->>'text' = $1::text
-      AND COALESCE((SELECT jsonb_agg(jsonb_build_array(f->'name', f->'size')) FROM jsonb_array_elements(e.payload->'files') f), '[]') = $2::jsonb
+    WHERE h.kind = 'said' AND e.payload->>'text' = $1::text AND (e.payload ? 'whisper') = $2::boolean
+      AND COALESCE((SELECT jsonb_agg(jsonb_build_array(f->'name', f->'size')) FROM jsonb_array_elements(e.payload->'files') f), '[]') = $3::jsonb
       AND h.seq > (SELECT COALESCE(max(o.seq), 0) FROM here o WHERE o.kind = 'heard')
 )
 `
 
 type HasSaidParams struct {
 	Text     string
+	Whisper  bool
 	Files    []byte
 	AgentID  uuid.UUID
 	MemberID uuid.UUID
 }
 
-// Whether a member has said exactly this, with files of the same names and
-// sizes, in its conversation since it last
+// Whether a member has said exactly this, to the same or as a whisper, with files
+// of the same names and sizes, in its conversation since it last
 // heard something there. The same agent may be awake elsewhere, and what it
 // says and hears in that place counts there.
 func (q *Queries) HasSaid(ctx context.Context, arg HasSaidParams) (bool, error) {
 	row := q.db.QueryRow(ctx, hasSaid,
 		arg.Text,
+		arg.Whisper,
 		arg.Files,
 		arg.AgentID,
 		arg.MemberID,

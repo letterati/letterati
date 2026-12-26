@@ -111,7 +111,7 @@ func passes(failed error) bool {
 
 // line reads whom the user lets the agent ask, in the order in which that is done now.
 func (w *wake) line() ([]llm.Target, error) {
-	line, err := w.r.Line(w.ctx, w.agent.ID)
+	line, err := w.r.Line(w.ctx, w.agent.ID, usage(w.agent))
 	if err != nil {
 		return nil, err
 	}

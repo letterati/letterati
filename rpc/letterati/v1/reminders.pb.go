@@ -200,8 +200,10 @@ type Reminder struct {
 	RoomTopic string `protobuf:"bytes,10,opt,name=room_topic,json=roomTopic,proto3" json:"room_topic,omitempty"`
 	// When it came for the last time or was cancelled; none when it is still to
 	// come.
-	EndedAt       *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
-	Cancelled     bool                   `protobuf:"varint,12,opt,name=cancelled,proto3" json:"cancelled,omitempty"`
+	EndedAt   *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	Cancelled bool                   `protobuf:"varint,12,opt,name=cancelled,proto3" json:"cancelled,omitempty"`
+	// It is no room but a private chat, and room_topic what the external person is called.
+	Private       bool `protobuf:"varint,13,opt,name=private,proto3" json:"private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -320,6 +322,13 @@ func (x *Reminder) GetCancelled() bool {
 	return false
 }
 
+func (x *Reminder) GetPrivate() bool {
+	if x != nil {
+		return x.Private
+	}
+	return false
+}
+
 var File_letterati_v1_reminders_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_reminders_proto_rawDesc = "" +
@@ -329,7 +338,7 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"w\n" +
 	"\x15ListRemindersResponse\x120\n" +
 	"\apending\x18\x01 \x03(\v2\x16.letterati.v1.ReminderR\apending\x12,\n" +
-	"\x05ended\x18\x02 \x03(\v2\x16.letterati.v1.ReminderR\x05ended\"\x89\x03\n" +
+	"\x05ended\x18\x02 \x03(\v2\x16.letterati.v1.ReminderR\x05ended\"\xa3\x03\n" +
 	"\bReminder\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x05R\x06number\x12\x16\n" +
 	"\x06preset\x18\x02 \x01(\bR\x06preset\x12\x12\n" +
@@ -344,7 +353,8 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"room_topic\x18\n" +
 	" \x01(\tR\troomTopic\x125\n" +
 	"\bended_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x1c\n" +
-	"\tcancelled\x18\f \x01(\bR\tcancelled*n\n" +
+	"\tcancelled\x18\f \x01(\bR\tcancelled\x12\x18\n" +
+	"\aprivate\x18\r \x01(\bR\aprivate*n\n" +
 	"\x06Repeat\x12\x16\n" +
 	"\x12REPEAT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fREPEAT_DAILY\x10\x01\x12\x13\n" +

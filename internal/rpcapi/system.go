@@ -98,6 +98,12 @@ func (s *system) ReportPage(_ context.Context, req *connect.Request[letterativ1.
 		}
 		r.Reading = ids[0]
 	}
+	if open := req.Msg.GetOpenId(); open != "" {
+		if ids, err = parse(open); err != nil {
+			return nil, err
+		}
+		r.Open = ids[0]
+	}
 	s.Presence.Report(r)
 	return connect.NewResponse(&letterativ1.ReportPageResponse{}), nil
 }

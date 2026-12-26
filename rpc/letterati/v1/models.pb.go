@@ -150,6 +150,9 @@ type GetModelsResponse struct {
 	// Without any, an agent searches the web with the first model it talks with, if that
 	// can.
 	Search *ModelList `protobuf:"bytes,8,opt,name=search,proto3" json:"search,omitempty"`
+	// For private chats with people other than the user. Without any an agent talks there
+	// with the models it talks with otherwise.
+	Outside *ModelList `protobuf:"bytes,10,opt,name=outside,proto3" json:"outside,omitempty"`
 	// These turn what the user says into words, for all agents. Until the user has chosen
 	// it is one of Gemini's or OpenAI's, if either is connected. Without any nothing is
 	// transcribed.
@@ -226,6 +229,13 @@ func (x *GetModelsResponse) GetChat() *ModelList {
 func (x *GetModelsResponse) GetSearch() *ModelList {
 	if x != nil {
 		return x.Search
+	}
+	return nil
+}
+
+func (x *GetModelsResponse) GetOutside() *ModelList {
+	if x != nil {
+		return x.Outside
 	}
 	return nil
 }
@@ -1102,7 +1112,7 @@ type SetModelsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Whose own list it is; without it the default one.
 	AgentId *string `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3,oneof" json:"agent_id,omitempty"`
-	// "chat", "search" or "hearing". No agent has a list of its own for the last.
+	// "chat", "search", "outside" or "hearing". No agent has a list of its own for the last.
 	Usage string `protobuf:"bytes,2,opt,name=usage,proto3" json:"usage,omitempty"`
 	// Without it an agent has the default list again.
 	List          *ModelList `protobuf:"bytes,3,opt,name=list,proto3" json:"list,omitempty"`
@@ -1519,7 +1529,7 @@ var File_letterati_v1_models_proto protoreflect.FileDescriptor
 const file_letterati_v1_models_proto_rawDesc = "" +
 	"\n" +
 	"\x19letterati/v1/models.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x12\n" +
-	"\x10GetModelsRequest\"\x8c\x03\n" +
+	"\x10GetModelsRequest\"\xbf\x03\n" +
 	"\x11GetModelsResponse\x124\n" +
 	"\tproviders\x18\x01 \x03(\v2\x16.letterati.v1.ProviderR\tproviders\x12)\n" +
 	"\x10smallest_context\x18\x03 \x01(\x05R\x0fsmallestContext\x123\n" +
@@ -1527,6 +1537,8 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\aoutages\x18\x06 \x03(\v2\x19.letterati.v1.ModelOutageR\aoutages\x12+\n" +
 	"\x04chat\x18\a \x01(\v2\x17.letterati.v1.ModelListR\x04chat\x12/\n" +
 	"\x06search\x18\b \x01(\v2\x17.letterati.v1.ModelListR\x06search\x121\n" +
+	"\aoutside\x18\n" +
+	" \x01(\v2\x17.letterati.v1.ModelListR\aoutside\x121\n" +
 	"\ahearing\x18\t \x01(\v2\x17.letterati.v1.ModelListR\ahearingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06R\x06usagesR\abackups\">\n" +
 	"\tModelList\x121\n" +
 	"\x06models\x18\x01 \x03(\v2\x19.letterati.v1.ChosenModelR\x06models\"?\n" +
@@ -1678,38 +1690,39 @@ var file_letterati_v1_models_proto_depIdxs = []int32{
 	5,  // 2: letterati.v1.GetModelsResponse.outages:type_name -> letterati.v1.ModelOutage
 	3,  // 3: letterati.v1.GetModelsResponse.chat:type_name -> letterati.v1.ModelList
 	3,  // 4: letterati.v1.GetModelsResponse.search:type_name -> letterati.v1.ModelList
-	3,  // 5: letterati.v1.GetModelsResponse.hearing:type_name -> letterati.v1.ModelList
-	4,  // 6: letterati.v1.ModelList.models:type_name -> letterati.v1.ChosenModel
-	26, // 7: letterati.v1.ModelOutage.problem:type_name -> letterati.v1.ModelProblem
-	28, // 8: letterati.v1.ModelOutage.until:type_name -> google.protobuf.Timestamp
-	27, // 9: letterati.v1.ListProviderModelsResponse.models:type_name -> letterati.v1.ListProviderModelsResponse.Model
-	3,  // 10: letterati.v1.SetModelsRequest.list:type_name -> letterati.v1.ModelList
-	0,  // 11: letterati.v1.ModelProblem.kind:type_name -> letterati.v1.ModelProblem.Kind
-	1,  // 12: letterati.v1.ModelService.GetModels:input_type -> letterati.v1.GetModelsRequest
-	8,  // 13: letterati.v1.ModelService.Connect:input_type -> letterati.v1.ConnectRequest
-	10, // 14: letterati.v1.ModelService.ConnectCompatible:input_type -> letterati.v1.ConnectCompatibleRequest
-	12, // 15: letterati.v1.ModelService.StartChatGPTLogin:input_type -> letterati.v1.StartChatGPTLoginRequest
-	14, // 16: letterati.v1.ModelService.FinishChatGPTLogin:input_type -> letterati.v1.FinishChatGPTLoginRequest
-	16, // 17: letterati.v1.ModelService.Disconnect:input_type -> letterati.v1.DisconnectRequest
-	18, // 18: letterati.v1.ModelService.ListProviderModels:input_type -> letterati.v1.ListProviderModelsRequest
-	20, // 19: letterati.v1.ModelService.SetModels:input_type -> letterati.v1.SetModelsRequest
-	22, // 20: letterati.v1.ModelService.TryModel:input_type -> letterati.v1.TryModelRequest
-	24, // 21: letterati.v1.ModelService.SetModelLength:input_type -> letterati.v1.SetModelLengthRequest
-	2,  // 22: letterati.v1.ModelService.GetModels:output_type -> letterati.v1.GetModelsResponse
-	9,  // 23: letterati.v1.ModelService.Connect:output_type -> letterati.v1.ConnectResponse
-	11, // 24: letterati.v1.ModelService.ConnectCompatible:output_type -> letterati.v1.ConnectCompatibleResponse
-	13, // 25: letterati.v1.ModelService.StartChatGPTLogin:output_type -> letterati.v1.StartChatGPTLoginResponse
-	15, // 26: letterati.v1.ModelService.FinishChatGPTLogin:output_type -> letterati.v1.FinishChatGPTLoginResponse
-	17, // 27: letterati.v1.ModelService.Disconnect:output_type -> letterati.v1.DisconnectResponse
-	19, // 28: letterati.v1.ModelService.ListProviderModels:output_type -> letterati.v1.ListProviderModelsResponse
-	21, // 29: letterati.v1.ModelService.SetModels:output_type -> letterati.v1.SetModelsResponse
-	23, // 30: letterati.v1.ModelService.TryModel:output_type -> letterati.v1.TryModelResponse
-	25, // 31: letterati.v1.ModelService.SetModelLength:output_type -> letterati.v1.SetModelLengthResponse
-	22, // [22:32] is the sub-list for method output_type
-	12, // [12:22] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	3,  // 5: letterati.v1.GetModelsResponse.outside:type_name -> letterati.v1.ModelList
+	3,  // 6: letterati.v1.GetModelsResponse.hearing:type_name -> letterati.v1.ModelList
+	4,  // 7: letterati.v1.ModelList.models:type_name -> letterati.v1.ChosenModel
+	26, // 8: letterati.v1.ModelOutage.problem:type_name -> letterati.v1.ModelProblem
+	28, // 9: letterati.v1.ModelOutage.until:type_name -> google.protobuf.Timestamp
+	27, // 10: letterati.v1.ListProviderModelsResponse.models:type_name -> letterati.v1.ListProviderModelsResponse.Model
+	3,  // 11: letterati.v1.SetModelsRequest.list:type_name -> letterati.v1.ModelList
+	0,  // 12: letterati.v1.ModelProblem.kind:type_name -> letterati.v1.ModelProblem.Kind
+	1,  // 13: letterati.v1.ModelService.GetModels:input_type -> letterati.v1.GetModelsRequest
+	8,  // 14: letterati.v1.ModelService.Connect:input_type -> letterati.v1.ConnectRequest
+	10, // 15: letterati.v1.ModelService.ConnectCompatible:input_type -> letterati.v1.ConnectCompatibleRequest
+	12, // 16: letterati.v1.ModelService.StartChatGPTLogin:input_type -> letterati.v1.StartChatGPTLoginRequest
+	14, // 17: letterati.v1.ModelService.FinishChatGPTLogin:input_type -> letterati.v1.FinishChatGPTLoginRequest
+	16, // 18: letterati.v1.ModelService.Disconnect:input_type -> letterati.v1.DisconnectRequest
+	18, // 19: letterati.v1.ModelService.ListProviderModels:input_type -> letterati.v1.ListProviderModelsRequest
+	20, // 20: letterati.v1.ModelService.SetModels:input_type -> letterati.v1.SetModelsRequest
+	22, // 21: letterati.v1.ModelService.TryModel:input_type -> letterati.v1.TryModelRequest
+	24, // 22: letterati.v1.ModelService.SetModelLength:input_type -> letterati.v1.SetModelLengthRequest
+	2,  // 23: letterati.v1.ModelService.GetModels:output_type -> letterati.v1.GetModelsResponse
+	9,  // 24: letterati.v1.ModelService.Connect:output_type -> letterati.v1.ConnectResponse
+	11, // 25: letterati.v1.ModelService.ConnectCompatible:output_type -> letterati.v1.ConnectCompatibleResponse
+	13, // 26: letterati.v1.ModelService.StartChatGPTLogin:output_type -> letterati.v1.StartChatGPTLoginResponse
+	15, // 27: letterati.v1.ModelService.FinishChatGPTLogin:output_type -> letterati.v1.FinishChatGPTLoginResponse
+	17, // 28: letterati.v1.ModelService.Disconnect:output_type -> letterati.v1.DisconnectResponse
+	19, // 29: letterati.v1.ModelService.ListProviderModels:output_type -> letterati.v1.ListProviderModelsResponse
+	21, // 30: letterati.v1.ModelService.SetModels:output_type -> letterati.v1.SetModelsResponse
+	23, // 31: letterati.v1.ModelService.TryModel:output_type -> letterati.v1.TryModelResponse
+	25, // 32: letterati.v1.ModelService.SetModelLength:output_type -> letterati.v1.SetModelLengthResponse
+	23, // [23:33] is the sub-list for method output_type
+	13, // [13:23] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_models_proto_init() }

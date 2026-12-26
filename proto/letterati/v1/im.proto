@@ -215,5 +215,7 @@ message Undelivered {
     REASON_UNALLOWED = 7;
     // The file is not in the storage any more.
     REASON_GONE = 8;
+    // In a private chat, the user no longer lets the external person talk with the agent.
+    REASON_SHUT = 9;
   }
 }

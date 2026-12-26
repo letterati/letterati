@@ -10,7 +10,8 @@ CREATE TABLE model_lists (
     agent_id uuid    REFERENCES agents (person_id) ON DELETE CASCADE,
     usage    text    NOT NULL,
     -- From 1. At 0 there may be a row without a model: it says that there is a list,
-    -- even if nothing else is in it. An empty one means something else than none does.
+    -- even if nothing else is in it. An empty one means something else than none does:
+    -- for 'outside', private chats with others, that these go as the others do.
     -- Lists for 'chat' have no such row, since nobody can do without a model there.
     place    integer NOT NULL,
     -- It need not be connected: a model keeps its place while its provider is not, and is
@@ -58,6 +59,9 @@ WITH searches AS (
 )
 SELECT agent_id, 'search', 0, NULL, NULL FROM searches
 UNION ALL SELECT agent_id, 'search', 1, provider, model FROM searches;
+
+INSERT INTO model_lists (agent_id, usage, place)
+SELECT DISTINCT agent_id, 'outside', 0 FROM model_lists WHERE usage = 'outside';
 
 -- Here the choice was kept while its provider was not connected, and still is. Only a
 -- compatible one never comes back under the same id.

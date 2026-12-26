@@ -82,6 +82,10 @@ A room is another conversation: {{template "user" .}} is in it with one agent or
 {{- end}}
 - pass_on tells yourself something in a room. What you passed on to yourself from a room comes to you here and says so. It is not {{template "user" .}} who speaks then. See what is to be done with it: put on your list what belongs there, and ask with say what {{template "user" .}} has to answer. When it is the result of something {{template "user" .}} asked for here, tell them with say; you checked it there and need not do so again. Do not repeat here anything else {{template "user" .}} has seen in the room already. When nothing is to be done, just end.
 {{- end}}
+{{- if .Outside}}
+
+{{template "outside" .}}
+{{- end}}
 {{- end}}
 
 {{define "memory"}}# Your memory list
@@ -268,7 +272,7 @@ The list has room for {{maxList}} characters and a document for {{maxDocument}}.
 {{define "edit_memory_old_text"}}The text to replace, exactly as it stands; empty to add at the end.{{end}}
 {{define "edit_memory_new_text"}}What takes its place, or what to add; empty to delete the old text.{{end}}
 
-{{define "memory_what"}}{{if .Memory.Self}}the words on who you are{{else if .Memory.Name}}the document “{{.Memory.Name}}”{{else}}your list{{end}}{{end}}
+{{define "memory_what"}}{{if .Memory.About}}what you keep about “{{.Memory.About}}”{{else if .Memory.Self}}the words on who you are{{else if .Memory.Name}}the document “{{.Memory.Name}}”{{else}}your list{{end}}{{end}}
 {{define "memory_saved"}}Saved. Characters in {{template "memory_what" .}} now: {{.Memory.Size}} of at most {{.Memory.Max}}.{{end}}
 {{define "memory_created"}}Saved, and made {{template "memory_what" .}}. Characters in it now: {{.Memory.Size}} of at most {{.Memory.Max}}.{{end}}
 {{define "memory_deleted"}}Saved. Nothing is left in {{template "memory_what" .}}, so it is gone.{{end}}
@@ -292,7 +296,7 @@ The list has room for {{maxList}} characters and a document for {{maxDocument}}.
 {{define "memory_no_document"}}You do not have {{template "memory_what" .}}. {{if .Memory.Names}}These are the ones there are:{{range .Memory.Names}}
 {{.}}{{end}}{{else}}There are no documents at all.{{end}}{{end}}
 
-{{define "search_past"}}Look up what was said before, word for word: by {{template "user" .}}, by you, {{if .Rooms}}by others in the rooms you were in, {{end}}and in the summaries you wrote. Files are found by their names. For details that are neither in sight nor on your list, look here first instead of answering from a vague impression. Any one of the words is enough for a match, and what has more of them comes first. With only a time, all that was said then is listed in order. Give at least one of words, from and to. Times are in the time zone {{template "user" .}} is in.{{end}}
+{{define "search_past"}}Look up what was said before, word for word: by {{template "user" .}}, by you, {{if .Rooms}}by others in the rooms you were in, {{end}}{{if .Outside}}by other people in private chats, {{end}}and in the summaries you wrote. Files are found by their names. For details that are neither in sight nor on your list, look here first instead of answering from a vague impression. Any one of the words is enough for a match, and what has more of them comes first. With only a time, all that was said then is listed in order. Give at least one of words, from and to. Times are in the time zone {{template "user" .}} is in.{{end}}
 {{define "search_past_words"}}The words to look for, with spaces in between. You may give several ways to put the same thing. null to go by time alone.{{end}}
 {{define "search_past_from"}}From when on: 2026-12-03, or 2026-12-03 14:00. null for no limit.{{end}}
 {{define "search_past_to"}}Until when, written the same way; a date alone takes in the whole day. null for no limit.{{end}}
@@ -304,12 +308,12 @@ The list has room for {{maxList}} characters and a document for {{maxDocument}}.
 {{define "search_found"}}{{with .Memory.Found}}{{if .ByTime}}Found in that time: {{.Total}}.{{if lt .Shown .Total}} That is too much to show at once; here are the first {{.Shown}}. To read on, set from to the time of the last one, or narrow the range, or add words.{{end}}
 {{- else}}Found: {{.Total}}.{{if lt .Shown .Total}} That is too much to show at once; here are the {{.Shown}} that match best.{{end}} They are marked with »; the rest is what was said around them.{{if lt .Shown .Total}} If it is not among them, take a rarer word, or give a range of time.{{end}}{{end}}
 {{- if .InSight}} Also matching, but in front of you already and not repeated: {{.InSight}}.{{end}} In order of time; the times are those of {{.Zone}}.
-{{- if .Rooms}} Where a room is named in “ ”, it was there; the rest was in your main conversation.{{end}}
+{{- if .Rooms}} Where a room or somebody is named in “ ”, it was in that room or in the private chat with them; the rest was in your main conversation.{{end}}
 {{- if .Gaps}} A line with … alone means that something is left out there.{{end}}
 {{- if .Cut}} Where … stands within a text, it was too long to show in full; narrow the time to that one to see more.{{end}}
 {{range .Entries}}
 {{if .Gap}}…
-{{end}}{{if .Hit}}» {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}“{{.Room}}” {{end}}{{if .Passed}}you, to yourself {{if .ToMain}}in your main conversation{{else}}from your main conversation{{end}}{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}you{{else}}a summary you wrote{{end}}{{range .Files}} [{{template "file" .}}]{{end}}: {{.Text}}{{end}}{{end}}{{end}}
+{{end}}{{if .Hit}}» {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}private chat with {{end}}“{{.Room}}”{{if .Private}},{{end}} {{end}}{{if .Passed}}you, to yourself {{if .ToMain}}in your main conversation{{else}}from your main conversation{{end}}{{else if .ByExternal}}they{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}you{{else}}a summary you wrote{{end}}{{if .Whisper}} (whispered){{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}: {{.Text}}{{end}}{{end}}{{end}}
 
 {{define "reminder"}}Set reminders for yourself. When one is due, it wakes you and shows you what you wrote; what you do then, and whether you say anything, you decide then. Set one for whatever you promised for a later time, and for what you want to do yourself: nothing else wakes you for it. It comes in the conversation where you set it, or in your main conversation if that was a room and is archived by then, or you are not in it any more. set needs time and text; list shows all that are still to come, wherever you set them; cancel needs number. To change one, cancel it and set another.{{end}}
 {{define "reminder_action"}}What to do.{{end}}
@@ -326,7 +330,7 @@ The list has room for {{maxList}} characters and a document for {{maxDocument}}.
 {{define "reminder_set"}}Set: reminder {{.Reminder.One.Number}}, for {{template "reminder_when" .}}. See that the date and the weekday are the ones that were meant.{{if .Reminder.Others}} Others still to come: {{.Reminder.Others}}; list shows them.{{end}}{{end}}
 {{define "reminder_none"}}You have no reminder that is still to come.{{end}}
 {{define "reminder_listed"}}Your reminders that are still to come, the next one first.{{if .Reminder.Cut}} A text that ends in … is cut short here, and comes whole when it is due.{{end}}{{range .Reminder.Listed}}
-- {{.Number}}: {{template "reminder_when" ($.Of .)}}{{if .Room}}; set in the room “{{plain .Room}}”{{end}}. {{if .Preset}}The one that was there from the start: time of your own.{{else}}{{indent .Text}}{{end}}{{end}}{{end}}
+- {{.Number}}: {{template "reminder_when" ($.Of .)}}{{if .Room}}; set in {{if .Private}}the private chat with{{else}}the room{{end}} “{{plain .Room}}”{{end}}. {{if .Preset}}The one that was there from the start: time of your own.{{else}}{{indent .Text}}{{end}}{{end}}{{end}}
 {{define "reminder_cancelled"}}Cancelled reminder {{.Reminder.One.Number}}. It does not come any more.{{end}}
 {{define "reminder_unknown"}}Nothing done: you have no reminder {{.Reminder.One.Number}}. list shows which there are.{{end}}
 {{define "reminder_over"}}Nothing done: reminder {{.Reminder.One.Number}} {{if eq .Reminder.One.State "cancelled"}}was cancelled before{{else}}has come already and does not come again{{end}}.{{end}}
@@ -499,7 +503,7 @@ You wrote this yourself. It is the list as it was when this context began. You c
 {{.Text}}{{end}}
 
 {{define "happened"}}[{{.When}}: {{template "change" .Line}}]{{end}}
-{{define "change"}}{{if eq .Kind "joined"}}{{.By}} brought {{.Whom}} into the room{{else if eq .Kind "removed"}}{{.By}} took {{.Whom}} out of the room{{else if eq .Kind "renamed"}}{{.By}} changed what the room is about to “{{.Text}}”{{else if eq .Kind "named"}}{{.Whom}} is now called {{.Text}}{{else if eq .Kind "paused"}}{{.By}} paused {{.Whom}}{{else if eq .Kind "resumed"}}{{.By}} had {{.Whom}} go on{{else if eq .Kind "parted"}}{{.By}} and {{.Whom}} said goodbye{{else if eq .Kind "met"}}{{.By}} and {{.Whom}} met again{{else}}{{.By}} stopped the room{{end}}{{end}}
+{{define "change"}}{{if eq .Kind "joined"}}{{.By}} brought {{.Whom}} into the room{{else if eq .Kind "removed"}}{{.By}} took {{.Whom}} out of the room{{else if eq .Kind "renamed"}}{{.By}} changed what the room is about to “{{.Text}}”{{else if eq .Kind "named"}}{{.Whom}} is now called {{.Text}}{{else if eq .Kind "paused"}}{{.By}} paused {{.Whom}}{{else if eq .Kind "resumed"}}{{.By}} had {{.Whom}} go on{{else if eq .Kind "parted"}}{{.By}} and {{.Whom}} said goodbye{{else if eq .Kind "met"}}{{.By}} and {{.Whom}} met again{{else if .Blocked}}{{.By}} blocked them, and what was still to be sent then is not sent any more{{else if .Private}}{{.By}} had you stop here{{else}}{{.By}} stopped the room{{end}}{{end}}
 
 {{define "room/message"}}[{{.When}}, {{.Line.By}}{{if .Line.To}} → {{join .Line.To ", "}}{{end}}]{{if .Line.Turn}}
 [{{template "turn_brief" .Line.Turn}}]{{end}}{{template "files" .}}{{if .Line.Text}}
@@ -511,7 +515,7 @@ You wrote this yourself. It is the list as it was when this context began. You c
 {{define "turn"}}[{{.When}}, {{.Line.By}}, without a last word]
 [{{template "turn_brief" .Line.Turn}}]{{end}}
 
-{{define "pass"}}[{{.When}}, {{if .Line.ToMain}}passed on by yourself from the room “{{.Line.Topic}}” ({{.To}}), not something {{template "user" .}} said{{else}}passed on by yourself from your main conversation; the other agents do not see it{{end}}]
+{{define "pass"}}[{{.When}}, {{if .Line.ToMain}}passed on by yourself from {{if .Line.Private}}the private chat with{{else}}the room{{end}} “{{.Line.Topic}}” ({{.To}}), not something {{template "user" .}} said{{else}}passed on by yourself from your main conversation; the other agents do not see it{{end}}]
 {{.Line.Text}}{{end}}
 
 {{define "room/note"}}[A note from Letterati, not something anybody here said]
@@ -557,28 +561,28 @@ Do not write anything that did not happen.{{end}}
 {{define "room_too_many"}}Not opened: you have opened {{.Room.Max}} rooms since {{template "user" .}} last said something. You can open another once {{template "user" .}} has said something again. Go on in one of those there are.{{end}}
 {{define "room_empty"}}Nothing done: text is empty or too long.{{end}}
 
-{{define "list_rooms"}}List the rooms you are in, with who else is there. What was said last comes first.{{end}}
+{{define "list_rooms"}}List the rooms you are in, with who else is there{{if .Outside}}, and the people who have a private chat with you{{end}}. What was said last comes first.{{end}}
 {{define "rooms_none"}}You are in no room.{{end}}
-{{define "rooms_listed"}}{{with .Room}}You are in {{.Size}} room{{if gt .Size 1}}s{{end}}.{{if lt (len .Listed) .Size}} These are the {{len .Listed}} in which something was said last.{{end}} Each line has the room’s id, what it is about, who else is there and when something was last said; the times are those of {{.Page.Zone}}.
+{{define "rooms_listed"}}{{with .Room}}{{if .Size}}You are in {{.Size}} room{{if gt .Size 1}}s{{end}}.{{if lt (len .Listed) .Size}} These are the {{len .Listed}} in which something was said last.{{end}} Each line has the room’s id, what it is about, who else is there and when something was last said; the times are those of {{.Page.Zone}}.
 {{- range .Listed}}
-{{.ID}} “{{.Topic}}”: {{join .Names ", "}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{else if .Stopped}}; stopped{{end}}{{end}}{{end}}{{end}}
-{{define "room_none"}}Nothing done: you are in no room with this id. list_rooms tells which there are.{{end}}
+{{.ID}} “{{.Topic}}”: {{join .Names ", "}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{else if .Stopped}}; stopped{{end}}{{end}}{{end}}{{end}}{{template "private_listed" .}}{{end}}
+{{define "room_none"}}Nothing done: you have no room and no private chat with this id. list_rooms tells which there are.{{end}}
 
-{{define "room_history"}}Read what was said in a room you are in, word for word, the latest part first.{{end}}
+{{define "room_history"}}Read what was said in a room you are in{{if .Outside}}, or in one of your private chats{{end}}, word for word, the latest part first.{{end}}
 {{define "room/room_history"}}Read what was said in this room, word for word, the latest part first. It has everything from the beginning, also what was said while you were not here.{{end}}
-{{define "room_history_room"}}The room’s id, as list_rooms gives it.{{end}}
+{{define "room_history_room"}}The id of the room{{if .Outside}} or private chat{{end}}, as list_rooms gives it.{{end}}
 {{define "room_history_before"}}To read further back, the number the last answer gave; null for the latest.{{end}}
 {{define "room_history_turn"}}To read what a coding agent did in one turn instead of what was said: the id of the turn, as the line about it gives it. You get its steps, the last ones first: commands with what came of them, changes to files, and what it said on the way. null to read what was said.{{end}}
 {{define "history_none"}}There is nothing before that.{{end}}
-{{define "history"}}{{with .Room}}From the room “{{.Room.Topic}}”, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} There is more before this: read on with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
+{{define "history"}}{{with .Room}}{{if .Room.Platform}}From the private chat with “{{.Room.Topic}}” on {{template "platform" .Room.Platform}}{{else}}From the room “{{.Room.Topic}}”{{end}}, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} There is more before this: read on with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 {{define "history_cut"}}{{if .Page.Cut}} What ends in … was too long to show in full.{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
-{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{if .To}} → {{join .To ", "}}{{end}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{range .Files}} [{{template "file" .}}]{{end}}: {{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if .ToMain}}in{{else}}from{{end}} your main conversation: {{.Text}}{{else if eq .Kind "command"}}(your command {{.Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
+{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{if .To}} → {{join .To ", "}}{{end}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}} (whispered){{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}: {{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if .ToMain}}in{{else}}from{{end}} your main conversation: {{.Text}}{{else if eq .Kind "command"}}(your command {{.Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}This was said in the room while you were not here, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} These are the latest; for what came before, use room_history with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
-{{define "pass_on"}}Tell yourself something in a room you are in: a decision, an answer, or what you have to know there. You wake there and read it. {{template "user" .}} can see it in the room; the other agents cannot.{{end}}
+{{define "pass_on"}}Tell yourself something in a room you are in{{if .Outside}}, or in one of your private chats{{end}}: a decision, an answer, or what you have to know there. You wake there and read it. {{template "user" .}} can see it there; the other agents{{if .Outside}}, and whoever the private chat is with,{{end}} cannot.{{end}}
 {{define "room/pass_on"}}Tell yourself something in your main conversation with {{template "user" .}}: what is worth keeping, what {{template "user" .}} has to decide, or what is finished. Do not pass on what is still being talked over; wait for what comes of it. You wake there and read it, and there you can change your memory. {{template "user" .}} can see it here in the room; the other agents cannot.{{end}}
-{{define "pass_on_room"}}The room’s id, as list_rooms gives it.{{end}}
+{{define "pass_on_room"}}The id of the room{{if .Outside}} or private chat{{end}}, as list_rooms gives it.{{end}}
 {{define "pass_on_text"}}What to tell yourself. Say what it is about: what is in front of you now is not in front of you there.{{end}}
 {{define "passed_to_main"}}Passed on to yourself in your main conversation. Do not pass it on again. When there is nothing else to do here, just end, without a word.{{end}}
 {{define "passed_to_room"}}Passed on to yourself in the room “{{.Room.Room.Topic}}”.{{if .Room.Room.Stopped}} The room is stopped: you read it there once {{template "user" .}} has said something in it again.{{end}} Do not pass it on again.{{end}}

@@ -21,6 +21,9 @@ const (
 	// Search is searching the web for an agent. Without any model of its own the one
 	// that the agent talks with does it, if it can.
 	Search = "search"
+	// Outside is talking with people who are not the user, in private chats. Without any
+	// model of its own that is done as Chat is.
+	Outside = "outside"
 	// Hearing is turning the user's recordings into words. It is one for the whole
 	// installation, and no agent has a list of its own for it.
 	Hearing = "hearing"
@@ -72,15 +75,18 @@ func (s *Service) Lists(ctx context.Context) (Lists, error) {
 	return out, nil
 }
 
-// Line is every model that an agent may talk with, in the order in which they are
-// asked. It is empty when none is chosen. Nobody else is ever asked: what is said to an
+// Line is every model that an agent may talk with, for Chat or Outside, in the order in
+// which they are asked. It is empty when none is chosen. Nobody else is ever asked: what is said to an
 // agent goes to these providers, and only the user decides on that.
 //
 // Those that are not connected are left out, as if they were not there, since the user
 // has disconnected them. When none is connected these are all, and whoever asks one is
 // told what is missing.
-func (s *Service) Line(ctx context.Context, agent uuid.UUID) ([]llm.Target, error) {
-	l, err := s.list(ctx, agent, Chat)
+func (s *Service) Line(ctx context.Context, agent uuid.UUID, usage string) ([]llm.Target, error) {
+	l, err := s.list(ctx, agent, usage)
+	if err == nil && len(l.all) == 0 && usage == Outside {
+		l, err = s.list(ctx, agent, Chat)
+	}
 	if len(l.connected) == 0 {
 		return l.all, err
 	}
@@ -96,7 +102,7 @@ func (s *Service) Searchers(ctx context.Context, agent uuid.UUID) (list []llm.Ta
 	if err != nil || len(l.all) > 0 {
 		return l.connected, true, err
 	}
-	line, err := s.Line(ctx, agent)
+	line, err := s.Line(ctx, agent, Chat)
 	if err != nil || len(line) == 0 || !line[0].Searches() {
 		return nil, false, err
 	}
@@ -154,7 +160,7 @@ func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l in
 // it stays there, connected or not, and what is new to it has to be connected. That is
 // tried first where its provider is a compatible one.
 func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, list []llm.Target) error {
-	if usage != Chat && usage != Search && usage != Hearing || usage == Hearing && agent != nil {
+	if !slices.Contains([]string{Chat, Search, Outside, Hearing}, usage) || usage == Hearing && agent != nil {
 		return ErrUnknown
 	}
 	if len(list) > MaxModels || usage == Chat && len(list) == 0 {

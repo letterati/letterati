@@ -174,8 +174,12 @@ func (l *Lark) send(ctx context.Context, a *app, m im.Outgoing, kind string, con
 		"receive_id": m.To, "msg_type": kind, "content": string(raw), "uuid": hex.EncodeToString(sum[:16]),
 	}, &sent)
 	if err == nil {
-		a.know(sent.Data.Chat)
-		return im.Answer{Outcome: im.Sent, ID: sent.Data.ID, Cursor: place{chat: sent.Data.Chat}.String()}
+		answer := im.Answer{Outcome: im.Sent, ID: sent.Data.ID}
+		if m.To == a.User { // the chats with others are known from what they write
+			a.know(sent.Data.Chat)
+			answer.Cursor = places{place: place{chat: sent.Data.Chat}}.String()
+		}
+		return answer
 	}
 	return failed(err)
 }

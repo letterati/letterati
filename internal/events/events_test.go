@@ -64,7 +64,7 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 	if got := send("during", 15*time.Second); got != 18*time.Second {
 		t.Errorf("during the wake: due after %s", got)
 	}
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return rooms.Rest(ctx, tx, a.Member) }); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return rooms.Rest(ctx, tx, a.Member, start.Add(15*time.Second)) }); err != nil {
 		t.Fatal(err)
 	}
 	if rows, err := q.ListWakes(ctx); err != nil || len(rows) != 1 || !rows[0].Wake.DueAt.Equal(start.Add(18*time.Second)) {

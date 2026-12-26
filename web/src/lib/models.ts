@@ -85,12 +85,17 @@ export type Target = Pick<ChosenModel, "provider" | "model">
 
 export const same = (a?: Target, b?: Target) => a?.provider === b?.provider && a?.model === b?.model
 
-/** What models are for: to talk with, to search the web with, and to turn the user's
- * recordings into words. */
-export type Use = "chat" | "search" | "hearing"
+/** What models are for: to talk with, to talk with others in private chats, to search the
+ * web with, and to turn the user's recordings into words. An agent may have models of its
+ * own for all but the last. */
+export const ownUses = ["chat", "outside", "search"] as const
+export const uses = [...ownUses, "hearing"] as const
+export type Use = (typeof uses)[number]
 
 export const purpose = (use: Use) =>
-  ({ chat: m.use_chat, search: m.use_search, hearing: m.use_hearing })[use]()
+  ({ chat: m.use_chat, outside: m.use_outside, search: m.use_search, hearing: m.use_hearing })[
+    use
+  ]()
 
 /** How many a list may have. The core takes no more. */
 export const mostModels = 6
@@ -134,13 +139,9 @@ export const transcriber = (provider: string) =>
 export function usesOf(provider: string, all: GetModelsResponse, agents: Agent[]) {
   const has = (list?: Target[]) => !!list?.some((of) => of.provider === provider)
   return [
-    ...(["chat", "search", "hearing"] as const)
-      .filter((use) => has(listOf(all, use)))
-      .map((use) => ({ use, agent: undefined })),
+    ...uses.filter((use) => has(listOf(all, use))).map((use) => ({ use, agent: undefined })),
     ...agents.flatMap((agent) =>
-      (["chat", "search"] as const)
-        .filter((use) => has(agent[use]?.models))
-        .map((use) => ({ use, agent })),
+      ownUses.filter((use) => has(agent[use]?.models)).map((use) => ({ use, agent })),
     ),
   ]
 }
