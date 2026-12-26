@@ -30,8 +30,13 @@ func (d *desk) met() {
 // one it shares with the user.
 func (d *desk) brings(own bool, text string) codingagent.Standing {
 	d.T.Helper()
+	return d.bringsTo("", own, text)
+}
+
+func (d *desk) bringsTo(directory string, own bool, text string) codingagent.Standing {
+	d.T.Helper()
 	ctx := d.T.Context()
-	stands, maker, err := d.host.Prepare(ctx, codingagent.Place{Agent: d.Agent, Space: d.ID, Own: own, Vendor: d.vendor, Language: "en"})
+	stands, maker, err := d.host.Prepare(ctx, codingagent.Place{Agent: d.Agent, Space: d.ID, Directory: directory, Own: own, Vendor: d.vendor, Language: "en"})
 	if err != nil {
 		d.T.Fatal(err)
 	}
@@ -164,7 +169,8 @@ func TestAnOwnSpaceIsTakenWhileAway(t *testing.T) {
 }
 
 // Nothing a page can ask for reaches a Space that an agent has to itself, whatever
-// goes on there for a coding agent, nor what was found there once it is shared.
+// goes on there for a coding agent, nor what was found there once it is shared. What
+// is seen of where the coding agent works is in TestWhereItWorksInAnOwnSpace.
 func TestThePagesSeeNothingOfAnOwnSpace(t *testing.T) {
 	d := newDesk(t)
 	d.met()

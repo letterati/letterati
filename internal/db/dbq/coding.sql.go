@@ -200,6 +200,100 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 	return items, nil
 }
 
+const codingEdits = `-- name: CodingEdits :many
+SELECT s.id, COALESCE(p.id, s.id)::bigint AS shown, s.turn_id, COALESCE(s.ended_at, s.started_at)::timestamptz AS at,
+    (f.value->>'path')::text AS path, COALESCE(f.value->>'kind', '')::text AS kind
+FROM coding_turns t
+JOIN coding_steps s ON s.turn_id = t.id
+LEFT JOIN coding_steps p ON p.turn_id = s.turn_id AND p.key = s.parent AND s.parent <> ''
+CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.brief->'files') = 'array' THEN s.brief->'files' END) WITH ORDINALITY f(value, place)
+WHERE t.coding_agent_id = $1 AND s.kind = 'edit' AND s.state = 'done'
+  AND f.value->>'path' <> '' AND f.value->>'path' NOT LIKE '%…'
+  AND ($2::text = '' OR f.value->>'path' = $2)
+ORDER BY s.id, f.place
+`
+
+type CodingEditsParams struct {
+	ID   uuid.UUID
+	Path string
+}
+
+type CodingEditsRow struct {
+	ID     int64
+	Shown  int64
+	TurnID uuid.UUID
+	At     time.Time
+	Path   string
+	Kind   string
+}
+
+// The files that a coding agent and those it sent out changed with their tools, the
+// first change first: of all files, or of the one named. With each the step that a
+// page shows for it, which is that of the subagent that did it. A path that is cut
+// short in the brief is none.
+func (q *Queries) CodingEdits(ctx context.Context, arg CodingEditsParams) ([]CodingEditsRow, error) {
+	rows, err := q.db.Query(ctx, codingEdits, arg.ID, arg.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingEditsRow
+	for rows.Next() {
+		var i CodingEditsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Shown,
+			&i.TurnID,
+			&i.At,
+			&i.Path,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codingEditsWhole = `-- name: CodingEditsWhole :many
+SELECT s.id, f.value::jsonb AS file FROM coding_steps s CROSS JOIN LATERAL jsonb_array_elements(s.body->'files') WITH ORDINALITY f(value, place)
+WHERE s.id = ANY($1::bigint[]) AND f.value->>'path' = $2::text ORDER BY s.id, f.place
+`
+
+type CodingEditsWholeParams struct {
+	Ids  []int64
+	Path string
+}
+
+type CodingEditsWholeRow struct {
+	ID   int64
+	File []byte
+}
+
+// What some steps did to a file, with their diffs.
+func (q *Queries) CodingEditsWhole(ctx context.Context, arg CodingEditsWholeParams) ([]CodingEditsWholeRow, error) {
+	rows, err := q.db.Query(ctx, codingEditsWhole, arg.Ids, arg.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingEditsWholeRow
+	for rows.Next() {
+		var i CodingEditsWholeRow
+		if err := rows.Scan(&i.ID, &i.File); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codingInbox = `-- name: CodingInbox :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, d.wakes,
     EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id
@@ -481,6 +575,50 @@ func (q *Queries) CodingTurns(ctx context.Context, arg CodingTurnsParams) ([]Cod
 			&i.Files,
 			&i.Added,
 			&i.Removed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codingWhereabouts = `-- name: CodingWhereabouts :many
+SELECT s.kind, s.state, COALESCE(s.brief->>'command', '')::text AS command, COALESCE(s.brief->>'directory', '')::text AS directory,
+    ARRAY(SELECT f.value->>'path' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.brief->'files') = 'array' THEN s.brief->'files' END) f)::text[] AS paths
+FROM coding_turns t JOIN coding_steps s ON s.turn_id = t.id
+WHERE t.coding_agent_id = $1 AND s.parent = '' AND s.kind IN ('command', 'edit') AND s.state IN ('done', 'failed', 'stopped', 'running')
+ORDER BY s.id DESC LIMIT 2000
+`
+
+type CodingWhereaboutsRow struct {
+	Kind      string
+	State     string
+	Command   string
+	Directory string
+	Paths     []string
+}
+
+// What the last steps of a coding agent's own, not of those it sent out, tell of
+// where it was, the last first.
+func (q *Queries) CodingWhereabouts(ctx context.Context, id uuid.UUID) ([]CodingWhereaboutsRow, error) {
+	rows, err := q.db.Query(ctx, codingWhereabouts, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingWhereaboutsRow
+	for rows.Next() {
+		var i CodingWhereaboutsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.State,
+			&i.Command,
+			&i.Directory,
+			&i.Paths,
 		); err != nil {
 			return nil, err
 		}

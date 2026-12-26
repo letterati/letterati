@@ -9,6 +9,7 @@ import { listen, transport } from "./core"
 import type { Kept } from "./files"
 import { readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
+import { putBackQuote, type Quote } from "./quote"
 import { api as rooms } from "./rooms"
 import type { Heard } from "./steps"
 import { type Store, store } from "./store"
@@ -154,11 +155,12 @@ export function say(
   to: string[],
   files: Kept[],
   toAll = false,
+  quote?: Quote,
 ) {
   const text = words.trim()
   if ([...text].length > longest) return false
   const at = Date.now()
-  void send({ id: uuid(), conversationId, text, files, to, toAll, at, failed: false })
+  void send({ id: uuid(), conversationId, text, files, to, toAll, quote, at, failed: false })
   return true
 }
 
@@ -168,9 +170,9 @@ export async function send(s: Sent) {
   const others = outbox.get().filter((o) => o.id !== s.id)
   put([...others, { ...s, failed: false }])
   try {
-    const { conversationId, id, text, to, toAll } = s
+    const { conversationId, id, text, to, toAll, quote } = s
     const fileIds = s.files.map((f) => f.id)
-    await talk.say({ conversationId, id, text, to, toAll, fileIds, timeZone: zone })
+    await talk.say({ conversationId, id, text, to, toAll, fileIds, quote, timeZone: zone })
   } catch (error) {
     if (s.to.length > 0 && ConnectError.from(error).code === Code.FailedPrecondition)
       return comesBack(s)
@@ -181,11 +183,12 @@ export async function send(s: Sent) {
 
 /** Whoever it was for has left meanwhile. It goes back to where it was written, so
  * that the user can say it to somebody else. */
-function comesBack({ id, conversationId, text, files }: Sent) {
+function comesBack({ id, conversationId, text, files, quote }: Sent) {
   const draft = `rooms/${conversationId}`
   discard(id)
   setWords(draft, (now) => [text, now].filter(Boolean).join("\n"))
   putBack(draft, files)
+  if (quote) putBackQuote(draft, quote)
   setCameBack(draft, true)
 }
 

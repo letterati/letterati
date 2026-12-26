@@ -95,7 +95,7 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 						return nil, err
 					}
 					sent = w.sent(said.Files)
-					text = prompt.CodingSaid(w.row.CodingAgent.Language, said.Text, sent)
+					text = prompt.CodingSaid(w.row.CodingAgent.Language, said.Text, said.Quote, sent)
 				}
 				if len(before) > 0 {
 					var err error
@@ -132,7 +132,7 @@ func (w *worker) reminded(before []events.Event, text string) (string, error) {
 		if err := e.Decode(&m); err != nil {
 			return "", err
 		}
-		l := rooms.Line{Text: m.Text, Files: m.Files}
+		l := rooms.Line{Text: m.Text, Files: m.Files, Quote: m.Quote}
 		if e.ByUser {
 			l.By = "user"
 		}

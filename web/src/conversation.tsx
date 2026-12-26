@@ -25,6 +25,7 @@ import { isSpoken } from "@/lib/files"
 import { Written } from "@/letter"
 import { api, useAgents } from "@/lib/agents"
 import { platformName, useUndelivered } from "@/lib/im"
+import { wanted } from "@/lib/aside"
 import { type Line, lines, turnOf, viaOf } from "@/lib/lines"
 import { named, type Person } from "@/lib/mention"
 import { explain, isAboutModel, providerName, useModels } from "@/lib/models"
@@ -39,6 +40,7 @@ import { Why } from "@/models"
 import { Note } from "@/note"
 import { Nudge } from "@/nudge"
 import { m } from "@/paraglide/messages"
+import { Quoted } from "@/quoted"
 import { useSeen } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
 
@@ -88,6 +90,7 @@ export function Conversation({
   searching = false,
   farewell = false,
   room = false,
+  told = false,
   nudge,
   between,
   back,
@@ -115,6 +118,8 @@ export function Conversation({
   farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
+  /** What is being done stands in the box one writes in. */
+  told?: boolean
   nudge?: Nudges
   /** The two whose private chat it is. The user is neither: all they say there is a
    * whisper to the agent. */
@@ -188,7 +193,7 @@ export function Conversation({
             <output className="label min-w-0 flex-1 truncate text-foreground">
               {farewell ? (
                 <span className="block py-1.5">{m.agent_leaving()}</span>
-              ) : since && present ? (
+              ) : since && present && !told ? (
                 place ? (
                   m.chat_working_in({ name: present.name, space: place })
                 ) : searching ? (
@@ -200,7 +205,7 @@ export function Conversation({
                 <span className="block py-1.5 text-muted-foreground empty:hidden">{status}</span>
               )}
             </output>
-            {since && present && (
+            {since && present && !told && (
               <span className="label py-1.5">
                 <Elapsed from={timestampMs(since)} />
               </span>
@@ -354,7 +359,7 @@ function Said({
     id,
     all.some((line) => !line.own && !!viaOf(line)),
   )
-  const { box, body, far, down, scrolled, opened, state } = useScroll(
+  const { box, body, far, down, scrolled, opened, leave, state } = useScroll(
     all,
     id,
     moved,
@@ -363,6 +368,7 @@ function Said({
     talk?.more,
   )
   useSeen(body, id, unread)
+  useWanted(id, rows, talk?.more, work?.turns?.more, leave)
   // A turn belongs to the words it ended with.
   const below = rows.findIndex(
     ({ line }) => from !== undefined && !!line?.event && line.event.id >= from,
@@ -627,6 +633,7 @@ function Row({
         via={platformName(viaOf(line))}
         state={state}
       >
+        {line.quote && <Quoted of={line.quote} className="my-1" />}
         {/* What was spoken stands below the recording of it. */}
         {spoken && <Files files={line.files} />}
         {event?.body.case === "letter" ? (
@@ -770,6 +777,46 @@ function useUnread(id: string, all: Line[], unread: number, known: boolean, more
 /** How much of what was read before shows above the line. */
 const peek = 88
 
+/** The last thing in it that begins above a place. */
+function reading(body: HTMLElement, top: number) {
+  const rows = body.children as HTMLCollectionOf<HTMLElement>
+  let from = 0
+  let to = rows.length
+  while (from + 1 < to) {
+    const middle = (from + to) >> 1
+    if (rows[middle]!.offsetTop <= top) from = middle
+    else to = middle
+  }
+  return rows[from]
+}
+
+/** Goes back as far as the turn with the step that is to be shown. The turn opens
+ * itself, and the step comes into sight by itself. */
+function useWanted(
+  id: string,
+  rows: ReturnType<typeof weave>,
+  more: boolean | undefined,
+  moreTurns: boolean | undefined,
+  leave: () => void,
+) {
+  const want = wanted.use()
+  const turnId = want?.room === id ? want.turnId : undefined
+  const there = rows.some(({ turn }) => turn?.id === turnId)
+  const first = rows[0]?.line?.key ?? rows[0]?.turn?.id
+  /** From where it was gone back already. */
+  const asked = useRef<string>(undefined)
+  useEffect(() => {
+    if (!turnId) asked.current = undefined
+    if (!turnId || more === undefined || moreTurns === undefined) return
+    leave()
+    if (there || (more && asked.current === first)) return
+    asked.current = first
+    if (more) older(id).catch(() => wanted.set(undefined))
+    // The turns come after the words they stand among.
+    else if (!moreTurns) wanted.set(undefined)
+  }, [id, turnId, there, first, more, moreTurns, leave])
+}
+
 /** Stays with the newest words unless one has gone up to read, and fetches
  * older ones as one comes near the first. Where there is more unread than the page has
  * place for, it begins with that, and stays there while nobody looks. */
@@ -791,6 +838,10 @@ function useScroll(
   const top = useRef<string>(undefined)
   /** Whether there is something unread below the line. */
   const waiting = useRef(false)
+  /** What stands at the upper edge, and how far one is in it: all lines break
+   * elsewhere once the page is wider or narrower. */
+  const edge = useRef<{ row: HTMLElement; part: number }>(undefined)
+  const width = useRef(0)
   const [far, setFar] = useState(false)
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle")
 
@@ -824,7 +875,11 @@ function useScroll(
       const b = box.current!
       size.current = `${b.scrollHeight} ${b.clientHeight}`
       height.current = b.scrollHeight
+      const { row, part } = edge.current ?? {}
       if (stick.current) follow(waiting.current && !attending())
+      else if (row?.isConnected && width.current !== b.clientWidth)
+        b.scrollTop = row.offsetTop + part! * row.offsetHeight
+      width.current = b.clientWidth
       moved()
     })
     seen.observe(body.current!)
@@ -860,6 +915,9 @@ function useScroll(
     const off = b.scrollHeight - b.scrollTop - b.clientHeight
     if (size.current === `${b.scrollHeight} ${b.clientHeight}`) stick.current = off < 40
     setFar(off > 240)
+    const row = reading(body.current!, b.scrollTop)
+    if (row && width.current === b.clientWidth)
+      edge.current = { row, part: (b.scrollTop - row.offsetTop) / Math.max(1, row.offsetHeight) }
     if (more && state !== "loading" && b.scrollTop < 400) {
       setState("loading")
       older(conversation).then(
@@ -868,9 +926,12 @@ function useScroll(
       )
     }
   }
+  const leave = useCallback(() => {
+    stick.current = false
+  }, [])
   /** What one opens stays under the pointer, and grows downwards. */
   function opened({ target }: { target: EventTarget }) {
     if ((target as Element).closest("[aria-expanded=false], summary")) stick.current = false
   }
-  return { box, body, far, down, scrolled, opened, state }
+  return { box, body, far, down, scrolled, opened, leave, state }
 }

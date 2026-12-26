@@ -15,6 +15,7 @@ import {
 
 import { Composer } from "@/composer"
 import { Conversation, Replaced, Trouble } from "@/conversation"
+import { Doing } from "@/doing"
 import { standingOf } from "@/lib/agents"
 import {
   accountOf,
@@ -34,7 +35,7 @@ import { Note } from "@/note"
 import { Card, lineOf, Onward, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
 import { Return, since } from "@/pausing"
-import { Stop } from "@/room"
+import { doingOf } from "@/room"
 import { Unread } from "@/side"
 import { Button } from "@/ui/button"
 import {
@@ -367,9 +368,15 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
     return () => opens(undefined)
   }, [id])
 
-  let status: ReactNode = null
-  if (stopped && open) status = m.contact_is_stopped({ name })
-  else if (next && !problem) status = <Waits at={next} />
+  // As in a room, what goes on and the way to stop it are at the box one writes in.
+  let line: ReactNode = null
+  if (workingSince)
+    line = (
+      <Doing room={id} since={workingSince}>
+        {doingOf(agent, contact.agent!)}
+      </Doing>
+    )
+  else if (next && !problem) line = <Waits key={next} room={id} at={next} />
   return (
     <Conversation
       id={id}
@@ -379,6 +386,7 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
       present={agent}
       since={workingSince}
       room
+      told
       between={{ agent, external }}
       back={{ to: "/agents/$agentId/contacts", params: { agentId: agent.id } }}
       head={
@@ -387,10 +395,9 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
           <span className="label min-w-0 flex-1 truncate text-muted-foreground">
             {platformName(contact.platform)}
           </span>
-          {(workingSince || next) && <Stop id={id} />}
         </>
       }
-      status={status}
+      status={stopped && open && m.contact_is_stopped({ name })}
       trouble={
         open &&
         (problem ? (
@@ -413,19 +420,23 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
             hue={agent.hue}
             working={!!workingSince}
             placeholder={m.contact_whisper({ name: agent.name })}
+            above={line}
             send={(text, to, files) => say(id, text, to, files)}
           />
         )
       ) : (
-        <Note text={standing(contact, agent)}>
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            onClick={() => setAsked(Access.ALLOWED)}
-          >
-            {m.contacts_allow()}
-          </Button>
-        </Note>
+        <>
+          {line && <div className="mb-3">{line}</div>}
+          <Note text={standing(contact, agent)}>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              onClick={() => setAsked(Access.ALLOWED)}
+            >
+              {m.contacts_allow()}
+            </Button>
+          </Note>
+        </>
       )}
     </Conversation>
   )
@@ -433,9 +444,16 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
 
 /** When it turns to what was said, if the external person has used up how often they may wake
  * it. */
-function Waits({ at }: { at: number }) {
+function Waits({ room, at }: { room: string; at: number }) {
   const [now] = useState(Date.now)
-  return at - now > soon && m.contact_waits({ time: when(at) })
+  return (
+    at - now > soon && (
+      <Doing room={room}>
+        {/* The time is what matters in it, and it stands at the end. */}
+        <span className="block whitespace-normal">{m.contact_waits({ time: when(at) })}</span>
+      </Doing>
+    )
+  )
 }
 
 /** What holds now, in full. */

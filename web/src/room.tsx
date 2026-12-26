@@ -1,23 +1,23 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Seal } from "@letterati/react"
 import { cn } from "cn"
-import { CircleStop, MessageCircle } from "lucide-react"
+import { MessageCircle } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import type { Room } from "@rpc/letterati/v1/rooms_pb"
+import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
 
+import { Aside, Beside, PaneButton, usePane } from "@/aside"
 import { Composer } from "@/composer"
 import { Conversation, Replaced, Trouble } from "@/conversation"
-import { Until } from "@/elapsed"
+import { Doing } from "@/doing"
+import { useLeft } from "@/elapsed"
 import { personOf } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
-import { api, speakTo } from "@/lib/rooms"
+import { speakTo } from "@/lib/rooms"
 import { nudge, say } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
 import { Present } from "@/present"
-import { RoomDialog } from "@/room-dialog"
-import { Button } from "@/ui/button"
 
 /** The agents of a room: who they are, and what there is to say of them. */
 export function useMembers(room: Room, agents: Agent[], archived: boolean) {
@@ -44,18 +44,43 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
   else if (stopped) status = m.room_is_stopped()
   else if (!codingAgent && away.length > 0 && away.length === members.length)
     status = away.some((a) => a.goodbyeAt) ? m.room_all_parted() : m.room_all_paused()
-  // One that is stuck tries again by itself, which is told elsewhere.
-  else if (next && members.length > 0 && stuck.length === 0)
-    status = (
-      <Until key={next} at={next}>
-        {/* A coding agent never pauses, so there it is about the agent alone. */}
-        {codingAgent
-          ? m.coding_agent_rests({ name: who(members[0]!.agentId).name })
-          : m.room_rests()}
-      </Until>
-    )
-  return { who, present, working, next, stuck, replaced, status }
+  // A coding agent never pauses, so there it is about the agent alone.
+  const rests =
+    next && members.length > 0
+      ? {
+          until: next,
+          text: codingAgent
+            ? m.coding_agent_rests({ name: who(members[0]!.agentId).name })
+            : m.room_rests(),
+        }
+      : undefined
+  return { who, present, working, rests, stuck, replaced, status }
 }
+
+/** That they go on by themselves after a while, and when. */
+export function Rests({
+  room,
+  of: { until, text },
+}: {
+  room: string
+  of: { until: number; text: string }
+}) {
+  const seconds = useLeft(until)
+  if (seconds <= 5) return null
+  return (
+    <Doing room={room} left={seconds}>
+      {text}
+    </Doing>
+  )
+}
+
+/** What an agent does just now. */
+export const doingOf = ({ name }: Person, { workingIn, searching }: RoomMember) =>
+  workingIn
+    ? m.chat_working_in({ name, space: workingIn })
+    : searching
+      ? m.chat_searching({ name })
+      : m.chat_writing({ name })
 
 /** The conversation with several agents, of whom one speaks at a time. */
 export function RoomTalk({
@@ -68,7 +93,7 @@ export function RoomTalk({
   agents: Agent[]
 }) {
   const { id, topic, members } = room
-  const { who, present, working, next, stuck, replaced, status } = useMembers(
+  const { who, present, working, rests, stuck, replaced, status } = useMembers(
     room,
     agents,
     archived,
@@ -77,80 +102,70 @@ export function RoomTalk({
   const several = people.length > 1
   const speaksTo = people.find((p) => p.id === room.recipient) ?? people[0]
   const nudging = nudges(room, archived, people)
+  const pane = usePane(id)
 
   return (
-    <Conversation
-      id={id}
-      name={topic}
-      unread={room.unread}
-      who={who}
-      present={present}
-      since={working?.workingSince}
-      place={working?.workingIn}
-      searching={working?.searching}
-      room
-      nudge={nudging}
-      head={
-        <>
-          <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
-          {(working || next) && <Stop id={id} />}
-          <Present room={room} people={people} nudge={nudging} />
-          <RoomDialog room={room} archived={archived} people={people} agents={agents} />
-        </>
-      }
-      status={status}
-      trouble={
-        <>
-          <Trouble of={stuck} />
-          <Replaced of={replaced} />
-        </>
-      }
+    <Beside
+      pane={pane}
+      aside={<Aside room={room} archived={archived} people={people} agents={agents} pane={pane} />}
     >
-      <Composer
-        draft={`rooms/${id}`}
-        near={[id]}
-        name={speaksTo?.name ?? m.room_everyone()}
-        hue={working && present?.hue}
-        working={!!working}
-        people={people}
-        recipient={speaksTo?.id}
-        speakTo={(one) => speakTo(id, one)}
-        nudge={archived ? undefined : (one) => nudge(id, one)}
-        placeholder={
-          working && !several
-            ? m.chat_say_more()
-            : speaksTo
-              ? m.chat_say({ name: speaksTo.name })
-              : m.room_say()
+      <Conversation
+        id={id}
+        name={topic}
+        unread={room.unread}
+        who={who}
+        present={present}
+        since={working?.workingSince}
+        place={working?.workingIn}
+        searching={working?.searching}
+        room
+        told
+        nudge={nudging}
+        head={
+          <>
+            <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
+            <Present room={room} people={people} nudge={nudging} />
+            <PaneButton pane={pane} />
+          </>
         }
-        send={(text, to, files, all) => say(id, text, to, files, all)}
-      />
-    </Conversation>
-  )
-}
-
-/** Whatever goes on ends at once, and nothing is lost by it. */
-export function Stop({ id }: { id: string }) {
-  const [failed, setFailed] = useState(false)
-  return (
-    <>
-      {failed && (
-        <span role="alert" className="label text-stuck max-md:sr-only">
-          {m.models_failed()}
-        </span>
-      )}
-      <Button
-        variant="outline"
-        className="max-md:h-11"
-        onClick={() => {
-          setFailed(false)
-          api.stop({ roomId: id }).catch(() => setFailed(true))
-        }}
+        status={status}
+        trouble={
+          <>
+            <Trouble of={stuck} />
+            <Replaced of={replaced} />
+          </>
+        }
       >
-        <CircleStop />
-        {m.room_stop()}
-      </Button>
-    </>
+        <Composer
+          draft={`rooms/${id}`}
+          near={[id]}
+          name={speaksTo?.name ?? m.room_everyone()}
+          hue={working && present?.hue}
+          working={!!working}
+          people={people}
+          recipient={speaksTo?.id}
+          speakTo={(one) => speakTo(id, one)}
+          nudge={archived ? undefined : (one) => nudge(id, one)}
+          placeholder={
+            working && !several
+              ? m.chat_say_more()
+              : speaksTo
+                ? m.chat_say({ name: speaksTo.name })
+                : m.room_say()
+          }
+          above={
+            working ? (
+              <Doing room={id} since={working.workingSince}>
+                {doingOf(who(working.agentId), working)}
+              </Doing>
+            ) : (
+              rests && <Rests key={rests.until} room={id} of={rests} />
+            )
+          }
+          send={(text, to, files, all, quote) => say(id, text, to, files, all, quote)}
+        />
+      </Conversation>
+    </Beside>
   )
 }
 

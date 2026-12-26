@@ -1,0 +1,399 @@
+import { Tabs } from "@base-ui/react/tabs"
+import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
+import { cn } from "cn"
+import { ArrowLeft, PanelRight } from "lucide-react"
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
+
+import { Changes } from "@/aside-changes"
+import { Details } from "@/aside-details"
+import { Files } from "@/aside-files"
+import { useWork, Work } from "@/aside-work"
+import { besides, fitting, kept, look, narrowest, type Tab, useView, wanted } from "@/lib/aside"
+import { touch } from "@/lib/look"
+import type { Person } from "@/lib/mention"
+import { type Quote, setQuote } from "@/lib/quote"
+import type { Turns } from "@/lib/weave"
+import { readAgain, type StepPlace } from "@/lib/workplace"
+import { m } from "@/paraglide/messages"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
+import type { Room } from "@rpc/letterati/v1/rooms_pb"
+import { Button } from "@/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
+
+/** Where the side, the least of a conversation and the least of the pane fit beside
+ * each other. The same as Tailwind's lg. */
+const wide = matchMedia("(width >= 64rem)")
+const watchWide = (changed: () => void) => {
+  wide.addEventListener("change", changed)
+  return () => wide.removeEventListener("change", changed)
+}
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The page before this one is the same without the pane. */
+    pane?: boolean
+  }
+}
+
+const id = "room-pane"
+
+export interface Pane {
+  shown: boolean
+  /** It lies over the conversation, since there is no room beside it. */
+  covers: boolean
+  open(tab?: Tab): void
+  close(): void
+  /** Uncovers the conversation, if it is covered, and then does something there. */
+  leave(then: () => void): void
+  /** Where the conversation is. */
+  talk: RefObject<HTMLDivElement | null>
+  /** Gives back the focus once the conversation is uncovered. */
+  uncovered(): void
+}
+
+/** The pane beside a room. Where it has a place of its own, the device remembers
+ * whether it is open; where it covers the conversation, it is a page to go back
+ * from. */
+export function usePane(room: string): Pane {
+  const beside = useSyncExternalStore(watchWide, () => wide.matches)
+  const { open } = kept.use()
+  const asked = useSearch({ from: "/rooms/$roomId", select: (s) => !!s.pane })
+  const pushed = useLocation({ select: (l) => !!l.state.pane })
+  const navigate = useNavigate()
+  const { history } = useRouter()
+  const talk = useRef<HTMLDivElement>(null)
+  const from = useRef<Element>(null)
+  const next = useRef<() => void>(undefined)
+  const shown = beside ? open : asked
+
+  function close() {
+    if (beside) kept.change((now) => ({ ...now, open: false }))
+    else if (pushed) history.back()
+    else void navigate({ to: ".", search: {}, replace: true })
+  }
+  return {
+    shown,
+    covers: shown && !beside,
+    talk,
+    open(tab) {
+      if (tab) look(room, { tab })
+      if (shown) return
+      if (beside) return kept.change((now) => ({ ...now, open: true }))
+      from.current = document.activeElement
+      void navigate({ to: ".", search: { pane: true }, state: { pane: true } })
+    },
+    close,
+    leave(then) {
+      if (beside || !shown) return then()
+      next.current = then
+      close()
+    },
+    uncovered() {
+      const then = next.current
+      next.current = undefined
+      const back = from.current?.isConnected
+        ? from.current
+        : talk.current?.querySelector(`[aria-controls=${id}]`)
+      if (then) then()
+      else (back as HTMLElement | null)?.focus({ preventScroll: true })
+    },
+  }
+}
+
+/** Opens the pane, and shuts it again. */
+export const PaneButton = ({ pane: { shown, open, close } }: { pane: Pane }) => (
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={m.aside_title()}
+          aria-expanded={shown}
+          aria-controls={id}
+          className="-mr-2 max-md:size-11 pointer-coarse:size-11"
+          onClick={() => (shown ? close() : open())}
+        />
+      }
+    >
+      <PanelRight />
+    </TooltipTrigger>
+    <TooltipContent>{m.aside_title()}</TooltipContent>
+  </Tooltip>
+)
+
+/** A conversation and the pane, beside it or over it. */
+export function Beside({
+  pane,
+  aside,
+  children,
+}: {
+  pane: Pane
+  aside: ReactNode
+  children: ReactNode
+}) {
+  const { shown, covers, talk, uncovered } = pane
+  const box = useRef<HTMLDivElement>(null)
+  const side = useRef<HTMLElement>(null)
+  const [room, setRoom] = useState(0)
+  const [drawn, setDrawn] = useState<number>()
+  const { width } = kept.use()
+  // What was unfolded and scrolled to is still there when it is opened again.
+  const [begun, setBegun] = useState(shown)
+  if (shown && !begun) setBegun(true)
+
+  useLayoutEffect(() => {
+    const measure = () => setRoom(box.current!.clientWidth)
+    measure()
+    const seen = new ResizeObserver(measure)
+    seen.observe(box.current!)
+    return () => seen.disconnect()
+  }, [])
+
+  const back = useRef(uncovered)
+  useEffect(() => {
+    back.current = uncovered
+  })
+  useEffect(() => {
+    if (!covers) return
+    side.current?.querySelector<HTMLElement>("[data-back]")?.focus()
+    return () => back.current()
+  }, [covers])
+
+  return (
+    <div ref={box} className="relative flex h-full min-w-0">
+      <div ref={talk} inert={covers} className="h-full min-w-0 flex-1">
+        {children}
+      </div>
+      {begun && (
+        <aside
+          ref={side}
+          id={id}
+          aria-label={m.aside_title()}
+          hidden={!shown}
+          style={covers ? undefined : { width: fitting(room, drawn ?? width) }}
+          className={cn(
+            "flex h-full min-h-0 flex-col bg-background",
+            covers ? "absolute inset-0 z-30" : "relative shrink-0 border-l",
+          )}
+        >
+          {!covers && (
+            <Edge
+              now={fitting(room, drawn ?? width)}
+              most={Math.max(narrowest, room - besides)}
+              draw={setDrawn}
+              set={(to) => {
+                setDrawn(undefined)
+                kept.change((all) => ({ ...all, width: to }))
+              }}
+            />
+          )}
+          {aside}
+        </aside>
+      )}
+    </div>
+  )
+}
+
+/** The edge one draws to make the pane wider or narrower. */
+function Edge({
+  now,
+  most,
+  draw,
+  set,
+}: {
+  now: number
+  most: number
+  draw(width: number | undefined): void
+  set(width: number): void
+}) {
+  const from = useRef<{ x: number; width: number }>(undefined)
+  const within = (width: number) => Math.round(Math.min(most, Math.max(narrowest, width)))
+  const at = ({ clientX }: PointerEvent) => within(from.current!.width + from.current!.x - clientX)
+
+  function keys(event: KeyboardEvent) {
+    const to = {
+      ArrowLeft: now + 24,
+      ArrowRight: now - 24,
+      Home: narrowest,
+      End: most,
+    }[event.key]
+    if (to === undefined) return
+    event.preventDefault()
+    set(within(to))
+  }
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- one that can be moved is a control
+    <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an <hr> cannot be moved
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={m.aside_width()}
+      aria-controls={id}
+      aria-valuenow={now}
+      aria-valuemin={narrowest}
+      aria-valuemax={most}
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see above
+      tabIndex={0}
+      className="absolute inset-y-0 -left-1.25 z-10 w-2.5 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1 after:w-0.5 hover:after:bg-ring focus-visible:after:bg-ring active:after:bg-ring pointer-coarse:-left-2.5 pointer-coarse:w-5 pointer-coarse:after:left-2.25"
+      onKeyDown={keys}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return
+        // Nothing beside it is to be selected on the way.
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        from.current = { x: event.clientX, width: now }
+      }}
+      onPointerMove={(event) => from.current && draw(at(event))}
+      onPointerUp={(event) => {
+        if (from.current && event.clientX !== from.current.x) set(at(event))
+        from.current = undefined
+      }}
+      onLostPointerCapture={() => {
+        from.current = undefined
+        draw(undefined)
+      }}
+    />
+  )
+}
+
+/** What there is beside a room: where its coding agent works, if one is there, and
+ * what there is to say and to set about the room itself. */
+export function Aside({
+  room,
+  archived,
+  people,
+  agents,
+  pane,
+  turns,
+}: {
+  room: Room
+  archived: boolean
+  people: Person[]
+  agents: Agent[]
+  pane: Pane
+  /** What the coding agent did. */
+  turns?: Turns
+}) {
+  const { id: roomId, codingAgent: coding } = room
+  const { shown, covers, close, leave, talk } = pane
+  const view = useView(roomId)
+  const work = useWork(roomId, coding, shown)
+  useAgain(roomId, turns, coding?.away)
+
+  const head = "flex h-14 shrink-0 items-center gap-1 border-b px-3 max-md:px-1.5"
+  const back = covers && (
+    <Button
+      data-back
+      variant="ghost"
+      size="icon"
+      aria-label={m.aside_back()}
+      className="size-11"
+      onClick={close}
+    >
+      <ArrowLeft />
+    </Button>
+  )
+  const details = (
+    <Details
+      room={room}
+      archived={archived}
+      people={people}
+      agents={agents}
+      shown={shown && (!coding || view.tab === "details")}
+    />
+  )
+  if (!coding)
+    return (
+      <>
+        <div className={head}>
+          {back}
+          <h2 className="ui-strong px-1.5">{m.aside_details()}</h2>
+        </div>
+        {details}
+      </>
+    )
+
+  const bare = work.place && !work.place.repository
+  // What one sees first is not to change under the hand: until it is known what
+  // there is, nothing is chosen.
+  const known = work.sight !== undefined || !!work.error
+  const tab = view.tab ?? (known ? (bare ? "files" : "changes") : null)
+  const tabs: [Tab, string][] = [
+    ["changes", bare ? m.aside_edits() : m.aside_changes()],
+    ["files", m.aside_files()],
+    ["details", m.aside_details()],
+  ]
+  const on = {
+    ...work,
+    quote(quote: Quote) {
+      setQuote(`rooms/${roomId}`, quote)
+      leave(() => !touch && talk.current?.querySelector("textarea")?.focus({ preventScroll: true }))
+    },
+    toStep({ turnId, stepId }: StepPlace) {
+      leave(() => wanted.set({ room: roomId, turnId, stepId }))
+    },
+  }
+  const panel = "flex min-h-0 flex-1 flex-col outline-none"
+  return (
+    <Tabs.Root
+      value={tab}
+      onValueChange={(to: Tab) => look(roomId, { tab: to })}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <div className={head}>
+        {back}
+        <Tabs.List aria-label={m.aside_title()} className="flex h-full min-w-0 items-stretch gap-1">
+          {tabs.map(([value, name]) => (
+            <Tabs.Tab
+              key={value}
+              value={value}
+              className="ui relative px-2.5 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-active:text-foreground data-active:after:absolute data-active:after:inset-x-2.5 data-active:after:-bottom-px data-active:after:h-0.5 data-active:after:bg-primary max-md:px-3"
+            >
+              {name}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </div>
+      <Work value={on}>
+        <Tabs.Panel value="changes" keepMounted className={panel}>
+          <Changes shown={shown && tab === "changes"} />
+        </Tabs.Panel>
+        <Tabs.Panel value="files" keepMounted className={panel}>
+          <Files shown={shown && tab === "files"} />
+        </Tabs.Panel>
+      </Work>
+      <Tabs.Panel value="details" keepMounted className={panel}>
+        {details}
+      </Tabs.Panel>
+    </Tabs.Root>
+  )
+}
+
+/** Reads what is shown again once a turn has ended, or the machine is back. Not
+ * while the page is hidden: then it waits until somebody looks. */
+function useAgain(room: string, turns: Turns | undefined, away: boolean | undefined) {
+  const sign = turns && `${turns.turns.findLast((t) => t.endedAt)?.id} ${away}`
+  const was = useRef(sign)
+  useEffect(() => {
+    was.current ??= sign
+    function read() {
+      if (was.current === sign || document.visibilityState === "hidden") return
+      was.current = sign
+      void readAgain(room)
+    }
+    read()
+    document.addEventListener("visibilitychange", read)
+    return () => document.removeEventListener("visibilitychange", read)
+  }, [room, sign])
+}

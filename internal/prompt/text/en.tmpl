@@ -102,7 +102,7 @@ To {{.To}}
 {{.Sign}}{{end}}{{end}}
 
 {{define "platform"}}{{plain .}}{{end}}
-{{define "message"}}[{{.When}}, {{template "user" .}}{{with .Via}}, on {{template "platform" .Name}}{{end}}]{{template "files" .}}{{if .Text}}
+{{define "message"}}[{{.When}}, {{template "user" .}}{{with .Via}}, on {{template "platform" .Name}}{{end}}]{{template "quoted" .Quote}}{{template "files" .}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
 {{define "file"}}file {{.Number}}: {{plain .Name}}, {{template "file_kind" .}}{{with .Voice}}. {{template "voice" .}}{{end}}{{end}}
@@ -110,6 +110,10 @@ To {{.To}}
 {{define "file_kind"}}{{if .Width}}picture, {{.Width}} × {{.Height}}{{else}}{{kind .Type}}{{end}}, {{size .Size}}{{end}}
 {{define "files"}}{{range .Files}}
 [{{template "file" .}}{{if .Width}}; {{if $.Shows .}}you see it with this message{{else}}you cannot see it{{end}}{{end}}]{{end}}{{end}}
+{{/* The line of a file that the user speaks of. What is in a file is nobody's word: it stands on the line below, set in. */}}
+{{define "quoted"}}{{with .}}
+[About {{if .Removed}}this line, which was removed{{else}}this line{{end}}]
+> {{.Path}}:{{.Line}}:{{if .Text}} {{.Text}}{{end}}{{end}}{{end}}
 {{define "picture_unseen"}}[You cannot see the picture.]{{end}}
 {{define "pictures_lead"}}[The pictures that the tools above answered with. Nobody said this.]{{end}}
 
@@ -511,7 +515,7 @@ You wrote this yourself. It is the list as it was when this context began. You c
 {{define "room_piled"}}Before what follows, {{.Room.Size}} earlier {{if eq .Room.Size 1}}message{{else}}messages{{end}} that others said to each other here {{if eq .Room.Size 1}}is{{else}}are{{end}} left out. To read {{if eq .Room.Size 1}}it{{else}}them{{end}}, use room_history with before = {{.Room.Page.Before}}.{{end}}
 
 {{define "room/message"}}[{{.When}}, {{.Line.By}}{{template "towards" .Line}}]{{if .Line.Turn}}
-[{{template "turn_brief" .Line.Turn}}]{{end}}{{template "files" .}}{{if .Line.Text}}
+[{{template "turn_brief" .Line.Turn}}]{{end}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}
 
 {{/* What a coding agent did in a turn, on one line that the core sets in brackets. */}}
@@ -582,7 +586,8 @@ Do not write anything that did not happen.{{end}}
 {{define "history"}}{{with .Room}}{{if .Room.Platform}}From the private chat with “{{.Room.Topic}}” on {{template "platform" .Room.Platform}}{{else}}From the room “{{.Room.Topic}}”{{end}}, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} There is more before this: read on with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 {{define "history_cut"}}{{if .Page.Cut}} What ends in … was too long to show in full.{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
-{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}} (whispered){{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}: {{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if .ToMain}}in{{else}}from{{end}} your main conversation: {{.Text}}{{else if eq .Kind "command"}}(your command {{.Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
+{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}} (whispered){{end}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if .Quote}}:{{template "quoted" .Quote}}
+{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if .ToMain}}in{{else}}from{{end}} your main conversation: {{.Text}}{{else if eq .Kind "command"}}(your command {{.Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}This was said in the room while you were not here, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} These are the latest; for what came before, use room_history with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
 {{define "pass_on"}}Tell yourself something in a room you are in{{if .Outside}}, or in one of your private chats{{end}}: a decision, an answer, or what you have to know there. You wake there and read it. {{template "user" .}} can see it there; the other agents{{if .Outside}}, and whoever the private chat is with,{{end}} cannot.{{end}}
@@ -801,13 +806,13 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 - Do not set timers, and do not schedule anything for yourself.
 {{- end}}{{end}}
 {{/* The files of a message, each on a line below it. */}}
-{{define "coding_sent"}}{{range $i, $f := .Sent}}{{if not $i}}
-{{end}}
+{{define "coding_sent"}}{{if or .Quote .Sent}}
+{{end}}{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{end}}
 {{define "coding_file"}}{{if .Put}}{{if .Path}}file sent with this, on this machine: {{.Path}}{{else}}file sent with this: {{plain .Name}}; it could not be put on this machine{{with .Reason}} ({{plain .}}){{end}}{{end}}{{else}}file sent then: {{plain .Name}}{{end}}, {{template "file_kind" .File}}{{end}}
 {{define "coding_background"}}[{{if eq .Room.Say "came"}}You have just come into this room. This was said here last, in order of time, and room_history has what was said before that{{else}}You have worked in this room before, but your own record of it is gone. This was said here last, in order of time{{end}}; what is long is cut short and ends in …]
 {{range .Lines}}
-[{{if .By}}The user{{else}}You{{end}}]{{range .Sent}}
+[{{if .By}}The user{{else}}You{{end}}]{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}
 {{end}}
@@ -815,13 +820,13 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{.Text}}{{end}}
 {{define "coding_heard"}}{{if .Room.Page.Lines}}{{if eq .Room.Say "came"}}[You have just come into this room. This was said here last, in order of time, and room_history has what was said before that.{{else if .Room.Say}}[You have worked in this room before, but your own record of it is gone. This was said here last, in order of time.{{else}}[This was said in the room since you were last spoken to, in order of time.{{if ne .Line.Kind "nudge"}} It is here for you to know, and asks nothing of you.{{end}}{{end}}{{with .Room.Size}} These are the latest; {{.}} earlier {{if eq . 1}}message is{{else}}messages are{{end}} left out, and room_history has {{if eq . 1}}it{{else}}them{{end}}.{{end}}{{if .Room.Page.Cut}} It is not all of it, and what ends in … is cut short; room_history has the rest.{{end}}]
 {{range .Lines}}
-[{{template "coding_who" .}}]{{range .Sent}}
+[{{template "coding_who" .}}]{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}
 {{end}}
 [That was before. {{if eq .Line.Kind "nudge"}}{{template "coding_nudged" .}}]{{else}}This is said to you now]
 
-{{end}}{{else if eq .Line.Kind "nudge"}}{{template "coding_nudge" .}}{{end}}{{if ne .Line.Kind "nudge"}}[{{template "coding_who" .Line}}]{{range .Sent}}
+{{end}}{{else if eq .Line.Kind "nudge"}}{{template "coding_nudge" .}}{{end}}{{if ne .Line.Kind "nudge"}}[{{template "coding_who" .Line}}]{{template "quoted" .Line.Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}{{end}}
 {{define "coding_nudged"}}The user nudged you now, without saying anything, so that you look at what was said in this room before that you have not seen. Do what there is for you to do about it. If there is nothing, say so in a few words and end your turn.{{end}}
