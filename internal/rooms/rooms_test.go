@@ -1039,7 +1039,9 @@ func TestAnAgentTakesACodingAgentOut(t *testing.T) {
 	coding := w.count2("SELECT id FROM members WHERE coding_agent_id IS NOT NULL")
 	ada := w.count2("SELECT m.id FROM members m JOIN conversations c ON c.id = m.conversation_id JOIN persons p ON p.id = m.person_id WHERE c.topic <> '' AND p.name = 'Ada'")
 	w.rest()
-	dismiss := func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Dismiss(ctx, tx, "") }
+	dismiss := func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Dismiss(ctx, tx, "")
+	}
 	w.want("taken out", w.as("Ada", room, dismiss).Say, "coding_dismissed")
 	w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
 		return rooms.EndTurn(t.Context(), tx, rooms.TurnEnd{Conversation: room, Member: coding, Request: "t1", For: []uuid.UUID{ada}, Turn: events.Turn{ID: "t1", State: "stopped"}, Now: w.clock.Now()})
