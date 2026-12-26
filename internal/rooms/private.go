@@ -272,10 +272,11 @@ func PrivateHere(ctx context.Context, q dbq.DBTX, chat uuid.UUID) (PrivateChat, 
 	return privateChat(r.PrivateChat, r.Topic, r.PrivateOpen), nil
 }
 
-// SayPrivate says something in the private chat the agent is in: to the external person, or as
-// a whisper to the user. Whether the external person may be written to is asked again now, and
-// nobody changes that until the transaction ends.
-func (c Call) SayPrivate(ctx context.Context, tx pgx.Tx, text string, whisper bool) (Result, error) {
+// SayPrivate says something in the private chat the agent is in, one message after
+// another: to the external person, or as a whisper to the user. Whether the external
+// person may be written to is asked again now, and nobody changes that until the
+// transaction ends.
+func (c Call) SayPrivate(ctx context.Context, tx pgx.Tx, all []Saying, whisper bool) (Result, error) {
 	p, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
 		return Result{}, err
@@ -284,8 +285,8 @@ func (c Call) SayPrivate(ctx context.Context, tx pgx.Tx, text string, whisper bo
 		return Result{Say: "private_shut", Refused: true, Name: p.Topic}, nil
 	}
 	c.whisper = whisper
-	w, err := c.say(ctx, tx, p, "say", text, nil, nil)
-	return Result{Say: "said", Name: p.Topic, Event: w.event}, err
+	said, err := c.sayAll(ctx, tx, p, all, nil, false) // the agent is alone in hearing what is said there
+	return Result{Say: "said", Name: p.Topic, Events: said}, err
 }
 
 // Outside is whether anybody but the user ever wrote to the agent.

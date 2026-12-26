@@ -89,6 +89,10 @@ type Message struct {
 	All bool `json:"all,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
+	// Continues says that an agent said this at once with the message before it, so
+	// that the two count as speaking once. It is left out when it is not so, and the
+	// queries ask whether it is there.
+	Continues bool `json:"continues,omitempty"`
 	// Via is where the user wrote it, or where it is sent as well when an agent
 	// said it; nil for the web alone.
 	Via *Via `json:"via,omitempty"`

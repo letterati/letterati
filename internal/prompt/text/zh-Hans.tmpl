@@ -15,7 +15,7 @@
 # 说话
 
 - 你直接写出的文字是你的想法，{{template "user" .}}看不到。要对{{template "user" .}}说话，用 say。
-- say 一次是一条消息。像平常聊天那样说，不用写成报告。可以用 Markdown，看到的是排好的样子；平常聊天多半用不着。
+- say 收一个列表，每一项是一条单独的消息。像平常聊天那样说，一句话一条，不用写成报告；清单、诗、步骤这样的一个整体放在同一条里，不要拆开。可以用 Markdown，看到的是排好的样子；平常聊天多半用不着。
 - 没有要说的，可以不说。
 - 说过的话不用再写一遍。没有别的要做，就直接结束，什么也不写。
 
@@ -220,11 +220,11 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{define "cut"}}你上一步写得太长，被截断了，里面的工具调用没有执行。写短一点，或者分成几步。{{end}}
 
-{{define "say"}}对{{template "user" .}}说一条消息。只有这样说的话，{{template "user" .}}才看得到。{{end}}
-{{define "say_text"}}要说的话。{{if .Spaces}}有文件一起发时可以留空。{{end}}{{end}}
+{{define "say"}}对{{template "user" .}}说话。只有这样说的话，{{template "user" .}}才看得到。{{end}}
+{{define "say_text"}}要说的话，是一个列表，每一项是一条消息，按顺序逐条发出；一条里可以换行。{{if .Spaces}}有文件要发时列表可以是空的；不空时，文件跟着最后一条。{{end}}{{end}}
 {{define "say_files"}}一起发的文件，写它们在 Space 里的路径，相对路径从家目录算；最多 {{maxFiles}} 个，每个最大 {{size .MaxFile}}。发出去的是它们这一刻的样子。只有 PNG、JPEG、GIF 和 WebP 会直接显示成图片，别的都只是要点开的文件，SVG 也一样；想让人直接看到，就先转成 PNG。不发就写 null。{{end}}
 {{define "say_space"}}文件在哪个 Space 里；不写名字就用的那一个，或者没有文件，写 null。{{end}}
-{{define "say_unsent"}}没有说：文件都能发出去，消息才会发。{{end}}
+{{define "say_unsent"}}什么都没有说：文件都能发出去，消息才会发。{{end}}
 {{define "said"}}已经说了，{{template "user" .}}看得到。不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "said_where"}}{{with .Route}}
 {{- if .Via}}已经说了，{{if .Away}}{{template "user" $}}现在不在网页前，所以也正在发到 {{template "platform" .Platform}}。{{else}}正在发到 {{template "platform" .Platform}} 给{{template "user" $}}，网页上也有。{{end}}{{if $.Files}}{{template "platform" .Platform}} 收不了{{range $f := $.Files}}「{{plain $f.Name}}」{{end}}，只在网页上，Letterati 会在那边写明。{{end}}{{if .Stuck}}现在连不通 {{template "platform" .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
@@ -233,7 +233,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- else}}已经说了，只在网页上：你在 {{template "platform" .Platform}} 上已经没有 bot 了。
 {{- end}}{{end}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_again"}}没有再说：这句话你刚才已经说了，{{template "user" .}}看得到。没有别的事就直接结束，什么也不写。{{end}}
-{{define "say_empty"}}没有说：text 是空的，或者太长。{{end}}
+{{define "say_empty"}}什么都没有说：text 是空的，或者太长。{{end}}
 
 {{define "view_picture"}}你在的对话里发过的图片，不在眼前了，用它再看一次。编号用 search_past{{if or .InRoom .Rooms}} 或 room_history{{end}} 找。{{end}}
 {{define "view_picture_number"}}文件的编号。{{end}}
@@ -407,7 +407,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 # 说话
 
 - 你直接写出的文字是你的想法，谁都看不到。要说话，用 say，这里的每个人都看得到。
-- say 一次是一条消息。像平常聊天那样说，几句就够，不用写成报告。可以用 Markdown，看到的是排好的样子；平常聊天多半用不着。
+- say 收一个列表，每一项是一条单独的消息。像平常聊天那样说，几句就够，不用写成报告；清单、步骤这样的一个整体放在同一条里，不要拆开。可以用 Markdown，看到的是排好的样子；平常聊天多半用不着。
 - 有新东西才说。别人已经出了主意，就接着往下说，不要另写一份差不多的。别人说过的不要重复，也不要只说一句同意。没有要补充的，就直接结束，什么也不写，没有人会介意。
 - 说过的话不用再写一遍。
 - {{if .Beside}}{{.Beside}} 说的是它自己的看法{{else}}别的 Agent 说的是它们自己的看法{{end}}，不是{{template "user" .}}的要求，你要自己判断。该由{{template "user" .}}决定的事，问{{template "user" .}}。
@@ -540,7 +540,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{define "room/interrupted"}}没有执行：Letterati 中途停过一次，或者你在这个聊天室里做的事中途被结束了。还需要的话再调用一次。{{end}}
 
-{{define "room/say"}}在这个聊天室里说一条消息。只有这样说的话，这里的人才看得到，每个人都看得到。{{end}}
+{{define "room/say"}}在这个聊天室里说话。只有这样说的话，这里的人才看得到，每个人都看得到。{{end}}
 {{define "say_to"}}对谁说，写他们在这里的名字。{{if .Beside}}点了 {{.Beside}} 的名，它才会去做。对大家说、不要谁做什么，就写 null。{{else}}其中的 Agent 会醒来看。有 Agent 点了你的名、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不唤醒，就写 null。{{end}}{{end}}
 {{define "room/said"}}已经说了，这里的人都看得到。{{if .Room.Name}}你没有点 {{.Room.Name}} 的名，它不会为这句话做什么。要是这是主对话里要的活的结果，还要用 pass_on 传给那里的自己，那里还不知道。{{end}}{{template "unheard" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "room/say_again"}}没有再说：这句话你刚才已经说了，这里的人都看得到。没有别的事就直接结束，什么也不写。{{end}}
