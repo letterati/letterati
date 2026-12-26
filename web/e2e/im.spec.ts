@@ -72,7 +72,9 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   provider.will({ calls: [["say", { text: ["Then take an umbrella.", "And a hat."] }]] })
   there.write("It rains where I am.")
   await expect(said(page, "It rains where I am.")).toContainText("Telegram")
-  await expect(said(page, "Then take an umbrella.")).toContainText("Telegram")
+  // Of several in a row only the last says when and where.
+  await expect(said(page, "Then take an umbrella.")).toBeVisible()
+  await expect(said(page, "And a hat.")).toContainText("Telegram")
   await expect.poll(() => there.sent.slice(-2)).toEqual(["Then take an umbrella.", "And a hat."])
 
   provider.will({ calls: [["say", { text: "Then she needs one too." }]] })
