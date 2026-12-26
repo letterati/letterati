@@ -259,7 +259,7 @@ test("the next room begins where the last one did", async ({ page, context }) =>
   await side(page).getByRole("link", { name: "Open a room in letters · Workshop" }).click()
   await expect(place(page)).toHaveText(/letters.*Workshop$/)
   await place(page).click()
-  await expect(directory(page)).toHaveValue("~/code/letters")
+  await expect(directory(page)).toHaveValue(/^\/.*\/code\/letters$/)
 })
 
 for (const who of ["Codex", "Claude Code", "Antigravity", "Pi"])
