@@ -2,6 +2,7 @@ import { cn } from "cn"
 import { Plus } from "lucide-react"
 
 import { m } from "@/paraglide/messages"
+import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
 /** A row of a side. */
 export const row =
@@ -13,6 +14,17 @@ export const New = () => (
     <Plus className="size-4.25" />
   </span>
 )
+
+/** How it stands with a room, for the list. */
+export function standing({ members, codingAgent: coding, underWay, unread }: Room) {
+  return {
+    working: members.some((p) => p.workingSince) || !!(underWay?.turns || underWay?.subagents),
+    waiting: !!coding?.requests.length,
+    background: underWay?.backgroundCommands,
+    stuck: members.some((p) => p.problem) || !!coding?.problem,
+    unread,
+  }
+}
 
 /** How it stands with something that people are at. What waits for the user counts for
  * more than what is being done, and that for more than what does not go on. */

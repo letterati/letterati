@@ -1,7 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowLeft, ChevronRight } from "lucide-react"
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 
 import { m } from "@/paraglide/messages"
 import { buttonVariants } from "@/ui/button"
@@ -11,16 +11,21 @@ export function Page({
   title,
   back,
   below,
+  above,
+  scroller,
   children,
 }: {
   title: ReactNode
   back: LinkProps["to"]
   /** The side does not lead to this page, so it has a way back everywhere. */
   below?: boolean
+  /** What stays where it is while the rest scrolls. */
+  above?: ReactNode
+  scroller?: Ref<HTMLDivElement>
   children: ReactNode
 }) {
   return (
-    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)]">
       <header className="flex h-13 items-center gap-1 border-b px-6 max-md:px-1.5">
         <Link
           to={back}
@@ -35,7 +40,17 @@ export function Page({
         </Link>
         <h1 className="ui-strong flex min-w-0 items-center gap-2.5">{title}</h1>
       </header>
-      <div className="overflow-y-auto px-6 pt-7 pb-12 max-md:px-3.5 max-md:pt-5">
+      {/* Its row is there without it, too, and has no height then. */}
+      <div className={cn(above && "px-6 pt-7 max-md:px-3.5 max-md:pt-5")}>
+        <div className="mx-auto max-w-190">{above}</div>
+      </div>
+      <div
+        ref={scroller}
+        className={cn(
+          "overflow-y-auto px-6 pb-12 max-md:px-3.5",
+          above ? "mt-4" : "pt-7 max-md:pt-5",
+        )}
+      >
         <div className="mx-auto grid max-w-190 grid-cols-[minmax(0,1fr)]">{children}</div>
       </div>
     </div>

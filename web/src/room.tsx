@@ -8,11 +8,13 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
 
 import { Aside, Beside, PaneButton, usePane } from "@/aside"
+import { Shelved } from "@/archive"
 import { Composer } from "@/composer"
 import { Conversation, Trouble } from "@/conversation"
 import { Doing } from "@/doing"
 import { useLeft } from "@/elapsed"
 import { useComers } from "@/joining"
+import { wasLeft } from "@/lib/archived"
 import { personOf } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
@@ -20,6 +22,11 @@ import { speakTo } from "@/lib/rooms"
 import { nudge, say } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
 import { Present } from "@/present"
+
+/** An archived room belongs to the page of those, which is there as it was left. The side
+ * leads to all others. */
+export const backOf = (archived: boolean) =>
+  archived ? ({ to: "/rooms/archived", search: wasLeft().search } as const) : undefined
 
 /** The agents of a room: who they are, and what there is to say of them. */
 export function useMembers(room: Room, agents: Agent[], archived: boolean) {
@@ -37,7 +44,7 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
   )
   const away = agents.filter((a) => a.dormantSince && members.some((p) => p.agentId === a.id))
   let status: ReactNode = null
-  if (archived) status = m.room_is_archived()
+  if (archived) status = <Shelved room={room.id} />
   else if (!codingAgent && away.length > 0 && away.length === members.length)
     status = away.some((a) => a.goodbyeAt) ? m.room_all_parted() : m.room_all_paused()
   // A coding agent never pauses, so there it is about the agent alone.
@@ -108,6 +115,7 @@ export function RoomTalk({
       <Conversation
         id={id}
         name={topic}
+        back={backOf(archived)}
         unread={room.unread}
         draft={`rooms/${id}`}
         who={who}
