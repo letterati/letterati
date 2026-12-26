@@ -3,8 +3,8 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { ChosenModel, ModelList, ModelProblem } from "./models_pb";
@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/agents.proto.
  */
 export const file_letterati_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvYWdlbnRzLnByb3RvEgxsZXR0ZXJhdGkudjEi3QQKBUFnZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFYWJvdXQYAyABKAkSEAoDaHVlGAQgASgFSACIAQESDQoFYXdha2UYBSABKAgSMQoNd29ya2luZ19zaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgHIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SHAoUbWFpbl9jb252ZXJzYXRpb25faWQYCCABKAkSDgoGdW5yZWFkGAogASgFEhIKCndvcmtpbmdfaW4YCyABKAkSEQoJc2VhcmNoaW5nGAwgASgIEhEKCXVzZXJfbmFtZRgNIAEoCRIPCgd2ZXJzaW9uGA4gASgFEjEKDWRvcm1hbnRfc2luY2UYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmdvb2RieWVfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKBGNoYXQYEyABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EicKBnNlYXJjaBgUIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbExpc3QSKAoHb3V0c2lkZRgVIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbExpc3QSDgoGaGFuZGxlGBYgASgJEhAKCGxhbmd1YWdlGBcgASgJQgYKBF9odWVKBAgJEApKBAgREBJKBAgSEBNSBW1vZGVsUgdiYWNrdXBzUghzdGFuZF9pbiKIAQoMQWdlbnRWZXJzaW9uEg8KB3ZlcnNpb24YASABKAUSDAoEbmFtZRgCIAEoCRINCgVhYm91dBgDIAEoCRIRCgl1c2VyX25hbWUYBCABKAkSDwoHYnlfc2VsZhgFIAEoCBImCgJhdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiPwoGTGV0dGVyEgoKAnRvGAEgASgJEgwKBHRleHQYAiABKAkSDAoEc2lnbhgDIAEoCRINCgVwbGFjZRgEIAEoCSLAAQoXV3JpdGVGaXJzdExldHRlclJlcXVlc3QSJAoGbGV0dGVyGAEgASgLMhQubGV0dGVyYXRpLnYxLkxldHRlchINCgVhYm91dBgCIAEoCRIQCghsYW5ndWFnZRgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkSEAoIYWdlbnRfaWQYBSABKAkSKAoFbW9kZWwYBiABKAsyGS5sZXR0ZXJhdGkudjEuQ2hvc2VuTW9kZWwSDwoHbWFjaGluZRgHIAEoCCIaChhXcml0ZUZpcnN0TGV0dGVyUmVzcG9uc2UiKQoVV2l0aGRyYXdMZXR0ZXJSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIhgKFldpdGhkcmF3TGV0dGVyUmVzcG9uc2UiggEKDUNoYW5nZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVhYm91dBgDIAEoCRIRCgl1c2VyX25hbWUYBCABKAkSDwoHdmVyc2lvbhgFIAEoBRITCgZoYW5kbGUYBiABKAlIAIgBAUIJCgdfaGFuZGxlIhAKDkNoYW5nZVJlc3BvbnNlIiAKDFBhdXNlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSIPCg1QYXVzZVJlc3BvbnNlIiEKDVJlc3VtZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiEAoOUmVzdW1lUmVzcG9uc2UiRgoRU2F5R29vZGJ5ZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEdGV4dBgCIAEoCRIRCgl0aW1lX3pvbmUYAyABKAkiFAoSU2F5R29vZGJ5ZVJlc3BvbnNlIh8KC01lZXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIg4KDE1lZXRSZXNwb25zZSInChNMaXN0VmVyc2lvbnNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIkQKFExpc3RWZXJzaW9uc1Jlc3BvbnNlEiwKCHZlcnNpb25zGAEgAygLMhoubGV0dGVyYXRpLnYxLkFnZW50VmVyc2lvbiI4ChJTZXRMYW5ndWFnZVJlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkSEAoIYWdlbnRfaWQYAiABKAkiFQoTU2V0TGFuZ3VhZ2VSZXNwb25zZSIRCg9UcnlBZ2FpblJlcXVlc3QiEgoQVHJ5QWdhaW5SZXNwb25zZTKgBgoMQWdlbnRTZXJ2aWNlEmEKEFdyaXRlRmlyc3RMZXR0ZXISJS5sZXR0ZXJhdGkudjEuV3JpdGVGaXJzdExldHRlclJlcXVlc3QaJi5sZXR0ZXJhdGkudjEuV3JpdGVGaXJzdExldHRlclJlc3BvbnNlElsKDldpdGhkcmF3TGV0dGVyEiMubGV0dGVyYXRpLnYxLldpdGhkcmF3TGV0dGVyUmVxdWVzdBokLmxldHRlcmF0aS52MS5XaXRoZHJhd0xldHRlclJlc3BvbnNlEkMKBkNoYW5nZRIbLmxldHRlcmF0aS52MS5DaGFuZ2VSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLkNoYW5nZVJlc3BvbnNlElUKDExpc3RWZXJzaW9ucxIhLmxldHRlcmF0aS52MS5MaXN0VmVyc2lvbnNSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkxpc3RWZXJzaW9uc1Jlc3BvbnNlEkAKBVBhdXNlEhoubGV0dGVyYXRpLnYxLlBhdXNlUmVxdWVzdBobLmxldHRlcmF0aS52MS5QYXVzZVJlc3BvbnNlEkMKBlJlc3VtZRIbLmxldHRlcmF0aS52MS5SZXN1bWVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLlJlc3VtZVJlc3BvbnNlEk8KClNheUdvb2RieWUSHy5sZXR0ZXJhdGkudjEuU2F5R29vZGJ5ZVJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuU2F5R29vZGJ5ZVJlc3BvbnNlEj0KBE1lZXQSGS5sZXR0ZXJhdGkudjEuTWVldFJlcXVlc3QaGi5sZXR0ZXJhdGkudjEuTWVldFJlc3BvbnNlElIKC1NldExhbmd1YWdlEiAubGV0dGVyYXRpLnYxLlNldExhbmd1YWdlUmVxdWVzdBohLmxldHRlcmF0aS52MS5TZXRMYW5ndWFnZVJlc3BvbnNlEkkKCFRyeUFnYWluEh0ubGV0dGVyYXRpLnYxLlRyeUFnYWluUmVxdWVzdBoeLmxldHRlcmF0aS52MS5UcnlBZ2FpblJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtBZ2VudHNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_models]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvYWdlbnRzLnByb3RvEgxsZXR0ZXJhdGkudjEi3QQKBUFnZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFYWJvdXQYAyABKAkSEAoDaHVlGAQgASgFSACIAQESDQoFYXdha2UYBSABKAgSMQoNd29ya2luZ19zaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgHIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SHAoUbWFpbl9jb252ZXJzYXRpb25faWQYCCABKAkSDgoGdW5yZWFkGAogASgFEhIKCndvcmtpbmdfaW4YCyABKAkSEQoJc2VhcmNoaW5nGAwgASgIEhEKCXVzZXJfbmFtZRgNIAEoCRIPCgd2ZXJzaW9uGA4gASgFEjEKDWRvcm1hbnRfc2luY2UYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmdvb2RieWVfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKBGNoYXQYEyABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EicKBnNlYXJjaBgUIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbExpc3QSKAoHb3V0c2lkZRgVIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbExpc3QSDgoGaGFuZGxlGBYgASgJEhAKCGxhbmd1YWdlGBcgASgJQgYKBF9odWVKBAgJEApKBAgREBJKBAgSEBNSBW1vZGVsUgdiYWNrdXBzUghzdGFuZF9pbiKiAQoMQWdlbnRWZXJzaW9uEg8KB3ZlcnNpb24YASABKAUSDAoEbmFtZRgCIAEoCRINCgVhYm91dBgDIAEoCRIRCgl1c2VyX25hbWUYBCABKAkSDwoHYnlfc2VsZhgFIAEoCBImCgJhdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGAoQcmVzdG9yZWRfdmVyc2lvbhgHIAEoBSI/CgZMZXR0ZXISCgoCdG8YASABKAkSDAoEdGV4dBgCIAEoCRIMCgRzaWduGAMgASgJEg0KBXBsYWNlGAQgASgJIsABChdXcml0ZUZpcnN0TGV0dGVyUmVxdWVzdBIkCgZsZXR0ZXIYASABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVyEg0KBWFib3V0GAIgASgJEhAKCGxhbmd1YWdlGAMgASgJEhEKCXRpbWVfem9uZRgEIAEoCRIQCghhZ2VudF9pZBgFIAEoCRIoCgVtb2RlbBgGIAEoCzIZLmxldHRlcmF0aS52MS5DaG9zZW5Nb2RlbBIPCgdtYWNoaW5lGAcgASgIIhoKGFdyaXRlRmlyc3RMZXR0ZXJSZXNwb25zZSIpChVXaXRoZHJhd0xldHRlclJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiGAoWV2l0aGRyYXdMZXR0ZXJSZXNwb25zZSKCAQoNQ2hhbmdlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBWFib3V0GAMgASgJEhEKCXVzZXJfbmFtZRgEIAEoCRIPCgd2ZXJzaW9uGAUgASgFEhMKBmhhbmRsZRgGIAEoCUgAiAEBQgkKB19oYW5kbGUiEAoOQ2hhbmdlUmVzcG9uc2UiIAoMUGF1c2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIg8KDVBhdXNlUmVzcG9uc2UiIQoNUmVzdW1lUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSIQCg5SZXN1bWVSZXNwb25zZSJGChFTYXlHb29kYnllUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEhEKCXRpbWVfem9uZRgDIAEoCSIUChJTYXlHb29kYnllUmVzcG9uc2UiHwoLTWVldFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiDgoMTWVldFJlc3BvbnNlIicKE0xpc3RWZXJzaW9uc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiRAoUTGlzdFZlcnNpb25zUmVzcG9uc2USLAoIdmVyc2lvbnMYASADKAsyGi5sZXR0ZXJhdGkudjEuQWdlbnRWZXJzaW9uIjoKFUNvbXBhcmVWZXJzaW9uUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFIkAKFkNvbXBhcmVWZXJzaW9uUmVzcG9uc2USJgoFYWJvdXQYASADKAsyFy5sZXR0ZXJhdGkudjEuVGV4dFBpZWNlIoUBCglUZXh0UGllY2USKgoEa2luZBgBIAEoDjIcLmxldHRlcmF0aS52MS5UZXh0UGllY2UuS2luZBIMCgR0ZXh0GAIgASgJIj4KBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEhAKDEtJTkRfUkVNT1ZFRBABEg4KCktJTkRfQURERUQQAiJTChVSZXN0b3JlVmVyc2lvblJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoBRIXCg9jdXJyZW50X3ZlcnNpb24YAyABKAUiGAoWUmVzdG9yZVZlcnNpb25SZXNwb25zZSI7Cg1TZXRIdWVSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhAKA2h1ZRgCIAEoBUgAiAEBQgYKBF9odWUiEAoOU2V0SHVlUmVzcG9uc2UiOAoSU2V0TGFuZ3VhZ2VSZXF1ZXN0EhAKCGxhbmd1YWdlGAEgASgJEhAKCGFnZW50X2lkGAIgASgJIhUKE1NldExhbmd1YWdlUmVzcG9uc2UiEQoPVHJ5QWdhaW5SZXF1ZXN0IhIKEFRyeUFnYWluUmVzcG9uc2UynwgKDEFnZW50U2VydmljZRJhChBXcml0ZUZpcnN0TGV0dGVyEiUubGV0dGVyYXRpLnYxLldyaXRlRmlyc3RMZXR0ZXJSZXF1ZXN0GiYubGV0dGVyYXRpLnYxLldyaXRlRmlyc3RMZXR0ZXJSZXNwb25zZRJbCg5XaXRoZHJhd0xldHRlchIjLmxldHRlcmF0aS52MS5XaXRoZHJhd0xldHRlclJlcXVlc3QaJC5sZXR0ZXJhdGkudjEuV2l0aGRyYXdMZXR0ZXJSZXNwb25zZRJDCgZDaGFuZ2USGy5sZXR0ZXJhdGkudjEuQ2hhbmdlUmVxdWVzdBocLmxldHRlcmF0aS52MS5DaGFuZ2VSZXNwb25zZRJVCgxMaXN0VmVyc2lvbnMSIS5sZXR0ZXJhdGkudjEuTGlzdFZlcnNpb25zUmVxdWVzdBoiLmxldHRlcmF0aS52MS5MaXN0VmVyc2lvbnNSZXNwb25zZRJbCg5Db21wYXJlVmVyc2lvbhIjLmxldHRlcmF0aS52MS5Db21wYXJlVmVyc2lvblJlcXVlc3QaJC5sZXR0ZXJhdGkudjEuQ29tcGFyZVZlcnNpb25SZXNwb25zZRJbCg5SZXN0b3JlVmVyc2lvbhIjLmxldHRlcmF0aS52MS5SZXN0b3JlVmVyc2lvblJlcXVlc3QaJC5sZXR0ZXJhdGkudjEuUmVzdG9yZVZlcnNpb25SZXNwb25zZRJDCgZTZXRIdWUSGy5sZXR0ZXJhdGkudjEuU2V0SHVlUmVxdWVzdBocLmxldHRlcmF0aS52MS5TZXRIdWVSZXNwb25zZRJACgVQYXVzZRIaLmxldHRlcmF0aS52MS5QYXVzZVJlcXVlc3QaGy5sZXR0ZXJhdGkudjEuUGF1c2VSZXNwb25zZRJDCgZSZXN1bWUSGy5sZXR0ZXJhdGkudjEuUmVzdW1lUmVxdWVzdBocLmxldHRlcmF0aS52MS5SZXN1bWVSZXNwb25zZRJPCgpTYXlHb29kYnllEh8ubGV0dGVyYXRpLnYxLlNheUdvb2RieWVSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLlNheUdvb2RieWVSZXNwb25zZRI9CgRNZWV0EhkubGV0dGVyYXRpLnYxLk1lZXRSZXF1ZXN0GhoubGV0dGVyYXRpLnYxLk1lZXRSZXNwb25zZRJSCgtTZXRMYW5ndWFnZRIgLmxldHRlcmF0aS52MS5TZXRMYW5ndWFnZVJlcXVlc3QaIS5sZXR0ZXJhdGkudjEuU2V0TGFuZ3VhZ2VSZXNwb25zZRJJCghUcnlBZ2FpbhIdLmxldHRlcmF0aS52MS5UcnlBZ2FpblJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuVHJ5QWdhaW5SZXNwb25zZUKtAQoQY29tLmxldHRlcmF0aS52MUILQWdlbnRzUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.Agent
@@ -39,7 +39,7 @@ export type Agent = Message<"letterati.v1.Agent"> & {
   about: string;
 
   /**
-   * The colour it chose for itself, 0 to 359.
+   * Its colour, 0 to 359; none until it chooses one or the user does.
    *
    * @generated from field: optional int32 hue = 4;
    */
@@ -199,6 +199,13 @@ export type AgentVersion = Message<"letterati.v1.AgentVersion"> & {
    * @generated from field: google.protobuf.Timestamp at = 6;
    */
   at?: Timestamp | undefined;
+
+  /**
+   * The earlier version it was taken from; 0 when somebody wrote it.
+   *
+   * @generated from field: int32 restored_version = 7;
+   */
+  restoredVersion: number;
 };
 
 /**
@@ -571,6 +578,184 @@ export const ListVersionsResponseSchema: GenMessage<ListVersionsResponse> = /*@_
   messageDesc(file_letterati_v1_agents, 18);
 
 /**
+ * @generated from message letterati.v1.CompareVersionRequest
+ */
+export type CompareVersionRequest = Message<"letterati.v1.CompareVersionRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: int32 version = 2;
+   */
+  version: number;
+};
+
+/**
+ * Describes the message letterati.v1.CompareVersionRequest.
+ * Use `create(CompareVersionRequestSchema)` to create a new message.
+ */
+export const CompareVersionRequestSchema: GenMessage<CompareVersionRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 19);
+
+/**
+ * @generated from message letterati.v1.CompareVersionResponse
+ */
+export type CompareVersionResponse = Message<"letterati.v1.CompareVersionResponse"> & {
+  /**
+   * Put together, they are both texts at once.
+   *
+   * @generated from field: repeated letterati.v1.TextPiece about = 1;
+   */
+  about: TextPiece[];
+};
+
+/**
+ * Describes the message letterati.v1.CompareVersionResponse.
+ * Use `create(CompareVersionResponseSchema)` to create a new message.
+ */
+export const CompareVersionResponseSchema: GenMessage<CompareVersionResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 20);
+
+/**
+ * TextPiece is a part of a text that may have changed.
+ *
+ * @generated from message letterati.v1.TextPiece
+ */
+export type TextPiece = Message<"letterati.v1.TextPiece"> & {
+  /**
+   * @generated from field: letterati.v1.TextPiece.Kind kind = 1;
+   */
+  kind: TextPiece_Kind;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message letterati.v1.TextPiece.
+ * Use `create(TextPieceSchema)` to create a new message.
+ */
+export const TextPieceSchema: GenMessage<TextPiece> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 21);
+
+/**
+ * @generated from enum letterati.v1.TextPiece.Kind
+ */
+export enum TextPiece_Kind {
+  /**
+   * It is in both.
+   *
+   * @generated from enum value: KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * It was only in the earlier one.
+   *
+   * @generated from enum value: KIND_REMOVED = 1;
+   */
+  REMOVED = 1,
+
+  /**
+   * It is only in the later one.
+   *
+   * @generated from enum value: KIND_ADDED = 2;
+   */
+  ADDED = 2,
+}
+
+/**
+ * Describes the enum letterati.v1.TextPiece.Kind.
+ */
+export const TextPiece_KindSchema: GenEnum<TextPiece_Kind> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_agents, 21, 0);
+
+/**
+ * @generated from message letterati.v1.RestoreVersionRequest
+ */
+export type RestoreVersionRequest = Message<"letterati.v1.RestoreVersionRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * The one to go back to.
+   *
+   * @generated from field: int32 version = 2;
+   */
+  version: number;
+
+  /**
+   * The one the agent has now, as far as the page knows.
+   *
+   * @generated from field: int32 current_version = 3;
+   */
+  currentVersion: number;
+};
+
+/**
+ * Describes the message letterati.v1.RestoreVersionRequest.
+ * Use `create(RestoreVersionRequestSchema)` to create a new message.
+ */
+export const RestoreVersionRequestSchema: GenMessage<RestoreVersionRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 22);
+
+/**
+ * @generated from message letterati.v1.RestoreVersionResponse
+ */
+export type RestoreVersionResponse = Message<"letterati.v1.RestoreVersionResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.RestoreVersionResponse.
+ * Use `create(RestoreVersionResponseSchema)` to create a new message.
+ */
+export const RestoreVersionResponseSchema: GenMessage<RestoreVersionResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 23);
+
+/**
+ * @generated from message letterati.v1.SetHueRequest
+ */
+export type SetHueRequest = Message<"letterati.v1.SetHueRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * Left out for no colour.
+   *
+   * @generated from field: optional int32 hue = 2;
+   */
+  hue?: number | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.SetHueRequest.
+ * Use `create(SetHueRequestSchema)` to create a new message.
+ */
+export const SetHueRequestSchema: GenMessage<SetHueRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 24);
+
+/**
+ * @generated from message letterati.v1.SetHueResponse
+ */
+export type SetHueResponse = Message<"letterati.v1.SetHueResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.SetHueResponse.
+ * Use `create(SetHueResponseSchema)` to create a new message.
+ */
+export const SetHueResponseSchema: GenMessage<SetHueResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_agents, 25);
+
+/**
  * @generated from message letterati.v1.SetLanguageRequest
  */
 export type SetLanguageRequest = Message<"letterati.v1.SetLanguageRequest"> & {
@@ -592,7 +777,7 @@ export type SetLanguageRequest = Message<"letterati.v1.SetLanguageRequest"> & {
  * Use `create(SetLanguageRequestSchema)` to create a new message.
  */
 export const SetLanguageRequestSchema: GenMessage<SetLanguageRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 19);
+  messageDesc(file_letterati_v1_agents, 26);
 
 /**
  * @generated from message letterati.v1.SetLanguageResponse
@@ -605,7 +790,7 @@ export type SetLanguageResponse = Message<"letterati.v1.SetLanguageResponse"> & 
  * Use `create(SetLanguageResponseSchema)` to create a new message.
  */
 export const SetLanguageResponseSchema: GenMessage<SetLanguageResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 20);
+  messageDesc(file_letterati_v1_agents, 27);
 
 /**
  * @generated from message letterati.v1.TryAgainRequest
@@ -618,7 +803,7 @@ export type TryAgainRequest = Message<"letterati.v1.TryAgainRequest"> & {
  * Use `create(TryAgainRequestSchema)` to create a new message.
  */
 export const TryAgainRequestSchema: GenMessage<TryAgainRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 21);
+  messageDesc(file_letterati_v1_agents, 28);
 
 /**
  * @generated from message letterati.v1.TryAgainResponse
@@ -631,7 +816,7 @@ export type TryAgainResponse = Message<"letterati.v1.TryAgainResponse"> & {
  * Use `create(TryAgainResponseSchema)` to create a new message.
  */
 export const TryAgainResponseSchema: GenMessage<TryAgainResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_agents, 22);
+  messageDesc(file_letterati_v1_agents, 29);
 
 /**
  * AgentService is about who there is.
@@ -697,6 +882,42 @@ export const AgentService: GenService<{
     methodKind: "unary";
     input: typeof ListVersionsRequestSchema;
     output: typeof ListVersionsResponseSchema;
+  },
+  /**
+   * CompareVersion tells how the words on who an agent is differ between an earlier version
+   * and now. It fails with NotFound when there is no such version.
+   *
+   * @generated from rpc letterati.v1.AgentService.CompareVersion
+   */
+  compareVersion: {
+    methodKind: "unary";
+    input: typeof CompareVersionRequestSchema;
+    output: typeof CompareVersionResponseSchema;
+  },
+  /**
+   * RestoreVersion makes an agent again what it was in an earlier version: its name, the
+   * words and what it calls the user. That is a change like any other, with a version of its
+   * own, and fails as Change does, and with NotFound when there is no such version.
+   *
+   * @generated from rpc letterati.v1.AgentService.RestoreVersion
+   */
+  restoreVersion: {
+    methodKind: "unary";
+    input: typeof RestoreVersionRequestSchema;
+    output: typeof RestoreVersionResponseSchema;
+  },
+  /**
+   * SetHue gives an agent another colour, or none. The agent is told, but does not wake.
+   * It fails with InvalidArgument for what is no hue, with OutOfRange for red, which is
+   * from 10 to 45 and kept for what waits for a person, and with FailedPrecondition when
+   * the agent has not woken yet.
+   *
+   * @generated from rpc letterati.v1.AgentService.SetHue
+   */
+  setHue: {
+    methodKind: "unary";
+    input: typeof SetHueRequestSchema;
+    output: typeof SetHueResponseSchema;
   },
   /**
    * Pause pauses an agent: what it does ends at once, and nothing wakes it until

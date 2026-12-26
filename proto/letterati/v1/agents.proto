@@ -34,6 +34,18 @@ service AgentService {
   // ListVersions returns all an agent has been, the newest first. The last one
   // is what its first letter brought.
   rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
+  // CompareVersion tells how the words on who an agent is differ between an earlier version
+  // and now. It fails with NotFound when there is no such version.
+  rpc CompareVersion(CompareVersionRequest) returns (CompareVersionResponse);
+  // RestoreVersion makes an agent again what it was in an earlier version: its name, the
+  // words and what it calls the user. That is a change like any other, with a version of its
+  // own, and fails as Change does, and with NotFound when there is no such version.
+  rpc RestoreVersion(RestoreVersionRequest) returns (RestoreVersionResponse);
+  // SetHue gives an agent another colour, or none. The agent is told, but does not wake.
+  // It fails with InvalidArgument for what is no hue, with OutOfRange for red, which is
+  // from 10 to 45 and kept for what waits for a person, and with FailedPrecondition when
+  // the agent has not woken yet.
+  rpc SetHue(SetHueRequest) returns (SetHueResponse);
   // Pause pauses an agent: what it does ends at once, and nothing wakes it until
   // Resume. This and the next three do nothing when the agent is not as each needs
   // it to be, and fail with FailedPrecondition when it has not woken yet.
@@ -65,7 +77,7 @@ message Agent {
   string name = 2;
   // Who it is, in words.
   string about = 3;
-  // The colour it chose for itself, 0 to 359.
+  // Its colour, 0 to 359; none until it chooses one or the user does.
   optional int32 hue = 4;
   // Whether a model has ever answered as this agent. Until then there is
   // only the letter.
@@ -113,6 +125,8 @@ message AgentVersion {
   // The agent wrote it itself, and not the user.
   bool by_self = 5;
   google.protobuf.Timestamp at = 6;
+  // The earlier version it was taken from; 0 when somebody wrote it.
+  int32 restored_version = 7;
 }
 
 message Letter {
@@ -196,6 +210,48 @@ message ListVersionsRequest {
 message ListVersionsResponse {
   repeated AgentVersion versions = 1;
 }
+
+message CompareVersionRequest {
+  string agent_id = 1;
+  int32 version = 2;
+}
+
+message CompareVersionResponse {
+  // Put together, they are both texts at once.
+  repeated TextPiece about = 1;
+}
+
+// TextPiece is a part of a text that may have changed.
+message TextPiece {
+  enum Kind {
+    // It is in both.
+    KIND_UNSPECIFIED = 0;
+    // It was only in the earlier one.
+    KIND_REMOVED = 1;
+    // It is only in the later one.
+    KIND_ADDED = 2;
+  }
+  Kind kind = 1;
+  string text = 2;
+}
+
+message RestoreVersionRequest {
+  string agent_id = 1;
+  // The one to go back to.
+  int32 version = 2;
+  // The one the agent has now, as far as the page knows.
+  int32 current_version = 3;
+}
+
+message RestoreVersionResponse {}
+
+message SetHueRequest {
+  string agent_id = 1;
+  // Left out for no colour.
+  optional int32 hue = 2;
+}
+
+message SetHueResponse {}
 
 message SetLanguageRequest {
   // "en" or "zh-Hans".

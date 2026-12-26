@@ -5,6 +5,7 @@ package letterati.v1;
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/agents.proto";
 import "letterati/v1/conversations.proto";
+import "letterati/v1/profile.proto";
 import "letterati/v1/rooms.proto";
 
 // SystemService reports on the running core.
@@ -63,6 +64,7 @@ message WatchResponse {
   // The sounds there are to make for coding agents since the last answer.
   repeated CodingSound coding_sounds = 12;
   ArchivedStanding archived = 13;
+  Profile profile = 14;
 }
 
 // ArchivedStanding is what there is to see to in the rooms that are archived, all

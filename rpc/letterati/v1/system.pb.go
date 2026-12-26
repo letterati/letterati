@@ -106,6 +106,7 @@ type WatchResponse struct {
 	// The sounds there are to make for coding agents since the last answer.
 	CodingSounds  []*CodingSound    `protobuf:"bytes,12,rep,name=coding_sounds,json=codingSounds,proto3" json:"coding_sounds,omitempty"`
 	Archived      *ArchivedStanding `protobuf:"bytes,13,opt,name=archived,proto3" json:"archived,omitempty"`
+	Profile       *Profile          `protobuf:"bytes,14,opt,name=profile,proto3" json:"profile,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -227,6 +228,13 @@ func (x *WatchResponse) GetCodingSounds() []*CodingSound {
 func (x *WatchResponse) GetArchived() *ArchivedStanding {
 	if x != nil {
 		return x.Archived
+	}
+	return nil
+}
+
+func (x *WatchResponse) GetProfile() *Profile {
+	if x != nil {
+		return x.Profile
 	}
 	return nil
 }
@@ -609,11 +617,11 @@ var File_letterati_v1_system_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_system_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/conversations.proto\x1a\x18letterati/v1/rooms.proto\"L\n" +
+	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/conversations.proto\x1a\x1aletterati/v1/profile.proto\x1a\x18letterati/v1/rooms.proto\"L\n" +
 	"\fWatchRequest\x12\x19\n" +
 	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01\x12\x17\n" +
 	"\apage_id\x18\x02 \x01(\tR\x06pageIdB\b\n" +
-	"\x06_after\"\x92\x04\n" +
+	"\x06_after\"\xc3\x04\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -630,7 +638,8 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	" \x01(\bR\fmessageSound\x12\"\n" +
 	"\rmax_file_size\x18\v \x01(\x03R\vmaxFileSize\x12>\n" +
 	"\rcoding_sounds\x18\f \x03(\v2\x19.letterati.v1.CodingSoundR\fcodingSounds\x12:\n" +
-	"\barchived\x18\r \x01(\v2\x1e.letterati.v1.ArchivedStandingR\barchived\"^\n" +
+	"\barchived\x18\r \x01(\v2\x1e.letterati.v1.ArchivedStandingR\barchived\x12/\n" +
+	"\aprofile\x18\x0e \x01(\v2\x15.letterati.v1.ProfileR\aprofile\"^\n" +
 	"\x10ArchivedStanding\x12\x16\n" +
 	"\x06unread\x18\x01 \x01(\x05R\x06unread\x12\x18\n" +
 	"\aworking\x18\x02 \x01(\bR\aworking\x12\x18\n" +
@@ -688,6 +697,7 @@ var file_letterati_v1_system_proto_goTypes = []any{
 	(*Agent)(nil),                    // 9: letterati.v1.Agent
 	(*Event)(nil),                    // 10: letterati.v1.Event
 	(*Room)(nil),                     // 11: letterati.v1.Room
+	(*Profile)(nil),                  // 12: letterati.v1.Profile
 }
 var file_letterati_v1_system_proto_depIdxs = []int32{
 	8,  // 0: letterati.v1.WatchResponse.started_at:type_name -> google.protobuf.Timestamp
@@ -696,17 +706,18 @@ var file_letterati_v1_system_proto_depIdxs = []int32{
 	11, // 3: letterati.v1.WatchResponse.rooms:type_name -> letterati.v1.Room
 	3,  // 4: letterati.v1.WatchResponse.coding_sounds:type_name -> letterati.v1.CodingSound
 	2,  // 5: letterati.v1.WatchResponse.archived:type_name -> letterati.v1.ArchivedStanding
-	0,  // 6: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
-	4,  // 7: letterati.v1.SystemService.ReportPage:input_type -> letterati.v1.ReportPageRequest
-	6,  // 8: letterati.v1.SystemService.ClaimCodingSound:input_type -> letterati.v1.ClaimCodingSoundRequest
-	1,  // 9: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
-	5,  // 10: letterati.v1.SystemService.ReportPage:output_type -> letterati.v1.ReportPageResponse
-	7,  // 11: letterati.v1.SystemService.ClaimCodingSound:output_type -> letterati.v1.ClaimCodingSoundResponse
-	9,  // [9:12] is the sub-list for method output_type
-	6,  // [6:9] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	12, // 6: letterati.v1.WatchResponse.profile:type_name -> letterati.v1.Profile
+	0,  // 7: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
+	4,  // 8: letterati.v1.SystemService.ReportPage:input_type -> letterati.v1.ReportPageRequest
+	6,  // 9: letterati.v1.SystemService.ClaimCodingSound:input_type -> letterati.v1.ClaimCodingSoundRequest
+	1,  // 10: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
+	5,  // 11: letterati.v1.SystemService.ReportPage:output_type -> letterati.v1.ReportPageResponse
+	7,  // 12: letterati.v1.SystemService.ClaimCodingSound:output_type -> letterati.v1.ClaimCodingSoundResponse
+	10, // [10:13] is the sub-list for method output_type
+	7,  // [7:10] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_system_proto_init() }
@@ -716,6 +727,7 @@ func file_letterati_v1_system_proto_init() {
 	}
 	file_letterati_v1_agents_proto_init()
 	file_letterati_v1_conversations_proto_init()
+	file_letterati_v1_profile_proto_init()
 	file_letterati_v1_rooms_proto_init()
 	file_letterati_v1_system_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
