@@ -13,7 +13,7 @@ import (
 )
 
 const addModel = `-- name: AddModel :exec
-INSERT INTO model_lists (agent_id, usage, place, provider, model) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO model_lists (agent_id, usage, place, provider, model, effort) VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type AddModelParams struct {
@@ -22,6 +22,7 @@ type AddModelParams struct {
 	Place    int32
 	Provider *string
 	Model    *string
+	Effort   string
 }
 
 func (q *Queries) AddModel(ctx context.Context, arg AddModelParams) error {
@@ -31,6 +32,7 @@ func (q *Queries) AddModel(ctx context.Context, arg AddModelParams) error {
 		arg.Place,
 		arg.Provider,
 		arg.Model,
+		arg.Effort,
 	)
 	return err
 }
@@ -173,7 +175,7 @@ func (q *Queries) ListLengths(ctx context.Context) ([]ModelLength, error) {
 }
 
 const listModels = `-- name: ListModels :many
-SELECT agent_id, usage, place, provider, model FROM model_lists ORDER BY agent_id NULLS FIRST, usage, place
+SELECT agent_id, usage, place, provider, model, effort FROM model_lists ORDER BY agent_id NULLS FIRST, usage, place
 `
 
 // Every list, the default ones first. A row without a model says that there is a list.
@@ -192,6 +194,7 @@ func (q *Queries) ListModels(ctx context.Context) ([]ModelList, error) {
 			&i.Place,
 			&i.Provider,
 			&i.Model,
+			&i.Effort,
 		); err != nil {
 			return nil, err
 		}
@@ -254,7 +257,7 @@ func (q *Queries) LockProvider(ctx context.Context, id string) (Provider, error)
 }
 
 const modelsOf = `-- name: ModelsOf :many
-SELECT l.provider, l.model, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
+SELECT l.provider, l.model, l.effort, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
 FROM model_lists l LEFT JOIN providers p ON p.id = l.provider LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
 WHERE l.usage = $1 AND l.agent_id IS NOT DISTINCT FROM (SELECT o.agent_id FROM model_lists o WHERE o.agent_id = $2 AND o.usage = $1 LIMIT 1)
 ORDER BY l.place
@@ -268,6 +271,7 @@ type ModelsOfParams struct {
 type ModelsOfRow struct {
 	Provider  *string
 	Model     *string
+	Effort    string
 	Connected bool
 	Listed    int32
 	Said      int32
@@ -286,6 +290,7 @@ func (q *Queries) ModelsOf(ctx context.Context, arg ModelsOfParams) ([]ModelsOfR
 		if err := rows.Scan(
 			&i.Provider,
 			&i.Model,
+			&i.Effort,
 			&i.Connected,
 			&i.Listed,
 			&i.Said,

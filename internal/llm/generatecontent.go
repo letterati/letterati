@@ -82,8 +82,8 @@ func geminiBody(t Target, req Request, turns []turn) object {
 	if len(system) > 0 {
 		body["systemInstruction"] = object{"parts": system}
 	}
-	if t.Effort != "" && !thinkingOff(t.Effort) {
-		// The levels are an enum in capitals, with none for off.
+	if t.Effort != "" {
+		// The levels are an enum in capitals.
 		body["generationConfig"] = object{"thinkingConfig": object{"thinkingLevel": strings.ToUpper(t.Effort), "includeThoughts": true}}
 	}
 	if len(req.Tools) > 0 {

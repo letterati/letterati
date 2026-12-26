@@ -395,6 +395,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- else if eq .Problem "not_connected"}}{{.Model}} 的服务商已经断开，只有用户能在“管理后台 → 服务商”里重新连接。
 {{- else if eq .Problem "auth"}}{{.Model}} 的服务商不认密钥或登录，只有用户能在“管理后台 → 服务商”里改。
 {{- else if eq .Problem "limit"}}{{.Model}} 的额度用完了，过一会儿再试也没有用。
+{{- else if eq .Problem "effort"}}{{.Model}} 不支持为它设置的思考强度，只有用户能在“管理后台 → 模型与用途”里改。
 {{- else if eq .Problem "rate_limited"}}短时间里问 {{.Model}} 问得太多，过几分钟再试。
 {{- else if eq .Problem "unavailable"}}{{.Model}} 的服务商连不上，或者出了故障，晚些再试也许可以。
 {{- else}}{{.Model}} 的服务商拒绝了这个请求。{{end}}{{end}}

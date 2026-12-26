@@ -146,6 +146,35 @@ test("an agent has the default models, or its own", async ({ page }) => {
   first.close()
 })
 
+test("a model thinks as hard as its place in a list says", async ({ page }) => {
+  const first = await connected(page)
+  await giveModel(page, "Ferney")
+  await page.goto("/admin/models")
+  other.will(tried)
+  const { list, rows, add, press } = chat(page)
+  await press("Effort of swift-1 Model default").click()
+  await expect(page.getByRole("menuitemradio")).toHaveText(["Model default", "low", "high", "max"])
+  await page.getByRole("menuitemradio", { name: "max" }).click()
+  await expect(list.getByRole("status")).toHaveText("The effort of swift-1 is now: max")
+  // Whatever happens to the others, it stays with it.
+  await add("wren-2")
+  await press("Move wren-2 up").click()
+  await expect(rows).toHaveText([/wren-2.*Model default/, /swift-1.*max/])
+  await press("Move swift-1 up").click()
+  await page.reload()
+  await expect(rows).toHaveText([/swift-1.*max/, /wren-2.*Model default/])
+
+  first.will({ calls: [["say", { text: "With all my might." }]] })
+  await write(page, "How hard do you think?")
+  await expect(conversation(page).getByText("With all my might.")).toBeVisible()
+  expect(first.efforts).toContain("max")
+  await administer(page, "Ferney")
+  await page.getByRole("link", { name: "Timeline" }).click()
+  const wake = page.getByRole("main").getByRole("region").first()
+  await expect(wake.getByText("OpenRouter · birds/swift-1 · max").first()).toBeVisible()
+  first.close()
+})
+
 test("the next one answers when the key is refused, and one line says so", async ({ page }) => {
   const first = await connected(page)
   await giveModel(page, "Ferney")

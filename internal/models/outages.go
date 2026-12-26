@@ -17,9 +17,10 @@ const (
 
 // Outage is what is known of a model that could not be asked.
 type Outage struct {
-	// Model is empty where it is the same with all of its provider's.
-	Provider, Model string
-	Err             *llm.Error
+	// Model is empty where it is the same with all of its provider's. Effort is not where
+	// it is only that which the model does not take: with another it can be asked.
+	Provider, Model, Effort string
+	Err                     *llm.Error
 	// Until is when it is asked again. It may be over: then nobody has asked since.
 	Until time.Time
 	// Named says that the provider named that time, and so expects to be well then.
@@ -43,8 +44,12 @@ func NewOutages(c clock.Clock) *Outages {
 }
 
 // places are where an outage of a model may be kept.
-func places(t llm.Target) [2]llm.Target {
-	return [2]llm.Target{{Provider: t.Provider}, {Provider: t.Provider, Model: t.Model}}
+func places(t llm.Target) []llm.Target {
+	out := []llm.Target{{Provider: t.Provider}, {Provider: t.Provider, Model: t.Model}}
+	if t.Effort != "" {
+		out = append(out, llm.Target{Provider: t.Provider, Model: t.Model, Effort: t.Effort})
+	}
+	return out
 }
 
 // Of returns what keeps a model from being asked now, for the longest; false when
@@ -63,14 +68,17 @@ func (o *Outages) Of(t llm.Target) (Outage, bool) {
 
 // Failed notes that a model could not be asked.
 func (o *Outages) Failed(t llm.Target, err *llm.Error) {
-	at := places(t)[1]
-	if err.Kind.OfProvider() {
+	at := llm.Target{Provider: t.Provider, Model: t.Model}
+	switch {
+	case err.Kind.OfProvider():
 		at.Model = ""
+	case err.Kind == llm.KindEffort:
+		at.Effort = t.Effort
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	now, was := o.clock.Now(), o.known[at]
-	next := Outage{Provider: at.Provider, Model: at.Model, Err: err, Until: was.Until, wait: was.wait}
+	next := Outage{Provider: at.Provider, Model: at.Model, Effort: at.Effort, Err: err, Until: was.Until, wait: was.wait}
 	switch {
 	case err.RetryAfter > 0:
 		next.Until, next.Named = now.Add(err.RetryAfter), true
