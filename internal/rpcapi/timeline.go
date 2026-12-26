@@ -346,7 +346,7 @@ func occasion(e *events.Event) letterativ1.Occasion {
 		return letterativ1.Occasion_OCCASION_NUDGE
 	case events.KindAwait:
 		return letterativ1.Occasion_OCCASION_AWAIT
-	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindAccess, events.KindForward:
+	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindAvatar, events.KindAccess, events.KindForward:
 		return letterativ1.Occasion_OCCASION_SELF
 	}
 	return letterativ1.Occasion_OCCASION_ROOM

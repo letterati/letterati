@@ -37,6 +37,15 @@ type AgentVersion struct {
 	CreatedAt time.Time
 }
 
+type Avatar struct {
+	PersonID     uuid.UUID
+	Version      int32
+	FileID       *uuid.UUID
+	BySelf       bool
+	RestoredFrom *int32
+	CreatedAt    time.Time
+}
+
 type Await struct {
 	AgentID        uuid.UUID
 	Number         int32
@@ -218,6 +227,8 @@ type ImAccount struct {
 	SpokeAt       *time.Time
 	ConnectedAt   time.Time
 	NameProblem   *string
+	AvatarFileID  *uuid.UUID
+	AvatarProblem *string
 }
 
 type ImLink struct {

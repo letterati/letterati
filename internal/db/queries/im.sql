@@ -19,7 +19,7 @@ INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credenti
 VALUES (@id, @agent_id, @platform, @account, @name, @handle, @credential, @now);
 
 -- name: RenewIMAccount :exec
-UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '', name_problem = NULL WHERE id = @id;
+UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '', name_problem = NULL, avatar_problem = NULL WHERE id = @id;
 
 -- name: DeleteIMAccount :exec
 DELETE FROM im_accounts WHERE id = @id;
@@ -56,6 +56,21 @@ UPDATE im_accounts SET name = @name, name_problem = NULL WHERE id = @id AND cred
 -- name: SetIMNameProblem :execrows
 UPDATE im_accounts SET name_problem = @problem::text
 WHERE id = @id AND credential = @credential AND name_problem IS DISTINCT FROM @problem::text;
+
+-- name: IMAccountAvatar :one
+-- The avatar an account was given last, and the one it is to have, which is none while
+-- its agent has none.
+SELECT i.avatar_file_id AS given, i.avatar_problem, v.file_id AS agent
+FROM im_accounts i
+LEFT JOIN avatars v ON v.person_id = i.agent_id AND v.version = (SELECT max(l.version) FROM avatars l WHERE l.person_id = i.agent_id)
+WHERE i.id = @id;
+
+-- name: SetIMAvatar :execrows
+UPDATE im_accounts SET avatar_file_id = @avatar_file_id, avatar_problem = NULL WHERE id = @id AND credential = @credential;
+
+-- name: SetIMAvatarProblem :execrows
+UPDATE im_accounts SET avatar_problem = @problem::text
+WHERE id = @id AND credential = @credential AND avatar_problem IS DISTINCT FROM @problem::text;
 
 -- name: AddIMLink :exec
 -- The ones before it do not work any more.

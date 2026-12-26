@@ -284,6 +284,7 @@ func (q *Queries) IsReplacedToo(ctx context.Context, arg IsReplacedTooParams) (b
 const listAgents = `-- name: ListAgents :many
 SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, m.id AS member_id, m.problem,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version,
+    v.file_id AS avatar_file_id,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread
@@ -292,16 +293,18 @@ JOIN persons p ON p.id = a.person_id
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 JOIN persons you ON you.kind = 'user'
 JOIN members u ON u.conversation_id = a.main_conversation_id AND u.person_id = you.id
+LEFT JOIN avatars v ON v.person_id = a.person_id AND v.version = (SELECT max(l.version) FROM avatars l WHERE l.person_id = a.person_id)
 ORDER BY p.created_at, p.id
 `
 
 type ListAgentsRow struct {
-	Person   Person
-	Agent    Agent
-	MemberID uuid.UUID
-	Problem  []byte
-	Version  int32
-	Unread   int32
+	Person       Person
+	Agent        Agent
+	MemberID     uuid.UUID
+	Problem      []byte
+	Version      int32
+	AvatarFileID *uuid.UUID
+	Unread       int32
 }
 
 // With how much of what was said in its main conversation the user has not read.
@@ -336,6 +339,7 @@ func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
 			&i.MemberID,
 			&i.Problem,
 			&i.Version,
+			&i.AvatarFileID,
 			&i.Unread,
 		); err != nil {
 			return nil, err

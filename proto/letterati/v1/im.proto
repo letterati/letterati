@@ -100,6 +100,9 @@ message IMAccount {
   // it said about that.
   bool misnamed = 7;
   string name_detail = 8;
+  // The same of the agent's avatar.
+  bool avatar_behind = 9;
+  string avatar_detail = 10;
 }
 
 message IMPerson {

@@ -264,6 +264,10 @@ type words struct {
 	// Changed is what the user changed about the agent.
 	Changed events.Changed
 	Link    Links
+	// Avatar is what the user changed about its avatar or their own, and Avatars what
+	// it asked for itself.
+	Avatar  events.Avatar
+	Avatars Avatars
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
 	// Access is what the user decided on who may talk with it in private. Most is how
@@ -356,6 +360,36 @@ type Links struct {
 
 // Link tells whoever called `letterati forward` what became of it.
 func (v Voice) Link(name string, l Links) string { return v.write(name, words{Link: l}) }
+
+// Avatars is what `letterati self avatar` speaks of: the agent's or the user's, one of
+// them or all, or what was wanted and could not be had, and why.
+type Avatars struct {
+	OfUser bool
+	// One is what is there now, or was wanted; its Version is 0 when there is none.
+	One  AvatarVersion
+	All  []AvatarVersion
+	Bots []AvatarBot
+	// Path is that of a file in the Space.
+	Path, Reason string
+}
+
+// AvatarVersion is one that somebody has had. From is the version it brought back, or 0.
+type AvatarVersion struct {
+	Version, From int
+	BySelf        bool
+}
+
+// AvatarBot is an account of the agent's on a messaging platform. Has says that it was
+// given the newest avatar, and Refused that the platform did not take it, for what it
+// said in Detail, if anything. Otherwise that is still to come. Reviewed says that
+// somebody else may have to allow it before it is seen.
+type AvatarBot struct {
+	Platform, Detail       string
+	Has, Refused, Reviewed bool
+}
+
+// Avatar tells whoever called `letterati self avatar` what became of it.
+func (v Voice) Avatar(name string, a Avatars) string { return v.write(name, words{Avatars: a}) }
 
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
@@ -621,6 +655,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
 	}
+	if e.Kind == events.KindAvatar {
+		if err := e.Decode(&w.Avatar); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("avatar", w), Pictures: v.pictures(pictured(w.Avatar))}, nil
+	}
 	if e.Kind == events.KindForward {
 		if err := e.Decode(&w.Forward); err != nil {
 			return llm.Message{}, err
@@ -787,8 +827,20 @@ func shown(it timeline.Entry) []events.File {
 		var m events.Message
 		_ = it.Event.Decode(&m)
 		return m.Files
+	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindAvatar:
+		var a events.Avatar
+		_ = it.Event.Decode(&a)
+		return pictured(a)
 	}
 	return nil
+}
+
+// pictured is the picture of an avatar, if there is one.
+func pictured(a events.Avatar) []events.File {
+	if a.File == nil {
+		return nil
+	}
+	return []events.File{*a.File}
 }
 
 // Pictures counts the pictures the agent sees in some entries, and their bytes.

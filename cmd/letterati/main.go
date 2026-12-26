@@ -221,11 +221,13 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: attached,
 		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity(), "pi": driver.Pi()},
 	})
-	command.New(command.Options{Pool: pool, Clock: clk, Bell: ring, Spaces: spaces}).Handle("forward", command.Forward(links))
+	commands := command.New(command.Options{Pool: pool, Clock: clk, Bell: ring, Spaces: spaces})
+	commands.Handle("forward", command.Forward(links))
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
 	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers, Dir: filepath.Dir(cfg.Secrets.KeyFile)})
 	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
+	commands.Handle("self", command.Self(command.Selves{Agents: people, Spaces: spaces, Files: attached, IM: messaging}))
 	scans := lark.NewScans(larks, messaging, log)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),

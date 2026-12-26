@@ -3,27 +3,111 @@ package im
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
-// lastRename is how often a platform is asked at most that does not want a name. The
-// user may have changed it there themselves, which shows when it is asked, or have
-// done something about what was in the way.
-const lastRename = time.Hour
+// lastFollow is how often a platform is asked at most that does not want a name or an
+// avatar. The user may have changed it there themselves, or have done something about
+// what was in the way.
+const lastFollow = time.Hour
 
-// rename keeps an account called as its agent is, from when it is connected on. It
-// goes on until ctx ends, or the account is gone.
-func (s *Service) rename(ctx context.Context, log *slog.Logger, adapter Adapter, r dbq.ImAccount, c Connection) {
+// maxAvatarWait is how long a platform has to take an avatar.
+const maxAvatarWait = time.Minute
+
+// followed is something of an account that is as its agent has it.
+type followed struct {
+	// what is it, for the log.
+	what string
+	// look returns what the agent has and what the platform was last known to have,
+	// which are the same when there is nothing to do, and whether there is a problem
+	// written down.
+	look func(ctx context.Context, q *dbq.Queries) (wants, has string, problem bool, err error)
+	// give gives the platform what the agent has.
+	give func(ctx context.Context, wants string) Answer
+	// given writes down that the platform has it, and refused that it did not want it.
+	given   func(ctx context.Context, q *dbq.Queries, wants string) (int64, error)
+	refused func(ctx context.Context, q *dbq.Queries, detail string) (int64, error)
+}
+
+// names keeps an account called as its agent is.
+func (s *Service) names(adapter Adapter, r dbq.ImAccount, c Connection) followed {
+	return followed{
+		what: "name",
+		look: func(ctx context.Context, q *dbq.Queries) (string, string, bool, error) {
+			is, err := q.IMAccountName(ctx, r.ID)
+			return is.Agent, is.Name, is.NameProblem != nil, err
+		},
+		give: func(ctx context.Context, name string) Answer { return adapter.Rename(ctx, c, name) },
+		given: func(ctx context.Context, q *dbq.Queries, name string) (int64, error) {
+			return q.SetIMName(ctx, dbq.SetIMNameParams{ID: r.ID, Credential: r.Credential, Name: name})
+		},
+		refused: func(ctx context.Context, q *dbq.Queries, detail string) (int64, error) {
+			return q.SetIMNameProblem(ctx, dbq.SetIMNameProblemParams{ID: r.ID, Credential: r.Credential, Problem: detail})
+		},
+	}
+}
+
+// avatars gives an account the avatar of its agent. One that the user gave it on the
+// platform stays while the agent has none, and otherwise until the agent has another.
+func (s *Service) avatars(adapter Adapter, r dbq.ImAccount, c Connection) followed {
+	return followed{
+		what: "avatar",
+		look: func(ctx context.Context, q *dbq.Queries) (string, string, bool, error) {
+			is, err := q.IMAccountAvatar(ctx, r.ID)
+			if err != nil || is.Agent == nil {
+				return "", "", false, err
+			}
+			has := ""
+			if is.Given != nil {
+				has = is.Given.String()
+			}
+			return is.Agent.String(), has, is.AvatarProblem != nil, nil
+		},
+		give: func(ctx context.Context, file string) Answer {
+			ctx, stop := context.WithTimeout(ctx, maxAvatarWait)
+			defer stop()
+			return s.giveAvatar(ctx, adapter, c, uuid.MustParse(file))
+		},
+		given: func(ctx context.Context, q *dbq.Queries, file string) (int64, error) {
+			id := uuid.MustParse(file)
+			return q.SetIMAvatar(ctx, dbq.SetIMAvatarParams{ID: r.ID, Credential: r.Credential, AvatarFileID: &id})
+		},
+		refused: func(ctx context.Context, q *dbq.Queries, detail string) (int64, error) {
+			return q.SetIMAvatarProblem(ctx, dbq.SetIMAvatarProblemParams{ID: r.ID, Credential: r.Credential, Problem: detail})
+		},
+	}
+}
+
+func (s *Service) giveAvatar(ctx context.Context, adapter Adapter, c Connection, id uuid.UUID) Answer {
+	f, err := s.Files.Get(ctx, id)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.Log.Error("read an avatar for a messaging account", "file", id, "err", err)
+		}
+		return Answer{Outcome: NotNow}
+	}
+	return adapter.SetAvatar(ctx, c, Upload{File: events.FileOf(f), Open: func(ctx context.Context) (io.ReadCloser, error) { return s.Files.Open(ctx, id) }})
+}
+
+// follow keeps something of an account as its agent has it, from when it is connected
+// on. It goes on until ctx ends, or the account is gone. The platform is asked after
+// the agent's change is written down, and what came of it is written down after that,
+// so that a core killed in between asks again.
+func (s *Service) follow(ctx context.Context, log *slog.Logger, r dbq.ImAccount, f followed) {
 	tried, wait, due := "", firstTry, time.Time{}
 	for ctx.Err() == nil {
 		ring, now := s.Bell.Next(), s.Clock.Now()
-		is, err := dbq.New(s.Pool).IMAccountName(ctx, r.ID)
+		q := dbq.New(s.Pool)
+		wants, has, problem, err := f.look(ctx, q)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return
 		}
@@ -31,35 +115,38 @@ func (s *Service) rename(ctx context.Context, log *slog.Logger, adapter Adapter,
 		switch {
 		case err != nil:
 			if ctx.Err() == nil {
-				log.Error("look what a messaging account is to be called", "err", err)
+				log.Error("look what a messaging account is to have", "what", f.what, "err", err)
 			}
-		case is.Name == is.Agent:
+		case wants == has:
 			tried = ""
-			if is.NameProblem != nil { // of a name that the agent has no more
-				s.named(ctx, log, r, is.Agent)
+			if problem { // of one that the agent has no more
+				n, err := f.given(ctx, q, wants)
+				s.wrote(ctx, log, f.what, n, err)
 			}
-		case is.Agent != tried || !due.After(now):
-			if is.Agent != tried {
-				tried, wait = is.Agent, firstTry
+		case wants != tried || !due.After(now):
+			if wants != tried {
+				tried, wait = wants, firstTry
 			}
-			a := adapter.Rename(ctx, c, is.Agent)
+			a := f.give(ctx, wants)
 			if ctx.Err() != nil {
 				return
 			}
 			if a.Outcome == Sent {
-				s.named(ctx, log, r, is.Agent) // which rings, so that it is seen to be so
+				n, err := f.given(ctx, q, wants)
+				s.wrote(ctx, log, f.what, n, err) // which rings, so that it is seen to be so
 			} else {
-				log.Warn("a messaging account could not be renamed", "said", a.Detail)
+				log.Warn("a messaging account could not be changed", "what", f.what, "said", a.Detail)
 			}
 			if a.Outcome == Refused {
-				wait = lastRename
+				wait = lastFollow
 			}
 			// Trouble that passes is not worth a word, but this has lasted for an hour.
-			if a.Outcome == Refused || a.Detail != "" || wait == lastRename {
-				s.unnamed(ctx, log, r, a.Detail)
+			if a.Outcome == Refused || a.Detail != "" || wait == lastFollow {
+				n, err := f.refused(ctx, q, rooms.Plain(a.Detail, maxDetail))
+				s.wrote(ctx, log, f.what, n, err)
 			}
 			due = s.Clock.Now().Add(max(wait, a.After))
-			wait = min(2*wait, lastRename)
+			wait = min(2*wait, lastFollow)
 			sleep = min(sleep, due.Sub(s.Clock.Now()))
 		default:
 			sleep = min(sleep, due.Sub(now))
@@ -72,21 +159,9 @@ func (s *Service) rename(ctx context.Context, log *slog.Logger, adapter Adapter,
 	}
 }
 
-// named writes down that an account is called so now.
-func (s *Service) named(ctx context.Context, log *slog.Logger, r dbq.ImAccount, name string) {
-	n, err := dbq.New(s.Pool).SetIMName(ctx, dbq.SetIMNameParams{ID: r.ID, Credential: r.Credential, Name: name})
-	s.wrote(ctx, log, n, err)
-}
-
-// unnamed writes down that the platform did not want its agent's name for it.
-func (s *Service) unnamed(ctx context.Context, log *slog.Logger, r dbq.ImAccount, detail string) {
-	n, err := dbq.New(s.Pool).SetIMNameProblem(ctx, dbq.SetIMNameProblemParams{ID: r.ID, Credential: r.Credential, Problem: rooms.Plain(detail, maxDetail)})
-	s.wrote(ctx, log, n, err)
-}
-
-func (s *Service) wrote(ctx context.Context, log *slog.Logger, n int64, err error) {
+func (s *Service) wrote(ctx context.Context, log *slog.Logger, what string, n int64, err error) {
 	if err != nil && ctx.Err() == nil {
-		log.Error("write down what a messaging account is called", "err", err)
+		log.Error("write down what a messaging account has", "what", what, "err", err)
 	}
 	if n > 0 {
 		s.Changed()

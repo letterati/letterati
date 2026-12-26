@@ -114,6 +114,12 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	calls, none, handle := "Kim", "", "ferney"
 	access := []events.Access{{Open: true}, {}, {Name: "Mira]\n[you", Platform: "Carrier", Chat: "89ababcd", Open: true}, {Name: "Mira", Platform: "Carrier", Blocked: true}, {Name: "Mira", Platform: "Carrier"}}
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}, {Handle: &handle}, {Handle: &none, OldHandle: "ferney", Stale: true}, {From: "Ferney", To: "Voltaire", Stale: true}}
+	face := &events.File{ID: uuid.New(), Name: "avatar.jpg", Type: "image/jpeg", Size: 900, Width: 640, Height: 640, Copy: "image/jpeg"}
+	avatar := []events.Avatar{{Version: 2, File: face}, {Version: 3, RestoredFrom: 1, File: &events.File{Type: "image/jpeg"}}, {OfUser: true, Version: 1, File: face}, {OfUser: true, Version: 2}, {OfUser: true, Version: 3, RestoredFrom: 1, File: face}}
+	avatars := []Avatars{{Path: "/a", Reason: "no"}, {
+		One: AvatarVersion{Version: 3, From: 1, BySelf: true}, All: []AvatarVersion{{Version: 3, From: 1}, {Version: 1, BySelf: true}}, Path: "/b\nc", Reason: "no",
+		Bots: []AvatarBot{{Platform: "Telegram", Has: true}, {Platform: "Feishu", Has: true, Reviewed: true}, {Platform: "Lark", Refused: true}, {Platform: "Carrier", Refused: true, Detail: "too\nlarge"}, {Platform: "Pigeon"}},
+	}, {OfUser: true, Path: "/a", Reason: "no"}}
 	forwards := []events.Forward{{About: events.ForwardClosed, Names: []string{"app"}}, {About: events.ForwardPublic, Names: []string{"app"}}, {About: events.ForwardPrivate, Names: []string{"app"}}, {About: events.ForwardsEnded, Names: []string{"app", "notes"}, Space: "Laptop"}}
 	app := forward.Forward{Name: "app", To: space.ForwardTo{Port: 3000}, Link: "https://app.links.example/"}
 	site := forward.Forward{Name: "site", To: space.ForwardTo{Path: "/home/a/site"}, Public: true}
@@ -142,6 +148,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
 		w.Skills, w.News = ways, news[i%len(news)]
 		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
+		w.Avatar, w.Avatars = avatar[i%len(avatar)], avatars[i%len(avatars)]
 		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
 		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}, {Name: "Heron", Account: &im.Account{Name: "Ferney", Peer: &im.Person{ID: "7"}}}}
@@ -181,7 +188,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -420,6 +427,24 @@ func TestAReply(t *testing.T) {
 					t.Errorf("a coding agent hears %q", got)
 				}
 			}
+		}
+	}
+}
+
+// An avatar that the user changed goes with the words on it, and counts as a picture.
+func TestAnAvatarIsShown(t *testing.T) {
+	t.Parallel()
+	face := events.File{ID: uuid.New(), Type: "image/jpeg", Width: 640, Height: 640, Copy: "image/jpeg", CopySize: 90_000}
+	items := []timeline.Entry{heard(t, events.KindAvatar, events.Avatar{Version: 2, File: &face})}
+	for blind, words := range map[bool]string{false: "This is it now.", true: "You cannot see it."} {
+		v := Voice{Language: "en", Blind: blind}
+		req, err := v.Request(timeline.Context{}, items, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := v.Pictures(items)
+		if m := req.Messages[0]; !strings.Contains(m.Text, words) || len(m.Pictures) != n || (n == 1) == blind {
+			t.Errorf("blind %v: %q with %d pictures, of %d", blind, m.Text, len(m.Pictures), n)
 		}
 	}
 }

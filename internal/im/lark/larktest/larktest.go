@@ -81,6 +81,10 @@ type App struct {
 	// allow what was published.
 	draft            string
 	outside, reviews bool
+	// avatar is what is in the picture that everybody sees. avatars are those it handed
+	// in, by their address, and drawn is that of the one to be published.
+	avatar, drawn string
+	avatars       map[string]string
 }
 
 // Message is one in the chat.
@@ -316,6 +320,12 @@ func (a *App) Called() (name string) {
 	return name
 }
 
+// Avatar is what is in the picture that everybody sees.
+func (a *App) Avatar() (content string) {
+	a.change(func() { content = a.avatar })
+	return content
+}
+
 // KeepOf puts words of somebody who is not the user into their chat, and WriteAs has
 // them write these.
 func (a *App) KeepOf(user, name, text string) Message {
@@ -549,6 +559,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 			Key  string `json:"i18n_key"`
 			Name string `json:"name"`
 		} `json:"i18ns"`
+		Avatar string `json:"avatar_url"`
 	}
 	if parts, err := r.MultipartReader(); err == nil {
 		// Of a part of it nothing comes, however little is missing.
@@ -643,21 +654,40 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 		switch {
 		case a.outside:
 			no(403, 210021, "The specified application is not created via developer platform, can not modify by this API")
-		case a.reviews && a.draft != "":
+		case a.reviews && (a.draft != "" || a.drawn != ""):
 			no(400, 210010, "Unable to update configurations, as the app is currently under review.")
+		case base.Avatar != "" && a.avatars[base.Avatar] != "":
+			a.drawn = base.Avatar
+			yes(map[string]any{"data": map[string]any{}})
 		case len(base.All) != 1 || base.All[0].Name == "" || base.All[0].Key != "zh_cn":
 			no(400, 210011, "Param is invalid")
 		default:
 			a.draft = base.All[0].Name
 			yes(map[string]any{"data": map[string]any{}})
 		}
+	case path == "/open-apis/application/v7/app_avatar/upload":
+		if file.Kind != "avatar" || !strings.HasPrefix(file.Content, "\xff\xd8") || len(file.Content) > 2<<20 {
+			no(400, 210011, "Param is invalid")
+			return
+		}
+		if a.avatars == nil {
+			a.avatars = map[string]string{}
+		}
+		at := fmt.Sprintf("https://example.org/avatars/%d", len(a.avatars)+1)
+		a.avatars[at] = file.Content
+		yes(map[string]any{"data": map[string]any{"url": at}})
 	case path == "/open-apis/application/v7/applications/"+a.ID+"/publish" && r.Method == http.MethodPost:
 		if body["mobile_default_ability"] != "bot" || body["pc_default_ability"] != "bot" || body["remark"] == "" || body["changelog"] == "" {
 			no(400, 210304, "Missing required fields")
 			return
 		}
 		if !a.reviews {
-			a.Name, a.draft = a.draft, ""
+			if a.draft != "" {
+				a.Name, a.draft = a.draft, ""
+			}
+			if a.drawn != "" {
+				a.avatar, a.drawn = a.avatars[a.drawn], ""
+			}
 		}
 		yes(map[string]any{"data": map[string]any{"version_id": "oav_1", "version": "1.0.1"}})
 	case a.status != 2:

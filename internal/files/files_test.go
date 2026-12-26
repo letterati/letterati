@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"encoding/xml"
 	"errors"
-	"hash/crc32"
 	"image"
 	"image/color"
 	"image/gif"
@@ -453,12 +452,7 @@ func TestTheCopyForModels(t *testing.T) {
 		}
 	})
 	t.Run("one that is too big to open", func(t *testing.T) {
-		b := drawn(t, 1, 1)
-		// It says that it is 60000 by 60000, as one made to do harm would.
-		binary.BigEndian.PutUint32(b[16:], 60000)
-		binary.BigEndian.PutUint32(b[20:], 60000)
-		binary.BigEndian.PutUint32(b[29:], crc32.ChecksumIEEE(b[12:29]))
-		f := w.take(t, "a.png", b)
+		f := w.take(t, "a.png", vast(drawn(t, 1, 1)))
 		if f.Width != 60000 || f.Copy != "" {
 			t.Errorf("got %+v", f)
 		}

@@ -62,6 +62,9 @@ type Agent struct {
 	Language string
 	// Hue is the colour it chose; nil until it does.
 	Hue *int
+	// Avatar is the file of the picture that stands for it; uuid.Nil while it has none.
+	// Only List tells it.
+	Avatar uuid.UUID
 	// Awake is false until a model first answered as this agent.
 	Awake bool
 	// DormantSince is since when nothing wakes it, and GoodbyeAt when the user said
@@ -344,6 +347,9 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 			return nil, err
 		}
 		out[i].Unread = int(r.Unread)
+		if r.AvatarFileID != nil {
+			out[i].Avatar = *r.AvatarFileID
+		}
 	}
 	return out, nil
 }
