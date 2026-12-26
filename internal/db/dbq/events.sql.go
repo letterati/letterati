@@ -487,6 +487,32 @@ func (q *Queries) MarkSeen(ctx context.Context, arg MarkSeenParams) error {
 	return err
 }
 
+const messageIn = `-- name: MessageIn :one
+SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz FROM events WHERE id = $1 AND conversation_id = $2::uuid AND kind IN ('letter', 'message')
+`
+
+type MessageInParams struct {
+	ID             int64
+	ConversationID uuid.UUID
+}
+
+// One of the messages in a conversation, for a reply to it.
+func (q *Queries) MessageIn(ctx context.Context, arg MessageInParams) (Event, error) {
+	row := q.db.QueryRow(ctx, messageIn, arg.ID, arg.ConversationID)
+	var i Event
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.Kind,
+		&i.ConversationID,
+		&i.AuthorID,
+		&i.Payload,
+		&i.OccurredAt,
+		&i.Tz,
+	)
+	return i, err
+}
+
 const reasons = `-- name: Reasons :many
 SELECT e.id, e.kind, e.conversation_id, e.occurred_at, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM deliveries d

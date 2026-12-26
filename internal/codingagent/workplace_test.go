@@ -169,6 +169,17 @@ func TestWhereItWorks(t *testing.T) {
 		return strings.Contains(strings.Join(d.left("heard"), "\n"), "Why?__[About_this_line]_>_a:2:_b")
 	})
 
+	// And which message.
+	if err := pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
+		return rooms.Say(ctx, tx, rooms.Said{Conversation: d.room, ID: uuid.New(), Text: "Again?", ReplyTo: &rooms.ReplyTo{Text: "Why?", Own: true}}, d.clock.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d.Bell.Ring()
+	d.until("it to hear that too", func() bool {
+		return strings.Contains(strings.Join(d.left("heard"), "\n"), "Again?__[In_reply_to_what_the_user_said]_>_Why?")
+	})
+
 	// A command says where it went.
 	d.say("runs cd " + project + "/sub && ls; runs cd " + side + " && ls; edit a; Two.")
 	d.until("its answer", func() bool { return strings.HasSuffix(d.talk(), "It: Two.") })

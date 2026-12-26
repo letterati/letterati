@@ -56,6 +56,9 @@ type Said struct {
 	Files []uuid.UUID
 	// Quote is the line of a file that it is about, if it is about one.
 	Quote *events.Quote
+	// ReplyTo is the message that it is a reply to, if it is one. In a room it is then for
+	// whoever said that, besides those it names.
+	ReplyTo *ReplyTo
 
 	// Via is the messaging platform it was said on; nil for the web. Request then
 	// stands for ID, and At is when it was said there, which may be long ago.
@@ -119,13 +122,20 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = append(w.to, member)
 		}
 	}
-	if len(named) == 0 {
-		w.all = m.All
-		if one := p.recipient(); one != nil && !m.All {
+	reply, err := p.replied(ctx, tx, m.ReplyTo, w.by)
+	if err != nil {
+		return err
+	}
+	w.all = m.All && len(named) == 0
+	if one := p.answers(reply, w.by); one != uuid.Nil && !w.all && !slices.Contains(w.to, one) {
+		w.to = append(w.to, one)
+	}
+	if len(named) == 0 && len(w.to) == 0 && !w.all {
+		if one := p.recipient(); one != nil {
 			w.to = []uuid.UUID{one.ID}
 		}
 	}
-	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.private}
+	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.private}
 	// Whom it is for is a matter only where there are several.
 	if len(p.others()) > 1 || len(named) > 0 {
 		msg.To, msg.All = w.to, w.all

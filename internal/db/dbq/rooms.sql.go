@@ -733,13 +733,15 @@ func (q *Queries) Unseen(ctx context.Context, ids []uuid.UUID) ([]UnseenRow, err
 }
 
 const whoMembersAre = `-- name: WhoMembersAre :many
-SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who, (coding_agent_id IS NOT NULL)::boolean AS coding FROM members WHERE id = ANY($1::uuid[])
+SELECT m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.coding_agent_id IS NOT NULL)::boolean AS coding, COALESCE(p.kind = 'user', false)::boolean AS is_user
+FROM members m LEFT JOIN persons p ON p.id = m.person_id WHERE m.id = ANY($1::uuid[])
 `
 
 type WhoMembersAreRow struct {
 	ID     uuid.UUID
 	Who    uuid.UUID
 	Coding bool
+	IsUser bool
 }
 
 // As persons or coding agents.
@@ -752,7 +754,12 @@ func (q *Queries) WhoMembersAre(ctx context.Context, ids []uuid.UUID) ([]WhoMemb
 	var items []WhoMembersAreRow
 	for rows.Next() {
 		var i WhoMembersAreRow
-		if err := rows.Scan(&i.ID, &i.Who, &i.Coding); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Who,
+			&i.Coding,
+			&i.IsUser,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

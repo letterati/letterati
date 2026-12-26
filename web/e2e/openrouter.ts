@@ -21,9 +21,17 @@ export async function openRouter(birds = ["swift-1", "swift-2"]) {
   const own = new Map<string, Step[]>()
   /** What the model was shown last, as it was sent. */
   let shown = ""
+  /** The efforts it was asked for, in turn. */
+  const efforts: (string | undefined)[] = []
   const server = createServer(async (req, res) => {
     if (req.url?.endsWith("/chat/completions")) {
-      const { model, messages } = (await json(req)) as { model: string; messages: unknown }
+      const { model, messages, reasoning, reasoning_effort } = (await json(req)) as {
+        model: string
+        messages: unknown
+        reasoning?: { effort: string }
+        reasoning_effort?: string
+      }
+      efforts.push(reasoning?.effort ?? reasoning_effort)
       shown = JSON.stringify(messages)
       return void answer(res, (own.get(model) ?? steps).shift())
     }
@@ -33,6 +41,7 @@ export async function openRouter(birds = ["swift-1", "swift-2"]) {
       id: `birds/${id}`,
       name: id,
       supported_parameters: ["tools"],
+      reasoning: { supported_efforts: ["max", "high", "low"] },
       architecture: { input_modalities: ["text", "image"] },
     }))
     res.end(JSON.stringify({ data: req.url?.endsWith("/models") ? models : {} }))
@@ -42,6 +51,7 @@ export async function openRouter(birds = ["swift-1", "swift-2"]) {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     shown: () => shown,
+    efforts,
     will: (...next: Step[]) => void steps.push(...next),
     willAs: (model: string, ...next: Step[]) =>
       void own.set(model, [...(own.get(model) ?? []), ...next]),

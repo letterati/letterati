@@ -84,7 +84,11 @@ func (s *Service) ConnectCompatible(ctx context.Context, c Compatible) (string, 
 // one that takes too little by that, unless the user has said that it takes more.
 // Whoever chooses a model tries it first, so this is there with every choice, and
 // what kept the model from being asked until now is forgotten with it.
+//
+// It does not try an effort. Whether that is taken is found out as with any provider,
+// when the model is asked (llm.KindEffort).
 func (s *Service) Try(ctx context.Context, t llm.Target) error {
+	t.Effort = ""
 	if !llm.IsCompatible(t.Provider) {
 		s.Outages.Worked(t)
 		return nil
@@ -123,6 +127,7 @@ func (s *Service) Try(ctx context.Context, t llm.Target) error {
 // Tried is Try, but for a model that did well before. Where a model goes along
 // with something else, that need not wait for it twice.
 func (s *Service) Tried(ctx context.Context, t llm.Target) error {
+	t.Effort = ""
 	s.mu.Lock()
 	well := s.tried[t]
 	s.mu.Unlock()

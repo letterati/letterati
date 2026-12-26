@@ -219,6 +219,8 @@ type ImOutgoing struct {
 	AskedAt    *time.Time
 	PlatformID string
 	FileID     *uuid.UUID
+	ReplyTo    *int64
+	NeedsID    *int64
 }
 
 type Installation struct {
@@ -288,6 +290,7 @@ type ModelList struct {
 	Place    int32
 	Provider *string
 	Model    *string
+	Effort   string
 }
 
 type Person struct {

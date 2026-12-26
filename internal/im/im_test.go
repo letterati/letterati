@@ -220,7 +220,7 @@ func (w *world) sends(agent uuid.UUID, text string, files ...events.File) im.Rou
 		if err != nil {
 			return err
 		}
-		_, err = w.Queue(w.t.Context(), tx, r, res.Events[0], text, files)
+		_, err = w.Queue(w.t.Context(), tx, r, []rooms.Saying{{Text: text, Files: files}}, res.Events)
 		return err
 	}))
 	w.Bell.Ring()

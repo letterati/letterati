@@ -64,7 +64,9 @@ type Result struct {
 	Room Listed
 	// Size is how long a text was, and Max how long it may be.
 	Size, Max int
-	Listed    []Listed
+	// Number is that of the message which the call wanted to reply to.
+	Number int64
+	Listed []Listed
 	// Private are the agent's private chats: those that are open, or, when these were
 	// asked for, those that are not. Open and Shut are how many there are of each.
 	Private    []Listed
@@ -105,8 +107,10 @@ type Page struct {
 type Line struct {
 	// Kind is the event's.
 	Kind string
-	At   time.Time
-	By   string
+	// Number is that of a message, by which an agent can reply to it.
+	Number int64
+	At     time.Time
+	By     string
 	// To are those a message names.
 	To []string
 	// All says that the user means everybody with it.
@@ -137,6 +141,10 @@ type Line struct {
 	Files []events.File
 	// Quote is the line of a file that a message is about.
 	Quote *events.Quote
+	// ReplyTo is the message it is a reply to, said by ReplyBy, who is empty when that is
+	// not known.
+	ReplyTo *events.Reply
+	ReplyBy string
 	// Turn is what a coding agent did before it said this, or that it had no
 	// last word; nil for everything else.
 	Turn *events.Turn
@@ -177,6 +185,9 @@ type Saying struct {
 	Text string
 	// Files have been taken (events.Take).
 	Files []events.File
+	// ReplyTo is the message that it is a reply to (Call.Replied). Only the first of
+	// several has one.
+	ReplyTo *events.Reply
 }
 
 // say records one message, which counts once for each request.
@@ -202,7 +213,7 @@ func (c Call) sayAll(ctx context.Context, tx pgx.Tx, p place, all []Saying, to [
 		if i > 0 {
 			request += fmt.Sprintf(":%d", i)
 		}
-		w, err := c.say(ctx, tx, p, request, events.Message{Text: one.Text, To: to, Files: one.Files, Continues: i > 0})
+		w, err := c.say(ctx, tx, p, request, events.Message{Text: one.Text, To: to, Files: one.Files, ReplyTo: one.ReplyTo, Continues: i > 0})
 		if err == nil && tell {
 			err = p.tell(ctx, tx, w)
 		}
@@ -231,6 +242,10 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Re
 		var bad *Result
 		if named, bad = p.named(there, to); bad != nil {
 			return *bad, nil
+		}
+		// Whoever is replied to is spoken to, as if named.
+		if one := p.answers(all[0].ReplyTo, c.Member); one != uuid.Nil && !slices.Contains(named, one) {
+			named = append(named, one)
 		}
 		res.Dormant, res.Parted = p.dormant(there, named)
 		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {
@@ -684,6 +699,11 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 	if err != nil {
 		return Result{}, err
 	}
+	if in.ID != c.Conversation {
+		for i := range res.Page.Lines {
+			res.Page.Lines[i].Number = 0 // it can only reply where it is
+		}
+	}
 	p, err := PrivateHere(ctx, tx, in.ID)
 	if errors.Is(err, ErrNobody) {
 		return res, nil
@@ -856,6 +876,10 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		err = e.Decode(&m)
 		l.Text, l.Files, l.Quote, l.Turn = Quote(m.Text), m.Files, m.Quote, m.Turn
 		l.Whisper, l.Named, l.Unshown, l.ForwardedFrom = m.Whisper, m.Named, m.Unshown, m.ForwardedFrom
+		l.Number, l.ReplyTo = e.ID, m.ReplyTo
+		if m.ReplyTo != nil {
+			l.ReplyBy = called[m.ReplyTo.By]
+		}
 		for _, id := range m.To {
 			l.To = append(l.To, called[id])
 		}

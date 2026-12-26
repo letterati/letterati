@@ -205,7 +205,7 @@ func TestSend(t *testing.T) {
 	send := func(m im.Outgoing) im.Answer { m.To = "7"; return tg.Send(t.Context(), c, m) }
 	last := func() telegramtest.Call { all := s.Sent(token); return all[len(all)-1] }
 
-	if a := send(im.Outgoing{Text: "**Hello.**\nHow are you?"}); a.Outcome != im.Sent || a.ID != "1001" {
+	if a := send(im.Outgoing{Text: "**Hello.**\nHow are you?"}); a.Outcome != im.Sent || a.ID != "7:1001" {
 		t.Errorf("%+v", a)
 	}
 	if m := last(); m.Method != "sendRichMessage" || m.Params["chat_id"] != "7" || m.Text() != "**Hello.**\n\nHow are you?" {
@@ -294,5 +294,64 @@ func TestRename(t *testing.T) {
 	s.Change(token, nil)
 	if a := tg.Rename(t.Context(), c, "Ada"); a.Outcome != im.NotNow || a.Detail != "" {
 		t.Errorf("without a token: %+v", a)
+	}
+}
+
+func TestReplies(t *testing.T) {
+	s, tg, c := served(t)
+	bot, user := map[string]any{"id": 1, "is_bot": true}, map[string]any{"id": 7, "is_bot": false}
+	reply := func(id int64, to, with map[string]any) map[string]any {
+		m := map[string]any{"text": "Yes.", "reply_to_message": to}
+		for k, v := range with {
+			m[k] = v
+		}
+		return telegramtest.Private(id, 7, m)
+	}
+	picked := map[string]any{"rich_texts": []any{"in ", map[string]any{"type": "bold", "text": []any{"part"}}}, "is_manual": true}
+	s.Write(token,
+		reply(1, map[string]any{"message_id": 90, "from": bot, "text": "Shall I?"}, nil),
+		reply(2, map[string]any{"message_id": 91, "from": user, "caption": "Look."}, map[string]any{"quote": map[string]any{"text": "Look."}}),
+		reply(3, map[string]any{"message_id": 90, "from": bot, "text": "Shall I?"}, map[string]any{"quote": map[string]any{"text": "Shall", "is_manual": true}}),
+		// Of a rich message there is no text.
+		reply(4, map[string]any{"message_id": 92, "from": bot, "rich_message": map[string]any{}}, map[string]any{"quote": picked}),
+		reply(5, map[string]any{"message_id": 93, "from": user, "text": "News.", "forward_origin": map[string]any{"type": "hidden_user", "sender_user_name": "Lee"}}, nil),
+	)
+	var got []string
+	done := errors.New("enough")
+	if err := tg.Receive(t.Context(), c, func(_ context.Context, came []im.Incoming, _ string) error {
+		for _, m := range came {
+			r := *m.ReplyTo
+			one := fmt.Sprintf("%s %q %q %v", r.ID, r.Text, r.Part, r.Own)
+			if r.Forwarded != nil {
+				one += " " + r.Forwarded.Name
+			}
+			got = append(got, one)
+		}
+		return done
+	}); !errors.Is(err, done) {
+		t.Fatal(err)
+	}
+	if want := []string{`7:90 "Shall I?" "" false`, `7:91 "Look." "" true`, `7:90 "Shall I?" "Shall" false`, `7:92 "" "in part" false`, `7:93 "News." "" true Lee`}; !reflect.DeepEqual(got, want) {
+		t.Errorf("replies to %s", strings.Join(got, "\n"))
+	}
+
+	last := func() telegramtest.Call { all := s.Sent(token); return all[len(all)-1] }
+	if a := tg.Send(t.Context(), c, im.Outgoing{To: "7", ReplyTo: "7:90", Text: "I will."}); a.Outcome != im.Sent || fmt.Sprint(last().Params["reply_parameters"]) != "map[message_id:90]" {
+		t.Errorf("%+v %+v", a, last())
+	}
+	file := &im.Upload{Name: "a.txt", Size: 3, Open: func(context.Context) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("one")), nil }}
+	if a := tg.Send(t.Context(), c, im.Outgoing{To: "7", ReplyTo: "7:90", File: file}); a.Outcome != im.Sent || last().Params["reply_parameters"] != `{"message_id":90}` {
+		t.Errorf("%+v %+v", a, last())
+	}
+	// It was deleted, or is in the chat with whoever was paired before.
+	gone, before := im.Answer{Outcome: im.Refused, Reason: im.ReasonOriginal}, len(s.Sent(token))
+	s.Next("sendRichMessage", telegramtest.Refuse(400, "Bad Request: message to be replied not found", 0))
+	for _, id := range []string{"7:90", "8:90"} {
+		if a := tg.Send(t.Context(), c, im.Outgoing{To: "7", ReplyTo: id, Text: "I will."}); a != gone {
+			t.Errorf("%s: %+v", id, a)
+		}
+	}
+	if n := len(s.Sent(token)); n != before {
+		t.Errorf("%d were sent", n-before)
 	}
 }

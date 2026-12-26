@@ -66,6 +66,8 @@ type Heard struct {
 	Unshown bool
 	// ForwardedFrom is where it was first, when they have forwarded it.
 	ForwardedFrom *events.Origin
+	// ReplyTo is the message that it is a reply to, if it is one.
+	ReplyTo *ReplyTo
 	// Request makes it count once, and At is when it was said there.
 	Request string
 	At      time.Time
@@ -112,7 +114,11 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	payload := events.Message{Text: m.Text, Via: &m.Via, Named: m.Named, Unshown: m.Unshown, ForwardedFrom: m.ForwardedFrom}
+	reply, err := p.replied(ctx, tx, m.ReplyTo, p.external())
+	if err != nil {
+		return err
+	}
+	payload := events.Message{Text: m.Text, Via: &m.Via, ReplyTo: reply, Named: m.Named, Unshown: m.Unshown, ForwardedFrom: m.ForwardedFrom}
 	sent, ok, err := events.Take(ctx, tx, m.Files)
 	if err != nil {
 		return err

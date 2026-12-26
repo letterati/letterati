@@ -116,12 +116,16 @@ func (w *wake) find(question, name string) (prompt.Found, error) {
 			found.Problem, found.Minutes = "late", int(searchTimeout/time.Minute)
 		} else if e, ok := errors.AsType[*llm.Error](err); ok {
 			found.Problem = string(e.Kind)
+			if e.Kind == llm.KindEffort { // the user can see it where they set it
+				w.r.Outages.Failed(target, e)
+			}
 			if e.Err != nil {
 				found.Detail, _ = cut(events.Clean(e.Err.Error()), maxDetail)
 			}
 		}
 		return found, nil
 	}
+	w.r.Outages.Worked(target)
 	if found.Text, found.Cut = cut(events.Clean(res.Text), maxFound); found.Text == "" {
 		found.Problem = "empty"
 		return found, nil

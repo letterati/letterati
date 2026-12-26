@@ -90,7 +90,7 @@ func (w *wake) definitions() []llm.Tool {
 	inSpace := func(name string, params ...param) llm.Tool {
 		return tool(name, append(params, param{"space", typeTextOrNull})...)
 	}
-	say := []param{{"text", typeTexts}}
+	say := []param{{"text", typeTexts}, {"reply_to", typeNumberOrNull}}
 	if w.agent.Room {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
@@ -235,18 +235,19 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Words string      `json:"words"`
 		From  string      `json:"from"`
 		// To is a time in one tool and names in another.
-		To     json.RawMessage `json:"to"`
-		Topic  string          `json:"topic"`
-		With   texts           `json:"with"`
-		Room   string          `json:"room"`
-		Before int64           `json:"before"`
-		Turn   string          `json:"turn"`
-		Action string          `json:"action"`
-		Time   string          `json:"time"`
-		Repeat string          `json:"repeat"`
-		Until  string          `json:"until"`
-		Zone   string          `json:"time_zone"`
-		Number int32           `json:"number"`
+		To      json.RawMessage `json:"to"`
+		ReplyTo json.RawMessage `json:"reply_to"`
+		Topic   string          `json:"topic"`
+		With    texts           `json:"with"`
+		Room    string          `json:"room"`
+		Before  int64           `json:"before"`
+		Turn    string          `json:"turn"`
+		Action  string          `json:"action"`
+		Time    string          `json:"time"`
+		Repeat  string          `json:"repeat"`
+		Until   string          `json:"until"`
+		Zone    string          `json:"time_zone"`
+		Number  int32           `json:"number"`
 		// Of what concerns private chats.
 		About   string `json:"about"`
 		Refused bool   `json:"refused"`
@@ -295,9 +296,13 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		} else if again {
 			return no("say_again")
 		}
+		refused, bad, err := w.reply(tx, call, all, args.ReplyTo, false)
+		if err != nil || bad {
+			return refused, false, err
+		}
 		// An agent that asked another only hears the answer when it is named,
 		// and some models forget to. They are reminded once.
-		if w.agent.Room && to == nil && !w.reminded {
+		if w.agent.Room && to == nil && all[0].ReplyTo == nil && !w.reminded {
 			res, err := call.Waiting(w.ctx, tx)
 			if err != nil || len(res.Names) > 0 {
 				w.reminded = true
@@ -310,6 +315,9 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 				return "", false, err
 			}
 			call.Via = route.Via
+			if there, err := w.canReply(tx, route, all); err != nil || !there {
+				return w.notThere(route, all, err)
+			}
 		}
 		res, err := call.Say(w.ctx, tx, all, to)
 		if err != nil || res.Refused {
@@ -320,7 +328,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return "", false, err
 		}
 		if route != (im.Route{}) {
-			return w.voice.Sent(route, left), true, nil
+			return w.voice.Sent(route, res.Events, left), true, nil
 		}
 		return told(res, nil)
 	case toolOpenRoom:
@@ -378,7 +386,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
 		}
-		return remembered(memory.Search{Agent: w.agent.ID, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
+		return remembered(memory.Search{Agent: w.agent.ID, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
 	}
 	return no("unknown_tool")
 }
@@ -422,23 +430,74 @@ func (w *wake) hasSaid(tx pgx.Tx, all []rooms.Saying, whisper bool) (bool, error
 	return true, nil
 }
 
+// reply makes the first of some messages a reply to the one with a number, if there is a
+// number. bad means that there is no such message to reply to, and refused then says so.
+func (w *wake) reply(tx pgx.Tx, call rooms.Call, all []rooms.Saying, raw json.RawMessage, whisper bool) (refused string, bad bool, err error) {
+	n, ok := numberOf(raw)
+	if !ok {
+		return w.voice.Say("reply_invalid"), true, nil
+	}
+	if n == 0 {
+		return "", false, nil
+	}
+	to, res, err := call.Replied(w.ctx, tx, n, whisper)
+	if err != nil {
+		return "", false, err
+	}
+	if res != nil {
+		return w.voice.Room(*res), true, nil
+	}
+	all[0].ReplyTo = to
+	return "", false, nil
+}
+
+// numberOf reads the number of a message as models write it: also as a string, with the
+// sign before it, or 0 when they mean none.
+func numberOf(raw json.RawMessage) (int64, bool) {
+	text := strings.TrimSpace(string(raw))
+	var s string
+	if json.Unmarshal(raw, &s) == nil { // so it does for null
+		text = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	}
+	if text == "" {
+		return 0, true
+	}
+	n, err := strconv.ParseInt(text, 10, 64)
+	return n, err == nil && n >= 0
+}
+
+// number is that of the message which some are a reply to.
+func number(all []rooms.Saying) int64 { return all[0].ReplyTo.Event }
+
+// canReply reports whether the message that some are a reply to is where they go.
+func (w *wake) canReply(tx pgx.Tx, route im.Route, all []rooms.Saying) (bool, error) {
+	if w.r.IM == nil || all[0].ReplyTo == nil {
+		return true, nil
+	}
+	return w.r.IM.CanReply(w.ctx, tx, route, number(all))
+}
+
+// notThere is what a call is answered with whose messages are a reply to one that is not
+// where they go.
+func (w *wake) notThere(route im.Route, all []rooms.Saying, err error) (string, bool, error) {
+	if err != nil {
+		return "", false, err
+	}
+	return w.voice.NotThere(route, number(all)), false, nil
+}
+
 // send writes down that the agent has said some messages, and what is to be sent of
 // them where route says. It returns the files that do not go there.
-func (w *wake) send(tx pgx.Tx, t *timeline.Writer, route im.Route, said []int64, all []rooms.Saying) (left []events.File, err error) {
-	for i, event := range said {
+func (w *wake) send(tx pgx.Tx, t *timeline.Writer, route im.Route, said []int64, all []rooms.Saying) ([]events.File, error) {
+	for _, event := range said {
 		if _, err := t.Append(w.ctx, w.now.ID, timeline.KindSaid, event, nil); err != nil {
 			return nil, err
 		}
-		if route.Via == nil {
-			continue
-		}
-		some, err := w.r.IM.Queue(w.ctx, tx, route, event, all[i].Text, all[i].Files)
-		if err != nil {
-			return nil, err
-		}
-		left = append(left, some...)
 	}
-	return left, nil
+	if route.Via == nil {
+		return nil, nil
+	}
+	return w.r.IM.Queue(w.ctx, tx, route, all, said)
 }
 
 // picture shows the agent a file that it asked for by its number.

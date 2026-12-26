@@ -24,6 +24,7 @@ export function Chat({ agent }: { agent: Agent }) {
       id={id}
       name={name}
       unread={agent.unread}
+      draft={agent.dormantSince || leaving ? undefined : id}
       who={() => agent}
       present={agent}
       since={workingSince}
@@ -52,6 +53,7 @@ export function Chat({ agent }: { agent: Agent }) {
         <Composer
           draft={id}
           near={[id]}
+          called={() => agent}
           name={name}
           hue={hue}
           working={!!workingSince}
@@ -63,7 +65,7 @@ export function Chat({ agent }: { agent: Agent }) {
             )
           }
           placeholder={workingSince ? m.chat_say_more() : m.chat_say({ name })}
-          send={(text, to, files) => say(id, text, to, files)}
+          send={(...what) => say(id, ...what)}
         />
       )}
     </Conversation>

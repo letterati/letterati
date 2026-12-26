@@ -168,6 +168,32 @@ func (r *timelineReader) by(ctx context.Context, conversation uuid.UUID, e *even
 	return v.Names[e.Author], err
 }
 
+// reply is what a message is a reply to, with the name of whoever said that.
+func (r *timelineReader) reply(ctx context.Context, conversation uuid.UUID, to *events.Reply) (*letterativ1.Reply, error) {
+	if to == nil {
+		return nil, nil
+	}
+	who := map[uuid.UUID]dbq.WhoMembersAreRow{}
+	rows, err := dbq.New(r.Pool).WhoMembersAre(ctx, []uuid.UUID{to.By})
+	if err != nil {
+		return nil, err
+	}
+	for _, one := range rows {
+		who[one.ID] = one
+	}
+	out := replyOf(to, who)
+	if out.GetAgentId() == r.agent.ID.String() {
+		out.Name = r.agent.Name
+	} else if out.GetBy() == letterativ1.Reply_BY_MEMBER {
+		v, err := r.voice(ctx, conversation)
+		if err != nil {
+			return nil, err
+		}
+		out.Name = v.Names[to.By]
+	}
+	return out, nil
+}
+
 func (r *timelineReader) passage(text string) *letterativ1.Passage {
 	if n := utf8.RuneCountInString(text); r.most > 0 && n > r.most {
 		end := 0
@@ -192,13 +218,17 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		if err := t.Event.Decode(&m); err != nil {
 			return nil, err
 		}
-		out.Body = &letterativ1.TimelineEntry_Said{Said: &letterativ1.TimelineSaid{Text: r.passage(m.Text), Files: filesOf(m.Files), Via: viaOf(m), Whisper: m.Whisper}}
+		reply, err := r.reply(ctx, t.Conversation, m.ReplyTo)
+		if err != nil {
+			return nil, err
+		}
+		out.Body = &letterativ1.TimelineEntry_Said{Said: &letterativ1.TimelineSaid{Text: r.passage(m.Text), Files: filesOf(m.Files), Via: viaOf(m), Whisper: m.Whisper, ReplyTo: reply}}
 	case timeline.KindStep:
 		var s timeline.Step
 		if err := t.Decode(&s); err != nil {
 			return nil, err
 		}
-		step := &letterativ1.TimelineStep{Model: modelCall(s.Provider, s.Model, s.For, s.TookMS, s.Usage), Cut: s.Cut}
+		step := &letterativ1.TimelineStep{Model: modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage), Cut: s.Cut}
 		if text := strings.TrimSpace(s.Text); text != "" {
 			step.Text = r.passage(text)
 		}
@@ -238,7 +268,7 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		}
 		sum := &letterativ1.TimelineSummary{Text: r.passage(s.Text), Nap: s.Nap}
 		if !s.Nap {
-			sum.Model = modelCall(s.Provider, s.Model, s.For, s.TookMS, s.Usage)
+			sum.Model = modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage)
 		}
 		out.Body = &letterativ1.TimelineEntry_Summary{Summary: sum}
 	}
@@ -258,7 +288,10 @@ func (r *timelineReader) heard(ctx context.Context, t timeline.Trace) (*letterat
 	switch out.GetWhat() {
 	case letterativ1.Occasion_OCCASION_MESSAGE:
 		var m events.Message
-		err = e.Decode(&m)
+		if err := e.Decode(&m); err != nil {
+			return nil, err
+		}
+		out.ReplyTo, err = r.reply(ctx, t.Conversation, m.ReplyTo)
 		text, out.Files, out.Via, out.Quote = m.Text, filesOf(m.Files), viaOf(m), quote(m.Quote)
 		out.Whisper, out.Named, out.Unshown, out.ForwardedFrom = m.Whisper, namedFiles(m.Named), m.Unshown, originOf(m.ForwardedFrom)
 	case letterativ1.Occasion_OCCASION_LETTER, letterativ1.Occasion_OCCASION_PASS, letterativ1.Occasion_OCCASION_REMINDER, letterativ1.Occasion_OCCASION_PROGRAM, letterativ1.Occasion_OCCASION_NAP:
@@ -343,8 +376,8 @@ func (r *timelineReader) call(c llm.ToolCall) *letterativ1.TimelineCall {
 	return out
 }
 
-func modelCall(provider, model string, absent *timeline.Absent, took int64, u llm.Usage) *letterativ1.ModelCall {
-	out := &letterativ1.ModelCall{Provider: provider, Model: model, TookMs: took}
+func modelCall(provider, model, effort string, absent *timeline.Absent, took int64, u llm.Usage) *letterativ1.ModelCall {
+	out := &letterativ1.ModelCall{Provider: provider, Model: model, Effort: effort, TookMs: took}
 	if absent != nil {
 		out.For = &letterativ1.AbsentModel{Provider: absent.Provider, Model: absent.Model, Why: kinds[absent.Kind].kind}
 	}

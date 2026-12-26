@@ -172,7 +172,7 @@ var plain = map[string]string{
 // sendFile sends a message that is a file. When the core stops, or the account
 // gets another credential, one that is still on its way is broken off: it did not
 // arrive, and may take long.
-func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapter Adapter, c Connection, to string, o dbq.ImOutgoing) Answer {
+func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapter Adapter, c Connection, to, reply string, o dbq.ImOutgoing) Answer {
 	row, err := dbq.New(s.Pool).GetFile(ctx, *o.FileID)
 	if err != nil {
 		return Answer{Outcome: NotNow}
@@ -180,7 +180,7 @@ func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapte
 	ctx, t := s.transfer(ctx, stopping)
 	defer t.end()
 	gone := false
-	answer := adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, File: &Upload{File: events.FileOf(row), Open: func(ctx context.Context) (io.ReadCloser, error) {
+	answer := adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, ReplyTo: reply, File: &Upload{File: events.FileOf(row), Open: func(ctx context.Context) (io.ReadCloser, error) {
 		body, err := s.Files.Open(ctx, row.ID)
 		if err != nil {
 			gone = errors.Is(err, files.ErrNone)

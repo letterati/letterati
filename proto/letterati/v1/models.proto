@@ -38,7 +38,8 @@ service ModelService {
   // tools, or for "hearing" with a second of silence. That takes minutes where a local
   // model has to be loaded. A model whose provider is not connected may stay in it, but
   // not be added. It fails with InvalidArgument and no ModelProblem for more than six,
-  // for one that is there twice or cannot do it, and for an empty list to talk with.
+  // for one that is there twice or cannot do it, for an effort that is none, and for an
+  // empty list to talk with.
   rpc SetModels(SetModelsRequest) returns (SetModelsResponse);
   // TryModel tries one as SetModels does, for a model that is chosen later on.
   rpc TryModel(TryModelRequest) returns (TryModelResponse);
@@ -85,6 +86,12 @@ message ModelList {
 message ChosenModel {
   string provider = 1;
   string model = 2;
+  // How hard it is asked to think: "none", "minimal", "low", "medium", "high", "xhigh" or
+  // "max", or empty for the model's own default. It belongs to the place in this list.
+  // An answer always has it. In a request it may be absent, and then the model keeps the
+  // one it has in the list, or in the default list that an agent's own begins with: nobody
+  // takes it away by adding or moving another. There is none for "hearing".
+  optional string effort = 3;
 }
 
 message ModelOutage {
@@ -94,6 +101,8 @@ message ModelOutage {
   string model = 2;
   // When it is asked again. Without it that time is over, and nobody has asked since.
   google.protobuf.Timestamp until = 3;
+  // Where the model only does not take this effort, and can be asked with another.
+  string effort = 4;
 }
 
 message Provider {
@@ -110,6 +119,9 @@ message Provider {
   string name = 6;
   reserved 7;
   reserved "context_length";
+  // The efforts to offer for its models that are not in its list, or as long as that is
+  // not to be had.
+  repeated string efforts = 8;
 }
 
 // How many tokens a model takes; 0 where it is not known.
@@ -174,6 +186,8 @@ message ListProviderModelsResponse {
     string name = 2;
     // Whether it can search the web.
     bool searches = 3;
+    // The efforts to offer for it, the least first; none where it takes none.
+    repeated string efforts = 4;
   }
   // The ones to suggest come first.
   repeated Model models = 1;
@@ -225,6 +239,8 @@ message ModelProblem {
     KIND_NO_TOOLS = 8;
     // By the provider's list the model takes less than an agent needs.
     KIND_TOO_SMALL = 9;
+    // The model does not take the effort that is set for it.
+    KIND_EFFORT = 10;
   }
   Kind kind = 1;
   string provider = 2;

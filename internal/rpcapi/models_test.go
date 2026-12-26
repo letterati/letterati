@@ -88,7 +88,7 @@ func TestAPageArrangesTheModels(t *testing.T) {
 		out := &letterativ1.ModelList{}
 		for _, one := range of {
 			provider, model, _ := strings.Cut(one, "/")
-			out.Models = append(out.Models, &letterativ1.ChosenModel{Provider: provider, Model: model})
+			out.Models = append(out.Models, &letterativ1.ChosenModel{Provider: provider, Model: model, Effort: new(string)})
 		}
 		return out
 	}
@@ -111,6 +111,22 @@ func TestAPageArrangesTheModels(t *testing.T) {
 	if code := set(nil, "chat", both); code != 0 || !proto.Equal(get().GetChat(), both) {
 		t.Errorf("%v, and there are %v", code, get().GetChat())
 	}
+	// What a page does not name stays as it is.
+	both.Models[1].Effort = proto.String("high")
+	moved := proto.CloneOf(both)
+	slices.Reverse(moved.GetModels())
+	if code := set(nil, "chat", both); code != 0 {
+		t.Error(code)
+	}
+	for _, m := range moved.GetModels() {
+		m.Effort = nil
+	}
+	code := set(nil, "chat", moved)
+	if got := get().GetChat().GetModels(); code != 0 || got[0].GetModel() != "m-2" || got[0].GetEffort() != "high" || got[1].Effort == nil || got[1].GetEffort() != "" {
+		t.Errorf("%v, and there are %v", code, got)
+	}
+	unheard := list("openai/m-1")
+	unheard.Models[0].Effort = proto.String("unheard of")
 	find := list("openai/m-2", "openai/m-1")
 	if code := set(nil, "search", find); code != 0 || !proto.Equal(get().GetSearch(), find) {
 		t.Errorf("%v, and %v search", code, get().GetSearch())
@@ -118,6 +134,7 @@ func TestAPageArrangesTheModels(t *testing.T) {
 	for name, got := range map[string]connect.Code{
 		"twice": set(nil, "chat", list("openai/m-1", "openai/m-1")), "none": set(nil, "chat", nil), "for nobody": set(&nobody, "chat", both), "for nothing": set(nil, "", both),
 		"too many":     set(nil, "chat", list("openai/1", "openai/2", "openai/3", "openai/4", "openai/5", "openai/6", "openai/7")),
+		"no effort":    set(nil, "chat", unheard),
 		"cannot":       set(nil, "search", list("anthropic/m-1")),
 		"its own ears": set(&ada, "hearing", list()),
 	} {

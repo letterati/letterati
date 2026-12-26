@@ -60,7 +60,7 @@ func (w *wake) fit() error {
 		w.r.Log.Warn("the agent wrote no summary; its context goes on", "agent", w.agent.ID, "model", res.target.String(), "tokens", size)
 		return nil
 	}
-	s := timeline.Summary{Text: text, TZ: w.zone, Provider: res.target.Provider, Model: res.target.Model, For: w.insteadOf(), Usage: res.Usage, TookMS: res.took.Milliseconds()}
+	s := timeline.Summary{Text: text, TZ: w.zone, Provider: res.target.Provider, Model: res.target.Model, Effort: res.target.Effort, For: w.insteadOf(), Usage: res.Usage, TookMS: res.took.Milliseconds()}
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
 		if err := w.replace(tx, t, s, kept); err != nil {
 			return err

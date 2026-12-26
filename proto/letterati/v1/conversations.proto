@@ -51,6 +51,10 @@ message SayRequest {
   bool to_all = 7;
   // The line of a file that it is about. There have to be words or files as well.
   Quote quote = 8;
+  // The event of the message that it is a reply to; 0 when it is none. In a room it is
+  // then for whoever said that as well. When there is no such message, it is said all the
+  // same.
+  int64 reply_to = 9;
 }
 
 message SayResponse {}
@@ -126,6 +130,33 @@ message Message {
   Quote quote = 11;
   // Where it was first, when whoever sent it only passed it on; not there otherwise.
   Origin forwarded_from = 12;
+  // The message that it is a reply to; not there when it is none.
+  Reply reply_to = 13;
+}
+
+// Reply is a message that another one is a reply to, as it was then.
+message Reply {
+  // The event of that message; 0 when it is not in the conversation.
+  int64 event_id = 1;
+  enum By {
+    // It is not known who said it.
+    BY_UNSPECIFIED = 0;
+    BY_USER = 1;
+    // Whoever agent_id names.
+    BY_MEMBER = 2;
+    // Letterati itself, on a messaging platform.
+    BY_LETTERATI = 3;
+  }
+  By by = 2;
+  // The agent, the coding agent or the external person who said it.
+  string agent_id = 3;
+  // In a timeline, what they are called; empty elsewhere.
+  string name = 7;
+  // How it begins, on one line, or the part of it that was picked out.
+  string text = 4;
+  // What the files are called that it came with.
+  repeated string files = 5;
+  Origin forwarded_from = 6;
 }
 
 // Origin is where a forwarded message was first, as far as the platform tells. When

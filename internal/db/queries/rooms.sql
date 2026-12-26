@@ -172,7 +172,8 @@ SELECT EXISTS (SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
 
 -- name: WhoMembersAre :many
 -- As persons or coding agents.
-SELECT id, COALESCE(person_id, coding_agent_id)::uuid AS who, (coding_agent_id IS NOT NULL)::boolean AS coding FROM members WHERE id = ANY(@ids::uuid[]);
+SELECT m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.coding_agent_id IS NOT NULL)::boolean AS coding, COALESCE(p.kind = 'user', false)::boolean AS is_user
+FROM members m LEFT JOIN persons p ON p.id = m.person_id WHERE m.id = ANY(@ids::uuid[]);
 
 -- name: PlacesOf :many
 -- Where an agent is and the user may look: its main conversation and the rooms

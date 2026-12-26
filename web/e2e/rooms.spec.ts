@@ -48,6 +48,7 @@ async function begun(page: Page) {
   return {
     ferney: (...steps: Step[]) => provider.willAs("birds/swift-1", ...steps),
     voltaire: (...steps: Step[]) => provider.willAs("birds/swift-2", ...steps),
+    shown: provider.shown,
     close: provider.close,
   }
 }
@@ -209,6 +210,44 @@ test("the user speaks to another one from now on, on every page", async ({ page,
   await box(page).fill("")
   await expect(page.getByRole("alert")).toHaveCount(0)
   await other.close()
+  close()
+})
+
+test("a reply is for whoever it answers, and leads back to that", async ({ page }) => {
+  const { voltaire, shown, close } = await begun(page)
+  await row(page, "Where shall we go").click()
+  const sun = said(page, "Voltaire").filter({ hasText: "Sun." }).last()
+  const answers = page.locator("form").getByRole("blockquote", { name: "In reply to Voltaire" })
+  await sun.hover()
+  await sun.getByRole("button", { name: "Reply" }).click()
+  await expect(answers).toHaveText(/^Voltaire Sun\.$/)
+  await expect(box(page)).toBeFocused()
+  await expect(addressed(page, "Voltaire")).toBeAttached()
+  await noRow(page)
+  await page.keyboard.press("Escape")
+  await expect(answers).toHaveCount(0)
+  await expect(recipient(page, "Ferney")).toBeVisible()
+
+  // It is kept with the words, until they are sent.
+  await sun.hover()
+  await sun.getByRole("button", { name: "Reply" }).click()
+  await box(page).fill("With wind?")
+  await page.reload()
+  await expect(answers).toBeVisible()
+  const first = page.locator("[data-event]", { hasText: "Rain or sun?" }).last()
+  const number = (await first.getAttribute("data-event"))!
+  voltaire({ calls: [["say", { text: "I said sun.", reply_to: `#${number}` }]] })
+  await box(page).press("Enter")
+  await expect(answers).toHaveCount(0)
+  await expect(recipient(page, "Ferney")).toBeVisible()
+  const mine = log(page).getByRole("article", { name: "Your message" }).last()
+  await expect(mine.getByRole("blockquote")).toHaveText(/^Voltaire Sun\.$/)
+  const answer = said(page, "Voltaire").filter({ hasText: "I said sun." })
+  await expect(answer.getByRole("blockquote")).toHaveText(/^You Rain or sun\?$/)
+  expect(shown()).toMatch(/\[In reply to #\d+, by you\]\\n> Sun\.\\nWith wind\?/)
+
+  await answer.getByRole("blockquote").getByRole("button").click()
+  await expect(page.locator(`[data-event="${number}"]`)).toBeFocused()
   close()
 })
 

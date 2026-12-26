@@ -113,6 +113,7 @@ export function CodingRoom({
         id={id}
         name={topic}
         unread={room.unread}
+        draft={spaceId || several ? `rooms/${id}` : undefined}
         who={anybody}
         present={present}
         since={working?.workingSince}
@@ -171,6 +172,7 @@ export function CodingRoom({
         {(spaceId || several) && (
           <Composer
             draft={`rooms/${id}`}
+            called={anybody}
             near={[id]}
             name={speaksTo.name}
             hue={several ? (busy ? who : working && present)?.hue : who.hue}
@@ -195,7 +197,7 @@ export function CodingRoom({
                 rests && <Rests key={rests.until} room={id} of={rests} />
               )
             }
-            send={(text, to, files, all, quote) => say(id, text, to, files, all, quote)}
+            send={(...what) => say(id, ...what)}
           />
         )}
       </Conversation>
