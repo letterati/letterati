@@ -46,6 +46,12 @@ test("each kind is shown with what else a yes allows, before the buttons", () =>
   }
 })
 
+test("a command that is all that is allowed is not told twice", () => {
+  const page = card({ kind: Kind.COMMAND, command: "curl it", scope: "curl it" })
+  expect(page.split("curl it")).toHaveLength(2)
+  expect(buttons(page)).toContain("Approve in this room")
+})
+
 test("where a part is missing, that comes first, and nothing is approved for the room", () => {
   for (const kind of [Kind.COMMAND, Kind.EDIT, Kind.TOOL]) {
     const page = card({ kind, command: "curl", name: "fetch", input, scope: "curl …", cut: true })
