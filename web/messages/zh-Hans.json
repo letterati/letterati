@@ -345,7 +345,7 @@
   "room_was_stopped_by": "{name}让大家停了下来",
   "room_passed_on": "{name}把这件事带去了你们单独的聊天",
   "room_passed_in": "{name}从你们单独的聊天里带来了这件事",
-  "room_passed_from": "{name}从聊天室「{topic}」带来了这件事",
+  "room_passed_from": "{name}从聊天室“{topic}”带来了这件事",
   "room_stop": "停下",
   "room_is_archived": "已经归档，你说话后会回到列表里。",
   "room_rests": "先歇一歇，过会儿自己继续。你说句话，马上就继续。",
