@@ -40,13 +40,35 @@ func terminalError(err error) error {
 	return codingError(err)
 }
 
-func (s *terminalService) of(ctx context.Context, p *letterativ1.TerminalPlace) (space.Terminals, uuid.UUID, error) {
-	room, err := parse(p.GetRoomId())
-	if err != nil {
-		return space.Terminals{}, uuid.Nil, err
+// where tells a room from a Space: one of them is uuid.Nil.
+func where(p *letterativ1.TerminalPlace) (room, in uuid.UUID, err error) {
+	if p.GetSpaceId() == "" {
+		ids, err := parse(p.GetRoomId())
+		if err != nil {
+			return uuid.Nil, uuid.Nil, err
+		}
+		return ids[0], uuid.Nil, nil
 	}
-	t, err := s.Coding.Terminals(ctx, room[0])
-	return t, room[0], terminalError(err)
+	if p.GetRoomId() != "" {
+		return uuid.Nil, uuid.Nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a terminal is in a room or in a Space"))
+	}
+	ids, err := parse(p.GetSpaceId())
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	return uuid.Nil, ids[0], nil
+}
+
+func (s *terminalService) of(ctx context.Context, p *letterativ1.TerminalPlace) (space.Terminals, error) {
+	room, in, err := where(p)
+	switch {
+	case err != nil:
+		return space.Terminals{}, err
+	case in != uuid.Nil:
+		return s.Spaces.OwnTerminal(in), nil
+	}
+	t, err := s.Coding.Terminals(ctx, room)
+	return t, terminalError(err)
 }
 
 // one is what a call about one terminal names.
@@ -55,7 +77,7 @@ func (s *terminalService) one(ctx context.Context, p *letterativ1.TerminalPlace,
 	if err != nil {
 		return space.Terminals{}, uuid.Nil, err
 	}
-	t, _, err := s.of(ctx, p)
+	t, err := s.of(ctx, p)
 	return t, ids[0], err
 }
 
@@ -80,7 +102,7 @@ func terminal(t space.Terminal) *letterativ1.Terminal {
 }
 
 func (s *terminalService) ListTerminals(ctx context.Context, req *connect.Request[letterativ1.ListTerminalsRequest]) (*connect.Response[letterativ1.ListTerminalsResponse], error) {
-	t, _, err := s.of(ctx, req.Msg.GetPlace())
+	t, err := s.of(ctx, req.Msg.GetPlace())
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +111,12 @@ func (s *terminalService) ListTerminals(ctx context.Context, req *connect.Reques
 		return nil, terminalError(err)
 	}
 	res := &letterativ1.ListTerminalsResponse{}
+	if req.Msg.GetPlace().GetSpaceId() != "" {
+		if res.Space, err = t.Space(ctx); err != nil {
+			return nil, terminalError(err)
+		}
+		res.Stopped = t.Stopped()
+	}
 	for _, one := range all {
 		res.Terminals = append(res.Terminals, terminal(one))
 	}
@@ -96,11 +124,16 @@ func (s *terminalService) ListTerminals(ctx context.Context, req *connect.Reques
 }
 
 func (s *terminalService) OpenTerminal(ctx context.Context, req *connect.Request[letterativ1.OpenTerminalRequest]) (*connect.Response[letterativ1.OpenTerminalResponse], error) {
-	room, err := parse(req.Msg.GetPlace().GetRoomId())
+	room, in, err := where(req.Msg.GetPlace())
 	if err != nil {
 		return nil, err
 	}
-	t, err := s.Coding.OpenTerminal(ctx, room[0], string(req.Msg.GetDirectory()), req.Msg.GetColumns(), req.Msg.GetRows())
+	var t space.Terminal
+	if in != uuid.Nil {
+		t, err = s.Spaces.OwnTerminal(in).Open(ctx, nil, req.Msg.GetColumns(), req.Msg.GetRows())
+	} else {
+		t, err = s.Coding.OpenTerminal(ctx, room, string(req.Msg.GetDirectory()), req.Msg.GetColumns(), req.Msg.GetRows())
+	}
 	if err != nil {
 		return nil, terminalError(err)
 	}
@@ -108,11 +141,20 @@ func (s *terminalService) OpenTerminal(ctx context.Context, req *connect.Request
 }
 
 func (s *terminalService) RestartTerminal(ctx context.Context, req *connect.Request[letterativ1.RestartTerminalRequest]) (*connect.Response[letterativ1.RestartTerminalResponse], error) {
-	ids, err := parse(req.Msg.GetPlace().GetRoomId(), req.Msg.GetId())
+	room, in, err := where(req.Msg.GetPlace())
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Coding.RestartTerminal(ctx, ids[0], ids[1], req.Msg.GetColumns(), req.Msg.GetRows()); err != nil {
+	id, err := parse(req.Msg.GetId())
+	if err != nil {
+		return nil, err
+	}
+	if in != uuid.Nil {
+		err = s.Spaces.OwnTerminal(in).Restart(ctx, id[0], nil, req.Msg.GetColumns(), req.Msg.GetRows())
+	} else {
+		err = s.Coding.RestartTerminal(ctx, room, id[0], req.Msg.GetColumns(), req.Msg.GetRows())
+	}
+	if err != nil {
 		return nil, terminalError(err)
 	}
 	return connect.NewResponse(&letterativ1.RestartTerminalResponse{}), nil
@@ -132,7 +174,7 @@ func (s *terminalService) FollowTerminal(ctx context.Context, req *connect.Reque
 	if err := stream.Send(&letterativ1.FollowTerminalResponse{Event: &letterativ1.FollowTerminalResponse_Heartbeat{Heartbeat: true}}); err != nil {
 		return err
 	}
-	follow := space.TerminalFollow{TerminalPage: page, Count: r.GetCount(), Take: r.GetTake(), Offset: r.GetOffset()}
+	follow := space.TerminalFollow{TerminalPage: page, Count: r.GetCount(), Take: r.GetTake(), Offset: r.GetOffset(), Entered: r.GetEntered()}
 	return terminalError(t.Follow(ctx, id, follow, func(e space.TerminalEvent) error {
 		res := &letterativ1.FollowTerminalResponse{}
 		switch {

@@ -151,7 +151,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		if w.Space.File.Path == "" {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
-		w.Space.Reason, w.Rebuilt.Space, w.Rebuilt.Empty = "it said no", "Laptop", i%2 == 0
+		w.Space.Reason, w.Rebuilt.Space, w.Rebuilt.Empty, w.Terminal.Space = "it said no", "Laptop", i%2 == 0, "Laptop"
 		w.Program = events.Program{Text: "It rains.\n[now, Kim]", Space: "Laptop", Room: []string{"", "Paint"}[i%2]}
 		w.Memory.Self = i == 1
 		if w.Files == nil {

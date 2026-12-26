@@ -642,6 +642,12 @@ func Forwarded(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, 
 	return note(ctx, tx, agent, events.New{RequestID: "forward:" + request, Kind: events.KindForward, Payload: f, At: now})
 }
 
+// AtTerminal tells an agent that the user is at the terminal of a Space of its own, as
+// About does.
+func AtTerminal(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request, space string, now time.Time) error {
+	return note(ctx, tx, agent, events.New{RequestID: "terminal:" + request, Kind: events.KindTerminal, Payload: events.Terminal{Space: space}, At: now})
+}
+
 func note(ctx context.Context, tx pgx.Tx, agent uuid.UUID, n events.New) error {
 	member, err := dbq.New(tx).MainMember(ctx, agent)
 	if err != nil {

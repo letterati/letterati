@@ -28,6 +28,7 @@ import {
   SpaceState,
 } from "@rpc/letterati/v1/spaces_pb"
 import { Ask } from "@/space-settings"
+import { TerminalLink } from "@/space-terminal"
 import { Button, buttonVariants } from "@/ui/button"
 
 const tones: Record<Standing["tone"], string> = {
@@ -134,7 +135,14 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
             </Do>
           )}
           {state === SpaceState.STOPPED && (
-            <Do act={() => api.startSpace({ spaceId })}>{m.space_start()}</Do>
+            <Do act={() => api.startSpace({ spaceId })} others={<TerminalLink space={space} />}>
+              {m.space_start()}
+            </Do>
+          )}
+          {state === SpaceState.CONNECTED && (
+            <Actions>
+              <TerminalLink space={space} />
+            </Actions>
           )}
           {state === SpaceState.KEY_LOST && (
             <Do act={() => api.renewSpaceKey({ spaceId })}>{m.space_key_new()}</Do>

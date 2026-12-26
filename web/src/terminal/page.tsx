@@ -45,9 +45,13 @@ const tell = (what: Told) => {
 /** One terminal, as large as the window or the pane that frames it. There it leaves out
  * what the pane has: its name, the way back and its end. */
 export function TerminalPage({ connection: c }: { connection: Connection }) {
-  const { embed, back, id } = c.target
+  const { embed, back, place } = c.target
+  const id = "id" in place ? place.id : place.space
   locale.use()
-  const { phase, why, again, link, bottom, ctrl } = useSyncExternalStore(c.subscribe, c.get)
+  const { phase, why, space, stopped, again, link, bottom, ctrl } = useSyncExternalStore(
+    c.subscribe,
+    c.get,
+  )
   const [px, setPx] = useState(keptFont)
   const [ending, setEnding] = useState(false)
   /** What waits for a yes before it is pasted. */
@@ -71,8 +75,8 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
     })
   }, [c, paste])
   useEffect(() => {
-    document.title = m.terminal()
-  }, [])
+    document.title = space ? `${space} · ${m.terminal()}` : m.terminal()
+  }, [space])
   useKeyboardRoom()
   useFramed(id, phase)
 
@@ -115,7 +119,11 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
         embed && "absolute top-1 right-2 z-20 bg-background px-1",
       )}
     >
-      {again ? m.terminal_again() : m.terminal_connecting()}
+      {again
+        ? m.terminal_again()
+        : stopped && space
+          ? m.terminal_starting({ space })
+          : m.terminal_connecting()}
     </output>
   )
   return (
@@ -131,7 +139,7 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
           >
             <ArrowLeft />
           </Button>
-          <h1 className="ui-strong min-w-0 flex-1 truncate">{m.terminal()}</h1>
+          <h1 className="ui-strong min-w-0 flex-1 truncate">{space || m.terminal()}</h1>
           {standing}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -152,6 +160,7 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
               <DropdownMenuItem
                 variant="destructive"
                 className="pointer-coarse:min-h-11"
+                disabled={phase === "none"}
                 onClick={() => setEnding(true)}
               >
                 <Square />
@@ -180,6 +189,8 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
           why={why}
           shown={again}
           embed={embed}
+          starts={stopped ? space : ""}
+          open={() => after(c.open())}
           restart={() => after(c.restart())}
           take={() => after(c.follow(true))}
           back={back}
@@ -260,6 +271,8 @@ function Instead({
   why,
   shown,
   embed,
+  starts,
+  open,
   restart,
   take,
   back,
@@ -269,6 +282,9 @@ function Instead({
   /** Its last screen is there, and stays. */
   shown: boolean
   embed: boolean
+  /** The Space whose machine starts with a terminal. */
+  starts: string
+  open(): void
   restart(): void
   take(): void
   back: string
@@ -282,6 +298,13 @@ function Instead({
           words(why),
           <Button key="restart" className={tall} onClick={restart}>
             {m.terminal_restart()}
+          </Button>,
+        ]
+      case "none":
+        return [
+          starts ? m.terminal_starts({ space: starts }) : m.terminal_none(),
+          <Button key="open" className={tall} onClick={open}>
+            {m.terminal_new()}
           </Button>,
         ]
       case "in-use":
