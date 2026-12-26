@@ -14,6 +14,7 @@ import { Card, Line, lineOf, Page, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { GrantMode, type Space } from "@rpc/letterati/v1/spaces_pb"
+import { ConnectorsPart } from "@/space-connectors"
 import { LogPart } from "@/space-log"
 import { deleting, SettingsPart } from "@/space-settings"
 import { StatePart } from "@/space-state"
@@ -42,6 +43,7 @@ function One() {
           <StatePart space={space} agents={agents} />
           {agents && <HoldersPart space={space} agents={agents} />}
           {(space.machine || space.kibotos) && <MachinePart space={space} />}
+          <ConnectorsPart space={space} />
           <SettingsPart space={space} />
           {agents && <LogPart space={space} agents={agents} />}
         </div>

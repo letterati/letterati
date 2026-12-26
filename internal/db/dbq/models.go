@@ -110,6 +110,7 @@ type CodingTurn struct {
 	StartedAt     time.Time
 	EndedAt       *time.Time
 	AfterEventID  *int64
+	AskedByUser   bool
 }
 
 type Context struct {
@@ -386,14 +387,16 @@ type SkillState struct {
 }
 
 type Space struct {
-	ID         uuid.UUID
-	Name       string
-	Kind       string
-	Enabled    bool
-	Config     []byte
-	PrivateKey []byte
-	CreatedAt  time.Time
-	UsedAt     *time.Time
+	ID               uuid.UUID
+	Name             string
+	Kind             string
+	Enabled          bool
+	Config           []byte
+	PrivateKey       []byte
+	CreatedAt        time.Time
+	UsedAt           *time.Time
+	CodexConnectors  *string
+	ClaudeConnectors *string
 }
 
 type SpaceGrant struct {

@@ -14,9 +14,3 @@ UPDATE im_outgoing o SET platform_id = COALESCE(o.peer_id, a.peer_id) || ':' || 
 FROM im_accounts a
 WHERE a.id = o.account_id AND a.platform = 'telegram' AND o.platform_id <> '' AND COALESCE(o.peer_id, a.peer_id) IS NOT NULL;
 CREATE INDEX im_outgoing_platform ON im_outgoing (account_id, platform_id) WHERE platform_id <> '';
-
--- +goose Down
-DROP INDEX im_outgoing_platform;
-UPDATE im_outgoing SET platform_id = split_part(platform_id, ':', 2) WHERE platform_id LIKE '%:%';
-ALTER TABLE im_outgoing DROP COLUMN needs_id;
-ALTER TABLE im_outgoing DROP COLUMN reply_to;

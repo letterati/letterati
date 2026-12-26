@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/db/dbq"
 )
 
@@ -15,16 +16,15 @@ const (
 	// apart is how long after a sound there is no other: what comes close together
 	// is heard once.
 	apart = 10 * time.Second
-	// readingAlong is how long after they last did something the user is taken to
-	// look at the conversation before them. Later they may well wait for an answer
-	// with their eyes elsewhere.
-	readingAlong = time.Minute
+	// goesOn is how long after its last subagent ended a coding agent still counts as
+	// being at work: it begins another turn with what that reported.
+	goesOn = 3 * time.Second
 	// longestSleep is how long it sleeps at most, in case a ring got lost with the
 	// database.
 	longestSleep = 30 * time.Second
 )
 
-// Sound is the last one that was asked for.
+// Sound is the last one that was asked for a message.
 type Sound struct {
 	// Number is another one for each sound; 0 when there was none yet.
 	Number int64
@@ -42,16 +42,20 @@ func (s *Service) Sound() Sound {
 // Run listens for what is new for the user until ctx ends. What was there before
 // it began makes no sound any more.
 func (s *Service) Run(ctx context.Context) {
-	h := &heard{asked: map[uuid.UUID]bool{}}
+	h := &heard{}
 	for ctx.Err() == nil {
 		ring := s.Bell.Next()
 		if err := s.listen(ctx, h); err != nil && ctx.Err() == nil {
 			s.Log.Error("look for what is new for the user", "err", err)
 		}
+		sleep := longestSleep
+		if !h.again.IsZero() {
+			sleep = min(sleep, h.again.Sub(s.Clock.Now()))
+		}
 		select {
 		case <-ctx.Done():
 		case <-ring:
-		case <-s.Clock.After(longestSleep):
+		case <-s.Clock.After(sleep):
 		}
 	}
 }
@@ -62,6 +66,17 @@ type heard struct {
 	last  int64
 	// asked are the requests of coding agents that waited for the user.
 	asked map[uuid.UUID]bool
+	// coding is what is over of the coding agents.
+	coding map[uuid.UUID]over
+	// again is when to listen again at the latest; zero when there is no such time.
+	again time.Time
+}
+
+// over is the last turn of a coding agent that is known to be over, with all that
+// belongs to it, and the last thing the user said for which none could begin.
+type over struct {
+	turn    uuid.UUID
+	unbegun int64
 }
 
 func (s *Service) listen(ctx context.Context, h *heard) error {
@@ -74,38 +89,94 @@ func (s *Service) listen(ctx context.Context, h *heard) error {
 	if err != nil {
 		return fmt.Errorf("what waits for the user: %w", err)
 	}
-	var in []uuid.UUID
+	work, err := q.CodingWork(ctx)
+	if err != nil {
+		return fmt.Errorf("how it stands with the coding agents: %w", err)
+	}
+	var told int64
 	if h.began && last > h.last {
-		if in, err = q.SpokenToUser(ctx, dbq.SpokenToUserParams{After: h.last, Upto: last}); err != nil {
+		if told, err = q.CountToldUser(ctx, dbq.CountToldUserParams{After: h.last, Upto: last}); err != nil {
 			return fmt.Errorf("what was said to the user: %w", err)
 		}
 	}
-	asked := make(map[uuid.UUID]bool, len(waiting))
-	for _, r := range waiting {
-		if asked[r.ID] = true; h.began && !h.asked[r.ID] {
-			in = append(in, r.ConversationID)
-		}
+	now := heard{began: true, last: last, asked: make(map[uuid.UUID]bool, len(waiting)), coding: make(map[uuid.UUID]over, len(work))}
+	var done, needs bool
+	for _, id := range waiting {
+		now.asked[id] = true
+		needs = needs || h.began && !h.asked[id]
 	}
-	*h = heard{began: true, last: last, asked: asked}
-	for _, conversation := range in {
-		s.ring(conversation)
+	for _, c := range work {
+		was := h.coding[c.ID]
+		is := over{turn: c.TurnID, unbegun: max(was.unbegun, c.UnbegunEventID)}
+		until, rests := s.rests(c)
+		switch {
+		case !rests:
+			is.turn = was.turn
+			if !until.IsZero() && (now.again.IsZero() || until.Before(now.again)) {
+				now.again = until
+			}
+		case is.turn != was.turn && h.began && !c.Archived && c.AskedByUser:
+			d, n := outcome(c)
+			done, needs = done || d, needs || n
+		}
+		needs = needs || h.began && !c.Archived && is.unbegun > was.unbegun
+		now.coding[c.ID] = is
+	}
+	*h = now
+	if told > 0 {
+		s.ring()
+	}
+	if done || needs {
+		s.offer(needs)
 	}
 	return nil
 }
 
-// ring has one page make a sound for something in a conversation: the one the
-// user did something at last, of those that can. There is none when they are at
-// no page, or have that conversation before them.
-func (s *Service) ring(conversation uuid.UUID) {
+// rests says whether the last turn of a coding agent is over with all that belongs
+// to it. If that only takes a while longer, it says until when.
+func (s *Service) rests(c dbq.CodingWorkRow) (until time.Time, rests bool) {
+	switch {
+	case c.TurnState == string(driver.Running):
+		return time.Time{}, false
+	case c.TurnState == string(driver.Failed):
+		return time.Time{}, true
+	case c.AtWork:
+		return time.Time{}, false
+	}
+	if until = c.SubagentEndedAt.Add(goesOn); c.SubagentEndedAt.After(c.TurnEndedAt) && s.Clock.Now().Before(until) {
+		return until, false
+	}
+	return time.Time{}, true
+}
+
+// outcome is what the user is to hear of a turn that is over: that it is done, or
+// that it needs them. What they stopped themselves they know of, and a subagent that
+// failed is for the coding agent to deal with.
+func outcome(c dbq.CodingWorkRow) (done, needs bool) {
+	last := c.TurnState
+	if last == string(driver.Done) && c.SubagentEndedAt.After(c.TurnEndedAt) {
+		last = c.SubagentState
+	}
+	switch {
+	case last == string(driver.Stopped):
+		return false, false
+	case c.TurnState == string(driver.Failed), last == string(driver.Unanswered):
+		return false, true
+	}
+	return true, false
+}
+
+// ring has one page make the sound of a message: the one the user did something at
+// last, of those that can. There is none when they are at no page, or look at one:
+// they see there that something came, whichever conversation it shows.
+func (s *Service) ring() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now, there := s.Clock.Now(), s.present()
-	for _, p := range there {
-		if p.Reading == conversation && now.Sub(p.used) < readingAlong {
-			return
-		}
+	if slices.ContainsFunc(there, func(p page) bool { return p.Focused }) {
+		return
 	}
-	there = slices.DeleteFunc(there, func(p page) bool { return !p.Sounds })
+	there = slices.DeleteFunc(there, func(p page) bool { return !p.MessageSounds })
 	if len(there) == 0 || !s.sounded.IsZero() && now.Sub(s.sounded) < apart {
 		return
 	}

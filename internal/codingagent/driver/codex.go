@@ -44,7 +44,7 @@ func codexHello() []any {
 
 func (codex) Begin(o Open) (Session, Result) {
 	s := &codexSession{
-		base: begun(o), Directory: o.Directory, Instructions: o.Instructions, Tools: o.Tools,
+		base: begun(o), Directory: o.Directory, Instructions: o.Instructions, Tools: o.Tools, Connectors: o.Connectors,
 		Calls: map[string]codexCall{}, Background: map[string]open{}, Agents: map[string]codexAgent{},
 		Raw: map[string]codexWait{}, Cells: map[string]codexWait{},
 	}
@@ -77,6 +77,7 @@ type codexSession struct {
 
 	Directory, Instructions string
 	Tools                   *Tools
+	Connectors              Connectors
 	// Calls are the requests to it that it has not answered.
 	Calls map[string]codexCall
 	// Ready says that the thread is there.
@@ -169,15 +170,26 @@ func (s *codexSession) join() {
 	if s.Instructions != "" {
 		with["developerInstructions"] = s.Instructions
 	}
+	// This is added to the user's configuration for the thread and its subagents, and
+	// not written into it.
+	config := map[string]any{}
+	switch s.Connectors {
+	case ConnectorsOn:
+		config["features.apps"] = true
+	case ConnectorsOff:
+		config["features.apps"] = false
+	}
 	if s.Tools != nil {
-		// This is added to the user's configuration for the thread, and not
-		// written into it. Codex would show an MCP server's tools only to a
+		// Codex would show an MCP server's tools only to a
 		// model that searches for them, or in a script of its: left out of
 		// both, they are there from the start.
-		with["config"] = map[string]any{"mcp_servers": map[string]any{s.Tools.Name: map[string]any{
+		config["mcp_servers"] = map[string]any{s.Tools.Name: map[string]any{
 			"command": s.Tools.Command[0], "args": s.Tools.Command[1:],
 			"default_tools_approval_mode": "approve", "tool_timeout_sec": codexPatience, "omit_tools_from": []string{"code_mode", "deferred"},
-		}}}
+		}}
+	}
+	if len(config) > 0 {
+		with["config"] = config
 	}
 	if s.Name == "" {
 		with["experimentalRawEvents"] = true // only here can it be asked for

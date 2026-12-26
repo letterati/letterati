@@ -13,7 +13,8 @@ import (
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
 
-// Two pages are open, and one of them is told to make the sound.
+// Two pages are open, and one of them is told to make the sound. Of one for a coding
+// agent both are told, and one that asks gets it.
 func TestOnePageIsAskedForASound(t *testing.T) {
 	c := serve(t)
 	running, stop := context.WithCancel(context.Background())
@@ -42,7 +43,7 @@ func TestOnePageIsAskedForASound(t *testing.T) {
 	}
 	pages := map[string]*told{uuid.NewString(): {idle: 9_000}, uuid.NewString(): {idle: 3_000}}
 	for id, p := range pages {
-		if err := report(&letterativ1.ReportPageRequest{PageId: id, Number: 1, Visible: true, Uses: 1, IdleMs: p.idle, Sounds: true}); err != nil {
+		if err := report(&letterativ1.ReportPageRequest{PageId: id, Number: 1, Visible: true, Uses: 1, IdleMs: p.idle, MessageSounds: true}); err != nil {
 			t.Fatal(err)
 		}
 		var err error
@@ -50,7 +51,7 @@ func TestOnePageIsAskedForASound(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = p.stream.Close() })
-		if !p.stream.Receive() || p.stream.Msg().GetSound() {
+		if !p.stream.Receive() || p.stream.Msg().GetMessageSound() {
 			t.Fatalf("it begins with %v, %v", p.stream.Msg(), p.stream.Err())
 		}
 	}
@@ -83,7 +84,7 @@ func TestOnePageIsAskedForASound(t *testing.T) {
 			if !p.stream.Receive() {
 				t.Fatal(p.stream.Err())
 			}
-			if p.stream.Msg().GetSound() {
+			if p.stream.Msg().GetMessageSound() {
 				sounds++
 			}
 			for _, e := range p.stream.Msg().GetEvents() {
@@ -96,6 +97,35 @@ func TestOnePageIsAskedForASound(t *testing.T) {
 		}
 		if sounds != want {
 			t.Errorf("page %s, used %d ms ago, was asked %d times", id, p.idle, sounds)
+		}
+	}
+
+	room, coding := uuid.New(), uuid.New()
+	if _, err := c.pool.Exec(ctx, `WITH r AS (INSERT INTO conversations (id, topic, created_at) VALUES ($1, 'Paint', now())),
+			a AS (INSERT INTO coding_agents (id, vendor, space_name, directory, model, effort, permission, language, created_at) VALUES ($2, 'codex', 'Laptop', '/work', '', '', 'config', 'en', now())),
+			m AS (INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES (gen_random_uuid(), $1, $2, now()))
+		INSERT INTO coding_requests (id, coding_agent_id, body, asked_at) VALUES (gen_random_uuid(), $2, '{}', now())`, room, coding); err != nil {
+		t.Fatal(err)
+	}
+	c.ring.Ring()
+	var sound *letterativ1.CodingSound
+	for _, p := range pages {
+		for len(p.stream.Msg().GetCodingSounds()) == 0 {
+			if !p.stream.Receive() {
+				t.Fatal(p.stream.Err())
+			}
+		}
+		if sound = p.stream.Msg().GetCodingSounds()[0]; !sound.GetNeedsUser() {
+			t.Error("a request for approval sounds as if something was done")
+		}
+	}
+	// It is chosen from those that asked half a second after it was told of. Whichever of
+	// that and the question comes first, one page is all there is.
+	c.clock.Advance(500 * time.Millisecond)
+	for _, want := range []bool{true, false} {
+		res, err := api.ClaimCodingSound(ctx, connect.NewRequest(&letterativ1.ClaimCodingSoundRequest{Id: sound.GetId(), IdleMs: 3_000}))
+		if err != nil || res.Msg.GetGranted() != want {
+			t.Errorf("the page is to make the sound: %v, %v", res.Msg.GetGranted(), err)
 		}
 	}
 }

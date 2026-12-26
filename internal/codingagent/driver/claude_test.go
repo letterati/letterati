@@ -27,6 +27,19 @@ func TestClaudeReadsWhatItWasSent(t *testing.T) {
 	}
 }
 
+func TestClaudeConnectors(t *testing.T) {
+	for c, want := range map[driver.Connectors]string{
+		driver.ConnectorsOn:         `--settings '{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"true"}}'`,
+		driver.ConnectorsOff:        `--settings '{"disableClaudeAiConnectors":true}'`,
+		driver.ConnectorsConfigured: "",
+	} {
+		got := driver.Claude().Command(driver.Open{Directory: "/w", Connectors: c}, "'/e'")
+		if !strings.Contains(got, want) || strings.Contains(got, "--settings") != (want != "") {
+			t.Errorf("%s: %s", c, got)
+		}
+	}
+}
+
 func TestClaude(t *testing.T) {
 	for name, c := range map[string]struct {
 		told told
