@@ -307,6 +307,10 @@ func TestTroubleIsToldOnceOnThePlatform(t *testing.T) {
 	if got := m.carrier.Sent("Ada"); len(got) != 0 {
 		t.Errorf("told %+v", got)
 	}
+	noted := func(where string) int {
+		return m.count("SELECT count(*) FROM notices n LEFT JOIN im_outgoing o ON o.id = n.outgoing_id WHERE n.kind = 'unanswered' AND n.details->>'error' = 'limit' AND n.agent_id IS NOT NULL AND " + where)
+	}
+	m.until("the user can read of it", func() bool { return noted("n.count > 1 AND o.id IS NULL") == 1 })
 	m.mind("Ada", "home: Is anybody there?", say("Here I am."))
 	m.carrier.Write("Ada", incoming("1", "Is anybody there?"))
 	m.until("it is told", func() bool { m.clock.Advance(time.Minute); return len(m.carrier.Sent("Ada")) == 1 })
@@ -314,6 +318,9 @@ func TestTroubleIsToldOnceOnThePlatform(t *testing.T) {
 	m.until("three more tries", fails(n+3))
 	if got := m.carrier.Sent("Ada"); len(got) != 1 || !got[0].System || !strings.Contains(got[0].Text, "used up") {
 		t.Errorf("told %+v", got)
+	}
+	if noted("o.state = 'sent' AND n.platform_name = 'Carrier'") != 1 {
+		t.Error("nobody can read that it was told")
 	}
 	broken.Store(false)
 	m.until("she answers", func() bool { m.clock.Advance(time.Minute); return len(m.carrier.Sent("Ada")) == 2 })

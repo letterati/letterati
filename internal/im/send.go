@@ -15,6 +15,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
@@ -225,34 +226,44 @@ func filesKey(event int64) string { return fmt.Sprintf("event:%d:files", event) 
 // tell writes down something the core says, once for a key; to nobody in
 // particular for whoever is paired. It is no event, and no agent knows of it.
 func (s *Service) tell(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key string, to *string, what string) error {
+	_, err := s.say(ctx, q, r, key, to, what)
+	return err
+}
+
+// say is tell, and returns what is sent; nothing when that was written down before.
+func (s *Service) say(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key string, to *string, what string) (notices.Sent, error) {
 	a, err := q.AgentOnIM(ctx, r.AgentID)
 	if err != nil {
-		return err
+		return notices.Sent{}, err
 	}
-	_, err = q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: r.ID, Key: key, PeerID: to, Text: words(a.Language, what, a.Name), Now: s.Clock.Now()})
-	return err
+	id, err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: r.ID, Key: key, PeerID: to, Text: words(a.Language, what, a.Name), Now: s.Clock.Now()})
+	if err != nil || id == 0 {
+		return notices.Sent{}, err
+	}
+	return notices.Sent{ID: id, Platform: s.via(r).Name}, nil
 }
 
 // Trouble tells the user on the platform they spoke on that an agent cannot go
 // on: on the web that is shown, and there they would wait in vain. kind is one
-// of internal/llm's. It reports whether there was anybody to tell.
-func (s *Service) Trouble(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID, kind string) (bool, error) {
+// of internal/llm's. It returns what is sent for that; nothing when there was nobody to
+// tell.
+func (s *Service) Trouble(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID, kind string) (notices.Sent, error) {
 	q := dbq.New(tx)
 	from, err := q.UserSpokeFrom(ctx, member)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && from.Platform == "" {
-		return false, nil
+		return notices.Sent{}, nil
 	}
 	if err != nil {
-		return false, err
+		return notices.Sent{}, err
 	}
 	r, err := s.find(ctx, q, agent, from.Platform)
 	if errors.Is(err, ErrNone) || err == nil && r.PeerID == nil {
-		return false, nil
+		return notices.Sent{}, nil
 	}
 	if err != nil {
-		return false, err
+		return notices.Sent{}, err
 	}
-	return true, s.tell(ctx, q, r, "im:trouble:"+uuid.NewString(), nil, sayTrouble+kind)
+	return s.say(ctx, q, r, "im:trouble:"+uuid.NewString(), nil, sayTrouble+kind)
 }
 
 // send sends what waits for an account, one after another.

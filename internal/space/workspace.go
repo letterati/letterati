@@ -20,6 +20,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
@@ -452,6 +453,9 @@ func (m *Manager) roundWorkspace(ctx context.Context, id uuid.UUID, mc *machine,
 			wait = lastRetry
 		}
 		m.o.Log.Warn("stop the machine of a space", "space", id, "err", err)
+		if wait == lastRetry && (c.ID != "" || c.Request != "") { // else there never was one
+			m.mayCost(ctx, id, notices.Stopping, c.ID, err)
+		}
 		_ = clock.Sleep(ctx, m.o.Clock, wait)
 	}
 	a, err := m.bring(ctx, id, mc, c, false)
@@ -503,6 +507,7 @@ func (m *Manager) bring(ctx context.Context, id uuid.UUID, mc *machine, c worksp
 		runs := w.Status == kibotos.WorkspaceStatusAvailable
 		still := w.Status == kibotos.WorkspaceStatusStopped || w.Status == kibotos.WorkspaceStatusFailed
 		if still {
+			mc.overdue = ""
 			if err := m.allEnded(ctx, id); err != nil {
 				return nil, err
 			}
@@ -520,6 +525,9 @@ func (m *Manager) bring(ctx context.Context, id uuid.UUID, mc *machine, c worksp
 				if need, err = m.needed(ctx, id, mc); err != nil {
 					return nil, err
 				}
+			}
+			if mc.overdue = ""; runs && !need {
+				mc.overdue = w.ID
 			}
 		}
 		switch {
@@ -1053,8 +1061,8 @@ func (m *Manager) takeWorkspaceOf(ctx context.Context, space uuid.UUID) error {
 }
 
 // takeWorkspaces tries once for each machine that is to go, and says how many are
-// left.
-func (m *Manager) takeWorkspaces(ctx context.Context) (left int, err error) {
+// left. late says that it has been tried for a while.
+func (m *Manager) takeWorkspaces(ctx context.Context, late bool) (left int, err error) {
 	rows, err := dbq.New(m.o.Pool).ListLeavingWorkspaces(ctx)
 	if err != nil {
 		return 0, err
@@ -1066,6 +1074,9 @@ func (m *Manager) takeWorkspaces(ctx context.Context) (left int, err error) {
 		}
 		if e != nil && !errors.Is(e, errLeaving) {
 			err = errors.Join(err, fmt.Errorf("space %s: %w", l.SpaceID, e))
+			if late {
+				m.mayCost(ctx, l.SpaceID, notices.Deleting, l.WorkspaceID, e)
+			}
 		}
 	}
 	if left < len(rows) {
@@ -1074,10 +1085,27 @@ func (m *Manager) takeWorkspaces(ctx context.Context) (left int, err error) {
 	return left, err
 }
 
+// mayCost writes down for the user that a machine could not be stopped or deleted. What
+// is over within a minute is not worth that: it is tried again either way.
+func (m *Manager) mayCost(ctx context.Context, space uuid.UUID, what, workspace string, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	d := notices.Of(err)
+	if p, ok := errors.AsType[*Problem](err); ok {
+		if p.Kind == ProblemGone {
+			return // and so it costs nothing
+		}
+		d.Error = string(p.Kind)
+	}
+	d.What, d.Workspace = what, workspace
+	m.o.Notices.Post(ctx, notices.Notice{Kind: notices.Machine, Space: space, Details: d})
+}
+
 // runLeaving has Kibotos Cloud delete what deleted Spaces have left, until ctx ends.
 func (m *Manager) runLeaving(ctx context.Context) {
 	for wait := firstRetry; ctx.Err() == nil; {
-		left, err := m.takeWorkspaces(ctx)
+		left, err := m.takeWorkspaces(ctx, wait == lastRetry)
 		if err != nil && ctx.Err() == nil {
 			m.o.Log.Warn("delete what deleted spaces have left in kibotos cloud", "left", left, "err", err)
 		}

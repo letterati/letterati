@@ -26,6 +26,7 @@ import (
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/testpg"
@@ -101,7 +102,7 @@ func newWorld(t *testing.T) *world {
 	ring := &bell.Bell{}
 	pages := presence.New(presence.Options{Pool: w.pool, Clock: w.clock, Log: log, Bell: ring})
 	w.stored(log)
-	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: ring, Files: w.store, Speech: w.listens(log), Presence: pages, Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
+	w.Service = im.New(im.Options{Pool: w.pool, Vault: v, Clock: w.clock, Log: log, Bell: ring, Files: w.store, Speech: w.listens(log), Presence: pages, Notices: notices.New(w.pool, w.clock, log, ring), Adapters: map[string]im.Adapter{"carrier": w.carrier, "pigeon": w.pigeon}})
 	w.run()
 	t.Cleanup(func() { w.stop() })
 	return w
@@ -897,7 +898,8 @@ func TestTheAgentCannotGoOn(t *testing.T) {
 	trouble := func() (told bool) {
 		t.Helper()
 		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) (err error) {
-			told, err = w.Trouble(t.Context(), tx, w.ada, w.member[w.ada], "limit")
+			sent, err := w.Trouble(t.Context(), tx, w.ada, w.member[w.ada], "limit")
+			told = sent.ID != 0
 			return err
 		}))
 		w.Bell.Ring()
