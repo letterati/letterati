@@ -451,6 +451,39 @@ func spaceID(t *testing.T, c spacev1connect.DaemonServiceClient) string {
 
 // TestStopBeforeStart stops a command whose supervisor never came up: pid 0
 // must not be signalled, it would be the daemon's own group.
+// Whoever started a command may go away at once, and the next one follow its output
+// before there is any.
+func TestFollowBeforeThereIsOutput(t *testing.T) {
+	t.Parallel()
+	s := newSpace(t)
+	c, _ := s.start(0)
+	dir := filepath.Join(s.home, ".letterati/processes/a")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "."+name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(dir, "."+name), filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().Format(time.RFC3339Nano)
+	write("spec.json", fmt.Sprintf(`{"id":"a","command":"echo hello","created_at":%q}`, now))
+	// What its supervisor does, only later than usual.
+	time.AfterFunc(300*time.Millisecond, func() {
+		write("output", "hello\n")
+		write("exit.json", fmt.Sprintf(`{"reason":"exited","ended_at":%q}`, now))
+	})
+	out, p := follow(t, c, "a", 0)
+	wantState(t, p, exited)
+	if out != "hello\n" {
+		t.Errorf("it printed %q", out)
+	}
+}
+
 func TestStopBeforeStart(t *testing.T) {
 	t.Parallel()
 	s := newSpace(t)
