@@ -212,12 +212,16 @@ func TestAPrivateChatIsReadAndStopped(t *testing.T) {
 			t.Errorf("%d wake, and not %d", n, want)
 		}
 	}
+	w.sees("Ada", c.ID)
 	w.must(w.rooms.Stop(t.Context(), c.ID))
 	wake(0)
 	w.writes("Ada", "mira", "Mira", "Go on.")
 	wake(1)
+	w.must(w.rooms.Stop(t.Context(), c.ID))
+	wake(1) // she has not seen that yet
 
 	// So it does when the agent tells itself something there.
+	w.sees("Ada", c.ID)
 	w.must(w.rooms.Stop(t.Context(), c.ID))
 	wake(0)
 	var main, home uuid.UUID

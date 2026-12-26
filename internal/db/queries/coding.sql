@@ -3,12 +3,14 @@
 UPDATE coding_agents SET problem = NULL WHERE id = @id AND problem IS NOT NULL;
 
 -- name: StopCoding :one
--- Tells how many turns run. One without a process has nothing to stop.
+-- Tells how many turns run. One without a process has nothing to stop, nor has one
+-- whose process rests and was given nothing.
 WITH told AS (
-    UPDATE coding_agents SET stopping_at = COALESCE(stopping_at, @now::timestamptz), revision = nextval('coding_revision')
+    UPDATE coding_agents c SET stopping_at = COALESCE(stopping_at, @now::timestamptz), revision = nextval('coding_revision')
     WHERE id = @id AND process_id <> ''
+      AND (state ? 'given' OR EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = c.id AND t.state = 'running'))
 )
-SELECT count(*) FROM coding_turns WHERE coding_agent_id = @id AND state = 'running';
+SELECT count(*) FROM coding_turns r WHERE r.coding_agent_id = @id AND r.state = 'running';
 
 -- name: WithdrawRequests :exec
 -- Whoever calls this holds the row in coding_agents. In a list, a request is a

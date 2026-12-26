@@ -527,7 +527,7 @@ func Part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, ended events.Ended, n
 			err = p.part(ctx, tx, p.of(agent), now)
 		} else {
 			ended.Archived = append(ended.Archived, p.Topic)
-			if _, err = p.quiet(ctx, tx, now); err == nil {
+			if _, err = p.quiet(ctx, tx, true, now); err == nil {
 				err = q.SetArchived(ctx, dbq.SetArchivedParams{ID: p.ID, Now: now})
 			}
 		}

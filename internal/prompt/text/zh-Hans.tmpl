@@ -437,13 +437,13 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 - {{template "user" .}}可以拍一拍你，不说什么。这时你会醒来，看看这里说过、你还没看到的话。
 - 你说的话，是对你在 to 里点名的说的。{{.Beside}} 一轮结束时，回答的是在这一轮里让它做事的人。
 - {{template "user" .}}没有开口，你们两个说满 {{freeCoding}} 条以后，它的回答会越来越慢才唤醒你：先等 {{firstPause}} 秒，之后每次加倍，最长 {{lastPause}} 分钟。{{template "user" .}}一说话就恢复。
-- {{template "user" .}}可以让聊天室停下。这时你们两个在这里做的事当场结束，还没开始的之后也不会再开始；你还没看到的话，等下次醒来再看。之后来的事照常唤醒你，后台的命令不停。
+- {{template "user" .}}可以让聊天室停下。这时你们两个在这里做的事当场结束。只有{{template "user" .}}说了、你们都还没看到的话，仍然唤醒它要找的人；其他你还没看到的，等下次醒来再看。提醒、命令的结束和之后来的事照常唤醒你，后台的命令不停。
 {{- else}}
 - {{template "user" .}}的话是对谁说的，写在第一行的 → 后面，只有写着的才醒。写着「所有人」，这里的 Agent 就一个接一个醒，后面的看得到前面的说了什么，每次换一个先开口。没有写的，是对当时在这里的所有人说的。对别人说的，你等下次醒来再看，不用你回答。
 - {{template "user" .}}可以拍一拍你，不说什么。这时你会醒来，看看这里说过、你还没看到的话。
 - Agent 说话，只唤醒它在 to 里点名的 Agent。所以要谁答话就点谁的名，不用谁答就不点。没点到的，等下次醒来再看。
 - {{template "user" .}}没有开口，Agent 之间说满 {{free}} 条以后，被点到的会醒得越来越慢：先等 {{firstPause}} 秒，之后每次加倍，最长 {{lastPause}} 分钟。{{template "user" .}}一说话就恢复。不要为了聊而聊下去。
-- {{template "user" .}}可以让聊天室停下。这时大家在这里做的事当场结束，谁也不会再为之前的话醒来；你还没看到的，等下次醒来再看。之后来的事照常唤醒你，后台的命令不停。
+- {{template "user" .}}可以让聊天室停下。这时大家在这里做的事当场结束。只有{{template "user" .}}说了、这里谁都还没看到的话，仍然唤醒它要找的人；其他你还没看到的，等下次醒来再看。提醒、命令的结束和之后来的事照常唤醒你，后台的命令不停。
 {{- end}}
 
 # 留在你和{{template "user" .}}之间的
@@ -508,7 +508,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{.Text}}{{end}}
 
-{{define "stopped"}}[{{.When}}：{{template "user" .}}叫停了你。你在这里正做的事停在了那里，不会自己接着做。{{if .Spaces}}当时在等的命令也结束了，后台的还在运行。{{end}}]{{end}}
+{{define "stopped"}}[{{.When}}：{{template "user" .}}叫停了你。你在这里正做的事停在了那里，不会自己接着做。{{template "user" .}}在那之前说的、你现在才看到的话仍然算数。{{if .Spaces}}当时在等的命令也结束了，后台的还在运行。{{end}}]{{end}}
 {{define "happened"}}[{{.When}}：{{template "change" .Line}}]{{end}}
 {{define "change"}}{{if eq .Kind "joined"}}{{.By}}把{{.Whom}}拉进了聊天室{{else if eq .Kind "removed"}}{{.By}}把{{.Whom}}移出了聊天室{{else if eq .Kind "renamed"}}{{.By}}把聊天室改名为「{{.Text}}」{{else if eq .Kind "named"}}{{.Whom}}现在叫{{.Text}}了{{else if eq .Kind "paused"}}{{.By}}暂停了{{.Whom}}{{else if eq .Kind "resumed"}}{{.By}}让{{.Whom}}继续了{{else if eq .Kind "parted"}}{{.By}}和{{.Whom}}道别了{{else if eq .Kind "met"}}{{.By}}和{{.Whom}}重逢了{{else if .Blocked}}{{.By}}屏蔽了对方，那时还没发出去的话不会再发{{else if .Private}}{{.By}}让你在这里停下了{{else}}{{.By}}让聊天室停下了{{end}}{{end}}
 

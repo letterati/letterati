@@ -54,9 +54,24 @@ UPDATE deliveries SET wakes = false
 WHERE member_id = @member_id AND state = 'pending' AND wakes AND (sqlc.narg(event_ids)::bigint[] IS NULL OR event_id = ANY(sqlc.narg(event_ids)::bigint[]));
 
 -- name: ShelveDeliveriesIn :execrows
--- The same for everybody in a conversation.
-UPDATE deliveries d SET wakes = false FROM members m
-WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND d.state = 'pending' AND d.wakes;
+-- The same for everybody in a conversation. Unless it is everything, three things
+-- stay a reason to wake: a reminder, the end of a command, and what the user or
+-- somebody from outside said while nobody there has seen it. A coding agent has seen
+-- what its process was given, though that has not said so yet.
+UPDATE deliveries d SET wakes = false FROM members m, events e
+WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND e.id = d.event_id AND d.state = 'pending' AND d.wakes
+  AND (@everything::boolean OR e.kind NOT IN ('reminder', 'command') AND NOT (
+    e.kind IN ('letter', 'message', 'nudge')
+    AND EXISTS (SELECT FROM members a JOIN persons p ON p.id = a.person_id WHERE a.id = e.author_id AND p.kind IN ('user', 'external'))
+    AND NOT EXISTS (SELECT FROM deliveries o WHERE o.event_id = e.id AND o.state IN ('seen', 'handled'))
+    AND NOT EXISTS (SELECT FROM deliveries o JOIN members t ON t.id = o.member_id JOIN coding_agents c ON c.id = t.coding_agent_id
+        WHERE o.event_id = e.id AND c.process_id <> '' AND c.state->'given' ? split_part(e.request_id, ':', 2))));
+
+-- name: HandleSeenIn :execrows
+-- What the agents in a conversation were at is over.
+UPDATE deliveries d SET state = 'handled' FROM members m
+WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND m.person_id IS NOT NULL AND d.state = 'seen'
+  AND EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id);
 
 -- name: LeaveUnheard :exec
 -- What an agent has not seen by the time that it parts from the user is not handed

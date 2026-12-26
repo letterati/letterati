@@ -136,6 +136,10 @@ func TestAPageHasRooms(t *testing.T) {
 	see("who is out", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
 		return len(all) == 1 && all[0].GetRemoved() == bea && len(rooms[0].GetMembers()) == 1
 	})
+	// Somebody is at work on what was said.
+	if _, err := c.pool.Exec(ctx, "UPDATE deliveries d SET state = 'seen' FROM members m WHERE m.id = d.member_id AND m.conversation_id = $1", id); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := places.Stop(ctx, connect.NewRequest(&letterativ1.StopRequest{RoomId: id})); err != nil {
 		t.Fatal(err)
 	}

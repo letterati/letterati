@@ -23,10 +23,13 @@ const background = 30
 func isFor(m dbq.CodingInboxRow) bool { return m.Wakes }
 
 // inputID is what a message is called as an input: what the page called it that
-// the user wrote it on, which no other has, or else a name of its own.
+// the user wrote it on or nudged on, which no other has, or else a name of its own.
+// A stop finds by this what a process was given (ShelveDeliveriesIn).
 func (w *worker) inputID(m dbq.CodingInboxRow) string {
-	if id, ok := strings.CutPrefix(m.Event.RequestID, rooms.UserRequest); ok {
-		return id
+	for _, by := range []string{rooms.UserRequest, rooms.NudgeRequest} {
+		if id, ok := strings.CutPrefix(m.Event.RequestID, by); ok {
+			return id
+		}
 	}
 	return uuid.NewSHA1(w.id, []byte("heard:"+m.Event.RequestID)).String()
 }

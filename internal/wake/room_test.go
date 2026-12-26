@@ -342,6 +342,7 @@ func TestStoppingWhileOneThinks(t *testing.T) {
 		return nil
 	}
 	h.mind("Ada", "room: Go on.", sayTo("Gladly."))
+	h.mind("Bea", "room: The light one.", sayTo("Sky, then."))
 	room := h.open("Hello.", "Ada", "Bea")
 	h.passed()
 	h.asks(room, "Which colour?")
@@ -367,7 +368,13 @@ func TestStoppingWhileOneThinks(t *testing.T) {
 	}
 	h.tells(room, "Go on.", "Ada")
 	h.passed()
-	if got := h.talk(room); got != "Kim: Hello.|Kim: Which colour?|Kim stopped|Kim: Go on.|Ada: Gladly." {
+	// What is said just before a stop is not taken back by it.
+	h.tells(room, "The light one.", "Bea")
+	if err := h.rooms.Stop(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	h.passed()
+	if got := h.talk(room); got != "Kim: Hello.|Kim: Which colour?|Kim stopped|Kim: Go on.|Ada: Gladly.|Kim: The light one.|Bea: Sky, then." {
 		t.Errorf("they said %s", got)
 	}
 	if asked := h.asked("Ada"); !strings.Contains(all(asked[len(asked)-1]), "Kim stopped the room]") {
@@ -413,7 +420,8 @@ func TestNoCallRunsAfterAStop(t *testing.T) {
 }
 
 // In its main conversation an agent is stopped alone, and goes on in its rooms. What
-// it had not seen waits for whatever wakes it next, and then it knows of the stop.
+// the user said that it had not seen yet wakes it right after, and then it knows of
+// the stop.
 func TestStoppingAtHome(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
 	home := h.home("Ada").Conversation
@@ -427,6 +435,7 @@ func TestStoppingAtHome(t *testing.T) {
 		return nil
 	}
 	h.mind("Ada", "home: Which colour?", say("Blue."))
+	h.mind("Ada", "home: Quickly.", say("At once."))
 	h.mind("Ada", "room: Which tree?", sayTo("An oak."))
 	h.tells(home, "Which colour?")
 	h.until("Ada thinks", func() bool {
@@ -448,14 +457,10 @@ func TestStoppingAtHome(t *testing.T) {
 	if got := h.talk(room); got != "Kim: Which tree?|Ada: An oak." {
 		t.Errorf("in the room %s", got)
 	}
-	h.mind("Ada", "home: Go on.", say("Gladly."))
-	h.tells(home, "Go on.")
-	h.passed()
-	if got := h.talk(home); !strings.HasSuffix(got, "Kim: Which colour?|Kim: Quickly.|Kim stopped|Kim: Go on.|Ada: Gladly.") {
+	if got := h.talk(home); !strings.HasSuffix(got, "Kim: Which colour?|Kim: Quickly.|Kim stopped|Ada: At once.") {
 		t.Errorf("at home %s", got)
 	}
-	asked := h.asked("Ada")
-	if got := all(asked[len(asked)-1]); !strings.Contains(got, "Kim stopped you.") || !strings.Contains(got, "Quickly.") {
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "Kim stopped you.") || !strings.Contains(got, "you see only now still holds.") {
 		t.Errorf("Ada sees %s", tail(got))
 	}
 }
@@ -880,8 +885,10 @@ func TestMuchHasPiledUp(t *testing.T) {
 			h.passed()
 			n := len(h.asked("Bea"))
 			h.tells(room, "For Bea.", "Bea")
-			if err := h.rooms.Stop(t.Context(), room); err != nil {
-				t.Fatal(err)
+			for _, sql := range []string{"UPDATE deliveries SET wakes = false", "DELETE FROM wakes"} { // as a stop does
+				if _, err := h.pool.Exec(t.Context(), sql); err != nil {
+					t.Fatal(err)
+				}
 			}
 			h.passed()
 			for i := range c.said {

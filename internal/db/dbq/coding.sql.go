@@ -1242,10 +1242,11 @@ func (q *Queries) StepsUnderWay(ctx context.Context, turns []uuid.UUID) ([]Steps
 
 const stopCoding = `-- name: StopCoding :one
 WITH told AS (
-    UPDATE coding_agents SET stopping_at = COALESCE(stopping_at, $2::timestamptz), revision = nextval('coding_revision')
+    UPDATE coding_agents c SET stopping_at = COALESCE(stopping_at, $2::timestamptz), revision = nextval('coding_revision')
     WHERE id = $1 AND process_id <> ''
+      AND (state ? 'given' OR EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = c.id AND t.state = 'running'))
 )
-SELECT count(*) FROM coding_turns WHERE coding_agent_id = $1 AND state = 'running'
+SELECT count(*) FROM coding_turns r WHERE r.coding_agent_id = $1 AND r.state = 'running'
 `
 
 type StopCodingParams struct {
@@ -1253,7 +1254,8 @@ type StopCodingParams struct {
 	Now time.Time
 }
 
-// Tells how many turns run. One without a process has nothing to stop.
+// Tells how many turns run. One without a process has nothing to stop, nor has one
+// whose process rests and was given nothing.
 func (q *Queries) StopCoding(ctx context.Context, arg StopCodingParams) (int64, error) {
 	row := q.db.QueryRow(ctx, stopCoding, arg.ID, arg.Now)
 	var count int64

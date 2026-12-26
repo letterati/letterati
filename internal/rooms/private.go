@@ -446,7 +446,7 @@ func (s *Store) SetAccess(ctx context.Context, chat uuid.UUID, access string) er
 			return err
 		}
 		if access == Blocked {
-			if _, err := p.quiet(ctx, tx, now); err != nil {
+			if _, err := p.quiet(ctx, tx, true, now); err != nil {
 				return err
 			}
 			if err := p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: true, Blocked: true}, p.user(), uuid.Nil, now); err != nil {

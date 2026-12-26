@@ -32,6 +32,9 @@ func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store { return &Store
 // UserRequest is the request id of what the user said, before the page's own.
 const UserRequest = "user:"
 
+// NudgeRequest is the same of a nudge.
+const NudgeRequest = "nudge:"
+
 // late is how old something said elsewhere has to be for its own time to count.
 // Before that it is said now: other clocks are not this one, and some only know
 // seconds.
@@ -415,7 +418,7 @@ func (p place) here(who uuid.UUID) *dbq.MembersOfRow {
 // something was in its way.
 func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) error {
 	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
-		q, request := dbq.New(tx), "nudge:"+id.String()
+		q, request := dbq.New(tx), NudgeRequest+id.String()
 		if known, err := q.HasEvent(ctx, request); err != nil || known {
 			return err
 		}
@@ -469,59 +472,60 @@ func (s *Store) Rename(ctx context.Context, room uuid.UUID, topic string) error 
 }
 
 // Stop ends whatever goes on just now in a conversation: a room, a private chat or a
-// main one. What those there have not seen yet they see with whatever wakes them
-// next, and that is all that comes afterwards. Where nothing goes on, nothing is
-// stopped and nobody is told. ErrNobody means that it is a main conversation whose
+// main one. What the user has said and nobody there has seen yet still wakes whom it
+// is for, as do reminders and the ends of commands. All else that they have not seen
+// they see with whatever wakes them next. Where nothing goes on, nothing is stopped
+// and nobody is told. ErrNobody means that it is a main conversation whose
 // agent wakes for nothing else than to say goodbye, or not at all.
 func (s *Store) Stop(ctx context.Context, conversation uuid.UUID) error {
 	return s.within(ctx, conversation, func(tx pgx.Tx, p place, now time.Time) error {
 		if p.main && slices.ContainsFunc(p.others(), func(m *dbq.MembersOfRow) bool { return away(*m) }) {
 			return ErrNobody
 		}
-		if n, err := p.quiet(ctx, tx, now); err != nil || n == 0 {
+		if n, err := p.quiet(ctx, tx, false, now); err != nil || n == 0 {
 			return err
 		}
 		return p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: p.private}, p.user(), uuid.Nil, now)
 	})
 }
 
-// quiet stops everybody in a conversation, and returns 0 when nobody was to wake
-// there, nor had anything under way. Those that are awake were: a wake is written
-// down until it is over.
-func (p place) quiet(ctx context.Context, tx pgx.Tx, now time.Time) (int64, error) {
+// quiet stops everybody in a conversation, and returns 0 when nobody had anything
+// under way, nor was to wake for what does not wake them any more. With everything
+// that is all there is, and otherwise as Stop says.
+func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, now time.Time) (int64, error) {
 	q := dbq.New(tx)
-	if err := q.ClearProblemsOf(ctx, p.ID); err != nil {
-		return 0, err
-	}
-	going, err := q.DropWakesOf(ctx, p.ID)
-	if err != nil {
-		return 0, err
-	}
-	if c := p.coding(); c != nil {
+	var going int64
+	c := p.coding()
+	if c != nil {
 		// Its host ends what it does (internal/codingagent). What it asked is
 		// not asked any more from here on. A process that is about to start is
-		// waited for, or is told not to.
+		// waited for, or is told not to. The host holds the row whenever it takes
+		// something that was said, so this comes before that.
 		if err := q.LockCodingAgent(ctx, c.Who); err != nil {
 			return 0, err
 		}
-		n, err := q.StopCoding(ctx, dbq.StopCodingParams{ID: c.Who, Now: now})
-		if err != nil {
+	}
+	unseen, err := q.ShelveDeliveriesIn(ctx, dbq.ShelveDeliveriesInParams{ConversationID: p.ID, Everything: everything})
+	if err != nil {
+		return 0, err
+	}
+	if c != nil {
+		if going, err = q.StopCoding(ctx, dbq.StopCodingParams{ID: c.Who, Now: now}); err != nil {
 			return 0, fmt.Errorf("stop coding agent %s: %w", c.Who, err)
 		}
 		if err := q.WithdrawRequests(ctx, dbq.WithdrawRequestsParams{CodingAgentID: c.Who, Now: now}); err != nil {
 			return 0, err
 		}
-		going += n
 	}
-	// What they were still to hear does not make them begin again: they see it with
-	// the next thing that is for them. A coding agent's host holds its row whenever it
-	// takes something of that, so this comes last.
-	unseen, err := q.ShelveDeliveriesIn(ctx, p.ID)
+	seen, err := q.HandleSeenIn(ctx, p.ID)
 	if err != nil {
 		return 0, err
 	}
-	going += unseen
-	return going, nil
+	dropped, err := q.DropWakesOf(ctx, p.ID)
+	if err != nil {
+		return 0, err
+	}
+	return going + unseen + seen + dropped, q.ClearProblemsOf(ctx, p.ID)
 }
 
 // Archive stops a room and takes it off the list. It is said that it was
@@ -531,7 +535,7 @@ func (s *Store) Archive(ctx context.Context, room uuid.UUID) error {
 		if p.ArchivedAt != nil {
 			return nil
 		}
-		n, err := p.quiet(ctx, tx, now)
+		n, err := p.quiet(ctx, tx, true, now)
 		if err != nil {
 			return err
 		}

@@ -145,7 +145,7 @@ Pi never asks by itself, so Letterati asks for it: before each command, each cha
 
 ## Pausing and saying goodbye
 
-To end only what an agent is doing just now, press Stop in the line over the box you write in. That stops it in this conversation alone, and a room with everybody in it. Commands that run in the background go on, and whatever comes next wakes it as usual.
+To end only what an agent is doing just now, press Stop in the line over the box you write in. That stops it in this conversation alone, and a room with everybody in it. What you have said and nobody there has read yet is not taken back: it is taken up right after. Commands that run in the background go on, and whatever comes next wakes it as usual.
 
 Pausing and saying goodbye are at the end of an agent’s page, and neither deletes anything.
 

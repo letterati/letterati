@@ -52,9 +52,11 @@ func (q *Queries) AllPlacesOf(ctx context.Context, personID uuid.UUID) ([]AllPla
 }
 
 const clearProblemsOf = `-- name: ClearProblemsOf :exec
-UPDATE members SET problem = NULL WHERE conversation_id = $1 AND problem IS NOT NULL
+UPDATE members m SET problem = NULL
+WHERE conversation_id = $1 AND problem IS NOT NULL AND NOT EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id)
 `
 
+// Whoever still wakes there is still to try again.
 func (q *Queries) ClearProblemsOf(ctx context.Context, conversationID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, clearProblemsOf, conversationID)
 	return err
@@ -130,10 +132,13 @@ func (q *Queries) CountUnnamed(ctx context.Context, arg CountUnnamedParams) (int
 }
 
 const dropWakesOf = `-- name: DropWakesOf :execrows
-DELETE FROM wakes w USING members m WHERE m.id = w.member_id AND m.conversation_id = $1
+DELETE FROM wakes w USING members m
+WHERE m.id = w.member_id AND m.conversation_id = $1
+  AND NOT EXISTS (SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes)
 `
 
-// Nobody wakes in a conversation any more, nor tries again.
+// Nobody wakes in a conversation any more, nor tries again, but for what is still a
+// reason to.
 func (q *Queries) DropWakesOf(ctx context.Context, conversationID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, dropWakesOf, conversationID)
 	if err != nil {
