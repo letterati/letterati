@@ -11,7 +11,10 @@ export async function administer(page: Page, name: string) {
 }
 
 /** The list of models for a use, on the page of all or on an agent's. */
-export function modelsFor(page: Page, use: "Conversations" | "Web search" | "Voice to text") {
+export function modelsFor(
+  page: Page,
+  use: "Conversations" | "Private chats with others" | "Web search" | "Voice to text",
+) {
   const list = page.getByRole("region", { name: use, exact: true })
   const adder = list.getByRole("combobox", { name: "Add a model" })
   const rows = list.getByRole("listitem")

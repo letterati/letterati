@@ -635,17 +635,15 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 			}
 		}
 		now := w.r.Clock.Now()
-		if w.agent.Private { // that it is awake at all, the user learns from what it says to them
-			_, err = dbq.New(tx).ClearProblem(w.ctx, w.agent.Member)
-			return err
-		}
-		woke, err := dbq.New(tx).SetAwake(w.ctx, dbq.SetAwakeParams{PersonID: w.agent.ID, Now: &now})
-		if err != nil {
-			return err
-		}
-		if woke > 0 {
-			if err := reminders.Preset(w.ctx, tx, w.agent.ID, w.agent.Member, now, now); err != nil {
+		if !w.agent.Private { // that it is awake at all, the user learns from what it says to them
+			woke, err := dbq.New(tx).SetAwake(w.ctx, dbq.SetAwakeParams{PersonID: w.agent.ID, Now: &now})
+			if err != nil {
 				return err
+			}
+			if woke > 0 {
+				if err := reminders.Preset(w.ctx, tx, w.agent.ID, w.agent.Member, now, now); err != nil {
+					return err
+				}
 			}
 		}
 		if err := w.tellReplaced(tx, seq); err != nil {

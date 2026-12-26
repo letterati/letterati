@@ -101,8 +101,8 @@ type world struct {
 	// for what the runner itself knows.
 	behind  []llm.Target
 	outages *models.Outages
-	// outside is asked in private chats, if there is one, and target otherwise.
-	outside llm.Target
+	// outside are asked in private chats, if there are any, and target otherwise.
+	outside []llm.Target
 	// searchers are the models that search the web, if there are any.
 	searchers []llm.Target
 	// others are what the model does as the agents that have a target of
@@ -189,8 +189,8 @@ func (w *world) run() {
 		Line: func(ctx context.Context, agent uuid.UUID, usage string) ([]llm.Target, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			if usage == models.Outside && w.outside.Provider != "" {
-				return []llm.Target{w.outside}, nil
+			if usage == models.Outside && len(w.outside) > 0 {
+				return w.outside, nil
 			}
 			list, err := w.agents.List(ctx)
 			for _, a := range list {
