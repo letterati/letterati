@@ -529,7 +529,11 @@ type IMAccount struct {
 	Detail string `protobuf:"bytes,5,opt,name=detail,proto3" json:"detail,omitempty"`
 	// Since when they are paired. Another one means that it was done anew, be it
 	// with the same person.
-	PairedAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=paired_at,json=pairedAt,proto3" json:"paired_at,omitempty"`
+	PairedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=paired_at,json=pairedAt,proto3" json:"paired_at,omitempty"`
+	// Whether the platform has not taken the agent's name for it, or not yet, and what
+	// it said about that.
+	Misnamed      bool   `protobuf:"varint,7,opt,name=misnamed,proto3" json:"misnamed,omitempty"`
+	NameDetail    string `protobuf:"bytes,8,opt,name=name_detail,json=nameDetail,proto3" json:"name_detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -604,6 +608,20 @@ func (x *IMAccount) GetPairedAt() *timestamppb.Timestamp {
 		return x.PairedAt
 	}
 	return nil
+}
+
+func (x *IMAccount) GetMisnamed() bool {
+	if x != nil {
+		return x.Misnamed
+	}
+	return false
+}
+
+func (x *IMAccount) GetNameDetail() string {
+	if x != nil {
+		return x.NameDetail
+	}
+	return ""
 }
 
 type IMPerson struct {
@@ -1433,14 +1451,17 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\rSTATE_WAITING\x10\x01\x12\x11\n" +
 	"\rSTATE_EXPIRED\x10\x02\x12\x12\n" +
 	"\x0eSTATE_DECLINED\x10\x03\x12\x10\n" +
-	"\fSTATE_FAILED\x10\x04\"\xe7\x01\n" +
+	"\fSTATE_FAILED\x10\x04\"\xa4\x02\n" +
 	"\tIMAccount\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\x12*\n" +
 	"\x04peer\x18\x03 \x01(\v2\x16.letterati.v1.IMPersonR\x04peer\x121\n" +
 	"\aproblem\x18\x04 \x01(\x0e2\x17.letterati.v1.IMProblemR\aproblem\x12\x16\n" +
 	"\x06detail\x18\x05 \x01(\tR\x06detail\x127\n" +
-	"\tpaired_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bpairedAt\"6\n" +
+	"\tpaired_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bpairedAt\x12\x1a\n" +
+	"\bmisnamed\x18\a \x01(\bR\bmisnamed\x12\x1f\n" +
+	"\vname_detail\x18\b \x01(\tR\n" +
+	"nameDetail\"6\n" +
 	"\bIMPerson\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\"\xa8\x01\n" +

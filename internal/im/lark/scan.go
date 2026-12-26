@@ -51,8 +51,8 @@ const (
 )
 
 // wants is what an app is made with: it may send as itself, upload files for that,
-// hear what is written to it alone, and read that again, with its files. Nothing
-// of what Lark gives such an app otherwise.
+// hear what is written to it alone, and read that again, with its files, and it may
+// change its own name (rename.go). Nothing of what Lark gives such an app otherwise.
 //
 // Lark's documents also name im:resource:upload for uploading, which allows less.
 // But no app can be given it: it is not among the permissions one can choose from,
@@ -60,7 +60,7 @@ const (
 // not know.
 var wants = map[string]any{
 	"preset": false,
-	"scopes": map[string]any{"tenant": []string{"im:message:send_as_bot", "im:resource", "im:message.p2p_msg:readonly", "im:message:readonly"}},
+	"scopes": map[string]any{"tenant": []string{"im:message:send_as_bot", "im:resource", "im:message.p2p_msg:readonly", "im:message:readonly", "application:application:patch"}},
 	"events": map[string]any{"items": map[string]any{"tenant": []string{"im.message.receive_v1"}}},
 }
 

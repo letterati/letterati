@@ -5,7 +5,16 @@ import { Command } from "@/command"
 import { span, useLeft } from "@/elapsed"
 import { api, called, refusal, useAct } from "@/lib/im"
 import { when } from "@/lib/when"
-import { Disconnect, Entry, type Of, Outside, State, Stuck, type Troubles } from "@/messaging-parts"
+import {
+  Disconnect,
+  Entry,
+  Misnamed,
+  type Of,
+  Outside,
+  State,
+  Stuck,
+  type Troubles,
+} from "@/messaging-parts"
 import { Actions, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import {
@@ -74,6 +83,7 @@ function Connected({ agent, platform, account }: Of & { account: IMAccount }) {
         }
       >
         <Stuck of={account} troubles={troubles} />
+        <Misnamed agent={agent} platform={platform} of={account} />
         {open === "token" && <Token agent={agent} platform={platform} close={close} />}
         {open === "disconnect" && (
           <Disconnect agent={agent} platform={platform} close={close}>

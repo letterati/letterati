@@ -159,6 +159,36 @@ func TestATalkOnAPlatform(t *testing.T) {
 	}
 }
 
+// Several messages of one call arrive one by one and in their order, on the web and on
+// the platform, and are said again only as a whole.
+func TestSeveralMessagesAtOnce(t *testing.T) {
+	m := newMessaging(t, "Ada")
+	m.connect("Ada", "carrier", &there)
+	several := func(texts ...string) llm.ToolCall { return call("say", map[string]any{"text": texts}) }
+	m.mind("Ada", "home: Tell me.", several("One.", " ", "Two\nlines.", "Three."), several("One.", "Two\nlines.", "Three."), several("Three.", "Four."), several(" "))
+	m.carrier.Write("Ada", incoming("1", "Tell me."))
+	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM wakes") == 1 })
+	m.passed()
+	m.until("all is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
+	if got := sent(m.carrier.Sent("Ada")); got != "One.|Two\nlines.|Three.|Three.|Four." {
+		t.Errorf("sent %q", got)
+	}
+	if got := m.talk(m.home("Ada").Conversation); got != "Kim: Tell me.|Ada: One.|Ada: Two\nlines.|Ada: Three.|Ada: Three.|Ada: Four." {
+		t.Errorf("on the web %q", got)
+	}
+	var results []string
+	for _, one := range latest(m.asked("Ada")).Messages {
+		if one.Result != nil {
+			results = append(results, one.Result.Text)
+		}
+	}
+	for i, want := range []string{"Said.", "Not said again", "Said.", "Nothing was said: text is empty"} {
+		if i >= len(results) || !strings.HasPrefix(results[i], want) {
+			t.Fatalf("told %q", results)
+		}
+	}
+}
+
 // Files get to a platform and from it. Of one that it does not take the user
 // learns there that it is on the web, and the agent that this is all.
 func TestFilesOnAPlatform(t *testing.T) {

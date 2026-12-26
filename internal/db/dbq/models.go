@@ -192,6 +192,7 @@ type ImAccount struct {
 	PairedAt      *time.Time
 	SpokeAt       *time.Time
 	ConnectedAt   time.Time
+	NameProblem   *string
 }
 
 type ImLink struct {

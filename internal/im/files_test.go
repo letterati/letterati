@@ -283,6 +283,36 @@ func TestAVoiceMessageIsWhatTheUserSays(t *testing.T) {
 	}
 }
 
+// Whose voice it is does not matter: one that was forwarded is turned into words as
+// well. Whether one of the two said it first is told by the account, not by a name.
+func TestForwardedMessages(t *testing.T) {
+	w := newWorld(t)
+	w.connect(w.ada, "pigeon", "p1", &kim)
+	forward := func(m im.Incoming, o im.Origin) im.Incoming {
+		m.Forwarded = &o
+		return m
+	}
+	w.pigeon.Write("p1", forward(voice(""), im.Origin{Account: "lee", Kind: events.OriginPerson, Name: "Lee"}), forward(with("", imtest.File("song.ogg", spoken)), im.Origin{Name: "Kim"}),
+		forward(from(kim, "My own."), im.Origin{Account: "kim", Name: "Kim"}), forward(from(kim, "Hers."), im.Origin{Account: "p1", Name: "p1’s"}), forward(from(kim, "Whose?"), im.Origin{}), from(kim, "Last."))
+	w.until("all is heard", func() bool { return strings.HasSuffix(w.heard(w.ada), "Last.") })
+	if got := w.heard(w.ada); got != "Pigeon: It rains. [audio.ogg]|Pigeon:  [song.ogg]|Pigeon: My own.|Pigeon: Hers.|Pigeon: Whose?|Pigeon: Last." {
+		t.Errorf("heard %q", got)
+	}
+	list, _, err := events.Before(t.Context(), w.pool, w.home[w.ada], 0, 100)
+	w.must(err)
+	var got []string
+	for _, e := range list {
+		var m events.Message
+		w.must(e.Decode(&m))
+		if m.ForwardedFrom != nil {
+			got = append(got, fmt.Sprintf("%s:%s", m.ForwardedFrom.By, m.ForwardedFrom.Name))
+		}
+	}
+	if want := ":Lee :Kim user:Kim agent:p1’s :"; strings.Join(got, " ") != want {
+		t.Errorf("from %q, not %q", got, want)
+	}
+}
+
 func TestAVoiceMessageWithoutWords(t *testing.T) {
 	w := newWorld(t)
 	w.connect(w.ada, "pigeon", "p1", &kim)
