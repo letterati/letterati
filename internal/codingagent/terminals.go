@@ -9,36 +9,36 @@ import (
 	"github.com/letterati/letterati/internal/space"
 )
 
-// Terminals are the user's in a room, on the machine where its coding agent works, and
-// for as long as that one may work there.
+// Terminals are the user's in a room, on the machine where it works. They go on when its
+// coding agent is taken out.
 func (h *Host) Terminals(ctx context.Context, room uuid.UUID) (space.Terminals, error) {
 	w, err := h.workplace(ctx, room)
 	if err != nil {
 		return space.Terminals{}, err
 	}
-	return h.Spaces.ForCoding(w.ID).Terminals(w.in, room), nil
+	return h.Spaces.ForRoom(room).Terminals(w.Space, room), nil
 }
 
 // OpenTerminal starts one in a directory, or in the worktree that the coding agent
-// worked in last. Unlike a look at the workplace this starts the machine.
+// worked in last, or where the room works. Unlike a look at the workplace this starts the machine.
 func (h *Host) OpenTerminal(ctx context.Context, room uuid.UUID, directory string, columns, rows uint32) (space.Terminal, error) {
 	w, err := h.workplace(ctx, room)
 	if err != nil {
 		return space.Terminal{}, err
 	}
-	as := h.Spaces.ForCoding(w.ID)
+	as := h.Spaces.ForRoom(room)
 	if directory == "" {
-		if err := as.Ready(ctx, w.in); err != nil {
+		if err := as.Ready(ctx, w.Space); err != nil {
 			return space.Terminal{}, err
 		}
 		at, err := h.Workplace(ctx, room)
 		if err != nil {
-			// It still begins where the coding agent does.
-			h.Log.Warn("where a coding agent worked last", "coding_agent", w.ID, "err", err)
+			// It still begins where the room works.
+			h.Log.Warn("where a coding agent worked last", "conversation", room, "err", err)
 		}
 		directory = at.Recent
 	}
-	return as.Terminals(w.in, room).Open(ctx, []string{directory, w.Directory}, columns, rows)
+	return as.Terminals(w.Space, room).Open(ctx, []string{directory, w.Directory}, columns, rows)
 }
 
 // RestartTerminal begins one again that is over.
@@ -47,7 +47,7 @@ func (h *Host) RestartTerminal(ctx context.Context, room, id uuid.UUID, columns,
 	if err != nil {
 		return err
 	}
-	return h.Spaces.ForCoding(w.ID).Terminals(w.in, room).Restart(ctx, id, []string{w.Directory}, columns, rows)
+	return h.Spaces.ForRoom(room).Terminals(w.Space, room).Restart(ctx, id, []string{w.Directory}, columns, rows)
 }
 
 // Archived ends what the user had there in a room that was just archived. What does not
@@ -60,6 +60,6 @@ func (h *Host) Archived(ctx context.Context, room uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	h.Spaces.TidySoon(w.in)
+	h.Spaces.TidySoon(w.Space)
 	return nil
 }

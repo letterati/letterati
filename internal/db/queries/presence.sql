@@ -33,4 +33,4 @@ LEFT JOIN LATERAL (
     SELECT s.ended_at, s.state FROM coding_steps s
     WHERE s.turn_id = t.id AND s.kind = 'agent' AND s.ended_at IS NOT NULL ORDER BY s.ended_at DESC LIMIT 1
 ) sub ON true
-WHERE t.id IS NOT NULL OR c.problem IS NOT NULL;
+WHERE m.left_at IS NULL AND (t.id IS NOT NULL OR c.problem IS NOT NULL);

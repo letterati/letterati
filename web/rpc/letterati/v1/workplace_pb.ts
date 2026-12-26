@@ -65,7 +65,7 @@ export type GetWorkplaceResponse = Message<"letterati.v1.GetWorkplaceResponse"> 
   trees: Worktree[];
 
   /**
-   * The path of the one it worked in last.
+   * The path of the one that the coding agent worked in last. Empty without one.
    *
    * @generated from field: bytes recent = 5;
    */
@@ -115,7 +115,7 @@ export enum GetWorkplaceResponse_Sight {
   GONE = 4,
 
   /**
-   * The coding agent may not work there any more, and nothing is told of it.
+   * Nothing may be done there for the room any more, and nothing is told of it.
    *
    * @generated from enum value: SIGHT_SHUT = 5;
    */

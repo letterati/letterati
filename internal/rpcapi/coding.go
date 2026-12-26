@@ -27,6 +27,8 @@ func codingError(err error) error {
 		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, codingagent.ErrDecided), errors.Is(err, space.ErrNotConnected), errors.Is(err, rooms.ErrNobody):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, rooms.ErrPlaced):
+		return connect.NewError(connect.CodeAlreadyExists, err)
 	case errors.Is(err, codingagent.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	case refused:
@@ -146,18 +148,45 @@ func vendorOf(one letterativ1.CodingVendor) string {
 }
 
 func (s *codingAgentService) InviteCodingAgent(ctx context.Context, req *connect.Request[letterativ1.InviteCodingAgentRequest]) (*connect.Response[letterativ1.InviteCodingAgentResponse], error) {
-	ids, err := parse(req.Msg.GetId(), req.Msg.GetRoomId(), req.Msg.GetSpaceId())
+	room, err := parse(req.Msg.GetRoomId())
 	if err != nil {
 		return nil, err
 	}
-	err = s.Coding.Join(ctx, ids[1], codingagent.Opening{
-		ID: ids[0], Space: ids[2], Directory: req.Msg.GetDirectory(), Vendor: vendorOf(req.Msg.GetVendor()),
-		Settings: settingsOf(req.Msg.GetSettings()), Language: req.Msg.GetLanguage(),
-	})
+	o, err := joining(req.Msg)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.Coding.Join(ctx, room[0], o); err != nil {
 		return nil, codingError(err)
 	}
 	return connect.NewResponse(&letterativ1.InviteCodingAgentResponse{}), nil
+}
+
+// joining is a coding agent that the user brings into a room that is there.
+func joining(r *letterativ1.InviteCodingAgentRequest) (codingagent.Opening, error) {
+	id, err := parse(r.GetId())
+	if err != nil {
+		return codingagent.Opening{}, err
+	}
+	o := codingagent.Opening{ID: id[0], Vendor: vendorOf(r.GetVendor()), Settings: settingsOf(r.GetSettings()), Language: r.GetLanguage()}
+	o.Space, o.Directory, err = placeOf(r)
+	return o, err
+}
+
+// placeOf is the Space and the directory that a request names; none when it names no
+// Space.
+func placeOf(r interface {
+	GetSpaceId() string
+	GetDirectory() string
+}) (uuid.UUID, string, error) {
+	if r.GetSpaceId() == "" {
+		return uuid.Nil, "", nil
+	}
+	in, err := parse(r.GetSpaceId())
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	return in[0], r.GetDirectory(), nil
 }
 
 func (s *codingAgentService) ChangeCodingAgent(ctx context.Context, req *connect.Request[letterativ1.ChangeCodingAgentRequest]) (*connect.Response[letterativ1.ChangeCodingAgentResponse], error) {
@@ -316,7 +345,7 @@ func count(n int) int32 {
 
 func codingTurn(t *codingagent.Turn) *letterativ1.CodingTurn {
 	out := &letterativ1.CodingTurn{
-		Id: t.ID.String(), State: codingStates[t.State], Settings: codingSettings(t.Settings), StartedAt: timestamppb.New(t.Started), EndedAt: when(t.Ended),
+		Id: t.ID.String(), CodingAgentId: t.Of.String(), State: codingStates[t.State], Settings: codingSettings(t.Settings), StartedAt: timestamppb.New(t.Started), EndedAt: when(t.Ended),
 		Problem: codingProblem(t.Problem), AfterEvent: t.After, Steps: count(t.Steps), Files: count(t.Files), Added: count(t.Added), Removed: count(t.Removed),
 	}
 	if t.At != nil {

@@ -27,6 +27,9 @@ const (
 	ProblemLeft  = "left"
 	// ProblemGone is that the Space was deleted, of which pages are told otherwise.
 	ProblemGone = "gone"
+	// ProblemRemoved is that it was taken out of the room, for good. Pages are told of
+	// it as a former one, and an agent that waited for it is told this.
+	ProblemRemoved = "removed"
 )
 
 // maxTold is how big a request may be to be told whole wherever it waits. Of a
@@ -59,9 +62,17 @@ type Agent struct {
 	Away bool
 }
 
+// Former is one that was taken out of a room.
+type Former struct {
+	ID       uuid.UUID
+	Vendor   string
+	Revision int64
+}
+
 // Turn is what it does until it rests.
 type Turn struct {
-	ID uuid.UUID
+	// Of is whose it is.
+	ID, Of uuid.UUID
 	driver.Settings
 	State   driver.State
 	Problem *driver.Problem
@@ -111,7 +122,7 @@ func readProblem(raw []byte) (*driver.Problem, error) {
 func readTurn(r dbq.CodingTurnsRow) (Turn, error) {
 	t := r.CodingTurn
 	out := Turn{
-		ID: t.ID, Settings: driver.Settings{Model: t.Model, Effort: t.Effort, Free: t.Permission == permissionOpen}, State: driver.State(t.State),
+		ID: t.ID, Of: t.CodingAgentID, Settings: driver.Settings{Model: t.Model, Effort: t.Effort, Free: t.Permission == permissionOpen}, State: driver.State(t.State),
 		Started: t.StartedAt, Ended: t.EndedAt, Steps: int(r.Steps), Files: int(r.Files), Added: int(r.Added), Removed: int(r.Removed),
 	}
 	if t.AfterEventID != nil {
@@ -214,18 +225,44 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 	return out, nil
 }
 
+// Former returns those that were taken out of some rooms, by the room, in the order
+// they came.
+func (h *Host) Former(ctx context.Context, rooms []uuid.UUID) (map[uuid.UUID][]Former, error) {
+	rows, err := dbq.New(h.Pool).FormerCodingAgents(ctx, rooms)
+	if err != nil {
+		return nil, fmt.Errorf("the coding agents that were in some rooms: %w", err)
+	}
+	out := map[uuid.UUID][]Former{}
+	for _, r := range rows {
+		out[r.ConversationID] = append(out[r.ConversationID], Former{r.ID, r.Vendor, r.Revision})
+	}
+	return out, nil
+}
+
 // Turns returns the latest turns in a room before one of them, or the last
-// when that is Nil, the oldest first, and whether there are more before.
+// when that is Nil, the oldest first, and whether there are more before. They are
+// those of all coding agents that are or were there.
 func (h *Host) Turns(ctx context.Context, room, before uuid.UUID) ([]Turn, bool, error) {
 	q := dbq.New(h.Pool)
 	rows, err := q.CodingAgentsIn(ctx, []uuid.UUID{room})
-	if err == nil && len(rows) == 0 {
-		err = ErrNone
-	}
 	if err != nil {
 		return nil, false, fmt.Errorf("the coding agent of room %s: %w", room, err)
 	}
-	p := dbq.CodingTurnsParams{Ids: []uuid.UUID{rows[0].CodingAgent.ID}, Most: turnsAPage + 1}
+	former, err := h.Former(ctx, []uuid.UUID{room})
+	if err != nil {
+		return nil, false, err
+	}
+	var ids []uuid.UUID
+	for _, r := range rows {
+		ids = append(ids, r.CodingAgent.ID)
+	}
+	for _, f := range former[room] {
+		ids = append(ids, f.ID)
+	}
+	if len(ids) == 0 {
+		return nil, false, fmt.Errorf("the turns in room %s: %w", room, ErrNone)
+	}
+	p := dbq.CodingTurnsParams{Ids: ids, Most: turnsAPage + 1}
 	if before != uuid.Nil {
 		p.Before = &before
 	}

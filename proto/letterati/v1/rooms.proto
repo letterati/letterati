@@ -19,7 +19,9 @@ service RoomService {
   // fails with FailedPrecondition where a coding agent and an agent are
   // already.
   rpc Invite(InviteRequest) returns (InviteResponse);
-  // Remove takes an agent out. Whatever it is doing there ends.
+  // Remove takes an agent or the coding agent out. Whatever it is doing there ends,
+  // and what it said and did stays. An agent may come again. A coding agent does not,
+  // but another one can take its place. It works while the Space is not connected.
   rpc Remove(RemoveRequest) returns (RemoveResponse);
   // SetRecipient changes whom the user's words are for when they name nobody. It
   // fails with FailedPrecondition for one that is not there, is paused, or cannot
@@ -43,6 +45,12 @@ service RoomService {
   rpc Archive(ArchiveRequest) returns (ArchiveResponse);
   // ListArchived returns the rooms that SystemService.Watch does not tell of.
   rpc ListArchived(ListArchivedRequest) returns (ListArchivedResponse);
+  // SetPlace says where a room works, once and for all. It fails with AlreadyExists
+  // when the room has a place whose Space is still there, with NotFound when there is
+  // no such directory or no such Space of the user's, and with FailedPrecondition when
+  // that Space is not connected. A coding agent whose Space was deleted leaves the room
+  // with it.
+  rpc SetPlace(SetPlaceRequest) returns (SetPlaceResponse);
 }
 
 message Room {
@@ -72,6 +80,19 @@ message Room {
   // How many messages of others each agent and coding agent has not seen, by their
   // ids. Whoever has seen everything is left out.
   map<string, int32> unseen = 10;
+  // Where the room works. It stays when a coding agent leaves; not set where nobody
+  // has said it yet.
+  RoomPlace place = 11;
+  // The coding agents that were taken out, in the order they came.
+  repeated FormerCodingAgent former_coding_agents = 12;
+}
+
+message RoomPlace {
+  // Empty when the Space was deleted: only then can the place be set anew.
+  string space_id = 1;
+  string space_name = 2;
+  // An absolute path.
+  string directory = 3;
 }
 
 message RoomMember {
@@ -97,6 +118,9 @@ message OpenRequest {
   string time_zone = 4;
   // As in SayRequest.
   repeated string file_ids = 5;
+  // Where the room works, as in SetPlaceRequest; both are empty when that is not said.
+  string space_id = 6;
+  string directory = 7;
 }
 
 message OpenResponse {}
@@ -110,7 +134,8 @@ message InviteResponse {}
 
 message RemoveRequest {
   string room_id = 1;
-  string agent_id = 2;
+  // An agent or the coding agent.
+  string member_id = 2;
 }
 
 message RemoveResponse {}
@@ -161,3 +186,12 @@ message ListArchivedResponse {
   // The latest talk first.
   repeated Room rooms = 1;
 }
+
+message SetPlaceRequest {
+  string room_id = 1;
+  string space_id = 2;
+  // An absolute path, or one from the home directory, which begins with "~".
+  string directory = 3;
+}
+
+message SetPlaceResponse {}

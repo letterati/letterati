@@ -348,7 +348,7 @@ func (h *Host) Open(ctx context.Context, o Opening) error {
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("read room %s: %w", o.ID, err)
 	}
-	bring, err := h.comes(ctx, uuid.New(), o)
+	coming, err := h.comes(ctx, uuid.New(), o)
 	if err != nil {
 		return err
 	}
@@ -356,54 +356,102 @@ func (h *Host) Open(ctx context.Context, o Opening) error {
 	if o.Agent != uuid.Nil {
 		first.With = []uuid.UUID{o.Agent}
 	}
-	return h.Rooms.OpenCoding(ctx, first, bring)
+	return h.Rooms.OpenCoding(ctx, first, coming)
 }
 
 // Join brings a coding agent into a room that is there, where nothing is said to
-// it yet. The page makes its id, so that one sent twice brings one: of what an
-// Opening has, ID is that, and nothing of the first message counts.
+// it yet. What an Opening has counts as for Coming.
 func (h *Host) Join(ctx context.Context, room uuid.UUID, o Opening) error {
-	if o.ID == uuid.Nil || o.Space == uuid.Nil {
-		return ErrInvalid
-	}
-	if there, err := dbq.New(h.Pool).HasCodingAgent(ctx, o.ID); err != nil {
-		return fmt.Errorf("look for coding agent %s: %w", o.ID, err)
-	} else if there {
-		return nil // whatever has become of the machine since
-	}
-	bring, err := h.comes(ctx, o.ID, o)
+	coming, err := h.Coming(ctx, room, o)
 	if err != nil {
 		return err
 	}
-	return h.Rooms.InviteCoding(ctx, room, o.ID, bring)
+	return h.Rooms.InviteCoding(ctx, room, coming)
 }
 
-// comes checks what the user chose for a coding agent, and returns what makes it
-// under an id. The user cannot put one into a Space that an agent has to itself.
-func (h *Host) comes(ctx context.Context, id uuid.UUID, o Opening) (func(pgx.Tx) (uuid.UUID, error), error) {
+// Coming finds out whether a coding agent of the user's can go to work in a room that
+// is there, and returns what brings it. The page makes its id, so that one sent twice
+// brings one: of what an Opening has, ID is that, and nothing of the first message
+// counts. Without a Space it is for where the room works.
+func (h *Host) Coming(ctx context.Context, room uuid.UUID, o Opening) (rooms.Coming, error) {
+	if o.ID == uuid.Nil {
+		return rooms.Coming{}, ErrInvalid
+	}
+	if there, err := dbq.New(h.Pool).HasCodingAgent(ctx, o.ID); err != nil {
+		return rooms.Coming{}, fmt.Errorf("look for coding agent %s: %w", o.ID, err)
+	} else if there {
+		// It came, whatever has become of the machine since, and is not made again.
+		return rooms.Coming{ID: o.ID, Make: func(pgx.Tx) error { return ErrInvalid }}, nil
+	}
+	if o.Space == uuid.Nil {
+		at, err := rooms.PlaceOf(ctx, h.Pool, room)
+		if err != nil {
+			return rooms.Coming{}, err
+		}
+		if at.Space == uuid.Nil {
+			return rooms.Coming{}, ErrInvalid
+		}
+		o.Space, o.Directory = at.Space, at.Directory
+	}
+	return h.comes(ctx, o.ID, o)
+}
+
+// comes checks what the user chose for a coding agent, and returns what brings it
+// under an id.
+func (h *Host) comes(ctx context.Context, id uuid.UUID, o Opening) (rooms.Coming, error) {
 	if h.Drivers[o.Vendor] == nil || checked(o.Settings) != nil {
-		return nil, ErrInvalid
+		return rooms.Coming{}, ErrInvalid
 	}
 	if !slices.Contains(prompt.Languages, o.Language) {
 		o.Language = prompt.Languages[0]
 	}
-	as := h.Spaces.ForUser()
-	if err := as.Ready(ctx, o.Space); err != nil {
-		return nil, err
-	}
-	asking, cancel := context.WithTimeout(ctx, callWithin)
-	defer cancel()
-	at, err := h.directory(asking, as, o.Space, o.Directory)
+	at, err := h.place(ctx, o.Space, o.Directory)
 	if err != nil {
-		return nil, err
+		return rooms.Coming{}, err
 	}
-	o.Directory = at.Path
-	return func(tx pgx.Tx) (uuid.UUID, error) { return h.make(ctx, tx, id, o, nil) }, nil
+	o.Directory = at.Directory
+	return rooms.Coming{ID: id, Place: at, Make: func(tx pgx.Tx) error { return h.make(ctx, tx, id, o, nil) }}, nil
+}
+
+// place looks for a directory that the user chose for a room. They cannot choose one
+// in a Space that an agent has to itself.
+func (h *Host) place(ctx context.Context, in uuid.UUID, directory string) (rooms.Place, error) {
+	as := h.Spaces.ForUser()
+	if err := as.Ready(ctx, in); err != nil {
+		return rooms.Place{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	at, err := h.directory(ctx, as, in, directory)
+	return rooms.Place{Space: in, Directory: at.Path}, err
+}
+
+// SetPlace says for the user where a room works, once.
+func (h *Host) SetPlace(ctx context.Context, room, in uuid.UUID, directory string) error {
+	at, err := h.place(ctx, in, directory)
+	if err != nil {
+		return err
+	}
+	return h.Rooms.SetPlace(ctx, room, at)
+}
+
+// OpenRoom opens a room without a coding agent that has a place from the start.
+func (h *Host) OpenRoom(ctx context.Context, o rooms.Opening, in uuid.UUID, directory string) error {
+	if _, err := dbq.New(h.Pool).GetConversation(ctx, o.ID); err == nil {
+		return nil // whatever has become of the machine since
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("read room %s: %w", o.ID, err)
+	}
+	var err error
+	if o.Place, err = h.place(ctx, in, directory); err != nil {
+		return err
+	}
+	return h.Rooms.Open(ctx, o)
 }
 
 // make makes a coding agent for a room. own is how its program stands in the
 // agent's own Space that it is put into, or nil in every other.
-func (h *Host) make(ctx context.Context, tx pgx.Tx, id uuid.UUID, o Opening, own *Standing) (uuid.UUID, error) {
+func (h *Host) make(ctx context.Context, tx pgx.Tx, id uuid.UUID, o Opening, own *Standing) error {
 	p := dbq.InsertCodingAgentParams{
 		ID: id, Vendor: o.Vendor, SpaceID: o.Space, Directory: o.Directory, Model: o.Model, Effort: o.Effort,
 		Permission: permission(o.Free), Language: o.Language, Now: h.Clock.Now(),
@@ -415,7 +463,7 @@ func (h *Host) make(ctx context.Context, tx pgx.Tx, id uuid.UUID, o Opening, own
 	if err == nil && n == 0 {
 		err = space.ErrNotFound
 	}
-	return id, err
+	return err
 }
 
 // Place is where an agent wants a coding agent to go to work.
@@ -430,9 +478,9 @@ type Place struct {
 	Vendor, Language string
 }
 
-// Maker makes a coding agent for a room, in the transaction that brings it there.
-// own says whether the agent that brings it has the Space to itself then.
-type Maker func(ctx context.Context, tx pgx.Tx, own bool) (uuid.UUID, error)
+// Maker returns what brings a coding agent into a room. own says whether the agent
+// that brings it has the Space to itself then.
+type Maker func(ctx context.Context, own bool) rooms.Coming
 
 // Prepare finds out for an agent whether a program could go to work in a place,
 // and returns how it stands there and what makes it a coding agent, with the
@@ -474,13 +522,16 @@ func (h *Host) Prepare(ctx context.Context, p Place) (Standing, Maker, error) {
 			break
 		}
 	}
-	return stands, func(ctx context.Context, tx pgx.Tx, own bool) (uuid.UUID, error) {
-		o := Opening{Space: in, Vendor: p.Vendor, Directory: at.Path, Language: p.Language}
-		if !own {
-			return h.make(ctx, tx, uuid.New(), o, nil)
+	return stands, func(ctx context.Context, own bool) rooms.Coming {
+		id, o := uuid.New(), Opening{Space: in, Vendor: p.Vendor, Directory: at.Path, Language: p.Language}
+		var has *Standing
+		if own {
+			o.Free, has = stands.NotFree == "", &stands
 		}
-		o.Free = stands.NotFree == ""
-		return h.make(ctx, tx, uuid.New(), o, &stands)
+		return rooms.Coming{
+			ID: id, Place: rooms.Place{Space: in, Directory: at.Path},
+			Make: func(tx pgx.Tx) error { return h.make(ctx, tx, id, o, has) },
+		}
 	}, nil
 }
 
