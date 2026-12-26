@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -17,11 +18,13 @@ import {
 import { Changes } from "@/aside-changes"
 import { Details } from "@/aside-details"
 import { Files } from "@/aside-files"
+import { Terminals } from "@/aside-terminal"
 import { useWork, Work } from "@/aside-work"
 import { besides, fitting, kept, look, narrowest, type Tab, useView, wanted } from "@/lib/aside"
 import { touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
 import { type Quote, setQuote } from "@/lib/quote"
+import { isToggle } from "@/lib/terminal-page"
 import type { Turns } from "@/lib/weave"
 import { readAgain, type StepPlace } from "@/lib/workplace"
 import { m } from "@/paraglide/messages"
@@ -181,6 +184,7 @@ export function Beside({
           id={id}
           aria-label={m.aside_title()}
           hidden={!shown}
+          data-drawn={drawn !== undefined || undefined}
           style={covers ? undefined : { width: fitting(room, drawn ?? width) }}
           className={cn(
             "flex h-full min-h-0 flex-col bg-background",
@@ -290,6 +294,13 @@ export function Aside({
   const view = useView(roomId)
   const work = useWork(roomId, coding, shown)
   useAgain(roomId, turns, coding?.away)
+  const hasTerminals = !!coding && !archived
+  function toggleTerminals() {
+    if (shown && view.tab === "terminal") return close()
+    pane.open("terminal")
+    if (shown) look(roomId, { tab: "terminal" })
+  }
+  useKeys(hasTerminals, toggleTerminals)
 
   const head = "flex h-14 shrink-0 items-center gap-1 border-b px-3 max-md:px-1.5"
   const back = covers && (
@@ -328,10 +339,12 @@ export function Aside({
   // What one sees first is not to change under the hand: until it is known what
   // there is, nothing is chosen.
   const known = work.sight !== undefined || !!work.error
-  const tab = view.tab ?? (known ? (bare ? "files" : "changes") : null)
+  const first = known ? (bare ? "files" : "changes") : null
+  const tab = view.tab === "terminal" && !hasTerminals ? first : (view.tab ?? first)
   const tabs: [Tab, string][] = [
     ["changes", bare ? m.aside_edits() : m.aside_changes()],
     ["files", m.aside_files()],
+    ...(hasTerminals ? [["terminal", m.terminal()] satisfies [Tab, string]] : []),
     ["details", m.aside_details()],
   ]
   const on = {
@@ -372,12 +385,31 @@ export function Aside({
         <Tabs.Panel value="files" keepMounted className={panel}>
           <Files shown={shown && tab === "files"} />
         </Tabs.Panel>
+        {hasTerminals && (
+          <Tabs.Panel value="terminal" keepMounted className={panel}>
+            <Terminals shown={shown && tab === "terminal"} toggle={toggleTerminals} />
+          </Tabs.Panel>
+        )}
       </Work>
       <Tabs.Panel value="details" keepMounted className={panel}>
         {details}
       </Tabs.Panel>
     </Tabs.Root>
   )
+}
+
+/** Has the keys for it open and shut the terminals. A shell does not use them. */
+function useKeys(on: boolean, toggle: () => void) {
+  const pressed = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (!isToggle(event)) return
+    event.preventDefault()
+    toggle()
+  })
+  useEffect(() => {
+    if (!on) return
+    window.addEventListener("keydown", pressed)
+    return () => window.removeEventListener("keydown", pressed)
+  }, [on])
 }
 
 /** Reads what is shown again once a turn has ended, or the machine is back. Not

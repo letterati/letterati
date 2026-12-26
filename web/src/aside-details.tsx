@@ -27,10 +27,12 @@ import type { Person } from "@/lib/mention"
 import { api, refreshArchived } from "@/lib/rooms"
 import { whole } from "@/lib/path"
 import { useSpaces } from "@/lib/spaces"
+import { isAlive, useTerminals } from "@/lib/terminals"
 import { uuid } from "@/lib/uuid"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { Away } from "@/pausing"
+import { Confirm } from "@/terminal-parts"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { CodingAgent } from "@rpc/letterati/v1/coding_agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
@@ -568,13 +570,16 @@ function PutAway({ room }: { room: Room }) {
     await api.archive({ roomId: room.id })
     await navigate({ to: "/" })
   })
+  const terminals = useTerminals(room.id, !!room.codingAgent)
+  const [asking, setAsking] = useState(false)
+  const running = terminals.data?.filter(isAlive).length ?? 0
   return (
     <div className="grid justify-items-start gap-1.5 px-4 py-4">
       <Button
         variant="outline"
         className={tall}
         disabled={archive.isPending}
-        onClick={() => archive.mutate(undefined)}
+        onClick={() => (running > 0 ? setAsking(true) : archive.mutate(undefined))}
       >
         <Archive />
         {m.room_archive()}
@@ -583,6 +588,15 @@ function PutAway({ room }: { room: Room }) {
         {room.codingAgent ? m.coding_archive_note() : m.room_archive_note()}
       </p>
       {archive.error && <Why reason={{ text: m.models_failed() }} />}
+      <Confirm
+        open={asking}
+        title={m.room_archive_ask()}
+        text={m.terminal_archive_text({ count: running })}
+        yes={m.room_archive()}
+        failed={m.models_failed()}
+        act={() => archive.mutateAsync(undefined)}
+        close={() => setAsking(false)}
+      />
     </div>
   )
 }

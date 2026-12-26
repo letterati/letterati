@@ -1,0 +1,84 @@
+/** The page of one terminal is a document of its own (terminal.html), since only there
+ * may WebAssembly run. These are the way to it, and what it and the pane that frames it
+ * say to each other. */
+
+export interface Target {
+  room: string
+  id: string
+  /** Within the pane, which has the rest: no name, no way back, no end. */
+  embed: boolean
+  /** Opened from the pane in a tab of its own: it takes the terminal over from there. */
+  take: boolean
+  /** Where the user came from, a path here. */
+  back: string
+}
+
+export function hrefOf(room: string, id: string, back?: string) {
+  const how = new URLSearchParams(back === undefined ? { embed: "1" } : { take: "1", back })
+  return `/terminal/rooms/${encodeURIComponent(room)}/${encodeURIComponent(id)}?${how}`
+}
+
+const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+const address = new RegExp(`^/terminal/rooms/(${uuid})/(${uuid})/?$`)
+
+/** What such an address names; nothing when it is none. */
+export function targetOf(href: string): Target | undefined {
+  const { pathname, searchParams, origin } = new URL(href)
+  const [, room, id] = address.exec(pathname) ?? []
+  if (!room || !id) return undefined
+  return {
+    room,
+    id,
+    embed: searchParams.get("embed") === "1",
+    take: searchParams.get("take") === "1",
+    back: ownPath(searchParams.get("back") ?? "", origin),
+  }
+}
+
+/** A path of these pages, or "/" for anything else: somebody else may have written the
+ * address. */
+export function ownPath(path: string, origin: string) {
+  if (!path.startsWith("/") || !URL.canParse(path, origin)) return "/"
+  const url = new URL(path, origin)
+  return url.origin === origin ? url.pathname + url.search + url.hash : "/"
+}
+
+/** What the page of a terminal tells the pane. */
+export interface Told {
+  /** The id of the terminal. */
+  terminal: string
+  /** It is over, or runs again. */
+  over?: boolean
+  /** The keys that open and shut the pane were pressed there. */
+  toggle?: boolean
+  /** The user did something there with their hands. */
+  used?: boolean
+}
+
+export function told(data: unknown): Told | undefined {
+  if (typeof data !== "object" || data === null) return undefined
+  const { terminal, over, toggle, used } = data as Record<string, unknown>
+  if (typeof terminal !== "string") return undefined
+  return {
+    terminal,
+    over: typeof over === "boolean" ? over : undefined,
+    toggle: toggle === true,
+    used: used === true,
+  }
+}
+
+/** What the pane asks of the page: that all there is smaller or larger. */
+export const zoomOf = (data: unknown) => {
+  const by = typeof data === "object" && data !== null && (data as Record<string, unknown>).zoom
+  return by === 1 || by === -1 ? by : undefined
+}
+
+/** Ctrl + `, which opens and shuts the terminals of a room. */
+export const isToggle = ({
+  key,
+  code,
+  ctrlKey,
+  metaKey,
+  altKey,
+}: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey">) =>
+  ctrlKey && !metaKey && !altKey && (key === "`" || code === "Backquote")

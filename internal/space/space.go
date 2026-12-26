@@ -166,6 +166,9 @@ type Info struct {
 	// it stays the same. A canonical UUID, or empty when the daemon gave
 	// none: that says nothing, it is not another one.
 	SpaceID string
+	// terminalUsed is when something was last typed or shown in a terminal there; zero
+	// when there is none.
+	terminalUsed time.Time
 }
 
 // Space is a Space as the user sees it.
