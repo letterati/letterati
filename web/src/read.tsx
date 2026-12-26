@@ -53,12 +53,16 @@ export function useSeen(root: RefObject<HTMLElement | null>, id: string, unread:
     const again = setInterval(soon, every)
     const size = new ResizeObserver(soon)
     size.observe(root.current!)
+    // The first words of a conversation have place in it without making it any larger.
+    const words = new MutationObserver(soon)
+    words.observe(root.current!, { childList: true, subtree: true })
     document.addEventListener("scroll", scrolled, { capture: true, passive: true })
     return () => {
       clearTimeout(timer)
       clearInterval(again)
       off()
       size.disconnect()
+      words.disconnect()
       document.removeEventListener("scroll", scrolled, { capture: true })
     }
   }, [root, id, unread])
