@@ -324,7 +324,7 @@ export function Content({
   return (
     <>
       {more && <Say className="pb-0">{m.work_cut()}</Say>}
-      <Rows rows={rows} quote={quote} />
+      <Rows rows={rows} path={name} quote={quote} />
     </>
   )
 }
