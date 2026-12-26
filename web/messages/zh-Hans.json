@@ -805,6 +805,8 @@
   "agent_calls_you": "它怎样称呼你",
   "agent_none": "暂无",
   "agent_counts": "从它下次醒来起算数。改了什么，它会知道。",
+  "agent_language": "提示词语言",
+  "agent_language_note": "Letterati 给此 Agent 的提示词所用的语言。更改自下次唤醒起生效，不限制 Agent 使用何种语言交流。",
   "agent_moved": "{name}刚刚自己改过，它写的在「所有版本」里。现在保存，会换成你写的。",
   "agent_version_letter": "第 1 版，来自第一封信",
   "agent_version_you": "第 {version} 版，你写的",

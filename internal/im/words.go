@@ -7,8 +7,8 @@ import (
 )
 
 // What the core itself says on a platform. No model reads these, so they are not
-// in internal/prompt; they are in the language an agent is spoken to in, which is
-// that of the Web UI.
+// in internal/prompt; they are in the language of the agent's instructions, whatever
+// that of the Web UI is.
 const (
 	sayPaired   = "paired"
 	sayLinkOver = "link_over"

@@ -1,20 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { api } from "@/lib/agents"
 import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
 import { type Heard, play, setSound, useSound } from "@/lib/sound"
+import { languages, Options } from "@/options"
 import { Card, Line, Onward, Page } from "@/page"
 import { m } from "@/paraglide/messages"
-import { locales } from "@/paraglide/runtime"
 import { themeNames } from "@/side"
 import { Button } from "@/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 export const Route = createFileRoute("/settings")({ component: Settings })
-
-/** Each in its own words, so that it can be found from any other. */
-const languages = { en: "English", "zh-Hans": "简体中文" }
 
 function Settings() {
   const core = useCore()
@@ -22,7 +17,7 @@ function Settings() {
     <Page title={m.nav_settings()} back="/">
       <Card>
         <Line label={m.settings_appearance()}>
-          <Choice
+          <Options
             label={m.settings_appearance()}
             value={theme.use()}
             options={themes.map((t) => [t, themeNames[t]()])}
@@ -30,16 +25,11 @@ function Settings() {
           />
         </Line>
         <Line label={m.settings_language()}>
-          <Choice
+          <Options
             label={m.settings_language()}
             value={locale.use()}
-            options={locales.map((l) => [l, languages[l], l])}
-            onChange={(next) => {
-              locale.set(next)
-              // The agents are told in this language what they can do. If
-              // that fails, they go on in the one they had.
-              api.setLanguage({ language: next }).catch(() => {})
-            }}
+            options={languages}
+            onChange={locale.set}
           />
         </Line>
         <SoundLine
@@ -95,7 +85,7 @@ function SoundLine({
             {m.settings_sound_play()}
           </Button>
         )}
-        <Choice
+        <Options
           label={label}
           value={on ? "on" : "off"}
           options={[
@@ -109,33 +99,5 @@ function SoundLine({
         />
       </span>
     </Line>
-  )
-}
-
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: T
-  options: (readonly [value: T, name: string, lang?: string])[]
-  onChange(value: T): void
-}) {
-  return (
-    <ToggleGroup
-      aria-label={label}
-      variant="outline"
-      value={[value]}
-      // Pressing the chosen one again would leave none.
-      onValueChange={([next]) => next && onChange(next as T)}
-    >
-      {options.map(([v, name, lang]) => (
-        <ToggleGroupItem key={v} value={v} lang={lang} className="max-md:h-11">
-          {name}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
   )
 }

@@ -629,7 +629,7 @@ func TestNotesOnSomebody(t *testing.T) {
 		t.Errorf("at home she reads %q", got)
 	}
 	// A context that begins later there has them from the start; one at home does not.
-	m.must(m.agents.SetLanguage(t.Context(), "zh-Hans"))
+	m.must(m.agents.SetLanguage(t.Context(), m.ids["Ada"], "zh-Hans"))
 	m.writes(mira, "Ada", "再见。")
 	m.tells(home, "你好。")
 	m.settled()
