@@ -164,7 +164,7 @@ export type Agent = Message<"letterati.v1.Agent"> & {
   avatarFileId: string;
 
   /**
-   * Whether it may read the rooms in which no agent ever was, and join them.
+   * Whether it may read the rooms in which no agent is, and join them.
    *
    * @generated from field: bool sees_agentless_rooms = 25;
    */
@@ -1029,7 +1029,7 @@ export const AgentService: GenService<{
     output: typeof SetLanguageResponseSchema;
   },
   /**
-   * SetSeesAgentlessRooms lets an agent read the rooms in which no agent ever was, and
+   * SetSeesAgentlessRooms lets an agent read the rooms in which no agent is, and
    * join them, or no longer. It stays in those it has joined. It fails with
    * FailedPrecondition when there is no such agent.
    *

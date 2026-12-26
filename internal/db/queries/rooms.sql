@@ -196,16 +196,19 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 
 -- name: AgentlessRooms :many
 -- The rooms that an agent may read and join without being in them, those with the latest
--- talk first: none unless the user lets it, and then those in which no agent ever was.
--- One that the user took an agent out of stays shut to it and to all others. This is the
--- only place that says so.
+-- talk first: none unless the user lets it, and then those in which no agent is now. Who
+-- was there before does not matter, so that one that was taken out may come back. The main
+-- conversation of an agent and its private chats are no such rooms, whoever is still in
+-- them. This is the only place that says so.
 SELECT sqlc.embed(c), COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
 FROM conversations c
 LEFT JOIN LATERAL (
     SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
 ) last ON true
 WHERE EXISTS (SELECT FROM agents a WHERE a.person_id = @agent_id::uuid AND a.sees_agentless_rooms)
-  AND NOT EXISTS (SELECT FROM members m JOIN agents a ON a.person_id = m.person_id WHERE m.conversation_id = c.id)
+  AND NOT EXISTS (SELECT FROM members m JOIN agents a ON a.person_id = m.person_id WHERE m.conversation_id = c.id AND m.left_at IS NULL)
+  AND NOT EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = c.id)
+  AND NOT EXISTS (SELECT FROM private_chats o WHERE o.conversation_id = c.id)
 ORDER BY last.id DESC NULLS LAST, c.id;
 
 -- name: History :many

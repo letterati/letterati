@@ -66,7 +66,7 @@ service AgentService {
   // InvalidArgument for a language there are no instructions in, and with
   // FailedPrecondition when there is no such agent.
   rpc SetLanguage(SetLanguageRequest) returns (SetLanguageResponse);
-  // SetSeesAgentlessRooms lets an agent read the rooms in which no agent ever was, and
+  // SetSeesAgentlessRooms lets an agent read the rooms in which no agent is, and
   // join them, or no longer. It stays in those it has joined. It fails with
   // FailedPrecondition when there is no such agent.
   rpc SetSeesAgentlessRooms(SetSeesAgentlessRoomsRequest) returns (SetSeesAgentlessRoomsResponse);
@@ -121,7 +121,7 @@ message Agent {
   string language = 23;
   // The picture that stands for it, at /files/; empty while the first letter of its name does.
   string avatar_file_id = 24;
-  // Whether it may read the rooms in which no agent ever was, and join them.
+  // Whether it may read the rooms in which no agent is, and join them.
   bool sees_agentless_rooms = 25;
 }
 

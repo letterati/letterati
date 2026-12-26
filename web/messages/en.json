@@ -255,7 +255,7 @@
   "wake_nap": "Nap",
   "wake_nap_after": "After {time} of quiet in the main conversation",
   "wake_nap_off": "Off",
-  "sees_agentless_rooms": "Can view and join rooms with only you and a coding agent",
+  "sees_agentless_rooms": "Can view and join rooms that have no agent in them",
   "reminders_title": "Reminders",
   "reminders_pending": "Still to come",
   "reminders_count": "{count} to come",

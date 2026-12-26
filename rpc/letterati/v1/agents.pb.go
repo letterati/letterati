@@ -118,7 +118,7 @@ type Agent struct {
 	Language string `protobuf:"bytes,23,opt,name=language,proto3" json:"language,omitempty"`
 	// The picture that stands for it, at /files/; empty while the first letter of its name does.
 	AvatarFileId string `protobuf:"bytes,24,opt,name=avatar_file_id,json=avatarFileId,proto3" json:"avatar_file_id,omitempty"`
-	// Whether it may read the rooms in which no agent ever was, and join them.
+	// Whether it may read the rooms in which no agent is, and join them.
 	SeesAgentlessRooms bool `protobuf:"varint,25,opt,name=sees_agentless_rooms,json=seesAgentlessRooms,proto3" json:"sees_agentless_rooms,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
