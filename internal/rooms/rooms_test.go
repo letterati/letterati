@@ -402,6 +402,7 @@ func TestAStopTakesNoWordBack(t *testing.T) {
 	w.sees("Bea", room)
 	w.says("Ada", room, "And why?", "Bea")
 	w.must(w.user(room, "Only the door, I mean.", "Bea"))
+	w.sees("Ada", room) // in passing: it was not for Ada
 	stop("2", "Bea 3s")
 	w.want("for that alone", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending' AND wakes")), "1")
 	stop("2", "Bea 3s")
@@ -1035,6 +1036,7 @@ func TestBesideACodingAgentItGetsSlowerLater(t *testing.T) {
 func TestStoppingARoomWithBoth(t *testing.T) {
 	w := newWorld(t, "Ada")
 	ctx, room := t.Context(), w.coding("Fix the door.", "Ada")
+	w.sees("Ada", room)
 	w.says("Ada", room, "Oil the hinges.", "Codex")
 	w.given()
 	w.must(w.rooms.Stop(ctx, room))
