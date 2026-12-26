@@ -17,8 +17,8 @@ var ErrLength = fmt.Errorf("a model of a compatible provider takes from %d to %d
 
 const (
 	// SmallestContext is how many tokens a model has to take. The instructions
-	// and tools of an agent with Spaces and rooms have about 6,500 and its memory
-	// list up to 10,000. What is left has to hold a reply, the latest summaries,
+	// and tools of an agent with Spaces and rooms have about 7,000 and a full memory
+	// list in Chinese about 9,000. What is left has to hold a reply, the latest summaries,
 	// and enough of a conversation that it can go on for a while before it is
 	// summed up again; a test in internal/wake counts it. Models are mostly set to
 	// this or to half of it, and with half a full list would not fit.

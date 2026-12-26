@@ -15,9 +15,9 @@ import (
 )
 
 // The smallest model that may be connected holds all that an agent always has
-// before it, with a full list written in Chinese, which counts the most; and then
-// as much of the conversation as one of its summaries leaves. When this fails, the
-// instructions have grown: raise models.SmallestContext, or shorten them.
+// before it, with a full list written in Chinese, and then as much of the
+// conversation as one of its summaries leaves. When this fails, the instructions have
+// grown: raise models.SmallestContext, or shorten them.
 func TestTheSmallestContextHoldsAnAgent(t *testing.T) {
 	t.Parallel()
 	for _, language := range prompt.Languages {
@@ -38,7 +38,7 @@ func TestTheSmallestContextHoldsAnAgent(t *testing.T) {
 			if most+w.model.Reply() > models.SmallestContext*9/10 {
 				t.Errorf("no room for what is longer than it was taken for: %d and %d", most, w.model.Reply())
 			}
-			t.Logf("%s, room %v, sees rooms without an agent %v: %d fixed, of them %d the list; %d left", language, room, of.sees, fixed, memory.MaxList, most-fixed-keep-keep/2)
+			t.Logf("%s, room %v, sees rooms without an agent %v: %d fixed, and %d left", language, room, of.sees, fixed, most-fixed-keep-keep/2)
 		}
 	}
 }
