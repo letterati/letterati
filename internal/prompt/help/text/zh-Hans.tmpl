@@ -1,6 +1,7 @@
 {{define "help"}}用法：letterati [--agent <代号或名字>] <子命令> [参数]
 
   letterati event "……"   告诉你一件事，并为此唤醒你：给你写的程序用，有变化时找你。不写内容就从标准输入读
+  letterati forward ……   把这台 Space 的端口、文件或目录变成链接，让用户打开；链接由你自己发
   letterati help         就是这个；每个子命令的细节看 letterati <子命令> help
 
 退出码：0 做成了；1 没有做；2 不知道做成没有。
@@ -21,6 +22,27 @@
 {{define "event_many"}}没有发出：这里已经有 {{.MaxWaiting}} 条事件在等 Letterati 取走。{{end}}
 {{define "event_not_kept"}}没有发出：事件没有存下来。{{.Detail}}{{end}}
 {{define "event_kept"}}Letterati 还没有取走这条事件。已经存好，之后会取走，不要再发一次。是给谁的、那个 Agent 能不能用这台 Space，到那时才核对。{{end}}
+
+{{define "help_forward"}}用法：letterati forward open <端口> [--name <名字>]
+      letterati forward serve <文件或目录> [--name <名字>]
+      letterati forward list
+      letterati forward close <名字>
+
+让用户能打开你在这台 Space 里的东西：端口上的 HTTP 服务，或者文件和目录。输出一个链接，只有你看得到，要由你自己发给用户。
+
+open    这台机器的一个端口。上面暂时没有服务也可以，不需要能从外面访问。
+serve   一个文件或目录，不用起服务。每次打开时现读，你改完刷新就能看到。指向文件时，同一个目录里的其他文件也能打开，页面用到的图片和脚本放在旁边就行；指向目录时，有 index.html 就打开它，没有就列出里面的文件。名字以 . 开头的打不开。只能读，不能写。
+list    你在这台 Space 上的链接，并写明谁能打开。
+close   关闭一个，链接马上失效。
+
+--name  链接里的子域名，用小写字母、数字和连字符，不能和别的链接重名。不写就按端口取（比如 p3000）或者按文件名取。
+--agent 每个子命令都能用，见 letterati help
+
+链接一开始只有用户能打开，要先登录 Letterati。改成公开只有用户能做，在你的页面上；公开以后任何人都能打开，链接不变。需要时请用户来改，比如要接 webhook。改了会告诉你，用户关闭了哪个也会告诉你。
+
+链接一直有效，直到你或用户关闭，或者这台 Space 被收回。{{end}}
+{{define "forward_how"}}什么都没有做：请写 open <端口>、serve <文件或目录>、list 或 close <名字>。用法见 letterati forward help{{end}}
+{{define "forward_port"}}什么都没有做：{{printf "%q" .Detail}} 不是端口。文件和目录用 letterati forward serve。{{end}}
 
 {{define "help_agent"}}{{if .Agent}}现在是替{{.Agent}}调用的，你运行的命令在环境变量里带着这个。{{end}}cron、systemd 启动的程序没有这些环境变量，要写命令的完整路径，并写明你是谁；由此发生的事会送到你的主对话：
   {{.Path}} --agent {{if .Agent}}{{printf "%q" .Agent}}{{else}}<代号或名字>{{end}} <子命令> ……{{end}}

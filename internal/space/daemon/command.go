@@ -84,6 +84,7 @@ func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + 
 // (internal/command).
 var subcommands = []subcommand{
 	{"event", (*cli).event},
+	{"forward", (*cli).forward},
 }
 
 type subcommand struct {

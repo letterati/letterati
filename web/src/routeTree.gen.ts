@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as ForwardRouteImport } from './routes/forward'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminCoreRouteImport } from './routes/admin.core'
@@ -40,6 +41,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForwardRoute = ForwardRouteImport.update({
+  id: '/forward',
+  path: '/forward',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -152,6 +158,7 @@ const AgentsAgentIdContactsContactIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/forward': typeof ForwardRoute
   '/settings': typeof SettingsRoute
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
@@ -175,6 +182,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/forward': typeof ForwardRoute
   '/settings': typeof SettingsRoute
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
@@ -200,6 +208,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/forward': typeof ForwardRoute
   '/settings': typeof SettingsRoute
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
@@ -226,6 +235,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/forward'
     | '/settings'
     | '/admin/core'
     | '/admin/models'
@@ -249,6 +259,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/forward'
     | '/settings'
     | '/admin/core'
     | '/admin/models'
@@ -273,6 +284,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/forward'
     | '/settings'
     | '/admin/core'
     | '/admin/models'
@@ -298,6 +310,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
+  ForwardRoute: typeof ForwardRoute
   SettingsRoute: typeof SettingsRoute
   RoomsRoomIdRoute: typeof RoomsRoomIdRoute
   RoomsArchivedRoute: typeof RoomsArchivedRoute
@@ -322,6 +335,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forward': {
+      id: '/forward'
+      path: '/forward'
+      fullPath: '/forward'
+      preLoaderRoute: typeof ForwardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -502,6 +522,7 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
+  ForwardRoute: ForwardRoute,
   SettingsRoute: SettingsRoute,
   RoomsRoomIdRoute: RoomsRoomIdRoute,
   RoomsArchivedRoute: RoomsArchivedRoute,

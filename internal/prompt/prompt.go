@@ -18,6 +18,7 @@ import (
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/forward"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
@@ -262,6 +263,9 @@ type words struct {
 	Rebuilt events.Rebuilt
 	// Changed is what the user changed about the agent.
 	Changed events.Changed
+	Link    Links
+	// Forward is what the user did about the agent's port forwards.
+	Forward events.Forward
 	// Access is what the user decided on who may talk with it in private. Most is how
 	// often somebody can wake it there, and Present says that the user has the private chat open.
 	Access  events.Access
@@ -341,6 +345,17 @@ func (v Voice) Space(r spacetools.Result) string {
 // Asked tells whoever called `letterati` in a Space why nothing was done. said is
 // the part of what they said that this is about.
 func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
+
+// Links is what `letterati forward` speaks of: links, or one, or what was wanted and
+// could not be had, and why.
+type Links struct {
+	All                []forward.Forward
+	One                forward.Forward
+	Name, Path, Reason string
+}
+
+// Link tells whoever called `letterati forward` what became of it.
+func (v Voice) Link(name string, l Links) string { return v.write(name, words{Link: l}) }
 
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
@@ -605,6 +620,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
+	}
+	if e.Kind == events.KindForward {
+		if err := e.Decode(&w.Forward); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("forward", w)}, nil
 	}
 	if e.Kind == events.KindAccess {
 		if err := e.Decode(&w.Access); err != nil {

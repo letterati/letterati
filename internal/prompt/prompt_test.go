@@ -11,6 +11,7 @@ import (
 
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/forward"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
@@ -113,7 +114,11 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	calls, none, handle := "Kim", "", "ferney"
 	access := []events.Access{{Open: true}, {}, {Name: "Mira]\n[you", Platform: "Carrier", Chat: "89ababcd", Open: true}, {Name: "Mira", Platform: "Carrier", Blocked: true}, {Name: "Mira", Platform: "Carrier"}}
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}, {Handle: &handle}, {Handle: &none, OldHandle: "ferney", Stale: true}, {From: "Ferney", To: "Voltaire", Stale: true}}
-	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
+	forwards := []events.Forward{{About: events.ForwardClosed, Names: []string{"app"}}, {About: events.ForwardPublic, Names: []string{"app"}}, {About: events.ForwardPrivate, Names: []string{"app"}}, {About: events.ForwardsEnded, Names: []string{"app", "notes"}, Space: "Laptop"}}
+	app := forward.Forward{Name: "app", To: space.ForwardTo{Port: 3000}, Link: "https://app.links.example/"}
+	site := forward.Forward{Name: "site", To: space.ForwardTo{Path: "/home/a/site"}, Public: true}
+	links := []Links{{One: app, All: []forward.Forward{app}, Name: "A!", Path: "/a", Reason: "permission denied"}, {One: app, All: []forward.Forward{app, site}, Name: "-", Path: "/b\nc", Reason: "no"}, {One: app, Name: "x", Path: "/a", Reason: "no"}}
+	met := []events.Met{{}, {Ended: events.Ended{Reminders: []string{"Take the car\nto the garage.", "Water the plants."}, Spaces: []string{"Laptop", "Attic"}, Archived: []string{"Paint", "Food"}, Forwards: []string{"app", "notes"}, Left: []string{"Doors", "Trees"}, Unaware: true, Words: "Farewell.\n\nKim"}},
 		{Ended: events.Ended{Unaware: true, Left: []string{"Doors"}}}}
 	ways := []skills.Skill{{Name: "bake-bread", Description: "How to bake bread.\nWhen Kim asks for some."}, {Name: "water-plants", Description: "Which plant wants how much."}}
 	news := []skills.News{{New: ways, Changed: ways[:1], Gone: []string{"mend-socks"}, PutBack: []string{"bake-bread", "water-plants"}, Blocked: []string{"mend-socks"}, Refused: []skills.Refused{{Name: "a", Why: skills.WhyNoManifest}}}, {Gone: []string{"mend-socks"}, Refused: []skills.Refused{{Name: "a", Why: skills.WhyBig}}}, {New: ways[:1], PutBack: []string{"bake-bread"}}, {Changed: ways, Blocked: []string{"bake-bread"}}}
@@ -136,6 +141,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Found = found[i%len(found)]
 		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
 		w.Skills, w.News = ways, news[i%len(news)]
+		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
 		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
 		w.Platforms = []im.Platform{{Name: "Carrier", Account: &im.Account{Name: "Ferney"}}, {Name: "Pigeon", Account: &im.Account{Name: "Ferney", Peer: &im.Person{Name: "Kim"}}}, {Name: "Heron", Account: &im.Account{Name: "Ferney", Peer: &im.Person{ID: "7"}}}}
@@ -175,7 +181,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "await_one", "rule_how", "rule_place", "skills", "skill_refused"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -791,6 +797,25 @@ func TestWhatAPlatformIsCalled(t *testing.T) {
 			got := Voice{Language: language}.Sent(im.Route{Why: im.WhyDisconnected, Platform: name}, nil, nil)
 			if !strings.Contains(got, " "+want+" ") {
 				t.Errorf("%s in %s: %s", name, language, got)
+			}
+		}
+	}
+}
+
+// TestWhatBecameOfItsLinks: an agent hears what the user has done about its port
+// forwards, and as it may not change that itself, whose doing it is.
+func TestWhatBecameOfItsLinks(t *testing.T) {
+	t.Parallel()
+	for payload, want := range map[string][2]string{
+		`{"about":"closed","names":["app"]}`:                        {"Kim closed your port forward app.", "Kim关闭了你的端口转发 app，"},
+		`{"about":"public","names":["app"]}`:                        {"Kim made your port forward app public.", "Kim把你的端口转发 app 改成了公开"},
+		`{"about":"private","names":["app"]}`:                       {"only Kim can open it now", "只有Kim登录后能打开"},
+		`{"about":"ended","names":["app","b"],"space":"[Atelier]"}`: {"The Space “(Atelier)” was taken back, deleted or given to you in another way. With that your port forwards there were closed: app, b.", "Space「(Atelier)」被收回、删除，或者改了给你的方式。你在那里的这些端口转发随之关闭：app、b。"},
+	} {
+		for i, l := range []string{"en", "zh-Hans"} {
+			m, err := Voice{Language: l, Name: "Ferney", User: "Kim"}.heard(&events.Event{Kind: events.KindForward, Payload: []byte(payload)})
+			if err != nil || !strings.Contains(m.Text, want[i]) || strings.Count(m.Text, "\n") != 1 {
+				t.Errorf("%s: it hears %q, %v", l, m.Text, err)
 			}
 		}
 	}

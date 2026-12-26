@@ -31,6 +31,8 @@ func (s *login) Logout(ctx context.Context, req *connect.Request[letterativ1.Log
 	if err := s.Auth.Logout(ctx, s.token(req.Header())); err != nil {
 		return nil, err
 	}
+	// What is open at the links ends with it.
+	s.Forwards.Recheck(ctx)
 	res := connect.NewResponse(&letterativ1.LogoutResponse{})
 	res.Header().Set("Set-Cookie", s.cookie(req.Header(), "").String())
 	return res, nil
