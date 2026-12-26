@@ -164,8 +164,15 @@ func (r *Reply) Clean() {
 
 // ReplyTo is a reply to an event, which is a message or a letter.
 func ReplyTo(e Event, by uuid.UUID) (*Reply, error) {
-	var m Message // a letter has its text under the same name
-	if err := e.Decode(&m); err != nil {
+	var m Message
+	if e.Kind == KindLetter {
+		// It cannot be read as a message: whom it is to is a name there.
+		var l Letter
+		if err := e.Decode(&l); err != nil {
+			return nil, err
+		}
+		m.Text = l.Text
+	} else if err := e.Decode(&m); err != nil {
 		return nil, err
 	}
 	r := &Reply{Event: e.ID, By: by, Text: m.Text, Whisper: m.Whisper, ForwardedFrom: m.ForwardedFrom}

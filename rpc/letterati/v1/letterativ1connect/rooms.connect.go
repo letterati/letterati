@@ -57,6 +57,8 @@ const (
 	RoomServiceSetPlaceProcedure = "/letterati.v1.RoomService/SetPlace"
 	// RoomServiceSetPinnedProcedure is the fully-qualified name of the RoomService's SetPinned RPC.
 	RoomServiceSetPinnedProcedure = "/letterati.v1.RoomService/SetPinned"
+	// RoomServiceUnarchiveProcedure is the fully-qualified name of the RoomService's Unarchive RPC.
+	RoomServiceUnarchiveProcedure = "/letterati.v1.RoomService/Unarchive"
 )
 
 // RoomServiceClient is a client for the letterati.v1.RoomService service.
@@ -91,7 +93,7 @@ type RoomServiceClient interface {
 	// nothing.
 	Stop(context.Context, *connect.Request[v1.StopRequest]) (*connect.Response[v1.StopResponse], error)
 	// Archive stops a room and takes it off the list, until the user says
-	// something there again.
+	// something there again or Unarchive puts it back.
 	Archive(context.Context, *connect.Request[v1.ArchiveRequest]) (*connect.Response[v1.ArchiveResponse], error)
 	// ListArchived returns the rooms that SystemService.Watch does not tell of.
 	ListArchived(context.Context, *connect.Request[v1.ListArchivedRequest]) (*connect.Response[v1.ListArchivedResponse], error)
@@ -104,6 +106,9 @@ type RoomServiceClient interface {
 	// SetPinned keeps a room at the top of the list, or does so no longer. It fails
 	// with FailedPrecondition in an archived room; archiving one takes it from there.
 	SetPinned(context.Context, *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error)
+	// Unarchive puts an archived room back on the list. It wakes nobody, and what
+	// archiving has stopped does not go on. One that is not archived stays as it is.
+	Unarchive(context.Context, *connect.Request[v1.UnarchiveRequest]) (*connect.Response[v1.UnarchiveResponse], error)
 }
 
 // NewRoomServiceClient constructs a client for the letterati.v1.RoomService service. By default, it
@@ -183,6 +188,12 @@ func NewRoomServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(roomServiceMethods.ByName("SetPinned")),
 			connect.WithClientOptions(opts...),
 		),
+		unarchive: connect.NewClient[v1.UnarchiveRequest, v1.UnarchiveResponse](
+			httpClient,
+			baseURL+RoomServiceUnarchiveProcedure,
+			connect.WithSchema(roomServiceMethods.ByName("Unarchive")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -199,6 +210,7 @@ type roomServiceClient struct {
 	listArchived *connect.Client[v1.ListArchivedRequest, v1.ListArchivedResponse]
 	setPlace     *connect.Client[v1.SetPlaceRequest, v1.SetPlaceResponse]
 	setPinned    *connect.Client[v1.SetPinnedRequest, v1.SetPinnedResponse]
+	unarchive    *connect.Client[v1.UnarchiveRequest, v1.UnarchiveResponse]
 }
 
 // Open calls letterati.v1.RoomService.Open.
@@ -256,6 +268,11 @@ func (c *roomServiceClient) SetPinned(ctx context.Context, req *connect.Request[
 	return c.setPinned.CallUnary(ctx, req)
 }
 
+// Unarchive calls letterati.v1.RoomService.Unarchive.
+func (c *roomServiceClient) Unarchive(ctx context.Context, req *connect.Request[v1.UnarchiveRequest]) (*connect.Response[v1.UnarchiveResponse], error) {
+	return c.unarchive.CallUnary(ctx, req)
+}
+
 // RoomServiceHandler is an implementation of the letterati.v1.RoomService service.
 type RoomServiceHandler interface {
 	// Open opens a room with agents and says the first message there. Sent twice
@@ -288,7 +305,7 @@ type RoomServiceHandler interface {
 	// nothing.
 	Stop(context.Context, *connect.Request[v1.StopRequest]) (*connect.Response[v1.StopResponse], error)
 	// Archive stops a room and takes it off the list, until the user says
-	// something there again.
+	// something there again or Unarchive puts it back.
 	Archive(context.Context, *connect.Request[v1.ArchiveRequest]) (*connect.Response[v1.ArchiveResponse], error)
 	// ListArchived returns the rooms that SystemService.Watch does not tell of.
 	ListArchived(context.Context, *connect.Request[v1.ListArchivedRequest]) (*connect.Response[v1.ListArchivedResponse], error)
@@ -301,6 +318,9 @@ type RoomServiceHandler interface {
 	// SetPinned keeps a room at the top of the list, or does so no longer. It fails
 	// with FailedPrecondition in an archived room; archiving one takes it from there.
 	SetPinned(context.Context, *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error)
+	// Unarchive puts an archived room back on the list. It wakes nobody, and what
+	// archiving has stopped does not go on. One that is not archived stays as it is.
+	Unarchive(context.Context, *connect.Request[v1.UnarchiveRequest]) (*connect.Response[v1.UnarchiveResponse], error)
 }
 
 // NewRoomServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -376,6 +396,12 @@ func NewRoomServiceHandler(svc RoomServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(roomServiceMethods.ByName("SetPinned")),
 		connect.WithHandlerOptions(opts...),
 	)
+	roomServiceUnarchiveHandler := connect.NewUnaryHandler(
+		RoomServiceUnarchiveProcedure,
+		svc.Unarchive,
+		connect.WithSchema(roomServiceMethods.ByName("Unarchive")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.RoomService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RoomServiceOpenProcedure:
@@ -400,6 +426,8 @@ func NewRoomServiceHandler(svc RoomServiceHandler, opts ...connect.HandlerOption
 			roomServiceSetPlaceHandler.ServeHTTP(w, r)
 		case RoomServiceSetPinnedProcedure:
 			roomServiceSetPinnedHandler.ServeHTTP(w, r)
+		case RoomServiceUnarchiveProcedure:
+			roomServiceUnarchiveHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -451,4 +479,8 @@ func (UnimplementedRoomServiceHandler) SetPlace(context.Context, *connect.Reques
 
 func (UnimplementedRoomServiceHandler) SetPinned(context.Context, *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.SetPinned is not implemented"))
+}
+
+func (UnimplementedRoomServiceHandler) Unarchive(context.Context, *connect.Request[v1.UnarchiveRequest]) (*connect.Response[v1.UnarchiveResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.Unarchive is not implemented"))
 }
