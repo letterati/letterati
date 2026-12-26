@@ -98,13 +98,13 @@ export function Asks({
           <div
             className={cn(
               "grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto",
-              input && kind !== Kind.TOOL ? "max-h-[26dvh]" : "max-h-[40dvh]",
+              input && kind !== Kind.TOOL ? "max-h-[24dvh]" : "max-h-[40dvh]",
             )}
           >
             <Wanted request={all} room={place} />
           </div>
           {/* Never below the end of a long command, where nobody would see it. */}
-          <div className="max-h-[20dvh] overflow-y-auto empty:hidden">
+          <div className="max-h-[14dvh] overflow-y-auto empty:hidden">
             <Besides request={all} />
           </div>
           {scope && !refusing && (
