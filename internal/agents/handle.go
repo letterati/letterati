@@ -1,18 +1,13 @@
 package agents
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
-	"github.com/letterati/letterati/internal/db/dbq"
-	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
@@ -47,62 +42,14 @@ func taken(all []Agent, agent uuid.UUID, name string) bool {
 	})
 }
 
-// SetHandle gives an agent the handle that the user wants, or none when it is empty.
-// The agent is told, but does not wake for it.
-func (s *Store) SetHandle(ctx context.Context, agent uuid.UUID, handle string) error {
-	handle = strings.ToLower(strings.TrimSpace(handle))
+// asHandle is a handle as it is kept, whatever way the user wrote it. It may be empty.
+func asHandle(s string) (string, error) {
+	s = strings.ToLower(strings.TrimSpace(s))
 	switch {
-	case handle != "" && !handlePattern.MatchString(handle):
-		return ErrInvalid
-	case isReserved(handle):
-		return ErrReserved
+	case s != "" && !handlePattern.MatchString(s):
+		return "", ErrInvalid
+	case isReserved(s):
+		return "", ErrReserved
 	}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		// In the order of Change.
-		if err := q.LockAgent(ctx, agent); err != nil {
-			return err
-		}
-		if err := q.LockInstallation(ctx); err != nil {
-			return err
-		}
-		all, err := list(ctx, tx)
-		if err != nil {
-			return err
-		}
-		i := slices.IndexFunc(all, func(a Agent) bool { return a.ID == agent })
-		if i < 0 || !all[i].Awake {
-			return ErrNobody
-		}
-		was := all[i].Handle
-		if handle == was {
-			return nil
-		}
-		told := events.Changed{Handle: &handle, OldHandle: was}
-		var set *string
-		if handle != "" {
-			if taken(all, agent, handle) {
-				return ErrTaken
-			}
-			set = &handle
-		}
-		if err := q.SetHandle(ctx, dbq.SetHandleParams{PersonID: agent, Handle: set}); err != nil {
-			return err
-		}
-		// Programs that go by the name can go on with it.
-		if was != "" {
-			if told.Stale, err = q.HasSpace(ctx, agent); err != nil {
-				return err
-			}
-		}
-		return rooms.Changed(ctx, tx, agent, "handle:"+uuid.NewString(), told, s.clock.Now())
-	})
-	if errors.Is(err, ErrTaken) || errors.Is(err, ErrNobody) {
-		return err
-	}
-	if err != nil {
-		return fmt.Errorf("set the handle of agent %s: %w", agent, err)
-	}
-	s.bell.Ring()
-	return nil
+	return s, nil
 }

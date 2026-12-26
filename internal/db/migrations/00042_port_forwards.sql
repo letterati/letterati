@@ -34,21 +34,3 @@ CREATE INDEX port_forward_logins_session ON port_forward_logins (session_hash);
 ALTER TABLE events DROP CONSTRAINT events_kind_check;
 ALTER TABLE events ADD CONSTRAINT events_kind_check
     CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met', 'access', 'nudge', 'replaced', 'program', 'forward'));
-
--- +goose Down
-DELETE FROM context_items i USING timeline t, events e
-WHERE t.agent_id = i.agent_id AND t.seq = i.seq AND e.id = t.event_id AND e.kind = 'forward';
-DELETE FROM timeline t USING events e WHERE e.id = t.event_id AND e.kind = 'forward';
-DELETE FROM deliveries d USING events e WHERE e.id = d.event_id AND e.kind = 'forward';
--- As in 00028: a turn ended behind the last event before it, and what the user has
--- read stays read.
-UPDATE coding_turns c SET after_event_id = (SELECT max(o.id) FROM events o WHERE o.conversation_id = e.conversation_id AND o.id < e.id AND o.kind <> 'forward')
-FROM events e WHERE e.id = c.after_event_id AND e.kind = 'forward';
-UPDATE members m SET read_event_id = (SELECT max(o.id) FROM events o WHERE o.conversation_id = e.conversation_id AND o.id < e.id AND o.kind <> 'forward')
-FROM events e WHERE e.id = m.read_event_id AND e.kind = 'forward';
-DELETE FROM events WHERE kind = 'forward';
-ALTER TABLE events DROP CONSTRAINT events_kind_check;
-ALTER TABLE events ADD CONSTRAINT events_kind_check
-    CHECK (kind IN ('letter', 'message', 'nap', 'joined', 'removed', 'renamed', 'stopped', 'pass', 'command', 'turn', 'reminder', 'daily', 'im', 'rebuilt', 'named', 'changed', 'paused', 'resumed', 'goodbye', 'parted', 'met', 'access', 'nudge', 'replaced', 'program'));
-DROP TABLE port_forward_logins;
-DROP TABLE port_forwards;

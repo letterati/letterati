@@ -14,6 +14,11 @@
 // is a message of its own, read from there while it is sent. What the user says in a
 // voice message is written down with it, as the words of the message.
 //
+// Others can write to an account too, once the user is known there. What they say
+// belongs to a private chat (internal/rooms), of which the user decides whether the
+// agent is told. Nobody is fetched a file from or listened to who may not talk with
+// it, and nothing but what the agent says ever goes to them (external.go).
+//
 // What comes in is written down together with how far the adapter has received,
 // and what goes out before a platform is asked. So a core killed at any moment
 // takes nothing twice, and sends nothing twice where that cannot be undone.
@@ -36,6 +41,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/vault"
 )
@@ -59,6 +65,11 @@ type Adapter interface {
 	// long words may take is the adapter's to say; with a file ctx ends when
 	// nothing of that moves any more.
 	Send(ctx context.Context, c Connection, m Outgoing) Answer
+	// Rename gives the account another name, unless it has that already. The answer is
+	// Sent once it was done, Refused when the platform does not want it, and otherwise
+	// it is asked again. With a Detail the user is told that it has not worked so far,
+	// also when it is NotNow.
+	Rename(ctx context.Context, c Connection, name string) Answer
 }
 
 // Take is given what came, in order, and what Connection.Cursor is to be from
@@ -93,6 +104,8 @@ type Connection struct {
 // Not every platform tells what somebody is called.
 type Person struct {
 	ID, Name, Handle string
+	// Key is the same whichever of the agents they write to; empty when ID is.
+	Key string
 }
 
 // Bot is an account an agent has on a platform.
@@ -116,11 +129,19 @@ type Incoming struct {
 	Files []Attachment
 	// Secret is what a link carried that the person came by (Service.Link).
 	Secret string
-	// Other means that it is something besides words and files of the person's own,
-	// and Group what several of these have in common that were sent as one.
+	// Other means that it is something besides words and files, and Group what several
+	// of these have in common that were sent as one.
 	Other bool
 	Group string
+	// Forwarded is where it was first, when the person has only passed it on; nil when
+	// it is their own.
+	Forwarded *Origin
 }
+
+// Origin is where a forwarded message was first. Account is the platform's own id of
+// who said it, and Kind one of those that events.Origin has; whatever the platform
+// does not tell is empty.
+type Origin struct{ Account, Kind, Name, Handle, Signature string }
 
 // Attachment is a file as a platform has it.
 type Attachment struct {
@@ -209,6 +230,8 @@ const (
 	ReasonUnallowed = "unallowed"
 	// ReasonGone means that the file is not in the storage any more.
 	ReasonGone = "gone"
+	// ReasonShut means that the user no longer lets somebody talk with the agent.
+	ReasonShut = rooms.ReasonShut
 )
 
 // Trouble is what keeps an account from receiving. Any other error means that

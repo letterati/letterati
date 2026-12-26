@@ -75,18 +75,6 @@ func (q *Queries) AgentsIn(ctx context.Context, spaceID uuid.UUID) ([]AgentsInRo
 	return items, nil
 }
 
-const anyLanguage = `-- name: AnyLanguage :one
-SELECT COALESCE((SELECT language FROM agents LIMIT 1), 'en')::text
-`
-
-// The one that agents read, for whoever is none of them; all have the same.
-func (q *Queries) AnyLanguage(ctx context.Context) (string, error) {
-	row := q.db.QueryRow(ctx, anyLanguage)
-	var column_1 string
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const clearMain = `-- name: ClearMain :exec
 UPDATE space_grants SET main = false WHERE agent_id = $1 AND main
 `
@@ -264,6 +252,17 @@ func (q *Queries) ForgetBackgroundOf(ctx context.Context, agentID uuid.UUID) err
 	return err
 }
 
+const forgetConnectors = `-- name: ForgetConnectors :exec
+UPDATE spaces SET codex_connectors = NULL, claude_connectors = NULL WHERE id = $1
+`
+
+// What the user chose for a machine of their own is not for one that an agent has to
+// itself.
+func (q *Queries) ForgetConnectors(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetConnectors, id)
+	return err
+}
+
 const forgetLeavingContainer = `-- name: ForgetLeavingContainer :exec
 DELETE FROM leaving_containers WHERE space_id = $1
 `
@@ -356,7 +355,7 @@ func (q *Queries) GetGrant(ctx context.Context, arg GetGrantParams) (SpaceGrant,
 }
 
 const getSpace = `-- name: GetSpace :one
-SELECT id, name, kind, enabled, config, private_key, created_at, used_at FROM spaces WHERE id = $1
+SELECT id, name, kind, enabled, config, private_key, created_at, used_at, codex_connectors, claude_connectors FROM spaces WHERE id = $1
 `
 
 func (q *Queries) GetSpace(ctx context.Context, id uuid.UUID) (Space, error) {
@@ -371,6 +370,8 @@ func (q *Queries) GetSpace(ctx context.Context, id uuid.UUID) (Space, error) {
 		&i.PrivateKey,
 		&i.CreatedAt,
 		&i.UsedAt,
+		&i.CodexConnectors,
+		&i.ClaudeConnectors,
 	)
 	return i, err
 }
@@ -708,6 +709,37 @@ func (q *Queries) ListBackground(ctx context.Context) ([]ListBackgroundRow, erro
 	return items, nil
 }
 
+const listConnectors = `-- name: ListConnectors :many
+SELECT id, coding_connectors(id, 'codex')::text AS codex, coding_connectors(id, 'claude')::text AS claude FROM spaces
+`
+
+type ListConnectorsRow struct {
+	ID     uuid.UUID
+	Codex  string
+	Claude string
+}
+
+// What holds in each Space, chosen or not.
+func (q *Queries) ListConnectors(ctx context.Context) ([]ListConnectorsRow, error) {
+	rows, err := q.db.Query(ctx, listConnectors)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListConnectorsRow
+	for rows.Next() {
+		var i ListConnectorsRow
+		if err := rows.Scan(&i.ID, &i.Codex, &i.Claude); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEndingProcesses = `-- name: ListEndingProcesses :many
 SELECT process_id FROM space_processes WHERE space_id = $1 AND (ending OR agent_id IS NULL AND NOT by_user)
 `
@@ -973,7 +1005,7 @@ func (q *Queries) ListRunningActions(ctx context.Context) ([]ListRunningActionsR
 }
 
 const listSpaces = `-- name: ListSpaces :many
-SELECT id, name, kind, enabled, config, private_key, created_at, used_at FROM spaces ORDER BY created_at, id
+SELECT id, name, kind, enabled, config, private_key, created_at, used_at, codex_connectors, claude_connectors FROM spaces ORDER BY created_at, id
 `
 
 func (q *Queries) ListSpaces(ctx context.Context) ([]Space, error) {
@@ -994,6 +1026,8 @@ func (q *Queries) ListSpaces(ctx context.Context) ([]Space, error) {
 			&i.PrivateKey,
 			&i.CreatedAt,
 			&i.UsedAt,
+			&i.CodexConnectors,
+			&i.ClaudeConnectors,
 		); err != nil {
 			return nil, err
 		}
@@ -1006,7 +1040,7 @@ func (q *Queries) ListSpaces(ctx context.Context) ([]Space, error) {
 }
 
 const listSpacesOf = `-- name: ListSpacesOf :many
-SELECT s.id, s.name, s.kind, s.enabled, s.config, s.private_key, s.created_at, s.used_at, g.space_id, g.agent_id, g.mode, g.note, g.main, g.created_at
+SELECT s.id, s.name, s.kind, s.enabled, s.config, s.private_key, s.created_at, s.used_at, s.codex_connectors, s.claude_connectors, g.space_id, g.agent_id, g.mode, g.note, g.main, g.created_at
 FROM space_grants g
 JOIN spaces s ON s.id = g.space_id
 WHERE g.agent_id = $1
@@ -1037,6 +1071,8 @@ func (q *Queries) ListSpacesOf(ctx context.Context, agentID uuid.UUID) ([]ListSp
 			&i.Space.PrivateKey,
 			&i.Space.CreatedAt,
 			&i.Space.UsedAt,
+			&i.Space.CodexConnectors,
+			&i.Space.ClaudeConnectors,
 			&i.SpaceGrant.SpaceID,
 			&i.SpaceGrant.AgentID,
 			&i.SpaceGrant.Mode,
@@ -1103,7 +1139,7 @@ func (q *Queries) ListUserProcessesIn(ctx context.Context, spaceID uuid.UUID) ([
 }
 
 const lockSpace = `-- name: LockSpace :one
-SELECT id, name, kind, enabled, config, private_key, created_at, used_at FROM spaces WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, name, kind, enabled, config, private_key, created_at, used_at, codex_connectors, claude_connectors FROM spaces WHERE id = $1 FOR NO KEY UPDATE
 `
 
 // Whoever changes a Space or who has it does so one after another. The lock
@@ -1120,6 +1156,8 @@ func (q *Queries) LockSpace(ctx context.Context, id uuid.UUID) (Space, error) {
 		&i.PrivateKey,
 		&i.CreatedAt,
 		&i.UsedAt,
+		&i.CodexConnectors,
+		&i.ClaudeConnectors,
 	)
 	return i, err
 }
@@ -1354,6 +1392,27 @@ type RenameSpaceIfFreeParams struct {
 
 func (q *Queries) RenameSpaceIfFree(ctx context.Context, arg RenameSpaceIfFreeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, renameSpaceIfFree, arg.Name, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setConnectors = `-- name: SetConnectors :execrows
+UPDATE spaces SET
+    codex_connectors = CASE WHEN $1::text = 'codex' THEN $2::text ELSE codex_connectors END,
+    claude_connectors = CASE WHEN $1 = 'claude' THEN $2 ELSE claude_connectors END
+WHERE id = $3
+`
+
+type SetConnectorsParams struct {
+	Vendor     string
+	Connectors string
+	ID         uuid.UUID
+}
+
+func (q *Queries) SetConnectors(ctx context.Context, arg SetConnectorsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setConnectors, arg.Vendor, arg.Connectors, arg.ID)
 	if err != nil {
 		return 0, err
 	}

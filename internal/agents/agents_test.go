@@ -1,6 +1,7 @@
 package agents_test
 
 import (
+	"cmp"
 	"errors"
 	"reflect"
 	"strings"
@@ -91,7 +92,13 @@ func TestOnlyTheLetterThatIsNamedIsRewritten(t *testing.T) {
 		}
 		return id, name
 	}
-	own := &llm.Target{Provider: "openai", Model: "m-1"}
+	own := func(id uuid.UUID) (models string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, "SELECT COALESCE(string_agg(model, ' ' ORDER BY place), '') FROM model_lists WHERE agent_id = $1", id).Scan(&models); err != nil {
+			t.Fatal(err)
+		}
+		return models
+	}
 	write := func(f agents.First) {
 		t.Helper()
 		if err := s.Write(ctx, f); err != nil {
@@ -119,19 +126,19 @@ func TestOnlyTheLetterThatIsNamedIsRewritten(t *testing.T) {
 	fail(first)
 	clk.Advance(time.Minute)
 	f := letter(second, "Voltaire", "W.")
-	f.Model = own
+	f.Model = &llm.Target{Provider: "openai", Model: "m-1"}
 	write(f)
 	if _, name := user(); name != "Wren" {
 		t.Errorf("after another letter the user is %q", name)
 	}
 	all := list(t, s)
-	if all[0].UserName != "Wren" || all[1].UserName != "W." || all[0].Model != nil || !reflect.DeepEqual(all[1].Model, own) {
+	if all[0].UserName != "Wren" || all[1].UserName != "W." || own(first) != "" || own(second) != "m-1" {
 		t.Errorf("agents %+v", all)
 	}
 	fail(second)
 
 	write(letter(second, "Candide", "W."))
-	if now := list(t, s); !reflect.DeepEqual(now[0], all[0]) || now[1].Name != "Candide" || now[1].Problem != nil || now[1].Model != nil {
+	if now := list(t, s); !reflect.DeepEqual(now[0], all[0]) || now[1].Name != "Candide" || now[1].Problem != nil || own(second) != "" {
 		t.Errorf("agents %+v", now)
 	}
 	id, _ := user()
@@ -203,8 +210,17 @@ func TestNamesAndHandlesAreTaken(t *testing.T) {
 		t.Fatal("nobody")
 		return agents.Agent{}
 	}
+	handle := func(id uuid.UUID, handle string) error {
+		var a agents.Agent
+		for _, one := range list(t, s) {
+			if one.ID == id {
+				a = one
+			}
+		}
+		return s.Change(ctx, id, agents.Self{Name: cmp.Or(a.Name, "Nobody"), About: a.About, UserName: a.UserName}, &handle, a.Version)
+	}
 	want("Ada", s.Write(ctx, letter(ada, "Ada", "")), nil)
-	want("a handle before she has woken", s.SetHandle(ctx, ada, "ada"), agents.ErrNobody)
+	want("a handle before she has woken", handle(ada, "ada"), agents.ErrNobody)
 	want("another Ada", s.Write(ctx, letter(bea, " aDA ", "")), agents.ErrTaken)
 	want("Bea", s.Write(ctx, letter(bea, "Bea", "")), nil)
 	if _, err := s.Fail(ctx, find(bea).Member, agents.Problem{Kind: llm.KindLimit}, time.Minute, nil); err != nil {
@@ -215,50 +231,62 @@ func TestNamesAndHandlesAreTaken(t *testing.T) {
 
 	// Those the user has parted from count.
 	exec("UPDATE agents SET awake_at = $1, dormant_since = CASE WHEN person_id = $2 THEN $1::timestamptz END, goodbye_at = CASE WHEN person_id = $2 THEN $1::timestamptz END", clk.Now(), ada)
-	want("Bea as Ada", s.Change(ctx, bea, agents.Self{Name: "ADA"}, 1), agents.ErrTaken)
-	want("Bea in capitals", s.Change(ctx, bea, agents.Self{Name: "BEA"}, 1), nil)
+	want("Bea as Ada", s.Change(ctx, bea, agents.Self{Name: "ADA"}, nil, 1), agents.ErrTaken)
+	want("Bea in capitals", s.Change(ctx, bea, agents.Self{Name: "BEA"}, nil, 1), nil)
 
-	want("a handle", s.SetHandle(ctx, bea, " Xiao-Bei7 "), nil)
-	want("the same", s.SetHandle(ctx, bea, "xiao-bei7"), nil)
+	want("a handle", handle(bea, " Xiao-Bei7 "), nil)
+	want("the same", handle(bea, "xiao-bei7"), nil)
 	if a := find(bea); a.Handle != "xiao-bei7" || a.Version != 2 {
 		t.Errorf("Bea is %+v", a)
 	}
-	want("another's handle", s.SetHandle(ctx, ada, "XIAO-BEI7"), agents.ErrTaken)
-	want("another's name", s.SetHandle(ctx, ada, "bea"), agents.ErrTaken)
-	want("her own name", s.SetHandle(ctx, ada, "ada"), nil)
+	want("another's handle", handle(ada, "XIAO-BEI7"), agents.ErrTaken)
+	want("another's name", handle(ada, "bea"), agents.ErrTaken)
+	want("her own name", handle(ada, "ada"), nil)
 	want("a name that is a handle", s.Write(ctx, letter(uuid.New(), "Xiao-Bei7", "")), agents.ErrTaken)
 	for _, bad := range []string{"xiao bei", "xiao_bei", "小贝", "é", strings.Repeat("x", 33), "a\nb"} {
-		want(bad, s.SetHandle(ctx, bea, bad), agents.ErrInvalid)
+		want(bad, handle(bea, bad), agents.ErrInvalid)
 	}
 	for _, bad := range []string{"new", "User", "all", "letterati", "codex", "claude", "claude-code", "pi"} {
-		want(bad, s.SetHandle(ctx, bea, bad), agents.ErrReserved)
+		want(bad, handle(bea, bad), agents.ErrReserved)
 	}
-	want("nobody", s.SetHandle(ctx, uuid.New(), "nobody"), agents.ErrNobody)
+	want("nobody", handle(uuid.New(), "nobody"), agents.ErrNobody)
 
 	// Two from before names had to differ stay as they are until one gets another.
 	want("a third", s.Write(ctx, letter(old, "Old", "")), nil)
 	exec("UPDATE agents SET awake_at = $1 WHERE person_id = $2", clk.Now(), old)
 	exec("UPDATE persons SET name = 'BEA' WHERE id = $1", old)
-	want("only its words", s.Change(ctx, old, agents.Self{Name: "BEA", About: "Dry wit."}, 1), nil)
-	want("another way to write it", s.Change(ctx, old, agents.Self{Name: "Bea", About: "Dry wit."}, 2), agents.ErrTaken)
+	want("only its words", s.Change(ctx, old, agents.Self{Name: "BEA", About: "Dry wit."}, nil, 1), nil)
+	want("another way to write it", s.Change(ctx, old, agents.Self{Name: "Bea", About: "Dry wit."}, nil, 2), agents.ErrTaken)
 
 	// She is told, does not wake, and hears of her programs where she has any.
 	exec("DELETE FROM wakes")
 	exec("INSERT INTO spaces (id, name, kind, config, private_key, created_at) VALUES ($1, 'Laptop', 'ssh', '{}', '', $2)", old, clk.Now())
 	exec("INSERT INTO space_grants (space_id, agent_id, mode, note, main, created_at) VALUES ($1, $2, 'authorized', '', false, $3)", old, bea, clk.Now())
-	want("another handle", s.SetHandle(ctx, bea, "beatrix"), nil)
-	want("none", s.SetHandle(ctx, bea, ""), nil)
-	want("a first one", s.SetHandle(ctx, bea, "bella"), nil)
-	want("another name", s.Change(ctx, bea, agents.Self{Name: "Beatrix"}, 2), nil)
-	want("no handle", s.SetHandle(ctx, bea, ""), nil)
-	want("yet another name", s.Change(ctx, bea, agents.Self{Name: "Trixie"}, 3), nil)
+	want("another handle", handle(bea, "beatrix"), nil)
+	want("none", handle(bea, ""), nil)
+	want("a first one", handle(bea, "bella"), nil)
+	want("another name", s.Change(ctx, bea, agents.Self{Name: "Beatrix"}, nil, 2), nil)
+	want("no handle", handle(bea, ""), nil)
+	want("yet another name", s.Change(ctx, bea, agents.Self{Name: "Trixie"}, nil, 3), nil)
+	// Both at once, or neither.
+	bad, good := "ada", "bix"
+	want("a name with another's handle", s.Change(ctx, bea, agents.Self{Name: "Bix"}, &bad, 4), agents.ErrTaken)
+	if a := find(bea); a.Name != "Trixie" || a.Handle != "" || a.Version != 4 {
+		t.Errorf("half done: %+v", a)
+	}
+	want("a name and a handle", s.Change(ctx, bea, agents.Self{Name: "Bix"}, &good, 4), nil)
+	want("a handle by one who missed that", s.Change(ctx, bea, agents.Self{Name: "Trixie"}, &bad, 4), agents.ErrMoved)
+	want("words by one who does not know the handle", s.Change(ctx, bea, agents.Self{Name: "Bix", About: "Kind."}, nil, 5), nil)
+	if a := find(bea); a.Name != "Bix" || a.Handle != "bix" || a.Version != 6 {
+		t.Errorf("Bea is %+v", a)
+	}
 	rows, err := pool.Query(ctx, `SELECT concat_ws('|', e.payload->>'old_handle', e.payload->>'handle', e.payload->>'to', e.payload->>'stale') FROM deliveries d JOIN events e ON e.id = d.event_id
 		WHERE e.kind = 'changed' AND d.member_id = $1 AND NOT d.wakes ORDER BY e.id`, find(bea).Member)
 	if err != nil {
 		t.Fatal(err)
 	}
 	told, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if got := strings.Join(told, "\n"); err != nil || got != "BEA\nxiao-bei7\nxiao-bei7|beatrix|true\nbeatrix||true\nbella\nBeatrix\nbella||true\nTrixie|true" {
+	if got := strings.Join(told, "\n"); err != nil || got != "BEA\nxiao-bei7\nxiao-bei7|beatrix|true\nbeatrix||true\nbella\nBeatrix\nbella||true\nTrixie|true\nbix|Bix|true\n" {
 		t.Errorf("Bea is told %q %v", got, err)
 	}
 	var wakes int

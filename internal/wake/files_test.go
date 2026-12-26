@@ -262,7 +262,7 @@ func TestAnAgentSendsFiles(t *testing.T) {
 		tries := 0
 		w.mu.Lock()
 		w.before = func(_ context.Context, _ string, req llm.Request) error {
-			if tries++; strings.Contains(last(req), "Not said") {
+			if tries++; strings.Contains(last(req), "Nothing was said") {
 				w.mu.Lock()
 				w.minds["Ada"] = map[string][]llm.ToolCall{}
 				w.mu.Unlock()
@@ -273,17 +273,17 @@ func TestAnAgentSendsFiles(t *testing.T) {
 		w.tells(home, heard)
 		w.passed()
 		got := last(latest(w.asked("Ada")))
-		if !strings.HasPrefix(got, "Not said, since a message goes only with all of its files. ") || !strings.Contains(got, c.why) || strings.HasSuffix(w.talk(home), "Here.") {
+		if !strings.HasPrefix(got, "Nothing was said, since a message goes only with all of its files. ") || !strings.Contains(got, c.why) || strings.HasSuffix(w.talk(home), "Here.") {
 			t.Errorf("%s she is told %q", heard, got)
 		}
 	}
 	w.before = nil
 
 	// In a room the others hear of the file, and one who comes later too.
-	w.mind("Ada", "room: Who has it?", call("say", map[string]any{"text": "I do.", "to": nil, "files": []string{"a.txt"}, "space": "Test"}))
+	w.mind("Ada", "room: Who has it?", call("say", map[string]any{"text": "I do.", "to": []string{"Bea"}, "files": []string{"a.txt"}, "space": "Test"}))
 	room := w.open("Who has it?", "Ada", "Bea")
 	w.passed()
-	if got := last(latest(w.asked("Bea"))); !strings.Contains(got, "Ada]\n[file ") || !strings.Contains(got, ": a.txt, text/plain, 4 B]\nI do.") || w.sent(room) != "a.txt" {
+	if got := last(latest(w.asked("Bea"))); !strings.Contains(got, "Ada → you]\n[file ") || !strings.Contains(got, ": a.txt, text/plain, 4 B]\nI do.") || w.sent(room) != "a.txt" {
 		t.Errorf("Bea hears %q", got)
 	}
 }

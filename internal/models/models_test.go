@@ -8,11 +8,11 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/clock"
@@ -71,25 +71,24 @@ func TestConnectingGivesTheUsesAModel(t *testing.T) {
 	if access, err := s.Access(ctx, llm.ProviderOpenAI); err != nil || access.Key != "good" || access.BaseURL != url {
 		t.Errorf("access %+v %v", access, err)
 	}
-	targets, err := s.Targets(ctx)
-	if want := map[string]llm.Target{models.Chat: {Provider: llm.ProviderOpenAI, Model: "m-1"}}; err != nil || !reflect.DeepEqual(targets, want) {
-		t.Errorf("targets %+v %v", targets, err)
+	if got, want := lists(t, s), map[string][]llm.Target{models.Chat: {{Provider: llm.ProviderOpenAI, Model: "m-1"}}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("lists %+v", got)
 	}
-	if err := s.SetTarget(ctx, models.Chat, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-2"}); err != nil {
+	if err := s.SetList(ctx, nil, models.Chat, []llm.Target{{Provider: llm.ProviderAnthropic, Model: "m-2"}}); err != nil {
 		t.Fatal(err)
 	}
-	if targets, _ := s.Targets(ctx); targets[models.Chat].Model != "m-2" {
-		t.Errorf("after choosing: %+v", targets)
+	if got := lists(t, s)[models.Chat]; len(got) != 1 || got[0].Model != "m-2" {
+		t.Errorf("after choosing: %+v", got)
 	}
 
-	// Without its provider a use has no model.
+	// Without its provider it stays chosen.
 	if err := s.Disconnect(ctx, llm.ProviderAnthropic); err != nil {
 		t.Fatal(err)
 	}
-	if targets, _ := s.Targets(ctx); len(targets) != 0 {
-		t.Errorf("after disconnecting: %+v", targets)
+	if got := lists(t, s)[models.Chat]; len(got) != 1 || got[0].Model != "m-2" {
+		t.Errorf("after disconnecting: %+v", got)
 	}
-	if err := s.SetTarget(ctx, models.Chat, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-2"}); kind(err) != llm.KindNotConnected {
+	if err := s.SetList(ctx, nil, models.Chat, []llm.Target{{Provider: llm.ProviderAnthropic, Model: "m-1"}}); kind(err) != llm.KindNotConnected {
 		t.Errorf("choosing what is not connected: %v", err)
 	}
 }
@@ -99,48 +98,63 @@ func TestConnectingGivesTheUsesAModel(t *testing.T) {
 func TestWhoSearches(t *testing.T) {
 	t.Parallel()
 	ctx, pool, url := t.Context(), testpg.Pool(t), provider(t)
-	s, agent := service(t, pool), uuid.New()
-	searches := func(when string, want llm.Target) {
+	s, agent := service(t, pool), somebody(t, pool)
+	searches := func(when string, chosen bool, want ...llm.Target) {
 		t.Helper()
-		if got, _, err := s.SearchTarget(ctx, agent); err != nil || got != want {
-			t.Errorf("%s: %v searches, not %v (%v)", when, got, want, err)
+		if got, is, err := s.Searchers(ctx, agent); err != nil || !slices.Equal(got, want) || is != chosen {
+			t.Errorf("%s: %v searches, not %v (%v %v)", when, got, want, is, err)
 		}
 	}
-	searches("nothing is connected", llm.Target{})
+	searches("nothing is connected", false)
 	if err := s.Connect(ctx, llm.ProviderAnthropic, "good", url); err != nil {
 		t.Fatal(err)
 	}
-	searches("its model cannot", llm.Target{})
+	searches("its model cannot", false)
 	if err := s.Connect(ctx, llm.ProviderOpenAI, "good", url); err != nil {
 		t.Fatal(err)
 	}
-	searches("another could, but nobody chose it", llm.Target{})
+	searches("another could, but nobody chose it", false)
 	claude, gpt, small := llm.Target{Provider: llm.ProviderAnthropic, Model: "m-1"}, llm.Target{Provider: llm.ProviderOpenAI, Model: "m-1"}, llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}
-	if err := s.SetTarget(ctx, models.Search, claude); !errors.Is(err, models.ErrNoSearch) {
+	if err := s.SetList(ctx, nil, models.Search, []llm.Target{claude}); !errors.Is(err, models.ErrNoSearch) {
 		t.Errorf("chosen, though it cannot: %v", err)
 	}
-	if err := s.SetTarget(ctx, models.Search, small); err != nil {
+	if err := s.SetList(ctx, nil, models.Search, []llm.Target{small}); err != nil {
 		t.Fatal(err)
 	}
-	searches("it is chosen", small)
-	if err := s.SetTarget(ctx, models.Chat, gpt); err != nil {
+	searches("it is chosen", true, small)
+	if err := s.SetList(ctx, nil, models.Chat, []llm.Target{gpt}); err != nil {
 		t.Fatal(err)
 	}
-	searches("it is still chosen", small)
-	if err := s.SetTarget(ctx, models.Search, llm.Target{}); err != nil {
+	searches("it is still chosen", true, small)
+	if err := s.SetList(ctx, nil, models.Search, nil); err != nil {
 		t.Fatal(err)
 	}
-	searches("nobody is chosen any more", gpt)
-	if err := s.SetTarget(ctx, models.Chat, llm.Target{}); !errors.Is(err, models.ErrUnknown) {
+	searches("nobody is chosen any more", false, gpt)
+	if err := s.SetList(ctx, nil, models.Chat, nil); !errors.Is(err, models.ErrList) {
 		t.Errorf("nobody to talk with: %v", err)
 	}
-	if err := s.SetTarget(ctx, models.Search, small); err != nil {
+	if err := s.SetList(ctx, nil, models.Search, []llm.Target{small, gpt}); err != nil {
 		t.Fatal(err)
 	}
+	searches("two are chosen", true, small, gpt)
+
+	// One with an empty list of its own does not have the default.
+	if err := s.SetList(ctx, &agent, models.Search, nil); err != nil {
+		t.Fatal(err)
+	}
+	searches("none of its own", false, gpt)
+	if err := s.SetList(ctx, &agent, models.Search, []llm.Target{gpt}); err != nil {
+		t.Fatal(err)
+	}
+	searches("one of its own", true, gpt)
+	if err := s.Follow(ctx, agent, models.Search); err != nil {
+		t.Fatal(err)
+	}
+	searches("the default again", true, small, gpt)
 	if err := s.Disconnect(ctx, llm.ProviderOpenAI); err != nil {
 		t.Fatal(err)
 	}
-	searches("its provider is gone", llm.Target{})
+	searches("its provider is gone, and nobody takes its place", true)
 }
 
 // Only OpenRouter offers models of which it says that they take no pictures.
@@ -223,65 +237,4 @@ func TestWithoutItsKeyFileAProviderHasToBeConnectedAgain(t *testing.T) {
 	if got, _ := s.Providers(ctx); len(got) != 1 {
 		t.Errorf("connected again: %+v", got)
 	}
-}
-
-func TestAnAgentMayHaveAModelOfItsOwn(t *testing.T) {
-	t.Parallel()
-	pool := testpg.Pool(t)
-	ctx, s, url := t.Context(), service(t, pool), provider(t)
-	agent, other := uuid.New(), uuid.New()
-	for _, id := range []uuid.UUID{agent, other} {
-		if _, err := pool.Exec(ctx, `WITH p AS (INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'agent', 'Ferney', now())),
-			c AS (INSERT INTO conversations (id, created_at) VALUES ($1, now()))
-			INSERT INTO agents (person_id, main_conversation_id, about, user_name, language) VALUES ($1, $1, '', '', 'en')`, id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	expect := func(what string, id uuid.UUID, want llm.Target) {
-		t.Helper()
-		if got, err := s.Target(ctx, id, models.Chat); err != nil || got != want {
-			t.Errorf("%s: %+v %v", what, got, err)
-		}
-	}
-	expect("nothing is connected", agent, llm.Target{})
-	for _, id := range []string{llm.ProviderOpenAI, llm.ProviderAnthropic} {
-		if err := s.Connect(ctx, id, "good", url); err != nil {
-			t.Fatal(err)
-		}
-	}
-	byDefault, own := llm.Target{Provider: llm.ProviderOpenAI, Model: "m-1"}, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-2"}
-	expect("the default", agent, byDefault)
-	if err := s.SetOwn(ctx, agent, models.Chat, &own); err != nil {
-		t.Fatal(err)
-	}
-	expect("its own", agent, own)
-	expect("the other's", other, byDefault)
-
-	// Neither waits for the other: its own does without a default.
-	if err := s.Disconnect(ctx, llm.ProviderOpenAI); err != nil {
-		t.Fatal(err)
-	}
-	expect("its own, without a default", agent, own)
-	expect("the other's, without a default", other, llm.Target{})
-	if err := s.Connect(ctx, llm.ProviderOpenAI, "good", url); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Disconnect(ctx, llm.ProviderAnthropic); err != nil {
-		t.Fatal(err)
-	}
-	expect("its own is disconnected", agent, byDefault)
-
-	if err := s.SetOwn(ctx, agent, models.Chat, &own); kind(err) != llm.KindNotConnected {
-		t.Errorf("choosing what is not connected: %v", err)
-	}
-	if err := s.SetOwn(ctx, uuid.New(), models.Chat, &byDefault); !errors.Is(err, models.ErrUnknown) {
-		t.Errorf("for nobody: %v", err)
-	}
-	if err := s.SetOwn(ctx, agent, models.Chat, &llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetOwn(ctx, agent, models.Chat, nil); err != nil {
-		t.Fatal(err)
-	}
-	expect("back to the default", agent, byDefault)
 }

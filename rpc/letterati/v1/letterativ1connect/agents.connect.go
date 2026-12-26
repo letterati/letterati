@@ -39,12 +39,8 @@ const (
 	// AgentServiceWithdrawLetterProcedure is the fully-qualified name of the AgentService's
 	// WithdrawLetter RPC.
 	AgentServiceWithdrawLetterProcedure = "/letterati.v1.AgentService/WithdrawLetter"
-	// AgentServiceSetModelProcedure is the fully-qualified name of the AgentService's SetModel RPC.
-	AgentServiceSetModelProcedure = "/letterati.v1.AgentService/SetModel"
 	// AgentServiceChangeProcedure is the fully-qualified name of the AgentService's Change RPC.
 	AgentServiceChangeProcedure = "/letterati.v1.AgentService/Change"
-	// AgentServiceSetHandleProcedure is the fully-qualified name of the AgentService's SetHandle RPC.
-	AgentServiceSetHandleProcedure = "/letterati.v1.AgentService/SetHandle"
 	// AgentServiceListVersionsProcedure is the fully-qualified name of the AgentService's ListVersions
 	// RPC.
 	AgentServiceListVersionsProcedure = "/letterati.v1.AgentService/ListVersions"
@@ -72,7 +68,7 @@ type AgentServiceClient interface {
 	// long, with AlreadyExists when another agent is called so, and with
 	// FailedPrecondition when the agent has read its letter or is
 	// reading it, so a letter that is sent twice makes one agent. A model whose
-	// provider is not connected fails as in ModelService.SetUsage, with a
+	// provider is not connected fails as in ModelService.SetModels, with a
 	// ModelProblem.
 	WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error)
 	// WithdrawLetter takes back a letter that no model could be reached for,
@@ -80,21 +76,15 @@ type AgentServiceClient interface {
 	// fails with FailedPrecondition when the agent has read its letter or is
 	// reading it.
 	WithdrawLetter(context.Context, *connect.Request[v1.WithdrawLetterRequest]) (*connect.Response[v1.WithdrawLetterResponse], error)
-	// SetModel gives an agent a model of its own to talk with, or the default
-	// again. It fails as ModelService.SetUsage does.
-	SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error)
 	// Change makes an agent another: its name, who it is and what it calls the
-	// user, all as given. It counts from the agent's next wake. It fails with
-	// InvalidArgument and AlreadyExists as WriteFirstLetter does, with
-	// FailedPrecondition when the agent has not woken yet, and with Aborted when it has changed since the
-	// version the page knows.
+	// user, all as given, and its handle. The agent is told, but does not wake, and it
+	// counts from its next wake. All of it is done or nothing. It fails with
+	// InvalidArgument and AlreadyExists as WriteFirstLetter does, and also for a handle
+	// that has something else than lowercase letters, digits and hyphens or more than
+	// 32 of them, or that another agent is called by; with OutOfRange for a handle that
+	// is reserved; with FailedPrecondition when the agent has not woken yet; and with
+	// Aborted when it has changed since the version the page knows.
 	Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error)
-	// SetHandle gives an agent a handle, or none when it is empty. The agent is told,
-	// but does not wake. It fails with InvalidArgument when the handle has something
-	// else than lowercase letters, digits and hyphens or more than 32 of them, with
-	// OutOfRange when it is a word that is reserved, with AlreadyExists when another
-	// agent is called so, and with FailedPrecondition when the agent has not woken yet.
-	SetHandle(context.Context, *connect.Request[v1.SetHandleRequest]) (*connect.Response[v1.SetHandleResponse], error)
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.
 	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
@@ -113,7 +103,10 @@ type AgentServiceClient interface {
 	// Meet has the user meet an agent again that they have parted from. It wakes, and
 	// begins from now.
 	Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error)
-	// SetLanguage makes the agents' instructions follow the page's language.
+	// SetLanguage sets the language of an agent's instructions. It counts from the
+	// agent's next wake. The language of the page is another matter. It fails with
+	// InvalidArgument for a language there are no instructions in, and with
+	// FailedPrecondition when there is no such agent.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
 	// later on their own, and do so at once when a model is connected or
@@ -144,22 +137,10 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("WithdrawLetter")),
 			connect.WithClientOptions(opts...),
 		),
-		setModel: connect.NewClient[v1.SetModelRequest, v1.SetModelResponse](
-			httpClient,
-			baseURL+AgentServiceSetModelProcedure,
-			connect.WithSchema(agentServiceMethods.ByName("SetModel")),
-			connect.WithClientOptions(opts...),
-		),
 		change: connect.NewClient[v1.ChangeRequest, v1.ChangeResponse](
 			httpClient,
 			baseURL+AgentServiceChangeProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("Change")),
-			connect.WithClientOptions(opts...),
-		),
-		setHandle: connect.NewClient[v1.SetHandleRequest, v1.SetHandleResponse](
-			httpClient,
-			baseURL+AgentServiceSetHandleProcedure,
-			connect.WithSchema(agentServiceMethods.ByName("SetHandle")),
 			connect.WithClientOptions(opts...),
 		),
 		listVersions: connect.NewClient[v1.ListVersionsRequest, v1.ListVersionsResponse](
@@ -211,9 +192,7 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 type agentServiceClient struct {
 	writeFirstLetter *connect.Client[v1.WriteFirstLetterRequest, v1.WriteFirstLetterResponse]
 	withdrawLetter   *connect.Client[v1.WithdrawLetterRequest, v1.WithdrawLetterResponse]
-	setModel         *connect.Client[v1.SetModelRequest, v1.SetModelResponse]
 	change           *connect.Client[v1.ChangeRequest, v1.ChangeResponse]
-	setHandle        *connect.Client[v1.SetHandleRequest, v1.SetHandleResponse]
 	listVersions     *connect.Client[v1.ListVersionsRequest, v1.ListVersionsResponse]
 	pause            *connect.Client[v1.PauseRequest, v1.PauseResponse]
 	resume           *connect.Client[v1.ResumeRequest, v1.ResumeResponse]
@@ -233,19 +212,9 @@ func (c *agentServiceClient) WithdrawLetter(ctx context.Context, req *connect.Re
 	return c.withdrawLetter.CallUnary(ctx, req)
 }
 
-// SetModel calls letterati.v1.AgentService.SetModel.
-func (c *agentServiceClient) SetModel(ctx context.Context, req *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error) {
-	return c.setModel.CallUnary(ctx, req)
-}
-
 // Change calls letterati.v1.AgentService.Change.
 func (c *agentServiceClient) Change(ctx context.Context, req *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error) {
 	return c.change.CallUnary(ctx, req)
-}
-
-// SetHandle calls letterati.v1.AgentService.SetHandle.
-func (c *agentServiceClient) SetHandle(ctx context.Context, req *connect.Request[v1.SetHandleRequest]) (*connect.Response[v1.SetHandleResponse], error) {
-	return c.setHandle.CallUnary(ctx, req)
 }
 
 // ListVersions calls letterati.v1.AgentService.ListVersions.
@@ -292,7 +261,7 @@ type AgentServiceHandler interface {
 	// long, with AlreadyExists when another agent is called so, and with
 	// FailedPrecondition when the agent has read its letter or is
 	// reading it, so a letter that is sent twice makes one agent. A model whose
-	// provider is not connected fails as in ModelService.SetUsage, with a
+	// provider is not connected fails as in ModelService.SetModels, with a
 	// ModelProblem.
 	WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error)
 	// WithdrawLetter takes back a letter that no model could be reached for,
@@ -300,21 +269,15 @@ type AgentServiceHandler interface {
 	// fails with FailedPrecondition when the agent has read its letter or is
 	// reading it.
 	WithdrawLetter(context.Context, *connect.Request[v1.WithdrawLetterRequest]) (*connect.Response[v1.WithdrawLetterResponse], error)
-	// SetModel gives an agent a model of its own to talk with, or the default
-	// again. It fails as ModelService.SetUsage does.
-	SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error)
 	// Change makes an agent another: its name, who it is and what it calls the
-	// user, all as given. It counts from the agent's next wake. It fails with
-	// InvalidArgument and AlreadyExists as WriteFirstLetter does, with
-	// FailedPrecondition when the agent has not woken yet, and with Aborted when it has changed since the
-	// version the page knows.
+	// user, all as given, and its handle. The agent is told, but does not wake, and it
+	// counts from its next wake. All of it is done or nothing. It fails with
+	// InvalidArgument and AlreadyExists as WriteFirstLetter does, and also for a handle
+	// that has something else than lowercase letters, digits and hyphens or more than
+	// 32 of them, or that another agent is called by; with OutOfRange for a handle that
+	// is reserved; with FailedPrecondition when the agent has not woken yet; and with
+	// Aborted when it has changed since the version the page knows.
 	Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error)
-	// SetHandle gives an agent a handle, or none when it is empty. The agent is told,
-	// but does not wake. It fails with InvalidArgument when the handle has something
-	// else than lowercase letters, digits and hyphens or more than 32 of them, with
-	// OutOfRange when it is a word that is reserved, with AlreadyExists when another
-	// agent is called so, and with FailedPrecondition when the agent has not woken yet.
-	SetHandle(context.Context, *connect.Request[v1.SetHandleRequest]) (*connect.Response[v1.SetHandleResponse], error)
 	// ListVersions returns all an agent has been, the newest first. The last one
 	// is what its first letter brought.
 	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error)
@@ -333,7 +296,10 @@ type AgentServiceHandler interface {
 	// Meet has the user meet an agent again that they have parted from. It wakes, and
 	// begins from now.
 	Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error)
-	// SetLanguage makes the agents' instructions follow the page's language.
+	// SetLanguage sets the language of an agent's instructions. It counts from the
+	// agent's next wake. The language of the page is another matter. It fails with
+	// InvalidArgument for a language there are no instructions in, and with
+	// FailedPrecondition when there is no such agent.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
 	// later on their own, and do so at once when a model is connected or
@@ -360,22 +326,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("WithdrawLetter")),
 		connect.WithHandlerOptions(opts...),
 	)
-	agentServiceSetModelHandler := connect.NewUnaryHandler(
-		AgentServiceSetModelProcedure,
-		svc.SetModel,
-		connect.WithSchema(agentServiceMethods.ByName("SetModel")),
-		connect.WithHandlerOptions(opts...),
-	)
 	agentServiceChangeHandler := connect.NewUnaryHandler(
 		AgentServiceChangeProcedure,
 		svc.Change,
 		connect.WithSchema(agentServiceMethods.ByName("Change")),
-		connect.WithHandlerOptions(opts...),
-	)
-	agentServiceSetHandleHandler := connect.NewUnaryHandler(
-		AgentServiceSetHandleProcedure,
-		svc.SetHandle,
-		connect.WithSchema(agentServiceMethods.ByName("SetHandle")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceListVersionsHandler := connect.NewUnaryHandler(
@@ -426,12 +380,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceWriteFirstLetterHandler.ServeHTTP(w, r)
 		case AgentServiceWithdrawLetterProcedure:
 			agentServiceWithdrawLetterHandler.ServeHTTP(w, r)
-		case AgentServiceSetModelProcedure:
-			agentServiceSetModelHandler.ServeHTTP(w, r)
 		case AgentServiceChangeProcedure:
 			agentServiceChangeHandler.ServeHTTP(w, r)
-		case AgentServiceSetHandleProcedure:
-			agentServiceSetHandleHandler.ServeHTTP(w, r)
 		case AgentServiceListVersionsProcedure:
 			agentServiceListVersionsHandler.ServeHTTP(w, r)
 		case AgentServicePauseProcedure:
@@ -463,16 +413,8 @@ func (UnimplementedAgentServiceHandler) WithdrawLetter(context.Context, *connect
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.WithdrawLetter is not implemented"))
 }
 
-func (UnimplementedAgentServiceHandler) SetModel(context.Context, *connect.Request[v1.SetModelRequest]) (*connect.Response[v1.SetModelResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.SetModel is not implemented"))
-}
-
 func (UnimplementedAgentServiceHandler) Change(context.Context, *connect.Request[v1.ChangeRequest]) (*connect.Response[v1.ChangeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.Change is not implemented"))
-}
-
-func (UnimplementedAgentServiceHandler) SetHandle(context.Context, *connect.Request[v1.SetHandleRequest]) (*connect.Response[v1.SetHandleResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AgentService.SetHandle is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v1.ListVersionsResponse], error) {

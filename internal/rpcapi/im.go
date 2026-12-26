@@ -11,6 +11,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
+	"github.com/letterati/letterati/internal/rooms"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
@@ -32,6 +33,7 @@ var imReasons = map[string]letterativ1.Undelivered_Reason{
 	im.ReasonUnknown: letterativ1.Undelivered_REASON_UNKNOWN, im.ReasonLate: letterativ1.Undelivered_REASON_LATE,
 	im.ReasonUnpaired: letterativ1.Undelivered_REASON_UNPAIRED, im.ReasonDisconnected: letterativ1.Undelivered_REASON_DISCONNECTED,
 	im.ReasonUnallowed: letterativ1.Undelivered_REASON_UNALLOWED, im.ReasonGone: letterativ1.Undelivered_REASON_GONE,
+	rooms.ReasonShut: letterativ1.Undelivered_REASON_SHUT,
 }
 
 func (s *imService) ListIMPlatforms(ctx context.Context, req *connect.Request[letterativ1.ListIMPlatformsRequest]) (*connect.Response[letterativ1.ListIMPlatformsResponse], error) {
@@ -51,7 +53,7 @@ func (s *imService) ListIMPlatforms(ctx context.Context, req *connect.Request[le
 	for _, p := range all {
 		out := &letterativ1.IMPlatform{Id: p.ID, Name: p.Name}
 		if a := p.Account; a != nil {
-			out.Account = &letterativ1.IMAccount{Name: a.Name, Handle: a.Handle, Problem: imProblems[a.Problem], Detail: a.Detail}
+			out.Account = &letterativ1.IMAccount{Name: a.Name, Handle: a.Handle, Problem: imProblems[a.Problem], Detail: a.Detail, Misnamed: a.Misnamed, NameDetail: a.NameDetail}
 			if a.Peer != nil {
 				out.Account.PairedAt = timestamppb.New(a.PairedAt)
 				out.Account.Peer = &letterativ1.IMPerson{Name: a.Peer.Name, Handle: a.Peer.Handle}

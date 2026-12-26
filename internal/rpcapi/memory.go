@@ -52,6 +52,42 @@ func (s *memoryService) ListMemoryVersions(ctx context.Context, req *connect.Req
 	return connect.NewResponse(res), nil
 }
 
+func (s *memoryService) ListNotes(ctx context.Context, req *connect.Request[letterativ1.ListNotesRequest]) (*connect.Response[letterativ1.ListNotesResponse], error) {
+	ids, err := parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, err
+	}
+	all, err := memory.AllNotes(ctx, s.Pool, ids[0])
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.ListNotesResponse{}
+	for _, n := range all {
+		res.Notes = append(res.Notes, &letterativ1.Notes{PersonId: n.Person.String(), Name: n.Name, Handle: n.Handle, Platform: n.Platform, Memory: noted(n)})
+	}
+	return connect.NewResponse(res), nil
+}
+
+func (s *memoryService) ListNotesVersions(ctx context.Context, req *connect.Request[letterativ1.ListNotesVersionsRequest]) (*connect.Response[letterativ1.ListNotesVersionsResponse], error) {
+	ids, err := parse(req.Msg.GetAgentId(), req.Msg.GetPersonId())
+	if err != nil {
+		return nil, err
+	}
+	all, err := memory.NotesVersions(ctx, s.Pool, ids[0], ids[1])
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.ListNotesVersionsResponse{}
+	for _, n := range all {
+		res.Versions = append(res.Versions, noted(n))
+	}
+	return connect.NewResponse(res), nil
+}
+
+func noted(n memory.Notes) *letterativ1.Memory {
+	return remembered(memory.Version{Version: n.Version, Text: n.Text, At: n.At})
+}
+
 func remembered(v memory.Version) *letterativ1.Memory {
 	return &letterativ1.Memory{Name: v.Name, Version: int32(v.Version), Text: v.Text, At: timestamppb.New(v.At)} //nolint:gosec // stored in 32 bits
 }

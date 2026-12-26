@@ -81,6 +81,46 @@ func TestAPageHasRooms(t *testing.T) {
 	see("whom it is for", func(_ []*letterativ1.Room, all []*letterativ1.Event) bool {
 		return len(all) == 1 && slices.Equal(all[0].GetMessage().GetTo(), []string{bea}) && !all[0].GetMessage().GetToUser()
 	})
+	turn := func(who string) error {
+		_, err := places.SetRecipient(ctx, connect.NewRequest(&letterativ1.SetRecipientRequest{RoomId: id, MemberId: who}))
+		return err
+	}
+	if err := turn(bea); err != nil {
+		t.Fatal(err)
+	}
+	see("whom one speaks to", func(rooms []*letterativ1.Room, _ []*letterativ1.Event) bool {
+		return len(rooms) == 1 && rooms[0].GetRecipient() == bea && rooms[0].GetUnseen()[ada] == 2 && rooms[0].GetUnseen()[bea] == 1
+	})
+	for _, who := range []string{uuid.NewString(), "x"} {
+		if code := connect.CodeOf(turn(who)); code != connect.CodeFailedPrecondition && code != connect.CodeInvalidArgument {
+			t.Errorf("speaking to %s: %v", who, code)
+		}
+	}
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{ConversationId: id, Id: uuid.NewString(), Text: "Both.", ToAll: true})); err != nil {
+		t.Fatal(err)
+	}
+	see("that it is for all", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
+		return len(all) == 1 && all[0].GetMessage().GetToAll() && len(all[0].GetMessage().GetTo()) == 0 && rooms[0].GetRecipient() == bea
+	})
+	nudge := func(who, own string) error {
+		_, err := places.Nudge(ctx, connect.NewRequest(&letterativ1.NudgeRequest{RoomId: id, MemberId: who, Id: own, TimeZone: "Asia/Shanghai"}))
+		return err
+	}
+	own := uuid.NewString()
+	for range 2 {
+		if err := nudge(ada, own); err != nil {
+			t.Fatal(err)
+		}
+	}
+	see("a nudge", func(_ []*letterativ1.Room, all []*letterativ1.Event) bool {
+		return len(all) == 1 && all[0].GetNudged() == ada && all[0].GetAgentId() == "" && all[0].GetSentId() == ""
+	})
+	if code := connect.CodeOf(nudge(uuid.NewString(), uuid.NewString())); code != connect.CodeFailedPrecondition {
+		t.Errorf("nudging somebody else: %v", code)
+	}
+	if code := connect.CodeOf(nudge(ada, "x")); code != connect.CodeInvalidArgument {
+		t.Errorf("a nudge without an id: %v", code)
+	}
 	if _, err := places.Rename(ctx, connect.NewRequest(&letterativ1.RenameRequest{RoomId: id, Topic: "Paint"})); err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +161,9 @@ func TestAPageHasRooms(t *testing.T) {
 	see("it is put away", func(rooms []*letterativ1.Room, _ []*letterativ1.Event) bool { return len(rooms) == 0 })
 	if list, err := places.ListArchived(ctx, connect.NewRequest(&letterativ1.ListArchivedRequest{})); err != nil || len(list.Msg.GetRooms()) != 1 || list.Msg.GetRooms()[0].GetId() != id {
 		t.Errorf("archived %v %v", list, err)
+	}
+	if code := connect.CodeOf(nudge(ada, uuid.NewString())); code != connect.CodeFailedPrecondition {
+		t.Errorf("nudging in an archived room: %v", code)
 	}
 	if _, err := places.Stop(ctx, connect.NewRequest(&letterativ1.StopRequest{RoomId: uuid.NewString()})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("no such room: %v", err)

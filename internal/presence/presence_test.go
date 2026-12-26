@@ -2,8 +2,8 @@ package presence
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -46,7 +46,7 @@ type tab struct {
 }
 
 func (w *world) tab() *tab {
-	return &tab{w: w, r: Report{Page: uuid.New(), Visible: true, Sounds: true}}
+	return &tab{w: w, r: Report{Page: uuid.New(), Visible: true, MessageSounds: true}}
 }
 
 func (p *tab) report() {
@@ -91,6 +91,12 @@ func TestOnlyWhoDoesSomethingIsThere(t *testing.T) {
 	p.r.Visible = false
 	p.report()
 	w.is(false, "behind another tab")
+	p.r.Visible, p.r.InAdministration, p.r.Focused = true, true, true
+	p.use()
+	w.is(false, "in the administration")
+	p.r.InAdministration = false
+	p.report()
+	w.is(true, "on the way out of it")
 }
 
 func TestWhoSpeaksElsewhereHasLeft(t *testing.T) {
@@ -220,11 +226,11 @@ func TestRightAfterAStart(t *testing.T) {
 
 func TestOnePageMakesTheSound(t *testing.T) {
 	w := newWorld(t, nil)
-	here, there := uuid.New(), uuid.New()
 	a, b := w.tab(), w.tab()
 	last := w.Sound()
 	rings := func(want *tab, what string) {
 		t.Helper()
+		w.ring()
 		now := w.Sound()
 		switch {
 		case want == nil && now != last:
@@ -234,144 +240,345 @@ func TestOnePageMakesTheSound(t *testing.T) {
 		}
 		last = now
 	}
-	w.ring(here)
 	rings(nil, "nobody is there")
 	a.use()
 	w.clock.Advance(time.Second)
 	b.use()
-	w.ring(here)
 	rings(b, "the one used last")
 	w.passes(5*time.Second, a, b)
-	w.ring(here)
-	w.ring(there)
 	rings(nil, "right after another")
 	w.passes(5*time.Second, a, b)
-	b.r.Sounds = false
+	b.r.MessageSounds = false
 	b.report()
-	w.ring(here)
 	rings(a, "the one that can")
 
-	w.passes(10*time.Second, a, b)
-	b.r.Reading = here
-	b.use()
-	w.ring(here)
-	rings(nil, "the user reads along")
-	w.ring(there)
-	rings(a, "in another conversation")
-	w.passes(readingAlong, a, b)
-	w.ring(here)
-	rings(a, "they have not moved for a while")
-	a.r.Sounds = false
-	w.passes(10*time.Second, a, b)
-	w.ring(here)
-	a.r.Sounds = true
+	w.passes(apart, a, b)
+	b.r.Focused = true
+	b.report()
+	rings(nil, "the user looks at one")
+	b.r.InAdministration = true
+	b.report()
+	rings(a, "in the administration they see nothing of it")
+	w.passes(apart, a, b)
+	b.r.InAdministration, b.r.Visible = false, false
+	b.report()
+	a.r.MessageSounds = false
 	a.report()
-	w.ring(here)
+	rings(nil, "none can")
+	a.r.MessageSounds = true
+	a.report()
 	rings(a, "one that nobody made does not count")
 	w.passes(inUse, a, b)
-	w.ring(here)
 	rings(nil, "they left")
 }
 
-// What is for the user makes a sound, once each, and what was there before does
-// not.
-func TestWhatMakesASound(t *testing.T) {
-	t.Parallel()
-	pool := testpg.Pool(t)
-	exec := func(q string, args ...any) {
-		t.Helper()
-		if _, err := pool.Exec(t.Context(), q, args...); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
+// home is a database with the user Kim, an agent Ada, its main conversation, and a
+// room with both and a coding agent.
+type home struct {
+	*world
+	pool                 *pgxpool.Pool
+	main, room           uuid.UUID
+	kim, ada, codex, own uuid.UUID // members of the room, and Ada of the main conversation
+	coding               uuid.UUID
+	h                    heard
+}
+
+func (h *home) exec(q string, args ...any) {
+	h.t.Helper()
+	if _, err := h.pool.Exec(h.t.Context(), q, args...); err != nil {
+		h.t.Fatalf("%s: %v", q, err)
 	}
+}
+
+func newHome(t *testing.T) *home {
+	t.Helper()
+	pool := testpg.Pool(t)
 	if _, err := dbq.New(pool).EnsureInstallation(t.Context(), start); err != nil {
 		t.Fatal(err)
 	}
-	room, coding := uuid.New(), uuid.New()
-	exec("INSERT INTO conversations (id, topic, created_at) VALUES ($1, 'Paint', now())", room)
-	member := map[string]uuid.UUID{}
-	for _, name := range []string{"Kim", "Ada", "Bea"} {
-		person := uuid.New()
-		member[name] = uuid.New()
-		exec("INSERT INTO persons (id, kind, name, created_at) VALUES ($1, CASE $2::text WHEN 'Kim' THEN 'user' ELSE 'agent' END, $2, now())", person, name)
-		exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3, now())", member[name], room, person)
-	}
-	member["Codex"] = uuid.New()
-	exec("INSERT INTO coding_agents (id, vendor, space_name, directory, model, effort, permission, language, created_at) VALUES ($1, 'codex', 'Laptop', '/work', 'm', '', 'config', 'en', now())", coding)
-	exec("INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES ($1, $2, $3, now())", member["Codex"], room, coding)
+	id := uuid.New
+	h := &home{world: newWorld(t, pool), pool: pool, main: id(), room: id(), kim: id(), ada: id(), codex: id(), own: id(), coding: id()}
+	kim, ada := id(), id()
+	h.exec("INSERT INTO conversations (id, topic, created_at) VALUES ($1, '', now()), ($2, 'Paint', now())", h.main, h.room)
+	h.exec("INSERT INTO persons (id, kind, name, created_at) VALUES ($1, 'user', 'Kim', now()), ($2, 'agent', 'Ada', now())", kim, ada)
+	h.exec("INSERT INTO agents (person_id, main_conversation_id, about, user_name, language) VALUES ($1, $2, '', '', 'en')", ada, h.main)
+	h.exec("INSERT INTO coding_agents (id, vendor, space_name, directory, model, effort, permission, language, created_at) VALUES ($1, 'codex', 'Laptop', '/work', 'm', '', 'config', 'en', now())", h.coding)
+	h.exec("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3, now()), ($4, $5, $6, now()), ($7, $5, $3, now())", h.own, h.main, ada, h.kim, h.room, kim, h.ada)
+	h.exec("INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES ($1, $2, $3, now())", h.codex, h.room, h.coding)
+	return h
+}
 
-	w := newWorld(t, pool)
-	happens := func(kind, by string, to ...string) {
-		t.Helper()
-		payload := map[string]any{"text": "hello"}
-		var named []uuid.UUID
-		for _, name := range to {
-			named = append(named, member[name])
-		}
-		if len(named) > 0 {
-			payload["to"] = named
-		}
-		raw, err := json.Marshal(payload)
-		if err != nil {
-			t.Fatal(err)
-		}
-		exec("INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) VALUES ($1, $2, $3, $4, $5, now(), '')", uuid.NewString(), kind, room, member[by], raw)
+func (h *home) happens(kind string, in, by uuid.UUID) (event int64) {
+	h.t.Helper()
+	if err := h.pool.QueryRow(h.t.Context(), "INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz) VALUES ($1, $2, $3, $4, '{}', now(), '') RETURNING id", uuid.NewString(), kind, in, by).Scan(&event); err != nil {
+		h.t.Fatal(err)
 	}
-	asks := func() uuid.UUID {
-		id := uuid.New()
-		exec("INSERT INTO coding_requests (id, coding_agent_id, body, asked_at) VALUES ($1, $2, '{}', now())", id, coding)
-		return id
-	}
-	happens("message", "Ada")
-	before := asks()
+	return event
+}
 
-	var running sync.WaitGroup
-	ctx, cancel := context.WithCancel(t.Context())
-	defer running.Wait()
-	defer cancel()
-	page := w.tab()
+// listens is what Run does each time. Run itself does it once more after each sound,
+// since that rings the bell too, and nobody can tell from outside which round has seen
+// what.
+func (h *home) listens() {
+	h.t.Helper()
+	if err := h.listen(h.t.Context(), &h.h); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// What an agent says to the user in its main conversation makes a sound, once each,
+// and what was there before does not.
+func TestWhatIsHeardOfMessages(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	h.happens("message", h.main, h.own)
+	page := h.tab()
 	page.use()
-	running.Go(func() { w.Run(ctx) })
-	for w.clock.Waiters() == 0 {
-		time.Sleep(time.Millisecond)
-	}
-	if w.Sound().Number != 0 {
+	h.listens()
+	if h.Sound().Number != 0 {
 		t.Fatal("what was there before makes a sound")
 	}
 	for what, c := range map[string]struct {
 		happens func()
 		sound   bool
 	}{
-		"an agent speaks to everybody":    {func() { happens("message", "Ada") }, true},
-		"to the user among others":        {func() { happens("message", "Ada", "Bea", "Kim") }, true},
-		"to another agent alone":          {func() { happens("message", "Ada", "Bea") }, false},
-		"the user speaks":                 {func() { happens("message", "Kim") }, false},
-		"a coding agent ends its turn":    {func() { happens("message", "Codex") }, true},
-		"a coding agent answers an agent": {func() { happens("message", "Codex", "Ada") }, false},
-		"a room gets another name":        {func() { happens("renamed", "Ada") }, false},
-		"a coding agent asks":             {func() { asks() }, true},
-		"it asks no more":                 {func() { exec("UPDATE coding_requests SET state = 'gone' WHERE id = $1", before) }, false},
-		"several things happen":           {func() { happens("message", "Bea"); happens("message", "Ada"); asks() }, true},
+		"an agent speaks to the user":  {func() { h.happens("message", h.main, h.own) }, true},
+		"twice":                        {func() { h.happens("message", h.main, h.own); h.happens("message", h.main, h.own) }, true},
+		"in a room":                    {func() { h.happens("message", h.room, h.ada) }, false},
+		"a coding agent ends its turn": {func() { h.happens("message", h.room, h.codex) }, false},
+		"the user speaks":              {func() { h.happens("message", h.room, h.kim) }, false},
+		"something else happens":       {func() { h.happens("nap", h.main, h.own) }, false},
 	} {
-		w.passes(apart, page)
-		last, waiters := w.Sound().Number, w.clock.Waiters()
+		h.passes(apart, page)
+		last := h.Sound().Number
 		c.happens()
-		w.Bell.Ring()
-		if c.sound {
-			for deadline := time.Now().Add(10 * time.Second); w.Sound().Number == last && time.Now().Before(deadline); {
-				time.Sleep(time.Millisecond)
-			}
-		}
-		// It has listened once more when it waits again.
-		for w.clock.Waiters() <= waiters {
-			time.Sleep(time.Millisecond)
-		}
+		h.listens()
 		want := last
 		if c.sound {
 			want++
 		}
-		if got := w.Sound().Number; got != want {
+		if got := h.Sound().Number; got != want {
 			t.Errorf("%s: %d sounds", what, got-last)
 		}
 	}
+
+	// Run does so when the bell rings.
+	var running sync.WaitGroup
+	ctx, cancel := context.WithCancel(t.Context())
+	defer running.Wait()
+	defer cancel()
+	running.Go(func() { h.Run(ctx) })
+	for h.clock.Waiters() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	h.passes(apart, page)
+	last := h.Sound().Number
+	h.happens("message", h.main, h.own)
+	h.Bell.Ring()
+	for deadline := time.Now().Add(10 * time.Second); h.Sound().Number == last; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no sound when the bell rings")
+		}
+	}
+}
+
+// What the user waits for from a coding agent makes a sound when it is done or needs
+// them, whether they are there or not.
+func TestWhatIsHeardOfCodingAgents(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	begins := func() uuid.UUID {
+		id := uuid.New()
+		h.clock.Advance(time.Minute)
+		h.exec("INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at) VALUES ($1, $2, '', '', '', 'running', $3)", id, h.coding, h.clock.Now())
+		return id
+	}
+	ends := func(turn uuid.UUID, state string, byUser bool) {
+		h.exec("UPDATE coding_turns SET state = $2, asked_by_user = $3, ended_at = $4 WHERE id = $1", turn, state, byUser, h.clock.Now())
+	}
+	sends := func(turn uuid.UUID) { // a subagent
+		h.exec("INSERT INTO coding_steps (turn_id, key, parent, kind, state, body, brief, started_at) VALUES ($1, 'sub', '', 'agent', 'running', '{}', '{}', now())", turn)
+	}
+	returns := func(turn uuid.UUID, state string) {
+		h.clock.Advance(time.Second)
+		h.exec("UPDATE coding_steps SET state = $2, ended_at = $3 WHERE turn_id = $1", turn, state, h.clock.Now())
+	}
+	var last int64
+	hears := func(what string, want ...bool) { // whether each needs the user
+		t.Helper()
+		h.listens()
+		var all []CodingSound
+		all, last = h.CodingSounds(last)
+		var got []bool
+		for _, one := range all {
+			got = append(got, one.NeedsUser)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, not %v", what, got, want)
+		}
+	}
+	const done, needs = false, true
+
+	ends(begins(), "done", true)
+	under := begins()
+	hears("what was there before")
+	h.happens("message", h.room, h.codex)
+	hears("what it says on the way")
+	ends(under, "done", true)
+	hears("what the user asked for is done, and began before the core did", done)
+	hears("that is heard once")
+	ends(begins(), "failed", true)
+	hears("it failed", needs)
+	ends(begins(), "stopped", true)
+	hears("the user stopped it")
+	ends(begins(), "done", false)
+	hears("it did something for an agent")
+	ends(begins(), "failed", false)
+	hears("that failed")
+
+	turn := begins()
+	sends(turn)
+	ends(turn, "done", true)
+	hears("a subagent goes on")
+	returns(turn, "done")
+	hears("it reports, and the coding agent may go on with that")
+	turn = begins()
+	hears("it does")
+	ends(turn, "done", true)
+	hears("now it is done", done)
+	for state, want := range map[string][]bool{"done": {done}, "failed": {done}, "stopped": nil, "unanswered": {needs}} {
+		turn = begins()
+		sends(turn)
+		ends(turn, "done", true)
+		returns(turn, state)
+		hears("not yet: " + state)
+		if h.h.again.Sub(h.clock.Now()) != goesOn {
+			t.Errorf("it listens again at %v", h.h.again)
+		}
+		h.clock.Advance(goesOn)
+		hears("nothing followed the subagent: "+state, want...)
+	}
+
+	request := uuid.New()
+	ask := func() {
+		h.exec("INSERT INTO coding_requests (id, coding_agent_id, body, asked_at) VALUES ($1, $2, '{}', now())", request, h.coding)
+	}
+	turn = begins()
+	ask()
+	hears("it asks", needs)
+	h.exec("UPDATE coding_requests SET state = 'approved' WHERE id = $1", request)
+	hears("it has its answer")
+	ends(turn, "done", true)
+	request = uuid.New()
+	ask()
+	hears("two things at once", needs)
+
+	unbegun := func(by uuid.UUID) {
+		h.exec("INSERT INTO deliveries (event_id, member_id, state, wakes) VALUES ($1, $2, 'pending', true)", h.happens("message", h.room, by), h.codex)
+		h.exec(`UPDATE coding_agents SET problem = '{"kind": "missing"}' WHERE id = $1`, h.coding)
+	}
+	unbegun(h.ada)
+	hears("it cannot begin what an agent said")
+	unbegun(h.kim)
+	hears("it cannot begin what the user said", needs)
+	hears("that lasts")
+
+	turn = begins()
+	ends(turn, "done", true)
+	h.exec("UPDATE conversations SET archived_at = now() WHERE id = $1", h.room)
+	hears("its room was archived")
+	h.exec("UPDATE conversations SET archived_at = NULL WHERE id = $1", h.room)
+	hears("its room is back")
+}
+
+// Of the pages that ask, the one used last makes the sound for a coding agent.
+func TestOnePageMakesTheSoundOfACodingAgent(t *testing.T) {
+	w := newWorld(t, nil)
+	// asks has pages ask for the latest sound, used so long ago each, and returns those
+	// that were told to make it.
+	asks := func(idle ...time.Duration) []time.Duration {
+		t.Helper()
+		all, _ := w.CodingSounds(w.coding.number - 1)
+		if len(all) != 1 {
+			t.Fatalf("%d sounds", len(all))
+		}
+		granted := make([]bool, len(idle))
+		var pages sync.WaitGroup
+		for i, one := range idle {
+			n := w.clock.Waiters()
+			pages.Go(func() { granted[i] = w.ClaimCodingSound(t.Context(), all[0].ID, one) })
+			for w.clock.Waiters() == n {
+				time.Sleep(time.Millisecond)
+			}
+		}
+		w.clock.Advance(gathers)
+		pages.Wait()
+		var out []time.Duration
+		for i, yes := range granted {
+			if yes {
+				out = append(out, idle[i])
+			}
+		}
+		return out
+	}
+	want := func(what string, got []time.Duration, want ...time.Duration) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, not %v", what, got, want)
+		}
+	}
+	w.offer(false)
+	want("something is done", asks(time.Hour, time.Minute, 2*time.Hour), time.Minute)
+	w.offer(false)
+	want("another right after it", asks(time.Minute))
+	w.offer(true)
+	want("one that needs the user", asks(time.Minute), time.Minute)
+	w.offer(true)
+	want("another of these", asks(time.Minute))
+	w.clock.Advance(apart)
+	w.offer(false)
+	want("later", asks(0), 0)
+
+	w.clock.Advance(apart)
+	w.offer(false)
+	all, last := w.CodingSounds(0)
+	if len(all) != 1 || last != all[0].Number {
+		t.Errorf("%v are open, the last is %d", all, last)
+	}
+	w.clock.Advance(expires)
+	if w.ClaimCodingSound(t.Context(), all[0].ID, 0) {
+		t.Error("it is too late for it")
+	}
+	w.offer(false)
+	want("one that nobody made does not count", asks(0), 0)
+}
+
+// Whoever has a conversation open is at that, though they do nothing, and at no other.
+func TestWhoHasAConversationOpen(t *testing.T) {
+	w := newWorld(t, nil)
+	chat := uuid.New()
+	at := func(want bool, when string) {
+		t.Helper()
+		if w.At(chat) != want {
+			t.Errorf("there %v %s", !want, when)
+		}
+	}
+	one, two := w.tab(), w.tab()
+	one.report()
+	at(false, "with another page")
+	two.r.Open = chat
+	two.report()
+	at(true, "when one shows it")
+	w.is(false, "for that")
+	w.clock.Advance(3*time.Minute - time.Second)
+	at(true, "while it may only be out of reach")
+	w.clock.Advance(time.Second)
+	at(false, "after three minutes without a word")
+	two.report()
+	two.r.Visible = false
+	two.report()
+	at(false, "behind another tab")
+	two.r.Visible, two.r.Open = true, uuid.New()
+	two.report()
+	at(false, "with another conversation")
 }

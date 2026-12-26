@@ -72,16 +72,26 @@ type App struct {
 	// opening is held while a socket is being accepted.
 	opening sync.RWMutex
 	acked   []string
+	// external are the people who wrote to it besides the user, and what they are called.
+	external map[string]string
+	// knows says that the app may ask for names, which none may as it is made.
+	knows bool
+	// draft is what it is to be called once that is published. Outside means that it
+	// was not made where the API can change it, and reviews that somebody has yet to
+	// allow what was published.
+	draft            string
+	outside, reviews bool
 }
 
 // Message is one in the chat.
 type Message struct {
 	ID, Type, Content string
 	At                time.Time
-	// From is who wrote it; the user where it is empty.
-	From     string
-	Deleted  bool
-	Mentions []Mention
+	// From is who wrote it; the user where it is empty. Chat is where; the one with the
+	// user where it is empty.
+	From, Chat string
+	Deleted    bool
+	Mentions   []Mention
 }
 
 // Mention is somebody named in a message.
@@ -198,7 +208,7 @@ func (s *Server) add(brand, name, user string) *App {
 	n := len(s.apps) + 1
 	a := &App{
 		ID: "cli_" + strconv.Itoa(n), Secret: fmt.Sprintf("made+up/secret=%d", n), Brand: brand, Name: name, User: user,
-		s: s, status: 2, ping: 120, tokens: map[string]time.Time{}, keys: map[string]int{}, files: map[string]string{}, uploads: map[string]Upload{},
+		s: s, status: 2, ping: 120, tokens: map[string]time.Time{}, keys: map[string]int{}, files: map[string]string{}, uploads: map[string]Upload{}, external: map[string]string{},
 	}
 	s.apps[a.ID] = a
 	return a
@@ -283,6 +293,41 @@ func (a *App) change(fn func()) {
 // Chat is the id of the chat with the user.
 func (a *App) Chat() string { return "oc_" + a.ID }
 
+// ChatWith is the id of the chat with somebody else.
+func (a *App) ChatWith(user string) string { return a.Chat() + "_" + user }
+
+// Union is the id that somebody has for every app.
+func Union(user string) string { return "on_" + strings.TrimPrefix(user, "ou_") }
+
+// Knows gives the app the permission to ask what people are called.
+func (a *App) Knows() { a.change(func() { a.knows = true }) }
+
+// Outside says that the app was made where its API cannot change it.
+func (a *App) Outside() { a.change(func() { a.outside = true }) }
+
+// Reviews has what the app publishes wait for somebody.
+func (a *App) Reviews(is bool) { a.change(func() { a.reviews = is }) }
+
+// Called is what everybody sees it is called.
+func (a *App) Called() (name string) {
+	a.change(func() { name = a.Name })
+	return name
+}
+
+// KeepOf puts words of somebody who is not the user into their chat, and WriteAs has
+// them write these.
+func (a *App) KeepOf(user, name, text string) Message {
+	a.change(func() { a.external[user] = name })
+	content, _ := json.Marshal(map[string]string{"text": text})
+	return a.Keep(Message{Type: "text", Content: string(content), From: user, Chat: a.ChatWith(user)})
+}
+
+func (a *App) WriteAs(user, name, text string) Message {
+	m := a.KeepOf(user, name, text)
+	a.Push(m, "p2p", 1)
+	return m
+}
+
 // Sent is all it has sent.
 func (a *App) Sent() []Sent {
 	a.s.mu.Lock()
@@ -339,6 +384,9 @@ func (a *App) Keep(m Message) Message {
 	if m.From == "" {
 		m.From = a.User
 	}
+	if m.Chat == "" {
+		m.Chat = a.Chat()
+	}
 	a.written = append(a.written, m)
 	return m
 }
@@ -361,9 +409,9 @@ func (a *App) Push(m Message, chat string, frames int) {
 		"schema": "2.0",
 		"header": map[string]string{"event_id": "e_" + m.ID, "event_type": "im.message.receive_v1", "app_id": a.ID},
 		"event": map[string]any{
-			"sender": map[string]any{"sender_id": map[string]string{"open_id": m.From}, "sender_type": "user"},
+			"sender": map[string]any{"sender_id": map[string]string{"open_id": m.From, "union_id": Union(m.From)}, "sender_type": "user"},
 			"message": map[string]any{
-				"message_id": m.ID, "create_time": strconv.FormatInt(m.At.UnixMilli(), 10), "chat_id": a.Chat(), "chat_type": chat,
+				"message_id": m.ID, "create_time": strconv.FormatInt(m.At.UnixMilli(), 10), "chat_id": m.Chat, "chat_type": chat,
 				"message_type": m.Type, "content": m.Content, "mentions": mentions,
 			},
 		},
@@ -494,6 +542,12 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request, brand string) 
 func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string) {
 	var body map[string]string
 	var file Upload
+	var base struct {
+		All []struct {
+			Key  string `json:"i18n_key"`
+			Name string `json:"name"`
+		} `json:"i18ns"`
+	}
 	if parts, err := r.MultipartReader(); err == nil {
 		// Of a part of it nothing comes, however little is missing.
 		body = map[string]string{}
@@ -518,6 +572,8 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 				file = Upload{Kind: part.FormName(), Name: part.FileName(), Content: string(content)}
 			}
 		}
+	} else if r.Method == http.MethodPatch {
+		_ = json.NewDecoder(r.Body).Decode(&base)
 	} else if r.Method == http.MethodPost {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 	}
@@ -565,6 +621,10 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 		}
 		return
 	}
+	if brand == Lark && strings.HasPrefix(path, "/open-apis/application/v7/") {
+		http.Error(w, "404 page not found", http.StatusNotFound) // there is no such thing yet
+		return
+	}
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	var a *App
 	for _, one := range s.apps {
@@ -577,6 +637,27 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 		no(400, 99991663, "Invalid access token for authorization. Please make a request with token attached.")
 	case path == "/open-apis/bot/v3/info":
 		yes(map[string]any{"bot": map[string]any{"activate_status": a.status, "app_name": a.Name, "open_id": "ou_bot"}})
+	case path == "/open-apis/application/v7/applications/"+a.ID+"/base" && r.Method == http.MethodPatch:
+		switch {
+		case a.outside:
+			no(403, 210021, "The specified application is not created via developer platform, can not modify by this API")
+		case a.reviews && a.draft != "":
+			no(400, 210010, "Unable to update configurations, as the app is currently under review.")
+		case len(base.All) != 1 || base.All[0].Name == "" || base.All[0].Key != "zh_cn":
+			no(400, 210011, "Param is invalid")
+		default:
+			a.draft = base.All[0].Name
+			yes(map[string]any{"data": map[string]any{}})
+		}
+	case path == "/open-apis/application/v7/applications/"+a.ID+"/publish" && r.Method == http.MethodPost:
+		if body["mobile_default_ability"] != "bot" || body["pc_default_ability"] != "bot" || body["remark"] == "" || body["changelog"] == "" {
+			no(400, 210304, "Missing required fields")
+			return
+		}
+		if !a.reviews {
+			a.Name, a.draft = a.draft, ""
+		}
+		yes(map[string]any{"data": map[string]any{"version_id": "oav_1", "version": "1.0.1"}})
 	case a.status != 2:
 		no(400, 230013, "Bot has NO availability to this user.")
 	case path == "/open-apis/im/v1/images", path == "/open-apis/im/v1/files":
@@ -598,6 +679,16 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 		}
 	case path == "/open-apis/im/v1/messages" && r.Method == http.MethodPost:
 		a.receive(yes, no, r.URL.Query().Get("receive_id_type"), body)
+	case strings.HasPrefix(path, "/open-apis/contact/v3/users/"):
+		name, there := a.external[strings.TrimPrefix(path, "/open-apis/contact/v3/users/")]
+		switch {
+		case !a.knows:
+			no(400, 99991672, "Access denied. One of the following scopes is required: [contact:contact.base:readonly].")
+		case !there || r.URL.Query().Get("user_id_type") != "open_id":
+			no(400, 41012, "user id invalid error.")
+		default:
+			yes(map[string]any{"data": map[string]any{"user": map[string]string{"name": name}}})
+		}
 	case path == "/open-apis/im/v1/messages":
 		a.list(yes, no, r.URL.Query())
 	default:
@@ -623,7 +714,13 @@ func (a *App) take(yes func(map[string]any), no func(int, int, string), kind str
 }
 
 func (a *App) receive(yes func(map[string]any), no func(int, int, string), kind string, body map[string]string) {
-	if kind != "open_id" || body["receive_id"] != a.User {
+	chat := a.Chat()
+	if _, external := a.external[body["receive_id"]]; external {
+		chat = a.ChatWith(body["receive_id"])
+	} else if body["receive_id"] != a.User {
+		chat = ""
+	}
+	if kind != "open_id" || chat == "" {
 		no(400, 230034, "The receive_id is invalid.")
 		return
 	}
@@ -643,23 +740,23 @@ func (a *App) receive(yes func(map[string]any), no func(int, int, string), kind 
 	if !there {
 		a.sent = append(a.sent, Sent{To: body["receive_id"], Type: body["msg_type"], Content: body["content"], Key: body["uuid"]})
 		at = len(a.sent)
-		a.written = append(a.written, Message{ID: "om_sent_" + strconv.Itoa(at), Type: body["msg_type"], Content: body["content"], From: a.ID, At: a.s.now()})
+		a.written = append(a.written, Message{ID: "om_sent_" + strconv.Itoa(at), Type: body["msg_type"], Content: body["content"], From: a.ID, Chat: chat, At: a.s.now()})
 		if body["uuid"] != "" {
 			a.keys[body["uuid"]] = at
 		}
 	}
-	yes(map[string]any{"data": map[string]any{"message_id": "om_sent_" + strconv.Itoa(at), "chat_id": a.Chat(), "msg_type": body["msg_type"]}})
+	yes(map[string]any{"data": map[string]any{"message_id": "om_sent_" + strconv.Itoa(at), "chat_id": chat, "msg_type": body["msg_type"]}})
 }
 
 func (a *App) list(yes func(map[string]any), no func(int, int, string), q url.Values) {
-	if q.Get("container_id") != a.Chat() || q.Get("container_id_type") != "chat" || q.Get("sort_type") != "ByCreateTimeAsc" {
+	if !strings.HasPrefix(q.Get("container_id"), a.Chat()) || q.Get("container_id_type") != "chat" || q.Get("sort_type") != "ByCreateTimeAsc" {
 		no(400, 230001, "Your request contains an invalid request parameter.")
 		return
 	}
 	from, _ := strconv.ParseInt(q.Get("start_time"), 10, 64)
 	var all []Message
 	for _, m := range a.written {
-		if m.At.Unix() >= from {
+		if m.Chat == q.Get("container_id") && m.At.Unix() >= from {
 			all = append(all, m)
 		}
 	}
@@ -678,7 +775,7 @@ func (a *App) list(yes func(map[string]any), no func(int, int, string), q url.Va
 			kind, idType = "app", "app_id"
 		}
 		items = append(items, map[string]any{
-			"message_id": m.ID, "msg_type": m.Type, "create_time": strconv.FormatInt(m.At.UnixMilli(), 10), "chat_id": a.Chat(), "deleted": m.Deleted,
+			"message_id": m.ID, "msg_type": m.Type, "create_time": strconv.FormatInt(m.At.UnixMilli(), 10), "chat_id": m.Chat, "deleted": m.Deleted,
 			"sender": map[string]string{"id": m.From, "id_type": idType, "sender_type": kind}, "body": map[string]string{"content": m.Content}, "mentions": mentions,
 		})
 	}

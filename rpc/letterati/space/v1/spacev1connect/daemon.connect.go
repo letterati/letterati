@@ -80,6 +80,20 @@ const (
 	// DaemonServiceSettleEventProcedure is the fully-qualified name of the DaemonService's SettleEvent
 	// RPC.
 	DaemonServiceSettleEventProcedure = "/letterati.space.v1.DaemonService/SettleEvent"
+	// DaemonServiceLookAtProjectProcedure is the fully-qualified name of the DaemonService's
+	// LookAtProject RPC.
+	DaemonServiceLookAtProjectProcedure = "/letterati.space.v1.DaemonService/LookAtProject"
+	// DaemonServiceListChangesProcedure is the fully-qualified name of the DaemonService's ListChanges
+	// RPC.
+	DaemonServiceListChangesProcedure = "/letterati.space.v1.DaemonService/ListChanges"
+	// DaemonServiceGetChangeProcedure is the fully-qualified name of the DaemonService's GetChange RPC.
+	DaemonServiceGetChangeProcedure = "/letterati.space.v1.DaemonService/GetChange"
+	// DaemonServiceListProjectFilesProcedure is the fully-qualified name of the DaemonService's
+	// ListProjectFiles RPC.
+	DaemonServiceListProjectFilesProcedure = "/letterati.space.v1.DaemonService/ListProjectFiles"
+	// DaemonServiceReadProjectFileProcedure is the fully-qualified name of the DaemonService's
+	// ReadProjectFile RPC.
+	DaemonServiceReadProjectFileProcedure = "/letterati.space.v1.DaemonService/ReadProjectFile"
 )
 
 // DaemonServiceClient is a client for the letterati.space.v1.DaemonService service.
@@ -130,6 +144,17 @@ type DaemonServiceClient interface {
 	// SettleEvent removes an event that the core has written down, or refuses. One
 	// that is not there is no error.
 	SettleEvent(context.Context, *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error)
+	// The rest is what is looked at of a project: the directory somebody works in,
+	// and the same place in the other worktrees of the repository that it is in.
+	// Nothing outside of them is told but for one file by its name (edited), no link is followed, and nothing is written there. A path within one is
+	// relative to it, in bytes: a name need not be UTF-8. What leads out of it, or
+	// through a link or `.git`, is OutOfRange, and what is not there NotFound.
+	LookAtProject(context.Context, *connect.Request[v1.LookAtProjectRequest]) (*connect.Response[v1.LookAtProjectResponse], error)
+	// ListChanges compares a tree as it is with where it left the default branch.
+	ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error)
+	GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[v1.GetChangeResponse], error)
+	ListProjectFiles(context.Context, *connect.Request[v1.ListProjectFilesRequest]) (*connect.Response[v1.ListProjectFilesResponse], error)
+	ReadProjectFile(context.Context, *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error)
 }
 
 // NewDaemonServiceClient constructs a client for the letterati.space.v1.DaemonService service. By
@@ -239,27 +264,62 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("SettleEvent")),
 			connect.WithClientOptions(opts...),
 		),
+		lookAtProject: connect.NewClient[v1.LookAtProjectRequest, v1.LookAtProjectResponse](
+			httpClient,
+			baseURL+DaemonServiceLookAtProjectProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("LookAtProject")),
+			connect.WithClientOptions(opts...),
+		),
+		listChanges: connect.NewClient[v1.ListChangesRequest, v1.ListChangesResponse](
+			httpClient,
+			baseURL+DaemonServiceListChangesProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ListChanges")),
+			connect.WithClientOptions(opts...),
+		),
+		getChange: connect.NewClient[v1.GetChangeRequest, v1.GetChangeResponse](
+			httpClient,
+			baseURL+DaemonServiceGetChangeProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetChange")),
+			connect.WithClientOptions(opts...),
+		),
+		listProjectFiles: connect.NewClient[v1.ListProjectFilesRequest, v1.ListProjectFilesResponse](
+			httpClient,
+			baseURL+DaemonServiceListProjectFilesProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ListProjectFiles")),
+			connect.WithClientOptions(opts...),
+		),
+		readProjectFile: connect.NewClient[v1.ReadProjectFileRequest, v1.ReadProjectFileResponse](
+			httpClient,
+			baseURL+DaemonServiceReadProjectFileProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ReadProjectFile")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // daemonServiceClient implements DaemonServiceClient.
 type daemonServiceClient struct {
-	getStatus     *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
-	startProcess  *connect.Client[v1.StartProcessRequest, v1.StartProcessResponse]
-	getProcess    *connect.Client[v1.GetProcessRequest, v1.GetProcessResponse]
-	listProcesses *connect.Client[v1.ListProcessesRequest, v1.ListProcessesResponse]
-	waitProcess   *connect.Client[v1.WaitProcessRequest, v1.WaitProcessResponse]
-	followOutput  *connect.Client[v1.FollowOutputRequest, v1.FollowOutputResponse]
-	writeInput    *connect.Client[v1.WriteInputRequest, v1.WriteInputResponse]
-	stopProcess   *connect.Client[v1.StopProcessRequest, v1.StopProcessResponse]
-	statFile      *connect.Client[v1.StatFileRequest, v1.StatFileResponse]
-	listDirectory *connect.Client[v1.ListDirectoryRequest, v1.ListDirectoryResponse]
-	readFile      *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
-	writeFile     *connect.Client[v1.WriteFileRequest, v1.WriteFileResponse]
-	takeCalls     *connect.Client[v1.TakeCallsRequest, v1.TakeCallsResponse]
-	answerCall    *connect.Client[v1.AnswerCallRequest, v1.AnswerCallResponse]
-	followEvents  *connect.Client[v1.FollowEventsRequest, v1.FollowEventsResponse]
-	settleEvent   *connect.Client[v1.SettleEventRequest, v1.SettleEventResponse]
+	getStatus        *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	startProcess     *connect.Client[v1.StartProcessRequest, v1.StartProcessResponse]
+	getProcess       *connect.Client[v1.GetProcessRequest, v1.GetProcessResponse]
+	listProcesses    *connect.Client[v1.ListProcessesRequest, v1.ListProcessesResponse]
+	waitProcess      *connect.Client[v1.WaitProcessRequest, v1.WaitProcessResponse]
+	followOutput     *connect.Client[v1.FollowOutputRequest, v1.FollowOutputResponse]
+	writeInput       *connect.Client[v1.WriteInputRequest, v1.WriteInputResponse]
+	stopProcess      *connect.Client[v1.StopProcessRequest, v1.StopProcessResponse]
+	statFile         *connect.Client[v1.StatFileRequest, v1.StatFileResponse]
+	listDirectory    *connect.Client[v1.ListDirectoryRequest, v1.ListDirectoryResponse]
+	readFile         *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
+	writeFile        *connect.Client[v1.WriteFileRequest, v1.WriteFileResponse]
+	takeCalls        *connect.Client[v1.TakeCallsRequest, v1.TakeCallsResponse]
+	answerCall       *connect.Client[v1.AnswerCallRequest, v1.AnswerCallResponse]
+	followEvents     *connect.Client[v1.FollowEventsRequest, v1.FollowEventsResponse]
+	settleEvent      *connect.Client[v1.SettleEventRequest, v1.SettleEventResponse]
+	lookAtProject    *connect.Client[v1.LookAtProjectRequest, v1.LookAtProjectResponse]
+	listChanges      *connect.Client[v1.ListChangesRequest, v1.ListChangesResponse]
+	getChange        *connect.Client[v1.GetChangeRequest, v1.GetChangeResponse]
+	listProjectFiles *connect.Client[v1.ListProjectFilesRequest, v1.ListProjectFilesResponse]
+	readProjectFile  *connect.Client[v1.ReadProjectFileRequest, v1.ReadProjectFileResponse]
 }
 
 // GetStatus calls letterati.space.v1.DaemonService.GetStatus.
@@ -342,6 +402,31 @@ func (c *daemonServiceClient) SettleEvent(ctx context.Context, req *connect.Requ
 	return c.settleEvent.CallUnary(ctx, req)
 }
 
+// LookAtProject calls letterati.space.v1.DaemonService.LookAtProject.
+func (c *daemonServiceClient) LookAtProject(ctx context.Context, req *connect.Request[v1.LookAtProjectRequest]) (*connect.Response[v1.LookAtProjectResponse], error) {
+	return c.lookAtProject.CallUnary(ctx, req)
+}
+
+// ListChanges calls letterati.space.v1.DaemonService.ListChanges.
+func (c *daemonServiceClient) ListChanges(ctx context.Context, req *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error) {
+	return c.listChanges.CallUnary(ctx, req)
+}
+
+// GetChange calls letterati.space.v1.DaemonService.GetChange.
+func (c *daemonServiceClient) GetChange(ctx context.Context, req *connect.Request[v1.GetChangeRequest]) (*connect.Response[v1.GetChangeResponse], error) {
+	return c.getChange.CallUnary(ctx, req)
+}
+
+// ListProjectFiles calls letterati.space.v1.DaemonService.ListProjectFiles.
+func (c *daemonServiceClient) ListProjectFiles(ctx context.Context, req *connect.Request[v1.ListProjectFilesRequest]) (*connect.Response[v1.ListProjectFilesResponse], error) {
+	return c.listProjectFiles.CallUnary(ctx, req)
+}
+
+// ReadProjectFile calls letterati.space.v1.DaemonService.ReadProjectFile.
+func (c *daemonServiceClient) ReadProjectFile(ctx context.Context, req *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error) {
+	return c.readProjectFile.CallUnary(ctx, req)
+}
+
 // DaemonServiceHandler is an implementation of the letterati.space.v1.DaemonService service.
 type DaemonServiceHandler interface {
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
@@ -390,6 +475,17 @@ type DaemonServiceHandler interface {
 	// SettleEvent removes an event that the core has written down, or refuses. One
 	// that is not there is no error.
 	SettleEvent(context.Context, *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error)
+	// The rest is what is looked at of a project: the directory somebody works in,
+	// and the same place in the other worktrees of the repository that it is in.
+	// Nothing outside of them is told but for one file by its name (edited), no link is followed, and nothing is written there. A path within one is
+	// relative to it, in bytes: a name need not be UTF-8. What leads out of it, or
+	// through a link or `.git`, is OutOfRange, and what is not there NotFound.
+	LookAtProject(context.Context, *connect.Request[v1.LookAtProjectRequest]) (*connect.Response[v1.LookAtProjectResponse], error)
+	// ListChanges compares a tree as it is with where it left the default branch.
+	ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error)
+	GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[v1.GetChangeResponse], error)
+	ListProjectFiles(context.Context, *connect.Request[v1.ListProjectFilesRequest]) (*connect.Response[v1.ListProjectFilesResponse], error)
+	ReadProjectFile(context.Context, *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error)
 }
 
 // NewDaemonServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -495,6 +591,36 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("SettleEvent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceLookAtProjectHandler := connect.NewUnaryHandler(
+		DaemonServiceLookAtProjectProcedure,
+		svc.LookAtProject,
+		connect.WithSchema(daemonServiceMethods.ByName("LookAtProject")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceListChangesHandler := connect.NewUnaryHandler(
+		DaemonServiceListChangesProcedure,
+		svc.ListChanges,
+		connect.WithSchema(daemonServiceMethods.ByName("ListChanges")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceGetChangeHandler := connect.NewUnaryHandler(
+		DaemonServiceGetChangeProcedure,
+		svc.GetChange,
+		connect.WithSchema(daemonServiceMethods.ByName("GetChange")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceListProjectFilesHandler := connect.NewUnaryHandler(
+		DaemonServiceListProjectFilesProcedure,
+		svc.ListProjectFiles,
+		connect.WithSchema(daemonServiceMethods.ByName("ListProjectFiles")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceReadProjectFileHandler := connect.NewUnaryHandler(
+		DaemonServiceReadProjectFileProcedure,
+		svc.ReadProjectFile,
+		connect.WithSchema(daemonServiceMethods.ByName("ReadProjectFile")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.space.v1.DaemonService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DaemonServiceGetStatusProcedure:
@@ -529,6 +655,16 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceFollowEventsHandler.ServeHTTP(w, r)
 		case DaemonServiceSettleEventProcedure:
 			daemonServiceSettleEventHandler.ServeHTTP(w, r)
+		case DaemonServiceLookAtProjectProcedure:
+			daemonServiceLookAtProjectHandler.ServeHTTP(w, r)
+		case DaemonServiceListChangesProcedure:
+			daemonServiceListChangesHandler.ServeHTTP(w, r)
+		case DaemonServiceGetChangeProcedure:
+			daemonServiceGetChangeHandler.ServeHTTP(w, r)
+		case DaemonServiceListProjectFilesProcedure:
+			daemonServiceListProjectFilesHandler.ServeHTTP(w, r)
+		case DaemonServiceReadProjectFileProcedure:
+			daemonServiceReadProjectFileHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -600,4 +736,24 @@ func (UnimplementedDaemonServiceHandler) FollowEvents(context.Context, *connect.
 
 func (UnimplementedDaemonServiceHandler) SettleEvent(context.Context, *connect.Request[v1.SettleEventRequest]) (*connect.Response[v1.SettleEventResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.SettleEvent is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) LookAtProject(context.Context, *connect.Request[v1.LookAtProjectRequest]) (*connect.Response[v1.LookAtProjectResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.LookAtProject is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.ListChanges is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[v1.GetChangeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.GetChange is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ListProjectFiles(context.Context, *connect.Request[v1.ListProjectFilesRequest]) (*connect.Response[v1.ListProjectFilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.ListProjectFiles is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ReadProjectFile(context.Context, *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.ReadProjectFile is not implemented"))
 }

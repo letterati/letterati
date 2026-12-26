@@ -27,6 +27,6 @@ export function store<T>(value: T, run?: () => () => void): Store<T> {
       now = next
       for (const listener of listeners) listener()
     },
-    use: () => useSyncExternalStore(subscribe, get),
+    use: () => useSyncExternalStore(subscribe, get, get),
   }
 }

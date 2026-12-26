@@ -19,7 +19,7 @@ INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credenti
 VALUES (@id, @agent_id, @platform, @account, @name, @handle, @credential, @now);
 
 -- name: RenewIMAccount :exec
-UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '' WHERE id = @id;
+UPDATE im_accounts SET name = @name, handle = @handle, credential = @credential, problem = '', problem_detail = '', name_problem = NULL WHERE id = @id;
 
 -- name: DeleteIMAccount :exec
 DELETE FROM im_accounts WHERE id = @id;
@@ -45,6 +45,17 @@ UPDATE im_accounts SET spoke_at = GREATEST(spoke_at, @at::timestamptz) WHERE id 
 -- Of a credential that has been replaced meanwhile nobody wants to know.
 UPDATE im_accounts SET problem = @problem, problem_detail = @detail
 WHERE id = @id AND credential = @credential AND (problem, problem_detail) IS DISTINCT FROM (@problem::text, @detail::text);
+
+-- name: IMAccountName :one
+-- What an account is called, and what it is to be called.
+SELECT i.name, i.name_problem, p.name AS agent FROM im_accounts i JOIN persons p ON p.id = i.agent_id WHERE i.id = @id;
+
+-- name: SetIMName :execrows
+UPDATE im_accounts SET name = @name, name_problem = NULL WHERE id = @id AND credential = @credential;
+
+-- name: SetIMNameProblem :execrows
+UPDATE im_accounts SET name_problem = @problem::text
+WHERE id = @id AND credential = @credential AND name_problem IS DISTINCT FROM @problem::text;
 
 -- name: AddIMLink :exec
 -- The ones before it do not work any more.
@@ -100,12 +111,12 @@ UPDATE im_outgoing SET state = @state, reason = @reason, detail = @detail, platf
 
 -- name: DropOutgoing :one
 -- What an agent said and an account has not sent yet stays unsent. It returns
--- how many messages that are.
+-- how many messages to the user that are.
 WITH dropped AS (
     UPDATE im_outgoing SET state = 'failed', reason = @reason WHERE account_id = @account_id::uuid AND state = 'waiting' AND event_id IS NOT NULL
-    RETURNING event_id
+    RETURNING event_id, peer_id
 )
-SELECT count(DISTINCT event_id)::integer FROM dropped;
+SELECT count(DISTINCT event_id)::integer FROM dropped WHERE peer_id IS NULL;
 
 -- name: NotArrived :many
 -- What agents said in a conversation and is not, or not all, where it was sent

@@ -248,7 +248,12 @@ func (s *Store) between(ctx context.Context, agent uuid.UUID, do func(tx pgx.Tx,
 		if spaces, err = q.ListSpacesOf(ctx, agent); err != nil {
 			return err
 		}
-		return do(tx, a, s.clock.Now())
+		if err := do(tx, a, s.clock.Now()); err != nil {
+			return err
+		}
+		// It may not hear any more, or hears again: the user speaks to somebody who
+		// does.
+		return rooms.Settle(ctx, tx, agent)
 	})
 	if errors.Is(err, ErrNobody) {
 		return err

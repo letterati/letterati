@@ -9,7 +9,7 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { CodingAgent } from "./coding_agents_pb";
 import { file_letterati_v1_coding_agents } from "./coding_agents_pb";
-import type { ModelProblem, StandIn } from "./models_pb";
+import type { ModelProblem } from "./models_pb";
 import { file_letterati_v1_models } from "./models_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/rooms.proto.
  */
 export const file_letterati_v1_rooms: GenFile = /*@__PURE__*/
-  fileDesc("ChhsZXR0ZXJhdGkvdjEvcm9vbXMucHJvdG8SDGxldHRlcmF0aS52MSKPAgoEUm9vbRIKCgJpZBgBIAEoCRINCgV0b3BpYxgCIAEoCRIpCgdtZW1iZXJzGAMgAygLMhgubGV0dGVyYXRpLnYxLlJvb21NZW1iZXISDwoHc3RvcHBlZBgEIAEoCBIOCgZ1bnJlYWQYBSABKAUSMwoPbGFzdF9tZXNzYWdlX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgduZXh0X2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgxjb2RpbmdfYWdlbnQYCCABKAsyGS5sZXR0ZXJhdGkudjEuQ29kaW5nQWdlbnQSDQoFaGVhcnMYCSABKAkizgEKClJvb21NZW1iZXISEAoIYWdlbnRfaWQYASABKAkSMQoNd29ya2luZ19zaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgDIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SEgoKd29ya2luZ19pbhgEIAEoCRIRCglzZWFyY2hpbmcYBSABKAgSJwoIc3RhbmRfaW4YBiABKAsyFS5sZXR0ZXJhdGkudjEuU3RhbmRJbiJfCgtPcGVuUmVxdWVzdBIKCgJpZBgBIAEoCRIRCglhZ2VudF9pZHMYAiADKAkSDAoEdGV4dBgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkSEAoIZmlsZV9pZHMYBSADKAkiDgoMT3BlblJlc3BvbnNlIjIKDUludml0ZVJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCSIQCg5JbnZpdGVSZXNwb25zZSIyCg1SZW1vdmVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkiEAoOUmVtb3ZlUmVzcG9uc2UiLwoNUmVuYW1lUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEg0KBXRvcGljGAIgASgJIhAKDlJlbmFtZVJlc3BvbnNlIh4KC1N0b3BSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkiDgoMU3RvcFJlc3BvbnNlIiEKDkFyY2hpdmVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkiEQoPQXJjaGl2ZVJlc3BvbnNlIhUKE0xpc3RBcmNoaXZlZFJlcXVlc3QiOQoUTGlzdEFyY2hpdmVkUmVzcG9uc2USIQoFcm9vbXMYASADKAsyEi5sZXR0ZXJhdGkudjEuUm9vbTL5AwoLUm9vbVNlcnZpY2USPQoET3BlbhIZLmxldHRlcmF0aS52MS5PcGVuUmVxdWVzdBoaLmxldHRlcmF0aS52MS5PcGVuUmVzcG9uc2USQwoGSW52aXRlEhsubGV0dGVyYXRpLnYxLkludml0ZVJlcXVlc3QaHC5sZXR0ZXJhdGkudjEuSW52aXRlUmVzcG9uc2USQwoGUmVtb3ZlEhsubGV0dGVyYXRpLnYxLlJlbW92ZVJlcXVlc3QaHC5sZXR0ZXJhdGkudjEuUmVtb3ZlUmVzcG9uc2USQwoGUmVuYW1lEhsubGV0dGVyYXRpLnYxLlJlbmFtZVJlcXVlc3QaHC5sZXR0ZXJhdGkudjEuUmVuYW1lUmVzcG9uc2USPQoEU3RvcBIZLmxldHRlcmF0aS52MS5TdG9wUmVxdWVzdBoaLmxldHRlcmF0aS52MS5TdG9wUmVzcG9uc2USRgoHQXJjaGl2ZRIcLmxldHRlcmF0aS52MS5BcmNoaXZlUmVxdWVzdBodLmxldHRlcmF0aS52MS5BcmNoaXZlUmVzcG9uc2USVQoMTGlzdEFyY2hpdmVkEiEubGV0dGVyYXRpLnYxLkxpc3RBcmNoaXZlZFJlcXVlc3QaIi5sZXR0ZXJhdGkudjEuTGlzdEFyY2hpdmVkUmVzcG9uc2VCrAEKEGNvbS5sZXR0ZXJhdGkudjFCClJvb21zUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_coding_agents, file_letterati_v1_models]);
+  fileDesc("ChhsZXR0ZXJhdGkvdjEvcm9vbXMucHJvdG8SDGxldHRlcmF0aS52MSLyAgoEUm9vbRIKCgJpZBgBIAEoCRINCgV0b3BpYxgCIAEoCRIpCgdtZW1iZXJzGAMgAygLMhgubGV0dGVyYXRpLnYxLlJvb21NZW1iZXISDwoHc3RvcHBlZBgEIAEoCBIOCgZ1bnJlYWQYBSABKAUSMwoPbGFzdF9tZXNzYWdlX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgduZXh0X2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgxjb2RpbmdfYWdlbnQYCCABKAsyGS5sZXR0ZXJhdGkudjEuQ29kaW5nQWdlbnQSEQoJcmVjaXBpZW50GAkgASgJEi4KBnVuc2VlbhgKIAMoCzIeLmxldHRlcmF0aS52MS5Sb29tLlVuc2VlbkVudHJ5Gi0KC1Vuc2VlbkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoBToCOAEitQEKClJvb21NZW1iZXISEAoIYWdlbnRfaWQYASABKAkSMQoNd29ya2luZ19zaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgDIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SEgoKd29ya2luZ19pbhgEIAEoCRIRCglzZWFyY2hpbmcYBSABKAhKBAgGEAdSCHN0YW5kX2luIl8KC09wZW5SZXF1ZXN0EgoKAmlkGAEgASgJEhEKCWFnZW50X2lkcxgCIAMoCRIMCgR0ZXh0GAMgASgJEhEKCXRpbWVfem9uZRgEIAEoCRIQCghmaWxlX2lkcxgFIAMoCSIOCgxPcGVuUmVzcG9uc2UiMgoNSW52aXRlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhAKCGFnZW50X2lkGAIgASgJIhAKDkludml0ZVJlc3BvbnNlIjIKDVJlbW92ZVJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCSIQCg5SZW1vdmVSZXNwb25zZSI5ChNTZXRSZWNpcGllbnRSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEQoJbWVtYmVyX2lkGAIgASgJIhYKFFNldFJlY2lwaWVudFJlc3BvbnNlIlEKDE51ZGdlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhEKCW1lbWJlcl9pZBgCIAEoCRIKCgJpZBgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkiDwoNTnVkZ2VSZXNwb25zZSIvCg1SZW5hbWVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSDQoFdG9waWMYAiABKAkiEAoOUmVuYW1lUmVzcG9uc2UiHgoLU3RvcFJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCSIOCgxTdG9wUmVzcG9uc2UiIQoOQXJjaGl2ZVJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCSIRCg9BcmNoaXZlUmVzcG9uc2UiFQoTTGlzdEFyY2hpdmVkUmVxdWVzdCI5ChRMaXN0QXJjaGl2ZWRSZXNwb25zZRIhCgVyb29tcxgBIAMoCzISLmxldHRlcmF0aS52MS5Sb29tMpIFCgtSb29tU2VydmljZRI9CgRPcGVuEhkubGV0dGVyYXRpLnYxLk9wZW5SZXF1ZXN0GhoubGV0dGVyYXRpLnYxLk9wZW5SZXNwb25zZRJDCgZJbnZpdGUSGy5sZXR0ZXJhdGkudjEuSW52aXRlUmVxdWVzdBocLmxldHRlcmF0aS52MS5JbnZpdGVSZXNwb25zZRJDCgZSZW1vdmUSGy5sZXR0ZXJhdGkudjEuUmVtb3ZlUmVxdWVzdBocLmxldHRlcmF0aS52MS5SZW1vdmVSZXNwb25zZRJVCgxTZXRSZWNpcGllbnQSIS5sZXR0ZXJhdGkudjEuU2V0UmVjaXBpZW50UmVxdWVzdBoiLmxldHRlcmF0aS52MS5TZXRSZWNpcGllbnRSZXNwb25zZRJACgVOdWRnZRIaLmxldHRlcmF0aS52MS5OdWRnZVJlcXVlc3QaGy5sZXR0ZXJhdGkudjEuTnVkZ2VSZXNwb25zZRJDCgZSZW5hbWUSGy5sZXR0ZXJhdGkudjEuUmVuYW1lUmVxdWVzdBocLmxldHRlcmF0aS52MS5SZW5hbWVSZXNwb25zZRI9CgRTdG9wEhkubGV0dGVyYXRpLnYxLlN0b3BSZXF1ZXN0GhoubGV0dGVyYXRpLnYxLlN0b3BSZXNwb25zZRJGCgdBcmNoaXZlEhwubGV0dGVyYXRpLnYxLkFyY2hpdmVSZXF1ZXN0Gh0ubGV0dGVyYXRpLnYxLkFyY2hpdmVSZXNwb25zZRJVCgxMaXN0QXJjaGl2ZWQSIS5sZXR0ZXJhdGkudjEuTGlzdEFyY2hpdmVkUmVxdWVzdBoiLmxldHRlcmF0aS52MS5MaXN0QXJjaGl2ZWRSZXNwb25zZUKsAQoQY29tLmxldHRlcmF0aS52MUIKUm9vbXNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_coding_agents, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.Room
@@ -80,12 +80,21 @@ export type Room = Message<"letterati.v1.Room"> & {
 
   /**
    * Whom the user's words are for when they name nobody, by the id of the agent
-   * or the coding agent. Empty when they are for everybody there, as in every
-   * room without a coding agent.
+   * or the coding agent. Until SetRecipient it is the one the room was opened with,
+   * or the agent that opened it. When that one leaves, is paused or cannot hear
+   * anything any more, another one who can takes over, and stays.
    *
-   * @generated from field: string hears = 9;
+   * @generated from field: string recipient = 9;
    */
-  hears: string;
+  recipient: string;
+
+  /**
+   * How many messages of others each agent and coding agent has not seen, by their
+   * ids. Whoever has seen everything is left out.
+   *
+   * @generated from field: map<string, int32> unseen = 10;
+   */
+  unseen: { [key: string]: number };
 };
 
 /**
@@ -131,13 +140,6 @@ export type RoomMember = Message<"letterati.v1.RoomMember"> & {
    * @generated from field: bool searching = 5;
    */
   searching: boolean;
-
-  /**
-   * Who answers there for its model, if that needs the user.
-   *
-   * @generated from field: letterati.v1.StandIn stand_in = 6;
-   */
-  standIn?: StandIn | undefined;
 };
 
 /**
@@ -274,6 +276,94 @@ export const RemoveResponseSchema: GenMessage<RemoveResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_rooms, 7);
 
 /**
+ * @generated from message letterati.v1.SetRecipientRequest
+ */
+export type SetRecipientRequest = Message<"letterati.v1.SetRecipientRequest"> & {
+  /**
+   * @generated from field: string room_id = 1;
+   */
+  roomId: string;
+
+  /**
+   * An agent or the coding agent.
+   *
+   * @generated from field: string member_id = 2;
+   */
+  memberId: string;
+};
+
+/**
+ * Describes the message letterati.v1.SetRecipientRequest.
+ * Use `create(SetRecipientRequestSchema)` to create a new message.
+ */
+export const SetRecipientRequestSchema: GenMessage<SetRecipientRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 8);
+
+/**
+ * @generated from message letterati.v1.SetRecipientResponse
+ */
+export type SetRecipientResponse = Message<"letterati.v1.SetRecipientResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.SetRecipientResponse.
+ * Use `create(SetRecipientResponseSchema)` to create a new message.
+ */
+export const SetRecipientResponseSchema: GenMessage<SetRecipientResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 9);
+
+/**
+ * @generated from message letterati.v1.NudgeRequest
+ */
+export type NudgeRequest = Message<"letterati.v1.NudgeRequest"> & {
+  /**
+   * @generated from field: string room_id = 1;
+   */
+  roomId: string;
+
+  /**
+   * An agent or the coding agent.
+   *
+   * @generated from field: string member_id = 2;
+   */
+  memberId: string;
+
+  /**
+   * A UUID the page gives it: it counts once, however often it is sent.
+   *
+   * @generated from field: string id = 3;
+   */
+  id: string;
+
+  /**
+   * The IANA name of the zone the user is in.
+   *
+   * @generated from field: string time_zone = 4;
+   */
+  timeZone: string;
+};
+
+/**
+ * Describes the message letterati.v1.NudgeRequest.
+ * Use `create(NudgeRequestSchema)` to create a new message.
+ */
+export const NudgeRequestSchema: GenMessage<NudgeRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 10);
+
+/**
+ * @generated from message letterati.v1.NudgeResponse
+ */
+export type NudgeResponse = Message<"letterati.v1.NudgeResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.NudgeResponse.
+ * Use `create(NudgeResponseSchema)` to create a new message.
+ */
+export const NudgeResponseSchema: GenMessage<NudgeResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 11);
+
+/**
  * @generated from message letterati.v1.RenameRequest
  */
 export type RenameRequest = Message<"letterati.v1.RenameRequest"> & {
@@ -293,7 +383,7 @@ export type RenameRequest = Message<"letterati.v1.RenameRequest"> & {
  * Use `create(RenameRequestSchema)` to create a new message.
  */
 export const RenameRequestSchema: GenMessage<RenameRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 8);
+  messageDesc(file_letterati_v1_rooms, 12);
 
 /**
  * @generated from message letterati.v1.RenameResponse
@@ -306,7 +396,7 @@ export type RenameResponse = Message<"letterati.v1.RenameResponse"> & {
  * Use `create(RenameResponseSchema)` to create a new message.
  */
 export const RenameResponseSchema: GenMessage<RenameResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 9);
+  messageDesc(file_letterati_v1_rooms, 13);
 
 /**
  * @generated from message letterati.v1.StopRequest
@@ -323,7 +413,7 @@ export type StopRequest = Message<"letterati.v1.StopRequest"> & {
  * Use `create(StopRequestSchema)` to create a new message.
  */
 export const StopRequestSchema: GenMessage<StopRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 10);
+  messageDesc(file_letterati_v1_rooms, 14);
 
 /**
  * @generated from message letterati.v1.StopResponse
@@ -336,7 +426,7 @@ export type StopResponse = Message<"letterati.v1.StopResponse"> & {
  * Use `create(StopResponseSchema)` to create a new message.
  */
 export const StopResponseSchema: GenMessage<StopResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 11);
+  messageDesc(file_letterati_v1_rooms, 15);
 
 /**
  * @generated from message letterati.v1.ArchiveRequest
@@ -353,7 +443,7 @@ export type ArchiveRequest = Message<"letterati.v1.ArchiveRequest"> & {
  * Use `create(ArchiveRequestSchema)` to create a new message.
  */
 export const ArchiveRequestSchema: GenMessage<ArchiveRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 12);
+  messageDesc(file_letterati_v1_rooms, 16);
 
 /**
  * @generated from message letterati.v1.ArchiveResponse
@@ -366,7 +456,7 @@ export type ArchiveResponse = Message<"letterati.v1.ArchiveResponse"> & {
  * Use `create(ArchiveResponseSchema)` to create a new message.
  */
 export const ArchiveResponseSchema: GenMessage<ArchiveResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 13);
+  messageDesc(file_letterati_v1_rooms, 17);
 
 /**
  * @generated from message letterati.v1.ListArchivedRequest
@@ -379,7 +469,7 @@ export type ListArchivedRequest = Message<"letterati.v1.ListArchivedRequest"> & 
  * Use `create(ListArchivedRequestSchema)` to create a new message.
  */
 export const ListArchivedRequestSchema: GenMessage<ListArchivedRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 14);
+  messageDesc(file_letterati_v1_rooms, 18);
 
 /**
  * @generated from message letterati.v1.ListArchivedResponse
@@ -398,7 +488,7 @@ export type ListArchivedResponse = Message<"letterati.v1.ListArchivedResponse"> 
  * Use `create(ListArchivedResponseSchema)` to create a new message.
  */
 export const ListArchivedResponseSchema: GenMessage<ListArchivedResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 15);
+  messageDesc(file_letterati_v1_rooms, 19);
 
 /**
  * RoomService is about the rooms: conversations the user has with one agent or
@@ -442,6 +532,31 @@ export const RoomService: GenService<{
     methodKind: "unary";
     input: typeof RemoveRequestSchema;
     output: typeof RemoveResponseSchema;
+  },
+  /**
+   * SetRecipient changes whom the user's words are for when they name nobody. It
+   * fails with FailedPrecondition for one that is not there, is paused, or cannot
+   * hear anything any more.
+   *
+   * @generated from rpc letterati.v1.RoomService.SetRecipient
+   */
+  setRecipient: {
+    methodKind: "unary";
+    input: typeof SetRecipientRequestSchema;
+    output: typeof SetRecipientResponseSchema;
+  },
+  /**
+   * Nudge has an agent or a coding agent look now at what it has not seen. Nobody
+   * else there is told. A room that was stopped goes on. While it has yet to look,
+   * another nudge adds nothing. It fails with FailedPrecondition in an archived
+   * room, and for one that SetRecipient fails for.
+   *
+   * @generated from rpc letterati.v1.RoomService.Nudge
+   */
+  nudge: {
+    methodKind: "unary";
+    input: typeof NudgeRequestSchema;
+    output: typeof NudgeResponseSchema;
   },
   /**
    * Rename says what a room is about from now on. It fails with

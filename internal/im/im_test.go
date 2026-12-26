@@ -216,11 +216,11 @@ func (w *world) sends(agent uuid.UUID, text string, files ...events.File) im.Rou
 		if r, err = w.Route(w.t.Context(), tx, agent, w.member[agent]); err != nil {
 			return err
 		}
-		res, err := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.Say(w.t.Context(), tx, text, nil, files)
+		res, err := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.Say(w.t.Context(), tx, []rooms.Saying{{Text: text, Files: files}}, nil)
 		if err != nil {
 			return err
 		}
-		_, err = w.Queue(w.t.Context(), tx, r, res.Event, text, files)
+		_, err = w.Queue(w.t.Context(), tx, r, res.Events[0], text, files)
 		return err
 	}))
 	w.Bell.Ring()
@@ -324,11 +324,12 @@ func TestPairing(t *testing.T) {
 	if a := w.of(w.ada, "carrier"); a.Peer == nil || *a.Peer != kim || a.Bot() != "c1’s (@c1_bot)" || a.User() != "Kim (@kim_k)" {
 		t.Errorf("%+v", a)
 	}
-	// The same link once more, from anybody, does nothing but say so.
+	// The same link once more does nothing but say so, and that to the user alone:
+	// whoever else has it is one of those who are never answered.
 	w.carrier.Write("c1", im.Incoming{From: lee, Secret: secret}, im.Incoming{From: kim, Secret: secret})
-	w.until("the answers", func() bool { return len(w.carrier.Sent("c1")) == 3 })
+	w.until("the answers", func() bool { return len(w.carrier.Sent("c1")) == 2 })
 	sent := w.carrier.Sent("c1")
-	if !sent[0].System || !strings.Contains(sent[0].Text, "Paired with Ada") || sent[0].To != "kim" || !strings.Contains(sent[1].Text, "too old") || sent[1].To != "lee" || sent[2].To != "kim" {
+	if !sent[0].System || !strings.Contains(sent[0].Text, "Paired with Ada") || sent[0].To != "kim" || !strings.Contains(sent[1].Text, "too old") || sent[1].To != "kim" {
 		t.Errorf("%+v", sent)
 	}
 	// One that is too old, and one that another followed.

@@ -40,7 +40,7 @@ var repeats = map[string]letterativ1.Repeat{
 func reminder(r reminders.Reminder, now time.Time) *letterativ1.Reminder {
 	out := &letterativ1.Reminder{
 		Number: r.Number, Preset: r.Preset, Text: r.Text, DueAt: timestamppb.New(r.Due), Repeat: repeats[r.Repeat], Until: r.Until, TimeZone: r.Zone,
-		Overdue: r.State == reminders.Pending && now.Sub(r.Due) > reminders.Grace, Cancelled: r.State == reminders.Cancelled, RoomTopic: r.Room,
+		Overdue: r.State == reminders.Pending && now.Sub(r.Due) > reminders.Grace, Cancelled: r.State == reminders.Cancelled, RoomTopic: r.Room, Private: r.Private,
 	}
 	if r.Room != "" {
 		out.RoomId = r.Conversation.String()

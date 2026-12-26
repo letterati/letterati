@@ -185,9 +185,9 @@ func (q *Queries) DeleteIMAccount(ctx context.Context, id uuid.UUID) error {
 const dropOutgoing = `-- name: DropOutgoing :one
 WITH dropped AS (
     UPDATE im_outgoing SET state = 'failed', reason = $1 WHERE account_id = $2::uuid AND state = 'waiting' AND event_id IS NOT NULL
-    RETURNING event_id
+    RETURNING event_id, peer_id
 )
-SELECT count(DISTINCT event_id)::integer FROM dropped
+SELECT count(DISTINCT event_id)::integer FROM dropped WHERE peer_id IS NULL
 `
 
 type DropOutgoingParams struct {
@@ -196,7 +196,7 @@ type DropOutgoingParams struct {
 }
 
 // What an agent said and an account has not sent yet stays unsent. It returns
-// how many messages that are.
+// how many messages to the user that are.
 func (q *Queries) DropOutgoing(ctx context.Context, arg DropOutgoingParams) (int32, error) {
 	row := q.db.QueryRow(ctx, dropOutgoing, arg.Reason, arg.AccountID)
 	var column_1 int32
@@ -286,7 +286,7 @@ func (q *Queries) HurryOutgoing(ctx context.Context, arg HurryOutgoingParams) er
 }
 
 const iMAccount = `-- name: IMAccount :one
-SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at FROM im_accounts WHERE id = $1
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem FROM im_accounts WHERE id = $1
 `
 
 func (q *Queries) IMAccount(ctx context.Context, id uuid.UUID) (ImAccount, error) {
@@ -309,12 +309,31 @@ func (q *Queries) IMAccount(ctx context.Context, id uuid.UUID) (ImAccount, error
 		&i.PairedAt,
 		&i.SpokeAt,
 		&i.ConnectedAt,
+		&i.NameProblem,
 	)
 	return i, err
 }
 
+const iMAccountName = `-- name: IMAccountName :one
+SELECT i.name, i.name_problem, p.name AS agent FROM im_accounts i JOIN persons p ON p.id = i.agent_id WHERE i.id = $1
+`
+
+type IMAccountNameRow struct {
+	Name        string
+	NameProblem *string
+	Agent       string
+}
+
+// What an account is called, and what it is to be called.
+func (q *Queries) IMAccountName(ctx context.Context, id uuid.UUID) (IMAccountNameRow, error) {
+	row := q.db.QueryRow(ctx, iMAccountName, id)
+	var i IMAccountNameRow
+	err := row.Scan(&i.Name, &i.NameProblem, &i.Agent)
+	return i, err
+}
+
 const iMAccountsOf = `-- name: IMAccountsOf :many
-SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at FROM im_accounts WHERE agent_id = $1
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem FROM im_accounts WHERE agent_id = $1
 ORDER BY (peer_id IS NOT NULL) DESC, spoke_at DESC NULLS LAST, paired_at DESC NULLS LAST, id
 `
 
@@ -345,6 +364,7 @@ func (q *Queries) IMAccountsOf(ctx context.Context, agentID uuid.UUID) ([]ImAcco
 			&i.PairedAt,
 			&i.SpokeAt,
 			&i.ConnectedAt,
+			&i.NameProblem,
 		); err != nil {
 			return nil, err
 		}
@@ -368,7 +388,7 @@ func (q *Queries) IMPlatformOf(ctx context.Context, agentID uuid.UUID) (string, 
 }
 
 const listIMAccounts = `-- name: ListIMAccounts :many
-SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at FROM im_accounts ORDER BY connected_at, id
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem FROM im_accounts ORDER BY connected_at, id
 `
 
 func (q *Queries) ListIMAccounts(ctx context.Context) ([]ImAccount, error) {
@@ -397,6 +417,7 @@ func (q *Queries) ListIMAccounts(ctx context.Context) ([]ImAccount, error) {
 			&i.PairedAt,
 			&i.SpokeAt,
 			&i.ConnectedAt,
+			&i.NameProblem,
 		); err != nil {
 			return nil, err
 		}
@@ -535,7 +556,7 @@ func (q *Queries) PutOffOutgoing(ctx context.Context, arg PutOffOutgoingParams) 
 }
 
 const renewIMAccount = `-- name: RenewIMAccount :exec
-UPDATE im_accounts SET name = $1, handle = $2, credential = $3, problem = '', problem_detail = '' WHERE id = $4
+UPDATE im_accounts SET name = $1, handle = $2, credential = $3, problem = '', problem_detail = '', name_problem = NULL WHERE id = $4
 `
 
 type RenewIMAccountParams struct {
@@ -567,6 +588,43 @@ type SetIMCursorParams struct {
 func (q *Queries) SetIMCursor(ctx context.Context, arg SetIMCursorParams) error {
 	_, err := q.db.Exec(ctx, setIMCursor, arg.Cursor, arg.ID)
 	return err
+}
+
+const setIMName = `-- name: SetIMName :execrows
+UPDATE im_accounts SET name = $1, name_problem = NULL WHERE id = $2 AND credential = $3
+`
+
+type SetIMNameParams struct {
+	Name       string
+	ID         uuid.UUID
+	Credential []byte
+}
+
+func (q *Queries) SetIMName(ctx context.Context, arg SetIMNameParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setIMName, arg.Name, arg.ID, arg.Credential)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setIMNameProblem = `-- name: SetIMNameProblem :execrows
+UPDATE im_accounts SET name_problem = $1::text
+WHERE id = $2 AND credential = $3 AND name_problem IS DISTINCT FROM $1::text
+`
+
+type SetIMNameProblemParams struct {
+	Problem    string
+	ID         uuid.UUID
+	Credential []byte
+}
+
+func (q *Queries) SetIMNameProblem(ctx context.Context, arg SetIMNameProblemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setIMNameProblem, arg.Problem, arg.ID, arg.Credential)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setIMProblem = `-- name: SetIMProblem :execrows

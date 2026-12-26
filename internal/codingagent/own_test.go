@@ -30,8 +30,13 @@ func (d *desk) met() {
 // one it shares with the user.
 func (d *desk) brings(own bool, text string) codingagent.Standing {
 	d.T.Helper()
+	return d.bringsTo("", own, text)
+}
+
+func (d *desk) bringsTo(directory string, own bool, text string) codingagent.Standing {
+	d.T.Helper()
 	ctx := d.T.Context()
-	stands, maker, err := d.host.Prepare(ctx, codingagent.Place{Agent: d.Agent, Space: d.ID, Own: own, Vendor: d.vendor, Language: "en"})
+	stands, maker, err := d.host.Prepare(ctx, codingagent.Place{Agent: d.Agent, Space: d.ID, Directory: directory, Own: own, Vendor: d.vendor, Language: "en"})
 	if err != nil {
 		d.T.Fatal(err)
 	}
@@ -164,7 +169,8 @@ func TestAnOwnSpaceIsTakenWhileAway(t *testing.T) {
 }
 
 // Nothing a page can ask for reaches a Space that an agent has to itself, whatever
-// goes on there for a coding agent, nor what was found there once it is shared.
+// goes on there for a coding agent, nor what was found there once it is shared. What
+// is seen of where the coding agent works is in TestWhereItWorksInAnOwnSpace.
 func TestThePagesSeeNothingOfAnOwnSpace(t *testing.T) {
 	d := newDesk(t)
 	d.met()
@@ -356,7 +362,7 @@ func TestItComesIntoARoom(t *testing.T) {
 	d.until("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: Fetch it.") })
 	heard := d.left("heard")
 	if want := "[You_have_just_come_into_this_room._This_was_said_here_last,_in_order_of_time,_and_room_history_has_what_was_said_before_that.]" +
-		"__[the_user]_The_key_is_under_the_mat.__[Ada]_I_shall_remember.__[the_user]_Is_it_dry?__[Ada]_Yes.__[That_was_before._This_is_said_to_you_now]__[the_user_→_you]_now;_Fetch_it."; heard[0] != want {
+		"__[the_user]_The_key_is_under_the_mat.__[Ada]_I_shall_remember.__[the_user_→_Ada]_Is_it_dry?__[Ada]_Yes.__[That_was_before._This_is_said_to_you_now]__[the_user_→_you]_now;_Fetch_it."; heard[0] != want {
 		t.Errorf("it heard %s", heard[0])
 	}
 	d.sayTo("now; And back.", "claude")

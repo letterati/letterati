@@ -63,23 +63,34 @@ const (
 	typeYesOrNull    = `["boolean","null"]`
 )
 
-// definitions are the tools. The text with a tool's name describes it, and
-// the one with its name and a parameter's describes that.
-func (w *wake) definitions() []llm.Tool {
-	tool := func(name string, params ...param) llm.Tool {
-		var props, names []string
-		for _, p := range params {
-			described, _ := json.Marshal(w.voice.Say(name + "_" + p.name)) // a string always encodes
-			props = append(props, fmt.Sprintf(`%q:{"type":%s,"description":%s}`, p.name, p.kind, described))
-			names = append(names, strconv.Quote(p.name))
-		}
-		return llm.Tool{Name: name, Description: w.voice.Say(name), Parameters: json.RawMessage(
-			`{"type":"object","properties":{` + strings.Join(props, ",") + `},"required":[` + strings.Join(names, ",") + `],"additionalProperties":false}`)}
+var reminderParams = []param{
+	{"action", `"string","enum":["set","list","cancel"]`}, {"time", typeTextOrNull}, {"text", typeTextOrNull},
+	{"repeat", typeTextOrNull}, {"until", typeTextOrNull}, {"time_zone", typeTextOrNull}, {"number", typeNumberOrNull},
+}
+
+// tool is one of the tools. The text with its name describes it, and the one with its
+// name and a parameter's describes that.
+func (w *wake) tool(name string, params ...param) llm.Tool {
+	var props, names []string
+	for _, p := range params {
+		described, _ := json.Marshal(w.voice.Say(name + "_" + p.name)) // a string always encodes
+		props = append(props, fmt.Sprintf(`%q:{"type":%s,"description":%s}`, p.name, p.kind, described))
+		names = append(names, strconv.Quote(p.name))
 	}
+	return llm.Tool{Name: name, Description: w.voice.Say(name), Parameters: json.RawMessage(
+		`{"type":"object","properties":{` + strings.Join(props, ",") + `},"required":[` + strings.Join(names, ",") + `],"additionalProperties":false}`)}
+}
+
+// definitions are the tools.
+func (w *wake) definitions() []llm.Tool {
+	if w.agent.Private {
+		return w.privateTools()
+	}
+	tool := w.tool
 	inSpace := func(name string, params ...param) llm.Tool {
 		return tool(name, append(params, param{"space", typeTextOrNull})...)
 	}
-	say := []param{{"text", typeText}}
+	say := []param{{"text", typeTexts}}
 	if w.agent.Room {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
@@ -97,12 +108,20 @@ func (w *wake) definitions() []llm.Tool {
 		}
 	}
 	view := tool(toolViewPicture, param{"number", typeNumber})
-	read := tool(toolReadMemory, param{"name", typeTextOrNull}, param{"start_line", typeNumberOrNull})
+	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
+	var listing []param
+	if w.voice.Outside {
+		reading, listing = append(reading, param{"about", typeTextOrNull}), []param{{"refused", typeYesOrNull}}
+	}
+	read := tool(toolReadMemory, reading...)
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
-	remind := tool(toolReminder, param{"action", `"string","enum":["set","list","cancel"]`}, param{"time", typeTextOrNull}, param{"text", typeTextOrNull},
-		param{"repeat", typeTextOrNull}, param{"until", typeTextOrNull}, param{"time_zone", typeTextOrNull}, param{"number", typeNumberOrNull})
+	remind := tool(toolReminder, reminderParams...)
 	if w.voice.Search {
-		there = append([]llm.Tool{tool(toolWebSearch, param{"question", typeText})}, there...)
+		of := []param{{"question", typeText}}
+		if len(w.voice.Searchers) > 0 {
+			of = append(of, param{"model", typeTextOrNull})
+		}
+		there = append([]llm.Tool{tool(toolWebSearch, of...)}, there...)
 	}
 	history := []param{{"before", typeNumberOrNull}}
 	if w.turns {
@@ -132,8 +151,8 @@ func (w *wake) definitions() []llm.Tool {
 	if len(w.voice.Others) > 0 || w.voice.Coders {
 		tools = append(tools, tool(toolOpenRoom, append([]param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}, coding...)...))
 	}
-	if w.voice.Rooms {
-		tools = append(tools, tool(toolListRooms), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
+	if w.voice.Rooms || w.voice.Outside {
+		tools = append(tools, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
 			tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
 	}
 	return append(tools, there...)
@@ -142,8 +161,12 @@ func (w *wake) definitions() []llm.Tool {
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
 // Space, or fetched from one, is different (space.go), what has to be asked there
-// (coding.go), and what is searched on the web (search.go).
+// (coding.go), and what is searched on the web (search.go). What is called in a private
+// chat never comes past the first line (private.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
+	if w.agent.Private {
+		return w.actPrivate(step, i, c)
+	}
 	if spacetools.Is(c.Name) && w.offered(c.Name) && c.Raw == "" {
 		return w.actInSpace(step, i, c)
 	}
@@ -204,7 +227,8 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 // files that go with what it says.
 func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolCall, sent []uuid.UUID) (string, bool, error) {
 	var args struct {
-		Text  string      `json:"text"`
+		// Text is one in all tools but say, which takes several.
+		Text  texts       `json:"text"`
 		Hue   json.Number `json:"hue"`
 		Name  string      `json:"name"`
 		Old   string      `json:"old_text"`
@@ -215,7 +239,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		// To is a time in one tool and names in another.
 		To     json.RawMessage `json:"to"`
 		Topic  string          `json:"topic"`
-		With   names           `json:"with"`
+		With   texts           `json:"with"`
 		Room   string          `json:"room"`
 		Before int64           `json:"before"`
 		Turn   string          `json:"turn"`
@@ -225,6 +249,9 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Until  string          `json:"until"`
 		Zone   string          `json:"time_zone"`
 		Number int32           `json:"number"`
+		// Of what concerns private chats.
+		About   string `json:"about"`
+		Refused bool   `json:"refused"`
 	}
 	no := func(why string) (string, bool, error) { return w.voice.Say(why), false, nil }
 	remembered := func(r memory.Result, err error) (string, bool, error) {
@@ -246,16 +273,13 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return no("bad_arguments")
 	}
 	call := w.call(step, i)
-	text := events.Clean(args.Text)
+	text := events.Clean(strings.Join(args.Text, "\n"))
 	wordless := text == "" || utf8.RuneCountInString(text) > maxSay
 	switch c.Name {
 	case toolSay:
-		var to names
+		var to texts
 		if w.agent.Room && args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
-		}
-		if wordless && (text != "" || len(sent) == 0) {
-			return no("say_empty")
 		}
 		with, there, err := events.Take(w.ctx, tx, sent)
 		if err == nil && !there {
@@ -264,21 +288,13 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if err != nil {
 			return "", false, err
 		}
-		marks := [][2]any{}
-		for _, f := range with {
-			marks = append(marks, [2]any{f.Name, f.Size})
+		all, ok := sayings(args.Text, with)
+		if !ok {
+			return no("say_empty")
 		}
-		same, err := json.Marshal(marks)
-		if err != nil {
+		if again, err := w.hasSaid(tx, all, false); err != nil {
 			return "", false, err
-		}
-		// Some models say a message once more after its result, whatever the
-		// result asks of them.
-		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: text, Files: same})
-		if err != nil {
-			return "", false, err
-		}
-		if again {
+		} else if again {
 			return no("say_again")
 		}
 		// An agent that asked another only hears the answer when it is named,
@@ -297,16 +313,16 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			}
 			call.Via = route.Via
 		}
-		res, err := call.Say(w.ctx, tx, text, to, with)
+		res, err := call.Say(w.ctx, tx, all, to)
 		if err != nil || res.Refused {
 			return told(res, err)
 		}
-		if _, err = t.Append(w.ctx, w.now.ID, timeline.KindSaid, res.Event, nil); err != nil {
+		left, err := w.send(tx, t, route, res.Events, all)
+		if err != nil {
 			return "", false, err
 		}
 		if route != (im.Route{}) {
-			left, err := w.r.IM.Queue(w.ctx, tx, route, res.Event, text, with)
-			return w.voice.Sent(route, left), true, err
+			return w.voice.Sent(route, left), true, nil
 		}
 		return told(res, nil)
 	case toolOpenRoom:
@@ -320,7 +336,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		return told(call.Pass(w.ctx, tx, args.Room, text))
 	case toolListRooms:
-		return told(call.List(w.ctx, tx))
+		return told(call.List(w.ctx, tx, args.Refused))
 	case toolRoomHistory:
 		return w.history(tx, call, args.Room, args.Turn, args.Before)
 	case toolInvite:
@@ -332,18 +348,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		return w.voice.Reminder(res), !res.Refused, nil
 	case toolViewPicture:
-		f, err := w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number))
-		if errors.Is(err, files.ErrNone) {
-			return w.voice.File("file_unknown", events.File{Number: int64(args.Number)}), false, nil
-		}
-		if err != nil {
-			return "", false, err
-		}
-		if f.Copy == "" {
-			return w.voice.File("picture_none", f), false, nil
-		}
-		w.pictures = []events.File{f}
-		return w.voice.File("picture_shown", f), true, nil
+		return w.picture(w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number)))
 	case toolChooseColor:
 		hue, err := args.Hue.Int64()
 		if err != nil || hue < 0 || hue > 359 {
@@ -359,6 +364,16 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolEditMemory:
 		return remembered(memory.Edit(w.ctx, tx, memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: args.Name, Old: args.Old, New: args.New}))
 	case toolReadMemory:
+		if w.voice.Outside && strings.TrimSpace(args.About) != "" {
+			on, res, err := rooms.FindPrivate(w.ctx, tx, w.agent.ID, args.About)
+			if err != nil {
+				return "", false, err
+			}
+			if res != nil {
+				return told(*res, nil)
+			}
+			return remembered(memory.ReadNotes(w.ctx, tx, w.agent.ID, on.PersonID, on.Conversation.Topic, args.Start))
+		}
 		return remembered(memory.Read(w.ctx, tx, w.agent.ID, args.Name, args.Start))
 	case toolSearchPast:
 		var to string
@@ -368,4 +383,77 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return remembered(memory.Search{Agent: w.agent.ID, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
 	}
 	return no("unknown_tool")
+}
+
+// sayings are the messages of one call of say: a text each, and the files with the
+// last one. It reports false when there are none, or they are too long together.
+func sayings(all texts, with []events.File) (out []rooms.Saying, ok bool) {
+	size := 0
+	for _, text := range all {
+		if text = events.Clean(text); text != "" {
+			out = append(out, rooms.Saying{Text: text})
+			size += utf8.RuneCountInString(text)
+		}
+	}
+	if len(with) > 0 {
+		if len(out) == 0 {
+			out = append(out, rooms.Saying{})
+		}
+		out[len(out)-1].Files = with
+	}
+	return out, len(out) > 0 && size <= maxSay
+}
+
+// hasSaid reports whether the agent has just said all of this. Some models say a
+// message once more after its result, whatever the result asks of them.
+func (w *wake) hasSaid(tx pgx.Tx, all []rooms.Saying, whisper bool) (bool, error) {
+	for _, one := range all {
+		marks := [][2]any{}
+		for _, f := range one.Files {
+			marks = append(marks, [2]any{f.Name, f.Size})
+		}
+		same, err := json.Marshal(marks)
+		if err != nil {
+			return false, err
+		}
+		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: one.Text, Files: same, Whisper: whisper})
+		if err != nil || !again {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// send writes down that the agent has said some messages, and what is to be sent of
+// them where route says. It returns the files that do not go there.
+func (w *wake) send(tx pgx.Tx, t *timeline.Writer, route im.Route, said []int64, all []rooms.Saying) (left []events.File, err error) {
+	for i, event := range said {
+		if _, err := t.Append(w.ctx, w.now.ID, timeline.KindSaid, event, nil); err != nil {
+			return nil, err
+		}
+		if route.Via == nil {
+			continue
+		}
+		some, err := w.r.IM.Queue(w.ctx, tx, route, event, all[i].Text, all[i].Files)
+		if err != nil {
+			return nil, err
+		}
+		left = append(left, some...)
+	}
+	return left, nil
+}
+
+// picture shows the agent a file that it asked for by its number.
+func (w *wake) picture(f events.File, err error) (string, bool, error) {
+	if errors.Is(err, files.ErrNone) {
+		return w.voice.File("file_unknown", f), false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if f.Copy == "" {
+		return w.voice.File("picture_none", f), false, nil
+	}
+	w.pictures = []events.File{f}
+	return w.voice.File("picture_shown", f), true, nil
 }

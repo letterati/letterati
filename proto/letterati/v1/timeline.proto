@@ -74,6 +74,8 @@ enum TimelineKind {
 message TimelineRoom {
   string id = 1;
   string topic = 2;
+  // It is a private chat, and topic what the external person is called.
+  bool private = 3;
 }
 
 // Wake is what an agent did in one conversation from something that woke it until
@@ -157,6 +159,8 @@ enum Occasion {
   OCCASION_RESUMED = 14;
   // The user came to say goodbye.
   OCCASION_GOODBYE = 15;
+  // The user nudged it in a room.
+  OCCASION_NUDGE = 16;
   // A program in a Space told it something.
   OCCASION_PROGRAM = 17;
 }
@@ -172,6 +176,13 @@ message TimelineHeard {
   repeated File files = 4;
   // The messaging platform it was written on; empty for the web.
   string via = 5;
+  // As in Message.
+  bool whisper = 6;
+  repeated NamedFile named = 7;
+  bool unshown = 8;
+  // The line of a file that it is about.
+  Quote quote = 9;
+  Origin forwarded_from = 10;
 }
 
 // ModelCall is what a call to a model cost. What the provider did not report is
@@ -184,7 +195,7 @@ message ModelCall {
   optional int64 input_tokens = 4;
   optional int64 output_tokens = 5;
   optional int64 cached_tokens = 6;
-  // The model it answered for, if it was a backup.
+  // The first model of the list, if it answered in place of that.
   AbsentModel for = 7;
 }
 
@@ -237,6 +248,8 @@ message TimelineSaid {
   repeated File files = 2;
   // The messaging platform it was sent to as well; empty for the web alone.
   string via = 3;
+  // As in Message.
+  bool whisper = 4;
 }
 
 message TimelineSummary {

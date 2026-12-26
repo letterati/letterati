@@ -17,7 +17,7 @@ func becomes(name, user, from, to any) llm.ToolCall {
 
 func (h *house) changes(name string, to agents.Self) {
 	h.t.Helper()
-	if err := h.agents.Change(h.t.Context(), h.ids[name], to, h.home(name).Version); err != nil {
+	if err := h.agents.Change(h.t.Context(), h.ids[name], to, nil, h.home(name).Version); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -63,7 +63,7 @@ func TestTheUserChangesAnAgent(t *testing.T) {
 
 	h.known("Ferney", "Ada")
 	h.tells(home, "Hello.")
-	h.tells(room, "Hello.")
+	h.asks(room, "Hello.")
 	h.passed()
 	ada := h.asked("Ada")
 	i := len(ada) - 1
@@ -202,7 +202,8 @@ func TestAnAgentChangesItself(t *testing.T) {
 func TestAnAgentHearsOfItsHandle(t *testing.T) {
 	h := newHouse(t, "Ada")
 	before := len(h.asked("Ada"))
-	if err := h.agents.SetHandle(t.Context(), h.ids["Ada"], "ada-1"); err != nil {
+	handle := "ada-1"
+	if err := h.agents.Change(t.Context(), h.ids["Ada"], agents.Self{Name: "Ada", About: "About Ada.", UserName: "Kim"}, &handle, 1); err != nil {
 		t.Fatal(err)
 	}
 	h.passed()
@@ -220,14 +221,14 @@ func TestWhatAnAgentCannotBecome(t *testing.T) {
 	h := newHouse(t, "Ada")
 	a := h.home("Ada")
 	for _, bad := range []agents.Self{{Name: " "}, {Name: "a\nb"}, {Name: strings.Repeat("x", 61)}, {Name: "Ada", UserName: "a\nb"}, {Name: "Ada", About: strings.Repeat("x", 50_001)}} {
-		if err := h.agents.Change(t.Context(), a.ID, bad, a.Version); !errors.Is(err, agents.ErrInvalid) {
+		if err := h.agents.Change(t.Context(), a.ID, bad, nil, a.Version); !errors.Is(err, agents.ErrInvalid) {
 			t.Errorf("%.20q: %v", bad.Name, err)
 		}
 	}
-	if err := h.agents.Change(t.Context(), a.ID, agents.Self{Name: "Eve"}, a.Version+1); !errors.Is(err, agents.ErrMoved) {
+	if err := h.agents.Change(t.Context(), a.ID, agents.Self{Name: "Eve"}, nil, a.Version+1); !errors.Is(err, agents.ErrMoved) {
 		t.Errorf("from another version: %v", err)
 	}
-	if err := h.agents.Change(t.Context(), a.Conversation, agents.Self{Name: "Eve"}, 1); !errors.Is(err, agents.ErrNobody) {
+	if err := h.agents.Change(t.Context(), a.Conversation, agents.Self{Name: "Eve"}, nil, 1); !errors.Is(err, agents.ErrNobody) {
 		t.Errorf("nobody: %v", err)
 	}
 	if n := h.count("SELECT count(*) FROM agent_versions"); n != 1 {

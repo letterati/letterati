@@ -153,7 +153,6 @@ export function useCodingOpening(
             <span className="basis-full md:hidden" />
             <SettingsLine
               vendor={who.vendor}
-              below
               settings={settings}
               choose={(to: Settings) =>
                 choices.change((now) => ({ ...now, settings: { ...now.settings, [vendor]: to } }))

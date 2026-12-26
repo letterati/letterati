@@ -223,6 +223,8 @@ const (
 	Undelivered_REASON_UNALLOWED Undelivered_Reason = 7
 	// The file is not in the storage any more.
 	Undelivered_REASON_GONE Undelivered_Reason = 8
+	// In a private chat, the user no longer lets the external person talk with the agent.
+	Undelivered_REASON_SHUT Undelivered_Reason = 9
 )
 
 // Enum value maps for Undelivered_Reason.
@@ -237,6 +239,7 @@ var (
 		6: "REASON_DISCONNECTED",
 		7: "REASON_UNALLOWED",
 		8: "REASON_GONE",
+		9: "REASON_SHUT",
 	}
 	Undelivered_Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":  0,
@@ -248,6 +251,7 @@ var (
 		"REASON_DISCONNECTED": 6,
 		"REASON_UNALLOWED":    7,
 		"REASON_GONE":         8,
+		"REASON_SHUT":         9,
 	}
 )
 
@@ -525,7 +529,11 @@ type IMAccount struct {
 	Detail string `protobuf:"bytes,5,opt,name=detail,proto3" json:"detail,omitempty"`
 	// Since when they are paired. Another one means that it was done anew, be it
 	// with the same person.
-	PairedAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=paired_at,json=pairedAt,proto3" json:"paired_at,omitempty"`
+	PairedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=paired_at,json=pairedAt,proto3" json:"paired_at,omitempty"`
+	// Whether the platform has not taken the agent's name for it, or not yet, and what
+	// it said about that.
+	Misnamed      bool   `protobuf:"varint,7,opt,name=misnamed,proto3" json:"misnamed,omitempty"`
+	NameDetail    string `protobuf:"bytes,8,opt,name=name_detail,json=nameDetail,proto3" json:"name_detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -600,6 +608,20 @@ func (x *IMAccount) GetPairedAt() *timestamppb.Timestamp {
 		return x.PairedAt
 	}
 	return nil
+}
+
+func (x *IMAccount) GetMisnamed() bool {
+	if x != nil {
+		return x.Misnamed
+	}
+	return false
+}
+
+func (x *IMAccount) GetNameDetail() string {
+	if x != nil {
+		return x.NameDetail
+	}
+	return ""
 }
 
 type IMPerson struct {
@@ -1429,14 +1451,17 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\rSTATE_WAITING\x10\x01\x12\x11\n" +
 	"\rSTATE_EXPIRED\x10\x02\x12\x12\n" +
 	"\x0eSTATE_DECLINED\x10\x03\x12\x10\n" +
-	"\fSTATE_FAILED\x10\x04\"\xe7\x01\n" +
+	"\fSTATE_FAILED\x10\x04\"\xa4\x02\n" +
 	"\tIMAccount\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\x12*\n" +
 	"\x04peer\x18\x03 \x01(\v2\x16.letterati.v1.IMPersonR\x04peer\x121\n" +
 	"\aproblem\x18\x04 \x01(\x0e2\x17.letterati.v1.IMProblemR\aproblem\x12\x16\n" +
 	"\x06detail\x18\x05 \x01(\tR\x06detail\x127\n" +
-	"\tpaired_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bpairedAt\"6\n" +
+	"\tpaired_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bpairedAt\x12\x1a\n" +
+	"\bmisnamed\x18\a \x01(\bR\bmisnamed\x12\x1f\n" +
+	"\vname_detail\x18\b \x01(\tR\n" +
+	"nameDetail\"6\n" +
 	"\bIMPerson\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\"\xa8\x01\n" +
@@ -1478,12 +1503,12 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x16ListUndeliveredRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\"P\n" +
 	"\x17ListUndeliveredResponse\x125\n" +
-	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\xd4\x02\n" +
+	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\xe5\x02\n" +
 	"\vUndelivered\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\x03R\aeventId\x128\n" +
 	"\x06reason\x18\x02 \x01(\x0e2 .letterati.v1.Undelivered.ReasonR\x06reason\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12\x12\n" +
-	"\x04file\x18\x04 \x01(\tR\x04file\"\xc3\x01\n" +
+	"\x04file\x18\x04 \x01(\tR\x04file\"\xd4\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_BLOCKED\x10\x01\x12\x13\n" +
@@ -1493,7 +1518,8 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x0fREASON_UNPAIRED\x10\x05\x12\x17\n" +
 	"\x13REASON_DISCONNECTED\x10\x06\x12\x14\n" +
 	"\x10REASON_UNALLOWED\x10\a\x12\x0f\n" +
-	"\vREASON_GONE\x10\b*\xbb\x01\n" +
+	"\vREASON_GONE\x10\b\x12\x0f\n" +
+	"\vREASON_SHUT\x10\t*\xbb\x01\n" +
 	"\tIMProblem\x12\x1a\n" +
 	"\x16IM_PROBLEM_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12IM_PROBLEM_REFUSED\x10\x01\x12\x18\n" +

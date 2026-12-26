@@ -7,8 +7,8 @@ import (
 )
 
 // What the core itself says on a platform. No model reads these, so they are not
-// in internal/prompt; they are in the language an agent is spoken to in, which is
-// that of the Web UI.
+// in internal/prompt; they are in the language of the agent's instructions, whatever
+// that of the Web UI is.
 const (
 	sayPaired   = "paired"
 	sayLinkOver = "link_over"
@@ -34,7 +34,7 @@ var said = map[string]map[string]string{
 	"en": {
 		sayPaired:     "Paired with {agent}. What you write here is part of your main conversation with {agent}, the same one as in Letterati on the web.",
 		sayLinkOver:   "This link has been used already, or is too old. A new one can be made in Letterati, under Administration → {agent} → Messaging.",
-		sayOther:      "This was not passed on to {agent}. Only text, pictures, files and voice messages of your own get across, no forwarded messages, stickers and the like.",
+		sayOther:      "This was not passed on to {agent}. Only text, pictures, files and voice messages get across, no stickers, bundles of forwarded messages and the like.",
 		sayTooBig:     "This was not passed on to {agent}: it is too big to come from here. You can send it in Letterati on the web.",
 		sayTooBigHere: "This was not passed on to {agent}: the file is bigger than Letterati takes.",
 		sayLost:       "This was not passed on to {agent}: the file could not be fetched. Please send it again.",
@@ -44,8 +44,8 @@ var said = map[string]map[string]string{
 		sayAnd:        ", ",
 
 		sayTrouble:                   "{agent} cannot answer: something went wrong. It tries again by itself. Letterati on the web shows more.",
-		sayTrouble + "not_connected": "{agent} cannot answer: no model is chosen. One can be chosen in Letterati, under Administration → Models. {agent} answers after that.",
-		sayTrouble + "auth":          "{agent} cannot answer: the model provider refuses the key or the login. It can be entered again in Letterati, under Administration → Models. {agent} answers after that.",
+		sayTrouble + "not_connected": "{agent} cannot answer: no model is chosen. One can be chosen in Letterati, under Administration → Models and uses. {agent} answers after that.",
+		sayTrouble + "auth":          "{agent} cannot answer: the model provider refuses the key or the login. It can be entered again in Letterati, under Administration → Providers. {agent} answers after that.",
 		sayTrouble + "limit":         "{agent} cannot answer: the allowance or the credit with the model provider is used up. It tries again by itself.",
 		sayTrouble + "rate_limited":  "{agent} cannot answer yet: the model provider takes no more requests at the moment. It tries again by itself.",
 		sayTrouble + "unavailable":   "{agent} cannot answer yet: the model provider cannot be reached. It tries again by itself.",
@@ -53,7 +53,7 @@ var said = map[string]map[string]string{
 	"zh-Hans": {
 		sayPaired:     "已与 {agent} 配对。在这里写的话，和网页上你们的主对话是同一个对话。",
 		sayLinkOver:   "这个链接已经用过，或者过期了。可以在 Letterati 的「管理后台 → {agent} → IM」里重新生成。",
-		sayOther:      "这条没有传给 {agent}。只能传你自己发的文字、图片、文件和语音，转发的消息、贴纸这类不行。",
+		sayOther:      "这条没有传给 {agent}。只能传文字、图片、文件和语音，贴纸、合并转发的聊天记录这类不行。",
 		sayTooBig:     "这条没有传给 {agent}：太大了，从这里传不过去。请到 Letterati 的网页上发。",
 		sayTooBigHere: "这条没有传给 {agent}：文件超过了 Letterati 能收的大小。",
 		sayLost:       "这条没有传给 {agent}：文件没能取到，请再发一次。",
@@ -63,8 +63,8 @@ var said = map[string]map[string]string{
 		sayAnd:        "、",
 
 		sayTrouble:                   "{agent} 现在回答不了：出了问题。它会自己再试，网页上有详细情况。",
-		sayTrouble + "not_connected": "{agent} 现在回答不了：还没有选模型。在 Letterati 的「管理后台 → 模型」里选好以后，它就会回答。",
-		sayTrouble + "auth":          "{agent} 现在回答不了：模型服务不接受现在的密钥或登录。在 Letterati 的「管理后台 → 模型」里重新连接以后，它就会回答。",
+		sayTrouble + "not_connected": "{agent} 现在回答不了：还没有选模型。在 Letterati 的「管理后台 → 模型与用途」里选好以后，它就会回答。",
+		sayTrouble + "auth":          "{agent} 现在回答不了：模型服务不接受现在的密钥或登录。在 Letterati 的「管理后台 → 服务商」里重新连接以后，它就会回答。",
 		sayTrouble + "limit":         "{agent} 现在回答不了：模型服务的额度用完了。它会自己再试。",
 		sayTrouble + "rate_limited":  "{agent} 暂时回答不了：模型服务现在不接受更多请求。它会自己再试。",
 		sayTrouble + "unavailable":   "{agent} 暂时回答不了：连不上模型服务。它会自己再试。",

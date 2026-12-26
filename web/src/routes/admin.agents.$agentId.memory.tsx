@@ -5,6 +5,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { AgentPage } from "@/agent-page"
 import { Fold } from "@/fold"
 import { transport } from "@/lib/core"
+import { platformName } from "@/lib/im"
 import { Article } from "@/markdown"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
@@ -67,7 +68,37 @@ function Kept({ agentId }: { agentId: string }) {
           </Card>
         </Part>
       )}
+      <People agentId={agentId} />
     </>
+  )
+}
+
+/** What it keeps about each person it has a private chat with. */
+function People({ agentId }: { agentId: string }) {
+  const { data, error } = useQuery({
+    queryKey: ["memory", agentId, "people"],
+    queryFn: ({ signal }) => api.listNotes({ agentId }, { signal }),
+  })
+  if (error && !data) return <p className="ui text-stuck">{m.read_failed()}</p>
+  if (!data?.notes.length) return null
+  return (
+    <Part title={m.memory_people()}>
+      <Card>
+        {data.notes.map(({ personId, name, handle, platform, memory }) => (
+          <Fold
+            key={personId}
+            label={name}
+            note={[handle && `@${handle}`, platformName(platform)].filter(Boolean).join(" · ")}
+            at={memory!.at}
+          >
+            <Text of={memory!} />
+            <Fold label={m.all_versions()}>
+              <AllVersions agentId={agentId} latest={memory!} personId={personId} />
+            </Fold>
+          </Fold>
+        ))}
+      </Card>
+    </Part>
   )
 }
 
@@ -87,16 +118,30 @@ const Versions = (props: { agentId: string; latest: Memory }) => (
   </Fold>
 )
 
-function AllVersions({ agentId, latest: { name, version } }: { agentId: string; latest: Memory }) {
+function AllVersions({
+  agentId,
+  latest: { name, version },
+  personId,
+}: {
+  agentId: string
+  latest: Memory
+  /** Whom it is about, if it is about somebody. */
+  personId?: string
+}) {
   const { data, error } = useQuery({
     // There are others once there is a newer one.
-    queryKey: ["memory", agentId, name, version],
-    queryFn: ({ signal }) => api.listMemoryVersions({ agentId, name }, { signal }),
+    queryKey: ["memory", agentId, personId ?? "", name, version],
+    queryFn: async ({ signal }) => {
+      const { versions } = personId
+        ? await api.listNotesVersions({ agentId, personId }, { signal })
+        : await api.listMemoryVersions({ agentId, name }, { signal })
+      return versions
+    },
   })
   if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
   return (
     <div className="pl-6">
-      {data?.versions.map((v) => (
+      {data?.map((v) => (
         <Fold key={v.version} label={m.memory_version({ version: v.version })} at={v.at}>
           <Text of={v} />
         </Fold>

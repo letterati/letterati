@@ -47,7 +47,7 @@ func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string
 	if to == (agents.Self{Name: w.agent.Name, About: w.agent.About, UserName: w.agent.UserName}) {
 		return w.voice.Say("self_same"), false, nil
 	}
-	err := agents.Change(w.ctx, tx, w.agent.ID, to, w.agent.Version, true, now)
+	err := agents.Change(w.ctx, tx, w.agent.ID, to, nil, w.agent.Version, true, now)
 	switch {
 	case errors.Is(err, agents.ErrInvalid):
 		return w.voice.Say("self_invalid"), false, nil

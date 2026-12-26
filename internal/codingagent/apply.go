@@ -197,6 +197,9 @@ func (a *applying) taken(ctx context.Context, h driver.Taken) error {
 		a.mem.Begun = true
 		return nil
 	}
+	if said.Kind == events.KindNudge {
+		return nil // an agent may read what the turn did, and a nudge is for one alone
+	}
 	event := said.ID
 	return a.did(ctx, h.Turn, Step{Step: driver.Step{Key: "heard:" + strconv.FormatInt(event, 10), Kind: Heard, State: driver.Done}, Event: event})
 }
@@ -247,7 +250,7 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 	}
 	now := a.Clock.Now()
 	n, err := a.q.EndCodingTurn(ctx, dbq.EndCodingTurnParams{
-		ID: id, CodingAgentID: a.id, ConversationID: &a.row.ConversationID, State: string(h.State), Problem: problem, Now: now,
+		ID: id, CodingAgentID: a.id, ConversationID: &a.row.ConversationID, State: string(h.State), Problem: problem, AskedBy: a.mem.For, Now: now,
 	})
 	if err != nil {
 		return fmt.Errorf("end a turn: %w", err)

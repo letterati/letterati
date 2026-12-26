@@ -21,6 +21,15 @@ service RoomService {
   rpc Invite(InviteRequest) returns (InviteResponse);
   // Remove takes an agent out. Whatever it is doing there ends.
   rpc Remove(RemoveRequest) returns (RemoveResponse);
+  // SetRecipient changes whom the user's words are for when they name nobody. It
+  // fails with FailedPrecondition for one that is not there, is paused, or cannot
+  // hear anything any more.
+  rpc SetRecipient(SetRecipientRequest) returns (SetRecipientResponse);
+  // Nudge has an agent or a coding agent look now at what it has not seen. Nobody
+  // else there is told. A room that was stopped goes on. While it has yet to look,
+  // another nudge adds nothing. It fails with FailedPrecondition in an archived
+  // room, and for one that SetRecipient fails for.
+  rpc Nudge(NudgeRequest) returns (NudgeResponse);
   // Rename says what a room is about from now on. It fails with
   // InvalidArgument for a topic that is empty or longer than 80 characters.
   rpc Rename(RenameRequest) returns (RenameResponse);
@@ -53,9 +62,13 @@ message Room {
   // most.
   CodingAgent coding_agent = 8;
   // Whom the user's words are for when they name nobody, by the id of the agent
-  // or the coding agent. Empty when they are for everybody there, as in every
-  // room without a coding agent.
-  string hears = 9;
+  // or the coding agent. Until SetRecipient it is the one the room was opened with,
+  // or the agent that opened it. When that one leaves, is paused or cannot hear
+  // anything any more, another one who can takes over, and stays.
+  string recipient = 9;
+  // How many messages of others each agent and coding agent has not seen, by their
+  // ids. Whoever has seen everything is left out.
+  map<string, int32> unseen = 10;
 }
 
 message RoomMember {
@@ -68,8 +81,8 @@ message RoomMember {
   string working_in = 4;
   // Whether it is searching the web at the moment.
   bool searching = 5;
-  // Who answers there for its model, if that needs the user.
-  StandIn stand_in = 6;
+  reserved 6;
+  reserved "stand_in";
 }
 
 message OpenRequest {
@@ -98,6 +111,26 @@ message RemoveRequest {
 }
 
 message RemoveResponse {}
+
+message SetRecipientRequest {
+  string room_id = 1;
+  // An agent or the coding agent.
+  string member_id = 2;
+}
+
+message SetRecipientResponse {}
+
+message NudgeRequest {
+  string room_id = 1;
+  // An agent or the coding agent.
+  string member_id = 2;
+  // A UUID the page gives it: it counts once, however often it is sent.
+  string id = 3;
+  // The IANA name of the zone the user is in.
+  string time_zone = 4;
+}
+
+message NudgeResponse {}
 
 message RenameRequest {
   string room_id = 1;

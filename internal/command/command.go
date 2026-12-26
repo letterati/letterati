@@ -106,11 +106,12 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 		return Caller{}, "", fmt.Errorf("who has Space %s: %w", in, err)
 	}
 	agent = strings.TrimSpace(agent)
+	// Whoever reads it is one of those here, or a program of theirs.
+	language := prompt.Languages[0]
+	if len(have) > 0 {
+		language = have[0].Language
+	}
 	refuse := func(name string) (Caller, string, error) {
-		language, err := q.AnyLanguage(ctx)
-		if err != nil {
-			return Caller{}, "", fmt.Errorf("the language of the agents: %w", err)
-		}
 		return Caller{}, prompt.Voice{Language: language}.Asked(name, agent), nil
 	}
 	if len(have) == 0 {

@@ -1,6 +1,21 @@
 -- name: ListSpaces :many
 SELECT * FROM spaces ORDER BY created_at, id;
 
+-- name: ListConnectors :many
+-- What holds in each Space, chosen or not.
+SELECT id, coding_connectors(id, 'codex')::text AS codex, coding_connectors(id, 'claude')::text AS claude FROM spaces;
+
+-- name: SetConnectors :execrows
+UPDATE spaces SET
+    codex_connectors = CASE WHEN @vendor::text = 'codex' THEN @connectors::text ELSE codex_connectors END,
+    claude_connectors = CASE WHEN @vendor = 'claude' THEN @connectors ELSE claude_connectors END
+WHERE id = @id;
+
+-- name: ForgetConnectors :exec
+-- What the user chose for a machine of their own is not for one that an agent has to
+-- itself.
+UPDATE spaces SET codex_connectors = NULL, claude_connectors = NULL WHERE id = @id;
+
 -- name: GetSpace :one
 SELECT * FROM spaces WHERE id = @id;
 
@@ -280,6 +295,3 @@ SELECT m.id AS member_id, (c.archived_at IS NOT NULL)::boolean AS archived
 FROM members m JOIN conversations c ON c.id = m.conversation_id
 WHERE m.conversation_id = @conversation_id AND m.person_id = @person_id::uuid AND m.left_at IS NULL;
 
--- name: AnyLanguage :one
--- The one that agents read, for whoever is none of them; all have the same.
-SELECT COALESCE((SELECT language FROM agents LIMIT 1), 'en')::text;

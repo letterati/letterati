@@ -144,6 +144,11 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 				return err
 			}
 		}
+		if turns {
+			if err := q.ForgetConnectors(ctx, space); err != nil {
+				return err
+			}
+		}
 		return q.PutGrant(ctx, dbq.PutGrantParams{SpaceID: space, AgentID: agent, Mode: string(mode), Note: note, Main: main, Now: m.o.Clock.Now()})
 	}
 	err := db.InTx(ctx, m.o.Pool, func(tx pgx.Tx) error {

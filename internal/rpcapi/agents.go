@@ -22,15 +22,21 @@ import (
 
 type agentService struct{ Options }
 
-// agent is one as a page knows it. own are its backups, if it has a list of its own.
-func (o Options) agent(a agents.Agent, own []llm.Target) *letterativ1.Agent {
+// agent is one as a page knows it, with the lists of models it has of its own.
+func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1.Agent {
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
-		UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
+		Language: a.Language, UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
 		Unread: int32(a.Unread), //nolint:gosec // counted in 32 bits
 	}
-	if a.Model != nil {
-		out.Model = &letterativ1.ChatModel{Provider: a.Model.Provider, Model: a.Model.Model}
+	if list, is := own[models.Chat]; is {
+		out.Chat = modelList(list)
+	}
+	if list, is := own[models.Search]; is {
+		out.Search = modelList(list)
+	}
+	if list, is := own[models.Outside]; is {
+		out.Outside = modelList(list)
 	}
 	if a.Hue != nil {
 		hue := int32(*a.Hue) //nolint:gosec // 0 to 359
@@ -46,20 +52,8 @@ func (o Options) agent(a agents.Agent, own []llm.Target) *letterativ1.Agent {
 	if !a.GoodbyeAt.IsZero() {
 		out.GoodbyeAt = timestamppb.New(a.GoodbyeAt)
 	}
-	if a.OwnBackups {
-		out.Backups = backupsOf(own)
-	}
-	out.Problem, out.StandIn = problem(a.Problem), o.standIn(a.StandIn)
+	out.Problem = problem(a.Problem)
 	return out
-}
-
-// standIn is who answers for a model; nil when nobody does, or when that should be well
-// again by now.
-func (o Options) standIn(in *agents.StandIn) *letterativ1.StandIn {
-	if in == nil || !in.Until.IsZero() && !in.Until.After(o.Clock.Now()) {
-		return nil
-	}
-	return &letterativ1.StandIn{Provider: in.Provider, Model: in.Model, For: in.For, Problem: problem(&in.Problem)}
 }
 
 func problem(p *agents.Problem) *letterativ1.ModelProblem {
@@ -107,40 +101,16 @@ func (s *agentService) WithdrawLetter(ctx context.Context, req *connect.Request[
 	return connect.NewResponse(&letterativ1.WithdrawLetterResponse{}), nil
 }
 
-func (s *agentService) SetModel(ctx context.Context, req *connect.Request[letterativ1.SetModelRequest]) (*connect.Response[letterativ1.SetModelResponse], error) {
-	id, err := uuid.Parse(req.Msg.GetAgentId())
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	if err := s.Models.SetOwn(ctx, id, models.Chat, target(req.Msg.GetModel())); err != nil {
-		return nil, modelError(err)
-	}
-	s.Bell.Ring()
-	s.tryAgain(ctx)
-	return connect.NewResponse(&letterativ1.SetModelResponse{}), nil
-}
-
 func (s *agentService) Change(ctx context.Context, req *connect.Request[letterativ1.ChangeRequest]) (*connect.Response[letterativ1.ChangeResponse], error) {
 	id, err := uuid.Parse(req.Msg.GetAgentId())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	to := agents.Self{Name: req.Msg.GetName(), About: req.Msg.GetAbout(), UserName: req.Msg.GetUserName()}
-	if err := s.Agents.Change(ctx, id, to, int(req.Msg.GetVersion())); err != nil {
+	if err := s.Agents.Change(ctx, id, to, req.Msg.Handle, int(req.Msg.GetVersion())); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.ChangeResponse{}), nil
-}
-
-func (s *agentService) SetHandle(ctx context.Context, req *connect.Request[letterativ1.SetHandleRequest]) (*connect.Response[letterativ1.SetHandleResponse], error) {
-	id, err := uuid.Parse(req.Msg.GetAgentId())
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	if err := s.Agents.SetHandle(ctx, id, req.Msg.GetHandle()); err != nil {
-		return nil, agentError(err)
-	}
-	return connect.NewResponse(&letterativ1.SetHandleResponse{}), nil
 }
 
 func (s *agentService) Pause(ctx context.Context, req *connect.Request[letterativ1.PauseRequest]) (*connect.Response[letterativ1.PauseResponse], error) {
@@ -205,7 +175,7 @@ func (s *agentService) ListVersions(ctx context.Context, req *connect.Request[le
 	return connect.NewResponse(res), nil
 }
 
-func target(m *letterativ1.ChatModel) *llm.Target {
+func target(m *letterativ1.ChosenModel) *llm.Target {
 	if m == nil {
 		return nil
 	}
@@ -213,7 +183,11 @@ func target(m *letterativ1.ChatModel) *llm.Target {
 }
 
 func (s *agentService) SetLanguage(ctx context.Context, req *connect.Request[letterativ1.SetLanguageRequest]) (*connect.Response[letterativ1.SetLanguageResponse], error) {
-	if err := s.Agents.SetLanguage(ctx, req.Msg.GetLanguage()); err != nil {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.SetLanguage(ctx, id, req.Msg.GetLanguage()); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SetLanguageResponse{}), nil
@@ -277,7 +251,11 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Agents.Say(ctx, agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to, Files: files}); err != nil {
+	said := agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to, All: req.Msg.GetToAll(), Files: files}
+	if q := req.Msg.GetQuote(); q != nil {
+		said.Quote = &events.Quote{Path: q.GetPath(), Line: int(q.GetLine()), Text: q.GetText(), Removed: q.GetRemoved()}
+	}
+	if err := s.Agents.Say(ctx, said); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SayResponse{}), nil
@@ -344,6 +322,22 @@ func isAgent(list []agents.Agent, person uuid.UUID) bool {
 	return slices.ContainsFunc(list, func(a agents.Agent) bool { return a.ID == person })
 }
 
+func namedFiles(of []events.NamedFile) []*letterativ1.NamedFile {
+	var out []*letterativ1.NamedFile
+	for _, f := range of {
+		out = append(out, &letterativ1.NamedFile{Name: f.Name, Voice: f.Voice})
+	}
+	return out
+}
+
+func originOf(o *events.Origin) *letterativ1.Origin {
+	if o == nil {
+		return nil
+	}
+	by := map[string]letterativ1.Origin_By{events.OriginUser: letterativ1.Origin_BY_USER, events.OriginAgent: letterativ1.Origin_BY_AGENT}[o.By]
+	return &letterativ1.Origin{By: by, Name: o.Name, Signature: o.Signature}
+}
+
 func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, error) {
 	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String()}
 	if !e.ByUser && e.Author != uuid.Nil {
@@ -361,7 +355,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		said := &letterativ1.Message{Text: m.Text}
+		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Quote: quote(m.Quote), Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown, ForwardedFrom: originOf(m.ForwardedFrom)}
 		for _, f := range m.Files {
 			said.Files = append(said.Files, file(f))
 		}
@@ -395,6 +389,10 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		} else {
 			out.Body = &letterativ1.Event_Removed{Removed: who}
 		}
+	case events.KindNudge:
+		var m events.Member
+		err = e.Decode(&m)
+		out.Body = &letterativ1.Event_Nudged{Nudged: agentOf[m.Member]}
 	case events.KindRenamed:
 		var r events.Renamed
 		err = e.Decode(&r)
@@ -420,7 +418,17 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		err = e.Decode(&m)
 		out.Body = &letterativ1.Event_Met{Met: m.Agent.String()}
 	case events.KindStopped:
-		out.Body = &letterativ1.Event_Stopped{Stopped: true}
+		var s events.Stopped
+		err = e.Decode(&s)
+		if out.Body = (&letterativ1.Event_Stopped{Stopped: true}); s.Blocked {
+			out.Body = &letterativ1.Event_Blocked{Blocked: true}
+		}
+	case events.KindReplaced:
+		var r events.Replaced
+		err = e.Decode(&r)
+		out.Body = &letterativ1.Event_Replaced{Replaced: &letterativ1.Replaced{
+			Model: r.Model, By: r.By, ByProvider: r.ByProvider, Problem: modelProblem(&llm.Error{Kind: llm.ErrorKind(r.Kind), Provider: r.Provider, Name: r.Name}),
+		}}
 	}
 	return out, err
 }

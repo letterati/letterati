@@ -200,6 +200,100 @@ func (q *Queries) CodingAgentsIn(ctx context.Context, ids []uuid.UUID) ([]Coding
 	return items, nil
 }
 
+const codingEdits = `-- name: CodingEdits :many
+SELECT s.id, COALESCE(p.id, s.id)::bigint AS shown, s.turn_id, COALESCE(s.ended_at, s.started_at)::timestamptz AS at,
+    (f.value->>'path')::text AS path, COALESCE(f.value->>'kind', '')::text AS kind
+FROM coding_turns t
+JOIN coding_steps s ON s.turn_id = t.id
+LEFT JOIN coding_steps p ON p.turn_id = s.turn_id AND p.key = s.parent AND s.parent <> ''
+CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.brief->'files') = 'array' THEN s.brief->'files' END) WITH ORDINALITY f(value, place)
+WHERE t.coding_agent_id = $1 AND s.kind = 'edit' AND s.state = 'done'
+  AND f.value->>'path' <> '' AND f.value->>'path' NOT LIKE '%…'
+  AND ($2::text = '' OR f.value->>'path' = $2)
+ORDER BY s.id, f.place
+`
+
+type CodingEditsParams struct {
+	ID   uuid.UUID
+	Path string
+}
+
+type CodingEditsRow struct {
+	ID     int64
+	Shown  int64
+	TurnID uuid.UUID
+	At     time.Time
+	Path   string
+	Kind   string
+}
+
+// The files that a coding agent and those it sent out changed with their tools, the
+// first change first: of all files, or of the one named. With each the step that a
+// page shows for it, which is that of the subagent that did it. A path that is cut
+// short in the brief is none.
+func (q *Queries) CodingEdits(ctx context.Context, arg CodingEditsParams) ([]CodingEditsRow, error) {
+	rows, err := q.db.Query(ctx, codingEdits, arg.ID, arg.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingEditsRow
+	for rows.Next() {
+		var i CodingEditsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Shown,
+			&i.TurnID,
+			&i.At,
+			&i.Path,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codingEditsWhole = `-- name: CodingEditsWhole :many
+SELECT s.id, f.value::jsonb AS file FROM coding_steps s CROSS JOIN LATERAL jsonb_array_elements(s.body->'files') WITH ORDINALITY f(value, place)
+WHERE s.id = ANY($1::bigint[]) AND f.value->>'path' = $2::text ORDER BY s.id, f.place
+`
+
+type CodingEditsWholeParams struct {
+	Ids  []int64
+	Path string
+}
+
+type CodingEditsWholeRow struct {
+	ID   int64
+	File []byte
+}
+
+// What some steps did to a file, with their diffs.
+func (q *Queries) CodingEditsWhole(ctx context.Context, arg CodingEditsWholeParams) ([]CodingEditsWholeRow, error) {
+	rows, err := q.db.Query(ctx, codingEditsWhole, arg.Ids, arg.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingEditsWholeRow
+	for rows.Next() {
+		var i CodingEditsWholeRow
+		if err := rows.Scan(&i.ID, &i.File); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const codingInbox = `-- name: CodingInbox :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, d.wakes,
     EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id
@@ -418,7 +512,7 @@ func (q *Queries) CodingStepsBefore(ctx context.Context, arg CodingStepsBeforePa
 }
 
 const codingTurns = `-- name: CodingTurns :many
-SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, n.steps, n.files, n.added, n.removed
+SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, t.asked_by_user, n.steps, n.files, n.added, n.removed
 FROM coding_turns t
 CROSS JOIN LATERAL (
     SELECT (count(DISTINCT s.id) FILTER (WHERE s.parent = '' AND s.kind NOT IN ('heard', 'asked')))::integer AS steps, count(DISTINCT f.value->>'path')::integer AS files,
@@ -476,10 +570,55 @@ func (q *Queries) CodingTurns(ctx context.Context, arg CodingTurnsParams) ([]Cod
 			&i.CodingTurn.StartedAt,
 			&i.CodingTurn.EndedAt,
 			&i.CodingTurn.AfterEventID,
+			&i.CodingTurn.AskedByUser,
 			&i.Steps,
 			&i.Files,
 			&i.Added,
 			&i.Removed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codingWhereabouts = `-- name: CodingWhereabouts :many
+SELECT s.kind, s.state, COALESCE(s.brief->>'command', '')::text AS command, COALESCE(s.brief->>'directory', '')::text AS directory,
+    ARRAY(SELECT f.value->>'path' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.brief->'files') = 'array' THEN s.brief->'files' END) f)::text[] AS paths
+FROM coding_turns t JOIN coding_steps s ON s.turn_id = t.id
+WHERE t.coding_agent_id = $1 AND s.parent = '' AND s.kind IN ('command', 'edit') AND s.state IN ('done', 'failed', 'stopped', 'running')
+ORDER BY s.id DESC LIMIT 2000
+`
+
+type CodingWhereaboutsRow struct {
+	Kind      string
+	State     string
+	Command   string
+	Directory string
+	Paths     []string
+}
+
+// What the last steps of a coding agent's own, not of those it sent out, tell of
+// where it was, the last first.
+func (q *Queries) CodingWhereabouts(ctx context.Context, id uuid.UUID) ([]CodingWhereaboutsRow, error) {
+	rows, err := q.db.Query(ctx, codingWhereabouts, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingWhereaboutsRow
+	for rows.Next() {
+		var i CodingWhereaboutsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.State,
+			&i.Command,
+			&i.Directory,
+			&i.Paths,
 		); err != nil {
 			return nil, err
 		}
@@ -565,24 +704,28 @@ func (q *Queries) EndCodingSteps(ctx context.Context, arg EndCodingStepsParams) 
 
 const endCodingTurn = `-- name: EndCodingTurn :execrows
 UPDATE coding_turns t SET state = $1, problem = $2, ended_at = $3::timestamptz,
-    after_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = $4)
-WHERE t.id = $5 AND t.coding_agent_id = $6 AND t.state = 'running'
+    asked_by_user = EXISTS (SELECT FROM members m JOIN persons p ON p.id = m.person_id WHERE m.id = ANY($4::uuid[]) AND p.kind = 'user'),
+    after_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = $5)
+WHERE t.id = $6 AND t.coding_agent_id = $7 AND t.state = 'running'
 `
 
 type EndCodingTurnParams struct {
 	State          string
 	Problem        []byte
 	Now            time.Time
+	AskedBy        []uuid.UUID
 	ConversationID *uuid.UUID
 	ID             uuid.UUID
 	CodingAgentID  uuid.UUID
 }
 
+// asked_by are the members whose words went into it.
 func (q *Queries) EndCodingTurn(ctx context.Context, arg EndCodingTurnParams) (int64, error) {
 	result, err := q.db.Exec(ctx, endCodingTurn,
 		arg.State,
 		arg.Problem,
 		arg.Now,
+		arg.AskedBy,
 		arg.ConversationID,
 		arg.ID,
 		arg.CodingAgentID,
@@ -594,7 +737,7 @@ func (q *Queries) EndCodingTurn(ctx context.Context, arg EndCodingTurnParams) (i
 }
 
 const findCodingTurn = `-- name: FindCodingTurn :one
-SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, c.vendor, c.directory FROM coding_turns t
+SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, t.asked_by_user, c.vendor, c.directory FROM coding_turns t
 JOIN coding_agents c ON c.id = t.coding_agent_id
 JOIN members m ON m.coding_agent_id = c.id
 WHERE m.conversation_id = $1 AND starts_with(t.id::text, $2::text)
@@ -627,6 +770,7 @@ func (q *Queries) FindCodingTurn(ctx context.Context, arg FindCodingTurnParams) 
 		&i.CodingTurn.StartedAt,
 		&i.CodingTurn.EndedAt,
 		&i.CodingTurn.AfterEventID,
+		&i.CodingTurn.AskedByUser,
 		&i.Vendor,
 		&i.Directory,
 	)
@@ -654,7 +798,7 @@ func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (
 
 const getCodingAgent = `-- name: GetCodingAgent :one
 SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
-    coding_shut(c.id) AS shut,
+    coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
@@ -670,11 +814,13 @@ type GetCodingAgentRow struct {
 	Stopped        bool
 	Archived       bool
 	Shut           string
+	Connectors     string
 	AgentID        uuid.UUID
 }
 
-// With the room it is in, why it cannot work there, if it cannot, and the agent
-// that is there with it, or the UUID that is all zeros.
+// With the room it is in, why it cannot work there, if it cannot, whether it has the
+// connectors of its account there, and the agent that is there with it, or the UUID
+// that is all zeros.
 func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAgentRow, error) {
 	row := q.db.QueryRow(ctx, getCodingAgent, id)
 	var i GetCodingAgentRow
@@ -705,6 +851,7 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.Stopped,
 		&i.Archived,
 		&i.Shut,
+		&i.Connectors,
 		&i.AgentID,
 	)
 	return i, err

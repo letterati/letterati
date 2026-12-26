@@ -1,10 +1,14 @@
+import { useMutation } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
+
 import { AgentPage } from "@/agent-page"
-import { isParted } from "@/lib/agents"
+import { isParted, setLanguage } from "@/lib/agents"
 import { usePlatforms } from "@/lib/im"
 import { useReminders } from "@/lib/reminders"
-import { AgentModel } from "@/models"
+import { AgentModels, Why } from "@/models"
+import { languages, Options } from "@/options"
 import { Card, Onward } from "@/page"
 import { m } from "@/paraglide/messages"
 import { Gone } from "@/pausing"
@@ -20,11 +24,39 @@ function One() {
       {(agent) => (
         <>
           {isParted(agent) && <Gone agent={agent} />}
-          <AgentModel agent={agent} />
+          <AgentModels agent={agent} />
+          <Instructions agent={agent} />
           <Rest agentId={agentId} />
         </>
       )}
     </AgentPage>
+  )
+}
+
+/** The language of its instructions. That of the pages is in the settings, and
+ * neither follows the other. */
+function Instructions({ agent }: { agent: Agent }) {
+  const set = useMutation({ mutationFn: (to: string) => setLanguage(agent.id, to) })
+  return (
+    <Card>
+      <div className="ui flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4.5 py-2">
+        <h2 className="ui">{m.agent_language()}</h2>
+        <Options
+          label={m.agent_language()}
+          value={set.isPending ? set.variables : agent.language}
+          options={languages}
+          onChange={(next) => set.isPending || set.mutate(next)}
+        />
+      </div>
+      <p className="caption px-4.5 pb-3 text-pretty text-muted-foreground">
+        {m.agent_language_note()}
+      </p>
+      {set.error && (
+        <div className="px-4.5 pb-3">
+          <Why reason={{ text: m.models_failed() }} />
+        </div>
+      )}
+    </Card>
   )
 }
 

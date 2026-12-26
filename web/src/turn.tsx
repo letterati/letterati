@@ -2,10 +2,11 @@ import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Seal, useWords } from "@letterati/react"
 import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
-import { memo, type ReactNode, type RefObject, useMemo, useState } from "react"
+import { memo, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react"
 
 import { Block, Diff } from "@/code"
 import { Elapsed, span } from "@/elapsed"
+import { wanted } from "@/lib/aside"
 import type { Person } from "@/lib/mention"
 import { within } from "@/lib/path"
 import { plain, pretty } from "@/lib/plain"
@@ -41,7 +42,7 @@ const Turned = ({ open }: { open: boolean }) => (
 )
 
 /** Lines added and taken out; nothing where there are none. */
-const Lines = ({ added, removed }: { added: number; removed: number }) => (
+export const Lines = ({ added, removed }: { added: number; removed: number }) => (
   <>
     {added > 0 && <span className="text-added tabular-nums"> +{added}</span>}
     {removed > 0 && <span className="text-removed tabular-nums"> −{removed}</span>}
@@ -54,16 +55,20 @@ export function Turn({
   turn,
   who,
   named = false,
+  face,
   revision,
   room,
   live,
   to,
+  onFiles,
   trouble,
 }: {
   turn: CodingTurn
   who: Person
   /** Others speak there too, so that its name is written out. */
   named?: boolean
+  /** What lies over its portrait. */
+  face?: ReactNode
   /** How far the core has told of the room. */
   revision: bigint
   room: Room
@@ -71,10 +76,21 @@ export function Turn({
   live?: RefObject<HTMLSpanElement | null>
   /** Whom the words name that it ended with. */
   to?: string[]
+  /** Shows what changed there. */
+  onFiles?(): void
   /** Why it failed. */
   trouble?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const head = useRef<HTMLDivElement>(null)
+  const sought = wanted.use()?.turnId === turn.id
+  const bare = turn.steps === 0
+  if (sought && !bare && !open) setOpen(true)
+  useEffect(() => {
+    if (!sought || !bare) return
+    wanted.set(undefined)
+    head.current?.scrollIntoView({ block: "center" })
+  }, [sought, bare])
   const own = useWords()
   const { state, steps, files, added, removed, startedAt, endedAt } = turn
   const seconds = took(turn)
@@ -95,47 +111,78 @@ export function Turn({
       </span>
     ),
     steps > 0 && <span key="steps">{m.turn_steps({ count: steps })}</span>,
-    files > 0 && (
-      <span key="files">
-        {m.turn_files({ count: files })}
-        <Lines added={added} removed={removed} />
-      </span>
-    ),
-    startedAt && (
-      <span key="time" className="tabular-nums">
-        {seconds === undefined ? <Elapsed from={timestampMs(startedAt)} /> : span(seconds)}
-      </span>
-    ),
   ].filter(Boolean)
   const summary = (
     <>
-      <Seal {...who} portraitRef={live} />
       {!named && <span className="sr-only">{who.name}</span>}
-      <span className="flex min-w-0 flex-wrap gap-x-3">{parts}</span>
-      {steps > 0 && <Turned open={open} />}
-      {endedAt && (
-        <span className="caption ml-auto shrink-0 pl-2 tabular-nums">
-          {when(timestampMs(endedAt))}
-        </span>
-      )}
+      {parts}
     </>
   )
+  const changed = (
+    <>
+      {m.turn_files({ count: files })}
+      <Lines added={added} removed={removed} />
+    </>
+  )
+  const inLine = "flex min-w-0 flex-wrap gap-x-3 text-left"
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      {steps > 0 ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className={cn(line, "label text-muted-foreground hover:text-foreground")}
-        >
-          {summary}
-        </button>
-      ) : (
-        <p className={cn(line, "label text-muted-foreground")}>{summary}</p>
-      )}
+    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-1">
+      <div
+        ref={head}
+        className={cn(
+          line,
+          "label relative text-muted-foreground",
+          steps > 0 && "hover:text-foreground",
+        )}
+      >
+        <Seal {...who} portraitRef={live} />
+        {parts.length === 0 && <span className="sr-only">{who.name}</span>}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3">
+          {steps > 0 ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              // All of the line opens it, but for what lies over that.
+              className={cn(
+                inLine,
+                "outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset",
+              )}
+            >
+              {summary}
+            </button>
+          ) : (
+            parts.length > 0 && <span className={inLine}>{summary}</span>
+          )}
+          {files > 0 &&
+            (onFiles ? (
+              <button
+                type="button"
+                onClick={onFiles}
+                // With a finger one hits more than its words.
+                className="relative rounded-sm outline-none after:absolute after:-inset-x-1.5 hover:text-foreground hover:underline hover:underline-offset-3 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:-inset-y-3"
+              >
+                {changed}
+              </button>
+            ) : (
+              <span>{changed}</span>
+            ))}
+          {startedAt && (
+            <span className="tabular-nums">
+              {seconds === undefined ? <Elapsed from={timestampMs(startedAt)} /> : span(seconds)}
+            </span>
+          )}
+        </span>
+        {steps > 0 && <Turned open={open} />}
+        {endedAt && (
+          <span className="caption ml-auto shrink-0 pl-2 tabular-nums">
+            {when(timestampMs(endedAt))}
+          </span>
+        )}
+      </div>
       {open && <Did turn={turn} revision={revision} room={room} />}
       {trouble}
+      {face}
     </div>
   )
 }
@@ -143,6 +190,12 @@ export function Turn({
 function Did({ turn, revision, room }: { turn: CodingTurn; revision: bigint; room: Room }) {
   const { steps, error, retry } = useSteps(turn, revision)
   const all = useMemo(() => steps && byParent(steps), [steps])
+  const want = wanted.use()
+  // One that the list does not have is not waited for.
+  const lost = want?.turnId === turn.id && !!steps && !steps.some((s) => s.id === want.stepId)
+  useEffect(() => {
+    if (lost) wanted.set(undefined)
+  }, [lost])
   if (!all)
     return error ? (
       <div className="flex items-center gap-3">
@@ -196,6 +249,8 @@ const One = ({ step, all, room }: { step: CodingStep; all: All; room: Room }) =>
 /** Many of one kind. */
 function Fold({ steps, fold, all, room }: Run & { all: All; room: Room }) {
   const [open, setOpen] = useState(false)
+  const want = wanted.use()?.stepId
+  if (want !== undefined && !open && steps.some((s) => s.id === want)) setOpen(true)
   const bad = steps.filter((s) => outcome(s)).length
   return (
     <>
@@ -246,6 +301,15 @@ const flat = new Set([Kind.COMPACT, Kind.HEARD])
 
 const Step = memo(function Step({ step, room, all }: { step: CodingStep; room: Room; all?: All }) {
   const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const sought = wanted.use()?.stepId === step.id
+  if (sought && !open) setOpen(true)
+  useEffect(() => {
+    if (!sought) return
+    button.current?.scrollIntoView({ block: "center" })
+    button.current?.focus({ preventScroll: true })
+    wanted.set(undefined)
+  }, [sought])
   const { kind, state, startedAt } = step
   const how = outcome(step)
   const seconds = took(step)
@@ -285,6 +349,7 @@ const Step = memo(function Step({ step, room, all }: { step: CodingStep; room: R
   return (
     <>
       <button
+        ref={button}
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -364,7 +429,7 @@ function Whole({ step: brief, room, all }: { step: CodingStep; room: Room; all?:
       return (
         <>
           {detail && <Block code={detail} />}
-          {step.input && <Block title={m.step_input()} code={pretty(step.input)} />}
+          {step.input && <Block title={m.step_input()} code={pretty(step.input)} language="json" />}
           {(output || kind === Kind.TOOL) && printed(m.space_log_output())}
           {!detail && !step.input && !output && kind !== Kind.TOOL && <Block code={name} />}
         </>
@@ -381,7 +446,7 @@ const Titled = ({ title, children }: { title: string; children: ReactNode }) => 
 
 /** A command, and where it runs if that is not where the room is at work. */
 const Run = ({ command, directory, room }: { command: string; directory: string; room: Room }) => (
-  <Block code={command}>
+  <Block code={command} language="sh">
     {directory && directory !== room.directory && m.ask_in({ directory: plain(directory) })}
   </Block>
 )
@@ -412,7 +477,11 @@ export const Files = ({ files, room }: { files: CodingFile[]; room: Room }) =>
           </span>
         </span>
       </summary>
-      {diff ? <Diff>{diff}</Diff> : <p className="ui text-muted-foreground">{m.file_no_diff()}</p>}
+      {diff ? (
+        <Diff path={path}>{diff}</Diff>
+      ) : (
+        <p className="ui text-muted-foreground">{m.file_no_diff()}</p>
+      )}
     </details>
   ))
 
@@ -454,7 +523,7 @@ export const Missing = ({ request: { cut } }: { request: CodingRequest }) =>
 export const Besides = ({ request: { kind, input } }: { request: CodingRequest }) =>
   input &&
   (kind === Kind.COMMAND || kind === Kind.EDIT) && (
-    <Block title={m.ask_also()} code={pretty(input)} />
+    <Block title={m.ask_also()} code={pretty(input)} language="json" />
   )
 
 /** What it asks for, and what it and the user said about it. */
@@ -467,7 +536,7 @@ export const Wanted = ({ request, room }: { request: CodingRequest; room: Room }
       ) : kind === Kind.EDIT ? (
         <Files files={files} room={room} />
       ) : (
-        <Block code={input ? pretty(input) : name} />
+        <Block code={input ? pretty(input) : name} language={input && "json"} />
       )}
       {why && <p className="ui wrap-anywhere">{m.ask_why({ why: plain(why) })}</p>}
       {reason && <p className="ui wrap-anywhere">{m.reason_yours({ reason })}</p>}

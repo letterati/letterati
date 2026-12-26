@@ -53,10 +53,10 @@ type ForwardTo struct {
 	Path string
 }
 
-// Listing is what is in a directory, and Entry one of it.
+// Listing is what is in a directory, and Listed one of it.
 type (
 	Listing = daemon.Listing
-	Entry   = daemon.Entry
+	Listed  = daemon.Listed
 )
 
 func forwards(a access) *http.Transport {

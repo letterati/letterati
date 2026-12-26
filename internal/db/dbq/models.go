@@ -21,15 +21,9 @@ type Agent struct {
 	ImPlatform         string
 	DormantSince       *time.Time
 	GoodbyeAt          *time.Time
-	OwnBackups         bool
+	PrivateOpen        bool
+	PrivateLimit       int32
 	Handle             *string
-}
-
-type AgentUsage struct {
-	AgentID  uuid.UUID
-	Usage    string
-	Provider string
-	Model    string
 }
 
 type AgentVersion struct {
@@ -49,13 +43,6 @@ type BackgroundCommand struct {
 	Command   string
 	MemberID  uuid.UUID
 	StartedAt time.Time
-}
-
-type Backup struct {
-	AgentID  *uuid.UUID
-	Place    int32
-	Provider string
-	Model    string
 }
 
 type ChatgptClient struct {
@@ -123,6 +110,7 @@ type CodingTurn struct {
 	StartedAt     time.Time
 	EndedAt       *time.Time
 	AfterEventID  *int64
+	AskedByUser   bool
 }
 
 type Context struct {
@@ -147,11 +135,12 @@ type ContextItem struct {
 }
 
 type Conversation struct {
-	ID         uuid.UUID
-	CreatedAt  time.Time
-	Topic      string
-	ArchivedAt *time.Time
-	StoppedAt  *time.Time
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	Topic       string
+	ArchivedAt  *time.Time
+	StoppedAt   *time.Time
+	RecipientID *uuid.UUID
 }
 
 type Delivery struct {
@@ -188,12 +177,6 @@ type File struct {
 	CreatedAt time.Time
 }
 
-type Hearing struct {
-	Singleton bool
-	Provider  string
-	Model     string
-}
-
 type ImAccount struct {
 	ID            uuid.UUID
 	AgentID       uuid.UUID
@@ -211,6 +194,7 @@ type ImAccount struct {
 	PairedAt      *time.Time
 	SpokeAt       *time.Time
 	ConnectedAt   time.Time
+	NameProblem   *string
 }
 
 type ImLink struct {
@@ -280,7 +264,7 @@ type Member struct {
 	ReadEventID    *int64
 	Problem        []byte
 	CodingAgentID  *uuid.UUID
-	StandIn        []byte
+	Replaced       []byte
 }
 
 type Memory struct {
@@ -299,11 +283,25 @@ type ModelLength struct {
 	Said     int32
 }
 
+type ModelList struct {
+	AgentID  *uuid.UUID
+	Usage    string
+	Place    int32
+	Provider *string
+	Model    *string
+}
+
 type Person struct {
 	ID        uuid.UUID
 	Kind      string
 	Name      string
 	CreatedAt time.Time
+}
+
+type PersonAccount struct {
+	PersonID uuid.UUID
+	Platform string
+	Account  string
 }
 
 type PortForward struct {
@@ -322,6 +320,32 @@ type PortForwardLogin struct {
 	ForwardID   uuid.UUID
 	SessionHash []byte
 	CreatedAt   time.Time
+}
+
+type PrivateChat struct {
+	ConversationID uuid.UUID
+	AgentID        uuid.UUID
+	PersonID       uuid.UUID
+	Access         string
+	Platform       string
+	PlatformName   string
+	PeerID         string
+	Handle         string
+	LastHeardAt    time.Time
+}
+
+type PrivateNote struct {
+	AgentID   uuid.UUID
+	PersonID  uuid.UUID
+	Version   int32
+	Text      string
+	Step      int64
+	CreatedAt time.Time
+}
+
+type PrivateWake struct {
+	ConversationID uuid.UUID
+	At             time.Time
 }
 
 type Provider struct {
@@ -378,14 +402,16 @@ type SkillState struct {
 }
 
 type Space struct {
-	ID         uuid.UUID
-	Name       string
-	Kind       string
-	Enabled    bool
-	Config     []byte
-	PrivateKey []byte
-	CreatedAt  time.Time
-	UsedAt     *time.Time
+	ID               uuid.UUID
+	Name             string
+	Kind             string
+	Enabled          bool
+	Config           []byte
+	PrivateKey       []byte
+	CreatedAt        time.Time
+	UsedAt           *time.Time
+	CodexConnectors  *string
+	ClaudeConnectors *string
 }
 
 type SpaceGrant struct {
@@ -435,12 +461,6 @@ type Timeline struct {
 	ContextID uuid.UUID
 	EventID   *int64
 	Body      []byte
-}
-
-type Usage struct {
-	Usage    string
-	Provider string
-	Model    string
 }
 
 type Wake struct {

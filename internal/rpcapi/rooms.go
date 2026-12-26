@@ -36,30 +36,40 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 		if c := coding[r.ID]; c != nil {
 			out[i].CodingAgent = codingAgent(c)
 		}
-		if r.Hears != uuid.Nil {
-			out[i].Hears = r.Hears.String()
+		if r.Recipient != uuid.Nil {
+			out[i].Recipient = r.Recipient.String()
+		}
+		for who, n := range r.Unseen {
+			if out[i].Unseen == nil {
+				out[i].Unseen = map[string]int32{}
+			}
+			out[i].Unseen[who.String()] = int32(n) //nolint:gosec // counted in 32 bits
 		}
 		if !r.NextAt.IsZero() {
 			out[i].NextAt = timestamppb.New(r.NextAt)
 		}
 		for _, m := range r.Agents {
-			p, err := agents.ReadProblem(m.Problem)
+			one, err := o.member(m)
 			if err != nil {
 				return nil, err
-			}
-			in, err := agents.ReadStandIn(m.StandIn)
-			if err != nil {
-				return nil, err
-			}
-			one := &letterativ1.RoomMember{AgentId: m.Agent.String(), Problem: problem(p), StandIn: o.standIn(in)}
-			if since := o.Runner.WorkingSince(m.ID); !since.IsZero() {
-				one.WorkingSince, one.WorkingIn = timestamppb.New(since), o.Runner.WorkingIn(m.ID)
-				one.Searching = o.Runner.Searching(m.ID)
 			}
 			out[i].Members = append(out[i].Members, one)
 		}
 	}
 	return out, nil
+}
+
+func (o Options) member(m rooms.Member) (*letterativ1.RoomMember, error) {
+	p, err := agents.ReadProblem(m.Problem)
+	if err != nil {
+		return nil, err
+	}
+	one := &letterativ1.RoomMember{AgentId: m.Agent.String(), Problem: problem(p)}
+	if since := o.Runner.WorkingSince(m.ID); !since.IsZero() {
+		one.WorkingSince, one.WorkingIn = timestamppb.New(since), o.Runner.WorkingIn(m.ID)
+		one.Searching = o.Runner.Searching(m.ID)
+	}
+	return one, nil
 }
 
 // changed is how a call ends that returns nothing.
@@ -96,6 +106,22 @@ func (s *roomService) Remove(ctx context.Context, req *connect.Request[letterati
 		return nil, err
 	}
 	return changed(&letterativ1.RemoveResponse{}, s.Rooms.Remove(ctx, both[0], both[1]))
+}
+
+func (s *roomService) SetRecipient(ctx context.Context, req *connect.Request[letterativ1.SetRecipientRequest]) (*connect.Response[letterativ1.SetRecipientResponse], error) {
+	both, err := parse(req.Msg.GetRoomId(), req.Msg.GetMemberId())
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.SetRecipientResponse{}, s.Rooms.SpeakTo(ctx, both[0], both[1]))
+}
+
+func (s *roomService) Nudge(ctx context.Context, req *connect.Request[letterativ1.NudgeRequest]) (*connect.Response[letterativ1.NudgeResponse], error) {
+	all, err := parse(req.Msg.GetRoomId(), req.Msg.GetId(), req.Msg.GetMemberId())
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.NudgeResponse{}, s.Rooms.Nudge(ctx, all[0], all[1], all[2], req.Msg.GetTimeZone()))
 }
 
 func (s *roomService) Rename(ctx context.Context, req *connect.Request[letterativ1.RenameRequest]) (*connect.Response[letterativ1.RenameResponse], error) {

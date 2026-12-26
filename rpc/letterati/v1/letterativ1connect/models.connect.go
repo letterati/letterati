@@ -51,10 +51,8 @@ const (
 	// ModelServiceListProviderModelsProcedure is the fully-qualified name of the ModelService's
 	// ListProviderModels RPC.
 	ModelServiceListProviderModelsProcedure = "/letterati.v1.ModelService/ListProviderModels"
-	// ModelServiceSetUsageProcedure is the fully-qualified name of the ModelService's SetUsage RPC.
-	ModelServiceSetUsageProcedure = "/letterati.v1.ModelService/SetUsage"
-	// ModelServiceSetBackupsProcedure is the fully-qualified name of the ModelService's SetBackups RPC.
-	ModelServiceSetBackupsProcedure = "/letterati.v1.ModelService/SetBackups"
+	// ModelServiceSetModelsProcedure is the fully-qualified name of the ModelService's SetModels RPC.
+	ModelServiceSetModelsProcedure = "/letterati.v1.ModelService/SetModels"
 	// ModelServiceTryModelProcedure is the fully-qualified name of the ModelService's TryModel RPC.
 	ModelServiceTryModelProcedure = "/letterati.v1.ModelService/TryModel"
 	// ModelServiceSetModelLengthProcedure is the fully-qualified name of the ModelService's
@@ -81,21 +79,20 @@ type ModelServiceClient interface {
 	// not the right one, with FailedPrecondition for one that is used or too
 	// old, and with PermissionDenied when the owner did not agree.
 	FinishChatGPTLogin(context.Context, *connect.Request[v1.FinishChatGPTLoginRequest]) (*connect.Response[v1.FinishChatGPTLoginResponse], error)
+	// Disconnect deletes the credential. The provider's models keep their places in the
+	// lists, and are passed over until it is connected again. Those of a compatible one
+	// leave every list, since it cannot come back.
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
-	// SetUsage first tries a compatible provider's model: whether it is there,
-	// takes enough and calls tools. That takes minutes where a local model has to
-	// be loaded. A usage "search" without a provider and a model chooses none for
-	// that. For "hearing" it tries a compatible provider's model with a second of
-	// silence, and without a provider and a model nothing transcribes.
-	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
-	// SetBackups sets the models that are asked when the one an agent talks with
-	// cannot be, in their order. One that is new to the list is tried as in SetUsage.
-	// It fails with InvalidArgument and no ModelProblem for more than five, or for one
-	// that is there twice.
-	SetBackups(context.Context, *connect.Request[v1.SetBackupsRequest]) (*connect.Response[v1.SetBackupsResponse], error)
-	// TryModel tries one as SetUsage does, for a model that is chosen later on.
+	// SetModels replaces the list of models for a use. A compatible provider's model
+	// that is new to it is tried first: whether it is there, takes enough and calls
+	// tools, or for "hearing" with a second of silence. That takes minutes where a local
+	// model has to be loaded. A model whose provider is not connected may stay in it, but
+	// not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+	// for one that is there twice or cannot do it, and for an empty list to talk with.
+	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
+	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
 	// SetModelLength says how much a compatible provider's model takes, or takes
 	// that back. It fails with InvalidArgument and no ModelProblem for a length that
@@ -156,16 +153,10 @@ func NewModelServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(modelServiceMethods.ByName("ListProviderModels")),
 			connect.WithClientOptions(opts...),
 		),
-		setUsage: connect.NewClient[v1.SetUsageRequest, v1.SetUsageResponse](
+		setModels: connect.NewClient[v1.SetModelsRequest, v1.SetModelsResponse](
 			httpClient,
-			baseURL+ModelServiceSetUsageProcedure,
-			connect.WithSchema(modelServiceMethods.ByName("SetUsage")),
-			connect.WithClientOptions(opts...),
-		),
-		setBackups: connect.NewClient[v1.SetBackupsRequest, v1.SetBackupsResponse](
-			httpClient,
-			baseURL+ModelServiceSetBackupsProcedure,
-			connect.WithSchema(modelServiceMethods.ByName("SetBackups")),
+			baseURL+ModelServiceSetModelsProcedure,
+			connect.WithSchema(modelServiceMethods.ByName("SetModels")),
 			connect.WithClientOptions(opts...),
 		),
 		tryModel: connect.NewClient[v1.TryModelRequest, v1.TryModelResponse](
@@ -192,8 +183,7 @@ type modelServiceClient struct {
 	finishChatGPTLogin *connect.Client[v1.FinishChatGPTLoginRequest, v1.FinishChatGPTLoginResponse]
 	disconnect         *connect.Client[v1.DisconnectRequest, v1.DisconnectResponse]
 	listProviderModels *connect.Client[v1.ListProviderModelsRequest, v1.ListProviderModelsResponse]
-	setUsage           *connect.Client[v1.SetUsageRequest, v1.SetUsageResponse]
-	setBackups         *connect.Client[v1.SetBackupsRequest, v1.SetBackupsResponse]
+	setModels          *connect.Client[v1.SetModelsRequest, v1.SetModelsResponse]
 	tryModel           *connect.Client[v1.TryModelRequest, v1.TryModelResponse]
 	setModelLength     *connect.Client[v1.SetModelLengthRequest, v1.SetModelLengthResponse]
 }
@@ -233,14 +223,9 @@ func (c *modelServiceClient) ListProviderModels(ctx context.Context, req *connec
 	return c.listProviderModels.CallUnary(ctx, req)
 }
 
-// SetUsage calls letterati.v1.ModelService.SetUsage.
-func (c *modelServiceClient) SetUsage(ctx context.Context, req *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error) {
-	return c.setUsage.CallUnary(ctx, req)
-}
-
-// SetBackups calls letterati.v1.ModelService.SetBackups.
-func (c *modelServiceClient) SetBackups(ctx context.Context, req *connect.Request[v1.SetBackupsRequest]) (*connect.Response[v1.SetBackupsResponse], error) {
-	return c.setBackups.CallUnary(ctx, req)
+// SetModels calls letterati.v1.ModelService.SetModels.
+func (c *modelServiceClient) SetModels(ctx context.Context, req *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error) {
+	return c.setModels.CallUnary(ctx, req)
 }
 
 // TryModel calls letterati.v1.ModelService.TryModel.
@@ -272,21 +257,20 @@ type ModelServiceHandler interface {
 	// not the right one, with FailedPrecondition for one that is used or too
 	// old, and with PermissionDenied when the owner did not agree.
 	FinishChatGPTLogin(context.Context, *connect.Request[v1.FinishChatGPTLoginRequest]) (*connect.Response[v1.FinishChatGPTLoginResponse], error)
+	// Disconnect deletes the credential. The provider's models keep their places in the
+	// lists, and are passed over until it is connected again. Those of a compatible one
+	// leave every list, since it cannot come back.
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
-	// SetUsage first tries a compatible provider's model: whether it is there,
-	// takes enough and calls tools. That takes minutes where a local model has to
-	// be loaded. A usage "search" without a provider and a model chooses none for
-	// that. For "hearing" it tries a compatible provider's model with a second of
-	// silence, and without a provider and a model nothing transcribes.
-	SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error)
-	// SetBackups sets the models that are asked when the one an agent talks with
-	// cannot be, in their order. One that is new to the list is tried as in SetUsage.
-	// It fails with InvalidArgument and no ModelProblem for more than five, or for one
-	// that is there twice.
-	SetBackups(context.Context, *connect.Request[v1.SetBackupsRequest]) (*connect.Response[v1.SetBackupsResponse], error)
-	// TryModel tries one as SetUsage does, for a model that is chosen later on.
+	// SetModels replaces the list of models for a use. A compatible provider's model
+	// that is new to it is tried first: whether it is there, takes enough and calls
+	// tools, or for "hearing" with a second of silence. That takes minutes where a local
+	// model has to be loaded. A model whose provider is not connected may stay in it, but
+	// not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+	// for one that is there twice or cannot do it, and for an empty list to talk with.
+	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
+	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
 	// SetModelLength says how much a compatible provider's model takes, or takes
 	// that back. It fails with InvalidArgument and no ModelProblem for a length that
@@ -343,16 +327,10 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(modelServiceMethods.ByName("ListProviderModels")),
 		connect.WithHandlerOptions(opts...),
 	)
-	modelServiceSetUsageHandler := connect.NewUnaryHandler(
-		ModelServiceSetUsageProcedure,
-		svc.SetUsage,
-		connect.WithSchema(modelServiceMethods.ByName("SetUsage")),
-		connect.WithHandlerOptions(opts...),
-	)
-	modelServiceSetBackupsHandler := connect.NewUnaryHandler(
-		ModelServiceSetBackupsProcedure,
-		svc.SetBackups,
-		connect.WithSchema(modelServiceMethods.ByName("SetBackups")),
+	modelServiceSetModelsHandler := connect.NewUnaryHandler(
+		ModelServiceSetModelsProcedure,
+		svc.SetModels,
+		connect.WithSchema(modelServiceMethods.ByName("SetModels")),
 		connect.WithHandlerOptions(opts...),
 	)
 	modelServiceTryModelHandler := connect.NewUnaryHandler(
@@ -383,10 +361,8 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 			modelServiceDisconnectHandler.ServeHTTP(w, r)
 		case ModelServiceListProviderModelsProcedure:
 			modelServiceListProviderModelsHandler.ServeHTTP(w, r)
-		case ModelServiceSetUsageProcedure:
-			modelServiceSetUsageHandler.ServeHTTP(w, r)
-		case ModelServiceSetBackupsProcedure:
-			modelServiceSetBackupsHandler.ServeHTTP(w, r)
+		case ModelServiceSetModelsProcedure:
+			modelServiceSetModelsHandler.ServeHTTP(w, r)
 		case ModelServiceTryModelProcedure:
 			modelServiceTryModelHandler.ServeHTTP(w, r)
 		case ModelServiceSetModelLengthProcedure:
@@ -428,12 +404,8 @@ func (UnimplementedModelServiceHandler) ListProviderModels(context.Context, *con
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.ListProviderModels is not implemented"))
 }
 
-func (UnimplementedModelServiceHandler) SetUsage(context.Context, *connect.Request[v1.SetUsageRequest]) (*connect.Response[v1.SetUsageResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.SetUsage is not implemented"))
-}
-
-func (UnimplementedModelServiceHandler) SetBackups(context.Context, *connect.Request[v1.SetBackupsRequest]) (*connect.Response[v1.SetBackupsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.SetBackups is not implemented"))
+func (UnimplementedModelServiceHandler) SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.SetModels is not implemented"))
 }
 
 func (UnimplementedModelServiceHandler) TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error) {

@@ -109,7 +109,7 @@ func serveWith(t *testing.T, pool *pgxpool.Pool, spaces *space.Manager) *core {
 	}
 	o := rpcapi.Options{
 		Forwards: links,
-		Speech:   speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Target: providers.HearingTarget}),
+		Speech:   speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers}),
 		Auth:     a, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Files: kept, Skills: skills.New(skills.Options{Pool: pool, Clock: clk, Log: log, Files: kept}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
 	}
 	mux := http.NewServeMux()

@@ -61,6 +61,11 @@ func TestFiles(t *testing.T) {
 			t.Errorf("%s: %d %q, want %+v", path, w.Code, w.Header().Get("Cache-Control"), want)
 		}
 	}
+	// The policy of a worker is that of its file: without scripts it could load none
+	// of the languages it reads.
+	if got := get(t, h, http.MethodGet, "/assets/a-1234.js").Header().Get("Content-Security-Policy"); got != "default-src 'none'; script-src 'self'; frame-ancestors 'none'" {
+		t.Errorf("policy of a script: %q", got)
+	}
 	if w := get(t, h, http.MethodPost, "/"); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST /: %d", w.Code)
 	}
@@ -72,5 +77,30 @@ func TestHealth(t *testing.T) {
 	}
 	if w := get(t, handler(errors.New("down")), http.MethodGet, "/healthz"); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("unhealthy: %d", w.Code)
+	}
+}
+
+// A page of a coding agent's runs in a document of its own, which must not be able to
+// reach the one around it, nor anything else.
+func TestWhatRunsIsShutIn(t *testing.T) {
+	h := handler(nil)
+	w := get(t, h, http.MethodGet, server.RunPath)
+	policy := w.Header().Values("Content-Security-Policy")
+	if w.Code != http.StatusOK || len(policy) != 1 {
+		t.Fatalf("%d, policies %q", w.Code, policy)
+	}
+	for _, want := range []string{"sandbox ", "default-src 'none'", "form-action 'none'", "frame-ancestors 'self'"} {
+		if !strings.Contains(policy[0], want) {
+			t.Errorf("the policy lacks %s: %s", want, policy[0])
+		}
+	}
+	for _, never := range []string{"allow-same-origin", "allow-top-navigation", "allow-popups", "http"} {
+		if strings.Contains(policy[0], never) {
+			t.Errorf("the policy has %s: %s", never, policy[0])
+		}
+	}
+	// The pages keep theirs, under which none of them is shown in a frame.
+	if page := get(t, h, http.MethodGet, "/").Header().Get("Content-Security-Policy"); strings.Contains(page, "sandbox") || !strings.Contains(page, "frame-ancestors 'none'") {
+		t.Errorf("the pages' policy: %s", page)
 	}
 }

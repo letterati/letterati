@@ -42,9 +42,13 @@ type Room struct {
 	// most.
 	CodingAgent *CodingAgent `protobuf:"bytes,8,opt,name=coding_agent,json=codingAgent,proto3" json:"coding_agent,omitempty"`
 	// Whom the user's words are for when they name nobody, by the id of the agent
-	// or the coding agent. Empty when they are for everybody there, as in every
-	// room without a coding agent.
-	Hears         string `protobuf:"bytes,9,opt,name=hears,proto3" json:"hears,omitempty"`
+	// or the coding agent. Until SetRecipient it is the one the room was opened with,
+	// or the agent that opened it. When that one leaves, is paused or cannot hear
+	// anything any more, another one who can takes over, and stays.
+	Recipient string `protobuf:"bytes,9,opt,name=recipient,proto3" json:"recipient,omitempty"`
+	// How many messages of others each agent and coding agent has not seen, by their
+	// ids. Whoever has seen everything is left out.
+	Unseen        map[string]int32 `protobuf:"bytes,10,rep,name=unseen,proto3" json:"unseen,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -135,11 +139,18 @@ func (x *Room) GetCodingAgent() *CodingAgent {
 	return nil
 }
 
-func (x *Room) GetHears() string {
+func (x *Room) GetRecipient() string {
 	if x != nil {
-		return x.Hears
+		return x.Recipient
 	}
 	return ""
+}
+
+func (x *Room) GetUnseen() map[string]int32 {
+	if x != nil {
+		return x.Unseen
+	}
+	return nil
 }
 
 type RoomMember struct {
@@ -152,9 +163,7 @@ type RoomMember struct {
 	// The Space it is at work in at the moment, by name, if it is in one.
 	WorkingIn string `protobuf:"bytes,4,opt,name=working_in,json=workingIn,proto3" json:"working_in,omitempty"`
 	// Whether it is searching the web at the moment.
-	Searching bool `protobuf:"varint,5,opt,name=searching,proto3" json:"searching,omitempty"`
-	// Who answers there for its model, if that needs the user.
-	StandIn       *StandIn `protobuf:"bytes,6,opt,name=stand_in,json=standIn,proto3" json:"stand_in,omitempty"`
+	Searching     bool `protobuf:"varint,5,opt,name=searching,proto3" json:"searching,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -222,13 +231,6 @@ func (x *RoomMember) GetSearching() bool {
 		return x.Searching
 	}
 	return false
-}
-
-func (x *RoomMember) GetStandIn() *StandIn {
-	if x != nil {
-		return x.StandIn
-	}
-	return nil
 }
 
 type OpenRequest struct {
@@ -522,6 +524,202 @@ func (*RemoveResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{7}
 }
 
+type SetRecipientRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	RoomId string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	// An agent or the coding agent.
+	MemberId      string `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetRecipientRequest) Reset() {
+	*x = SetRecipientRequest{}
+	mi := &file_letterati_v1_rooms_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetRecipientRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetRecipientRequest) ProtoMessage() {}
+
+func (x *SetRecipientRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_rooms_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetRecipientRequest.ProtoReflect.Descriptor instead.
+func (*SetRecipientRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SetRecipientRequest) GetRoomId() string {
+	if x != nil {
+		return x.RoomId
+	}
+	return ""
+}
+
+func (x *SetRecipientRequest) GetMemberId() string {
+	if x != nil {
+		return x.MemberId
+	}
+	return ""
+}
+
+type SetRecipientResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetRecipientResponse) Reset() {
+	*x = SetRecipientResponse{}
+	mi := &file_letterati_v1_rooms_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetRecipientResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetRecipientResponse) ProtoMessage() {}
+
+func (x *SetRecipientResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_rooms_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetRecipientResponse.ProtoReflect.Descriptor instead.
+func (*SetRecipientResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{9}
+}
+
+type NudgeRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	RoomId string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	// An agent or the coding agent.
+	MemberId string `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	// A UUID the page gives it: it counts once, however often it is sent.
+	Id string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
+	// The IANA name of the zone the user is in.
+	TimeZone      string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NudgeRequest) Reset() {
+	*x = NudgeRequest{}
+	mi := &file_letterati_v1_rooms_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NudgeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NudgeRequest) ProtoMessage() {}
+
+func (x *NudgeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_rooms_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NudgeRequest.ProtoReflect.Descriptor instead.
+func (*NudgeRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *NudgeRequest) GetRoomId() string {
+	if x != nil {
+		return x.RoomId
+	}
+	return ""
+}
+
+func (x *NudgeRequest) GetMemberId() string {
+	if x != nil {
+		return x.MemberId
+	}
+	return ""
+}
+
+func (x *NudgeRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *NudgeRequest) GetTimeZone() string {
+	if x != nil {
+		return x.TimeZone
+	}
+	return ""
+}
+
+type NudgeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NudgeResponse) Reset() {
+	*x = NudgeResponse{}
+	mi := &file_letterati_v1_rooms_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NudgeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NudgeResponse) ProtoMessage() {}
+
+func (x *NudgeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_rooms_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NudgeResponse.ProtoReflect.Descriptor instead.
+func (*NudgeResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{11}
+}
+
 type RenameRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
@@ -532,7 +730,7 @@ type RenameRequest struct {
 
 func (x *RenameRequest) Reset() {
 	*x = RenameRequest{}
-	mi := &file_letterati_v1_rooms_proto_msgTypes[8]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -544,7 +742,7 @@ func (x *RenameRequest) String() string {
 func (*RenameRequest) ProtoMessage() {}
 
 func (x *RenameRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_rooms_proto_msgTypes[8]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -557,7 +755,7 @@ func (x *RenameRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameRequest.ProtoReflect.Descriptor instead.
 func (*RenameRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{8}
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RenameRequest) GetRoomId() string {
@@ -582,7 +780,7 @@ type RenameResponse struct {
 
 func (x *RenameResponse) Reset() {
 	*x = RenameResponse{}
-	mi := &file_letterati_v1_rooms_proto_msgTypes[9]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -594,7 +792,7 @@ func (x *RenameResponse) String() string {
 func (*RenameResponse) ProtoMessage() {}
 
 func (x *RenameResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_rooms_proto_msgTypes[9]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -607,7 +805,7 @@ func (x *RenameResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameResponse.ProtoReflect.Descriptor instead.
 func (*RenameResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{9}
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{13}
 }
 
 type StopRequest struct {
@@ -619,7 +817,7 @@ type StopRequest struct {
 
 func (x *StopRequest) Reset() {
 	*x = StopRequest{}
-	mi := &file_letterati_v1_rooms_proto_msgTypes[10]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -631,7 +829,7 @@ func (x *StopRequest) String() string {
 func (*StopRequest) ProtoMessage() {}
 
 func (x *StopRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_rooms_proto_msgTypes[10]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -644,7 +842,7 @@ func (x *StopRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopRequest.ProtoReflect.Descriptor instead.
 func (*StopRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{10}
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *StopRequest) GetRoomId() string {
@@ -662,7 +860,7 @@ type StopResponse struct {
 
 func (x *StopResponse) Reset() {
 	*x = StopResponse{}
-	mi := &file_letterati_v1_rooms_proto_msgTypes[11]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +872,7 @@ func (x *StopResponse) String() string {
 func (*StopResponse) ProtoMessage() {}
 
 func (x *StopResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_rooms_proto_msgTypes[11]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +885,7 @@ func (x *StopResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopResponse.ProtoReflect.Descriptor instead.
 func (*StopResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{11}
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{15}
 }
 
 type ArchiveRequest struct {
@@ -699,7 +897,7 @@ type ArchiveRequest struct {
 
 func (x *ArchiveRequest) Reset() {
 	*x = ArchiveRequest{}
-	mi := &file_letterati_v1_rooms_proto_msgTypes[12]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -711,7 +909,7 @@ func (x *ArchiveRequest) String() string {
 func (*ArchiveRequest) ProtoMessage() {}
 
 func (x *ArchiveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_rooms_proto_msgTypes[12]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -724,7 +922,7 @@ func (x *ArchiveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveRequest.ProtoReflect.Descriptor instead.
 func (*ArchiveRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{12}
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ArchiveRequest) GetRoomId() string {
@@ -742,7 +940,7 @@ type ArchiveResponse struct {
 
 func (x *ArchiveResponse) Reset() {
 	*x = ArchiveResponse{}
-	mi := &file_letterati_v1_rooms_proto_msgTypes[13]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -754,7 +952,7 @@ func (x *ArchiveResponse) String() string {
 func (*ArchiveResponse) ProtoMessage() {}
 
 func (x *ArchiveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_rooms_proto_msgTypes[13]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -767,7 +965,7 @@ func (x *ArchiveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveResponse.ProtoReflect.Descriptor instead.
 func (*ArchiveResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{13}
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{17}
 }
 
 type ListArchivedRequest struct {
@@ -778,7 +976,7 @@ type ListArchivedRequest struct {
 
 func (x *ListArchivedRequest) Reset() {
 	*x = ListArchivedRequest{}
-	mi := &file_letterati_v1_rooms_proto_msgTypes[14]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -790,7 +988,7 @@ func (x *ListArchivedRequest) String() string {
 func (*ListArchivedRequest) ProtoMessage() {}
 
 func (x *ListArchivedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_rooms_proto_msgTypes[14]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -803,7 +1001,7 @@ func (x *ListArchivedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArchivedRequest.ProtoReflect.Descriptor instead.
 func (*ListArchivedRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{14}
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{18}
 }
 
 type ListArchivedResponse struct {
@@ -816,7 +1014,7 @@ type ListArchivedResponse struct {
 
 func (x *ListArchivedResponse) Reset() {
 	*x = ListArchivedResponse{}
-	mi := &file_letterati_v1_rooms_proto_msgTypes[15]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -828,7 +1026,7 @@ func (x *ListArchivedResponse) String() string {
 func (*ListArchivedResponse) ProtoMessage() {}
 
 func (x *ListArchivedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_rooms_proto_msgTypes[15]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -841,7 +1039,7 @@ func (x *ListArchivedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArchivedResponse.ProtoReflect.Descriptor instead.
 func (*ListArchivedResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{15}
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListArchivedResponse) GetRooms() []*Room {
@@ -855,7 +1053,7 @@ var File_letterati_v1_rooms_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\n" +
-	"\x18letterati/v1/rooms.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/coding_agents.proto\x1a\x19letterati/v1/models.proto\"\xdf\x02\n" +
+	"\x18letterati/v1/rooms.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/coding_agents.proto\x1a\x19letterati/v1/models.proto\"\xda\x03\n" +
 	"\x04Room\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05topic\x18\x02 \x01(\tR\x05topic\x122\n" +
@@ -864,8 +1062,13 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\x06unread\x18\x05 \x01(\x05R\x06unread\x12B\n" +
 	"\x0flast_message_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\rlastMessageAt\x123\n" +
 	"\anext_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06nextAt\x12<\n" +
-	"\fcoding_agent\x18\b \x01(\v2\x19.letterati.v1.CodingAgentR\vcodingAgent\x12\x14\n" +
-	"\x05hears\x18\t \x01(\tR\x05hears\"\x8d\x02\n" +
+	"\fcoding_agent\x18\b \x01(\v2\x19.letterati.v1.CodingAgentR\vcodingAgent\x12\x1c\n" +
+	"\trecipient\x18\t \x01(\tR\trecipient\x126\n" +
+	"\x06unseen\x18\n" +
+	" \x03(\v2\x1e.letterati.v1.Room.UnseenEntryR\x06unseen\x1a9\n" +
+	"\vUnseenEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xeb\x01\n" +
 	"\n" +
 	"RoomMember\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12?\n" +
@@ -873,8 +1076,7 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\aproblem\x18\x03 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x1d\n" +
 	"\n" +
 	"working_in\x18\x04 \x01(\tR\tworkingIn\x12\x1c\n" +
-	"\tsearching\x18\x05 \x01(\bR\tsearching\x120\n" +
-	"\bstand_in\x18\x06 \x01(\v2\x15.letterati.v1.StandInR\astandIn\"\x86\x01\n" +
+	"\tsearching\x18\x05 \x01(\bR\tsearchingJ\x04\b\x06\x10\aR\bstand_in\"\x86\x01\n" +
 	"\vOpenRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tagent_ids\x18\x02 \x03(\tR\bagentIds\x12\x12\n" +
@@ -889,7 +1091,17 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\rRemoveRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\"\x10\n" +
-	"\x0eRemoveResponse\">\n" +
+	"\x0eRemoveResponse\"K\n" +
+	"\x13SetRecipientRequest\x12\x17\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tmember_id\x18\x02 \x01(\tR\bmemberId\"\x16\n" +
+	"\x14SetRecipientResponse\"q\n" +
+	"\fNudgeRequest\x12\x17\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\x12\x1b\n" +
+	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\"\x0f\n" +
+	"\rNudgeResponse\">\n" +
 	"\rRenameRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
 	"\x05topic\x18\x02 \x01(\tR\x05topic\"\x10\n" +
@@ -902,11 +1114,13 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\x0fArchiveResponse\"\x15\n" +
 	"\x13ListArchivedRequest\"@\n" +
 	"\x14ListArchivedResponse\x12(\n" +
-	"\x05rooms\x18\x01 \x03(\v2\x12.letterati.v1.RoomR\x05rooms2\xf9\x03\n" +
+	"\x05rooms\x18\x01 \x03(\v2\x12.letterati.v1.RoomR\x05rooms2\x92\x05\n" +
 	"\vRoomService\x12=\n" +
 	"\x04Open\x12\x19.letterati.v1.OpenRequest\x1a\x1a.letterati.v1.OpenResponse\x12C\n" +
 	"\x06Invite\x12\x1b.letterati.v1.InviteRequest\x1a\x1c.letterati.v1.InviteResponse\x12C\n" +
-	"\x06Remove\x12\x1b.letterati.v1.RemoveRequest\x1a\x1c.letterati.v1.RemoveResponse\x12C\n" +
+	"\x06Remove\x12\x1b.letterati.v1.RemoveRequest\x1a\x1c.letterati.v1.RemoveResponse\x12U\n" +
+	"\fSetRecipient\x12!.letterati.v1.SetRecipientRequest\x1a\".letterati.v1.SetRecipientResponse\x12@\n" +
+	"\x05Nudge\x12\x1a.letterati.v1.NudgeRequest\x1a\x1b.letterati.v1.NudgeResponse\x12C\n" +
 	"\x06Rename\x12\x1b.letterati.v1.RenameRequest\x1a\x1c.letterati.v1.RenameResponse\x12=\n" +
 	"\x04Stop\x12\x19.letterati.v1.StopRequest\x1a\x1a.letterati.v1.StopResponse\x12F\n" +
 	"\aArchive\x12\x1c.letterati.v1.ArchiveRequest\x1a\x1d.letterati.v1.ArchiveResponse\x12U\n" +
@@ -926,7 +1140,7 @@ func file_letterati_v1_rooms_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_rooms_proto_rawDescData
 }
 
-var file_letterati_v1_rooms_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_letterati_v1_rooms_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_letterati_v1_rooms_proto_goTypes = []any{
 	(*Room)(nil),                  // 0: letterati.v1.Room
 	(*RoomMember)(nil),            // 1: letterati.v1.RoomMember
@@ -936,44 +1150,52 @@ var file_letterati_v1_rooms_proto_goTypes = []any{
 	(*InviteResponse)(nil),        // 5: letterati.v1.InviteResponse
 	(*RemoveRequest)(nil),         // 6: letterati.v1.RemoveRequest
 	(*RemoveResponse)(nil),        // 7: letterati.v1.RemoveResponse
-	(*RenameRequest)(nil),         // 8: letterati.v1.RenameRequest
-	(*RenameResponse)(nil),        // 9: letterati.v1.RenameResponse
-	(*StopRequest)(nil),           // 10: letterati.v1.StopRequest
-	(*StopResponse)(nil),          // 11: letterati.v1.StopResponse
-	(*ArchiveRequest)(nil),        // 12: letterati.v1.ArchiveRequest
-	(*ArchiveResponse)(nil),       // 13: letterati.v1.ArchiveResponse
-	(*ListArchivedRequest)(nil),   // 14: letterati.v1.ListArchivedRequest
-	(*ListArchivedResponse)(nil),  // 15: letterati.v1.ListArchivedResponse
-	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
-	(*CodingAgent)(nil),           // 17: letterati.v1.CodingAgent
-	(*ModelProblem)(nil),          // 18: letterati.v1.ModelProblem
-	(*StandIn)(nil),               // 19: letterati.v1.StandIn
+	(*SetRecipientRequest)(nil),   // 8: letterati.v1.SetRecipientRequest
+	(*SetRecipientResponse)(nil),  // 9: letterati.v1.SetRecipientResponse
+	(*NudgeRequest)(nil),          // 10: letterati.v1.NudgeRequest
+	(*NudgeResponse)(nil),         // 11: letterati.v1.NudgeResponse
+	(*RenameRequest)(nil),         // 12: letterati.v1.RenameRequest
+	(*RenameResponse)(nil),        // 13: letterati.v1.RenameResponse
+	(*StopRequest)(nil),           // 14: letterati.v1.StopRequest
+	(*StopResponse)(nil),          // 15: letterati.v1.StopResponse
+	(*ArchiveRequest)(nil),        // 16: letterati.v1.ArchiveRequest
+	(*ArchiveResponse)(nil),       // 17: letterati.v1.ArchiveResponse
+	(*ListArchivedRequest)(nil),   // 18: letterati.v1.ListArchivedRequest
+	(*ListArchivedResponse)(nil),  // 19: letterati.v1.ListArchivedResponse
+	nil,                           // 20: letterati.v1.Room.UnseenEntry
+	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
+	(*CodingAgent)(nil),           // 22: letterati.v1.CodingAgent
+	(*ModelProblem)(nil),          // 23: letterati.v1.ModelProblem
 }
 var file_letterati_v1_rooms_proto_depIdxs = []int32{
 	1,  // 0: letterati.v1.Room.members:type_name -> letterati.v1.RoomMember
-	16, // 1: letterati.v1.Room.last_message_at:type_name -> google.protobuf.Timestamp
-	16, // 2: letterati.v1.Room.next_at:type_name -> google.protobuf.Timestamp
-	17, // 3: letterati.v1.Room.coding_agent:type_name -> letterati.v1.CodingAgent
-	16, // 4: letterati.v1.RoomMember.working_since:type_name -> google.protobuf.Timestamp
-	18, // 5: letterati.v1.RoomMember.problem:type_name -> letterati.v1.ModelProblem
-	19, // 6: letterati.v1.RoomMember.stand_in:type_name -> letterati.v1.StandIn
+	21, // 1: letterati.v1.Room.last_message_at:type_name -> google.protobuf.Timestamp
+	21, // 2: letterati.v1.Room.next_at:type_name -> google.protobuf.Timestamp
+	22, // 3: letterati.v1.Room.coding_agent:type_name -> letterati.v1.CodingAgent
+	20, // 4: letterati.v1.Room.unseen:type_name -> letterati.v1.Room.UnseenEntry
+	21, // 5: letterati.v1.RoomMember.working_since:type_name -> google.protobuf.Timestamp
+	23, // 6: letterati.v1.RoomMember.problem:type_name -> letterati.v1.ModelProblem
 	0,  // 7: letterati.v1.ListArchivedResponse.rooms:type_name -> letterati.v1.Room
 	2,  // 8: letterati.v1.RoomService.Open:input_type -> letterati.v1.OpenRequest
 	4,  // 9: letterati.v1.RoomService.Invite:input_type -> letterati.v1.InviteRequest
 	6,  // 10: letterati.v1.RoomService.Remove:input_type -> letterati.v1.RemoveRequest
-	8,  // 11: letterati.v1.RoomService.Rename:input_type -> letterati.v1.RenameRequest
-	10, // 12: letterati.v1.RoomService.Stop:input_type -> letterati.v1.StopRequest
-	12, // 13: letterati.v1.RoomService.Archive:input_type -> letterati.v1.ArchiveRequest
-	14, // 14: letterati.v1.RoomService.ListArchived:input_type -> letterati.v1.ListArchivedRequest
-	3,  // 15: letterati.v1.RoomService.Open:output_type -> letterati.v1.OpenResponse
-	5,  // 16: letterati.v1.RoomService.Invite:output_type -> letterati.v1.InviteResponse
-	7,  // 17: letterati.v1.RoomService.Remove:output_type -> letterati.v1.RemoveResponse
-	9,  // 18: letterati.v1.RoomService.Rename:output_type -> letterati.v1.RenameResponse
-	11, // 19: letterati.v1.RoomService.Stop:output_type -> letterati.v1.StopResponse
-	13, // 20: letterati.v1.RoomService.Archive:output_type -> letterati.v1.ArchiveResponse
-	15, // 21: letterati.v1.RoomService.ListArchived:output_type -> letterati.v1.ListArchivedResponse
-	15, // [15:22] is the sub-list for method output_type
-	8,  // [8:15] is the sub-list for method input_type
+	8,  // 11: letterati.v1.RoomService.SetRecipient:input_type -> letterati.v1.SetRecipientRequest
+	10, // 12: letterati.v1.RoomService.Nudge:input_type -> letterati.v1.NudgeRequest
+	12, // 13: letterati.v1.RoomService.Rename:input_type -> letterati.v1.RenameRequest
+	14, // 14: letterati.v1.RoomService.Stop:input_type -> letterati.v1.StopRequest
+	16, // 15: letterati.v1.RoomService.Archive:input_type -> letterati.v1.ArchiveRequest
+	18, // 16: letterati.v1.RoomService.ListArchived:input_type -> letterati.v1.ListArchivedRequest
+	3,  // 17: letterati.v1.RoomService.Open:output_type -> letterati.v1.OpenResponse
+	5,  // 18: letterati.v1.RoomService.Invite:output_type -> letterati.v1.InviteResponse
+	7,  // 19: letterati.v1.RoomService.Remove:output_type -> letterati.v1.RemoveResponse
+	9,  // 20: letterati.v1.RoomService.SetRecipient:output_type -> letterati.v1.SetRecipientResponse
+	11, // 21: letterati.v1.RoomService.Nudge:output_type -> letterati.v1.NudgeResponse
+	13, // 22: letterati.v1.RoomService.Rename:output_type -> letterati.v1.RenameResponse
+	15, // 23: letterati.v1.RoomService.Stop:output_type -> letterati.v1.StopResponse
+	17, // 24: letterati.v1.RoomService.Archive:output_type -> letterati.v1.ArchiveResponse
+	19, // 25: letterati.v1.RoomService.ListArchived:output_type -> letterati.v1.ListArchivedResponse
+	17, // [17:26] is the sub-list for method output_type
+	8,  // [8:17] is the sub-list for method input_type
 	8,  // [8:8] is the sub-list for extension type_name
 	8,  // [8:8] is the sub-list for extension extendee
 	0,  // [0:8] is the sub-list for field type_name
@@ -992,7 +1214,7 @@ func file_letterati_v1_rooms_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_rooms_proto_rawDesc), len(file_letterati_v1_rooms_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

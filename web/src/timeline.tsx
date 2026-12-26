@@ -19,6 +19,7 @@ import { span } from "@/elapsed"
 import { Files } from "@/files"
 import { isSpoken, keptOf } from "@/lib/files"
 import { platformName } from "@/lib/im"
+import { forwarded, lacking } from "@/lib/lines"
 import { locale } from "@/lib/look"
 import { briefly, providerName, useModels, written } from "@/lib/models"
 import { plain } from "@/lib/plain"
@@ -52,6 +53,7 @@ import {
   type Wake,
   WakeState,
 } from "@rpc/letterati/v1/timeline_pb"
+import { Quoted } from "@/quoted"
 import { Button } from "@/ui/button"
 import {
   DropdownMenu,
@@ -92,6 +94,9 @@ const kinds: [Kind, () => string][] = [
   [Kind.CORE, m.timeline_core],
 ]
 
+const called = ({ topic, private: alone }: TimelineRoom) =>
+  alone ? m.private_with({ name: topic }) : topic
+
 /** Stands for no conversation in particular; no id is like it. */
 const all = "all"
 
@@ -115,7 +120,7 @@ function Filters({
         choices={[
           [all, m.timeline_everywhere()],
           [agent.mainConversationId, m.space_log_alone({ name: agent.name })],
-          ...rooms.map(({ id, topic }): [string, string] => [id, topic]),
+          ...rooms.map((room): [string, string] => [room.id, called(room)]),
         ]}
         choose={(to) => change({ ...filter, conversationId: to === all ? undefined : to })}
       />
@@ -417,6 +422,7 @@ function WakeCard({
 }) {
   const agent = use(Whose)
   const { conversationId, state } = wake
+  const room = read.rooms.find((r) => r.id === conversationId)
   const title = why(wake.why, wake.by)
   const word = {
     [WakeState.GOING as number]: m.timeline_going(),
@@ -434,9 +440,17 @@ function WakeCard({
             <Link to="/agents/$agentId" params={{ agentId: agent.id }} className={link}>
               {m.space_log_alone({ name: agent.name })}
             </Link>
+          ) : room?.private ? (
+            <Link
+              to="/agents/$agentId/contacts/$contactId"
+              params={{ agentId: agent.id, contactId: conversationId }}
+              className={link}
+            >
+              {called(room)}
+            </Link>
           ) : (
             <Link to="/rooms/$roomId" params={{ roomId: conversationId }} className={link}>
-              {read.rooms.find((r) => r.id === conversationId)?.topic}
+              {room?.topic}
             </Link>
           )}
           <span>{when(at(wake))}</span>
@@ -505,6 +519,8 @@ function why(what: Occasion, by: string) {
       return m.timeline_why_goodbye()
     case Occasion.MET:
       return m.timeline_why_met()
+    case Occasion.NUDGE:
+      return m.timeline_why_nudge()
     case Occasion.SELF:
       return m.timeline_why_self()
     default:
@@ -564,8 +580,10 @@ const pickHeard: Pick = ({ body }) => (body.case === "heard" ? body.value.text :
 
 /** What somebody wrote stands there. What the core told is for the agent, and long:
  * it is folded, and needs no name where the wake has it already. */
-function Heard({ entry, of: { what, by, text, files, via } }: Shown<TimelineHeard>) {
+function Heard({ entry, of }: Shown<TimelineHeard>) {
+  const { what, by, text, files, via, whisper, quote, forwardedFrom } = of
   const { why: title } = use(Around)
+  const { name } = use(Whose)
   if (what !== Occasion.MESSAGE && what !== Occasion.LETTER)
     return (
       <Aside label={what === title ? m.timeline_note() : why(what, by)} text={text} id={entry.id}>
@@ -580,18 +598,27 @@ function Heard({ entry, of: { what, by, text, files, via } }: Shown<TimelineHear
       <div className="col-start-2 grid grid-cols-[minmax(0,1fr)] gap-0.5">
         <p className="label flex flex-wrap gap-x-3 text-muted-foreground">
           <span className="wrap-anywhere">{who}</span>
+          {whisper && <span>{m.contact_whispered()}</span>}
+          {forwardedFrom && <span className="wrap-anywhere">{forwarded(forwardedFrom, name)}</span>}
           {via && <span>{platformName(via)}</span>}
           <Time of={entry} />
         </p>
+        {quote && <Quoted of={quote} className="my-1" />}
         {spoken && <Files files={kept} />}
         <Words of={text} id={entry.id} className="ui" pick={pickHeard} />
         {!spoken && <Files files={kept} />}
+        {lacking(of).map((one, i) => (
+          // oxlint-disable-next-line react/no-array-index-key -- two may be called the same, and they stay as they are
+          <p key={i} className="ui text-muted-foreground">
+            {one}
+          </p>
+        ))}
       </div>
     </div>
   )
 }
 
-function Said({ entry, of: { text, files, via } }: Shown<TimelineSaid>) {
+function Said({ entry, of: { text, files, via, whisper } }: Shown<TimelineSaid>) {
   const { name, hue } = use(Whose)
   return (
     <div data-still className={cn(row, "py-1.5")}>
@@ -605,7 +632,11 @@ function Said({ entry, of: { text, files, via } }: Shown<TimelineSaid>) {
           pick={({ body }) => (body.case === "said" ? body.value.text : undefined)}
         />
         <Files files={files.map(keptOf)} />
-        {via && <p className="label text-muted-foreground">{platformName(via)}</p>}
+        {(via || whisper) && (
+          <p className="label text-muted-foreground">
+            {whisper ? m.contact_whispered() : platformName(via)}
+          </p>
+        )}
       </div>
     </div>
   )
@@ -636,14 +667,12 @@ const Cost = ({
     <span className="wrap-anywhere">
       {providerName(provider)} · {plain(model)}
     </span>
-    {absent && (
+    {absent?.model && (
       <span className="wrap-anywhere">
-        {absent.model
-          ? m.timeline_instead({
-              model: `${providerName(absent.provider)} · ${plain(absent.model)}`,
-              why: briefly(absent.why),
-            })
-          : m.timeline_none_chosen()}
+        {m.timeline_instead({
+          model: `${providerName(absent.provider)} · ${plain(absent.model)}`,
+          why: briefly(absent.why),
+        })}
       </span>
     )}
     <Time of={entry} />

@@ -73,10 +73,11 @@ WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXIS
         OR EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id WHERE a.id = e.author_id AND a.left_at IS NULL))));
 
 -- name: GetCodingAgent :one
--- With the room it is in, why it cannot work there, if it cannot, and the agent
--- that is there with it, or the UUID that is all zeros.
+-- With the room it is in, why it cannot work there, if it cannot, whether it has the
+-- connectors of its account there, and the agent that is there with it, or the UUID
+-- that is all zeros.
 SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
-    coding_shut(c.id) AS shut,
+    coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
@@ -119,7 +120,9 @@ FROM coding_turns t WHERE t.coding_agent_id = @coding_agent_id
 ON CONFLICT DO NOTHING;
 
 -- name: EndCodingTurn :execrows
+-- asked_by are the members whose words went into it.
 UPDATE coding_turns t SET state = @state, problem = @problem, ended_at = @now::timestamptz,
+    asked_by_user = EXISTS (SELECT FROM members m JOIN persons p ON p.id = m.person_id WHERE m.id = ANY(@asked_by::uuid[]) AND p.kind = 'user'),
     after_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = @conversation_id)
 WHERE t.id = @id AND t.coding_agent_id = @coding_agent_id AND t.state = 'running';
 
@@ -254,3 +257,33 @@ SELECT s.id, s.state, s.body, (s.parent <> '')::boolean AS inner_step, r.body AS
 FROM coding_steps s LEFT JOIN coding_requests r ON r.turn_id = s.turn_id AND s.key = 'asked:' || r.id
 WHERE s.turn_id = @turn_id AND s.kind <> 'thought' AND (@before::bigint = 0 OR s.id < @before)
 ORDER BY s.id DESC LIMIT @most;
+
+-- name: CodingEdits :many
+-- The files that a coding agent and those it sent out changed with their tools, the
+-- first change first: of all files, or of the one named. With each the step that a
+-- page shows for it, which is that of the subagent that did it. A path that is cut
+-- short in the brief is none.
+SELECT s.id, COALESCE(p.id, s.id)::bigint AS shown, s.turn_id, COALESCE(s.ended_at, s.started_at)::timestamptz AS at,
+    (f.value->>'path')::text AS path, COALESCE(f.value->>'kind', '')::text AS kind
+FROM coding_turns t
+JOIN coding_steps s ON s.turn_id = t.id
+LEFT JOIN coding_steps p ON p.turn_id = s.turn_id AND p.key = s.parent AND s.parent <> ''
+CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.brief->'files') = 'array' THEN s.brief->'files' END) WITH ORDINALITY f(value, place)
+WHERE t.coding_agent_id = @id AND s.kind = 'edit' AND s.state = 'done'
+  AND f.value->>'path' <> '' AND f.value->>'path' NOT LIKE '%…'
+  AND (@path::text = '' OR f.value->>'path' = @path)
+ORDER BY s.id, f.place;
+
+-- name: CodingWhereabouts :many
+-- What the last steps of a coding agent's own, not of those it sent out, tell of
+-- where it was, the last first.
+SELECT s.kind, s.state, COALESCE(s.brief->>'command', '')::text AS command, COALESCE(s.brief->>'directory', '')::text AS directory,
+    ARRAY(SELECT f.value->>'path' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.brief->'files') = 'array' THEN s.brief->'files' END) f)::text[] AS paths
+FROM coding_turns t JOIN coding_steps s ON s.turn_id = t.id
+WHERE t.coding_agent_id = @id AND s.parent = '' AND s.kind IN ('command', 'edit') AND s.state IN ('done', 'failed', 'stopped', 'running')
+ORDER BY s.id DESC LIMIT 2000;
+
+-- name: CodingEditsWhole :many
+-- What some steps did to a file, with their diffs.
+SELECT s.id, f.value::jsonb AS file FROM coding_steps s CROSS JOIN LATERAL jsonb_array_elements(s.body->'files') WITH ORDINALITY f(value, place)
+WHERE s.id = ANY(@ids::bigint[]) AND f.value->>'path' = @path::text ORDER BY s.id, f.place;

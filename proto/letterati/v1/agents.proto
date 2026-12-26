@@ -14,7 +14,7 @@ service AgentService {
   // long, with AlreadyExists when another agent is called so, and with
   // FailedPrecondition when the agent has read its letter or is
   // reading it, so a letter that is sent twice makes one agent. A model whose
-  // provider is not connected fails as in ModelService.SetUsage, with a
+  // provider is not connected fails as in ModelService.SetModels, with a
   // ModelProblem.
   rpc WriteFirstLetter(WriteFirstLetterRequest) returns (WriteFirstLetterResponse);
   // WithdrawLetter takes back a letter that no model could be reached for,
@@ -22,21 +22,15 @@ service AgentService {
   // fails with FailedPrecondition when the agent has read its letter or is
   // reading it.
   rpc WithdrawLetter(WithdrawLetterRequest) returns (WithdrawLetterResponse);
-  // SetModel gives an agent a model of its own to talk with, or the default
-  // again. It fails as ModelService.SetUsage does.
-  rpc SetModel(SetModelRequest) returns (SetModelResponse);
   // Change makes an agent another: its name, who it is and what it calls the
-  // user, all as given. It counts from the agent's next wake. It fails with
-  // InvalidArgument and AlreadyExists as WriteFirstLetter does, with
-  // FailedPrecondition when the agent has not woken yet, and with Aborted when it has changed since the
-  // version the page knows.
+  // user, all as given, and its handle. The agent is told, but does not wake, and it
+  // counts from its next wake. All of it is done or nothing. It fails with
+  // InvalidArgument and AlreadyExists as WriteFirstLetter does, and also for a handle
+  // that has something else than lowercase letters, digits and hyphens or more than
+  // 32 of them, or that another agent is called by; with OutOfRange for a handle that
+  // is reserved; with FailedPrecondition when the agent has not woken yet; and with
+  // Aborted when it has changed since the version the page knows.
   rpc Change(ChangeRequest) returns (ChangeResponse);
-  // SetHandle gives an agent a handle, or none when it is empty. The agent is told,
-  // but does not wake. It fails with InvalidArgument when the handle has something
-  // else than lowercase letters, digits and hyphens or more than 32 of them, with
-  // OutOfRange when it is a word that is reserved, with AlreadyExists when another
-  // agent is called so, and with FailedPrecondition when the agent has not woken yet.
-  rpc SetHandle(SetHandleRequest) returns (SetHandleResponse);
   // ListVersions returns all an agent has been, the newest first. The last one
   // is what its first letter brought.
   rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
@@ -55,7 +49,10 @@ service AgentService {
   // Meet has the user meet an agent again that they have parted from. It wakes, and
   // begins from now.
   rpc Meet(MeetRequest) returns (MeetResponse);
-  // SetLanguage makes the agents' instructions follow the page's language.
+  // SetLanguage sets the language of an agent's instructions. It counts from the
+  // agent's next wake. The language of the page is another matter. It fails with
+  // InvalidArgument for a language there are no instructions in, and with
+  // FailedPrecondition when there is no such agent.
   rpc SetLanguage(SetLanguageRequest) returns (SetLanguageResponse);
   // TryAgain wakes the agents that have a problem now. They would try again
   // later on their own, and do so at once when a model is connected or
@@ -79,8 +76,8 @@ message Agent {
   ModelProblem problem = 7;
   // The one it has with the user alone.
   string main_conversation_id = 8;
-  // The model it has of its own to talk with. Without one it has the default.
-  ChatModel model = 9;
+  reserved 9, 17, 18;
+  reserved "model", "backups", "stand_in";
   // How many messages the user has not read in its main conversation.
   int32 unread = 10;
   // The Space it is at work in at the moment, by name, if it is in one.
@@ -96,13 +93,16 @@ message Agent {
   // saying goodbye, and with both the two have parted.
   google.protobuf.Timestamp dormant_since = 15;
   google.protobuf.Timestamp goodbye_at = 16;
-  // The backups of its own. Without them it has those of all agents.
-  Backups backups = 17;
-  // Who answers for its model in the main conversation, if that needs the user.
-  StandIn stand_in = 18;
+  // The models it has of its own to talk with, to search the web with, and for private
+  // chats with others. Without one of these lists it has the default one.
+  ModelList chat = 19;
+  ModelList search = 20;
+  ModelList outside = 21;
   // What the user can call it by in mentions and in the address of its page; empty
   // when they have set none.
-  string handle = 21;
+  string handle = 22;
+  // What its instructions are in: "en" or "zh-Hans". It may speak any other.
+  string language = 23;
 }
 
 message AgentVersion {
@@ -113,11 +113,6 @@ message AgentVersion {
   // The agent wrote it itself, and not the user.
   bool by_self = 5;
   google.protobuf.Timestamp at = 6;
-}
-
-message ChatModel {
-  string provider = 1;
-  string model = 2;
 }
 
 message Letter {
@@ -136,8 +131,9 @@ message WriteFirstLetterRequest {
   string time_zone = 4;
   // A UUID the page makes: the id the agent has from then on.
   string agent_id = 5;
-  // The model it has of its own. Without one it has the default.
-  ChatModel model = 6;
+  // The model it talks with first. Behind it come the others of the default list. Without
+  // one it has that list.
+  ChosenModel model = 6;
   // Whether it gets a container of its own to work in, named after it. Without
   // anybody to make one it gets none. The letter does not wait for it, and one
   // that comes with a letter that is taken back goes with it.
@@ -152,13 +148,6 @@ message WithdrawLetterRequest {
 
 message WithdrawLetterResponse {}
 
-message SetModelRequest {
-  string agent_id = 1;
-  ChatModel model = 2;
-}
-
-message SetModelResponse {}
-
 message ChangeRequest {
   string agent_id = 1;
   string name = 2;
@@ -166,16 +155,11 @@ message ChangeRequest {
   string user_name = 4;
   // The one the page began from.
   int32 version = 5;
+  // Empty for none. Left out, the agent keeps what it has.
+  optional string handle = 6;
 }
 
 message ChangeResponse {}
-
-message SetHandleRequest {
-  string agent_id = 1;
-  string handle = 2;
-}
-
-message SetHandleResponse {}
 
 message PauseRequest {
   string agent_id = 1;
@@ -214,7 +198,9 @@ message ListVersionsResponse {
 }
 
 message SetLanguageRequest {
+  // "en" or "zh-Hans".
   string language = 1;
+  string agent_id = 2;
 }
 
 message SetLanguageResponse {}

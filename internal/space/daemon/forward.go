@@ -97,13 +97,13 @@ func parseForward(s string) (Forward, error) {
 
 // Listing is what is in a directory without an index.html.
 type Listing struct {
-	Entries []Entry `json:"entries"`
+	Entries []Listed `json:"entries"`
 	// More says that some are left out.
 	More bool `json:"more"`
 }
 
-// Entry is one of them.
-type Entry struct {
+// Listed is one of them.
+type Listed struct {
 	Name string `json:"name"`
 	Dir  bool   `json:"dir"`
 }
@@ -340,7 +340,7 @@ func moveForward(w http.ResponseWriter, r *http.Request, to string) {
 
 // listForward is what is in a directory, but for what begins with a dot.
 func listForward(dir *os.File) (Listing, error) {
-	list := Listing{Entries: []Entry{}}
+	list := Listing{Entries: []Listed{}}
 	for {
 		some, err := dir.ReadDir(256)
 		for _, e := range some {
@@ -351,7 +351,7 @@ func listForward(dir *os.File) (Listing, error) {
 				list.More = true
 				break
 			}
-			list.Entries = append(list.Entries, Entry{Name: e.Name(), Dir: e.IsDir()})
+			list.Entries = append(list.Entries, Listed{Name: e.Name(), Dir: e.IsDir()})
 		}
 		if errors.Is(err, io.EOF) || list.More {
 			break
@@ -360,6 +360,6 @@ func listForward(dir *os.File) (Listing, error) {
 			return list, err
 		}
 	}
-	slices.SortFunc(list.Entries, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(list.Entries, func(a, b Listed) int { return strings.Compare(a.Name, b.Name) })
 	return list, nil
 }

@@ -46,8 +46,10 @@ type Agent struct {
 	// Member is the agent in Conversation: its main one, or that OfMember was
 	// asked for.
 	Member, Conversation uuid.UUID
-	// Room says that Conversation is a room.
+	// Room says that Conversation is not its main one, and Private that it is a private
+	// chat with somebody who is not the user.
 	Room        bool
+	Private     bool
 	Name, About string
 	// Handle is what else it can be called by, where the user has set one.
 	Handle string
@@ -55,6 +57,8 @@ type Agent struct {
 	Version int
 	// UserName is what it calls the user; empty when they did not say.
 	UserName string
+	// Language is what its instructions are in, and what is said on its behalf on
+	// messaging platforms. It may speak any other.
 	Language string
 	// Hue is the colour it chose; nil until it does.
 	Hue *int
@@ -69,15 +73,9 @@ type Agent struct {
 	// its way there.
 	Problem *Problem
 
-	// These only List tells. Model is the one it has of its own to talk with; nil
-	// when it has the default. OwnBackups says that it has a list of backups of its
-	// own, which may be empty. StandIn is told while another model answers for its own
-	// that needs the user. Unread is how many messages in Conversation the user has not
-	// read.
-	Model      *llm.Target
-	OwnBackups bool
-	StandIn    *StandIn
-	Unread     int
+	// Unread is how many messages in Conversation the user has not read. Only List
+	// tells it.
+	Unread int
 }
 
 // self is who the agent is, as far as that can be changed.
@@ -99,19 +97,6 @@ type Problem struct {
 	// Told says that the user was told of it where they do not see the page. It
 	// is not told again until the agent could go on.
 	Told bool `json:"told,omitempty"`
-}
-
-// StandIn is a model that answers an agent for the one it should have, which needs
-// the user.
-type StandIn struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	// For is the other one, empty when none is chosen, and Problem why it does not
-	// answer.
-	For     string  `json:"for,omitempty"`
-	Problem Problem `json:"problem"`
-	// Until is when its provider expects it to be well again; zero when it did not say.
-	Until time.Time `json:"until,omitzero"`
 }
 
 // Store reads and makes agents.
@@ -208,7 +193,7 @@ func (s *Store) Write(ctx context.Context, f First) error {
 		if err != nil {
 			return err
 		}
-		return models.SetOwn(ctx, tx, f.Agent, models.Chat, f.Model)
+		return models.PutFirst(ctx, tx, f.Agent, f.Model)
 	})
 	if err != nil {
 		return fmt.Errorf("write a first letter: %w", err)
@@ -349,7 +334,7 @@ func requestID(agent uuid.UUID) string { return "letter:" + agent.String() }
 func (s *Store) List(ctx context.Context) ([]Agent, error) { return list(ctx, s.pool) }
 
 func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
-	rows, err := dbq.New(db).ListAgents(ctx, models.Chat)
+	rows, err := dbq.New(db).ListAgents(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list the agents: %w", err)
 	}
@@ -358,13 +343,7 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 		if out[i], err = fromRow(r.Person, r.Agent, r.Version, r.MemberID, r.Problem); err != nil {
 			return nil, err
 		}
-		out[i].Unread, out[i].OwnBackups = int(r.Unread), r.Agent.OwnBackups
-		if out[i].StandIn, err = ReadStandIn(r.StandIn); err != nil {
-			return nil, err
-		}
-		if r.OwnProvider != nil && r.OwnModel != nil {
-			out[i].Model = &llm.Target{Provider: *r.OwnProvider, Model: *r.OwnModel}
-		}
+		out[i].Unread = int(r.Unread)
 	}
 	return out, nil
 }
@@ -376,7 +355,7 @@ func (s *Store) OfMember(ctx context.Context, member uuid.UUID) (Agent, error) {
 		return Agent{}, fmt.Errorf("read the agent of member %s: %w", member, err)
 	}
 	a, err := fromRow(r.Person, r.Agent, r.Version, member, r.Problem)
-	a.Conversation, a.Room = r.ConversationID, r.ConversationID != a.Conversation
+	a.Conversation, a.Room, a.Private = r.ConversationID, r.ConversationID != a.Conversation, r.Private
 	return a, err
 }
 
@@ -414,33 +393,6 @@ func ReadProblem(raw []byte) (*Problem, error) {
 		return nil, fmt.Errorf("read a problem: %w", err)
 	}
 	return &p, nil
-}
-
-// ReadStandIn is who answers for a model that needs the user, as it is kept with a
-// member; nil when nobody does.
-func ReadStandIn(raw []byte) (*StandIn, error) {
-	if raw == nil {
-		return nil, nil
-	}
-	var in StandIn
-	if err := json.Unmarshal(raw, &in); err != nil {
-		return nil, fmt.Errorf("read who stands in: %w", err)
-	}
-	return &in, nil
-}
-
-// ModelsChanged has the agents that wait after a failure try again now: what kept them
-// from going on may have been the model. Which one answers in place of another is not
-// known any more, until one is asked again.
-func (s *Store) ModelsChanged(ctx context.Context) error {
-	n, err := dbq.New(s.pool).ClearStandIns(ctx)
-	if err != nil {
-		return fmt.Errorf("forget which models stood in: %w", err)
-	}
-	if n > 0 {
-		s.bell.Ring()
-	}
-	return s.TryAgain(ctx)
 }
 
 // Said is something the user says in a conversation.
@@ -485,14 +437,20 @@ func (s *Store) TryAgain(ctx context.Context) error {
 	return nil
 }
 
-// SetLanguage makes the agents' instructions follow the Web UI's language.
-func (s *Store) SetLanguage(ctx context.Context, language string) error {
+// SetLanguage sets the language of an agent's instructions, from its next wake on:
+// one that goes on ends as it began.
+func (s *Store) SetLanguage(ctx context.Context, agent uuid.UUID, language string) error {
 	if !slices.Contains(prompt.Languages, language) {
 		return ErrInvalid
 	}
-	if _, err := dbq.New(s.pool).SetLanguage(ctx, language); err != nil {
-		return fmt.Errorf("set the language: %w", err)
+	n, err := dbq.New(s.pool).SetLanguage(ctx, dbq.SetLanguageParams{PersonID: agent, Language: language})
+	if err != nil {
+		return fmt.Errorf("set the language of agent %s: %w", agent, err)
 	}
+	if n == 0 {
+		return ErrNobody
+	}
+	s.bell.Ring()
 	return nil
 }
 

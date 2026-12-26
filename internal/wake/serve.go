@@ -5,19 +5,21 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
-// serve does something that a model is asked for: with the agent's own, or when that
-// cannot be asked, with the first of the user's backups that can. Everything goes on
-// with each as if the user had chosen it just now, its context too.
+// serve does something that a model is asked for: with the first of the agent's list
+// that can be asked. Everything goes on with each as if the user had chosen it just now,
+// its context too.
 //
 // Within a wake the one that answered last goes on, as long as it can: another one
 // would have to read everything anew, and speaks in another voice in the middle of a
@@ -53,7 +55,7 @@ func (w *wake) serve(do func() error) error {
 		if !ok {
 			return err
 		}
-		if last = e; t.Same(w.main) {
+		if last = e; t.Same(w.first) {
 			w.absent = e
 		}
 		passes = passes || e.Kind.Passes()
@@ -74,7 +76,7 @@ func (w *wake) serve(do func() error) error {
 }
 
 // unservedError is that none of an agent's models did what it was to do. To the user
-// it is what became of the main one, which is what there is to do something about.
+// it is what became of the first one, which is what there is to do something about.
 type unservedError struct {
 	of *llm.Error
 	// Whether any of them may do it in a while, without the user.
@@ -109,16 +111,20 @@ func passes(failed error) bool {
 
 // line reads whom the user lets the agent ask, in the order in which that is done now.
 func (w *wake) line() ([]llm.Target, error) {
-	line, err := w.r.Line(w.ctx, w.agent.ID)
+	line, err := w.r.Line(w.ctx, w.agent.ID, usage(w.agent))
 	if err != nil {
 		return nil, err
 	}
-	if !line[0].Same(w.main) { // the user chose another
-		w.main, w.served, w.absent = line[0], llm.Target{}, nil
+	var first llm.Target
+	if len(line) > 0 {
+		first = line[0]
 	}
-	if w.main.Provider == "" {
-		w.absent, line = &llm.Error{Kind: llm.KindNotConnected}, line[1:]
-	} else if trouble, is := w.r.Outages.Of(w.main); is {
+	if !first.Same(w.first) { // the user chose another
+		w.first, w.served, w.absent = first, llm.Target{}, nil
+	}
+	if first.Provider == "" {
+		w.absent = &llm.Error{Kind: llm.KindNotConnected}
+	} else if trouble, is := w.r.Outages.Of(first); is {
 		w.absent = trouble.Err
 	}
 	if i := slices.IndexFunc(line, w.served.Same); i > 0 {
@@ -146,32 +152,51 @@ func (w *wake) next(line []llm.Target, asked map[string]bool) (t llm.Target, wel
 	return t, false
 }
 
-// insteadOf is the model that the one in use answers for; nil when it is the main one.
+// insteadOf is the first model of the list, where the one in use answers in its place;
+// nil when it is that one itself.
 func (w *wake) insteadOf() *timeline.Absent {
-	if w.model.Same(w.main) || w.absent == nil {
+	if w.model.Same(w.first) || w.absent == nil {
 		return nil
 	}
-	return &timeline.Absent{Provider: w.main.Provider, Model: w.main.Model, Kind: w.absent.Kind}
+	return &timeline.Absent{Provider: w.first.Provider, Model: w.first.Model, Kind: w.absent.Kind}
 }
 
-// tellStandIn keeps for the user that a backup answers here, if the main model needs
-// them. What passes by itself is no news, and is on the timeline.
-func (w *wake) tellStandIn(tx pgx.Tx) error {
-	var raw []byte
-	if w.insteadOf() != nil && w.absent.Kind.NeedsUser() {
-		in := agents.StandIn{
-			Provider: w.model.Provider, Model: w.model.Model, For: w.main.Model,
-			Problem: problem(w.absent),
-		}
-		if trouble, is := w.r.Outages.Of(w.main); is && trouble.Named {
-			in.Until = trouble.Until
-		}
-		var err error
-		if raw, err = json.Marshal(in); err != nil {
-			return err
-		}
+// tellReplaced tells the user in the conversation that another model answers there from
+// this step on, if the first one needs them. It is told once, and not again before the
+// first one has answered there. What passes by itself is no news, and is on the timeline.
+func (w *wake) tellReplaced(tx pgx.Tx, step int64) error {
+	q, instead := dbq.New(tx), w.insteadOf()
+	if instead == nil {
+		return q.SetReplaced(w.ctx, dbq.SetReplacedParams{MemberID: w.agent.Member})
 	}
-	return dbq.New(tx).SetStandIn(w.ctx, dbq.SetStandInParams{MemberID: w.agent.Member, StandIn: raw})
+	if !instead.Kind.NeedsUser() {
+		return nil
+	}
+	raw, err := json.Marshal(instead)
+	if err != nil {
+		return err
+	}
+	if news, err := q.IsReplacedNews(w.ctx, dbq.IsReplacedNewsParams{MemberID: w.agent.Member, Replaced: raw}); err != nil || !news {
+		return err
+	}
+	// Several agents of a room may share a list, and the user needs one word for all. They
+	// may come here at once, and then the second waits until the first is seen. The lock
+	// comes before the member, as everybody who needs both does.
+	if err := q.LockInstallation(w.ctx); err != nil {
+		return err
+	}
+	if err := q.SetReplaced(w.ctx, dbq.SetReplacedParams{MemberID: w.agent.Member, Replaced: raw}); err != nil {
+		return err
+	}
+	if told, err := q.IsReplacedToo(w.ctx, dbq.IsReplacedTooParams{ConversationID: w.agent.Conversation, MemberID: w.agent.Member, Replaced: raw}); err != nil || told {
+		return err
+	}
+	_, _, err = events.Record(w.ctx, tx, events.New{
+		RequestID: "replaced:" + w.agent.ID.String() + ":" + strconv.FormatInt(step, 10), Kind: events.KindReplaced,
+		Conversation: w.agent.Conversation, Author: w.agent.Member, At: w.r.Clock.Now(), TZ: w.zone,
+		Payload: events.Replaced{Provider: w.first.Provider, Model: w.first.Model, Kind: string(instead.Kind), Name: w.absent.Name, By: w.model.Model, ByProvider: w.model.Provider},
+	})
+	return err
 }
 
 func problem(e *llm.Error) agents.Problem {

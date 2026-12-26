@@ -51,15 +51,15 @@ type Options struct {
 	Bell   *bell.Bell
 	Agents *agents.Store
 	Model  Model
-	// Line returns the models an agent talks with, in the order in which they are
-	// asked. There is always a first, whose Provider is empty when none is chosen.
-	Line func(ctx context.Context, agent uuid.UUID) ([]llm.Target, error)
+	// Line returns the models an agent talks with, for models.Chat or models.Outside, in
+	// the order in which they are asked. It is empty when none is chosen.
+	Line func(ctx context.Context, agent uuid.UUID, usage string) ([]llm.Target, error)
 	// Outages are which models are in trouble; nil for a memory of its own.
 	Outages *models.Outages
-	// Searcher returns the model that searches the web for an agent, and whether it
-	// was chosen for that and is not just the one the agent talks with; its Provider is
-	// empty when none can. It is nil when nobody searches.
-	Searcher func(ctx context.Context, agent uuid.UUID) (t llm.Target, chosen bool, err error)
+	// Searchers returns the models that an agent may have search the web, the one that
+	// does it by default first, and whether they were chosen for that: otherwise it is
+	// just the one the agent talks with. It is nil when nobody searches.
+	Searchers func(ctx context.Context, agent uuid.UUID) (list []llm.Target, chosen bool, err error)
 	// Spaces is what the agents work with in their Spaces; nil when there are
 	// none.
 	Spaces *spacetools.Tools
@@ -300,7 +300,7 @@ func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
 			if err := dbq.New(tx).MarkHandled(ctx, row.MemberID); err != nil {
 				return err
 			}
-			return rooms.Rest(ctx, tx, row.MemberID)
+			return rooms.Rest(ctx, tx, row.MemberID, r.Clock.Now())
 		})
 	} else {
 		wait := lastRetry

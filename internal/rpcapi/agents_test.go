@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/rpcapi"
@@ -204,20 +205,20 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	if _, err := c.pool.Exec(ctx, "INSERT INTO providers (id, credential, connected_at) VALUES ('openai', '', now())"); err != nil {
 		t.Fatal(err)
 	}
-	own := &letterativ1.ChatModel{Provider: "openai", Model: "m-1"}
+	own := &letterativ1.ChosenModel{Provider: "openai", Model: "m-1"}
 	first, second := uuid.NewString(), uuid.NewString()
 	names := map[string]string{first: "Ferney", second: "Vera"}
-	write := func(id string, model *letterativ1.ChatModel) error {
+	write := func(id string, model *letterativ1.ChosenModel) error {
 		_, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: cmp.Or(names[id], "ferney"), Text: "Hello."}, Language: "en", Model: model}))
 		return err
 	}
 	if err := write("nobody", nil); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("without an id: %v", err)
 	}
-	if err := write(second, &letterativ1.ChatModel{Provider: "gemini", Model: "m"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if err := write(second, &letterativ1.ChosenModel{Provider: "gemini", Model: "m"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("with a model that is not connected: %v", err)
 	}
-	for id, model := range map[string]*letterativ1.ChatModel{first: nil, second: own} {
+	for id, model := range map[string]*letterativ1.ChosenModel{first: nil, second: own} {
 		if err := write(id, model); err != nil {
 			t.Fatal(err)
 		}
@@ -241,10 +242,15 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 		t.Fatalf("never: %s, %v", what, watched.Err())
 	}
 	see("a model of its own", func(a, b *letterativ1.Agent) bool {
-		return a.GetModel() == nil && b.GetModel().GetProvider() == "openai" && b.GetModel().GetModel() == "m-1"
+		return a.Chat == nil && len(b.GetChat().GetModels()) == 1 && proto.Equal(b.GetChat().GetModels()[0], own)
 	})
-	set := func(id string, model *letterativ1.ChatModel) connect.Code {
-		_, err := people.SetModel(ctx, connect.NewRequest(&letterativ1.SetModelRequest{AgentId: id, Model: model}))
+	models := letterativ1connect.NewModelServiceClient(h, c.URL+rpcapi.Prefix)
+	set := func(id string, model *letterativ1.ChosenModel) connect.Code {
+		req := &letterativ1.SetModelsRequest{AgentId: &id, Usage: "chat"}
+		if model != nil {
+			req.List = &letterativ1.ModelList{Models: []*letterativ1.ChosenModel{model}}
+		}
+		_, err := models.SetModels(ctx, connect.NewRequest(req))
 		if err == nil {
 			return 0
 		}
@@ -253,17 +259,35 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	if a, b := set(first, own), set(second, nil); a != 0 || b != 0 {
 		t.Fatal(a, b)
 	}
-	see("the other way round", func(a, b *letterativ1.Agent) bool { return a.GetModel() != nil && b.GetModel() == nil })
+	see("the other way round", func(a, b *letterativ1.Agent) bool { return a.Chat != nil && b.Chat == nil })
 	if code := set(uuid.NewString(), own); code != connect.CodeInvalidArgument {
 		t.Errorf("a model for nobody: %v", code)
 	}
-	if code := set(first, &letterativ1.ChatModel{Provider: "gemini", Model: "m"}); code != connect.CodeFailedPrecondition {
+	speak := func(id, language string) connect.Code {
+		_, err := people.SetLanguage(ctx, connect.NewRequest(&letterativ1.SetLanguageRequest{AgentId: id, Language: language}))
+		if err == nil {
+			return 0
+		}
+		return connect.CodeOf(err)
+	}
+	if code := speak(first, "zh-Hans"); code != 0 {
+		t.Fatal(code)
+	}
+	see("a language of its own", func(a, b *letterativ1.Agent) bool { return a.GetLanguage() == "zh-Hans" && b.GetLanguage() == "en" })
+	if a, b, c := speak(first, "xx"), speak("", "en"), speak(uuid.NewString(), "en"); a != connect.CodeInvalidArgument || b != connect.CodeInvalidArgument || c != connect.CodeFailedPrecondition {
+		t.Errorf("an unknown language %v, all agents %v, nobody %v", a, b, c)
+	}
+	if code := set(first, &letterativ1.ChosenModel{Provider: "gemini", Model: "m"}); code != connect.CodeFailedPrecondition {
 		t.Errorf("a model that is not connected: %v", code)
 	}
-	if _, err := letterativ1connect.NewModelServiceClient(h, c.URL+rpcapi.Prefix).Disconnect(ctx, connect.NewRequest(&letterativ1.DisconnectRequest{Provider: "openai"})); err != nil {
+	if _, err := models.Disconnect(ctx, connect.NewRequest(&letterativ1.DisconnectRequest{Provider: "openai"})); err != nil {
 		t.Fatal(err)
 	}
-	see("the default again", func(a, _ *letterativ1.Agent) bool { return a.GetModel() == nil })
+	see("its own as it was, though not connected", func(a, _ *letterativ1.Agent) bool { return a.Chat != nil })
+	if code := set(first, nil); code != 0 {
+		t.Fatal(code)
+	}
+	see("the default again", func(a, _ *letterativ1.Agent) bool { return a.Chat == nil })
 
 	var event int64
 	var room string
@@ -313,7 +337,7 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 		t.Errorf("another's name: %v", code)
 	}
 	handle := func(id, handle string) connect.Code {
-		_, err := people.SetHandle(ctx, connect.NewRequest(&letterativ1.SetHandleRequest{AgentId: id, Handle: handle}))
+		_, err := people.Change(ctx, connect.NewRequest(&letterativ1.ChangeRequest{AgentId: id, Name: "Voltaire", About: "Dry wit.", UserName: "Wren", Version: 2, Handle: &handle}))
 		if err == nil {
 			return 0
 		}

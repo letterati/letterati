@@ -21,22 +21,22 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/events` | What happens, once each, and its delivery to an agent |
 | `internal/files` | The files of messages: takes them in and gives them out as streams, kept in an object storage with a row for each in the database, and makes the smaller copies of pictures |
 | `internal/forward` | The port forwards: links, each a subdomain of its own, by which the user opens what an agent has in a Space; their sign-in, and cutting off what may not go on |
-| `internal/im` | The agents' accounts on messaging platforms, pairing with the user, and what is said there and sent there, with no platform's name in it; `telegram` and `lark` are the adapters, which ask over `wire`, and `imtest`, `telegramtest` and `larktest` are platforms for tests |
+| `internal/im` | The agents' accounts on messaging platforms, pairing with the user, who else writes to them, and what is said there and sent there, with no platform's name in it; `telegram` and `lark` are the adapters, which ask over `wire`, and `imtest`, `telegramtest` and `larktest` are platforms for tests |
 | `internal/keeper` | The keeper, a process of its own that alone has Docker and makes the containers that are Spaces, and the core's client for it |
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
-| `internal/memory` | What an agent keeps for itself, a list and documents, and the search of what was said |
-| `internal/models` | Which providers are connected, and which model serves which use, by default and for an agent |
-| `internal/presence` | Whether the user is at a page, as the pages report it, and which page makes a sound; kept in memory |
+| `internal/memory` | What an agent keeps for itself, a list and documents, what it keeps about each person it has a private chat with, and the search of what was said |
+| `internal/models` | Which providers are connected, and which models serve which use, in their order, by default and for an agent |
+| `internal/presence` | Whether the user is at a page, as the pages report it, which conversation is open there, and which page makes a sound; kept in memory |
 | `internal/prompt` | Every word the core says to a model, in each language, in `text/`; `help` has what the command `letterati` says by itself on a machine |
 | `internal/reminders` | What agents want to be woken for, and when, and the daily one that each has from the start |
-| `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room |
+| `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room; the private chats of agents with people other than the user, who of them may, and how often they wake one |
 | `internal/rpcapi` | The Web UI's Connect API; the only package that knows its generated types |
 | `internal/server` | HTTP: the API, a health check, the Web UI's files and their security policy |
 | `internal/skills` | The ways of doing things that an agent wrote down in `~/skills/` of its main Space: takes them in as versions, puts them back on another machine, and says what was not taken |
 | `internal/space` | The Spaces: machines, containers and machines of Kibotos Cloud in which agents run programs, the connection to each, and which agent has which |
 | `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space, and `kibotostest` is a Kibotos Cloud for tests, whose machines are containers |
 | `internal/spacetools` | What an agent works with in its Spaces, the watch over its commands, and the log of what was done there |
-| `internal/speech` | Turns what the user says aloud into words, with the service they chose, and keeps nothing of it |
+| `internal/speech` | Turns what the user says aloud into words, with the first of the models they chose that can, and keeps nothing of it |
 | `internal/testdocker` | A keeper on the real Docker for each test |
 | `internal/testpg` | A Postgres database of its own for each test |
 | `internal/tests3` | A bucket of its own on an object storage for each test |
@@ -67,20 +67,21 @@ mise run ci         # everything, before asking for a merge
 
 `generate-check` compares generated code with git, so stage or commit what you generated before `mise run ci`.
 
-While working, run the tests of what you change. A pull request runs the checks, the Go tests and the browser tests up to the chat; the images and the deployment only when it touches them. Everything runs on `main` and before a release.
+While working, run the tests of what you change and leave the others to the CI. A pull request runs the checks, the Go tests without the race detector and the browser tests up to the chat; the images and the deployment only when it touches them. Everything runs on `main` and before a release.
 
-A browser test takes seconds and waits for all before it. Write one for the way through a feature, and test its cases and faults in Go or Vitest.
+A test has to be worth writing, running and changing. Write one for what, once broken, loses something or does it twice, lets somebody reach what is not theirs, spends money or fails in silence, and for the formats of others' protocols. Do not write one for wording, layout or phones, for what another test finds already, or for a killed core where nothing is delivered in a new way. A feature has at most one browser test, for the way through it.
 
 ## Go
 
 - Time comes from `clock.Clock`, never from `time.Now`; the linter checks. Network timeouts are the exception.
 - Tests run against a real Postgres, a real object storage, a real machine over SSH and the real Docker, and fail without them. `go test -short` skips them on purpose.
-- A migration that has been released is never edited: add the next number. Until the first release the baseline may change.
+- A migration that has been released is never edited: add the next number. Until the first release the baseline may change. It only goes up: nothing takes a database back, so write no `Down`.
 - Secrets that belong to the product are entered in the Web UI and sealed by `internal/vault`. Never log one, print one or put one in the config.
 - Every call but `Login` needs a session: `internal/rpcapi/guard.go` stands before all services. Return a `*connect.Error` for what the page can act on; any other error is logged and only its id is sent.
 - A file goes through as a stream and is never held in memory as a whole, and none is moved within a transaction. An agent gets one through `files.Store.For`, which knows whether it is in a conversation the file was sent in. Its name and what is in it are never logged.
 - What a model reads is written in `internal/prompt/text/`, in every language at once, and never in Go code. It may only promise an agent what it can really do.
 - No two agents are called the same, by name or by handle. Whoever writes either asks `taken` in `internal/agents`, with the installation locked. Some from before that rule may still share a name, so nothing may rely on it.
+- What an agent may reach in a private chat with somebody other than the user is a list of its own, in `internal/wake`, and what is not on it is refused when it is called, too. A new tool, or a new part of what an agent is told, is not there unless it was put there on purpose.
 - Everything an agent does is written down before it counts, in transactions that never wait for a model, so that a core killed at any moment goes on where it was and does nothing twice.
 
 ## Spaces
@@ -92,11 +93,12 @@ A browser test takes seconds and waits for all before it. Write one for the way 
 - A new subcommand of `letterati` is a row in `subcommands` and its words in `internal/prompt/help/text/`; what the core does for it is a `command.Handler`. Who calls is said by a handle or a name, which any program there can say of any agent: it tells agents apart and does not shut them off from each other, so whatever a handler gives one agent of a Space, the others there can get as well.
 - What `letterati event` is told is a file in `~/.letterati/events` until the core has written it down, or refuses it, and only then is it removed. Its id lets it count once, however often it comes.
 - The daemon is not trusted: agents have the run of its machine. Bound and clean what it says, and send it no secret of the core's. A coding agent's credential is made to be there, and gives no more than its one room.
-- What is the user's own there, such as a coding agent, goes through `space.Manager.ForUser`. It is in no agent's log and in no Space that an agent has to itself. The one exception is a coding agent that an agent brought into its own Space: the worker reaches it through `ForCoding`, which asks on every call whether it may still work there. That is decided in one place, the function `coding_shut` in the database, and no call of the pages gets there.
+- What is the user's own there, such as a coding agent, goes through `space.Manager.ForUser`. It is in no agent's log and in no Space that an agent has to itself. The one exception is a coding agent that an agent brought into its own Space: the worker reaches it through `ForCoding`, which asks on every call whether it may still work there. That is decided in one place, the function `coding_shut` in the database. Of the calls of the pages only those of `WorkplaceService` get there, on the same way and `Quietly`: they read the directory the coding agent works in, the same place in the other worktrees of its repository and what it edited itself, and nothing else on that machine. Such a call names the room, never a Space.
 - The core has no way to Docker, which would be one to all of the host. It asks the keeper, by a Space's id and nothing else: what a container is made of, the keeper alone decides, and it touches only what has its labels. Add no parameter there that says more.
 - A container follows from its row: whoever is killed, the next round begins from there. The keeper deletes nothing it was not told to, and what is still to be deleted has a row in `leaving_containers`.
 - A machine of Kibotos Cloud costs money while it runs. It is stopped once `needed` finds no reason for it, and whatever does something there goes through `use`, which starts it. What only looks, such as a page, does so with `Quietly`. A new reason to run goes into the query `IsSpaceNeeded`.
 - Only a machine whose labels name this Space is ever touched there, and one that was there and is not found is never made again without the user: to the key of another organisation it looks the same.
+- Looking at somebody's repository runs no program that its settings name and writes nothing into it: `daemon/git.go` compares in a repository of its own beside it. Git is only ever called through that.
 - No call to a machine is made within a transaction. The work comes first and its result after it; a core killed in between tells the agent what is known, and never does the work again on its own.
 - A command that goes on in the background has a row in `background_commands` until the agent has been told how it ended. Whoever deletes the row tells it, in the same transaction.
 - Never log a private key, a command, its output or a file's contents, nor anything a coding agent or a program says, such as the text of an event.
@@ -113,7 +115,9 @@ A browser test takes seconds and waits for all before it. Write one for the way 
 - What the core has to tell goes through one stream, `SystemService.Watch`. Over plain HTTP a browser opens six connections to one address for all its tabs together, and a second stream for each page soon leaves none to send anything with.
 - What an agent has in a Space is served at a subdomain of another domain (`internal/forward`), and never at Letterati's own address: its scripts could do there all that the user can. Letterati's session never goes there, and the link's own sign-in never to the Space. Whatever ends a link, a sign-in or its being public has to call `forward.Service.Recheck` or ring the bell of the Spaces, or what is open stays open for up to 15 seconds. Neither a path nor a file's name is logged. Outsiders learn nothing of the Space, the port or the path.
 - What somebody sent is served at `/files/`, and nothing of it but a few kinds of pictures is ever shown there as what it is (`internal/rpcapi/files.go`): a page among it would otherwise run as one of Letterati's.
-- Whether the user is at a page is told by `web/src/lib/presence.ts` alone, and only what they do with their hands counts. A page that does something by itself must not pass for them: what agents say would no longer reach the messaging platform.
+- A web page that a coding agent made runs only when the user asks for it, and only in `/run` (`internal/server/run.go`): a document without an origin that is given the page by a message. Put nothing of a stranger's into a frame in any other way.
+- Whether the user is at a page is told by `web/src/lib/presence.ts` alone, and only what they do with their hands counts. A page that does something by itself must not pass for them: what agents say would no longer reach the messaging platform. Nor does a page of the administration, where nobody sees what they say. What is on the screen counts as read only while the user is at the page and its window has the focus (`web/src/read.tsx`).
+- Code gets its colours in a worker (`web/src/lib/highlight.worker.ts`), since to begin with a language takes up to half a second. A new language is one line in `web/src/lib/highlight.ts`. The worker has a policy of its own, from the header of its file: it may load scripts of the core and reach nothing else.
 - The core serves the pages under a strict policy (`internal/server`): no inline scripts, nothing from other origins. `mise run dev` does not apply it; the browser tests do.
 - The design system is source in `web/packages`, and a change to it shows in the dev server at once. The fonts are files, not source: Latin in `web/vendor`, Simplified Chinese in `web/packages/fonts-sc`, 13 MB that every new version adds to the history again.
 - New dependencies wait two weeks after their release (`minimumReleaseAge`).

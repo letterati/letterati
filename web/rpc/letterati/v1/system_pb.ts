@@ -19,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/system.proto.
  */
 export const file_letterati_v1_system: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiPQoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQESDwoHcGFnZV9pZBgCIAEoCUIICgZfYWZ0ZXIipgIKDVdhdGNoUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoCRIuCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIjCgZhZ2VudHMYAyADKAsyEy5sZXR0ZXJhdGkudjEuQWdlbnQSIwoGZXZlbnRzGAQgAygLMhMubGV0dGVyYXRpLnYxLkV2ZW50EhIKCmxhc3RfZXZlbnQYBSABKAMSDgoGc3BhY2VzGAYgASgDEiEKBXJvb21zGAcgAygLMhIubGV0dGVyYXRpLnYxLlJvb20SEQoJbWlncmF0aW9uGAggASgDEgoKAmltGAkgASgDEg0KBXNvdW5kGAogASgIEhUKDW1heF9maWxlX3NpemUYCyABKAMiiAEKEVJlcG9ydFBhZ2VSZXF1ZXN0Eg8KB3BhZ2VfaWQYASABKAkSDgoGbnVtYmVyGAIgASgDEg8KB3Zpc2libGUYAyABKAgSDAoEdXNlcxgEIAEoAxIPCgdpZGxlX21zGAUgASgDEhIKCnJlYWRpbmdfaWQYBiABKAkSDgoGc291bmRzGAcgASgIIhQKElJlcG9ydFBhZ2VSZXNwb25zZTKkAQoNU3lzdGVtU2VydmljZRJCCgVXYXRjaBIaLmxldHRlcmF0aS52MS5XYXRjaFJlcXVlc3QaGy5sZXR0ZXJhdGkudjEuV2F0Y2hSZXNwb25zZTABEk8KClJlcG9ydFBhZ2USHy5sZXR0ZXJhdGkudjEuUmVwb3J0UGFnZVJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuUmVwb3J0UGFnZVJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtTeXN0ZW1Qcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_rooms]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiPQoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQESDwoHcGFnZV9pZBgCIAEoCUIICgZfYWZ0ZXIi4AIKDVdhdGNoUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoCRIuCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIjCgZhZ2VudHMYAyADKAsyEy5sZXR0ZXJhdGkudjEuQWdlbnQSIwoGZXZlbnRzGAQgAygLMhMubGV0dGVyYXRpLnYxLkV2ZW50EhIKCmxhc3RfZXZlbnQYBSABKAMSDgoGc3BhY2VzGAYgASgDEiEKBXJvb21zGAcgAygLMhIubGV0dGVyYXRpLnYxLlJvb20SEQoJbWlncmF0aW9uGAggASgDEgoKAmltGAkgASgDEhUKDW1lc3NhZ2Vfc291bmQYCiABKAgSFQoNbWF4X2ZpbGVfc2l6ZRgLIAEoAxIwCg1jb2Rpbmdfc291bmRzGAwgAygLMhkubGV0dGVyYXRpLnYxLkNvZGluZ1NvdW5kIi0KC0NvZGluZ1NvdW5kEgoKAmlkGAEgASgJEhIKCm5lZWRzX3VzZXIYAiABKAgiuQEKEVJlcG9ydFBhZ2VSZXF1ZXN0Eg8KB3BhZ2VfaWQYASABKAkSDgoGbnVtYmVyGAIgASgDEg8KB3Zpc2libGUYAyABKAgSDAoEdXNlcxgEIAEoAxIPCgdpZGxlX21zGAUgASgDEg8KB2ZvY3VzZWQYBiABKAgSFgoObWVzc2FnZV9zb3VuZHMYByABKAgSDwoHb3Blbl9pZBgIIAEoCRIZChFpbl9hZG1pbmlzdHJhdGlvbhgJIAEoCCIUChJSZXBvcnRQYWdlUmVzcG9uc2UiNgoXQ2xhaW1Db2RpbmdTb3VuZFJlcXVlc3QSCgoCaWQYASABKAkSDwoHaWRsZV9tcxgCIAEoAyIrChhDbGFpbUNvZGluZ1NvdW5kUmVzcG9uc2USDwoHZ3JhbnRlZBgBIAEoCDKHAgoNU3lzdGVtU2VydmljZRJCCgVXYXRjaBIaLmxldHRlcmF0aS52MS5XYXRjaFJlcXVlc3QaGy5sZXR0ZXJhdGkudjEuV2F0Y2hSZXNwb25zZTABEk8KClJlcG9ydFBhZ2USHy5sZXR0ZXJhdGkudjEuUmVwb3J0UGFnZVJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuUmVwb3J0UGFnZVJlc3BvbnNlEmEKEENsYWltQ29kaW5nU291bmQSJS5sZXR0ZXJhdGkudjEuQ2xhaW1Db2RpbmdTb3VuZFJlcXVlc3QaJi5sZXR0ZXJhdGkudjEuQ2xhaW1Db2RpbmdTb3VuZFJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtTeXN0ZW1Qcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_rooms]);
 
 /**
  * @generated from message letterati.v1.WatchRequest
@@ -116,11 +116,11 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
   im: bigint;
 
   /**
-   * This page is to make a sound now, and no other.
+   * This page is to make the sound of a new message now, and no other.
    *
-   * @generated from field: bool sound = 10;
+   * @generated from field: bool message_sound = 10;
    */
-  sound: boolean;
+  messageSound: boolean;
 
   /**
    * The size of the biggest file that can be sent, in bytes.
@@ -128,6 +128,13 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
    * @generated from field: int64 max_file_size = 11;
    */
   maxFileSize: bigint;
+
+  /**
+   * The sounds there are to make for coding agents since the last answer.
+   *
+   * @generated from field: repeated letterati.v1.CodingSound coding_sounds = 12;
+   */
+  codingSounds: CodingSound[];
 };
 
 /**
@@ -136,6 +143,35 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
  */
 export const WatchResponseSchema: GenMessage<WatchResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_system, 1);
+
+/**
+ * CodingSound says that something the user waits for from a coding agent came about.
+ *
+ * @generated from message letterati.v1.CodingSound
+ */
+export type CodingSound = Message<"letterati.v1.CodingSound"> & {
+  /**
+   * What to give to ClaimCodingSound.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Whether it needs the user, because it failed or asks for approval; otherwise it
+   * is done.
+   *
+   * @generated from field: bool needs_user = 2;
+   */
+  needsUser: boolean;
+};
+
+/**
+ * Describes the message letterati.v1.CodingSound.
+ * Use `create(CodingSoundSchema)` to create a new message.
+ */
+export const CodingSoundSchema: GenMessage<CodingSound> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_system, 2);
 
 /**
  * @generated from message letterati.v1.ReportPageRequest
@@ -179,19 +215,33 @@ export type ReportPageRequest = Message<"letterati.v1.ReportPageRequest"> & {
   idleMs: bigint;
 
   /**
-   * The conversation the user has the end of before them, in the window that has
-   * the focus; empty when there is none.
+   * Whether the window the page is in has the focus.
    *
-   * @generated from field: string reading_id = 6;
+   * @generated from field: bool focused = 6;
    */
-  readingId: string;
+  focused: boolean;
 
   /**
-   * Whether the page may make a sound, and the browser lets it.
+   * Whether the page may make the sound of a new message, and the browser lets it.
    *
-   * @generated from field: bool sounds = 7;
+   * @generated from field: bool message_sounds = 7;
    */
-  sounds: boolean;
+  messageSounds: boolean;
+
+  /**
+   * The private chat the page shows, wherever in it; empty when it shows none.
+   *
+   * @generated from field: string open_id = 8;
+   */
+  openId: string;
+
+  /**
+   * Whether the page is one of the administration. Whoever is there sees nothing of
+   * what agents say, and counts as being at no page.
+   *
+   * @generated from field: bool in_administration = 9;
+   */
+  inAdministration: boolean;
 };
 
 /**
@@ -199,7 +249,7 @@ export type ReportPageRequest = Message<"letterati.v1.ReportPageRequest"> & {
  * Use `create(ReportPageRequestSchema)` to create a new message.
  */
 export const ReportPageRequestSchema: GenMessage<ReportPageRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_system, 2);
+  messageDesc(file_letterati_v1_system, 3);
 
 /**
  * @generated from message letterati.v1.ReportPageResponse
@@ -212,7 +262,48 @@ export type ReportPageResponse = Message<"letterati.v1.ReportPageResponse"> & {
  * Use `create(ReportPageResponseSchema)` to create a new message.
  */
 export const ReportPageResponseSchema: GenMessage<ReportPageResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_system, 3);
+  messageDesc(file_letterati_v1_system, 4);
+
+/**
+ * @generated from message letterati.v1.ClaimCodingSoundRequest
+ */
+export type ClaimCodingSoundRequest = Message<"letterati.v1.ClaimCodingSoundRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * As in ReportPageRequest.
+   *
+   * @generated from field: int64 idle_ms = 2;
+   */
+  idleMs: bigint;
+};
+
+/**
+ * Describes the message letterati.v1.ClaimCodingSoundRequest.
+ * Use `create(ClaimCodingSoundRequestSchema)` to create a new message.
+ */
+export const ClaimCodingSoundRequestSchema: GenMessage<ClaimCodingSoundRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_system, 5);
+
+/**
+ * @generated from message letterati.v1.ClaimCodingSoundResponse
+ */
+export type ClaimCodingSoundResponse = Message<"letterati.v1.ClaimCodingSoundResponse"> & {
+  /**
+   * @generated from field: bool granted = 1;
+   */
+  granted: boolean;
+};
+
+/**
+ * Describes the message letterati.v1.ClaimCodingSoundResponse.
+ * Use `create(ClaimCodingSoundResponseSchema)` to create a new message.
+ */
+export const ClaimCodingSoundResponseSchema: GenMessage<ClaimCodingSoundResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_system, 6);
 
 /**
  * SystemService reports on the running core.
@@ -244,6 +335,19 @@ export const SystemService: GenService<{
     methodKind: "unary";
     input: typeof ReportPageRequestSchema;
     output: typeof ReportPageResponseSchema;
+  },
+  /**
+   * ClaimCodingSound asks whether this page is to make a sound that
+   * WatchResponse.coding_sounds told of. Every page that may and can make one asks
+   * at once, and of those that did, only the one the user did something at last is
+   * told to. The answer takes about half a second for that.
+   *
+   * @generated from rpc letterati.v1.SystemService.ClaimCodingSound
+   */
+  claimCodingSound: {
+    methodKind: "unary";
+    input: typeof ClaimCodingSoundRequestSchema;
+    output: typeof ClaimCodingSoundResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_letterati_v1_system, 0);

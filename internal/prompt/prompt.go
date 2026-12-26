@@ -121,7 +121,7 @@ func indent(s string) string {
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for _, l := range Languages {
-		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(written, "text/"+l+".tmpl"))
+		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(written, "text/"+l+".tmpl", "text/private."+l+".tmpl"))
 	}
 	return out
 }()
@@ -139,14 +139,23 @@ type Voice struct {
 	// Where a text needs other words there, they are the one with "room/"
 	// before its name.
 	InRoom bool
+	// Private is the private chat this is about; nil for all else. It is a room with
+	// words of its own, which have "private/" before their name. Whatever has none
+	// there is worded as in a room.
+	Private *rooms.PrivateChat
+	// Outside says that somebody who is not the user ever wrote to the agent, which
+	// it is told of in its main conversation.
+	Outside bool
 	// Others are the other agents that are awake, and Rooms says that there
 	// are any, or that the agent is in some room.
 	Others []rooms.Person
 	Rooms  bool
 	// Spaces are those the agent has.
 	Spaces []spacetools.Place
-	// Search says that the agent can search the web.
-	Search bool
+	// Search says that the agent can search the web, and Searchers are the models that
+	// may do it, the one that does by default first, where it can choose one.
+	Search    bool
+	Searchers []string
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one into a room it opens.
 	Beside string
@@ -212,6 +221,7 @@ type words struct {
 	Reminder                    reminders.Result
 	Found                       Found
 	Files                       []events.File
+	Quote                       *events.Quote
 	Sent                        []Sent
 	Lines                       []SentLine
 	// Due is a reminder that has come, Zone where the user was then, and There
@@ -224,6 +234,8 @@ type words struct {
 	Met         events.Met
 	// Via is where the user wrote a message, if not on the web.
 	Via *events.Via
+	// Origin is where a forwarded message was first.
+	Origin *events.Origin
 	// IM is what became of the agent's messaging accounts, Platforms are those it
 	// has one on, and Route is where something goes that it said.
 	IM        events.IM
@@ -238,6 +250,11 @@ type words struct {
 	Link    Links
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
+	// Access is what the user decided on who may talk with it in private. Most is how
+	// often somebody can wake it there, and Present says that the user has the private chat open.
+	Access  events.Access
+	Most    int
+	Present bool
 	// Skills are those the agent has, and News is what has changed of them.
 	Skills []skills.Skill
 	News   skills.News
@@ -246,6 +263,12 @@ type words struct {
 // Of speaks of one among the reminders.
 func (w words) Of(r reminders.Reminder) words {
 	w.Reminder.One = r
+	return w
+}
+
+// From speaks of where a forwarded message was first.
+func (w words) From(o *events.Origin) words {
+	w.Origin = o
 	return w
 }
 
@@ -323,6 +346,23 @@ func (v Voice) Sent(r im.Route, files []events.File) string {
 	return v.write("said_where", words{Route: r, Files: files})
 }
 
+// Whispered tells the agent in a private chat that only the user sees what it said, and
+// whether they have the chat open to do so.
+func (v Voice) Whispered(present bool) string {
+	return v.write("whispered", words{Present: present})
+}
+
+// Watched tells the agent in a private chat whether the user has it open.
+func (v Voice) Watched(present bool) string {
+	return v.write("watched", words{Present: present})
+}
+
+// LastWake tells the agent in a private chat that what the external person says does not come to
+// it before next, since that has woken it as often as it may.
+func (v Voice) LastWake(most int, next time.Time, tz string) string {
+	return v.write("private_last", words{Most: most, When: v.Time(next, tz)})
+}
+
 // Skills lists what the agent has written down for itself, by name; empty without any.
 func (v Voice) Skills(all []skills.Skill) string {
 	if len(all) == 0 {
@@ -351,7 +391,9 @@ func (v Voice) write(name string, w words) string {
 	if t == nil {
 		t = texts[Languages[0]]
 	}
-	if v.InRoom && t.Lookup("room/"+name) != nil {
+	if v.Private != nil && t.Lookup("private/"+name) != nil {
+		name = "private/" + name
+	} else if v.InRoom && t.Lookup("room/"+name) != nil {
 		name = "room/" + name
 	}
 	w.Voice = v
@@ -548,6 +590,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("forward", w)}, nil
 	}
+	if e.Kind == events.KindAccess {
+		if err := e.Decode(&w.Access); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("access", w)}, nil
+	}
 	if e.Kind == events.KindGoodbye {
 		return llm.Message{Role: llm.RoleUser, Text: v.write("goodbye", w)}, nil
 	}
@@ -563,9 +611,9 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err != nil {
 			return llm.Message{}, err
 		}
-		w.Line, w.To, w.Files = line, rooms.Short(e.Conversation), line.Files
+		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
 		name := "happened"
-		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn {
+		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge {
 			name = e.Kind
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(w.Files)}, nil
@@ -582,7 +630,10 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&m); err != nil {
 			return llm.Message{}, err
 		}
-		w.Text, w.Files, w.Via = m.Text, m.Files, m.Via
+		w.Text, w.Files, w.Quote, w.Via, w.Origin = m.Text, m.Files, m.Quote, m.Via, m.ForwardedFrom
+		if w.Origin != nil {
+			w.Text = rooms.Quote(w.Text) // somebody else wrote it
+		}
 	case events.KindNap:
 		var n events.Nap
 		if err := e.Decode(&n); err != nil {
@@ -609,13 +660,16 @@ const MaxQuestion = 2_000
 
 // Found is what came of a search on the web: a text with the pages it is from, or
 // the problem with which nothing came of it. That is an llm.ErrorKind, "none"
-// without a model that searches, "late" or "empty".
+// without a model that searches, "unknown_model" when the agent named one that is not
+// there for it, "late" or "empty".
 type Found struct {
 	Text    string
 	Cut     bool
 	Sources []llm.Source
 
 	Problem, Model, Detail string
+	// Others are the other models that the agent could have search.
+	Others []string
 	// Minutes is how long there was.
 	Minutes int
 }

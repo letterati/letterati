@@ -32,21 +32,25 @@ const (
 
 var errStalled = errors.New("nothing of the file moved any more")
 
-// fetch takes in the files of a message, unless nobody wants it: somebody else
-// wrote it, or it was heard before.
+// fetch takes in the files of a message, unless nobody wants it: nobody is paired, or
+// it was heard before. Of somebody who is not the user nothing is fetched unless they may
+// talk with the agent.
 func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, m Incoming) (out taken, wanted bool, err error) {
 	q := dbq.New(s.Pool)
 	now, err := q.IMAccount(ctx, r.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, false, errGone
 	}
-	if err != nil || now.PeerID == nil || *now.PeerID != m.From.ID {
+	if err != nil || now.PeerID == nil {
 		return out, false, err
 	}
 	if heard, err := q.HeardOnIM(ctx, keyOf(r, m.ID)); err != nil || heard {
 		return out, false, err
 	}
 	out.Incoming = m
+	if *now.PeerID != m.From.ID {
+		return s.fetchExternal(ctx, log, q, r, out)
+	}
 	if a, err := q.AgentOnIM(ctx, r.AgentID); err != nil {
 		return out, false, err
 	} else if a.GoodbyeAt != nil && len(m.Files) > 0 {
@@ -70,25 +74,26 @@ func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, 
 		out.files = append(out.files, id)
 	}
 	if len(m.Files) == 1 && m.Files[0].Voice && len(out.files) == 1 {
-		return s.listen(ctx, q, r, out)
+		home, err := q.MainConversation(ctx, r.AgentID)
+		if err != nil {
+			return out, false, err
+		}
+		return s.listen(ctx, out, home)
 	}
 	return out, true, nil
 }
 
-// listen has a voice message turned into words, which are what the user said. When
-// that does not work the message is still one, and says why it has no words.
-func (s *Service) listen(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m taken) (taken, bool, error) {
+// listen has a voice message turned into words, which are what was said. When that does
+// not work the message is still one, and says why it has no words. The names that may
+// come up are those of the conversation it is for.
+func (s *Service) listen(ctx context.Context, m taken, conversation uuid.UUID) (taken, bool, error) {
 	file, err := s.Files.Get(ctx, m.files[0])
-	if err != nil {
-		return m, false, err
-	}
-	home, err := q.MainConversation(ctx, r.AgentID)
 	if err != nil {
 		return m, false, err
 	}
 	words, became, err := s.Speech.Message(ctx, speech.Recording{Size: file.Size, Open: func(ctx context.Context) (io.ReadCloser, error) {
 		return s.Files.Open(ctx, file.ID)
-	}}, home)
+	}}, conversation)
 	if err != nil {
 		return m, false, err
 	}
