@@ -636,7 +636,7 @@ You wrote this yourself. It is the list as it was when this context began. You c
 
 {{define "stopped"}}[{{.When}}: {{template "user" .}} stopped you. What you were doing here ended where it was, and does not go on by itself. What {{template "user" .}} said before that and you see only now still holds.{{if .Spaces}} A command you were waiting for was ended too; those in the background go on.{{end}}]{{end}}
 {{define "happened"}}[{{.When}}: {{template "change" .Line}}]{{end}}
-{{define "change"}}{{if eq .Kind "joined"}}{{.By}} brought {{.Whom}} into the room{{else if eq .Kind "removed"}}{{.By}} took {{.Whom}} out of the room{{else if eq .Kind "renamed"}}{{.By}} changed what the room is about to “{{.Text}}”{{else if eq .Kind "named"}}{{.Whom}} is now called {{.Text}}{{else if eq .Kind "paused"}}{{.By}} paused {{.Whom}}{{else if eq .Kind "resumed"}}{{.By}} had {{.Whom}} go on{{else if eq .Kind "parted"}}{{.By}} and {{.Whom}} said goodbye{{else if eq .Kind "met"}}{{.By}} and {{.Whom}} met again{{else if .Blocked}}{{.By}} blocked them, and what was still to be sent then is not sent any more{{else if .Private}}{{.By}} had you stop here{{else}}{{.By}} stopped the room{{end}}{{end}}
+{{define "change"}}{{if eq .Kind "joined"}}{{if eq .By .Whom}}{{.By}} came into the room{{else}}{{.By}} brought {{.Whom}} into the room{{end}}{{else if eq .Kind "removed"}}{{.By}} took {{.Whom}} out of the room{{else if eq .Kind "renamed"}}{{.By}} changed what the room is about to “{{.Text}}”{{else if eq .Kind "named"}}{{.Whom}} is now called {{.Text}}{{else if eq .Kind "paused"}}{{.By}} paused {{.Whom}}{{else if eq .Kind "resumed"}}{{.By}} had {{.Whom}} go on{{else if eq .Kind "parted"}}{{.By}} and {{.Whom}} said goodbye{{else if eq .Kind "met"}}{{.By}} and {{.Whom}} met again{{else if .Blocked}}{{.By}} blocked them, and what was still to be sent then is not sent any more{{else if .Private}}{{.By}} had you stop here{{else}}{{.By}} stopped the room{{end}}{{end}}
 
 {{define "towards"}}{{if .All}} → everyone{{else if .To}} → {{join .To ", "}}{{end}}{{end}}
 {{define "nudge"}}[{{.When}}: {{.Line.By}} nudged you, without saying anything, so that you look at what was said here before that you have not seen. Do what there is for you to do about it, and say something if there is something to say. If there is nothing, just end, without a word.]{{end}}
@@ -699,14 +699,14 @@ Do not write anything that did not happen.{{end}}
 {{define "room_too_many"}}Not opened: you have opened {{.Room.Max}} rooms with other agents since {{template "user" .}} last said something. You can open another once {{template "user" .}} has said something again. Go on in one of those there are.{{end}}
 {{define "room_empty"}}Nothing done: text is empty or too long.{{end}}
 
-{{define "list_rooms"}}List the rooms you are in, with who else is there{{if .Outside}}, and the people who have a private chat with you{{end}}. What was said last comes first.{{end}}
+{{define "list_rooms"}}List the rooms you are in, with who else is there{{if .Outside}}, and the people who have a private chat with you{{end}}{{if .SeesAgentless}}, and the rooms without an agent, which you may read, and join with change_room{{end}}. What was said last comes first.{{end}}
 {{define "rooms_none"}}You are in no room.{{end}}
 {{define "rooms_listed"}}{{with .Room}}{{if .Size}}You are in {{.Size}} room{{if gt .Size 1}}s{{end}}.{{if lt (len .Listed) .Size}} These are the {{len .Listed}} in which something was said last.{{end}} Each line has the room’s id, what it is about, who is there besides you and {{template "user" $}}, and when something was last said; the times are those of {{.Page.Zone}}.
 {{- range .Listed}}
-{{.ID}} “{{.Topic}}”: {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{end}}{{with .From}}{{if or .Main .ID}}; opened from {{template "origin" ($.Opened .)}}{{end}}{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{if .Here}}; the one you are in now{{end}}{{end}}{{end}}{{end}}{{template "private_listed" .}}{{end}}
+{{.ID}} “{{.Topic}}”: {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{end}}{{with .From}}{{if or .Main .ID}}; opened from {{template "origin" ($.Opened .)}}{{end}}{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{if .Here}}; the one you are in now{{end}}{{end}}{{end}}{{end}}{{template "agentless_listed" .}}{{template "private_listed" .}}{{end}}
 {{define "room_none"}}Nothing done: you have no room and no private chat with this id. list_rooms tells which there are.{{end}}
 
-{{define "room_history"}}Read what was said in a room you are in{{if .Outside}}, or in one of your private chats{{end}}, word for word, the latest part first.{{if .InRoom}} What was said while you were not there is in it too.{{end}}{{end}}
+{{define "room_history"}}Read what was said in a room{{if not .SeesAgentless}} you are in{{end}}{{if .Outside}}, or in one of your private chats{{end}}, word for word, the latest part first.{{if .InRoom}} What was said while you were not there is in it too.{{end}}{{end}}
 {{define "room_history_room"}}{{if .InRoom}}null for this one, or {{end}}{{template "room_id" .}}.{{end}}
 {{define "room_history_before"}}To read further back, the number the last answer gave; null for the latest.{{end}}
 {{define "room_history_turn"}}null to read what was said. The id of a turn, as the line about it gives it, to read what a coding agent did in that turn: commands with what came of them, changes to files, and what it said on the way, the last ones first.{{end}}
@@ -745,7 +745,18 @@ Do not write anything that did not happen.{{end}}
 {{define "room_coding_archived"}}Nothing done: this room is archived, and no coding agent can come into it.{{end}}
 {{define "room_there"}}Nothing done: {{.Room.Name}} is in the room already.{{end}}
 
-{{define "change_room"}}Change a room you are in. archive puts it away when it is done with: nothing wakes you there{{if .KnowsCoding}}, and a coding agent there stops{{end}}, until {{template "user" .}} says something there or you pass something on to it.{{if .KnowsCoding}} remove takes its coding agent out: it stops, and what it did stays. When it is at work for {{template "user" .}}, ask first.{{end}}{{if .MeetsCoders}} place says where the room works, for good: there your commands begin, and a coding agent works.{{end}}{{end}}
+{{define "agentless_listed"}}{{with .Room}}{{if .Agentless}}{{if .Size}}
+
+{{end}}Rooms you are not in, which {{template "user" $}} has without an agent: {{.Alone}}.{{if lt (len .Agentless) .Alone}} These are the {{len .Agentless}} in which something was said last.{{end}}{{if not .Size}} The times are those of {{.Page.Zone}}.{{end}}
+{{- range .Agentless}}
+{{.ID}} “{{.Topic}}”: {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{end}}{{if or .Open .Shut}}{{if not .Size}}
+
+{{end}}{{end}}{{end}}{{end}}{{end}}
+{{define "room_joined"}}You are in the room “{{.Room.Room.Topic}}” now. You wake there once somebody names you. If there is something to do there now, tell yourself with pass_on.{{end}}
+{{define "room_joined_already"}}Nothing done: you are in the room “{{.Room.Room.Topic}}” already.{{end}}
+{{define "room_join_archived"}}Nothing done: the room “{{.Room.Room.Topic}}” is archived. You can read it, but not join it.{{end}}
+
+{{define "change_room"}}Change a room you are in. archive puts it away when it is done with: nothing wakes you there{{if .KnowsCoding}}, and a coding agent there stops{{end}}, until {{template "user" .}} says something there or you pass something on to it.{{if .KnowsCoding}} remove takes its coding agent out: it stops, and what it did stays. When it is at work for {{template "user" .}}, ask first.{{end}}{{if .MeetsCoders}} place says where the room works, for good: there your commands begin, and a coding agent works.{{end}}{{if .SeesAgentless}} join brings you into one without an agent; {{template "user" .}} sees it.{{end}}{{end}}
 {{define "change_room_action"}}What to do.{{end}}
 {{define "change_room_room"}}{{template "room_history_room" .}}{{end}}
 {{define "change_room_space"}}For place: the Space; null when you have only one.{{end}}

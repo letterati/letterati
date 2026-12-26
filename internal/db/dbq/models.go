@@ -25,6 +25,7 @@ type Agent struct {
 	PrivateLimit       int32
 	Handle             *string
 	NapMinutes         *int32
+	SeesAgentlessRooms bool
 }
 
 type AgentVersion struct {

@@ -200,7 +200,7 @@ func usage(a agents.Agent) string {
 }
 
 func voice(a agents.Agent) prompt.Voice {
-	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), UserFullName: a.User.Name, HomeZone: a.User.TimeZone, InRoom: a.Room}
+	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), UserFullName: a.User.Name, HomeZone: a.User.TimeZone, InRoom: a.Room, SeesAgentless: a.SeesAgentless && !a.Private}
 }
 
 func taken(all []agents.Agent, but agents.Agent) string {

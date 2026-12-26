@@ -56,6 +56,11 @@ export const setHue = (agentId: string, hue?: number) => known(() => api.setHue(
 export const setLanguage = (agentId: string, language: string) =>
   known(() => api.setLanguage({ agentId, language }))
 
+/** Lets an agent see the rooms that the user has with a coding agent alone, and join
+ * them, or no longer. */
+export const setSeesAgentlessRooms = (agentId: string, sees: boolean) =>
+  known(() => api.setSeesAgentlessRooms({ agentId, sees }))
+
 /** Pauses an agent, and has it go on. */
 export const pause = (agentId: string) => known(() => api.pause({ agentId }))
 export const resume = (agentId: string) => known(() => api.resume({ agentId }))

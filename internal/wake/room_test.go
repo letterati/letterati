@@ -278,6 +278,19 @@ func TestARoundInARoom(t *testing.T) {
 	if tools := toolNames(home[len(home)-1]); tools != "say choose_color change_self edit_memory read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
 		t.Errorf("the tools at home: %s", tools)
 	}
+
+	// Of the rooms without an agent it hears only while the user lets it see them.
+	for _, sees := range []bool{false, true, false} {
+		if err := h.agents.SetSeesAgentless(t.Context(), h.ids["Ada"], sees); err != nil {
+			t.Fatal(err)
+		}
+		h.tells(h.home("Ada").Conversation, "Hello again.")
+		h.passed()
+		home = h.asked("Ada")
+		if req := home[len(home)-1]; strings.Contains(fmt.Sprint(req.Tools), "without an agent") != sees {
+			t.Errorf("let %v: %s %v", sees, req.System, req.Tools)
+		}
+	}
 }
 
 func toolNames(req llm.Request) string {

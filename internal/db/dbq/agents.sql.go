@@ -182,7 +182,7 @@ func (q *Queries) ForgetTimeline(ctx context.Context, agentID uuid.UUID) error {
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT person_id, main_conversation_id, about, user_name, language, hue, awake_at, im_platform, dormant_since, goodbye_at, private_open, private_limit, handle, nap_minutes FROM agents WHERE person_id = $1
+SELECT person_id, main_conversation_id, about, user_name, language, hue, awake_at, im_platform, dormant_since, goodbye_at, private_open, private_limit, handle, nap_minutes, sees_agentless_rooms FROM agents WHERE person_id = $1
 `
 
 func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, error) {
@@ -203,12 +203,13 @@ func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, erro
 		&i.PrivateLimit,
 		&i.Handle,
 		&i.NapMinutes,
+		&i.SeesAgentlessRooms,
 	)
 	return i, err
 }
 
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, m.conversation_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, a.sees_agentless_rooms, m.conversation_id, m.problem,
     COALESCE((SELECT you.name FROM persons you WHERE you.kind = 'user'), '')::text AS user_full_name,
     COALESCE((SELECT you.home_time_zone FROM persons you WHERE you.kind = 'user'), '')::text AS home_time_zone,
     EXISTS (SELECT 1 FROM private_chats c WHERE c.conversation_id = m.conversation_id) AS private,
@@ -253,6 +254,7 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Agent.PrivateLimit,
 		&i.Agent.Handle,
 		&i.Agent.NapMinutes,
+		&i.Agent.SeesAgentlessRooms,
 		&i.ConversationID,
 		&i.Problem,
 		&i.UserFullName,
@@ -332,7 +334,7 @@ func (q *Queries) IsReplacedToo(ctx context.Context, arg IsReplacedTooParams) (b
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, m.id AS member_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, a.sees_agentless_rooms, m.id AS member_id, m.problem,
     you.name AS user_full_name, COALESCE(you.home_time_zone, '')::text AS home_time_zone,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version,
     v.file_id AS avatar_file_id,
@@ -390,6 +392,7 @@ func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
 			&i.Agent.PrivateLimit,
 			&i.Agent.Handle,
 			&i.Agent.NapMinutes,
+			&i.Agent.SeesAgentlessRooms,
 			&i.MemberID,
 			&i.Problem,
 			&i.UserFullName,
@@ -806,4 +809,21 @@ type SetReplacedParams struct {
 func (q *Queries) SetReplaced(ctx context.Context, arg SetReplacedParams) error {
 	_, err := q.db.Exec(ctx, setReplaced, arg.Replaced, arg.MemberID)
 	return err
+}
+
+const setSeesAgentlessRooms = `-- name: SetSeesAgentlessRooms :execrows
+UPDATE agents SET sees_agentless_rooms = $1 WHERE person_id = $2
+`
+
+type SetSeesAgentlessRoomsParams struct {
+	Sees     bool
+	PersonID uuid.UUID
+}
+
+func (q *Queries) SetSeesAgentlessRooms(ctx context.Context, arg SetSeesAgentlessRoomsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSeesAgentlessRooms, arg.Sees, arg.PersonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

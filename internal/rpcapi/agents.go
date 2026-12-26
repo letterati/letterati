@@ -27,7 +27,8 @@ func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
 		Language: a.Language, UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
-		Unread: int32(a.Unread), //nolint:gosec // counted in 32 bits
+		Unread:             int32(a.Unread), //nolint:gosec // counted in 32 bits
+		SeesAgentlessRooms: a.SeesAgentless,
 	}
 	if list, is := own[models.Chat]; is {
 		out.Chat = modelList(list)
@@ -236,6 +237,17 @@ func target(m *letterativ1.ChosenModel) *llm.Target {
 		return nil
 	}
 	return &llm.Target{Provider: m.GetProvider(), Model: m.GetModel(), Effort: m.GetEffort()}
+}
+
+func (s *agentService) SetSeesAgentlessRooms(ctx context.Context, req *connect.Request[letterativ1.SetSeesAgentlessRoomsRequest]) (*connect.Response[letterativ1.SetSeesAgentlessRoomsResponse], error) {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.SetSeesAgentless(ctx, id, req.Msg.GetSees()); err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.SetSeesAgentlessRoomsResponse{}), nil
 }
 
 func (s *agentService) SetLanguage(ctx context.Context, req *connect.Request[letterativ1.SetLanguageRequest]) (*connect.Response[letterativ1.SetLanguageResponse], error) {

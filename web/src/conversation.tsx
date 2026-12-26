@@ -621,6 +621,7 @@ function Happened({
       case "met":
         return m.agent_has_met({ name: who(body.value).name })
       case "joined":
+        if (by && by === body.value) return m.room_came({ name: who(by).name })
         return by
           ? m.room_joined_by({ name: who(body.value).name, by: who(by).name })
           : m.room_joined({ name: who(body.value).name })

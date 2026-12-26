@@ -49,6 +49,7 @@ const (
 // What change_room does.
 const (
 	roomArchive = "archive"
+	roomJoin    = "join"
 	roomRemove  = "remove"
 	roomPlace   = "place"
 )
@@ -151,6 +152,9 @@ func (w *wake) definitions() []llm.Tool {
 		}
 		if w.voice.MeetsCoders {
 			does = append(does, roomPlace)
+		}
+		if w.voice.SeesAgentless {
+			does = append(does, roomJoin)
 		}
 		return tool(toolChangeRoom, slices.Concat([]param{{"action", `"string","enum":["` + strings.Join(does, `","`) + `"]`}}, which, works)...)
 	}
@@ -387,6 +391,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return told(res, err)
 		case roomRemove:
 			return told(call.Dismiss(w.ctx, tx, args.Room))
+		case roomJoin:
+			return told(call.Join(w.ctx, tx, args.Room))
 		}
 		return no("bad_arguments") // place is a matter of the machine (coding.go)
 	case toolPassOn:

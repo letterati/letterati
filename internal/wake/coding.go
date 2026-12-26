@@ -243,7 +243,7 @@ func (w *wake) workplace(vendor, name, directory string, placed rooms.Place) (wo
 // history reads a room: what was said there, and how a coding agent there stands
 // now, or what that did in one of its turns.
 func (w *wake) history(tx pgx.Tx, call rooms.Call, room, turn string, before int64) (string, bool, error) {
-	in, found, err := call.Where(w.ctx, tx, room)
+	in, found, err := call.Reads(w.ctx, tx, room)
 	if err != nil {
 		return "", false, err
 	}

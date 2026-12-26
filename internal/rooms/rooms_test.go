@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -1113,6 +1115,123 @@ func TestAnAgentJoinsACodingAgent(t *testing.T) {
 	}).People; len(others) != 0 {
 		t.Errorf("it could bring %+v", others)
 	}
+}
+
+// joins has an agent come into a room by itself, from its main conversation.
+func (w *world) joins(name string, room uuid.UUID) rooms.Result {
+	w.t.Helper()
+	return w.as(name, w.main(name), func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Join(ctx, tx, room.String()[:8])
+	})
+}
+
+// shut asks for a room in all the ways an agent has, and wants the answers there are
+// for a room that does not exist.
+func (w *world) shut(what, name string, room uuid.UUID) {
+	w.t.Helper()
+	list := w.as(name, w.main(name), func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.List(ctx, tx, false)
+	})
+	if len(list.Agentless) != 0 || list.Alone != 0 || slices.ContainsFunc(list.Listed, func(l rooms.Listed) bool { return strings.HasPrefix(room.String(), l.ID) }) {
+		w.t.Errorf("%s: %s has it listed: %+v", what, name, list)
+	}
+	if got, want := w.joins(name, room), w.joins(name, uuid.New()); !got.Refused || !reflect.DeepEqual(got, want) {
+		w.t.Errorf("%s: %s joins: %+v, want %+v", what, name, got, want)
+	}
+	if got, want := w.history(name, w.main(name), room.String(), 0), w.history(name, w.main(name), uuid.NewString(), 0); !got.Refused || !reflect.DeepEqual(got, want) {
+		w.t.Errorf("%s: %s reads: %+v, want %+v", what, name, got, want)
+	}
+}
+
+func TestARoomWithoutAnAgent(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	lets := func(name string, sees bool) {
+		t.Helper()
+		w.must(w.people.SetSeesAgentless(t.Context(), w.ids[name], sees))
+	}
+	room := w.coding("Fix the door.")
+	w.shut("nobody was let", "Ada", room)
+	lets("Ada", true)
+	w.shut("another was let", "Bea", room)
+	list := w.as("Ada", w.main("Ada"), func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.List(ctx, tx, false)
+	})
+	if list.Say != "rooms_listed" || list.Alone != 1 || len(list.Agentless) != 1 || !list.Agentless[0].Coding {
+		t.Errorf("listed %+v", list)
+	}
+	w.want("read", texts(w.history("Ada", w.main("Ada"), room.String(), 0)), "Fix the door.")
+	w.want("reading brings it nowhere", w.passes("Ada", w.main("Ada"), room.String(), "Look.").Say, "room_none")
+	lets("Ada", false)
+	w.shut("switched off since", "Ada", room)
+
+	lets("Ada", true)
+	lets("Bea", true)
+	w.want("joined", w.joins("Ada", room).Say, "room_joined")
+	w.want("by itself", w.wakes(room), "")
+	w.want("seen in the room", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE conversation_id = $1 AND kind = 'joined'", room)), "1")
+	w.want("again", w.joins("Ada", room).Say, "room_joined_already")
+	w.shut("another is there", "Bea", room)
+	w.must(w.user(room, "Ada?", "Ada"))
+	w.want("a member like any", w.wakes(room), "Ada 3s")
+
+	// Only the user has it back, also when nobody is there any more.
+	w.must(w.rooms.Remove(t.Context(), room, w.ids["Ada"]))
+	w.shut("taken out", "Ada", room)
+	w.shut("the last was taken out", "Bea", room)
+
+	room = w.coding("Oil the door.")
+	w.must(w.rooms.Archive(t.Context(), room))
+	w.want("an archived one is read, also that it stopped", texts(w.history("Ada", w.main("Ada"), room.String(), 0)), "Oil the door.|")
+	w.want("and not joined", w.joins("Ada", room).Say, "room_join_archived")
+}
+
+// The second to come finds an agent there, though it asked before the first was in.
+func TestTwoJoinARoomAtOnce(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	ctx := t.Context()
+	room := w.coding("Fix the door.")
+	call := map[string]rooms.Call{}
+	for _, name := range []string{"Ada", "Bea"} {
+		w.must(w.people.SetSeesAgentless(ctx, w.ids[name], true))
+		c := rooms.Call{Agent: w.ids[name], Conversation: w.main(name), ID: name, Now: w.clock.Now(), User: "Kim", Self: "you"}
+		w.must(w.pool.QueryRow(ctx, "SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2", c.Conversation, c.Agent).Scan(&c.Member))
+		call[name] = c
+	}
+	first, err := w.pool.Begin(ctx)
+	w.must(err)
+	defer func() { _ = first.Rollback(context.WithoutCancel(ctx)) }()
+	res, err := call["Ada"].Join(ctx, first, room.String())
+	w.must(err)
+	w.want("the first", res.Say, "room_joined")
+
+	type answer struct {
+		res rooms.Result
+		err error
+	}
+	second := make(chan answer, 1)
+	go func() {
+		var a answer
+		a.err = pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) (err error) {
+			a.res, err = call["Bea"].Join(ctx, tx, room.String())
+			return err
+		})
+		second <- a
+	}()
+	for w.count("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0 {
+		select {
+		case a := <-second:
+			t.Fatalf("the second did not wait: %+v", a)
+		case <-ctx.Done():
+			t.Fatal("the second never waited")
+		default:
+			runtime.Gosched()
+		}
+	}
+	w.must(first.Commit(ctx))
+	a := <-second
+	w.must(a.err)
+	w.want("the second", a.res.Say, "room_none")
+	w.want("agents there", fmt.Sprint(w.count("SELECT count(*) FROM members m JOIN agents a ON a.person_id = m.person_id WHERE m.conversation_id = $1", room)), "1")
 }
 
 // Whoever took the coding agent out knows that it stopped, and is not woken for it.

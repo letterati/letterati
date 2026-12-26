@@ -1,13 +1,19 @@
+import { Switch } from "@letterati/react"
+import { useMutation } from "@tanstack/react-query"
+
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { WakeEvent, WakePlace, type WakeRule, Waking } from "@rpc/letterati/v1/reminders_pb"
 
+import { setSeesAgentlessRooms } from "@/lib/agents"
 import { useWakeRules } from "@/lib/reminders"
 import { span } from "@/lib/when"
-import { Card, Line, Part } from "@/page"
+import { Why } from "@/models"
+import { Card, Line, lineOf, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 
 /** What an agent decided on what wakes it, to look at and not to change. So the user can
- * tell a rule from a fault when it does not answer. */
+ * tell a rule from a fault when it does not answer. Which rooms it may see besides its
+ * own is for the user alone to say. */
 export function WakeRulesPart({ agent }: { agent: Agent }) {
   const { data, error } = useWakeRules(agent.id)
   if (!data && !error) return null
@@ -35,7 +41,27 @@ export function WakeRulesPart({ agent }: { agent: Agent }) {
       ) : (
         <p className="ui text-stuck">{m.read_failed()}</p>
       )}
+      <Card>
+        <SeesRooms agent={agent} />
+      </Card>
     </Part>
+  )
+}
+
+function SeesRooms({ agent }: { agent: Agent }) {
+  const set = useMutation({ mutationFn: (sees: boolean) => setSeesAgentlessRooms(agent.id, sees) })
+  return (
+    <div className={lineOf}>
+      <div className="grow">
+        <Switch
+          label={m.sees_agentless_rooms()}
+          checked={set.isPending ? set.variables : agent.seesAgentlessRooms}
+          disabled={set.isPending}
+          onChange={(sees) => set.mutate(sees)}
+        />
+      </div>
+      {set.error && <Why reason={{ text: m.models_failed() }} />}
+    </div>
   )
 }
 

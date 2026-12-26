@@ -81,8 +81,12 @@ type Result struct {
 	// asked for, those that are not. Open and Shut are how many there are of each.
 	Private    []Listed
 	Open, Shut int
-	People     []Person
-	Page       Page
+	// Agentless are rooms without an agent that it may read and join, and Alone is how
+	// many there are.
+	Agentless []Listed
+	Alone     int
+	People    []Person
+	Page      Page
 	// Rules are what wakes the agent, and Awaits what it waits for, or the one it has
 	// just set. Zone is where the user is.
 	Rules  Rules
@@ -793,7 +797,11 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) 
 	if err != nil {
 		return Result{}, fmt.Errorf("the rooms of agent %s: %w", c.Agent, err)
 	}
-	if res.Say, res.Size = "rooms_listed", len(rows); len(rows) == 0 && res.Open+res.Shut == 0 {
+	alone, err := dbq.New(tx).AgentlessRooms(ctx, c.Agent)
+	if err != nil {
+		return Result{}, fmt.Errorf("the rooms without an agent: %w", err)
+	}
+	if res.Say, res.Size, res.Alone = "rooms_listed", len(rows), len(alone); len(rows)+len(alone)+res.Open+res.Shut == 0 {
 		return Result{Say: "rooms_none"}, nil
 	}
 	people, err := People(ctx, tx, c.User, c.Self)
@@ -806,22 +814,26 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) 
 	}
 	its := rows
 	rows = rows[:min(len(rows), maxListed)]
-	ids := make([]uuid.UUID, len(rows))
-	for i, r := range rows {
-		ids[i] = r.Conversation.ID
+	alone = alone[:min(len(alone), maxListed)]
+	var ids []uuid.UUID
+	for _, r := range rows {
+		ids = append(ids, r.Conversation.ID)
+	}
+	for _, r := range alone {
+		ids = append(ids, r.Conversation.ID)
 	}
 	there, err := members(ctx, tx, ids...)
 	if err != nil {
 		return Result{}, err
 	}
-	for _, r := range rows {
-		l := listed(r.Conversation)
-		l.LastAt, l.Here, l.From = r.LastAt, r.Conversation.ID == c.Conversation, origin(r.Conversation, main, its)
-		if l.Works, err = c.worksIn(ctx, tx, r.Conversation.ID); err != nil {
-			return Result{}, err
+	about := func(room dbq.Conversation, last time.Time) (Listed, error) {
+		l := listed(room)
+		l.LastAt = last
+		if l.Works, err = c.worksIn(ctx, tx, room.ID); err != nil {
+			return Listed{}, err
 		}
 		for _, m := range there {
-			if m.ConversationID != r.Conversation.ID || !m.Present || m.Who == c.Agent || m.Kind == kindUser {
+			if m.ConversationID != room.ID || !m.Present || m.Who == c.Agent || m.Kind == kindUser {
 				continue
 			}
 			if i := slices.IndexFunc(people, func(p Person) bool { return p.ID == m.Who }); i >= 0 {
@@ -831,7 +843,22 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) 
 				l.Names = append(l.Names, CodingNames[m.Vendor])
 			}
 		}
+		return l, nil
+	}
+	for _, r := range rows {
+		l, err := about(r.Conversation, r.LastAt)
+		if err != nil {
+			return Result{}, err
+		}
+		l.Here, l.From = r.Conversation.ID == c.Conversation, origin(r.Conversation, main, its)
 		res.Listed = append(res.Listed, l)
+	}
+	for _, r := range alone {
+		l, err := about(r.Conversation, r.LastAt)
+		if err != nil {
+			return Result{}, err
+		}
+		res.Agentless = append(res.Agentless, l)
 	}
 	return res, nil
 }
@@ -848,9 +875,83 @@ func (c Call) Where(ctx context.Context, tx pgx.Tx, room string) (dbq.Conversati
 	return r.Conversation, found, err
 }
 
+// Reads is the conversation whose history the agent asks for: one of its own, as Where
+// has it, or a room without an agent.
+func (c Call) Reads(ctx context.Context, tx pgx.Tx, room string) (dbq.Conversation, bool, error) {
+	in, found, err := c.Where(ctx, tx, room)
+	if err != nil || found {
+		return in, found, err
+	}
+	return c.agentless(ctx, tx, room)
+}
+
+// agentless is the room without an agent that the agent means by an id. When the user
+// does not let it see such rooms, there is none, whatever it asks.
+func (c Call) agentless(ctx context.Context, tx pgx.Tx, id string) (dbq.Conversation, bool, error) {
+	rows, err := dbq.New(tx).AgentlessRooms(ctx, c.Agent)
+	if err != nil {
+		return dbq.Conversation{}, false, fmt.Errorf("the rooms without an agent: %w", err)
+	}
+	id = strings.ToLower(strings.TrimSpace(id))
+	if len(id) < shortID {
+		return dbq.Conversation{}, false, nil
+	}
+	for _, r := range rows {
+		if strings.HasPrefix(r.Conversation.ID.String(), id) {
+			return r.Conversation, true, nil
+		}
+	}
+	return dbq.Conversation{}, false, nil
+}
+
+// Join has the agent come into a room without one, by itself. That wakes nobody: it
+// sees what was said before when it wakes there next. What there is to do there it can
+// pass on to itself.
+func (c Call) Join(ctx context.Context, tx pgx.Tx, room string) (Result, error) {
+	// From here on nobody else can come in before it.
+	here, err := enter(ctx, tx, c.Conversation)
+	if err != nil {
+		return Result{}, err
+	}
+	if here.private {
+		return noRoom, nil
+	}
+	if in, found, err := c.room(ctx, tx, room); err != nil {
+		return Result{}, err
+	} else if found && !in.private {
+		return Result{Say: "room_joined_already", Refused: true, Room: listed(in.Conversation)}, nil
+	}
+	in, found, err := c.agentless(ctx, tx, room)
+	if err != nil {
+		return Result{}, err
+	}
+	if !found {
+		return noRoom, nil
+	}
+	if in.ArchivedAt != nil {
+		return Result{Say: "room_join_archived", Refused: true, Room: listed(in)}, nil
+	}
+	p, err := enter(ctx, tx, in.ID)
+	if err != nil {
+		return Result{}, err
+	}
+	self, err := p.bring(ctx, tx, Person{ID: c.Agent}, c.Now)
+	if err != nil {
+		return Result{}, err
+	}
+	came, err := p.spread(ctx, tx, events.KindJoined, events.Member{Member: self}, self, c.Now)
+	if err != nil {
+		return Result{}, err
+	}
+	if err := events.Deliver(ctx, tx, came, self); err != nil {
+		return Result{}, err
+	}
+	return Result{Say: "room_joined", Room: listed(in)}, nil
+}
+
 // History reads what happened in a room, the latest first and then backwards.
 func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64) (Result, error) {
-	in, found, err := c.Where(ctx, tx, room)
+	in, found, err := c.Reads(ctx, tx, room)
 	if err != nil {
 		return Result{}, err
 	}
