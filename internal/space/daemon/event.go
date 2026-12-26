@@ -171,6 +171,12 @@ func readEvent(path string) (eventFile, error) {
 }
 
 func (s *service) FollowEvents(ctx context.Context, _ *connect.Request[spacev1.FollowEventsRequest], stream *connect.ServerStream[spacev1.FollowEventsResponse]) error {
+	// What lies there now does so before the core listens, and nothing that comes
+	// after its call has returned is taken for that.
+	files, err := os.ReadDir(s.l.events()) // by name, and so by time
+	if err != nil {
+		return err
+	}
 	// The core's call returns now, and not with the first event.
 	if err := stream.Send(&spacev1.FollowEventsResponse{}); err != nil {
 		return err
@@ -178,10 +184,6 @@ func (s *service) FollowEvents(ctx context.Context, _ *connect.Request[spacev1.F
 	// known are those that were sent, or make no sense, as long as they lie there.
 	known := map[string]bool{}
 	for first := true; ; first = false {
-		files, err := os.ReadDir(s.l.events()) // by name, and so by time
-		if err != nil {
-			return err
-		}
 		still := map[string]bool{}
 		for _, f := range files {
 			id, ok := strings.CutSuffix(f.Name(), eventSuffix)
@@ -212,6 +214,9 @@ func (s *service) FollowEvents(ctx context.Context, _ *connect.Request[spacev1.F
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(eventPause):
+		}
+		if files, err = os.ReadDir(s.l.events()); err != nil {
+			return err
 		}
 	}
 }
