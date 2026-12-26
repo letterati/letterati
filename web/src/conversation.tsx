@@ -98,6 +98,7 @@ export function Conversation({
   told = false,
   nudge,
   between,
+  pair = !room && !between,
   back,
   head,
   status,
@@ -126,6 +127,8 @@ export function Conversation({
   farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
+  /** Nobody is there but the user and one other. */
+  pair?: boolean
   /** What is being done stands in the box one writes in. */
   told?: boolean
   nudge?: Nudges
@@ -202,6 +205,7 @@ export function Conversation({
         who={who}
         working={since && present}
         room={room}
+        pair={pair}
         nudge={nudge}
         between={between}
         agent={(between?.agent ?? present)?.name}
@@ -317,6 +321,7 @@ function Said({
   who,
   working,
   room,
+  pair,
   nudge,
   between,
   agent = "",
@@ -332,6 +337,7 @@ function Said({
   who(id: string): Person
   working?: Person
   room: boolean
+  pair: boolean
   nudge?: Nudges
   between?: Between
   /** What the agent whose light it is is called: it alone is there where somebody can
@@ -404,7 +410,7 @@ function Said({
     if (turn) {
       const running = turn.state === CodingState.RUNNING
       const end = rows[at + 1]?.line
-      const to = end && turnOf(end) === turn.id ? names(end, who) : undefined
+      const to = end && turnOf(end) === turn.id ? names(end, who, pair) : undefined
       return (
         <Fragment key={turn.id}>
           {work!.draw(
@@ -467,6 +473,7 @@ function Said({
         face={!line.own && !follows && face(who(line.by), line.key)}
         who={who}
         room={room || !!work}
+        pair={pair}
         whispers={!!between}
         agent={agent}
         live={i === lit ? live : undefined}
@@ -673,11 +680,12 @@ const Answer = ({ to }: { to(): void }) => (
   </Button>
 )
 
-/** Whom a message is for, as it is written to the user. */
-const names = ({ to, toAll, toUser }: Line, who: (id: string) => Person) => [
+/** Whom a message is for, as it is written to the user. With one alone there is nobody
+ * else it could be for. */
+const names = ({ to, toAll, toUser }: Line, who: (id: string) => Person, pair: boolean) => [
   ...(toAll ? [m.room_everyone()] : []),
   ...to.map((id) => who(id).name),
-  ...(toUser ? [m.room_you()] : []),
+  ...(toUser && !pair ? [m.room_you()] : []),
 ]
 
 function Row({
@@ -685,6 +693,7 @@ function Row({
   face,
   who,
   room,
+  pair,
   whispers,
   agent,
   live,
@@ -698,6 +707,7 @@ function Row({
   face: ReactNode
   who(id: string): Person
   room: boolean
+  pair: boolean
   whispers: boolean
   agent: string
   live?: RefObject<HTMLSpanElement | null>
@@ -715,7 +725,7 @@ function Row({
   const says = own && named(line.text ?? "", line.to.map(who))
   // So does what they answer.
   const answers = own && line.to.length === 1 && line.to[0] === reply?.who
-  const to = answers || (says && (says.all || says.to.length > 0)) ? [] : names(line, who)
+  const to = answers || (says && (says.all || says.to.length > 0)) ? [] : names(line, who, pair)
   const spoken = isSpoken(line.files)
   const origin = originOf(line)
   // With a name over it, the time stands beside that.

@@ -123,6 +123,7 @@ export function RoomTalk({
         place={working?.workingIn}
         searching={working?.searching}
         room
+        pair={people.length === 1}
         told
         nudge={nudging}
         head={

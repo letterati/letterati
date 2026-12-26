@@ -604,7 +604,7 @@ func TestARoomIsOpenedOnceAndPutAway(t *testing.T) {
 	// what came meanwhile.
 	w.must(w.rooms.Archive(t.Context(), other))
 	w.must(w.rooms.Invite(t.Context(), other, w.of("Ada")[0]))
-	w.passes("Bea", w.main("Bea"), other.String(), "Blue it is.")
+	w.says("Bea", other, "Blue it is.", "Ada")
 	events := w.count("SELECT count(*) FROM events WHERE conversation_id = $1", other)
 	for range 2 {
 		w.must(w.rooms.Unarchive(t.Context(), other))
