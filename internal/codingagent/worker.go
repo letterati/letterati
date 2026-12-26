@@ -88,6 +88,8 @@ type memory struct {
 	// ones in a row that ended without.
 	Lively bool `json:"lively,omitempty"`
 	Failed int  `json:"failed,omitempty"`
+	// Core is the Host.self of the core that started the process.
+	Core uuid.UUID `json:"core,omitzero"`
 	// Lost says that the session was gone, and that no turn tells of it yet.
 	// Useless says it of this very process.
 	Lost    bool `json:"lost,omitempty"`
@@ -116,6 +118,9 @@ type worker struct {
 	moving sync.WaitGroup
 	// came says that the process begins with what one is told that has just come.
 	came bool
+	// cutOff says that the call that was to start the process got no answer in
+	// time, so that its machine may never have heard of it.
+	cutOff bool
 	// ending says that the process has been told to end, and outdated that it has to,
 	// for the next one to begin with what was said.
 	ending, outdated bool
@@ -280,7 +285,7 @@ var errMoved = errors.New("not wanted any more")
 func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	c := w.row.CodingAgent
 	w.detach()
-	w.loaded = ""
+	w.loaded, w.cutOff = "", false
 	unwanted := func(r dbq.GetCodingAgentRow) bool {
 		return r.Archived || r.Shut != "" || r.CodingAgent.Problem != nil
 	}
@@ -333,7 +338,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	w.came = !begun
 	var was memory
 	_ = json.Unmarshal(c.State, &was) // else nothing is known of the ones before
-	w.mem = memory{Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Connectors: driver.Connectors(w.row.Connectors), Blank: was.Blank || c.SessionID == "" || w.came}
+	w.mem = memory{Core: w.self, Settings: settings(c), Failed: was.Failed, Lost: was.Lost, For: was.For, With: w.row.AgentID, Connectors: driver.Connectors(w.row.Connectors), Blank: was.Blank || c.SessionID == "" || w.came}
 	with, err := w.beside(ctx)
 	if err != nil {
 		return time.Time{}, err
@@ -407,6 +412,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 		w.Bell.Ring()
 	case recorded:
 		// Whether it runs is found out like after a restart of the core.
+		w.cutOff = errors.Is(err, context.DeadlineExceeded)
 		w.Log.Warn("start a coding agent", "coding_agent", w.id, "err", err)
 	case refused:
 		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: bad.Reason}, known, all)
@@ -903,7 +909,13 @@ func (w *worker) finish(ctx context.Context, ch change, end *space.Process) erro
 		ch.add(w.session.Ended(said), w.mem.Settings)
 	}
 	f := &finished{problem: driver.Problem{Kind: driver.ProblemOther, Detail: said}}
+	// A core that was stopped may not have come to start the process, or to write
+	// to it, and neither may one whose line to the machine was cut. That is no
+	// fault of the program's. It is not enough that the machine does not know the
+	// process: one whose disk is full never will.
+	f.chance = w.mem.Core != w.self
 	if end != nil {
+		f.chance = f.chance || w.cutOff && end.State == ""
 		f.taken = end.State == space.ProcessStopped && !w.ending
 		// 127 is what a shell says of a command that is not there.
 		if f.missing = end.State == space.ProcessExited && end.ExitCode == 127; f.missing {

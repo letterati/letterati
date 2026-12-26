@@ -41,6 +41,7 @@ import (
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/keeper"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/vault"
 )
 
@@ -213,6 +214,8 @@ type Options struct {
 	Log   *slog.Logger
 	// Bell rings when something about the Spaces changed.
 	Bell *bell.Bell
+	// Notices are told of machines that may go on costing; nil when nobody keeps any.
+	Notices *notices.Box
 	// Daemon returns the daemon the core carries, for a GOARCH.
 	Daemon func(arch string) ([]byte, error)
 	// Keeper makes the Spaces that are containers; nil when there is none.
@@ -258,6 +261,9 @@ type machine struct {
 	using           int
 	usedAt, notedAt time.Time
 	wake            chan struct{}
+	// overdue is Kibotos' id of it while it was to be stopped and is not known to have.
+	// Only its loop reads and writes that.
+	overdue string
 }
 
 // live is the part of a Space's state that is not stored.
@@ -347,6 +353,15 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the Spaces: %w", err)
 	}
+	// How each stands comes before what is counted. Whatever has to end has ended by the
+	// time that a Space is connected; the other way round, one that has just become so
+	// would be shown with something left.
+	out := make([]Space, len(rows))
+	for i, row := range rows {
+		if out[i], err = m.space(row); err != nil {
+			return nil, err
+		}
+	}
 	granted, err := q.ListGrants(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list who has the Spaces: %w", err)
@@ -363,12 +378,8 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 	if err != nil {
 		return nil, fmt.Errorf("count the terminals: %w", err)
 	}
-	out := make([]Space, 0, len(rows))
-	for _, row := range rows {
-		s, err := m.space(row)
-		if err != nil {
-			return nil, err
-		}
+	for i := range out {
+		s := &out[i]
 		for _, g := range granted {
 			if g.SpaceID == s.ID {
 				s.Grants = append(s.Grants, grant(g))
@@ -389,7 +400,6 @@ func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 				s.Terminals = int(t.Open)
 			}
 		}
-		out = append(out, s)
 	}
 	return out, nil
 }

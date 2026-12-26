@@ -40,6 +40,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/speech"
@@ -305,6 +306,8 @@ type Options struct {
 	Speech *speech.Service
 	// Presence knows whether the user is at the web.
 	Presence *presence.Service
+	// Notices are told of what did not get here; nil when nobody keeps any.
+	Notices *notices.Box
 	// Adapters are those there are, by the platform's name in the database.
 	Adapters map[string]Adapter
 }

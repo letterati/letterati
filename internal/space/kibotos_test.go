@@ -660,6 +660,10 @@ func TestDeletedForGood(t *testing.T) {
 			_, err := f.Delete(f.T.Context(), f.ID)
 			f.do("delete it", err)
 			kept(f)
+			eventually(f.T, "the user can read of it", func() bool {
+				f.Moving.Advance(time.Second)
+				return f.count("SELECT count(*) FROM notices WHERE kind = 'machine' AND space_id = $1 AND details @> '{\"what\": \"deleting\", \"error\": \"api_key\"}' AND details->>'workspace' <> ''", f.ID) == 1
+			})
 			f.do("enter another", f.SetAccount(f.T.Context(), f.Cloud.AddKey(spacetest.Organisation)))
 		},
 		"the key is another organisation's": func(f *fixture) {

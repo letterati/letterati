@@ -326,22 +326,13 @@ func (s *service) FollowOutput(ctx context.Context, req *connect.Request[spacev1
 	if _, err := s.describe(id); err != nil {
 		return err
 	}
-	// A command that failed to start may have no output file.
-	f, err := os.Open(s.l.process(id).output())
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
 	offset := req.Msg.GetOffset()
-	if f != nil {
-		defer func() { _ = f.Close() }()
-		size, err := f.Seek(0, io.SeekEnd)
-		if err != nil {
-			return err
+	var f *os.File
+	defer func() {
+		if f != nil {
+			_ = f.Close()
 		}
-		if offset < 0 {
-			offset = max(0, size+offset)
-		}
-	}
+	}()
 	buf := make([]byte, chunk)
 	wait := 10 * time.Millisecond
 	for {
@@ -350,6 +341,14 @@ func (s *service) FollowOutput(ctx context.Context, req *connect.Request[spacev1
 		p, err := s.describe(id)
 		if err != nil {
 			return err
+		}
+		if f == nil {
+			// Whoever follows may be here before the supervisor has made the file,
+			// when the one who started the command went away. One that failed to
+			// start may never have it.
+			if f, err = openOutput(s.l.process(id), &offset); err != nil {
+				return err
+			}
 		}
 		sent := false
 		for f != nil {
@@ -385,6 +384,27 @@ func (s *service) FollowOutput(ctx context.Context, req *connect.Request[spacev1
 		case <-time.After(wait):
 		}
 	}
+}
+
+// openOutput opens an output where there is one already, else it returns nil. An
+// offset that counts from the end becomes one from the beginning.
+func openOutput(dir processDir, offset *int64) (*os.File, error) {
+	f, err := os.Open(dir.output())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if *offset < 0 {
+		size, err := f.Seek(0, io.SeekEnd)
+		if err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		*offset = max(0, size+*offset)
+	}
+	return f, nil
 }
 
 func (s *service) WriteInput(ctx context.Context, req *connect.Request[spacev1.WriteInputRequest]) (*connect.Response[spacev1.WriteInputResponse], error) {

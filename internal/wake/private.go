@@ -127,7 +127,11 @@ func (w *wake) actPrivate(step int64, i int, c llm.ToolCall) error {
 			if wordless {
 				return no("room_empty")
 			}
-			return told(call.Pass(w.ctx, tx, "", text))
+			res, err := call.Pass(w.ctx, tx, "", text)
+			if err == nil {
+				w.passed(tx, res.Passed)
+			}
+			return told(res, err)
 		}
 		return no("unknown_tool")
 	})

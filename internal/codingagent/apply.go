@@ -38,6 +38,8 @@ const (
 type finished struct {
 	problem driver.Problem
 	missing bool
+	// chance says that its end tells nothing of the program.
+	chance bool
 	// taken says that it was ended for somebody else, who takes the Space.
 	taken bool
 }
@@ -394,7 +396,10 @@ func (a *applying) finish(ctx context.Context, f finished) error {
 	failed := a.mem.Failed
 	if in := a.mem.Given; len(in) > 0 && !a.mem.Lively && !a.byUser && !a.mem.Useless {
 		// It has not even begun. That may be an accident.
-		if failed++; failed >= tries || f.missing {
+		if !f.chance {
+			failed++
+		}
+		if failed >= tries || f.missing {
 			failed = 0
 			inbox, err := a.q.CodingInbox(ctx, a.row.MemberID)
 			if err != nil {

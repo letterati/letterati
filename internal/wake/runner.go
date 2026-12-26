@@ -10,12 +10,11 @@ package wake
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
-	"fmt"
 	"log/slog"
 	"maps"
 	"math"
-	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -33,6 +32,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -79,6 +79,8 @@ type Options struct {
 	// IM carries what is said in main conversations to messaging platforms; nil
 	// when there are none.
 	IM *im.Service
+	// Notices are told of what the user has to know of; nil when nobody keeps any.
+	Notices *notices.Box
 	// MaxContext is how many tokens a context may take before the agent
 	// sums it up, and Keep how many of the latest it then still sees in
 	// full. Zero means the defaults. They are for the models of which nobody
@@ -312,9 +314,11 @@ func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
 		if failures <= 5 {
 			wait = firstRetry << (failures - 1)
 		}
-		log.Warn("a wake failed", "err", err)
+		// The user finds it in the log by this.
+		id := rand.Text()[:8]
+		log.Warn("a wake failed", "error_id", id, "err", err)
 		var again bool
-		if again, err = r.fail(ctx, row, err, wait); !again {
+		if again, err = r.fail(ctx, row, err, id, wait); !again {
 			r.mu.Lock()
 			delete(r.failed, row.MemberID)
 			r.mu.Unlock()
@@ -330,26 +334,51 @@ func (r *Runner) run(ctx, awake context.Context, row dbq.Wake) {
 func (r *Runner) safely(ctx context.Context, member uuid.UUID) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			err = fmt.Errorf("panic: %v\n%s", p, debug.Stack())
+			err = notices.Recovered(p)
 		}
 	}()
 	return r.wake(ctx, member)
 }
 
 // fail writes down why an agent cannot go on. It tries again later, but for
-// a first letter: the user has that back, and sends it again. It reports
-// whether it will.
-func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, wait time.Duration) (bool, error) {
+// a first letter: the user has that back, and sends it again. id is what the
+// log has the cause by. It reports whether it will.
+func (r *Runner) fail(ctx context.Context, row dbq.Wake, cause error, id string, wait time.Duration) (bool, error) {
 	why := agents.Problem{Kind: llm.KindUnknown}
+	n := notices.Notice{Kind: notices.Defect, Details: notices.Of(cause)}
 	if e, ok := errors.AsType[*llm.Error](cause); ok {
-		why = problem(e)
+		why, n.Kind = problem(e), notices.Unanswered
+	} else if t, ok := errors.AsType[*toolError](cause); ok {
+		n.Details.What, n.Details.Tool = notices.Tool, t.tool
+	} else {
+		n.Details.What = notices.Wake
 	}
-	return r.Agents.Fail(ctx, row.MemberID, why, wait, func(tx pgx.Tx, a agents.Agent) (bool, error) {
+	n.Details.ErrorID = id
+	again, err := r.Agents.Fail(ctx, row.MemberID, why, wait, func(tx pgx.Tx, a agents.Agent) (told bool, err error) {
 		if r.IM == nil || a.Room {
 			return false, nil
 		}
-		return r.IM.Trouble(ctx, tx, a.ID, a.Member, string(why.Kind))
+		n.Sent, err = r.IM.Trouble(ctx, tx, a.ID, a.Member, string(why.Kind))
+		return n.Sent.ID != 0, err
 	})
+	if err == nil {
+		r.notify(ctx, row.MemberID, n)
+	}
+	return again, err
+}
+
+// notify writes down for the user that a wake failed, once that is so.
+func (r *Runner) notify(ctx context.Context, member uuid.UUID, n notices.Notice) {
+	about, err := dbq.New(r.Pool).FailedFor(ctx, member)
+	if err != nil {
+		r.Log.Error("whose wake failed", "member", member, "err", err)
+		return
+	}
+	if about.OnlyNap {
+		return // nobody waits for that
+	}
+	n.Agent = about.AgentID
+	r.Notices.Post(ctx, n)
 }
 
 // WorkingSince returns since when an agent has been thinking or acting; zero
