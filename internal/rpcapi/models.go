@@ -29,9 +29,11 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	if err != nil {
 		return nil, err
 	}
-	hearing, err := s.Models.Transcribers(ctx)
-	if err != nil {
-		return nil, err
+	hearing, chosen := lists.Default[models.Hearing]
+	if !chosen {
+		if hearing, err = s.Models.Transcribers(ctx); err != nil {
+			return nil, err
+		}
 	}
 	res := &letterativ1.GetModelsResponse{
 		SmallestContext: models.SmallestContext,
@@ -177,8 +179,7 @@ func (s *modelService) Disconnect(ctx context.Context, req *connect.Request[lett
 	if err := s.Models.Disconnect(ctx, req.Msg.GetProvider()); err != nil {
 		return nil, err
 	}
-	// Its models are in no agent's list any more.
-	s.Bell.Ring()
+	s.Bell.Ring() // a page shows the lists of its agents, and a compatible one's models left them
 	s.tryAgain(ctx)
 	return connect.NewResponse(&letterativ1.DisconnectResponse{}), nil
 }

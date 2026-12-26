@@ -5,6 +5,7 @@ import type { Draft } from "@/lib/draft"
 import {
   chooseChat,
   chooseFirst,
+  firstOf,
   listOf,
   providerName,
   type Reason,
@@ -34,7 +35,7 @@ export function useOwnModel(chosen: Draft["model"], allowed: boolean): OwnModel 
   const { data } = useModels()
   const there = data?.providers.some((p) => p.connected && p.id === chosen?.provider)
   const model = allowed && there ? chosen : undefined
-  return { allowed, model, ready: !!model || listOf(data, "chat").length > 0 }
+  return { allowed, model, ready: !!model || !!firstOf(data) }
 }
 
 /** The model, under the first letter. It is worded as plainly as the settings
@@ -66,7 +67,7 @@ export function FirstModel({
   const [naming, setNaming] = useState(false)
   const { allowed, ready } = own
   const named = useNamed()
-  const [byDefault] = listOf(data, "chat")
+  const byDefault = firstOf(data)
   const wants = !!trouble || (held && !ready)
   const connected = data?.providers.filter((p) => p.connected).map((p) => p.id) ?? []
   const offering = !!data && (connected.length === 0 || other)
@@ -124,7 +125,9 @@ export function FirstModel({
           allowed
             ? byDefault
               ? m.models_default_is({ model: named(byDefault).label })
-              : m.models_default_none()
+              : listOf(data, "chat").length > 0
+                ? m.models_default_is({ model: m.why_not_connected() })
+                : m.models_default_none()
             : undefined
         }
         choose={async (to) => {

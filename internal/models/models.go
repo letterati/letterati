@@ -111,8 +111,8 @@ func (s *Service) Providers(ctx context.Context) ([]Provider, error) {
 	return out, nil
 }
 
-// Connect checks an API key and keeps it. When there is no model to talk with yet,
-// that is one of this provider's. A key or an address that does not work is a
+// Connect checks an API key and keeps it. When there is no model to talk with, since
+// none is chosen or none of those is connected, that is one of this provider's. A key or an address that does not work is a
 // *llm.Error, and nothing changes.
 func (s *Service) Connect(ctx context.Context, provider, key, baseURL string) error {
 	if !slices.Contains(llm.Providers, provider) || provider == llm.ProviderChatGPT {
@@ -142,7 +142,7 @@ func (s *Service) connect(ctx context.Context, row dbq.PutProviderParams, access
 		if err := q.PutProvider(ctx, row); err != nil || len(list) == 0 || llm.IsCompatible(row.ID) {
 			return err
 		}
-		return q.AddModelIfNone(ctx, dbq.AddModelIfNoneParams{Usage: Chat, Provider: row.ID, Model: list[0].ID})
+		return q.AddModelIfNone(ctx, dbq.AddModelIfNoneParams{Usage: Chat, Provider: row.ID, Model: list[0].ID, Most: MaxModels})
 	})
 	if err != nil {
 		return fmt.Errorf("keep the provider: %w", err)
@@ -152,11 +152,24 @@ func (s *Service) connect(ctx context.Context, row dbq.PutProviderParams, access
 	return nil
 }
 
-// Disconnect forgets a provider's credential, and takes its models out of every list.
-// An agent that is left without any to talk with in a list of its own has the default
-// one again.
+// Disconnect forgets a provider's credential. Its models keep their places in the lists,
+// and are passed over until it is connected again. A compatible one never is, since the
+// next is another one, so its models leave every list: an agent that is left without any
+// to talk with in a list of its own has the default one again.
 func (s *Service) Disconnect(ctx context.Context, provider string) error {
-	if err := dbq.New(s.pool).DeleteProvider(ctx, provider); err != nil {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if err := q.LockInstallation(ctx); err != nil {
+			return err
+		}
+		if llm.IsCompatible(provider) {
+			if err := q.DeleteModelsOfProvider(ctx, provider); err != nil {
+				return err
+			}
+		}
+		return q.DeleteProvider(ctx, provider)
+	})
+	if err != nil {
 		return fmt.Errorf("disconnect the provider: %w", err)
 	}
 	s.Outages.forget(provider)

@@ -108,15 +108,22 @@ export const setModels = (use: Use, list?: Target[], agentId?: string) =>
     list: list && { models: list.map(({ provider, model: of }) => ({ provider, model: of })) },
   })
 
+/** Whether a model's provider is connected. One that is not is passed over, and keeps its
+ * place. */
+export const isConnected = (of: Target, all: GetModelsResponse) =>
+  !!all.providers.find((p) => p.id === of.provider)?.connected
+
+/** Which model everyone begins with who has none of their own. */
+export const firstOf = (all: GetModelsResponse | undefined) =>
+  all && listOf(all, "chat").find((of) => isConnected(of, all))
+
 /** Has everyone talk with a model first who has no models of their own. It comes in
  * place of the one that was first until now. */
-export const chooseChat = (to: Target) =>
-  setModels("chat", [
-    to,
-    ...listOf(told(), "chat")
-      .slice(1)
-      .filter((of) => !same(of, to)),
-  ])
+export const chooseChat = (to: Target) => {
+  const until = firstOf(told())
+  const others = listOf(told(), "chat").filter((of) => !same(of, to) && !same(of, until))
+  return setModels("chat", [to, ...others].slice(0, mostModels))
+}
 
 /** Which of a provider's models turns recordings into words. The core knows the same
  * ones; a compatible provider's the user has to know. */
@@ -157,8 +164,7 @@ const lasting = new Set([
  * a provider's. What passes by itself may well be over once the time is up that it is
  * not asked for. */
 export function troubleOf(of: Target, all: GetModelsResponse): Trouble | undefined {
-  if (!all.providers.find((p) => p.id === of.provider)?.connected)
-    return { kind: ModelProblem_Kind.NOT_CONNECTED, stuck: true }
+  if (!isConnected(of, all)) return { kind: ModelProblem_Kind.NOT_CONNECTED, stuck: true }
   const about = all.outages.filter(
     (o) => o.problem?.provider === of.provider && (!o.model || o.model === of.model),
   )

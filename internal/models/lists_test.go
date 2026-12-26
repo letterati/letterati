@@ -108,18 +108,26 @@ func TestWhoIsAskedInWhichOrder(t *testing.T) {
 	set(nil, many...)
 	expect("as many as there may be", ada, many...)
 
-	// Without their provider they are gone, from every list.
-	set(&ada, claude)
+	// Without their provider they keep their places, and are passed over.
+	set(&ada, claude, haiku)
 	set(&bea, haiku, gpt)
 	if err := s.Disconnect(ctx, llm.ProviderAnthropic); err != nil {
 		t.Fatal(err)
 	}
-	expect("what is left of its own", bea, gpt)
-	expect("the default, once nothing is left of its own", ada, gpt, mini, many[4], many[5])
+	expect("the default", uuid.New(), gpt, mini, many[4], many[5])
+	expect("what is connected of its own", bea, gpt)
+	expect("none of its own, and so nobody else", ada, claude, haiku)
+	// Such a list may still be put in order and get another one, but none like it.
+	set(&bea, gpt, haiku, mini)
+	if err := s.SetList(ctx, &bea, models.Chat, []llm.Target{gpt, haiku, claude}); kind(err) != llm.KindNotConnected {
+		t.Errorf("added what is not connected: %v", err)
+	}
 	if err := s.Connect(ctx, llm.ProviderAnthropic, "good", url); err != nil {
 		t.Fatal(err)
 	}
-	expect("nobody chose them again", ada, gpt, mini, many[4], many[5])
+	expect("as before", uuid.New(), many...)
+	expect("its own again", ada, claude, haiku)
+	expect("in its place", bea, gpt, haiku, mini)
 }
 
 // The model that a first letter was written with comes first, and the others are asked
@@ -151,6 +159,47 @@ func TestAModelWithAFirstLetter(t *testing.T) {
 		}
 		if got, err := s.Line(ctx, ada); err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("with %v: %v %v", c.first, got, err)
+		}
+	}
+
+	// It comes in place of the one that would have answered.
+	if err := s.Disconnect(ctx, llm.ProviderOpenAI); err != nil {
+		t.Fatal(err)
+	}
+	if err := models.PutFirst(ctx, pool, ada, &haiku); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := s.Lists(ctx); err != nil || !slices.Equal(all.Own[ada][models.Chat], []llm.Target{haiku, gpt, mini}) {
+		t.Errorf("its own are %v %v", all.Own[ada], err)
+	}
+	if err := models.PutFirst(ctx, pool, ada, &gpt); kind(err) != llm.KindNotConnected {
+		t.Errorf("one that is not connected: %v", err)
+	}
+}
+
+// Whoever connects a provider when no model can be used wants to use it.
+func TestConnectingWhenNoModelIsConnected(t *testing.T) {
+	t.Parallel()
+	ctx, pool, url := t.Context(), testpg.Pool(t), provider(t)
+	s := service(t, pool)
+	gpt, claude := llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-1"}
+	steps := []struct {
+		do   func() error
+		want []llm.Target
+	}{
+		{func() error { return s.Connect(ctx, gpt.Provider, "good", url) }, []llm.Target{{Provider: gpt.Provider, Model: "m-1"}}},
+		{func() error { return s.SetList(ctx, nil, models.Chat, []llm.Target{gpt}) }, []llm.Target{gpt}},
+		{func() error { return s.Disconnect(ctx, gpt.Provider) }, []llm.Target{gpt}},
+		{func() error { return s.Connect(ctx, gpt.Provider, "good", url) }, []llm.Target{gpt}},
+		{func() error { return s.Disconnect(ctx, gpt.Provider) }, []llm.Target{gpt}},
+		{func() error { return s.Connect(ctx, claude.Provider, "good", url) }, []llm.Target{gpt, claude}},
+	}
+	for i, step := range steps {
+		if err := step.do(); err != nil {
+			t.Fatal(err)
+		}
+		if got := lists(t, s)[models.Chat]; !slices.Equal(got, step.want) {
+			t.Errorf("after step %d: %v", i, got)
 		}
 	}
 }

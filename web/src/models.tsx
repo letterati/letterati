@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowDown, ArrowUp, GripVertical, X } from "lucide-react"
 import { type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
@@ -6,6 +7,7 @@ import { setOwnModels } from "@/lib/agents"
 import {
   briefly,
   isCompatible,
+  isConnected,
   listOf,
   type Model,
   model,
@@ -52,18 +54,24 @@ export function DefaultModels() {
   const { data, error } = useModels(looking)
   if (error && !data) return <p className="ui text-stuck">{m.models_failed()}</p>
   if (!data) return null
-  if (data.providers.every((p) => !p.connected)) return <ConnectFirst />
+  const uses = ["chat", "search", "hearing"] as const
+  const none = data.providers.every((p) => !p.connected)
+  // What was chosen is kept, and is there to be seen.
+  if (none && uses.every((use) => listOf(data, use).length === 0)) return <ConnectFirst />
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
+      {none && <ConnectFirst />}
       <Offers />
-      {(["chat", "search", "hearing"] as const).map((use) => {
+      {uses.map((use) => {
         const list = listOf(data, use)
         return (
           <Part key={use} title={purpose(use)}>
             <p className="caption text-pretty text-muted-foreground">{ruleOf(use, list)}</p>
-            <Card>
-              <List use={use} all={data} list={list} save={(to) => setModels(use, to)} />
-            </Card>
+            {(!none || list.length > 0) && (
+              <Card>
+                <List use={use} all={data} list={list} save={(to) => setModels(use, to)} />
+              </Card>
+            )}
           </Part>
         )
       })}
@@ -76,10 +84,14 @@ export function AgentModels({ agent }: { agent: Agent }) {
   const { data, error } = useModels(looking)
   if (error && !data) return <p className="ui text-stuck">{m.models_failed()}</p>
   if (!data) return null
-  if (data.providers.every((p) => !p.connected)) return <ConnectFirst />
+  const uses = ["chat", "search"] as const
+  const none = data.providers.every((p) => !p.connected)
+  if (none && uses.every((use) => !agent[use] && listOf(data, use).length === 0))
+    return <ConnectFirst />
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      {(["chat", "search"] as const).map((use) => (
+      {none && <ConnectFirst />}
+      {uses.map((use) => (
         <Card key={use}>
           <AgentList agent={agent} use={use} all={data} />
         </Card>
@@ -153,8 +165,12 @@ function AgentList({
       </div>
       {is === "same" ? (
         <p className="caption px-4.5 pb-3 wrap-anywhere text-muted-foreground">
-          {common.map((of) => named(of).label).join(m.list_separator()) ||
-            (use === "search" ? m.rule_search_none() : m.agent_none())}
+          {common
+            .map((of) => {
+              const { label } = named(of)
+              return isConnected(of, all) ? label : m.list_unconnected({ model: label })
+            })
+            .join(m.list_separator()) || (use === "search" ? m.rule_search_none() : m.agent_none())}
         </p>
       ) : (
         <div className="border-t">
@@ -195,9 +211,16 @@ function State({
   if (trouble && (waits || trouble.stuck)) {
     const why = briefly(trouble.kind)
     return (
-      <p className={cn("caption", trouble.stuck ? "text-stuck" : "text-fault")}>
-        {waits && trouble.until ? m.list_until({ why, time: when(trouble.until) }) : why}
-      </p>
+      <>
+        <p className={cn("caption", trouble.stuck ? "text-stuck" : "text-fault")}>
+          {waits && trouble.until ? m.list_until({ why, time: when(trouble.until) }) : why}
+        </p>
+        {!isConnected(of, all) && (
+          <Link to="/admin/providers" className="caption text-primary underline underline-offset-3">
+            {m.provider_connect()}
+          </Link>
+        )}
+      </>
     )
   }
   if (!waits || same(of, line[0]) || !same(of, servesNow(line, all))) return null
@@ -300,10 +323,13 @@ function List({
   }
 
   const several = placed.length > 1
+  const full = placed.length === mostModels
+  const adds = !full && all.providers.some((p) => p.connected)
+  const more = adds || full || !!set.error
   return (
     <>
       {placed.length > 0 && (
-        <ol ref={rows} className="grid">
+        <ol ref={rows} className={cn("grid", !more && "[&>li:last-child]:border-b-0")}>
           {placed.map((of, i) => {
             const { label, value } = named(of)
             const at = shown.findIndex((one) => same(one, of))
@@ -381,8 +407,8 @@ function List({
           })}
         </ol>
       )}
-      <div className="grid gap-2 px-4.5 py-2.5">
-        {placed.length < mostModels && (
+      <div className={cn("grid gap-2 px-4.5", more && "py-2.5")}>
+        {adds && (
           <Add
             id={`${id}-add`}
             use={use}
@@ -397,7 +423,7 @@ function List({
             }}
           />
         )}
-        {placed.length === mostModels && (
+        {full && (
           <p className="caption text-muted-foreground">{m.list_full({ count: mostModels })}</p>
         )}
         {set.error && <Why reason={reason(set.error) ?? { text: m.models_failed() }} />}
@@ -454,9 +480,10 @@ const useConnected = () =>
     .data?.providers.filter((p) => p.connected)
     .map((p) => p.id) ?? []
 
-/** What a model is called, as far as its provider says. */
-export function useNamed() {
-  const offers = useOffers(useConnected())
+/** What a model is called, as far as its provider says. `of` are the only providers that
+ * matter, where not all do. */
+export function useNamed(of?: string[]) {
+  const offers = useOffers(useConnected().filter((p) => !of || of.includes(p)))
   return (to: Target) =>
     offers.find((o) => o.provider === to.provider)?.data?.find((o) => o.id === to.model) ??
     model(to.provider, to.model)

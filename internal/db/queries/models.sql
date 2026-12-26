@@ -20,8 +20,8 @@ SELECT * FROM model_lists ORDER BY agent_id NULLS FIRST, usage, place;
 
 -- name: ModelsOf :many
 -- An agent's own list for a use, or the default when it has none.
-SELECT l.provider, l.model, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
-FROM model_lists l LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
+SELECT l.provider, l.model, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
+FROM model_lists l LEFT JOIN providers p ON p.id = l.provider LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
 WHERE l.usage = @usage AND l.agent_id IS NOT DISTINCT FROM (SELECT o.agent_id FROM model_lists o WHERE o.agent_id = @agent_id AND o.usage = @usage LIMIT 1)
 ORDER BY l.place;
 
@@ -32,10 +32,15 @@ DELETE FROM model_lists WHERE agent_id IS NOT DISTINCT FROM sqlc.narg(agent_id):
 INSERT INTO model_lists (agent_id, usage, place, provider, model) VALUES (sqlc.narg(agent_id), @usage, @place, sqlc.narg(provider), sqlc.narg(model));
 
 -- name: AddModelIfNone :exec
--- The first one of a default list that is empty.
+-- Puts one at the end of a default list of which none is connected, if there is room.
 INSERT INTO model_lists (usage, place, provider, model)
-SELECT @usage::text, 1, @provider::text, @model::text
-WHERE NOT EXISTS (SELECT 1 FROM model_lists l WHERE l.agent_id IS NULL AND l.usage = @usage);
+SELECT @usage::text, COALESCE(max(l.place), 0) + 1, @provider::text, @model::text
+FROM model_lists l LEFT JOIN providers p ON p.id = l.provider
+WHERE l.agent_id IS NULL AND l.usage = @usage
+HAVING count(p.id) = 0 AND count(*) < @most::integer;
+
+-- name: DeleteModelsOfProvider :exec
+DELETE FROM model_lists WHERE provider = @provider::text;
 
 -- name: ListLengths :many
 SELECT * FROM model_lengths ORDER BY provider, model;

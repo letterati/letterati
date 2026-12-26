@@ -800,6 +800,8 @@ searches search: -, p/looks`
 	}
 
 	// What happened of late is gone on the way back, and the lists are what they were.
+	// Only what is connected had a place in most of them.
+	exec("INSERT INTO model_lists (agent_id, usage, place, provider, model) VALUES (NULL, 'chat', 9, 'gone', 'm'), (NULL, 'hearing', 2, 'gone', 'm'), ($1, 'chat', 1, 'gone', 'm')", searches)
 	exec("INSERT INTO events (request_id, kind, conversation_id, payload, occurred_at, tz) VALUES ('1', 'message', $1, '{}', now(), ''), ('2', 'replaced', $1, '{}', now(), '')", first)
 	exec("UPDATE members SET read_event_id = (SELECT max(id) FROM events), replaced = '{}' WHERE id = $1", first)
 	if _, err := m.DownTo(ctx, 32); err != nil {
@@ -824,10 +826,11 @@ searches search: -, p/looks`
 // What an installation had chosen of little: that nothing transcribes, and nothing at all.
 func TestLittleWasChosen(t *testing.T) {
 	for name, c := range map[string]struct{ before, want string }{
-		"nothing":                      {"SELECT 1", ""},
-		"that nobody transcribes":      {"INSERT INTO hearing (provider, model) VALUES ('', '')", "hearing 0 -"},
-		"one that is gone transcribes": {"INSERT INTO hearing (provider, model) VALUES ('q', 'hears')", "hearing 0 -"},
-		"no first one":                 {"INSERT INTO backups (place, provider, model) VALUES (3, 'p', 'one')", "chat 1 p/one"},
+		"nothing":                       {"SELECT 1", ""},
+		"that nobody transcribes":       {"INSERT INTO hearing (provider, model) VALUES ('', '')", "hearing 0 -"},
+		"one not connected transcribes": {"INSERT INTO hearing (provider, model) VALUES ('q', 'hears')", "hearing 0 -,hearing 1 q/hears"},
+		"one that is gone transcribes":  {"INSERT INTO hearing (provider, model) VALUES ('compatible:1', 'hears')", "hearing 0 -"},
+		"no first one":                  {"INSERT INTO backups (place, provider, model) VALUES (3, 'p', 'one')", "chat 1 p/one"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pool, ctx := testpg.EmptyPool(t), t.Context()

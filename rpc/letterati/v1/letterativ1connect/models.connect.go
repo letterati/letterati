@@ -79,15 +79,18 @@ type ModelServiceClient interface {
 	// not the right one, with FailedPrecondition for one that is used or too
 	// old, and with PermissionDenied when the owner did not agree.
 	FinishChatGPTLogin(context.Context, *connect.Request[v1.FinishChatGPTLoginRequest]) (*connect.Response[v1.FinishChatGPTLoginResponse], error)
+	// Disconnect deletes the credential. The provider's models keep their places in the
+	// lists, and are passed over until it is connected again. Those of a compatible one
+	// leave every list, since it cannot come back.
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
 	// SetModels replaces the list of models for a use. A compatible provider's model
 	// that is new to it is tried first: whether it is there, takes enough and calls
 	// tools, or for "hearing" with a second of silence. That takes minutes where a local
-	// model has to be loaded. It fails with InvalidArgument and no ModelProblem for more
-	// than six, for one that is there twice or cannot do it, and for an empty list to
-	// talk with.
+	// model has to be loaded. A model whose provider is not connected may stay in it, but
+	// not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+	// for one that is there twice or cannot do it, and for an empty list to talk with.
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
 	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
@@ -254,15 +257,18 @@ type ModelServiceHandler interface {
 	// not the right one, with FailedPrecondition for one that is used or too
 	// old, and with PermissionDenied when the owner did not agree.
 	FinishChatGPTLogin(context.Context, *connect.Request[v1.FinishChatGPTLoginRequest]) (*connect.Response[v1.FinishChatGPTLoginResponse], error)
+	// Disconnect deletes the credential. The provider's models keep their places in the
+	// lists, and are passed over until it is connected again. Those of a compatible one
+	// leave every list, since it cannot come back.
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
 	// SetModels replaces the list of models for a use. A compatible provider's model
 	// that is new to it is tried first: whether it is there, takes enough and calls
 	// tools, or for "hearing" with a second of silence. That takes minutes where a local
-	// model has to be loaded. It fails with InvalidArgument and no ModelProblem for more
-	// than six, for one that is there twice or cannot do it, and for an empty list to
-	// talk with.
+	// model has to be loaded. A model whose provider is not connected may stay in it, but
+	// not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+	// for one that is there twice or cannot do it, and for an empty list to talk with.
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
 	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)

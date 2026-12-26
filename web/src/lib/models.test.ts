@@ -5,12 +5,13 @@ import { expect, test, vi } from "vitest"
 import { AgentSchema } from "@rpc/letterati/v1/agents_pb"
 import {
   GetModelsResponseSchema,
+  ModelListSchema,
   type ModelOutageSchema,
   ModelProblem_Kind as Kind,
 } from "@rpc/letterati/v1/models_pb"
 
 vi.mock("./core", () => ({ listen: () => {}, transport: {} }))
-const { servesNow, troubleOf, usesOf } = await import("./models")
+const { firstOf, servesNow, troubleOf, usesOf } = await import("./models")
 
 const swift = { provider: "openrouter", model: "swift" }
 const wren = { provider: "openrouter", model: "wren" }
@@ -75,4 +76,12 @@ test("what a provider is used for follows from the lists", () => {
     ["search", "Noor"],
   ])
   expect(uses("openai")).toEqual([])
+})
+
+test("what is not connected is passed over", () => {
+  const all = known()
+  all.chat = create(ModelListSchema, { models: [lost, owl] })
+  expect(firstOf(all)).toMatchObject(owl)
+  all.chat = create(ModelListSchema, { models: [lost] })
+  expect(firstOf(all)).toBeUndefined()
 })

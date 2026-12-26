@@ -121,7 +121,11 @@ ORDER BY e.id DESC LIMIT 1;
 -- name: SetProblem :exec
 UPDATE members SET problem = @problem WHERE id = @member_id;
 
--- name: SetReplaced :execrows
+-- name: IsReplacedNews :one
+-- Whether a member has something else there.
+SELECT (replaced IS DISTINCT FROM @replaced::jsonb)::boolean FROM members WHERE id = @member_id;
+
+-- name: SetReplaced :exec
 -- Changes nothing for a member that has it already.
 UPDATE members SET replaced = sqlc.narg(replaced) WHERE id = @member_id AND replaced IS DISTINCT FROM sqlc.narg(replaced)::jsonb;
 

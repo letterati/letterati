@@ -104,6 +104,16 @@ func TestAPageHasTheUsersWords(t *testing.T) {
 	if err := set(); err != nil || usage() != "" {
 		t.Errorf("%v, %s transcribes", err, usage())
 	}
+	// One that was chosen is still shown without its provider, and hears nothing.
+	if err := set(&letterativ1.ChosenModel{Provider: "openai", Model: "gpt-transcribe"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := models.Disconnect(t.Context(), connect.NewRequest(&letterativ1.DisconnectRequest{Provider: "openai"})); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := hear(h, "", spoken); code != "failed_precondition" || usage() != "openai gpt-transcribe" {
+		t.Errorf("%s, and there is %q", code, usage())
+	}
 }
 
 func TestAPagePlaysAVoiceMessage(t *testing.T) {

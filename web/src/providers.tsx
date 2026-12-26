@@ -9,6 +9,7 @@ import {
   api,
   briefly,
   isCompatible,
+  isConnected,
   listOf,
   providerName,
   purpose,
@@ -26,6 +27,7 @@ import { when } from "@/lib/when"
 import { Actions, looking, Outside, Why } from "@/models"
 import { Card } from "@/page"
 import { m } from "@/paraglide/messages"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   type GetModelsResponse,
   ModelProblem_Kind,
@@ -402,27 +404,37 @@ export function Compatible({
   )
 }
 
+const names = (of: Agent[]) => of.map((a) => a.name).join(m.list_separator())
+
 function Disconnect({ id, all, close }: { id: string; all: GetModelsResponse; close(): void }) {
   const change = useChange(() => api.disconnect({ provider: id }), id)
   const agents = useAgents() ?? []
   const uses = usesOf(id, all, agents)
-  const emptied = (list: Target[]) => list.length > 0 && list.every((of) => of.provider === id)
-  const back = agents.filter((a) => emptied(a.chat?.models ?? []))
+  // One of the user's own does not come back once it is gone, and its models go with it.
+  const goes = isCompatible(id)
+  const its = (of: Target) => of.provider === id
+  /** Whether no model of a list can be used then. */
+  const silenced = (list: Target[]) =>
+    list.some(its) && !list.some((of) => !its(of) && isConnected(of, all))
+  const silent = agents.filter((a) => silenced(a.chat?.models ?? []))
+  const back = silent.filter((a) => goes && a.chat!.models.every(its))
+  const left = silent.filter((a) => !back.includes(a))
   return (
     <div className="grid gap-3 pt-2 pb-3">
       <div className="ui grid gap-1 text-pretty">
         <p>
-          {isCompatible(id)
+          {goes
             ? m.compatible_disconnect()
             : id === "chatgpt"
               ? m.provider_disconnect_login()
               : m.provider_disconnect_key()}
         </p>
-        {uses.length > 0 && <p>{m.provider_loses({ uses: inWords(uses) })}</p>}
-        {emptied(listOf(all, "chat")) && <p>{m.provider_loses_last()}</p>}
-        {back.length > 0 && (
-          <p>{m.provider_loses_own({ names: back.map((a) => a.name).join(m.list_separator()) })}</p>
+        {uses.length > 0 && (
+          <p>{(goes ? m.provider_loses : m.provider_rests)({ uses: inWords(uses) })}</p>
         )}
+        {silenced(listOf(all, "chat")) && <p>{m.provider_loses_last()}</p>}
+        {left.length > 0 && <p>{m.provider_silences({ names: names(left) })}</p>}
+        {back.length > 0 && <p>{m.provider_loses_own({ names: names(back) })}</p>}
       </div>
       {change.error && <Why reason={{ text: m.models_failed() }} />}
       <Actions>

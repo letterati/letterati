@@ -122,6 +122,8 @@ message Replaced {
   string model = 1;
   ModelProblem problem = 2;
   string by = 3;
+  // Whose model that is.
+  string by_provider = 4;
 }
 
 message Event {

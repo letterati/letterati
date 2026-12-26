@@ -81,14 +81,14 @@ func TestConnectingGivesTheUsesAModel(t *testing.T) {
 		t.Errorf("after choosing: %+v", got)
 	}
 
-	// Without its provider a use has no model.
+	// Without its provider it stays chosen.
 	if err := s.Disconnect(ctx, llm.ProviderAnthropic); err != nil {
 		t.Fatal(err)
 	}
-	if targets := lists(t, s); len(targets) != 0 {
-		t.Errorf("after disconnecting: %+v", targets)
+	if got := lists(t, s)[models.Chat]; len(got) != 1 || got[0].Model != "m-2" {
+		t.Errorf("after disconnecting: %+v", got)
 	}
-	if err := s.SetList(ctx, nil, models.Chat, []llm.Target{{Provider: llm.ProviderAnthropic, Model: "m-2"}}); kind(err) != llm.KindNotConnected {
+	if err := s.SetList(ctx, nil, models.Chat, []llm.Target{{Provider: llm.ProviderAnthropic, Model: "m-1"}}); kind(err) != llm.KindNotConnected {
 		t.Errorf("choosing what is not connected: %v", err)
 	}
 }
@@ -154,7 +154,7 @@ func TestWhoSearches(t *testing.T) {
 	if err := s.Disconnect(ctx, llm.ProviderOpenAI); err != nil {
 		t.Fatal(err)
 	}
-	searches("its provider is gone", false)
+	searches("its provider is gone, and nobody takes its place", true)
 }
 
 // Only OpenRouter offers models of which it says that they take no pictures.

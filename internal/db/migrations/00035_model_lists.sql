@@ -10,11 +10,12 @@ CREATE TABLE model_lists (
     agent_id uuid    REFERENCES agents (person_id) ON DELETE CASCADE,
     usage    text    NOT NULL,
     -- From 1. At 0 there may be a row without a model: it says that there is a list,
-    -- even if nothing else is in it. An empty one means something else than none does,
-    -- and stays when the last provider of it is disconnected. Lists for 'chat' have no
-    -- such row, since nobody can do without a model there.
+    -- even if nothing else is in it. An empty one means something else than none does.
+    -- Lists for 'chat' have no such row, since nobody can do without a model there.
     place    integer NOT NULL,
-    provider text    REFERENCES providers (id) ON DELETE CASCADE,
+    -- It need not be connected: a model keeps its place while its provider is not, and is
+    -- passed over. So this refers to no row of providers.
+    provider text,
     model    text,
     CHECK ((place = 0) = (provider IS NULL)),
     CHECK ((place = 0) = (model IS NULL)),
@@ -58,11 +59,12 @@ WITH searches AS (
 SELECT agent_id, 'search', 0, NULL, NULL FROM searches
 UNION ALL SELECT agent_id, 'search', 1, provider, model FROM searches;
 
--- A model whose provider was not connected any more transcribed nothing, and so does an
--- empty list.
+-- Here the choice was kept while its provider was not connected, and still is. Only a
+-- compatible one never comes back under the same id.
 INSERT INTO model_lists (usage, place, provider, model)
 SELECT 'hearing', 0, NULL, NULL FROM hearing
-UNION ALL SELECT 'hearing', 1, h.provider, h.model FROM hearing h JOIN providers p ON p.id = h.provider;
+UNION ALL SELECT 'hearing', 1, provider, model FROM hearing
+WHERE provider <> '' AND (provider NOT LIKE 'compatible:%' OR provider IN (SELECT id FROM providers));
 
 DROP TABLE hearing;
 DROP TABLE backups;
@@ -122,10 +124,11 @@ CREATE TABLE hearing (
 );
 
 -- The first of each list is the one model there was for a use. What stands behind it
--- is only known for 'chat'.
+-- is only known for 'chat', and what is not connected only for 'hearing'.
 CREATE TEMPORARY TABLE places ON COMMIT DROP AS
-    SELECT agent_id, usage, provider, model, row_number() OVER (PARTITION BY agent_id, usage ORDER BY place) AS place
-    FROM model_lists WHERE place > 0;
+    SELECT l.agent_id, l.usage, l.provider, l.model, row_number() OVER (PARTITION BY l.agent_id, l.usage ORDER BY p.id IS NULL, l.place) AS place
+    FROM model_lists l LEFT JOIN providers p ON p.id = l.provider
+    WHERE l.place > 0 AND (p.id IS NOT NULL OR l.usage = 'hearing');
 INSERT INTO usages (usage, provider, model)
 SELECT usage, provider, model FROM places WHERE agent_id IS NULL AND usage <> 'hearing' AND place = 1;
 INSERT INTO agent_usages (agent_id, usage, provider, model)

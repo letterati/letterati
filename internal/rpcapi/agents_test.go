@@ -264,6 +264,10 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	if _, err := models.Disconnect(ctx, connect.NewRequest(&letterativ1.DisconnectRequest{Provider: "openai"})); err != nil {
 		t.Fatal(err)
 	}
+	see("its own as it was, though not connected", func(a, _ *letterativ1.Agent) bool { return a.Chat != nil })
+	if code := set(first, nil); code != 0 {
+		t.Fatal(code)
+	}
 	see("the default again", func(a, _ *letterativ1.Agent) bool { return a.Chat == nil })
 
 	var event int64

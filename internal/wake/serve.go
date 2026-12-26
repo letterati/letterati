@@ -167,8 +167,7 @@ func (w *wake) insteadOf() *timeline.Absent {
 func (w *wake) tellReplaced(tx pgx.Tx, step int64) error {
 	q, instead := dbq.New(tx), w.insteadOf()
 	if instead == nil {
-		_, err := q.SetReplaced(w.ctx, dbq.SetReplacedParams{MemberID: w.agent.Member})
-		return err
+		return q.SetReplaced(w.ctx, dbq.SetReplacedParams{MemberID: w.agent.Member})
 	}
 	if !instead.Kind.NeedsUser() {
 		return nil
@@ -177,12 +176,16 @@ func (w *wake) tellReplaced(tx pgx.Tx, step int64) error {
 	if err != nil {
 		return err
 	}
-	if n, err := q.SetReplaced(w.ctx, dbq.SetReplacedParams{MemberID: w.agent.Member, Replaced: raw}); err != nil || n == 0 {
+	if news, err := q.IsReplacedNews(w.ctx, dbq.IsReplacedNewsParams{MemberID: w.agent.Member, Replaced: raw}); err != nil || !news {
 		return err
 	}
 	// Several agents of a room may share a list, and the user needs one word for all. They
-	// may come here at once, and then the second waits until the first is seen.
+	// may come here at once, and then the second waits until the first is seen. The lock
+	// comes before the member, as everybody who needs both does.
 	if err := q.LockInstallation(w.ctx); err != nil {
+		return err
+	}
+	if err := q.SetReplaced(w.ctx, dbq.SetReplacedParams{MemberID: w.agent.Member, Replaced: raw}); err != nil {
 		return err
 	}
 	if told, err := q.IsReplacedToo(w.ctx, dbq.IsReplacedTooParams{ConversationID: w.agent.Conversation, MemberID: w.agent.Member, Replaced: raw}); err != nil || told {
@@ -191,7 +194,7 @@ func (w *wake) tellReplaced(tx pgx.Tx, step int64) error {
 	_, _, err = events.Record(w.ctx, tx, events.New{
 		RequestID: "replaced:" + w.agent.ID.String() + ":" + strconv.FormatInt(step, 10), Kind: events.KindReplaced,
 		Conversation: w.agent.Conversation, Author: w.agent.Member, At: w.r.Clock.Now(), TZ: w.zone,
-		Payload: events.Replaced{Provider: w.first.Provider, Model: w.first.Model, Kind: string(instead.Kind), Name: w.absent.Name, By: w.model.Model},
+		Payload: events.Replaced{Provider: w.first.Provider, Model: w.first.Model, Kind: string(instead.Kind), Name: w.absent.Name, By: w.model.Model, ByProvider: w.model.Provider},
 	})
 	return err
 }

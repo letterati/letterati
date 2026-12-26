@@ -238,7 +238,7 @@ func (x *GetModelsResponse) GetHearing() *ModelList {
 }
 
 // ModelList are models in the order in which they are taken: the next one when one of them
-// cannot be asked. For "search" the first is the default, and an agent may name another.
+// cannot be asked. Those whose provider is not connected are passed over. For "search" the first is the default, and an agent may name another.
 type ModelList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Models        []*ChosenModel         `protobuf:"bytes,1,rep,name=models,proto3" json:"models,omitempty"`

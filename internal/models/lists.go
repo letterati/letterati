@@ -39,8 +39,8 @@ var (
 	ErrDeaf = errors.New("this model does not transcribe")
 )
 
-// Lists are the models of each use, in the order in which they are taken. A use that
-// is missing has no list, and one with an empty list has one.
+// Lists are the models of each use, in the order in which they are taken, connected or
+// not. A use that is missing has no list, and one with an empty list has one.
 type Lists struct {
 	Default map[string][]llm.Target
 	// Own are those of the agents that have any of their own.
@@ -75,17 +75,26 @@ func (s *Service) Lists(ctx context.Context) (Lists, error) {
 // Line is every model that an agent may talk with, in the order in which they are
 // asked. It is empty when none is chosen. Nobody else is ever asked: what is said to an
 // agent goes to these providers, and only the user decides on that.
+//
+// Those that are not connected are left out, as if they were not there, since the user
+// has disconnected them. When none is connected these are all, and whoever asks one is
+// told what is missing.
 func (s *Service) Line(ctx context.Context, agent uuid.UUID) ([]llm.Target, error) {
-	line, _, err := s.list(ctx, agent, Chat)
-	return line, err
+	l, err := s.list(ctx, agent, Chat)
+	if len(l.connected) == 0 {
+		return l.all, err
+	}
+	return l.connected, err
 }
 
 // Searchers are the models that an agent may have search the web, the one that does it
 // by default first. Where its list is empty it is the first one that the agent talks
-// with, if that can. chosen tells the two apart.
+// with, if that can. chosen tells the two apart: when none of those that were chosen is
+// connected, nobody searches.
 func (s *Service) Searchers(ctx context.Context, agent uuid.UUID) (list []llm.Target, chosen bool, err error) {
-	if list, _, err = s.list(ctx, agent, Search); err != nil || len(list) > 0 {
-		return list, true, err
+	l, err := s.list(ctx, agent, Search)
+	if err != nil || len(l.all) > 0 {
+		return l.connected, true, err
 	}
 	line, err := s.Line(ctx, agent)
 	if err != nil || len(line) == 0 || !line[0].Searches() {
@@ -95,12 +104,13 @@ func (s *Service) Searchers(ctx context.Context, agent uuid.UUID) (list []llm.Ta
 }
 
 // Transcribers are the models that turn recordings into words, in the order in which
-// they are asked: those the user chose, which may be none, or, if they never did, the
-// first of llm.Transcribers that is connected. A recording goes to nobody else.
+// they are asked: those the user chose and that are connected, which may be none, or, if
+// they never chose, the first of llm.Transcribers that is connected. A recording goes to
+// nobody else.
 func (s *Service) Transcribers(ctx context.Context) ([]llm.Target, error) {
-	list, made, err := s.list(ctx, uuid.Nil, Hearing)
-	if err != nil || made {
-		return list, err
+	l, err := s.list(ctx, uuid.Nil, Hearing)
+	if err != nil || l.made {
+		return l.connected, err
 	}
 	connected, err := s.Providers(ctx)
 	if err != nil {
@@ -114,25 +124,35 @@ func (s *Service) Transcribers(ctx context.Context) ([]llm.Target, error) {
 	return nil, nil
 }
 
-// list is an agent's own for a use, or else the default. made says that there is one,
-// which may be empty.
-func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (list []llm.Target, made bool, err error) {
-	rows, err := dbq.New(s.pool).ModelsOf(ctx, dbq.ModelsOfParams{Usage: usage, AgentID: &agent})
-	if err != nil {
-		return nil, false, fmt.Errorf("read the models for %s of agent %s: %w", usage, agent, err)
-	}
-	for _, r := range rows {
-		if r.Provider != nil {
-			list = append(list, llm.Target{Provider: *r.Provider, Model: *r.Model, Context: Length{Listed: int(r.Listed), Said: int(r.Said)}.context()})
-		}
-	}
-	return list, len(rows) > 0, nil
+// inUse is the list that counts for somebody and a use.
+type inUse struct {
+	all       []llm.Target
+	connected []llm.Target // those whose provider is
+	made      bool         // there is a list, which may be empty
 }
 
-// SetList replaces the default list for a use, or with agent that one's own. All their
-// providers have to be connected. A model that is new to it is tried first where its
-// provider is a compatible one, and with any other what kept it from being asked until
-// now is forgotten.
+// list is an agent's own for a use, or else the default.
+func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l inUse, err error) {
+	rows, err := dbq.New(s.pool).ModelsOf(ctx, dbq.ModelsOfParams{Usage: usage, AgentID: &agent})
+	if err != nil {
+		return l, fmt.Errorf("read the models for %s of agent %s: %w", usage, agent, err)
+	}
+	for _, r := range rows {
+		if r.Provider == nil {
+			continue
+		}
+		t := llm.Target{Provider: *r.Provider, Model: *r.Model, Context: Length{Listed: int(r.Listed), Said: int(r.Said)}.context()}
+		if l.all = append(l.all, t); r.Connected {
+			l.connected = append(l.connected, t)
+		}
+	}
+	l.made = len(rows) > 0
+	return l, nil
+}
+
+// SetList replaces the default list for a use, or with agent that one's own. What was in
+// it stays there, connected or not, and what is new to it has to be connected. That is
+// tried first where its provider is a compatible one.
 func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, list []llm.Target) error {
 	if usage != Chat && usage != Search && usage != Hearing || usage == Hearing && agent != nil {
 		return ErrUnknown
@@ -156,9 +176,11 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 	if err != nil {
 		return err
 	}
-	had := slices.Clone(all.Default[usage])
+	had := all.Default[usage]
 	if agent != nil {
-		had = append(had, all.Own[*agent][usage]...) // it may begin with the default
+		if own, has := all.Own[*agent][usage]; has { // or it begins with the default
+			had = own
+		}
 	}
 	for _, t := range list {
 		if slices.ContainsFunc(had, t.Same) {
@@ -173,7 +195,26 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 			return err
 		}
 	}
-	return s.change(ctx, func(tx pgx.Tx) error { return put(ctx, tx, agent, usage, list) })
+	return s.change(ctx, func(tx pgx.Tx) error {
+		for _, t := range list {
+			// A provider may have been disconnected since the page was drawn. A compatible one
+			// does not come back, and nor would the model go away again.
+			if !slices.ContainsFunc(had, t.Same) || llm.IsCompatible(t.Provider) {
+				if err := connected(ctx, tx, t.Provider); err != nil {
+					return err
+				}
+			}
+		}
+		return put(ctx, tx, agent, usage, list)
+	})
+}
+
+func connected(ctx context.Context, db dbq.DBTX, provider string) error {
+	_, err := dbq.New(db).GetProvider(ctx, provider)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &llm.Error{Kind: llm.KindNotConnected, Provider: provider}
+	}
+	return err
 }
 
 // Follow gives an agent the default list for a use again.
@@ -199,8 +240,9 @@ func (s *Service) change(ctx context.Context, fn func(tx pgx.Tx) error) error {
 
 // PutFirst has an agent talk with one model first, within a transaction that has the
 // installation locked, and so without a try. Whoever calls it has seen to that before
-// (Tried). The agent gets a list of its own for that: the default one with this model in
-// the first place. With nil it has the default list.
+// (Tried). The agent gets a list of its own for that: this model, and then the default
+// ones but for the one it comes in place of, which is the first that is connected. With
+// nil it has the default list.
 func PutFirst(ctx context.Context, db dbq.DBTX, agent uuid.UUID, first *llm.Target) error {
 	q := dbq.New(db)
 	if err := q.ClearModels(ctx, dbq.ClearModelsParams{AgentID: &agent, Usage: Chat}); err != nil {
@@ -212,13 +254,20 @@ func PutFirst(ctx context.Context, db dbq.DBTX, agent uuid.UUID, first *llm.Targ
 	if first.Model == "" {
 		return ErrUnknown
 	}
+	if err := connected(ctx, db, first.Provider); err != nil {
+		return err
+	}
 	rows, err := q.ModelsOf(ctx, dbq.ModelsOfParams{Usage: Chat, AgentID: &agent})
 	if err != nil {
 		return fmt.Errorf("read the default models: %w", err)
 	}
-	list := []llm.Target{*first}
-	for i, r := range rows {
-		if t := (llm.Target{Provider: *r.Provider, Model: *r.Model}); i > 0 && !t.Same(*first) {
+	list, replaced := []llm.Target{*first}, false
+	for _, r := range rows {
+		if !replaced && r.Connected {
+			replaced = true
+			continue
+		}
+		if t := (llm.Target{Provider: *r.Provider, Model: *r.Model}); !t.Same(*first) && len(list) < MaxModels {
 			list = append(list, t)
 		}
 	}
@@ -244,7 +293,7 @@ func put(ctx context.Context, db dbq.DBTX, agent *uuid.UUID, usage string, list 
 	return nil
 }
 
-// chosen says what became of choosing a provider's model.
+// chosen says what became of writing down something about a provider's model.
 func chosen(provider string, err error) error {
 	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23503" { // foreign_key_violation
 		if e.ConstraintName == "model_lists_agent_id_fkey" {

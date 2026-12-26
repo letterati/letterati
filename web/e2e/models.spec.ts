@@ -6,7 +6,9 @@ import { expect, test } from "@playwright/test"
 import { modelsFor } from "./admin"
 import { computer } from "./computer"
 
-// There is one set of lists in the core, and each test leaves it empty.
+// There is one set of lists in the core. What a compatible provider had in them goes with
+// it, so those come first and leave them empty. The others leave models behind that are
+// not connected.
 test.describe.configure({ mode: "serial" })
 
 // Refused requests are errors in the console too, so this looks only for what
@@ -39,65 +41,6 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => {
   provider.close()
-})
-
-test("an API key is checked, gives a model to choose from, and can be removed", async ({
-  page,
-}) => {
-  await page.goto("/admin/models")
-  await page.getByRole("link", { name: "Connect a provider first" }).click()
-  await expect(page).toHaveURL("/admin/providers")
-  const row = page.getByRole("group", { name: "OpenAI", exact: true })
-  await row.getByRole("button", { name: "Connect" }).click()
-  await expect(row.getByLabel("API key")).toBeFocused()
-
-  await row.getByLabel("API key").fill("good")
-  await row.getByLabel("API address").fill("nowhere")
-  await row.getByRole("button", { name: "Connect" }).click()
-  await expect(row.getByText("This has to be a full address")).toBeVisible()
-
-  await row.getByLabel("API address").fill(url)
-  await row.getByLabel("API key").fill("bad")
-  await row.getByRole("button", { name: "Connect" }).click()
-  await expect(row.getByText("OpenAI did not accept this API key.")).toBeVisible()
-  await expect(row.getByText("This key was revoked")).toBeVisible()
-
-  await row.getByLabel("API key").fill("good")
-  await row.getByRole("button", { name: "Connect" }).click()
-  await expect(row.getByText("Connected")).toBeVisible()
-  await expect(row.getByText("API key, billed by use")).toBeVisible()
-  await expect(row.getByText("Used for: Conversations, Voice to text")).toBeVisible()
-
-  // The first one it suggests is there to talk with. Another comes behind it, and takes
-  // its place once that is taken out.
-  await page.goto("/admin/models")
-  const { rows, adder, press, add } = modelsFor(page, "Conversations")
-  await expect(rows).toHaveText([/swift/])
-  await adder.click()
-  await expect(page.getByRole("option")).toHaveText(["swift-2"])
-  await page.keyboard.press("Escape")
-  await add("swift-2")
-  await expect(adder).toHaveValue("")
-  await press("Remove swift-1").click()
-  await expect(rows).toHaveText([/swift-2OpenAI/])
-  // Without any there would be nobody to talk with.
-  await expect(press("Remove swift-2")).toHaveCount(0)
-  await page.reload()
-  await expect(rows).toHaveText([/swift-2OpenAI/])
-
-  await page.goto("/admin/providers")
-  await row.getByRole("button", { name: "Disconnect" }).click()
-  await expect(
-    row.getByText("Its models are taken out of these lists: Conversations, Voice to text."),
-  ).toBeVisible()
-  await expect(row.getByText("No default model to talk with is left.")).toBeVisible()
-  await row.getByRole("button", { name: "Keep it" }).click()
-  await row.getByRole("button", { name: "Disconnect" }).click()
-  await row.getByRole("button", { name: "Disconnect OpenAI" }).click()
-  await expect(row.getByRole("button", { name: "Connect" })).toBeVisible()
-  await expect(row.getByText("Used for")).toHaveCount(0)
-  await page.goto("/admin/models")
-  await expect(page.getByText("Connect a provider first")).toBeVisible()
 })
 
 test("a compatible provider is given by its address, and its model by its name", async ({
@@ -283,6 +226,66 @@ test("a letter waits while a compatible provider is connected beside it", async 
   await expect(row).toHaveCount(0)
   await page.evaluate(() => localStorage.removeItem("letterati.letters"))
   close()
+})
+
+test("an API key is checked, gives a model to choose from, and can be removed", async ({
+  page,
+}) => {
+  await page.goto("/admin/models")
+  await page.getByRole("link", { name: "Connect a provider first" }).click()
+  await expect(page).toHaveURL("/admin/providers")
+  const row = page.getByRole("group", { name: "OpenAI", exact: true })
+  await row.getByRole("button", { name: "Connect" }).click()
+  await expect(row.getByLabel("API key")).toBeFocused()
+
+  await row.getByLabel("API key").fill("good")
+  await row.getByLabel("API address").fill("nowhere")
+  await row.getByRole("button", { name: "Connect" }).click()
+  await expect(row.getByText("This has to be a full address")).toBeVisible()
+
+  await row.getByLabel("API address").fill(url)
+  await row.getByLabel("API key").fill("bad")
+  await row.getByRole("button", { name: "Connect" }).click()
+  await expect(row.getByText("OpenAI did not accept this API key.")).toBeVisible()
+  await expect(row.getByText("This key was revoked")).toBeVisible()
+
+  await row.getByLabel("API key").fill("good")
+  await row.getByRole("button", { name: "Connect" }).click()
+  await expect(row.getByText("Connected")).toBeVisible()
+  await expect(row.getByText("API key, billed by use")).toBeVisible()
+  await expect(row.getByText("Used for: Conversations, Voice to text")).toBeVisible()
+
+  // The first one it suggests is there to talk with. Another comes behind it, and takes
+  // its place once that is taken out.
+  await page.goto("/admin/models")
+  const { rows, adder, press, add } = modelsFor(page, "Conversations")
+  await expect(rows).toHaveText([/swift/])
+  await adder.click()
+  await expect(page.getByRole("option")).toHaveText(["swift-2"])
+  await page.keyboard.press("Escape")
+  await add("swift-2")
+  await expect(adder).toHaveValue("")
+  await press("Remove swift-1").click()
+  await expect(rows).toHaveText([/swift-2OpenAI/])
+  // Without any there would be nobody to talk with.
+  await expect(press("Remove swift-2")).toHaveCount(0)
+  await page.reload()
+  await expect(rows).toHaveText([/swift-2OpenAI/])
+
+  await page.goto("/admin/providers")
+  await row.getByRole("button", { name: "Disconnect" }).click()
+  await expect(
+    row.getByText("its models are passed over for: Conversations, Voice to text."),
+  ).toBeVisible()
+  await expect(row.getByText("No connected default model to talk with is left.")).toBeVisible()
+  await row.getByRole("button", { name: "Keep it" }).click()
+  await row.getByRole("button", { name: "Disconnect" }).click()
+  await row.getByRole("button", { name: "Disconnect OpenAI" }).click()
+  await expect(row.getByRole("button", { name: "Connect" })).toBeVisible()
+  await page.goto("/admin/models")
+  await expect(page.getByText("Connect a provider first")).toBeVisible()
+  await expect(rows).toHaveText([/swift-2OpenAINot connected/])
+  await expect(adder).toHaveCount(0)
 })
 
 test("what searches the web is chosen among the models that can", async ({ page }) => {

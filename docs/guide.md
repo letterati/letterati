@@ -55,7 +55,7 @@ Under Models and uses there is a list for each use, with up to six models in you
 
 On its page in the administration an agent can have lists of its own for conversations and for searching. A list of its own takes the place of the whole default one, and does not change with that.
 
-Once a provider is disconnected its models are gone from every list; the page says beforehand which these are. An agent that is left without a model of its own to talk with has the default ones again.
+When you disconnect a provider, its models keep their places in the lists. They are marked “Not connected” and passed over until you connect it again. An agent cannot answer while no model in its list to talk with is connected. An OpenAI-compatible provider is different: once disconnected it is gone, and its models leave every list; an agent that is left without a model of its own to talk with has the default ones again. The page says beforehand which lists it is about.
 
 ## Speaking
 

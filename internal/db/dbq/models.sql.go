@@ -37,19 +37,27 @@ func (q *Queries) AddModel(ctx context.Context, arg AddModelParams) error {
 
 const addModelIfNone = `-- name: AddModelIfNone :exec
 INSERT INTO model_lists (usage, place, provider, model)
-SELECT $1::text, 1, $2::text, $3::text
-WHERE NOT EXISTS (SELECT 1 FROM model_lists l WHERE l.agent_id IS NULL AND l.usage = $1)
+SELECT $1::text, COALESCE(max(l.place), 0) + 1, $2::text, $3::text
+FROM model_lists l LEFT JOIN providers p ON p.id = l.provider
+WHERE l.agent_id IS NULL AND l.usage = $1
+HAVING count(p.id) = 0 AND count(*) < $4::integer
 `
 
 type AddModelIfNoneParams struct {
 	Usage    string
 	Provider string
 	Model    string
+	Most     int32
 }
 
-// The first one of a default list that is empty.
+// Puts one at the end of a default list of which none is connected, if there is room.
 func (q *Queries) AddModelIfNone(ctx context.Context, arg AddModelIfNoneParams) error {
-	_, err := q.db.Exec(ctx, addModelIfNone, arg.Usage, arg.Provider, arg.Model)
+	_, err := q.db.Exec(ctx, addModelIfNone,
+		arg.Usage,
+		arg.Provider,
+		arg.Model,
+		arg.Most,
+	)
 	return err
 }
 
@@ -64,6 +72,15 @@ type ClearModelsParams struct {
 
 func (q *Queries) ClearModels(ctx context.Context, arg ClearModelsParams) error {
 	_, err := q.db.Exec(ctx, clearModels, arg.AgentID, arg.Usage)
+	return err
+}
+
+const deleteModelsOfProvider = `-- name: DeleteModelsOfProvider :exec
+DELETE FROM model_lists WHERE provider = $1::text
+`
+
+func (q *Queries) DeleteModelsOfProvider(ctx context.Context, provider string) error {
+	_, err := q.db.Exec(ctx, deleteModelsOfProvider, provider)
 	return err
 }
 
@@ -237,8 +254,8 @@ func (q *Queries) LockProvider(ctx context.Context, id string) (Provider, error)
 }
 
 const modelsOf = `-- name: ModelsOf :many
-SELECT l.provider, l.model, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
-FROM model_lists l LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
+SELECT l.provider, l.model, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed, 0)::integer AS listed, COALESCE(n.said, 0)::integer AS said
+FROM model_lists l LEFT JOIN providers p ON p.id = l.provider LEFT JOIN model_lengths n ON n.provider = l.provider AND n.model = l.model
 WHERE l.usage = $1 AND l.agent_id IS NOT DISTINCT FROM (SELECT o.agent_id FROM model_lists o WHERE o.agent_id = $2 AND o.usage = $1 LIMIT 1)
 ORDER BY l.place
 `
@@ -249,10 +266,11 @@ type ModelsOfParams struct {
 }
 
 type ModelsOfRow struct {
-	Provider *string
-	Model    *string
-	Listed   int32
-	Said     int32
+	Provider  *string
+	Model     *string
+	Connected bool
+	Listed    int32
+	Said      int32
 }
 
 // An agent's own list for a use, or the default when it has none.
@@ -268,6 +286,7 @@ func (q *Queries) ModelsOf(ctx context.Context, arg ModelsOfParams) ([]ModelsOfR
 		if err := rows.Scan(
 			&i.Provider,
 			&i.Model,
+			&i.Connected,
 			&i.Listed,
 			&i.Said,
 		); err != nil {

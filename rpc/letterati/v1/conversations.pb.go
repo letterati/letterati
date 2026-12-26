@@ -710,9 +710,11 @@ func (x *Named) GetTo() string {
 type Replaced struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The first model, and why it does not answer.
-	Model         string        `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
-	Problem       *ModelProblem `protobuf:"bytes,2,opt,name=problem,proto3" json:"problem,omitempty"`
-	By            string        `protobuf:"bytes,3,opt,name=by,proto3" json:"by,omitempty"`
+	Model   string        `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
+	Problem *ModelProblem `protobuf:"bytes,2,opt,name=problem,proto3" json:"problem,omitempty"`
+	By      string        `protobuf:"bytes,3,opt,name=by,proto3" json:"by,omitempty"`
+	// Whose model that is.
+	ByProvider    string `protobuf:"bytes,4,opt,name=by_provider,json=byProvider,proto3" json:"by_provider,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -764,6 +766,13 @@ func (x *Replaced) GetProblem() *ModelProblem {
 func (x *Replaced) GetBy() string {
 	if x != nil {
 		return x.By
+	}
+	return ""
+}
+
+func (x *Replaced) GetByProvider() string {
+	if x != nil {
+		return x.ByProvider
 	}
 	return ""
 }
@@ -1152,11 +1161,13 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x05Named\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\x03 \x01(\tR\x02to\"f\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\"\x87\x01\n" +
 	"\bReplaced\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x124\n" +
 	"\aproblem\x18\x02 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x0e\n" +
-	"\x02by\x18\x03 \x01(\tR\x02by\"\xbb\x05\n" +
+	"\x02by\x18\x03 \x01(\tR\x02by\x12\x1f\n" +
+	"\vby_provider\x18\x04 \x01(\tR\n" +
+	"byProvider\"\xbb\x05\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12*\n" +

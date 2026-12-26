@@ -173,6 +173,9 @@ func TestTheLengthOfAModelOfItsOwn(t *testing.T) {
 		if _, err := pool.Exec(ctx, "DELETE FROM model_lengths"); err != nil {
 			t.Fatal(err)
 		}
+		if err := s.Follow(ctx, agent, models.Chat); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := s.ConnectCompatible(ctx, models.Compatible{ID: id, Name: "Rack", BaseURL: o.URL + "/v1"}); err != nil {
 			t.Fatal(err)
 		}

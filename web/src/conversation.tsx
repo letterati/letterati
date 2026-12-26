@@ -16,6 +16,7 @@ import {
 } from "react"
 
 import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+import type { Replaced } from "@rpc/letterati/v1/conversations_pb"
 import { type Undelivered, Undelivered_Reason as Reason } from "@rpc/letterati/v1/im_pb"
 import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
@@ -33,7 +34,7 @@ import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
 import { type Turns, weave } from "@/lib/weave"
 import { clockIn, when } from "@/lib/when"
 import { Article } from "@/markdown"
-import { Why } from "@/models"
+import { useNamed, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { ReadToHere } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
@@ -439,20 +440,25 @@ function Happened({
         return m.room_removed({ name: who(body.value).name })
       case "renamed":
         return m.room_renamed({ topic: body.value })
-      case "replaced": {
-        const { model, problem, by: now } = body.value
-        return m.model_replaced({
-          model: plain(model),
-          why: problem ? briefly(problem.kind) : m.why_failed(),
-          now: plain(now),
-        })
-      }
+      case "replaced":
+        return <InPlace of={body.value} />
       case "stopped":
         return work ? m.coding_was_stopped() : m.room_was_stopped()
       default:
         return null
     }
   }
+}
+
+/** Which model answers from here on, and why not the first one. */
+function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
+  const provider = problem?.provider ?? ""
+  const named = useNamed([provider, byProvider])
+  return m.model_replaced({
+    model: plain(named({ provider, model }).label),
+    why: problem ? briefly(problem.kind) : m.why_failed(),
+    now: plain(named({ provider: byProvider, model: by }).label),
+  })
 }
 
 /** Those a message names, as it is written to the user. */

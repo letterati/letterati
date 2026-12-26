@@ -157,7 +157,7 @@ test("the next one answers when the key is refused, and one line says so", async
   await write(page, "What are wrens?")
   await expect(conversation(page).getByText("Wrens are small.")).toBeVisible()
   const line = conversation(page).getByText(
-    "birds/swift-1 can’t be used (Access refused). birds/wren-2 answers instead.",
+    "swift-1 can’t be used (Access refused). wren-2 answers instead.",
   )
   await expect(line).toBeVisible()
   await expect(quiet(page)).toHaveCount(1)
@@ -214,12 +214,12 @@ test("when none of them can be asked it is told of the first", async ({ page }) 
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(conversation(page).getByText("Now I am.")).toBeVisible()
   await expect(
-    page.getByText("birds/swift-1 can’t be used (Quota used up). birds/wren-2 answers instead."),
+    page.getByText("swift-1 can’t be used (Quota used up). wren-2 answers instead."),
   ).toBeVisible()
   first.close()
 })
 
-test("on a phone too, and a provider takes its models along when it goes", async ({
+test("on a phone too, and a compatible provider takes its models along when it goes", async ({
   browser,
   baseURL,
 }) => {

@@ -95,7 +95,7 @@ export const GetModelsResponseSchema: GenMessage<GetModelsResponse> = /*@__PURE_
 
 /**
  * ModelList are models in the order in which they are taken: the next one when one of them
- * cannot be asked. For "search" the first is the default, and an agent may name another.
+ * cannot be asked. Those whose provider is not connected are passed over. For "search" the first is the default, and an agent may name another.
  *
  * @generated from message letterati.v1.ModelList
  */
@@ -808,6 +808,10 @@ export const ModelService: GenService<{
     output: typeof FinishChatGPTLoginResponseSchema;
   },
   /**
+   * Disconnect deletes the credential. The provider's models keep their places in the
+   * lists, and are passed over until it is connected again. Those of a compatible one
+   * leave every list, since it cannot come back.
+   *
    * @generated from rpc letterati.v1.ModelService.Disconnect
    */
   disconnect: {
@@ -829,9 +833,9 @@ export const ModelService: GenService<{
    * SetModels replaces the list of models for a use. A compatible provider's model
    * that is new to it is tried first: whether it is there, takes enough and calls
    * tools, or for "hearing" with a second of silence. That takes minutes where a local
-   * model has to be loaded. It fails with InvalidArgument and no ModelProblem for more
-   * than six, for one that is there twice or cannot do it, and for an empty list to
-   * talk with.
+   * model has to be loaded. A model whose provider is not connected may stay in it, but
+   * not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+   * for one that is there twice or cannot do it, and for an empty list to talk with.
    *
    * @generated from rpc letterati.v1.ModelService.SetModels
    */

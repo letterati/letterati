@@ -27,15 +27,18 @@ service ModelService {
   // not the right one, with FailedPrecondition for one that is used or too
   // old, and with PermissionDenied when the owner did not agree.
   rpc FinishChatGPTLogin(FinishChatGPTLoginRequest) returns (FinishChatGPTLoginResponse);
+  // Disconnect deletes the credential. The provider's models keep their places in the
+  // lists, and are passed over until it is connected again. Those of a compatible one
+  // leave every list, since it cannot come back.
   rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
   // ListProviderModels asks the provider, so it takes a while and may fail.
   rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
   // SetModels replaces the list of models for a use. A compatible provider's model
   // that is new to it is tried first: whether it is there, takes enough and calls
   // tools, or for "hearing" with a second of silence. That takes minutes where a local
-  // model has to be loaded. It fails with InvalidArgument and no ModelProblem for more
-  // than six, for one that is there twice or cannot do it, and for an empty list to
-  // talk with.
+  // model has to be loaded. A model whose provider is not connected may stay in it, but
+  // not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+  // for one that is there twice or cannot do it, and for an empty list to talk with.
   rpc SetModels(SetModelsRequest) returns (SetModelsResponse);
   // TryModel tries one as SetModels does, for a model that is chosen later on.
   rpc TryModel(TryModelRequest) returns (TryModelResponse);
@@ -71,7 +74,7 @@ message GetModelsResponse {
 }
 
 // ModelList are models in the order in which they are taken: the next one when one of them
-// cannot be asked. For "search" the first is the default, and an agent may name another.
+// cannot be asked. Those whose provider is not connected are passed over. For "search" the first is the default, and an agent may name another.
 message ModelList {
   repeated ChosenModel models = 1;
 }

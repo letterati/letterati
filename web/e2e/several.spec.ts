@@ -264,7 +264,7 @@ for (const [on, width] of [
     await expect(page.getByText("Nothing at this address")).toBeVisible()
   })
 
-test("without a provider there is nothing to choose, and the page says where to go", async ({
+test("without its provider a model keeps its place, and the page says where to go", async ({
   page,
 }) => {
   const provider = await connected(page)
@@ -275,15 +275,23 @@ test("without a provider there is nothing to choose, and the page says where to 
   await expect(service.getByText("Used for: Conversations, Conversations (Voltaire)")).toBeVisible()
   await service.getByRole("button", { name: "Disconnect" }).click()
   await expect(
-    service.getByText("No model of its own to talk with is left to: Voltaire."),
+    service.getByText("No connected model of its own to talk with is left to: Voltaire."),
   ).toBeVisible()
   await service.getByRole("button", { name: "Disconnect OpenRouter" }).click()
-  await expect(service.getByText("Used for")).toHaveCount(0)
+  await expect(service.getByText("Connected")).toHaveCount(0)
   await admin(page, "Voltaire").click()
-  await expect(modelsFor(page, "Conversations").list).toHaveCount(0)
-  await page.getByRole("link", { name: "Connect a provider first" }).click()
+  const { rows } = modelsFor(page, "Conversations")
+  await expect(rows).toHaveText([/swift-2OpenRouterNot connected/])
+  await expect(page.getByRole("link", { name: "Connect a provider first" })).toBeVisible()
+  await rows.getByRole("link", { name: "Connect" }).click()
   await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible()
   provider.close()
+
+  const again = await connected(page)
+  await administer(page, "Voltaire")
+  await expect(rows).toHaveText([/swift-2OpenRouter$/])
+  await giveModel(page, "Voltaire")
+  again.close()
 })
 
 test("agents that share a model share how much it takes", async ({ page }) => {

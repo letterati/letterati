@@ -388,7 +388,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		var r events.Replaced
 		err = e.Decode(&r)
 		out.Body = &letterativ1.Event_Replaced{Replaced: &letterativ1.Replaced{
-			Model: r.Model, By: r.By, Problem: modelProblem(&llm.Error{Kind: llm.ErrorKind(r.Kind), Provider: r.Provider, Name: r.Name}),
+			Model: r.Model, By: r.By, ByProvider: r.ByProvider, Problem: modelProblem(&llm.Error{Kind: llm.ErrorKind(r.Kind), Provider: r.Provider, Name: r.Name}),
 		}}
 	}
 	return out, err

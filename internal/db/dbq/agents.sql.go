@@ -235,6 +235,23 @@ func (q *Queries) GoodbyeWords(ctx context.Context, memberID uuid.UUID) (string,
 	return column_1, err
 }
 
+const isReplacedNews = `-- name: IsReplacedNews :one
+SELECT (replaced IS DISTINCT FROM $1::jsonb)::boolean FROM members WHERE id = $2
+`
+
+type IsReplacedNewsParams struct {
+	Replaced []byte
+	MemberID uuid.UUID
+}
+
+// Whether a member has something else there.
+func (q *Queries) IsReplacedNews(ctx context.Context, arg IsReplacedNewsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isReplacedNews, arg.Replaced, arg.MemberID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const isReplacedToo = `-- name: IsReplacedToo :one
 SELECT EXISTS (SELECT 1 FROM members o WHERE o.conversation_id = $1 AND o.id <> $2 AND o.left_at IS NULL AND o.replaced = $3::jsonb)
 `
@@ -662,7 +679,7 @@ func (q *Queries) SetProblem(ctx context.Context, arg SetProblemParams) error {
 	return err
 }
 
-const setReplaced = `-- name: SetReplaced :execrows
+const setReplaced = `-- name: SetReplaced :exec
 UPDATE members SET replaced = $1 WHERE id = $2 AND replaced IS DISTINCT FROM $1::jsonb
 `
 
@@ -672,10 +689,7 @@ type SetReplacedParams struct {
 }
 
 // Changes nothing for a member that has it already.
-func (q *Queries) SetReplaced(ctx context.Context, arg SetReplacedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setReplaced, arg.Replaced, arg.MemberID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) SetReplaced(ctx context.Context, arg SetReplacedParams) error {
+	_, err := q.db.Exec(ctx, setReplaced, arg.Replaced, arg.MemberID)
+	return err
 }

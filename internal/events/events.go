@@ -413,8 +413,9 @@ type Replaced struct {
 	// it is a compatible one.
 	Kind string `json:"kind"`
 	Name string `json:"name,omitempty"`
-	// By is the model that answers.
-	By string `json:"by"`
+	// By is the model that answers, and ByProvider whose it is.
+	By         string `json:"by"`
+	ByProvider string `json:"by_provider"`
 }
 
 // GoodbyeWithin is how long an agent has at most between the user saying goodbye
