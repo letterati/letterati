@@ -186,7 +186,6 @@ func TestAPageHasCodingAgents(t *testing.T) {
 		"no such step":      {connect.CodeNotFound, second(coding.GetStep(ctx, connect.NewRequest(&letterativ1.GetStepRequest{Id: 1 << 40})))},
 		"an agent invited":  {connect.CodeFailedPrecondition, second(places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: uuid.NewString()})))},
 		"a second agent":    {connect.CodeFailedPrecondition, second(places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: bob})))},
-		"it is taken out":   {connect.CodeInvalidArgument, second(places.Remove(ctx, connect.NewRequest(&letterativ1.RemoveRequest{RoomId: room, AgentId: agent})))},
 		"said to nobody":    {connect.CodeFailedPrecondition, second(talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Bob?", To: []string{bob}})))},
 	}
 	for name, f := range failures {

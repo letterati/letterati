@@ -93,14 +93,14 @@ func (q *Queries) ClearProblemsOf(ctx context.Context, conversationID uuid.UUID)
 }
 
 const countAgentsWords = `-- name: CountAgentsWords :one
-SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = $1 AND c.coding_agent_id IS NOT NULL) AS coding
+SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = $1 AND c.coding_agent_id IS NOT NULL AND c.left_at IS NULL) AS coding
 FROM events e
 WHERE e.conversation_id = $1 AND e.id <= $2
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
   AND NOT e.payload ? 'continues'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE u.conversation_id = $1 AND u.kind IN ('message', 'nudge') AND p.kind IN ('user', 'external')
+    WHERE u.conversation_id = $1 AND u.kind IN ('message', 'nudge', 'removed') AND p.kind IN ('user', 'external')
   ), 0)
 `
 
@@ -114,8 +114,8 @@ type CountAgentsWordsRow struct {
 	Coding bool
 }
 
-// How much agents have said in a room since the user last did, or nudged one of
-// them, or since somebody from outside last said something, up to an event:
+// How much agents have said in a room since the user last did, nudged one of them or
+// took one out, or since somebody from outside last said something, up to an event:
 // messages, where several that one said at once are one, what an agent told
 // itself from its main conversation, and turns of a coding agent that ended
 // without a word. And whether one is there.
@@ -180,7 +180,7 @@ func (q *Queries) DropWakesOf(ctx context.Context, conversationID uuid.UUID) (in
 }
 
 const getConversation = `-- name: GetConversation :one
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.pinned, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main, (o.conversation_id IS NOT NULL)::boolean AS private,
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.space_id, c.space_name, c.directory, c.pinned, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main, (o.conversation_id IS NOT NULL)::boolean AS private,
     COALESCE(NOT (o.access = 'allowed' OR o.access = '' AND a.private_open), false)::boolean AS shut
 FROM conversations c LEFT JOIN private_chats o ON o.conversation_id = c.id LEFT JOIN agents a ON a.person_id = o.agent_id
 WHERE c.id = $1
@@ -204,6 +204,9 @@ func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (GetConvers
 		&i.Conversation.Topic,
 		&i.Conversation.ArchivedAt,
 		&i.Conversation.RecipientID,
+		&i.Conversation.SpaceID,
+		&i.Conversation.SpaceName,
+		&i.Conversation.Directory,
 		&i.Conversation.Pinned,
 		&i.Main,
 		&i.Private,
@@ -419,7 +422,7 @@ func (q *Queries) ListPeople(ctx context.Context) ([]ListPeopleRow, error) {
 }
 
 const listRooms = `-- name: ListRooms :many
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.pinned, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at, COALESCE(last.id, 0)::bigint AS last_message,
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.space_id, c.space_name, c.directory, c.pinned, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at, COALESCE(last.id, 0)::bigint AS last_message,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = c.id AND e.id > COALESCE(u.read_event_id, 0)
        AND e.kind = 'message' AND e.author_id IS DISTINCT FROM u.id)::integer AS unread,
@@ -464,6 +467,9 @@ func (q *Queries) ListRooms(ctx context.Context, archived bool) ([]ListRoomsRow,
 			&i.Conversation.Topic,
 			&i.Conversation.ArchivedAt,
 			&i.Conversation.RecipientID,
+			&i.Conversation.SpaceID,
+			&i.Conversation.SpaceName,
+			&i.Conversation.Directory,
 			&i.Conversation.Pinned,
 			&i.LastAt,
 			&i.LastMessage,
@@ -511,6 +517,27 @@ func (q *Queries) OpenRoom(ctx context.Context, arg OpenRoomParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const placeRoom = `-- name: PlaceRoom :execrows
+UPDATE conversations c SET space_id = s.id, space_name = s.name, directory = $1
+FROM spaces s WHERE c.id = $2 AND c.space_id IS NULL AND s.id = $3::uuid
+`
+
+type PlaceRoomParams struct {
+	Directory string
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+}
+
+// Once: none when the room has a place in a Space that is still there, or when the
+// Space is gone.
+func (q *Queries) PlaceRoom(ctx context.Context, arg PlaceRoomParams) (int64, error) {
+	result, err := q.db.Exec(ctx, placeRoom, arg.Directory, arg.ID, arg.SpaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const placesOf = `-- name: PlacesOf :many
 SELECT m.conversation_id FROM members m JOIN conversations c ON c.id = m.conversation_id
 WHERE m.person_id = $1::uuid AND m.left_at IS NULL AND c.archived_at IS NULL
@@ -541,6 +568,46 @@ func (q *Queries) PlacesOf(ctx context.Context, personID uuid.UUID) ([]uuid.UUID
 	return items, nil
 }
 
+const placesOfRooms = `-- name: PlacesOfRooms :many
+SELECT c.id, c.space_id, COALESCE(s.name, c.space_name)::text AS space_name, c.directory
+FROM conversations c LEFT JOIN spaces s ON s.id = c.space_id
+WHERE c.id = ANY($1::uuid[]) AND c.directory <> ''
+`
+
+type PlacesOfRoomsRow struct {
+	ID        uuid.UUID
+	SpaceID   *uuid.UUID
+	SpaceName string
+	Directory string
+}
+
+// Where some rooms work, those that have a place. space_id is that of no Space any
+// more once it was deleted.
+func (q *Queries) PlacesOfRooms(ctx context.Context, ids []uuid.UUID) ([]PlacesOfRoomsRow, error) {
+	rows, err := q.db.Query(ctx, placesOfRooms, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlacesOfRoomsRow
+	for rows.Next() {
+		var i PlacesOfRoomsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SpaceID,
+			&i.SpaceName,
+			&i.Directory,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reopen = `-- name: Reopen :exec
 UPDATE conversations SET archived_at = NULL WHERE id = $1 AND archived_at IS NOT NULL
 `
@@ -552,7 +619,7 @@ func (q *Queries) Reopen(ctx context.Context, id uuid.UUID) error {
 }
 
 const roomsOf = `-- name: RoomsOf :many
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.pinned, m.id AS member_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.space_id, c.space_name, c.directory, c.pinned, m.id AS member_id, COALESCE(last.occurred_at, c.created_at)::timestamptz AS last_at
 FROM members m
 JOIN conversations c ON c.id = m.conversation_id
 LEFT JOIN LATERAL (
@@ -586,6 +653,9 @@ func (q *Queries) RoomsOf(ctx context.Context, personID uuid.UUID) ([]RoomsOfRow
 			&i.Conversation.Topic,
 			&i.Conversation.ArchivedAt,
 			&i.Conversation.RecipientID,
+			&i.Conversation.SpaceID,
+			&i.Conversation.SpaceName,
+			&i.Conversation.Directory,
 			&i.Conversation.Pinned,
 			&i.MemberID,
 			&i.LastAt,

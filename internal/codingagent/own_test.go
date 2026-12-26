@@ -42,7 +42,7 @@ func (d *desk) bringsTo(directory string, own bool, text string) codingagent.Sta
 	}
 	c := rooms.Call{Agent: d.Agent, ID: uuid.NewString(), Now: d.clock.Now(), User: "Kim", Self: "you"}
 	if err := pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
-		res, err := c.OpenCoding(ctx, tx, "The door", d.vendor, text, func(tx pgx.Tx) (uuid.UUID, error) { return maker(ctx, tx, own) })
+		res, err := c.OpenCoding(ctx, tx, "The door", d.vendor, text, maker(ctx, own))
 		if err == nil && res.Refused {
 			err = errors.New(res.Say)
 		}

@@ -59,14 +59,18 @@ export const setWords = (draft: string, to: string | ((now: string) => string)) 
 export const useChosen = (draft: string) => useWords(`${draft}/to`).split(",").filter(Boolean)
 
 /** Those whose words came back, since whoever they were for is not there. */
-const back = store<ReadonlySet<string>>(new Set())
+const back = store<ReadonlyMap<string, Back>>(new Map())
 
-export const useCameBack = (draft: string) => back.use().has(draft)
+/** Why: they have left, or could not come in, or the directory they were to work in is
+ * not there. */
+export type Back = "left" | "joining" | "directory"
 
-export function setCameBack(draft: string, came: boolean) {
-  if (back.get().has(draft) === came) return
-  const next = new Set(back.get())
-  if (came) next.add(draft)
+export const useCameBack = (draft: string) => back.use().get(draft)
+
+export function setCameBack(draft: string, why: Back | undefined) {
+  if (back.get().get(draft) === why) return
+  const next = new Map(back.get())
+  if (why) next.set(draft, why)
   else next.delete(draft)
   back.set(next)
 }

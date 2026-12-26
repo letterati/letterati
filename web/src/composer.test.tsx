@@ -7,7 +7,7 @@ let reply = ""
 vi.mock("@/lib/words", () => ({
   useWords: (draft: string) => (draft.endsWith("/reply") ? reply : text),
   setWords: () => {},
-  useCameBack: () => false,
+  useCameBack: () => undefined,
   setCameBack: () => {},
 }))
 vi.mock("@/lib/look", () => ({ touch: false }))

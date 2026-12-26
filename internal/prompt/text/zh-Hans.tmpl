@@ -616,7 +616,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{/* What a coding agent did in a turn, on one line that the core sets in brackets. */}}
 {{define "turn_brief"}}{{if eq .State "unbegun"}}没能开始{{else}}这一轮是 {{.ID}}，{{if eq .State "running"}}已经做了 {{span .TookMS}}，还没结束{{else}}用了 {{span .TookMS}}，{{if eq .State "done"}}做完了{{else if eq .State "stopped"}}中途停下了{{else}}失败了{{end}}{{end}}{{end}}{{if .Problem}}：{{template "turn_problem" .}}{{end}}{{if .Detail}}（「{{plain .Detail}}」）{{end}}。{{if .Commands}}运行了 {{.Commands}} 条命令{{if .Failed}}，失败 {{.Failed}} 条{{end}}。{{end}}{{if .Files}}改了文件：{{range $i, $f := .Files}}{{if $i}}、{{end}}{{$f.Path}}（{{if eq $f.Kind "create"}}新建，{{else if eq $f.Kind "delete"}}删除，{{end}}+{{$f.Added}} −{{$f.Removed}}）{{end}}{{if .More}}，还有 {{.More}} 个{{end}}。{{end}}{{end}}
-{{define "turn_problem"}}{{if eq .Problem "signed_out"}}它在那台机器上没有登录，用户在这个聊天室里看得到怎样登录{{else if eq .Problem "missing"}}那台机器上没有它的程序{{else if eq .Problem "limit"}}它的账号的用量用完了{{else if eq .Problem "model"}}给它选的模型不存在，或者它的账号不能用，只有用户能换一个{{else if eq .Problem "busy"}}它的服务商那边没能回答{{else if eq .Problem "directory"}}它的目录不在了{{else if eq .Problem "not_free"}}在那台机器上不能让它不经批准就做事。在 Agent 自己的 Space 里，它从现在起会先问，再说一遍就行；在别处，这个设置只有用户能改{{else if eq .Problem "ended"}}它的程序中途结束了{{else if eq .Problem "exclusive"}}它的 Space 给了某一个 Agent 专用{{else if eq .Problem "left"}}它在某个 Agent 自己的 Space 里干活，那个 Agent 不在这个聊天室里{{else if eq .Problem "taken"}}它的 Space 已经不是哪个 Agent 自己的了{{else if eq .Problem "gone"}}它的 Space 被删了{{else}}出了问题{{end}}{{end}}
+{{define "turn_problem"}}{{if eq .Problem "signed_out"}}它在那台机器上没有登录，用户在这个聊天室里看得到怎样登录{{else if eq .Problem "missing"}}那台机器上没有它的程序{{else if eq .Problem "limit"}}它的账号的用量用完了{{else if eq .Problem "model"}}给它选的模型不存在，或者它的账号不能用，只有用户能换一个{{else if eq .Problem "busy"}}它的服务商那边没能回答{{else if eq .Problem "directory"}}它的目录不在了{{else if eq .Problem "not_free"}}在那台机器上不能让它不经批准就做事。在 Agent 自己的 Space 里，它从现在起会先问，再说一遍就行；在别处，这个设置只有用户能改{{else if eq .Problem "ended"}}它的程序中途结束了{{else if eq .Problem "exclusive"}}它的 Space 给了某一个 Agent 专用{{else if eq .Problem "left"}}它在某个 Agent 自己的 Space 里干活，那个 Agent 不在这个聊天室里{{else if eq .Problem "taken"}}它的 Space 已经不是哪个 Agent 自己的了{{else if eq .Problem "gone"}}它的 Space 被删了{{else if eq .Problem "removed"}}它被移出了聊天室{{else}}出了问题{{end}}{{end}}
 {{define "turn"}}[{{.When}}，{{.Line.By}}，没有留下最后的话]
 [{{template "turn_brief" .Line.Turn}}]{{end}}
 
@@ -693,15 +693,17 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "passed_to_main"}}传给主对话里的自己了，不要再传一遍。这里没有别的事就直接结束，什么也不写。{{end}}
 {{define "passed_to_room"}}传给聊天室「{{.Room.Room.Topic}}」里的自己了。{{if .Room.Room.Archived}}那个聊天室已经归档，等{{template "user" .}}在里面再说话，你才会看到。{{end}}不要再传一遍。{{end}}
 
-{{define "invite"}}把{{if .Others}}另一个 Agent{{if .Coders}}，或者一个 Coding Agent，{{end}}{{else}}一个 Coding Agent {{end}}拉进这个聊天室。{{if .Others}}Agent 会醒来，也能读到这里说过的每一句话。{{end}}{{if .Coders}}Coding Agent 是 Codex、Claude Code、Antigravity 或者 Pi：自己在机器上干活的程序，在你的某个 Space 的一个目录里干，适合要做很多步的代码活；一两条命令就能做完的，你自己做。这里有人点它的名，它才开始做事，那时会看到这里最后说过的话。它来了就一直在这个聊天室里，别的 Agent 也不能再来了。{{end}}{{end}}
+{{define "invite"}}把{{if .Others}}另一个 Agent{{if .Coders}}，或者一个 Coding Agent，{{end}}{{else}}一个 Coding Agent {{end}}拉进这个聊天室。{{if .Others}}Agent 会醒来，也能读到这里说过的每一句话。{{end}}{{if .Coders}}Coding Agent 是 Codex、Claude Code、Antigravity 或者 Pi：自己在机器上干活的程序，在你的某个 Space 的一个目录里干，适合要做很多步的代码活；一两条命令就能做完的，你自己做。这里有人点它的名，它才开始做事，那时会看到这里最后说过的话。它在的时候，别的 Agent 不能来。{{end}}{{end}}
 {{define "invite_name"}}{{if .Others}}Agent 的名字。现在不在这里的有：{{range $i, $p := .Others}}{{if $i}}、{{end}}{{$p.Name}}{{end}}。{{if .Coders}}也可以是「Codex」「Claude Code」「Antigravity」「Pi」中的一个。{{end}}{{else}}「Codex」「Claude Code」「Antigravity」「Pi」中的一个。{{end}}{{end}}
-{{define "invite_space"}}{{template "open_room_space" .}}{{end}}
-{{define "invite_directory"}}{{template "open_room_directory" .}}{{end}}
+{{define "invite_space"}}Coding Agent 在哪个 Space 里干活。这个聊天室已经有目录，或者你只有一个 Space，或者拉来的是别的 Agent，就写 null。{{end}}
+{{define "invite_directory"}}Coding Agent 在哪个目录里干活，相对路径从家目录算；它从此就是这个聊天室的目录，不能再改。写 null 就是这个聊天室已有的目录，没有就是家目录；拉来的是别的 Agent 也写 null。{{end}}
 {{define "room_paused"}}什么都没有做：{{template "user" .}}暂停了{{.Room.Name}}，继续以前它来不了。{{end}}
 {{define "room_parted"}}什么都没有做：{{template "user" .}}和{{.Room.Name}}道别了，它来不了。{{end}}
 {{define "invited"}}{{.Room.Name}}已经在聊天室里了，会自己醒来。{{end}}
 {{define "invited_coding"}}{{.Room.Name}} 已经在聊天室里了，还没有事做。要它做事，就在这里说，在 to 里点它的名：要什么、它需要知道哪些情况、怎样才算做完。这里最后说过的话会和这条消息一起给它。然后直接结束就行，它的一轮结束时你会醒来。{{end}}
-{{define "room_coding_there"}}什么都没有做：这个聊天室里有一个 Coding Agent，它会一直在。有它在，别的 Agent 不能来，第二个 Coding Agent 也不能来。{{end}}
+{{define "room_coding_there"}}什么都没有做：这个聊天室里有一个 Coding Agent。有它在，别的 Agent 不能来，第二个 Coding Agent 也不能来。{{end}}
+{{define "room_placed"}}什么都没有做：这个聊天室的目录是 {{.Room.Directory}}，不能改。space 和 directory 都不用写。{{end}}
+{{define "room_placed_elsewhere"}}什么都没有做：这个聊天室的目录在一个你没有的 Space 里，不能改。只有{{template "user" .}}能拉 Coding Agent 进来。{{end}}
 {{define "room_coding_full"}}什么都没有做：有 Coding Agent 的聊天室里最多只能有一个 Agent，这里不止一个。你可以在主对话里另开一个聊天室和它一起。{{end}}
 {{define "room_coding_archived"}}什么都没有做：{{template "user" .}}把这个聊天室归档了，Coding Agent 不能来。{{end}}
 {{define "room_there"}}什么都没有做：{{.Room.Name}}已经在聊天室里。{{end}}

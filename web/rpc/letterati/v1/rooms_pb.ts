@@ -7,7 +7,7 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { CodingAgent } from "./coding_agents_pb";
+import type { CodingAgent, FormerCodingAgent } from "./coding_agents_pb";
 import { file_letterati_v1_coding_agents } from "./coding_agents_pb";
 import type { ModelProblem } from "./models_pb";
 import { file_letterati_v1_models } from "./models_pb";
@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/rooms.proto.
  */
 export const file_letterati_v1_rooms: GenFile = /*@__PURE__*/
-  fileDesc("ChhsZXR0ZXJhdGkvdjEvcm9vbXMucHJvdG8SDGxldHRlcmF0aS52MSLpAwoEUm9vbRIKCgJpZBgBIAEoCRINCgV0b3BpYxgCIAEoCRIpCgdtZW1iZXJzGAMgAygLMhgubGV0dGVyYXRpLnYxLlJvb21NZW1iZXISDgoGdW5yZWFkGAUgASgFEjMKD2xhc3RfbWVzc2FnZV9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHbmV4dF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoMY29kaW5nX2FnZW50GAggASgLMhkubGV0dGVyYXRpLnYxLkNvZGluZ0FnZW50EhEKCXJlY2lwaWVudBgJIAEoCRIuCgZ1bnNlZW4YCiADKAsyHi5sZXR0ZXJhdGkudjEuUm9vbS5VbnNlZW5FbnRyeRIOCgZwaW5uZWQYCyABKAgSJgoFcGxhY2UYDCABKAsyFy5sZXR0ZXJhdGkudjEuUm9vbVBsYWNlEikKCXVuZGVyX3dheRgNIAEoCzIWLmxldHRlcmF0aS52MS5VbmRlcldheRIUCgxsYXN0X21lc3NhZ2UYDiABKAMaLQoLVW5zZWVuRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4AUoECAQQBVIHc3RvcHBlZCK1AQoKUm9vbU1lbWJlchIQCghhZ2VudF9pZBgBIAEoCRIxCg13b3JraW5nX3NpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgdwcm9ibGVtGAMgASgLMhoubGV0dGVyYXRpLnYxLk1vZGVsUHJvYmxlbRISCgp3b3JraW5nX2luGAQgASgJEhEKCXNlYXJjaGluZxgFIAEoCEoECAYQB1IIc3RhbmRfaW4iXwoLT3BlblJlcXVlc3QSCgoCaWQYASABKAkSEQoJYWdlbnRfaWRzGAIgAygJEgwKBHRleHQYAyABKAkSEQoJdGltZV96b25lGAQgASgJEhAKCGZpbGVfaWRzGAUgAygJIg4KDE9wZW5SZXNwb25zZSIyCg1JbnZpdGVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkiEAoOSW52aXRlUmVzcG9uc2UiMgoNUmVtb3ZlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhAKCGFnZW50X2lkGAIgASgJIhAKDlJlbW92ZVJlc3BvbnNlIjkKE1NldFJlY2lwaWVudFJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCRIRCgltZW1iZXJfaWQYAiABKAkiFgoUU2V0UmVjaXBpZW50UmVzcG9uc2UiUQoMTnVkZ2VSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEQoJbWVtYmVyX2lkGAIgASgJEgoKAmlkGAMgASgJEhEKCXRpbWVfem9uZRgEIAEoCSIPCg1OdWRnZVJlc3BvbnNlIi8KDVJlbmFtZVJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCRINCgV0b3BpYxgCIAEoCSIQCg5SZW5hbWVSZXNwb25zZSIeCgtTdG9wUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJIg4KDFN0b3BSZXNwb25zZSIhCg5BcmNoaXZlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJIhEKD0FyY2hpdmVSZXNwb25zZSIVChNMaXN0QXJjaGl2ZWRSZXF1ZXN0IjkKFExpc3RBcmNoaXZlZFJlc3BvbnNlEiEKBXJvb21zGAEgAygLMhIubGV0dGVyYXRpLnYxLlJvb20iMwoQU2V0UGlubmVkUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEg4KBnBpbm5lZBgCIAEoCCITChFTZXRQaW5uZWRSZXNwb25zZSJECglSb29tUGxhY2USEAoIc3BhY2VfaWQYASABKAkSEgoKc3BhY2VfbmFtZRgCIAEoCRIRCglkaXJlY3RvcnkYAyABKAkiSQoIVW5kZXJXYXkSDQoFdHVybnMYASABKAUSEQoJc3ViYWdlbnRzGAIgASgFEhsKE2JhY2tncm91bmRfY29tbWFuZHMYAyABKAUy4AUKC1Jvb21TZXJ2aWNlEj0KBE9wZW4SGS5sZXR0ZXJhdGkudjEuT3BlblJlcXVlc3QaGi5sZXR0ZXJhdGkudjEuT3BlblJlc3BvbnNlEkMKBkludml0ZRIbLmxldHRlcmF0aS52MS5JbnZpdGVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLkludml0ZVJlc3BvbnNlEkMKBlJlbW92ZRIbLmxldHRlcmF0aS52MS5SZW1vdmVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLlJlbW92ZVJlc3BvbnNlElUKDFNldFJlY2lwaWVudBIhLmxldHRlcmF0aS52MS5TZXRSZWNpcGllbnRSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLlNldFJlY2lwaWVudFJlc3BvbnNlEkAKBU51ZGdlEhoubGV0dGVyYXRpLnYxLk51ZGdlUmVxdWVzdBobLmxldHRlcmF0aS52MS5OdWRnZVJlc3BvbnNlEkMKBlJlbmFtZRIbLmxldHRlcmF0aS52MS5SZW5hbWVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLlJlbmFtZVJlc3BvbnNlEj0KBFN0b3ASGS5sZXR0ZXJhdGkudjEuU3RvcFJlcXVlc3QaGi5sZXR0ZXJhdGkudjEuU3RvcFJlc3BvbnNlEkYKB0FyY2hpdmUSHC5sZXR0ZXJhdGkudjEuQXJjaGl2ZVJlcXVlc3QaHS5sZXR0ZXJhdGkudjEuQXJjaGl2ZVJlc3BvbnNlElUKDExpc3RBcmNoaXZlZBIhLmxldHRlcmF0aS52MS5MaXN0QXJjaGl2ZWRSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkxpc3RBcmNoaXZlZFJlc3BvbnNlEkwKCVNldFBpbm5lZBIeLmxldHRlcmF0aS52MS5TZXRQaW5uZWRSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLlNldFBpbm5lZFJlc3BvbnNlQqwBChBjb20ubGV0dGVyYXRpLnYxQgpSb29tc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_coding_agents, file_letterati_v1_models]);
+  fileDesc("ChhsZXR0ZXJhdGkvdjEvcm9vbXMucHJvdG8SDGxldHRlcmF0aS52MSKoBAoEUm9vbRIKCgJpZBgBIAEoCRINCgV0b3BpYxgCIAEoCRIpCgdtZW1iZXJzGAMgAygLMhgubGV0dGVyYXRpLnYxLlJvb21NZW1iZXISDgoGdW5yZWFkGAUgASgFEjMKD2xhc3RfbWVzc2FnZV9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHbmV4dF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoMY29kaW5nX2FnZW50GAggASgLMhkubGV0dGVyYXRpLnYxLkNvZGluZ0FnZW50EhEKCXJlY2lwaWVudBgJIAEoCRIuCgZ1bnNlZW4YCiADKAsyHi5sZXR0ZXJhdGkudjEuUm9vbS5VbnNlZW5FbnRyeRImCgVwbGFjZRgLIAEoCzIXLmxldHRlcmF0aS52MS5Sb29tUGxhY2USPQoUZm9ybWVyX2NvZGluZ19hZ2VudHMYDCADKAsyHy5sZXR0ZXJhdGkudjEuRm9ybWVyQ29kaW5nQWdlbnQSDgoGcGlubmVkGA0gASgIEikKCXVuZGVyX3dheRgOIAEoCzIWLmxldHRlcmF0aS52MS5VbmRlcldheRIUCgxsYXN0X21lc3NhZ2UYDyABKAMaLQoLVW5zZWVuRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4AUoECAQQBVIHc3RvcHBlZCJECglSb29tUGxhY2USEAoIc3BhY2VfaWQYASABKAkSEgoKc3BhY2VfbmFtZRgCIAEoCRIRCglkaXJlY3RvcnkYAyABKAkitQEKClJvb21NZW1iZXISEAoIYWdlbnRfaWQYASABKAkSMQoNd29ya2luZ19zaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgDIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SEgoKd29ya2luZ19pbhgEIAEoCRIRCglzZWFyY2hpbmcYBSABKAhKBAgGEAdSCHN0YW5kX2luIoQBCgtPcGVuUmVxdWVzdBIKCgJpZBgBIAEoCRIRCglhZ2VudF9pZHMYAiADKAkSDAoEdGV4dBgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkSEAoIZmlsZV9pZHMYBSADKAkSEAoIc3BhY2VfaWQYBiABKAkSEQoJZGlyZWN0b3J5GAcgASgJIg4KDE9wZW5SZXNwb25zZSIyCg1JbnZpdGVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEAoIYWdlbnRfaWQYAiABKAkiEAoOSW52aXRlUmVzcG9uc2UiMwoNUmVtb3ZlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhEKCW1lbWJlcl9pZBgCIAEoCSIQCg5SZW1vdmVSZXNwb25zZSI5ChNTZXRSZWNpcGllbnRSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSEQoJbWVtYmVyX2lkGAIgASgJIhYKFFNldFJlY2lwaWVudFJlc3BvbnNlIlEKDE51ZGdlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhEKCW1lbWJlcl9pZBgCIAEoCRIKCgJpZBgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkiDwoNTnVkZ2VSZXNwb25zZSIvCg1SZW5hbWVSZXF1ZXN0Eg8KB3Jvb21faWQYASABKAkSDQoFdG9waWMYAiABKAkiEAoOUmVuYW1lUmVzcG9uc2UiHgoLU3RvcFJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCSIOCgxTdG9wUmVzcG9uc2UiIQoOQXJjaGl2ZVJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCSIRCg9BcmNoaXZlUmVzcG9uc2UiFQoTTGlzdEFyY2hpdmVkUmVxdWVzdCI5ChRMaXN0QXJjaGl2ZWRSZXNwb25zZRIhCgVyb29tcxgBIAMoCzISLmxldHRlcmF0aS52MS5Sb29tIkcKD1NldFBsYWNlUmVxdWVzdBIPCgdyb29tX2lkGAEgASgJEhAKCHNwYWNlX2lkGAIgASgJEhEKCWRpcmVjdG9yeRgDIAEoCSISChBTZXRQbGFjZVJlc3BvbnNlIjMKEFNldFBpbm5lZFJlcXVlc3QSDwoHcm9vbV9pZBgBIAEoCRIOCgZwaW5uZWQYAiABKAgiEwoRU2V0UGlubmVkUmVzcG9uc2UiSQoIVW5kZXJXYXkSDQoFdHVybnMYASABKAUSEQoJc3ViYWdlbnRzGAIgASgFEhsKE2JhY2tncm91bmRfY29tbWFuZHMYAyABKAUyqwYKC1Jvb21TZXJ2aWNlEj0KBE9wZW4SGS5sZXR0ZXJhdGkudjEuT3BlblJlcXVlc3QaGi5sZXR0ZXJhdGkudjEuT3BlblJlc3BvbnNlEkMKBkludml0ZRIbLmxldHRlcmF0aS52MS5JbnZpdGVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLkludml0ZVJlc3BvbnNlEkMKBlJlbW92ZRIbLmxldHRlcmF0aS52MS5SZW1vdmVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLlJlbW92ZVJlc3BvbnNlElUKDFNldFJlY2lwaWVudBIhLmxldHRlcmF0aS52MS5TZXRSZWNpcGllbnRSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLlNldFJlY2lwaWVudFJlc3BvbnNlEkAKBU51ZGdlEhoubGV0dGVyYXRpLnYxLk51ZGdlUmVxdWVzdBobLmxldHRlcmF0aS52MS5OdWRnZVJlc3BvbnNlEkMKBlJlbmFtZRIbLmxldHRlcmF0aS52MS5SZW5hbWVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLlJlbmFtZVJlc3BvbnNlEj0KBFN0b3ASGS5sZXR0ZXJhdGkudjEuU3RvcFJlcXVlc3QaGi5sZXR0ZXJhdGkudjEuU3RvcFJlc3BvbnNlEkYKB0FyY2hpdmUSHC5sZXR0ZXJhdGkudjEuQXJjaGl2ZVJlcXVlc3QaHS5sZXR0ZXJhdGkudjEuQXJjaGl2ZVJlc3BvbnNlElUKDExpc3RBcmNoaXZlZBIhLmxldHRlcmF0aS52MS5MaXN0QXJjaGl2ZWRSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkxpc3RBcmNoaXZlZFJlc3BvbnNlEkkKCFNldFBsYWNlEh0ubGV0dGVyYXRpLnYxLlNldFBsYWNlUmVxdWVzdBoeLmxldHRlcmF0aS52MS5TZXRQbGFjZVJlc3BvbnNlEkwKCVNldFBpbm5lZBIeLmxldHRlcmF0aS52MS5TZXRQaW5uZWRSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLlNldFBpbm5lZFJlc3BvbnNlQqwBChBjb20ubGV0dGVyYXRpLnYxQgpSb29tc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_coding_agents, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.Room
@@ -92,21 +92,29 @@ export type Room = Message<"letterati.v1.Room"> & {
   unseen: { [key: string]: number };
 
   /**
-   * Whether the user keeps it at the top of the list.
+   * Where the room works. It stays when a coding agent leaves; not set where nobody
+   * has said it yet.
    *
-   * @generated from field: bool pinned = 11;
-   */
-  pinned: boolean;
-
-  /**
-   * Where the work of the room is done; not set when there is no such place.
-   *
-   * @generated from field: letterati.v1.RoomPlace place = 12;
+   * @generated from field: letterati.v1.RoomPlace place = 11;
    */
   place?: RoomPlace | undefined;
 
   /**
-   * @generated from field: letterati.v1.UnderWay under_way = 13;
+   * The coding agents that were taken out, in the order they came.
+   *
+   * @generated from field: repeated letterati.v1.FormerCodingAgent former_coding_agents = 12;
+   */
+  formerCodingAgents: FormerCodingAgent[];
+
+  /**
+   * Whether the user keeps it at the top of the list.
+   *
+   * @generated from field: bool pinned = 13;
+   */
+  pinned: boolean;
+
+  /**
+   * @generated from field: letterati.v1.UnderWay under_way = 14;
    */
   underWay?: UnderWay | undefined;
 
@@ -114,7 +122,7 @@ export type Room = Message<"letterati.v1.Room"> & {
    * The event of what was said last, to mark all of it as read with; 0 when nothing
    * was said.
    *
-   * @generated from field: int64 last_message = 14;
+   * @generated from field: int64 last_message = 15;
    */
   lastMessage: bigint;
 };
@@ -125,6 +133,37 @@ export type Room = Message<"letterati.v1.Room"> & {
  */
 export const RoomSchema: GenMessage<Room> = /*@__PURE__*/
   messageDesc(file_letterati_v1_rooms, 0);
+
+/**
+ * @generated from message letterati.v1.RoomPlace
+ */
+export type RoomPlace = Message<"letterati.v1.RoomPlace"> & {
+  /**
+   * Empty when the Space was deleted: only then can the place be set anew.
+   *
+   * @generated from field: string space_id = 1;
+   */
+  spaceId: string;
+
+  /**
+   * @generated from field: string space_name = 2;
+   */
+  spaceName: string;
+
+  /**
+   * An absolute path.
+   *
+   * @generated from field: string directory = 3;
+   */
+  directory: string;
+};
+
+/**
+ * Describes the message letterati.v1.RoomPlace.
+ * Use `create(RoomPlaceSchema)` to create a new message.
+ */
+export const RoomPlaceSchema: GenMessage<RoomPlace> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 1);
 
 /**
  * @generated from message letterati.v1.RoomMember
@@ -169,7 +208,7 @@ export type RoomMember = Message<"letterati.v1.RoomMember"> & {
  * Use `create(RoomMemberSchema)` to create a new message.
  */
 export const RoomMemberSchema: GenMessage<RoomMember> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 1);
+  messageDesc(file_letterati_v1_rooms, 2);
 
 /**
  * @generated from message letterati.v1.OpenRequest
@@ -205,6 +244,18 @@ export type OpenRequest = Message<"letterati.v1.OpenRequest"> & {
    * @generated from field: repeated string file_ids = 5;
    */
   fileIds: string[];
+
+  /**
+   * Where the room works, as in SetPlaceRequest; both are empty when that is not said.
+   *
+   * @generated from field: string space_id = 6;
+   */
+  spaceId: string;
+
+  /**
+   * @generated from field: string directory = 7;
+   */
+  directory: string;
 };
 
 /**
@@ -212,7 +263,7 @@ export type OpenRequest = Message<"letterati.v1.OpenRequest"> & {
  * Use `create(OpenRequestSchema)` to create a new message.
  */
 export const OpenRequestSchema: GenMessage<OpenRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 2);
+  messageDesc(file_letterati_v1_rooms, 3);
 
 /**
  * @generated from message letterati.v1.OpenResponse
@@ -225,7 +276,7 @@ export type OpenResponse = Message<"letterati.v1.OpenResponse"> & {
  * Use `create(OpenResponseSchema)` to create a new message.
  */
 export const OpenResponseSchema: GenMessage<OpenResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 3);
+  messageDesc(file_letterati_v1_rooms, 4);
 
 /**
  * @generated from message letterati.v1.InviteRequest
@@ -247,7 +298,7 @@ export type InviteRequest = Message<"letterati.v1.InviteRequest"> & {
  * Use `create(InviteRequestSchema)` to create a new message.
  */
 export const InviteRequestSchema: GenMessage<InviteRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 4);
+  messageDesc(file_letterati_v1_rooms, 5);
 
 /**
  * @generated from message letterati.v1.InviteResponse
@@ -260,7 +311,7 @@ export type InviteResponse = Message<"letterati.v1.InviteResponse"> & {
  * Use `create(InviteResponseSchema)` to create a new message.
  */
 export const InviteResponseSchema: GenMessage<InviteResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 5);
+  messageDesc(file_letterati_v1_rooms, 6);
 
 /**
  * @generated from message letterati.v1.RemoveRequest
@@ -272,9 +323,11 @@ export type RemoveRequest = Message<"letterati.v1.RemoveRequest"> & {
   roomId: string;
 
   /**
-   * @generated from field: string agent_id = 2;
+   * An agent or the coding agent.
+   *
+   * @generated from field: string member_id = 2;
    */
-  agentId: string;
+  memberId: string;
 };
 
 /**
@@ -282,7 +335,7 @@ export type RemoveRequest = Message<"letterati.v1.RemoveRequest"> & {
  * Use `create(RemoveRequestSchema)` to create a new message.
  */
 export const RemoveRequestSchema: GenMessage<RemoveRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 6);
+  messageDesc(file_letterati_v1_rooms, 7);
 
 /**
  * @generated from message letterati.v1.RemoveResponse
@@ -295,7 +348,7 @@ export type RemoveResponse = Message<"letterati.v1.RemoveResponse"> & {
  * Use `create(RemoveResponseSchema)` to create a new message.
  */
 export const RemoveResponseSchema: GenMessage<RemoveResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 7);
+  messageDesc(file_letterati_v1_rooms, 8);
 
 /**
  * @generated from message letterati.v1.SetRecipientRequest
@@ -319,7 +372,7 @@ export type SetRecipientRequest = Message<"letterati.v1.SetRecipientRequest"> & 
  * Use `create(SetRecipientRequestSchema)` to create a new message.
  */
 export const SetRecipientRequestSchema: GenMessage<SetRecipientRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 8);
+  messageDesc(file_letterati_v1_rooms, 9);
 
 /**
  * @generated from message letterati.v1.SetRecipientResponse
@@ -332,7 +385,7 @@ export type SetRecipientResponse = Message<"letterati.v1.SetRecipientResponse"> 
  * Use `create(SetRecipientResponseSchema)` to create a new message.
  */
 export const SetRecipientResponseSchema: GenMessage<SetRecipientResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 9);
+  messageDesc(file_letterati_v1_rooms, 10);
 
 /**
  * @generated from message letterati.v1.NudgeRequest
@@ -370,7 +423,7 @@ export type NudgeRequest = Message<"letterati.v1.NudgeRequest"> & {
  * Use `create(NudgeRequestSchema)` to create a new message.
  */
 export const NudgeRequestSchema: GenMessage<NudgeRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 10);
+  messageDesc(file_letterati_v1_rooms, 11);
 
 /**
  * @generated from message letterati.v1.NudgeResponse
@@ -383,7 +436,7 @@ export type NudgeResponse = Message<"letterati.v1.NudgeResponse"> & {
  * Use `create(NudgeResponseSchema)` to create a new message.
  */
 export const NudgeResponseSchema: GenMessage<NudgeResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 11);
+  messageDesc(file_letterati_v1_rooms, 12);
 
 /**
  * @generated from message letterati.v1.RenameRequest
@@ -405,7 +458,7 @@ export type RenameRequest = Message<"letterati.v1.RenameRequest"> & {
  * Use `create(RenameRequestSchema)` to create a new message.
  */
 export const RenameRequestSchema: GenMessage<RenameRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 12);
+  messageDesc(file_letterati_v1_rooms, 13);
 
 /**
  * @generated from message letterati.v1.RenameResponse
@@ -418,7 +471,7 @@ export type RenameResponse = Message<"letterati.v1.RenameResponse"> & {
  * Use `create(RenameResponseSchema)` to create a new message.
  */
 export const RenameResponseSchema: GenMessage<RenameResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 13);
+  messageDesc(file_letterati_v1_rooms, 14);
 
 /**
  * @generated from message letterati.v1.StopRequest
@@ -437,7 +490,7 @@ export type StopRequest = Message<"letterati.v1.StopRequest"> & {
  * Use `create(StopRequestSchema)` to create a new message.
  */
 export const StopRequestSchema: GenMessage<StopRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 14);
+  messageDesc(file_letterati_v1_rooms, 15);
 
 /**
  * @generated from message letterati.v1.StopResponse
@@ -450,7 +503,7 @@ export type StopResponse = Message<"letterati.v1.StopResponse"> & {
  * Use `create(StopResponseSchema)` to create a new message.
  */
 export const StopResponseSchema: GenMessage<StopResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 15);
+  messageDesc(file_letterati_v1_rooms, 16);
 
 /**
  * @generated from message letterati.v1.ArchiveRequest
@@ -467,7 +520,7 @@ export type ArchiveRequest = Message<"letterati.v1.ArchiveRequest"> & {
  * Use `create(ArchiveRequestSchema)` to create a new message.
  */
 export const ArchiveRequestSchema: GenMessage<ArchiveRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 16);
+  messageDesc(file_letterati_v1_rooms, 17);
 
 /**
  * @generated from message letterati.v1.ArchiveResponse
@@ -480,7 +533,7 @@ export type ArchiveResponse = Message<"letterati.v1.ArchiveResponse"> & {
  * Use `create(ArchiveResponseSchema)` to create a new message.
  */
 export const ArchiveResponseSchema: GenMessage<ArchiveResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 17);
+  messageDesc(file_letterati_v1_rooms, 18);
 
 /**
  * @generated from message letterati.v1.ListArchivedRequest
@@ -493,7 +546,7 @@ export type ListArchivedRequest = Message<"letterati.v1.ListArchivedRequest"> & 
  * Use `create(ListArchivedRequestSchema)` to create a new message.
  */
 export const ListArchivedRequestSchema: GenMessage<ListArchivedRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 18);
+  messageDesc(file_letterati_v1_rooms, 19);
 
 /**
  * @generated from message letterati.v1.ListArchivedResponse
@@ -512,7 +565,49 @@ export type ListArchivedResponse = Message<"letterati.v1.ListArchivedResponse"> 
  * Use `create(ListArchivedResponseSchema)` to create a new message.
  */
 export const ListArchivedResponseSchema: GenMessage<ListArchivedResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 19);
+  messageDesc(file_letterati_v1_rooms, 20);
+
+/**
+ * @generated from message letterati.v1.SetPlaceRequest
+ */
+export type SetPlaceRequest = Message<"letterati.v1.SetPlaceRequest"> & {
+  /**
+   * @generated from field: string room_id = 1;
+   */
+  roomId: string;
+
+  /**
+   * @generated from field: string space_id = 2;
+   */
+  spaceId: string;
+
+  /**
+   * An absolute path, or one from the home directory, which begins with "~".
+   *
+   * @generated from field: string directory = 3;
+   */
+  directory: string;
+};
+
+/**
+ * Describes the message letterati.v1.SetPlaceRequest.
+ * Use `create(SetPlaceRequestSchema)` to create a new message.
+ */
+export const SetPlaceRequestSchema: GenMessage<SetPlaceRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 21);
+
+/**
+ * @generated from message letterati.v1.SetPlaceResponse
+ */
+export type SetPlaceResponse = Message<"letterati.v1.SetPlaceResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.SetPlaceResponse.
+ * Use `create(SetPlaceResponseSchema)` to create a new message.
+ */
+export const SetPlaceResponseSchema: GenMessage<SetPlaceResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_rooms, 22);
 
 /**
  * @generated from message letterati.v1.SetPinnedRequest
@@ -534,7 +629,7 @@ export type SetPinnedRequest = Message<"letterati.v1.SetPinnedRequest"> & {
  * Use `create(SetPinnedRequestSchema)` to create a new message.
  */
 export const SetPinnedRequestSchema: GenMessage<SetPinnedRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 20);
+  messageDesc(file_letterati_v1_rooms, 23);
 
 /**
  * @generated from message letterati.v1.SetPinnedResponse
@@ -547,40 +642,7 @@ export type SetPinnedResponse = Message<"letterati.v1.SetPinnedResponse"> & {
  * Use `create(SetPinnedResponseSchema)` to create a new message.
  */
 export const SetPinnedResponseSchema: GenMessage<SetPinnedResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 21);
-
-/**
- * RoomPlace is a directory of a Space. Rooms with the same one belong together.
- *
- * @generated from message letterati.v1.RoomPlace
- */
-export type RoomPlace = Message<"letterati.v1.RoomPlace"> & {
-  /**
-   * Empty when the Space was deleted.
-   *
-   * @generated from field: string space_id = 1;
-   */
-  spaceId: string;
-
-  /**
-   * @generated from field: string space_name = 2;
-   */
-  spaceName: string;
-
-  /**
-   * Absolute.
-   *
-   * @generated from field: string directory = 3;
-   */
-  directory: string;
-};
-
-/**
- * Describes the message letterati.v1.RoomPlace.
- * Use `create(RoomPlaceSchema)` to create a new message.
- */
-export const RoomPlaceSchema: GenMessage<RoomPlace> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 22);
+  messageDesc(file_letterati_v1_rooms, 24);
 
 /**
  * UnderWay is what goes on in a room that ends for good when it is archived, by how
@@ -617,7 +679,7 @@ export type UnderWay = Message<"letterati.v1.UnderWay"> & {
  * Use `create(UnderWaySchema)` to create a new message.
  */
 export const UnderWaySchema: GenMessage<UnderWay> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_rooms, 23);
+  messageDesc(file_letterati_v1_rooms, 25);
 
 /**
  * RoomService is about the rooms: conversations the user has with one agent or
@@ -653,7 +715,9 @@ export const RoomService: GenService<{
     output: typeof InviteResponseSchema;
   },
   /**
-   * Remove takes an agent out. Whatever it is doing there ends.
+   * Remove takes an agent or the coding agent out. Whatever it is doing there ends,
+   * and what it said and did stays. An agent may come again. A coding agent does not,
+   * but another one can take its place. It works while the Space is not connected.
    *
    * @generated from rpc letterati.v1.RoomService.Remove
    */
@@ -731,6 +795,19 @@ export const RoomService: GenService<{
     methodKind: "unary";
     input: typeof ListArchivedRequestSchema;
     output: typeof ListArchivedResponseSchema;
+  },
+  /**
+   * SetPlace says where a room works, once and for all. It fails with AlreadyExists
+   * when the room has a place whose Space is still there, with NotFound when there is
+   * no such directory or no such Space of the user's, and with FailedPrecondition when
+   * that Space is not connected.
+   *
+   * @generated from rpc letterati.v1.RoomService.SetPlace
+   */
+  setPlace: {
+    methodKind: "unary";
+    input: typeof SetPlaceRequestSchema;
+    output: typeof SetPlaceResponseSchema;
   },
   /**
    * SetPinned keeps a room at the top of the list, or does so no longer. It fails

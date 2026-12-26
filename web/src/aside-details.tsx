@@ -3,11 +3,12 @@ import { Seal } from "@letterati/react"
 import { useMutation } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Archive, ChevronDown, Plus } from "lucide-react"
+import { Archive, ChevronDown, Folder, Plus } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 
 import { useArchive } from "@/archive"
 import { useCodingOpening } from "@/coding-opening"
+import { Place, usePlace } from "@/coding-place"
 import { Asking, ModelChoice } from "@/coding-settings"
 import { isHere } from "@/lib/agents"
 import {
@@ -15,13 +16,16 @@ import {
   asConfigured,
   choices,
   nameOf,
+  offered,
   personOf,
   remembered,
   type Settings,
+  isMissing,
   useStanding,
   vendors,
 } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
+import { whole } from "@/lib/path"
 import { api, longestTopic, refreshArchived } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
 import { uuid } from "@/lib/uuid"
@@ -55,7 +59,7 @@ export function Details({
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <Topic key={room.topic} room={room} />
       <People room={room} archived={archived} people={people} agents={agents} />
-      {codingAgent && <Where coding={codingAgent} agents={agents} />}
+      <Where room={room} agents={agents} />
       {/* Without its Space it works no more, and there is nothing to choose. */}
       {codingAgent?.spaceId && <Works room={room.id} coding={codingAgent} shown={shown} />}
       {!archived && <PutAway room={room} />}
@@ -151,7 +155,7 @@ function People({
   agents: Agent[]
 }) {
   const [asked, setAsked] = useState<string>()
-  const remove = useChange((agentId: string) => api.remove({ roomId: room.id, agentId }))
+  const remove = useChange((memberId: string) => api.remove({ roomId: room.id, memberId }))
   const { codingAgent } = room
   return (
     <Part title={m.room_who()}>
@@ -160,7 +164,7 @@ function People({
         {people.map((p) => (
           <li key={p.id}>
             <Someone person={p} agent={agents.find((a) => a.id === p.id)}>
-              {asked !== p.id && p.id !== codingAgent?.id && (
+              {asked !== p.id && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -175,7 +179,11 @@ function People({
             </Someone>
             {asked === p.id && (
               <div className="grid gap-3 pt-1 pb-3">
-                <p className="ui text-pretty">{m.room_remove_ask({ name: p.name })}</p>
+                <p className="ui text-pretty">
+                  {(p.id === codingAgent?.id ? m.coding_remove_ask : m.room_remove_ask)({
+                    name: p.name,
+                  })}
+                </p>
                 <div className="flex flex-wrap gap-2">
                   <Button
                     variant="destructive"
@@ -202,7 +210,7 @@ function People({
 
 /** Who can be brought in, once one wants to, or why nobody can. */
 function Invite({
-  room: { id, codingAgent, members },
+  room,
   archived,
   people,
   agents,
@@ -212,12 +220,14 @@ function Invite({
   people: Person[]
   agents: Agent[]
 }) {
+  const { id, codingAgent, members } = room
   const [open, setOpen] = useState(false)
   const invite = useChange((agentId: string) => api.invite({ roomId: id, agentId }))
-  const machines = !!useSpaces().data?.spaces.length
+  const spaces = useSpaces().data?.spaces
+  const machines = !!spaces?.length
   // Without its Space the room is only there to be read.
   if (codingAgent && !codingAgent.spaceId) return null
-  // A coding agent has room for one, and stays as long as the room does.
+  // Beside a coding agent there is room for one.
   const full = !!codingAgent && members.length > 0
   const others = agents.filter((a) => isHere(a) && !people.some((p) => p.id === a.id))
   const comes = full ? [] : others
@@ -233,7 +243,10 @@ function Invite({
         : archived
           ? m.coding_archived()
           : ""
-  const programs = machines && !codingAgent && !why
+  // In a Space that an agent has to itself, only that one brings a coding agent.
+  const own =
+    !!room.place?.spaceId && offered(spaces ?? []).every((s) => s.id !== room.place!.spaceId)
+  const programs = machines && !codingAgent && !why && !own
   const note = why && <p className="caption text-pretty text-muted-foreground">{why}</p>
   if (comes.length === 0 && !programs) return note
   return (
@@ -270,7 +283,7 @@ function Invite({
               ))}
             </ul>
           )}
-          {programs && <Programs room={id} />}
+          {programs && <Programs room={room} />}
           {note}
           {invite.error && <Why reason={{ text: m.models_failed() }} />}
         </>
@@ -280,7 +293,7 @@ function Invite({
 }
 
 /** The coding agents that can be brought in. */
-function Programs({ room }: { room: string }) {
+function Programs({ room }: { room: Room }) {
   const [chosen, setChosen] = useState<string>()
   return (
     <ul aria-label={m.coding_which()} className="grid grid-cols-[minmax(0,1fr)]">
@@ -308,16 +321,17 @@ function Programs({ room }: { room: string }) {
 
 /** Where one is going to work and with what, and the button that brings it in.
  * The page is another one as soon as it is there. */
-function Bring({ vendor, room }: { vendor: string; room: string }) {
+function Bring({ vendor, room }: { vendor: string; room: Room }) {
   // Should only the core's answer be lost, the next try is for the same one.
   const [id] = useState(uuid)
   const [failed, setFailed] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const opening = useCodingOpening(vendor, () => setFailed(undefined))!
+  const place = room.place?.spaceId ? room.place : undefined
+  const opening = useCodingOpening(vendor, () => setFailed(undefined), place)!
   async function bring() {
     setBusy(true)
     setFailed(undefined)
-    const { opened, failed: why } = await opening.invite(id, room)
+    const { opened, failed: why } = await opening.invite(id, room.id)
     setFailed(why)
     if (!opened) setBusy(false)
   }
@@ -328,6 +342,9 @@ function Bring({ vendor, room }: { vendor: string; room: string }) {
       </output>
       {/* What stands at the edge is the words, not the buttons round them. */}
       <div className="-mx-2 flex flex-wrap items-center">{opening.tools}</div>
+      {!place && opening.clear && (
+        <p className="caption text-pretty text-muted-foreground">{m.room_place_once()}</p>
+      )}
       {failed && <Why reason={{ text: failed }} />}
       <Button
         className={cn("justify-self-start", tall)}
@@ -347,42 +364,118 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
   </div>
 )
 
-/** Where a coding agent works, which stays as it is for good. */
-function Where({ coding: agent, agents }: { coding: CodingAgent; agents: Agent[] }) {
-  const { own, settings, spaceId, spaceName, directory } = agent
-  const space = useSpaces().data?.spaces.find((s) => s.id === spaceId)
-  const has = space?.grants.find((g) => g.mode === GrantMode.EXCLUSIVE)?.agentId
+/** Where a room works, which stays as it is while its Space is there. */
+function Where({ room, agents }: { room: Room; agents: Agent[] }) {
+  const { place, codingAgent: program } = room
+  const spaces = useSpaces().data?.spaces
+  const has = spaces
+    ?.find((s) => s.id === place?.spaceId)
+    ?.grants.find((g) => g.mode === GrantMode.EXCLUSIVE)?.agentId
   // Of whom it was before there is nothing to say.
-  const owner = own ? agents.find((a) => a.id === has)?.name : undefined
+  const owner = agents.find((a) => a.id === has)?.name
+  // Without a machine of the user's there is nothing to say of it.
+  const free = !place?.spaceId && !program && offered(spaces ?? []).length > 0
+  if (!place && !free) return null
   return (
     <Part title={m.coding_where()}>
-      <dl>
-        <Fact name={m.coding_space()}>
-          {spaceId ? (
-            <Link
-              to="/admin/spaces/$spaceId"
-              params={{ spaceId }}
-              className="text-primary underline underline-offset-3 max-md:inline-block max-md:py-2"
-            >
-              {spaceName}
-            </Link>
-          ) : (
-            spaceName
-          )}
-        </Fact>
-        <Fact name={m.coding_directory()}>
-          <code className="code">{directory}</code>
-        </Fact>
-      </dl>
-      {owner && (
+      {place && (
+        <dl>
+          <Fact name={m.coding_space()}>
+            {place.spaceId ? (
+              <Link
+                to="/admin/spaces/$spaceId"
+                params={{ spaceId: place.spaceId }}
+                className="text-primary underline underline-offset-3 max-md:inline-block max-md:py-2"
+              >
+                {place.spaceName}
+              </Link>
+            ) : (
+              m.room_place_gone({ space: place.spaceName })
+            )}
+          </Fact>
+          <Fact name={m.coding_directory()}>
+            <code className="code">{place.directory}</code>
+          </Fact>
+        </dl>
+      )}
+      {place && owner && (
         <p className="caption text-pretty text-muted-foreground">
-          {(settings?.free ? m.coding_own_free : m.coding_own)({
-            agent: owner,
-            name: personOf(agent).name,
-          })}
+          {program?.own && program.settings?.free
+            ? m.coding_own_free({ agent: owner, name: personOf(program).name })
+            : m.coding_own({ agent: owner })}
         </p>
       )}
+      {free && <SetPlace room={room} />}
     </Part>
+  )
+}
+
+/** Says where a room works, which can be done only once. */
+function SetPlace({ room }: { room: Room }) {
+  const [open, setOpen] = useState(false)
+  const [placing, setPlacing] = useState(false)
+  const [wrong, setWrong] = useState<string>()
+  const place = usePlace(undefined, { alone: true })
+  const directory = place.directory.trim()
+  const set = useMutation({
+    mutationFn: () => api.setPlace({ roomId: room.id, spaceId: place.space!.id, directory }),
+    // Of an archived one nobody tells the page.
+    onSuccess: refreshArchived,
+    onError: (error) => isMissing(error) && wrongly(m.coding_directory_missing()),
+  })
+  function wrongly(why: string) {
+    setWrong(why)
+    // There it can be put right.
+    setPlacing(true)
+  }
+  const changed = () => {
+    setWrong(undefined)
+    set.reset()
+  }
+  if (!open)
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className={cn("justify-self-start", tall)}
+        onClick={() => {
+          setOpen(true)
+          setPlacing(true)
+        }}
+      >
+        <Folder />
+        {m.room_place_set()}
+      </Button>
+    )
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <div className="-mx-2 flex">
+        <Place place={place} wrong={wrong} changed={changed} open={placing} setOpen={setPlacing} />
+      </div>
+      <p className="caption text-pretty text-muted-foreground">{m.room_place_once()}</p>
+      {set.error && !wrong && (
+        <Why
+          reason={{
+            text:
+              ConnectError.from(set.error).code === Code.FailedPrecondition
+                ? m.coding_not_opened()
+                : m.models_failed(),
+          }}
+        />
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          className={tall}
+          disabled={!place.ready || !directory || set.isPending}
+          onClick={() => (whole(directory) ? set.mutate() : wrongly(m.coding_directory_whole()))}
+        >
+          {m.room_place_confirm()}
+        </Button>
+        <Button variant="ghost" className={tall} onClick={() => setOpen(false)}>
+          {m.room_place_later()}
+        </Button>
+      </div>
+    </div>
   )
 }
 

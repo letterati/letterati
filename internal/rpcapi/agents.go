@@ -258,7 +258,23 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 	if to := req.Msg.GetReplyTo(); to != 0 {
 		said.ReplyTo = &rooms.ReplyTo{Event: to}
 	}
-	if err := s.Agents.Say(ctx, said); err != nil {
+	if said.Joining, err = parse(req.Msg.GetJoiningAgentIds()...); err != nil {
+		return nil, err
+	}
+	if one := req.Msg.GetJoiningCodingAgent(); one != nil {
+		o, err := joining(one)
+		if err != nil {
+			return nil, err
+		}
+		coming, err := s.Coding.Coming(ctx, conversation, o)
+		if err != nil {
+			return nil, codingError(err)
+		}
+		said.JoiningCoding = &coming
+	}
+	if err := s.Agents.Say(ctx, said); err != nil && said.JoiningCoding != nil {
+		return nil, codingError(err)
+	} else if err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SayResponse{}), nil

@@ -132,7 +132,8 @@ function Group({
   )
   const title = useId()
   const all = rooms.map(standing)
-  const last = rooms.find((r) => r.codingAgent)?.codingAgent
+  // The next one is likely for the coding agent of the last. One may have left since.
+  const last = rooms.map((r) => r.codingAgent ?? r.formerCodingAgents.at(-1)).find(Boolean)
   return (
     <section aria-labelledby={title} className={list}>
       <div className={heading}>
@@ -158,10 +159,10 @@ function Group({
             )}
           </button>
         </h2>
-        {opens && last && (
+        {opens && (
           <Link
             to="/rooms/new"
-            search={{ space: spaceId, directory: path, coding: nameOf(last.vendor) }}
+            search={{ space: spaceId, directory: path, coding: last && nameOf(last.vendor) }}
             aria-label={m.nav_new_room_in({ place: name })}
             className={tool}
           >

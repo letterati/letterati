@@ -26,8 +26,8 @@ import { buttonVariants } from "@/ui/button"
 
 const draft = "rooms/new"
 
-/** Where a coding agent is to work, and which, when one comes to open a room beside
- * others there. */
+/** Where a coding agent is to work, and which if that is known, when one comes to open a
+ * room beside others there. */
 interface Beginning {
   space?: string
   directory?: string
@@ -45,13 +45,13 @@ export const Route = createFileRoute("/rooms/new")({
   // Chosen once, as if by hand. What one chooses instead stays when the page is loaded
   // again.
   beforeLoad({ search: { space, directory, coding } }) {
-    if (!space || !directory || !coding) return
+    if (!space || !directory) return
     choices.change((now) => ({
       ...now,
       spaceId: space,
       directories: { ...now.directories, [space]: directory },
     }))
-    if (vendors[coding]) setChosen(draft, [coding])
+    if (coding && vendors[coding]) setChosen(draft, [coding])
     // oxlint-disable-next-line typescript/only-throw-error -- the router's way
     throw redirect({ to: "/rooms/new", search: {}, replace: true })
   },

@@ -76,10 +76,12 @@ type CodingAgentServiceClient interface {
 	// Sent twice it opens one. It fails with NotFound when there is no such
 	// directory, and with FailedPrecondition as LookAround does.
 	OpenCodingRoom(context.Context, *connect.Request[v1.OpenCodingRoomRequest]) (*connect.Response[v1.OpenCodingRoomResponse], error)
-	// InviteCodingAgent brings one into a room that is there, for good. It does
-	// nothing until somebody says something to it. Sent twice it brings one. It
-	// fails as OpenCodingRoom does, and with FailedPrecondition too when the room
-	// cannot take one: it is archived, or has one already, or two agents or more.
+	// InviteCodingAgent brings one into a room that is there. It does nothing until
+	// somebody says something to it. Sent twice it brings one. It fails as
+	// OpenCodingRoom does, with FailedPrecondition too when the room cannot take one:
+	// it is archived, or has one already, or two agents or more, and with
+	// AlreadyExists when the room has another place. SayRequest brings one together
+	// with a message.
 	InviteCodingAgent(context.Context, *connect.Request[v1.InviteCodingAgentRequest]) (*connect.Response[v1.InviteCodingAgentResponse], error)
 	// ChangeCodingAgent changes what applies from its next turn on. It fails with
 	// InvalidArgument when settings.free would change of one in an agent's own
@@ -238,10 +240,12 @@ type CodingAgentServiceHandler interface {
 	// Sent twice it opens one. It fails with NotFound when there is no such
 	// directory, and with FailedPrecondition as LookAround does.
 	OpenCodingRoom(context.Context, *connect.Request[v1.OpenCodingRoomRequest]) (*connect.Response[v1.OpenCodingRoomResponse], error)
-	// InviteCodingAgent brings one into a room that is there, for good. It does
-	// nothing until somebody says something to it. Sent twice it brings one. It
-	// fails as OpenCodingRoom does, and with FailedPrecondition too when the room
-	// cannot take one: it is archived, or has one already, or two agents or more.
+	// InviteCodingAgent brings one into a room that is there. It does nothing until
+	// somebody says something to it. Sent twice it brings one. It fails as
+	// OpenCodingRoom does, with FailedPrecondition too when the room cannot take one:
+	// it is archived, or has one already, or two agents or more, and with
+	// AlreadyExists when the room has another place. SayRequest brings one together
+	// with a message.
 	InviteCodingAgent(context.Context, *connect.Request[v1.InviteCodingAgentRequest]) (*connect.Response[v1.InviteCodingAgentResponse], error)
 	// ChangeCodingAgent changes what applies from its next turn on. It fails with
 	// InvalidArgument when settings.free would change of one in an agent's own
