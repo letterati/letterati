@@ -417,7 +417,11 @@ func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.W
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)
-		out.Body = &letterativ1.Event_Pass{Pass: &letterativ1.Pass{Text: p.Text, ToMain: p.ToMain}}
+		pass := &letterativ1.Pass{Text: p.Text, ToMain: p.ToMain, Out: p.Out}
+		if p.Other != nil {
+			pass.Other = &letterativ1.Pass_Room{Id: p.Other.ID.String(), Topic: p.Other.Topic}
+		}
+		out.Body = &letterativ1.Event_Pass{Pass: pass}
 	case events.KindJoined, events.KindRemoved:
 		var m events.Member
 		err = e.Decode(&m)

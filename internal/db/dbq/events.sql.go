@@ -211,13 +211,18 @@ func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]E
 
 const handleSeenIn = `-- name: HandleSeenIn :execrows
 UPDATE deliveries d SET state = 'handled' FROM members m
-WHERE m.id = d.member_id AND m.conversation_id = $1 AND m.person_id IS NOT NULL AND d.state = 'seen'
+WHERE m.id = d.member_id AND m.conversation_id = $1 AND m.person_id IS NOT NULL AND m.id <> $2 AND d.state = 'seen'
   AND EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id)
 `
 
-// What the agents in a conversation were at is over.
-func (q *Queries) HandleSeenIn(ctx context.Context, conversationID uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, handleSeenIn, conversationID)
+type HandleSeenInParams struct {
+	ConversationID uuid.UUID
+	But            uuid.UUID
+}
+
+// What the agents in a conversation but one were at is over.
+func (q *Queries) HandleSeenIn(ctx context.Context, arg HandleSeenInParams) (int64, error) {
+	result, err := q.db.Exec(ctx, handleSeenIn, arg.ConversationID, arg.But)
 	if err != nil {
 		return 0, err
 	}

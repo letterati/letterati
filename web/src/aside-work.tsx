@@ -109,7 +109,7 @@ export function useUnseen(has: boolean): { text?: ReactNode; instead: boolean } 
     [Sight.STOPPED as number]: () => m.work_stopped({ space }),
     [Sight.AWAY]: () => m.work_away({ space }),
     [Sight.GONE]: () => m.coding_no_directory({ directory: plain(directory) }),
-    [Sight.SHUT]: () => m.work_shut({ name }),
+    [Sight.SHUT]: () => (name ? m.work_shut({ name }) : m.work_shut_room({ space })),
   }[sight]
   const ends = sight === Sight.SHUT || sight === Sight.GONE
   return {

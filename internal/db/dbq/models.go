@@ -161,6 +161,7 @@ type Conversation struct {
 	SpaceName   string
 	Directory   string
 	Pinned      bool
+	OpenedFrom  *uuid.UUID
 }
 
 type Delivery struct {

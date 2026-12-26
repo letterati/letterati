@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -161,7 +162,7 @@ func HasHome(all []space.Granted) bool {
 type Call struct {
 	Agent uuid.UUID
 	// Member is the agent in the conversation it makes the call in.
-	Member uuid.UUID
+	Member, Conversation uuid.UUID
 	// ID tells the call from all others.
 	ID   string
 	Name string
@@ -385,9 +386,26 @@ type here struct {
 	t    *Tools
 	id   uuid.UUID
 	name string
+	// directory is where the room works that the call is made in, when that is in this
+	// Space; empty for the home directory.
+	directory string
 }
 
-// at finds the Space a call names, and refuses when nothing can be done there.
+// under is a path that a call names: a relative one begins where the room works.
+func (h here) under(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return h.directory
+	}
+	if h.directory == "" || path.IsAbs(trimmed) || trimmed == "~" || strings.HasPrefix(trimmed, "~/") {
+		return name
+	}
+	// What ends with a slash is a directory, which path.Join would hide.
+	return strings.TrimSuffix(h.directory, "/") + "/" + name
+}
+
+// at finds the Space a call names, or else the one where the room works that it is made
+// in, or the main one, and refuses when nothing can be done there.
 func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
 	all, err := t.Spaces.As(c.Agent).Spaces(ctx)
 	if err != nil {
@@ -400,7 +418,15 @@ func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
 	for i, s := range all {
 		names[i] = Called(s)
 	}
+	// Read each time: a call before this one may have said it.
+	place, err := rooms.PlaceOf(ctx, t.Pool, c.Conversation)
+	if err != nil {
+		return here{}, err
+	}
 	i := byDefault(all)
+	if works := slices.IndexFunc(all, func(s space.Granted) bool { return s.ID == place.Space }); works >= 0 {
+		i = works
+	}
 	if name = rooms.Plain(name, maxShown); name != "" {
 		if i = slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, name) }); i < 0 {
 			return here{}, no(Result{Say: "space_unknown", Space: rooms.Plain(name, 60), Names: names})
@@ -409,7 +435,11 @@ func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
 	if i < 0 {
 		return here{}, no(Result{Say: "space_which", Names: names})
 	}
-	return t.start(ctx, c, all[i])
+	h, err := t.start(ctx, c, all[i])
+	if h.id == place.Space {
+		h.directory = place.Directory
+	}
+	return h, err
 }
 
 // start is in, but where the machine of the Space was stopped since nobody used it,
@@ -426,7 +456,7 @@ func (t *Tools) start(ctx context.Context, c Call, s space.Granted) (here, error
 }
 
 func (t *Tools) in(c Call, s space.Granted) (here, error) {
-	h := here{t.Spaces.As(c.Agent), t, s.ID, Called(s)}
+	h := here{Agent: t.Spaces.As(c.Agent), t: t, id: s.ID, name: Called(s)}
 	if s.State != space.StateConnected {
 		return h, no(Result{Say: "space_away", Space: h.name, State: s.State})
 	}
