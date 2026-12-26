@@ -70,7 +70,7 @@ export function DefaultModels() {
         const list = listOf(data, use)
         return (
           <Part key={use} title={purpose(use)}>
-            <p className="caption text-pretty text-muted-foreground">{ruleOf(use, list)}</p>
+            <p className="remark text-pretty text-muted-foreground">{ruleOf(use, list)}</p>
             {(!none || list.length > 0) && (
               <Card>
                 <List use={use} all={data} list={list} save={(to) => setModels(use, to)} />
@@ -168,7 +168,7 @@ function AgentList({
         </ToggleGroup>
       </div>
       {is === "same" ? (
-        <p className="caption px-4.5 pb-3 wrap-anywhere text-muted-foreground">
+        <p className="remark px-4.5 pb-3 wrap-anywhere text-muted-foreground">
           {common
             .map((of) => {
               const { label } = named(of)
@@ -216,7 +216,7 @@ function State({
     const why = briefly(trouble.kind)
     return (
       <>
-        <p className={cn("caption", trouble.stuck ? "text-stuck" : "text-fault")}>
+        <p className={cn("remark", trouble.stuck ? "text-stuck" : "text-fault")}>
           {waits && trouble.until ? m.list_until({ why, time: when(trouble.until) }) : why}
         </p>
         {!isConnected(of, all) && (
@@ -455,7 +455,7 @@ function List({
           />
         )}
         {full && (
-          <p className="caption text-muted-foreground">{m.list_full({ count: mostModels })}</p>
+          <p className="remark text-muted-foreground">{m.list_full({ count: mostModels })}</p>
         )}
         {set.error && <Why reason={reason(set.error) ?? { text: m.models_failed() }} />}
         <output className="sr-only">{told}</output>
@@ -484,7 +484,7 @@ function Add({
       : use === "hearing" &&
         !providers.some((p) => transcriber(p) || isCompatible(p)) &&
         m.models_hearing_nobody()
-  if (nobody) return <p className="caption text-pretty text-muted-foreground">{nobody}</p>
+  if (nobody) return <p className="remark text-pretty text-muted-foreground">{nobody}</p>
   return (
     <ModelPicker
       id={id}
@@ -525,7 +525,7 @@ export function Offers() {
   return useOffers(useConnected()).map((o) => {
     if (o.data?.length === 0 && isCompatible(o.provider))
       return (
-        <p key={o.provider} className="caption text-muted-foreground">
+        <p key={o.provider} className="remark text-muted-foreground">
           {m.models_unlisted({ provider: providerName(o.provider) })}
         </p>
       )
@@ -674,7 +674,7 @@ export function Why({ reason: { text, detail } }: { reason: Reason }) {
   return (
     <div role="alert" className="grid gap-1">
       <p className="ui text-stuck">{text}</p>
-      {detail && <p className="caption break-words text-muted-foreground">{detail}</p>}
+      {detail && <p className="remark break-words text-muted-foreground">{detail}</p>}
     </div>
   )
 }

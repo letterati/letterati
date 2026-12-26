@@ -41,7 +41,7 @@ export function KibotosPart({
         <div className={lineOf}>
           <div className="min-w-0">
             <div>{m.kibotos()}</div>
-            <div className="caption text-pretty text-muted-foreground">
+            <div className="remark text-pretty text-muted-foreground">
               {!connected ? (
                 m.kibotos_about()
               ) : refused ? (
@@ -189,7 +189,7 @@ function First({ containers, now }: { containers: boolean; now: FirstMachine }) 
     <div className={lineOf}>
       <div className="min-w-0">
         <div id={id}>{m.kibotos_first()}</div>
-        <div className="caption text-pretty text-muted-foreground">
+        <div className="remark text-pretty text-muted-foreground">
           {containers ? m.kibotos_first_text() : m.kibotos_no_containers()}
         </div>
       </div>
@@ -283,7 +283,7 @@ export function AddKibotos({
             {number("memory", m.kibotos_memory())}
             {number("disk", m.kibotos_disk())}
           </div>
-          <p className="caption text-pretty text-muted-foreground">{m.kibotos_later()}</p>
+          <p className="remark text-pretty text-muted-foreground">{m.kibotos_later()}</p>
         </>
       ) : (
         <Button

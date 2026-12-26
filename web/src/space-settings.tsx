@@ -151,7 +151,7 @@ const Setting = ({
   <div className={lineOf}>
     <div className="min-w-0 flex-1">
       <div className="wrap-anywhere">{label}</div>
-      <div className="caption wrap-anywhere text-muted-foreground">{text}</div>
+      <div className="remark wrap-anywhere text-muted-foreground">{text}</div>
     </div>
     {children}
   </div>

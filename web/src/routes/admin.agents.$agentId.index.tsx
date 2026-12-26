@@ -48,7 +48,7 @@ function Instructions({ agent }: { agent: Agent }) {
           onChange={(next) => set.isPending || set.mutate(next)}
         />
       </div>
-      <p className="caption px-4.5 pb-3 text-pretty text-muted-foreground">
+      <p className="remark px-4.5 pb-3 text-pretty text-muted-foreground">
         {m.agent_language_note()}
       </p>
       {set.error && (

@@ -249,7 +249,7 @@ function Invite({
   const own =
     !!room.place?.spaceId && offered(spaces ?? []).every((s) => s.id !== room.place!.spaceId)
   const programs = machines && !codingAgent && !why && !own
-  const note = why && <p className="caption text-pretty text-muted-foreground">{why}</p>
+  const note = why && <p className="remark text-pretty text-muted-foreground">{why}</p>
   if (comes.length === 0 && !programs) return note
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
@@ -345,7 +345,7 @@ function Bring({ vendor, room }: { vendor: string; room: Room }) {
       {/* What stands at the edge is the words, not the buttons round them. */}
       <div className="-mx-2 flex flex-wrap items-center">{opening.tools}</div>
       {!place && opening.clear && (
-        <p className="caption text-pretty text-muted-foreground">{m.room_place_once()}</p>
+        <p className="remark text-pretty text-muted-foreground">{m.room_place_once()}</p>
       )}
       {failed && <Why reason={{ text: failed }} />}
       <Button
@@ -401,7 +401,7 @@ function Where({ room, agents }: { room: Room; agents: Agent[] }) {
         </dl>
       )}
       {place && owner && (
-        <p className="caption text-pretty text-muted-foreground">
+        <p className="remark text-pretty text-muted-foreground">
           {program?.own && program.settings?.free
             ? m.coding_own_free({ agent: owner, name: personOf(program).name })
             : m.coding_own({ agent: owner })}
@@ -455,7 +455,7 @@ function SetPlace({ room }: { room: Room }) {
       <div className="-mx-2 flex">
         <Place place={place} wrong={wrong} changed={changed} open={placing} setOpen={setPlacing} />
       </div>
-      <div className="caption text-pretty text-muted-foreground">
+      <div className="remark text-pretty text-muted-foreground">
         <p>{m.room_place_once()}</p>
         {gone && <p>{m.room_place_leaves({ name: personOf(gone).name })}</p>}
       </div>
@@ -549,7 +549,7 @@ function Works({
         </div>
         {error && <p className="ui text-muted-foreground">{m.coding_models_failed()}</p>}
         {!ofAsking && failed}
-        <p className="caption text-muted-foreground">{m.coding_next_turn()}</p>
+        <p className="remark text-muted-foreground">{m.coding_next_turn()}</p>
       </Part>
     </>
   )
@@ -571,7 +571,7 @@ function PutAway({ room }: { room: Room }) {
         <Archive />
         {m.room_archive()}
       </Button>
-      <p className="caption text-muted-foreground">
+      <p className="remark text-muted-foreground">
         {room.codingAgent ? m.coding_archive_note() : m.room_archive_note()}
       </p>
       {failed && <Why reason={{ text: m.models_failed() }} />}

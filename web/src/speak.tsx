@@ -152,7 +152,7 @@ export function Recorded({ of: { now, drop }, back }: { of: Speaking; back(): vo
       {why ? (
         <p role="alert" className="min-w-0 flex-1 text-stuck">
           {why.text}
-          {why.detail && <span className="caption block wrap-anywhere">{why.detail}</span>}
+          {why.detail && <span className="remark block wrap-anywhere">{why.detail}</span>}
         </p>
       ) : (
         <span aria-hidden className={cn("text-muted-foreground", now.at === "writing" && "flex-1")}>

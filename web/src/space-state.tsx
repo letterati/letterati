@@ -100,7 +100,7 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
             </p>
           )}
           {failed && problem?.detail && (
-            <p className="caption wrap-anywhere text-muted-foreground">{problem.detail}</p>
+            <p className="remark wrap-anywhere text-muted-foreground">{problem.detail}</p>
           )}
           {state === SpaceState.TAKEN && <Command>{forget}</Command>}
           {ending > 0 && (

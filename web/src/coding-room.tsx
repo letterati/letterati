@@ -373,7 +373,7 @@ function Trouble({
         {text} {!over && !steps && <span className="text-foreground">{todo}</span>}
       </p>
       {detail && (
-        <p className="caption max-h-32 overflow-y-auto wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+        <p className="remark max-h-32 overflow-y-auto wrap-anywhere whitespace-pre-wrap text-muted-foreground">
           {detail}
         </p>
       )}

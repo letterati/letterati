@@ -88,7 +88,7 @@ function Joins({
       {opening && (!opening.clear || once) && (
         <output
           className={cn(
-            "caption text-pretty wrap-anywhere",
+            "remark text-pretty wrap-anywhere",
             tried && !opening.clear ? "text-stuck" : "text-muted-foreground",
           )}
         >

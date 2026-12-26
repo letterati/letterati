@@ -45,7 +45,7 @@ export function Steps({
         <li>
           <Step text={m.coding_pi_login()}>
             <Command>/login</Command>
-            <p className="caption basis-full text-pretty text-muted-foreground">
+            <p className="remark basis-full text-pretty text-muted-foreground">
               {m.coding_pi_key()}
             </p>
           </Step>
