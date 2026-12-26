@@ -1,0 +1,173 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// TerminalService is the user's terminals on the machines of Spaces. A terminal goes on
+// there until it is ended: pages only connect to it, one at a time. What goes through
+// here is written down nowhere.
+//
+// Calls about one terminal name the place it belongs to as well, and it is NotFound
+// from any other. They fail with Unavailable while the machine cannot be reached, which
+// is to be tried again.
+service TerminalService {
+  // ListTerminals returns those that were not ended, the oldest first. It starts no
+  // machine.
+  rpc ListTerminals(ListTerminalsRequest) returns (ListTerminalsResponse);
+  // OpenTerminal starts a new one, and before that the machine if it is stopped.
+  rpc OpenTerminal(OpenTerminalRequest) returns (OpenTerminalResponse);
+  // RestartTerminal begins one again that is over, where it began before.
+  rpc RestartTerminal(RestartTerminalRequest) returns (RestartTerminalResponse);
+  // FollowTerminal makes a page the one that uses the terminal, and sends what is on
+  // it, then what comes.
+  rpc FollowTerminal(FollowTerminalRequest) returns (stream FollowTerminalResponse);
+  // WriteTerminal types. A number that was applied is not applied again. This and the
+  // next two are Aborted for a page that does not have the terminal any more, and this
+  // one is ResourceExhausted when the program does not read.
+  rpc WriteTerminal(WriteTerminalRequest) returns (WriteTerminalResponse);
+  rpc ResizeTerminal(ResizeTerminalRequest) returns (ResizeTerminalResponse);
+  // SetTerminalPresence says whether somebody looks at the page.
+  rpc SetTerminalPresence(SetTerminalPresenceRequest) returns (SetTerminalPresenceResponse);
+  // EndTerminal ends it with all that runs in it. Once it succeeds, nothing does.
+  rpc EndTerminal(EndTerminalRequest) returns (EndTerminalResponse);
+}
+
+// TerminalPlace is what terminals belong to.
+message TerminalPlace {
+  // A room with a coding agent. They are where that one works.
+  string room_id = 1;
+}
+
+enum TerminalState {
+  TERMINAL_STATE_UNSPECIFIED = 0;
+  TERMINAL_STATE_RUNNING = 1;
+  // Its shell ended by itself.
+  TERMINAL_STATE_EXITED = 2;
+  // The machine started anew since.
+  TERMINAL_STATE_RESTARTED = 3;
+  // Its process is gone, and nobody ended it.
+  TERMINAL_STATE_LOST = 4;
+  // Letterati stopped the machine.
+  TERMINAL_STATE_STOPPED = 5;
+  // The machine cannot be asked now.
+  TERMINAL_STATE_AWAY = 6;
+}
+
+message Terminal {
+  string id = 1;
+  TerminalState state = 2;
+  // Where it began, if the machine could be asked. A path there is any bytes.
+  bytes directory = 3;
+  google.protobuf.Timestamp opened_at = 4;
+}
+
+message ListTerminalsRequest {
+  TerminalPlace place = 1;
+}
+
+message ListTerminalsResponse {
+  repeated Terminal terminals = 1;
+}
+
+message OpenTerminalRequest {
+  TerminalPlace place = 1;
+  uint32 columns = 2;
+  uint32 rows = 3;
+  // Where it begins; without one, in the worktree that the coding agent worked in last.
+  bytes directory = 4;
+}
+
+message OpenTerminalResponse {
+  Terminal terminal = 1;
+}
+
+message RestartTerminalRequest {
+  TerminalPlace place = 1;
+  string id = 2;
+  uint32 columns = 3;
+  uint32 rows = 4;
+}
+
+message RestartTerminalResponse {}
+
+message FollowTerminalRequest {
+  TerminalPlace place = 1;
+  string id = 2;
+  // page is a tab of a browser, the same when it is loaded anew; stream is one
+  // connection of it, and count grows with each.
+  string page = 3;
+  string stream = 4;
+  int64 count = 5;
+  // Take it over from another page that uses it.
+  bool take = 6;
+  // Where the output that the page has ends.
+  int64 offset = 7;
+}
+
+message FollowTerminalResponse {
+  oneof event {
+    TerminalOutput output = 1;
+    // The page has all there was: what follows is as it happens.
+    bool caught_up = 2;
+    // Another page uses it: before this one had it, or since.
+    bool in_use = 3;
+    // It is over, or was before, and why.
+    TerminalState over = 4;
+    bool heartbeat = 5;
+  }
+}
+
+message TerminalOutput {
+  bytes data = 1;
+  // It begins on an empty screen.
+  bool reset = 2;
+  // The size that it was drawn for, where that is another than before.
+  uint32 columns = 3;
+  uint32 rows = 4;
+  // Where the output ends with this; 0 where a page that breaks off has to begin
+  // again.
+  int64 end = 5;
+}
+
+message WriteTerminalRequest {
+  TerminalPlace place = 1;
+  string id = 2;
+  string page = 3;
+  string stream = 4;
+  // 1, 2, 3 and so on within the stream.
+  int64 number = 5;
+  bytes data = 6;
+}
+
+message WriteTerminalResponse {}
+
+message ResizeTerminalRequest {
+  TerminalPlace place = 1;
+  string id = 2;
+  string page = 3;
+  string stream = 4;
+  uint32 columns = 5;
+  uint32 rows = 6;
+  // Have the program draw its screen again, even in the size that it has.
+  bool redraw = 7;
+}
+
+message ResizeTerminalResponse {}
+
+message SetTerminalPresenceRequest {
+  TerminalPlace place = 1;
+  string id = 2;
+  string page = 3;
+  string stream = 4;
+  bool present = 5;
+}
+
+message SetTerminalPresenceResponse {}
+
+message EndTerminalRequest {
+  TerminalPlace place = 1;
+  string id = 2;
+}
+
+message EndTerminalResponse {}

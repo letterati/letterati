@@ -1,0 +1,51 @@
+@import "@wterm/dom/css";
+
+/* The page is as high as what the keyboard on a screen leaves of it (page.tsx). */
+html {
+  height: 100%;
+}
+
+body {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100dvh;
+  overflow: hidden;
+  -webkit-text-size-adjust: none;
+}
+
+#root {
+  height: 100%;
+}
+
+/* Programs ask for sixteen colours by their names. Those that mean something here are what
+   the design system has for that; magenta and cyan have the depth of a party's own colour.
+   The bright ones are nearer to the ink. */
+.wterm {
+  --term-font-family:
+    "JetBrains Mono Variable", ui-monospace, Menlo, "PingFang SC", "Noto Sans Mono CJK SC",
+    "Noto Sans SC", monospace;
+  --term-line-height: 1.3;
+  --term-bg: var(--lt-paper);
+  --term-fg: var(--lt-ink);
+  --term-cursor: var(--lt-action);
+  --term-selection-bg: color-mix(in oklch, var(--lt-focus), transparent 72%);
+  --term-color-0: light-dark(var(--lt-ink), var(--lt-wash-deep));
+  --term-color-1: var(--lt-danger);
+  --term-color-2: var(--lt-added);
+  --term-color-3: var(--lt-caution);
+  --term-color-4: var(--lt-code-value);
+  --term-color-5: light-dark(oklch(0.5 0.125 330), oklch(0.82 0.115 330));
+  --term-color-6: light-dark(oklch(0.5 0.125 210), oklch(0.82 0.115 210));
+  --term-color-7: light-dark(var(--lt-ink-soft), var(--lt-ink));
+  --term-color-8: var(--lt-border);
+  --term-color-9: color-mix(in oklch, var(--term-color-1), var(--lt-ink) 20%);
+  --term-color-10: color-mix(in oklch, var(--term-color-2), var(--lt-ink) 20%);
+  --term-color-11: color-mix(in oklch, var(--term-color-3), var(--lt-ink) 20%);
+  --term-color-12: color-mix(in oklch, var(--term-color-4), var(--lt-ink) 20%);
+  --term-color-13: color-mix(in oklch, var(--term-color-5), var(--lt-ink) 20%);
+  --term-color-14: color-mix(in oklch, var(--term-color-6), var(--lt-ink) 20%);
+  --term-color-15: var(--lt-ink);
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}

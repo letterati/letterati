@@ -474,6 +474,14 @@ type SpaceProcess struct {
 	Stopping  bool
 }
 
+type Terminal struct {
+	ID               uuid.UUID
+	SpaceID          uuid.UUID
+	ConversationID   *uuid.UUID
+	OpenedAt         time.Time
+	MachineStoppedAt *time.Time
+}
+
 type Timeline struct {
 	AgentID   uuid.UUID
 	Seq       int64
