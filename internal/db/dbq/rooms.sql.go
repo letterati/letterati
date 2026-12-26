@@ -612,7 +612,7 @@ const reopen = `-- name: Reopen :exec
 UPDATE conversations SET archived_at = NULL WHERE id = $1 AND archived_at IS NOT NULL
 `
 
-// The user said something there.
+// The user said something there, or has put it back on the list.
 func (q *Queries) Reopen(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, reopen, id)
 	return err
