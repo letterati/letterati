@@ -1,6 +1,7 @@
 package rooms
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -133,6 +134,9 @@ type TurnEnd struct {
 func EndTurn(ctx context.Context, tx pgx.Tx, e TurnEnd) error {
 	p, err := enter(ctx, tx, e.Conversation)
 	if err != nil {
+		return err
+	}
+	if err := Halted(ctx, tx, p.ID, e.Turn.State, cmp.Or(e.Text, e.Turn.Detail), e.Now); err != nil {
 		return err
 	}
 	there := p.agents()

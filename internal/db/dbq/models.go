@@ -24,6 +24,7 @@ type Agent struct {
 	PrivateOpen        bool
 	PrivateLimit       int32
 	Handle             *string
+	NapMinutes         *int32
 }
 
 type AgentVersion struct {
@@ -34,6 +35,21 @@ type AgentVersion struct {
 	UserName  string
 	BySelf    bool
 	CreatedAt time.Time
+}
+
+type Await struct {
+	AgentID        uuid.UUID
+	Number         int32
+	MemberID       uuid.UUID
+	ConversationID uuid.UUID
+	QuietSeconds   *int32
+	DueAt          *time.Time
+	Every          bool
+	Text           string
+	UntilAt        *time.Time
+	Met            int32
+	State          string
+	SetAt          time.Time
 }
 
 type BackgroundCommand struct {
@@ -143,10 +159,13 @@ type Conversation struct {
 }
 
 type Delivery struct {
-	EventID  int64
-	MemberID uuid.UUID
-	State    string
-	Wakes    bool
+	EventID      int64
+	MemberID     uuid.UUID
+	State        string
+	Wakes        bool
+	DueAt        *time.Time
+	QuietSeconds *int32
+	LatestAt     *time.Time
 }
 
 type Event struct {
@@ -476,7 +495,15 @@ type Timeline struct {
 type Wake struct {
 	MemberID uuid.UUID
 	DueAt    time.Time
-	Since    time.Time
+}
+
+type WakeRule struct {
+	AgentID        uuid.UUID
+	Event          string
+	Place          string
+	ConversationID *uuid.UUID
+	Wake           string
+	QuietSeconds   *int32
 }
 
 type WebSession struct {

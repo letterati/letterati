@@ -5,9 +5,10 @@ package letterati.v1;
 import "google/protobuf/timestamp.proto";
 
 // ReminderService shows what the agents want to be woken for, and when. They
-// set and cancel their reminders themselves, so there is no call that does.
+// decide that themselves, so there is no call that changes it.
 service ReminderService {
   rpc ListReminders(ListRemindersRequest) returns (ListRemindersResponse);
+  rpc GetWakeRules(GetWakeRulesRequest) returns (GetWakeRulesResponse);
 }
 
 message ListRemindersRequest {
@@ -57,4 +58,66 @@ enum Repeat {
   REPEAT_WEEKDAYS = 2;
   REPEAT_WEEKLY = 3;
   REPEAT_MONTHLY = 4;
+}
+
+message GetWakeRulesRequest {
+  string agent_id = 1;
+}
+
+message GetWakeRulesResponse {
+  // Those the agent set, of which the first counts that matches.
+  repeated WakeRule own = 1;
+  // After how many minutes of quiet in its main conversation it takes a nap; 0 when it
+  // takes none.
+  int32 nap_minutes = 2;
+}
+
+message WakeRule {
+  // Unspecified when it is for every event.
+  WakeEvent event = 1;
+  // Unspecified when it is for everywhere or for one conversation.
+  WakePlace place = 2;
+  // The one conversation it is for, if it is, with what that is about or, when it is a
+  // private chat, what the external person is called.
+  string conversation_id = 3;
+  string topic = 4;
+  bool private = 5;
+  Waking waking = 6;
+  // How long nothing more may have come, when that is what it waits for.
+  int32 quiet_seconds = 7;
+}
+
+enum WakeEvent {
+  WAKE_EVENT_UNSPECIFIED = 0;
+  // The user says something to it.
+  WAKE_EVENT_MESSAGE = 1;
+  // An external person says something to it.
+  WAKE_EVENT_OUTSIDE = 2;
+  // A coding agent says something to it, or ends a turn it gave it.
+  WAKE_EVENT_CODING_AGENT = 3;
+  WAKE_EVENT_NUDGE = 4;
+  WAKE_EVENT_REMINDER = 5;
+  // A command in the background ends.
+  WAKE_EVENT_COMMAND = 6;
+  // It passed something on to itself from another conversation.
+  WAKE_EVENT_PASS_ON = 7;
+  // What it waited for in a room has come.
+  WAKE_EVENT_AWAIT = 8;
+  // A program in a Space told it something.
+  WAKE_EVENT_PROGRAM = 9;
+}
+
+enum WakePlace {
+  WAKE_PLACE_UNSPECIFIED = 0;
+  WAKE_PLACE_MAIN = 1;
+  WAKE_PLACE_ROOMS = 2;
+  WAKE_PLACE_PRIVATE = 3;
+}
+
+enum Waking {
+  WAKING_UNSPECIFIED = 0;
+  WAKING_NOW = 1;
+  // Once nothing more has come for a while.
+  WAKING_QUIET = 2;
+  WAKING_NEVER = 3;
 }

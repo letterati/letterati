@@ -37,6 +37,8 @@ const (
 	toolPassOn      = "pass_on"
 	toolInvite      = "invite"
 	toolReminder    = "reminder"
+	toolWakeRules   = "wake_rules"
+	toolAwait       = "await"
 	toolViewPicture = "view_picture"
 	toolWebSearch   = "web_search"
 
@@ -116,6 +118,10 @@ func (w *wake) definitions() []llm.Tool {
 	read := tool(toolReadMemory, reading...)
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
 	remind := tool(toolReminder, reminderParams...)
+	rules := tool(toolWakeRules, param{"action", `"string","enum":["list","set","delete","nap"]`}, param{"event", typeTextOrNull}, param{"place", typeTextOrNull},
+		param{"wake", typeTextOrNull}, param{"quiet_seconds", typeNumberOrNull}, param{"minutes", typeNumberOrNull})
+	await := tool(toolAwait, param{"action", `"string","enum":["set","list","cancel"]`}, param{"room", typeTextOrNull}, param{"condition", typeTextOrNull}, param{"quiet_minutes", typeNumberOrNull},
+		param{"every", typeYesOrNull}, param{"max_minutes", typeNumberOrNull}, param{"text", typeTextOrNull}, param{"number", typeNumberOrNull})
 	if w.voice.Search {
 		of := []param{{"question", typeText}}
 		if len(w.voice.Searchers) > 0 {
@@ -124,7 +130,7 @@ func (w *wake) definitions() []llm.Tool {
 		there = append([]llm.Tool{tool(toolWebSearch, of...)}, there...)
 	}
 	history := []param{{"before", typeNumberOrNull}}
-	if w.turns {
+	if w.voice.KnowsCoding {
 		history = append(history, param{"turn", typeTextOrNull})
 	}
 	var coding []param // where one goes to work
@@ -133,7 +139,7 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	if w.agent.Room {
 		tools := []llm.Tool{
-			tool(toolSay, say...), read, search, view, remind,
+			tool(toolSay, say...), read, search, view, remind, rules, await,
 			tool(toolRoomHistory, history...), tool(toolPassOn, param{"text", typeText}),
 		}
 		if len(w.voice.Others) > 0 || w.voice.Coders {
@@ -146,7 +152,10 @@ func (w *wake) definitions() []llm.Tool {
 		tool(toolChooseColor, param{"hue", typeNumber}),
 		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"old_text", typeTextOrNull}, param{"new_text", typeTextOrNull}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
-		read, search, view, remind,
+		read, search, view, remind, rules,
+	}
+	if w.voice.Rooms {
+		tools = append(tools, await)
 	}
 	if len(w.voice.Others) > 0 || w.voice.Coders {
 		tools = append(tools, tool(toolOpenRoom, append([]param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}, coding...)...))
@@ -248,6 +257,16 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Until   string          `json:"until"`
 		Zone    string          `json:"time_zone"`
 		Number  int32           `json:"number"`
+		// Of what wakes it, and what it waits for.
+		Event     string `json:"event"`
+		Place     string `json:"place"`
+		Wake      string `json:"wake"`
+		Seconds   int64  `json:"quiet_seconds"`
+		Minutes   *int64 `json:"minutes"`
+		Condition string `json:"condition"`
+		Quiet     *int64 `json:"quiet_minutes"`
+		Within    *int64 `json:"max_minutes"`
+		Every     bool   `json:"every"`
 		// Of what concerns private chats.
 		About   string `json:"about"`
 		Refused bool   `json:"refused"`
@@ -353,6 +372,12 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return "", false, err
 		}
 		return w.voice.Reminder(res), !res.Refused, nil
+	case toolWakeRules:
+		return told(call.Rule(w.ctx, tx, rooms.Ruling{Action: args.Action, On: args.Event, Place: args.Place, Wake: args.Wake, Seconds: args.Seconds, Minutes: args.Minutes}))
+	case toolAwait:
+		return told(call.Await(w.ctx, tx, rooms.Awaiting{
+			Action: args.Action, Room: args.Room, Condition: args.Condition, Text: text, Quiet: args.Quiet, Within: args.Within, Every: args.Every, Number: args.Number,
+		}))
 	case toolViewPicture:
 		return w.picture(w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number)))
 	case toolChooseColor:

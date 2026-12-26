@@ -227,7 +227,25 @@ func (a *applying) asked(ctx context.Context, h driver.Asked) error {
 	}); err != nil {
 		return fmt.Errorf("write down a request: %w", err)
 	}
+	if err := rooms.Halted(ctx, a.tx, a.row.ConversationID, events.AwaitAsks, asksFor(a.row.CodingAgent.Directory, h.Request), now); err != nil {
+		return err
+	}
 	return a.did(ctx, h.Turn, Step{Step: driver.Step{Key: "asked:" + id.String(), Kind: Asked, State: driver.Running}, Request: id.String()})
+}
+
+// asksFor is what a request is about, as short as that can be said.
+func asksFor(directory string, r driver.Request) string {
+	switch {
+	case r.Command != "":
+		return r.Command
+	case len(r.Files) > 0:
+		var paths []string
+		for _, f := range r.Files {
+			paths = append(paths, within(directory, f.Path))
+		}
+		return strings.Join(paths, "\n")
+	}
+	return r.Name
 }
 
 func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {

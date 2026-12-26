@@ -185,7 +185,7 @@ const history = `-- name: History :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2)
-  AND e.kind NOT IN ('nudge', 'im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program') OR m.person_id = $3::uuid)
+  AND e.kind NOT IN ('nudge', 'im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await') OR m.person_id = $3::uuid)
   AND ($4::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> $4
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4 AND d.state <> 'unheard'))
 ORDER BY e.id DESC
@@ -603,6 +603,20 @@ type SetTopicParams struct {
 
 func (q *Queries) SetTopic(ctx context.Context, arg SetTopicParams) error {
 	_, err := q.db.Exec(ctx, setTopic, arg.Topic, arg.ID)
+	return err
+}
+
+const settleWakesOf = `-- name: SettleWakesOf :exec
+UPDATE wakes w SET due_at = d.due_at
+FROM members m
+JOIN LATERAL (SELECT min(due_at) AS due_at FROM deliveries WHERE member_id = m.id AND state = 'pending' AND wakes) d ON d.due_at IS NOT NULL
+WHERE m.id = w.member_id AND m.conversation_id = $1 AND m.problem IS NULL
+`
+
+// Those who still wake there wake when it is time for what is left. Whoever is to try
+// again does so when that is due.
+func (q *Queries) SettleWakesOf(ctx context.Context, conversationID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, settleWakesOf, conversationID)
 	return err
 }
 

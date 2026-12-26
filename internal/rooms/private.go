@@ -144,13 +144,12 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	how, err := p.waking(ctx, tx, events.OnOutside)
+	if err != nil {
+		return err
+	}
 	for _, member := range p.agents() {
-		if free.Next.IsZero() {
-			err = events.WakeWhenQuiet(ctx, tx, event, member, now, 0)
-		} else {
-			err = events.Wake(ctx, tx, event, member, now, free.Next)
-		}
-		if err != nil {
+		if err := events.Bring(ctx, tx, event, member, how(member), now, free.Next, 0); err != nil {
 			return err
 		}
 	}
@@ -254,7 +253,7 @@ func TakeWake(ctx context.Context, tx pgx.Tx, chat uuid.UUID, now time.Time) (bo
 // NotArrived tells an agent in a private chat that something it said there did not
 // get to the external person. It is no reason to wake.
 func NotArrived(ctx context.Context, tx pgx.Tx, member uuid.UUID, request string, m events.IM, now time.Time) error {
-	return alone(ctx, tx, member, true, now, func(uuid.UUID, string) events.New {
+	return alone(ctx, tx, member, "", now, func(uuid.UUID, string) events.New {
 		return events.New{RequestID: request, Kind: events.KindIM, Payload: m, At: now}
 	})
 }

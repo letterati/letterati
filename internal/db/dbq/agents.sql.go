@@ -156,7 +156,7 @@ func (q *Queries) ForgetTimeline(ctx context.Context, agentID uuid.UUID) error {
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT person_id, main_conversation_id, about, user_name, language, hue, awake_at, im_platform, dormant_since, goodbye_at, private_open, private_limit, handle FROM agents WHERE person_id = $1
+SELECT person_id, main_conversation_id, about, user_name, language, hue, awake_at, im_platform, dormant_since, goodbye_at, private_open, private_limit, handle, nap_minutes FROM agents WHERE person_id = $1
 `
 
 func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, error) {
@@ -176,12 +176,13 @@ func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, erro
 		&i.PrivateOpen,
 		&i.PrivateLimit,
 		&i.Handle,
+		&i.NapMinutes,
 	)
 	return i, err
 }
 
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, m.conversation_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, m.conversation_id, m.problem,
     EXISTS (SELECT 1 FROM private_chats c WHERE c.conversation_id = m.conversation_id) AS private,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
@@ -220,6 +221,7 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Agent.PrivateOpen,
 		&i.Agent.PrivateLimit,
 		&i.Agent.Handle,
+		&i.Agent.NapMinutes,
 		&i.ConversationID,
 		&i.Problem,
 		&i.Private,
@@ -280,7 +282,7 @@ func (q *Queries) IsReplacedToo(ctx context.Context, arg IsReplacedTooParams) (b
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, m.id AS member_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, m.id AS member_id, m.problem,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version,
     (SELECT count(*) FROM events e
      WHERE e.conversation_id = u.conversation_id AND e.id > COALESCE(u.read_event_id, 0)
@@ -330,6 +332,7 @@ func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
 			&i.Agent.PrivateOpen,
 			&i.Agent.PrivateLimit,
 			&i.Agent.Handle,
+			&i.Agent.NapMinutes,
 			&i.MemberID,
 			&i.Problem,
 			&i.Version,
