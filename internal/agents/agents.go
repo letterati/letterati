@@ -53,6 +53,8 @@ type Agent struct {
 	Version int
 	// UserName is what it calls the user; empty when they did not say.
 	UserName string
+	// Language is what its instructions are in, and what is said on its behalf on
+	// messaging platforms. It may speak any other.
 	Language string
 	// Hue is the colour it chose; nil until it does.
 	Hue *int
@@ -424,14 +426,20 @@ func (s *Store) TryAgain(ctx context.Context) error {
 	return nil
 }
 
-// SetLanguage makes the agents' instructions follow the Web UI's language.
-func (s *Store) SetLanguage(ctx context.Context, language string) error {
+// SetLanguage sets the language of an agent's instructions, from its next wake on:
+// one that goes on ends as it began.
+func (s *Store) SetLanguage(ctx context.Context, agent uuid.UUID, language string) error {
 	if !slices.Contains(prompt.Languages, language) {
 		return ErrInvalid
 	}
-	if _, err := dbq.New(s.pool).SetLanguage(ctx, language); err != nil {
-		return fmt.Errorf("set the language: %w", err)
+	n, err := dbq.New(s.pool).SetLanguage(ctx, dbq.SetLanguageParams{PersonID: agent, Language: language})
+	if err != nil {
+		return fmt.Errorf("set the language of agent %s: %w", agent, err)
 	}
+	if n == 0 {
+		return ErrNobody
+	}
+	s.bell.Ring()
 	return nil
 }
 

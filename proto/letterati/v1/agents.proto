@@ -45,7 +45,10 @@ service AgentService {
   // Meet has the user meet an agent again that they have parted from. It wakes, and
   // begins from now.
   rpc Meet(MeetRequest) returns (MeetResponse);
-  // SetLanguage makes the agents' instructions follow the page's language.
+  // SetLanguage sets the language of an agent's instructions. It counts from the
+  // agent's next wake. The language of the page is another matter. It fails with
+  // InvalidArgument for a language there are no instructions in, and with
+  // FailedPrecondition when there is no such agent.
   rpc SetLanguage(SetLanguageRequest) returns (SetLanguageResponse);
   // TryAgain wakes the agents that have a problem now. They would try again
   // later on their own, and do so at once when a model is connected or
@@ -91,6 +94,8 @@ message Agent {
   ModelList chat = 19;
   ModelList search = 20;
   ModelList outside = 21;
+  // What its instructions are in: "en" or "zh-Hans". It may speak any other.
+  string language = 23;
 }
 
 message AgentVersion {
@@ -184,7 +189,9 @@ message ListVersionsResponse {
 }
 
 message SetLanguageRequest {
+  // "en" or "zh-Hans".
   string language = 1;
+  string agent_id = 2;
 }
 
 message SetLanguageResponse {}
