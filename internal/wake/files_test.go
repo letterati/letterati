@@ -262,7 +262,7 @@ func TestAnAgentSendsFiles(t *testing.T) {
 		tries := 0
 		w.mu.Lock()
 		w.before = func(_ context.Context, _ string, req llm.Request) error {
-			if tries++; strings.Contains(last(req), "Not said") {
+			if tries++; strings.Contains(last(req), "Nothing was said") {
 				w.mu.Lock()
 				w.minds["Ada"] = map[string][]llm.ToolCall{}
 				w.mu.Unlock()
@@ -273,7 +273,7 @@ func TestAnAgentSendsFiles(t *testing.T) {
 		w.tells(home, heard)
 		w.passed()
 		got := last(latest(w.asked("Ada")))
-		if !strings.HasPrefix(got, "Not said, since a message goes only with all of its files. ") || !strings.Contains(got, c.why) || strings.HasSuffix(w.talk(home), "Here.") {
+		if !strings.HasPrefix(got, "Nothing was said, since a message goes only with all of its files. ") || !strings.Contains(got, c.why) || strings.HasSuffix(w.talk(home), "Here.") {
 			t.Errorf("%s she is told %q", heard, got)
 		}
 	}

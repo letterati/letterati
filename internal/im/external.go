@@ -65,7 +65,7 @@ func (s *Service) hearExternal(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r
 	}
 	return rooms.Hear(ctx, tx, rooms.Heard{
 		Agent: r.AgentID, Via: s.via(r), Key: keyOfPerson(m.From), Peer: m.From.ID, Name: m.From.Name, Handle: m.From.Handle,
-		Text: m.Text, Files: m.files, Named: m.named, Voice: m.voice, Unshown: m.Other, Request: keyOf(r, m.ID), At: m.At,
+		Text: m.Text, Files: m.files, Named: m.named, Voice: m.voice, Unshown: m.Other, ForwardedFrom: originOf(r, m), Request: keyOf(r, m.ID), At: m.At,
 	}, s.Clock.Now())
 }
 

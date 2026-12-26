@@ -4,7 +4,16 @@ import { type ReactNode, useState } from "react"
 import { span, useLeft } from "@/elapsed"
 import { api, refusal, useAct } from "@/lib/im"
 import { when } from "@/lib/when"
-import { Disconnect, Entry, type Of, Outside, State, Stuck, type Troubles } from "@/messaging-parts"
+import {
+  Disconnect,
+  Entry,
+  Misnamed,
+  type Of,
+  Outside,
+  State,
+  Stuck,
+  type Troubles,
+} from "@/messaging-parts"
 import { Actions, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { QR } from "@/qr"
@@ -109,6 +118,7 @@ function Connected({
       }
     >
       <Stuck of={account} troubles={troubles} />
+      <Misnamed agent={agent} platform={platform} of={account} />
       {leaving ? (
         <Disconnect agent={agent} platform={platform} close={() => setLeaving(false)}>
           <p className="ui text-pretty">{m.lark_disconnect_text()}</p>

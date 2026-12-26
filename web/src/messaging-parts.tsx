@@ -55,6 +55,21 @@ export function Stuck({
   )
 }
 
+/** That the bot is not called as its agent is, since the platform did not take that. */
+export function Misnamed({
+  agent: { name },
+  platform: { name: platform },
+  of: { misnamed, nameDetail },
+}: Of & { of: IMAccount }) {
+  if (!misnamed) return null
+  return (
+    <div className="grid gap-1">
+      <p className="ui text-pretty">{m.im_misnamed({ name, platform })}</p>
+      {nameDetail && <p className="caption wrap-anywhere text-muted-foreground">{nameDetail}</p>}
+    </div>
+  )
+}
+
 /** The bot or the user there, what can be done about them, and below it what
  * else there is to say. */
 export const Entry = ({
