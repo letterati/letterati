@@ -358,7 +358,7 @@
   "space_name": "名称",
   "space_moved": "更换主机或端口后，需要重新确认指纹。原机器上的命令会继续运行。",
   "space_save": "保存",
-  "space_leave": "不改了",
+  "space_leave": "取消",
   "space_no_name": "名称须为1到40个字，且不能换行。",
   "space_name_taken": "已有同名的Space。",
   "space_no_host": "只填写主机名或地址，不含https://、用户名和端口。",
