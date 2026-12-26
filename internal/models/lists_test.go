@@ -280,3 +280,51 @@ func TestACompatibleModelIsTriedOnce(t *testing.T) {
 		t.Errorf("asks %+v %v", got, err)
 	}
 }
+
+// It belongs to the place in the list, and stays with it.
+func TestTheEffortOfAModelInAList(t *testing.T) {
+	t.Parallel()
+	ctx, pool, url := t.Context(), testpg.Pool(t), provider(t)
+	s, ada, bea := service(t, pool), somebody(t, pool), somebody(t, pool)
+	for _, id := range []string{llm.ProviderOpenAI, llm.ProviderAnthropic} {
+		if err := s.Connect(ctx, id, "good", url); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gpt, claude := llm.Target{Provider: llm.ProviderOpenAI, Model: "m-1"}, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-1"}
+	with := func(t llm.Target, effort string) llm.Target { t.Effort = effort; return t }
+	expect := func(when string, id uuid.UUID, want ...llm.Target) {
+		t.Helper()
+		if got, err := s.Line(ctx, id, models.Chat); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v %v", when, got, err)
+		}
+	}
+	set := func(agent *uuid.UUID, list []llm.Target, keeps ...llm.Target) {
+		t.Helper()
+		if err := s.SetList(ctx, agent, models.Chat, list, keeps...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(nil, []llm.Target{with(gpt, "high")})
+	set(nil, []llm.Target{claude, gpt}, claude, gpt)
+	expect("one is added before it", ada, claude, with(gpt, "high"))
+	set(&ada, []llm.Target{gpt, with(claude, "low")}, gpt)
+	expect("her own begins with the default", ada, with(gpt, "high"), with(claude, "low"))
+	set(&ada, []llm.Target{with(claude, "low"), with(gpt, "max")})
+	expect("it has another in her own", ada, with(claude, "low"), with(gpt, "max"))
+	expect("which is nothing to the others", bea, claude, with(gpt, "high"))
+	set(nil, []llm.Target{claude, gpt})
+	expect("it is taken back", bea, claude, gpt)
+
+	set(nil, []llm.Target{claude, with(gpt, "high")})
+	if err := models.PutFirst(ctx, pool, bea, &gpt); err != nil {
+		t.Fatal(err)
+	}
+	expect("she begins with one of the default", bea, with(gpt, "high"))
+
+	for usage, of := range map[string]llm.Target{models.Hearing: {Provider: llm.ProviderOpenAI, Model: "gpt-transcribe", Effort: "low"}, models.Search: with(gpt, "ultra")} {
+		if err := s.SetList(ctx, nil, usage, []llm.Target{of}); !errors.Is(err, models.ErrEffort) {
+			t.Errorf("%s with %s: %v", usage, of.Effort, err)
+		}
+	}
+}

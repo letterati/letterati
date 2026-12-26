@@ -46,7 +46,7 @@ export async function giveModel(page: Page, name: string, model?: string) {
   const { list, rows } = modelsFor(page, "Conversations")
   if (model) await expect(rows).toHaveText([new RegExp(model)])
   else
-    await expect(list.getByRole("button", { name: "Default" })).toHaveAttribute(
+    await expect(list.getByRole("button", { name: "Default", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     )

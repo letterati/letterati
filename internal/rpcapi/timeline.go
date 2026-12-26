@@ -198,7 +198,7 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		if err := t.Decode(&s); err != nil {
 			return nil, err
 		}
-		step := &letterativ1.TimelineStep{Model: modelCall(s.Provider, s.Model, s.For, s.TookMS, s.Usage), Cut: s.Cut}
+		step := &letterativ1.TimelineStep{Model: modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage), Cut: s.Cut}
 		if text := strings.TrimSpace(s.Text); text != "" {
 			step.Text = r.passage(text)
 		}
@@ -238,7 +238,7 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		}
 		sum := &letterativ1.TimelineSummary{Text: r.passage(s.Text), Nap: s.Nap}
 		if !s.Nap {
-			sum.Model = modelCall(s.Provider, s.Model, s.For, s.TookMS, s.Usage)
+			sum.Model = modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage)
 		}
 		out.Body = &letterativ1.TimelineEntry_Summary{Summary: sum}
 	}
@@ -341,8 +341,8 @@ func (r *timelineReader) call(c llm.ToolCall) *letterativ1.TimelineCall {
 	return out
 }
 
-func modelCall(provider, model string, absent *timeline.Absent, took int64, u llm.Usage) *letterativ1.ModelCall {
-	out := &letterativ1.ModelCall{Provider: provider, Model: model, TookMs: took}
+func modelCall(provider, model, effort string, absent *timeline.Absent, took int64, u llm.Usage) *letterativ1.ModelCall {
+	out := &letterativ1.ModelCall{Provider: provider, Model: model, Effort: effort, TookMs: took}
 	if absent != nil {
 		out.For = &letterativ1.AbsentModel{Provider: absent.Provider, Model: absent.Model, Why: kinds[absent.Kind].kind}
 	}

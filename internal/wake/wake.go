@@ -625,7 +625,7 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 		return 0, timeline.Step{}, err
 	}
 	s := timeline.Step{
-		Provider: res.target.Provider, Model: res.target.Model, For: w.insteadOf(), Text: res.Text, Reasoning: res.Reasoning, Calls: res.ToolCalls,
+		Provider: res.target.Provider, Model: res.target.Model, Effort: res.target.Effort, For: w.insteadOf(), Text: res.Text, Reasoning: res.Reasoning, Calls: res.ToolCalls,
 		Cut: res.Truncated, Now: res.note, Usage: res.Usage, TookMS: res.took.Milliseconds(),
 	}
 	if s.Cut {

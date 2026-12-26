@@ -40,6 +40,8 @@ var (
 	ErrNoSearch = errors.New("this model cannot search the web")
 	// ErrDeaf means that a model turns no recordings into words.
 	ErrDeaf = errors.New("this model does not transcribe")
+	// ErrEffort means that there is no such effort, or that there is none for a use.
+	ErrEffort = errors.New("no such effort, or none for this use")
 )
 
 // Lists are the models of each use, in the order in which they are taken, connected or
@@ -51,8 +53,10 @@ type Lists struct {
 }
 
 // Lists returns all of them.
-func (s *Service) Lists(ctx context.Context) (Lists, error) {
-	rows, err := dbq.New(s.pool).ListModels(ctx)
+func (s *Service) Lists(ctx context.Context) (Lists, error) { return readLists(ctx, s.pool) }
+
+func readLists(ctx context.Context, db dbq.DBTX) (Lists, error) {
+	rows, err := dbq.New(db).ListModels(ctx)
 	if err != nil {
 		return Lists{}, fmt.Errorf("list the models: %w", err)
 	}
@@ -69,10 +73,21 @@ func (s *Service) Lists(ctx context.Context) (Lists, error) {
 			of[r.Usage] = []llm.Target{}
 		}
 		if r.Provider != nil {
-			of[r.Usage] = append(of[r.Usage], llm.Target{Provider: *r.Provider, Model: *r.Model})
+			of[r.Usage] = append(of[r.Usage], llm.Target{Provider: *r.Provider, Model: *r.Model, Effort: r.Effort})
 		}
 	}
 	return out, nil
+}
+
+// before is what an agent's list for a use, or with nil the default one, is changed from:
+// one of its own begins with the default.
+func (l Lists) before(agent *uuid.UUID, usage string) []llm.Target {
+	if agent != nil {
+		if own, has := l.Own[*agent][usage]; has {
+			return own
+		}
+	}
+	return l.Default[usage]
 }
 
 // Line is every model that an agent may talk with, for Chat or Outside, in the order in
@@ -147,7 +162,7 @@ func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l in
 		if r.Provider == nil {
 			continue
 		}
-		t := llm.Target{Provider: *r.Provider, Model: *r.Model, Context: Length{Listed: int(r.Listed), Said: int(r.Said)}.context()}
+		t := llm.Target{Provider: *r.Provider, Model: *r.Model, Effort: r.Effort, Context: Length{Listed: int(r.Listed), Said: int(r.Said)}.context()}
 		if l.all = append(l.all, t); r.Connected {
 			l.connected = append(l.connected, t)
 		}
@@ -159,7 +174,10 @@ func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l in
 // SetList replaces the default list for a use, or with agent that one's own. What was in
 // it stays there, connected or not, and what is new to it has to be connected. That is
 // tried first where its provider is a compatible one.
-func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, list []llm.Target) error {
+//
+// Those that are in keeps as well have the effort they had there, whatever list says:
+// whoever only adds or moves one need not know of the others' efforts.
+func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, list []llm.Target, keeps ...llm.Target) error {
 	if !slices.Contains([]string{Chat, Search, Outside, Hearing}, usage) || usage == Hearing && agent != nil {
 		return ErrUnknown
 	}
@@ -176,18 +194,15 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 			return ErrNoSearch
 		case usage == Hearing && !t.Transcribes():
 			return ErrDeaf
+		case t.Effort != "" && (usage == Hearing || !llm.IsEffort(t.Effort)):
+			return ErrEffort
 		}
 	}
 	all, err := s.Lists(ctx)
 	if err != nil {
 		return err
 	}
-	had := all.Default[usage]
-	if agent != nil {
-		if own, has := all.Own[*agent][usage]; has { // or it begins with the default
-			had = own
-		}
-	}
+	had := all.before(agent, usage)
 	for _, t := range list {
 		if slices.ContainsFunc(had, t.Same) {
 			continue
@@ -202,6 +217,17 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 		}
 	}
 	return s.change(ctx, func(tx pgx.Tx) error {
+		// To try one may have taken minutes, in which an effort was changed.
+		now, err := readLists(ctx, tx)
+		if err != nil {
+			return err
+		}
+		list := slices.Clone(list)
+		for i, t := range list {
+			if slices.ContainsFunc(keeps, t.Same) {
+				list[i].Effort = effortOf(t, now.before(agent, usage))
+			}
+		}
 		for _, t := range list {
 			// A provider may have been disconnected since the page was drawn. A compatible one
 			// does not come back, and nor would the model go away again.
@@ -213,6 +239,14 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 		}
 		return put(ctx, tx, agent, usage, list)
 	})
+}
+
+// effortOf is the effort that a model has in a list.
+func effortOf(t llm.Target, in []llm.Target) string {
+	if i := slices.IndexFunc(in, t.Same); i >= 0 {
+		return in[i].Effort
+	}
+	return ""
 }
 
 func connected(ctx context.Context, db dbq.DBTX, provider string) error {
@@ -247,8 +281,8 @@ func (s *Service) change(ctx context.Context, fn func(tx pgx.Tx) error) error {
 // PutFirst has an agent talk with one model first, within a transaction that has the
 // installation locked, and so without a try. Whoever calls it has seen to that before
 // (Tried). The agent gets a list of its own for that: this model, and then the default
-// ones but for the one it comes in place of, which is the first that is connected. With
-// nil it has the default list.
+// ones but for the one it comes in place of, which is the first that is connected. Without
+// an effort of its own the model has the one it has by default. With nil the agent has the default list.
 func PutFirst(ctx context.Context, db dbq.DBTX, agent uuid.UUID, first *llm.Target) error {
 	q := dbq.New(db)
 	if err := q.ClearModels(ctx, dbq.ClearModelsParams{AgentID: &agent, Usage: Chat}); err != nil {
@@ -257,7 +291,7 @@ func PutFirst(ctx context.Context, db dbq.DBTX, agent uuid.UUID, first *llm.Targ
 	if first == nil {
 		return nil
 	}
-	if first.Model == "" {
+	if first.Model == "" || first.Effort != "" && !llm.IsEffort(first.Effort) {
 		return ErrUnknown
 	}
 	if err := connected(ctx, db, first.Provider); err != nil {
@@ -269,11 +303,15 @@ func PutFirst(ctx context.Context, db dbq.DBTX, agent uuid.UUID, first *llm.Targ
 	}
 	list, replaced := []llm.Target{*first}, false
 	for _, r := range rows {
+		t := llm.Target{Provider: *r.Provider, Model: *r.Model, Effort: r.Effort}
+		if first.Effort == "" && t.Same(*first) {
+			list[0].Effort = t.Effort
+		}
 		if !replaced && r.Connected {
 			replaced = true
 			continue
 		}
-		if t := (llm.Target{Provider: *r.Provider, Model: *r.Model}); !t.Same(*first) && len(list) < MaxModels {
+		if !t.Same(*first) && len(list) < MaxModels {
 			list = append(list, t)
 		}
 	}
@@ -291,7 +329,7 @@ func put(ctx context.Context, db dbq.DBTX, agent *uuid.UUID, usage string, list 
 		}
 	}
 	for i, t := range list {
-		err := q.AddModel(ctx, dbq.AddModelParams{AgentID: agent, Usage: usage, Place: int32(i) + 1, Provider: &t.Provider, Model: &t.Model}) //nolint:gosec // at most MaxModels
+		err := q.AddModel(ctx, dbq.AddModelParams{AgentID: agent, Usage: usage, Place: int32(i) + 1, Provider: &t.Provider, Model: &t.Model, Effort: t.Effort}) //nolint:gosec // at most MaxModels
 		if err := chosen(t.Provider, err); err != nil {
 			return err
 		}

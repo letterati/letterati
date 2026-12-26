@@ -90,7 +90,8 @@ type ModelServiceClient interface {
 	// tools, or for "hearing" with a second of silence. That takes minutes where a local
 	// model has to be loaded. A model whose provider is not connected may stay in it, but
 	// not be added. It fails with InvalidArgument and no ModelProblem for more than six,
-	// for one that is there twice or cannot do it, and for an empty list to talk with.
+	// for one that is there twice or cannot do it, for an effort that is none, and for an
+	// empty list to talk with.
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
 	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
@@ -268,7 +269,8 @@ type ModelServiceHandler interface {
 	// tools, or for "hearing" with a second of silence. That takes minutes where a local
 	// model has to be loaded. A model whose provider is not connected may stay in it, but
 	// not be added. It fails with InvalidArgument and no ModelProblem for more than six,
-	// for one that is there twice or cannot do it, and for an empty list to talk with.
+	// for one that is there twice or cannot do it, for an effort that is none, and for an
+	// empty list to talk with.
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
 	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)

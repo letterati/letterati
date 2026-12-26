@@ -194,6 +194,8 @@ message ModelCall {
   optional int64 cached_tokens = 6;
   // The first model of the list, if it answered in place of that.
   AbsentModel for = 7;
+  // Empty where none was set for the model.
+  string effort = 8;
 }
 
 message AbsentModel {

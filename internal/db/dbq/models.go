@@ -286,6 +286,7 @@ type ModelList struct {
 	Place    int32
 	Provider *string
 	Model    *string
+	Effort   string
 }
 
 type Person struct {

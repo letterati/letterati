@@ -179,7 +179,7 @@ func target(m *letterativ1.ChosenModel) *llm.Target {
 	if m == nil {
 		return nil
 	}
-	return &llm.Target{Provider: m.GetProvider(), Model: m.GetModel()}
+	return &llm.Target{Provider: m.GetProvider(), Model: m.GetModel(), Effort: m.GetEffort()}
 }
 
 func (s *agentService) SetLanguage(ctx context.Context, req *connect.Request[letterativ1.SetLanguageRequest]) (*connect.Response[letterativ1.SetLanguageResponse], error) {

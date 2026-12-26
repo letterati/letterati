@@ -6,6 +6,7 @@ import { type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useS
 import { setOwnModels } from "@/lib/agents"
 import {
   briefly,
+  effortsOf,
   isCompatible,
   isConnected,
   listOf,
@@ -29,7 +30,9 @@ import {
   useOffers,
   uses,
 } from "@/lib/models"
+import { plain } from "@/lib/plain"
 import { when } from "@/lib/when"
+import { OneOf } from "@/one-of"
 import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -228,6 +231,9 @@ function State({
   return <p className="caption text-done">{m.list_now()}</p>
 }
 
+/** The levels have the names that the providers give them, in every language. */
+const levelName = (effort: string) => plain(effort) || m.list_effort_default()
+
 /** Tells one order of models from another. */
 const names = (of: Target[]) => of.map((one) => model(one.provider, one.model).value).join("\n")
 
@@ -245,6 +251,7 @@ function List({
 }) {
   const id = useId()
   const named = useNamed()
+  const offers = useOffers(useConnected())
   const set = useChange(save)
   const add = useChange((to: Target) => save([...list, to]))
   const [told, setTold] = useState("")
@@ -297,6 +304,15 @@ function List({
     change(rest, m.list_removed({ model: named(list[at]!).label }))
   }
 
+  function think(at: number, effort: string) {
+    const of = list[at]!
+    if (busy || held || effort === (of.effort ?? "")) return
+    set.mutate(list.with(at, { ...of, effort }), {
+      onSuccess: () =>
+        setTold(m.list_effort_set({ model: named(of).label, effort: levelName(effort) })),
+    })
+  }
+
   function take(event: PointerEvent, of: Target) {
     if (busy || event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -334,6 +350,8 @@ function List({
           {placed.map((of, i) => {
             const { label, value } = named(of)
             const at = shown.findIndex((one) => same(one, of))
+            const offer = offers.find((o) => o.provider === of.provider)
+            const efforts = use === "hearing" ? [] : effortsOf(of, all, offer)
             const button = (does: "up" | "down" | "out") => ({
               id: `${id}-${i}-${does}`,
               variant: "ghost" as const,
@@ -365,12 +383,24 @@ function List({
                     <span className="w-2 text-center">{at + 1}</span>
                   </span>
                 )}
-                <div className="min-w-0 flex-1">
-                  <p className="ui wrap-anywhere">{label}</p>
-                  <div className="flex flex-wrap gap-x-3">
-                    <p className="caption text-muted-foreground">{providerName(of.provider)}</p>
-                    <State of={of} line={placed} use={use} all={all} />
+                <div className="flex min-w-0 flex-1 items-center gap-x-2 max-md:flex-wrap">
+                  <div className="min-w-0 flex-1 max-md:basis-full">
+                    <p className="ui wrap-anywhere">{label}</p>
+                    <div className="flex flex-wrap gap-x-3">
+                      <p className="caption text-muted-foreground">{providerName(of.provider)}</p>
+                      <State of={of} line={placed} use={use} all={all} />
+                    </div>
                   </div>
+                  {efforts.length > 0 && (
+                    <div className="flex min-w-0 max-md:-ml-2">
+                      <OneOf
+                        label={m.list_effort({ model: label })}
+                        value={of.effort ?? ""}
+                        choices={["", ...efforts].map((one) => [one, levelName(one)])}
+                        choose={(to) => think(i, to)}
+                      />
+                    </div>
+                  )}
                 </div>
                 <div className="flex shrink-0">
                   {several && (
