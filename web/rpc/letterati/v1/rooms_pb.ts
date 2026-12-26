@@ -800,7 +800,8 @@ export const RoomService: GenService<{
    * SetPlace says where a room works, once and for all. It fails with AlreadyExists
    * when the room has a place whose Space is still there, with NotFound when there is
    * no such directory or no such Space of the user's, and with FailedPrecondition when
-   * that Space is not connected.
+   * that Space is not connected. A coding agent whose Space was deleted leaves the room
+   * with it.
    *
    * @generated from rpc letterati.v1.RoomService.SetPlace
    */

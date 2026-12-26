@@ -1051,6 +1051,24 @@ func (q *Queries) MayCodeIn(ctx context.Context, arg MayCodeInParams) (string, e
 	return coding_shut, err
 }
 
+const mayWorkForRoom = `-- name: MayWorkForRoom :one
+SELECT place_shut(id) FROM conversations WHERE id = $1 AND space_id = $2::uuid
+`
+
+type MayWorkForRoomParams struct {
+	ID      uuid.UUID
+	SpaceID uuid.UUID
+}
+
+// Why the user cannot do anything for a room in a Space, or nothing when they can. No
+// row comes back when the room works in another.
+func (q *Queries) MayWorkForRoom(ctx context.Context, arg MayWorkForRoomParams) (string, error) {
+	row := q.db.QueryRow(ctx, mayWorkForRoom, arg.ID, arg.SpaceID)
+	var place_shut string
+	err := row.Scan(&place_shut)
+	return place_shut, err
+}
+
 const putCodingRequest = `-- name: PutCodingRequest :exec
 INSERT INTO coding_requests (id, coding_agent_id, turn_id, body, asked_at)
 VALUES ($1, $2, (SELECT t.id FROM coding_turns t WHERE t.id = $3 AND t.coding_agent_id = $2), $4, $5)

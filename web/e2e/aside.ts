@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test"
 
-type Tab = "Changes" | "Edits" | "Files" | "Details"
+type Tab = "Changes" | "Edits" | "Files" | "Terminal" | "Details"
 
 const icon = (page: Page) => page.getByRole("button", { name: "Side pane", exact: true })
 export const pane = (page: Page) => page.getByRole("complementary", { name: "Side pane" })

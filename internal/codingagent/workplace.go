@@ -18,15 +18,15 @@ import (
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 )
 
-// What the user sees of where the coding agent of a room works: the directory and
-// the same place in the other worktrees of its repository, what changed there, and
-// what it edited itself. A page names the room and nothing else of the machine. What
-// is asked there goes through ForCoding, as for the coding agent itself, so that it
-// ends with that one's right to work there; and Quietly, so that no machine is
-// started for a look.
+// What the user sees of where a room works: the directory and the same place in the
+// other worktrees of its repository, what changed there, and what its coding agent
+// edited itself. A page names the room and nothing else of the machine. What is asked
+// there goes through ForRoom, which asks whether it still may, and Quietly, so that no
+// machine is started for a look.
 
 // Sight says whether that can be seen now, and why not.
 type Sight string
@@ -39,15 +39,16 @@ const (
 	SightAway    Sight = "away"
 	// SightGone is that the directory is not there any more.
 	SightGone Sight = "gone"
-	// SightShut is that the coding agent may not work there any more.
+	// SightShut is that nothing may be done there for the room any more.
 	SightShut Sight = "shut"
 )
 
-// Workplace is where it works. Without SightOpen there is nothing else to say.
+// Workplace is where a room works. Without SightOpen there is nothing else to say.
 type Workplace struct {
 	Sight Sight
 	space.Project
-	// Recent is the one of Trees that it worked in last.
+	// Recent is the one of Trees that the coding agent worked in last; empty when none
+	// is there.
 	Recent string
 }
 
@@ -123,43 +124,50 @@ const (
 	maxEditDiffs = 2 << 20
 )
 
-// workplace is a room's coding agent and what it may do on its machine.
+// workplace is where a room works, and what the user may do there.
 type workplace struct {
-	dbq.CodingAgent
+	rooms.Place
 	as space.Agent
-	in uuid.UUID
+	// coding is the coding agent that is there, or Nil.
+	coding uuid.UUID
 }
 
-// workplace returns ErrNone for a room without a coding agent, and space.ErrNotFound
-// for one whose coding agent may not work where it is any more.
+// workplace returns ErrNone for a room that has no place, and space.ErrNotFound for one
+// whose Space is gone.
 func (h *Host) workplace(ctx context.Context, room uuid.UUID) (workplace, error) {
-	rows, err := dbq.New(h.Pool).CodingAgentsIn(ctx, []uuid.UUID{room})
+	at, err := rooms.PlaceOf(ctx, h.Pool, room)
 	switch {
 	case err != nil:
-		return workplace{}, fmt.Errorf("the coding agent of room %s: %w", room, err)
-	case len(rows) == 0:
+		return workplace{}, err
+	case at.Directory == "":
 		return workplace{}, ErrNone
+	case at.Space == uuid.Nil:
+		return workplace{}, space.ErrNotFound
 	}
-	c := rows[0].CodingAgent
-	if c.SpaceID == nil || rows[0].Shut != "" {
-		return workplace{CodingAgent: c}, space.ErrNotFound
+	rows, err := dbq.New(h.Pool).CodingAgentsIn(ctx, []uuid.UUID{room})
+	if err != nil {
+		return workplace{}, fmt.Errorf("the coding agent of room %s: %w", room, err)
 	}
-	return workplace{c, h.Spaces.ForCoding(c.ID).Quietly(), *c.SpaceID}, nil
+	w := workplace{Place: at, as: h.Spaces.ForRoom(room).Quietly()}
+	if len(rows) > 0 {
+		w.coding = rows[0].CodingAgent.ID
+	}
+	return w, nil
 }
 
-// Workplace looks at where the coding agent of a room works.
+// Workplace looks at where a room works.
 func (h *Host) Workplace(ctx context.Context, room uuid.UUID) (Workplace, error) {
 	ctx, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
 	w, err := h.workplace(ctx, room)
 	var p space.Project
 	if err == nil {
-		p, err = w.as.Project(ctx, w.in, w.Directory)
+		p, err = w.as.Project(ctx, w.Space, w.Directory)
 	}
 	switch {
 	case errors.Is(err, space.ErrNotFound):
 		return Workplace{Sight: SightShut}, nil
-	case errors.Is(err, space.ErrNotConnected) && h.Spaces.Asleep(w.in):
+	case errors.Is(err, space.ErrNotConnected) && h.Spaces.Asleep(w.Space):
 		return Workplace{Sight: SightStopped}, nil
 	case errors.Is(err, space.ErrNotConnected):
 		return Workplace{Sight: SightAway}, nil
@@ -168,11 +176,15 @@ func (h *Host) Workplace(ctx context.Context, room uuid.UUID) (Workplace, error)
 	case err != nil:
 		return Workplace{}, err
 	}
-	out := Workplace{Sight: SightOpen, Project: p, Recent: p.Trees[0].Path}
+	out := Workplace{Sight: SightOpen, Project: p}
+	if w.coding == uuid.Nil {
+		return out, nil
+	}
+	out.Recent = p.Trees[0].Path
 	if len(p.Trees) > 1 {
-		rows, err := dbq.New(h.Pool).CodingWhereabouts(ctx, w.ID)
+		rows, err := dbq.New(h.Pool).CodingWhereabouts(ctx, w.coding)
 		if err != nil {
-			return Workplace{}, fmt.Errorf("where coding agent %s was: %w", w.ID, err)
+			return Workplace{}, fmt.Errorf("where coding agent %s was: %w", w.coding, err)
 		}
 		out.Recent = recent(w.Directory, p, rows)
 	}
@@ -248,7 +260,7 @@ func (h *Host) Work(ctx context.Context, room uuid.UUID, tree string) (Work, err
 	if err != nil {
 		return Work{}, err
 	}
-	p, err := w.as.Project(ctx, w.in, w.Directory)
+	p, err := w.as.Project(ctx, w.Space, w.Directory)
 	if err != nil {
 		return Work{}, err
 	}
@@ -257,7 +269,7 @@ func (h *Host) Work(ctx context.Context, room uuid.UUID, tree string) (Work, err
 	}
 	var out Work
 	if p.Repository {
-		found, err := w.as.Changes(ctx, w.in, space.Within{Project: w.Directory, Tree: tree})
+		found, err := w.as.Changes(ctx, w.Space, space.Within{Project: w.Directory, Tree: tree})
 		if err != nil {
 			return Work{}, err
 		}
@@ -267,9 +279,9 @@ func (h *Host) Work(ctx context.Context, room uuid.UUID, tree string) (Work, err
 		}
 	}
 	out.At = h.Clock.Now()
-	rows, err := dbq.New(h.Pool).CodingEdits(ctx, dbq.CodingEditsParams{ID: w.ID})
+	rows, err := dbq.New(h.Pool).CodingEdits(ctx, dbq.CodingEditsParams{ID: w.coding})
 	if err != nil {
-		return Work{}, fmt.Errorf("the edits of coding agent %s: %w", w.ID, err)
+		return Work{}, fmt.Errorf("the edits of coding agent %s: %w", w.coding, err)
 	}
 	changed, edited := map[string]*Changed{}, map[string]int{}
 	for i := range out.Files {
@@ -309,7 +321,7 @@ func (h *Host) Diff(ctx context.Context, room uuid.UUID, tree, file, from string
 	if err != nil {
 		return "", false, err
 	}
-	return w.as.Diff(ctx, w.in, space.Within{Project: w.Directory, Tree: tree}, file, from)
+	return w.as.Diff(ctx, w.Space, space.Within{Project: w.Directory, Tree: tree}, file, from)
 }
 
 // Edits are what the coding agent did to a file with its tools, the first edit
@@ -366,7 +378,7 @@ func (h *Host) Browse(ctx context.Context, room uuid.UUID, tree, dir string, ign
 	if err != nil {
 		return nil, false, err
 	}
-	return w.as.Browse(ctx, w.in, space.Within{Project: w.Directory, Tree: tree}, dir, ignored)
+	return w.as.Browse(ctx, w.Space, space.Within{Project: w.Directory, Tree: tree}, dir, ignored)
 }
 
 // See reads a file in one of the trees. With edited it is one that the coding agent
@@ -385,22 +397,22 @@ func (h *Host) See(ctx context.Context, room uuid.UUID, tree, file string, edite
 		if file == "" || strings.ContainsRune(file, 0) {
 			return Seen{}, ErrNone
 		}
-		rows, err := dbq.New(h.Pool).CodingEdits(ctx, dbq.CodingEditsParams{ID: w.ID, Path: file})
+		rows, err := dbq.New(h.Pool).CodingEdits(ctx, dbq.CodingEditsParams{ID: w.coding, Path: file})
 		if err != nil {
 			return Seen{}, fmt.Errorf("the edits of a file: %w", err)
 		}
 		if len(rows) == 0 {
 			return Seen{}, ErrNone
 		}
-		p, err := w.as.Project(ctx, w.in, w.Directory)
+		p, err := w.as.Project(ctx, w.Space, w.Directory)
 		if err != nil {
 			return Seen{}, err
 		}
-		data, size, err = w.as.ReadEdited(ctx, w.in, on(w.Directory, p, file), maxSeen)
+		data, size, err = w.as.ReadEdited(ctx, w.Space, on(w.Directory, p, file), maxSeen)
 		if err != nil {
 			return Seen{}, err
 		}
-	} else if data, size, err = w.as.Read(ctx, w.in, space.Within{Project: w.Directory, Tree: tree}, file, maxSeen); err != nil {
+	} else if data, size, err = w.as.Read(ctx, w.Space, space.Within{Project: w.Directory, Tree: tree}, file, maxSeen); err != nil {
 		return Seen{}, err
 	}
 	out := Seen{Kind: SeenOther, Size: size, At: h.Clock.Now()}

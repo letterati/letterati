@@ -974,6 +974,7 @@ func TestWhoIsNamedComesWithTheMessage(t *testing.T) {
 	if at := w.listed().Place; at.Name != "Other" || at.Directory != "/new" {
 		t.Errorf("it works at %+v", at)
 	}
+	stands("then the coding agent, which cannot work there,", "Ada", 3)
 }
 
 // Who may meet, and whom the user speaks to without naming anybody.

@@ -50,8 +50,8 @@ export const useTerminals = (room: string, enabled: boolean) =>
 export const isAlive = ({ state }: Pick<Terminal, "state">) =>
   state === State.RUNNING || state === State.AWAY
 
-/** How many may still run in a room at this moment. Where its coding agent may not work
- * any more there are none: they end with that. */
+/** How many may still run in a room at this moment. Where nobody may work there any more
+ * there are none: they end with that. */
 export async function countAlive(room: string) {
   try {
     return (await queries.fetchQuery({ ...listed(room), staleTime: 0 })).filter(isAlive).length

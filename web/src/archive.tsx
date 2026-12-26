@@ -41,7 +41,7 @@ export function useArchive(room: Room) {
   })
   // Which terminals still run only the machine knows, so it is asked when it matters.
   const look = useMutation({
-    mutationFn: () => (room.codingAgent ? countAlive(room.id) : Promise.resolve(0)),
+    mutationFn: () => (room.place?.spaceId ? countAlive(room.id) : Promise.resolve(0)),
     onSuccess(count) {
       setTerminals(count)
       if (ending(room, count).length > 0) setAsked(true)

@@ -43,7 +43,7 @@ message GetWorkplaceResponse {
     SIGHT_AWAY = 3;
     // There is no such directory any more.
     SIGHT_GONE = 4;
-    // The coding agent may not work there any more, and nothing is told of it.
+    // Nothing may be done there for the room any more, and nothing is told of it.
     SIGHT_SHUT = 5;
   }
   // The rest is there only with SIGHT_OPEN.
@@ -53,7 +53,7 @@ message GetWorkplaceResponse {
   bool repository = 3;
   // The directory first. Without a repository there is no other.
   repeated Worktree trees = 4;
-  // The path of the one it worked in last.
+  // The path of the one that the coding agent worked in last. Empty without one.
   bytes recent = 5;
 }
 

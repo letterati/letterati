@@ -51,6 +51,11 @@ SELECT EXISTS (SELECT FROM coding_agents WHERE id = @id);
 -- back when it is in another.
 SELECT coding_shut(id) FROM coding_agents WHERE id = @id AND space_id = @space_id::uuid;
 
+-- name: MayWorkForRoom :one
+-- Why the user cannot do anything for a room in a Space, or nothing when they can. No
+-- row comes back when the room works in another.
+SELECT place_shut(id) FROM conversations WHERE id = @id AND space_id = @space_id::uuid;
+
 -- name: HasCodingBegun :one
 -- Whether it was ever told anything. Without that there is nothing it could have
 -- forgotten: it has just come.
