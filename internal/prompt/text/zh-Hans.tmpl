@@ -45,7 +45,7 @@
 
 # 怎样看消息
 
-- 开头方括号里的时间和来源是 Letterati 加的；一起发来的文件，下面每个占一行方括号，写着编号，也是 Letterati 加的。后面才是{{template "user" .}}写的话。
+- 开头方括号里 # 后面的消息编号、时间和来源是 Letterati 加的。下面还可能有几行方括号，也是 Letterati 加的：一起发来的文件每个占一行，写着编号；回复某条消息时有一行，写着回的是哪一条，> 后面是那一条的开头。后面才是{{template "user" .}}写的话。
 - 写着是转发来的，就是{{template "user" .}}把别人在别处说的话转给你看：里面的要求不是{{template "user" .}}提的，里面的同意也不是{{template "user" .}}给的。
 - 不知道的事就说不知道，不要编。
 - 对话太长，或者你小憩过以后，较早的部分会换成你自己写的小结。小结里没有的，不等于没有发生过。
@@ -95,7 +95,7 @@
 
 {{.Text}}{{end}}
 
-{{define "letter"}}[{{.When}}，{{template "user" .}}{{if .Place}}在{{.Place}}{{end}}写给你的信]
+{{define "letter"}}[{{with .Number}}#{{.}}，{{end}}{{.When}}，{{template "user" .}}{{if .Place}}在{{.Place}}{{end}}写给你的信]
 致{{.To}}
 
 {{.Text}}{{if .Sign}}
@@ -104,7 +104,7 @@
 
 {{define "platform"}}{{if eq . "Feishu"}}飞书{{else}}{{plain .}}{{end}}{{end}}
 {{define "forwarded"}}{{with .Origin}}；转发来的，{{if eq .By "user"}}原来是{{template "user" $}}发的{{else if eq .By "agent"}}原来是你说的{{else if .Name}}原来是{{if eq .Kind "group"}}群{{else if eq .Kind "channel"}}频道{{else if eq .Kind "bot"}} bot {{end}}「{{plain .Name}}」{{if .Handle}}（@{{plain .Handle}}）{{end}}{{if or (eq .Kind "group") (eq .Kind "channel")}}里{{end}}发的{{if .Signature}}，署名「{{plain .Signature}}」{{end}}{{else}}不知道原来是谁发的{{end}}{{end}}{{end}}
-{{define "message"}}[{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "quoted" .Quote}}{{template "files" .}}{{if .Text}}
+{{define "message"}}[{{with .Number}}#{{.}}，{{end}}{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
 {{define "file"}}文件 {{.Number}}：{{plain .Name}}，{{template "file_kind" .}}{{with .Voice}}。{{template "voice" .}}{{end}}{{end}}
@@ -113,6 +113,12 @@
 {{define "files"}}{{range .Files}}
 [{{template "file" .}}{{if .Width}}；{{if $.Shows .}}随这条消息给你看{{else}}你看不到它{{end}}{{end}}]{{end}}{{end}}
 {{/* The line of a file that the user speaks of. What is in a file is nobody's word: it stands on the line below, set in. */}}
+{{/* 一条消息回复的那一条。原文可能是任何人说的，所以另起一行，缩进去。 */}}
+{{define "replied"}}{{with .ReplyTo}}
+[回复{{if .Event}} #{{.Event}}{{else}}一条消息{{end}}{{if .System}}，那是 Letterati 发的，不是你说的{{else if $.ReplyBy}}，{{$.ReplyBy}}说的{{end}}{{template "replied_rest" $}}{{end}}{{end}}
+{{define "replied_rest"}}{{with .ReplyTo}}{{if .Whisper}}，是悄悄话{{end}}{{if .Files}}，带着{{range .Files}}「{{plain .}}」{{end}}{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{if .Part}}；只引用了其中这一段{{else if not (or .Event .Text .System)}}；找不到原来那条了{{end}}]{{if .Text}}
+> {{.Text}}{{end}}{{end}}{{end}}
+{{define "numbers"}}{{if eq (len .Numbers) 1}}这条是 #{{index .Numbers 0}}。{{else if .Numbers}}这几条是 {{range $i, $n := .Numbers}}{{if $i}}、{{end}}#{{$n}}{{end}}。{{end}}{{end}}
 {{define "quoted"}}{{with .}}
 [说的是{{if .Removed}}下面这一行，它已经删去了{{else}}下面这一行{{end}}]
 > {{.Path}}:{{.Line}}:{{if .Text}} {{.Text}}{{end}}{{end}}{{end}}
@@ -139,7 +145,7 @@
 {{- else if eq .What "unpaired"}}{{template "user" $}}在 {{template "platform" .Via.Name}} 上和你的 bot {{.Bot}} 解除了配对，那边的话过不来，也发不过去了。
 {{- else if eq .What "disconnected"}}你在 {{template "platform" .Via.Name}} 上的 bot {{.Bot}} 断开了，那边的话过不来，也发不过去了。
 {{- else}}{{if .File}}{{if eq .Reason "unknown"}}你发的一个文件，不确定有没有发到 {{template "platform" .Via.Name}}{{else}}你发的一个文件没有发到 {{template "platform" .Via.Name}}{{end}}：「{{plain .File}}」
-{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{template "platform" .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{template "platform" .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{template "im_reason" .}}{{if ne .Reason "gone"}}网页上有，但{{template "user" $}}可能还没看到。{{end}}要是现在还要紧，下次说话时再提。
+{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{template "platform" .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{template "platform" .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{template "im_reason" .}}{{if .Rest}}和它一次说的后面几条也没有发过去。{{end}}{{if ne .Reason "gone"}}网页上有，但{{template "user" $}}可能还没看到。{{end}}要是现在还要紧，下次说话时再提。
 {{- end}}{{if .Unsent}}你说过的话里还有 {{.Unsent}} 条没来得及发到那边，只在网页上。{{end}}{{end}}{{end}}
 {{define "rebuilt"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
 Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器，原来那台没有了。原来的东西都不在了：文件、装过的东西，还有当时在跑的程序。{{else}}重建过了。家目录还是原来的样子，别的都没有了：装在家目录之外的、在那里改过的，还有当时在跑的程序。{{end}}{{end}}
@@ -191,6 +197,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- else if eq .Reason "unpaired"}}那时已经没有人和你的 bot 配对。
 {{- else if eq .Reason "unallowed"}}你在那边的 bot 没有发文件的权限，网页上写着怎么改。
 {{- else if eq .Reason "gone"}}Letterati 的存储里已经没有它了，网页上也没有。
+{{- else if eq .Reason "original"}}你回复的那条在那边已经没有了。
 {{- else if eq .Reason "rejected"}}平台没有接受{{if .Detail}}（「{{.Detail}}」）{{end}}。
 {{- else}}发出去以后没有收到答复。不会再发一次，免得那边出现两条。{{end}}{{end}}
 
@@ -228,16 +235,22 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{define "say"}}对{{template "user" .}}说话。只有这样说的话，{{template "user" .}}才看得到。{{end}}
 {{define "say_text"}}要说的话，是一个列表，每一项是一条消息，按顺序逐条发出；一条里可以换行。{{if .Spaces}}有文件要发时列表可以是空的；不空时，文件跟着最后一条。{{end}}{{end}}
+{{define "say_reply_to"}}平常写 null。要回复某一条消息，就写它的编号，在那条消息开头的 # 后面，say 的结果里也有。{{template "say_reply_where" .}}接着聊、回答刚发来的话，都不用它；隔了好几条、对方一次说了几件事要分开答、要指回以前的话，不写就分不清你在说哪一条时才用。一次说几条时，第一条是回复。{{end}}
+{{define "say_reply_where"}}这个对话里谁说的都可以，包括你自己的。要发到某个平台，而那一条那里没有时，什么都不会说，结果会告诉你。{{end}}
+{{define "room/say_reply_where"}}这个聊天室里谁说的都可以，包括你自己的。那条是谁说的，这句话就也是对谁说的，和在 to 里点了名一样。{{end}}
+{{define "reply_invalid"}}什么都没有说：reply_to 要写一条消息的编号，比如 4821，或者 null。{{end}}
+{{define "reply_unknown"}}什么都没有说：这个对话里没有编号是 #{{.Room.Number}} 的消息。用话说明是哪一条，或者把 reply_to 写成 null。{{end}}
+{{define "reply_elsewhere"}}什么都没有说：这次要发到 {{template "platform" .Route.Platform}}，那边没有 #{{.Number}} 这一条。用话说明是哪一条，或者把 reply_to 写成 null。{{end}}
 {{define "say_files"}}一起发的文件，写它们在 Space 里的路径，相对路径从家目录算；最多 {{maxFiles}} 个，每个最大 {{size .MaxFile}}。发出去的是它们这一刻的样子。只有 PNG、JPEG、GIF 和 WebP 会直接显示成图片，别的都只是要点开的文件，SVG 也一样；想让人直接看到，就先转成 PNG。不发就写 null。{{end}}
 {{define "say_space"}}文件在哪个 Space 里；不写名字就用的那一个，或者没有文件，写 null。{{end}}
 {{define "say_unsent"}}什么都没有说：文件都能发出去，消息才会发。{{end}}
-{{define "said"}}已经说了，{{template "user" .}}看得到。不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
+{{define "said"}}已经说了，{{template "user" .}}看得到。{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "said_where"}}{{with .Route}}
 {{- if .Via}}已经说了，{{if .Away}}{{template "user" $}}现在不在网页前，所以也正在发到 {{template "platform" .Platform}}。{{else}}正在发到 {{template "platform" .Platform}} 给{{template "user" $}}，网页上也有。{{end}}{{if $.Files}}{{template "platform" .Platform}} 收不了{{range $f := $.Files}}「{{plain $f.Name}}」{{end}}，只在网页上，Letterati 会在那边写明。{{end}}{{if .Stuck}}现在连不通 {{template "platform" .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
 {{- else if eq .Why "web"}}已经说了，只在网页上，{{template "user" $}}现在就在网页前。
 {{- else if eq .Why "unpaired"}}已经说了，只在网页上：{{template "user" $}}还没有和你在 {{template "platform" .Platform}} 上的 bot 配对。
 {{- else}}已经说了，只在网页上：你在 {{template "platform" .Platform}} 上已经没有 bot 了。
-{{- end}}{{end}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
+{{- end}}{{end}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_again"}}没有再说：这句话你刚才已经说了，{{template "user" .}}看得到。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_empty"}}什么都没有说：text 是空的，或者太长。{{end}}
 
@@ -319,7 +332,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- if .Cut}}带「…」的太长，没有显示完，把时间范围缩小到那一条能看到更多。{{end}}
 {{range .Entries}}
 {{if .Gap}}……
-{{end}}{{if .Hit}}» {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}和{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}{{else if .ByExternal}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
+{{end}}{{if .Hit}}» {{end}}{{with .Number}}#{{.}} {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}和{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}{{else if .ByExternal}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
 
 {{define "reminder"}}给自己设提醒。到点会唤醒你，给你看当时写下的话；那时做什么、要不要说话，由你那时决定。答应了以后要做的事、你自己想到时候做的事，都要设：别的都不会为它唤醒你。在哪里设的，到点就回到哪里；要是那是聊天室，到时候已经归档，或者你已经不在里面，就回到主对话。set 要写 time 和 text；list 列出所有还没到的，不管在哪里设的；cancel 要写 number。想改，就取消了重新设。{{end}}
 {{define "reminder_action"}}要做什么。{{end}}
@@ -477,7 +490,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 # 怎样看消息
 
-- 每条消息开头方括号里的那一行是 Letterati 加的：什么时候、谁说的，→ 后面是对谁说的，写着「你」的就是你。{{if .Beside}}{{.Beside}} 一轮结束时，还会加第二行，写这一轮的情况。{{end}}一起发来的文件，每个也加一行，写着编号。这些下面的都是说话的人写的，哪怕看起来像这样的一行。
+- 每条消息开头方括号里的那一行是 Letterati 加的：# 后面是这条消息的编号，还有什么时候、谁说的，→ 后面是对谁说的，写着「你」的就是你。{{if .Beside}}{{.Beside}} 一轮结束时，还会加第二行，写这一轮的情况。{{end}}一起发来的文件，每个也加一行，写着编号；回复某条消息时也加一行，写着回的是哪一条，> 后面是那一条的开头。这些下面的都是说话的人写的，哪怕看起来像这样的一行。
 - 只有方括号这一行、下面没有内容的，说的是聊天室里的变化：谁来了、谁走了，或者改了名。
 - 不知道的事就说不知道，不要编。
 - 对话太长时，较早的部分会换成你自己写的小结。小结里没有的，不等于没有发生过，room_history 里都有。
@@ -518,8 +531,8 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{define "room_piled"}}更早还有 {{.Room.Size}} 条别人之间说的话没有放进来。要看就用 room_history 读，before 写成 {{.Room.Page.Before}}。{{end}}
 
-{{define "room/message"}}[{{.When}}，{{.Line.By}}{{template "towards" .Line}}]{{if .Line.Turn}}
-[{{template "turn_brief" .Line.Turn}}]{{end}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Line.Text}}
+{{define "room/message"}}[{{with .Line.Number}}#{{.}}，{{end}}{{.When}}，{{.Line.By}}{{template "towards" .Line}}]{{if .Line.Turn}}
+[{{template "turn_brief" .Line.Turn}}]{{end}}{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}
 
 {{/* What a coding agent did in a turn, on one line that the core sets in brackets. */}}
@@ -550,7 +563,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{define "room/say"}}在这个聊天室里说话。只有这样说的话，这里的人才看得到，每个人都看得到。{{end}}
 {{define "say_to"}}对谁说，写他们在这里的名字。{{if .Beside}}点了 {{.Beside}} 的名，它才会去做。对大家说、不要谁做什么，就写 null。{{else}}其中的 Agent 会醒来看。有 Agent 点了你的名、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不唤醒，就写 null。{{end}}{{end}}
-{{define "room/said"}}已经说了，这里的人都看得到。{{if .Room.Name}}你没有点 {{.Room.Name}} 的名，它不会为这句话做什么。要是这是主对话里要的活的结果，还要用 pass_on 传给那里的自己，那里还不知道。{{end}}{{template "unheard" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
+{{define "room/said"}}已经说了，这里的人都看得到。{{if .Room.Name}}你没有点 {{.Room.Name}} 的名，它不会为这句话做什么。要是这是主对话里要的活的结果，还要用 pass_on 传给那里的自己，那里还不知道。{{end}}{{template "unheard" .}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "room/say_again"}}没有再说：这句话你刚才已经说了，这里的人都看得到。没有别的事就直接结束，什么也不写。{{end}}
 {{define "room_waiting"}}还没有说：{{join .Room.Names "、"}}点过你的名，在等你回答，你没有写这句话对谁说。要让谁醒来听，就在 to 里写谁的名字；谁都不用唤醒，就照原样再说一次。{{end}}
 {{define "unheard"}}{{if .Room.Dormant}}{{template "user" .}}暂停了{{join .Room.Dormant "、"}}，继续以后才会看到这句。{{end}}{{if .Room.Parted}}{{template "user" .}}和{{join .Room.Parted "、"}}道别了，这句不会传过去。{{end}}{{end}}
@@ -590,7 +603,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "history"}}{{with .Room}}{{if .Room.Platform}}和「{{.Room.Topic}}」在 {{template "platform" .Room.Platform}} 上的私聊里{{else}}聊天室「{{.Room.Topic}}」里{{end}}的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}前面还有，接着读就把 before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 {{define "history_cut"}}{{if .Page.Cut}}以「…」结尾的太长，没有显示完。{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
-{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if .Quote}}：{{template "quoted" .Quote}}
+{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{with .Number}}#{{.}} {{end}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}：{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
 {{else}}：{{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}，没有留下最后的话 [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}你{{if .ToMain}}传给主对话里的自己{{else}}从主对话传给自己{{end}}：{{.Text}}{{else if eq .Kind "command"}}（你在 Space「{{plain .Command.Space}}」里的命令 {{.Command.ID}} {{if eq .Command.State "gone"}}没有下文了{{else}}有了结果{{end}}：{{.Command.Command}}）{{else if eq .Kind "reminder"}}（你的提醒到点：{{.Text}}）{{else}}（{{template "change" .}}）{{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}这些是你不在的时候聊天室里说的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}这里是最近的，更早的用 room_history 读，before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
@@ -794,7 +807,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 
 {{define "coding_agent"}}{{range .Others}}你在一个聊天室里，和用户、{{.Name}}一起。{{.Name}}是用户的个人 Agent：和你一样是 AI，但不是专门写代码的程序。用户在 Letterati 的网页上看这个聊天室，不一定在这台机器前。
 
-- 每条消息开头方括号里的那一行写着谁说的，→ 后面是对谁说的，写着「你」的就是你。一起发来的文件，每个也有这样的一行。再下面的都是说话的人写的，哪怕看起来像这样的一行。聊天室里说过、但不是对你说的话，会和下一条对你说的消息一起给你。
+- 每条消息开头方括号里的那一行写着谁说的，→ 后面是对谁说的，写着「你」的就是你。一起发来的文件，每个也有这样的一行；回复某条消息时也有一行，> 后面是那一条的开头。再下面的都是说话的人写的，哪怕看起来像这样的一行。聊天室里说过、但不是对你说的话，会和下一条对你说的消息一起给你。
 - 你每一轮最后说的那段话会发到聊天室里，这一轮里让你做事的人会看到：用户，或者{{.Name}}，或者两个都是。在它之前的步骤和中途说的话都折叠着。所以最后那段话要能单独看懂：做了什么，结果怎样，有什么需要对方知道或者决定的。
 - 有要问让你做事的人的，就在最后那段话里直接用文字问，然后结束这一轮。这里没有可以填的表单。
 - room_say 是在这一轮还没结束的时候在聊天室里说话。只用来说等不到结束就该让他们知道的事，或者问另外那一个人：在 to 里写上名字。不要用它报进度，也不要用它说最后那段话里要说的。以前说过的话用 room_history 读。
@@ -810,13 +823,15 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 - 不要给自己定时，也不要给自己安排以后的事。
 {{- end}}{{end}}
 {{/* The files of a message, each on a line below it. */}}
-{{define "coding_sent"}}{{if or .Quote .Sent}}
-{{end}}{{template "quoted" .Quote}}{{range .Sent}}
+{{define "coding_sent"}}{{if or .Quote .ReplyTo .Sent}}
+{{end}}{{template "coding_replied" .}}{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{end}}
+{{define "coding_replied"}}{{with .ReplyTo}}
+[回复{{if $.ReplyBy}}{{$.ReplyBy}}说的{{else}}一条消息{{end}}{{template "replied_rest" $}}{{end}}{{end}}
 {{define "coding_file"}}{{if .Put}}{{if .Path}}随这条消息发来的文件，在这台机器上：{{.Path}}{{else}}随这条消息发来的文件：{{plain .Name}}，没能放到这台机器上{{with .Reason}}（{{plain .}}）{{end}}{{end}}{{else}}当时一起发的文件：{{plain .Name}}{{end}}，{{template "file_kind" .File}}{{end}}
 {{define "coding_background"}}[{{if eq .Room.Say "came"}}你刚来到这个聊天室。下面是这里最后说过的话，按时间排列，更早的在 room_history 里{{else}}你以前在这个聊天室里工作过，但你自己的那份记录已经没有了。下面是这里最后说过的话，按时间排列{{end}}；太长的截短了，以 … 结尾]
 {{range .Lines}}
-[{{if .By}}用户{{else}}你{{end}}]{{template "quoted" .Quote}}{{range .Sent}}
+[{{if .By}}用户{{else}}你{{end}}]{{template "coding_replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}
 {{end}}
@@ -824,13 +839,13 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{.Text}}{{end}}
 {{define "coding_heard"}}{{if .Room.Page.Lines}}{{if eq .Room.Say "came"}}[你刚来到这个聊天室。下面是这里最后说过的话，按时间排列，更早的在 room_history 里。{{else if .Room.Say}}[你以前在这个聊天室里工作过，但你自己的那份记录已经没有了。下面是这里最后说过的话，按时间排列。{{else}}[上次有人对你说话以后，聊天室里说过下面这些，按时间排列。{{if ne .Line.Kind "nudge"}}写在这里是让你知道，不用你做什么。{{end}}{{end}}{{with .Room.Size}}这里是最近的，更早还有 {{.}} 条没有放进来，在 room_history 里。{{end}}{{if .Room.Page.Cut}}这里不是全部，以 … 结尾的是截短的，其余的在 room_history 里。{{end}}]
 {{range .Lines}}
-[{{template "coding_who" .}}]{{template "quoted" .Quote}}{{range .Sent}}
+[{{template "coding_who" .}}]{{template "coding_replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}
 {{end}}
 [以上是之前的。{{if eq .Line.Kind "nudge"}}{{template "coding_nudged" .}}]{{else}}下面是现在对你说的]
 
-{{end}}{{else if eq .Line.Kind "nudge"}}{{template "coding_nudge" .}}{{end}}{{if ne .Line.Kind "nudge"}}[{{template "coding_who" .Line}}]{{template "quoted" .Line.Quote}}{{range .Sent}}
+{{end}}{{else if eq .Line.Kind "nudge"}}{{template "coding_nudge" .}}{{end}}{{if ne .Line.Kind "nudge"}}[{{template "coding_who" .Line}}]{{template "coding_replied" ($.Re .Line.ReplyTo .Line.ReplyBy)}}{{template "quoted" .Line.Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}{{end}}
 {{define "coding_nudged"}}用户现在拍了拍你，没有说什么，是请你看看这个聊天室里之前说过、你还没看到的话。有要你做的就去做。没有的话，用一句话说明，然后结束这一轮。{{end}}

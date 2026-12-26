@@ -143,16 +143,26 @@ func (h *house) heard(agent uuid.UUID) string {
 
 func (h *house) say(agent uuid.UUID, text string, with ...events.File) {
 	h.t.Helper()
+	h.says(agent, rooms.Saying{Text: text, Files: with})
+}
+
+func (h *house) reply(agent uuid.UUID, text string, to int64) {
+	h.t.Helper()
+	h.says(agent, rooms.Saying{Text: text, ReplyTo: &events.Reply{Event: to}})
+}
+
+func (h *house) says(agent uuid.UUID, what rooms.Saying) {
+	h.t.Helper()
 	err := pgx.BeginFunc(h.t.Context(), h.pool, func(tx pgx.Tx) error {
 		r, err := h.im.Route(h.t.Context(), tx, agent, h.member[agent])
 		if err != nil {
 			return err
 		}
-		res, err := rooms.Call{Agent: agent, Member: h.member[agent], Conversation: h.home[agent], ID: uuid.NewString(), Now: h.clock.Now(), Via: r.Via}.Say(h.t.Context(), tx, []rooms.Saying{{Text: text, Files: with}}, nil)
+		res, err := rooms.Call{Agent: agent, Member: h.member[agent], Conversation: h.home[agent], ID: uuid.NewString(), Now: h.clock.Now(), Via: r.Via}.Say(h.t.Context(), tx, []rooms.Saying{what}, nil)
 		if err != nil {
 			return err
 		}
-		_, err = h.im.Queue(h.t.Context(), tx, r, res.Events[0], text, with)
+		_, err = h.im.Queue(h.t.Context(), tx, r, []rooms.Saying{what}, res.Events)
 		return err
 	})
 	if err != nil {
@@ -286,4 +296,41 @@ func TestWaitingForAnAdministrator(t *testing.T) {
 		time.Sleep(3 * time.Millisecond)
 		return problem() == "" && len(a.Sent()) == 1
 	})
+}
+
+// A reply is one on both sides, also when no core ran when it was written.
+func TestReplies(t *testing.T) {
+	h := newHouse(t)
+	a := h.scan(h.ada, larktest.Feishu)
+	first := a.Write("Which colour?")
+	until(t, "it is heard", func() bool { return h.heard(h.ada) != "" })
+	event := func(text string) (id int64) {
+		t.Helper()
+		if err := h.pool.QueryRow(t.Context(), "SELECT id FROM events WHERE payload->>'text' = $1", text).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	h.reply(h.ada, "Blue.", event("Which colour?"))
+	until(t, "it is sent", func() bool { return said(a) == "Blue." })
+	if got := a.Sent()[1]; got.ReplyTo != first.ID || got.To != a.User {
+		t.Errorf("%+v", got)
+	}
+	h.stop()
+	h.clock.Advance(time.Hour)
+	a.Keep(larktest.Message{Type: "text", Content: `{"text":"Why?"}`, Parent: "om_sent_2"})
+	h.run()
+	h.passes("it is made up for", func() bool { return h.heard(h.ada) == "Which colour?|Why?" })
+	var to int64
+	if err := h.pool.QueryRow(t.Context(), "SELECT payload->'reply_to'->'event' FROM events WHERE payload->>'text' = 'Why?'").Scan(&to); err != nil || to != event("Blue.") {
+		t.Errorf("it is a reply to %d, %v", to, err)
+	}
+	// Taken back meanwhile.
+	h.server.Next("POST "+messages+"/"+first.ID+"/reply", larktest.Refuse(400, 230011, "The message was recalled."))
+	h.reply(h.ada, "Or green.", event("Which colour?"))
+	h.passes("it is known", func() bool { return h.waits() == 0 })
+	bad, err := h.im.Undelivered(t.Context(), h.home[h.ada])
+	if err != nil || len(bad) != 1 || bad[0].Reason != im.ReasonOriginal || said(a) != "Blue." {
+		t.Errorf("%+v, %v, sent %s", bad, err, said(a))
+	}
 }

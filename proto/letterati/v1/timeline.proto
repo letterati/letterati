@@ -181,6 +181,8 @@ message TimelineHeard {
   // The line of a file that it is about.
   Quote quote = 9;
   Origin forwarded_from = 10;
+  // The message that it is a reply to; not there when it is none.
+  Reply reply_to = 11;
 }
 
 // ModelCall is what a call to a model cost. What the provider did not report is
@@ -248,6 +250,7 @@ message TimelineSaid {
   string via = 3;
   // As in Message.
   bool whisper = 4;
+  Reply reply_to = 5;
 }
 
 message TimelineSummary {

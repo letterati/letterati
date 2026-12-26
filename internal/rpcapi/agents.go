@@ -247,6 +247,9 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 	if q := req.Msg.GetQuote(); q != nil {
 		said.Quote = &events.Quote{Path: q.GetPath(), Line: int(q.GetLine()), Text: q.GetText(), Removed: q.GetRemoved()}
 	}
+	if to := req.Msg.GetReplyTo(); to != 0 {
+		said.ReplyTo = &rooms.ReplyTo{Event: to}
+	}
 	if err := s.Agents.Say(ctx, said); err != nil {
 		return nil, agentError(err)
 	}
@@ -285,13 +288,14 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 		}
 		members = append(members, named...)
 	}
-	agentOf := map[uuid.UUID]string{}
+	agentOf, who := map[uuid.UUID]string{}, map[uuid.UUID]dbq.WhoMembersAreRow{}
 	if len(members) > 0 {
 		rows, err := dbq.New(o.Pool).WhoMembersAre(ctx, members)
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range rows {
+			who[r.ID] = r
 			if r.Coding || isAgent(list, r.Who) {
 				agentOf[r.ID] = r.Who.String()
 			}
@@ -301,7 +305,7 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 		if e.Conversation == uuid.Nil {
 			continue
 		}
-		one, err := event(e, agentOf)
+		one, err := event(e, agentOf, who)
 		if err != nil {
 			return nil, err
 		}
@@ -330,7 +334,24 @@ func originOf(o *events.Origin) *letterativ1.Origin {
 	return &letterativ1.Origin{By: by, Name: o.Name, Signature: o.Signature}
 }
 
-func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, error) {
+// replyOf is what a message is a reply to. who has the member who said that.
+func replyOf(r *events.Reply, who map[uuid.UUID]dbq.WhoMembersAreRow) *letterativ1.Reply {
+	if r == nil {
+		return nil
+	}
+	out := &letterativ1.Reply{EventId: r.Event, Text: r.Text, Files: r.Files, ForwardedFrom: originOf(r.ForwardedFrom)}
+	switch by, known := who[r.By]; {
+	case r.System:
+		out.By = letterativ1.Reply_BY_LETTERATI
+	case known && by.IsUser:
+		out.By = letterativ1.Reply_BY_USER
+	case known:
+		out.By, out.AgentId = letterativ1.Reply_BY_MEMBER, by.Who.String()
+	}
+	return out
+}
+
+func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.WhoMembersAreRow) (*letterativ1.Event, error) {
 	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String()}
 	if !e.ByUser && e.Author != uuid.Nil {
 		out.AgentId = e.Author.String()
@@ -347,7 +368,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Quote: quote(m.Quote), Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown, ForwardedFrom: originOf(m.ForwardedFrom)}
+		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Quote: quote(m.Quote), Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown, ForwardedFrom: originOf(m.ForwardedFrom), ReplyTo: replyOf(m.ReplyTo, who)}
 		for _, f := range m.Files {
 			said.Files = append(said.Files, file(f))
 		}

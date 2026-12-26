@@ -135,6 +135,15 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	if q := said.Msg.GetEvents()[2].GetMessage().GetQuote(); q.GetPath() != "a" || q.GetLine() != 3 || q.GetText() != "y" || !q.GetRemoved() || said.Msg.GetEvents()[0].GetMessage().GetQuote() != nil {
 		t.Errorf("it is about %v", q)
 	}
+	of := said.Msg.GetEvents()[2]
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "I mean this.", ReplyTo: of.GetId()})); err != nil {
+		t.Fatal(err)
+	}
+	if replied, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room})); err != nil {
+		t.Fatal(err)
+	} else if r := replied.Msg.GetEvents()[3].GetMessage().GetReplyTo(); r.GetEventId() != of.GetId() || r.GetBy() != letterativ1.Reply_BY_USER || r.GetText() != "Both of you." || of.GetMessage().GetReplyTo() != nil {
+		t.Errorf("it is a reply to %v", r)
+	}
 	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "x", Quote: &letterativ1.Quote{Path: "a"}})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("about no line: %v", err)
 	}

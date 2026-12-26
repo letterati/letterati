@@ -306,7 +306,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		b.Sent = append(b.Sent, call)
 		n := len(b.Sent)
 		s.mu.Unlock()
-		ok(map[string]any{"message_id": 1000 + n})
+		// Of a form it is a string.
+		chat, _ := strconv.ParseInt(fmt.Sprint(params["chat_id"]), 10, 64)
+		ok(map[string]any{"message_id": 1000 + n, "chat": map[string]any{"id": chat, "type": "private"}})
 	default:
 		Refuse(http.StatusNotFound, "Not Found: method not found", 0)(w)
 	}

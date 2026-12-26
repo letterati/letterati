@@ -225,21 +225,27 @@ const (
 	Undelivered_REASON_GONE Undelivered_Reason = 8
 	// In a private chat, the user no longer lets the external person talk with the agent.
 	Undelivered_REASON_SHUT Undelivered_Reason = 9
+	// It was a reply, and what it is a reply to is not there any more.
+	Undelivered_REASON_ORIGINAL Undelivered_Reason = 10
+	// It was to follow a reply, which did not arrive.
+	Undelivered_REASON_NEEDS Undelivered_Reason = 11
 )
 
 // Enum value maps for Undelivered_Reason.
 var (
 	Undelivered_Reason_name = map[int32]string{
-		0: "REASON_UNSPECIFIED",
-		1: "REASON_BLOCKED",
-		2: "REASON_REJECTED",
-		3: "REASON_UNKNOWN",
-		4: "REASON_LATE",
-		5: "REASON_UNPAIRED",
-		6: "REASON_DISCONNECTED",
-		7: "REASON_UNALLOWED",
-		8: "REASON_GONE",
-		9: "REASON_SHUT",
+		0:  "REASON_UNSPECIFIED",
+		1:  "REASON_BLOCKED",
+		2:  "REASON_REJECTED",
+		3:  "REASON_UNKNOWN",
+		4:  "REASON_LATE",
+		5:  "REASON_UNPAIRED",
+		6:  "REASON_DISCONNECTED",
+		7:  "REASON_UNALLOWED",
+		8:  "REASON_GONE",
+		9:  "REASON_SHUT",
+		10: "REASON_ORIGINAL",
+		11: "REASON_NEEDS",
 	}
 	Undelivered_Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":  0,
@@ -252,6 +258,8 @@ var (
 		"REASON_UNALLOWED":    7,
 		"REASON_GONE":         8,
 		"REASON_SHUT":         9,
+		"REASON_ORIGINAL":     10,
+		"REASON_NEEDS":        11,
 	}
 )
 
@@ -1503,12 +1511,12 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x16ListUndeliveredRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\"P\n" +
 	"\x17ListUndeliveredResponse\x125\n" +
-	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\xe5\x02\n" +
+	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\x8c\x03\n" +
 	"\vUndelivered\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\x03R\aeventId\x128\n" +
 	"\x06reason\x18\x02 \x01(\x0e2 .letterati.v1.Undelivered.ReasonR\x06reason\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12\x12\n" +
-	"\x04file\x18\x04 \x01(\tR\x04file\"\xd4\x01\n" +
+	"\x04file\x18\x04 \x01(\tR\x04file\"\xfb\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_BLOCKED\x10\x01\x12\x13\n" +
@@ -1519,7 +1527,10 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x13REASON_DISCONNECTED\x10\x06\x12\x14\n" +
 	"\x10REASON_UNALLOWED\x10\a\x12\x0f\n" +
 	"\vREASON_GONE\x10\b\x12\x0f\n" +
-	"\vREASON_SHUT\x10\t*\xbb\x01\n" +
+	"\vREASON_SHUT\x10\t\x12\x13\n" +
+	"\x0fREASON_ORIGINAL\x10\n" +
+	"\x12\x10\n" +
+	"\fREASON_NEEDS\x10\v*\xbb\x01\n" +
 	"\tIMProblem\x12\x1a\n" +
 	"\x16IM_PROBLEM_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12IM_PROBLEM_REFUSED\x10\x01\x12\x18\n" +

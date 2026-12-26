@@ -1,6 +1,7 @@
 package rooms_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1201,5 +1202,73 @@ func TestANudgeInAStoppedRoom(t *testing.T) {
 	w.exec("DELETE FROM spaces")
 	if err := w.nudge(room, "Codex"); !errors.Is(err, rooms.ErrNobody) {
 		t.Errorf("nudged one whose Space is gone: %v", err)
+	}
+}
+
+// replies is the user replying to a message, with the names of whom they speak to besides.
+func (w *world) replies(room uuid.UUID, text string, to int64, also ...string) error {
+	return w.people.Say(w.t.Context(), rooms.Said{Conversation: room, ID: uuid.New(), Text: text, TZ: "Asia/Shanghai", To: w.of(also...), ReplyTo: &rooms.ReplyTo{Event: to}})
+}
+
+func TestAReplyIsForWhomeverItAnswers(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room := w.open("Hello.", "Ada", "Bea", "Cy")
+	said := w.says("Bea", room, "Shall I?", "Kim").Events[0]
+	last := func() rooms.Line {
+		lines := w.history("Cy", room, "", 0).Page.Lines
+		return lines[len(lines)-1]
+	}
+	w.rest()
+	w.must(w.replies(room, "Yes.", said))
+	w.want("whoever said it wakes", w.wakes(room)+" "+w.recipient(room), "Bea 3s Ada")
+	if l := last(); l.ReplyTo == nil || l.ReplyTo.Event != said || l.ReplyTo.Text != "Shall I?" || l.ReplyBy != "Bea" || strings.Join(l.To, ", ") != "Bea" {
+		t.Errorf("it is read as %+v", l)
+	}
+	w.rest()
+	w.must(w.replies(room, "And you.", said, "Cy"))
+	w.want("and whoever is named", w.wakes(room), "Bea 3s, Cy 3s")
+	w.rest()
+	w.must(w.replies(room, "I meant that.", last().Number))
+	w.want("to oneself it goes where all does", w.wakes(room), "Ada 3s")
+	w.rest()
+
+	// What is not in this room does not hold up the words.
+	other := w.open("Elsewhere.", "Ada")
+	there := w.says("Ada", other, "Not here.", "Kim").Events[0]
+	for _, id := range []int64{there, 1 << 40} {
+		w.must(w.replies(room, "That one.", id))
+		if l := last(); l.Text != "That one." || l.ReplyTo == nil || l.ReplyTo.Event != 0 || l.ReplyTo.Text != "" {
+			t.Errorf("a reply to nothing is read as %+v", l)
+		}
+	}
+	w.must(w.rooms.Remove(t.Context(), room, w.ids["Bea"]))
+	w.rest()
+	w.must(w.replies(room, "Too late.", said))
+	w.want("whoever said it is gone", w.wakes(room), "Ada 3s")
+	w.rest()
+
+	// An agent speaks to whom it replies to, too.
+	reply := func(name string, to int64) rooms.Result {
+		return w.as(name, room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			r, no, err := c.Replied(ctx, tx, to, false)
+			if err != nil || no != nil {
+				return *cmp.Or(no, &rooms.Result{}), err
+			}
+			return c.Say(ctx, tx, []rooms.Saying{{Text: "Blue.", ReplyTo: r}, {Text: "I think."}}, nil)
+		})
+	}
+	ada := w.says("Ada", room, "Which colour?", "Kim").Events[0]
+	w.rest()
+	if res := reply("Cy", ada); res.Refused || len(res.Events) != 2 {
+		t.Fatalf("%+v", res)
+	}
+	w.want("she wakes", w.wakes(room)[:3], "Ada")
+	if l := last(); l.ReplyTo != nil || l.Text != "I think." {
+		t.Errorf("the second is a reply too: %+v", l)
+	}
+	for _, id := range []int64{there, 1 << 40} {
+		if res := reply("Cy", id); !res.Refused || res.Say != "reply_unknown" || res.Number != id {
+			t.Errorf("%+v", res)
+		}
 	}
 }

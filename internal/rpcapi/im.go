@@ -33,7 +33,8 @@ var imReasons = map[string]letterativ1.Undelivered_Reason{
 	im.ReasonUnknown: letterativ1.Undelivered_REASON_UNKNOWN, im.ReasonLate: letterativ1.Undelivered_REASON_LATE,
 	im.ReasonUnpaired: letterativ1.Undelivered_REASON_UNPAIRED, im.ReasonDisconnected: letterativ1.Undelivered_REASON_DISCONNECTED,
 	im.ReasonUnallowed: letterativ1.Undelivered_REASON_UNALLOWED, im.ReasonGone: letterativ1.Undelivered_REASON_GONE,
-	rooms.ReasonShut: letterativ1.Undelivered_REASON_SHUT,
+	rooms.ReasonShut: letterativ1.Undelivered_REASON_SHUT, im.ReasonOriginal: letterativ1.Undelivered_REASON_ORIGINAL,
+	im.ReasonNeeds: letterativ1.Undelivered_REASON_NEEDS,
 }
 
 func (s *imService) ListIMPlatforms(ctx context.Context, req *connect.Request[letterativ1.ListIMPlatformsRequest]) (*connect.Response[letterativ1.ListIMPlatformsResponse], error) {
