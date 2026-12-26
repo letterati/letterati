@@ -10,13 +10,9 @@ FROM conversations c LEFT JOIN private_chats o ON o.conversation_id = c.id LEFT 
 WHERE c.id = @id;
 
 -- name: Join :one
--- One that was there before is the same member again. Beside a coding agent it
--- comes anew all the same: whoever of the two came first hears what the user
--- says to nobody in particular, and nobody takes that over by coming back.
+-- One that was there before is the same member again.
 INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @conversation_id, @person_id::uuid, @now)
-ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL, joined_at = CASE
-    WHEN EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = excluded.conversation_id AND c.coding_agent_id IS NOT NULL) THEN excluded.joined_at
-    ELSE members.joined_at END
+ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL
 RETURNING id;
 
 -- name: JoinCoding :exec
@@ -24,6 +20,9 @@ INSERT INTO members (id, conversation_id, coding_agent_id, joined_at) VALUES (@i
 
 -- name: Leave :exec
 UPDATE members SET left_at = @now::timestamptz, problem = NULL WHERE id = @id;
+
+-- name: SetRecipient :exec
+UPDATE conversations SET recipient_id = @recipient_id::uuid WHERE id = @id;
 
 -- name: SetTopic :exec
 UPDATE conversations SET topic = @topic WHERE id = @id;
@@ -66,14 +65,14 @@ LEFT JOIN LATERAL (
 WHERE m.id = ANY(@ids::uuid[]);
 
 -- name: CountUnnamed :one
--- How many messages before an event the user has said there to nobody in
--- particular.
+-- How many messages before an event the user has said there that name nobody:
+-- those that are for everybody, and all from when there was only one to hear them.
 SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
 WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'message' AND p.kind = 'user' AND NOT e.payload ? 'to';
 
 -- name: CountAgentsWords :one
--- How much agents have said in a room since the user last did, or somebody from outside, up to
--- an event:
+-- How much agents have said in a room since the user last did, or nudged one of
+-- them, or since somebody from outside last said something, up to an event:
 -- messages, what an agent told itself from its main conversation, and turns of
 -- a coding agent that ended without a word. And whether one is there.
 SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = @conversation_id AND c.coding_agent_id IS NOT NULL) AS coding
@@ -82,17 +81,17 @@ WHERE e.conversation_id = @conversation_id AND e.id <= @upto
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE u.conversation_id = @conversation_id AND u.kind = 'message' AND p.kind IN ('user', 'external')
+    WHERE u.conversation_id = @conversation_id AND u.kind IN ('message', 'nudge') AND p.kind IN ('user', 'external')
   ), 0);
 
 -- name: CountOpened :one
 -- How many rooms an agent has opened since the user last said anything to
--- anybody. A room's first message is recorded as "open:" and who opened it.
+-- anybody, or nudged one. A room's first message is recorded as "open:" and who opened it.
 SELECT count(*) FROM events e
 WHERE e.request_id LIKE 'open:' || @agent_id::uuid || ':%'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE p.kind = 'user' AND u.kind IN ('letter', 'message')
+    WHERE p.kind = 'user' AND u.kind IN ('letter', 'message', 'nudge')
   ), 0);
 
 -- name: ListPeople :many
@@ -142,16 +141,31 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 -- name: History :many
 -- What happened in a conversation before an event, the latest first; before
 -- is 0 for the end. What another agent told itself or was reminded of, and how
--- its commands ended, is not for this one, nor what did not arrive elsewhere. With missed_by it is only what was said
--- without that member, or was not handed to it because the user had said goodbye.
+-- its commands ended, is not for this one, nor what did not arrive elsewhere, and
+-- whom the user nudged is for nobody but that one, who was told then. With missed_by
+-- it is only what was said without that member, or was not handed to it because the user had said goodbye.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND e.kind <> 'im' AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = @agent_id::uuid)
+  AND e.kind NOT IN ('nudge', 'im') AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = @agent_id::uuid)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by) AND d.state <> 'unheard'))
 ORDER BY e.id DESC
 LIMIT @most;
+
+-- name: Unseen :many
+-- How many messages of others each member of some conversations has not seen. Those
+-- that have seen everything are left out.
+SELECT m.conversation_id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, count(*)::integer AS count
+FROM members m JOIN deliveries d ON d.member_id = m.id AND d.state = 'pending' JOIN events e ON e.id = d.event_id
+WHERE m.conversation_id = ANY(@ids::uuid[]) AND m.left_at IS NULL AND e.kind = 'message' AND e.author_id IS DISTINCT FROM m.id
+GROUP BY m.id;
+
+-- name: IsNudged :one
+-- Whether the user has nudged a member that has not seen it yet, and may still
+-- wake for it.
+SELECT EXISTS (SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
+    WHERE d.member_id = @member_id AND d.state = 'pending' AND d.wakes AND e.kind = 'nudge');
 
 -- name: WhoMembersAre :many
 -- As persons or coding agents.

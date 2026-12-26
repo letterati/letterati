@@ -87,12 +87,16 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 			before, remembered = nil, false
 		} else {
 			for _, a := range along {
-				var said events.Message
-				if err := events.FromRow(a.Event, a.Author).Decode(&said); err != nil {
-					return nil, err
+				var sent []prompt.Sent
+				text := prompt.CodingNudge(w.row.CodingAgent.Language)
+				if a.Event.Kind != events.KindNudge {
+					var said events.Message
+					if err := events.FromRow(a.Event, a.Author).Decode(&said); err != nil {
+						return nil, err
+					}
+					sent = w.sent(said.Files)
+					text = prompt.CodingSaid(w.row.CodingAgent.Language, said.Text, sent)
 				}
-				sent := w.sent(said.Files)
-				text := prompt.CodingSaid(w.row.CodingAgent.Language, said.Text, sent)
 				if len(before) > 0 {
 					var err error
 					if text, err = w.reminded(before, text); err != nil {

@@ -2,7 +2,7 @@ import { Seal } from "@letterati/react"
 import { useMutation } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Archive, ChevronDown, X } from "lucide-react"
+import { Archive, ChevronDown, Info, X } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -48,7 +48,6 @@ export function RoomDialog({
   agents: Agent[]
 }) {
   const [open, setOpen] = useState(false)
-  const shown = people.slice(0, 3)
   const names = people.map((p) => p.name).join(m.list_separator())
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -57,17 +56,11 @@ export function RoomDialog({
           <Button
             variant="ghost"
             aria-label={m.room_about({ names })}
-            className="-mr-2 gap-1 px-2 max-md:h-11 max-md:min-w-11"
+            className="-mr-2 px-2 max-md:h-11 max-md:min-w-11 pointer-coarse:h-11 pointer-coarse:min-w-11"
           />
         }
       >
-        {shown.map((p) => (
-          <Seal key={p.id} {...p} size={24} />
-        ))}
-        {people.length > shown.length && (
-          <span className="caption tabular-nums">+{people.length - shown.length}</span>
-        )}
-        {people.length === 0 && m.room_nobody()}
+        {people.length === 0 ? m.room_nobody() : <Info />}
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}

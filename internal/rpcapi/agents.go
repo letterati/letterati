@@ -269,7 +269,7 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Agents.Say(ctx, agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to, Files: files}); err != nil {
+	if err := s.Agents.Say(ctx, agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to, All: req.Msg.GetToAll(), Files: files}); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SayResponse{}), nil
@@ -361,7 +361,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		said := &letterativ1.Message{Text: m.Text, Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown}
+		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown}
 		for _, f := range m.Files {
 			said.Files = append(said.Files, file(f))
 		}
@@ -395,6 +395,10 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		} else {
 			out.Body = &letterativ1.Event_Removed{Removed: who}
 		}
+	case events.KindNudge:
+		var m events.Member
+		err = e.Decode(&m)
+		out.Body = &letterativ1.Event_Nudged{Nudged: agentOf[m.Member]}
 	case events.KindRenamed:
 		var r events.Renamed
 		err = e.Decode(&r)

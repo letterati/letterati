@@ -11,8 +11,10 @@ export interface Sent {
   conversationId: string
   text: string
   files: Kept[]
-  /** The agents it names, by their ids; none when it is for everybody. */
+  /** Whom it is for, by their ids; none where there is only one. */
   to: string[]
+  /** It is for everybody. */
+  toAll: boolean
   at: number
   failed: boolean
   /** It never will be sent: the core has a file of it no more. */
@@ -37,6 +39,7 @@ export function readOutbox(kept: string | null): Sent[] {
               text: s.text,
               files: Array.isArray(s.files) ? s.files.filter(isKept) : [],
               to: Array.isArray(s.to) ? s.to.filter((id) => typeof id === "string") : [],
+              toAll: s.toAll === true,
               at: s.at,
               failed: true,
             },
@@ -61,8 +64,9 @@ export interface Line {
    * something else that happened: nobody said it, and it is only noted. */
   text?: string
   files: Kept[]
-  /** The agents it names, by their ids. */
+  /** Whom it is for, by their ids. */
   to: string[]
+  toAll: boolean
   toUser: boolean
   /** Between the user and the agent alone, while somebody else is there. */
   whisper: boolean
@@ -111,6 +115,7 @@ function bare(event: Event): Bare | undefined {
     text: said,
     files,
     to: body.case === "message" ? body.value.to : [],
+    toAll: body.case === "message" && body.value.toAll,
     toUser: body.case === "message" && body.value.toUser,
     whisper: body.case === "message" && body.value.whisper,
     lacks,
@@ -129,6 +134,7 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       text: s.text,
       files: s.files,
       to: s.to,
+      toAll: s.toAll,
       toUser: false,
       whisper: false,
       lacks: [],

@@ -41,6 +41,10 @@ func CodingSaid(language, text string, sent []Sent) string {
 	return strings.TrimPrefix(text+Voice{Language: language}.write("coding_sent", words{Sent: sent}), "\n\n")
 }
 
+// CodingNudge is what a coding agent alone with the user is told when they nudge
+// it.
+func CodingNudge(language string) string { return Voice{Language: language}.Say("coding_nudge") }
+
 // SentLine is a line of a room with its files, as a coding agent is told of
 // them.
 type SentLine struct {
@@ -82,7 +86,10 @@ func CodingHeard(language string, before []rooms.Line, said rooms.Line, sent [][
 			r, res.Page.Cut = append(slices.Clip(r[:maxSaid]), '…'), true
 		}
 		if size += len(r); len(res.Page.Lines) == maxBefore || size > maxAround {
-			res.Page.Cut = true
+			// Of what is told again there may be more than was looked up.
+			if res.Size = len(before) - len(res.Page.Lines); recalls != RecallsAll {
+				res.Size, res.Page.Cut = 0, true
+			}
 			break
 		}
 		l.Text = string(r)

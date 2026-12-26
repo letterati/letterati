@@ -148,11 +148,12 @@ type ContextItem struct {
 }
 
 type Conversation struct {
-	ID         uuid.UUID
-	CreatedAt  time.Time
-	Topic      string
-	ArchivedAt *time.Time
-	StoppedAt  *time.Time
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	Topic       string
+	ArchivedAt  *time.Time
+	StoppedAt   *time.Time
+	RecipientID *uuid.UUID
 }
 
 type Delivery struct {

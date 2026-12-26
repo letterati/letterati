@@ -433,6 +433,9 @@ const said = (page: Page, by: string) =>
 /** Whom the box says it writes to. */
 const addressed = (page: Page, name: string) =>
   page.locator("form label").filter({ hasText: new RegExp(`^To ${name}$`) })
+/** Has the words go to the other one of two from now on. */
+const switcher = (page: Page, now: string, other: string) =>
+  button(page, `To ${now}. Switch to ${other}`)
 const topic = "See to the plants."
 
 /** What a room is about and who is there, once it is open. */
@@ -490,16 +493,17 @@ test("the coding agent is named directly, on a phone too", async ({ page, browse
   const { close } = await ferney(page)
   await side(page).getByRole("link", { name: topic }).click()
   await expect(addressed(page, "Ferney")).toBeVisible()
-  await box(page).pressSequentially("@codex say Here I am.")
-  await expect(addressed(page, "Codex")).toBeVisible()
-  await expect(button(page, "To Ferney instead")).toBeVisible()
+  await box(page).fill("@codex\nsay Here I am.")
+  await expect(addressed(page, "Codex")).toBeAttached()
+  await expect(button(page, "To Ferney. Switch to Codex")).toHaveCount(0)
   await box(page).press("Enter")
   const mine = log(page).getByRole("article", { name: "Your message" }).last()
-  await expect(mine).toContainText("To Codex")
+  await expect(mine).toContainText("@codex")
+  await expect(mine.getByText(/^To /)).toHaveCount(0)
   await expect(log(page).getByText("Here I am.", { exact: true })).toBeVisible()
   await expect(addressed(page, "Ferney")).toBeVisible()
   // It answered the user, and nobody else has to do anything about it.
-  await expect(log(page).getByText("To Ferney")).toHaveCount(1)
+  await expect(turns(page).filter({ hasText: "To Ferney" })).toHaveCount(1)
   await expect(page.getByText("Ferney is writing")).toHaveCount(0)
 
   const phone = await browser.newContext({
@@ -511,18 +515,17 @@ test("the coding agent is named directly, on a phone too", async ({ page, browse
   const small = await phone.newPage()
   await small.goto(page.url())
   await button(small, "Say it to somebody").tap()
-  await expect(small.getByRole("option")).toHaveText([/Ferney/, /Codex/])
+  await expect(small.getByRole("option")).toHaveText([/Ferney/, /Codex/, /everyone/])
   await small.getByRole("option", { name: "Codex" }).tap()
   await expect(addressed(small, "Codex")).toBeVisible()
-  await button(small, "To Ferney instead").tap()
-  await expect(addressed(small, "Ferney")).toBeVisible()
+  await expect(button(small, "To Ferney. Switch to Codex")).toHaveCount(0)
+  await box(small).fill("")
+  await expect(switcher(small, "Ferney", "Codex")).toBeVisible()
   expect(await wider(small)).toBe(0)
   await phone.close()
 
   // What it says with its tool while it works stands there with its name.
-  await box(page).pressSequentially("@codex")
-  await box(page).press("Enter")
-  await say(page, 'call room_say {"text":"Halfway.","to":[]}', "say The rest too.")
+  await say(page, "@codex", 'call room_say {"text":"Halfway.","to":[]}', "say The rest too.")
   await expect(said(page, "Codex").getByText("Halfway.")).toBeVisible()
   await expect(log(page).getByText("The rest too.", { exact: true })).toBeVisible()
   // Its line comes only after what it said.
@@ -530,9 +533,27 @@ test("the coding agent is named directly, on a phone too", async ({ page, browse
   await turns(page).last().click()
   await expect(step(page, "Said something here")).toBeVisible()
 
-  // There is one way to stop, for both of them.
-  await box(page).pressSequentially("@codex run sleep 600")
+  // Spoken to from now on, it needs no name, and a nudge has it look at what was
+  // said to Ferney.
+  await switcher(page, "Ferney", "Codex").click()
+  await expect(addressed(page, "Codex")).toBeVisible()
+  await say(page, "say Without a name.")
+  await expect(log(page).getByText("Without a name.", { exact: true })).toBeVisible()
+  await page.keyboard.press("Alt+/")
+  await expect(addressed(page, "Ferney")).toBeVisible()
+  await box(page).fill("Ferney alone hears this.")
   await box(page).press("Enter")
+  await expect(log(page).getByText("Ferney alone hears this.")).toBeVisible()
+  await log(page).getByRole("button", { name: "Nudge Codex" }).last().dblclick()
+  await expect(log(page).getByText("You nudged Codex")).toBeVisible()
+  // With nothing that it is to do, the program repeats what it was told.
+  await expect(
+    log(page).getByText(/^heard: .*Ferney alone hears this\..*The user nudged you now/),
+  ).toBeVisible()
+  await expect(addressed(page, "Ferney")).toBeVisible()
+
+  // There is one way to stop, for both of them.
+  await say(page, "@codex", "run sleep 600")
   await expect(page.locator("form").getByText("Running sleep 600")).toBeVisible()
   await button(page, "Stop").click()
   await expect(turns(page).last()).toContainText("Stopped")

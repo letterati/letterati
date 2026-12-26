@@ -17,6 +17,21 @@ const said = (page: Page, by: string) =>
 /** Whom the box says it writes to. */
 const addressed = (page: Page, name: string) =>
   page.locator("form label", { hasText: `To ${name}` })
+/** What says whom the words go to that name nobody, and changes it. */
+const switcher = (page: Page, now: string, other: string) =>
+  page.getByRole("button", { name: `To ${now}. Switch to ${other}`, exact: true })
+const recipient = (page: Page, now: "Ferney" | "Voltaire") =>
+  switcher(page, now, now === "Ferney" ? "Voltaire" : "Ferney")
+/** The @ in the words says it, so the box does not. */
+const noRow = (page: Page) => expect(page.getByRole("button", { name: /^To / })).toHaveCount(0)
+/** The last portrait beside what somebody said. */
+const beside = (page: Page, name: string) =>
+  log(page)
+    .getByRole("button", { name: `Nudge ${name}` })
+    .last()
+/** One of the portraits at the top, by how it stands. */
+const face = (page: Page, name: string, state = "") =>
+  page.getByRole("list", { name: "Members" }).getByRole("button", { name: `${name}, ${state}` })
 const about = (page: Page) => page.getByRole("button", { name: "Who is here" })
 const say = (text: string, to: string[] | null = null, after?: Promise<void>): Step => ({
   calls: [["say", { text, to }]],
@@ -124,7 +139,9 @@ test("two agents answer one after another", async ({ page }) => {
   const second = Promise.withResolvers<void>()
   voltaire(say("Through the wood.", ["Ferney"], first.promise))
   ferney(say("By the river.", [], second.promise))
-  await box(page).fill("And which way?")
+  await box(page).pressSequentially("@everyone And which way?")
+  await expect(addressed(page, "everyone")).toBeAttached()
+  await noRow(page)
   await box(page).press("Enter")
   // Ferney began the last time.
   await expect(page.getByText("Voltaire is writing")).toBeVisible()
@@ -135,6 +152,171 @@ test("two agents answer one after another", async ({ page }) => {
   second.resolve()
   await expect(said(page, "Ferney").getByText("By the river.")).toBeVisible()
   await expect(page.getByText("is writing")).toBeHidden()
+  // The words say it themselves, and it was for one message.
+  const mine = log(page).getByRole("article", { name: "Your message" }).last()
+  await expect(mine).toContainText("@everyone And which way?")
+  await expect(mine.getByText(/^To /)).toHaveCount(0)
+  await expect(recipient(page, "Ferney")).toBeVisible()
+  close()
+})
+
+test("the user speaks to another one from now on, on every page", async ({ page, context }) => {
+  const { voltaire, close } = await begun(page)
+  await row(page, "Where shall we go").click()
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await expect(recipient(other, "Ferney")).toBeVisible()
+  const mine = log(page).getByRole("article", { name: "Your message" })
+
+  await recipient(page, "Ferney").click()
+  await expect(recipient(page, "Voltaire")).toBeVisible()
+  await expect(box(page)).toBeFocused()
+  await expect(box(page)).toHaveAttribute("placeholder", "Say something to Voltaire…")
+  await expect(recipient(other, "Voltaire")).toBeVisible()
+  voltaire(say("Sun."))
+  await box(page).fill("Rain or sun?")
+  await box(page).press("Enter")
+  await expect(said(page, "Voltaire").getByText("Sun.")).toBeVisible()
+  await expect(mine.last()).toContainText("To Voltaire")
+
+  // By key, wherever one is.
+  await box(page).pressSequentially("well")
+  await page.keyboard.press("Alt+/")
+  await expect(recipient(page, "Ferney")).toBeVisible()
+  await expect(box(page)).toHaveValue("well")
+  await expect(page.getByRole("status").getByText("Speaking to Ferney")).toBeAttached()
+  await expect(recipient(other, "Ferney")).toBeVisible()
+  // Every press counts, though the core hears of them one after another.
+  await page.keyboard.press("Alt+/")
+  await page.keyboard.press("Alt+/")
+  await page.keyboard.press("Alt+/")
+  await expect(recipient(other, "Voltaire")).toBeVisible()
+  await page.keyboard.press("Alt+/")
+  await expect(recipient(other, "Ferney")).toBeVisible()
+
+  // What the core did not do does not stay on the page.
+  await page.route(/RoomService\/SetRecipient$/, (route) => route.abort())
+  await recipient(page, "Ferney").click()
+  await expect(page.getByRole("alert")).toHaveText("That didn’t work. Try again.")
+  await expect(recipient(page, "Ferney")).toBeVisible()
+  await page.unroute(/RoomService\/SetRecipient$/)
+
+  // Whoever it was for has left before the page knew: the words come back.
+  await page.route(/ConversationService\/Say$/, (route) =>
+    route.fulfill({ status: 400, json: { code: "failed_precondition", message: "nobody" } }),
+  )
+  await box(page).press("Enter")
+  await expect(page.getByRole("alert")).toContainText("so it wasn’t sent")
+  await expect(box(page)).toHaveValue("well")
+  await expect(log(page).getByText("well", { exact: true })).toHaveCount(0)
+  await box(page).fill("")
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  await other.close()
+  close()
+})
+
+test("two clicks on a portrait nudge, and so do its key and a name alone", async ({ page }) => {
+  const { ferney, voltaire, close } = await begun(page)
+  await row(page, "Where shall we go").click()
+  const nudged = (name: string) => log(page).getByText(`You nudged ${name}`)
+  const over = async (by: string, text: string) => {
+    await expect(said(page, by).getByText(text)).toBeVisible()
+    await expect(page.getByText("is writing")).toBeHidden()
+  }
+  ferney(quiet)
+  await box(page).fill("Something for Ferney.")
+  await box(page).press("Enter")
+  await expect(log(page).getByText("Something for Ferney.")).toBeVisible()
+
+  await beside(page, "Voltaire").click()
+  await page.waitForTimeout(600)
+  await beside(page, "Voltaire").click()
+  await page.waitForTimeout(600)
+  await expect(nudged("Voltaire")).toHaveCount(0)
+  voltaire(say("I have seen it."))
+  await beside(page, "Voltaire").dblclick()
+  await expect(nudged("Voltaire")).toHaveCount(1)
+  await over("Voltaire", "I have seen it.")
+  await expect(recipient(page, "Ferney")).toBeVisible()
+
+  voltaire(say("Seen again."))
+  await beside(page, "Voltaire").focus()
+  await page.keyboard.press("Enter")
+  await expect(nudged("Voltaire")).toHaveCount(2)
+  await over("Voltaire", "Seen again.")
+
+  voltaire(say("By my name."))
+  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled()
+  await box(page).pressSequentially("@Voltaire")
+  await box(page).press("Enter")
+  await expect(box(page)).toHaveValue("@Voltaire ")
+  await noRow(page)
+  await box(page).press("Enter")
+  await expect(nudged("Voltaire")).toHaveCount(3)
+  await expect(box(page)).toHaveValue("")
+  await expect(recipient(page, "Ferney")).toBeVisible()
+  await over("Voltaire", "By my name.")
+
+  ferney(quiet)
+  voltaire(quiet)
+  await box(page).pressSequentially("@everyone")
+  await box(page).press("Enter")
+  await box(page).press("Enter")
+  await expect(nudged("Voltaire")).toHaveCount(4)
+  await expect(nudged("Ferney")).toHaveCount(1)
+
+  await page.route(/RoomService\/Nudge$/, (route) => route.abort())
+  await beside(page, "Voltaire").dblclick()
+  await expect(log(page).getByRole("alert")).toHaveText("That didn’t work. Try again.")
+  close()
+})
+
+test("the portraits at the top tell how much each has not seen", async ({ page, browser }) => {
+  const { ferney, voltaire, close } = await begun(page)
+  await row(page, "Where shall we go").click()
+  const nudged = log(page).getByText("You nudged Voltaire")
+  await expect(face(page, "Voltaire")).toBeVisible()
+  ferney(say("I have heard you."))
+  await box(page).fill("Ferney, and only Ferney.")
+  await box(page).press("Enter")
+  await expect(said(page, "Ferney").getByText("I have heard you.")).toBeVisible()
+  const before = await nudged.count()
+  const unread = face(page, "Voltaire", "2 unread")
+  // Its letter, and the number.
+  await expect(unread).toHaveText("V2")
+  await expect(face(page, "Ferney", "Up to date")).toHaveText("F")
+
+  const tip = page.getByText("2 unread", { exact: true })
+  await unread.hover()
+  await expect(tip).toBeVisible()
+  await page.mouse.move(400, 400)
+  await expect(tip).toBeHidden()
+  // With a finger there is no hovering, and one tap tells it.
+  const { defaultBrowserType: _, ...pixel } = devices["Pixel 7"]
+  const phone = await browser.newContext({ ...pixel, storageState: session })
+  const small = await phone.newPage()
+  await small.goto(page.url())
+  await face(small, "Voltaire", "2 unread").tap()
+  await expect(small.getByText("2 unread", { exact: true })).toBeVisible()
+  await small.waitForTimeout(600)
+  await expect(small.getByText("2 unread", { exact: true })).toBeVisible()
+  await log(small).tap()
+  await expect(small.getByText("2 unread", { exact: true })).toBeHidden()
+  await phone.close()
+
+  await expect(nudged).toHaveCount(before)
+  voltaire(say("So have I."))
+  await unread.dblclick()
+  await expect(nudged).toHaveCount(before + 1)
+  await expect(said(page, "Voltaire").getByText("So have I.")).toBeVisible()
+  await expect(face(page, "Voltaire", "Up to date")).toHaveText("V")
+  // What it said, Ferney has not seen.
+  await expect(face(page, "Ferney", "1 unread")).toHaveText("F1")
+  ferney(quiet)
+  await face(page, "Ferney").focus()
+  await page.keyboard.press("Enter")
+  await expect(log(page).getByText("You nudged Ferney").last()).toBeVisible()
+  await expect(face(page, "Ferney", "Up to date")).toBeVisible()
   close()
 })
 
@@ -162,16 +344,25 @@ test("only whoever is named with an @ answers", async ({ page }) => {
   await row(page, "Where shall we go").click()
   await box(page).pressSequentially("@")
   const list = page.getByRole("listbox", { name: "Whom it is for" })
-  await expect(list.getByRole("option")).toHaveText([/Ferney/, /Voltaire/])
+  await expect(list.getByRole("option")).toHaveText([/Ferney/, /Voltaire/, /everyone/])
   await expect(list.getByRole("option", { selected: true })).toHaveText(/Ferney/)
   await box(page).press("ArrowDown")
   await box(page).press("Enter")
   await expect(list).toBeHidden()
-  await expect(addressed(page, "Voltaire")).toBeVisible()
+  await expect(addressed(page, "Voltaire")).toBeAttached()
+  await noRow(page)
   await expect(box(page)).toBeFocused()
-  await expect(box(page)).toHaveValue("")
+  await expect(box(page)).toHaveValue("@Voltaire ")
+  // It comes back once the name is no more.
   await box(page).press("Backspace")
-  await expect(addressed(page, "Voltaire")).toBeHidden()
+  await box(page).press("Backspace")
+  await expect(recipient(page, "Ferney")).toBeVisible()
+  await expect(list).toBeVisible()
+  await box(page).press("Escape")
+  await box(page).fill("")
+  await box(page).pressSequentially("Of @types/node")
+  await expect(recipient(page, "Ferney")).toBeVisible()
+  await box(page).fill("")
 
   // Written out, it names as well; and one may mean the sign itself.
   await box(page).pressSequentially("Lunch @")
@@ -179,25 +370,26 @@ test("only whoever is named with an @ answers", async ({ page }) => {
   await expect(list).toBeHidden()
   await box(page).fill("")
   await box(page).pressSequentially("@voltaire which garden?")
-  await expect(box(page)).toHaveValue("which garden?")
-  await expect(addressed(page, "Voltaire")).toBeVisible()
+  await noRow(page)
   await page.reload()
-  await expect(box(page)).toHaveValue("which garden?")
-  await expect(addressed(page, "Voltaire")).toBeVisible()
+  await expect(box(page)).toHaveValue("@voltaire which garden?")
+  await expect(addressed(page, "Voltaire")).toBeAttached()
+  await noRow(page)
 
   voltaire(say("My own."))
   ferney(say("Nobody asked me.", []))
   await box(page).press("Enter")
   await expect(said(page, "Voltaire").getByText("My own.")).toBeVisible()
   const mine = log(page).getByRole("article", { name: "Your message" }).last()
-  await expect(mine).toContainText("To Voltaire")
-  // What comes next is for everybody again.
-  await expect(page.getByRole("button", { name: "To everyone instead" })).toBeHidden()
+  await expect(mine).toContainText("@voltaire which garden?")
+  await expect(mine.getByText(/^To /)).toHaveCount(0)
+  // What comes next is for Ferney again.
+  await expect(recipient(page, "Ferney")).toBeVisible()
 
   // Ferney still has those words, and says them once somebody asks it.
   await expect(page.getByText("Nobody asked me.")).toHaveCount(0)
   voltaire(quiet)
-  await box(page).fill("And now both.")
+  await box(page).pressSequentially("@everyone And now both.")
   await box(page).press("Enter")
   await expect(said(page, "Ferney").getByText("Nobody asked me.")).toBeVisible()
   close()
@@ -218,6 +410,8 @@ test("agents are taken out and invited, and the topic changes", async ({ page, c
   await expect(log(other).getByText("You took Voltaire out")).toBeVisible()
   // Alone with one, there is nobody to choose from.
   await expect(other.getByRole("button", { name: "Say it to somebody" })).toHaveCount(0)
+  await noRow(other)
+  await expect(beside(other, "Ferney")).toHaveCount(0)
 
   voltaire(say("Back again."))
   await dialog.getByRole("button", { name: "Invite Voltaire" }).click()
@@ -258,6 +452,7 @@ test("a room is stopped, archived, and comes back with the next word", async ({ 
   await page.getByRole("main").getByRole("link", { name: "Sunday" }).click()
   await expect(page.getByText("Archived. It comes back")).toBeVisible()
   await expect(page.getByText("Too late.")).toHaveCount(0)
+  await expect(beside(page, "Ferney")).toHaveCount(0)
 
   await box(page).fill("Shall we walk, then?")
   await box(page).press("Enter")
@@ -290,12 +485,12 @@ test("one that is stuck is named, and does not hold up the others", async ({ pag
   await row(page, "Sunday").click()
   ferney({ status: 402, message: "Insufficient credits" })
   voltaire(say("I bring bread."))
-  await box(page).fill("What do we take along?")
+  await box(page).pressSequentially("@everyone What do we take along?")
   await box(page).press("Enter")
   await expect(said(page, "Voltaire").getByText("I bring bread.")).toBeVisible()
   const why = page.getByText("The quota at OpenRouter is used up.")
   await expect(why).toBeVisible()
-  await expect(page.locator("footer").getByText("Ferney")).toBeVisible()
+  await expect(page.locator("footer").getByRole("paragraph").getByText("Ferney")).toBeVisible()
   await expect(row(page, "Sunday").getByText("Stuck")).toBeVisible()
   // It is stuck there, and nowhere else.
   await expect(row(page, "Ferney").getByText("Stuck")).toHaveCount(0)
@@ -319,10 +514,25 @@ test("on a phone a room is opened, named in and left by touch", async ({ browser
   await expect(side(page)).toBeHidden()
   await page.getByRole("button", { name: "Say it to somebody" }).tap()
   await page.getByRole("option", { name: "Voltaire" }).tap()
-  await expect(addressed(page, "Voltaire")).toBeVisible()
-  await expect(box(page)).toHaveValue("")
-  await page.getByRole("button", { name: "To everyone instead" }).tap()
-  await expect(addressed(page, "Voltaire")).toBeHidden()
+  await expect(box(page)).toHaveValue("@Voltaire ")
+  await noRow(page)
+  await box(page).fill("")
+  await box(page).blur()
+  await recipient(page, "Ferney").tap()
+  await expect(recipient(page, "Voltaire")).toBeVisible()
+  await expect(box(page)).not.toBeFocused()
+  await recipient(page, "Voltaire").tap()
+  // The keyboard stays where it is up.
+  await box(page).tap()
+  await recipient(page, "Ferney").tap()
+  await expect(recipient(page, "Voltaire")).toBeVisible()
+  await expect(box(page)).toBeFocused()
+  await recipient(page, "Voltaire").tap()
+  await expect(recipient(page, "Ferney")).toBeVisible()
+  const before = await log(page).getByText("You nudged Voltaire").count()
+  await beside(page, "Voltaire").tap()
+  await beside(page, "Voltaire").tap()
+  await expect(log(page).getByText("You nudged Voltaire")).toHaveCount(before + 1)
   await about(page).tap()
   await expect(page.getByRole("button", { name: "Remove Ferney" })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Archive", exact: true })).toBeInViewport()

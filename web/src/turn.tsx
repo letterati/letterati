@@ -54,6 +54,7 @@ export function Turn({
   turn,
   who,
   named = false,
+  face,
   revision,
   room,
   live,
@@ -64,6 +65,8 @@ export function Turn({
   who: Person
   /** Others speak there too, so that its name is written out. */
   named?: boolean
+  /** What lies over its portrait. */
+  face?: ReactNode
   /** How far the core has told of the room. */
   revision: bigint
   room: Room
@@ -121,7 +124,7 @@ export function Turn({
     </>
   )
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
+    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-1">
       {steps > 0 ? (
         <button
           type="button"
@@ -136,6 +139,7 @@ export function Turn({
       )}
       {open && <Did turn={turn} revision={revision} room={room} />}
       {trouble}
+      {face}
     </div>
   )
 }

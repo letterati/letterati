@@ -234,3 +234,37 @@ func TestAPrivateChatIsReadAndStopped(t *testing.T) {
 	}))
 	stopped(false, 1)
 }
+
+// There the user speaks to the agent and to nobody else, whatever a page says: there is
+// no recipient to choose, nobody to nudge, and the external person is told nothing.
+func TestAPrivateChatHasNoRecipient(t *testing.T) {
+	w := newWorld(t, "Ada")
+	c := w.writes("Ada", "mira", "Mira", "Hello.")
+	w.must(w.rooms.SetAccess(t.Context(), c.ID, rooms.Allowed))
+	for _, one := range []uuid.UUID{w.ids["Ada"], c.Person} {
+		if err := w.rooms.SpeakTo(t.Context(), c.ID, one); !errors.Is(err, rooms.ErrNobody) {
+			t.Errorf("speaks to %s: %v", one, err)
+		}
+		if err := w.rooms.Nudge(t.Context(), c.ID, uuid.New(), one, "UTC"); !errors.Is(err, rooms.ErrNobody) {
+			t.Errorf("nudges %s: %v", one, err)
+		}
+	}
+	for _, m := range []agents.Said{{Text: "Be kind."}, {Text: "@Mira?", To: []uuid.UUID{c.Person}}, {Text: "@everyone", All: true}} {
+		w.rest()
+		m.Conversation, m.ID, m.TZ = c.ID, uuid.New(), "UTC"
+		w.must(w.people.Say(t.Context(), m))
+		if n := w.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id JOIN members m ON m.id = d.member_id WHERE e.request_id = $1 AND d.wakes AND m.person_id = $2", rooms.UserRequest+m.ID.String(), w.ids["Ada"]); n != 1 {
+			t.Errorf("%q wakes Ada %d times", m.Text, n)
+		}
+		if n := w.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.request_id = $1", rooms.UserRequest+m.ID.String()); n != 1 {
+			t.Errorf("%q goes to %d", m.Text, n)
+		}
+	}
+	if n := w.count("SELECT count(*) FROM events WHERE conversation_id = $1 AND (payload ? 'to' OR payload ? 'all')", c.ID); n != 0 {
+		t.Errorf("%d name somebody", n)
+	}
+	w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error { return rooms.Settle(t.Context(), tx, w.ids["Ada"]) }))
+	if n := w.count("SELECT count(*) FROM conversations WHERE id = $1 AND recipient_id IS NOT NULL", c.ID); n != 0 {
+		t.Error("the user speaks to somebody there")
+	}
+}
