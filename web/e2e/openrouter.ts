@@ -5,11 +5,9 @@ import { json } from "node:stream/consumers"
 
 import { expect, type Page } from "@playwright/test"
 
-/** What the model does when it is asked: it calls tools, says what it found on
- * the web, or its host refuses. */
+/** What the model does when it is asked: it calls tools, or its host refuses. */
 export type Step =
   | { calls: [tool: string, args: object][]; after?: Promise<unknown> }
-  | { found: string; at: string; after?: Promise<unknown> }
   | { status: number; message: string }
 
 /** Speaks as much of OpenRouter's API as the core asks for. The model does
@@ -21,17 +19,12 @@ export async function openRouter(birds = ["swift-1", "swift-2"]) {
   const own = new Map<string, Step[]>()
   /** What the model was shown last, as it was sent. */
   let shown = ""
-  /** The efforts it was asked for, in turn. */
-  const efforts: (string | undefined)[] = []
   const server = createServer(async (req, res) => {
     if (req.url?.endsWith("/chat/completions")) {
-      const { model, messages, reasoning, reasoning_effort } = (await json(req)) as {
+      const { model, messages } = (await json(req)) as {
         model: string
         messages: unknown
-        reasoning?: { effort: string }
-        reasoning_effort?: string
       }
-      efforts.push(reasoning?.effort ?? reasoning_effort)
       shown = JSON.stringify(messages)
       return void answer(res, (own.get(model) ?? steps).shift())
     }
@@ -51,7 +44,6 @@ export async function openRouter(birds = ["swift-1", "swift-2"]) {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     shown: () => shown,
-    efforts,
     will: (...next: Step[]) => void steps.push(...next),
     willAs: (model: string, ...next: Step[]) =>
       void own.set(model, [...(own.get(model) ?? []), ...next]),
@@ -69,13 +61,6 @@ async function answer(res: ServerResponse, step: Step = { calls: [] }) {
     return
   }
   await step.after
-  if ("found" in step) {
-    const annotations = [{ type: "url_citation", url_citation: { url: step.at, title: "A page" } }]
-    const delta = { content: step.found, annotations }
-    res.writeHead(200, { "content-type": "text/event-stream" })
-    res.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: "stop" }] })}\n\n`)
-    return
-  }
   const tool_calls = step.calls.map(([name, args], index) => ({
     index,
     id: `call_${index}`,

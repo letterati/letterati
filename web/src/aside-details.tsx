@@ -6,7 +6,7 @@ import { cn } from "cn"
 import { Archive, ChevronDown, Folder, Plus } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 
-import { useArchive } from "@/archive"
+import { PutBack, useArchive } from "@/archive"
 import { useCodingOpening } from "@/coding-opening"
 import { Place, usePlace } from "@/coding-place"
 import { Asking, ModelChoice } from "@/coding-settings"
@@ -62,7 +62,7 @@ export function Details({
       <Where room={room} agents={agents} />
       {/* Without its Space it works no more, and there is nothing to choose. */}
       {codingAgent?.spaceId && <Works room={room.id} coding={codingAgent} shown={shown} />}
-      {!archived && <PutAway room={room} />}
+      {archived ? <PutBack room={room.id} className={tall} /> : <PutAway room={room} />}
     </div>
   )
 }

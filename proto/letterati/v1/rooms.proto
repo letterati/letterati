@@ -41,7 +41,7 @@ service RoomService {
   // nothing.
   rpc Stop(StopRequest) returns (StopResponse);
   // Archive stops a room and takes it off the list, until the user says
-  // something there again.
+  // something there again or Unarchive puts it back.
   rpc Archive(ArchiveRequest) returns (ArchiveResponse);
   // ListArchived returns the rooms that SystemService.Watch does not tell of.
   rpc ListArchived(ListArchivedRequest) returns (ListArchivedResponse);
@@ -54,6 +54,9 @@ service RoomService {
   // SetPinned keeps a room at the top of the list, or does so no longer. It fails
   // with FailedPrecondition in an archived room; archiving one takes it from there.
   rpc SetPinned(SetPinnedRequest) returns (SetPinnedResponse);
+  // Unarchive puts an archived room back on the list. It wakes nobody, and what
+  // archiving has stopped does not go on. One that is not archived stays as it is.
+  rpc Unarchive(UnarchiveRequest) returns (UnarchiveResponse);
 }
 
 message Room {
@@ -94,6 +97,8 @@ message Room {
   // The event of what was said last, to mark all of it as read with; 0 when nothing
   // was said.
   int64 last_message = 15;
+  // Since when it is archived; not set when it is not.
+  google.protobuf.Timestamp archived_at = 16;
 }
 
 message RoomPlace {
@@ -211,6 +216,12 @@ message SetPinnedRequest {
 }
 
 message SetPinnedResponse {}
+
+message UnarchiveRequest {
+  string room_id = 1;
+}
+
+message UnarchiveResponse {}
 
 // UnderWay is what goes on in a room that ends for good when it is archived, by how
 // many there are of each. What an agent does there is not counted: it comes back to it

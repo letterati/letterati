@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
+import { ArchiveRestore } from "lucide-react"
 import { useState } from "react"
 
 import { personOf } from "@/lib/coding"
@@ -21,6 +22,49 @@ function ending({ codingAgent, underWay }: Room, terminals: number) {
     commands > 0 && m.archive_ends_commands({ count: commands }),
     terminals > 0 && m.archive_ends_terminals({ count: terminals }),
   ].filter((words) => words !== false)
+}
+
+/** Puts a room back on the list. */
+export async function unarchive(roomId: string) {
+  await api.unarchive({ roomId })
+  await refreshArchived()
+}
+
+const useUnarchive = (roomId: string) => useMutation({ mutationFn: () => unarchive(roomId) })
+
+/** That a room is archived, where one writes in it. */
+export function Shelved({ room }: { room: string }) {
+  const { mutate, isPending, error } = useUnarchive(room)
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {m.room_is_archived()}
+      <Button
+        variant="outline"
+        size="xs"
+        className="max-md:h-11 pointer-coarse:h-11"
+        disabled={isPending}
+        onClick={() => mutate()}
+      >
+        <ArchiveRestore />
+        {m.room_unarchive()}
+      </Button>
+      {error && <span className="text-stuck">{m.models_failed()}</span>}
+    </span>
+  )
+}
+
+/** The same beside the room. */
+export function PutBack({ room, className }: { room: string; className: string }) {
+  const { mutate, isPending, error } = useUnarchive(room)
+  return (
+    <div className="grid justify-items-start gap-1.5 px-4 py-4">
+      <Button variant="outline" className={className} disabled={isPending} onClick={() => mutate()}>
+        <ArchiveRestore />
+        {m.room_unarchive()}
+      </Button>
+      {error && <Why reason={{ text: m.models_failed() }} />}
+    </div>
+  )
 }
 
 /** Archives a room: at once, since it can be brought back, or where that ends something
