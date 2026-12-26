@@ -70,7 +70,7 @@ func TestAContextKeepsTheListItBeganWith(t *testing.T) {
 	}
 
 	// Other instructions begin another context.
-	if err := w.agents.SetLanguage(t.Context(), "zh-Hans"); err != nil {
+	if err := w.agents.SetLanguage(t.Context(), w.agent().ID, "zh-Hans"); err != nil {
 		t.Fatal(err)
 	}
 	w.message("And another.")

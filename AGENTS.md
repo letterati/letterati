@@ -66,15 +66,15 @@ mise run ci         # everything, before asking for a merge
 
 `generate-check` compares generated code with git, so stage or commit what you generated before `mise run ci`.
 
-While working, run the tests of what you change. A pull request runs the checks, the Go tests and the browser tests up to the chat; the images and the deployment only when it touches them. Everything runs on `main` and before a release.
+While working, run the tests of what you change and leave the others to the CI. A pull request runs the checks, the Go tests without the race detector and the browser tests up to the chat; the images and the deployment only when it touches them. Everything runs on `main` and before a release.
 
-A browser test takes seconds and waits for all before it. Write one for the way through a feature, and test its cases and faults in Go or Vitest.
+A test has to be worth writing, running and changing. Write one for what, once broken, loses something or does it twice, lets somebody reach what is not theirs, spends money or fails in silence, and for the formats of others' protocols. Do not write one for wording, layout or phones, for what another test finds already, or for a killed core where nothing is delivered in a new way. A feature has at most one browser test, for the way through it.
 
 ## Go
 
 - Time comes from `clock.Clock`, never from `time.Now`; the linter checks. Network timeouts are the exception.
 - Tests run against a real Postgres, a real object storage, a real machine over SSH and the real Docker, and fail without them. `go test -short` skips them on purpose.
-- A migration that has been released is never edited: add the next number. Until the first release the baseline may change.
+- A migration that has been released is never edited: add the next number. Until the first release the baseline may change. It only goes up: nothing takes a database back, so write no `Down`.
 - Secrets that belong to the product are entered in the Web UI and sealed by `internal/vault`. Never log one, print one or put one in the config.
 - Every call but `Login` needs a session: `internal/rpcapi/guard.go` stands before all services. Return a `*connect.Error` for what the page can act on; any other error is logged and only its id is sent.
 - A file goes through as a stream and is never held in memory as a whole, and none is moved within a transaction. An agent gets one through `files.Store.For`, which knows whether it is in a conversation the file was sent in. Its name and what is in it are never logged.
@@ -115,6 +115,7 @@ A browser test takes seconds and waits for all before it. Write one for the way 
 - What somebody sent is served at `/files/`, and nothing of it but a few kinds of pictures is ever shown there as what it is (`internal/rpcapi/files.go`): a page among it would otherwise run as one of Letterati's.
 - A web page that a coding agent made runs only when the user asks for it, and only in `/run` (`internal/server/run.go`): a document without an origin that is given the page by a message. Put nothing of a stranger's into a frame in any other way.
 - Whether the user is at a page is told by `web/src/lib/presence.ts` alone, and only what they do with their hands counts. A page that does something by itself must not pass for them: what agents say would no longer reach the messaging platform.
+- Code gets its colours in a worker (`web/src/lib/highlight.worker.ts`), since to begin with a language takes up to half a second. A new language is one line in `web/src/lib/highlight.ts`. The worker has a policy of its own, from the header of its file: it may load scripts of the core and reach nothing else.
 - The core serves the pages under a strict policy (`internal/server`): no inline scripts, nothing from other origins. `mise run dev` does not apply it; the browser tests do.
 - The design system is source in `web/packages`, and a change to it shows in the dev server at once. The fonts are files, not source: Latin in `web/vendor`, Simplified Chinese in `web/packages/fonts-sc`, 13 MB that every new version adds to the history again.
 - New dependencies wait two weeks after their release (`minimumReleaseAge`).

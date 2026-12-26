@@ -10,6 +10,9 @@ export interface Row {
   at: number
 }
 
+/** As many lines are put on the page at once, and as many get their colours at once. */
+export const most = 150
+
 /** More of one line than this nobody reads, and it holds up the page. */
 const longest = 4000
 

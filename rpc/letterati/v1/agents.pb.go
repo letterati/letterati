@@ -61,7 +61,9 @@ type Agent struct {
 	Outside *ModelList `protobuf:"bytes,21,opt,name=outside,proto3" json:"outside,omitempty"`
 	// What the user can call it by in mentions and in the address of its page; empty
 	// when they have set none.
-	Handle        string `protobuf:"bytes,22,opt,name=handle,proto3" json:"handle,omitempty"`
+	Handle string `protobuf:"bytes,22,opt,name=handle,proto3" json:"handle,omitempty"`
+	// What its instructions are in: "en" or "zh-Hans". It may speak any other.
+	Language      string `protobuf:"bytes,23,opt,name=language,proto3" json:"language,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -225,6 +227,13 @@ func (x *Agent) GetOutside() *ModelList {
 func (x *Agent) GetHandle() string {
 	if x != nil {
 		return x.Handle
+	}
+	return ""
+}
+
+func (x *Agent) GetLanguage() string {
+	if x != nil {
+		return x.Language
 	}
 	return ""
 }
@@ -1147,8 +1156,10 @@ func (x *ListVersionsResponse) GetVersions() []*AgentVersion {
 }
 
 type SetLanguageRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Language      string                 `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "en" or "zh-Hans".
+	Language      string `protobuf:"bytes,1,opt,name=language,proto3" json:"language,omitempty"`
+	AgentId       string `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1186,6 +1197,13 @@ func (*SetLanguageRequest) Descriptor() ([]byte, []int) {
 func (x *SetLanguageRequest) GetLanguage() string {
 	if x != nil {
 		return x.Language
+	}
+	return ""
+}
+
+func (x *SetLanguageRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
 	}
 	return ""
 }
@@ -1302,7 +1320,7 @@ var File_letterati_v1_agents_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\xfc\x05\n" +
+	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"\x98\x06\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -1325,7 +1343,8 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x04chat\x18\x13 \x01(\v2\x17.letterati.v1.ModelListR\x04chat\x12/\n" +
 	"\x06search\x18\x14 \x01(\v2\x17.letterati.v1.ModelListR\x06search\x121\n" +
 	"\aoutside\x18\x15 \x01(\v2\x17.letterati.v1.ModelListR\aoutside\x12\x16\n" +
-	"\x06handle\x18\x16 \x01(\tR\x06handleB\x06\n" +
+	"\x06handle\x18\x16 \x01(\tR\x06handle\x12\x1a\n" +
+	"\blanguage\x18\x17 \x01(\tR\blanguageB\x06\n" +
 	"\x04_hueJ\x04\b\t\x10\n" +
 	"J\x04\b\x11\x10\x12J\x04\b\x12\x10\x13R\x05modelR\abackupsR\bstand_in\"\xb4\x01\n" +
 	"\fAgentVersion\x12\x18\n" +
@@ -1378,9 +1397,10 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x13ListVersionsRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"N\n" +
 	"\x14ListVersionsResponse\x126\n" +
-	"\bversions\x18\x01 \x03(\v2\x1a.letterati.v1.AgentVersionR\bversions\"0\n" +
+	"\bversions\x18\x01 \x03(\v2\x1a.letterati.v1.AgentVersionR\bversions\"K\n" +
 	"\x12SetLanguageRequest\x12\x1a\n" +
-	"\blanguage\x18\x01 \x01(\tR\blanguage\"\x15\n" +
+	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x19\n" +
+	"\bagent_id\x18\x02 \x01(\tR\aagentId\"\x15\n" +
 	"\x13SetLanguageResponse\"\x11\n" +
 	"\x0fTryAgainRequest\"\x12\n" +
 	"\x10TryAgainResponse2\xa0\x06\n" +

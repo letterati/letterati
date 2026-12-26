@@ -103,7 +103,10 @@ type AgentServiceClient interface {
 	// Meet has the user meet an agent again that they have parted from. It wakes, and
 	// begins from now.
 	Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error)
-	// SetLanguage makes the agents' instructions follow the page's language.
+	// SetLanguage sets the language of an agent's instructions. It counts from the
+	// agent's next wake. The language of the page is another matter. It fails with
+	// InvalidArgument for a language there are no instructions in, and with
+	// FailedPrecondition when there is no such agent.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
 	// later on their own, and do so at once when a model is connected or
@@ -293,7 +296,10 @@ type AgentServiceHandler interface {
 	// Meet has the user meet an agent again that they have parted from. It wakes, and
 	// begins from now.
 	Meet(context.Context, *connect.Request[v1.MeetRequest]) (*connect.Response[v1.MeetResponse], error)
-	// SetLanguage makes the agents' instructions follow the page's language.
+	// SetLanguage sets the language of an agent's instructions. It counts from the
+	// agent's next wake. The language of the page is another matter. It fails with
+	// InvalidArgument for a language there are no instructions in, and with
+	// FailedPrecondition when there is no such agent.
 	SetLanguage(context.Context, *connect.Request[v1.SetLanguageRequest]) (*connect.Response[v1.SetLanguageResponse], error)
 	// TryAgain wakes the agents that have a problem now. They would try again
 	// later on their own, and do so at once when a model is connected or

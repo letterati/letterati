@@ -263,6 +263,20 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	if code := set(uuid.NewString(), own); code != connect.CodeInvalidArgument {
 		t.Errorf("a model for nobody: %v", code)
 	}
+	speak := func(id, language string) connect.Code {
+		_, err := people.SetLanguage(ctx, connect.NewRequest(&letterativ1.SetLanguageRequest{AgentId: id, Language: language}))
+		if err == nil {
+			return 0
+		}
+		return connect.CodeOf(err)
+	}
+	if code := speak(first, "zh-Hans"); code != 0 {
+		t.Fatal(code)
+	}
+	see("a language of its own", func(a, b *letterativ1.Agent) bool { return a.GetLanguage() == "zh-Hans" && b.GetLanguage() == "en" })
+	if a, b, c := speak(first, "xx"), speak("", "en"), speak(uuid.NewString(), "en"); a != connect.CodeInvalidArgument || b != connect.CodeInvalidArgument || c != connect.CodeFailedPrecondition {
+		t.Errorf("an unknown language %v, all agents %v, nobody %v", a, b, c)
+	}
 	if code := set(first, &letterativ1.ChosenModel{Provider: "gemini", Model: "m"}); code != connect.CodeFailedPrecondition {
 		t.Errorf("a model that is not connected: %v", code)
 	}

@@ -280,6 +280,3 @@ SELECT m.id AS member_id, (c.archived_at IS NOT NULL)::boolean AS archived
 FROM members m JOIN conversations c ON c.id = m.conversation_id
 WHERE m.conversation_id = @conversation_id AND m.person_id = @person_id::uuid AND m.left_at IS NULL;
 
--- name: AnyLanguage :one
--- The one that agents read, for whoever is none of them; all have the same.
-SELECT COALESCE((SELECT language FROM agents LIMIT 1), 'en')::text;

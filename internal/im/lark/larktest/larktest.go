@@ -621,6 +621,10 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 		}
 		return
 	}
+	if brand == Lark && strings.HasPrefix(path, "/open-apis/application/v7/") {
+		http.Error(w, "404 page not found", http.StatusNotFound) // there is no such thing yet
+		return
+	}
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	var a *App
 	for _, one := range s.apps {
@@ -639,7 +643,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 			no(403, 210021, "The specified application is not created via developer platform, can not modify by this API")
 		case a.reviews && a.draft != "":
 			no(400, 210010, "Unable to update configurations, as the app is currently under review.")
-		case len(base.All) != 1 || base.All[0].Name == "" || base.All[0].Key != map[string]string{Feishu: "zh_cn", Lark: "en_us"}[brand]:
+		case len(base.All) != 1 || base.All[0].Name == "" || base.All[0].Key != "zh_cn":
 			no(400, 210011, "Param is invalid")
 		default:
 			a.draft = base.All[0].Name

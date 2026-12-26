@@ -45,6 +45,10 @@ export const setOwnModels = (agentId: string, use: Use, list?: Target[]) =>
 /** Makes an agent somebody else, from a version of it on, or gives it a handle. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))
 
+/** Sets the language of an agent's instructions. */
+export const setLanguage = (agentId: string, language: string) =>
+  known(() => api.setLanguage({ agentId, language }))
+
 /** Pauses an agent, and has it go on. */
 export const pause = (agentId: string) => known(() => api.pause({ agentId }))
 export const resume = (agentId: string) => known(() => api.resume({ agentId }))

@@ -26,7 +26,7 @@ type agentService struct{ Options }
 func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1.Agent {
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
-		UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
+		Language: a.Language, UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
 		Unread: int32(a.Unread), //nolint:gosec // counted in 32 bits
 	}
 	if list, is := own[models.Chat]; is {
@@ -183,7 +183,11 @@ func target(m *letterativ1.ChosenModel) *llm.Target {
 }
 
 func (s *agentService) SetLanguage(ctx context.Context, req *connect.Request[letterativ1.SetLanguageRequest]) (*connect.Response[letterativ1.SetLanguageResponse], error) {
-	if err := s.Agents.SetLanguage(ctx, req.Msg.GetLanguage()); err != nil {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.SetLanguage(ctx, id, req.Msg.GetLanguage()); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SetLanguageResponse{}), nil

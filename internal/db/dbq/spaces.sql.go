@@ -75,18 +75,6 @@ func (q *Queries) AgentsIn(ctx context.Context, spaceID uuid.UUID) ([]AgentsInRo
 	return items, nil
 }
 
-const anyLanguage = `-- name: AnyLanguage :one
-SELECT COALESCE((SELECT language FROM agents LIMIT 1), 'en')::text
-`
-
-// The one that agents read, for whoever is none of them; all have the same.
-func (q *Queries) AnyLanguage(ctx context.Context) (string, error) {
-	row := q.db.QueryRow(ctx, anyLanguage)
-	var column_1 string
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const clearMain = `-- name: ClearMain :exec
 UPDATE space_grants SET main = false WHERE agent_id = $1 AND main
 `

@@ -684,11 +684,16 @@ func (q *Queries) SetHue(ctx context.Context, arg SetHueParams) error {
 }
 
 const setLanguage = `-- name: SetLanguage :execrows
-UPDATE agents SET language = $1 WHERE language <> $1
+UPDATE agents SET language = $1 WHERE person_id = $2
 `
 
-func (q *Queries) SetLanguage(ctx context.Context, language string) (int64, error) {
-	result, err := q.db.Exec(ctx, setLanguage, language)
+type SetLanguageParams struct {
+	Language string
+	PersonID uuid.UUID
+}
+
+func (q *Queries) SetLanguage(ctx context.Context, arg SetLanguageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setLanguage, arg.Language, arg.PersonID)
 	if err != nil {
 		return 0, err
 	}
