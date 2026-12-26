@@ -1,11 +1,11 @@
 import { cn } from "cn"
 import { type KeyboardEvent, memo, useEffect, useMemo, useRef, useState } from "react"
 
-import type { Row } from "@/lib/diff"
+import { Coloured, useColours } from "@/coloured"
+import { most, type Row } from "@/lib/diff"
+import type { Piece } from "@/lib/shiki"
 import { m } from "@/paraglide/messages"
 
-/** As many lines are put on the page at once. */
-const most = 150
 /** The height of a line that takes one, for those that are not there yet. */
 const high = 20
 
@@ -21,12 +21,22 @@ function keys(event: KeyboardEvent<HTMLElement>) {
 /** The lines of a file or of a diff, with their numbers. A number quotes its line.
  * What is far from the screen is put there once one comes near it, or a file of some
  * thousand lines would hold up the page. */
-export const Rows = memo(function Rows({ rows, quote }: { rows: Row[]; quote?(row: Row): void }) {
+export const Rows = memo(function Rows({
+  rows,
+  path,
+  quote,
+}: {
+  rows: Row[]
+  /** The file they are of, whose name says in which language it is. */
+  path: string
+  quote?(row: Row): void
+}) {
   const parts = useMemo(() => {
     const all: Row[][] = []
     for (let i = 0; i < rows.length; i += most) all.push(rows.slice(i, i + most))
     return all
   }, [rows])
+  const colours = useColours(rows, path)
   const digits = String(rows.reduce((n, r) => Math.max(n, r.at), 0)).length
   const signs = rows.some((r) => r.sign !== " ")
 
@@ -38,8 +48,15 @@ export const Rows = memo(function Rows({ rows, quote }: { rows: Row[]; quote?(ro
       onKeyDown={keys}
     >
       {parts.map((part, i) => (
-        // oxlint-disable-next-line react/no-array-index-key -- a part is known by its place
-        <Part key={i} rows={part} first={i === 0} signs={signs} quote={quote} />
+        <Part
+          // oxlint-disable-next-line react/no-array-index-key -- a part is known by its place
+          key={i}
+          rows={part}
+          colours={colours[i]}
+          first={i === 0}
+          signs={signs}
+          quote={quote}
+        />
       ))}
     </div>
   )
@@ -50,13 +67,16 @@ const looks: Partial<Record<Row["sign"], { row: string; sign: string }>> = {
   "-": { row: "bg-removed/10", sign: "text-removed" },
 }
 
-function Part({
+/** Drawn anew only with colours of its own, not with those of every other part. */
+const Part = memo(function Part({
   rows,
+  colours,
   first,
   signs,
   quote,
 }: {
   rows: Row[]
+  colours?: Piece[][]
   first: boolean
   signs: boolean
   quote?(row: Row): void
@@ -114,8 +134,10 @@ function Part({
             {sign === "-" ? "−" : sign}
           </span>
         )}
-        <span className="wrap-anywhere whitespace-pre-wrap">{text || "\n"}</span>
+        <span className="wrap-anywhere whitespace-pre-wrap">
+          <Coloured pieces={colours?.[i]}>{text || "\n"}</Coloured>
+        </span>
       </div>
     )
   })
-}
+})

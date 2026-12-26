@@ -63,6 +63,27 @@ describe.each(themes)("contrast, %s", (th) => {
   )
 })
 
+describe.each(themes)("code in a diff, %s", (th) => {
+  const mixed = (over: Name, on: Name) =>
+    "#" +
+    [1, 3, 5]
+      .map((i) => {
+        const [a, b] = [over, on].map((n) => parseInt(tokens.color[n][th].slice(i, i + 2), 16))
+        return Math.round(a! * 0.1 + b! * 0.9)
+          .toString(16)
+          .padStart(2, "0")
+      })
+      .join("")
+  const inks: Name[] = ["ink", "ink-soft", "code-keyword", "code-value"]
+  it.each(inks.flatMap((f) => (["paper", "wash"] as const).map((b) => [f, b] as const)))(
+    "%s can be read on %s where lines were added or removed",
+    (f, b) => {
+      for (const sign of ["added", "removed"] as const)
+        expect(ratio(tokens.color[f][th], mixed(sign, b)), sign).toBeGreaterThanOrEqual(4.5)
+    },
+  )
+})
+
 describe("states", () => {
   const source = JSON.parse(readFileSync(new URL("../tokens.json", import.meta.url), "utf8")).color
     .tokens as { name: string; value: Record<string, string> }[]

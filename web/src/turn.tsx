@@ -429,7 +429,7 @@ function Whole({ step: brief, room, all }: { step: CodingStep; room: Room; all?:
       return (
         <>
           {detail && <Block code={detail} />}
-          {step.input && <Block title={m.step_input()} code={pretty(step.input)} />}
+          {step.input && <Block title={m.step_input()} code={pretty(step.input)} language="json" />}
           {(output || kind === Kind.TOOL) && printed(m.space_log_output())}
           {!detail && !step.input && !output && kind !== Kind.TOOL && <Block code={name} />}
         </>
@@ -446,7 +446,7 @@ const Titled = ({ title, children }: { title: string; children: ReactNode }) => 
 
 /** A command, and where it runs if that is not where the room is at work. */
 const Run = ({ command, directory, room }: { command: string; directory: string; room: Room }) => (
-  <Block code={command}>
+  <Block code={command} language="sh">
     {directory && directory !== room.directory && m.ask_in({ directory: plain(directory) })}
   </Block>
 )
@@ -477,7 +477,11 @@ export const Files = ({ files, room }: { files: CodingFile[]; room: Room }) =>
           </span>
         </span>
       </summary>
-      {diff ? <Diff>{diff}</Diff> : <p className="ui text-muted-foreground">{m.file_no_diff()}</p>}
+      {diff ? (
+        <Diff path={path}>{diff}</Diff>
+      ) : (
+        <p className="ui text-muted-foreground">{m.file_no_diff()}</p>
+      )}
     </details>
   ))
 
@@ -519,7 +523,7 @@ export const Missing = ({ request: { cut } }: { request: CodingRequest }) =>
 export const Besides = ({ request: { kind, input } }: { request: CodingRequest }) =>
   input &&
   (kind === Kind.COMMAND || kind === Kind.EDIT) && (
-    <Block title={m.ask_also()} code={pretty(input)} />
+    <Block title={m.ask_also()} code={pretty(input)} language="json" />
   )
 
 /** What it asks for, and what it and the user said about it. */
@@ -532,7 +536,7 @@ export const Wanted = ({ request, room }: { request: CodingRequest; room: Room }
       ) : kind === Kind.EDIT ? (
         <Files files={files} room={room} />
       ) : (
-        <Block code={input ? pretty(input) : name} />
+        <Block code={input ? pretty(input) : name} language={input && "json"} />
       )}
       {why && <p className="ui wrap-anywhere">{m.ask_why({ why: plain(why) })}</p>}
       {reason && <p className="ui wrap-anywhere">{m.reason_yours({ reason })}</p>}

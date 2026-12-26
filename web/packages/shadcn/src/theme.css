@@ -76,6 +76,10 @@
   --color-done: var(--lt-done);
   --color-added: var(--lt-added);
 
+  /* Only for what @letterati/shadcn/shiki gives them to. */
+  --color-code-keyword: var(--lt-code-keyword);
+  --color-code-value: var(--lt-code-value);
+
   /* shadcn fills night inputs and idle switches with bg-input; our --input is a strong edge, so the fill is its own colour */
   --background-color-input: var(--lt-wash-deep);
 

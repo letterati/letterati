@@ -58,6 +58,8 @@ export default defineConfig({
     // The core's policy allows fonts from itself only, not inside the CSS.
     assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
   },
+  // One that loads each language by itself is made of several files.
+  worker: { format: "es" },
   server: {
     // Where localhost resolves to ::1 first, Vite would listen there only,
     // and a port forwarded over IPv4 would find nothing.

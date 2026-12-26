@@ -714,6 +714,7 @@
   "ask_also": "Approving allows this too:",
   "ask_why": "Its reason: {why}",
   "ask_scope": "For all of this room, that allows from now on: {scope}",
+  "ask_scope_same": "For all of this room, that allows this very command from now on.",
   "ask_approve": "Approve",
   "ask_approve_room": "Approve in this room",
   "ask_refuse": "Refuse",

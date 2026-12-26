@@ -400,7 +400,7 @@ func TestConnectors(t *testing.T) {
 	d.open("hold")
 	d.until("a turn", func() bool { return d.agent().Turn != nil })
 	first := <-with
-	if err := d.Manager.SetConnectors(t.Context(), d.ID, "claude", driver.ConnectorsOff); err != nil {
+	if err := d.SetConnectors(t.Context(), d.ID, "claude", driver.ConnectorsOff); err != nil {
 		t.Fatal(err)
 	}
 	d.say("on")

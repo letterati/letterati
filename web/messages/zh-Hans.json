@@ -705,6 +705,7 @@
   "ask_also": "批准后，以下操作也将被允许：",
   "ask_why": "它的理由：{why}",
   "ask_scope": "在此聊天室中始终批准，即从现在起允许：{scope}",
+  "ask_scope_same": "在此聊天室中始终批准，即从现在起允许这条命令。",
   "ask_approve": "批准",
   "ask_approve_room": "在此聊天室中始终批准",
   "ask_refuse": "拒绝",
