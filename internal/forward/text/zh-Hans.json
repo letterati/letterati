@@ -1,0 +1,19 @@
+{
+  "none": { "title": "链接不存在", "text": "该端口转发不存在，或已关闭。" },
+  "missing": { "title": "文件不存在", "text": "该地址没有对应的文件或目录。" },
+  "read_only": { "title": "仅可读取", "text": "该链接指向文件，仅可读取。" },
+  "foreign": { "title": "请求已拒绝", "text": "该请求来自其他地址的网页。该链接只能单独打开。" },
+  "signed_out": { "title": "未登录", "text": "请重新打开该链接，并登录 Letterati。" },
+  "ticket": { "title": "登录未完成", "text": "登录凭据已过期或已使用。请重新打开该链接。" },
+  "cut": { "title": "访问已结束", "text": "该端口转发已关闭或变更，或登录已失效。请重新打开该链接。" },
+  "away": { "title": "暂时无法打开", "text": "该网页当前无法打开，请稍后重试。" },
+  "starting": { "title": "机器正在启动", "text": "该机器因无人使用而停止。启动完成后，网页将自动打开。" },
+  "silent": { "title": "端口上没有服务", "text": "端口转发仍然有效，但 Space「{space}」的端口 {port} 上没有程序在监听。" },
+  "no_answer": { "title": "响应无效", "text": "Space「{space}」端口 {port} 上的程序未返回有效的 HTTP 响应。" },
+  "unreadable": { "title": "无法读取文件", "text": "Space「{space}」返回：{reason}" },
+  "disconnected": { "title": "Space 未连接", "text": "Space「{space}」当前未连接，无法打开该链接。" },
+  "failed": { "title": "发生错误", "text": "Letterati 未能处理该请求。详情见日志，错误编号：{id}。" },
+  "sign_in": { "title": "", "text": "登录 Letterati 查看原因" },
+  "empty": { "title": "", "text": "该目录为空。" },
+  "more": { "title": "", "text": "仅列出前 {count} 项。" }
+}

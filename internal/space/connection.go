@@ -117,6 +117,9 @@ func problem(kind ProblemKind, err error) error {
 type connection struct {
 	access access
 	client spacev1connect.DaemonServiceClient
+	// forwards takes requests that are not for the daemon itself. A WebSocket among
+	// them needs a stream of its own, and so each has one.
+	forwards *http.Transport
 	// doubt asks for a check now.
 	doubt chan struct{}
 }
@@ -126,7 +129,11 @@ func connectDaemon(a access) (*connection, func()) {
 	protocols.SetUnencryptedHTTP2(true)
 	t := &http.Transport{Protocols: protocols, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return a.dial(ctx) }}
 	client := spacev1connect.NewDaemonServiceClient(&http.Client{Transport: t}, "http://space", connect.WithReadMaxBytes(maxMessage))
-	return &connection{access: a, client: client, doubt: make(chan struct{}, 1)}, t.CloseIdleConnections
+	c := &connection{access: a, client: client, forwards: forwards(a), doubt: make(chan struct{}, 1)}
+	return c, func() {
+		t.CloseIdleConnections()
+		c.forwards.CloseIdleConnections()
+	}
 }
 
 // check has the connection looked at now, with all that is left to do there.

@@ -620,6 +620,12 @@ func Changed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, change string, c e
 	})
 }
 
+// Forwarded tells an agent what the user has done about its port forwards, as About
+// does.
+func Forwarded(ctx context.Context, tx pgx.Tx, agent uuid.UUID, request string, f events.Forward, now time.Time) error {
+	return note(ctx, tx, agent, events.New{RequestID: "forward:" + request, Kind: events.KindForward, Payload: f, At: now})
+}
+
 func note(ctx context.Context, tx pgx.Tx, agent uuid.UUID, n events.New) error {
 	member, err := dbq.New(tx).MainMember(ctx, agent)
 	if err != nil {
