@@ -13,7 +13,122 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/memory.proto.
  */
 export const file_letterati_v1_memory: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvbWVtb3J5LnByb3RvEgxsZXR0ZXJhdGkudjEiXQoGTWVtb3J5EgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoBRIMCgR0ZXh0GAMgASgJEiYKAmF0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCInChNMaXN0TWVtb3JpZXNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIocBChRMaXN0TWVtb3JpZXNSZXNwb25zZRIiCgRsaXN0GAEgASgLMhQubGV0dGVyYXRpLnYxLk1lbW9yeRInCglkb2N1bWVudHMYAiADKAsyFC5sZXR0ZXJhdGkudjEuTWVtb3J5EiIKBGdvbmUYAyADKAsyFC5sZXR0ZXJhdGkudjEuTWVtb3J5IjsKGUxpc3RNZW1vcnlWZXJzaW9uc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEbmFtZRgCIAEoCSJEChpMaXN0TWVtb3J5VmVyc2lvbnNSZXNwb25zZRImCgh2ZXJzaW9ucxgBIAMoCzIULmxldHRlcmF0aS52MS5NZW1vcnkyzwEKDU1lbW9yeVNlcnZpY2USVQoMTGlzdE1lbW9yaWVzEiEubGV0dGVyYXRpLnYxLkxpc3RNZW1vcmllc1JlcXVlc3QaIi5sZXR0ZXJhdGkudjEuTGlzdE1lbW9yaWVzUmVzcG9uc2USZwoSTGlzdE1lbW9yeVZlcnNpb25zEicubGV0dGVyYXRpLnYxLkxpc3RNZW1vcnlWZXJzaW9uc1JlcXVlc3QaKC5sZXR0ZXJhdGkudjEuTGlzdE1lbW9yeVZlcnNpb25zUmVzcG9uc2VCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC01lbW9yeVByb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvbWVtb3J5LnByb3RvEgxsZXR0ZXJhdGkudjEicAoFTm90ZXMSEQoJcGVyc29uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGaGFuZGxlGAMgASgJEhAKCHBsYXRmb3JtGAQgASgJEiQKBm1lbW9yeRgFIAEoCzIULmxldHRlcmF0aS52MS5NZW1vcnkiJAoQTGlzdE5vdGVzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSI3ChFMaXN0Tm90ZXNSZXNwb25zZRIiCgVub3RlcxgBIAMoCzITLmxldHRlcmF0aS52MS5Ob3RlcyI/ChhMaXN0Tm90ZXNWZXJzaW9uc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSEQoJcGVyc29uX2lkGAIgASgJIkMKGUxpc3ROb3Rlc1ZlcnNpb25zUmVzcG9uc2USJgoIdmVyc2lvbnMYASADKAsyFC5sZXR0ZXJhdGkudjEuTWVtb3J5Il0KBk1lbW9yeRIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUSDAoEdGV4dBgDIAEoCRImCgJhdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiJwoTTGlzdE1lbW9yaWVzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSKHAQoUTGlzdE1lbW9yaWVzUmVzcG9uc2USIgoEbGlzdBgBIAEoCzIULmxldHRlcmF0aS52MS5NZW1vcnkSJwoJZG9jdW1lbnRzGAIgAygLMhQubGV0dGVyYXRpLnYxLk1lbW9yeRIiCgRnb25lGAMgAygLMhQubGV0dGVyYXRpLnYxLk1lbW9yeSI7ChlMaXN0TWVtb3J5VmVyc2lvbnNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBG5hbWUYAiABKAkiRAoaTGlzdE1lbW9yeVZlcnNpb25zUmVzcG9uc2USJgoIdmVyc2lvbnMYASADKAsyFC5sZXR0ZXJhdGkudjEuTWVtb3J5MoMDCg1NZW1vcnlTZXJ2aWNlElUKDExpc3RNZW1vcmllcxIhLmxldHRlcmF0aS52MS5MaXN0TWVtb3JpZXNSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkxpc3RNZW1vcmllc1Jlc3BvbnNlEmcKEkxpc3RNZW1vcnlWZXJzaW9ucxInLmxldHRlcmF0aS52MS5MaXN0TWVtb3J5VmVyc2lvbnNSZXF1ZXN0GigubGV0dGVyYXRpLnYxLkxpc3RNZW1vcnlWZXJzaW9uc1Jlc3BvbnNlEkwKCUxpc3ROb3RlcxIeLmxldHRlcmF0aS52MS5MaXN0Tm90ZXNSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLkxpc3ROb3Rlc1Jlc3BvbnNlEmQKEUxpc3ROb3Rlc1ZlcnNpb25zEiYubGV0dGVyYXRpLnYxLkxpc3ROb3Rlc1ZlcnNpb25zUmVxdWVzdBonLmxldHRlcmF0aS52MS5MaXN0Tm90ZXNWZXJzaW9uc1Jlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtNZW1vcnlQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message letterati.v1.Notes
+ */
+export type Notes = Message<"letterati.v1.Notes"> & {
+  /**
+   * Whom they are about: the person, what they are called there, and the platform by
+   * its name.
+   *
+   * @generated from field: string person_id = 1;
+   */
+  personId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string handle = 3;
+   */
+  handle: string;
+
+  /**
+   * @generated from field: string platform = 4;
+   */
+  platform: string;
+
+  /**
+   * As it is now, with an empty text when that is nothing any more. It has no name.
+   *
+   * @generated from field: letterati.v1.Memory memory = 5;
+   */
+  memory?: Memory | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.Notes.
+ * Use `create(NotesSchema)` to create a new message.
+ */
+export const NotesSchema: GenMessage<Notes> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_memory, 0);
+
+/**
+ * @generated from message letterati.v1.ListNotesRequest
+ */
+export type ListNotesRequest = Message<"letterati.v1.ListNotesRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+};
+
+/**
+ * Describes the message letterati.v1.ListNotesRequest.
+ * Use `create(ListNotesRequestSchema)` to create a new message.
+ */
+export const ListNotesRequestSchema: GenMessage<ListNotesRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_memory, 1);
+
+/**
+ * @generated from message letterati.v1.ListNotesResponse
+ */
+export type ListNotesResponse = Message<"letterati.v1.ListNotesResponse"> & {
+  /**
+   * @generated from field: repeated letterati.v1.Notes notes = 1;
+   */
+  notes: Notes[];
+};
+
+/**
+ * Describes the message letterati.v1.ListNotesResponse.
+ * Use `create(ListNotesResponseSchema)` to create a new message.
+ */
+export const ListNotesResponseSchema: GenMessage<ListNotesResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_memory, 2);
+
+/**
+ * @generated from message letterati.v1.ListNotesVersionsRequest
+ */
+export type ListNotesVersionsRequest = Message<"letterati.v1.ListNotesVersionsRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: string person_id = 2;
+   */
+  personId: string;
+};
+
+/**
+ * Describes the message letterati.v1.ListNotesVersionsRequest.
+ * Use `create(ListNotesVersionsRequestSchema)` to create a new message.
+ */
+export const ListNotesVersionsRequestSchema: GenMessage<ListNotesVersionsRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_memory, 3);
+
+/**
+ * @generated from message letterati.v1.ListNotesVersionsResponse
+ */
+export type ListNotesVersionsResponse = Message<"letterati.v1.ListNotesVersionsResponse"> & {
+  /**
+   * @generated from field: repeated letterati.v1.Memory versions = 1;
+   */
+  versions: Memory[];
+};
+
+/**
+ * Describes the message letterati.v1.ListNotesVersionsResponse.
+ * Use `create(ListNotesVersionsResponseSchema)` to create a new message.
+ */
+export const ListNotesVersionsResponseSchema: GenMessage<ListNotesVersionsResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_memory, 4);
 
 /**
  * @generated from message letterati.v1.Memory
@@ -49,7 +164,7 @@ export type Memory = Message<"letterati.v1.Memory"> & {
  * Use `create(MemorySchema)` to create a new message.
  */
 export const MemorySchema: GenMessage<Memory> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 0);
+  messageDesc(file_letterati_v1_memory, 5);
 
 /**
  * @generated from message letterati.v1.ListMemoriesRequest
@@ -66,7 +181,7 @@ export type ListMemoriesRequest = Message<"letterati.v1.ListMemoriesRequest"> & 
  * Use `create(ListMemoriesRequestSchema)` to create a new message.
  */
 export const ListMemoriesRequestSchema: GenMessage<ListMemoriesRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 1);
+  messageDesc(file_letterati_v1_memory, 6);
 
 /**
  * @generated from message letterati.v1.ListMemoriesResponse
@@ -99,7 +214,7 @@ export type ListMemoriesResponse = Message<"letterati.v1.ListMemoriesResponse"> 
  * Use `create(ListMemoriesResponseSchema)` to create a new message.
  */
 export const ListMemoriesResponseSchema: GenMessage<ListMemoriesResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 2);
+  messageDesc(file_letterati_v1_memory, 7);
 
 /**
  * @generated from message letterati.v1.ListMemoryVersionsRequest
@@ -123,7 +238,7 @@ export type ListMemoryVersionsRequest = Message<"letterati.v1.ListMemoryVersions
  * Use `create(ListMemoryVersionsRequestSchema)` to create a new message.
  */
 export const ListMemoryVersionsRequestSchema: GenMessage<ListMemoryVersionsRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 3);
+  messageDesc(file_letterati_v1_memory, 8);
 
 /**
  * @generated from message letterati.v1.ListMemoryVersionsResponse
@@ -140,7 +255,7 @@ export type ListMemoryVersionsResponse = Message<"letterati.v1.ListMemoryVersion
  * Use `create(ListMemoryVersionsResponseSchema)` to create a new message.
  */
 export const ListMemoryVersionsResponseSchema: GenMessage<ListMemoryVersionsResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 4);
+  messageDesc(file_letterati_v1_memory, 9);
 
 /**
  * MemoryService shows what the agents keep for themselves. Only they change
@@ -169,6 +284,27 @@ export const MemoryService: GenService<{
     methodKind: "unary";
     input: typeof ListMemoryVersionsRequestSchema;
     output: typeof ListMemoryVersionsResponseSchema;
+  },
+  /**
+   * ListNotes returns what an agent keeps about each person it has a private chat with,
+   * what it changed last first. It is not among its documents.
+   *
+   * @generated from rpc letterati.v1.MemoryService.ListNotes
+   */
+  listNotes: {
+    methodKind: "unary";
+    input: typeof ListNotesRequestSchema;
+    output: typeof ListNotesResponseSchema;
+  },
+  /**
+   * ListNotesVersions returns all there were on one of them, the newest first.
+   *
+   * @generated from rpc letterati.v1.MemoryService.ListNotesVersions
+   */
+  listNotesVersions: {
+    methodKind: "unary";
+    input: typeof ListNotesVersionsRequestSchema;
+    output: typeof ListNotesVersionsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_letterati_v1_memory, 0);

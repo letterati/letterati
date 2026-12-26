@@ -72,7 +72,8 @@ func (m *Said) clean() error {
 
 // Say records what the user says, in a main conversation or in a room, and
 // delivers it. A room that was stopped or put away goes on with it, and one
-// that failed tries again.
+// that failed tries again. In a private chat it is a whisper to the agent, and
+// ErrNobody when the external person may not talk with it.
 func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if err := m.clean(); err != nil {
 		return err
@@ -80,6 +81,9 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	p, err := enter(ctx, tx, m.Conversation)
 	if err != nil {
 		return err
+	}
+	if p.shut {
+		return ErrNobody
 	}
 	request := UserRequest + m.ID.String()
 	if m.Via != nil {
@@ -99,21 +103,24 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 		sent[0].Voice = m.Voice
 	}
 	w := words{by: p.user(), byUser: true, at: now}
-	// Only one hears what is said in a main conversation.
-	for _, one := range m.To {
-		if member := p.of(one); member != uuid.Nil && member != w.by && !p.main && !slices.Contains(w.to, member) {
+	named := m.To
+	if p.main || p.private {
+		named = nil // only one hears what the user says there
+	}
+	for _, one := range named {
+		if member := p.of(one); member != uuid.Nil && member != w.by && !slices.Contains(w.to, member) {
 			w.to = append(w.to, member)
 		}
 	}
-	if len(m.To) == 0 {
+	if len(named) == 0 {
 		w.all = m.All
 		if one := p.recipient(); one != nil && !m.All {
 			w.to = []uuid.UUID{one.ID}
 		}
 	}
-	msg := events.Message{Text: m.Text, Files: sent, Via: m.Via}
+	msg := events.Message{Text: m.Text, Files: sent, Via: m.Via, Whisper: p.private}
 	// Whom it is for is a matter only where there are several.
-	if len(p.others()) > 1 || len(m.To) > 0 {
+	if len(p.others()) > 1 || len(named) > 0 {
 		msg.To, msg.All = w.to, w.all
 	}
 	n := events.New{
@@ -165,8 +172,18 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	return events.Resume(ctx, tx, p.ID, now)
 }
 
-// change does something about a room.
+// change does something about a room, which a private chat is not.
 func (s *Store) change(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
+	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+		if p.private {
+			return ErrNobody
+		}
+		return fn(tx, p, now)
+	})
+}
+
+// within does something about a room or a private chat.
+func (s *Store) within(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		p, err := enter(ctx, tx, room)
 		if err != nil {
@@ -465,14 +482,14 @@ func (s *Store) Rename(ctx context.Context, room uuid.UUID, topic string) error 
 // Stop ends whatever goes on in a room. Nobody wakes there until the user
 // says something again, and what they have not seen waits until then.
 func (s *Store) Stop(ctx context.Context, room uuid.UUID) error {
-	return s.change(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
+	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
 		if p.StoppedAt != nil {
 			return nil
 		}
 		if _, err := p.quiet(ctx, tx, now); err != nil {
 			return err
 		}
-		return p.announce(ctx, tx, events.KindStopped, events.Stopped{}, p.user(), uuid.Nil, now)
+		return p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: p.private}, p.user(), uuid.Nil, now)
 	})
 }
 

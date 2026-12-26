@@ -69,15 +69,18 @@ type Reminder struct {
 	State string
 	// Set is when it was set, and Ended when it was over.
 	Set, Ended time.Time
+	member     uuid.UUID
 	// Conversation is where it was set, and Room what that is called; empty for
-	// the agent's main conversation.
+	// the agent's main conversation. With Private it is a private chat, and Room who
+	// that is with.
 	Conversation uuid.UUID
 	Room         string
+	Private      bool
 }
 
 func from(r dbq.Reminder) Reminder {
 	out := Reminder{
-		Number: r.Number, Preset: r.Preset, Text: r.Text, Due: r.DueAt, Repeat: r.Repeat, Until: date(r.Until), Zone: r.TimeZone, State: r.State, Set: r.SetAt,
+		Number: r.Number, Preset: r.Preset, Text: r.Text, Due: r.DueAt, Repeat: r.Repeat, Until: date(r.Until), Zone: r.TimeZone, State: r.State, Set: r.SetAt, member: r.MemberID,
 	}
 	if r.EndedAt != nil {
 		out.Ended = *r.EndedAt
@@ -95,11 +98,16 @@ func date(t *time.Time) string {
 // List returns an agent's reminders: those that are pending, the next one
 // first, or the last of those that are over, the latest first.
 func List(ctx context.Context, q dbq.DBTX, agent uuid.UUID, over bool) ([]Reminder, error) {
+	return list(ctx, q, agent, nil, over)
+}
+
+// list has only those with a member that the agent set as that one.
+func list(ctx context.Context, q dbq.DBTX, agent uuid.UUID, member *uuid.UUID, over bool) ([]Reminder, error) {
 	most := MaxPending + 1 // with the one from the core for an agent that had as many
 	if over {
 		most = maxOver
 	}
-	rows, err := dbq.New(q).ListReminders(ctx, dbq.ListRemindersParams{AgentID: agent, Over: over, Most: int32(most)}) //nolint:gosec // one of two
+	rows, err := dbq.New(q).ListReminders(ctx, dbq.ListRemindersParams{AgentID: agent, MemberID: member, Over: over, Most: int32(most)}) //nolint:gosec // one of two
 	if err != nil {
 		return nil, fmt.Errorf("list the reminders of agent %s: %w", agent, err)
 	}
@@ -108,7 +116,7 @@ func List(ctx context.Context, q dbq.DBTX, agent uuid.UUID, over bool) ([]Remind
 		out[i] = from(r.Reminder)
 		out[i].Conversation = r.ConversationID
 		if !r.Main {
-			out[i].Room = r.Topic
+			out[i].Room, out[i].Private = r.Topic, r.Private
 		}
 	}
 	return out, nil
@@ -144,6 +152,9 @@ type Call struct {
 	Now           time.Time
 	// Zone is the one the user is in, as far as anybody knows.
 	Zone string
+	// Here says that the call knows of nothing but what the agent set as this member,
+	// as it is in a private chat.
+	Here bool
 }
 
 // New is a reminder to set, as the agent wrote it.
@@ -216,6 +227,9 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 	if res.Others = len(pending); res.Others >= MaxPending {
 		return no("reminder_full", "")
 	}
+	if c.Here {
+		res.Others = len(slices.DeleteFunc(pending, func(r Reminder) bool { return r.member != c.Member }))
+	}
 	number, err := dbq.New(tx).AddReminder(ctx, p)
 	if err != nil {
 		return Result{}, fmt.Errorf("set a reminder: %w", err)
@@ -227,7 +241,11 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 
 // List tells what is pending.
 func (c Call) List(ctx context.Context, tx pgx.Tx) (Result, error) {
-	all, err := List(ctx, tx, c.Agent, false)
+	var member *uuid.UUID
+	if c.Here {
+		member = &c.Member
+	}
+	all, err := list(ctx, tx, c.Agent, member, false)
 	if err != nil {
 		return Result{}, err
 	}
@@ -248,7 +266,7 @@ func (c Call) List(ctx context.Context, tx pgx.Tx) (Result, error) {
 func (c Call) Cancel(ctx context.Context, tx pgx.Tx, number int32) (Result, error) {
 	r, err := dbq.New(tx).HoldReminder(ctx, dbq.HoldReminderParams{AgentID: c.Agent, Number: number})
 	res := Result{Refused: true, One: Reminder{Number: number}}
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && c.Here && r.MemberID != c.Member {
 		res.Say = "reminder_unknown"
 		return res, nil
 	}

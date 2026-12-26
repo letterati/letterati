@@ -31,7 +31,8 @@ type house struct {
 
 	mu sync.Mutex
 	// minds are what each does about what it hears last, by a part of that
-	// and, before it, whether it is in a room: "room: Which colour?".
+	// and, before it, where that is, at home, in a room or in a private chat:
+	// "room: Which colour?".
 	minds map[string]map[string][]llm.ToolCall
 	// asked are the requests each made.
 	requests map[string][]llm.Request
@@ -87,12 +88,14 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 	place := "home: "
 	if inRoom(req) {
 		place = "room: "
+	} else if inPrivate(req) {
+		place = "chat: "
 	}
 	var plan []llm.ToolCall
 	done := map[string]bool{}
 	for _, m := range req.Messages[:req.History] {
-		if m.Result != nil && (!m.Result.IsError || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "the arguments are not") || strings.Contains(m.Result.Text, "Do not just run it again") ||
-			(m.Result.Name == "open_room" || m.Result.Name == "invite" || m.Result.Name == "room_history" || m.Result.Name == "view_picture" || m.Result.Name == "change_self") && !strings.Contains(m.Result.Text, "Not run")) {
+		if m.Result != nil && (!m.Result.IsError || inPrivate(req) && !strings.Contains(m.Result.Text, "Not run") || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "the arguments are not") || strings.Contains(m.Result.Text, "Do not just run it again") ||
+			(m.Result.Name == "open_room" || m.Result.Name == "pass_on" || m.Result.Name == "invite" || m.Result.Name == "room_history" || m.Result.Name == "view_picture" || m.Result.Name == "change_self") && !strings.Contains(m.Result.Text, "Not run")) {
 			done[m.Result.Name] = true
 		}
 		if m.Role != llm.RoleUser {
@@ -109,6 +112,10 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 }
 
 func inRoom(req llm.Request) bool { return strings.Contains(req.System, "# This room") }
+
+func inPrivate(req llm.Request) bool {
+	return strings.Contains(req.System, "# Here\n") || strings.Contains(req.System, "# 这里\n")
+}
 
 func (h *house) mind(name, heard string, calls ...llm.ToolCall) {
 	h.mu.Lock()

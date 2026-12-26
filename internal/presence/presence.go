@@ -26,6 +26,9 @@ const (
 	// lease is how long a report holds. A page reports every five seconds, so one
 	// report may get lost.
 	lease = 15 * time.Second
+	// open is how long a page that has not said that it went away still counts as showing
+	// what it showed: whoever loses the connection for a moment has not left.
+	open = 3 * time.Minute
 	// first is how long after a start of the core it takes until every page that
 	// is open has reported.
 	first = 10 * time.Second
@@ -46,6 +49,9 @@ type Report struct {
 	// Reading is the conversation that the user has the end of before them, in the
 	// window they are at; Nil when there is none.
 	Reading uuid.UUID
+	// Open is the conversation the page shows, whatever the user does; Nil when it
+	// shows none.
+	Open uuid.UUID
 	// Sounds says that the page may make a sound, and can.
 	Sounds bool
 }
@@ -139,6 +145,20 @@ func (s *Service) present() []page {
 		}
 	}
 	return out
+}
+
+// At reports whether some page shows a conversation, and can be seen. It does not matter
+// whether the user does anything there: whoever has it on the screen may be reading.
+func (s *Service) At(conversation uuid.UUID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.Clock.Now()
+	for _, p := range s.pages {
+		if p.Visible && p.Open == conversation && now.Sub(p.at) < open {
+			return true
+		}
+	}
+	return false
 }
 
 // Known reports whether it can be told that the user is at no page. Right after

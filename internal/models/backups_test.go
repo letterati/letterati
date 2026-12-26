@@ -36,7 +36,7 @@ func TestWhoIsAskedInWhichOrder(t *testing.T) {
 	s, ada, bea := service(t, pool), somebody(t, pool), somebody(t, pool)
 	expect := func(when string, id uuid.UUID, want ...llm.Target) {
 		t.Helper()
-		if got, err := s.Line(ctx, id); err != nil || !slices.Equal(got, want) {
+		if got, err := s.Line(ctx, id, models.Chat); err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: %v %v", when, got, err)
 		}
 	}
@@ -113,6 +113,47 @@ func TestWhoIsAskedInWhichOrder(t *testing.T) {
 	expect("without that of its own", bea, gpt)
 }
 
+// Private chats with others go with a model of their own, if there is one, and otherwise
+// as the agent talks elsewhere.
+func TestWhoIsAskedInPrivateChats(t *testing.T) {
+	t.Parallel()
+	ctx, pool, url := t.Context(), testpg.Pool(t), provider(t)
+	s, ada := service(t, pool), somebody(t, pool)
+	for _, id := range []string{llm.ProviderOpenAI, llm.ProviderAnthropic} {
+		if err := s.Connect(ctx, id, "good", url); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gpt, mini := llm.Target{Provider: llm.ProviderOpenAI, Model: "m-1"}, llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}
+	claude, haiku := llm.Target{Provider: llm.ProviderAnthropic, Model: "m-1"}, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-2"}
+	expect := func(when string, want ...llm.Target) {
+		t.Helper()
+		if got, err := s.Line(ctx, ada, models.Outside); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v %v", when, got, err)
+		}
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect("none is chosen", gpt)
+	must(s.SetBackups(ctx, nil, []llm.Target{mini}))
+	must(s.SetOwn(ctx, ada, models.Chat, &claude))
+	expect("its own", claude, mini)
+	must(s.SetTarget(ctx, models.Outside, gpt))
+	expect("that of all", gpt, mini)
+	must(s.SetOwn(ctx, ada, models.Outside, &haiku))
+	expect("its own for this", haiku, mini)
+	if got, err := s.Line(ctx, ada, models.Chat); err != nil || !slices.Equal(got, []llm.Target{claude, mini}) {
+		t.Errorf("elsewhere %v %v", got, err)
+	}
+	must(s.SetOwn(ctx, ada, models.Outside, nil))
+	must(s.SetTarget(ctx, models.Outside, llm.Target{}))
+	expect("none again", claude, mini)
+}
+
 // What a compatible provider lists of a model's length counts for a backup too, and
 // only one that is new to the list is tried.
 func TestACompatibleBackupIsTriedOnce(t *testing.T) {
@@ -139,7 +180,7 @@ func TestACompatibleBackupIsTriedOnce(t *testing.T) {
 			t.Errorf("tried %d times, before %d (%v)", o.asked.Load(), tried, err)
 		}
 	}
-	if got, err := s.Line(ctx, ada); err != nil || !reflect.DeepEqual(got, []llm.Target{{}, {Provider: id, Model: "calls", Context: 64_000}}) {
+	if got, err := s.Line(ctx, ada, models.Chat); err != nil || !reflect.DeepEqual(got, []llm.Target{{}, {Provider: id, Model: "calls", Context: 64_000}}) {
 		t.Errorf("asks %+v %v", got, err)
 	}
 }

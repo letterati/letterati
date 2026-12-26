@@ -34,6 +34,8 @@ async function read(req: IncomingMessage): Promise<Asked> {
   return Object.fromEntries(form) as Asked
 }
 
+const kim = { id: 7, name: "Kim", user: "kim_7" }
+
 /** Speaks as much of Telegram's Bot API as the core asks for, for one bot. */
 export async function telegram(token: string, bot: Bot) {
   const updates: { update_id: number; message: object }[] = []
@@ -88,10 +90,11 @@ export async function telegram(token: string, bot: Bot) {
   return {
     /** What the bot said. */
     sent,
-    /** Kim writes to the bot, or sends it a photo or a voice message with a caption. */
-    write(text: string, photo?: Buffer, voice?: Buffer) {
+    /** Kim writes to the bot, or sends it a photo or a voice message with a caption. So
+     * does anybody else who is given. */
+    write(text: string, photo?: Buffer, voice?: Buffer, who = kim) {
       const id = updates.length + 1
-      const from = { id: 7, is_bot: false, first_name: "Kim", username: "kim_7" }
+      const from = { id: who.id, is_bot: false, first_name: who.name, username: who.user }
       const date = Math.floor(Date.now() / 1000)
       const chat = { id: from.id, type: "private" }
       const said = voice

@@ -375,3 +375,33 @@ func TestWhatMakesASound(t *testing.T) {
 		}
 	}
 }
+
+// Whoever has a conversation open is at that, though they do nothing, and at no other.
+func TestWhoHasAConversationOpen(t *testing.T) {
+	w := newWorld(t, nil)
+	chat := uuid.New()
+	at := func(want bool, when string) {
+		t.Helper()
+		if w.At(chat) != want {
+			t.Errorf("there %v %s", !want, when)
+		}
+	}
+	one, two := w.tab(), w.tab()
+	one.report()
+	at(false, "with another page")
+	two.r.Open = chat
+	two.report()
+	at(true, "when one shows it")
+	w.is(false, "for that")
+	w.clock.Advance(3*time.Minute - time.Second)
+	at(true, "while it may only be out of reach")
+	w.clock.Advance(time.Second)
+	at(false, "after three minutes without a word")
+	two.report()
+	two.r.Visible = false
+	two.report()
+	at(false, "behind another tab")
+	two.r.Visible, two.r.Open = true, uuid.New()
+	two.report()
+	at(false, "with another conversation")
+}

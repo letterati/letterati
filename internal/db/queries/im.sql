@@ -100,12 +100,12 @@ UPDATE im_outgoing SET state = @state, reason = @reason, detail = @detail, platf
 
 -- name: DropOutgoing :one
 -- What an agent said and an account has not sent yet stays unsent. It returns
--- how many messages that are.
+-- how many messages to the user that are.
 WITH dropped AS (
     UPDATE im_outgoing SET state = 'failed', reason = @reason WHERE account_id = @account_id::uuid AND state = 'waiting' AND event_id IS NOT NULL
-    RETURNING event_id
+    RETURNING event_id, peer_id
 )
-SELECT count(DISTINCT event_id)::integer FROM dropped;
+SELECT count(DISTINCT event_id)::integer FROM dropped WHERE peer_id IS NULL;
 
 -- name: NotArrived :many
 -- What agents said in a conversation and is not, or not all, where it was sent

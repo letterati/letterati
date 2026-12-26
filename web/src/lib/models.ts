@@ -87,6 +87,11 @@ export const chooseChat = (to: Model) =>
 export const chooseSearch = (to?: { provider: string; model: string }) =>
   api.setUsage({ usage: { id: "search", ...to } })
 
+/** Chooses the model for private chats with others; without one, each agent uses the
+ * one it talks with otherwise. */
+export const chooseOutside = (to?: { provider: string; model: string }) =>
+  api.setUsage({ usage: { id: "outside", ...to } })
+
 /** Which of a provider's models turns recordings into words. The core knows the same
  * ones; a compatible provider's the user has to know. */
 export const transcriber = (provider: string) =>

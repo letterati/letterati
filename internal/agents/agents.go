@@ -44,8 +44,10 @@ type Agent struct {
 	// Member is the agent in Conversation: its main one, or that OfMember was
 	// asked for.
 	Member, Conversation uuid.UUID
-	// Room says that Conversation is a room.
+	// Room says that Conversation is not its main one, and Private that it is a private
+	// chat with somebody who is not the user.
 	Room        bool
+	Private     bool
 	Name, About string
 	// Version counts how often these and UserName have changed.
 	Version int
@@ -65,12 +67,13 @@ type Agent struct {
 	// its way there.
 	Problem *Problem
 
-	// These only List tells. Model is the one it has of its own to talk with; nil
-	// when it has the default. OwnBackups says that it has a list of backups of its
+	// These only List tells. Model is the one it has of its own to talk with, and
+	// Outside the one for private chats with others; nil when it has the default. OwnBackups says that it has a list of backups of its
 	// own, which may be empty. StandIn is told while another model answers for its own
 	// that needs the user. Unread is how many messages in Conversation the user has not
 	// read.
 	Model      *llm.Target
+	Outside    *llm.Target
 	OwnBackups bool
 	StandIn    *StandIn
 	Unread     int
@@ -357,6 +360,9 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 		if r.OwnProvider != nil && r.OwnModel != nil {
 			out[i].Model = &llm.Target{Provider: *r.OwnProvider, Model: *r.OwnModel}
 		}
+		if r.OutsideProvider != nil && r.OutsideModel != nil {
+			out[i].Outside = &llm.Target{Provider: *r.OutsideProvider, Model: *r.OutsideModel}
+		}
 	}
 	return out, nil
 }
@@ -368,7 +374,7 @@ func (s *Store) OfMember(ctx context.Context, member uuid.UUID) (Agent, error) {
 		return Agent{}, fmt.Errorf("read the agent of member %s: %w", member, err)
 	}
 	a, err := fromRow(r.Person, r.Agent, r.Version, member, r.Problem)
-	a.Conversation, a.Room = r.ConversationID, r.ConversationID != a.Conversation
+	a.Conversation, a.Room, a.Private = r.ConversationID, r.ConversationID != a.Conversation, r.Private
 	return a, err
 }
 

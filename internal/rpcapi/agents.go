@@ -32,6 +32,9 @@ func (o Options) agent(a agents.Agent, own []llm.Target) *letterativ1.Agent {
 	if a.Model != nil {
 		out.Model = &letterativ1.ChatModel{Provider: a.Model.Provider, Model: a.Model.Model}
 	}
+	if a.Outside != nil {
+		out.OutsideModel = &letterativ1.ChatModel{Provider: a.Outside.Provider, Model: a.Outside.Model}
+	}
 	if a.Hue != nil {
 		hue := int32(*a.Hue) //nolint:gosec // 0 to 359
 		out.Hue = &hue
@@ -112,7 +115,11 @@ func (s *agentService) SetModel(ctx context.Context, req *connect.Request[letter
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	if err := s.Models.SetOwn(ctx, id, models.Chat, target(req.Msg.GetModel())); err != nil {
+	usage := models.Chat
+	if req.Msg.GetOutside() {
+		usage = models.Outside
+	}
+	if err := s.Models.SetOwn(ctx, id, usage, target(req.Msg.GetModel())); err != nil {
 		return nil, modelError(err)
 	}
 	s.Bell.Ring()
@@ -329,6 +336,14 @@ func isAgent(list []agents.Agent, person uuid.UUID) bool {
 	return slices.ContainsFunc(list, func(a agents.Agent) bool { return a.ID == person })
 }
 
+func namedFiles(of []events.NamedFile) []*letterativ1.NamedFile {
+	var out []*letterativ1.NamedFile
+	for _, f := range of {
+		out = append(out, &letterativ1.NamedFile{Name: f.Name, Voice: f.Voice})
+	}
+	return out
+}
+
 func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, error) {
 	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String()}
 	if !e.ByUser && e.Author != uuid.Nil {
@@ -346,7 +361,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		said := &letterativ1.Message{Text: m.Text, ToAll: m.All}
+		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown}
 		for _, f := range m.Files {
 			said.Files = append(said.Files, file(f))
 		}
@@ -409,7 +424,11 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 		err = e.Decode(&m)
 		out.Body = &letterativ1.Event_Met{Met: m.Agent.String()}
 	case events.KindStopped:
-		out.Body = &letterativ1.Event_Stopped{Stopped: true}
+		var s events.Stopped
+		err = e.Decode(&s)
+		if out.Body = (&letterativ1.Event_Stopped{Stopped: true}); s.Blocked {
+			out.Body = &letterativ1.Event_Blocked{Blocked: true}
+		}
 	}
 	return out, err
 }

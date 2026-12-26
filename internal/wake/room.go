@@ -28,6 +28,11 @@ func (w *wake) call(step int64, i int) rooms.Call {
 // room it is in when that takes one.
 func (w *wake) meet() error {
 	call := w.call(0, 0)
+	if w.agent.Private {
+		chat, err := rooms.PrivateHere(w.ctx, w.r.Pool, w.agent.Conversation)
+		w.voice.Private = &chat
+		return err
+	}
 	others, err := call.Others(w.ctx, w.r.Pool)
 	if err != nil {
 		return err
@@ -47,7 +52,10 @@ func (w *wake) meet() error {
 		return nil
 	}
 	w.voice.Coders = places
-	listed, err := call.List(w.ctx, w.r.Pool)
+	if w.voice.Outside, err = call.Outside(w.ctx, w.r.Pool); err != nil {
+		return err
+	}
+	listed, err := call.List(w.ctx, w.r.Pool, false)
 	w.voice.Rooms = len(others) > 0 || len(listed.Listed) > 0 || w.voice.Coders
 	w.turns = w.voice.Coders || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
 	return err
@@ -100,9 +108,13 @@ type pile struct {
 
 // piled leaves out the oldest of what was said in the room and was not for the
 // agent, when much of it has come together since it last woke. What was said to
-// it is always shown, and so is all that is not a message.
+// it is always shown, and so is all that is not a message. In a private chat
+// everything is said to it.
 func (w *wake) piled(inbox []dbq.InboxRow) (pile, error) {
 	var p pile
+	if w.agent.Private {
+		return p, nil
+	}
 	count, size, first := 0, 0, int64(0)
 	for _, d := range slices.Backward(inbox) {
 		if d.Wakes || d.Event.Kind != events.KindMessage || d.Event.AuthorID != nil && *d.Event.AuthorID == w.agent.Member {

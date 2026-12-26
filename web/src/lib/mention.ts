@@ -12,6 +12,8 @@ export interface Person {
   mark?: ReactNode
   /** It is paused, has parted from the user, or cannot hear anything any more. */
   away?: boolean
+  /** They are neither an agent nor the user, and what they typed is no Markdown. */
+  external?: boolean
 }
 
 const wordy = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}_]/u

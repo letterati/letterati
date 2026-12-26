@@ -1,7 +1,8 @@
 // Package memory is what an agent can still know once the words are out of
 // its sight: a list that every context begins with, documents the list points
-// to, and the search of what was said before. The agent keeps the list and
-// the documents itself. The core never sorts or shortens them.
+// to, notes on each person it has a private chat with (notes.go), and the search
+// of what was said before. The agent keeps the list, the documents and the notes
+// itself. The core never sorts or shortens them.
 //
 // Whoever changes something holds the agent's timeline (timeline.Write), so
 // an agent changes one thing after another.
@@ -45,6 +46,8 @@ type Result struct {
 	// of these, but the words on who the agent is.
 	Name string
 	Self bool
+	// About is who the notes are about that it was, and is empty for everything else.
+	About string
 	// Size is how many characters it has, or would have had, and Max how
 	// many it may have.
 	Size, Max int
@@ -202,9 +205,9 @@ func replace(text, part, with string, res Result) (string, Result) {
 		return no("memory_too_long")
 	case res.Size > res.Max:
 		res.Say = "memory_still_too_long"
-	case next == "" && res.Name != "":
+	case next == "" && (res.Name != "" || res.About != ""):
 		res.Say = "memory_deleted"
-	case text == "" && res.Name != "":
+	case text == "" && (res.Name != "" || res.About != ""):
 		res.Say = "memory_created"
 	default:
 		res.Say = "memory_saved"

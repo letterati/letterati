@@ -5,6 +5,7 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
 
 import { nameOf, showRead } from "./agents"
+import { showContactRead } from "./contacts"
 import { listen, transport } from "./core"
 import type { Kept } from "./files"
 import { readOutbox, type Sent } from "./lines"
@@ -202,6 +203,7 @@ const read = new Map<string, bigint>()
 export function markRead(conversationId: string, eventId: bigint) {
   showRead(conversationId)
   showRoomRead(conversationId)
+  showContactRead(conversationId)
   // Told already; what the core said last was on its way before that.
   if ((read.get(conversationId) ?? 0n) >= eventId) return
   read.set(conversationId, eventId)

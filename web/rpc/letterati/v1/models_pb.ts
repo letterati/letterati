@@ -912,8 +912,8 @@ export const ModelService: GenService<{
   /**
    * SetUsage first tries a compatible provider's model: whether it is there,
    * takes enough and calls tools. That takes minutes where a local model has to
-   * be loaded. A usage "search" without a provider and a model chooses none for
-   * that. For "hearing" it tries a compatible provider's model with a second of
+   * be loaded. A usage "search" or "outside", which is private chats with others,
+   * without a provider and a model chooses none for that. For "hearing" it tries a compatible provider's model with a second of
    * silence, and without a provider and a model nothing transcribes.
    *
    * @generated from rpc letterati.v1.ModelService.SetUsage
