@@ -63,6 +63,9 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 		if !r.NextAt.IsZero() {
 			out[i].NextAt = timestamppb.New(r.NextAt)
 		}
+		if !r.ArchivedAt.IsZero() {
+			out[i].ArchivedAt = timestamppb.New(r.ArchivedAt)
+		}
 		for _, m := range r.Agents {
 			one, err := o.member(m)
 			if err != nil {
@@ -187,6 +190,14 @@ func (s *roomService) Archive(ctx context.Context, req *connect.Request[letterat
 		}
 	}
 	return res, err
+}
+
+func (s *roomService) Unarchive(ctx context.Context, req *connect.Request[letterativ1.UnarchiveRequest]) (*connect.Response[letterativ1.UnarchiveResponse], error) {
+	id, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.UnarchiveResponse{}, s.Rooms.Unarchive(ctx, id[0]))
 }
 
 func (s *roomService) ListArchived(ctx context.Context, _ *connect.Request[letterativ1.ListArchivedRequest]) (*connect.Response[letterativ1.ListArchivedResponse], error) {

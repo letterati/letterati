@@ -58,7 +58,9 @@ type Room struct {
 	UnderWay *UnderWay `protobuf:"bytes,14,opt,name=under_way,json=underWay,proto3" json:"under_way,omitempty"`
 	// The event of what was said last, to mark all of it as read with; 0 when nothing
 	// was said.
-	LastMessage   int64 `protobuf:"varint,15,opt,name=last_message,json=lastMessage,proto3" json:"last_message,omitempty"`
+	LastMessage int64 `protobuf:"varint,15,opt,name=last_message,json=lastMessage,proto3" json:"last_message,omitempty"`
+	// Since when it is archived; not set when it is not.
+	ArchivedAt    *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=archived_at,json=archivedAt,proto3" json:"archived_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -189,6 +191,13 @@ func (x *Room) GetLastMessage() int64 {
 		return x.LastMessage
 	}
 	return 0
+}
+
+func (x *Room) GetArchivedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ArchivedAt
+	}
+	return nil
 }
 
 type RoomPlace struct {
@@ -1353,6 +1362,86 @@ func (*SetPinnedResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{24}
 }
 
+type UnarchiveRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnarchiveRequest) Reset() {
+	*x = UnarchiveRequest{}
+	mi := &file_letterati_v1_rooms_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnarchiveRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnarchiveRequest) ProtoMessage() {}
+
+func (x *UnarchiveRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_rooms_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnarchiveRequest.ProtoReflect.Descriptor instead.
+func (*UnarchiveRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *UnarchiveRequest) GetRoomId() string {
+	if x != nil {
+		return x.RoomId
+	}
+	return ""
+}
+
+type UnarchiveResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnarchiveResponse) Reset() {
+	*x = UnarchiveResponse{}
+	mi := &file_letterati_v1_rooms_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnarchiveResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnarchiveResponse) ProtoMessage() {}
+
+func (x *UnarchiveResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_rooms_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnarchiveResponse.ProtoReflect.Descriptor instead.
+func (*UnarchiveResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{26}
+}
+
 // UnderWay is what goes on in a room that ends for good when it is archived, by how
 // many there are of each. What an agent does there is not counted: it comes back to it
 // with the next word.
@@ -1370,7 +1459,7 @@ type UnderWay struct {
 
 func (x *UnderWay) Reset() {
 	*x = UnderWay{}
-	mi := &file_letterati_v1_rooms_proto_msgTypes[25]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1382,7 +1471,7 @@ func (x *UnderWay) String() string {
 func (*UnderWay) ProtoMessage() {}
 
 func (x *UnderWay) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_rooms_proto_msgTypes[25]
+	mi := &file_letterati_v1_rooms_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1395,7 +1484,7 @@ func (x *UnderWay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnderWay.ProtoReflect.Descriptor instead.
 func (*UnderWay) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{25}
+	return file_letterati_v1_rooms_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *UnderWay) GetTurns() int32 {
@@ -1423,7 +1512,7 @@ var File_letterati_v1_rooms_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\n" +
-	"\x18letterati/v1/rooms.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/coding_agents.proto\x1a\x19letterati/v1/models.proto\"\xc1\x05\n" +
+	"\x18letterati/v1/rooms.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/coding_agents.proto\x1a\x19letterati/v1/models.proto\"\xfe\x05\n" +
 	"\x04Room\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05topic\x18\x02 \x01(\tR\x05topic\x122\n" +
@@ -1439,7 +1528,9 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\x14former_coding_agents\x18\f \x03(\v2\x1f.letterati.v1.FormerCodingAgentR\x12formerCodingAgents\x12\x16\n" +
 	"\x06pinned\x18\r \x01(\bR\x06pinned\x123\n" +
 	"\tunder_way\x18\x0e \x01(\v2\x16.letterati.v1.UnderWayR\bunderWay\x12!\n" +
-	"\flast_message\x18\x0f \x01(\x03R\vlastMessage\x1a9\n" +
+	"\flast_message\x18\x0f \x01(\x03R\vlastMessage\x12;\n" +
+	"\varchived_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"archivedAt\x1a9\n" +
 	"\vUnseenEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01J\x04\b\x04\x10\x05R\astopped\"c\n" +
@@ -1504,11 +1595,14 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\x10SetPinnedRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x16\n" +
 	"\x06pinned\x18\x02 \x01(\bR\x06pinned\"\x13\n" +
-	"\x11SetPinnedResponse\"o\n" +
+	"\x11SetPinnedResponse\"+\n" +
+	"\x10UnarchiveRequest\x12\x17\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\"\x13\n" +
+	"\x11UnarchiveResponse\"o\n" +
 	"\bUnderWay\x12\x14\n" +
 	"\x05turns\x18\x01 \x01(\x05R\x05turns\x12\x1c\n" +
 	"\tsubagents\x18\x02 \x01(\x05R\tsubagents\x12/\n" +
-	"\x13background_commands\x18\x03 \x01(\x05R\x12backgroundCommands2\xab\x06\n" +
+	"\x13background_commands\x18\x03 \x01(\x05R\x12backgroundCommands2\xf9\x06\n" +
 	"\vRoomService\x12=\n" +
 	"\x04Open\x12\x19.letterati.v1.OpenRequest\x1a\x1a.letterati.v1.OpenResponse\x12C\n" +
 	"\x06Invite\x12\x1b.letterati.v1.InviteRequest\x1a\x1c.letterati.v1.InviteResponse\x12C\n" +
@@ -1520,7 +1614,8 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\aArchive\x12\x1c.letterati.v1.ArchiveRequest\x1a\x1d.letterati.v1.ArchiveResponse\x12U\n" +
 	"\fListArchived\x12!.letterati.v1.ListArchivedRequest\x1a\".letterati.v1.ListArchivedResponse\x12I\n" +
 	"\bSetPlace\x12\x1d.letterati.v1.SetPlaceRequest\x1a\x1e.letterati.v1.SetPlaceResponse\x12L\n" +
-	"\tSetPinned\x12\x1e.letterati.v1.SetPinnedRequest\x1a\x1f.letterati.v1.SetPinnedResponseB\xac\x01\n" +
+	"\tSetPinned\x12\x1e.letterati.v1.SetPinnedRequest\x1a\x1f.letterati.v1.SetPinnedResponse\x12L\n" +
+	"\tUnarchive\x12\x1e.letterati.v1.UnarchiveRequest\x1a\x1f.letterati.v1.UnarchiveResponseB\xac\x01\n" +
 	"\x10com.letterati.v1B\n" +
 	"RoomsProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
@@ -1536,7 +1631,7 @@ func file_letterati_v1_rooms_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_rooms_proto_rawDescData
 }
 
-var file_letterati_v1_rooms_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_letterati_v1_rooms_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_letterati_v1_rooms_proto_goTypes = []any{
 	(*Room)(nil),                  // 0: letterati.v1.Room
 	(*RoomPlace)(nil),             // 1: letterati.v1.RoomPlace
@@ -1563,52 +1658,57 @@ var file_letterati_v1_rooms_proto_goTypes = []any{
 	(*SetPlaceResponse)(nil),      // 22: letterati.v1.SetPlaceResponse
 	(*SetPinnedRequest)(nil),      // 23: letterati.v1.SetPinnedRequest
 	(*SetPinnedResponse)(nil),     // 24: letterati.v1.SetPinnedResponse
-	(*UnderWay)(nil),              // 25: letterati.v1.UnderWay
-	nil,                           // 26: letterati.v1.Room.UnseenEntry
-	(*timestamppb.Timestamp)(nil), // 27: google.protobuf.Timestamp
-	(*CodingAgent)(nil),           // 28: letterati.v1.CodingAgent
-	(*FormerCodingAgent)(nil),     // 29: letterati.v1.FormerCodingAgent
-	(*ModelProblem)(nil),          // 30: letterati.v1.ModelProblem
+	(*UnarchiveRequest)(nil),      // 25: letterati.v1.UnarchiveRequest
+	(*UnarchiveResponse)(nil),     // 26: letterati.v1.UnarchiveResponse
+	(*UnderWay)(nil),              // 27: letterati.v1.UnderWay
+	nil,                           // 28: letterati.v1.Room.UnseenEntry
+	(*timestamppb.Timestamp)(nil), // 29: google.protobuf.Timestamp
+	(*CodingAgent)(nil),           // 30: letterati.v1.CodingAgent
+	(*FormerCodingAgent)(nil),     // 31: letterati.v1.FormerCodingAgent
+	(*ModelProblem)(nil),          // 32: letterati.v1.ModelProblem
 }
 var file_letterati_v1_rooms_proto_depIdxs = []int32{
 	2,  // 0: letterati.v1.Room.members:type_name -> letterati.v1.RoomMember
-	27, // 1: letterati.v1.Room.last_message_at:type_name -> google.protobuf.Timestamp
-	27, // 2: letterati.v1.Room.next_at:type_name -> google.protobuf.Timestamp
-	28, // 3: letterati.v1.Room.coding_agent:type_name -> letterati.v1.CodingAgent
-	26, // 4: letterati.v1.Room.unseen:type_name -> letterati.v1.Room.UnseenEntry
+	29, // 1: letterati.v1.Room.last_message_at:type_name -> google.protobuf.Timestamp
+	29, // 2: letterati.v1.Room.next_at:type_name -> google.protobuf.Timestamp
+	30, // 3: letterati.v1.Room.coding_agent:type_name -> letterati.v1.CodingAgent
+	28, // 4: letterati.v1.Room.unseen:type_name -> letterati.v1.Room.UnseenEntry
 	1,  // 5: letterati.v1.Room.place:type_name -> letterati.v1.RoomPlace
-	29, // 6: letterati.v1.Room.former_coding_agents:type_name -> letterati.v1.FormerCodingAgent
-	25, // 7: letterati.v1.Room.under_way:type_name -> letterati.v1.UnderWay
-	27, // 8: letterati.v1.RoomMember.working_since:type_name -> google.protobuf.Timestamp
-	30, // 9: letterati.v1.RoomMember.problem:type_name -> letterati.v1.ModelProblem
-	0,  // 10: letterati.v1.ListArchivedResponse.rooms:type_name -> letterati.v1.Room
-	3,  // 11: letterati.v1.RoomService.Open:input_type -> letterati.v1.OpenRequest
-	5,  // 12: letterati.v1.RoomService.Invite:input_type -> letterati.v1.InviteRequest
-	7,  // 13: letterati.v1.RoomService.Remove:input_type -> letterati.v1.RemoveRequest
-	9,  // 14: letterati.v1.RoomService.SetRecipient:input_type -> letterati.v1.SetRecipientRequest
-	11, // 15: letterati.v1.RoomService.Nudge:input_type -> letterati.v1.NudgeRequest
-	13, // 16: letterati.v1.RoomService.Rename:input_type -> letterati.v1.RenameRequest
-	15, // 17: letterati.v1.RoomService.Stop:input_type -> letterati.v1.StopRequest
-	17, // 18: letterati.v1.RoomService.Archive:input_type -> letterati.v1.ArchiveRequest
-	19, // 19: letterati.v1.RoomService.ListArchived:input_type -> letterati.v1.ListArchivedRequest
-	21, // 20: letterati.v1.RoomService.SetPlace:input_type -> letterati.v1.SetPlaceRequest
-	23, // 21: letterati.v1.RoomService.SetPinned:input_type -> letterati.v1.SetPinnedRequest
-	4,  // 22: letterati.v1.RoomService.Open:output_type -> letterati.v1.OpenResponse
-	6,  // 23: letterati.v1.RoomService.Invite:output_type -> letterati.v1.InviteResponse
-	8,  // 24: letterati.v1.RoomService.Remove:output_type -> letterati.v1.RemoveResponse
-	10, // 25: letterati.v1.RoomService.SetRecipient:output_type -> letterati.v1.SetRecipientResponse
-	12, // 26: letterati.v1.RoomService.Nudge:output_type -> letterati.v1.NudgeResponse
-	14, // 27: letterati.v1.RoomService.Rename:output_type -> letterati.v1.RenameResponse
-	16, // 28: letterati.v1.RoomService.Stop:output_type -> letterati.v1.StopResponse
-	18, // 29: letterati.v1.RoomService.Archive:output_type -> letterati.v1.ArchiveResponse
-	20, // 30: letterati.v1.RoomService.ListArchived:output_type -> letterati.v1.ListArchivedResponse
-	22, // 31: letterati.v1.RoomService.SetPlace:output_type -> letterati.v1.SetPlaceResponse
-	24, // 32: letterati.v1.RoomService.SetPinned:output_type -> letterati.v1.SetPinnedResponse
-	22, // [22:33] is the sub-list for method output_type
-	11, // [11:22] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	31, // 6: letterati.v1.Room.former_coding_agents:type_name -> letterati.v1.FormerCodingAgent
+	27, // 7: letterati.v1.Room.under_way:type_name -> letterati.v1.UnderWay
+	29, // 8: letterati.v1.Room.archived_at:type_name -> google.protobuf.Timestamp
+	29, // 9: letterati.v1.RoomMember.working_since:type_name -> google.protobuf.Timestamp
+	32, // 10: letterati.v1.RoomMember.problem:type_name -> letterati.v1.ModelProblem
+	0,  // 11: letterati.v1.ListArchivedResponse.rooms:type_name -> letterati.v1.Room
+	3,  // 12: letterati.v1.RoomService.Open:input_type -> letterati.v1.OpenRequest
+	5,  // 13: letterati.v1.RoomService.Invite:input_type -> letterati.v1.InviteRequest
+	7,  // 14: letterati.v1.RoomService.Remove:input_type -> letterati.v1.RemoveRequest
+	9,  // 15: letterati.v1.RoomService.SetRecipient:input_type -> letterati.v1.SetRecipientRequest
+	11, // 16: letterati.v1.RoomService.Nudge:input_type -> letterati.v1.NudgeRequest
+	13, // 17: letterati.v1.RoomService.Rename:input_type -> letterati.v1.RenameRequest
+	15, // 18: letterati.v1.RoomService.Stop:input_type -> letterati.v1.StopRequest
+	17, // 19: letterati.v1.RoomService.Archive:input_type -> letterati.v1.ArchiveRequest
+	19, // 20: letterati.v1.RoomService.ListArchived:input_type -> letterati.v1.ListArchivedRequest
+	21, // 21: letterati.v1.RoomService.SetPlace:input_type -> letterati.v1.SetPlaceRequest
+	23, // 22: letterati.v1.RoomService.SetPinned:input_type -> letterati.v1.SetPinnedRequest
+	25, // 23: letterati.v1.RoomService.Unarchive:input_type -> letterati.v1.UnarchiveRequest
+	4,  // 24: letterati.v1.RoomService.Open:output_type -> letterati.v1.OpenResponse
+	6,  // 25: letterati.v1.RoomService.Invite:output_type -> letterati.v1.InviteResponse
+	8,  // 26: letterati.v1.RoomService.Remove:output_type -> letterati.v1.RemoveResponse
+	10, // 27: letterati.v1.RoomService.SetRecipient:output_type -> letterati.v1.SetRecipientResponse
+	12, // 28: letterati.v1.RoomService.Nudge:output_type -> letterati.v1.NudgeResponse
+	14, // 29: letterati.v1.RoomService.Rename:output_type -> letterati.v1.RenameResponse
+	16, // 30: letterati.v1.RoomService.Stop:output_type -> letterati.v1.StopResponse
+	18, // 31: letterati.v1.RoomService.Archive:output_type -> letterati.v1.ArchiveResponse
+	20, // 32: letterati.v1.RoomService.ListArchived:output_type -> letterati.v1.ListArchivedResponse
+	22, // 33: letterati.v1.RoomService.SetPlace:output_type -> letterati.v1.SetPlaceResponse
+	24, // 34: letterati.v1.RoomService.SetPinned:output_type -> letterati.v1.SetPinnedResponse
+	26, // 35: letterati.v1.RoomService.Unarchive:output_type -> letterati.v1.UnarchiveResponse
+	24, // [24:36] is the sub-list for method output_type
+	12, // [12:24] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_rooms_proto_init() }
@@ -1624,7 +1724,7 @@ func file_letterati_v1_rooms_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_rooms_proto_rawDesc), len(file_letterati_v1_rooms_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   27,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

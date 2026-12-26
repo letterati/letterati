@@ -594,6 +594,14 @@ func (p place) archive(ctx context.Context, tx pgx.Tx, by, but uuid.UUID, now ti
 	return archive(ctx, tx, p.ID, now)
 }
 
+// Unarchive puts a room back on the list. Nobody is told, and nobody wakes: what came
+// while it was archived is no reason to, and is seen when somebody wakes there next.
+func (s *Store) Unarchive(ctx context.Context, room uuid.UUID) error {
+	return s.change(ctx, room, func(tx pgx.Tx, p place, _ time.Time) error {
+		return dbq.New(tx).Reopen(ctx, p.ID)
+	})
+}
+
 // SetPinned keeps a room at the top of the list, or does so no longer. ErrNobody means
 // that it is archived.
 func (s *Store) SetPinned(ctx context.Context, room uuid.UUID, pinned bool) error {
@@ -639,6 +647,8 @@ type Room struct {
 	// LastMessage is the event of what was said last, or 0.
 	LastMessage int64
 	Pinned      bool
+	// ArchivedAt is zero for one that is not.
+	ArchivedAt time.Time
 	// NextAt is when somebody wakes there next, or since when somebody is to:
 	// zero when nobody is.
 	NextAt time.Time
@@ -669,6 +679,9 @@ func (s *Store) List(ctx context.Context, archived bool) ([]Room, error) {
 			ID: r.Conversation.ID, Topic: r.Conversation.Topic,
 			Unread: int(r.Unread), LastAt: r.LastAt, NextAt: r.NextAt,
 			LastMessage: r.LastMessage, Pinned: r.Conversation.Pinned,
+		}
+		if at := r.Conversation.ArchivedAt; at != nil {
+			out[i].ArchivedAt = *at
 		}
 	}
 	there, err := members(ctx, s.pool, ids...)

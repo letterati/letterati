@@ -47,7 +47,7 @@ UPDATE conversations SET archived_at = COALESCE(archived_at, @now::timestamptz),
 UPDATE conversations SET pinned = @pinned WHERE id = @id;
 
 -- name: Reopen :exec
--- The user said something there.
+-- The user said something there, or has put it back on the list.
 UPDATE conversations SET archived_at = NULL WHERE id = @id AND archived_at IS NOT NULL;
 
 -- name: DropWakesOf :execrows

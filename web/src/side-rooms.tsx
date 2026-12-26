@@ -1,40 +1,22 @@
-import { ContextMenu } from "@base-ui/react/context-menu"
-import { useMutation } from "@tanstack/react-query"
 import { Link, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
-import {
-  Archive,
-  CheckCheck,
-  ChevronRight,
-  Ellipsis,
-  Pencil,
-  Pin,
-  PinOff,
-  Plus,
-} from "lucide-react"
-import { type ReactNode, useId, useRef, useState } from "react"
+import { Archive, ChevronRight, Plus } from "lucide-react"
+import { type ReactNode, useId } from "react"
 
-import { useArchive } from "@/archive"
 import { isHere, useAgents } from "@/lib/agents"
 import { nameOf, offered } from "@/lib/coding"
+import { leave, wasLeft } from "@/lib/archived"
 import { useFold } from "@/lib/folds"
 import { type Directory, listed } from "@/lib/room-list"
-import { api, longestTopic, useArchivedStanding, useRooms } from "@/lib/rooms"
+import { useArchivedStanding, useRooms } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
-import { readAll } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
 import { Faces, faces } from "@/room"
-import { New, row, State } from "@/side-row"
+import { ActionRow } from "@/room-actions"
+import { New, row, standing, State } from "@/side-row"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
-import { Button, buttonVariants } from "@/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu"
+import { buttonVariants } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 
 const list = "mt-4 grid grid-cols-[minmax(0,1fr)] gap-px"
@@ -90,6 +72,9 @@ export function Rooms() {
 /** The way to the archived rooms, and whether there is something to see to in one. */
 function ToArchived() {
   const { waiting, unread = 0, working } = useArchivedStanding() ?? {}
+  const { roomId } = useParams({ strict: false })
+  const rooms = useRooms()
+  const inOne = !!roomId && !rooms?.some((r) => r.id === roomId)
   const [mark, says] = waiting
     ? ["bg-waiting", m.nav_waiting()]
     : unread > 0
@@ -100,7 +85,18 @@ function ToArchived() {
   const label = [m.room_archived(), says].filter(Boolean).join(", ")
   return (
     <Tooltip>
-      <TooltipTrigger render={<Link to="/rooms/archived" aria-label={label} className={tool} />}>
+      <TooltipTrigger
+        render={
+          <Link
+            to="/rooms/archived"
+            // From one of them it leads back to the page as that was left.
+            search={inOne ? wasLeft().search : {}}
+            aria-label={label}
+            className={tool}
+            onClick={() => inOne || leave()}
+          />
+        }
+      >
         <Archive />
         {mark && (
           <span
@@ -175,184 +171,19 @@ function Group({
   )
 }
 
-/** How it stands with a room, for the list. */
-function standing({ members, codingAgent: coding, underWay, unread }: Room) {
-  return {
-    working: members.some((p) => p.workingSince) || !!(underWay?.turns || underWay?.subagents),
-    waiting: !!coding?.requests.length,
-    background: underWay?.backgroundCommands,
-    stuck: members.some((p) => p.problem) || !!coding?.problem,
-    unread,
-  }
-}
-
-/** A room, and what can be done with it from here: in a menu where the pointer is or
- * after a long press, and with a mouse or the keyboard also at the end of the row, in the
- * place of how it stands with the room. */
+/** A room of the list. */
 function RoomRow({ room, agents }: { room: Room; agents: Agent[] }) {
-  const { id: roomId, topic, pinned, unread } = room
-  const [renaming, setRenaming] = useState(false)
-  const [pressed, setPressed] = useState(false)
-  const field = useRef<HTMLInputElement>(null)
-  /** Whether the keyboard is to go on from the row, once that is there again. */
-  const back = useRef(false)
-  const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what() })
-  const rename = useMutation({ mutationFn: (to: string) => api.rename({ roomId, topic: to }) })
-  const { archive, dialog, failed } = useArchive(room)
-  const shown = rename.isPending ? rename.variables : topic
   const portrait = <Faces of={faces(room, agents)} />
-
-  function renamed(to: string | undefined, byKey: boolean) {
-    back.current = byKey
-    setRenaming(false)
-    const next = to?.trim().replaceAll(/\s+/g, " ")
-    if (next && next !== topic) rename.mutate(next)
-  }
-
-  const menu = (
-    <DropdownMenuContent
-      className="w-auto min-w-40"
-      // The field is there already when the menu closes.
-      finalFocus={() => field.current ?? true}
-    >
-      <DropdownMenuItem
-        onClick={() => act.mutate(() => api.setPinned({ roomId, pinned: !pinned }))}
-      >
-        {pinned ? <PinOff /> : <Pin />}
-        {pinned ? m.room_unpin() : m.room_pin()}
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => setRenaming(true)}>
-        <Pencil />
-        {m.room_rename()}
-      </DropdownMenuItem>
-      {unread > 0 && (
-        <DropdownMenuItem onClick={() => act.mutate(() => readAll(room))}>
-          <CheckCheck />
-          {m.room_mark_read()}
-        </DropdownMenuItem>
-      )}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={archive}>
-        <Archive />
-        {m.room_archive()}
-      </DropdownMenuItem>
-    </DropdownMenuContent>
-  )
-
   return (
-    <div>
-      <div className="group/room relative">
-        <ContextMenu.Root open={pressed} onOpenChange={setPressed} disabled={renaming}>
-          <ContextMenu.Trigger>
-            {renaming ? (
-              <Topic of={topic} portrait={portrait} field={field} done={renamed} />
-            ) : (
-              <Link
-                ref={(link: HTMLAnchorElement | null) => {
-                  if (!link || !back.current) return
-                  back.current = false
-                  link.focus()
-                }}
-                to="/rooms/$roomId"
-                params={{ roomId }}
-                className={row}
-                // Lifting the finger after a long press is no press on the row.
-                onClick={(e) => pressed && e.preventDefault()}
-              >
-                {portrait}
-                <span className="min-w-0 flex-1 truncate">{shown}</span>
-                <State {...standing(room)} className="room-used:sr-only" />
-                <span aria-hidden className="hidden w-10 shrink-0 room-used:block" />
-              </Link>
-            )}
-          </ContextMenu.Trigger>
-          {menu}
-        </ContextMenu.Root>
-        {/* It stays while one renames the room: the menu closes at it. */}
-        <div
-          className={cn(
-            "absolute inset-y-0 right-1 flex items-center opacity-0 room-used:opacity-100 [@media(hover:none)]:hidden",
-            renaming && "invisible",
-          )}
-        >
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={m.room_archive_name({ topic })}
-            title={m.room_archive()}
-            className={small}
-            onClick={archive}
-          >
-            <Archive />
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={m.room_more({ topic })}
-                  className={small}
-                />
-              }
-            >
-              <Ellipsis />
-            </DropdownMenuTrigger>
-            {menu}
-          </DropdownMenu>
-        </div>
-      </div>
-      {(act.error || rename.error || failed) && (
-        <p role="alert" className="caption px-2 py-1 text-pretty text-stuck">
-          {m.models_failed()}
-        </p>
+    <ActionRow room={room} portrait={portrait} className={row}>
+      {(topic) => (
+        <Link to="/rooms/$roomId" params={{ roomId: room.id }} className={row}>
+          {portrait}
+          <span className="min-w-0 flex-1 truncate">{topic}</span>
+          <State {...standing(room)} className="room-used:sr-only" />
+          <span aria-hidden className="hidden w-10 shrink-0 room-used:block" />
+        </Link>
       )}
-      {dialog}
-    </div>
-  )
-}
-
-const small = "text-muted-foreground hover:text-foreground [&_svg]:size-4!"
-
-/** What a room is about, to be changed in the place of its row. It is done once: closing
- * it takes the focus from it as well. */
-function Topic({
-  of: topic,
-  portrait,
-  field,
-  done,
-}: {
-  of: string
-  portrait: ReactNode
-  field: React.RefObject<HTMLInputElement | null>
-  /** Without words nothing is to change. */
-  done(to: string | undefined, byKey: boolean): void
-}) {
-  const over = useRef(false)
-  function finish(to: string | undefined, byKey: boolean) {
-    if (over.current) return
-    over.current = true
-    done(to, byKey)
-  }
-  return (
-    <div className={cn(row, "bg-sidebar-accent ring-2 ring-ring ring-inset")}>
-      {portrait}
-      <input
-        ref={field}
-        defaultValue={topic}
-        maxLength={longestTopic}
-        aria-label={m.room_topic()}
-        autoComplete="off"
-        spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent outline-none max-md:text-base"
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={(e) => finish(e.currentTarget.value, false)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
-          if (e.key === "Enter") finish(e.currentTarget.value, true)
-          else if (e.key === "Escape") finish(undefined, true)
-        }}
-      />
-    </div>
+    </ActionRow>
   )
 }

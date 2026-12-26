@@ -599,6 +599,22 @@ func TestARoomIsOpenedOnceAndPutAway(t *testing.T) {
 	w.want("back", listed(w, false), "Later.|Which colour shall we paint the kitchen…")
 	w.want("and awake", w.wakes(other), "Bea 3s")
 	w.want("not pinned again", fmt.Sprint(w.room(other).Pinned), "false")
+
+	// Put back on the list by hand, nobody wakes there, not for what was stopped nor for
+	// what came meanwhile.
+	w.must(w.rooms.Archive(t.Context(), other))
+	w.must(w.rooms.Invite(t.Context(), other, w.of("Ada")[0]))
+	w.passes("Bea", w.main("Bea"), other.String(), "Blue it is.")
+	events := w.count("SELECT count(*) FROM events WHERE conversation_id = $1", other)
+	for range 2 {
+		w.must(w.rooms.Unarchive(t.Context(), other))
+	}
+	w.want("on the list", listed(w, false), "Later.|Which colour shall we paint the kitchen…")
+	w.want("nobody wakes", w.wakes(other), "")
+	w.want("nothing is said of it", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE conversation_id = $1", other)-events), "0")
+	if err := w.rooms.Unarchive(t.Context(), w.main("Ada")); !errors.Is(err, rooms.ErrNobody) {
+		t.Errorf("a main conversation: %v", err)
+	}
 }
 
 func TestAgentsOpenRoomsButNotWithoutEnd(t *testing.T) {

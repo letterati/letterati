@@ -27,6 +27,34 @@ function named(place: RoomPlace, all: RoomPlace[]) {
   return by(place, count)
 }
 
+const short = ({ directory }: RoomPlace) => parts(directory).at(-1) ?? "/"
+
+/** The directories that some rooms are in, those with the most rooms first, and which one
+ * each room is in. A Space is named only where the directory does not tell two apart. */
+export function placesOf(rooms: Room[]) {
+  const groups = Map.groupBy(
+    rooms.filter((r) => r.place),
+    (r) => keyOf(r.place!),
+  )
+  const all = [...groups.values()].map(([first]) => first!.place!)
+  const places = [...groups]
+    .map(([key, there]) => {
+      const place = there[0]!.place!
+      const alone = all.filter((one) => short(one) === short(place)).length === 1
+      return {
+        key,
+        name: alone ? short(place) : named(place, all),
+        whole: `${place.spaceName}\n${place.directory}`,
+        rooms: there,
+      }
+    })
+    .toSorted((a, b) => b.rooms.length - a.rooms.length)
+  return {
+    places,
+    of: new Map(places.flatMap((place) => place.rooms.map((r) => [r.id, place] as const))),
+  }
+}
+
 /** The rooms as the list shows them, each in one place and all in the order they come
  * in: a directory stands where the first of its rooms does. */
 export function listed(rooms: Room[]) {

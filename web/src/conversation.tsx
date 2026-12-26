@@ -133,7 +133,7 @@ export function Conversation({
    * whisper to the agent. */
   between?: Between
   /** The page this one belongs to. The side leads to every other conversation. */
-  back?: Pick<LinkProps, "to" | "params">
+  back?: Pick<LinkProps, "to" | "params" | "search">
   head: ReactNode
   /** What there is to say while nobody is at work. */
   status?: ReactNode
