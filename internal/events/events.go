@@ -408,10 +408,12 @@ type Renamed struct {
 }
 
 // Stopped says that the user stopped whatever went on in a conversation just then.
-// Private is a private chat; with Blocked the user blocked the external person.
+// Private is a private chat; with Blocked the user blocked the external person. But is the
+// member that archived the room it is in, which goes on with what it is at.
 type Stopped struct {
-	Private bool `json:"private,omitempty"`
-	Blocked bool `json:"blocked,omitempty"`
+	Private bool       `json:"private,omitempty"`
+	Blocked bool       `json:"blocked,omitempty"`
+	But     *uuid.UUID `json:"but,omitempty"`
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.

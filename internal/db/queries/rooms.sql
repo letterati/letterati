@@ -71,20 +71,19 @@ UPDATE members m SET problem = NULL
 WHERE conversation_id = @conversation_id AND problem IS NOT NULL AND NOT EXISTS (SELECT FROM wakes w WHERE w.member_id = m.id);
 
 -- name: Standing :many
--- Whether members are in their conversation, whether that is archived, whether
--- they are agents that nothing wakes there, and the last event that ended what they
--- were doing there: 0 when none did. One that is saying goodbye is awake for that
--- in its main conversation alone.
-SELECT m.id, (m.left_at IS NULL)::boolean AS present, (c.archived_at IS NOT NULL)::boolean AS archived,
+-- Whether members are in their conversation, whether they are agents that nothing
+-- wakes there, and the last event that ended what they were doing there: 0 when none
+-- did. One that archived the room goes on with that. One that is saying goodbye is
+-- awake for that in its main conversation alone.
+SELECT m.id, (m.left_at IS NULL)::boolean AS present,
     (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL AND m.conversation_id <> a.main_conversation_id)::boolean AS dormant,
     COALESCE(last.id, 0)::bigint AS halted, COALESCE(last.kind = 'paused', false)::boolean AS paused
 FROM members m
-JOIN conversations c ON c.id = m.conversation_id
 LEFT JOIN agents a ON a.person_id = m.person_id
 LEFT JOIN LATERAL (
     SELECT e.id, e.kind FROM events e
     WHERE e.conversation_id = m.conversation_id AND e.kind IN ('stopped', 'removed', 'paused', 'parted')
-      AND (e.kind = 'stopped' OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind IN ('paused', 'parted') AND e.payload->>'agent' = m.person_id::text)
+      AND (e.kind = 'stopped' AND e.payload->>'but' IS DISTINCT FROM m.id::text OR e.kind = 'removed' AND e.payload->>'member' = m.id::text OR e.kind IN ('paused', 'parted') AND e.payload->>'agent' = m.person_id::text)
     ORDER BY e.id DESC LIMIT 1
 ) last ON true
 WHERE m.id = ANY(@ids::uuid[]);

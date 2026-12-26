@@ -583,7 +583,11 @@ func (p place) archive(ctx context.Context, tx pgx.Tx, by, but uuid.UUID, now ti
 		return err
 	}
 	if n > 0 {
-		if err := p.announce(ctx, tx, events.KindStopped, events.Stopped{}, by, uuid.Nil, now); err != nil {
+		var stopped events.Stopped
+		if but != uuid.Nil {
+			stopped.But = &but
+		}
+		if err := p.announce(ctx, tx, events.KindStopped, stopped, by, uuid.Nil, now); err != nil {
 			return err
 		}
 	}

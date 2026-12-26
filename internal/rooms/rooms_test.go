@@ -678,6 +678,66 @@ func TestPassingOn(t *testing.T) {
 	}
 }
 
+// What was found out in a room gets back to the one that asked for it, wakes the agent
+// there once, and stands in both. Who is not in that one goes to their main conversation.
+func TestWhatComesBackToWhereARoomWasOpened(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cyd")
+	asks := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	opened := w.as("Ada", asks, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.Open(ctx, tx, "Aside", []string{"Cyd"}, "Which blue?", rooms.Place{})
+	})
+	if opened.Refused {
+		t.Fatalf("opened %+v", opened)
+	}
+	var aside uuid.UUID
+	w.must(w.pool.QueryRow(t.Context(), "SELECT id FROM conversations WHERE topic = 'Aside'").Scan(&aside))
+	w.rest()
+	w.want("back", w.passes("Ada", aside, "", "Navy.").Say, "passed_to_room")
+	w.want("she wakes where she asked", w.wakes(asks), "Ada 0s")
+	w.want("and not here", w.wakes(aside)+w.wakes(w.main("Ada")), "")
+	w.want("it is told once", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending'")), "1")
+	for _, room := range []uuid.UUID{asks, aside} {
+		if got := texts(w.history("Ada", room, "", 0)); !strings.Contains(got, "Navy.") {
+			t.Errorf("Ada reads %s", got)
+		}
+	}
+	w.want("nobody else reads it", texts(w.history("Bea", asks, "", 0)), "Hello.")
+	w.rest()
+	w.want("Cyd was not asked there", w.passes("Cyd", aside, "", "Navy.").Say+" "+w.wakes(w.main("Cyd")), "passed_to_main Cyd 0s")
+	w.want("nor may she say it there", w.passes("Cyd", aside, asks.String(), "Navy.").Say, "room_none")
+	w.want("to the main one by its name", w.passes("Ada", aside, "main", "Navy.").Say, "passed_to_main")
+
+	w.rest()
+	archive := func(room uuid.UUID) func(context.Context, rooms.Call, pgx.Tx) (rooms.Result, error) {
+		return func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			res, _, err := c.Archive(ctx, tx, room.String())
+			return res, err
+		}
+	}
+	w.want("not hers", w.as("Cyd", aside, archive(asks)).Say, "room_none")
+	w.want("another one of hers", w.as("Ada", aside, archive(asks)).Say, "room_archived")
+	w.want("archived", listed(w, true), "Hello.")
+
+	// In the one it is in it goes on with what it is at, and nobody else does.
+	w.must(w.toAll(aside, "Navy?"))
+	w.want("both are to wake", w.wakes(aside), "Ada 3s, Cyd 3s")
+	w.want("the one she is in", w.as("Ada", aside, archive(aside)).Say, "room_archived")
+	stands := func(name string) rooms.Standing {
+		id := w.count2("SELECT m.id FROM members m JOIN persons p ON p.id = m.person_id WHERE m.conversation_id = '" + aside.String() + "' AND p.name = '" + name + "'")
+		all, err := rooms.Stand(t.Context(), w.pool, id)
+		w.must(err)
+		return all[id]
+	}
+	if ada, cyd := stands("Ada"), stands("Cyd"); ada.Out || ada.Halted != 0 || cyd.Halted == 0 {
+		t.Errorf("Ada stands %+v and Cyd %+v", ada, cyd)
+	}
+	w.says("Ada", aside, "Navy it is.", "Cyd")
+	if got := w.wakes(aside); strings.Contains(got, "Cyd") {
+		t.Errorf("wakes there: %s", got)
+	}
+}
+
 func TestHistoryIsReadInPages(t *testing.T) {
 	w := newWorld(t, "Ada", "Bea")
 	room := w.open("Hello.", "Ada")

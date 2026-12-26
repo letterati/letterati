@@ -797,7 +797,7 @@ func TestAPassBringsNoNap(t *testing.T) {
 	h.tells(room, "And this.")
 	h.passed()
 	asked = h.asked("Ada")
-	if got := last(asked[len(asked)-1]); got != fmt.Sprintf("[%s, passed on by yourself from the room “Note this.” (%s), not something Kim said]\nKim likes green.", got[1:len("2026-12-23 Wed 17:00")+1], room.String()[:8]) {
+	if got := last(asked[len(asked)-1]); got != fmt.Sprintf("[%s, passed on by yourself from the room “Note this.” (%s, link /rooms/%s), not something Kim said]\nKim likes green.", got[1:len("2026-12-23 Wed 17:00")+1], room.String()[:8], room) {
 		t.Errorf("last heard %q", got)
 	}
 	h.passes(5 * time.Hour)

@@ -16,7 +16,7 @@ import {
 } from "react"
 
 import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
-import type { Replaced } from "@rpc/letterati/v1/conversations_pb"
+import type { Pass, Replaced } from "@rpc/letterati/v1/conversations_pb"
 import { type Undelivered, Undelivered_Reason as Reason } from "@rpc/letterati/v1/im_pb"
 import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
@@ -527,6 +527,28 @@ function Said({
   )
 }
 
+/** Where an agent took what it told itself, or brought it from. A room is named, and
+ * one gets there by its name. */
+function Passed({ of: { toMain, other, out }, name }: { of: Pass; name: string }) {
+  if (!other) return toMain ? m.room_passed_on({ name }) : m.room_passed_in({ name })
+  // Where it stands in the sentence is for each language to say.
+  const said = { name, topic: "\u0000" }
+  const [before, after] = (out ? m.room_passed_to(said) : m.room_passed_from(said)).split("\u0000")
+  return (
+    <>
+      {before}
+      <Link
+        to="/rooms/$roomId"
+        params={{ roomId: other.id }}
+        className="text-primary underline underline-offset-3"
+      >
+        {other.topic}
+      </Link>
+      {after}
+    </>
+  )
+}
+
 /** The event of a message somebody else sent, for whoever looks what is on the screen. */
 const newsOf = (line: Line) => (isNews(line) ? String(line.event!.id) : undefined)
 
@@ -562,12 +584,8 @@ function Happened({
   if (body.case === "pass")
     return (
       <div className="grid gap-1 pl-8 text-muted-foreground">
-        <p className="label">
-          {body.value.toMain
-            ? m.room_passed_on({ name: who(by).name })
-            : body.value.from
-              ? m.room_passed_from({ name: who(by).name, topic: body.value.from })
-              : m.room_passed_in({ name: who(by).name })}
+        <p className="label wrap-anywhere">
+          <Passed of={body.value} name={who(by).name} />
         </p>
         <p className="ui border-l-2 pl-3 wrap-anywhere whitespace-pre-wrap">{body.value.text}</p>
       </div>

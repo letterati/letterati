@@ -779,9 +779,10 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error
 
 // Standing is how a member stands in its conversation.
 type Standing struct {
-	// Out means that it is not there, or that the room is archived. Dormant is
-	// apart from that: an agent that is wakes nowhere, or, while it is saying
-	// goodbye, not there.
+	// Out means that it is not there. That the room is archived is no part of it:
+	// whatever that ended has no wake any more, and an agent that archived the room it
+	// is in goes on. Dormant is apart from that: an agent that is wakes nowhere, or,
+	// while it is saying goodbye, not there.
 	Out, Dormant bool
 	// Halted is the last event that ended whatever it was doing there; 0 when
 	// none did. What it thought of before that has no effect any more. Paused
@@ -798,7 +799,7 @@ func Stand(ctx context.Context, q dbq.DBTX, members ...uuid.UUID) (map[uuid.UUID
 	}
 	out := make(map[uuid.UUID]Standing, len(rows))
 	for _, r := range rows {
-		out[r.ID] = Standing{Out: !r.Present || r.Archived, Dormant: r.Dormant, Halted: r.Halted, Paused: r.Paused}
+		out[r.ID] = Standing{Out: !r.Present, Dormant: r.Dormant, Halted: r.Halted, Paused: r.Paused}
 	}
 	return out, nil
 }
