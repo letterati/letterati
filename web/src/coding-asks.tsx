@@ -108,8 +108,12 @@ export function Asks({
             <Besides request={all} />
           </div>
           {scope && !refusing && (
-            <p className="label wrap-anywhere text-muted-foreground">
-              {m.ask_scope({ scope: plain(scope) })}
+            // Some allow the very command and no more. It is not told twice: it may
+            // be longer than the screen.
+            <p className="label max-h-[10dvh] overflow-y-auto wrap-anywhere text-muted-foreground">
+              {kind === Kind.COMMAND && scope === (all ?? request).command
+                ? m.ask_scope_same()
+                : m.ask_scope({ scope: plain(scope) })}
             </p>
           )}
           {refusing && <Reason value={reason} set={setReason} send={refuse} />}
