@@ -100,9 +100,9 @@ docker network rm $name
 2. Enter the key under Settings → Administration → Spaces. It is encrypted like those of models, and no agent and no machine gets to see it. When it has expired, enter the next one in the same place, from the same organization; your machines go on with it.
 3. Make a machine there: it needs only a name. Under More you choose its zone and its size, which can't be changed later. In the same place you choose whether a new agent's own machine is a container here or a machine there.
 
-A machine is charged while it runs. It stops after half an hour in which nobody used it, but not while a command of an agent or a coding agent is at work on it, and starts by itself when it is used again, which takes a little. With “Keep running” it never stops, and is charged all the time. Should Letterati itself be gone, the machine stops by itself within an hour. What a stopped machine still costs, such as for its disk, Kibotos tells you.
+A machine is charged while it runs. It stops after half an hour in which nobody used it, but not while a command of an agent or a coding agent is at work on it, or something is typed or printed in a [terminal](#coding-agents), and starts by itself when it is used again, which takes a little. With “Keep running” it never stops, and is charged all the time. Should Letterati itself be gone, the machine stops by itself within an hour. What a stopped machine still costs, such as for its disk, Kibotos tells you.
 
-Files stay when a machine stops. Programs end, also those an agent left running there on its own. Deleting the Space deletes the machine in Kibotos Cloud, with its files. If Kibotos can't be reached or refuses the key just then, Letterati goes on trying, and shows under Spaces how many machines are still to be deleted. The machines have names that begin with `letterati-`, and Letterati touches no others.
+Files stay when a machine stops. Terminals and programs end, also those an agent left running there on its own. Deleting the Space deletes the machine in Kibotos Cloud, with its files. If Kibotos can't be reached or refuses the key just then, Letterati goes on trying, and shows under Spaces how many machines are still to be deleted. The machines have names that begin with `letterati-`, and Letterati touches no others.
 
 To install or sign in to a coding agent on such a machine, you need Kibotos' command line tool, `kibo`, on your own computer. The page for a new room says what to run.
 
@@ -179,6 +179,10 @@ The side pane also shows what it works on, only to be read:
 - **Files** has everything in the directory. A web page is shown as text, and runs only when you ask for it. It is then shut in: it reaches nothing of Letterati and loads nothing from the internet, so what it needs has to be in the one file. Whoever wrote it may still get hold of what you type into it, so type no password there.
 
 Both are read again after each turn. Press the number of a line to quote that line in your message. While the machine is stopped or not connected, its files cannot be read, and looking at them does not start it.
+
+**Terminal**, in the same pane, opens a shell on that machine, as the user you sign in with there. It begins in the worktree the coding agent worked in last, or in another that you choose, and there can be several. It goes on when you close the pane or the browser, lose the connection or restart Letterati, and what it printed meanwhile is there when you are back. What you type while the connection is broken is not sent later. Only one page types at a time: on another, press “Take over”.
+
+A terminal ends when you end it or archive the room, when the machine restarts, and before the machine becomes one agent's alone, is taken back from an agent that had it alone, or is deleted. If it can't be ended then, nothing changes, and Letterati says so. Programs that have detached from it, such as services, go on. What you type and see passes through Letterati and is not kept there, but whatever has administrator rights on the machine could read it.
 
 An agent can bring one too, into a new room or the one you are talking in. If the agent has a Space to itself, the coding agent can work there as well. It asks nobody then, since all there is the agent's own, except where the program does not allow that. It works only while that agent is in the room and has the Space to itself. The agent can install the program by itself, but you have to sign in.
 

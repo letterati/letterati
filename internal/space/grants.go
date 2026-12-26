@@ -54,6 +54,9 @@ var (
 	// ErrStillRunning means that a command there did not end, and that
 	// everybody still has the Space.
 	ErrStillRunning = errors.New("a command in this Space could not be ended")
+	// ErrTerminalLeft means the same of a terminal of the user's, or that nobody can
+	// tell, since the Space is not connected.
+	ErrTerminalLeft = errors.New("a terminal in this Space could not be ended")
 )
 
 // Grant is that an agent has a Space.
@@ -90,14 +93,17 @@ var errTried = errors.New("only tried")
 // putGrant is the only one that writes grants, but for main and for taking
 // them back: here is checked that who has a Space to itself is alone there.
 // What the user runs there is ended first then, as Revoke does with an agent's.
-// Where the agent had it to itself already, nothing of the user's is there, but
-// the coding agents may be that it brought itself.
+// Where the agent had it to itself already, nothing of the user's is there but
+// terminals, and the coding agents may be that it brought itself. The terminals
+// end whenever it becomes the agent's alone or stops being that: whoever has it
+// then is not given what the user is logged in to there.
 func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mode, note string, change bool) error {
 	note = strings.TrimSpace(Clean(note))
 	if utf8.RuneCountInString(note) > maxNote {
 		return ErrNote
 	}
 	turns := false // the Space becomes the agent's own
+	hands := false // or was that until now
 	put := func(ctx context.Context, tx pgx.Tx, row dbq.Space) error {
 		q := dbq.New(tx)
 		// One Space after another, so that only one becomes the main one.
@@ -127,6 +133,7 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 			return ErrNotAlone
 		}
 		turns = mode == Exclusive && (before == nil || Mode(before.Mode) != Exclusive)
+		hands = turns || mode != Exclusive && before != nil && Mode(before.Mode) == Exclusive
 		main := false
 		switch {
 		case mode != Exclusive:
@@ -157,15 +164,23 @@ func (m *Manager) putGrant(ctx context.Context, space, agent uuid.UUID, mode Mod
 		if err != nil {
 			return err
 		}
-		if err := put(ctx, tx, row); err != nil || !turns {
+		if err := put(ctx, tx, row); err != nil || !hands {
 			return err
 		}
 		// Nothing is ended for a grant that cannot be.
 		return errTried
 	})
 	if errors.Is(err, errTried) {
-		list := func(ctx context.Context, q *dbq.Queries) ([]string, error) { return q.ListUserProcessesIn(ctx, space) }
-		err = m.withdraw(ctx, hold{space: space}, list, put, func(ctx context.Context, q *dbq.Queries, _ *connection, ended []string) error {
+		list := func(ctx context.Context, q *dbq.Queries) ([]string, error) {
+			if !turns {
+				return nil, nil
+			}
+			return q.ListUserProcessesIn(ctx, space)
+		}
+		err = m.withdraw(ctx, hold{space: space}, allTerminals(space), list, put, func(ctx context.Context, q *dbq.Queries, _ *connection, ended []string) error {
+			if !turns {
+				return nil
+			}
 			if err := q.ForgetProcesses(ctx, dbq.ForgetProcessesParams{SpaceID: space, ProcessIds: ended}); err != nil {
 				return err
 			}
@@ -242,11 +257,23 @@ func (m *Manager) SetMain(ctx context.Context, space, agent uuid.UUID) error {
 // file there is touched. When it was the main one, the agent has none until
 // the user picks another. A coding agent that it brought there is not the
 // agent's: whoever runs that sees that it cannot go on, and ends it (Abandon).
+// Where the agent had the Space to itself, the user's terminals there end first,
+// and nothing changes while one may still run (ErrTerminalLeft).
 func (m *Manager) Revoke(ctx context.Context, space, agent uuid.UUID) error {
 	list := func(ctx context.Context, q *dbq.Queries) ([]string, error) {
 		return q.ListProcessesOf(ctx, dbq.ListProcessesOfParams{SpaceID: space, AgentID: agent})
 	}
-	err := m.withdraw(ctx, hold{space, agent}, list, func(ctx context.Context, tx pgx.Tx, row dbq.Space) error {
+	terminals := func(ctx context.Context, q *dbq.Queries) ([]dbq.Terminal, error) {
+		g, err := q.GetGrant(ctx, dbq.GetGrantParams{SpaceID: space, AgentID: agent})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && Mode(g.Mode) != Exclusive {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return q.ListTerminalsIn(ctx, space)
+	}
+	err := m.withdraw(ctx, hold{space, agent}, terminals, list, func(ctx context.Context, tx pgx.Tx, row dbq.Space) error {
 		if err := endForwards(ctx, tx, row, agent, m.o.Clock.Now()); err != nil {
 			return err
 		}
@@ -273,7 +300,8 @@ func (m *Manager) Revoke(ctx context.Context, space, agent uuid.UUID) error {
 // Delete forgets a Space, after it ended what agents run there, as Revoke
 // does. It reports whether the machine is free for another Space: when it is
 // not connected, its commands go on and it stays registered, since nobody is
-// left to change that. A machine that the core had made is deleted with all that is
+// left to change that. The same goes for the user's terminals, which end first
+// when it is connected. A machine that the core had made is deleted with all that is
 // in it: not cleaned means then that this is still to come.
 func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, err error) {
 	_, c, err := m.load(ctx, space)
@@ -281,11 +309,17 @@ func (m *Manager) Delete(ctx context.Context, space uuid.UUID) (cleaned bool, er
 		return false, fmt.Errorf("delete Space %s: %w", space, err)
 	}
 	list := func(ctx context.Context, q *dbq.Queries) ([]string, error) { return q.ListProcessesIn(ctx, space) }
+	terminals := func(ctx context.Context, q *dbq.Queries) ([]dbq.Terminal, error) {
+		if c.made() || !m.Connected(space) {
+			return nil, nil
+		}
+		return q.ListTerminalsIn(ctx, space)
+	}
 	if c.made() {
 		// They end with it.
 		list = func(context.Context, *dbq.Queries) ([]string, error) { return nil, nil }
 	}
-	err = m.withdraw(ctx, hold{space: space}, list, func(ctx context.Context, tx pgx.Tx, row dbq.Space) error {
+	err = m.withdraw(ctx, hold{space: space}, terminals, list, func(ctx context.Context, tx pgx.Tx, row dbq.Space) error {
 		if err := endForwards(ctx, tx, row, uuid.Nil, m.o.Clock.Now()); err != nil {
 			return err
 		}
@@ -397,14 +431,24 @@ func (m *Manager) Settled(ctx context.Context, space uuid.UUID) error {
 // errMore undoes a transaction: there are more commands to end first.
 var errMore = errors.New("more commands began")
 
-// withdraw ends the commands list names, then changes who has the Space in
+// allTerminals are all that the user has in a Space.
+func allTerminals(space uuid.UUID) func(context.Context, *dbq.Queries) ([]dbq.Terminal, error) {
+	return func(ctx context.Context, q *dbq.Queries) ([]dbq.Terminal, error) {
+		return q.ListTerminalsIn(ctx, space)
+	}
+}
+
+// withdraw ends the user's terminals that terminals names and the commands list names, then changes who has the Space in
 // one transaction: take, which removes the grants with what hangs on them, and finish, which is told
 // what has ended, and over which connection; nil when there was none. A
 // command written down before the grant was gone is on the list, and none is
 // written down after (Agent.Start), so none is missed: when some came while
 // the others were ending, it goes round again. Meanwhile it holds up new
 // ones, which could otherwise come faster than they end.
-func (m *Manager) withdraw(ctx context.Context, h hold, list func(context.Context, *dbq.Queries) ([]string, error), take func(context.Context, pgx.Tx, dbq.Space) error, finish func(context.Context, *dbq.Queries, *connection, []string) error) error {
+//
+// The terminals come first and are not put off: without a connection nothing changes
+// while one may still run, but for those that ended with their machine.
+func (m *Manager) withdraw(ctx context.Context, h hold, terminals func(context.Context, *dbq.Queries) ([]dbq.Terminal, error), list func(context.Context, *dbq.Queries) ([]string, error), take func(context.Context, pgx.Tx, dbq.Space) error, finish func(context.Context, *dbq.Queries, *connection, []string) error) error {
 	// A page that is closed does not leave it half done.
 	ctx = context.WithoutCancel(ctx)
 	letGo, err := m.hold(ctx, h)
@@ -412,14 +456,47 @@ func (m *Manager) withdraw(ctx context.Context, h hold, list func(context.Contex
 		return err
 	}
 	defer letGo()
-	space, ended := h.space, map[string]bool{}
+	space, ended, over := h.space, map[string]bool{}, map[uuid.UUID]bool{}
 	left := func(q *dbq.Queries) ([]string, error) {
 		ids, err := list(ctx, q)
 		return slices.DeleteFunc(ids, func(id string) bool { return ended[id] }), err
 	}
+	// apart tells the terminals that may still run from those that are over.
+	apart := func(q *dbq.Queries) (open, closed []uuid.UUID, err error) {
+		rows, err := terminals(ctx, q)
+		for _, row := range rows {
+			if row.MachineStoppedAt == nil && !over[row.ID] {
+				open = append(open, row.ID)
+			} else {
+				closed = append(closed, row.ID)
+			}
+		}
+		return open, closed, err
+	}
+	failure := ErrStillRunning
 	for range endRounds {
 		conn, _ := m.connection(space)
 		if conn != nil {
+			open, _, err := apart(dbq.New(m.o.Pool))
+			if err != nil {
+				return err
+			}
+			for len(open) > 0 && err == nil {
+				if err = conn.endTerminals(ctx, open[:1]); err == nil {
+					over[open[0]], open = true, open[1:]
+				}
+			}
+			if err != nil {
+				m.o.Log.Warn("end the terminals in a space", "space", space, "err", err)
+				if failure = ErrTerminalLeft; !errors.Is(err, ErrNotConnected) {
+					return failure
+				}
+				if err := clock.Sleep(ctx, m.o.Clock, endPause); err != nil {
+					return err
+				}
+				continue
+			}
+			failure = ErrStillRunning
 			ids, err := left(dbq.New(m.o.Pool))
 			if err != nil {
 				return err
@@ -448,6 +525,20 @@ func (m *Manager) withdraw(ctx context.Context, h hold, list func(context.Contex
 			if err != nil {
 				return err
 			}
+			// Before the grants go that say whether they are to end.
+			open, closed, err := apart(q)
+			if err != nil {
+				return err
+			}
+			if len(open) > 0 && conn == nil {
+				return ErrTerminalLeft
+			}
+			if more = len(open) > 0; more {
+				return errMore
+			}
+			if err := q.DeleteTerminals(ctx, closed); err != nil {
+				return err
+			}
 			if err := take(ctx, tx, row); err != nil {
 				return err
 			}
@@ -464,7 +555,7 @@ func (m *Manager) withdraw(ctx context.Context, h hold, list func(context.Contex
 			return err
 		}
 	}
-	return ErrStillRunning
+	return failure
 }
 
 // end ends commands, whoever started them, and returns those that have
