@@ -1,6 +1,7 @@
 package wake
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -60,8 +61,12 @@ func (w *wake) bringCoding(step int64, i int, c llm.ToolCall) (bool, error) {
 	text := events.Clean(a.Text)
 	var at workplace
 	var no *rooms.Result
+	var placed rooms.Place
 	if invite {
 		if no, err = call.NoCoding(w.ctx, w.r.Pool); err != nil {
+			return true, err
+		}
+		if placed, err = rooms.PlaceOf(w.ctx, w.r.Pool, w.agent.Conversation); err != nil {
 			return true, err
 		}
 	}
@@ -73,7 +78,7 @@ func (w *wake) bringCoding(step int64, i int, c llm.ToolCall) (bool, error) {
 	case !invite && (text == "" || utf8.RuneCountInString(text) > maxSay):
 		at.refused = w.voice.Say("room_empty")
 	default:
-		if at, err = w.workplace(vendor, a.Space, a.Directory); err != nil {
+		if at, err = w.workplace(vendor, a.Space, a.Directory, placed); err != nil {
 			return true, err
 		}
 	}
@@ -94,21 +99,21 @@ func (w *wake) bringCoding(step int64, i int, c llm.ToolCall) (bool, error) {
 		if err != nil {
 			return "", false, err
 		}
-		bring := func(tx pgx.Tx) (uuid.UUID, error) { return at.make(w.ctx, tx, mode == string(space.Exclusive)) }
+		coming := at.make(w.ctx, mode == string(space.Exclusive))
 		var res rooms.Result
 		if invite {
-			res, err = call.InviteCoding(w.ctx, tx, vendor, bring)
+			res, err = call.InviteCoding(w.ctx, tx, vendor, coming)
 		} else {
-			res, err = call.OpenCoding(w.ctx, tx, a.Topic, vendor, text, bring)
+			res, err = call.OpenCoding(w.ctx, tx, a.Topic, vendor, text, coming)
 		}
 		return w.voice.Room(res), !res.Refused, err
 	})
 }
 
 // workplace looks for the Space that is meant and the directory in it, and
-// whether the program can work there. It tells nothing of a Space that the agent
-// does not have.
-func (w *wake) workplace(vendor, name, directory string) (workplace, error) {
+// whether the program can work there. What is not named is where the room works, if it
+// has a place. It tells nothing of a Space that the agent does not have.
+func (w *wake) workplace(vendor, name, directory string, placed rooms.Place) (workplace, error) {
 	all, err := w.r.Coding.Spaces.As(w.agent.ID).Spaces(w.ctx)
 	if err != nil {
 		return workplace{}, err
@@ -121,7 +126,18 @@ func (w *wake) workplace(vendor, name, directory string) (workplace, error) {
 	if len(has) == 0 {
 		return workplace{refused: w.voice.Say("coding_nowhere")}, nil // they were taken back since it woke
 	}
-	if name = strings.TrimSpace(name); name == "" {
+	name = strings.TrimSpace(name)
+	if placed.Space != uuid.Nil {
+		i := slices.IndexFunc(all, func(s space.Granted) bool { return s.ID == placed.Space })
+		if i < 0 {
+			return workplace{refused: w.voice.Room(rooms.Result{Say: "room_placed_elsewhere", Refused: true})}, nil
+		}
+		name = cmp.Or(name, has[i])
+		if strings.TrimSpace(directory) == "" {
+			directory = placed.Directory
+		}
+	}
+	if name == "" {
 		if len(has) > 1 {
 			return no(spacetools.Result{Say: "space_which", Names: has})
 		}

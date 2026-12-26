@@ -36,7 +36,7 @@ import {
 
 const small = "max-md:size-11 pointer-coarse:size-11"
 
-/** The user's terminals where the coding agent of a room works. Only the one that is
+/** The user's terminals where a room works. Only the one that is
  * shown is in the page, and connected: each is a page of its own (terminal.html). It goes
  * on without anybody who looks. */
 export function Terminals({ shown, toggle }: { shown: boolean; toggle(): void }) {
@@ -68,7 +68,7 @@ export function Terminals({ shown, toggle }: { shown: boolean; toggle(): void })
     return () => window.removeEventListener("message", heard)
   }, [])
 
-  if (sight === Sight.SHUT) return <Say>{m.terminal_shut({ name })}</Say>
+  if (sight === Sight.SHUT) return <Say>{m.terminal_shut({ space })}</Say>
   if (!list.data) {
     if (list.error) return <Failed error={list.error} again={() => void list.refetch()} />
     return <output className="ui px-4 py-3 text-muted-foreground">{m.work_loading()}</output>

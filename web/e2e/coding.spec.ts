@@ -44,6 +44,7 @@ const step = (page: Page, name: string | RegExp) => log(page).getByRole("button"
 const directory = (page: Page) => page.getByRole("combobox", { name: "Directory" })
 // What stands at the foot of the box one opens a room with, each with a menu.
 const place = (page: Page) => page.getByRole("button", { name: /^Where it works/ })
+const option = (page: Page, name: string | RegExp) => page.getByRole("option", { name })
 
 /** Closes the menu of the directory, and what it offers while one types. */
 const leave = (page: Page) =>
@@ -109,7 +110,7 @@ test("a coding agent asks, and is approved or refused", async ({ page }) => {
   })
   await expect(asks.locator("pre", { hasText: "echo watered > a.txt" })).toBeVisible()
   await expect(page.locator("form").getByText("Waits for you")).toBeVisible()
-  await expect(side(page).getByText("Waits for you")).toBeVisible()
+  await expect(side(page).getByText("Waiting")).toBeVisible()
   expect(run("ls code/plants")).toBe("")
   await button(page, "Approve").click()
 
@@ -122,7 +123,7 @@ test("a coding agent asks, and is approved or refused", async ({ page }) => {
   await button(page, "Approve").click()
   // Codex is told the reason as if the user had said it, and answers that.
   await expect(log(page).getByRole("article", { name: "Message from Codex" })).toBeVisible()
-  await expect(side(page).getByText("Waits for you")).toHaveCount(0)
+  await expect(side(page).getByText("Waiting")).toHaveCount(0)
   expect(run("cd code/plants && cat a.txt c.txt && ls && rm *")).toBe(
     "watered\ngrown\na.txt\nc.txt\n",
   )
@@ -191,6 +192,61 @@ test("an agent hands the work on, is told when it is done, and says so", async (
   await expect(said(page, "Ferney").getByText("All of them have water.")).toBeVisible()
   await expect(button(page, "Stop")).toHaveCount(0)
   expect(run("cd code/plants && cat water.txt && rm go water.txt")).toBe("today\n")
+  close()
+})
+
+test("a coding agent comes with the @ that names it, and is taken out again", async ({ page }) => {
+  const { says, close } = await ferney(page)
+  await page.goto("/rooms/new")
+  await button(page, "Ferney").click()
+  says("Mulch them.")
+  await say(page, "How do I keep the beds damp?")
+  await expect(said(page, "Ferney").getByText("Mulch them.")).toBeVisible()
+
+  await box(page).pressSequentially("@cod")
+  await option(page, /^Codex/).click()
+  await expect(page.getByText("Codex will join")).toBeVisible()
+  await work(page, "~/code/plants")
+  await expect(page.getByText("can’t be changed afterwards")).toBeVisible()
+  await say(page, "@Codex", "say Mulch it is.", "run sleep 600")
+  await expect(log(page).getByText("You brought Codex in")).toBeVisible()
+  await expect(page.locator("form").getByText("Running sleep 600")).toBeVisible()
+  // With one of each nobody else can come.
+  await box(page).fill("@")
+  await expect(page.getByRole("option")).toHaveText([/Ferney/, /Codex/, /everyone/])
+  await box(page).fill("")
+
+  const details = await aside.open(page, "Terminal")
+  await button(page, "New terminal").click()
+  const terminal = details.getByRole("button", { name: /^End / })
+  await expect(terminal).toBeVisible()
+  await aside.open(page, "Details")
+  await button(page, "Remove Codex").click()
+  await expect(details.getByText("What it said and did stays here.")).toBeVisible()
+  await button(page, "Remove Codex").click()
+  await expect(log(page).getByText("You took Codex out")).toBeVisible()
+  await expect(turns(page).last()).toContainText("Stopped")
+  await expect(button(page, "Stop")).toHaveCount(0)
+  await turns(page).last().click()
+  await expect(step(page, /sleep 600/)).toBeVisible()
+  expect(root(`pgrep -u ${user} -x sleep || true`)).toBe("")
+  // The user's own terminal goes on.
+  await expect(details.getByRole("tab")).toHaveText(["Terminal", "Details"])
+  await aside.open(page, "Terminal")
+  await expect(terminal).toBeVisible()
+  await aside.open(page, "Details")
+
+  // The next one works where the room does, which is not asked again.
+  await expect(details.getByText(/code\/plants$/)).toBeVisible()
+  await box(page).fill("@Claude Code\nsay Here now.")
+  await expect(page.getByText("Claude Code will join")).toBeVisible()
+  await expect(place(page)).toHaveCount(0)
+  await box(page).press("Enter")
+  await expect(log(page).getByText("You brought Claude Code in")).toBeVisible()
+  // It has what was said before, and the program does what it is told there too.
+  await expect(page.locator("form").getByText("Running sleep 600")).toBeVisible()
+  await button(page, "Stop").click()
+  await expect(button(page, "Stop")).toHaveCount(0)
   close()
 })
 
@@ -411,6 +467,26 @@ test("an agent brings one into its own Space, where it asks nobody", async ({ pa
   await expect(page.getByText("Workshop is no longer the agent’s own.")).toBeVisible()
   await expect(page.getByRole("link", { name: "Open the Space" })).toBeVisible()
   provider.close()
+})
+
+test("a terminal beside the room is still there after the page is loaded anew", async ({
+  page,
+}) => {
+  await open(page, "Codex", "~/code/plants", "say Hello")
+  const pane = await aside.open(page, "Terminal")
+  await button(page, "New terminal").click()
+  const terminal = page.frameLocator("iframe").getByRole("main")
+  await expect(terminal).toContainText("plants$")
+  await page.keyboard.type("echo $((40 + 2)) >>grown; cat grown\n")
+  await expect(terminal).toContainText(/^\s*42\s*$/m, { useInnerText: true })
+  await page.reload()
+  await expect(terminal).toContainText(/^\s*42\s*$/m, { useInnerText: true })
+  expect(run("cat code/plants/grown && rm code/plants/grown")).toBe("42\n")
+
+  await pane.getByRole("button", { name: "End “plants”" }).click()
+  await button(page, "End terminal").click()
+  await expect(button(page, "New terminal")).toBeVisible()
+  await expect(page.locator("iframe")).toHaveCount(0)
 })
 
 test("an agent that gets the Space alone ends the work there", async ({ page }) => {

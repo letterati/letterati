@@ -23,9 +23,10 @@ function One({ id }: { id: string }) {
   const found = useRoom(id)
   if (!agents || found === undefined) return null
   if (!found) return <Missing />
-  const coding = found.room.codingAgent
-  return coding ? (
-    <CodingRoom {...found} coding={coding} agents={agents} />
+  // What one did that was taken out is still to be read.
+  const { codingAgent, formerCodingAgents } = found.room
+  return codingAgent || formerCodingAgents.length > 0 ? (
+    <CodingRoom {...found} agents={agents} />
   ) : (
     <RoomTalk {...found} agents={agents} />
   )

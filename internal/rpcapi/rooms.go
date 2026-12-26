@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/rooms"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
@@ -27,14 +28,28 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 	if err != nil {
 		return nil, err
 	}
+	former, err := o.Coding.Former(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*letterativ1.Room, len(list))
 	for i, r := range list {
 		out[i] = &letterativ1.Room{
 			Id: r.ID.String(), Topic: r.Topic, LastMessageAt: timestamppb.New(r.LastAt),
 			Unread: int32(r.Unread), //nolint:gosec // counted in 32 bits
+			Pinned: r.Pinned, LastMessage: r.LastMessage, UnderWay: &letterativ1.UnderWay{},
 		}
 		if c := coding[r.ID]; c != nil {
-			out[i].CodingAgent = codingAgent(c)
+			out[i].CodingAgent, out[i].UnderWay = codingAgent(c), underWay(c)
+		}
+		for _, f := range former[r.ID] {
+			out[i].FormerCodingAgents = append(out[i].FormerCodingAgents, &letterativ1.FormerCodingAgent{Id: f.ID.String(), Vendor: vendors[f.Vendor], Revision: f.Revision})
+		}
+		if r.Place.Directory != "" {
+			out[i].Place = &letterativ1.RoomPlace{SpaceName: r.Place.Name, Directory: r.Place.Directory}
+			if r.Place.Space != uuid.Nil {
+				out[i].Place.SpaceId = r.Place.Space.String()
+			}
 		}
 		if r.Recipient != uuid.Nil {
 			out[i].Recipient = r.Recipient.String()
@@ -57,6 +72,14 @@ func (o Options) rooms(ctx context.Context, archived bool) ([]*letterativ1.Room,
 		}
 	}
 	return out, nil
+}
+
+func underWay(c *codingagent.Agent) *letterativ1.UnderWay {
+	out := &letterativ1.UnderWay{Subagents: int32(c.Subagents), BackgroundCommands: int32(c.BackgroundCommands)} //nolint:gosec // counted in 32 bits
+	if c.Turn != nil {
+		out.Turns = 1
+	}
+	return out
 }
 
 func (o Options) member(m rooms.Member) (*letterativ1.RoomMember, error) {
@@ -89,7 +112,18 @@ func (s *roomService) Open(ctx context.Context, req *connect.Request[letterativ1
 	if err != nil {
 		return nil, err
 	}
-	return changed(&letterativ1.OpenResponse{}, s.Rooms.Open(ctx, rooms.Opening{ID: all[0], With: all[1:], Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), Files: files}))
+	in, directory, err := placeOf(req.Msg)
+	if err != nil {
+		return nil, err
+	}
+	o := rooms.Opening{ID: all[0], With: all[1:], Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), Files: files}
+	if in == uuid.Nil {
+		return changed(&letterativ1.OpenResponse{}, s.Rooms.Open(ctx, o))
+	}
+	if err := s.Coding.OpenRoom(ctx, o, in, directory); err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.OpenResponse{}), nil
 }
 
 func (s *roomService) Invite(ctx context.Context, req *connect.Request[letterativ1.InviteRequest]) (*connect.Response[letterativ1.InviteResponse], error) {
@@ -101,7 +135,7 @@ func (s *roomService) Invite(ctx context.Context, req *connect.Request[letterati
 }
 
 func (s *roomService) Remove(ctx context.Context, req *connect.Request[letterativ1.RemoveRequest]) (*connect.Response[letterativ1.RemoveResponse], error) {
-	both, err := parse(req.Msg.GetRoomId(), req.Msg.GetAgentId())
+	both, err := parse(req.Msg.GetRoomId(), req.Msg.GetMemberId())
 	if err != nil {
 		return nil, err
 	}
@@ -161,4 +195,23 @@ func (s *roomService) ListArchived(ctx context.Context, _ *connect.Request[lette
 		return nil, err
 	}
 	return connect.NewResponse(&letterativ1.ListArchivedResponse{Rooms: list}), nil
+}
+
+func (s *roomService) SetPlace(ctx context.Context, req *connect.Request[letterativ1.SetPlaceRequest]) (*connect.Response[letterativ1.SetPlaceResponse], error) {
+	ids, err := parse(req.Msg.GetRoomId(), req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Coding.SetPlace(ctx, ids[0], ids[1], req.Msg.GetDirectory()); err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.SetPlaceResponse{}), nil
+}
+
+func (s *roomService) SetPinned(ctx context.Context, req *connect.Request[letterativ1.SetPinnedRequest]) (*connect.Response[letterativ1.SetPinnedResponse], error) {
+	id, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	return changed(&letterativ1.SetPinnedResponse{}, s.Rooms.SetPinned(ctx, id[0], req.Msg.GetPinned()))
 }

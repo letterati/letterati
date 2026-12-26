@@ -9,6 +9,7 @@ import {
 } from "@rpc/letterati/v1/conversations_pb"
 
 import { isKept, type Kept, keptOf } from "./files"
+import { type Joining, joiningOf } from "./joining"
 import { type Quote, quoteOf } from "./quote"
 import { type Reply, replyOf, toldReply } from "./reply"
 
@@ -22,6 +23,8 @@ export interface Sent {
   to: string[]
   /** It is for everybody. */
   toAll: boolean
+  /** Who comes into the room with it. */
+  joining?: Joining
   /** The line of a file it is about. */
   quote?: Quote
   reply?: Reply
@@ -50,6 +53,7 @@ export function readOutbox(kept: string | null): Sent[] {
               files: Array.isArray(s.files) ? s.files.filter(isKept) : [],
               to: Array.isArray(s.to) ? s.to.filter((id) => typeof id === "string") : [],
               toAll: s.toAll === true,
+              joining: joiningOf(s.joining),
               quote: quoteOf(s.quote),
               reply: replyOf(s.reply),
               at: s.at,

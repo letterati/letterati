@@ -3,10 +3,14 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
+import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
 import { nameOf } from "./agents"
+import { wholly } from "./coding"
 import { listen, transport } from "./core"
+import { locale } from "./look"
 import type { Kept } from "./files"
+import type { Joining } from "./joining"
 import { readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
 import { putBackQuote, type Quote } from "./quote"
@@ -16,7 +20,7 @@ import type { Heard } from "./steps"
 import { type Store, store } from "./store"
 import { putBack } from "./uploads"
 import { uuid } from "./uuid"
-import { setCameBack, setWords } from "./words"
+import { type Back, setCameBack, setWords } from "./words"
 
 const talk = createClient(ConversationService, transport)
 export const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -147,10 +151,12 @@ export const isGone = (error: unknown) => ConnectError.from(error).code === Code
 /** As the core counts it. */
 const longest = 50_000
 
-/** What words are about: the line of a file, and the message they are a reply to. */
+/** What words are about, the line of a file and the message they are a reply to, and
+ * who comes into the room with them. */
 export interface About {
   quote?: Quote
   reply?: Reply
+  joining?: Joining
 }
 
 /** Says something, and to whom where there are several: to some of them, or with
@@ -162,12 +168,13 @@ export function say(
   to: string[],
   files: Kept[],
   toAll = false,
-  { quote, reply }: About = {},
+  { quote, reply, joining }: About = {},
 ) {
   const text = words.trim()
   if ([...text].length > longest) return false
   const at = Date.now()
-  void send({ id: uuid(), conversationId, text, files, to, toAll, quote, reply, at, failed: false })
+  const about = { quote, reply, joining }
+  void send({ id: uuid(), conversationId, text, files, to, toAll, ...about, at, failed: false })
   return true
 }
 
@@ -177,28 +184,46 @@ export async function send(s: Sent) {
   const others = outbox.get().filter((o) => o.id !== s.id)
   put([...others, { ...s, failed: false }])
   try {
-    const { conversationId, id, text, to, toAll, quote, reply } = s
-    const about = { quote, replyTo: BigInt(reply?.event ?? 0) }
+    const { conversationId, id, text, to, toAll, quote, reply, joining } = s
+    const about = {
+      quote,
+      replyTo: BigInt(reply?.event ?? 0),
+      joiningAgentIds: joining?.agents,
+      joiningCodingAgent: joining?.coding && {
+        ...(await wholly(joining.coding)),
+        language: locale.get(),
+      },
+    }
     const fileIds = s.files.map((f) => f.id)
     await talk.say({ conversationId, id, text, to, toAll, fileIds, ...about, timeZone: zone })
   } catch (error) {
-    if (s.to.length > 0 && ConnectError.from(error).code === Code.FailedPrecondition)
-      return comesBack(s)
+    const { code } = ConnectError.from(error)
+    if (s.joining && refused.has(code))
+      return comesBack(s, code === Code.NotFound ? "directory" : "joining")
+    if (s.to.length > 0 && code === Code.FailedPrecondition) return comesBack(s, "left")
     const gone = isGone(error)
     put(outbox.get().map((o) => (o.id === s.id ? { ...o, failed: true, gone } : o)))
   }
 }
 
-/** Whoever it was for has left meanwhile. It goes back to where it was written, so
- * that the user can say it to somebody else. */
-function comesBack({ id, conversationId, text, files, quote, reply }: Sent) {
+/** Where somebody was to come in with it, trying it again as it is would not help. */
+const refused = new Set([
+  Code.FailedPrecondition,
+  Code.NotFound,
+  Code.AlreadyExists,
+  Code.InvalidArgument,
+])
+
+/** Whoever it was for has left meanwhile, or cannot come in. It goes back to where it
+ * was written, so that the user can say it to somebody else. */
+function comesBack({ id, conversationId, text, files, quote, reply }: Sent, why: Back) {
   const draft = `rooms/${conversationId}`
   discard(id)
   setWords(draft, (now) => [text, now].filter(Boolean).join("\n"))
   putBack(draft, files)
   if (quote) putBackQuote(draft, quote)
   if (reply) putBackReply(draft, reply)
-  setCameBack(draft, true)
+  setCameBack(draft, why)
 }
 
 /** Has somebody in a room look now at what they have not seen. */
@@ -218,6 +243,10 @@ export function markRead(conversationId: string, eventId: bigint) {
   // Whoever sees it next tries again.
   talk.markRead({ conversationId, eventId }).catch(() => read.delete(conversationId))
 }
+
+/** Has all that was said in a room up to now count as read. */
+export const readAll = ({ id, lastMessage }: Pick<Room, "id" | "lastMessage">) =>
+  talk.markRead({ conversationId: id, eventId: lastMessage })
 
 /** Whether an agent's page still is its first letter: until the user answers
  * its first words, or pauses it or says goodbye. So it is while there is no agent

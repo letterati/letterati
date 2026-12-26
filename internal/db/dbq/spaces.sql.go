@@ -556,6 +556,9 @@ func (q *Queries) IsUserProcess(ctx context.Context, arg IsUserProcessParams) (b
 }
 
 const keepSpaceName = `-- name: KeepSpaceName :exec
+WITH rooms AS (
+    UPDATE conversations v SET space_name = s.name FROM spaces s WHERE s.id = $1 AND v.space_id = s.id
+)
 UPDATE coding_agents c SET space_name = s.name FROM spaces s WHERE s.id = $1 AND c.space_id = s.id
 `
 
@@ -857,6 +860,7 @@ WHERE COALESCE(s.config -> 'container', s.config -> 'kibotos') ->> 'letter' = ($
   AND NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = s.id AND g.agent_id <> $1)
   AND NOT EXISTS (SELECT FROM space_processes p WHERE p.space_id = s.id)
   AND NOT EXISTS (SELECT FROM coding_agents c WHERE c.space_id = s.id)
+  AND NOT EXISTS (SELECT FROM conversations v WHERE v.space_id = s.id)
 ORDER BY s.created_at
 FOR NO KEY UPDATE
 `

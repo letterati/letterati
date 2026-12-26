@@ -53,6 +53,10 @@ const (
 	// RoomServiceListArchivedProcedure is the fully-qualified name of the RoomService's ListArchived
 	// RPC.
 	RoomServiceListArchivedProcedure = "/letterati.v1.RoomService/ListArchived"
+	// RoomServiceSetPlaceProcedure is the fully-qualified name of the RoomService's SetPlace RPC.
+	RoomServiceSetPlaceProcedure = "/letterati.v1.RoomService/SetPlace"
+	// RoomServiceSetPinnedProcedure is the fully-qualified name of the RoomService's SetPinned RPC.
+	RoomServiceSetPinnedProcedure = "/letterati.v1.RoomService/SetPinned"
 )
 
 // RoomServiceClient is a client for the letterati.v1.RoomService service.
@@ -65,7 +69,9 @@ type RoomServiceClient interface {
 	// fails with FailedPrecondition where a coding agent and an agent are
 	// already.
 	Invite(context.Context, *connect.Request[v1.InviteRequest]) (*connect.Response[v1.InviteResponse], error)
-	// Remove takes an agent out. Whatever it is doing there ends.
+	// Remove takes an agent or the coding agent out. Whatever it is doing there ends,
+	// and what it said and did stays. An agent may come again. A coding agent does not,
+	// but another one can take its place. It works while the Space is not connected.
 	Remove(context.Context, *connect.Request[v1.RemoveRequest]) (*connect.Response[v1.RemoveResponse], error)
 	// SetRecipient changes whom the user's words are for when they name nobody. It
 	// fails with FailedPrecondition for one that is not there, is paused, or cannot
@@ -89,6 +95,15 @@ type RoomServiceClient interface {
 	Archive(context.Context, *connect.Request[v1.ArchiveRequest]) (*connect.Response[v1.ArchiveResponse], error)
 	// ListArchived returns the rooms that SystemService.Watch does not tell of.
 	ListArchived(context.Context, *connect.Request[v1.ListArchivedRequest]) (*connect.Response[v1.ListArchivedResponse], error)
+	// SetPlace says where a room works, once and for all. It fails with AlreadyExists
+	// when the room has a place whose Space is still there, with NotFound when there is
+	// no such directory or no such Space of the user's, and with FailedPrecondition when
+	// that Space is not connected. A coding agent whose Space was deleted leaves the room
+	// with it.
+	SetPlace(context.Context, *connect.Request[v1.SetPlaceRequest]) (*connect.Response[v1.SetPlaceResponse], error)
+	// SetPinned keeps a room at the top of the list, or does so no longer. It fails
+	// with FailedPrecondition in an archived room; archiving one takes it from there.
+	SetPinned(context.Context, *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error)
 }
 
 // NewRoomServiceClient constructs a client for the letterati.v1.RoomService service. By default, it
@@ -156,6 +171,18 @@ func NewRoomServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(roomServiceMethods.ByName("ListArchived")),
 			connect.WithClientOptions(opts...),
 		),
+		setPlace: connect.NewClient[v1.SetPlaceRequest, v1.SetPlaceResponse](
+			httpClient,
+			baseURL+RoomServiceSetPlaceProcedure,
+			connect.WithSchema(roomServiceMethods.ByName("SetPlace")),
+			connect.WithClientOptions(opts...),
+		),
+		setPinned: connect.NewClient[v1.SetPinnedRequest, v1.SetPinnedResponse](
+			httpClient,
+			baseURL+RoomServiceSetPinnedProcedure,
+			connect.WithSchema(roomServiceMethods.ByName("SetPinned")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -170,6 +197,8 @@ type roomServiceClient struct {
 	stop         *connect.Client[v1.StopRequest, v1.StopResponse]
 	archive      *connect.Client[v1.ArchiveRequest, v1.ArchiveResponse]
 	listArchived *connect.Client[v1.ListArchivedRequest, v1.ListArchivedResponse]
+	setPlace     *connect.Client[v1.SetPlaceRequest, v1.SetPlaceResponse]
+	setPinned    *connect.Client[v1.SetPinnedRequest, v1.SetPinnedResponse]
 }
 
 // Open calls letterati.v1.RoomService.Open.
@@ -217,6 +246,16 @@ func (c *roomServiceClient) ListArchived(ctx context.Context, req *connect.Reque
 	return c.listArchived.CallUnary(ctx, req)
 }
 
+// SetPlace calls letterati.v1.RoomService.SetPlace.
+func (c *roomServiceClient) SetPlace(ctx context.Context, req *connect.Request[v1.SetPlaceRequest]) (*connect.Response[v1.SetPlaceResponse], error) {
+	return c.setPlace.CallUnary(ctx, req)
+}
+
+// SetPinned calls letterati.v1.RoomService.SetPinned.
+func (c *roomServiceClient) SetPinned(ctx context.Context, req *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error) {
+	return c.setPinned.CallUnary(ctx, req)
+}
+
 // RoomServiceHandler is an implementation of the letterati.v1.RoomService service.
 type RoomServiceHandler interface {
 	// Open opens a room with agents and says the first message there. Sent twice
@@ -227,7 +266,9 @@ type RoomServiceHandler interface {
 	// fails with FailedPrecondition where a coding agent and an agent are
 	// already.
 	Invite(context.Context, *connect.Request[v1.InviteRequest]) (*connect.Response[v1.InviteResponse], error)
-	// Remove takes an agent out. Whatever it is doing there ends.
+	// Remove takes an agent or the coding agent out. Whatever it is doing there ends,
+	// and what it said and did stays. An agent may come again. A coding agent does not,
+	// but another one can take its place. It works while the Space is not connected.
 	Remove(context.Context, *connect.Request[v1.RemoveRequest]) (*connect.Response[v1.RemoveResponse], error)
 	// SetRecipient changes whom the user's words are for when they name nobody. It
 	// fails with FailedPrecondition for one that is not there, is paused, or cannot
@@ -251,6 +292,15 @@ type RoomServiceHandler interface {
 	Archive(context.Context, *connect.Request[v1.ArchiveRequest]) (*connect.Response[v1.ArchiveResponse], error)
 	// ListArchived returns the rooms that SystemService.Watch does not tell of.
 	ListArchived(context.Context, *connect.Request[v1.ListArchivedRequest]) (*connect.Response[v1.ListArchivedResponse], error)
+	// SetPlace says where a room works, once and for all. It fails with AlreadyExists
+	// when the room has a place whose Space is still there, with NotFound when there is
+	// no such directory or no such Space of the user's, and with FailedPrecondition when
+	// that Space is not connected. A coding agent whose Space was deleted leaves the room
+	// with it.
+	SetPlace(context.Context, *connect.Request[v1.SetPlaceRequest]) (*connect.Response[v1.SetPlaceResponse], error)
+	// SetPinned keeps a room at the top of the list, or does so no longer. It fails
+	// with FailedPrecondition in an archived room; archiving one takes it from there.
+	SetPinned(context.Context, *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error)
 }
 
 // NewRoomServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -314,6 +364,18 @@ func NewRoomServiceHandler(svc RoomServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(roomServiceMethods.ByName("ListArchived")),
 		connect.WithHandlerOptions(opts...),
 	)
+	roomServiceSetPlaceHandler := connect.NewUnaryHandler(
+		RoomServiceSetPlaceProcedure,
+		svc.SetPlace,
+		connect.WithSchema(roomServiceMethods.ByName("SetPlace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	roomServiceSetPinnedHandler := connect.NewUnaryHandler(
+		RoomServiceSetPinnedProcedure,
+		svc.SetPinned,
+		connect.WithSchema(roomServiceMethods.ByName("SetPinned")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.RoomService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RoomServiceOpenProcedure:
@@ -334,6 +396,10 @@ func NewRoomServiceHandler(svc RoomServiceHandler, opts ...connect.HandlerOption
 			roomServiceArchiveHandler.ServeHTTP(w, r)
 		case RoomServiceListArchivedProcedure:
 			roomServiceListArchivedHandler.ServeHTTP(w, r)
+		case RoomServiceSetPlaceProcedure:
+			roomServiceSetPlaceHandler.ServeHTTP(w, r)
+		case RoomServiceSetPinnedProcedure:
+			roomServiceSetPinnedHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -377,4 +443,12 @@ func (UnimplementedRoomServiceHandler) Archive(context.Context, *connect.Request
 
 func (UnimplementedRoomServiceHandler) ListArchived(context.Context, *connect.Request[v1.ListArchivedRequest]) (*connect.Response[v1.ListArchivedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.ListArchived is not implemented"))
+}
+
+func (UnimplementedRoomServiceHandler) SetPlace(context.Context, *connect.Request[v1.SetPlaceRequest]) (*connect.Response[v1.SetPlaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.SetPlace is not implemented"))
+}
+
+func (UnimplementedRoomServiceHandler) SetPinned(context.Context, *connect.Request[v1.SetPinnedRequest]) (*connect.Response[v1.SetPinnedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.RoomService.SetPinned is not implemented"))
 }

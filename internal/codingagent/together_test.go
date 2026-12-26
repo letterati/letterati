@@ -281,6 +281,53 @@ func TestTheSpaceGoesBeforeATurnBegins(t *testing.T) {
 	}
 }
 
+// One that is taken out ends there and then, whatever it was at, though its machine is
+// away: its credential opens nothing, and the agent that waits is told. Another one that
+// comes begins with what was said.
+func TestACodingAgentIsTakenOut(t *testing.T) {
+	d := newDesk(t)
+	d.joined()
+	d.openWith("Ada, see to the door.")
+	d.ada("now; step one; ask it", "Claude Code")
+	d.until("a request", func() bool { return len(d.agent().Requests) == 1 })
+	first, credential := d.credential()
+	d.ada("And the window.", "Claude Code")
+	d.Wire.Silence(true)
+	d.Wire.Cut()
+	d.until("the machine to be away", func() bool { return d.agent().Away })
+	if err := d.rooms.Remove(t.Context(), d.room, first); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := d.host.Call(t.Context(), space.Call{Space: d.ID, Credential: credential, ID: uuid.NewString(), Tool: "room_say", Arguments: json.RawMessage(`{"text":"Hi."}`)}); err != nil || !a.Failed {
+		t.Errorf("it said something still: %+v %v", a, err)
+	}
+	d.until("both to be told", func() bool { n, _, _ := d.woken(); return n == 2 })
+	if turn := d.turns()[0]; turn.State != driver.Stopped || turn.Of != first || d.count("SELECT count(*) FROM coding_requests WHERE state = 'waiting'") != 0 {
+		t.Errorf("it left %+v", turn)
+	}
+	if n := d.count("SELECT count(*) FROM events WHERE kind = 'turn' AND payload->>'problem' = 'removed'"); n != 2 {
+		t.Errorf("she was told of %d", n)
+	}
+	d.Wire.Silence(false)
+	d.until("its process to end", func() bool { return d.count("SELECT count(*) FROM space_processes") == 0 })
+
+	d.clock.Advance(time.Minute)
+	second := uuid.New()
+	if err := d.host.Join(t.Context(), d.room, codingagent.Opening{ID: second, Vendor: d.vendor, Language: "en"}); err != nil {
+		t.Fatal(err)
+	}
+	d.ada("Mine now.", "Claude Code")
+	// The program does what it is told in what was said before, too, and asks again.
+	d.until("the second to ask", func() bool { a := d.agent(); return a != nil && a.ID == second && len(a.Requests) == 1 })
+	heard := d.left("heard")
+	if got := heard[len(heard)-1]; len(heard) != 2 || !strings.HasPrefix(got, "[You_have_just_come_into_this_room.") || !strings.Contains(got, "And_the_window.") {
+		t.Errorf("the second heard %v", heard)
+	}
+	if turns := d.turns(); len(turns) != 2 || turns[1].Of != second {
+		t.Errorf("the turns are %+v", turns)
+	}
+}
+
 // A process knows who was there when it began. Another takes its place when that
 // has changed, once it rests, and the session goes on.
 func TestTheAgentComesAndGoes(t *testing.T) {

@@ -59,7 +59,9 @@ export interface Work {
     to?: string[],
     face?: ReactNode,
   ): ReactNode
-  by: Person
+  by(turn: CodingTurn): Person
+  /** The one that is there, whose light it is. */
+  present?: Person
   /** Whether it is at work. What it is doing stands in the box one writes
    * in. */
   busy: boolean
@@ -163,7 +165,7 @@ export function Conversation({
   const agent = (since || !work?.busy) && present
   const lights = [
     ...(agent ? [{ source: live, hue: agent.hue }] : []),
-    ...(work && (work.busy || !agent) ? [{ source: working, hue: work.by.hue }] : []),
+    ...(work?.present && (work.busy || !agent) ? [{ source: working, hue: work.present.hue }] : []),
   ]
   // Asked to be still, the light is drawn only when the page is: it has to
   // follow the portrait as that scrolls or is moved by what grows.
@@ -176,7 +178,7 @@ export function Conversation({
       <Light
         kind="near"
         source={lights}
-        name={(agent || work?.by)?.name}
+        name={(agent || work?.present)?.name}
         working={!!since || !!work?.busy}
       />
       <header className="flex h-14 min-w-0 items-center gap-2.5 border-b bg-background px-5 max-md:px-3.5">
@@ -386,7 +388,7 @@ function Said({
   /** The last portrait of each, which the Tab key stops at. */
   const reached = new Map<string, string>()
   for (const { line, turn } of nudge ? rows : [])
-    if (turn) reached.set(work!.by.id, turn.id)
+    if (turn) reached.set(work!.by(turn).id, turn.id)
     else if (!line.own && !line.follows && line.text !== undefined) reached.set(line.by, line.key)
   const face = (one: Person, key: string, className?: string) =>
     nudge?.near.includes(one.id) && (
@@ -410,7 +412,7 @@ function Said({
             running ? turning : undefined,
             to,
             // In the middle of its line.
-            face(work!.by, turn.id, "top-0 pointer-coarse:top-0"),
+            face(work!.by(turn), turn.id, "top-0 pointer-coarse:top-0"),
           )}
         </Fragment>
       )
@@ -1029,7 +1031,8 @@ function useScroll(
   useLayoutEffect(() => {
     if (isOpen) follow(true)
   }, [isOpen, follow])
-  const said = last?.own ? last.key : undefined
+  // What else the user did there, such as renaming the room, is nothing to go down for.
+  const said = last?.own && last.text !== undefined ? last.key : undefined
   useEffect(() => {
     if (!said) return
     stick.current = true

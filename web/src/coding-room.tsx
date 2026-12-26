@@ -9,7 +9,8 @@ import { Steps } from "@/coding-steps"
 import { Composer } from "@/composer"
 import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
 import { Doing } from "@/doing"
-import { personOf, trouble, useStanding } from "@/lib/coding"
+import { useComers } from "@/joining"
+import { offered, personOf, trouble, useStanding } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
 import { plain } from "@/lib/plain"
 import { speakTo } from "@/lib/rooms"
@@ -31,30 +32,37 @@ import {
   type CodingTurn,
 } from "@rpc/letterati/v1/coding_agents_pb"
 import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
-import { buttonVariants } from "@/ui/button"
+import { Button, buttonVariants } from "@/ui/button"
 
-/** A room with a coding agent, where one sees what it does. An agent may be
- * there too, who is shown as in any other room. */
+/** A room with a coding agent, where one sees what it does, and one where it was taken
+ * out, where one sees what it did. Agents may be there too, who are shown as in any
+ * other room. */
 export function CodingRoom({
   room,
-  coding,
   agents,
   archived,
 }: {
   room: Room
-  coding: CodingAgent
   agents: Agent[]
   archived: boolean
 }) {
-  const { id, topic } = room
-  const { turn, requests, spaceId, spaceName, directory, problem, away, revision } = coding
-  const who = personOf(coding)
+  const { id, topic, codingAgent: coding, formerCodingAgents: former } = room
+  const { turn, requests = [], problem, away = false, spaceName = "" } = coding ?? {}
+  const directory = coding?.directory ?? room.place?.directory ?? ""
+  const who = coding && personOf(coding)
   const people = faces(room, agents)
   const several = people.length > 1
+  // Where others are or were, it is said whose it is.
+  const named = several || !coding || former.length > 0
   const { who: agent, ...rest } = useMembers(room, agents, archived)
   const { present, working, rests, stuck, status } = rest
-  const anybody = (of: string) => (of === coding.id ? who : agent(of))
-  const speaksTo = people.find((p) => p.id === room.recipient) ?? who
+  const programs = [...(coding ? [coding] : []), ...former]
+  const program = (of: string) => programs.find((p) => p.id === of) ?? programs[0]!
+  const anybody = (of: string) =>
+    programs.some((p) => p.id === of) ? personOf(program(of)) : agent(of)
+  const speaksTo = people.find((p) => p.id === room.recipient) ?? who ?? people[0]
+  // An agent hears the user without it, and where nobody is one can come.
+  const writes = !coding || !!coding.spaceId || several
   const nudging = nudges(room, archived, people)
   const turns = useTurns(id)
   const latest = turns?.turns.at(-1)?.id
@@ -65,35 +73,42 @@ export function CodingRoom({
   const [request] = requests
   const busy = !!turn && !request && !away
   const pane = usePane(id)
-  const facts = { name: who.name, space: spaceName, directory }
+  const comers = useComers(room, `rooms/${id}`, people, agents)
+  const movable = offered(useSpaces().data?.spaces ?? []).length > 0
+  const facts = { name: who?.name ?? "", space: spaceName, directory }
 
-  const draw: Work["draw"] = (of, live, to, face) => (
-    <Turn
-      face={face}
-      turn={of}
-      who={who}
-      named={several || !!to?.length}
-      to={to}
-      revision={revision}
-      room={place}
-      live={live}
-      onFiles={() => pane.open("changes")}
-      trouble={
-        of.problem &&
-        // While it lasts, it is told at the box one writes in.
-        (of.id !== latest || !problem) && (
-          <Trouble
-            {...facts}
-            room={id}
-            problem={of.problem}
-            coding={coding}
-            // What there is to do about an older one is long done.
-            over={of.id !== latest}
-          />
-        )
-      }
-    />
-  )
+  const draw: Work["draw"] = (of, live, to, face) => {
+    const by = program(of.codingAgentId)
+    const left = by.id !== coding?.id
+    return (
+      <Turn
+        face={face}
+        turn={of}
+        who={personOf(by)}
+        named={named || !!to?.length}
+        to={to}
+        revision={by.revision}
+        room={place}
+        live={live}
+        onFiles={coding && (() => pane.open("changes"))}
+        trouble={
+          of.problem &&
+          // While it lasts, it is told at the box one writes in.
+          (of.id !== latest || !problem) && (
+            <Trouble
+              {...facts}
+              name={personOf(by).name}
+              room={id}
+              problem={of.problem}
+              coding={left ? { vendor: by.vendor, own: false, spaceId: "" } : coding!}
+              // What there is to do about an older one is long done.
+              over={left || of.id !== latest}
+            />
+          )
+        }
+      />
+    )
+  }
 
   return (
     <Beside
@@ -113,17 +128,17 @@ export function CodingRoom({
         id={id}
         name={topic}
         unread={room.unread}
-        draft={spaceId || several ? `rooms/${id}` : undefined}
+        draft={writes ? `rooms/${id}` : undefined}
         who={anybody}
         present={present}
         since={working?.workingSince}
         place={working?.workingIn}
         searching={working?.searching}
-        room={several}
+        room={named}
         told
         nudge={nudging}
         // Where it waits for somebody else, it is not at work.
-        work={{ turns, draw, by: who, busy }}
+        work={{ turns, draw, by: (of) => personOf(program(of.codingAgentId)), present: who, busy }}
         head={
           <>
             <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
@@ -131,11 +146,11 @@ export function CodingRoom({
             <PaneButton pane={pane} />
           </>
         }
-        status={several ? status : archived && m.room_is_archived()}
+        status={several || !coding ? status : archived && m.room_is_archived()}
         trouble={
           <>
             <Stuck of={stuck} />
-            {request && (
+            {who && request && (
               <Asks
                 key={request.id}
                 who={who}
@@ -144,11 +159,12 @@ export function CodingRoom({
                 place={place}
               />
             )}
-            {away ? (
+            {coding && away ? (
               <Note text={m.coding_away(facts)}>
-                <SpaceLink id={spaceId} />
+                <SpaceLink id={coding.spaceId} />
               </Note>
             ) : (
+              coding &&
               problem && (
                 <div className="mb-3">
                   <Trouble {...facts} room={id} problem={problem} coding={coding} />
@@ -158,37 +174,52 @@ export function CodingRoom({
           </>
         }
       >
-        {!spaceId && (
-          <Note text={m.coding_space_gone({ space: spaceName })}>
+        {coding && !coding.spaceId && (
+          <Note text={m.coding_space_gone({ space: spaceName, name: facts.name })}>
             <Link
               to="/rooms/new"
               className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
             >
               {m.coding_new_room()}
             </Link>
+            {movable && (
+              <Button
+                variant="outline"
+                className="max-md:h-11"
+                onClick={() => pane.open("details")}
+              >
+                {m.room_place_new()}
+              </Button>
+            )}
           </Note>
         )}
-        {/* An agent hears the user without it. */}
-        {(spaceId || several) && (
+        {writes && (
           <Composer
             draft={`rooms/${id}`}
+            comers={comers}
             called={anybody}
             near={[id]}
-            name={speaksTo.name}
-            hue={several ? (busy ? who : working && present)?.hue : who.hue}
+            name={speaksTo?.name ?? m.room_everyone()}
+            hue={several || !who ? (busy ? who : working && present)?.hue : who.hue}
             working={busy || !!working}
-            people={several ? people : undefined}
-            recipient={speaksTo.id}
+            people={people}
+            recipient={speaksTo?.id}
             speakTo={(one) => speakTo(id, one)}
             nudge={archived ? undefined : (one) => nudge(id, one)}
-            placeholder={turn && !several ? m.chat_say_more() : m.chat_say({ name: speaksTo.name })}
+            placeholder={
+              (turn || working) && !several
+                ? m.chat_say_more()
+                : speaksTo
+                  ? m.chat_say({ name: speaksTo.name })
+                  : m.room_say_nobody()
+            }
             above={
               turn || working ? (
                 <AtWork
                   room={id}
-                  coding={turn && { ...coding, turn }}
+                  coding={coding && turn && { ...coding, turn }}
                   who={who}
-                  named={several}
+                  named={named}
                   member={working}
                   agent={present}
                   place={place}
@@ -229,14 +260,14 @@ function AtWork({
   room: string
   /** The coding agent, if it has a turn. */
   coding?: CodingAgent & { turn: CodingTurn }
-  who: Person
+  who?: Person
   /** It is not the only one who can be at work. */
   named: boolean
   member?: RoomMember
   agent?: Person
   place: Place
 }) {
-  if (!coding)
+  if (!coding || !who)
     return (
       member &&
       agent && (
@@ -291,7 +322,7 @@ function Trouble({
 }: {
   room: string
   problem: CodingProblem
-  coding: CodingAgent
+  coding: Pick<CodingAgent, "vendor" | "own" | "spaceId">
   name: string
   space: string
   directory: string

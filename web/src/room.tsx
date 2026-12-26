@@ -12,6 +12,7 @@ import { Composer } from "@/composer"
 import { Conversation, Trouble } from "@/conversation"
 import { Doing } from "@/doing"
 import { useLeft } from "@/elapsed"
+import { useComers } from "@/joining"
 import { personOf } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
 import { speakTo } from "@/lib/rooms"
@@ -96,6 +97,7 @@ export function RoomTalk({
   const speaksTo = people.find((p) => p.id === room.recipient) ?? people[0]
   const nudging = nudges(room, archived, people)
   const pane = usePane(id)
+  const comers = useComers(room, `rooms/${id}`, people, agents)
 
   return (
     <Beside
@@ -127,6 +129,7 @@ export function RoomTalk({
       >
         <Composer
           draft={`rooms/${id}`}
+          comers={comers}
           called={who}
           near={[id]}
           name={speaksTo?.name ?? m.room_everyone()}
@@ -141,7 +144,7 @@ export function RoomTalk({
               ? m.chat_say_more()
               : speaksTo
                 ? m.chat_say({ name: speaksTo.name })
-                : m.room_say()
+                : m.room_say_nobody()
           }
           above={
             working ? (

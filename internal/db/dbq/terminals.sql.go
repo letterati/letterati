@@ -25,6 +25,36 @@ func (q *Queries) BeginTerminal(ctx context.Context, id uuid.UUID) (int64, error
 	return result.RowsAffected(), nil
 }
 
+const countOpenTerminals = `-- name: CountOpenTerminals :many
+SELECT space_id, count(*)::integer AS open FROM terminals WHERE machine_stopped_at IS NULL GROUP BY space_id
+`
+
+type CountOpenTerminalsRow struct {
+	SpaceID uuid.UUID
+	Open    int32
+}
+
+// As far as is known: whoever ends one by itself leaves the row to be closed.
+func (q *Queries) CountOpenTerminals(ctx context.Context) ([]CountOpenTerminalsRow, error) {
+	rows, err := q.db.Query(ctx, countOpenTerminals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountOpenTerminalsRow
+	for rows.Next() {
+		var i CountOpenTerminalsRow
+		if err := rows.Scan(&i.SpaceID, &i.Open); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteTerminals = `-- name: DeleteTerminals :exec
 DELETE FROM terminals WHERE id = ANY($1::uuid[])
 `
@@ -85,13 +115,12 @@ func (q *Queries) InsertRoomTerminal(ctx context.Context, arg InsertRoomTerminal
 
 const listEndingTerminals = `-- name: ListEndingTerminals :many
 SELECT t.id FROM terminals t JOIN conversations c ON c.id = t.conversation_id
-WHERE t.space_id = $1 AND (c.archived_at IS NOT NULL OR NOT EXISTS (
-    SELECT FROM members m JOIN coding_agents a ON a.id = m.coding_agent_id
-    WHERE m.conversation_id = c.id AND a.space_id = t.space_id AND coding_shut(a.id) = ''))
+WHERE t.space_id = $1
+  AND (c.archived_at IS NOT NULL OR c.space_id IS DISTINCT FROM t.space_id OR place_shut(c.id) <> '')
 `
 
-// Those of rooms that were archived since, or whose coding agent may not work there
-// any more.
+// Those of rooms that were archived since, or that work elsewhere, or for which nothing
+// may be done there any more.
 func (q *Queries) ListEndingTerminals(ctx context.Context, spaceID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listEndingTerminals, spaceID)
 	if err != nil {
@@ -123,6 +152,36 @@ type ListRoomTerminalsParams struct {
 
 func (q *Queries) ListRoomTerminals(ctx context.Context, arg ListRoomTerminalsParams) ([]Terminal, error) {
 	rows, err := q.db.Query(ctx, listRoomTerminals, arg.ConversationID, arg.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Terminal
+	for rows.Next() {
+		var i Terminal
+		if err := rows.Scan(
+			&i.ID,
+			&i.SpaceID,
+			&i.ConversationID,
+			&i.OpenedAt,
+			&i.MachineStoppedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTerminalsIn = `-- name: ListTerminalsIn :many
+SELECT id, space_id, conversation_id, opened_at, machine_stopped_at FROM terminals WHERE space_id = $1 ORDER BY opened_at, id
+`
+
+func (q *Queries) ListTerminalsIn(ctx context.Context, spaceID uuid.UUID) ([]Terminal, error) {
+	rows, err := q.db.Query(ctx, listTerminalsIn, spaceID)
 	if err != nil {
 		return nil, err
 	}

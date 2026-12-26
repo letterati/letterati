@@ -43,6 +43,10 @@ const (
 	maxQueued  = 1024
 	// hangUp is how long programs have between SIGHUP and SIGKILL.
 	hangUp = 500 * time.Millisecond
+	// letEnd is how long those have, from then on, that run in a session of their own:
+	// sudo takes two seconds to end what it started once it is gone itself, and may do
+	// that where this user may not.
+	letEnd = 3 * time.Second
 	// usedEvery is how exactly the disk knows when a terminal was last used.
 	usedEvery = 10 * time.Second
 )
@@ -394,7 +398,7 @@ func (t *terminal) serve(c net.Conn) {
 func (t *terminal) do(q terminalAsks) error {
 	if q.Op == opEnd {
 		// Before anything stops: the user can still end it there.
-		if len(beyond(inSession(t.session))) > 0 && exec.Command("sudo", "-n", "true").Run() != nil { //nolint:noctx // asks nothing with -n
+		if in, _ := members(t.session); len(beyond(in)) > 0 && exec.Command("sudo", "-n", "true").Run() != nil { //nolint:noctx // asks nothing with -n
 			return errTerminalBeyond
 		}
 		t.killed.Go(t.kill)
@@ -583,28 +587,32 @@ func sendPart(send func(terminalAnswer) bool, p part) bool {
 	return true
 }
 
-// kill ends every program in the terminal's session: an interactive shell
-// gives each job a process group of its own, so one group is not enough. It
-// returns when none is left: until then the terminal has not ended.
+// kill ends every program of the terminal. It returns when none is left: until then the
+// terminal has not ended.
 func (t *terminal) kill() {
-	begun := time.Now()
-	for _, pid := range inSession(t.session) {
+	begun, of := time.Now(), family{session: t.session}
+	in, _ := of.look()
+	for _, pid := range in {
 		_ = syscall.Kill(pid, syscall.SIGHUP)
 	}
 	for {
 		time.Sleep(20 * time.Millisecond)
-		pids := inSession(t.session)
-		if len(pids) == 0 {
+		in, beside := of.look()
+		if len(in)+len(beside) == 0 {
 			return
 		}
-		if time.Since(begun) < hangUp {
+		since := time.Since(begun)
+		if since < hangUp {
 			continue
 		}
+		if since > hangUp+letEnd {
+			in = append(in, beside...)
+		}
 		// Again and again: they may still start others.
-		for _, pid := range pids {
+		for _, pid := range in {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
-		if others := beyond(pids); len(others) > 0 {
+		if others := beyond(in); len(others) > 0 {
 			args := []string{"-n", "kill", "-KILL"}
 			for _, pid := range others {
 				args = append(args, strconv.Itoa(pid))
@@ -612,6 +620,54 @@ func (t *terminal) kill() {
 			_ = exec.Command("sudo", args...).Run() //nolint:gosec,noctx // numbers only, and it asks nothing with -n
 		}
 	}
+}
+
+// family is what runs in a terminal: its session, since an interactive shell gives each
+// job a process group of its own, and what those in it started in other sessions, as sudo
+// does, which gives a command another terminal. What has left its parent has left the
+// terminal too, as every service does, and is none of it.
+type family struct {
+	session int
+	// known are those seen before, with when each started: their parents end first.
+	known map[int]string
+}
+
+// look lists those that run in the session, and beside it.
+func (f *family) look() (in, beside []int) {
+	all := map[int]stat{}
+	dirs, _ := filepath.Glob("/proc/[0-9]*")
+	for _, dir := range dirs {
+		pid, _ := strconv.Atoi(filepath.Base(dir))
+		if st, err := readStat(pid); err == nil && !st.zombie {
+			all[pid] = st
+		}
+	}
+	now := map[int]string{}
+	for pid, st := range all {
+		if st.session == f.session || f.known[pid] == st.start {
+			now[pid] = st.start
+		}
+	}
+	for more := true; more; {
+		more = false
+		for pid, st := range all {
+			if _, has := now[pid]; has {
+				continue
+			}
+			if _, child := now[st.parent]; child {
+				now[pid], more = st.start, true
+			}
+		}
+	}
+	f.known = now
+	for pid := range now {
+		if all[pid].session == f.session {
+			in = append(in, pid)
+		} else {
+			beside = append(beside, pid)
+		}
+	}
+	return in, beside
 }
 
 // beyond lists the processes that this user cannot signal: what sudo started.
@@ -623,10 +679,4 @@ func beyond(pids []int) []int {
 		}
 	}
 	return out
-}
-
-// inSession lists what runs in a session.
-func inSession(session int) []int {
-	pids, _ := members(session)
-	return pids
 }

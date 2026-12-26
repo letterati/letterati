@@ -195,8 +195,6 @@ test("agents are taken out and invited, and the topic changes", async ({ page, c
   await details.getByRole("button", { name: "Remove Voltaire" }).click()
   await expect(details.getByRole("button", { name: "Remove Voltaire" })).toHaveCount(0)
   await expect(log(other).getByText("You took Voltaire out")).toBeVisible()
-  // Alone with one, there is nobody to choose from.
-  await expect(other.getByRole("button", { name: "Say it to somebody" })).toHaveCount(0)
   await noRow(other)
   await expect(beside(other, "Ferney")).toHaveCount(0)
 

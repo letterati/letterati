@@ -273,6 +273,7 @@ func (i identity) alive() bool {
 
 type stat struct {
 	zombie  bool
+	parent  int
 	session int
 	start   string
 }
@@ -289,8 +290,12 @@ func readStat(pid int) (stat, error) {
 	if len(fields) < 20 {
 		return stat{}, fmt.Errorf("unexpected /proc/%d/stat", pid)
 	}
+	parent, err := strconv.Atoi(fields[1])
+	if err != nil {
+		return stat{}, err
+	}
 	session, err := strconv.Atoi(fields[3])
-	return stat{zombie: fields[0] == "Z", session: session, start: fields[19]}, err
+	return stat{zombie: fields[0] == "Z", parent: parent, session: session, start: fields[19]}, err
 }
 
 // members lists what runs in a session, as far as it can be seen. zombies

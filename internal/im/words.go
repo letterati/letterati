@@ -57,7 +57,7 @@ var said = map[string]map[string]string{
 		sayTooBig:     "这条没有传给 {agent}：太大了，从这里传不过去。请到 Letterati 的网页上发。",
 		sayTooBigHere: "这条没有传给 {agent}：文件超过了 Letterati 能收的大小。",
 		sayLost:       "这条没有传给 {agent}：文件没能取到，请再发一次。",
-		sayPaused:     "这是 Letterati，不是 {agent}：{agent} 暂停了。你在这里写的都会留着，在 Letterati 的网页上让它继续以后，它会看到。",
+		sayPaused:     "这是 Letterati，不是 {agent}：{agent} 正在休眠。你在这里写的都会留着，在 Letterati 的网页上结束休眠以后，它会看到。",
 		sayParted:     "这是 Letterati，不是 {agent}：你们已经道别了。你在这里写的不会传给它，也不会留着。想重逢，请到 Letterati 网页的「管理后台 → {agent}」。",
 		sayFiles:      "{agent} 发了文件，在 Letterati 的网页上看：",
 		sayAnd:        "、",

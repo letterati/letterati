@@ -15,6 +15,7 @@ import {
 } from "react"
 
 import { Attach, Attached, useDrop } from "@/attach"
+import type { Comers } from "@/joining"
 import { type Kept, pasted } from "@/lib/files"
 import { touch } from "@/lib/look"
 import { mention, named, type Person } from "@/lib/mention"
@@ -23,7 +24,7 @@ import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
 import { setQuote, useQuote } from "@/lib/quote"
 import { setReply, useReply } from "@/lib/reply"
 import type { About } from "@/lib/talk"
-import { setCameBack, setWords, useCameBack, useWords } from "@/lib/words"
+import { type Back, setCameBack, setWords, useCameBack, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
 import { Quoted } from "@/quoted"
 import { Recipient } from "@/recipient"
@@ -33,11 +34,12 @@ import { Button } from "@/ui/button"
 
 const nobody: Person[] = []
 const unknown = (id: string): Person => ({ id, name: "" })
-const unnamed = { to: nobody, all: false, bare: false }
+const unnamed = { to: nobody, joins: nobody, all: false, bare: false }
 
 /** What was just tried cannot be: the words are too long, there are too many
- * files, or not all of them are there; or the core did not do it. */
-type Hitch = "long" | "many" | "wait" | "failed" | "lost" | "nobody"
+ * files, or not all of them are there; or the core did not do it. Or nobody is there to
+ * hear them, or those they name cannot all come in. */
+type Hitch = "long" | "many" | "wait" | "failed" | "lost" | "nobody" | "alone" | "apart"
 
 /** Where one writes to an agent, or to a room. The words and the files that go
  * along stay in this browser until they are sent, whichever page they were
@@ -49,6 +51,7 @@ export function Composer({
   hue,
   working = false,
   people = nobody,
+  comers,
   called = unknown,
   recipient,
   speakTo,
@@ -72,8 +75,10 @@ export function Composer({
    * that of the one they go to. */
   hue?: number
   working?: boolean
-  /** Those who are there, where there are several. */
+  /** Those who are there. */
   people?: Person[]
+  /** Those who are not, and come with the words that name them. Only a room has any. */
+  comers?: Comers
   /** Everybody who has ever spoken there, by their ids: one can reply to them all. */
   called?(id: string): Person
   /** The one of them the words go to when nobody is named. */
@@ -104,8 +109,9 @@ export function Composer({
   const around = useRef<HTMLDivElement>(null)
   const text = useWords(draft)
   const several = people.length > 1
+  const mentioned = named(text, comers ? [...people, ...comers.who] : people)
   // With one alone there is nobody to tell apart, and an @ is only a sign.
-  const { to, all, bare } = several ? named(text, people) : unnamed
+  const { to, all, bare, joins } = several || mentioned.joins.length > 0 ? mentioned : unnamed
   const speaksTo = people.find((p) => p.id === recipient)
   const back = useCameBack(draft)
   const uploads = useUploads(draft)
@@ -113,7 +119,7 @@ export function Composer({
   const reply = useReply(draft)
   // A reply is for whoever said what it answers, as if it named them.
   const answered = several ? people.find((p) => p.id === reply?.who) : undefined
-  const whom = answered && !to.includes(answered) ? [...to, answered] : to
+  const whom = [...to, ...(answered && !to.includes(answered) ? [answered] : []), ...joins]
   const names = all || whom.length > 0
   const [tried, setTried] = useState<Hitch>()
   const waits = uploads.some((u) => !u.kept && !u.failed)
@@ -121,11 +127,14 @@ export function Composer({
   // It is said until it is so no more.
   const over = (tried === "wait" && !waits) || (tried === "failed" && !failed)
   const hitch = over ? undefined : tried
-  const nameable = several
-    ? [...people, { id: "all", name: m.room_everyone(), mark: <Users /> }]
-    : nobody
+  const nameable = [
+    ...(several || joins.length > 0 ? people : nobody),
+    ...(several ? [{ id: "all", name: m.room_everyone(), mark: <Users /> }] : nobody),
+    // Whoever could not come together with those who are named is not offered.
+    ...(comers?.who.filter((p) => joins.includes(p) || comers.together([...joins, p])) ?? nobody),
+  ]
   // Who is only nudged, since nothing is said to them.
-  const only = bare && uploads.length === 0 && !quote && !reply
+  const only = bare && joins.length === 0 && uploads.length === 0 && !quote && !reply
   const nudged = (all ? people : to).filter((p) => !p.away)
 
   const list = useId()
@@ -134,7 +143,7 @@ export function Composer({
   /** The @ that is to stay one. */
   const [left, setLeft] = useState<number>()
   const composing = useRef(false)
-  const found = several ? mention(text, cursor, nameable) : undefined
+  const found = nameable.length > 0 ? mention(text, cursor, nameable) : undefined
   const open = found && found.from !== left ? found : undefined
   const at = open ? Math.min(marked, open.found.length - 1) : 0
 
@@ -156,7 +165,7 @@ export function Composer({
   function put(value: string, place?: number) {
     setWords(draft, value)
     setTried(undefined)
-    setCameBack(draft, false)
+    setCameBack(draft, undefined)
     if (place === undefined) return
     next.current = place
     setCursor(place)
@@ -207,15 +216,20 @@ export function Composer({
   /** Sends what is written, or nudges those it would be for if that is nothing. */
   function go(words: string) {
     if (failed || waits) return setTried(failed ? "failed" : "wait")
+    if (comers && people.length === 0 && joins.length === 0) return setTried("alone")
+    if (comers && !comers.together(joins)) return setTried("apart")
+    const joining = joins.length > 0 ? comers!.take(joins) : undefined
+    // What keeps them from coming stands beside their names.
+    if (joins.length > 0 && !joining) return setTried(undefined)
     if (!only) {
       const those = names || !several ? whom : [speaksTo ?? []].flat()
       const files = uploads.flatMap((u) => u.kept ?? [])
       const gone = send(
         words,
-        those.map((p) => p.id),
+        those.filter((p) => !p.joins).map((p) => p.id),
         files,
         all,
-        { quote, reply },
+        { quote, reply, joining },
       )
       setTried(gone === false ? "long" : undefined)
       if (!gone) return
@@ -227,7 +241,7 @@ export function Composer({
     setWords(draft, "")
     setQuote(draft)
     setReply(draft)
-    setCameBack(draft, false)
+    setCameBack(draft, undefined)
     clear(draft)
   }
 
@@ -285,7 +299,7 @@ export function Composer({
     >
       {(hitch || back) && (
         <p role="alert" className={cn("ui pb-2", hitch !== "wait" && "text-stuck")}>
-          {hitch ? hitches[hitch]() : m.room_came_back()}
+          {hitch ? hitches[hitch]() : cameBack[back!]()}
         </p>
       )}
       {dropping && (
@@ -336,6 +350,11 @@ export function Composer({
                 >
                   <Seal name={who.name} hue={who.hue} mark={who.mark} size={22} />
                   <span className="truncate">{who.name}</span>
+                  {who.joins && (
+                    <span className="label ml-auto shrink-0 text-muted-foreground">
+                      {m.room_joining()}
+                    </span>
+                  )}
                 </div>
               ))}
             </Popover.Popup>
@@ -349,7 +368,12 @@ export function Composer({
         from={from}
         to={all ? m.room_everyone() : names ? whom.map((p) => p.name) : name}
         hideTo
-        hue={hue ?? (!several || all || whom.length > 1 ? undefined : (whom[0] ?? speaksTo)?.hue)}
+        hue={
+          hue ??
+          (!(several || joins.length > 0) || all || whom.length > 1
+            ? undefined
+            : (whom[0] ?? speaksTo)?.hue)
+        }
         working={working}
         value={text}
         onChange={wrote}
@@ -357,9 +381,15 @@ export function Composer({
         onSend={go}
         enterSends
         above={
-          (several && !names) || uploads.length > 0 || speaking.now || quote || reply ? (
+          (several && !names) ||
+          joins.length > 0 ||
+          uploads.length > 0 ||
+          speaking.now ||
+          quote ||
+          reply ? (
             <>
               {above}
+              {comers?.row}
               {reply && (
                 <Subject name={m.reply_remove()} remove={() => setReply(draft)} back={refocus}>
                   <Replied of={reply} by={saidBy(reply, called)} agent={name} className="flex-1" />
@@ -385,7 +415,7 @@ export function Composer({
           <>
             <Attach chosen={attach} />
             <Microphone of={speaking} />
-            {several && (
+            {nameable.length > 0 && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -433,6 +463,12 @@ const Subject = ({
   </div>
 )
 
+const cameBack: Record<Back, () => string> = {
+  left: m.room_came_back,
+  joining: m.room_not_joined,
+  directory: m.room_no_directory,
+}
+
 const hitches: Record<Hitch, () => string> = {
   long: m.chat_too_long,
   many: () => m.files_many({ count: mostFiles }),
@@ -440,4 +476,6 @@ const hitches: Record<Hitch, () => string> = {
   failed: m.files_failed,
   lost: m.models_failed,
   nobody: m.room_nobody_to_nudge,
+  alone: m.room_alone,
+  apart: m.room_apart,
 }
