@@ -89,7 +89,8 @@ func (m *Manager) ForUser() Agent { return Agent{m: m, own: true} }
 // ForCoding is what a coding agent does, and the core for it. It is as ForUser,
 // but in the one Space where it works, and only for as long as it may work there:
 // one that an agent put into its own Space may there, while that agent is in its
-// room. Otherwise there is no such Space (ErrNotFound).
+// room. Otherwise there is no such Space (ErrNotFound). What a page shows of where
+// it works goes the same way, and only through what reads a Project.
 func (m *Manager) ForCoding(id uuid.UUID) Agent { return Agent{m: m, own: true, coding: id} }
 
 // ForOwn is what the core looks for in a Space that an agent has to itself, when

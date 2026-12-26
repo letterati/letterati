@@ -1,0 +1,207 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/coding_agents.proto";
+
+// WorkplaceService is where the coding agent of a room works, as the user sees it:
+// what changed there and what is there, only to be looked at. That is its directory
+// and the same place in the other worktrees of its repository; nothing else of the
+// machine is told, whatever a page asks for, but for files that the coding agent
+// changed with its own tools.
+//
+// A name on a machine is any bytes, so paths are bytes. Each call but the first
+// fails with FailedPrecondition when the machine cannot be asked now, with NotFound
+// when there is no such file any more or nothing can be seen there any more, and
+// with InvalidArgument for a path that is none of these, or when the machine
+// refuses.
+service WorkplaceService {
+  // GetWorkplace says whether it can be seen, and what there is. It starts no
+  // machine.
+  rpc GetWorkplace(GetWorkplaceRequest) returns (GetWorkplaceResponse);
+  // ListChanges compares a tree with where it left the default branch.
+  rpc ListChanges(ListChangesRequest) returns (ListChangesResponse);
+  rpc GetChange(GetChangeRequest) returns (GetChangeResponse);
+  // ListEdits returns what the coding agent did to a file with its tools.
+  rpc ListEdits(ListEditsRequest) returns (ListEditsResponse);
+  rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
+  rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
+}
+
+message GetWorkplaceRequest {
+  string room_id = 1;
+}
+
+message GetWorkplaceResponse {
+  enum Sight {
+    SIGHT_UNSPECIFIED = 0;
+    SIGHT_OPEN = 1;
+    // The machine is stopped until it is used.
+    SIGHT_STOPPED = 2;
+    // It is not connected.
+    SIGHT_AWAY = 3;
+    // There is no such directory any more.
+    SIGHT_GONE = 4;
+    // The coding agent may not work there any more, and nothing is told of it.
+    SIGHT_SHUT = 5;
+  }
+  // The rest is there only with SIGHT_OPEN.
+  Sight sight = 1;
+  // Where its directory really is.
+  bytes directory = 2;
+  bool repository = 3;
+  // The directory first. Without a repository there is no other.
+  repeated Worktree trees = 4;
+  // The path of the one it worked in last.
+  bytes recent = 5;
+}
+
+message Worktree {
+  bytes path = 1;
+  // Empty when none is checked out.
+  string branch = 2;
+}
+
+message ListChangesRequest {
+  string room_id = 1;
+  // The path of a tree; empty for the first.
+  bytes tree = 2;
+}
+
+message ListChangesResponse {
+  // The branch it was compared with; empty when there is none, and then only what is
+  // not committed is told.
+  string against = 1;
+  repeated ChangedFile files = 2;
+  // Some are left out.
+  bool more = 3;
+  // What the coding agent changed with its tools and is not among files: git ignores
+  // it, or it is elsewhere, or as it was. Without a repository it is all there is.
+  repeated EditedFile edited = 4;
+  google.protobuf.Timestamp read_at = 5;
+}
+
+// StepPlace is a step in the room's conversation.
+message StepPlace {
+  string turn_id = 1;
+  int64 step_id = 2;
+}
+
+message ChangedFile {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_ADD = 1;
+    KIND_CHANGE = 2;
+    KIND_DELETE = 3;
+    KIND_RENAME = 4;
+  }
+  // In the tree.
+  bytes path = 1;
+  // What it was called before, of KIND_RENAME.
+  bytes from = 2;
+  Kind kind = 3;
+  int32 added = 4;
+  int32 removed = 5;
+  // It has no lines to count.
+  bool binary = 6;
+  // As git has them, such as 0100644; 0 where there is no file.
+  uint32 old_mode = 7;
+  uint32 new_mode = 8;
+  // The step that changed it last, if one did.
+  StepPlace step = 9;
+}
+
+message EditedFile {
+  // As the edits name it: absolute, or from the directory.
+  string path = 1;
+  // What the last one did.
+  CodingFile.Kind kind = 2;
+  int32 edits = 3;
+  StepPlace step = 4;
+}
+
+message GetChangeRequest {
+  string room_id = 1;
+  bytes tree = 2;
+  bytes path = 3;
+  bytes from = 4;
+}
+
+message GetChangeResponse {
+  // The hunks of a unified diff.
+  string diff = 1;
+  bool more = 2;
+}
+
+message ListEditsRequest {
+  string room_id = 1;
+  string path = 2;
+}
+
+message ListEditsResponse {
+  // The first edit first.
+  repeated FileEdit edits = 1;
+  // Earlier ones are left out.
+  bool more = 2;
+}
+
+message FileEdit {
+  google.protobuf.Timestamp at = 1;
+  StepPlace step = 2;
+  CodingFile file = 3;
+}
+
+message ListFilesRequest {
+  string room_id = 1;
+  bytes tree = 2;
+  // Empty for the tree itself.
+  bytes path = 3;
+  // Also what git ignores.
+  bool ignored = 4;
+}
+
+message ListFilesResponse {
+  // Directories first, each part by name.
+  repeated TreeEntry files = 1;
+  bool more = 2;
+}
+
+message TreeEntry {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_FILE = 1;
+    KIND_DIRECTORY = 2;
+    // It is not followed.
+    KIND_LINK = 3;
+    KIND_OTHER = 4;
+  }
+  bytes name = 1;
+  Kind kind = 2;
+  int64 size = 3;
+  // Where a link says that it leads.
+  string target = 4;
+  bool ignored = 5;
+}
+
+message ReadFileRequest {
+  string room_id = 1;
+  bytes tree = 2;
+  bytes path = 3;
+  // The path is that of an EditedFile instead, wherever it is.
+  bool edited = 4;
+}
+
+message ReadFileResponse {
+  // Neither for what is no text and no picture, or too big a picture.
+  oneof content {
+    string text = 1;
+    bytes picture = 2;
+  }
+  // What kind of picture, as image/png.
+  string type = 3;
+  int64 size = 4;
+  // This is only the beginning of the text.
+  bool more = 5;
+  google.protobuf.Timestamp read_at = 6;
+}

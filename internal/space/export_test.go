@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/letterati/letterati/rpc/letterati/space/v1/spacev1connect"
 )
 
 func init() {
@@ -46,4 +48,14 @@ func (m *Manager) ClaimWhileReleasing(ctx context.Context, id uuid.UUID) error {
 	stop()
 	claims.Wait()
 	return err
+}
+
+// Hear has another daemon answer for a Space from now on, as one that is not to be
+// trusted, or of another version, would.
+func (m *Manager) Hear(id uuid.UUID, daemon spacev1connect.DaemonServiceClient) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	conn := *m.machines[id].live.conn
+	conn.client = daemon
+	m.machines[id].live.conn = &conn
 }

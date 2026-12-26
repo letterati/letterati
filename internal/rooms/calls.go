@@ -132,6 +132,8 @@ type Line struct {
 	Command events.Command
 	// Files are what was sent along with a message.
 	Files []events.File
+	// Quote is the line of a file that a message is about.
+	Quote *events.Quote
 	// Turn is what a coding agent did before it said this, or that it had no
 	// last word; nil for everything else.
 	Turn *events.Turn
@@ -834,7 +836,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		l.Text, l.Files, l.Turn = Quote(m.Text), m.Files, m.Turn
+		l.Text, l.Files, l.Quote, l.Turn = Quote(m.Text), m.Files, m.Quote, m.Turn
 		l.Whisper, l.Named, l.Unshown = m.Whisper, m.Named, m.Unshown
 		for _, id := range m.To {
 			l.To = append(l.To, called[id])
