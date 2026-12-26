@@ -855,16 +855,16 @@ func TestWhatWasChosenBecomesLists(t *testing.T) {
 	if _, err := m.UpTo(ctx, 35); err != nil {
 		t.Fatal(err)
 	}
-	want := `another: q/other, q/one, p/default, p/two
-behind another: q/other, q/one
-behind chat: p/default, q/one
-both another: q/other, p/three, q/own
+	want := `behind chat: p/default, q/one
+behind outside: -, q/other, q/one
 both chat: q/own, p/three
+both outside: -, q/other, p/three, q/own
 chat: p/default, q/one, p/two
 first chat: p/two, q/one, p/default
 hearing: -, q/hears
-none another: q/other
 none chat: p/default
+none outside: -, q/other
+outside: -, q/other, q/one, p/default, p/two
 search: -, q/finds
 searches search: -, p/looks`
 	if got := read(all); got != want {
@@ -892,8 +892,8 @@ searches search: -, p/looks`
 		t.Fatal(err)
 	}
 	// What stood behind the first one is kept for "chat" alone.
-	exec("DELETE FROM model_lists WHERE usage = 'another'")
-	if got, want := read(all), regexp.MustCompile("(?m)^.*another: .*\n").ReplaceAllString(want, ""); got != want {
+	exec("DELETE FROM model_lists WHERE usage = 'outside'")
+	if got, want := read(all), regexp.MustCompile("(?m)^.*outside: .*\n").ReplaceAllString(want, ""); got != want {
 		t.Errorf("once more there are\n%s", got)
 	}
 }
