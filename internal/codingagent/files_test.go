@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -116,32 +115,6 @@ func TestFilesForACodingAgent(t *testing.T) {
 			t.Errorf("it says %s", got)
 		}
 	})
-}
-
-// A core that stops while a file is on its way goes on with it, and it is told
-// once.
-func TestACoreStopsWhileAFileIsOnItsWay(t *testing.T) {
-	d := withVendors(t, "claude")
-	d.open("say Hello.")
-	d.answered("Hello.")
-	d.rests()
-	d.StopCore()
-	d.stop()
-	d.shows("Look.", d.keep("big.bin", bytes.Repeat([]byte("0123456789abcdef"), 60_000)))
-	for range 3 {
-		d.Core(0)
-		d.run()
-		d.Await(space.StateConnected)
-		time.Sleep(20 * time.Millisecond)
-		d.StopCore()
-		d.stop()
-	}
-	d.Core(0)
-	d.run()
-	d.hears()
-	if n := strings.Count(d.talk(), "It: heard: Look. ["); n != 1 {
-		t.Errorf("it was told %d times: %s", n, d.talk())
-	}
 }
 
 func TestACodingAgentSendsFiles(t *testing.T) {

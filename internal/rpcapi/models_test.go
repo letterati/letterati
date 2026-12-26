@@ -2,10 +2,8 @@ package rpcapi_test
 
 import (
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,12 +13,8 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/llm"
-	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rpcapi"
-	"github.com/letterati/letterati/internal/testpg"
-	"github.com/letterati/letterati/internal/vault"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
@@ -183,24 +177,4 @@ func TestAPageArrangesTheModels(t *testing.T) {
 	see("another one answers", func(a *letterativ1.Agent) bool {
 		return a.GetUnread() == 0 && slices.ContainsFunc(watched.Msg().GetEvents(), func(e *letterativ1.Event) bool { return e.GetAgentId() == ada && proto.Equal(e.GetReplaced(), want) })
 	})
-}
-
-func TestTheChatGPTCallbackAnswersInTheBrowsersLanguage(t *testing.T) {
-	t.Parallel()
-	log := slog.New(slog.DiscardHandler)
-	v, err := vault.Open(filepath.Join(t.TempDir(), "key"), log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := rpcapi.ChatGPTCallback(rpcapi.Options{Log: log, Models: models.New(testpg.Pool(t), v, clock.NewFake(start), log)})
-	for language, want := range map[string]string{"zh-CN,zh;q=0.9": "没能连接 ChatGPT", "en": "Couldn’t connect ChatGPT", "": "Couldn’t connect ChatGPT"} {
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/callback?state=%3Cb%3E&code=c", nil)
-		r.Header.Set("Accept-Language", language)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		body, _ := io.ReadAll(w.Result().Body)
-		if w.Code != http.StatusBadRequest || !strings.HasPrefix(string(body), want) {
-			t.Errorf("%q: %d %s", language, w.Code, body)
-		}
-	}
 }

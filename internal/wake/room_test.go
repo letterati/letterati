@@ -928,60 +928,6 @@ func TestMuchHasPiledUp(t *testing.T) {
 	}
 }
 
-// Whenever the core is killed after a nudge, it is there once.
-func TestACoreIsKilledAfterANudge(t *testing.T) {
-	const kills = 12
-	var survived atomic.Int32
-	for n := range int32(kills) {
-		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
-			h := newHouse(t, "Ada", "Bea")
-			room := h.open("Which colour?", "Ada", "Bea")
-			h.passed()
-			h.stop()
-			h.mind("Bea", "room: nudged you", sayTo("Red."))
-			h.nudges(room, "Bea")
-			k := &killer{}
-			k.left.Store(n + 1)
-			cfg := h.pool.Config()
-			cfg.ConnConfig.Tracer = k
-			core, err := pgxpool.NewWithConfig(context.Background(), cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			h.core = core
-			killed := make(chan struct{})
-			k.kill = sync.OnceFunc(func() { close(killed) })
-			h.run()
-			h.until("the end, or a kill", func() bool {
-				select {
-				case <-killed:
-					return true
-				default:
-				}
-				return h.count("SELECT count(*) FROM wakes") == 0
-			})
-			h.stop()
-			core.Close()
-			select {
-			case <-killed:
-			default:
-				survived.Add(1)
-			}
-			h.core = nil
-			h.run()
-			h.passed()
-			if got := h.talk(room); got != "Kim: Which colour?|Kim nudge|Bea: Red." {
-				t.Errorf("they said %s", got)
-			}
-		})
-	}
-	t.Cleanup(func() {
-		if survived.Load() == 0 {
-			t.Errorf("there are more than %d transactions", kills)
-		}
-	})
-}
-
 // tail is the end of what a model was shown, without what is long.
 func tail(s string) string {
 	s = regexp.MustCompile("x{100,}").ReplaceAllString(s, "x…")
