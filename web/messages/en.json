@@ -1169,5 +1169,14 @@
   "coding_change_failed": "This couldn’t be changed and is back to what it was. {why}",
   "coding_change_refused": "{name} doesn’t accept this setting there.",
   "coding_change_gone": "{name} is no longer in this room.",
-  "coding_change_lost": "Please try again."
+  "coding_change_lost": "Please try again.",
+  "reply": "Reply",
+  "reply_you": "You",
+  "reply_to": "In reply to {name}",
+  "reply_to_message": "In reply to a message",
+  "reply_original": "Go to the original message",
+  "reply_gone": "The original message was not found.",
+  "reply_remove": "Remove the reply",
+  "im_lost_original": "Not delivered on {platform}: the message it replies to is not there any more.",
+  "im_lost_needs": "Not delivered on {platform}: the reply it followed was not delivered."
 }

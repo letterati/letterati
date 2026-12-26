@@ -65,7 +65,7 @@ export interface MessageProps {
   state?: "sending" | "failed"
   /** the speaker's portrait, to give to `Light` as its source while he works */
   portraitRef?: Ref<HTMLSpanElement>
-  /** small buttons: reply, react, keep. They show on hover. On a touch screen they stand beneath the words; a long press with a menu is better there. */
+  /** small buttons: reply, react, keep. They stand in the margin and show on hover, and always on a touch screen. */
   actions?: ReactNode
   children?: ReactNode
   className?: string

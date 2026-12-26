@@ -146,6 +146,8 @@ test("what an earlier page sent counts as failed", () => {
     { ...old, to: [], toAll: false, files: [], failed: true },
     { ...old, to: ["v"], toAll: true, files: [picture], failed: true },
   ])
+  const reply = { event: "12", by: 1, who: "", text: "Blue.", files: [] }
+  expect(readOutbox(JSON.stringify([{ ...old, reply }]))[0]).toMatchObject({ reply })
   for (const bad of [null, "", "{", "{}", "null"]) expect(readOutbox(bad)).toEqual([])
 })
 

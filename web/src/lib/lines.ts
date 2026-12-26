@@ -10,6 +10,7 @@ import {
 
 import { isKept, type Kept, keptOf } from "./files"
 import { type Quote, quoteOf } from "./quote"
+import { type Reply, replyOf, toldReply } from "./reply"
 
 /** Something the user said that the core has not shown yet. */
 export interface Sent {
@@ -23,6 +24,7 @@ export interface Sent {
   toAll: boolean
   /** The line of a file it is about. */
   quote?: Quote
+  reply?: Reply
   at: number
   failed: boolean
   /** It never will be sent: the core has a file of it no more. */
@@ -49,6 +51,7 @@ export function readOutbox(kept: string | null): Sent[] {
               to: Array.isArray(s.to) ? s.to.filter((id) => typeof id === "string") : [],
               toAll: s.toAll === true,
               quote: quoteOf(s.quote),
+              reply: replyOf(s.reply),
               at: s.at,
               failed: true,
             },
@@ -75,6 +78,8 @@ export interface Line {
   files: Kept[]
   /** The line of a file it is about. */
   quote?: Quote
+  /** What it is a reply to. */
+  reply?: Reply
   /** Whom it is for, by their ids. */
   to: string[]
   toAll: boolean
@@ -104,7 +109,7 @@ export const originOf = ({ event }: Pick<Line, "event">) =>
   event?.body.case === "message" ? event.body.value.forwardedFrom : undefined
 
 /** In words, where a forwarded message was first. */
-export function forwarded(from: Origin, agent: string) {
+export function forwarded(from: Pick<Origin, "by" | "name" | "signature">, agent: string) {
   if (from.by === By.USER) return m.forwarded_from_you()
   const name = from.by === By.AGENT ? agent : from.name
   if (!name) return m.forwarded()
@@ -140,6 +145,8 @@ function bare(event: Event): Bare | undefined {
     text: said,
     files,
     quote: body.case === "message" ? body.value.quote : undefined,
+    reply:
+      body.case === "message" && body.value.replyTo ? toldReply(body.value.replyTo) : undefined,
     to: body.case === "message" ? body.value.to : [],
     toAll: body.case === "message" && body.value.toAll,
     toUser: body.case === "message" && body.value.toUser,
@@ -160,6 +167,7 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       text: s.text,
       files: s.files,
       quote: s.quote,
+      reply: s.reply,
       to: s.to,
       toAll: s.toAll,
       toUser: false,
