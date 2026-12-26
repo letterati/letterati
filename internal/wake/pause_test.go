@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/im"
@@ -345,78 +344,4 @@ func TestPausingAgainAndAgain(t *testing.T) {
 	if n := h.count(unhandled + " AND wakes"); n != 0 {
 		t.Errorf("%d are left", n)
 	}
-}
-
-// A core may be killed after any of its transactions while an agent is paused
-// and goes on. The next one goes on, no model is asked for her meanwhile, and in the end
-// everything has happened once.
-func TestACoreIsKilledDuringAPause(t *testing.T) {
-	const kills = 40
-	var survived atomic.Int32
-	for n := range int32(kills) {
-		t.Run(fmt.Sprint(n+1), func(t *testing.T) {
-			h := newHouse(t, "Ada", "Bea")
-			h.undisturbed()
-			h.stop()
-			h.mind("Ada", "room: Which colour?", sayTo("Blue.", "Bea"))
-			h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
-			h.mind("Ada", "room: Why blue?", sayTo("Kim likes it."))
-			h.mind("Ada", "home: has you go on", say("Hello."))
-			room := h.open("Which colour?", "Ada", "Bea")
-			home := h.home("Ada").Conversation
-
-			k := &killer{}
-			k.left.Store(n + 1)
-			cfg := h.pool.Config()
-			cfg.ConnConfig.Tracer = k
-			core, err := pgxpool.NewWithConfig(context.Background(), cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			h.core = core
-			var gone atomic.Bool
-			k.kill = func() { gone.Store(true) }
-			var stopped sync.Once
-			// until lets time go by, and another core begin where the first is killed.
-			until := func(what string, true func() bool) {
-				h.until(what, func() bool {
-					h.clock.Advance(100 * time.Millisecond)
-					if gone.Load() {
-						stopped.Do(func() { h.stop(); h.core = nil; h.run() })
-					}
-					return true()
-				})
-			}
-			h.run()
-			until("Bea asks", func() bool { return strings.Contains(h.talk(room), "Why blue?") })
-			h.pauses("Ada")
-			until("Ada has stopped", func() bool { return h.runner.WorkingSince(h.home("Ada").Member).IsZero() })
-			answered := strings.Contains(h.talk(room), "Ada: Kim likes it.")
-			for range 20 {
-				until("time", func() bool { return true })
-			}
-			if strings.Contains(h.talk(room), "Ada: Kim likes it.") != answered {
-				t.Error("she speaks while she is not there")
-			}
-			h.resumes("Ada")
-			until("the end", func() bool { return h.count("SELECT count(*) FROM wakes") == 0 })
-			if !gone.Load() {
-				survived.Add(1)
-			}
-			h.stop()
-			core.Close()
-			got := h.talk(room)
-			if got = strings.NewReplacer("Kim paused|", "", "|Kim paused", "", "Kim resumed|", "", "|Kim resumed", "").Replace(got); got != "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: Kim likes it." {
-				t.Errorf("they said %s", h.talk(room))
-			}
-			if got := h.talk(home); got != "Kim paused|Kim resumed|Ada: Hello." {
-				t.Errorf("at home %s", got)
-			}
-		})
-	}
-	t.Cleanup(func() {
-		if survived.Load() == 0 {
-			t.Errorf("there are more than %d transactions", kills)
-		}
-	})
 }

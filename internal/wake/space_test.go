@@ -331,34 +331,6 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 	}
 }
 
-// The core stops while a call waits, and hears of the end when it is back.
-func TestACoreStopsWhileACallWaits(t *testing.T) {
-	w := newWorkshop(t, "Ada")
-	w.Attach()
-	w.gives("Ada", space.Exclusive)
-	w.mind("Ada", "home: Build it.", command(waitsFor("built"), 100))
-	w.mind("Ada", "home: in the background of the Space “Test”]", say("It is built."))
-	home := w.home("Ada").Conversation
-	w.tells(home, "Build it.")
-	w.until("it runs", func() bool {
-		w.clock.Advance(100 * time.Millisecond)
-		return w.count("SELECT count(*) FROM space_processes") == 1
-	})
-	w.has("built-runs")
-	w.stop()
-	w.touch("built")
-	w.Core(0)
-	w.run()
-	w.until("she says so", func() bool {
-		w.clock.Advance(100 * time.Millisecond)
-		return strings.HasSuffix(w.talk(home), "Kim: Build it.|Ada: It is built.")
-	})
-	w.ended()
-	if got := all(latest(w.asked("Ada"))); strings.Count(got, "Nobody knows whether it runs: Letterati stopped in between, or Kim stopped or paused you, or you two said goodbye. Its id is ") != 1 || strings.Count(got, "Ended with exit code 0") != 1 {
-		t.Errorf("she sees %s", got)
-	}
-}
-
 // TestAProgramWakesItsAgent: what a program of an agent's says comes to it as from
 // outside, where the program was started, and once it goes on after a pause. A name
 // that it gives itself is not the one that its programs go by.

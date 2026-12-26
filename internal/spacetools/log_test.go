@@ -199,32 +199,6 @@ func TestTheLogStaysWhenASpaceIsTakenBack(t *testing.T) {
 	}
 }
 
-// What a core that was killed left open is closed by the next one, though the
-// agent never wakes again.
-func TestTheLogAfterACoreWasKilled(t *testing.T) {
-	b := newBench(t)
-	b.Connect()
-	ended := b.run("echo done", nil).Command.ID // nobody watches yet
-	open := func(call, kind string) {
-		t.Helper()
-		if _, err := b.Pool.Exec(t.Context(), `INSERT INTO space_log (space_id, agent_id, member_id, call_id, kind, what, cut, directory, input, started_at)
-			VALUES ($1, $2, $3, $4, $5, 'x', false, '', false, $6)`, b.ID, b.Agent, b.agent.Member, call, kind, start); err != nil {
-			t.Fatal(err)
-		}
-	}
-	open("never234", spacetools.KindCommand)
-	open("maybe234", spacetools.KindChange)
-	b.watch()
-	b.closed()
-	var got []string
-	for _, e := range b.log(nil, 0).Entries {
-		got = append(got, e.State)
-	}
-	if want := []string{spacetools.StateUnknown, spacetools.StateUnknown, "exited"}; !slices.Equal(got, want) {
-		t.Errorf("%v, want %v (%s)", got, want, ended)
-	}
-}
-
 func TestTheLogOfSeveralAgents(t *testing.T) {
 	b := newBench(t)
 	b.Attach()

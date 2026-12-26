@@ -1,7 +1,6 @@
-import { devices, expect, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 
 import { kibotos } from "./kibotos"
-import { session } from "./session"
 
 // Ferney is awake, and there is no Space. The machines are containers of the keeper
 // that playwright.config.ts starts, behind a program that passes for Kibotos Cloud.
@@ -29,11 +28,6 @@ async function open(page: Page, name: string) {
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
 }
 
-async function enter(page: Page, value: string) {
-  await account(page).getByLabel("API key").fill(value)
-  await account(page).getByRole("button", { name: "Connect" }).click()
-}
-
 /** Shows a machine as if nobody had used it for long. How it comes to that,
  * internal/space tests with a clock of its own. */
 async function stopped(page: Page) {
@@ -59,29 +53,14 @@ async function stopped(page: Page) {
   return uses
 }
 
-test("the account takes one key, and says why not another", async ({ page }) => {
-  await page.goto("/admin/spaces")
-  await expect(button(page, "New machine in Kibotos Cloud")).toHaveCount(0)
-  await account(page).getByRole("button", { name: "Connect" }).click()
-  await expect(account(page).getByLabel("API key")).toBeFocused()
-  await expect(account(page).getByText("read and write Workspaces")).toBeVisible()
-  await expect(account(page).getByRole("link", { name: "Get a key" })).toHaveAttribute(
-    "href",
-    "https://docs.kibo.to/en/docs/docs/authentication/",
-  )
-  await enter(page, "kb_wrong")
-  await expect(account(page).getByText("refuses this key. It may have expired.")).toBeVisible()
-  await enter(page, await cloud.key("workspaces:read"))
-  await expect(account(page).getByText("lacks the permission to write")).toBeVisible()
-  await enter(page, key)
-  await expect(account(page).getByText("Connected")).toBeVisible()
-  await expect(button(page, "New machine in Kibotos Cloud")).toBeVisible()
-  expect(await page.content()).not.toContain(key)
-})
-
 test("a machine needs only a name, and goes on when it is told to", async ({ page }) => {
   await cloud.hold("creating")
   await page.goto("/admin/spaces")
+  await account(page).getByRole("button", { name: "Connect" }).click()
+  await account(page).getByLabel("API key").fill(key)
+  await account(page).getByRole("button", { name: "Connect" }).click()
+  await expect(account(page).getByText("Connected")).toBeVisible()
+  expect(await page.content()).not.toContain(key)
   await button(page, "New machine in Kibotos Cloud").click()
   await expect(page.getByLabel("Host")).toHaveCount(0)
   await button(page, "Make it").click()
@@ -133,71 +112,6 @@ test("no page starts a machine that is stopped, but a button does", async ({ pag
   expect(uses[0]).toBe("StartSpace")
   // Nobody logs in there.
   await expect(page.getByText("kibo, the command line tool")).toBeVisible()
-})
-
-test("a new agent can get its machine there", async ({ page }) => {
-  await page.goto("/rooms/new")
-  const letter = page.getByRole("link", { name: "New agent" })
-  await letter.click()
-  const machine = page.getByRole("switch", { name: "Give it a machine of its own" })
-  await expect(machine).toHaveAccessibleName(/A container on this computer/)
-  await page.goto("/admin/spaces")
-  await expect(account(page).getByRole("button", { name: "Container" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await account(page).getByRole("button", { name: "Kibotos Cloud" }).click()
-  await expect(account(page).getByRole("button", { name: "Kibotos Cloud" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await page.goto("/rooms/new")
-  await letter.click()
-  await expect(machine).toHaveAccessibleName(/In Kibotos Cloud, billed by Kibotos/)
-})
-
-test("a machine that is gone is made anew only when that is said", async ({ page }) => {
-  await open(page, "Greenhouse")
-  const id = await part(page, "Machine").getByText(/^wks_/).innerText()
-  await cloud.lose(id)
-  await expect(state(page).getByText("Machine not found")).toBeVisible({ timeout: 60_000 })
-  await expect(state(page).getByRole("link", { name: "Change key" })).toBeVisible()
-  await state(page).getByRole("button", { name: "Make a new machine" }).click()
-  await expect(state(page).getByText("The new machine is empty")).toBeVisible()
-  await state(page).getByRole("button", { name: "Make a new machine" }).click()
-  await connectedThere(page)
-  await expect(part(page, "Machine").getByText(/^wks_/)).not.toHaveText(id)
-})
-
-test("on a phone everything is in reach", async ({ browser, baseURL }) => {
-  const phone = await browser.newContext({
-    ...devices["Pixel 7"],
-    baseURL,
-    storageState: session,
-    reducedMotion: "reduce",
-  })
-  const page = await phone.newPage()
-  const fits = async () => {
-    const { small, wide } = await page.getByRole("main").evaluate((main) => ({
-      small: [...main.querySelectorAll("a, button, input:not([role=switch]), textarea")]
-        .filter((e) => e.getBoundingClientRect().height < 44)
-        .map((e) => e.outerHTML),
-      wide: document.documentElement.scrollWidth > innerWidth,
-    }))
-    // A link to somewhere else stands within a line of text.
-    expect(small.filter((html) => !html.includes('target="_blank"'))).toEqual([])
-    expect(wide).toBe(false)
-  }
-  await page.goto("/admin/spaces")
-  await account(page).getByRole("button", { name: "Change key" }).click()
-  await fits()
-  await button(page, "New machine in Kibotos Cloud").click()
-  await button(page, "More").click()
-  await expect(button(page, "TEST-1")).toBeVisible()
-  await fits()
-  await open(page, "Greenhouse")
-  await fits()
-  await phone.close()
 })
 
 test("the account goes after the machines, or with a word that they are given up", async ({

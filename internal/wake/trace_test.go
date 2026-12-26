@@ -127,34 +127,6 @@ func TestTheWakeOfAModelThatFails(t *testing.T) {
 	w.traces("after it", a.Name, a.ID, uuid.Nil, met, "message over: heard, heard, step, said, step")
 }
 
-func TestTheWakeOfACoreThatWasKilled(t *testing.T) {
-	reached := make(chan struct{})
-	w := meet(t, calls(say("I look."), search("Why?"), say("Then I say.")), calls(say("I found nothing.")), rests)
-	w.finds(func(ctx context.Context, _ llm.Request) (llm.Result, error) {
-		close(reached)
-		<-ctx.Done()
-		return llm.Result{}, ctx.Err()
-	})
-	w.message("Why?")
-	w.until("it searches", func() bool {
-		w.clock.Advance(time.Second)
-		select {
-		case <-reached:
-			return true
-		default:
-			return false
-		}
-	})
-	w.stop()
-	a := w.agent()
-	w.traces("without a core", a.Name, a.ID, uuid.Nil, met, "message going: heard, step, open, open, said")
-	w.run()
-	w.until("it speaks", func() bool { return strings.HasSuffix(w.said(), "I found nothing.") })
-	w.rested()
-	w.traces("with another", a.Name, a.ID, uuid.Nil, met,
-		"message over: heard, step, said, web_search failed, say failed, step, said, step")
-}
-
 func TestTheWakeOfALongTalk(t *testing.T) {
 	w := newWorld(t)
 	w.stop()

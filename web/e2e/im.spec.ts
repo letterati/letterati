@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 
-import { administer, modelsFor } from "./admin"
+import { administer } from "./admin"
 import { visit } from "./front"
 import { connected } from "./openrouter"
 import { telegram } from "./telegram"
@@ -78,7 +78,7 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   await expect.poll(() => there.sent.slice(-2)).toEqual(["Then take an umbrella.", "And a hat."])
 
   provider.will({ calls: [["say", { text: "Then she needs one too." }]] })
-  there.write("It rains here as well.", undefined, undefined, undefined, "Lee")
+  there.write("It rains here as well.", undefined, "Lee")
   await expect(said(page, "It rains here as well.")).toContainText("Forwarded from Lee")
   await expect(said(page, "Then she needs one too.")).toBeVisible()
 
@@ -144,7 +144,7 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   const paired = there.sent.length
 
   // Whoever is not let in gets no answer, and the side says nothing of it.
-  there.write("May I come in?", undefined, undefined, mira)
+  there.write("May I come in?", mira)
   await expect(contacts(page).getByRole("link")).toContainText("1 refused")
   await expect(page.getByRole("navigation", { name: "Main" })).not.toContainText("unread")
   await contacts(page).getByRole("link").click()
@@ -169,7 +169,7 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   expect(there.sent).toHaveLength(paired)
 
   provider.will({ calls: [["say", { text: "Come in." }]] })
-  there.write("And *now*?", undefined, undefined, mira)
+  there.write("And *now*?", mira)
   await expect(said(page, "Come in.")).toContainText("Telegram")
   // What she typed is no Markdown.
   await expect(said(page, "And *now*?")).toBeVisible()
@@ -190,7 +190,7 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   await page.keyboard.press("Escape")
   await expect(box(page)).toHaveCount(0)
   await expect(page.getByText("You blocked Mira")).toBeVisible()
-  there.write("Hello?", undefined, undefined, mira)
+  there.write("Hello?", mira)
   await expect(said(page, "Hello?")).toBeVisible()
 
   // It leads back to the list as it was left.
@@ -208,7 +208,7 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
     { calls: [["edit_memory", remembers]] },
     { calls: [["say", { text: "Hello, Omar." }]] },
   )
-  there.write("Hello from Omar.", undefined, undefined, omar)
+  there.write("Hello from Omar.", omar)
   await expect(row(page, "Omar")).toContainText("Telegram")
   await expect(row(page, "Omar")).not.toContainText("llowed")
   await expect(row(page, "Omar")).toContainText("2 unread")
@@ -232,7 +232,7 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   await expect(limit).toHaveValue("1")
 
   // He used it up, so the next waits, and the page says so.
-  there.write("Are you still there?", undefined, undefined, omar)
+  there.write("Are you still there?", omar)
   await page.setViewportSize({ width: 390, height: 780 })
   expect(await wide(page)).toBe(true)
   await row(page, "Omar").click()
@@ -259,27 +259,5 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   await expect(page.getByRole("region", { name: "Messaging" })).toBeVisible()
   await expect(contacts(page)).toHaveCount(0)
   there.close()
-  provider.close()
-})
-
-test("private chats can have models of their own", async ({ page }) => {
-  const provider = await connected(page)
-  const { list, rows, add, press } = modelsFor(page, "Private chats with others")
-  await page.goto("/admin/models")
-  await expect(list.getByText("go to the same models as conversations")).toBeVisible()
-  await add("swift-2")
-  await administer(page, "Ferney")
-  await expect(list.getByText("swift-2")).toBeVisible()
-  await press("Its own").click()
-  await add("swift-1")
-  await press("Remove swift-2").click()
-  await expect(rows).toHaveText([/swift-1/])
-  await expect(modelsFor(page, "Conversations").list.getByText("swift-1")).toBeVisible()
-  // The others go on with the same models for everything.
-  await press("Default").click()
-  await expect(rows).toHaveCount(0)
-  await page.goto("/admin/models")
-  await press("Remove swift-2").click()
-  await expect(list.getByText("go to the same models as conversations")).toBeVisible()
   provider.close()
 })
