@@ -263,7 +263,7 @@ func TestAContextTellsWhereElseToTalk(t *testing.T) {
 		t.Error("the room speaks of it")
 	}
 	// Another language is another context.
-	if err := m.agents.SetLanguage(t.Context(), "zh-Hans"); err != nil {
+	if err := m.agents.SetLanguage(t.Context(), m.ids["Ada"], "zh-Hans"); err != nil {
 		t.Fatal(err)
 	}
 	m.tells(m.home("Ada").Conversation, "在吗？")
@@ -275,8 +275,11 @@ func TestAContextTellsWhereElseToTalk(t *testing.T) {
 			t.Errorf("no %q in %s", want, got)
 		}
 	}
-	if bea := m.asked("Bea"); strings.Contains(bea[len(bea)-1].System, "网页以外") {
-		t.Error("Bea has none")
+	// It is Ada's alone.
+	m.tells(m.home("Bea").Conversation, "Are you there?")
+	m.passed()
+	if bea := m.asked("Bea"); !strings.Contains(bea[len(bea)-1].System, "You are") || strings.Contains(bea[len(bea)-1].System, "Carrier") {
+		t.Errorf("Bea, who has no account, begins with %s", bea[len(bea)-1].System)
 	}
 }
 

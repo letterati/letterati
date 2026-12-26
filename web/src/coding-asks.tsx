@@ -98,18 +98,22 @@ export function Asks({
           <div
             className={cn(
               "grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto",
-              input && kind !== Kind.TOOL ? "max-h-[26dvh]" : "max-h-[40dvh]",
+              input && kind !== Kind.TOOL ? "max-h-[24dvh]" : "max-h-[40dvh]",
             )}
           >
             <Wanted request={all} room={place} />
           </div>
           {/* Never below the end of a long command, where nobody would see it. */}
-          <div className="max-h-[20dvh] overflow-y-auto empty:hidden">
+          <div className="max-h-[14dvh] overflow-y-auto empty:hidden">
             <Besides request={all} />
           </div>
           {scope && !refusing && (
-            <p className="label wrap-anywhere text-muted-foreground">
-              {m.ask_scope({ scope: plain(scope) })}
+            // Some allow the very command and no more. It is not told twice: it may
+            // be longer than the screen.
+            <p className="label max-h-[10dvh] overflow-y-auto wrap-anywhere text-muted-foreground">
+              {kind === Kind.COMMAND && scope === (all ?? request).command
+                ? m.ask_scope_same()
+                : m.ask_scope({ scope: plain(scope) })}
             </p>
           )}
           {refusing && <Reason value={reason} set={setReason} send={refuse} />}

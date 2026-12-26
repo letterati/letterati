@@ -294,7 +294,11 @@ function Difference({ tree, change, shown }: { tree: string; change: Change; sho
   return (
     <>
       {asked.data.more && <Say className="pb-0">{m.work_diff_cut()}</Say>}
-      {rows.length > 0 ? <Rows rows={rows} quote={quote} /> : <Say>{m.work_unchanged()}</Say>}
+      {rows.length > 0 ? (
+        <Rows rows={rows} path={change.path} quote={quote} />
+      ) : (
+        <Say>{m.work_unchanged()}</Say>
+      )}
     </>
   )
 }
@@ -374,7 +378,7 @@ function Edits({ path, shown }: { path: string; shown: boolean }) {
             {/* The last one stands above already. */}
             {edits.length > 1 && step && i < edits.length - 1 && <ToStep of={step} />}
           </div>
-          <Edit diff={file?.diff ?? ""} />
+          <Edit diff={file?.diff ?? ""} path={path} />
         </section>
       ))}
     </>
@@ -382,7 +386,7 @@ function Edits({ path, shown }: { path: string; shown: boolean }) {
 }
 
 /** Its numbers are those of the file as it was then, so none of them quotes. */
-function Edit({ diff }: { diff: string }) {
+function Edit({ diff, path }: { diff: string; path: string }) {
   const rows = useMemo(() => rowsOf(diff), [diff])
-  return rows.length > 0 ? <Rows rows={rows} /> : <Say>{m.file_no_diff()}</Say>
+  return rows.length > 0 ? <Rows rows={rows} path={path} /> : <Say>{m.file_no_diff()}</Say>
 }
