@@ -67,3 +67,15 @@ test("a message may be nothing but names", () => {
     expect(bare(text)).toBe(true)
   for (const text of ["", "  ", "@Bea?", "@Bea see", "@types/node"]) expect(bare(text)).toBe(false)
 })
+
+test("a handle names as well as the name does", () => {
+  const some = [{ id: "a", name: "小满", handle: "xiaoman" }, person("Xiaoman Li"), person("Bea")]
+  const begun = (text: string) => mention(text, text.length, some)?.found.map((p) => p.name)
+  expect(begun("@Xiao")).toEqual(["小满", "Xiaoman Li"])
+  expect(begun("@小")).toEqual(["小满"])
+  const to = (text: string) => named(text, some).to.map((p) => p.name)
+  expect(to("@XIAOMAN，在吗")).toEqual(["小满"])
+  expect(to("@小满在吗")).toEqual(["小满"])
+  expect(to("@xiaoman li, are you?")).toEqual(["Xiaoman Li"])
+  expect(to("@xiaomange")).toEqual([])
+})

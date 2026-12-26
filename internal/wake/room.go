@@ -146,15 +146,16 @@ func (w *wake) piled(inbox []dbq.InboxRow) (pile, error) {
 	return p, nil
 }
 
-// names is a list of names. Some models give a single one without the list.
-type names []string
+// texts is a list of texts, such as names or messages. Some models give a single one
+// without the list.
+type texts []string
 
-func (n *names) UnmarshalJSON(raw []byte) error {
+func (n *texts) UnmarshalJSON(raw []byte) error {
 	var one string
 	if json.Unmarshal(raw, &one) == nil {
 		*n = nil
 		if one != "" {
-			*n = names{one}
+			*n = texts{one}
 		}
 		return nil
 	}

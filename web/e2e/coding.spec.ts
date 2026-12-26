@@ -9,6 +9,7 @@ import { installCodingAgents, removeCodingAgents, setCodingAgents } from "./codi
 import { give, visit } from "./front"
 import { connected, type Step } from "./openrouter"
 import { session } from "./session"
+import { countNotes, notes } from "./sound"
 
 // Ferney and Voltaire are awake, and no machine is connected. The coding
 // agents on it are the program of internal/codingagent/driver/fake, which does
@@ -237,9 +238,15 @@ test("a directory is found while one types, and one that is not there opens noth
   await expect(turns(page)).toHaveAttribute("aria-expanded", "false")
 })
 
-test("the next room begins where the last one did", async ({ page }) => {
+test("the next room begins where the last one did", async ({ page, context }) => {
+  await countNotes(context)
+  await page.goto("/settings")
+  const sound = page.getByRole("group", { name: "Sound for coding agents" })
+  await sound.getByRole("button", { name: "On" }).click()
   await open(page, "Codex", "~/code/letters", "say Hello")
   await expect(log(page).getByRole("article", { name: "Message from Codex" })).toBeVisible()
+  // It is done, and that is heard though one looks on.
+  await expect.poll(() => notes(page)).toBe(3)
   await page.goto("/rooms/new")
   await button(page, "Codex").click()
   await expect(place(page)).toHaveText(/letters.*Workshop$/)
@@ -844,6 +851,8 @@ test("the files where it works are read, and a page there runs shut in", async (
 
   await entry(/^page.html/).click()
   await expect(aside.panel(page).getByText("<h1>Before</h1>")).toBeVisible()
+  // Its colours come from a worker, which the core's policy could keep from its languages.
+  await expect(aside.panel(page).locator(".text-code-keyword", { hasText: "h1" })).toHaveCount(2)
   const frame = pane.locator("iframe")
   await expect(frame).toHaveCount(0)
   await pane.getByRole("button", { name: "Run", exact: true }).click()

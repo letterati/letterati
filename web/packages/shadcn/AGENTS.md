@@ -36,7 +36,7 @@ They are written `text-waiting`, `bg-fault/10`, `border-stuck`. When `stuck` and
 import { letteratiDay, letteratiNight } from "@letterati/shadcn/shiki"
 ```
 
-Pass them to Shiki like any other theme. They use only ink and two blues, and no red.
+Pass them to Shiki like any other theme. They use only ink and two blues, and no red. Where the page changes between day and night by itself, one of them is enough: `text-code-keyword` and `text-code-value` are the same colours as classes, and follow the theme.
 
 ## Changing this package
 

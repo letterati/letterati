@@ -26,7 +26,7 @@ type agentService struct{ Options }
 func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1.Agent {
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
-		UserName: a.UserName, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
+		Language: a.Language, UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
 		Unread: int32(a.Unread), //nolint:gosec // counted in 32 bits
 	}
 	if list, is := own[models.Chat]; is {
@@ -107,7 +107,7 @@ func (s *agentService) Change(ctx context.Context, req *connect.Request[letterat
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	to := agents.Self{Name: req.Msg.GetName(), About: req.Msg.GetAbout(), UserName: req.Msg.GetUserName()}
-	if err := s.Agents.Change(ctx, id, to, int(req.Msg.GetVersion())); err != nil {
+	if err := s.Agents.Change(ctx, id, to, req.Msg.Handle, int(req.Msg.GetVersion())); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.ChangeResponse{}), nil
@@ -183,7 +183,11 @@ func target(m *letterativ1.ChosenModel) *llm.Target {
 }
 
 func (s *agentService) SetLanguage(ctx context.Context, req *connect.Request[letterativ1.SetLanguageRequest]) (*connect.Response[letterativ1.SetLanguageResponse], error) {
-	if err := s.Agents.SetLanguage(ctx, req.Msg.GetLanguage()); err != nil {
+	id, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := s.Agents.SetLanguage(ctx, id, req.Msg.GetLanguage()); err != nil {
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.SetLanguageResponse{}), nil
@@ -202,6 +206,10 @@ func agentError(err error) error {
 		return connect.NewError(connect.CodeAborted, err)
 	case errors.Is(err, agents.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, agents.ErrReserved):
+		return connect.NewError(connect.CodeOutOfRange, err)
+	case errors.Is(err, agents.ErrTaken):
+		return connect.NewError(connect.CodeAlreadyExists, err)
 	case errors.Is(err, agents.ErrExists), errors.Is(err, agents.ErrNobody):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
@@ -322,6 +330,14 @@ func namedFiles(of []events.NamedFile) []*letterativ1.NamedFile {
 	return out
 }
 
+func originOf(o *events.Origin) *letterativ1.Origin {
+	if o == nil {
+		return nil
+	}
+	by := map[string]letterativ1.Origin_By{events.OriginUser: letterativ1.Origin_BY_USER, events.OriginAgent: letterativ1.Origin_BY_AGENT}[o.By]
+	return &letterativ1.Origin{By: by, Name: o.Name, Signature: o.Signature}
+}
+
 func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, error) {
 	out := &letterativ1.Event{Id: e.ID, At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String()}
 	if !e.ByUser && e.Author != uuid.Nil {
@@ -339,7 +355,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string) (*letterativ1.Event, er
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Quote: quote(m.Quote), Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown}
+		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Quote: quote(m.Quote), Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown, ForwardedFrom: originOf(m.ForwardedFrom)}
 		for _, f := range m.Files {
 			said.Files = append(said.Files, file(f))
 		}

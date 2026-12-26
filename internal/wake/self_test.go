@@ -17,7 +17,7 @@ func becomes(name, user, from, to any) llm.ToolCall {
 
 func (h *house) changes(name string, to agents.Self) {
 	h.t.Helper()
-	if err := h.agents.Change(h.t.Context(), h.ids[name], to, h.home(name).Version); err != nil {
+	if err := h.agents.Change(h.t.Context(), h.ids[name], to, nil, h.home(name).Version); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -183,6 +183,7 @@ func TestAnAgentChangesItself(t *testing.T) {
 		want string
 	}{
 		{becomes("Ferney", "Wren", "", ""), "Nothing changed: that is how it is already."},
+		{becomes(" bea", nil, nil, "And hail."), "Nothing changed: another agent is called that already."},
 		{becomes(nil, nil, "I like fog.", "I like hail."), "Nothing changed: old_text does not occur in the words on who you are. It has to match"},
 		{becomes(nil, 7, nil, nil), "Not run: the arguments"},
 	} {
@@ -196,18 +197,38 @@ func TestAnAgentChangesItself(t *testing.T) {
 	}
 }
 
+// A handle is no part of who an agent is: it hears of it when it next wakes, without a
+// wake for it, and nothing else about it is new.
+func TestAnAgentHearsOfItsHandle(t *testing.T) {
+	h := newHouse(t, "Ada")
+	before := len(h.asked("Ada"))
+	handle := "ada-1"
+	if err := h.agents.Change(t.Context(), h.ids["Ada"], agents.Self{Name: "Ada", About: "About Ada.", UserName: "Kim"}, &handle, 1); err != nil {
+		t.Fatal(err)
+	}
+	h.passed()
+	if n := len(h.asked("Ada")); n != before {
+		t.Errorf("%d calls to a model for it", n-before)
+	}
+	h.tells(h.home("Ada").Conversation, "Who are you?")
+	h.passed()
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "Kim has changed this about you:\n- Your handle is “ada-1” now.") || strings.Contains(got, "refuses them") {
+		t.Errorf("she is told %s", got)
+	}
+}
+
 func TestWhatAnAgentCannotBecome(t *testing.T) {
 	h := newHouse(t, "Ada")
 	a := h.home("Ada")
 	for _, bad := range []agents.Self{{Name: " "}, {Name: "a\nb"}, {Name: strings.Repeat("x", 61)}, {Name: "Ada", UserName: "a\nb"}, {Name: "Ada", About: strings.Repeat("x", 50_001)}} {
-		if err := h.agents.Change(t.Context(), a.ID, bad, a.Version); !errors.Is(err, agents.ErrInvalid) {
+		if err := h.agents.Change(t.Context(), a.ID, bad, nil, a.Version); !errors.Is(err, agents.ErrInvalid) {
 			t.Errorf("%.20q: %v", bad.Name, err)
 		}
 	}
-	if err := h.agents.Change(t.Context(), a.ID, agents.Self{Name: "Eve"}, a.Version+1); !errors.Is(err, agents.ErrMoved) {
+	if err := h.agents.Change(t.Context(), a.ID, agents.Self{Name: "Eve"}, nil, a.Version+1); !errors.Is(err, agents.ErrMoved) {
 		t.Errorf("from another version: %v", err)
 	}
-	if err := h.agents.Change(t.Context(), a.Conversation, agents.Self{Name: "Eve"}, 1); !errors.Is(err, agents.ErrNobody) {
+	if err := h.agents.Change(t.Context(), a.Conversation, agents.Self{Name: "Eve"}, nil, 1); !errors.Is(err, agents.ErrNobody) {
 		t.Errorf("nobody: %v", err)
 	}
 	if n := h.count("SELECT count(*) FROM agent_versions"); n != 1 {

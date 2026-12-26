@@ -161,6 +161,8 @@ enum Occasion {
   OCCASION_GOODBYE = 15;
   // The user nudged it in a room.
   OCCASION_NUDGE = 16;
+  // A program in a Space told it something.
+  OCCASION_PROGRAM = 17;
 }
 
 message TimelineHeard {
@@ -180,6 +182,7 @@ message TimelineHeard {
   bool unshown = 8;
   // The line of a file that it is about.
   Quote quote = 9;
+  Origin forwarded_from = 10;
 }
 
 // ModelCall is what a call to a model cost. What the provider did not report is

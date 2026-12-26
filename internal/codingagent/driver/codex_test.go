@@ -331,6 +331,17 @@ TurnEnded {"Turn":"#7","State":"done","Say":"","Problem":null}
 }
 
 // What it is asked for at first.
+func TestCodexConnectors(t *testing.T) {
+	for _, session := range []string{"", "s1"} {
+		for c, want := range map[driver.Connectors]string{driver.ConnectorsOn: `"features.apps":true`, driver.ConnectorsOff: `"features.apps":false`, driver.ConnectorsConfigured: ""} {
+			_, r := driver.Codex().Begin(driver.Open{Session: session, Directory: "/w", Connectors: c})
+			if got := string(r.Write); !strings.Contains(got, want) || strings.Contains(got, "features.apps") != (want != "") {
+				t.Errorf("%s in session %q: %s", c, session, got)
+			}
+		}
+	}
+}
+
 func TestCodexBegins(t *testing.T) {
 	_, r := driver.Codex().Begin(driver.Open{Directory: "/w", Instructions: "Be kind.", Settings: driver.Settings{Free: true}})
 	got := string(r.Write)

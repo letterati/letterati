@@ -56,6 +56,10 @@ const (
 	// maxWait for the answer.
 	maxUnheard = 30 * time.Second
 	maxWait    = 15 * time.Minute
+	// askUnheard is the same for what `letterati` asks: long enough for a daemon
+	// that has just been replaced to be found again, and no longer, since whoever
+	// asked decides whether to try once more.
+	askUnheard = 2 * time.Second
 )
 
 // ToolsCommand is the program that has the tools of a process, for whatever
@@ -79,6 +83,9 @@ type call struct {
 	*spacev1.TakeCallsResponse
 	taken  int // by which stream it was sent last; 0 for none
 	answer chan *spacev1.AnswerCallRequest
+	// lost is for one that is sent once at most, as what `letterati` asks for is:
+	// it is closed when the stream that was sent it is over. It is nil for others.
+	lost chan struct{}
 }
 
 func newCalls() *calls { return &calls{changed: make(chan struct{})} }
@@ -124,7 +131,7 @@ func (c *calls) next(taker int) (one *call, changed <-chan struct{}, last bool) 
 		return nil, nil, true
 	}
 	for _, o := range c.waiting {
-		if o.taken != taker {
+		if o.taken == 0 || o.taken != taker && o.lost == nil {
 			o.taken = taker
 			return o, nil, false
 		}
@@ -132,29 +139,76 @@ func (c *calls) next(taker int) (one *call, changed <-chan struct{}, last bool) 
 	return nil, c.changed, false
 }
 
+// lose ends what a stream was sent that is sent once, now that the stream is over.
+func (c *calls) lose(taker int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waiting = slices.DeleteFunc(c.waiting, func(o *call) bool {
+		if o.lost == nil || o.taken != taker {
+			return false
+		}
+		close(o.lost)
+		return true
+	})
+}
+
 // Call implements CallService, for `letterati-spaced mcp`.
 func (s *service) Call(ctx context.Context, req *connect.Request[mcpv1.CallRequest]) (*connect.Response[mcpv1.CallResponse], error) {
 	m := req.Msg
-	wait := m.GetWait().AsDuration()
+	a, err := s.await(ctx, &call{TakeCallsResponse: &spacev1.TakeCallsResponse{
+		Credential: m.GetCredential(), Id: m.GetId(), Tool: m.GetTool(), Arguments: m.GetArguments(),
+	}}, maxUnheard, m.GetWait().AsDuration())
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&mcpv1.CallResponse{Text: a.GetText(), Failed: a.GetFailed()}), nil
+}
+
+// Ask implements CallService, for `letterati`.
+func (s *service) Ask(ctx context.Context, req *connect.Request[mcpv1.AskRequest]) (*connect.Response[mcpv1.AskResponse], error) {
+	m := req.Msg
+	if m.GetCommand() == "" {
+		return nil, invalid("no subcommand")
+	}
+	a, err := s.await(ctx, &call{TakeCallsResponse: &spacev1.TakeCallsResponse{
+		Id: m.GetId(), Command: m.GetCommand(), Arguments: m.GetArguments(), Agent: m.GetAgent(), Conversation: m.GetConversation(),
+	}, lost: make(chan struct{})}, askUnheard, m.GetWait().AsDuration())
+	if err != nil {
+		return nil, err
+	}
+	res := &mcpv1.AskResponse{Outcome: mcpv1.AskResponse_OUTCOME_DONE, Text: a.GetText()}
+	switch {
+	case a.GetUnknown():
+		res.Outcome = mcpv1.AskResponse_OUTCOME_UNSPECIFIED
+	case a.GetFailed():
+		res.Outcome = mcpv1.AskResponse_OUTCOME_NOT_DONE
+	}
+	return connect.NewResponse(res), nil
+}
+
+// await hands a call to the core and waits for the answer. A core has until
+// unheard to take it.
+func (s *service) await(ctx context.Context, one *call, unheard, wait time.Duration) (*spacev1.AnswerCallRequest, error) {
 	if wait <= 0 || wait > maxWait {
 		wait = maxWait
 	}
-	one := &call{
-		TakeCallsResponse: &spacev1.TakeCallsResponse{Ref: uuid.NewString(), Credential: m.GetCredential(), Id: m.GetId(), Tool: m.GetTool(), Arguments: m.GetArguments()},
-		answer:            make(chan *spacev1.AnswerCallRequest, 1),
-	}
+	one.Ref, one.answer = uuid.NewString(), make(chan *spacev1.AnswerCallRequest, 1)
 	if !s.calls.add(one) {
 		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("too many calls wait already"))
 	}
 	defer s.calls.remove(one)
-	answered := func(a *spacev1.AnswerCallRequest) (*connect.Response[mcpv1.CallResponse], error) {
-		return connect.NewResponse(&mcpv1.CallResponse{Text: a.GetText(), Failed: a.GetFailed()}), nil
-	}
-	unheard := min(wait, maxUnheard)
+	unheard = min(wait, unheard)
 	for _, wait := range []time.Duration{unheard, wait - unheard} {
 		select {
 		case a := <-one.answer:
-			return answered(a)
+			return a, nil
+		case <-one.lost:
+			select {
+			case a := <-one.answer: // it came first
+				return a, nil
+			default:
+			}
+			return nil, connect.NewError(connect.CodeAborted, errors.New("the connection broke before the core answered"))
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(wait):
@@ -168,7 +222,7 @@ func (s *service) Call(ctx context.Context, req *connect.Request[mcpv1.CallReque
 	}
 	select {
 	case a := <-one.answer:
-		return answered(a)
+		return a, nil
 	default:
 		return nil, connect.NewError(connect.CodeDeadlineExceeded, errors.New("the core did not answer"))
 	}
@@ -181,6 +235,7 @@ func (s *service) TakeCalls(ctx context.Context, _ *connect.Request[spacev1.Take
 	me := c.taker
 	c.change()
 	c.mu.Unlock()
+	defer c.lose(me)
 	for {
 		one, changed, last := c.next(me)
 		switch {

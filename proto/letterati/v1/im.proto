@@ -96,6 +96,10 @@ message IMAccount {
   // Since when they are paired. Another one means that it was done anew, be it
   // with the same person.
   google.protobuf.Timestamp paired_at = 6;
+  // Whether the platform has not taken the agent's name for it, or not yet, and what
+  // it said about that.
+  bool misnamed = 7;
+  string name_detail = 8;
 }
 
 message IMPerson {

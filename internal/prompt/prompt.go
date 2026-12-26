@@ -233,11 +233,15 @@ type words struct {
 	Met         events.Met
 	// Via is where the user wrote a message, if not on the web.
 	Via *events.Via
+	// Origin is where a forwarded message was first.
+	Origin *events.Origin
 	// IM is what became of the agent's messaging accounts, Platforms are those it
 	// has one on, and Route is where something goes that it said.
 	IM        events.IM
 	Platforms []im.Platform
 	Route     im.Route
+	// Program is what a program told the agent.
+	Program events.Program
 	// Rebuilt is the Space that is a new container.
 	Rebuilt events.Rebuilt
 	// Changed is what the user changed about the agent.
@@ -255,6 +259,12 @@ type words struct {
 // Of speaks of one among the reminders.
 func (w words) Of(r reminders.Reminder) words {
 	w.Reminder.One = r
+	return w
+}
+
+// From speaks of where a forwarded message was first.
+func (w words) From(o *events.Origin) words {
+	w.Origin = o
 	return w
 }
 
@@ -297,6 +307,10 @@ func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r
 func (v Voice) Space(r spacetools.Result) string {
 	return v.write(r.Say, words{Space: r, Command: r.Command, Files: r.Files})
 }
+
+// Asked tells whoever called `letterati` in a Space why nothing was done. said is
+// the part of what they said that this is about.
+func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
 
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
@@ -531,6 +545,12 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("reminder_due", w)}, nil
 	}
+	if e.Kind == events.KindProgram {
+		if err := e.Decode(&w.Program); err != nil {
+			return llm.Message{}, err
+		}
+		return llm.Message{Role: llm.RoleUser, Text: v.write("program", w)}, nil
+	}
 	if e.Kind == events.KindIM {
 		if err := e.Decode(&w.IM); err != nil {
 			return llm.Message{}, err
@@ -589,7 +609,10 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&m); err != nil {
 			return llm.Message{}, err
 		}
-		w.Text, w.Files, w.Quote, w.Via = m.Text, m.Files, m.Quote, m.Via
+		w.Text, w.Files, w.Quote, w.Via, w.Origin = m.Text, m.Files, m.Quote, m.Via, m.ForwardedFrom
+		if w.Origin != nil {
+			w.Text = rooms.Quote(w.Text) // somebody else wrote it
+		}
 	case events.KindNap:
 		var n events.Nap
 		if err := e.Decode(&n); err != nil {

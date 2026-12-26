@@ -39,7 +39,7 @@ type workplace struct {
 func (w *wake) bringCoding(step int64, i int, c llm.ToolCall) (bool, error) {
 	var a struct {
 		Topic     string `json:"topic"`
-		With      names  `json:"with"`
+		With      texts  `json:"with"`
 		Name      string `json:"name"`
 		Text      string `json:"text"`
 		Space     string `json:"space"`
@@ -51,7 +51,7 @@ func (w *wake) bringCoding(step int64, i int, c llm.ToolCall) (bool, error) {
 	call := w.call(step, i)
 	invite := c.Name == toolInvite
 	if invite {
-		a.With = names{a.Name}
+		a.With = texts{a.Name}
 	}
 	vendor, alone, err := call.Brings(w.ctx, w.r.Pool, a.With)
 	if err != nil || vendor == "" {

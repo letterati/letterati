@@ -19,6 +19,12 @@ service SystemService {
   // page can be seen and at once when that changes. What agents say goes to a
   // messaging platform only while the user is at none.
   rpc ReportPage(ReportPageRequest) returns (ReportPageResponse);
+
+  // ClaimCodingSound asks whether this page is to make a sound that
+  // WatchResponse.coding_sounds told of. Every page that may and can make one asks
+  // at once, and of those that did, only the one the user did something at last is
+  // told to. The answer takes about half a second for that.
+  rpc ClaimCodingSound(ClaimCodingSoundRequest) returns (ClaimCodingSoundResponse);
 }
 
 message WatchRequest {
@@ -50,10 +56,21 @@ message WatchResponse {
   // accounts, or about what was sent there, is not as it was: a page that shows
   // them asks IMService again.
   int64 im = 9;
-  // This page is to make a sound now, and no other.
-  bool sound = 10;
+  // This page is to make the sound of a new message now, and no other.
+  bool message_sound = 10;
   // The size of the biggest file that can be sent, in bytes.
   int64 max_file_size = 11;
+  // The sounds there are to make for coding agents since the last answer.
+  repeated CodingSound coding_sounds = 12;
+}
+
+// CodingSound says that something the user waits for from a coding agent came about.
+message CodingSound {
+  // What to give to ClaimCodingSound.
+  string id = 1;
+  // Whether it needs the user, because it failed or asks for approval; otherwise it
+  // is done.
+  bool needs_user = 2;
 }
 
 message ReportPageRequest {
@@ -69,13 +86,25 @@ message ReportPageRequest {
   int64 uses = 4;
   // How long ago the last time was.
   int64 idle_ms = 5;
-  // The conversation the user has the end of before them, in the window that has
-  // the focus; empty when there is none.
-  string reading_id = 6;
-  // Whether the page may make a sound, and the browser lets it.
-  bool sounds = 7;
+  // Whether the window the page is in has the focus.
+  bool focused = 6;
+  // Whether the page may make the sound of a new message, and the browser lets it.
+  bool message_sounds = 7;
   // The private chat the page shows, wherever in it; empty when it shows none.
   string open_id = 8;
+  // Whether the page is one of the administration. Whoever is there sees nothing of
+  // what agents say, and counts as being at no page.
+  bool in_administration = 9;
 }
 
 message ReportPageResponse {}
+
+message ClaimCodingSoundRequest {
+  string id = 1;
+  // As in ReportPageRequest.
+  int64 idle_ms = 2;
+}
+
+message ClaimCodingSoundResponse {
+  bool granted = 1;
+}

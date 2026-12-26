@@ -34,6 +34,8 @@ const (
 	KindTurn    = "turn"    // Turn, by the coding agent
 	// KindReminder is a Reminder, by the agent that set it.
 	KindReminder = "reminder"
+	// KindProgram is a Program, of the agent. Only that agent is told, and wakes.
+	KindProgram = "program"
 	// KindDaily is a Daily, of the agent. Only the user is told.
 	KindDaily = "daily"
 	// KindIM is an IM, of the agent. Only that agent is told.
@@ -94,6 +96,13 @@ type Message struct {
 	Quote *Quote `json:"quote,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
+	// Continues says that an agent said this at once with the message before it, so
+	// that the two count as speaking once. It is left out when it is not so, and the
+	// queries ask whether it is there.
+	Continues bool `json:"continues,omitempty"`
+	// ForwardedFrom says that whoever sent it has only passed it on; nil when it is
+	// their own.
+	ForwardedFrom *Origin `json:"forwarded_from,omitempty"`
 	// Via is where the user wrote it, or where it is sent as well when an agent
 	// said it; nil for the web alone.
 	Via *Via `json:"via,omitempty"`
@@ -107,6 +116,31 @@ type Message struct {
 	Named   []NamedFile `json:"named,omitempty"`
 	Unshown bool        `json:"unshown,omitempty"`
 }
+
+// Origin is where a forwarded message was first, as far as the platform tells: with
+// nothing in it, nobody knows. The names are chosen by whoever has them.
+type Origin struct {
+	// By is OriginUser or OriginAgent where it was one of the two in the conversation
+	// who said it; empty for anybody else.
+	By string `json:"by,omitempty"`
+	// Kind is what the account is, one of the constants below.
+	Kind string `json:"kind,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Handle is the name that finds it on the platform, and Signature who signed it, in
+	// a group or a channel.
+	Handle    string `json:"handle,omitempty"`
+	Signature string `json:"signature,omitempty"`
+}
+
+const (
+	OriginUser  = "user"
+	OriginAgent = "agent"
+
+	OriginPerson  = "person"
+	OriginBot     = "bot"
+	OriginGroup   = "group"
+	OriginChannel = "channel"
+)
 
 // NamedFile is a file of which nothing is known but its name, which is empty when it
 // has none.
@@ -404,6 +438,17 @@ type Reminder struct {
 	Room string `json:"room,omitempty"`
 }
 
+// Program is what a program in a Space told an agent. The text comes from outside: it
+// is never taken for something the user said.
+type Program struct {
+	Text string `json:"text"`
+	// Space is what the Space was called.
+	Space string `json:"space"`
+	// Room is what the room was called that the program was started in, when the
+	// agent is told elsewhere: the room is archived.
+	Room string `json:"room,omitempty"`
+}
+
 // Daily says that an agent wakes by itself once a day from now on.
 type Daily struct {
 	// First is when it does for the first time.
@@ -456,7 +501,8 @@ type Named struct {
 // Changed tells an agent what the user has changed about it, and nothing of what
 // stays.
 type Changed struct {
-	// Version is the one of the agent that came of it.
+	// Version is the one of the agent that came of it; 0 when only the handle changed,
+	// which is no part of a version.
 	Version int `json:"version"`
 	// From and To are what it was called and is called; empty when that stays.
 	From string `json:"from,omitempty"`
@@ -467,6 +513,13 @@ type Changed struct {
 	// UserName is what it calls the user from then on, and may be empty; nil when
 	// that stays.
 	UserName *string `json:"user_name,omitempty"`
+	// Handle is the new one, and empty when there is none any more; nil when that
+	// stays. OldHandle is the one before.
+	Handle    *string `json:"handle,omitempty"`
+	OldHandle string  `json:"old_handle,omitempty"`
+	// Stale says that programs the agent started in its Spaces go by a name or handle
+	// that is not its own any more.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // Calls is what the agent calls the user from then on, where that changed.
@@ -475,6 +528,14 @@ func (c Changed) Calls() string {
 		return ""
 	}
 	return *c.UserName
+}
+
+// NewHandle is the agent's handle from then on, where that changed.
+func (c Changed) NewHandle() string {
+	if c.Handle == nil {
+		return ""
+	}
+	return *c.Handle
 }
 
 const (

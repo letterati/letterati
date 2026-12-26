@@ -53,7 +53,7 @@ func (d *desk) ada(text string, to ...string) rooms.Result {
 		if err = tx.QueryRow(d.T.Context(), "SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2", d.room, d.Agent).Scan(&c.Member); err != nil {
 			return err
 		}
-		res, err = c.Say(d.T.Context(), tx, text, to, nil)
+		res, err = c.Say(d.T.Context(), tx, []rooms.Saying{{Text: text}}, to)
 		return err
 	}); err != nil {
 		d.T.Fatal(err)
@@ -221,6 +221,11 @@ func TestATurnWithoutALastWord(t *testing.T) {
 		t.Errorf("it heard %s", got)
 	}
 	d.wakes(0, "")
+	// The user waits for nothing but that.
+	d.rests()
+	if all, theirs := len(d.turns()), d.count("SELECT count(*) FROM coding_turns WHERE asked_by_user"); all != 4 || theirs != 1 {
+		t.Errorf("%d of %d turns are what the user asked for", theirs, all)
+	}
 }
 
 // What keeps it from beginning is told once, and again when it is tried again.

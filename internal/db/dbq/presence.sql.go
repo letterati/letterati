@@ -7,31 +7,96 @@ package dbq
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 const askedOfUser = `-- name: AskedOfUser :many
-SELECT r.id, m.conversation_id FROM coding_requests r JOIN members m ON m.coding_agent_id = r.coding_agent_id
-WHERE r.state = 'waiting' ORDER BY r.asked_at, r.id
+SELECT id FROM coding_requests WHERE state = 'waiting'
 `
 
-type AskedOfUserRow struct {
-	ID             uuid.UUID
-	ConversationID uuid.UUID
-}
-
-// What coding agents wait for the user to approve, and in which rooms.
-func (q *Queries) AskedOfUser(ctx context.Context) ([]AskedOfUserRow, error) {
+// What coding agents wait for the user to approve.
+func (q *Queries) AskedOfUser(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, askedOfUser)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AskedOfUserRow
+	var items []uuid.UUID
 	for rows.Next() {
-		var i AskedOfUserRow
-		if err := rows.Scan(&i.ID, &i.ConversationID); err != nil {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const codingWork = `-- name: CodingWork :many
+SELECT c.id, (v.archived_at IS NOT NULL)::boolean AS archived, COALESCE(t.id, '00000000-0000-0000-0000-000000000000')::uuid AS turn_id, COALESCE(t.state, '')::text AS turn_state,
+    COALESCE(t.asked_by_user, false)::boolean AS asked_by_user, COALESCE(t.ended_at, '0001-01-01 00:00:00+00')::timestamptz AS turn_ended_at,
+    (COALESCE(t.state, '') = 'running' OR EXISTS (
+        SELECT FROM coding_turns o JOIN coding_steps s ON s.turn_id = o.id
+        WHERE o.coding_agent_id = c.id AND s.kind = 'agent' AND s.state = 'running'))::boolean AS at_work,
+    COALESCE(sub.state, '')::text AS subagent_state, COALESCE(sub.ended_at, '0001-01-01 00:00:00+00')::timestamptz AS subagent_ended_at,
+    CASE WHEN c.problem IS NULL THEN 0 ELSE COALESCE((
+        SELECT max(e.id) FROM deliveries d JOIN events e ON e.id = d.event_id JOIN members b ON b.id = e.author_id JOIN persons p ON p.id = b.person_id
+        WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes AND p.kind = 'user'), 0) END::bigint AS unbegun_event_id
+FROM coding_agents c
+JOIN members m ON m.coding_agent_id = c.id
+JOIN conversations v ON v.id = m.conversation_id
+LEFT JOIN LATERAL (SELECT id, coding_agent_id, model, effort, permission, state, problem, started_at, ended_at, after_event_id, asked_by_user FROM coding_turns l WHERE l.coding_agent_id = c.id ORDER BY l.started_at DESC LIMIT 1) t ON true
+LEFT JOIN LATERAL (
+    SELECT s.ended_at, s.state FROM coding_steps s
+    WHERE s.turn_id = t.id AND s.kind = 'agent' AND s.ended_at IS NOT NULL ORDER BY s.ended_at DESC LIMIT 1
+) sub ON true
+WHERE t.id IS NOT NULL OR c.problem IS NOT NULL
+`
+
+type CodingWorkRow struct {
+	ID              uuid.UUID
+	Archived        bool
+	TurnID          uuid.UUID
+	TurnState       string
+	AskedByUser     bool
+	TurnEndedAt     time.Time
+	AtWork          bool
+	SubagentState   string
+	SubagentEndedAt time.Time
+	UnbegunEventID  int64
+}
+
+// How it stands with what the coding agents do: the last turn of each that ever had
+// one, or could not begin one, and how that ended; whether it is at work still, itself
+// or a subagent, for a command that goes on in the background is no work; and how and
+// when the last subagent of that turn ended. unbegun_event_id is the last thing the
+// user said for which it could not even begin a turn, or 0.
+func (q *Queries) CodingWork(ctx context.Context) ([]CodingWorkRow, error) {
+	rows, err := q.db.Query(ctx, codingWork)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingWorkRow
+	for rows.Next() {
+		var i CodingWorkRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Archived,
+			&i.TurnID,
+			&i.TurnState,
+			&i.AskedByUser,
+			&i.TurnEndedAt,
+			&i.AtWork,
+			&i.SubagentState,
+			&i.SubagentEndedAt,
+			&i.UnbegunEventID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -42,42 +107,23 @@ func (q *Queries) AskedOfUser(ctx context.Context) ([]AskedOfUserRow, error) {
 	return items, nil
 }
 
-const spokenToUser = `-- name: SpokenToUser :many
-SELECT e.conversation_id::uuid AS conversation_id
-FROM events e JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > $1 AND e.id <= $2 AND e.kind = 'message' AND p.kind IS DISTINCT FROM 'user'
-  AND NOT EXISTS (SELECT 1 FROM private_chats c WHERE c.conversation_id = e.conversation_id)
-  AND (e.payload->'to' IS NULL OR EXISTS (
-    SELECT FROM members u JOIN persons o ON o.id = u.person_id AND o.kind = 'user'
-    WHERE u.conversation_id = e.conversation_id AND e.payload->'to' ? u.id::text))
-GROUP BY e.conversation_id ORDER BY min(e.id)
+const countToldUser = `-- name: CountToldUser :one
+SELECT count(*) FROM events e
+JOIN agents a ON a.main_conversation_id = e.conversation_id
+JOIN members m ON m.id = e.author_id AND m.person_id = a.person_id
+WHERE e.id > $1 AND e.id <= $2 AND e.kind = 'message'
 `
 
-type SpokenToUserParams struct {
+type CountToldUserParams struct {
 	After int64
 	Upto  int64
 }
 
-// The conversations where agents and coding agents said something to the user
-// between two events, in order. What names others alone is not for the user:
-// agents may go on like that among themselves for long. Nor is what is said in a
-// private chat, which makes no sound.
-func (q *Queries) SpokenToUser(ctx context.Context, arg SpokenToUserParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, spokenToUser, arg.After, arg.Upto)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var conversation_id uuid.UUID
-		if err := rows.Scan(&conversation_id); err != nil {
-			return nil, err
-		}
-		items = append(items, conversation_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// How much agents said to the user in their main conversations between two events.
+// What is said in a room or in a private chat makes no sound.
+func (q *Queries) CountToldUser(ctx context.Context, arg CountToldUserParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countToldUser, arg.After, arg.Upto)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }

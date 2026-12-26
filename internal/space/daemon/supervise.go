@@ -27,7 +27,9 @@ type spec struct {
 	Directory string        `json:"directory"`
 	Input     bool          `json:"input,omitempty"`
 	Timeout   time.Duration `json:"timeout,omitempty"`
-	CreatedAt time.Time     `json:"created_at"`
+	// Caller is set for a command of an agent's.
+	Caller    *caller   `json:"caller,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // state is written once the command runs and the supervisor takes signals.
@@ -73,8 +75,10 @@ func supervise(dir processDir) error {
 	if err != nil {
 		return fail(err)
 	}
-	cmd := exec.Command(shell(), "-lc", s.Command) //nolint:gosec,noctx // running commands is the point; it outlives any context
+	script, env := s.Caller.apply(dir, s.Command)
+	cmd := exec.Command(shell(), "-lc", script) //nolint:gosec,noctx // running commands is the point; it outlives any context
 	cmd.Dir = s.Directory
+	cmd.Env = append(os.Environ(), env...)
 	// Both streams go straight to the file: the command keeps its output
 	// even if this process is killed, and a program it leaves behind does
 	// not hold anything open here.

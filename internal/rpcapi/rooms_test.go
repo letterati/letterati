@@ -21,8 +21,8 @@ func TestAPageHasRooms(t *testing.T) {
 	ctx, url := t.Context(), c.URL+rpcapi.Prefix
 	people, talks, places := letterativ1connect.NewAgentServiceClient(h, url), letterativ1connect.NewConversationServiceClient(h, url), letterativ1connect.NewRoomServiceClient(h, url)
 	ada, bea := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{ada, bea} {
-		if _, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: "Ada", Text: "Hello."}, Language: "en"})); err != nil {
+	for name, id := range map[string]string{"Ada": ada, "Bea": bea} {
+		if _, err := people.WriteFirstLetter(ctx, connect.NewRequest(&letterativ1.WriteFirstLetterRequest{AgentId: id, Letter: &letterativ1.Letter{To: name, Text: "Hello."}, Language: "en"})); err != nil {
 			t.Fatal(err)
 		}
 	}

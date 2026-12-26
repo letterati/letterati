@@ -74,12 +74,14 @@ WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'mess
 -- name: CountAgentsWords :one
 -- How much agents have said in a room since the user last did, or nudged one of
 -- them, or since somebody from outside last said something, up to an event:
--- messages, what an agent told itself from its main conversation, and turns of
--- a coding agent that ended without a word. And whether one is there.
+-- messages, where several that one said at once are one, what an agent told
+-- itself from its main conversation, and turns of a coding agent that ended
+-- without a word. And whether one is there.
 SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = @conversation_id AND c.coding_agent_id IS NOT NULL) AS coding
 FROM events e
 WHERE e.conversation_id = @conversation_id AND e.id <= @upto
   AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main')
+  AND NOT e.payload ? 'continues'
   AND e.id > COALESCE((
     SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
     WHERE u.conversation_id = @conversation_id AND u.kind IN ('message', 'nudge') AND p.kind IN ('user', 'external')
@@ -99,7 +101,7 @@ WHERE e.request_id LIKE 'open:' || @agent_id::uuid || ':%'
 -- The user, and the agents in the order they woke for the first time. dormant are
 -- also those the user has said goodbye to, which parted tells. Somebody from outside is nobody
 -- to meet outside of their own private chats.
-SELECT p.id, p.kind, p.name, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
+SELECT p.id, p.kind, p.name, COALESCE(a.handle, '')::text AS handle, COALESCE(a.about, '')::text AS about, (a.awake_at IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL OR a.goodbye_at IS NOT NULL)::boolean AS dormant, (a.goodbye_at IS NOT NULL)::boolean AS parted
 FROM persons p LEFT JOIN agents a ON a.person_id = p.id
 WHERE p.kind <> 'external'
@@ -141,14 +143,14 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 
 -- name: History :many
 -- What happened in a conversation before an event, the latest first; before
--- is 0 for the end. What another agent told itself or was reminded of, and how
--- its commands ended, is not for this one, nor what did not arrive elsewhere or which model answers, and
+-- is 0 for the end. What another agent told itself, was reminded of or heard from
+-- a program, and how its commands ended, is not for this one, nor what did not arrive elsewhere or which model answers, and
 -- whom the user nudged is for nobody but that one, who was told then. With missed_by
 -- it is only what was said without that member, or was not handed to it because the user had said goodbye.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND e.kind NOT IN ('nudge', 'im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder') OR m.person_id = @agent_id::uuid)
+  AND e.kind NOT IN ('nudge', 'im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program') OR m.person_id = @agent_id::uuid)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by) AND d.state <> 'unheard'))
 ORDER BY e.id DESC

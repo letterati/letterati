@@ -6,34 +6,55 @@ import type { Agent, AgentVersion } from "@rpc/letterati/v1/agents_pb"
 
 import { Fold } from "@/fold"
 import { api, change } from "@/lib/agents"
-import { begin, changed, follow } from "@/lib/self"
+import { begin, changed, follow, isPast, touched } from "@/lib/self"
 import { Actions, Why } from "@/models"
 import { Card } from "@/page"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 import { Field, FieldLabel } from "@/ui/field"
 import { Input } from "@/ui/input"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/ui/input-group"
 import { Textarea } from "@/ui/textarea"
 
 /** As the core counts it. */
 const longestName = 60
+const longestHandle = 32
 const longestAbout = 50_000
+
+const reasons: Partial<Record<Code, () => string>> = {
+  // The page lets nothing else be wrong.
+  [Code.InvalidArgument]: m.agent_handle_wrong,
+  [Code.OutOfRange]: m.agent_handle_reserved,
+  [Code.AlreadyExists]: m.agent_taken,
+}
 
 /** Who an agent is, to be changed, and who it has been. */
 export function AgentSelf({ agent }: { agent: Agent }) {
   const [now, setNow] = useState(() => begin(agent))
   // It may change itself while one writes.
-  if (agent.version !== now.from.version) setNow(follow(now, agent))
+  if (isPast(now, agent)) setNow(follow(now, agent))
   const { to, from, clash } = now
   const set = (part: Partial<typeof to>) => {
     setNow({ ...now, to: { ...to, ...part } })
     save.reset()
   }
   const save = useMutation({
-    mutationFn: () => change({ agentId: agent.id, version: from.version, ...to }),
+    mutationFn: () => {
+      const { handle, ...self } = to
+      return change({
+        agentId: agent.id,
+        version: from.version,
+        ...self,
+        // Another page may have given it another one meanwhile.
+        ...(touched(now, "handle") && { handle: handle.trim() }),
+      })
+    },
   })
-  const moved = save.error && ConnectError.from(save.error).code === Code.Aborted
+  const code = save.error && ConnectError.from(save.error).code
+  const moved = code === Code.Aborted
+  const why = code && reasons[code]
   const name = useId()
+  const handle = useId()
   const user = useId()
   const about = useId()
 
@@ -54,8 +75,28 @@ export function AgentSelf({ agent }: { agent: Agent }) {
               maxLength={longestName}
               autoComplete="off"
               className="max-md:h-11"
+              aria-invalid={code === Code.AlreadyExists && touched(now, "name")}
               onChange={(e) => set({ name: e.target.value })}
             />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={handle}>{m.agent_handle()}</FieldLabel>
+            <InputGroup className="max-md:h-11">
+              <InputGroupAddon>@</InputGroupAddon>
+              <InputGroupInput
+                id={handle}
+                value={to.handle}
+                maxLength={longestHandle}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="max-md:h-11"
+                aria-invalid={!!why && touched(now, "handle")}
+                onChange={(e) =>
+                  set({ handle: e.target.value.toLowerCase().replace(/^[@＠]/, "") })
+                }
+              />
+            </InputGroup>
           </Field>
           <Field>
             <FieldLabel htmlFor={user}>{m.agent_calls_you()}</FieldLabel>
@@ -86,7 +127,7 @@ export function AgentSelf({ agent }: { agent: Agent }) {
             {m.agent_moved({ name: from.name })}
           </p>
         ) : (
-          save.error && <Why reason={{ text: m.models_failed() }} />
+          save.error && <Why reason={{ text: (why ?? m.models_failed)() }} />
         )}
         <Actions>
           <Button

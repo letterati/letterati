@@ -75,10 +75,11 @@ WHERE c.process_id <> '' OR (c.problem IS NULL AND v.archived_at IS NULL AND EXI
         OR EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id WHERE a.id = e.author_id AND a.left_at IS NULL))));
 
 -- name: GetCodingAgent :one
--- With the room it is in, why it cannot work there, if it cannot, and the agent
--- that is there with it, or the UUID that is all zeros.
+-- With the room it is in, why it cannot work there, if it cannot, whether it has the
+-- connectors of its account there, and the agent that is there with it, or the UUID
+-- that is all zeros.
 SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
-    coding_shut(c.id) AS shut,
+    coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
@@ -121,7 +122,9 @@ FROM coding_turns t WHERE t.coding_agent_id = @coding_agent_id
 ON CONFLICT DO NOTHING;
 
 -- name: EndCodingTurn :execrows
+-- asked_by are the members whose words went into it.
 UPDATE coding_turns t SET state = @state, problem = @problem, ended_at = @now::timestamptz,
+    asked_by_user = EXISTS (SELECT FROM members m JOIN persons p ON p.id = m.person_id WHERE m.id = ANY(@asked_by::uuid[]) AND p.kind = 'user'),
     after_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = @conversation_id)
 WHERE t.id = @id AND t.coding_agent_id = @coding_agent_id AND t.state = 'running';
 

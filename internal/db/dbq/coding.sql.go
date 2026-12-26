@@ -512,7 +512,7 @@ func (q *Queries) CodingStepsBefore(ctx context.Context, arg CodingStepsBeforePa
 }
 
 const codingTurns = `-- name: CodingTurns :many
-SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, n.steps, n.files, n.added, n.removed
+SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, t.asked_by_user, n.steps, n.files, n.added, n.removed
 FROM coding_turns t
 CROSS JOIN LATERAL (
     SELECT (count(DISTINCT s.id) FILTER (WHERE s.parent = '' AND s.kind NOT IN ('heard', 'asked')))::integer AS steps, count(DISTINCT f.value->>'path')::integer AS files,
@@ -570,6 +570,7 @@ func (q *Queries) CodingTurns(ctx context.Context, arg CodingTurnsParams) ([]Cod
 			&i.CodingTurn.StartedAt,
 			&i.CodingTurn.EndedAt,
 			&i.CodingTurn.AfterEventID,
+			&i.CodingTurn.AskedByUser,
 			&i.Steps,
 			&i.Files,
 			&i.Added,
@@ -703,24 +704,28 @@ func (q *Queries) EndCodingSteps(ctx context.Context, arg EndCodingStepsParams) 
 
 const endCodingTurn = `-- name: EndCodingTurn :execrows
 UPDATE coding_turns t SET state = $1, problem = $2, ended_at = $3::timestamptz,
-    after_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = $4)
-WHERE t.id = $5 AND t.coding_agent_id = $6 AND t.state = 'running'
+    asked_by_user = EXISTS (SELECT FROM members m JOIN persons p ON p.id = m.person_id WHERE m.id = ANY($4::uuid[]) AND p.kind = 'user'),
+    after_event_id = (SELECT max(e.id) FROM events e WHERE e.conversation_id = $5)
+WHERE t.id = $6 AND t.coding_agent_id = $7 AND t.state = 'running'
 `
 
 type EndCodingTurnParams struct {
 	State          string
 	Problem        []byte
 	Now            time.Time
+	AskedBy        []uuid.UUID
 	ConversationID *uuid.UUID
 	ID             uuid.UUID
 	CodingAgentID  uuid.UUID
 }
 
+// asked_by are the members whose words went into it.
 func (q *Queries) EndCodingTurn(ctx context.Context, arg EndCodingTurnParams) (int64, error) {
 	result, err := q.db.Exec(ctx, endCodingTurn,
 		arg.State,
 		arg.Problem,
 		arg.Now,
+		arg.AskedBy,
 		arg.ConversationID,
 		arg.ID,
 		arg.CodingAgentID,
@@ -732,7 +737,7 @@ func (q *Queries) EndCodingTurn(ctx context.Context, arg EndCodingTurnParams) (i
 }
 
 const findCodingTurn = `-- name: FindCodingTurn :one
-SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, c.vendor, c.directory FROM coding_turns t
+SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, t.asked_by_user, c.vendor, c.directory FROM coding_turns t
 JOIN coding_agents c ON c.id = t.coding_agent_id
 JOIN members m ON m.coding_agent_id = c.id
 WHERE m.conversation_id = $1 AND starts_with(t.id::text, $2::text)
@@ -765,6 +770,7 @@ func (q *Queries) FindCodingTurn(ctx context.Context, arg FindCodingTurnParams) 
 		&i.CodingTurn.StartedAt,
 		&i.CodingTurn.EndedAt,
 		&i.CodingTurn.AfterEventID,
+		&i.CodingTurn.AskedByUser,
 		&i.Vendor,
 		&i.Directory,
 	)
@@ -792,7 +798,7 @@ func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (
 
 const getCodingAgent = `-- name: GetCodingAgent :one
 SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
-    coding_shut(c.id) AS shut,
+    coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
 FROM coding_agents c
@@ -807,11 +813,13 @@ type GetCodingAgentRow struct {
 	ConversationID uuid.UUID
 	Archived       bool
 	Shut           string
+	Connectors     string
 	AgentID        uuid.UUID
 }
 
-// With the room it is in, why it cannot work there, if it cannot, and the agent
-// that is there with it, or the UUID that is all zeros.
+// With the room it is in, why it cannot work there, if it cannot, whether it has the
+// connectors of its account there, and the agent that is there with it, or the UUID
+// that is all zeros.
 func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAgentRow, error) {
 	row := q.db.QueryRow(ctx, getCodingAgent, id)
 	var i GetCodingAgentRow
@@ -841,6 +849,7 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.ConversationID,
 		&i.Archived,
 		&i.Shut,
+		&i.Connectors,
 		&i.AgentID,
 	)
 	return i, err

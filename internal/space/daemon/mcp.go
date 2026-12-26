@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/http"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -68,18 +66,7 @@ func serveMCP(dir processDir, in io.Reader, out io.Writer) error {
 	// The daemon that kept the process keeps its socket beside it.
 	root := filepath.Dir(filepath.Dir(string(dir)))
 	socket := layout{root: root}.socket()
-	s.client = mcpv1connect.NewCallServiceClient(&http.Client{Transport: &http.Transport{
-		// A connection for each call: one from before may lead to a daemon that
-		// is gone, and then nobody knows whether it had the call.
-		DisableKeepAlives: true,
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			c, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
-			if err != nil {
-				return nil, fmt.Errorf("%w: %w", errAway, err)
-			}
-			return c, nil
-		},
-	}}, "http://space")
+	s.client = callService(socket)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	var calls sync.WaitGroup

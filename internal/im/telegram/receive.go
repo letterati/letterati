@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/wire"
 )
@@ -163,6 +164,41 @@ func (t *Telegram) open(ctx context.Context, token string, f attached) (io.ReadC
 	return body, res.Size, nil
 }
 
+// origin is where a forwarded message was first: with a person, one who does not let
+// others know of the account, a group, or a channel.
+type origin struct {
+	SenderUser *user  `json:"sender_user"`
+	SenderName string `json:"sender_user_name"`
+	SenderChat *chat  `json:"sender_chat"`
+	Chat       *chat  `json:"chat"`
+	Signature  string `json:"author_signature"`
+}
+
+type chat struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	Username string `json:"username"`
+}
+
+func (o *origin) of() *im.Origin {
+	from := func(kind string, c *chat) *im.Origin {
+		return &im.Origin{Account: strconv.FormatInt(c.ID, 10), Kind: kind, Name: c.Title, Handle: c.Username, Signature: o.Signature}
+	}
+	switch {
+	case o.SenderUser != nil:
+		out := &im.Origin{Account: strconv.FormatInt(o.SenderUser.ID, 10), Kind: events.OriginPerson, Name: o.SenderUser.name(), Handle: o.SenderUser.Username}
+		if o.SenderUser.IsBot {
+			out.Kind = events.OriginBot
+		}
+		return out
+	case o.SenderChat != nil:
+		return from(events.OriginGroup, o.SenderChat)
+	case o.Chat != nil:
+		return from(events.OriginChannel, o.Chat)
+	}
+	return &im.Origin{Kind: events.OriginPerson, Name: o.SenderName}
+}
+
 // incoming reads a message that somebody wrote to the bot alone. It reports false
 // for everything else.
 func (t *Telegram) incoming(token string, raw json.RawMessage) (im.Incoming, bool) {
@@ -174,10 +210,10 @@ func (t *Telegram) incoming(token string, raw json.RawMessage) (im.Incoming, boo
 			ID   int64  `json:"id"`
 			Type string `json:"type"`
 		} `json:"chat"`
-		Text    string          `json:"text"`
-		Caption string          `json:"caption"`
-		Group   string          `json:"media_group_id"`
-		Forward json.RawMessage `json:"forward_origin"`
+		Text    string  `json:"text"`
+		Caption string  `json:"caption"`
+		Group   string  `json:"media_group_id"`
+		Forward *origin `json:"forward_origin"`
 	}
 	var has map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil || json.Unmarshal(raw, &has) != nil || m.Chat.Type != "private" || m.From.ID == 0 || m.Chat.ID != m.From.ID {
@@ -188,15 +224,21 @@ func (t *Telegram) incoming(token string, raw json.RawMessage) (im.Incoming, boo
 		ID: fmt.Sprintf("%d:%d", m.Chat.ID, m.ID), At: time.Unix(m.Date, 0), Text: m.Text, Group: m.Group,
 		From: im.Person{ID: strconv.FormatInt(m.From.ID, 10), Name: m.From.name(), Handle: m.From.Username},
 	}
-	if m.Forward == nil && m.Text == "" {
+	if m.Forward != nil {
+		in.Forwarded = m.Forward.of()
+	}
+	if m.Text == "" {
 		if in.Files = t.of(token, has); in.Files != nil {
 			in.Text = m.Caption
 			return in, true
 		}
 	}
-	if m.Forward != nil || m.Text == "" {
-		in.Text, in.Other = "", true
-		return in, m.Forward != nil || slices.ContainsFunc(contents, func(name string) bool { return has[name] != nil })
+	if m.Text == "" {
+		in.Other = true
+		return in, slices.ContainsFunc(contents, func(name string) bool { return has[name] != nil })
+	}
+	if m.Forward != nil {
+		return in, true // whatever it says, it was not said to this bot
 	}
 	// The button that begins a chat with a bot says this, with what a link carried.
 	if m.Text == "/start" {

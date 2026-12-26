@@ -3,10 +3,12 @@ import { setTimeout } from "node:timers/promises"
 import { type BrowserContext, expect, type Page, test } from "@playwright/test"
 
 import { connected } from "./openrouter"
+import { countNotes, notes } from "./sound"
 import { telegram } from "./telegram"
 
 // Ferney and Voltaire are there, and nobody is connected to Telegram. Every page
-// of a test has the focus, so opening one is doing something there.
+// of a test has the focus, so opening one is doing something there, unless the test
+// says that the user looks elsewhere.
 test.describe.configure({ mode: "serial" })
 
 interface Report {
@@ -14,8 +16,7 @@ interface Report {
   visible?: boolean
   uses?: string
   idleMs?: string
-  readingId?: string
-  sounds?: boolean
+  messageSounds?: boolean
 }
 
 /** What the pages of a browser tell the core of themselves, the latest last. */
@@ -32,9 +33,6 @@ const row = (page: Page, name: string) =>
 const box = (page: Page) => page.getByRole("textbox")
 const said = (page: Page, text: string) =>
   page.getByRole("log").getByRole("article").filter({ hasText: text })
-/** How many notes a page has begun to play. */
-const notes = (page: Page) =>
-  page.evaluate(() => Number(document.documentElement.dataset.notes ?? 0))
 async function write(page: Page, text: string) {
   await box(page).fill(text)
   await box(page).press("Enter")
@@ -66,59 +64,62 @@ test("a page tells when it is used, and not that it is open", async ({ page, con
   expect(Number(told.at(-1)!.idleMs ?? 0)).toBeLessThan(1_000)
 })
 
-test("one of two pages makes a sound, and none beside whoever reads along", async ({
+/** Has the pages of a browser believe that the user went to another window, or came
+ * back. */
+const looks = (page: Page, away: boolean) =>
+  page.evaluate((yes) => {
+    document.hasFocus = () => !yes
+    window.dispatchEvent(new Event(yes ? "blur" : "focus"))
+  }, away)
+
+test("what comes while nobody looks makes one page sound, and is unread until somebody does", async ({
   page,
   context,
 }) => {
   test.setTimeout(60_000)
+  const began = Date.now()
   const told = reports(context)
-  // It is asked to, whether or not the machine has a loudspeaker.
-  await context.addInitScript(() => {
-    const start = OscillatorNode.prototype.start
-    OscillatorNode.prototype.start = function (...when) {
-      const { dataset } = document.documentElement
-      dataset.notes = String(Number(dataset.notes ?? 0) + 1)
-      start.apply(this, when)
-    }
-  })
+  await countNotes(context)
   const provider = await connected(page)
   const other = await context.newPage()
-  await other.goto("/admin/core")
+  await other.goto("/settings")
+  // It is heard as it is switched on, and then on in all pages.
+  const sound = other.getByRole("group", { name: "Sound for new messages" })
+  await sound.getByRole("button", { name: "On" }).click()
+  await expect.poll(() => notes(other)).toBe(2)
 
   const thought = Promise.withResolvers<void>()
   provider.will({ calls: [["say", { text: "It is still raining." }]], after: thought.promise })
   await row(page, "Ferney").click()
   await write(page, "Do I need an umbrella?")
   await expect(page.getByText("Ferney is writing")).toBeVisible()
-  await page.getByRole("link", { name: "Settings" }).click()
-  await other.getByRole("heading", { name: "About Letterati" }).click()
-  // Both can, and the core knows it.
-  const able = () => new Set(told.filter((r) => r.sounds).map((r) => r.pageId)).size
+  await other.getByRole("heading", { name: "Settings" }).click()
+  const able = () => new Set(told.filter((r) => r.messageSounds).map((r) => r.pageId)).size
   await expect.poll(able, { timeout: 8_000 }).toBe(2)
-  // There may just have been a sound for the test before.
-  await page.waitForTimeout(10_000)
+  // The browsers of the tests before were closed without a word. For 15 seconds the
+  // core takes the user to be at their pages, and to look at them.
+  await page.waitForTimeout(Math.max(0, began + 15_000 - Date.now()))
+  await looks(page, true)
+  await looks(other, true)
   thought.resolve()
-  await expect.poll(() => notes(other)).toBe(2)
+  await expect.poll(() => notes(other)).toBe(4)
   expect(await notes(page)).toBe(0)
 
-  // Another may come once ten seconds are over. The words are read as they come.
+  // It is on the screen, and nobody saw it.
+  await expect(said(page, "It is still raining.")).toBeInViewport()
+  await expect(page.getByText("New messages")).toBeVisible()
+  await expect(row(page, "Ferney")).toContainText("1 unread")
+  await looks(page, false)
+  await expect(row(page, "Ferney")).not.toContainText("unread")
+  await expect(page.getByText("New messages")).toBeVisible()
+
+  // One is looked at. Another sound may come once ten seconds are over.
   await page.waitForTimeout(10_000)
   provider.will({ calls: [["say", { text: "Not any more." }]] })
-  await row(page, "Ferney").click()
   await write(page, "And now?")
-  await expect.poll(() => told.at(-1)!.readingId ?? "").not.toBe("")
   await expect(said(page, "Not any more.")).toBeVisible()
-  await page.waitForTimeout(500)
-  expect((await notes(page)) + (await notes(other))).toBe(2)
-
-  // Switched off in one, it is off in all, and can still be listened to.
-  await page.getByRole("link", { name: "Settings" }).click()
-  await page.getByRole("button", { name: "Off", exact: true }).click()
-  const from = told.length
-  const last = () => new Map(told.slice(from).map((r) => [r.pageId, !!r.sounds]))
-  await expect.poll(() => [...last().values()], { timeout: 8_000 }).toEqual([false, false])
-  await page.getByRole("button", { name: "Listen" }).click()
-  await expect.poll(() => notes(page)).toBe(2)
+  await expect(row(page, "Ferney")).not.toContainText("unread")
+  expect((await notes(page)) + (await notes(other))).toBe(4)
   provider.close()
 })
 

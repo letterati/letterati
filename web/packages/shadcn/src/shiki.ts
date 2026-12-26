@@ -91,6 +91,8 @@ const theme = (name: string, th: Theme): LetteratiTheme => {
       ),
       rule(["markup.italic"], ink, "italic"),
       rule(["string.unquoted"], ink),
+      // Its keys are names, and what they hold are the values.
+      rule(["support.type.property-name.json"], ink),
       rule(
         ["markup.inserted", "punctuation.definition.inserted", "meta.diff.header.to-file"],
         c("added"),

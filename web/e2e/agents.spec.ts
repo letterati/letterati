@@ -166,6 +166,81 @@ test("one pauses one of two, and has it go on", async ({ page }) => {
   provider.close()
 })
 
+test("a handle leads to an agent, and names it", async ({ page, context }) => {
+  const provider = await connected(page)
+  await visit(page, "Voltaire")
+  const byId = page.url()
+  const field = page.getByLabel("Handle")
+  const save = button(page, "Save")
+  await expect(save).toBeDisabled()
+  for (const [handle, why] of [
+    ["to me", "only lowercase letters"],
+    ["new", "This handle is reserved"],
+    ["ferney", "Another agent already has this"],
+  ] as const) {
+    // oxlint-disable no-await-in-loop -- one after the other
+    await field.fill(handle)
+    await save.click()
+    await expect(page.getByRole("alert")).toContainText(why)
+    // oxlint-enable no-await-in-loop
+  }
+  await field.fill("@Candide-1")
+  await expect(field).toHaveValue("candide-1")
+  await save.click()
+  await expect(page).toHaveURL(/\/agents\/candide-1\/profile$/)
+  await expect(save).toBeDisabled()
+  await expect(page.getByRole("alert")).toHaveCount(0)
+
+  // Both addresses lead to it.
+  const other = await context.newPage()
+  await other.goto(byId)
+  await expect(other).toHaveURL(/\/agents\/candide-1\/profile$/)
+  await other.getByRole("link", { name: "Back", exact: true }).click()
+  await expect(other).toHaveURL(/\/agents\/candide-1$/)
+  await expect(row(other, "Voltaire")).toHaveAttribute("aria-current", "page")
+  await expect(log(other).getByText("There you are.")).toBeVisible()
+
+  await row(page, "New room").click()
+  await button(page, "Ferney").click()
+  await box(page).fill("Whom do we ask?")
+  provider.willAs("birds/swift-1", say("The other gardener."))
+  await box(page).press("Enter")
+  await expect(log(page).getByText("The other gardener.")).toBeVisible()
+  await open(page)
+  await inviting(page)
+  await button(page, "Invite Voltaire").click()
+  await expect(button(page, "Remove Voltaire")).toBeVisible()
+  await box(page).pressSequentially("@candide-1 are you there?")
+  provider.willAs("birds/swift-2", say("By my handle, I am."))
+  await box(page).press("Enter")
+  await expect(log(page).getByText("By my handle, I am.")).toBeVisible()
+  await button(page, "Archive").click()
+  await expect(row(page, "Whom do we ask?")).toHaveCount(0)
+
+  // A page that is open stays with it; opened anew, the old address leads nowhere.
+  await page.goto("/agents/candide-1/profile")
+  await field.fill("")
+  await save.click()
+  await expect(page).toHaveURL(byId)
+  await expect(other).toHaveURL(byId.replace("/profile", ""))
+  await other.goto("/agents/candide-1")
+  await expect(other.getByText("Nothing at this address")).toBeVisible()
+
+  // Nobody is called as another is, by a letter or otherwise.
+  await page.getByLabel("Its name").fill("FERNEY")
+  await button(page, "Save").click()
+  await expect(page.getByRole("alert")).toContainText("Another agent already has this")
+  await row(page, "New agent").click()
+  await page.getByLabel("Its name").fill("voltaire")
+  await page.getByRole("textbox", { name: "Letter" }).fill("Hello.")
+  await button(page, "Send").click()
+  await expect(page.getByRole("alert")).toContainText("Another agent already has this")
+  await expect(page.getByLabel("Its name")).toHaveValue("voltaire")
+  await page.getByLabel("Its name").fill("")
+  await page.getByRole("textbox", { name: "Letter" }).fill("")
+  provider.close()
+})
+
 test("one says goodbye with some words, and meets it again", async ({ page }) => {
   const provider = await connected(page)
   await visit(page, "Voltaire")

@@ -195,7 +195,7 @@ func (w *world) as(name string, in uuid.UUID, do func(ctx context.Context, c roo
 func (w *world) says(name string, in uuid.UUID, text string, to ...string) rooms.Result {
 	w.t.Helper()
 	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
-		return c.Say(ctx, tx, text, to, nil)
+		return c.Say(ctx, tx, []rooms.Saying{{Text: text}}, to)
 	})
 }
 
@@ -283,6 +283,25 @@ func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
 	// In its main conversation it needs no names.
 	if res := w.says("Ada", w.main("Ada"), "Hello, Kim.", "Bea"); res.Refused {
 		t.Errorf("in the main conversation: %+v", res)
+	}
+}
+
+// Several messages at once are one time of speaking, however many they are.
+func TestWhatIsSaidAtOnceCountsOnce(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room := w.open("Hello.", "Ada", "Bea")
+	w.rest()
+	who := []string{"Ada", "Bea"}
+	for i, want := range []string{"0s", "0s", "0s", "0s", "0s", "0s", "30s"} {
+		w.calls++
+		res := w.as(who[i%2], room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			return c.Say(ctx, tx, []rooms.Saying{{Text: "One."}, {Text: "Two."}, {Text: "Three."}}, []string{who[1-i%2]})
+		})
+		if len(res.Events) != 3 || !slices.IsSorted(res.Events) {
+			t.Errorf("events %v", res.Events)
+		}
+		w.want(fmt.Sprint("after ", i), w.wakes(room), who[1-i%2]+" "+want)
+		w.rest()
 	}
 }
 
@@ -575,7 +594,8 @@ func TestARoomIsOpenedOnceAndPutAway(t *testing.T) {
 }
 
 func TestAgentsOpenRoomsButNotWithoutEnd(t *testing.T) {
-	w := newWorld(t, "Ada", "Bea", "Bea")
+	w := newWorld(t, "Ada", "Bea", "Rob")
+	w.exec("UPDATE persons SET name = 'Bea' WHERE name = 'Rob'") // from before names had to differ
 	res := w.opens("Ada", " The [garden] ", "Bea", "Kim", "bea (2)")
 	if res.Refused || res.Room.Topic != "The (garden)" || !slices.Equal(res.Names, []string{"Bea", "Bea (2)"}) {
 		t.Fatalf("opened %+v", res)
@@ -725,7 +745,9 @@ func TestWhatIsWrittenLooksLikeNoLineOfTheCores(t *testing.T) {
 }
 
 func TestNobodyIsCalledLikeAnother(t *testing.T) {
-	w := newWorld(t, "Kim", "you", "Ada", " ada", "claude code")
+	w := newWorld(t, "Kim", "you", "Ada", "Rob", "claude code")
+	w.exec("UPDATE persons SET name = ' ada' WHERE name = 'Rob'") // from before names had to differ
+	w.exec("UPDATE agents SET handle = 'robin' WHERE person_id = $1", w.ids["Rob"])
 	all, err := rooms.People(t.Context(), w.pool, "Kim", "you")
 	w.must(err)
 	got := map[string]bool{}
@@ -734,6 +756,13 @@ func TestNobodyIsCalledLikeAnother(t *testing.T) {
 	}
 	if want := map[string]bool{"Kim": true, "Kim (2)": false, "you (2)": false, "Ada": false, "ada (2)": false, "claude code (2)": false}; !maps.Equal(got, want) {
 		t.Errorf("people %v", got)
+	}
+	for name, want := range map[string]string{"@Robin": "ada (2)", "ADA": "Ada", "robi": "", "": ""} {
+		one := rooms.Find(all, name)
+		if one == nil {
+			one = &rooms.Person{}
+		}
+		w.want("by "+name, one.Name, want)
 	}
 }
 

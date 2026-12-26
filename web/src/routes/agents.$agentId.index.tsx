@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 
 import { Chat } from "@/chat"
 import { FirstLetter } from "@/first-letter"
+import { useAddressed } from "@/lib/addressed"
 import { opened, useAgents } from "@/lib/agents"
 import { useNext } from "@/lib/draft"
 import { useMeeting } from "@/lib/talk"
@@ -12,7 +13,8 @@ export const Route = createFileRoute("/agents/$agentId/")({ component: Page })
 
 function Page() {
   const { agentId } = Route.useParams()
-  return <One key={agentId} id={agentId} />
+  const id = useAddressed(agentId)
+  return <One key={id} id={id} />
 }
 
 /** An agent, or the letter that is to wake it. The letter has the id its

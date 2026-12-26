@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/agents.proto.
  */
 export const file_letterati_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvYWdlbnRzLnByb3RvEgxsZXR0ZXJhdGkudjEiuwQKBUFnZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFYWJvdXQYAyABKAkSEAoDaHVlGAQgASgFSACIAQESDQoFYXdha2UYBSABKAgSMQoNd29ya2luZ19zaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgHIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SHAoUbWFpbl9jb252ZXJzYXRpb25faWQYCCABKAkSDgoGdW5yZWFkGAogASgFEhIKCndvcmtpbmdfaW4YCyABKAkSEQoJc2VhcmNoaW5nGAwgASgIEhEKCXVzZXJfbmFtZRgNIAEoCRIPCgd2ZXJzaW9uGA4gASgFEjEKDWRvcm1hbnRfc2luY2UYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmdvb2RieWVfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKBGNoYXQYEyABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EicKBnNlYXJjaBgUIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbExpc3QSKAoHb3V0c2lkZRgVIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbExpc3RCBgoEX2h1ZUoECAkQCkoECBEQEkoECBIQE1IFbW9kZWxSB2JhY2t1cHNSCHN0YW5kX2luIogBCgxBZ2VudFZlcnNpb24SDwoHdmVyc2lvbhgBIAEoBRIMCgRuYW1lGAIgASgJEg0KBWFib3V0GAMgASgJEhEKCXVzZXJfbmFtZRgEIAEoCRIPCgdieV9zZWxmGAUgASgIEiYKAmF0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI/CgZMZXR0ZXISCgoCdG8YASABKAkSDAoEdGV4dBgCIAEoCRIMCgRzaWduGAMgASgJEg0KBXBsYWNlGAQgASgJIsABChdXcml0ZUZpcnN0TGV0dGVyUmVxdWVzdBIkCgZsZXR0ZXIYASABKAsyFC5sZXR0ZXJhdGkudjEuTGV0dGVyEg0KBWFib3V0GAIgASgJEhAKCGxhbmd1YWdlGAMgASgJEhEKCXRpbWVfem9uZRgEIAEoCRIQCghhZ2VudF9pZBgFIAEoCRIoCgVtb2RlbBgGIAEoCzIZLmxldHRlcmF0aS52MS5DaG9zZW5Nb2RlbBIPCgdtYWNoaW5lGAcgASgIIhoKGFdyaXRlRmlyc3RMZXR0ZXJSZXNwb25zZSIpChVXaXRoZHJhd0xldHRlclJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiGAoWV2l0aGRyYXdMZXR0ZXJSZXNwb25zZSJiCg1DaGFuZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFYWJvdXQYAyABKAkSEQoJdXNlcl9uYW1lGAQgASgJEg8KB3ZlcnNpb24YBSABKAUiEAoOQ2hhbmdlUmVzcG9uc2UiIAoMUGF1c2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIg8KDVBhdXNlUmVzcG9uc2UiIQoNUmVzdW1lUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSIQCg5SZXN1bWVSZXNwb25zZSJGChFTYXlHb29kYnllUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEhEKCXRpbWVfem9uZRgDIAEoCSIUChJTYXlHb29kYnllUmVzcG9uc2UiHwoLTWVldFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiDgoMTWVldFJlc3BvbnNlIicKE0xpc3RWZXJzaW9uc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiRAoUTGlzdFZlcnNpb25zUmVzcG9uc2USLAoIdmVyc2lvbnMYASADKAsyGi5sZXR0ZXJhdGkudjEuQWdlbnRWZXJzaW9uIiYKElNldExhbmd1YWdlUmVxdWVzdBIQCghsYW5ndWFnZRgBIAEoCSIVChNTZXRMYW5ndWFnZVJlc3BvbnNlIhEKD1RyeUFnYWluUmVxdWVzdCISChBUcnlBZ2FpblJlc3BvbnNlMqAGCgxBZ2VudFNlcnZpY2USYQoQV3JpdGVGaXJzdExldHRlchIlLmxldHRlcmF0aS52MS5Xcml0ZUZpcnN0TGV0dGVyUmVxdWVzdBomLmxldHRlcmF0aS52MS5Xcml0ZUZpcnN0TGV0dGVyUmVzcG9uc2USWwoOV2l0aGRyYXdMZXR0ZXISIy5sZXR0ZXJhdGkudjEuV2l0aGRyYXdMZXR0ZXJSZXF1ZXN0GiQubGV0dGVyYXRpLnYxLldpdGhkcmF3TGV0dGVyUmVzcG9uc2USQwoGQ2hhbmdlEhsubGV0dGVyYXRpLnYxLkNoYW5nZVJlcXVlc3QaHC5sZXR0ZXJhdGkudjEuQ2hhbmdlUmVzcG9uc2USVQoMTGlzdFZlcnNpb25zEiEubGV0dGVyYXRpLnYxLkxpc3RWZXJzaW9uc1JlcXVlc3QaIi5sZXR0ZXJhdGkudjEuTGlzdFZlcnNpb25zUmVzcG9uc2USQAoFUGF1c2USGi5sZXR0ZXJhdGkudjEuUGF1c2VSZXF1ZXN0GhsubGV0dGVyYXRpLnYxLlBhdXNlUmVzcG9uc2USQwoGUmVzdW1lEhsubGV0dGVyYXRpLnYxLlJlc3VtZVJlcXVlc3QaHC5sZXR0ZXJhdGkudjEuUmVzdW1lUmVzcG9uc2USTwoKU2F5R29vZGJ5ZRIfLmxldHRlcmF0aS52MS5TYXlHb29kYnllUmVxdWVzdBogLmxldHRlcmF0aS52MS5TYXlHb29kYnllUmVzcG9uc2USPQoETWVldBIZLmxldHRlcmF0aS52MS5NZWV0UmVxdWVzdBoaLmxldHRlcmF0aS52MS5NZWV0UmVzcG9uc2USUgoLU2V0TGFuZ3VhZ2USIC5sZXR0ZXJhdGkudjEuU2V0TGFuZ3VhZ2VSZXF1ZXN0GiEubGV0dGVyYXRpLnYxLlNldExhbmd1YWdlUmVzcG9uc2USSQoIVHJ5QWdhaW4SHS5sZXR0ZXJhdGkudjEuVHJ5QWdhaW5SZXF1ZXN0Gh4ubGV0dGVyYXRpLnYxLlRyeUFnYWluUmVzcG9uc2VCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC0FnZW50c1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_models]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvYWdlbnRzLnByb3RvEgxsZXR0ZXJhdGkudjEi3QQKBUFnZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFYWJvdXQYAyABKAkSEAoDaHVlGAQgASgFSACIAQESDQoFYXdha2UYBSABKAgSMQoNd29ya2luZ19zaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHcHJvYmxlbRgHIAEoCzIaLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0SHAoUbWFpbl9jb252ZXJzYXRpb25faWQYCCABKAkSDgoGdW5yZWFkGAogASgFEhIKCndvcmtpbmdfaW4YCyABKAkSEQoJc2VhcmNoaW5nGAwgASgIEhEKCXVzZXJfbmFtZRgNIAEoCRIPCgd2ZXJzaW9uGA4gASgFEjEKDWRvcm1hbnRfc2luY2UYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmdvb2RieWVfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKBGNoYXQYEyABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EicKBnNlYXJjaBgUIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbExpc3QSKAoHb3V0c2lkZRgVIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbExpc3QSDgoGaGFuZGxlGBYgASgJEhAKCGxhbmd1YWdlGBcgASgJQgYKBF9odWVKBAgJEApKBAgREBJKBAgSEBNSBW1vZGVsUgdiYWNrdXBzUghzdGFuZF9pbiKIAQoMQWdlbnRWZXJzaW9uEg8KB3ZlcnNpb24YASABKAUSDAoEbmFtZRgCIAEoCRINCgVhYm91dBgDIAEoCRIRCgl1c2VyX25hbWUYBCABKAkSDwoHYnlfc2VsZhgFIAEoCBImCgJhdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiPwoGTGV0dGVyEgoKAnRvGAEgASgJEgwKBHRleHQYAiABKAkSDAoEc2lnbhgDIAEoCRINCgVwbGFjZRgEIAEoCSLAAQoXV3JpdGVGaXJzdExldHRlclJlcXVlc3QSJAoGbGV0dGVyGAEgASgLMhQubGV0dGVyYXRpLnYxLkxldHRlchINCgVhYm91dBgCIAEoCRIQCghsYW5ndWFnZRgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkSEAoIYWdlbnRfaWQYBSABKAkSKAoFbW9kZWwYBiABKAsyGS5sZXR0ZXJhdGkudjEuQ2hvc2VuTW9kZWwSDwoHbWFjaGluZRgHIAEoCCIaChhXcml0ZUZpcnN0TGV0dGVyUmVzcG9uc2UiKQoVV2l0aGRyYXdMZXR0ZXJSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIhgKFldpdGhkcmF3TGV0dGVyUmVzcG9uc2UiggEKDUNoYW5nZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVhYm91dBgDIAEoCRIRCgl1c2VyX25hbWUYBCABKAkSDwoHdmVyc2lvbhgFIAEoBRITCgZoYW5kbGUYBiABKAlIAIgBAUIJCgdfaGFuZGxlIhAKDkNoYW5nZVJlc3BvbnNlIiAKDFBhdXNlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSIPCg1QYXVzZVJlc3BvbnNlIiEKDVJlc3VtZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiEAoOUmVzdW1lUmVzcG9uc2UiRgoRU2F5R29vZGJ5ZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEdGV4dBgCIAEoCRIRCgl0aW1lX3pvbmUYAyABKAkiFAoSU2F5R29vZGJ5ZVJlc3BvbnNlIh8KC01lZXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIg4KDE1lZXRSZXNwb25zZSInChNMaXN0VmVyc2lvbnNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIkQKFExpc3RWZXJzaW9uc1Jlc3BvbnNlEiwKCHZlcnNpb25zGAEgAygLMhoubGV0dGVyYXRpLnYxLkFnZW50VmVyc2lvbiI4ChJTZXRMYW5ndWFnZVJlcXVlc3QSEAoIbGFuZ3VhZ2UYASABKAkSEAoIYWdlbnRfaWQYAiABKAkiFQoTU2V0TGFuZ3VhZ2VSZXNwb25zZSIRCg9UcnlBZ2FpblJlcXVlc3QiEgoQVHJ5QWdhaW5SZXNwb25zZTKgBgoMQWdlbnRTZXJ2aWNlEmEKEFdyaXRlRmlyc3RMZXR0ZXISJS5sZXR0ZXJhdGkudjEuV3JpdGVGaXJzdExldHRlclJlcXVlc3QaJi5sZXR0ZXJhdGkudjEuV3JpdGVGaXJzdExldHRlclJlc3BvbnNlElsKDldpdGhkcmF3TGV0dGVyEiMubGV0dGVyYXRpLnYxLldpdGhkcmF3TGV0dGVyUmVxdWVzdBokLmxldHRlcmF0aS52MS5XaXRoZHJhd0xldHRlclJlc3BvbnNlEkMKBkNoYW5nZRIbLmxldHRlcmF0aS52MS5DaGFuZ2VSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLkNoYW5nZVJlc3BvbnNlElUKDExpc3RWZXJzaW9ucxIhLmxldHRlcmF0aS52MS5MaXN0VmVyc2lvbnNSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkxpc3RWZXJzaW9uc1Jlc3BvbnNlEkAKBVBhdXNlEhoubGV0dGVyYXRpLnYxLlBhdXNlUmVxdWVzdBobLmxldHRlcmF0aS52MS5QYXVzZVJlc3BvbnNlEkMKBlJlc3VtZRIbLmxldHRlcmF0aS52MS5SZXN1bWVSZXF1ZXN0GhwubGV0dGVyYXRpLnYxLlJlc3VtZVJlc3BvbnNlEk8KClNheUdvb2RieWUSHy5sZXR0ZXJhdGkudjEuU2F5R29vZGJ5ZVJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuU2F5R29vZGJ5ZVJlc3BvbnNlEj0KBE1lZXQSGS5sZXR0ZXJhdGkudjEuTWVldFJlcXVlc3QaGi5sZXR0ZXJhdGkudjEuTWVldFJlc3BvbnNlElIKC1NldExhbmd1YWdlEiAubGV0dGVyYXRpLnYxLlNldExhbmd1YWdlUmVxdWVzdBohLmxldHRlcmF0aS52MS5TZXRMYW5ndWFnZVJlc3BvbnNlEkkKCFRyeUFnYWluEh0ubGV0dGVyYXRpLnYxLlRyeUFnYWluUmVxdWVzdBoeLmxldHRlcmF0aS52MS5UcnlBZ2FpblJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtBZ2VudHNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.Agent
@@ -140,6 +140,21 @@ export type Agent = Message<"letterati.v1.Agent"> & {
    * @generated from field: letterati.v1.ModelList outside = 21;
    */
   outside?: ModelList | undefined;
+
+  /**
+   * What the user can call it by in mentions and in the address of its page; empty
+   * when they have set none.
+   *
+   * @generated from field: string handle = 22;
+   */
+  handle: string;
+
+  /**
+   * What its instructions are in: "en" or "zh-Hans". It may speak any other.
+   *
+   * @generated from field: string language = 23;
+   */
+  language: string;
 };
 
 /**
@@ -358,6 +373,13 @@ export type ChangeRequest = Message<"letterati.v1.ChangeRequest"> & {
    * @generated from field: int32 version = 5;
    */
   version: number;
+
+  /**
+   * Empty for none. Left out, the agent keeps what it has.
+   *
+   * @generated from field: optional string handle = 6;
+   */
+  handle?: string | undefined;
 };
 
 /**
@@ -553,9 +575,16 @@ export const ListVersionsResponseSchema: GenMessage<ListVersionsResponse> = /*@_
  */
 export type SetLanguageRequest = Message<"letterati.v1.SetLanguageRequest"> & {
   /**
+   * "en" or "zh-Hans".
+   *
    * @generated from field: string language = 1;
    */
   language: string;
+
+  /**
+   * @generated from field: string agent_id = 2;
+   */
+  agentId: string;
 };
 
 /**
@@ -615,7 +644,8 @@ export const AgentService: GenService<{
    * model could be reached for it, the agent has a problem and is not awake;
    * writing to it again then replaces the letter. It fails with
    * InvalidArgument for a letter without a name or a word, or one that is too
-   * long, and with FailedPrecondition when the agent has read its letter or is
+   * long, with AlreadyExists when another agent is called so, and with
+   * FailedPrecondition when the agent has read its letter or is
    * reading it, so a letter that is sent twice makes one agent. A model whose
    * provider is not connected fails as in ModelService.SetModels, with a
    * ModelProblem.
@@ -642,10 +672,13 @@ export const AgentService: GenService<{
   },
   /**
    * Change makes an agent another: its name, who it is and what it calls the
-   * user, all as given. It counts from the agent's next wake. It fails with
-   * InvalidArgument as WriteFirstLetter does, with FailedPrecondition when the
-   * agent has not woken yet, and with Aborted when it has changed since the
-   * version the page knows.
+   * user, all as given, and its handle. The agent is told, but does not wake, and it
+   * counts from its next wake. All of it is done or nothing. It fails with
+   * InvalidArgument and AlreadyExists as WriteFirstLetter does, and also for a handle
+   * that has something else than lowercase letters, digits and hyphens or more than
+   * 32 of them, or that another agent is called by; with OutOfRange for a handle that
+   * is reserved; with FailedPrecondition when the agent has not woken yet; and with
+   * Aborted when it has changed since the version the page knows.
    *
    * @generated from rpc letterati.v1.AgentService.Change
    */
@@ -713,7 +746,10 @@ export const AgentService: GenService<{
     output: typeof MeetResponseSchema;
   },
   /**
-   * SetLanguage makes the agents' instructions follow the page's language.
+   * SetLanguage sets the language of an agent's instructions. It counts from the
+   * agent's next wake. The language of the page is another matter. It fails with
+   * InvalidArgument for a language there are no instructions in, and with
+   * FailedPrecondition when there is no such agent.
    *
    * @generated from rpc letterati.v1.AgentService.SetLanguage
    */

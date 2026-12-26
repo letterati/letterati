@@ -7,8 +7,8 @@ import (
 )
 
 // What the core itself says on a platform. No model reads these, so they are not
-// in internal/prompt; they are in the language an agent is spoken to in, which is
-// that of the Web UI.
+// in internal/prompt; they are in the language of the agent's instructions, whatever
+// that of the Web UI is.
 const (
 	sayPaired   = "paired"
 	sayLinkOver = "link_over"
@@ -34,7 +34,7 @@ var said = map[string]map[string]string{
 	"en": {
 		sayPaired:     "Paired with {agent}. What you write here is part of your main conversation with {agent}, the same one as in Letterati on the web.",
 		sayLinkOver:   "This link has been used already, or is too old. A new one can be made in Letterati, under Administration → {agent} → Messaging.",
-		sayOther:      "This was not passed on to {agent}. Only text, pictures, files and voice messages of your own get across, no forwarded messages, stickers and the like.",
+		sayOther:      "This was not passed on to {agent}. Only text, pictures, files and voice messages get across, no stickers, bundles of forwarded messages and the like.",
 		sayTooBig:     "This was not passed on to {agent}: it is too big to come from here. You can send it in Letterati on the web.",
 		sayTooBigHere: "This was not passed on to {agent}: the file is bigger than Letterati takes.",
 		sayLost:       "This was not passed on to {agent}: the file could not be fetched. Please send it again.",
@@ -53,7 +53,7 @@ var said = map[string]map[string]string{
 	"zh-Hans": {
 		sayPaired:     "已与 {agent} 配对。在这里写的话，和网页上你们的主对话是同一个对话。",
 		sayLinkOver:   "这个链接已经用过，或者过期了。可以在 Letterati 的「管理后台 → {agent} → IM」里重新生成。",
-		sayOther:      "这条没有传给 {agent}。只能传你自己发的文字、图片、文件和语音，转发的消息、贴纸这类不行。",
+		sayOther:      "这条没有传给 {agent}。只能传文字、图片、文件和语音，贴纸、合并转发的聊天记录这类不行。",
 		sayTooBig:     "这条没有传给 {agent}：太大了，从这里传不过去。请到 Letterati 的网页上发。",
 		sayTooBigHere: "这条没有传给 {agent}：文件超过了 Letterati 能收的大小。",
 		sayLost:       "这条没有传给 {agent}：文件没能取到，请再发一次。",

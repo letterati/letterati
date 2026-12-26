@@ -11,6 +11,3 @@ FROM members m, conversations c
 WHERE m.id = d.member_id AND c.id = m.conversation_id AND c.stopped_at IS NOT NULL AND d.state = 'pending' AND d.wakes;
 ALTER TABLE conversations DROP COLUMN stopped_at;
 
--- +goose Down
-ALTER TABLE conversations ADD COLUMN stopped_at timestamptz;
-UPDATE conversations SET stopped_at = archived_at;

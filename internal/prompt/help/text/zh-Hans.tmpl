@@ -1,0 +1,33 @@
+{{define "help"}}用法：letterati [--agent <代号或名字>] <子命令> [参数]
+
+  letterati event "……"   告诉你一件事，并为此唤醒你：给你写的程序用，有变化时找你。不写内容就从标准输入读
+  letterati help         就是这个；每个子命令的细节看 letterati <子命令> help
+
+退出码：0 做成了；1 没有做；2 不知道做成没有。
+
+{{template "help_agent" .}}{{end}}
+
+{{define "help_event"}}用法：letterati event [--agent <代号或名字>] "要告诉你的事"
+      某个程序 | letterati event
+
+告诉你一件事并唤醒你，在启动这个程序的那个对话里。那里已经归档，或者程序不是你启动的，就在主对话里。一条最多 {{.MaxEvent}} KiB 文字，更长的先存成文件，再发文件的路径。以 - 开头的内容写在 -- 后面。
+
+连不上 Letterati 时，事件会留在这里，恢复后送到，退出码是 0，不要再发一次。被拒绝，或者已经有 {{.MaxWaiting}} 条在等时，退出码是 1，这一条不会留下。
+
+{{template "help_agent" .}}{{end}}
+{{define "event_unread"}}读不了标准输入，没有发出：{{.Detail}}{{end}}
+{{define "event_long"}}没有发出：一条最多 {{.MaxEvent}} KiB 文字。请把内容存成文件，再发文件的路径。{{end}}
+{{define "event_empty"}}没有发出：内容是空的。用法见 letterati event help{{end}}
+{{define "event_many"}}没有发出：这里已经有 {{.MaxWaiting}} 条事件在等 Letterati 取走。{{end}}
+{{define "event_not_kept"}}没有发出：事件没有存下来。{{.Detail}}{{end}}
+{{define "event_kept"}}Letterati 还没有取走这条事件。已经存好，之后会取走，不要再发一次。是给谁的、那个 Agent 能不能用这台 Space，到那时才核对。{{end}}
+
+{{define "help_agent"}}{{if .Agent}}现在是替{{.Agent}}调用的，你运行的命令在环境变量里带着这个。{{end}}cron、systemd 启动的程序没有这些环境变量，要写命令的完整路径，并写明你是谁；由此发生的事会送到你的主对话：
+  {{.Path}} --agent {{if .Agent}}{{printf "%q" .Agent}}{{else}}<代号或名字>{{end}} <子命令> ……{{end}}
+
+{{define "no_command"}}没有子命令 {{printf "%q" .Detail}}。用法见 letterati help{{end}}
+{{define "bad_flags"}}参数不对：{{.Detail}}。用法见 letterati {{if .Name}}{{.Name}} {{end}}help{{end}}
+{{define "too_much"}}内容太长，没有做。{{end}}
+{{define "away"}}现在连不上 Letterati。没有做，以后也不会补做；还要做的话请再试一次。{{end}}
+{{define "not_asked"}}没有交给 Letterati，也没有做：{{.Detail}}{{end}}
+{{define "unknown"}}Letterati 没有回答，不知道做成没有。再试之前先看一下结果。{{end}}
