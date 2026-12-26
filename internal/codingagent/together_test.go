@@ -198,7 +198,7 @@ func TestATurnWithoutALastWord(t *testing.T) {
 	d.stopRoom()
 	d.sayTo("Ada, leave it.", "")
 	d.passes("the end of the stop", func() bool { return !d.agent().Stopping })
-	d.wakes(2, "")
+	d.wakes(0, "") // what the agent has not seen does not wake it either
 
 	// What waits when the user stops it does not begin a turn later, but comes
 	// along with what does.
@@ -220,7 +220,7 @@ func TestATurnWithoutALastWord(t *testing.T) {
 	if got := heard[len(heard)-1]; !strings.Contains(got, "[the_user_→_Ada]_Ada,_leave_it.__[Ada_→_you]_Oil_it.__[the_user_→_Ada]_Ada,_not") {
 		t.Errorf("it heard %s", got)
 	}
-	d.wakes(2, "")
+	d.wakes(0, "")
 	// The user waits for nothing but that.
 	d.rests()
 	if all, theirs := len(d.turns()), d.count("SELECT count(*) FROM coding_turns WHERE asked_by_user"); all != 4 || theirs != 1 {

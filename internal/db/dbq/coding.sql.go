@@ -797,7 +797,7 @@ func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (
 }
 
 const getCodingAgent = `-- name: GetCodingAgent :one
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
@@ -811,7 +811,6 @@ type GetCodingAgentRow struct {
 	CodingAgent    CodingAgent
 	MemberID       uuid.UUID
 	ConversationID uuid.UUID
-	Stopped        bool
 	Archived       bool
 	Shut           string
 	Connectors     string
@@ -848,7 +847,6 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.CodingAgent.Standing,
 		&i.MemberID,
 		&i.ConversationID,
-		&i.Stopped,
 		&i.Archived,
 		&i.Shut,
 		&i.Connectors,
@@ -946,7 +944,7 @@ const listCodingDue = `-- name: ListCodingDue :many
 SELECT c.id FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
-WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXISTS (
+WHERE c.process_id <> '' OR (c.problem IS NULL AND v.archived_at IS NULL AND EXISTS (
     SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
     WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes
       AND (coding_shut(c.id) = ''
@@ -1253,10 +1251,11 @@ func (q *Queries) StepsUnderWay(ctx context.Context, turns []uuid.UUID) ([]Steps
 
 const stopCoding = `-- name: StopCoding :one
 WITH told AS (
-    UPDATE coding_agents SET stopping_at = COALESCE(stopping_at, $2::timestamptz), revision = nextval('coding_revision')
+    UPDATE coding_agents c SET stopping_at = COALESCE(stopping_at, $2::timestamptz), revision = nextval('coding_revision')
     WHERE id = $1 AND process_id <> ''
+      AND (state ? 'given' OR EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = c.id AND t.state = 'running'))
 )
-SELECT count(*) FROM coding_turns WHERE coding_agent_id = $1 AND state = 'running'
+SELECT count(*) FROM coding_turns r WHERE r.coding_agent_id = $1 AND r.state = 'running'
 `
 
 type StopCodingParams struct {
@@ -1264,7 +1263,8 @@ type StopCodingParams struct {
 	Now time.Time
 }
 
-// Tells how many turns run. One without a process has nothing to stop.
+// Tells how many turns run. One without a process has nothing to stop, nor has one
+// whose process rests and was given nothing.
 func (q *Queries) StopCoding(ctx context.Context, arg StopCodingParams) (int64, error) {
 	row := q.db.QueryRow(ctx, stopCoding, arg.ID, arg.Now)
 	var count int64

@@ -225,7 +225,7 @@ func (w *world) speaks(c rooms.PrivateChat, text string) (r im.Route) {
 		if err != nil || res.Refused {
 			return err
 		}
-		_, err = w.Queue(w.t.Context(), tx, r, res.Events[0], text, nil)
+		_, err = w.Queue(w.t.Context(), tx, r, []rooms.Saying{{Text: text}}, res.Events)
 		return err
 	}))
 	w.Bell.Ring()

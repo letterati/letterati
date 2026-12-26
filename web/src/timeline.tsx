@@ -55,6 +55,9 @@ import {
   WakeState,
 } from "@rpc/letterati/v1/timeline_pb"
 import { Quoted } from "@/quoted"
+import { Replied, saidBy } from "@/replied"
+import { toldReply } from "@/lib/reply"
+import type { Reply } from "@rpc/letterati/v1/conversations_pb"
 import { Button } from "@/ui/button"
 import { Input } from "@/ui/input"
 
@@ -537,7 +540,7 @@ const pickHeard: Pick = ({ body }) => (body.case === "heard" ? body.value.text :
 /** What somebody wrote stands there. What the core told is for the agent, and long:
  * it is folded, and needs no name where the wake has it already. */
 function Heard({ entry, of }: Shown<TimelineHeard>) {
-  const { what, by, text, files, via, whisper, quote, forwardedFrom } = of
+  const { what, by, text, files, via, whisper, quote, forwardedFrom, replyTo } = of
   const { why: title } = use(Around)
   const { name } = use(Whose)
   if (what !== Occasion.MESSAGE && what !== Occasion.LETTER)
@@ -559,6 +562,7 @@ function Heard({ entry, of }: Shown<TimelineHeard>) {
           {via && <span>{platformName(via)}</span>}
           <Time of={entry} />
         </p>
+        {replyTo && <Answers of={replyTo} agent={name} />}
         {quote && <Quoted of={quote} className="my-1" />}
         {spoken && <Files files={kept} />}
         <Words of={text} id={entry.id} className="ui" pick={pickHeard} />
@@ -574,13 +578,21 @@ function Heard({ entry, of }: Shown<TimelineHeard>) {
   )
 }
 
-function Said({ entry, of: { text, files, via, whisper } }: Shown<TimelineSaid>) {
+/** The message that one is a reply to, with the name the timeline has for whoever said
+ * it. */
+function Answers({ of, agent }: { of: Reply; agent: string }) {
+  const reply = toldReply(of)
+  return <Replied of={reply} by={saidBy(reply, () => of)} agent={agent} className="my-1" />
+}
+
+function Said({ entry, of: { text, files, via, whisper, replyTo } }: Shown<TimelineSaid>) {
   const { name, hue } = use(Whose)
   return (
     <div data-still className={cn(row, "py-1.5")}>
       <Seal name={name} hue={hue} size={24} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
         <span className="sr-only">{name}</span>
+        {replyTo && <Answers of={replyTo} agent={name} />}
         <Words
           of={text}
           id={entry.id}

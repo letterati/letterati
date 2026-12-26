@@ -71,6 +71,12 @@ func (w *wake) stands(tx dbq.DBTX) error {
 	if w.mark < 0 {
 		w.mark = s.Halted
 		w.r.began(w.agent.Member, w.mark)
+		// The user may have stopped it since it was found to be due.
+		if due, err := dbq.New(tx).HasWake(w.ctx, w.agent.Member); err != nil {
+			return err
+		} else if !due {
+			return errHalted
+		}
 	}
 	if s.Out || s.Dormant || s.Halted != w.mark {
 		return errHalted
@@ -125,7 +131,7 @@ func (w *wake) piled(inbox []dbq.InboxRow) (pile, error) {
 			return pile{}, err
 		}
 		if m.All || slices.Contains(m.To, w.agent.Member) {
-			continue // it was, until the user stopped the room
+			continue // it was, until the user stopped the agent
 		}
 		// The latest is shown however long it is.
 		count, size = count+1, size+utf8.RuneCountInString(m.Text)

@@ -45,7 +45,7 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if c.Now.IsZero() {
 		return Result{}, errors.New("a coding agent's call has no time")
 	}
-	p, self, err := c.enter(ctx, tx)
+	p, row, err := c.enter(ctx, tx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -54,7 +54,7 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if known, err := c.Known(ctx, tx); err != nil || known {
 		return Result{Say: "coding_said"}, err
 	}
-	if p.StoppedAt != nil {
+	if row.CodingAgent.StoppingAt != nil || p.ArchivedAt != nil {
 		return Result{Say: "coding_say_stopped", Refused: true}, nil
 	}
 	if text = events.Clean(text); text == "" && len(files) == 0 || utf8.RuneCountInString(text) > maxSaid {
@@ -78,7 +78,7 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	}
 	res := Result{Say: "coding_said"}
 	res.Dormant, res.Parted = p.dormant(there, named)
-	return res, p.said(ctx, tx, self, c.request(), events.Message{Text: text, To: named, Files: sent}, c.Now)
+	return res, p.said(ctx, tx, row.MemberID, c.request(), events.Message{Text: text, To: named, Files: sent}, c.Now)
 }
 
 // request is what names what the call says among all events.
@@ -103,14 +103,14 @@ func (c CodingCall) History(ctx context.Context, tx pgx.Tx, before int64) (Resul
 	return history(ctx, tx, p.Conversation, c.Coding, called, before)
 }
 
-// enter is the coding agent's room, and which member of it that is.
-func (c CodingCall) enter(ctx context.Context, tx pgx.Tx) (place, uuid.UUID, error) {
+// enter is the coding agent's room, and how it stands there.
+func (c CodingCall) enter(ctx context.Context, tx pgx.Tx) (place, dbq.GetCodingAgentRow, error) {
 	row, err := dbq.New(tx).GetCodingAgent(ctx, c.Coding)
 	if err != nil {
-		return place{}, uuid.Nil, fmt.Errorf("the room of coding agent %s: %w", c.Coding, err)
+		return place{}, row, fmt.Errorf("the room of coding agent %s: %w", c.Coding, err)
 	}
 	p, err := enter(ctx, tx, row.ConversationID)
-	return p, row.MemberID, err
+	return p, row, err
 }
 
 // TurnEnd is the end of a coding agent's turn, or that one could not begin.
@@ -136,7 +136,7 @@ func EndTurn(ctx context.Context, tx pgx.Tx, e TurnEnd) error {
 		return err
 	}
 	there := p.agents()
-	to := slices.DeleteFunc(slices.Clone(there), func(one uuid.UUID) bool { return !slices.Contains(e.For, one) || p.StoppedAt != nil })
+	to := slices.DeleteFunc(slices.Clone(there), func(one uuid.UUID) bool { return !slices.Contains(e.For, one) || p.ArchivedAt != nil })
 	if len(to) > 0 && slices.Contains(e.For, p.user()) {
 		to = append(to, p.user())
 	}

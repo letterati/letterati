@@ -316,7 +316,6 @@
   "room_passed_on": "{name}把这件事带去了你们单独的聊天",
   "room_passed_in": "{name}从你们单独的聊天里带来了这件事",
   "room_stop": "停下",
-  "room_is_stopped": "已经停下，你说话后会继续。",
   "room_is_archived": "已经归档，你说话后会回到列表里。",
   "room_rests": "先歇一歇，过会儿自己继续。你说句话，马上就继续。",
   "room_nobody": "这里只有你",
@@ -1036,7 +1035,6 @@
   "contact_allow_ask": "允许{account}与{agent}私聊？从对方的下一条消息起生效。",
   "contact_whisper": "仅{name}可见",
   "contact_whispered": "悄悄话",
-  "contact_is_stopped": "已经停下，你或{name}说话后会继续。",
   "contact_was_stopped": "你让{name}停了下来",
   "contact_was_blocked": "你屏蔽了{name}",
   "contact_waits": "唤醒次数已达上限，{time}恢复",
@@ -1112,5 +1110,14 @@
   "coding_change_failed": "无法更改，已恢复为原来的选择。{why}",
   "coding_change_refused": "该机器上的{name}不接受这项设置。",
   "coding_change_gone": "{name}已不在此聊天室。",
-  "coding_change_lost": "请再试一次。"
+  "coding_change_lost": "请再试一次。",
+  "reply": "回复",
+  "reply_you": "你",
+  "reply_to": "回复{name}",
+  "reply_to_message": "回复一条消息",
+  "reply_original": "跳转到原消息",
+  "reply_gone": "未找到原消息。",
+  "reply_remove": "取消回复",
+  "im_lost_original": "未送达{platform}：所回复的消息已不在该平台上。",
+  "im_lost_needs": "未送达{platform}：它之前的那条回复未送达。"
 }

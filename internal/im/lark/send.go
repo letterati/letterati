@@ -64,6 +64,10 @@ func size(s string) int {
 // in the organisation any more, or the app is not for them.
 var blocked = []int{230002, 230013, 230029, 230034, 230035, 230038, 230053, 232009, 99992351, 99992361}
 
+// original says that what a message is a reply to is not there any more: it was taken
+// back, cannot be seen, was deleted, or is about to be.
+var original = []int{230011, 230050, 230110, 230111}
+
 // Send sends what an agent says as a post in Markdown, with its lists, tables and
 // code as they are. When Lark does not want it so, it is sent once more as plain
 // text: nothing came of the first.
@@ -170,9 +174,14 @@ func (l *Lark) send(ctx context.Context, a *app, m im.Outgoing, kind string, con
 			Chat string `json:"chat_id"`
 		} `json:"data"`
 	}
-	err = l.call(ctx, a, http.MethodPost, "/open-apis/im/v1/messages", url.Values{"receive_id_type": {"open_id"}}, map[string]string{
-		"receive_id": m.To, "msg_type": kind, "content": string(raw), "uuid": hex.EncodeToString(sum[:16]),
-	}, &sent)
+	path, params := "/open-apis/im/v1/messages", url.Values{"receive_id_type": {"open_id"}}
+	body := map[string]string{"receive_id": m.To, "msg_type": kind, "content": string(raw), "uuid": hex.EncodeToString(sum[:16])}
+	if m.ReplyTo != "" {
+		// It goes to the chat that the other message is in.
+		path, params = path+"/"+url.PathEscape(m.ReplyTo)+"/reply", nil
+		delete(body, "receive_id")
+	}
+	err = l.call(ctx, a, http.MethodPost, path, params, body, &sent)
 	if err == nil {
 		answer := im.Answer{Outcome: im.Sent, ID: sent.Data.ID}
 		if m.To == a.User { // the chats with others are known from what they write
@@ -194,6 +203,8 @@ func failed(err error) im.Answer {
 		return im.Answer{Outcome: im.Unknown}
 	case ok && slices.Contains(blocked, r.Code):
 		return im.Answer{Outcome: im.Refused, Reason: im.ReasonBlocked, Detail: r.detail()}
+	case ok && slices.Contains(original, r.Code):
+		return im.Answer{Outcome: im.Refused, Reason: im.ReasonOriginal}
 	case never, ok && (r.passes() || r.ofApp()):
 		answer := im.Answer{Outcome: im.NotNow}
 		if ok {

@@ -206,9 +206,12 @@ func TestAVendorsProgramIsStoppedOrGone(t *testing.T) {
 			t.Error("a stop took the process")
 		}
 
-		// A stop right behind a word ends the turn that begins with it.
+		// A stop right after it was given a word ends the turn that begins with it.
 		for i := range 4 {
 			d.say("run sleep 600; echo no >> log")
+			d.until("the word to be given", func() bool {
+				return d.count("SELECT count(*) FROM coding_agents c WHERE c.state ? 'given' OR EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = c.id AND t.state = 'running')") == 1
+			})
 			time.Sleep(time.Duration(i) * 5 * time.Millisecond)
 			d.stopRoom()
 			d.until("the end of the stop", func() bool { return !d.agent().Stopping && d.agent().Turn == nil })

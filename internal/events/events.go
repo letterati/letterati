@@ -96,6 +96,8 @@ type Message struct {
 	All bool `json:"all,omitempty"`
 	// Quote is the line of a file that the user speaks of.
 	Quote *Quote `json:"quote,omitempty"`
+	// ReplyTo is the message that this one is a reply to; nil when it is none.
+	ReplyTo *Reply `json:"reply_to,omitempty"`
 	// Turn is what a coding agent did before it said this, at the end of a turn.
 	Turn *Turn `json:"turn,omitempty"`
 	// Continues says that an agent said this at once with the message before it, so
@@ -117,6 +119,64 @@ type Message struct {
 	// was something that is neither words nor a file.
 	Named   []NamedFile `json:"named,omitempty"`
 	Unshown bool        `json:"unshown,omitempty"`
+}
+
+// Reply is a message that another one is a reply to, as it was when that was said. It is
+// kept with the reply and never changes, since a context must not read otherwise later.
+type Reply struct {
+	// Event is that of the message. It is 0 when the conversation has no such message,
+	// and the rest is then what a platform sent along of it, if anything.
+	Event int64 `json:"event,omitempty"`
+	// By is the member who said it: Nil when that is not known, and with System, which
+	// says that these are Letterati's own words on a platform.
+	By     uuid.UUID `json:"by,omitzero"`
+	System bool      `json:"system,omitempty"`
+	// Text is how it begins, on one line, or with Part all of what the user picked out
+	// of it. Files are the names of what came with it.
+	Text  string   `json:"text,omitempty"`
+	Part  bool     `json:"part,omitempty"`
+	Files []string `json:"files,omitempty"`
+	// Whisper and ForwardedFrom are as the message has them.
+	Whisper       bool    `json:"whisper,omitempty"`
+	ForwardedFrom *Origin `json:"forwarded_from,omitempty"`
+}
+
+const (
+	// maxReplied is how much is kept of a message that is replied to, and maxPart of a
+	// part that was picked out of it, in characters.
+	maxReplied = 200
+	maxPart    = 4000
+)
+
+// Clean makes a reply fit to be kept and its text to stand on one line.
+func (r *Reply) Clean() {
+	most := maxReplied
+	if r.Part = r.Part && strings.TrimSpace(r.Text) != ""; r.Part {
+		most = maxPart
+	}
+	r.Text = strings.Join(strings.Fields(oneLine(r.Text)), " ")
+	if all := []rune(r.Text); len(all) > most {
+		r.Text = string(all[:most]) + "…"
+	}
+}
+
+// ReplyTo is a reply to an event, which is a message or a letter.
+func ReplyTo(e Event, by uuid.UUID) (*Reply, error) {
+	var m Message // a letter has its text under the same name
+	if err := e.Decode(&m); err != nil {
+		return nil, err
+	}
+	r := &Reply{Event: e.ID, By: by, Text: m.Text, Whisper: m.Whisper, ForwardedFrom: m.ForwardedFrom}
+	for _, f := range m.Files {
+		r.Files = append(r.Files, f.Name)
+	}
+	for _, f := range m.Named {
+		if f.Name != "" {
+			r.Files = append(r.Files, f.Name)
+		}
+	}
+	r.Clean()
+	return r, nil
 }
 
 // Origin is where a forwarded message was first, as far as the platform tells: with
@@ -345,9 +405,8 @@ type Renamed struct {
 	Topic string `json:"topic"`
 }
 
-// Stopped says that nobody wakes in a room until the user speaks there again. In a
-// private chat, which Private says, it goes on when either says something; with Blocked
-// the user blocked the external person.
+// Stopped says that the user stopped whatever went on in a conversation just then.
+// Private is a private chat; with Blocked the user blocked the external person.
 type Stopped struct {
 	Private bool `json:"private,omitempty"`
 	Blocked bool `json:"blocked,omitempty"`
@@ -476,6 +535,9 @@ type IM struct {
 	File   string `json:"file,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Rest says that it was a reply, and that what the agent said at once with it was
+	// not sent either.
+	Rest bool `json:"rest,omitempty"`
 }
 
 const (
@@ -689,6 +751,9 @@ func (e Event) Members() ([]uuid.UUID, error) {
 	case KindMessage:
 		var m Message
 		err := e.Decode(&m)
+		if m.ReplyTo != nil && m.ReplyTo.By != uuid.Nil {
+			return append(slices.Clone(m.To), m.ReplyTo.By), err
+		}
 		return m.To, err
 	case KindJoined, KindRemoved, KindNudge:
 		var m Member
@@ -768,19 +833,10 @@ func deliver(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, wake
 	return nil
 }
 
-// Hold puts an event into the inbox of a member that has to wake for it, but
-// cannot yet: its room is stopped. Resume wakes it.
+// Hold puts an event into the inbox of a coding agent that it is for. That one has no
+// wakes: whoever looks after it finds what it has to turn to there.
 func Hold(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID) error {
 	return deliver(ctx, tx, event, member, true)
-}
-
-// Resume wakes those in a conversation that Hold kept something for. The user
-// has just said something there, and whoever that is for goes first.
-func Resume(ctx context.Context, tx pgx.Tx, conversation uuid.UUID, now time.Time) error {
-	if err := dbq.New(tx).WakeForHeld(ctx, dbq.WakeForHeldParams{ConversationID: conversation, DueAt: now.Add(maxWait), Now: now}); err != nil {
-		return fmt.Errorf("schedule the wakes of a room that goes on: %w", err)
-	}
-	return nil
 }
 
 // Wake delivers an event and wakes the member at a time, or with a wake that

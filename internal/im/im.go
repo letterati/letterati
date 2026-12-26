@@ -136,6 +136,20 @@ type Incoming struct {
 	// Forwarded is where it was first, when the person has only passed it on; nil when
 	// it is their own.
 	Forwarded *Origin
+	// ReplyTo is the message that it is a reply to; nil when it is none.
+	ReplyTo *Replied
+}
+
+// Replied is a message that another one is a reply to, as the platform tells of it. ID is
+// the one that Incoming or Answer had. The rest is for when Letterati does not know that:
+// Text is empty where the platform does not tell it, and Own says that the person wrote
+// it, and not the account.
+type Replied struct {
+	ID, Text string
+	// Part is what the person picked out of it, if they did not reply to all of it.
+	Part      string
+	Own       bool
+	Forwarded *Origin
 }
 
 // Origin is where a forwarded message was first. Account is the platform's own id of
@@ -174,6 +188,10 @@ type Outgoing struct {
 	To string
 	// Key is the same each time this message is sent.
 	Key string
+	// ReplyTo is the platform's id, as Incoming or Answer had it, for the message that this
+	// one is a reply to; empty when it is none. Where that is not there any more, the
+	// answer is Refused for ReasonOriginal, and nothing is sent without it.
+	ReplyTo string
 	// Text is Markdown, and no longer than the platform takes.
 	Text string
 	// System means that the core says this and not the agent, in plain words. It
@@ -230,6 +248,10 @@ const (
 	ReasonUnallowed = "unallowed"
 	// ReasonGone means that the file is not in the storage any more.
 	ReasonGone = "gone"
+	// ReasonOriginal means that it was a reply, and that what it is a reply to is not
+	// there any more. ReasonNeeds means that it was to follow a reply that was refused.
+	ReasonOriginal = "original"
+	ReasonNeeds    = "needs"
 	// ReasonShut means that the user no longer lets somebody talk with the agent.
 	ReasonShut = rooms.ReasonShut
 )

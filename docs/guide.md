@@ -186,7 +186,9 @@ Pi never asks by itself, so Letterati asks for it: before each command, each cha
 
 ## Pausing and saying goodbye
 
-Both are at the end of an agent's page, and neither deletes anything.
+To end only what an agent is doing just now, press Stop in the line over the box you write in. That stops it in this conversation alone, and a room with everybody in it. What you have said and nobody there has read yet is not taken back: it is taken up right after. Commands that run in the background go on, and whatever comes next wakes it as usual.
+
+Pausing and saying goodbye are at the end of an agent’s page, and neither deletes anything.
 
 Pause an agent to have it stand still for a while. What it does ends at once, nothing wakes it and no model is asked for it, and its own containers and cloud machines stop. What comes for it waits until you resume it.
 

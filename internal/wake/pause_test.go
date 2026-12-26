@@ -264,7 +264,7 @@ func TestPausingInTheMiddleOfACommand(t *testing.T) {
 	w.resumes("Ada")
 	w.ended()
 	got := w.sees("Ada", "")
-	if strings.Count(got, "\nStopped after ") != 2 || strings.Count(got, "or you were paused, or you two said goodbye") != 1 || !strings.Contains(got, "in the background of the Space “Test”") {
+	if strings.Count(got, "\nStopped after ") != 2 || strings.Count(got, "or Kim stopped or paused you, or you two said goodbye") != 1 || !strings.Contains(got, "in the background of the Space “Test”") {
 		t.Errorf("she sees %s", got)
 	}
 	if got := w.talk(home); got != "Kim: Build it.|Kim paused|Kim resumed|Ada: I see." {

@@ -12,7 +12,9 @@ import (
 
 // message is one that somebody wrote, as an event or the chat's history has it.
 type message struct {
-	ID       string    `json:"message_id"`
+	ID string `json:"message_id"`
+	// Parent is the message that it is a reply to; empty when it is none.
+	Parent   string    `json:"parent_id"`
 	Created  string    `json:"create_time"`
 	Type     string    `json:"msg_type"`
 	Content  string    `json:"-"`

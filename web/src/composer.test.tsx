@@ -3,8 +3,9 @@ import { expect, test, vi } from "vitest"
 
 // What was written, as this browser keeps it.
 let text = ""
+let reply = ""
 vi.mock("@/lib/words", () => ({
-  useWords: () => text,
+  useWords: (draft: string) => (draft.endsWith("/reply") ? reply : text),
   setWords: () => {},
   useCameBack: () => false,
   setCameBack: () => {},
@@ -52,6 +53,21 @@ test("the box says whom the words go to, and lets one change it", () => {
   expect(box("Hello.").row).toBe("a menu")
   // One alone is nobody to choose from.
   expect(box("", people.slice(0, 1)).row).toBeUndefined()
+})
+
+test("a reply is for whoever it answers, as an @ would be", () => {
+  const to = (who: string) =>
+    (reply = JSON.stringify({ event: "12", by: who ? 2 : 1, who, text: "Blue.", files: [] }))
+  to("c")
+  expect(box("Why?")).toEqual({ label: "To Codex", row: undefined, hue: "160" })
+  expect(box("@Codex, why?").label).toBe("To Codex")
+  expect(box("@Ferney, why?").label).toMatch(/^To Ferney.*Codex$/)
+  // One's own words, or those of somebody who is not there any more, are for nobody.
+  for (const who of ["", "gone"]) {
+    to(who)
+    expect(box("Why?")).toMatchObject({ label: "To Ferney", row: "a menu" })
+  }
+  reply = ""
 })
 
 test("where the words name somebody, they say it themselves", () => {

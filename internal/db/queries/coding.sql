@@ -3,12 +3,14 @@
 UPDATE coding_agents SET problem = NULL WHERE id = @id AND problem IS NOT NULL;
 
 -- name: StopCoding :one
--- Tells how many turns run. One without a process has nothing to stop.
+-- Tells how many turns run. One without a process has nothing to stop, nor has one
+-- whose process rests and was given nothing.
 WITH told AS (
-    UPDATE coding_agents SET stopping_at = COALESCE(stopping_at, @now::timestamptz), revision = nextval('coding_revision')
+    UPDATE coding_agents c SET stopping_at = COALESCE(stopping_at, @now::timestamptz), revision = nextval('coding_revision')
     WHERE id = @id AND process_id <> ''
+      AND (state ? 'given' OR EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = c.id AND t.state = 'running'))
 )
-SELECT count(*) FROM coding_turns WHERE coding_agent_id = @id AND state = 'running';
+SELECT count(*) FROM coding_turns r WHERE r.coding_agent_id = @id AND r.state = 'running';
 
 -- name: WithdrawRequests :exec
 -- Whoever calls this holds the row in coding_agents. In a list, a request is a
@@ -66,7 +68,7 @@ WHERE m.conversation_id = @conversation_id AND c.own;
 SELECT c.id FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
-WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXISTS (
+WHERE c.process_id <> '' OR (c.problem IS NULL AND v.archived_at IS NULL AND EXISTS (
     SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
     WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes
       AND (coding_shut(c.id) = ''
@@ -76,7 +78,7 @@ WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXIS
 -- With the room it is in, why it cannot work there, if it cannot, whether it has the
 -- connectors of its account there, and the agent that is there with it, or the UUID
 -- that is all zeros.
-SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
+SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id

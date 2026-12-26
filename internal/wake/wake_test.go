@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -296,10 +298,16 @@ func (w *world) message(text string) {
 func last(req llm.Request) string {
 	m := req.Messages[req.History-1]
 	if m.Result != nil {
-		return m.Result.Text
+		return unnumbered(m.Result.Text)
 	}
-	return m.Text
+	return unnumbered(m.Text)
 }
+
+var numbers = regexp.MustCompile(`(?m)^(\s*\[)#\d+, |(?:It is message|These are messages) #\d+(?:, #\d+)*\. `)
+
+// unnumbered is a text without the numbers of the messages in it, which depend on all
+// that a test did before. TestAReplyOfAnAgent is about them.
+func unnumbered(text string) string { return numbers.ReplaceAllString(text, "$1") }
 
 func TestALetterWakesAnAgent(t *testing.T) {
 	w := newWorld(t, calls(color("30"), color("250"), say("Good morning.")), rests)
@@ -722,6 +730,29 @@ func TestAMessageDuringAWake(t *testing.T) {
 		rows, err := dbq.New(w.pool).ListWakes(context.Background())
 		return err == nil && len(rows) == 0
 	})
+}
+
+// Whatever takes many steps is done to its end.
+func TestAWakeHasNoLimit(t *testing.T) {
+	var script []reply
+	for part := range 11 {
+		for i := range 20 {
+			script = append(script, calls(color(strconv.Itoa(50+20*part+i))))
+		}
+		script = append(script, calls(say(strconv.Itoa(20*(part+1)))))
+	}
+	w := meet(t, append(script, rests)...)
+	w.message("Count.")
+	for part := range 11 {
+		w.until("the next twenty", func() bool {
+			w.clock.Advance(100 * time.Millisecond)
+			return strings.Contains(w.said()+"|", "|"+strconv.Itoa(20*(part+1))+"|")
+		})
+	}
+	w.rested()
+	if n := w.count("SELECT count(*) FROM timeline WHERE kind = 'heard'"); n > 2 {
+		t.Errorf("it woke more than once: heard %d times", n)
+	}
 }
 
 func TestStrangeAnswersStopNobody(t *testing.T) {

@@ -221,5 +221,9 @@ message Undelivered {
     REASON_GONE = 8;
     // In a private chat, the user no longer lets the external person talk with the agent.
     REASON_SHUT = 9;
+    // It was a reply, and what it is a reply to is not there any more.
+    REASON_ORIGINAL = 10;
+    // It was to follow a reply, which did not arrive.
+    REASON_NEEDS = 11;
   }
 }
