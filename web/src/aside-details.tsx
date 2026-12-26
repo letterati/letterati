@@ -8,6 +8,8 @@ import { type ReactNode, useState } from "react"
 
 import { PutBack, useArchive } from "@/archive"
 import { Part, tall } from "@/aside-part"
+import { Approvals } from "@/coding-approvals"
+import { Context } from "@/coding-context"
 import { useCodingOpening } from "@/coding-opening"
 import { Place, usePlace } from "@/coding-place"
 import { Asking, ModelChoice } from "@/coding-settings"
@@ -60,15 +62,24 @@ export function Details({
   /** Goes to a step in the conversation. */
   toStep(place: StepAt): void
 }) {
-  const { codingAgent } = room
+  const { codingAgent, formerCodingAgents } = room
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       {codingAgent && <Tasks room={room.id} tasks={codingAgent.tasks} toStep={toStep} />}
+      {codingAgent?.context && <Context context={codingAgent.context} />}
       <Topic key={room.topic} room={room} />
       <People room={room} archived={archived} people={people} agents={agents} />
       <Where room={room} agents={agents} />
       {/* Without its Space it works no more, and there is nothing to choose. */}
       {codingAgent?.spaceId && <Works room={room.id} coding={codingAgent} shown={shown} />}
+      {(codingAgent || formerCodingAgents.length > 0) && (
+        <Approvals
+          room={room.id}
+          waiting={codingAgent?.requests.map(({ id }) => id).join() ?? ""}
+          shown={shown}
+          toStep={toStep}
+        />
+      )}
       {archived ? <PutBack room={room.id} className={tall} /> : <PutAway room={room} />}
     </div>
   )

@@ -127,8 +127,16 @@ test("a coding agent asks, and is approved or refused", async ({ page }) => {
   expect(run("cd code/plants && cat a.txt c.txt && ls && rm *")).toBe(
     "watered\ngrown\na.txt\nc.txt\n",
   )
-  await turns(page).click()
-  await step(page, /^You refused echo cut/).click()
+  // All of it stands beside the room, the latest first, and leads to its step.
+  const details = await aside.open(page, "Details")
+  const asked = details.getByRole("region", { name: "Approvals (3)" }).getByRole("listitem")
+  await expect(asked).toHaveText([
+    /c\.txt.*Approved/,
+    /echo cut.*Refused/,
+    /echo watered.*Approved/,
+  ])
+  await asked.nth(1).getByRole("button").click()
+  await expect(step(page, /^You refused echo cut/)).toBeVisible()
   await expect(log(page).getByText("Let it grow").first()).toBeVisible()
 })
 

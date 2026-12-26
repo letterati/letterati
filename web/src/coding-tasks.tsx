@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query"
 import { cn } from "cn"
 import { Bot, CircleStop, SquareTerminal } from "lucide-react"
 
-import { Part, tall } from "@/aside-part"
+import { Part, StepRow, tall } from "@/aside-part"
 import { Elapsed } from "@/elapsed"
 import { api } from "@/lib/coding"
 import { firstLine, plain } from "@/lib/plain"
@@ -88,33 +88,26 @@ function Row({
   const agent = kind === Kind.AGENT
   const sort = agent ? m.task_agent() : m.task_command()
   const what = (agent ? plain(name) || firstLine(text) : firstLine(command)) || sort
-  const Icon = agent ? Bot : SquareTerminal
   return (
     <div className="flex min-w-0 items-center">
-      <button
-        type="button"
-        title={what}
+      <StepRow
+        icon={agent ? Bot : SquareTerminal}
+        what={what}
+        code={!agent}
         onClick={() => toStep({ turnId, stepId: id })}
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 px-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
-        <span className="grid min-w-0 flex-1">
-          <span className={cn("truncate", agent ? "ui" : "code")}>{what}</span>
-          <span className="caption truncate text-muted-foreground">
-            {sort}
-            {startedAt && (
-              <>
-                {" · "}
-                <Elapsed from={timestampMs(startedAt)} />
-              </>
-            )}
-            {by && !under && ` · ${m.task_by({ name: plain(by) })}`}
-            {busy
-              ? ` · ${m.task_stopping()}`
-              : resisted && <span className="text-stuck"> · {m.task_resisted()}</span>}
-          </span>
-        </span>
-      </button>
+        {sort}
+        {startedAt && (
+          <>
+            {" · "}
+            <Elapsed from={timestampMs(startedAt)} />
+          </>
+        )}
+        {by && !under && ` · ${m.task_by({ name: plain(by) })}`}
+        {busy
+          ? ` · ${m.task_stopping()}`
+          : resisted && <span className="text-stuck"> · {m.task_resisted()}</span>}
+      </StepRow>
       {canEnd && (
         <Tooltip>
           <TooltipTrigger

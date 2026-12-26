@@ -1437,5 +1437,20 @@
   "task_stop": "Stop",
   "task_stop_name": "Stop {name}",
   "task_stopping": "stopping",
-  "task_resisted": "stop failed"
+  "task_resisted": "stop failed",
+  "context_title": "Context",
+  "context_used": "{count} tokens",
+  "context_left": "{count} left",
+  "context_near": "Compacts soon, {count} left",
+  "context_full": "Nearly full, {count} left",
+  "context_limit": "Compacts by itself at {count}",
+  "context_window": "Model limit {count}",
+  "approvals": "Approvals",
+  "approvals_title": "Approvals ({count})",
+  "approvals_older": "Earlier",
+  "approval_waiting": "Waiting for you",
+  "approval_approved": "Approved",
+  "approval_approved_room": "Approved for this room",
+  "approval_denied": "Refused",
+  "approval_gone": "Withdrawn"
 }

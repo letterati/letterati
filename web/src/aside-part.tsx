@@ -1,3 +1,5 @@
+import { cn } from "cn"
+import type { LucideIcon } from "lucide-react"
 import { type ReactNode, useId } from "react"
 
 /** What is pressed in the pane, where that is done with a finger. */
@@ -28,5 +30,39 @@ export const Part = ({
       </div>
       {children}
     </section>
+  )
+}
+
+/** A step in a list beside the conversation, which leads to it there. */
+export function StepRow({
+  icon: Icon,
+  what,
+  code,
+  onClick,
+  children,
+}: {
+  icon: LucideIcon
+  what: string
+  /** It is a command or a name, and not said in words. */
+  code: boolean
+  /** Without it there is nowhere to go. */
+  onClick?: () => void
+  /** What else there is to know of it. */
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      title={what}
+      disabled={!onClick}
+      onClick={onClick}
+      className="flex min-h-11 w-full min-w-0 flex-1 items-center gap-2.5 px-2 text-left outline-none enabled:hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="grid min-w-0 flex-1">
+        <span className={cn("truncate", code ? "code" : "ui")}>{what}</span>
+        <span className="caption truncate text-muted-foreground">{children}</span>
+      </span>
+    </button>
   )
 }

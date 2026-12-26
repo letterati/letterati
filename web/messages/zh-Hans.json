@@ -1284,5 +1284,20 @@
   "task_stop": "停止",
   "task_stop_name": "停止{name}",
   "task_stopping": "正在停止",
-  "task_resisted": "未能停止"
+  "task_resisted": "未能停止",
+  "context_title": "上下文",
+  "context_used": "{count} Token",
+  "context_left": "还剩{count}",
+  "context_near": "即将自动压缩，还剩{count}",
+  "context_full": "接近模型上限，还剩{count}",
+  "context_limit": "达到{count}时自动压缩",
+  "context_window": "模型上限{count}",
+  "approvals": "审批记录",
+  "approvals_title": "审批记录（{count}）",
+  "approvals_older": "更早的记录",
+  "approval_waiting": "等待批准",
+  "approval_approved": "已批准",
+  "approval_approved_room": "已在此聊天室中始终批准",
+  "approval_denied": "已拒绝",
+  "approval_gone": "已失效"
 }

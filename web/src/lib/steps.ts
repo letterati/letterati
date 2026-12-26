@@ -37,7 +37,7 @@ export interface Heard {
 type Of = Pick<CodingRequest, "kind" | "command" | "files" | "name">
 
 /** What was asked for: a command, changes to files, or a tool. */
-function asked({ kind, command, files, name }: Of): Pick<Words, "what" | "code"> {
+export function asked({ kind, command, files, name }: Of): Pick<Words, "what" | "code"> {
   if (kind === Kind.COMMAND) return { what: firstLine(command), code: true }
   if (kind === Kind.EDIT)
     return files.length === 1
