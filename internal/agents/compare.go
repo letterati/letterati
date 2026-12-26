@@ -34,9 +34,9 @@ func Compare(was, now Self, most int) events.Changed {
 	if now.UserName != was.UserName {
 		c.UserName, c.OldUserName = &now.UserName, was.UserName
 	}
-	switch {
-	case now.About == was.About:
-	case now.About == "":
+	switch now.About {
+	case was.About:
+	case "":
 		c.About = events.ChangedNone
 	default:
 		c.About = events.ChangedAnew
