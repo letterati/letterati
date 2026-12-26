@@ -45,9 +45,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}}
 	few := rooms.Result{Name: "Voltaire", Names: []string{"Voltaire"}, Size: 1, Page: rooms.Page{Zone: "UTC", Lines: []rooms.Line{{Kind: events.KindMessage, By: "Kim", Text: "hello"}}}}
 	many := rooms.Result{
-		Name: "Voltaire", Names: []string{"Voltaire", "Ada"}, Size: 2, Max: 1, Room: rooms.Listed{ID: "0123abcd", Topic: "Paint", Stopped: true},
+		Name: "Voltaire", Names: []string{"Voltaire", "Ada"}, Size: 2, Max: 1, Room: rooms.Listed{ID: "0123abcd", Topic: "Paint", Archived: true},
 		People: []rooms.Person{{Name: "Kim", User: true}, {Name: "Ada", About: "Paints."}, {Name: "Voltaire", Dormant: true}, {Name: "Dora", Dormant: true, Parted: true}}, Dormant: []string{"Voltaire", "Ada"}, Parted: []string{"Dora"},
-		Listed: []rooms.Listed{{ID: "0123abcd", Topic: "Paint", Names: []string{"Kim"}, Archived: true}, {ID: "4567abcd", Topic: "Food", Stopped: true}},
+		Listed: []rooms.Listed{{ID: "0123abcd", Topic: "Paint", Names: []string{"Kim"}, Archived: true}, {ID: "4567abcd", Topic: "Food"}},
 		Page:   rooms.Page{Zone: "UTC", Before: 7, Cut: true},
 	}
 	for _, kind := range []string{events.KindMessage, events.KindPass, events.KindJoined, events.KindRemoved, events.KindRenamed, events.KindStopped, events.KindNamed, events.KindPaused, events.KindResumed, events.KindParted, events.KindMet, events.KindReminder} {

@@ -412,6 +412,54 @@ func TestNoCallRunsAfterAStop(t *testing.T) {
 	}
 }
 
+// In its main conversation an agent is stopped alone, and goes on in its rooms. What
+// it had not seen waits for whatever wakes it next, and then it knows of the stop.
+func TestStoppingAtHome(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	home := h.home("Ada").Conversation
+	thinks := make(chan struct{})
+	h.before = func(ctx context.Context, name string, req llm.Request) error {
+		if name == "Ada" && !inRoom(req) && strings.HasSuffix(last(req), "Which colour?") {
+			close(thinks)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	h.mind("Ada", "home: Which colour?", say("Blue."))
+	h.mind("Ada", "room: Which tree?", sayTo("An oak."))
+	h.tells(home, "Which colour?")
+	h.until("Ada thinks", func() bool {
+		h.clock.Advance(100 * time.Millisecond)
+		select {
+		case <-thinks:
+			return true
+		default:
+			return false
+		}
+	})
+	h.tells(home, "Quickly.")
+	room := h.open("Which tree?", "Ada", "Bea")
+	if err := h.rooms.Stop(t.Context(), home); err != nil {
+		t.Fatal(err)
+	}
+	h.passed()
+	h.passes(time.Hour)
+	if got := h.talk(room); got != "Kim: Which tree?|Ada: An oak." {
+		t.Errorf("in the room %s", got)
+	}
+	h.mind("Ada", "home: Go on.", say("Gladly."))
+	h.tells(home, "Go on.")
+	h.passed()
+	if got := h.talk(home); !strings.HasSuffix(got, "Kim: Which colour?|Kim: Quickly.|Kim stopped|Kim: Go on.|Ada: Gladly.") {
+		t.Errorf("at home %s", got)
+	}
+	asked := h.asked("Ada")
+	if got := all(asked[len(asked)-1]); !strings.Contains(got, "Kim stopped you.") || !strings.Contains(got, "Quickly.") {
+		t.Errorf("Ada sees %s", tail(got))
+	}
+}
+
 func TestAnAgentIsAwakeInTwoPlaces(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
 	home := h.home("Ada").Conversation

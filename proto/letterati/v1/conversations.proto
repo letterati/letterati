@@ -160,7 +160,7 @@ message Event {
     string removed = 10;
     // What the room is about from now on.
     string renamed = 11;
-    // The user stopped the room; always true.
+    // The user stopped whatever went on there; always true.
     bool stopped = 12;
     // The user blocked the external person in a private chat; always true.
     bool blocked = 20;

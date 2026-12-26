@@ -183,7 +183,8 @@ func (h *house) stops(room uuid.UUID) {
 	h.clock.Advance(time.Second)
 }
 
-// It is stopped before it answered at all, between two calls, and while it rests.
+// It is stopped before it answered at all, and between two calls. While it rests there
+// is nothing to stop, and nothing is written down.
 func TestTheWakesOfARoomThatIsStopped(t *testing.T) {
 	h := newHouse(t, "Ada")
 	thinks, searches := make(chan struct{}), make(chan struct{})
@@ -239,7 +240,7 @@ func TestTheWakesOfARoomThatIsStopped(t *testing.T) {
 	h.mind("Ada", "room: Once more.")
 	h.tells(room, "Once more.")
 	h.passed()
-	h.traces("after a rest", "Ada", ada, room, append(want, "message over: heard, heard, step")...)
+	h.traces("after a rest", "Ada", ada, room, append(want, "message over: heard, step")...)
 }
 
 // A pause ends what goes on at home, and being taken out of a room what goes on

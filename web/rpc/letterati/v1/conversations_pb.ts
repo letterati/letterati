@@ -535,7 +535,7 @@ export type Event = Message$1<"letterati.v1.Event"> & {
     case: "renamed";
   } | {
     /**
-     * The user stopped the room; always true.
+     * The user stopped whatever went on there; always true.
      *
      * @generated from field: bool stopped = 12;
      */

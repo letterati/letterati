@@ -3,7 +3,7 @@ import { Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ChevronRight, X } from "lucide-react"
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
@@ -356,7 +356,7 @@ export function ContactPage({ agent, id }: { agent: Agent; id: string }) {
 const soon = 60_000
 
 function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
-  const { id, name, personId, stopped, open } = contact
+  const { id, name, personId, open } = contact
   const { workingSince, problem, standIn } = contact.agent!
   const external = { id: personId, name, external: true }
   const next = contact.nextAt && timestampMs(contact.nextAt)
@@ -367,9 +367,7 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
     return () => opens(undefined)
   }, [id])
 
-  let status: ReactNode = null
-  if (stopped && open) status = m.contact_is_stopped({ name })
-  else if (next && !problem) status = <Waits at={next} />
+  const status = next && !problem && <Waits at={next} />
   return (
     <Conversation
       id={id}

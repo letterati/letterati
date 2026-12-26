@@ -653,7 +653,7 @@ func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (
 }
 
 const getCodingAgent = `-- name: GetCodingAgent :one
-SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.stopped_at IS NOT NULL)::boolean AS stopped, (v.archived_at IS NOT NULL)::boolean AS archived,
+SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
         WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
@@ -667,7 +667,6 @@ type GetCodingAgentRow struct {
 	CodingAgent    CodingAgent
 	MemberID       uuid.UUID
 	ConversationID uuid.UUID
-	Stopped        bool
 	Archived       bool
 	Shut           string
 	AgentID        uuid.UUID
@@ -702,7 +701,6 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.CodingAgent.Standing,
 		&i.MemberID,
 		&i.ConversationID,
-		&i.Stopped,
 		&i.Archived,
 		&i.Shut,
 		&i.AgentID,
@@ -799,7 +797,7 @@ const listCodingDue = `-- name: ListCodingDue :many
 SELECT c.id FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
-WHERE c.process_id <> '' OR (c.problem IS NULL AND v.stopped_at IS NULL AND EXISTS (
+WHERE c.process_id <> '' OR (c.problem IS NULL AND v.archived_at IS NULL AND EXISTS (
     SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
     WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes
       AND (coding_shut(c.id) = ''

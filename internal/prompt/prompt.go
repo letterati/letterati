@@ -552,8 +552,8 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("access", w)}, nil
 	}
-	if e.Kind == events.KindGoodbye {
-		return llm.Message{Role: llm.RoleUser, Text: v.write("goodbye", w)}, nil
+	if e.Kind == events.KindGoodbye || e.Kind == events.KindStopped && !v.InRoom {
+		return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
 	}
 	if (e.Kind == events.KindResumed || e.Kind == events.KindMet) && !v.InRoom {
 		if err := e.Decode(&w.Met); err != nil { // the first says less

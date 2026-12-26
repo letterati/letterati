@@ -184,7 +184,7 @@ func TestAReminderFromARoomThatIsOver(t *testing.T) {
 	}
 }
 
-func TestAReminderInAStoppedRoomWaits(t *testing.T) {
+func TestAReminderComesAfterAStop(t *testing.T) {
 	h := newHouse(t, "Ada")
 	h.mind("Ada", "room: Paint at six.", remind("+1h", "Paint the wall."))
 	room := h.open("Paint at six.", "Ada")
@@ -194,13 +194,8 @@ func TestAReminderInAStoppedRoomWaits(t *testing.T) {
 	}
 	h.at("2026-12-23 18:01")
 	h.passes(30 * time.Minute)
-	if got := h.heard("Ada"); len(got) != 0 || h.count(told) != 1 {
-		t.Errorf("in a stopped room Ada hears %q", got)
-	}
-	h.tells(room, "Go on.")
-	h.passed()
 	if got := h.heard("Ada"); len(got) != 1 || !strings.Contains(got[0], "18:00, reminder 2") || strings.Contains(got[0], "late") {
-		t.Errorf("then Ada hears %q", got)
+		t.Errorf("Ada hears %q", got)
 	}
 }
 

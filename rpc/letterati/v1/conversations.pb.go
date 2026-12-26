@@ -1111,7 +1111,7 @@ type Event_Renamed struct {
 }
 
 type Event_Stopped struct {
-	// The user stopped the room; always true.
+	// The user stopped whatever went on there; always true.
 	Stopped bool `protobuf:"varint,12,opt,name=stopped,proto3,oneof"`
 }
 

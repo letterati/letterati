@@ -145,7 +145,6 @@ type Contact struct {
 	// As in Room. What the agent was not told is not among the unread.
 	LastMessageAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=last_message_at,json=lastMessageAt,proto3" json:"last_message_at,omitempty"`
 	Unread        int32                  `protobuf:"varint,10,opt,name=unread,proto3" json:"unread,omitempty"`
-	Stopped       bool                   `protobuf:"varint,11,opt,name=stopped,proto3" json:"stopped,omitempty"`
 	NextAt        *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=next_at,json=nextAt,proto3" json:"next_at,omitempty"`
 	// The agent there.
 	Agent         *RoomMember `protobuf:"bytes,13,opt,name=agent,proto3" json:"agent,omitempty"`
@@ -251,13 +250,6 @@ func (x *Contact) GetUnread() int32 {
 		return x.Unread
 	}
 	return 0
-}
-
-func (x *Contact) GetStopped() bool {
-	if x != nil {
-		return x.Stopped
-	}
-	return false
 }
 
 func (x *Contact) GetNextAt() *timestamppb.Timestamp {
@@ -660,7 +652,7 @@ const file_letterati_v1_contacts_proto_rawDesc = "" +
 	"\x1bletterati/v1/contacts.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18letterati/v1/rooms.proto\"8\n" +
 	"\fContactRules\x12\x12\n" +
 	"\x04open\x18\x01 \x01(\bR\x04open\x12\x14\n" +
-	"\x05wakes\x18\x02 \x01(\x05R\x05wakes\"\xb6\x03\n" +
+	"\x05wakes\x18\x02 \x01(\x05R\x05wakes\"\xab\x03\n" +
 	"\aContact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12\x1b\n" +
@@ -672,10 +664,9 @@ const file_letterati_v1_contacts_proto_rawDesc = "" +
 	"\x04open\x18\b \x01(\bR\x04open\x12B\n" +
 	"\x0flast_message_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\rlastMessageAt\x12\x16\n" +
 	"\x06unread\x18\n" +
-	" \x01(\x05R\x06unread\x12\x18\n" +
-	"\astopped\x18\v \x01(\bR\astopped\x123\n" +
+	" \x01(\x05R\x06unread\x123\n" +
 	"\anext_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\x06nextAt\x12.\n" +
-	"\x05agent\x18\r \x01(\v2\x18.letterati.v1.RoomMemberR\x05agent\"0\n" +
+	"\x05agent\x18\r \x01(\v2\x18.letterati.v1.RoomMemberR\x05agentJ\x04\b\v\x10\fR\astopped\"0\n" +
 	"\x13ListContactsRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\xaf\x01\n" +
 	"\x14ListContactsResponse\x120\n" +

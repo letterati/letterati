@@ -87,7 +87,7 @@ func (q *Queries) CurrentNotes(ctx context.Context, agentID uuid.UUID) ([]Curren
 }
 
 const findPrivate = `-- name: FindPrivate :many
-SELECT v.id, v.created_at, v.topic, v.archived_at, v.stopped_at, v.recipient_id, c.agent_id, c.person_id, m.id AS member_id, (c.access = 'allowed' OR c.access = '' AND a.private_open)::boolean AS open, c.access
+SELECT v.id, v.created_at, v.topic, v.archived_at, v.recipient_id, c.agent_id, c.person_id, m.id AS member_id, (c.access = 'allowed' OR c.access = '' AND a.private_open)::boolean AS open, c.access
 FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id
 JOIN agents a ON a.person_id = c.agent_id
@@ -128,7 +128,6 @@ func (q *Queries) FindPrivate(ctx context.Context, arg FindPrivateParams) ([]Fin
 			&i.Conversation.CreatedAt,
 			&i.Conversation.Topic,
 			&i.Conversation.ArchivedAt,
-			&i.Conversation.StoppedAt,
 			&i.Conversation.RecipientID,
 			&i.AgentID,
 			&i.PersonID,
@@ -264,7 +263,7 @@ func (q *Queries) LatestNotes(ctx context.Context, arg LatestNotesParams) (Priva
 }
 
 const listPrivate = `-- name: ListPrivate :many
-SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.last_heard_at, v.topic, v.stopped_at, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
+SELECT c.conversation_id, c.agent_id, c.person_id, c.access, c.platform, c.platform_name, c.peer_id, c.handle, c.last_heard_at, v.topic, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
     (SELECT count(*) FROM events e JOIN members b ON b.id = e.author_id JOIN persons p ON p.id = b.person_id
      WHERE e.conversation_id = c.conversation_id AND e.id > COALESCE(u.read_event_id, 0) AND e.kind = 'message' AND p.kind <> 'user'
        AND (p.kind <> 'external' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,
@@ -296,7 +295,6 @@ type ListPrivateParams struct {
 type ListPrivateRow struct {
 	PrivateChat PrivateChat
 	Topic       string
-	StoppedAt   *time.Time
 	PrivateOpen bool
 	LastAt      time.Time
 	Unread      int32
@@ -336,7 +334,6 @@ func (q *Queries) ListPrivate(ctx context.Context, arg ListPrivateParams) ([]Lis
 			&i.PrivateChat.Handle,
 			&i.PrivateChat.LastHeardAt,
 			&i.Topic,
-			&i.StoppedAt,
 			&i.PrivateOpen,
 			&i.LastAt,
 			&i.Unread,

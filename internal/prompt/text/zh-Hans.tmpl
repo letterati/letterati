@@ -377,7 +377,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- else if eq .Problem "rate_limited"}}短时间里问 {{.Model}} 问得太多，过几分钟再试。
 {{- else if eq .Problem "unavailable"}}{{.Model}} 的服务商连不上，或者出了故障，晚些再试也许可以。
 {{- else}}{{.Model}} 的服务商拒绝了这个请求。{{end}}{{end}}
-{{define "web_search_interrupted"}}这次搜索没有结果：Letterati 中途停过一次，或者你中途暂停过，或者你们道别过。还需要的话再搜一次。{{end}}
+{{define "web_search_interrupted"}}这次搜索没有结果：Letterati 中途停过一次，或者{{template "user" .}}中途叫停或暂停了你，或者你们道别过。还需要的话再搜一次。{{end}}
 {{define "room/web_search_interrupted"}}这次搜索没有结果：Letterati 中途停过一次，或者你在这个聊天室里做的事中途被结束了。还需要的话再搜一次。{{end}}
 {{/* 给替 Agent 搜索的模型的说明。它不是 Agent，也不会知道 Agent 的事。 */}}
 {{define "web_searcher"}}你负责查资料。请用网页搜索查清楚下面的问题，根据查到的内容写一段简短的回答。
@@ -387,7 +387,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{define "bad_arguments"}}没有执行：参数不是合法的 JSON，或者类型不对。{{end}}
 {{define "unknown_tool"}}没有执行：没有这个工具。{{end}}
-{{define "interrupted"}}没有执行：Letterati 中途停过一次，或者你中途暂停过，或者你们道别过。还需要的话再调用一次。{{end}}
+{{define "interrupted"}}没有执行：Letterati 中途停过一次，或者{{template "user" .}}中途叫停或暂停了你，或者你们道别过。还需要的话再调用一次。{{end}}
 
 {{define "you"}}你{{end}}
 
@@ -431,13 +431,13 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 - {{template "user" .}}可以拍一拍你，不说什么。这时你会醒来，看看这里说过、你还没看到的话。
 - 你说的话，是对你在 to 里点名的说的。{{.Beside}} 一轮结束时，回答的是在这一轮里让它做事的人。
 - {{template "user" .}}没有开口，你们两个说满 {{freeCoding}} 条以后，它的回答会越来越慢才唤醒你：先等 {{firstPause}} 秒，之后每次加倍，最长 {{lastPause}} 分钟。{{template "user" .}}一说话就恢复。
-- {{template "user" .}}可以让聊天室停下。停下以后你们两个手上的事都会结束，还没开始的之后也不会再开始，直到{{template "user" .}}再说话。
+- {{template "user" .}}可以让聊天室停下。这时你们两个在这里做的事当场结束，还没开始的之后也不会再开始；你还没看到的话，等下次醒来再看。之后来的事照常唤醒你，后台的命令不停。
 {{- else}}
 - {{template "user" .}}的话是对谁说的，写在第一行的 → 后面，只有写着的才醒。写着「所有人」，这里的 Agent 就一个接一个醒，后面的看得到前面的说了什么，每次换一个先开口。没有写的，是对当时在这里的所有人说的。对别人说的，你等下次醒来再看，不用你回答。
 - {{template "user" .}}可以拍一拍你，不说什么。这时你会醒来，看看这里说过、你还没看到的话。
 - Agent 说话，只唤醒它在 to 里点名的 Agent。所以要谁答话就点谁的名，不用谁答就不点。没点到的，等下次醒来再看。
 - {{template "user" .}}没有开口，Agent 之间说满 {{free}} 条以后，被点到的会醒得越来越慢：先等 {{firstPause}} 秒，之后每次加倍，最长 {{lastPause}} 分钟。{{template "user" .}}一说话就恢复。不要为了聊而聊下去。
-- {{template "user" .}}可以让聊天室停下。停下以后谁都不会醒，直到{{template "user" .}}再说话。
+- {{template "user" .}}可以让聊天室停下。这时大家在这里做的事当场结束，谁也不会再为之前的话醒来；你还没看到的，等下次醒来再看。之后来的事照常唤醒你，后台的命令不停。
 {{- end}}
 
 # 留在你和{{template "user" .}}之间的
@@ -502,6 +502,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{.Text}}{{end}}
 
+{{define "stopped"}}[{{.When}}：{{template "user" .}}叫停了你。你在这里正做的事停在了那里，不会自己接着做。{{if .Spaces}}当时在等的命令也结束了，后台的还在运行。{{end}}]{{end}}
 {{define "happened"}}[{{.When}}：{{template "change" .Line}}]{{end}}
 {{define "change"}}{{if eq .Kind "joined"}}{{.By}}把{{.Whom}}拉进了聊天室{{else if eq .Kind "removed"}}{{.By}}把{{.Whom}}移出了聊天室{{else if eq .Kind "renamed"}}{{.By}}把聊天室改名为「{{.Text}}」{{else if eq .Kind "named"}}{{.Whom}}现在叫{{.Text}}了{{else if eq .Kind "paused"}}{{.By}}暂停了{{.Whom}}{{else if eq .Kind "resumed"}}{{.By}}让{{.Whom}}继续了{{else if eq .Kind "parted"}}{{.By}}和{{.Whom}}道别了{{else if eq .Kind "met"}}{{.By}}和{{.Whom}}重逢了{{else if .Blocked}}{{.By}}屏蔽了对方，那时还没发出去的话不会再发{{else if .Private}}{{.By}}让你在这里停下了{{else}}{{.By}}让聊天室停下了{{end}}{{end}}
 
@@ -570,7 +571,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "rooms_none"}}你现在不在任何聊天室里。{{end}}
 {{define "rooms_listed"}}{{with .Room}}{{if .Size}}你在 {{.Size}} 个聊天室里{{if lt (len .Listed) .Size}}，这里是最近说过话的 {{len .Listed}} 个{{end}}。每行是聊天室的 id、聊的是什么、除了你还有谁、最后一次有人说话的时间，时间是 {{.Page.Zone}} 的。
 {{- range .Listed}}
-{{.ID}}「{{.Topic}}」：{{join .Names "、"}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}；已归档{{else if .Stopped}}；停下了{{end}}{{end}}{{end}}{{end}}{{template "private_listed" .}}{{end}}
+{{.ID}}「{{.Topic}}」：{{join .Names "、"}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}；已归档{{end}}{{end}}{{end}}{{end}}{{template "private_listed" .}}{{end}}
 {{define "room_none"}}什么都没有做：没有 id 是这个、你又在里面的聊天室或者私聊。有哪些用 list_rooms 看。{{end}}
 
 {{define "room_history"}}读你在的一个聊天室{{if .Outside}}，或者你的一个私聊{{end}}里说过的原话，先给最近的一段。{{end}}
@@ -590,7 +591,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "pass_on_room"}}聊天室{{if .Outside}}或者私聊{{end}}的 id，list_rooms 里有。{{end}}
 {{define "pass_on_text"}}要传的话。写清楚说的是哪件事：现在在你眼前的，到了那里就不在眼前了。{{end}}
 {{define "passed_to_main"}}传给主对话里的自己了，不要再传一遍。这里没有别的事就直接结束，什么也不写。{{end}}
-{{define "passed_to_room"}}传给聊天室「{{.Room.Room.Topic}}」里的自己了。{{if .Room.Room.Stopped}}那个聊天室停着，等{{template "user" .}}在里面再说话，你才会看到。{{end}}不要再传一遍。{{end}}
+{{define "passed_to_room"}}传给聊天室「{{.Room.Room.Topic}}」里的自己了。{{if .Room.Room.Archived}}那个聊天室已经归档，等{{template "user" .}}在里面再说话，你才会看到。{{end}}不要再传一遍。{{end}}
 
 {{define "invite"}}把{{if .Others}}另一个 Agent{{if .Coders}}，或者一个 Coding Agent，{{end}}{{else}}一个 Coding Agent {{end}}拉进这个聊天室。{{if .Others}}Agent 会醒来，也能读到这里说过的每一句话。{{end}}{{if .Coders}}Coding Agent 是 Codex、Claude Code、Antigravity 或者 Pi：自己在机器上干活的程序，在你的某个 Space 的一个目录里干，适合要做很多步的代码活；一两条命令就能做完的，你自己做。这里有人点它的名，它才开始做事，那时会看到这里最后说过的话。它来了就一直在这个聊天室里，别的 Agent 也不能再来了。{{end}}{{end}}
 {{define "invite_name"}}{{if .Others}}Agent 的名字。现在不在这里的有：{{range $i, $p := .Others}}{{if $i}}、{{end}}{{$p.Name}}{{end}}。{{if .Coders}}也可以是「Codex」「Claude Code」「Antigravity」「Pi」中的一个。{{end}}{{else}}「Codex」「Claude Code」「Antigravity」「Pi」中的一个。{{end}}{{end}}
@@ -781,7 +782,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "space_gone"}}没有做成：{{template "user" .}}把「{{.Space.Space}}」收回或者删掉了，你不能再用它。{{end}}
 {{define "space_refused"}}没有做成，「{{.Space.Space}}」那边说：{{.Space.Reason}}{{end}}
 {{define "space_state"}}「{{.Space.Space}}」{{if eq .Space.State "disabled"}}的连接被{{template "user" .}}停用了{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}现在连不上，要等{{template "user" .}}在 Web UI 里处理{{else if eq .Space.State "preparing"}}还在准备，过一会儿再试，{{template "user" .}}在 Web UI 里看得到进展{{else if eq .Space.State "stopped"}}已停止，用到时会自动启动{{else if eq .Space.State "starting"}}还在启动，过一会儿再试{{else if eq .Space.State "connected"}}刚才没有回应{{else}}断线了，Letterati 正在重连，过一会儿再试{{end}}{{end}}
-{{define "broken_off"}}{{if .Space.State}}{{template "space_state" .}}{{else}}Letterati 中途停过一次{{if .InRoom}}，或者你在这个聊天室里做的事中途被结束了{{else}}，或者你中途暂停过，或者你们道别过{{end}}{{end}}{{end}}
+{{define "broken_off"}}{{if .Space.State}}{{template "space_state" .}}{{else}}Letterati 中途停过一次{{if .InRoom}}，或者你在这个聊天室里做的事中途被结束了{{else}}，或者{{template "user" .}}中途叫停或暂停了你，或者你们道别过{{end}}{{end}}{{end}}
 
 {{define "coding_agent"}}{{range .Others}}你在一个聊天室里，和用户、{{.Name}}一起。{{.Name}}是用户的个人 Agent：和你一样是 AI，但不是专门写代码的程序。用户在 Letterati 的网页上看这个聊天室，不一定在这台机器前。
 
@@ -835,7 +836,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "coding_stopped"}}下面这些在运行的时候被用户终止了，除非用户要求，不要再启动：%s{{end}}
 {{define "coding_heard_before"}}它的程序结束的时候已经收到过这条消息，所以没有再告诉它一遍。你要它做的事可能只做了一半。{{end}}
 {{define "coding_said"}}已经说了，聊天室里的人都看得到。{{template "unheard" .}}不要再说一遍，这一轮结束的时候也不要。{{end}}
-{{define "coding_say_stopped"}}没有说：用户让这个聊天室停下了。结束这一轮。{{end}}
+{{define "coding_say_stopped"}}没有说：用户叫停了这个聊天室里正在做的事。结束这一轮。{{end}}
 {{define "coding_cannot_ask"}}%s 问了一件在这里没法回答的事，已经告诉它了。{{end}}
 
 {{define "coding_room_say"}}在你所在的聊天室里马上说一条消息，说完接着干活。那里的人都看得到。要问那里的 Agent、要告诉它什么，或者有等不到这一轮结束的事要告诉用户，就用它。你在一轮最后说的话会自动发出去，不要再用它说一遍。{{end}}

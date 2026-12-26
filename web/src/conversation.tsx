@@ -86,6 +86,7 @@ export function Conversation({
   searching = false,
   farewell = false,
   room = false,
+  told = false,
   nudge,
   between,
   back,
@@ -113,6 +114,8 @@ export function Conversation({
   farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
+  /** What is being done stands in the box one writes in. */
+  told?: boolean
   nudge?: Nudges
   /** The two whose private chat it is. The user is neither: all they say there is a
    * whisper to the agent. */
@@ -186,7 +189,7 @@ export function Conversation({
             <output className="label min-w-0 flex-1 truncate text-foreground">
               {farewell ? (
                 <span className="block py-1.5">{m.agent_leaving()}</span>
-              ) : since && present ? (
+              ) : since && present && !told ? (
                 place ? (
                   m.chat_working_in({ name: present.name, space: place })
                 ) : searching ? (
@@ -198,7 +201,7 @@ export function Conversation({
                 <span className="block py-1.5 text-muted-foreground empty:hidden">{status}</span>
               )}
             </output>
-            {since && present && (
+            {since && present && !told && (
               <span className="label py-1.5">
                 <Elapsed from={timestampMs(since)} />
               </span>
@@ -425,7 +428,13 @@ function Said({
                   key={line.key}
                   className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3")}
                 >
-                  <Happened line={line} who={who} work={work && !room} between={between} />
+                  <Happened
+                    line={line}
+                    who={who}
+                    work={work && !room}
+                    alone={work || room ? undefined : name}
+                    between={between}
+                  />
                 </div>
               )
             if (above && turnOf(line) === above.id)
@@ -485,12 +494,15 @@ function Happened({
   line: { event, by },
   who,
   work,
+  alone,
   between,
 }: {
   line: Line
   who(id: string): Person
   /** Only a coding agent is there. */
   work?: boolean
+  /** The one whose main conversation it is. */
+  alone?: string
   between?: Between
 }) {
   const body = event!.body
@@ -542,7 +554,9 @@ function Happened({
           ? m.coding_was_stopped()
           : between
             ? m.contact_was_stopped({ name: between.agent.name })
-            : m.room_was_stopped()
+            : alone
+              ? m.contact_was_stopped({ name: alone })
+              : m.room_was_stopped()
       case "blocked":
         return m.contact_was_blocked({ name: between?.external.name ?? "" })
       default:

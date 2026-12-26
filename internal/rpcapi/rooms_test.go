@@ -63,7 +63,7 @@ func TestAPageHasRooms(t *testing.T) {
 			return false
 		}
 		r, e := rooms[0], all[0]
-		if r.GetId() != id || r.GetTopic() != "Hello." || len(r.GetMembers()) != 1 || r.GetMembers()[0].GetAgentId() != ada || r.GetUnread() != 0 || r.GetNextAt() == nil || r.GetStopped() ||
+		if r.GetId() != id || r.GetTopic() != "Hello." || len(r.GetMembers()) != 1 || r.GetMembers()[0].GetAgentId() != ada || r.GetUnread() != 0 || r.GetNextAt() == nil ||
 			e.GetSentId() != id || e.GetConversationId() != id || e.GetMessage().GetText() != "Hello." || len(e.GetMessage().GetTo()) != 0 {
 			t.Errorf("room %v, event %v", r, e)
 		}
@@ -140,7 +140,7 @@ func TestAPageHasRooms(t *testing.T) {
 		t.Fatal(err)
 	}
 	see("a stop", func(rooms []*letterativ1.Room, all []*letterativ1.Event) bool {
-		return len(all) == 1 && all[0].GetStopped() && rooms[0].GetStopped() && rooms[0].GetNextAt() == nil
+		return len(all) == 1 && all[0].GetStopped() && rooms[0].GetNextAt() == nil
 	})
 	// What agents do there: one names the user, one tells itself something.
 	if _, err := c.pool.Exec(ctx, `INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)

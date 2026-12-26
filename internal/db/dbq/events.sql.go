@@ -199,6 +199,18 @@ func (q *Queries) HasEvent(ctx context.Context, requestID string) (bool, error) 
 	return exists, err
 }
 
+const hasWake = `-- name: HasWake :one
+SELECT EXISTS (SELECT FROM wakes WHERE member_id = $1)
+`
+
+// Whether a member still has something to do: whoever stops it takes that away.
+func (q *Queries) HasWake(ctx context.Context, memberID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasWake, memberID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hurryWakes = `-- name: HurryWakes :execrows
 UPDATE wakes w SET due_at = $1, since = $1
 FROM members m
@@ -346,7 +358,7 @@ CROSS JOIN LATERAL (
     SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im', 'rebuilt', 'named', 'changed', 'access') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
-    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind <> 'named' ORDER BY e.id DESC LIMIT 1
+    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped') ORDER BY e.id DESC LIMIT 1
 ) heard
 WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)
@@ -361,7 +373,7 @@ type ListQuietRow struct {
 
 // The agents that rest and have not taken a nap since the user last said
 // something in their main conversation, with that and the time of the last
-// thing either of them said.
+// thing either of them said. That the user stopped one is nothing they said.
 func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 	rows, err := q.db.Query(ctx, listQuiet)
 	if err != nil {
@@ -565,25 +577,16 @@ func (q *Queries) ShelveDeliveries(ctx context.Context, arg ShelveDeliveriesPara
 	return result.RowsAffected(), nil
 }
 
-const wakeForHeld = `-- name: WakeForHeld :exec
-INSERT INTO wakes (member_id, due_at, since)
-SELECT DISTINCT d.member_id, $1::timestamptz, $2::timestamptz
-FROM deliveries d
-JOIN events e ON e.id = d.event_id
-JOIN members m ON m.id = d.member_id
-WHERE m.conversation_id = $3 AND m.left_at IS NULL AND e.kind IN ('command', 'reminder') AND d.state = 'pending' AND d.wakes
-ON CONFLICT DO NOTHING
+const shelveDeliveriesIn = `-- name: ShelveDeliveriesIn :execrows
+UPDATE deliveries d SET wakes = false FROM members m
+WHERE m.id = d.member_id AND m.conversation_id = $1 AND d.state = 'pending' AND d.wakes
 `
 
-type WakeForHeldParams struct {
-	DueAt          time.Time
-	Now            time.Time
-	ConversationID uuid.UUID
-}
-
-// Whoever a command's end or a reminder has waited for in a conversation that
-// was stopped wakes now that it goes on, unless it does so for something else.
-func (q *Queries) WakeForHeld(ctx context.Context, arg WakeForHeldParams) error {
-	_, err := q.db.Exec(ctx, wakeForHeld, arg.DueAt, arg.Now, arg.ConversationID)
-	return err
+// The same for everybody in a conversation.
+func (q *Queries) ShelveDeliveriesIn(ctx context.Context, conversationID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, shelveDeliveriesIn, conversationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

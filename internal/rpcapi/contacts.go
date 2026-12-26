@@ -92,7 +92,7 @@ func (s *contactService) contact(c rooms.PrivateChat) (*letterativ1.Contact, err
 	}
 	out := &letterativ1.Contact{
 		Id: c.ID.String(), AgentId: c.Agent.String(), PersonId: c.Person.String(), Name: c.Name, Handle: c.Handle, Platform: c.PlatformName,
-		Open: c.Open, Stopped: c.Stopped, LastMessageAt: timestamppb.New(c.LastAt), Agent: self,
+		Open: c.Open, LastMessageAt: timestamppb.New(c.LastAt), Agent: self,
 		Unread: int32(c.Unread), //nolint:gosec // counted in 32 bits
 	}
 	for to, access := range accesses {

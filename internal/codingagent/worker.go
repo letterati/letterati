@@ -264,9 +264,9 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	w.detach()
 	w.loaded = ""
 	unwanted := func(r dbq.GetCodingAgentRow) bool {
-		return r.Stopped || r.Archived || r.Shut != "" || r.CodingAgent.Problem != nil
+		return r.Archived || r.Shut != "" || r.CodingAgent.Problem != nil
 	}
-	if w.row.Stopped || w.row.Archived || c.Problem != nil {
+	if w.row.Archived || c.Problem != nil {
 		return time.Time{}, errRests
 	}
 	inbox, err := dbq.New(w.Pool).CodingInbox(ctx, w.row.MemberID)
@@ -370,6 +370,11 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 			if now, err := q.GetCodingAgent(ctx, w.id); err != nil {
 				return err
 			} else if unwanted(now) {
+				return errMoved
+			}
+			if left, err := q.CodingInbox(ctx, w.row.MemberID); err != nil {
+				return err
+			} else if !slices.ContainsFunc(left, isFor) {
 				return errMoved
 			}
 			recorded = true
@@ -653,7 +658,7 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 		w.mem.Settings = s
 		ch.add(w.session.Settle(s), s)
 	}
-	if stopping || w.row.Stopped || w.row.Archived {
+	if stopping || w.row.Archived {
 		return nil // what the user said waits until that is over
 	}
 	if w.misled() {
@@ -731,7 +736,7 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 // there is something to say. That process is gone then, and another goes on with the
 // session.
 func (w *worker) rouse(ctx context.Context, in uuid.UUID) error {
-	if w.row.Stopped || w.row.Archived || !w.Spaces.Asleep(in) {
+	if w.row.Archived || !w.Spaces.Asleep(in) {
 		return nil
 	}
 	inbox, err := dbq.New(w.Pool).CodingInbox(ctx, w.row.MemberID)

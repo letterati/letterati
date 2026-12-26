@@ -197,11 +197,9 @@ func (w *wake) offered(tool string) bool {
 // was asked to.
 func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (string, bool, error)) error {
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
-		if w.agent.Room {
-			// Nobody stops the room until this is written.
-			if err := dbq.New(tx).LockInstallation(w.ctx); err != nil {
-				return err
-			}
+		// Nobody stops the agent until this is written.
+		if err := dbq.New(tx).LockInstallation(w.ctx); err != nil {
+			return err
 		}
 		// Nor does the user part from the agent, whose timeline this holds.
 		if err := w.stands(tx); err != nil {

@@ -219,7 +219,7 @@ const (
 	lastRetry  = 30 * time.Minute
 )
 
-// haltAwake ends the wakes of those whose room was stopped, who are there no more,
+// haltAwake ends the wakes of those whom the user has stopped, who are there no more,
 // or whom the user has paused or said goodbye to. Whatever a model still writes for
 // them would have no effect.
 func (r *Runner) haltAwake(ctx context.Context) error {

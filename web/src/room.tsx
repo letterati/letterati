@@ -5,7 +5,7 @@ import { CircleStop, MessageCircle } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import type { Room } from "@rpc/letterati/v1/rooms_pb"
+import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
 
 import { Composer } from "@/composer"
 import { Conversation, Replaced, Trouble } from "@/conversation"
@@ -21,7 +21,7 @@ import { Button } from "@/ui/button"
 
 /** The agents of a room: who they are, and what there is to say of them. */
 export function useMembers(room: Room, agents: Agent[], archived: boolean) {
-  const { members, nextAt, stopped, codingAgent } = room
+  const { members, nextAt, codingAgent } = room
   const next = nextAt && timestampMs(nextAt)
   // Those who left are still named over what they said.
   const who = (of: string): Person => agents.find((a) => a.id === of) ?? { id: of, name: "" }
@@ -41,7 +41,6 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
   const away = agents.filter((a) => a.dormantSince && members.some((p) => p.agentId === a.id))
   let status: ReactNode = null
   if (archived) status = m.room_is_archived()
-  else if (stopped) status = m.room_is_stopped()
   else if (!codingAgent && away.length > 0 && away.length === members.length)
     status = away.some((a) => a.goodbyeAt) ? m.room_all_parted() : m.room_all_paused()
   // One that is stuck tries again by itself, which is told elsewhere.
@@ -56,6 +55,17 @@ export function useMembers(room: Room, agents: Agent[], archived: boolean) {
     )
   return { who, present, working, next, stuck, replaced, status }
 }
+
+/** What an agent does just now. */
+export const doingOf = (
+  { name }: Person,
+  { workingIn, searching }: Pick<RoomMember, "workingIn" | "searching">,
+) =>
+  workingIn
+    ? m.chat_working_in({ name, space: workingIn })
+    : searching
+      ? m.chat_searching({ name })
+      : m.chat_writing({ name })
 
 /** The conversation with several agents, of whom one speaks at a time. */
 export function RoomTalk({

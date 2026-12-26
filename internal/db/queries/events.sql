@@ -53,6 +53,11 @@ UPDATE deliveries SET state = 'seen' WHERE member_id = @member_id AND event_id =
 UPDATE deliveries SET wakes = false
 WHERE member_id = @member_id AND state = 'pending' AND wakes AND (sqlc.narg(event_ids)::bigint[] IS NULL OR event_id = ANY(sqlc.narg(event_ids)::bigint[]));
 
+-- name: ShelveDeliveriesIn :execrows
+-- The same for everybody in a conversation.
+UPDATE deliveries d SET wakes = false FROM members m
+WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND d.state = 'pending' AND d.wakes;
+
 -- name: LeaveUnheard :exec
 -- What an agent has not seen by the time that it parts from the user is not handed
 -- to it any more, but for what became of itself, its Spaces, its messaging
@@ -82,16 +87,9 @@ SET since = CASE WHEN wakes.due_at <= @now OR wakes.since + make_interval(secs =
 INSERT INTO wakes (member_id, due_at, since) VALUES (@member_id, @due_at, @now)
 ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(wakes.due_at, excluded.due_at);
 
--- name: WakeForHeld :exec
--- Whoever a command's end or a reminder has waited for in a conversation that
--- was stopped wakes now that it goes on, unless it does so for something else.
-INSERT INTO wakes (member_id, due_at, since)
-SELECT DISTINCT d.member_id, @due_at::timestamptz, @now::timestamptz
-FROM deliveries d
-JOIN events e ON e.id = d.event_id
-JOIN members m ON m.id = d.member_id
-WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL AND e.kind IN ('command', 'reminder') AND d.state = 'pending' AND d.wakes
-ON CONFLICT DO NOTHING;
+-- name: HasWake :one
+-- Whether a member still has something to do: whoever stops it takes that away.
+SELECT EXISTS (SELECT FROM wakes WHERE member_id = @member_id);
 
 -- name: ListWakes :many
 -- Every wake begins here, whatever it is for. So this is the one place where
@@ -139,7 +137,7 @@ DELETE FROM wakes WHERE member_id = @member_id;
 -- name: ListQuiet :many
 -- The agents that rest and have not taken a nap since the user last said
 -- something in their main conversation, with that and the time of the last
--- thing either of them said.
+-- thing either of them said. That the user stopped one is nothing they said.
 SELECT m.id AS member_id, heard.id AS heard_id, last.occurred_at AS since
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
@@ -147,7 +145,7 @@ CROSS JOIN LATERAL (
     SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'im', 'rebuilt', 'named', 'changed', 'access') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
-    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind <> 'named' ORDER BY e.id DESC LIMIT 1
+    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped') ORDER BY e.id DESC LIMIT 1
 ) heard
 WHERE a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM wakes w WHERE w.member_id = m.id)

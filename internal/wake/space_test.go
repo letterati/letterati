@@ -200,12 +200,12 @@ func TestACommandInARoom(t *testing.T) {
 		}
 	}
 
-	// Stopped, the room is quiet until Kim speaks. What Ada waited for is
-	// stopped too, and what is in the background goes on.
+	// What Ada waited for is stopped with the room. What is in the background goes
+	// on, and she wakes for its end.
 	first, second := command(waitsFor("slow"), 0), command("touch waits-runs; exec sleep 600", 100)
 	second.ID = "second"
 	w.mind("Ada", "room: Once more.", first, second)
-	w.mind("Ada", "room: command", sayTo("Done after all."))
+	w.mind("Ada", "room: in the background of the Space “Test”]", sayTo("It is done after all."))
 	w.tells(room, "Once more.", "Ada")
 	w.has("waits-runs")
 	if err := w.rooms.Stop(t.Context(), room); err != nil {
@@ -217,7 +217,8 @@ func TestACommandInARoom(t *testing.T) {
 	w.touch("slow")
 	w.until("its end is told", func() bool { return w.count("SELECT count(*) FROM events WHERE kind = 'command'") == 2 })
 	w.passed()
-	if got := w.talk(room); !strings.HasSuffix(got, "Kim: Once more.|Kim stopped") {
+	// In that wake she hears of the other one, too, and may say something again.
+	if got := w.talk(room); !strings.Contains(got, "Kim: Once more.|Kim stopped|Ada: It is done after all.") {
 		t.Errorf("they said %s", got)
 	}
 	w.mind("Ada", "room: Go on.", sayTo("Here I am."))
@@ -352,7 +353,7 @@ func TestACoreStopsWhileACallWaits(t *testing.T) {
 		return strings.HasSuffix(w.talk(home), "Kim: Build it.|Ada: It is built.")
 	})
 	w.ended()
-	if got := all(latest(w.asked("Ada"))); strings.Count(got, "Nobody knows whether it runs: Letterati stopped in between, or you were paused, or you two said goodbye. Its id is ") != 1 || strings.Count(got, "Ended with exit code 0") != 1 {
+	if got := all(latest(w.asked("Ada"))); strings.Count(got, "Nobody knows whether it runs: Letterati stopped in between, or Kim stopped or paused you, or you two said goodbye. Its id is ") != 1 || strings.Count(got, "Ended with exit code 0") != 1 {
 		t.Errorf("she sees %s", got)
 	}
 }

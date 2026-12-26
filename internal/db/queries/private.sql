@@ -28,7 +28,7 @@ UPDATE private_chats SET platform_name = @platform_name, peer_id = @peer_id, han
 -- any agent: those where something was said last come first. next_at is as in
 -- ListRooms, and so is unread, but that what the agent was not told counts for
 -- nothing: it was refused. noted says that the agent keeps something about the external person.
-SELECT sqlc.embed(c), v.topic, v.stopped_at, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
+SELECT sqlc.embed(c), v.topic, a.private_open, COALESCE(last.occurred_at, c.last_heard_at)::timestamptz AS last_at,
     (SELECT count(*) FROM events e JOIN members b ON b.id = e.author_id JOIN persons p ON p.id = b.person_id
      WHERE e.conversation_id = c.conversation_id AND e.id > COALESCE(u.read_event_id, 0) AND e.kind = 'message' AND p.kind <> 'user'
        AND (p.kind <> 'external' OR EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id)))::integer AS unread,

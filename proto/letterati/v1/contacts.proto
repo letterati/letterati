@@ -56,7 +56,8 @@ message Contact {
   // As in Room. What the agent was not told is not among the unread.
   google.protobuf.Timestamp last_message_at = 9;
   int32 unread = 10;
-  bool stopped = 11;
+  reserved 11;
+  reserved "stopped";
   google.protobuf.Timestamp next_at = 12;
   // The agent there.
   RoomMember agent = 13;
