@@ -1,5 +1,6 @@
 {{define "help"}}Usage: letterati [--agent <handle or name>] <subcommand> [arguments]
 
+  letterati draw "..."    has a model draw a picture, and saves it in this Space
   letterati event "..."   tells you something, and wakes you for it: for programs that you write
                           to watch for something. Without words it reads them from its input
   letterati forward ...   makes a link by which the user can open a port, a file or a directory of this
@@ -12,6 +13,27 @@
 Exit status: 0 done; 1 not done; 2 nobody knows whether it was done.
 
 {{template "help_agent" .}}{{end}}
+
+{{define "help_draw"}}Usage: letterati draw "description" [--ref <picture>]... [--aspect 3:4] [--out <path>] [--model <model>]
+       some-program | letterati draw
+
+Has a model draw a picture, and saves it in this Space. The description has {{.MaxDrawPrompt}} KiB at most; one that begins with - comes after --.
+
+--ref     A picture in this Space to go by, of at most 20 MB. It can be given up to {{.MaxReferences}} times.
+--aspect  How wide it is to how high, such as 3:4 or 16:9. Without it the model decides.
+--out     The file to save it in, or a directory. Without it that is this directory, and the name is draw-<date>-<time>. No file is overwritten.
+--model   Which of the models that the user chose for drawing. Without it, the first.
+--agent   as for every subcommand, see letterati help
+
+It prints where the picture is, which model drew it and what that cost, and can take a few minutes. When nothing comes of it, it prints why, and which other models you can name with --model. None of them is asked by itself, since each picture costs money. While Letterati cannot be reached nothing is drawn, now or later.
+
+Exit status: 0 it is drawn and saved; 1 it is not, and the output says whether it was paid for; 2 nobody knows, and to draw it again may cost money again.{{end}}
+{{define "draw_unread"}}Not drawn: the input cannot be read. {{.Detail}}{{end}}
+{{define "draw_long"}}Not drawn: a description has {{.MaxDrawPrompt}} KiB at most.{{end}}
+{{define "draw_empty"}}Not drawn: there is no description. See: letterati draw help{{end}}
+{{define "draw_references"}}Not drawn: --ref can be given {{.MaxReferences}} times at most.{{end}}
+{{define "draw_aspect"}}Not drawn: {{printf "%q" .Detail}} is no aspect. It is written like 3:4, of numbers up to 99.{{end}}
+{{define "draw_nowhere"}}Not drawn: the picture could not be saved there. {{.Detail}}{{end}}
 
 {{define "help_event"}}Usage: letterati event [--agent <handle or name>] "what you want to know"
        some-program | letterati event

@@ -65,6 +65,9 @@ type Options struct {
 	Searchers func(ctx context.Context, agent uuid.UUID) (list []llm.Target, chosen bool, err error)
 	// Voices say aloud what the agents want said so; nil when nobody can.
 	Voices *voices.Service
+	// Painters returns those that draw for it, with a command in its Spaces. It is only told
+	// that it can.
+	Painters func(ctx context.Context, agent uuid.UUID) ([]llm.Target, error)
 	// Spaces is what the agents work with in their Spaces; nil when there are
 	// none.
 	Spaces *spacetools.Tools

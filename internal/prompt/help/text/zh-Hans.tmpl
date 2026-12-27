@@ -1,5 +1,6 @@
 {{define "help"}}用法：letterati [--agent <代号或名字>] <子命令> [参数]
 
+  letterati draw "……"    让模型画一张图，存进这台 Space
   letterati event "……"   告诉你一件事，并为此唤醒你：给你写的程序用，有变化时找你。不写内容就从标准输入读
   letterati forward ……   把这台 Space 的端口、文件或目录变成链接，让用户打开；链接由你自己发
   letterati self ……      换你的头像
@@ -9,6 +10,27 @@
 退出码：0 做成了；1 没有做；2 不知道做成没有。
 
 {{template "help_agent" .}}{{end}}
+
+{{define "help_draw"}}用法：letterati draw "描述" [--ref <图片>]... [--aspect 3:4] [--out <路径>] [--model <模型>]
+      某个程序 | letterati draw
+
+让模型画一张图，存进这台 Space。描述最长 {{.MaxDrawPrompt}} KiB，以 - 开头的写在 -- 后面。
+
+--ref     参考图，这台 Space 里的图片，最大 20 MB。可以写好几次，最多 {{.MaxReferences}} 张。
+--aspect  宽和高的比例，比如 3:4、16:9。不写由模型决定。
+--out     存到哪个文件或目录。不写就存在当前目录，名字是 draw-<日期>-<时间>。不会覆盖已有的文件。
+--model   用户选用的画图模型里的哪一个。不写就用第一个。
+--agent   每个子命令都能用，见 letterati help
+
+画好了会输出图片的位置、用的模型和花费，可能要几分钟。没有画成时输出原因，和可以用 --model 换哪些模型。每张图都要花钱，所以不会自动换模型重画。连不上 Letterati 时不画，之后也不会补上。
+
+退出码：0 画好并存下来了；1 没有，输出里写明花没花钱；2 不知道画成没有，再画一次可能会多花一次钱。{{end}}
+{{define "draw_unread"}}没有画：读不了标准输入。{{.Detail}}{{end}}
+{{define "draw_long"}}没有画：描述最长 {{.MaxDrawPrompt}} KiB。{{end}}
+{{define "draw_empty"}}没有画：描述是空的。用法见 letterati draw help{{end}}
+{{define "draw_references"}}没有画：--ref 最多写 {{.MaxReferences}} 次。{{end}}
+{{define "draw_aspect"}}没有画：{{printf "%q" .Detail}} 不是比例。要写成 3:4 这样，两个数最大是 99。{{end}}
+{{define "draw_nowhere"}}没有画：图片存不到那里。{{.Detail}}{{end}}
 
 {{define "help_event"}}用法：letterati event [--agent <代号或名字>] "要告诉你的事"
       某个程序 | letterati event

@@ -118,6 +118,13 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 			return err
 		}
 	}
+	if r.Painters != nil && a.Outside == "" {
+		list, err := r.Painters(ctx, a.ID)
+		if err != nil {
+			return err
+		}
+		w.voice.Draws = len(list) > 0
+	}
 	if err := w.meet(); err != nil {
 		return err
 	}

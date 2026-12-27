@@ -234,10 +234,13 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Notices: troubles, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
 	commands.Handle("self", command.Self(command.Selves{Agents: people, Spaces: spaces, Files: attached, IM: messaging}))
 	commands.Handle("sticker", command.Sticker(command.Stickers{Pool: pool, Library: &stickers.Library{Clock: clk}, Files: attached, Spaces: spaces}))
+	commands.Handle("draw", command.Draw(command.Drawings{
+		Pool: pool, Clock: clk, Log: log, Files: attached, Spaces: spaces, Client: llm.NewClient(providers.Access, log), Models: providers.Painters, Dir: filepath.Dir(cfg.Secrets.KeyFile),
+	}))
 	scans := lark.NewScans(larks, messaging, log)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
-		Line: providers.Line, Outages: providers.Outages, Searchers: providers.Searchers, Voices: speak,
+		Line: providers.Line, Outages: providers.Outages, Searchers: providers.Searchers, Painters: providers.Painters, Voices: speak,
 		Spaces: tools, Skills: ways, Coding: coding, IM: messaging, Presence: pages, Notices: troubles, Files: attached, Sees: providers.Sees, Address: cfg.Server.PublicURL,
 	})
 	var awake sync.WaitGroup

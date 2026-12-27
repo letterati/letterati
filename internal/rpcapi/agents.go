@@ -38,6 +38,9 @@ func (o Options) agent(a agents.Agent, own map[string][]llm.Target, speak []voic
 	if list, is := own[models.Search]; is {
 		out.Search = modelList(list)
 	}
+	if list, is := own[models.Draw]; is {
+		out.Draw = modelList(list)
+	}
 	if list, is := own[models.Outside]; is {
 		out.Outside = modelList(list)
 	}

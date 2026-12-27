@@ -42,7 +42,7 @@ const maxModelPages = 50
 // one, and none costs anything. A provider that only makes speech has none, and is asked
 // for its voices.
 func Models(ctx context.Context, provider string, access Access) ([]Model, error) {
-	l := lister{provider: provider, access: access, client: &http.Client{Timeout: listTimeout}}
+	l := lister{provider: provider, access: access, client: &http.Client{Timeout: listTimeout}, wants: forText}
 	var models []Model
 	var err error
 	switch provider {
@@ -91,6 +91,9 @@ type lister struct {
 	provider string
 	access   Access
 	client   *http.Client
+	// wants says by the name of a model whether it is one that is looked for, where a
+	// provider lists all it has.
+	wants func(id string) bool
 }
 
 // get reads one page into out.
@@ -184,7 +187,7 @@ func (l lister) anthropic(ctx context.Context) ([]Model, error) {
 
 // notForText are the parts of OpenAI's and Gemini's names that mark a model
 // for something else.
-var notForText = []string{"audio", "embedding", "image", "instruct", "live", "moderation", "realtime", "search", "transcribe", "tts"}
+var notForText = []string{"audio", "embedding", "image", "instruct", "live", "moderation", "nano-banana", "realtime", "search", "transcribe", "tts"}
 
 func forText(id string) bool {
 	return !slices.ContainsFunc(notForText, func(part string) bool { return strings.Contains(id, part) })
@@ -210,7 +213,7 @@ func (l lister) openAI(ctx context.Context) ([]Model, error) {
 	for _, m := range list.Data {
 		// The list has everything OpenAI sells and says no more about it.
 		// Behind another address there may be models of any name.
-		if forText(m.ID) && (l.access.BaseURL != "" || strings.HasPrefix(m.ID, "gpt-")) {
+		if l.wants(m.ID) && (l.access.BaseURL != "" || strings.HasPrefix(m.ID, "gpt-")) {
 			takes := Efforts(l.provider)
 			if l.access.BaseURL == "" && (strings.HasPrefix(m.ID, "gpt-3") || strings.HasPrefix(m.ID, "gpt-4")) {
 				takes = nil // reasoning came with GPT-5
@@ -240,7 +243,7 @@ func (l lister) gemini(ctx context.Context) ([]Model, error) {
 		}
 		for _, m := range page.Models {
 			id := strings.TrimPrefix(m.Name, "models/")
-			if slices.Contains(m.Methods, "generateContent") && forText(id) {
+			if slices.Contains(m.Methods, "generateContent") && l.wants(id) {
 				var takes []string
 				if m.Thinks || l.access.BaseURL != "" { // another address may not say it
 					takes = Efforts(l.provider)
