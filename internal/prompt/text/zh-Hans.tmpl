@@ -663,7 +663,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "turn"}}[{{.When}}，{{.Line.By}}，没有留下最后的话]
 [{{template "turn_brief" .Line.Turn}}]{{end}}
 
-{{define "pass"}}[{{.When}}，{{if .Line.ToMain}}你从{{if .Line.Private}}和「{{.Line.Topic}}」的私聊{{else if .Line.Group}}群聊「{{.Line.Topic}}」{{else}}聊天室「{{.Line.Topic}}」{{end}}（{{.To}}{{template "linked" .}}）传给自己的话，不是{{template "user" .}}说的{{else}}你从{{if .Line.Other}}{{template "other" .Line}}（{{.To}}{{template "linked" .}}）{{else}}主对话{{end}}传给自己的话，别的 Agent 看不到{{end}}]
+{{define "pass"}}[{{.When}}，{{if .Line.ToMain}}你从{{if .Line.Private}}和「{{.Line.Topic}}」的私聊{{else if .Line.Group}}群聊「{{.Line.Topic}}」{{else}}聊天室「{{.Line.Topic}}」{{end}}（{{.To}}{{template "linked" .}}）传给自己的话，不是{{template "user" .}}说的{{if or .Line.Private .Line.Group}}。要{{template "user" .}}决定的，只有{{template "user" .}}能答：用 say 问{{template "user" .}}，然后结束。{{template "user" .}}答了才传回去，只传答复，没答的不提{{end}}{{else}}你从{{if .Line.Other}}{{template "other" .Line}}（{{.To}}{{template "linked" .}}）{{else}}主对话{{end}}传给自己的话，别的 Agent 看不到{{end}}]
 {{.Line.Text}}{{end}}
 
 {{define "other"}}{{if .OtherPrivate}}和「{{.Other}}」的私聊{{else if .OtherGroup}}群聊「{{.Other}}」{{else}}聊天室「{{.Other}}」{{end}}{{end}}
