@@ -67,10 +67,10 @@ type HeardInGroup struct {
 	Via            events.Via
 	Group          Group
 	By             Speaker
-	// Meant says that it names the agent or is a reply to it, and Topic is the group's topic
-	// that it was said in.
-	Meant bool
-	Topic *events.Topic
+	// Meant says that it names the agent or is a reply to it, ToAll that it names all who
+	// are in the group, and Topic is the group's topic that it was said in.
+	Meant, ToAll bool
+	Topic        *events.Topic
 	// Text is what was said, and Written what of that was written, which Text ends with: of
 	// a voice message each account may be given other words.
 	Text, Written string
@@ -97,9 +97,10 @@ func clip(text string) string {
 }
 
 // HearInGroup writes down what was said in a group, once, and brings it to every agent
-// that takes part there. Of those only the one that is named, or replied to, wakes for it
-// unless it has decided otherwise. Each account is given the same message by itself, so
-// that whom it names may only be known when it comes for the second time.
+// that takes part there. Of those only the one that is named, or replied to, wakes for it,
+// or every one when all are named, unless it has decided otherwise. Each account is given
+// the same message by itself, so that whom it names may only be known when it comes for the
+// second time.
 func HearInGroup(ctx context.Context, tx pgx.Tx, m HeardInGroup, now time.Time) error {
 	q := dbq.New(tx)
 	if err := q.LockInstallation(ctx); err != nil {
@@ -159,7 +160,14 @@ func HearInGroup(ctx context.Context, tx pgx.Tx, m HeardInGroup, now time.Time) 
 		return q.TrimGroup(ctx, dbq.TrimGroupParams{ConversationID: p.ID, Most: maxUnheard})
 	}
 	for _, member := range there {
-		if err := p.hears(ctx, tx, event, member, m.Meant && member == self, m.By.User, now); err != nil {
+		on := events.OnGroup
+		switch {
+		case m.Meant && member == self:
+			on = events.OnGroupMention
+		case m.ToAll:
+			on = events.OnGroupAll
+		}
+		if err := p.hears(ctx, tx, event, member, on, m.By.User, now); err != nil {
 			return err
 		}
 	}
@@ -228,16 +236,12 @@ func (p place) again(ctx context.Context, tx pgx.Tx, event int64, m HeardInGroup
 	if err != nil || n == 0 {
 		return err
 	}
-	return p.hears(ctx, tx, event, self, true, m.By.User, now)
+	return p.hears(ctx, tx, event, self, events.OnGroupMention, m.By.User, now)
 }
 
 // hears brings something that was said on the platform to an agent there. How often
 // anybody but the user can wake it is bounded.
-func (p place) hears(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, meant, byUser bool, now time.Time) error {
-	on := events.OnGroup
-	if meant {
-		on = events.OnGroupMention
-	}
+func (p place) hears(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, on string, byUser bool, now time.Time) error {
 	how, err := p.waking(ctx, tx, on)
 	if err != nil {
 		return err

@@ -169,7 +169,7 @@ On Telegram anybody can find a bot by its username. On Feishu and Lark only thos
 
 ## Groups
 
-You can bring an agent into a group on Telegram, Feishu or Lark: add its bot there. **It receives nothing and says nothing until you approve it.** If you added it yourself, a line in your conversation with the agent leads to the group. Groups that others added it to are under Contacts on the agent's page. Once you approve, it receives what is said from the next message on. It wakes when somebody mentions it with @ or replies to it, and reads the rest when it wakes next. Each agent in a group is approved separately. You can mute it there later, or block the group, which it then leaves.
+You can bring an agent into a group on Telegram, Feishu or Lark: add its bot there. **It receives nothing and says nothing until you approve it.** If you added it yourself, a line in your conversation with the agent leads to the group. Groups that others added it to are under Contacts on the agent's page. Once you approve, it receives what is said from the next message on. It wakes when somebody mentions it or everyone with @, or replies to it, and reads the rest when it wakes next. Each agent in a group is approved separately. You can mute it there later, or block the group, which it then leaves.
 
 The platform has to give the bot all that is said in groups:
 

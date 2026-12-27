@@ -81,6 +81,7 @@ const names: Record<WakeEvent, () => string> = {
   [WakeEvent.MESSAGE]: m.wake_on_message,
   [WakeEvent.OUTSIDE]: m.wake_on_outside,
   [WakeEvent.GROUP_MENTION]: m.wake_on_group_mention,
+  [WakeEvent.GROUP_ALL]: m.wake_on_group_all,
   [WakeEvent.GROUP]: m.wake_on_group,
   [WakeEvent.CODING_AGENT]: m.wake_on_coding,
   [WakeEvent.NUDGE]: m.wake_on_nudge,

@@ -115,6 +115,8 @@ enum WakeEvent {
   WAKE_EVENT_GROUP = 11;
   // Somebody puts an emoji on a message or takes it back.
   WAKE_EVENT_REACTION = 12;
+  // Somebody in a group names everybody there.
+  WAKE_EVENT_GROUP_ALL = 13;
 }
 
 enum WakePlace {

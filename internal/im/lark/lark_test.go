@@ -463,7 +463,7 @@ func TestContent(t *testing.T) {
 	kim, bo := larktest.Mention{Key: "@_user_1", ID: "ou_1", Name: "Kim"}, larktest.Mention{Key: "@_user_10", ID: "ou_10", Name: "Bo"}
 	for _, c := range []struct{ kind, content, want string }{
 		{"text", `{"text":"@_user_10 and @_user_1, hello"}`, "@Bo and @Kim, hello"},
-		{"text", `{"text":"@_all, @_user_1"}`, "@Everybody, @Kim"},
+		{"text", `{"text":"@_all, @_user_1"}`, "@all, @Kim"},
 		{"text", `{"text":"  "}`, "(other)"},
 		{"text", `broken`, "(other)"},
 		{"text", `{"text":"a","image_key":"x"}`, "a"},
@@ -486,11 +486,12 @@ func TestContent(t *testing.T) {
 		{"post", `{"content":[[{"tag":"text","text":"- one"}]],"content_v2":[[{"tag":"md","text":"- **one** <at user_id=\"ou_1\"></at>\n- two @_user_10"}]]}`, "- **one** @Kim\n- two @Bo"},
 		{"post", `{"content":[[{"tag":"text","text":"Look:"}],[{"tag":"img","image_key":"img_1"}],[{"tag":"text","text":"And:"},{"tag":"media","file_key":"file_1","image_key":"img_2"}]]}`, "Look:\nAnd:(image img_1)(file file_1)"},
 		{"post", `{"content":[[{"tag":"text","text":"Look:"}]],"content_v2":[[{"tag":"md","text":"Look:\n\n![img](img_1)\n\n- and ![](https://example.org/a.png)"}]]}`, "Look:\n\n- and ![](https://example.org/a.png)(image img_1)"},
+		{"post", `{"content":[[{"tag":"at","user_id":"@_all"},{"tag":"text","text":" come"}]]}`, "@all come"},
 		{"post", `{"content":[[{"tag":"img","image_key":"img_1"}]]}`, "(image img_1)"},
 		{"post", `{"content":[[{"tag":"img","image_key":"img_1"}],[{"tag":"something_new"}]]}`, "(other)"},
 		{"post", `{"content":[[]]}`, "(other)"},
 	} {
-		m := message{Type: c.kind, Content: c.content, Mentions: []mention{{Key: kim.Key, ID: kim.ID, Name: kim.Name}, {Key: bo.Key, ID: bo.ID, Name: bo.Name}, {Key: "@_all", Name: "Everybody"}}}
+		m := message{Type: c.kind, Content: c.content, Mentions: []mention{{Key: kim.Key, ID: kim.ID, Name: kim.Name}, {Key: bo.Key, ID: bo.ID, Name: bo.Name}}}
 		files := ""
 		in, ok := m.read(func(kind, key, name string) { files += "(" + strings.TrimSpace(kind+" "+key+" "+name) + ")" })
 		got := in.Text
