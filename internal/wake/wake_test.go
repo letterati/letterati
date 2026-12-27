@@ -730,6 +730,8 @@ func TestAConversationWithASmallModel(t *testing.T) {
 		t.Errorf("%+v", a.Problem)
 	}
 
+	w.retold(w.agent(), w.asked)
+
 	// One that takes as much as nobody said goes on without a summary.
 	before := summed
 	w.mu.Lock()

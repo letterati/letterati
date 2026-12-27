@@ -1,12 +1,16 @@
 import { locale } from "./look"
 
+const time = { hour: "numeric", minute: "2-digit" } as const
+
+/** The time alone, where the day is plain. */
+export const timeOf = (at: number) => new Date(at).toLocaleTimeString(locale.get(), time)
+
 /** The time alone today, and with its day before that. */
-export function when(at: number) {
+export function when(at: number, month: "long" | "short" = "long") {
   const then = new Date(at)
   const now = new Date()
-  const time = { hour: "numeric", minute: "2-digit" } as const
-  if (then.toDateString() === now.toDateString()) return then.toLocaleTimeString(locale.get(), time)
-  const day = { month: "long", day: "numeric", ...time } as const
+  if (then.toDateString() === now.toDateString()) return timeOf(at)
+  const day = { month, day: "numeric", ...time } as const
   return then.toLocaleString(
     locale.get(),
     then.getFullYear() === now.getFullYear() ? day : { year: "numeric", ...day },

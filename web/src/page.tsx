@@ -10,6 +10,7 @@ import { buttonVariants } from "@/ui/button"
 export function Page({
   title,
   back,
+  search,
   below,
   above,
   scroller,
@@ -17,6 +18,8 @@ export function Page({
 }: {
   title: ReactNode
   back: LinkProps["to"]
+  /** What was chosen on the page it leads back to. */
+  search?: Record<string, unknown>
   /** The side does not lead to this page, so it has a way back everywhere. */
   below?: boolean
   /** What stays where it is while the rest scrolls. */
@@ -29,6 +32,7 @@ export function Page({
       <header className="flex h-13 items-center gap-1 border-b px-6 max-md:px-1.5">
         <Link
           to={back}
+          search={search as LinkProps["search"]}
           aria-label={m.nav_back()}
           className={cn(
             buttonVariants({ variant: "ghost", size: "icon" }),

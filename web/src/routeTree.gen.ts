@@ -35,6 +35,8 @@ import { Route as AdminAgentsAgentIdStickersRouteImport } from './routes/admin.a
 import { Route as AdminAgentsAgentIdTimelineRouteImport } from './routes/admin.agents.$agentId.timeline'
 import { Route as AgentsAgentIdContactsIndexRouteImport } from './routes/agents.$agentId.contacts.index'
 import { Route as AgentsAgentIdContactsContactIdRouteImport } from './routes/agents.$agentId.contacts.$contactId'
+import { Route as AdminAgentsAgentIdContextsIndexRouteImport } from './routes/admin.agents.$agentId.contexts.index'
+import { Route as AdminAgentsAgentIdContextsContextIdRouteImport } from './routes/admin.agents.$agentId.contexts.$contextId'
 import { Route as AgentsAgentIdGroupsGroupIdIndexRouteImport } from './routes/agents.$agentId.groups.$groupId.index'
 import { Route as AgentsAgentIdGroupsGroupIdSettingsRouteImport } from './routes/agents.$agentId.groups.$groupId.settings'
 
@@ -175,6 +177,18 @@ const AgentsAgentIdContactsContactIdRoute =
     path: '/agents/$agentId/contacts/$contactId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AdminAgentsAgentIdContextsIndexRoute =
+  AdminAgentsAgentIdContextsIndexRouteImport.update({
+    id: '/agents/$agentId/contexts/',
+    path: '/agents/$agentId/contexts/',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminAgentsAgentIdContextsContextIdRoute =
+  AdminAgentsAgentIdContextsContextIdRouteImport.update({
+    id: '/agents/$agentId/contexts/$contextId',
+    path: '/agents/$agentId/contexts/$contextId',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AgentsAgentIdGroupsGroupIdIndexRoute =
   AgentsAgentIdGroupsGroupIdIndexRouteImport.update({
     id: '/agents/$agentId/groups/$groupId/',
@@ -215,7 +229,9 @@ export interface FileRoutesByFullPath {
   '/agents/$agentId/contacts/$contactId': typeof AgentsAgentIdContactsContactIdRoute
   '/admin/agents/$agentId/': typeof AdminAgentsAgentIdIndexRoute
   '/agents/$agentId/contacts/': typeof AgentsAgentIdContactsIndexRoute
+  '/admin/agents/$agentId/contexts/$contextId': typeof AdminAgentsAgentIdContextsContextIdRoute
   '/agents/$agentId/groups/$groupId/settings': typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  '/admin/agents/$agentId/contexts/': typeof AdminAgentsAgentIdContextsIndexRoute
   '/agents/$agentId/groups/$groupId/': typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -244,7 +260,9 @@ export interface FileRoutesByTo {
   '/agents/$agentId/contacts/$contactId': typeof AgentsAgentIdContactsContactIdRoute
   '/admin/agents/$agentId': typeof AdminAgentsAgentIdIndexRoute
   '/agents/$agentId/contacts': typeof AgentsAgentIdContactsIndexRoute
+  '/admin/agents/$agentId/contexts/$contextId': typeof AdminAgentsAgentIdContextsContextIdRoute
   '/agents/$agentId/groups/$groupId/settings': typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  '/admin/agents/$agentId/contexts': typeof AdminAgentsAgentIdContextsIndexRoute
   '/agents/$agentId/groups/$groupId': typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 export interface FileRoutesById {
@@ -275,7 +293,9 @@ export interface FileRoutesById {
   '/agents/$agentId/contacts/$contactId': typeof AgentsAgentIdContactsContactIdRoute
   '/admin/agents/$agentId/': typeof AdminAgentsAgentIdIndexRoute
   '/agents/$agentId/contacts/': typeof AgentsAgentIdContactsIndexRoute
+  '/admin/agents/$agentId/contexts/$contextId': typeof AdminAgentsAgentIdContextsContextIdRoute
   '/agents/$agentId/groups/$groupId/settings': typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  '/admin/agents/$agentId/contexts/': typeof AdminAgentsAgentIdContextsIndexRoute
   '/agents/$agentId/groups/$groupId/': typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -307,7 +327,9 @@ export interface FileRouteTypes {
     | '/agents/$agentId/contacts/$contactId'
     | '/admin/agents/$agentId/'
     | '/agents/$agentId/contacts/'
+    | '/admin/agents/$agentId/contexts/$contextId'
     | '/agents/$agentId/groups/$groupId/settings'
+    | '/admin/agents/$agentId/contexts/'
     | '/agents/$agentId/groups/$groupId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -336,7 +358,9 @@ export interface FileRouteTypes {
     | '/agents/$agentId/contacts/$contactId'
     | '/admin/agents/$agentId'
     | '/agents/$agentId/contacts'
+    | '/admin/agents/$agentId/contexts/$contextId'
     | '/agents/$agentId/groups/$groupId/settings'
+    | '/admin/agents/$agentId/contexts'
     | '/agents/$agentId/groups/$groupId'
   id:
     | '__root__'
@@ -366,7 +390,9 @@ export interface FileRouteTypes {
     | '/agents/$agentId/contacts/$contactId'
     | '/admin/agents/$agentId/'
     | '/agents/$agentId/contacts/'
+    | '/admin/agents/$agentId/contexts/$contextId'
     | '/agents/$agentId/groups/$groupId/settings'
+    | '/admin/agents/$agentId/contexts/'
     | '/agents/$agentId/groups/$groupId/'
   fileRoutesById: FileRoutesById
 }
@@ -571,6 +597,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentsAgentIdContactsContactIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/agents/$agentId/contexts/': {
+      id: '/admin/agents/$agentId/contexts/'
+      path: '/agents/$agentId/contexts'
+      fullPath: '/admin/agents/$agentId/contexts/'
+      preLoaderRoute: typeof AdminAgentsAgentIdContextsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/agents/$agentId/contexts/$contextId': {
+      id: '/admin/agents/$agentId/contexts/$contextId'
+      path: '/agents/$agentId/contexts/$contextId'
+      fullPath: '/admin/agents/$agentId/contexts/$contextId'
+      preLoaderRoute: typeof AdminAgentsAgentIdContextsContextIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/agents/$agentId/groups/$groupId/': {
       id: '/agents/$agentId/groups/$groupId/'
       path: '/agents/$agentId/groups/$groupId'
@@ -603,6 +643,8 @@ interface AdminRouteChildren {
   AdminAgentsAgentIdStickersRoute: typeof AdminAgentsAgentIdStickersRoute
   AdminAgentsAgentIdTimelineRoute: typeof AdminAgentsAgentIdTimelineRoute
   AdminAgentsAgentIdIndexRoute: typeof AdminAgentsAgentIdIndexRoute
+  AdminAgentsAgentIdContextsContextIdRoute: typeof AdminAgentsAgentIdContextsContextIdRoute
+  AdminAgentsAgentIdContextsIndexRoute: typeof AdminAgentsAgentIdContextsIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
@@ -620,6 +662,9 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAgentsAgentIdStickersRoute: AdminAgentsAgentIdStickersRoute,
   AdminAgentsAgentIdTimelineRoute: AdminAgentsAgentIdTimelineRoute,
   AdminAgentsAgentIdIndexRoute: AdminAgentsAgentIdIndexRoute,
+  AdminAgentsAgentIdContextsContextIdRoute:
+    AdminAgentsAgentIdContextsContextIdRoute,
+  AdminAgentsAgentIdContextsIndexRoute: AdminAgentsAgentIdContextsIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
