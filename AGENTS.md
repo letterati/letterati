@@ -39,6 +39,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/space/daemon/thorvg` | Draws animated stickers, in a sandbox: ThorVG as WebAssembly, which `build/build.sh` there makes anew with Docker |
 | `internal/spacetools` | What an agent works with in its Spaces, the watch over its commands, and the log of what was done there |
 | `internal/speech` | Turns what the user says aloud into words, with the first of the models they chose that can, and keeps nothing of it |
+| `internal/stickers` | The library of stickers and custom emoji that each agent has, with every change to it, and what a file has to be to be a sticker |
 | `internal/testdocker` | A keeper on the real Docker for each test |
 | `internal/testpg` | A Postgres database of its own for each test |
 | `internal/tests3` | A bucket of its own on an object storage for each test |

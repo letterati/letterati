@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -156,7 +157,7 @@ func TestSendFiles(t *testing.T) {
 		{"sendPhoto", telegramtest.Refuse(404, "Not Found", 0), im.Answer{Outcome: im.NotNow}},
 	} {
 		s.Next(c.method, c.answer)
-		if a := send(upload("image/png", 6, 4)); a != c.want {
+		if a := send(upload("image/png", 6, 4)); !reflect.DeepEqual(a, c.want) {
 			t.Errorf("%+v, not %+v", a, c.want)
 		}
 	}
