@@ -31,6 +31,12 @@ func (s *Service) fetchExternal(ctx context.Context, log *slog.Logger, q *dbq.Qu
 	if err != nil {
 		return m, false, err
 	}
+	return s.fetchFor(ctx, log, m, open, chat)
+}
+
+// fetchFor takes in the files of somebody who is not told what becomes of them, for a
+// conversation. Those that do not get here are named, and all of them unless open.
+func (s *Service) fetchFor(ctx context.Context, log *slog.Logger, m taken, open bool, conversation uuid.UUID) (taken, bool, error) {
 	for _, f := range m.Files[:min(len(m.Files), events.MaxFiles)] {
 		if open {
 			id, instead, err := s.fetchOne(ctx, log, f)
@@ -49,7 +55,7 @@ func (s *Service) fetchExternal(ctx context.Context, log *slog.Logger, q *dbq.Qu
 		m.named = append(m.named, one)
 	}
 	if len(m.Files) == 1 && m.Files[0].Voice && len(m.files) == 1 {
-		return s.listen(ctx, m, chat)
+		return s.listen(ctx, m, conversation)
 	}
 	return m, true, nil
 }

@@ -133,6 +133,7 @@ func (s *Service) work(ctx context.Context, adapter Adapter, r dbq.ImAccount) {
 	besides.Go(func() { s.send(ctx, log, adapter, r, c) })
 	besides.Go(func() { s.follow(ctx, log, r, s.names(adapter, r, c)) })
 	besides.Go(func() { s.follow(ctx, log, r, s.avatars(adapter, r, c)) })
+	besides.Go(func() { s.attend(ctx, log, adapter, r, c) })
 	s.receive(ctx, log, adapter, r, c)
 	besides.Wait()
 }
@@ -205,8 +206,9 @@ type taken struct {
 	// named are the names of those that were not fetched, of somebody who is not the
 	// user.
 	named []events.NamedFile
-	// voice is what became of a voice message, as events.File has it.
-	voice string
+	// voice is what became of a voice message, as events.File has it, and written what
+	// was written below it: Text has what was said as well then.
+	voice, written string
 	// instead is what the user is told when they did not get here: then nothing of
 	// the message does.
 	instead string
@@ -286,9 +288,12 @@ func (s *Service) record(ctx context.Context, log *slog.Logger, r dbq.ImAccount,
 func keyOf(r dbq.ImAccount, id string) string { return "im:" + r.Platform + ":" + r.Account + ":" + id }
 
 // hear takes in one message. The user is heard in the main conversation, and others
-// in private chats of their own. Only the user is answered, and whoever opens a link
-// that was made here: anybody can write to a bot.
+// in private chats of their own, and all of them in groups. Only the user is answered, and
+// whoever opens a link that was made here: anybody can write to a bot.
 func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
+	if m.In != nil {
+		return s.hearInGroup(ctx, tx, q, r, m)
+	}
 	key, now := keyOf(r, m.ID), s.Clock.Now()
 	if m.Secret != "" {
 		l, err := q.GetIMPairingLink(ctx, dbq.GetIMPairingLinkParams{SecretHash: hashed(m.Secret), AccountID: r.ID})

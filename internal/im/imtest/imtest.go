@@ -32,11 +32,14 @@ type Platform struct {
 	Renames bool
 	// Pictures says the same of another avatar.
 	Pictures bool
+	// Hears says that bots are given all that is said in groups.
+	Hears bool
 
 	mu      sync.Mutex
 	bots    map[string]*bot
 	trouble error
 	answers []im.Answer
+	stays   []im.Answer // to those that leave a group
 	refuses string
 	dislike string
 	tried   int
@@ -51,6 +54,7 @@ type bot struct {
 	used  []string          // the credentials it received with
 	names []string          // those it was given
 	faces []string          // what was in the avatars it was given
+	left  []string          // the groups it has left
 }
 
 // Name is what it is called.
@@ -252,7 +256,7 @@ func (p *Platform) Write(account string, m ...im.Incoming) {
 	p.change(func() {
 		b := p.of(account)
 		for _, one := range m {
-			if one.ID == "" {
+			if one.ID == "" && one.Stands == nil && (one.In == nil || one.In.Was == "") {
 				one.ID = "m" + strconv.Itoa(len(b.came))
 			}
 			b.came = append(b.came, one)
@@ -327,10 +331,38 @@ func Two() (carrier, pigeon *Platform) {
 		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Takes: small, Repeat: time.Hour}}
 }
 
-// Leave is not done yet.
-func (p *Platform) Leave(context.Context, im.Connection, string) im.Answer {
-	return im.Answer{Outcome: im.NotNow}
+// Leave has a bot leave a group, unless it was told to answer otherwise.
+func (p *Platform) Leave(_ context.Context, c im.Connection, group string) im.Answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.stays) > 0 {
+		var a im.Answer
+		a, p.stays = p.stays[0], p.stays[1:]
+		return a
+	}
+	b := p.of(c.Account)
+	b.left = append(b.left, group)
+	return im.Answer{Outcome: im.Sent}
 }
 
-// HearsGroups is not asked yet.
-func (p *Platform) HearsGroups(context.Context, im.Connection) (bool, error) { return false, nil }
+// Stay is what it says to the next bots that leave a group.
+func (p *Platform) Stay(a ...im.Answer) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stays = append(p.stays, a...)
+}
+
+// Left are the groups a bot has left, in order.
+func (p *Platform) Left(account string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.of(account).left...)
+}
+
+// HearsGroups is what Hears says.
+func (p *Platform) HearsGroups(context.Context, im.Connection) (bool, error) { return p.Hears, nil }
+
+// Stands is that somebody has brought a bot into a group, or taken it out.
+func Stands(g im.Group, by im.Person, in bool, at time.Time) im.Incoming {
+	return im.Incoming{From: by, At: at, In: &g, Stands: &in}
+}

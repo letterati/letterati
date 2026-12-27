@@ -335,6 +335,9 @@ func (s *Service) disconnect(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r d
 	if err != nil {
 		return err
 	}
+	if err := rooms.AwayFrom(ctx, tx, r.AgentID, r.Platform, s.Clock.Now()); err != nil {
+		return err
+	}
 	if err := q.DeleteIMAccount(ctx, r.ID); err != nil {
 		return err
 	}

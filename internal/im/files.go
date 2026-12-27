@@ -44,10 +44,13 @@ func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, 
 	if err != nil || now.PeerID == nil {
 		return out, false, err
 	}
+	out.Incoming = m
+	if m.In != nil {
+		return s.fetchInGroup(ctx, log, q, now, out)
+	}
 	if heard, err := q.HeardOnIM(ctx, keyOf(r, m.ID)); err != nil || heard {
 		return out, false, err
 	}
-	out.Incoming = m
 	if *now.PeerID != m.From.ID {
 		return s.fetchExternal(ctx, log, q, r, out)
 	}
@@ -98,7 +101,7 @@ func (s *Service) listen(ctx context.Context, m taken, conversation uuid.UUID) (
 		return m, false, err
 	}
 	// Whatever is written below it on the platform comes after what was said.
-	m.voice, m.Text = became, strings.TrimSpace(words+"\n\n"+m.Text)
+	m.voice, m.written, m.Text = became, m.Text, strings.TrimSpace(words+"\n\n"+m.Text)
 	return m, true, nil
 }
 
@@ -172,7 +175,7 @@ var plain = map[string]string{
 // sendFile sends a message that is a file. When the core stops, or the account
 // gets another credential, one that is still on its way is broken off: it did not
 // arrive, and may take long.
-func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapter Adapter, c Connection, to, reply string, o dbq.ImOutgoing) Answer {
+func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapter Adapter, c Connection, m Outgoing, o dbq.ImOutgoing) Answer {
 	row, err := dbq.New(s.Pool).GetFile(ctx, *o.FileID)
 	if err != nil {
 		return Answer{Outcome: NotNow}
@@ -180,7 +183,7 @@ func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapte
 	ctx, t := s.transfer(ctx, stopping)
 	defer t.end()
 	gone := false
-	answer := adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, ReplyTo: reply, File: &Upload{File: events.FileOf(row), Open: func(ctx context.Context) (io.ReadCloser, error) {
+	m.File = &Upload{File: events.FileOf(row), Open: func(ctx context.Context) (io.ReadCloser, error) {
 		body, err := s.Files.Open(ctx, row.ID)
 		if err != nil {
 			gone = errors.Is(err, files.ErrNone)
@@ -191,7 +194,8 @@ func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapte
 			io.Reader
 			io.Closer
 		}{t.over(body), body}, nil
-	}}})
+	}}
+	answer := adapter.Send(ctx, c, m)
 	if gone && answer.Outcome == NotNow {
 		return Answer{Outcome: Refused, Reason: ReasonGone}
 	}
