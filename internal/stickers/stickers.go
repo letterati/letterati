@@ -330,6 +330,28 @@ func Same(ctx context.Context, db dbq.DBTX, agent uuid.UUID, f events.File) (Ite
 	return item(r.Sticker, r.File), nil
 }
 
+// Own are the names by which an agent has some of what is given, by events.File.Key.
+func Own(ctx context.Context, db dbq.DBTX, agent uuid.UUID, some []events.File) (map[string]string, error) {
+	var out map[string]string
+	for _, f := range some {
+		if _, known := out[f.Key()]; known {
+			continue
+		}
+		i, err := Same(ctx, db, agent, f)
+		if errors.Is(err, ErrNone) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[f.Key()] = i.Name
+	}
+	return out, nil
+}
+
 // Change is one change, with how the sticker was after it.
 type Change struct {
 	What, Name, Note string

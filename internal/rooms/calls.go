@@ -202,6 +202,9 @@ type Line struct {
 	Command events.Command
 	// Files are what was sent along with a message.
 	Files []events.File
+	// Emoji are the pictures of the custom emoji in the text, which has all of them by their
+	// ids, whoever wrote it.
+	Emoji []events.File
 	// Quote is the line of a file that a message is about.
 	Quote *events.Quote
 	// ReplyTo is the message it is a reply to, said by ReplyBy, who is empty when that is
@@ -251,6 +254,9 @@ type Saying struct {
 	Text string
 	// Files have been taken (events.Take).
 	Files []events.File
+	// Emoji are the pictures of the custom emoji in the text, which stand there by names.
+	// Whether the agent has them, and a sticker that is among Files, is asked before.
+	Emoji []events.File
 	// ReplyTo is the message that it is a reply to (Call.Replied). Only the first of
 	// several has one.
 	ReplyTo *events.Reply
@@ -279,7 +285,7 @@ func (c Call) sayAll(ctx context.Context, tx pgx.Tx, p place, all []Saying, to [
 		if i > 0 {
 			request += fmt.Sprintf(":%d", i)
 		}
-		w, err := c.say(ctx, tx, p, request, events.Message{Text: one.Text, To: to, Files: one.Files, ReplyTo: one.ReplyTo, Continues: i > 0})
+		w, err := c.say(ctx, tx, p, request, events.Message{Text: one.Text, To: to, Files: one.Files, Emoji: one.Emoji, ReplyTo: one.ReplyTo, Continues: i > 0})
 		if err == nil && tell {
 			err = p.tell(ctx, tx, w)
 		}
@@ -1186,9 +1192,9 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		l.Text, l.Files, l.Quote, l.Turn = Quote(m.Text), m.Files, m.Quote, m.Turn
+		l.Text, l.Files, l.Quote, l.Turn = Quote(events.EmojiByID(m.Text, m.Emoji)), m.Files, m.Quote, m.Turn
 		l.Whisper, l.Named, l.Unshown, l.ForwardedFrom = m.Whisper, m.Named, m.Unshown, m.ForwardedFrom
-		l.Number, l.ReplyTo = e.ID, m.ReplyTo
+		l.Number, l.ReplyTo, l.Emoji = e.ID, m.ReplyTo, m.Emoji
 		if m.ReplyTo != nil {
 			l.ReplyBy = called[m.ReplyTo.By]
 		}

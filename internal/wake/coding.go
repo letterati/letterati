@@ -254,7 +254,10 @@ func (w *wake) history(tx pgx.Tx, call rooms.Call, room, turn string, before int
 	if err != nil {
 		return "", false, err
 	}
-	text := w.voice.Room(res)
+	text, err := w.lines(tx, res)
+	if err != nil {
+		return "", false, err
+	}
 	if res.Refused || before > 0 || w.r.Coding == nil {
 		return text, !res.Refused, nil
 	}

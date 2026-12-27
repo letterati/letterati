@@ -81,6 +81,8 @@ type HeardInGroup struct {
 	Unshown       bool
 	ForwardedFrom *events.Origin
 	ReplyTo       *ReplyTo
+	Stickers      map[uuid.UUID]events.Sticker
+	Emoji         []events.File
 	// ID is what the account calls the message. Request is as in Heard, and the same for all
 	// accounts unless the group is Apart.
 	ID, Request string
@@ -255,19 +257,12 @@ func (p place) write(ctx context.Context, tx pgx.Tx, author uuid.UUID, m HeardIn
 	if err != nil {
 		return 0, err
 	}
-	payload := events.Message{Text: m.Text, Via: &m.Via, ReplyTo: reply, Named: m.Named, Unshown: m.Unshown, ForwardedFrom: m.ForwardedFrom}
+	payload := events.Message{Text: m.Text, Emoji: m.Emoji, Via: &m.Via, ReplyTo: reply, Named: m.Named, Unshown: m.Unshown, ForwardedFrom: m.ForwardedFrom}
 	if payload.Topic, err = p.topicNamed(ctx, tx, m.Topic); err != nil {
 		return 0, err
 	}
-	sent, ok, err := events.Take(ctx, tx, m.Files)
-	if err != nil {
+	if payload.Files, err = take(ctx, tx, m.Files, m.Stickers, m.Voice); err != nil {
 		return 0, err
-	}
-	if !ok {
-		return 0, ErrFiles
-	}
-	if payload.Files = sent; m.Voice != "" && len(sent) == 1 {
-		sent[0].Voice = m.Voice
 	}
 	n := events.New{RequestID: m.Request, Kind: events.KindMessage, Conversation: p.ID, Author: author, Payload: payload, At: now}
 	if now.Sub(m.At) > late {

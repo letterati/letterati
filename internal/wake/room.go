@@ -117,7 +117,7 @@ func (w *wake) catchUp(tx pgx.Tx, e events.Event) (string, error) {
 	if err != nil || len(res.Page.Lines) == 0 {
 		return "", err
 	}
-	return w.voice.Room(res), nil
+	return w.lines(tx, res)
 }
 
 // How much of what others said to each other an agent is shown at once, in

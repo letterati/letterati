@@ -137,9 +137,9 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 			if args.To != nil && json.Unmarshal(args.To, &to) != nil {
 				return no("bad_arguments")
 			}
-			return remembered(memory.Search{
+			return w.search(tx, memory.Search{
 				Agent: w.agent.ID, Only: w.agent.Member, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone,
-			}.Past(w.ctx, tx))
+			})
 		case toolReminder:
 			res, err := w.remind(tx, args.Action, int32(min(args.Number, math.MaxInt32)), //nolint:gosec // see there
 				reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until, Zone: args.Zone})
@@ -150,7 +150,12 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		case toolViewPicture:
 			return w.picture(w.r.Files.In(w.ctx, tx, w.agent.Conversation, w.agent.ID, args.Number))
 		case toolRoomHistory:
-			return told(call.History(w.ctx, tx, "", args.Before))
+			res, err := call.History(w.ctx, tx, "", args.Before)
+			if err != nil {
+				return "", false, err
+			}
+			text, err := w.lines(tx, res)
+			return text, !res.Refused, err
 		case toolPassOn:
 			if wordless {
 				return no("room_empty")

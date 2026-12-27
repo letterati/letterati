@@ -188,6 +188,9 @@ type Voice struct {
 	// Names are what everybody is called, by their id as a person and as a
 	// member of the conversation.
 	Names map[uuid.UUID]string
+	// Own are the names by which the agent's library has the stickers and custom emoji that
+	// something is about (stickers.Own).
+	Own map[string]string
 
 	// MaxFile is how big a file may be that is sent, in bytes.
 	MaxFile int64
@@ -231,6 +234,22 @@ func (v Voice) pictures(files []events.File) []llm.Picture {
 		}
 	}
 	return out
+}
+
+// Attached is a file as it is told of, with the name by which the agent's library has it
+// when it is a sticker that is there.
+type Attached struct {
+	events.File
+	Own string
+}
+
+// Attached tells of a file.
+func (v Voice) Attached(f events.File) Attached { return Attached{f, v.Own[f.Key()]} }
+
+// unstuck are files without the stickers. The picture of one is shown to an agent only when
+// it looks at that: it knows what it stands for, and people send many.
+func unstuck(files []events.File) []events.File {
+	return slices.DeleteFunc(slices.Clone(files), func(f events.File) bool { return f.Sticker != nil })
 }
 
 // Who is what somebody is called.
@@ -404,7 +423,15 @@ func (v Voice) Say(name string) string { return v.write(name, words{}) }
 func (v Voice) Memory(r memory.Result) string { return v.write(r.Say, words{Memory: r}) }
 
 // Room tells what became of a call about rooms, and of the room itself.
-func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r, Numbers: r.Events}) }
+func (v Voice) Room(r rooms.Result) string {
+	if len(v.Own) > 0 {
+		r.Page.Lines = slices.Clone(r.Page.Lines)
+		for i, l := range r.Page.Lines {
+			r.Page.Lines[i].Text = events.EmojiByName(l.Text, v.Own)
+		}
+	}
+	return v.write(r.Say, words{Room: r, Numbers: r.Events})
+}
 
 // NotThere tells the agent that it cannot reply to a message where what it says would go.
 func (v Voice) NotThere(r im.Route, number int64) string {
@@ -638,6 +665,13 @@ func (v Voice) shorten(text string) string {
 func (v Voice) whole(it timeline.Entry) (llm.Message, error) {
 	switch it.Kind {
 	case timeline.KindHeard:
+		var h timeline.Heard
+		if len(it.Body) > 0 {
+			if err := it.Decode(&h); err != nil {
+				return llm.Message{}, err
+			}
+		}
+		v.Own = h.Own
 		return v.heard(it.Event)
 	case timeline.KindStep:
 		var s timeline.Step
@@ -797,6 +831,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err != nil {
 			return llm.Message{}, err
 		}
+		line.Text = events.EmojiByName(line.Text, v.Own)
 		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
 		w.ReplyTo, w.ReplyBy = line.ReplyTo, line.ReplyBy
 		if e.Kind == events.KindPass {
@@ -813,7 +848,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge {
 			name = e.Kind
 		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(w.Files)}, nil
+		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(unstuck(w.Files))}, nil
 	}
 	switch e.Kind {
 	case events.KindLetter:
@@ -827,7 +862,8 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&m); err != nil {
 			return llm.Message{}, err
 		}
-		w.Text, w.Files, w.Quote, w.Via, w.Origin = m.Text, m.Files, m.Quote, m.Via, m.ForwardedFrom
+		w.Text, w.Files, w.Quote, w.Via, w.Origin = events.EmojiByName(m.Text, v.Own), m.Files, m.Quote, m.Via, m.ForwardedFrom
+		w.Line.Named = m.Named
 		if m.ReplyTo != nil {
 			w.ReplyTo, w.ReplyBy = m.ReplyTo, v.Names[m.ReplyTo.By]
 		}
@@ -843,7 +879,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	default:
 		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
 	}
-	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(w.Files)}, nil
+	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(unstuck(w.Files))}, nil
 }
 
 // Fixed estimates how long the part of a request is that comes before the entries.
@@ -945,7 +981,7 @@ func shown(it timeline.Entry) []events.File {
 	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindMessage:
 		var m events.Message
 		_ = it.Event.Decode(&m)
-		return m.Files
+		return unstuck(m.Files)
 	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindAvatar:
 		var a events.Avatar
 		_ = it.Event.Decode(&a)

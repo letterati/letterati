@@ -108,18 +108,20 @@ To {{.To}}
 
 {{define "platform"}}{{plain .}}{{end}}
 {{define "forwarded"}}{{with .Origin}}; forwarded, {{if eq .By "user"}}first sent by {{template "user" $}}{{else if eq .By "agent"}}first said by you{{else if .Name}}first sent {{if eq .Kind "group"}}in the group{{else if eq .Kind "channel"}}in the channel{{else if eq .Kind "bot"}}by the bot{{else}}by{{end}} “{{plain .Name}}”{{if .Handle}} (@{{plain .Handle}}){{end}}{{if .Signature}}, signed “{{plain .Signature}}”{{end}}{{else}}and nobody knows who sent it first{{end}}{{end}}{{end}}
-{{define "message"}}[{{with .Number}}#{{.}}, {{end}}{{.When}}, {{template "user" .}}{{with .Via}}, on {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Text}}
+{{define "message"}}[{{with .Number}}#{{.}}, {{end}}{{.When}}, {{template "user" .}}{{with .Via}}, on {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{range .Line.Named}}
+[{{template "named_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
-{{define "file"}}file {{.Number}}: {{plain .Name}}, {{template "file_kind" .}}{{with .Voice}}. {{template "voice" .}}{{end}}{{end}}
+{{define "file"}}{{if .Sticker}}{{template "sticker" .}}{{else}}file {{.Number}}: {{plain .Name}}, {{template "file_kind" .}}{{with .Voice}}. {{template "voice" .}}{{end}}{{end}}{{end}}
+{{define "sticker"}}{{if .Own}}sticker “{{.Own}}”, which is in your library{{else}}sticker{{with .Sticker.Name}}, called “{{plain .}}” by whoever sent it{{end}}{{end}}{{with .Sticker.Emoji}}, stands for {{plain .}}{{end}}{{if ne .Sticker.Format "static"}}, moves{{end}}, file {{.Number}}{{end}}
 {{define "voice"}}{{if eq . "heard"}}Voice message, transcribed; some words may be misheard{{else if eq . "silent"}}Voice message in which nothing could be heard{{else}}Voice message, not transcribed: {{if eq . "long"}}it is too long{{else if eq . "not_connected"}}no service for that is connected or chosen (Administration → Models and uses){{else if eq . "auth"}}the service refused the key{{else if eq . "limit"}}the credit with the service is used up{{else if or (eq . "late") (eq . "unavailable") (eq . "rate_limited")}}the service gave no answer in time{{else}}something went wrong{{end}}{{end}}{{end}}
 {{define "file_kind"}}{{if .Width}}picture, {{.Width}} × {{.Height}}{{else}}{{kind .Type}}{{end}}, {{size .Size}}{{end}}
 {{define "files"}}{{range .Files}}
-[{{template "file" .}}{{if .Width}}; {{if $.Shows .}}you see it with this message{{else}}you cannot see it{{end}}{{end}}]{{end}}{{end}}
+[{{template "file" ($.Attached .)}}{{if and .Width (not .Sticker)}}; {{if $.Shows .}}you see it with this message{{else}}you cannot see it{{end}}{{end}}]{{end}}{{end}}
 {{/* The message that another one is a reply to. What it says is on a line below, set in: it may be anybody's. */}}
 {{define "replied"}}{{with .ReplyTo}}
 [In reply to {{if .Event}}#{{.Event}}{{else}}a message{{end}}{{if .System}} from Letterati, not something you said{{else if $.ReplyBy}}{{if .Event}},{{end}} by {{$.ReplyBy}}{{end}}{{template "replied_rest" $}}{{end}}{{end}}
-{{define "replied_rest"}}{{with .ReplyTo}}{{if .Whisper}}, whispered{{end}}{{if .Files}}, with {{range $i, $f := .Files}}{{if $i}}, {{end}}“{{plain $f}}”{{end}}{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{if .Part}}; this part of it was picked out{{else if not (or .Event .Text .System)}}; it cannot be found{{end}}]{{if .Text}}
+{{define "replied_rest"}}{{with .ReplyTo}}{{if .Whisper}}, whispered{{end}}{{if .Files}}, with {{range $i, $f := .Files}}{{if $i}}, {{end}}“{{plain $f}}”{{end}}{{end}}{{with .Sticker}}, a sticker{{with .Emoji}} that stands for {{plain .}}{{end}}{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{if .Part}}; this part of it was picked out{{else if not (or .Event .Text .System .Sticker)}}; it cannot be found{{end}}]{{if .Text}}
 > {{.Text}}{{end}}{{end}}{{end}}
 {{define "numbers"}}{{if eq (len .Numbers) 1}}It is message #{{index .Numbers 0}}. {{else if .Numbers}}These are messages {{range $i, $n := .Numbers}}{{if $i}}, {{end}}#{{$n}}{{end}}. {{end}}{{end}}
 {{/* The line of a file that the user speaks of. What is in a file is nobody's word: it stands on the line below, set in. */}}
@@ -296,8 +298,8 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 
 {{define "view_picture"}}Look again at a picture that was sent in a conversation you are in, once it has gone out of your sight. You find its number with search_past or room_history.{{end}}
 {{define "view_picture_number"}}The number of the file.{{end}}
-{{define "picture_shown"}}{{range .Files}}This is {{template "file" .}}.{{end}}{{end}}
-{{define "picture_none"}}{{range .Files}}Not shown: {{template "file" .}} is no picture, or none that can be opened.{{end}}{{end}}
+{{define "picture_shown"}}{{range .Files}}This is {{template "file" ($.Attached .)}}.{{end}}{{end}}
+{{define "picture_none"}}{{range .Files}}Not shown: {{template "file" ($.Attached .)}} is no picture, or none that can be opened.{{end}}{{end}}
 {{define "file_unknown"}}Nothing done: there is no file {{range .Files}}{{.Number}}{{end}} in any conversation you are in now.{{end}}
 
 {{define "choose_color"}}Choose a colour for yourself. Your portrait and the light of your presence take it. You can change it later.{{end}}
@@ -383,7 +385,7 @@ The list has room for {{maxList}} characters and a document for {{maxDocument}}.
 {{- if .Cut}} Where … stands within a text, it was too long to show in full; narrow the time to that one to see more.{{end}}
 {{range .Entries}}
 {{if .Gap}}…
-{{end}}{{if .Hit}}» {{end}}{{with .Number}}#{{.}} {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}private chat with {{else if .Group}}group {{end}}“{{.Room}}”{{if .Private}},{{end}} {{end}}{{if .Passed}}you, to yourself {{if .ToMain}}in your main conversation{{else}}from another conversation{{end}}{{else if .Called}}“{{plain .Called}}” there{{else if .ByExternal}}they{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}you{{else}}a summary you wrote{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}: {{.Text}}{{end}}{{end}}{{end}}
+{{end}}{{if .Hit}}» {{end}}{{with .Number}}#{{.}} {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}private chat with {{else if .Group}}group {{end}}“{{.Room}}”{{if .Private}},{{end}} {{end}}{{if .Passed}}you, to yourself {{if .ToMain}}in your main conversation{{else}}from another conversation{{end}}{{else if .Called}}“{{plain .Called}}” there{{else if .ByExternal}}they{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}you{{else}}a summary you wrote{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "named" .Named}}: {{.Text}}{{end}}{{end}}{{end}}
 
 {{define "wake_rules"}}See and change what wakes you. What does not wake you reaches you all the same: you see it when you next wake. set makes a rule, in place of yours for the same event and place; nap sets how long your main conversation has to be quiet before you take a nap. Of several that match, the most particular counts: first by place (one conversation, one kind of place, everywhere), then by event. No rule changes these: what others say to each other does not wake you, and agents who talk without {{template "user" .}} wake later and later{{if .Outside}}; nor how often {{template "user" .}} lets each person wake you{{end}}{{if .Grouped}}, nor how often {{template "user" .}} lets the others in a group do so{{end}}.{{end}}
 {{define "wake_rules_action"}}What to do.{{end}}
@@ -726,7 +728,7 @@ Do not write anything that did not happen.{{end}}
 {{define "history"}}{{with .Room}}{{if .Room.Group}}From the group “{{.Room.Topic}}” on {{template "platform" .Room.Platform}}{{else if .Room.Platform}}From the private chat with “{{.Room.Topic}}” on {{template "platform" .Room.Platform}}{{else}}From the room “{{.Room.Topic}}”{{end}}, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} There is more before this: read on with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 {{define "history_cut"}}{{if .Page.Cut}} What ends in … was too long to show in full.{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
-{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{with .Number}}#{{.}} {{end}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}:{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
+{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{with .Number}}#{{.}} {{end}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}:{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
 {{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if or .ToMain .Out}}in{{else}}from{{end}} {{if .Other}}{{template "other" .}}{{else}}your main conversation{{end}}: {{.Text}}{{else if eq .Kind "command"}}(your command {{.Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else if eq .Kind "await"}}(your wait for the room “{{plain .Topic}}” was over: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}This was said in the room while you were not here, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} These are the latest; for what came before, use room_history with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
@@ -987,7 +989,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "save_file_path"}}The path to save it under, relative to {{template "begins" .}}; missing directories are made. null for its own name there.{{end}}
 {{define "save_file_replace"}}true overwrites a file that is there under that path. Otherwise null.{{end}}
 {{define "save_file_space"}}{{template "run_command_space" .}}{{end}}
-{{define "file_saved"}}{{range .Files}}Saved {{template "file" .}}{{end}}, in “{{.Space.Space}}” as {{.Space.File.Path}}.{{end}}
+{{define "file_saved"}}{{range .Files}}Saved {{template "file" ($.Attached .)}}{{end}}, in “{{.Space.Space}}” as {{.Space.File.Path}}.{{end}}
 {{define "file_there"}}Not saved: {{.Space.File.Path}} is there already. Give another path, or replace it with replace = true if it is of no more use.{{end}}
 {{define "file_storage"}}{{if .Space.File.Path}}{{.Space.File.Path}}: {{end}}Letterati’s own file storage cannot be reached just now. Try again in a while; {{template "user" .}} may have to see to it.{{end}}
 {{define "file_too_big"}}{{.Space.File.Path}} is too big: {{size .Space.File.Size}} is the most.{{end}}
@@ -1027,7 +1029,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 [{{template "coding_file" .}}]{{end}}{{end}}
 {{define "coding_replied"}}{{with .ReplyTo}}
 [In reply to {{if $.ReplyBy}}what {{$.ReplyBy}} said{{else}}a message{{end}}{{template "replied_rest" $}}{{end}}{{end}}
-{{define "coding_file"}}{{if .Put}}{{if .Path}}file sent with this, on this machine: {{.Path}}{{else}}file sent with this: {{plain .Name}}; it could not be put on this machine{{with .Reason}} ({{plain .}}){{end}}{{end}}{{else}}file sent then: {{plain .Name}}{{end}}, {{template "file_kind" .File}}{{end}}
+{{define "coding_file"}}{{if .Sticker}}a sticker{{with .Sticker.Emoji}} that stands for {{plain .}}{{end}}, sent in the chat; it is not on this machine{{else}}{{if .Put}}{{if .Path}}file sent with this, on this machine: {{.Path}}{{else}}file sent with this: {{plain .Name}}; it could not be put on this machine{{with .Reason}} ({{plain .}}){{end}}{{end}}{{else}}file sent then: {{plain .Name}}{{end}}, {{template "file_kind" .File}}{{end}}{{end}}
 {{define "coding_background"}}[{{if eq .Room.Say "came"}}You have just come into this room. This was said here last, in order of time, and room_history has what was said before that{{else}}You have worked in this room before, but your own record of it is gone. This was said here last, in order of time{{end}}; what is long is cut short and ends in …]
 {{range .Lines}}
 [{{if .By}}The user{{else}}You{{end}}]{{template "coding_replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}{{range .Sent}}
