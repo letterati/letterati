@@ -43,6 +43,7 @@ func (d *desk) credential() (coding uuid.UUID, shown string) {
 }
 
 func TestTheToolsOfARoom(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		d.open("tools\ncall room_say {\"text\":\"Half <way>.\"}\ncall room_history {}\ncall room_say {\"text\":\"Hm?\",\"to\":[\"Nobody\"]}\nsay Done.")
 		d.answered("Done.")
@@ -230,6 +231,7 @@ func (l *logs) Write(b []byte) (int, error) {
 // Neither the credential nor what is said is in a log or in the list of
 // processes, on either side.
 func TestNothingOfItIsLogged(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		l := &logs{Writer: t.Output()}
 		d.Log = l

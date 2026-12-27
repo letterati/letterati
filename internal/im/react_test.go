@@ -171,6 +171,7 @@ func TestAnAgentReacts(t *testing.T) {
 // In a group a reaction is one, however many accounts are told of it, and only from people
 // the agents there may hear.
 func TestReactionsInAGroup(t *testing.T) {
+	t.Parallel()
 	for _, one := range []struct {
 		name string
 		// apart says that each account has ids of its own, and silent that a reaction does not

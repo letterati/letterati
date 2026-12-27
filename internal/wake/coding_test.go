@@ -63,6 +63,7 @@ var turnID = regexp.MustCompile(`Turn ([0-9a-f]{8}), `)
 // From the wish at home to the result there: Ada hands over, wakes when it is
 // done, looks at what was done, is not content, hands over again and tells.
 func TestAnAgentGivesWorkToACodingAgent(t *testing.T) {
+	t.Parallel()
 	for vendor, name := range rooms.CodingNames {
 		t.Run(vendor, func(t *testing.T) {
 			w := newForge(t)
@@ -226,6 +227,7 @@ func invites(name string, in any) llm.ToolCall {
 // An agent brings one into the room it is in, and works with it at once. In its
 // own Space it asks nobody; in one it shares, the user.
 func TestAnAgentInvitesACodingAgent(t *testing.T) {
+	t.Parallel()
 	for _, own := range []bool{true, false} {
 		for vendor, name := range rooms.CodingNames {
 			t.Run(fmt.Sprintf("%s, own %t", vendor, own), func(t *testing.T) {
@@ -373,6 +375,7 @@ func TestAnAgentLooksAtACodingAgent(t *testing.T) {
 // agent at work for each other. The next one goes on: one room, each word said
 // and each command run once, and the agent woken once for each turn.
 func TestACoreIsKilledWhileTheyWorkTogether(t *testing.T) {
+	t.Parallel()
 	const kills = 64
 	for vendor, name := range rooms.CodingNames {
 		t.Run(vendor, func(t *testing.T) {

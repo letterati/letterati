@@ -52,6 +52,7 @@ func (d *desk) process() (id string) {
 }
 
 func TestAConversationWithAVendorsProgram(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		d.open("say I look.\nrun echo hi; exit 3\nedit a.txt x\nsay Done.")
 		d.answered("Done.")
@@ -123,6 +124,7 @@ func TestAConversationWithAVendorsProgram(t *testing.T) {
 // A nudge begins a turn with what was said to another, or comes into the one that
 // runs.
 func TestAVendorsProgramIsNudged(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		d.joined()
 		d.openWith("run sleep 3\nsay one")
@@ -147,6 +149,7 @@ func TestAVendorsProgramIsNudged(t *testing.T) {
 }
 
 func TestWhatAVendorsProgramAsks(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		answer := func(how driver.Verdict, reason string) {
 			t.Helper()
@@ -212,6 +215,7 @@ func TestWhatAVendorsProgramAsks(t *testing.T) {
 }
 
 func TestAVendorsProgramIsStoppedOrGone(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		d.open("run sleep 600")
 		d.works()
@@ -273,6 +277,7 @@ func TestAVendorsProgramIsStoppedOrGone(t *testing.T) {
 // ends, and the program is told, also when it has ended itself before anything else was
 // said. Where nothing may be done for the room, nothing is ended.
 func TestOneOfItsTasksIsEnded(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		if d.vendor == "pi" {
 			t.Skip("it has nothing in the background")
@@ -320,6 +325,7 @@ func TestOneOfItsTasksIsEnded(t *testing.T) {
 // What was before it was made shorter is told of no more, and what is known stays
 // known without a process.
 func TestHowLongItsConversationIs(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		d.open("context 120000\nsay Long.")
 		d.answered("Long.")
@@ -341,6 +347,7 @@ func TestHowLongItsConversationIs(t *testing.T) {
 }
 
 func TestAVendorsProgramFails(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		d.open("fail limit")
 		d.awaitTurns("failed(limit)")
