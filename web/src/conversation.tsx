@@ -40,7 +40,7 @@ import { portraitOf } from "@/lib/portrait"
 import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { attending } from "@/lib/presence"
-import type { Stuck } from "@/lib/stickers"
+import { untagged } from "@/lib/stickers"
 import { begins, By, pictured, setReply, sought, stickerOf } from "@/lib/reply"
 import { discard, older, react, send, useOutbox, useReactions, useTalk } from "@/lib/talk"
 import { firstUnread, hasUnread, isNews } from "@/lib/unread"
@@ -49,6 +49,7 @@ import { clockIn, when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { useNamed, Why } from "@/models"
 import { Nudge } from "@/nudge"
+import { type Doable, held, MessageMenu } from "@/message-menu"
 import { m } from "@/paraglide/messages"
 import { type Place, PlaceLink } from "@/place"
 import { Quoted } from "@/quoted"
@@ -434,26 +435,38 @@ function Said({
       />
     )
 
-  /** What is on a message, and what the user can do with it. Where others are than the
-   * user and agents, the user is not one of them, and only sees what they put on it. */
+  /** What the user can do with a message. Where others are than the user and agents, the
+   * user is not one of them, and only sees what they put on it. An exchange is one with an
+   * agent: neither the user nor a coding agent has any. */
+  function doable(line: Line): Doable {
+    const event = line.event!.id
+    const keeps = !line.own && !turnOf(line) && nameOf(line.by) !== undefined
+    return {
+      sides: reactions(event).sides,
+      react:
+        answer && !between && !group
+          ? (emoji, on, picture) => react(id, event, emoji, on, picture)
+          : undefined,
+      answer: answer && (() => answer(line)),
+      text: untagged(line.text ?? "", line.emoji),
+      kept: kept.has(event),
+      keep: keeps ? (on) => kept.set(event, on) : undefined,
+    }
+  }
+
+  /** What is on a message, and the buttons for what can be done with it. */
   function partsOf(line: Line) {
     const event = line.event!.id
-    const { sides, failed } = reactions(event)
-    const reacts =
-      answer && !between && !group
-        ? (emoji: string, on: boolean, picture?: Stuck) => react(id, event, emoji, on, picture)
-        : undefined
-    // An exchange is one with an agent. Neither the user nor a coding agent has any.
-    const keeps = !line.own && !turnOf(line) && nameOf(line.by) !== undefined
+    const { failed } = reactions(event)
+    const { sides, react: reacts, keep } = doable(line)
     const lost = kept.failed(event)
     return {
-      actions: (answer || keeps) && (
+      actions: (answer || keep) && (
         <>
+          {/* It may be there alone, and then stands beside the date. */}
+          {keep && <Keep kept={kept.has(event)} stays={line.last} set={keep} />}
           {answer && <Answer to={() => answer(line)} />}
           {reacts && <ReactButton conversationId={id} sides={sides} react={reacts} />}
-          {keeps && (
-            <Keep kept={kept.has(event)} stays={line.last} set={(on) => kept.set(event, on)} />
-          )}
         </>
       ),
       below: (sides.length > 0 || failed || lost) && (
@@ -532,9 +545,15 @@ function Said({
               <Article>{line.text}</Article>
               {parts?.below && <div className="lt-message-reactions">{parts.below}</div>}
             </div>
-            {/* The words have the whole width, so these always stand one over the other. */}
             {parts?.actions && (
-              <div className="lt-message-actions w-6 md:-ml-1">{parts.actions}</div>
+              <div
+                className={cn(
+                  "lt-message-actions lt-message-actions--apart",
+                  room ? "left-8" : "left-0",
+                )}
+              >
+                {parts.actions}
+              </div>
             )}
           </div>
         </article>
@@ -580,7 +599,12 @@ function Said({
         className="h-full overflow-x-hidden overflow-y-auto px-6 pt-7 pb-6 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pt-5"
       >
         {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- it only hears of what the buttons within do, with keys too */}
-        <div
+        <MessageMenu
+          conversationId={id}
+          of={(event) => {
+            const line = all.find((l) => String(l.event?.id) === event)
+            return line && doable(line)
+          }}
           ref={body}
           role="log"
           aria-label={name}
@@ -602,7 +626,7 @@ function Said({
               <p aria-hidden>{"\u00a0"}</p>
             </Message>
           )}
-        </div>
+        </MessageMenu>
       </div>
       {far && (
         <Button
@@ -803,7 +827,7 @@ function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
 }
 
 /** How it looks when one has just gone to it from a reply, or kept what it belongs to. */
-const marks = "transition-[background-color,box-shadow] duration-160"
+const marks = `transition-[background-color,box-shadow] duration-160 ${held}`
 /** It reaches 8px over what it marks on all sides, and moves nothing by that. Closer to each
  * other than this no two messages are. */
 const mark = "bg-accent shadow-[0_0_0_8px_var(--accent)]"
@@ -818,7 +842,7 @@ const Answer = ({ to }: { to(): void }) => (
     aria-label={m.reply()}
     // What was said is read out as it comes, and this is no part of it.
     aria-live="off"
-    className="relative text-muted-foreground [&_svg]:size-3.5! pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:-z-1"
+    className="text-muted-foreground [&_svg]:size-3.5!"
     onClick={to}
   >
     <Reply />
