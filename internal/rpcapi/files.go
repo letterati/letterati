@@ -119,8 +119,9 @@ var audible = map[string]string{
 // give sends a file, or a part of it. Whatever somebody sent, none of it runs
 // as a page of Letterati's: only pictures are shown, of the kinds that cannot
 // do anything, and everything else is there to be saved, without a word of what
-// it is. A page that plays a voice message, or a sticker that is a video, asks with ?play, and is
-// told what kind of sound or film it is; opened by itself, that too is only saved.
+// it is. A page that plays a voice message, or a sticker that is a video, asks with
+// ?play, and is told what kind of sound or film it is; opened by itself, that too is
+// only saved.
 func (s *fileServer) give(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
