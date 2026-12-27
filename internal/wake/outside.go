@@ -271,7 +271,7 @@ func (w *wake) sayInGroup(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 	if whisper {
 		return w.voice.Whispered(res.Events, present), true, nil
 	}
-	return w.voice.Sent(route, res.Events, nil), true, nil
+	return w.voice.SentToGroup(route, res), true, nil
 }
 
 // watch looks whether the user has the conversation open. Coming and going wakes nobody:
@@ -280,6 +280,14 @@ func (w *wake) watch() (err error) {
 	if w.outside() && w.r.IM != nil {
 		w.watched, err = w.r.IM.Watched(w.ctx, w.agent.Conversation)
 	}
+	return err
+}
+
+// tellWatched writes that down for the agent, where it stands until the context after this
+// one.
+func (w *wake) tellWatched(t *timeline.Writer) error {
+	w.heard = w.now.ID
+	_, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Watched(w.watched), Once: true})
 	return err
 }
 

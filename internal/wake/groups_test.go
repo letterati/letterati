@@ -67,7 +67,7 @@ func TestAGroup(t *testing.T) {
 		t.Errorf("asked %d times", n)
 	}
 	m.mind("Ada", "chat: What do you think?", call("edit_memory", map[string]any{"old_text": "", "new_text": "Mira waters."}), call("say", map[string]any{"text": []string{"Bea knows."}, "to": []string{"Bea"}}))
-	m.mind("Bea", "chat: Bea knows.", call("say", map[string]any{"text": []string{"Water them."}, "to": []string{"Ada"}}))
+	m.mind("Bea", "chat: → you]\nBea knows.", call("say", map[string]any{"text": []string{"Water them."}, "to": []string{"Ada"}}))
 	m.talks(im.Person{ID: "x", Name: "Kim", Handle: "not_kim"}, "I am Kim.")
 	m.talks(mira, "What do you think?", "Ada")
 	m.settled()

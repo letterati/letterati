@@ -271,8 +271,9 @@ func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
 	w.says("Ada", room, "Just so you know.")
 	w.want("nobody named", w.wakes(room), "")
 	w.want("the other gets it", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending'")), "1")
-	w.says("Ada", room, "What do you think?", "bea", "Kim", "@Bea")
+	res := w.says("Ada", room, "What do you think?", "bea", "Kim", "@Bea")
 	w.want("one named", w.wakes(room), "Bea 0s")
+	w.want("which the agent is told", strings.Join(res.Woken, ", "), "Bea")
 	w.want("once", fmt.Sprint(w.count("SELECT jsonb_array_length(payload->'to') FROM events ORDER BY id DESC LIMIT 1")), "2")
 
 	before := w.count("SELECT count(*) FROM events")
@@ -284,8 +285,46 @@ func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
 	}
 	w.want("said", fmt.Sprint(w.count("SELECT count(*) FROM events")), fmt.Sprint(before))
 	// In its main conversation it needs no names.
-	if res := w.says("Ada", w.main("Ada"), "Hello, Kim.", "Bea"); res.Refused {
+	if res := w.says("Ada", w.main("Ada"), "Hello, Kim.", "Bea"); res.Refused || len(res.Woken) != 0 {
 		t.Errorf("in the main conversation: %+v", res)
+	}
+	// It is not left to wait for one that sleeps.
+	w.rest()
+	w.must(w.people.Pause(t.Context(), w.ids["Bea"]))
+	if res := w.says("Ada", room, "And now?", "Bea"); len(res.Woken) != 0 {
+		t.Errorf("Bea is paused, and is told to wake: %v", res.Woken)
+	}
+}
+
+// Whoever was asked is held to name the one that did, or that never hears the answer. An
+// answer is no question, also when the one that asked has spoken since.
+func TestAnAnswerIsNoQuestion(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room := w.open("Hello.", "Ada", "Bea", "Cy")
+	waiting := func(name string) string {
+		return strings.Join(w.as(name, room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Waiting(ctx, tx) }).Names, ", ")
+	}
+	for _, one := range []struct{ who, says, to, ada, bea string }{
+		{"Ada", "How many?", "Bea", "", "Ada"},
+		{"Cy", "And how late?", "Bea", "", "Ada, Cy"},
+		{"Ada", "Bea will know.", "", "", "Ada, Cy"},
+		{"Bea", "Four.", "Ada", "", ""},
+		{"Bea", "Who cooks?", "Ada", "Bea", ""},
+		{"Ada", "Cy does.", "Bea", "", ""},
+		{"Bea", "What does he cook?", "Ada", "Bea", ""},
+		{"Ada", "Soup.", "", "", ""}, // she was reminded, and holds to it
+		{"Ada", "Do you like that?", "Bea", "", "Ada"},
+		{"Bea", "I do.", "", "", ""},
+		{"Bea", "Do you?", "Ada", "Bea", ""},
+	} {
+		if one.to == "" {
+			w.says(one.who, room, one.says)
+		} else {
+			w.says(one.who, room, one.says, one.to)
+		}
+		if ada, bea := waiting("Ada"), waiting("Bea"); ada != one.ada || bea != one.bea {
+			t.Errorf("after %q %q waits for Ada, and %q for Bea", one.says, ada, bea)
+		}
 	}
 }
 

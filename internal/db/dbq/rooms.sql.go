@@ -67,6 +67,45 @@ func (q *Queries) AgentlessRooms(ctx context.Context, agentID uuid.UUID) ([]Agen
 	return items, nil
 }
 
+const agentsSaid = `-- name: AgentsSaid :many
+SELECT m.id AS member, a.person_id, COALESCE(e.payload->'to', '[]')::jsonb AS named
+FROM events e
+JOIN members m ON m.id = e.author_id AND m.left_at IS NULL
+JOIN agents a ON a.person_id = m.person_id
+WHERE e.conversation_id = $1 AND e.kind = 'message' AND NOT e.payload ? 'whisper' AND NOT e.payload ? 'continues'
+ORDER BY e.id DESC
+LIMIT 300
+`
+
+type AgentsSaidRow struct {
+	Member   uuid.UUID
+	PersonID uuid.UUID
+	Named    []byte
+}
+
+// What the agents who are there said in a conversation aloud, the latest first, and whom
+// they named. What was said at once counts as one. A question with so much said after it
+// is no longer waited for.
+func (q *Queries) AgentsSaid(ctx context.Context, conversationID *uuid.UUID) ([]AgentsSaidRow, error) {
+	rows, err := q.db.Query(ctx, agentsSaid, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentsSaidRow
+	for rows.Next() {
+		var i AgentsSaidRow
+		if err := rows.Scan(&i.Member, &i.PersonID, &i.Named); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const allPlacesOf = `-- name: AllPlacesOf :many
 SELECT m.conversation_id, EXISTS (
     SELECT 1 FROM members o LEFT JOIN persons p ON p.id = o.person_id
@@ -905,41 +944,6 @@ func (q *Queries) Standing(ctx context.Context, ids []uuid.UUID) ([]StandingRow,
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const unanswered = `-- name: Unanswered :many
-SELECT DISTINCT a.person_id FROM events e
-JOIN members m ON m.id = e.author_id AND m.left_at IS NULL
-JOIN agents a ON a.person_id = m.person_id
-WHERE e.conversation_id = $1 AND e.kind = 'message' AND e.payload->'to' ? ($2::uuid)::text
-  AND e.id > COALESCE((SELECT max(l.id) FROM events l WHERE l.conversation_id = $1 AND l.author_id = $2 AND l.kind = 'message'), 0)
-`
-
-type UnansweredParams struct {
-	ConversationID *uuid.UUID
-	MemberID       uuid.UUID
-}
-
-// The agents in a room that have named a member since that last said something
-// there.
-func (q *Queries) Unanswered(ctx context.Context, arg UnansweredParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, unanswered, arg.ConversationID, arg.MemberID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var person_id uuid.UUID
-		if err := rows.Scan(&person_id); err != nil {
-			return nil, err
-		}
-		items = append(items, person_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
