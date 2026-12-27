@@ -76,6 +76,8 @@ message TimelineRoom {
   string topic = 2;
   // It is a private chat, and topic what the external person is called.
   bool private = 3;
+  // It is a group on a messaging platform, and topic what the group is called.
+  bool group = 4;
 }
 
 // Wake is what an agent did in one conversation from something that woke it until

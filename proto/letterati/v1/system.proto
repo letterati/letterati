@@ -113,7 +113,7 @@ message ReportPageRequest {
   bool focused = 6;
   // Whether the page may make the sound of a new message, and the browser lets it.
   bool message_sounds = 7;
-  // The private chat the page shows, wherever in it; empty when it shows none.
+  // The private chat or the group the page shows, wherever in it; empty when it shows none.
   string open_id = 8;
   // Whether the page is one of the administration. Whoever is there sees nothing of
   // what agents say, and counts as being at no page.

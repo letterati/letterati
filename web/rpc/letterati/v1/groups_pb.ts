@@ -558,7 +558,7 @@ export const GroupService: GenService<{
   /**
    * SetGroupAccess decides on an agent in a group, from the next message on. Blocking
    * has its account leave the group, and leave again whenever it is brought back.
-   * Undoing that does not bring it back.
+   * Undoing that, also with nothing decided any more, does not bring it back.
    *
    * @generated from rpc letterati.v1.GroupService.SetGroupAccess
    */

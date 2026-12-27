@@ -23,7 +23,7 @@ service GroupService {
   rpc GetGroup(GetGroupRequest) returns (GetGroupResponse);
   // SetGroupAccess decides on an agent in a group, from the next message on. Blocking
   // has its account leave the group, and leave again whenever it is brought back.
-  // Undoing that does not bring it back.
+  // Undoing that, also with nothing decided any more, does not bring it back.
   rpc SetGroupAccess(SetGroupAccessRequest) returns (SetGroupAccessResponse);
   // SetGroupRules fails with InvalidArgument for a number that cannot be one.
   rpc SetGroupRules(SetGroupRulesRequest) returns (SetGroupRulesResponse);

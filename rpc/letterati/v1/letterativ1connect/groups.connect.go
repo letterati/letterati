@@ -61,7 +61,7 @@ type GroupServiceClient interface {
 	GetGroup(context.Context, *connect.Request[v1.GetGroupRequest]) (*connect.Response[v1.GetGroupResponse], error)
 	// SetGroupAccess decides on an agent in a group, from the next message on. Blocking
 	// has its account leave the group, and leave again whenever it is brought back.
-	// Undoing that does not bring it back.
+	// Undoing that, also with nothing decided any more, does not bring it back.
 	SetGroupAccess(context.Context, *connect.Request[v1.SetGroupAccessRequest]) (*connect.Response[v1.SetGroupAccessResponse], error)
 	// SetGroupRules fails with InvalidArgument for a number that cannot be one.
 	SetGroupRules(context.Context, *connect.Request[v1.SetGroupRulesRequest]) (*connect.Response[v1.SetGroupRulesResponse], error)
@@ -185,7 +185,7 @@ type GroupServiceHandler interface {
 	GetGroup(context.Context, *connect.Request[v1.GetGroupRequest]) (*connect.Response[v1.GetGroupResponse], error)
 	// SetGroupAccess decides on an agent in a group, from the next message on. Blocking
 	// has its account leave the group, and leave again whenever it is brought back.
-	// Undoing that does not bring it back.
+	// Undoing that, also with nothing decided any more, does not bring it back.
 	SetGroupAccess(context.Context, *connect.Request[v1.SetGroupAccessRequest]) (*connect.Response[v1.SetGroupAccessResponse], error)
 	// SetGroupRules fails with InvalidArgument for a number that cannot be one.
 	SetGroupRules(context.Context, *connect.Request[v1.SetGroupRulesRequest]) (*connect.Response[v1.SetGroupRulesResponse], error)

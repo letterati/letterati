@@ -574,7 +574,9 @@ type TimelineRoom struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Topic string                 `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`
 	// It is a private chat, and topic what the external person is called.
-	Private       bool `protobuf:"varint,3,opt,name=private,proto3" json:"private,omitempty"`
+	Private bool `protobuf:"varint,3,opt,name=private,proto3" json:"private,omitempty"`
+	// It is a group on a messaging platform, and topic what the group is called.
+	Group         bool `protobuf:"varint,4,opt,name=group,proto3" json:"group,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -626,6 +628,13 @@ func (x *TimelineRoom) GetTopic() string {
 func (x *TimelineRoom) GetPrivate() bool {
 	if x != nil {
 		return x.Private
+	}
+	return false
+}
+
+func (x *TimelineRoom) GetGroup() bool {
+	if x != nil {
+		return x.Group
 	}
 	return false
 }
@@ -1651,11 +1660,12 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\x03R\x02id\"M\n" +
 	"\x18GetTimelineEntryResponse\x121\n" +
-	"\x05entry\x18\x01 \x01(\v2\x1b.letterati.v1.TimelineEntryR\x05entry\"N\n" +
+	"\x05entry\x18\x01 \x01(\v2\x1b.letterati.v1.TimelineEntryR\x05entry\"d\n" +
 	"\fTimelineRoom\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05topic\x18\x02 \x01(\tR\x05topic\x12\x18\n" +
-	"\aprivate\x18\x03 \x01(\bR\aprivate\"\xea\x01\n" +
+	"\aprivate\x18\x03 \x01(\bR\aprivate\x12\x14\n" +
+	"\x05group\x18\x04 \x01(\bR\x05group\"\xea\x01\n" +
 	"\x04Wake\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12*\n" +

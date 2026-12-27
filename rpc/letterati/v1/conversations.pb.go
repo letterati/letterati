@@ -244,7 +244,9 @@ type SayRequest struct {
 	TimeZone string `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	// The agents and coding agents it is for, by their ids: only they hear it
 	// now. When it names none, it is for whom Room.recipient says. Those that are not
-	// there are left out; it fails when none of them is.
+	// there are left out; it fails when none of them is. In a group what the user says is a
+	// whisper and names the one agent that hears it: it fails with InvalidArgument when it
+	// names none that may take part there, or several, or is for all.
 	To []string `protobuf:"bytes,5,rep,name=to,proto3" json:"to,omitempty"`
 	// The files that go along, by the ids they were given when they were uploaded.
 	// With some, the text may be empty.
@@ -1760,9 +1762,13 @@ func (*Event_Invited) isEvent_Body() {}
 // The room at the other end, and what it was called then; not set when that is its
 // main conversation.
 type Pass_Room struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Topic         string                 `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Topic string                 `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`
+	// It is no room but a private chat, and topic what the external person was called, or
+	// a group on a messaging platform.
+	Private       bool `protobuf:"varint,3,opt,name=private,proto3" json:"private,omitempty"`
+	Group         bool `protobuf:"varint,4,opt,name=group,proto3" json:"group,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1809,6 +1815,20 @@ func (x *Pass_Room) GetTopic() string {
 		return x.Topic
 	}
 	return ""
+}
+
+func (x *Pass_Room) GetPrivate() bool {
+	if x != nil {
+		return x.Private
+	}
+	return false
+}
+
+func (x *Pass_Room) GetGroup() bool {
+	if x != nil {
+		return x.Group
+	}
+	return false
 }
 
 var File_letterati_v1_conversations_proto protoreflect.FileDescriptor
@@ -1899,15 +1919,17 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\bBY_AGENT\x10\x02\"5\n" +
 	"\tNamedFile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05voice\x18\x02 \x01(\bR\x05voice\"\xa2\x01\n" +
+	"\x05voice\x18\x02 \x01(\bR\x05voice\"\xd2\x01\n" +
 	"\x04Pass\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x17\n" +
 	"\ato_main\x18\x02 \x01(\bR\x06toMain\x12-\n" +
 	"\x05other\x18\x03 \x01(\v2\x17.letterati.v1.Pass.RoomR\x05other\x12\x10\n" +
-	"\x03out\x18\x04 \x01(\bR\x03out\x1a,\n" +
+	"\x03out\x18\x04 \x01(\bR\x03out\x1a\\\n" +
 	"\x04Room\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
-	"\x05topic\x18\x02 \x01(\tR\x05topic\"F\n" +
+	"\x05topic\x18\x02 \x01(\tR\x05topic\x12\x18\n" +
+	"\aprivate\x18\x03 \x01(\bR\aprivate\x12\x14\n" +
+	"\x05group\x18\x04 \x01(\bR\x05group\"F\n" +
 	"\x05Named\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +

@@ -154,7 +154,7 @@ type GetModelsResponse struct {
 	// Without any, an agent searches the web with the first model it talks with, if that
 	// can.
 	Search *ModelList `protobuf:"bytes,8,opt,name=search,proto3" json:"search,omitempty"`
-	// For private chats with people other than the user. Without any an agent talks there
+	// For private chats with people other than the user, and for groups. Without any an agent talks there
 	// with the models it talks with otherwise.
 	Outside *ModelList `protobuf:"bytes,10,opt,name=outside,proto3" json:"outside,omitempty"`
 	// These turn what the user says into words, for all agents. Until the user has chosen
