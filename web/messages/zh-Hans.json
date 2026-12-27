@@ -241,6 +241,7 @@
   "wake_on_message": "你的消息",
   "wake_on_outside": "联系人的消息",
   "wake_on_group_mention": "群聊中@它或回复它的消息",
+  "wake_on_group_all": "群聊中@所有人的消息",
   "wake_on_group": "群聊中的其他消息",
   "wake_on_coding": "Coding Agent的消息或一轮结束",
   "wake_on_nudge": "你的拍一拍",

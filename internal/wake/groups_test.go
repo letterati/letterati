@@ -125,6 +125,30 @@ func TestAGroup(t *testing.T) {
 	}
 }
 
+// Whoever names everybody in a group wakes all agents there, but for one that has decided
+// otherwise.
+func TestEverybodyInAGroup(t *testing.T) {
+	m, _ := gardeners(t, "Ada", "Bea")
+	everybody := func(text string) {
+		for name := range m.ids {
+			m.carrier.Write(name, im.Incoming{ID: text, From: noor, Text: text, At: m.clock.Now(), In: &garden, ToAll: true})
+		}
+		m.until("it is written down", func() bool { return m.count("SELECT count(*) FROM events WHERE payload->>'text' = '"+text+"'") == 1 })
+		m.settled()
+	}
+	everybody("Rain is coming.")
+	if a, b := len(m.inside("Ada")), len(m.inside("Bea")); a != 1 || b != 1 {
+		t.Errorf("they woke %d times, and %d", a, b)
+	}
+	m.mind("Ada", "home: Too often?", call("wake_rules", map[string]any{"action": "set", "event": "group_all", "place": "groups", "wake": "never", "quiet_seconds": nil, "minutes": nil}))
+	m.tells(m.home("Ada").Conversation, "Too often?")
+	m.settled()
+	everybody("It has stopped.")
+	if a, b := len(m.inside("Ada")), len(m.inside("Bea")); a != 1 || b != 2 {
+		t.Errorf("they woke %d times, and %d", a, b)
+	}
+}
+
 // What the user whispers to an agent in a group, and what that whispers back, nobody else
 // ever finds: another agent there not, by any tool it has here or at home.
 func TestAWhisperInAGroup(t *testing.T) {

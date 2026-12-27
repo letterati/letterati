@@ -8,8 +8,9 @@ const (
 	OnMessage = "message" // what the user says to it
 	OnOutside = "outside" // what somebody else says in a private chat
 	// What is said in a group: to the agent, whose account is named there or replied to,
-	// and all the rest.
+	// to all who are there, and all the rest.
 	OnGroupMention = "group_mention"
+	OnGroupAll     = "group_all"
 	OnGroup        = "group"
 	OnCoding       = "coding_agent" // what a coding agent says to it, or that its turn ended
 	OnNudge        = "nudge"
@@ -50,6 +51,7 @@ var Defaults = []Default{
 	{OnMessage, Waking{WakeQuiet, quiet}},
 	{OnOutside, Waking{WakeQuiet, quiet}},
 	{OnGroupMention, Waking{How: WakeNow}},
+	{OnGroupAll, Waking{How: WakeNow}},
 	{OnGroup, Waking{How: WakeNever}},
 	{OnCoding, Waking{How: WakeNow}},
 	{OnNudge, Waking{How: WakeNow}},

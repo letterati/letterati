@@ -26,6 +26,9 @@ func inWords(m im.Incoming) string {
 	if out += " says " + m.Text; m.Meant {
 		out += " (meant)"
 	}
+	if m.ToAll {
+		out += " (to all)"
+	}
 	if m.Topic != nil {
 		out += " in " + m.Topic.ID
 	}
@@ -85,7 +88,7 @@ func TestGroups(t *testing.T) {
 			}
 			hello := say(larktest.Words("mira", "Hello."))
 			say(larktest.Words("", "@_user_1 and @_user_2, come?", "mira", a.ID))
-			say(larktest.Words("mira", "@_all: now!", "all"))
+			say(larktest.Words("mira", "@_all: now!"))
 			reply := larktest.Words("mira", "Said I.")
 			reply.Parent = hello
 			say(reply)
@@ -104,7 +107,7 @@ func TestGroups(t *testing.T) {
 					line(byWhom, " there=true"),
 					line("Mira on_mira", " says Hello."),
 					line("Kim on_kim", " says @Mira and @Ferney, come?"+asked),
-					line("Mira on_mira", " says @Everybody: now!"),
+					line("Mira on_mira", " says @all: now! (to all)"),
 					line("Mira on_mira", " says Said I. to "+hello+" of on_mira, their own: Hello."),
 					line("Kim on_kim", " says Good."+good),
 					line("Mira on_mira", " says Where to? in "+hello+" to "+hello+" of on_mira, their own: Hello."),

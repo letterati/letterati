@@ -173,6 +173,8 @@ type Incoming struct {
 	In *Group
 	// Meant says that it names the account, or is a reply to something the account said.
 	Meant bool
+	// ToAll says that it names all who are in the group.
+	ToAll bool
 	// Topic is the one of the group's topics that it was said in; nil in the main one, and
 	// where there are none.
 	Topic *Topic

@@ -138,7 +138,7 @@ func (q *Queries) KeepFavorite(ctx context.Context, arg KeepFavoriteParams) erro
 const saidAt = `-- name: SaidAt :one
 SELECT t.agent_id, t.seq
 FROM events e JOIN members m ON m.id = e.author_id JOIN timeline t ON t.agent_id = m.person_id AND t.event_id = e.id
-WHERE e.id = $1 AND e.conversation_id = $2::uuid AND e.kind = 'message' AND t.kind = 'said'
+WHERE e.id = $1 AND e.conversation_id = $2::uuid AND e.kind = 'message'
 `
 
 type SaidAtParams struct {
@@ -151,8 +151,8 @@ type SaidAtRow struct {
 	Seq     int64
 }
 
-// Where an agent said a message, on its own timeline. A message of anybody else has no such
-// place.
+// Where a message of an agent's is on its own timeline. The one that it opened a room with
+// it did not say there: it heard that of itself when it first woke in the room.
 func (q *Queries) SaidAt(ctx context.Context, arg SaidAtParams) (SaidAtRow, error) {
 	row := q.db.QueryRow(ctx, saidAt, arg.EventID, arg.ConversationID)
 	var i SaidAtRow
