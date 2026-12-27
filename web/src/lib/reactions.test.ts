@@ -18,6 +18,16 @@ function follow(...steps: ((held?: Held) => Held)[]) {
   return seen
 }
 
+test("a custom emoji is the same whatever it stands for, and is seen before the answer", () => {
+  const told = '<emoji id="7">😽</emoji>'
+  const picture = { id: "f", small: true }
+  const held = clicked(undefined, { ...on(1, '<emoji id="7"></emoji>'), picture })
+  expect(shown(held)).toEqual([{ ...user('<emoji id="7"></emoji>'), files: [picture] }])
+  expect(
+    shown(clicked(heard(undefined, [user(told)], 1n), off(2, '<emoji id="7"></emoji>'))),
+  ).toEqual([])
+})
+
 test.each<[string, ((held?: Held) => Held)[], Side[][]]>([
   [
     "the stream tells of a click before the answer comes",

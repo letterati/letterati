@@ -71,6 +71,8 @@ export default defineConfig({
     },
   },
   build: {
+    // The licences of the packages that are in the pages ask to go along with them.
+    license: { fileName: "licenses.md" },
     // The core's policy allows fonts from itself only, not inside the CSS.
     assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
     rolldownOptions: { input: ["index.html", "terminal.html"] },

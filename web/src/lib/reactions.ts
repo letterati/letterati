@@ -1,15 +1,21 @@
 import type { Reaction } from "@rpc/letterati/v1/conversations_pb"
 
 import { hasEmoji, sameEmoji } from "./emoji"
+import type { Stuck } from "./stickers"
 
 /** All that one of them has on a message; without an id it is the user. */
-export type Side = Pick<Reaction, "agentId" | "emoji">
+export type Side = Pick<Reaction, "agentId" | "emoji"> & {
+  /** The pictures of the custom ones. */
+  files?: Stuck[]
+}
 
 /** Something the user pressed that the core has not answered yet. */
 interface Click {
   id: number
   emoji: string
   on: boolean
+  /** Of a custom one that was not there before. */
+  picture?: Stuck
 }
 
 /** What is known of the reactions on one message: what the core said last, and on top of
@@ -29,12 +35,14 @@ const nothing: Held = { sides: [], upTo: 0n, clicks: [], failed: false }
 
 export const ownOf = (sides: Side[]) => sides.find((s) => !s.agentId)?.emoji ?? []
 
-function pressed(sides: Side[], { emoji, on }: Click): Side[] {
+function pressed(sides: Side[], { emoji, on, picture }: Click): Side[] {
   const own = ownOf(sides)
   if (hasEmoji(own, emoji) === on) return sides
   const left = on ? [...own, emoji] : own.filter((e) => !sameEmoji(e, emoji))
   const others = sides.filter((s) => s.agentId)
-  return left.length > 0 ? [...others, { agentId: "", emoji: left }] : others
+  if (left.length === 0) return others
+  const had = sides.find((s) => !s.agentId)?.files
+  return [...others, { agentId: "", emoji: left, files: picture ? [...(had ?? []), picture] : had }]
 }
 
 /** What is on a message as the user sees it, theirs last: putting one on moves nobody
