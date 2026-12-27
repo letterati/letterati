@@ -39,8 +39,17 @@ func (m message) created() int64 {
 	return at
 }
 
-// everybody is the placeholder for all who are in a group.
-const everybody = "@_all"
+// everybody is the placeholder for all who are in a group. An event has it without a
+// mention that tells what it stands for.
+const (
+	everybody     = "@_all"
+	everybodyName = "all"
+)
+
+// toAll says whether a message names all who are in the group.
+func (m message) toAll() bool {
+	return (m.Type == "text" || m.Type == "post") && strings.Contains(m.Content, everybody)
+}
 
 // mention is somebody who is named in a message, where a placeholder stands.
 type mention struct {
@@ -103,6 +112,7 @@ func (m message) names() *strings.Replacer {
 			pairs = append(pairs, w.Key, "@"+w.Name)
 		}
 	}
+	pairs = append(pairs, everybody, "@"+everybodyName) // of two that are the same, the first counts
 	return strings.NewReplacer(pairs...)
 }
 
@@ -205,6 +215,9 @@ func (m message) post(add add) (string, bool) {
 
 // name is who is named by a placeholder or an id.
 func (m message) name(id, name string) string {
+	if id == everybody {
+		name = cmp.Or(name, everybodyName)
+	}
 	for _, w := range m.Mentions {
 		if w.Name != "" && (w.Key == id || w.ID == id) {
 			name = w.Name
