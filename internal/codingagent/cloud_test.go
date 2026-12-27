@@ -76,6 +76,17 @@ func TestAMachineThatStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	asleep(2)
+	// Nor is it started to give up a program whose state this version of Letterati cannot
+	// read.
+	d.stop()
+	if n := d.count("SELECT count(*) FROM coding_agents WHERE process_id <> ''"); n != 1 {
+		t.Fatalf("%d programs were on it", n)
+	}
+	d.exec("UPDATE coding_agents SET state = '\"another\"'")
+	d.run()
+	d.until("the program to be given up", func() bool { return d.count("SELECT count(*) FROM coding_agents WHERE process_id = ''") == 1 })
+	d.Pass(time.Minute)
+	stands("the machine to be left alone still", 2, kibotos.WorkspaceStatusStopped)
 	d.say("three")
 	said("three")
 	stands("the machine to run again", 3, kibotos.WorkspaceStatusAvailable)

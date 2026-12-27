@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -104,8 +105,10 @@ func (l *Lark) dial(ctx context.Context, a *app) (*socket, error) {
 	return s, nil
 }
 
+// bare is an error without what is hidden. That the caller has given up can still be
+// told from it, so that a stop does not look like a fault.
 func (s *socket) bare(err error) error {
-	return errors.New("lark: the socket: " + wire.Bare(err, s.hidden...).Error())
+	return fmt.Errorf("lark: the socket: %w", wire.Bare(err, s.hidden...))
 }
 
 func (s *socket) read(ctx context.Context) (frame, error) {
