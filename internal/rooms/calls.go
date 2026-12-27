@@ -73,7 +73,7 @@ type Result struct {
 	Passed Passed
 	// Size is how long a text was, and Max how long it may be.
 	Size, Max int
-	// Number is that of the message which the call wanted to reply to, or of what the
+	// Number is that of the message which the call wanted to reply or react to, or of what the
 	// agent waits for that it named.
 	Number int64
 	Listed []Listed
@@ -97,8 +97,10 @@ type Result struct {
 	Rules  Rules
 	Awaits []Await
 	Zone   string
+	// Emoji is what the agent put on message Number; empty when it took that back.
+	Emoji string
 	// Events are what the call said in the conversation it was made in, one for each
-	// message.
+	// message, or the reaction it put there.
 	Events []int64
 }
 
@@ -211,6 +213,9 @@ type Line struct {
 	// Turn is what a coding agent did before it said this, or that it had no
 	// last word; nil for everything else.
 	Turn *events.Turn
+	// Emoji are what somebody has on message Number from then on, which is ReplyTo by
+	// ReplyBy; none when they took all back.
+	Emoji []string
 }
 
 // long is about how many characters a line has.
@@ -1198,6 +1203,16 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		l.All = m.All
 		if m.Topic != nil {
 			l.Thread = cmp.Or(Plain(m.Topic.Name, MaxTopic), Plain(m.Topic.ID, MaxTopic))
+		}
+	case events.KindReaction:
+		var r events.Reaction
+		err = e.Decode(&r)
+		l.ReplyTo, l.ReplyBy, l.Number, l.Whisper = &r.Of, called[r.Of.By], r.Of.Event, r.Whisper
+		for _, one := range r.Emoji {
+			if _, ok := events.OneEmoji(one); !ok {
+				one = Plain(one, maxReaction)
+			}
+			l.Emoji = append(l.Emoji, one)
 		}
 	case events.KindPass:
 		var p events.Pass
