@@ -962,7 +962,7 @@ This is how they were when this context began; what changes after that is told i
 {{- else if eq .Why "not_put_back"}}it is kept, but could not be put back on this machine; that is tried again
 {{- else}}something in it cannot be read{{if .Detail}}: {{plain .Detail}}{{end}}{{end}}{{end}}
 
-{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you wake when it ends and see what came of it, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. To show {{template "user" .}} a web page, a file or directory of yours, or a service that listens at a port, make a link with letterati forward and send it. To make a sticker of a picture or a video, use letterati sticker add. letterati help tells more, and how to change your avatar.{{end}}
+{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you wake when it ends and see what came of it, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. To show {{template "user" .}} a web page, a file or directory of yours, or a service that listens at a port, make a link with letterati forward and send it. To make a sticker of a picture or a video, use letterati sticker add.{{if .Draws}} letterati draw draws a picture.{{end}} letterati help tells more, and how to change your avatar.{{end}}
 {{define "run_command_command"}}The command or script to run.{{end}}
 {{define "begins"}}{{if .Works.Name}}this room’s directory, or in another Space the home directory{{else}}the home directory{{end}}{{end}}
 {{define "run_command_directory"}}The directory to run it in, relative to {{template "begins" .}}; null for that itself.{{end}}
@@ -1262,3 +1262,31 @@ Waits until {{template "user" $}} approves it: {{template "coding_request" .}}{{
 
 {{/* Takes the place of what does not fit into the context of a small model. */}}
 {{define "left_out"}}[Letterati left something out here: this is too long for your model. Characters left out: {{.Text}}.]{{end}}
+
+{{/* What letterati draw answers. */}}
+{{define "drawn"}}Drawn, and saved at {{plain .Draw.Path}} ({{.Draw.Type}}).
+{{template "draw_cost" .Draw}}{{end}}
+{{define "draw_cost"}}Model: {{.Model}}. {{if not .Priced}}What it cost is not known.{{else if .Estimated}}It cost about ${{printf "%.4f" .Cost}}, reckoned from public prices.{{else}}It cost ${{printf "%.4f" .Cost}}.{{end}}{{end}}
+{{define "draw_others"}}{{range $i, $m := .Others}}{{if $i}}, {{end}}{{$m}}{{end}}{{end}}
+{{define "draw_failed"}}No picture came of this. {{template "draw_problem" .Draw}}{{if .Draw.Detail}} Its provider says: “{{plain .Draw.Detail}}”.{{end}}{{if .Draw.Unsure}} It may have cost money all the same.{{end}} No other model was asked instead.{{if .Draw.Others}} You can call it again and name one of these with --model: {{template "draw_others" .Draw}}.{{end}}{{end}}
+{{define "draw_problem"}}{{if eq .Problem "late"}}{{.Model}} did not finish within {{.Minutes}} minutes.
+{{- else if eq .Problem "empty"}}{{.Model}} answered without a picture. Another description may help.
+{{- else}}{{template "search_problem" .}}{{end}}{{end}}
+{{define "draw_nobody"}}Not drawn: no model for drawing is chosen, or its provider is not connected. Only the user can change that, under Administration → Models and uses.{{end}}
+{{define "draw_unknown"}}Not drawn: there is no model “{{plain .Draw.Wanted}}” that you can have draw. There are: {{template "draw_others" .Draw}}.{{end}}
+{{define "draw_asleep"}}Not drawn: you are paused, or you and the user are saying goodbye. Nothing is drawn meanwhile.{{end}}
+{{define "draw_missing"}}Not drawn: there is no {{plain .Draw.Path}}.{{end}}
+{{define "draw_kind"}}Not drawn: {{plain .Draw.Path}} is not a PNG, JPEG, WebP or GIF picture.{{end}}
+{{define "draw_shut"}}Not drawn: {{plain .Draw.Path}} is damaged or too big. A picture to go by has {{size .Draw.MaxReference}} at most.{{end}}
+{{define "draw_there"}}Not drawn: {{plain .Draw.Path}} is there already, and no file is overwritten. Say with --out where else to put it.{{end}}
+{{define "draw_unreadable"}}Not drawn. {{plain .Draw.Path}}: {{plain .Draw.Reason}}{{end}}
+{{define "draw_away"}}Not drawn: the connection to this Space broke off. Try again in a moment.{{end}}
+{{define "draw_storage"}}Not drawn: Letterati cannot get at its file storage now. Try again later.{{end}}
+{{define "draw_no_space"}}Not drawn: this Space is not yours any more.{{end}}
+{{define "draw_what"}}Not drawn: Letterati does not know this use of letterati draw. See: letterati draw help{{end}}
+{{define "draw_taken"}}Drawn, but not saved: meanwhile there is another file at {{plain .Draw.Path}}, and none is overwritten. The picture is lost, and has to be paid for.
+{{template "draw_cost" .Draw}}{{end}}
+{{define "draw_unsaved"}}Drawn, but not saved at {{plain .Draw.Path}}: {{plain .Draw.Reason}}. The picture is lost, and has to be paid for.
+{{template "draw_cost" .Draw}}{{end}}
+{{define "draw_lost"}}Drawn, but not saved: this Space is not yours any more. The picture is lost, and has to be paid for.
+{{template "draw_cost" .Draw}}{{end}}

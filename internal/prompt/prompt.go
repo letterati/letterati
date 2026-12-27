@@ -176,6 +176,8 @@ type Voice struct {
 	// may do it, the one that does by default first, where it can choose one.
 	Search    bool
 	Searchers []string
+	// Draws says that a model was chosen that draws for the agent.
+	Draws bool
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one: into a room of its own, or, when it is
 	// in a room, into that. KnowsCoding says that it can, or can read a room with one.
@@ -270,6 +272,7 @@ type words struct {
 	Coding                      Coding
 	Reminder                    reminders.Result
 	Found                       Found
+	Draw                        Drawing
 	Files                       []events.File
 	Quote                       *events.Quote
 	Sent                        []Sent
@@ -1042,6 +1045,32 @@ func (v Voice) Found(f Found) string {
 	}
 	return v.write(name, words{Found: f})
 }
+
+// Drawing is what became of a call of `letterati draw`.
+type Drawing struct {
+	// Path is that of the picture, or of a file that something is wrong with, for the
+	// Reason. Type is what kind of picture it is, and MaxReference how big one to go by
+	// may be, in bytes.
+	Path, Type, Reason string
+	MaxReference       int64
+	// Model drew it or was to, Others are the other models that the agent could have
+	// draw, and Wanted is one it named that is not among them.
+	Model, Wanted string
+	Others        []string
+	// Cost is in dollars, where Priced says that it is known, and Estimated that it is
+	// reckoned from public prices.
+	Cost              float64
+	Priced, Estimated bool
+	// Problem is what went wrong with the model, by the names that Found has for it, Detail
+	// what its provider says, and Minutes how long there was. Unsure says that it may have
+	// cost money all the same.
+	Problem, Detail string
+	Minutes         int
+	Unsure          bool
+}
+
+// Drawing tells what became of a picture.
+func (v Voice) Drawing(name string, d Drawing) string { return v.write(name, words{Draw: d}) }
 
 // Question asks a model to search the web. The question is all it is given: the
 // instructions are nobody's, and have nothing of the agent or the user.

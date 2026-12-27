@@ -76,8 +76,9 @@ type Caller struct {
 	called string
 	// Language is the one the agent reads.
 	Language string
-	// parting says that the user has said goodbye to it.
-	parting bool
+	// parting says that the user has said goodbye to it, and dormant that it is paused, or
+	// that they have parted.
+	parting, dormant bool
 	// within says that the program was started in Conversation, and that it said so.
 	within bool
 }
@@ -135,7 +136,7 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 		return refuse("asked_namesakes")
 	}
 	one := have[0]
-	by = Caller{Agent: one.ID, Space: in, Conversation: one.MainConversationID, Language: one.Language, called: one.Space, parting: one.Parting}
+	by = Caller{Agent: one.ID, Space: in, Conversation: one.MainConversationID, Language: one.Language, called: one.Space, parting: one.Parting, dormant: one.Dormant}
 	if conversation != "" {
 		id, err := uuid.Parse(conversation)
 		if err != nil {
