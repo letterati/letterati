@@ -88,8 +88,8 @@ type ModelServiceClient interface {
 	// SetModels replaces the list of models for a use. A compatible provider's model
 	// that is new to it is tried first: whether it is there, takes enough and calls
 	// tools, or for "hearing" with a second of silence. That takes minutes where a local
-	// model has to be loaded. A model whose provider is not connected may stay in it, but
-	// not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+	// model has to be loaded. One for "draw" has to be in its provider's list of those that
+	// do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem for more than six,
 	// for one that is there twice or cannot do it, for an effort that is none, and for an
 	// empty list to talk with.
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
@@ -267,8 +267,8 @@ type ModelServiceHandler interface {
 	// SetModels replaces the list of models for a use. A compatible provider's model
 	// that is new to it is tried first: whether it is there, takes enough and calls
 	// tools, or for "hearing" with a second of silence. That takes minutes where a local
-	// model has to be loaded. A model whose provider is not connected may stay in it, but
-	// not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+	// model has to be loaded. One for "draw" has to be in its provider's list of those that
+	// do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem for more than six,
 	// for one that is there twice or cannot do it, for an effort that is none, and for an
 	// empty list to talk with.
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)

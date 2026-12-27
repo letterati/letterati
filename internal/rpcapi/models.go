@@ -38,7 +38,7 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	res := &letterativ1.GetModelsResponse{
 		SmallestContext: models.SmallestContext,
 		Chat:            modelList(lists.Default[models.Chat]), Search: modelList(lists.Default[models.Search]), Hearing: modelList(hearing),
-		Outside: modelList(lists.Default[models.Outside]),
+		Outside: modelList(lists.Default[models.Outside]), Draw: modelList(lists.Default[models.Draw]),
 	}
 	for _, id := range llm.Providers {
 		if !slices.ContainsFunc(connected, func(p models.Provider) bool { return p.ID == id }) {
@@ -190,7 +190,11 @@ func (s *modelService) Disconnect(ctx context.Context, req *connect.Request[lett
 }
 
 func (s *modelService) ListProviderModels(ctx context.Context, req *connect.Request[letterativ1.ListProviderModelsRequest]) (*connect.Response[letterativ1.ListProviderModelsResponse], error) {
-	list, err := s.Models.Models(ctx, req.Msg.GetProvider())
+	ask := s.Models.Models
+	if req.Msg.GetDraw() {
+		ask = s.Models.ModelsThatDraw
+	}
+	list, err := ask(ctx, req.Msg.GetProvider())
 	if err != nil {
 		return nil, modelError(err)
 	}
@@ -253,7 +257,7 @@ func modelError(err error) error {
 		}
 		return out
 	}
-	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrDeaf) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrEffort) || errors.Is(err, models.ErrList) {
+	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrDeaf) || errors.Is(err, models.ErrNoDrawing) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrEffort) || errors.Is(err, models.ErrList) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, chatgpt.ErrNotCallback) {

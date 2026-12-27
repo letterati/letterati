@@ -36,8 +36,8 @@ service ModelService {
   // SetModels replaces the list of models for a use. A compatible provider's model
   // that is new to it is tried first: whether it is there, takes enough and calls
   // tools, or for "hearing" with a second of silence. That takes minutes where a local
-  // model has to be loaded. A model whose provider is not connected may stay in it, but
-  // not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+  // model has to be loaded. One for "draw" has to be in its provider's list of those that
+  // do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem for more than six,
   // for one that is there twice or cannot do it, for an effort that is none, and for an
   // empty list to talk with.
   rpc SetModels(SetModelsRequest) returns (SetModelsResponse);
@@ -71,6 +71,9 @@ message GetModelsResponse {
   // For private chats with people other than the user, and for groups. Without any an agent talks there
   // with the models it talks with otherwise.
   ModelList outside = 10;
+  // These draw pictures for agents, with "letterati draw" in a Space. Without any that is
+  // connected no agent can.
+  ModelList draw = 11;
   // These turn what the user says into words, for all agents. Until the user has chosen
   // it is one of Gemini's or OpenAI's, if either is connected. Without any nothing is
   // transcribed.
@@ -78,7 +81,8 @@ message GetModelsResponse {
 }
 
 // ModelList are models in the order in which they are taken: the next one when one of them
-// cannot be asked. Those whose provider is not connected are passed over. For "search" the first is the default, and an agent may name another.
+// cannot be asked. Those whose provider is not connected are passed over. For "search"
+// and "draw" the first is the default, and an agent may name another.
 message ModelList {
   repeated ChosenModel models = 1;
 }
@@ -90,7 +94,7 @@ message ChosenModel {
   // "max", or empty for the model's own default. It belongs to the place in this list.
   // An answer always has it. In a request it may be absent, and then the model keeps the
   // one it has in the list, or in the default list that an agent's own begins with: nobody
-  // takes it away by adding or moving another. There is none for "hearing".
+  // takes it away by adding or moving another. There is none for "hearing" and "draw".
   optional string effort = 3;
 }
 
@@ -178,6 +182,8 @@ message DisconnectResponse {}
 
 message ListProviderModelsRequest {
   string provider = 1;
+  // Asks for the models that draw. Otherwise it is those to talk with.
+  bool draw = 2;
 }
 
 message ListProviderModelsResponse {
@@ -196,7 +202,7 @@ message ListProviderModelsResponse {
 message SetModelsRequest {
   // Whose own list it is; without it the default one.
   optional string agent_id = 1;
-  // "chat", "search", "outside" or "hearing". No agent has a list of its own for the last.
+  // "chat", "search", "draw", "outside" or "hearing". No agent has a list of its own for the last.
   string usage = 2;
   // Without it an agent has the default list again.
   ModelList list = 3;
